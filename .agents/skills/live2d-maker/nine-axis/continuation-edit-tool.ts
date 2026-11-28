@@ -11,11 +11,12 @@ import { readUpstream, startContinuation, compileContinuation, authorFile, sha25
 import { checkAxisSource } from './axis-groups.ts';
 import { bindKraDocument, kraCatalog, type MaterialLoader } from './kra-materials.ts';
 import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability, type OwnershipScope } from './ownership.ts';
-import { isHeadPitchStage } from './head-pitch.ts';
-import { checkHeadCorners, headCornerControlIds, headCornerPoses } from './head-corners.ts';
+import { isHeadPitchStage, headPitchScope } from './head-pitch.ts';
+import { checkHeadCorners, headCornerControlIds, headCornerPoses, headCornerScope } from './head-corners.ts';
 
 export type EditScope = OwnershipScope;
 export function createContinuationEditTool(directory: string, upstreamDirectory: string, stage: Stage, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory)), materialize?: MaterialLoader, scope?: EditScope): FunctionTool {
+  scope = stage === 'head-xy' ? headCornerScope : isHeadPitchStage(stage) ? headPitchScope : scope;
   return { ...toolDefinition('edit_nine_axis'), async execute(value, signal) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
     const args = value as { operations?: any[]; revision?: string; notes?: string; axis?: unknown; importParts?: unknown; bindings?: { id: string; uuid?: string; material?: 'transparent' }[] };
@@ -96,7 +97,7 @@ export function createContinuationEditTool(directory: string, upstreamDirectory:
       ...(cornerControls?{operations:[...pointActions,'mirror'],editableAxis:'XY',corners:headCornerPoses(scale)}:{}),
       ...(catalog&&!args.operations&&!args.bindings?{materials:catalog}:{}), nodes: nodes(built.doc as unknown as HeadNineAxis).map(n => ({
       id:n.id, kind:doc.deformers.some(p=>p.id===n.id)?'warp':'part', parent:n.parent??null, mirror:n.mirror??null,
-      bbox:n.bbox, cols:n.cols, rows:n.rows, ...(scope?{owners:[...nodeOwners(built.doc,n)],editable:cornerControls?cornerControls.has(n.id):ownsNode(built.doc,n,scope),...(scope.includes?{preview:previewAvailability(built.doc,n,scope.includes)}:{})}:{}), ...('textureBounds' in n?{textureBounds:n.textureBounds}:{}), keys:Object.keys(n.keyforms), keysY:Object.keys(n.keyformsY??{}), keysXY:Object.keys(n.keyformsXY??{}),
+      bbox:n.bbox, cols:n.cols, rows:n.rows, ...(scope?{owners:[...nodeOwners(built.doc,n)],editable:(!cornerControls||cornerControls.has(n.id))&&ownsNode(built.doc,n,scope),...(scope.includes?{preview:previewAvailability(built.doc,n,scope.includes)}:{})}:{}), ...('textureBounds' in n?{textureBounds:n.textureBounds}:{}), keys:Object.keys(n.keyforms), keysY:Object.keys(n.keyformsY??{}), keysXY:Object.keys(n.keyformsXY??{}),
       ...built.doc.parts.filter(p => p.id === n.id).map(p => ({ uuid: p.uuid, partId: p.partId, material: p.material, ...(p.shadow?{shadow:p.shadow}:{}) }))[0],
     })) });
   } };

@@ -156,7 +156,7 @@ test('pitch and corners inherit parent or leaf pairs, and a corner mirrors to th
   const leafLeft = 'hair/side_hair/side_hair_left', leafRight = 'hair/side_hair/side_hair_right';
   const initial = initializeHeadCorners(base, scale);
   for (const doc of [initial, initializeHeadPitch(base, 'head-up', scale)]) {
-    for (const [a,b] of [['face/eye_left','face/eye_right'], [leafLeft,leafRight]]) {
+    for (const [a,b] of [[leafLeft,leafRight]]) {
       const [left,right] = [carrier(doc, a), carrier(doc, b)];
       assert.equal(left.mirror, right.id);
       assert.equal(right.mirror, left.id);
@@ -181,9 +181,9 @@ test('pitch and corners inherit parent or leaf pairs, and a corner mirrors to th
 });
 
 test('paired leaves sharing a root get separate mirrored controls without pulling in the rest of the root', () => {
-  const base = source(), left = 'face/ears/ear_left', right = 'face/ears/ear_right', nose = 'face/nose';
+  const base = source(), left = 'hair/lock_left', right = 'hair/lock_right', nose = 'hair/center';
   for (const [id, x] of [[left, 10], [right, 70], [nose, 40]] as const) {
-    base.parts.push({ ...grid(id, [x, 30, x + 20, 55]), level: 'face', textureBounds: [x, 30, 20, 25], material: 'transparent' });
+    base.parts.push({ ...grid(id, [x, 30, x + 20, 55]), level: 'hair', textureBounds: [x, 30, 20, 25], material: 'transparent' });
   }
   const carrier = (doc: HeadNineAxis, id: string) => doc.deformers.find(n => n.id === doc.parts.find(p => p.id === id)!.parent)!;
   const initial = initializeHeadCorners(base, scale);

@@ -17,7 +17,9 @@ import { authorFile, compileContinuation, readUpstream, type AuthoredHead, type 
 import { editableKra, modelDocument } from './source.ts';
 import { ownsNode, partPath, type OwnershipScope } from './ownership.ts';
 import type { MaterialLoader } from './kra-materials.ts';
-import { headCornerControlIds } from './head-corners.ts';
+import { headCornerControlIds, headCornerScope } from './head-corners.ts';
+
+import { headPitchScope, isHeadPitchStage } from './head-pitch.ts';
 
 type Curve = { id: string; part: string; source: string; target: string; visibility?: 'visible' | 'occluded'; weight?: number };
 type Landmark = Omit<Curve, 'source' | 'target'> & { source: [number, number]; target: [number, number] };
@@ -70,7 +72,7 @@ function nearbyKeys(keys: number[], angle: number) {
 
 // This tool only derives geometry from the pipeline agent's trace. It never
 // supplies an anatomical rig or silently imports a previous character fit.
-export function createNineAxisFitTool(directory: string, input: HeadInput, box: Box, scale: AngleScale = angleScale(), continuation?: FitContinuation, paths?: { taskRoot: string; referenceDirectory: string }): FunctionTool {
+export function createNineAxisFitTool(directory: string, input: HeadInput, box: Box, scale: AngleScale = angleScale(), continuation?: FitContinuation, paths?: { taskRoot: string; referenceDirectory: string; materialize?: MaterialLoader }): FunctionTool {
   const task = paths?.taskRoot ?? dirname(dirname(directory)), author = join(directory, continuation ? authorFile(continuation.stage) : 'face-left.json');
   return { ...toolDefinition('fit_nine_axis'), async execute(value, signal, context) {
     const args = value as FitArgs;
@@ -132,8 +134,9 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
       : 'completion 需要 part、source 和 target 两条闭合 SVG path');
     if (completion && !doc.parts.some(p => p.id === completion.part)) throw Error('completion.part 不存在');
     if (needsCompletion && !faceBaseIds.has(completion!.part)) throw Error('完整脸型的 completion.part 须为脸底部件');
-    if (selected && continuation?.ownership && !ownsNode(doc, selected, continuation.ownership))
-      throw Error(`${continuation.ownership.label}：不能拟合范围外的部件或承载 Warp：${selected.id}`);
+    const ownership = stage === 'head-xy' ? headCornerScope : stage && isHeadPitchStage(stage) ? headPitchScope : continuation?.ownership;
+    if (selected && ownership && !ownsNode(doc, selected, ownership))
+      throw Error(`${ownership.label}：不能拟合范围外的部件或承载 Warp：${selected.id}`);
     if (selected && continuation?.stage === 'head-xy' &&
         !headCornerControlIds((await readUpstream(continuation.upstreamDirectory)).doc, doc as AuthoredHead).has(selected.id))
       throw Error('请拟合程序准备的斜角修正承载');
@@ -144,10 +147,27 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
       : args.action === 'inspect' || args.reference !== undefined
         ? await headReference(task, frameDirectory, args.reference, x, y) : undefined;
     let sampled: { id: string; points: { from: [number, number]; to: [number, number] }[] }[] = [];
+    let traceBounds: number[][] = [], correspondence: { id: string; source: number[][]; target: number[][] }[] = [];
     let completionMismatch: { id: string; sourcePixels: number; targetPixels: number }[] = [];
     const browser = curves.length || completion ? await chromium.launch() : undefined;
     if (browser) try {
       const tab = await browser.newPage();
+      const geometry = await tab.evaluate(({ curves, completion }) => {
+        const bounds: number[][] = [], markers: { id: string; source: number[][]; target: number[][] }[] = [];
+        for (const f of [...curves, ...(completion ? [{ id: 'completion', ...completion }] : [])]) {
+          const row = { id: f.id, source: [] as number[][], target: [] as number[][] };
+          for (const side of ['source', 'target'] as const) {
+            const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', f[side]);
+            const length = p.getTotalLength();
+            if (!(length > 0)) throw Error('描线路径无效');
+            for (let i = 0; i <= 512; i++) { const q = p.getPointAtLength(length * i / 512); bounds.push([q.x, q.y]); }
+            row[side] = [0, .25, .5, .75, 1].map(t => { const q = p.getPointAtLength(length * t); return [q.x, q.y]; });
+          }
+          if (curves.some(curve => curve === f)) markers.push(row);
+        }
+        return { bounds, markers };
+      }, { curves, completion });
+      traceBounds = geometry.bounds; correspondence = geometry.markers;
       sampled = await tab.evaluate(curves => curves.map(f => {
         const path = (d: string) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); return p; };
         const from = path(f.source), to = path(f.target), a = from.getTotalLength(), b = to.getTotalLength();
@@ -179,19 +199,70 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
       ...landmarks.map(f => ({ id: f.id, part: f.part, visibility: f.visibility, weight: weight(f), samples: [{ from: toCanvas(f.source), to: toCanvas(f.target) }] })),
     ].filter(f => selectedIds.includes(f.id));
     const images: { type: 'inputImage'; imageUrl: string }[] = [];
-    let inspection: { traceCheck: string; completionCheck?: string; reference: string; referenceSource?: string } | undefined;
+    let inspection: { traceCheck: string; crop: number[]; panelSize: number[]; alphaParts: string[]; correspondence: typeof correspondence; completionCheck?: string; reference: string; referenceSource?: string } | undefined;
     if (preview) {
       const destination = context ? join(context.workspace, 'bitmaps') : join(directory, 'observations');
       await mkdir(destination, { recursive: true });
       if (!sourceBytes && headStage) throw Error('缺少当前 KRA：' + sourceDocument);
       const sourcePixels = sourceBytes ? kraContents(sourceBytes).merged : await readFile(input.color);
       const sourceImage = await cropUpperBody(Buffer.from(sourcePixels), box);
-      const size = box.size * 2, viewBox = trace.space === 'view' ? `0 0 ${box.size} ${box.size}` : `${box.x} ${box.y} ${box.size} ${box.size}`;
-      const overlay = (side: 'source' | 'target') => Buffer.from(`<svg width="${size}" height="${size}" viewBox="${viewBox}">${curves.map(f => `<path d="${esc(f[side])}" fill="none" stroke="${f.visibility === 'occluded' ? '#54c9ff' : '#ff315d'}" stroke-width="0.7"${f.visibility === 'occluded' ? ' stroke-dasharray="3 2"' : ''}/>`).join('')}${(trace.landmarks ?? []).map(f => `<circle cx="${f[side][0]}" cy="${f[side][1]}" r="1.5" fill="#ffeb55"/>`).join('')}</svg>`);
-      const panels = await Promise.all([sourceImage, preview.image].map((image, i) =>
-        sharp(image).resize(size, size).composite([{ input: overlay(i ? 'target' : 'source') }]).png().toBuffer()));
-      const joinPanels = (panels: Buffer[], background: string) => sharp({ create: { width: size * panels.length, height: size, channels: 4, background } })
-        .composite(panels.map((input, i) => ({ input, left: size * i, top: 0 }))).png().toBuffer();
+      const origin = trace.space === 'view' ? [0, 0] : [box.x, box.y];
+      const points = [...traceBounds, ...landmarks.flatMap(f => [f.source, f.target])];
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      const left = Math.min(...xs), top = Math.min(...ys), right = Math.max(...xs), bottom = Math.max(...ys);
+      const margin = Math.max(8, Math.max(right - left, bottom - top) * .225);
+      const cropLeft = Math.max(0, Math.floor(left - origin[0] - margin)), cropTop = Math.max(0, Math.floor(top - origin[1] - margin));
+      const cropRight = Math.min(box.size, Math.ceil(right - origin[0] + margin)), cropBottom = Math.min(box.size, Math.ceil(bottom - origin[1] + margin));
+      if (cropRight <= cropLeft || cropBottom <= cropTop) throw Error('描线范围位于视框之外');
+      const crop = { left: cropLeft, top: cropTop, width: cropRight - cropLeft, height: cropBottom - cropTop };
+      const size = Math.max(512, Math.min(1024, Math.max(crop.width, crop.height) * 2));
+      const width = Math.max(1, Math.round(size * crop.width / Math.max(crop.width, crop.height)));
+      const height = Math.max(1, Math.round(size * crop.height / Math.max(crop.width, crop.height)));
+      const viewBox = `${origin[0] + crop.left} ${origin[1] + crop.top} ${crop.width} ${crop.height}`;
+      const unit = crop.width / width;
+      const markerColors = ['#ffffff', '#ffb000', '#00e5ff', '#b48aff', '#70ff70'];
+      const overlay = (side: 'source' | 'target') => Buffer.from(`<svg width="${width}" height="${height}" viewBox="${viewBox}">${curves.map(f => `<path d="${esc(f[side])}" fill="none" stroke="${f.visibility === 'occluded' ? '#54c9ff' : '#ff315d'}" stroke-width="${unit * 1.4}"${f.visibility === 'occluded' ? ` stroke-dasharray="${unit * 4} ${unit * 3}"` : ''}/>`).join('')}${landmarks.map(f => `<circle cx="${f[side][0]}" cy="${f[side][1]}" r="${unit * 3}" fill="#ffeb55" stroke="#20242b" stroke-width="${unit}"/>`).join('')}${correspondence.flatMap(f => f[side].map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${unit * 3}" fill="${markerColors[i]}" stroke="#20242b" stroke-width="${unit}"/>`)).join('')}</svg>`);
+      // Materialized neutral textures retain occluded alpha, unlike merged KRA.
+      const loadMaterial = paths?.materialize ?? continuation?.materialize;
+      const material = loadMaterial
+        ? await loadMaterial(directory, continuation ? { doc: doc as AuthoredHead, textures: new Map() }
+          : await compileHead(directory, input, box, raw as FaceLeft, scale, task), signal, false) : undefined;
+      const alphaOutlines: string[] = [], alphaParts: string[] = [];
+      const outlineIds = new Set([...partIds, ...(completion ? [completion.part] : []), ...(selected ? [...descendants(doc, selected.id)] : [])]);
+      for (const part of (material?.doc ?? doc).parts.filter(p => outlineIds.has(p.id) && p.material !== 'transparent' && (partIds.has(p.id) || (!('shadow' in p && p.shadow) && !('role' in p && p.role === 'mask'))))) {
+        if (!part.texture) continue;
+        const texture = material?.textures.get(part.texture) ?? join(directory, part.texture);
+        const bytes = await readFile(texture).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        if (!bytes) continue;
+        const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        const [bx, by, bw, bh] = part.textureBounds;
+        const opaque = (x: number, y: number) => x >= 0 && y >= 0 && x < info.width && y < info.height && data[(y * info.width + x) * info.channels + info.channels - 1] >= 128;
+        const segments: string[] = [];
+        for (let py = 0; py < info.height; py++) for (let px = 0; px < info.width; px++) if (opaque(px, py)) {
+          const x = bx + px * bw / info.width - (trace.space === 'view' ? box.x : 0), y = by + py * bh / info.height - (trace.space === 'view' ? box.y : 0);
+          const dx = bw / info.width, dy = bh / info.height;
+          if (!opaque(px - 1, py)) segments.push(`M${x} ${y}v${dy}`);
+          if (!opaque(px + 1, py)) segments.push(`M${x + dx} ${y}v${dy}`);
+          if (!opaque(px, py - 1)) segments.push(`M${x} ${y}h${dx}`);
+          if (!opaque(px, py + 1)) segments.push(`M${x} ${y + dy}h${dx}`);
+        }
+        alphaOutlines.push(`<path d="${segments.join('')}" fill="none" stroke="#00ffc8" stroke-width="${unit}"/>`); alphaParts.push(part.id);
+      }
+      const alphaOverlay = Buffer.from(`<svg width="${width}" height="${height}" viewBox="${viewBox}">${alphaOutlines.join('')}</svg>`);
+      const panels = await Promise.all([sourceImage, preview.image].map(async (image, i) => {
+        const meta = await sharp(image).metadata();
+        const iw = meta.width ?? box.size, ih = meta.height ?? box.size;
+        const sx = iw / box.size, sy = ih / box.size;
+        const rx = Math.max(0, Math.min(iw - 1, Math.round(crop.left * sx)));
+        const ry = Math.max(0, Math.min(ih - 1, Math.round(crop.top * sy)));
+        const rw = Math.max(1, Math.min(iw - rx, Math.round(crop.width * sx)));
+        const rh = Math.max(1, Math.min(ih - ry, Math.round(crop.height * sy)));
+        const zoom = await sharp(image).extract({ left: rx, top: ry, width: rw, height: rh }).resize(width, height, { fit: 'fill' }).png().toBuffer();
+        return sharp(zoom).composite([...(i === 0 ? [{ input: alphaOverlay }] : []),
+          { input: overlay(i ? 'target' : 'source') }]).png().toBuffer();
+      }));
+      const joinPanels = (panels: Buffer[], background: string) => sharp({ create: { width: width * panels.length, height, channels: 4, background } })
+        .composite(panels.map((input, i) => ({ input, left: width * i, top: 0 }))).png().toBuffer();
       const save = async (name: string, image: Buffer) => {
         const path = join(destination, `${randomUUID()}-${name}.png`);
         await writeFile(path, image);
@@ -200,8 +271,8 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
       let completionImage: Buffer | undefined, completionCheck: string | undefined;
       if (completion) {
         const completed = await Promise.all((['source', 'target'] as const).map(side => {
-          const contour = Buffer.from(`<svg width="${size}" height="${size}" viewBox="${viewBox}"><path d="${esc(completion[side])}" fill="#ffe6d7" stroke="#cf9d91" stroke-width="0.7"/></svg>`);
-          return sharp({ create: { width: size, height: size, channels: 4, background: '#2b2e35' } })
+          const contour = Buffer.from(`<svg width="${width}" height="${height}" viewBox="${viewBox}"><path d="${esc(completion[side])}" fill="#ffe6d7" stroke="#cf9d91" stroke-width="${unit * 1.4}"/></svg>`);
+          return sharp({ create: { width, height, channels: 4, background: '#2b2e35' } })
             .composite([{ input: contour }, { input: overlay(side) }]).png().toBuffer();
         }));
         panels.push(completed[1]);
@@ -209,7 +280,7 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
         completionCheck = await save('completion', completionImage);
       }
       const traceImage = await joinPanels(panels, '#20242b');
-      inspection = { traceCheck: await save('trace', traceImage), completionCheck, reference: await toAgentPath(task, preview.path),
+      inspection = { crop: [origin[0] + crop.left, origin[1] + crop.top, crop.width, crop.height], panelSize: [width, height], alphaParts, correspondence, traceCheck: await save('trace', traceImage), completionCheck, reference: await toAgentPath(task, preview.path),
         referenceSource: preview.source };
       images.push({ type: 'inputImage', imageUrl: `data:image/png;base64,${traceImage.toString('base64')}` });
       if (completionImage) images.push({ type: 'inputImage', imageUrl: `data:image/png;base64,${completionImage.toString('base64')}` });

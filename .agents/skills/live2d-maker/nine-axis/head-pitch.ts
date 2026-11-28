@@ -7,7 +7,7 @@ import { writeBuilt, type Built } from './head.ts';
 import { modelDocument } from './source.ts';
 import { ownsNode, type OwnershipScope } from './ownership.ts';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
-import { prepareHeadControls, wholeHeadPart, wholeHeadScope } from './head-controls.ts';
+import { prepareHeadControls, wholeHeadPart, headEditableScope } from './head-controls.ts';
 import { nodes, validateHeadNineAxis, checkWarpGeometry, kraReferences, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import type { MaterialLoader } from './kra-materials.ts';
@@ -18,7 +18,7 @@ export type HeadPitchStage = 'head-up' | 'head-down';
 export const isHeadPitchStage = (stage: string): stage is HeadPitchStage => stage === 'head-up' || stage === 'head-down';
 export const headPitchStage = (direction: HeadPitchDirection): HeadPitchStage => direction === 'up' ? 'head-up' : 'head-down';
 export const headPitchAngle = (direction: HeadPitchDirection, scale: AngleScale) => scale.y[direction === 'up' ? 1 : 0];
-export const headPitchScope: OwnershipScope = { ...wholeHeadScope, label: '头部上下' };
+export const headPitchScope: OwnershipScope = { ...headEditableScope, label: '头部上下' };
 export const headPitchPreviewScope = (direction: HeadPitchDirection) => ({
   includes: headPitchScope.includes!, label: `${direction}：预览本方向上下或已有左右`,
   allowsPose: (x: number, y: number) => y === 0 || x === 0 && (direction === 'up' ? y >= 0 : y <= 0),

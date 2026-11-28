@@ -9,13 +9,21 @@ export const wholeHeadScope: OwnershipScope = {
   includes: (part, doc) => partVisible(part, doc, id => wholeHeadPart(id) || withinPart(id, 'neck')),
 };
 
+export const headEditableScope: OwnershipScope = {
+  ...wholeHeadScope, allows: id => ['hair', 'head_accessories'].some(root => withinPart(id, root)),
+};
+
 // Identity controls share each leaf's native parent, leaving fixed neck/body
 // leaves outside the editable head groups. No upstream pose is resampled.
 export function prepareHeadControls(document: HeadNineAxis, prefix: string, name: string, saved?: HeadNineAxis): HeadNineAxis {
   let doc = structuredClone(document);
   const byId = new Map(nodes(doc).map(node => [node.id, node]));
   const paired = (id: string) => byId.get(id)?.mirror ?? pairId(id);
-  const parts = doc.parts.filter(part => !part.context && ownsNode(doc, part, wholeHeadScope));
+  // Old files used the whole-head ordering, including face carriers. Rebuild
+  // that topology only when the saved author actually contains those carriers.
+  const legacyFace = saved?.parts.some(part => ownsNode(doc, doc.parts.find(p => p.id === part.id) ?? part, wholeHeadScope) &&
+    withinPart(part.partId ?? part.id, 'face') && part.parent?.startsWith(prefix + '/'));
+  const parts = doc.parts.filter(part => !part.context && ownsNode(doc, part, legacyFace ? wholeHeadScope : headEditableScope));
   const paint = new Map(parts.filter(part => !part.shadow && part.role !== 'mask').map(part => [part.id, part]));
   const savedParents = new Map(saved?.parts.map(part => [part.id, part.parent]));
   const separate = new Set<string>();
@@ -54,6 +62,12 @@ export function prepareHeadControls(document: HeadNineAxis, prefix: string, name
       rows: legacy ? inheritedRows : Math.max(2, Math.min(inheritedRows, 4)),
       parent: parentId || undefined, targets: [] }]);
     for (const part of doc.parts) if (targets.includes(part.id)) part.parent = id;
+    if (existing && !leaves.every(part => ownsNode(doc, part, headEditableScope))) {
+      const carrier = doc.deformers.find(node => node.id === id)!;
+      // Legacy face corrections remain frozen at their saved geometry.
+      for (const field of ['keyformsY', 'keyformsXY'] as const)
+        if (existing[field]) carrier[field] = structuredClone(existing[field]);
+    }
     controls.set(group, id);
   }
   const pairs = new Map<string, string>();

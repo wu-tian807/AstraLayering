@@ -62,8 +62,7 @@ test('trace fitting respects composed ancestors and descendants and preserves un
   const foldedLowerVisible = samples.filter(s => s.from[1] >= 60).map(tapered);
   const upperOccluded = samples.filter(s => s.from[1] <= 40).map(tapered);
   assert.throws(() => fitWarpToTraces(doc, {
-    id: 'chosen',
-    smoothness: 0.02,
+    id: 'chosen', smoothness: 0.02,
     features: [{ id: 'lower-visible', part: 'art', visibility: 'visible', samples: foldedLowerVisible }],
   }), /拟合未保存/);
   const consistent = fitWarpToTraces(doc, {
@@ -102,12 +101,13 @@ test('trace inspection is read-only; SVG fitting persists real left geometry and
   const tool = createNineAxisFitTool(directory, input, box), author = join(directory, 'face-left.json'), original = await readFile(author, 'utf8');
   const inspected: any = await tool.execute({ action: 'inspect', trace }, signal);
   assert.equal(await readFile(author, 'utf8'), original);
-  const inspectInfo = JSON.parse(inspected.contentItems[0].text), imageInfo = await sharp(inspectInfo.traceCheck).metadata(); assert.equal(imageInfo.width, 600);
+  const inspectInfo = JSON.parse(inspected.contentItems[0].text), imageInfo = await sharp(inspectInfo.traceCheck).metadata(); assert.equal(imageInfo.width, inspectInfo.panelSize[0] * 3);
+  assert.deepEqual(inspectInfo.alphaParts, ['face/face_base']);
   assert.equal(inspectInfo.kraRevision, sha256(await readFile(document)));
   const { data, info: completedInfo } = await sharp(inspectInfo.completionCheck).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  assert.equal(completedInfo.width, 400);
-  assert.deepEqual([...data.subarray((100 * 400 + 100) * 3, (100 * 400 + 100) * 3 + 3)], [255, 230, 215], 'complete source face occupies the first panel without centering over the target');
-  assert.deepEqual([...data.subarray((100 * 400 + 300) * 3, (100 * 400 + 300) * 3 + 3)], [255, 230, 215], 'complete target face remains visible without reference hair');
+  assert.equal(completedInfo.width, inspectInfo.panelSize[0] * 2);
+  assert.deepEqual([...data.subarray((100 * completedInfo.width + 100) * 3, (100 * completedInfo.width + 100) * 3 + 3)], [255, 230, 215], 'complete source face occupies the first panel without centering over the target');
+  assert.deepEqual([...data.subarray((100 * completedInfo.width + inspectInfo.panelSize[0] + 100) * 3, (100 * completedInfo.width + inspectInfo.panelSize[0] + 100) * 3 + 3)], [255, 230, 215], 'complete target face remains visible without reference hair');
   const validTrace = await readFile(trace, 'utf8');
   const { completion: _completion, ...incomplete } = JSON.parse(validTrace);
   await writeFile(trace, JSON.stringify(incomplete));
@@ -186,9 +186,9 @@ test('hair inspect reads the saved editable KRA and requires an explicit or boun
   assert.equal(left.completionCheck, undefined);
   assert.deepEqual(left.completionMismatch, []);
   const pixel = (path: string, x: number) => sharp(path).extract({ left:x, top:2, width:1, height:1 }).removeAlpha().raw().toBuffer().then(bytes=>[...bytes]);
-  assert.equal((await sharp(left.traceCheck).metadata()).width, 400);
+  assert.equal((await sharp(left.traceCheck).metadata()).width, left.panelSize[0] * 2);
   assert.deepEqual(await pixel(left.traceCheck, 2), [0x23, 0x60, 0x46]);
-  assert.deepEqual(await pixel(left.traceCheck, 202), [0xbb, 0x47, 0x2c]);
+  assert.deepEqual(await pixel(left.traceCheck, left.panelSize[0] + 2), [0xbb, 0x47, 0x2c]);
 
   await assert.rejects(f.inspect({ side: 'right' }), /right\.png.*请传入真实的 reference PNG 路径/);
   await f.saveKra(f.editable, '#4871ae');
@@ -198,18 +198,18 @@ test('hair inspect reads the saved editable KRA and requires an explicit or boun
   const explicit = result(await f.inspect({ side: 'right', reference: prepared }));
   assert.deepEqual([explicit.side, explicit.x, explicit.y, explicit.reference, explicit.referenceSource], ['right', 36, 0, prepared, 'explicit']);
   assert.deepEqual(await pixel(explicit.traceCheck, 2), [0x48, 0x71, 0xae]);
-  assert.deepEqual(await pixel(explicit.traceCheck, 202), [0x44, 0x55, 0xcc]);
+  assert.deepEqual(await pixel(explicit.traceCheck, explicit.panelSize[0] + 2), [0x44, 0x55, 0xcc]);
 
   await writeFile(f.right, await f.makePng('#aa44ee'));
   const closed = { ...edge, source: edge.source + 'Z', target: edge.target + 'Z' };
   await f.saveTrace({ curves: [closed], completion: closed });
   const right = result(await f.inspect({ side: 'right' }));
   assert.deepEqual([right.reference, right.referenceSource], [f.right, 'frame']);
-  assert.deepEqual(await pixel(right.traceCheck, 202), [0xaa, 0x44, 0xee]);
-  assert.equal((await sharp(right.traceCheck).metadata()).width, 600);
+  assert.deepEqual(await pixel(right.traceCheck, right.panelSize[0] + 2), [0xaa, 0x44, 0xee]);
+  assert.equal((await sharp(right.traceCheck).metadata()).width, right.panelSize[0] * 3);
   assert.ok(right.completionCheck);
   assert.equal(await readFile(f.author, 'utf8'), original);
-  assert.deepEqual(f.calls, []);
+  assert.equal(f.calls.length, 3, 'inspect reads neutral alpha textures');
 });
 
 test('hair fit seeds horizontal keys, preserves other nodes and directions, and saves separate reports', async t => {
@@ -272,11 +272,12 @@ async function headFitFixture(t: TestContext, stage: HeadFitStage) {
   upstream.axis = 54;
   upstream.parts = [upstream.parts[0], upstream.parts.at(-1)!].map(p => ({ ...p, material: 'transparent' }));
   upstream.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
+  upstream.parts.push({ ...grid('hair/lock', [10, 10, 80, 80]), level: 'hair', partId: 'hair/lock', material: 'transparent', textureBounds: [10, 10, 70, 70] });
   const doc = kraReferences(startContinuation(upstream, stage));
-  const part = stage === 'accessories' ? 'head_accessories/clip' : doc.parts[0].id;
+  const part = stage === 'accessories' ? 'head_accessories/clip' : 'hair/lock';
   if (stage === 'accessories') doc.parts.push({ ...grid(part, [10, 10, 80, 80]), level: 'accessory', partId: 'character:' + part,
     material: 'transparent', textureBounds: [10, 10, 70, 70] });
-  const target = stage === 'accessories' ? part : doc.parts[0].parent!;
+  const target = stage === 'accessories' ? part : doc.parts.find(p => p.id === part)!.parent!;
   const author = join(directory, authorFile(stage)), trace = join(directory, 'trace.json');
   await writeFile(join(upstreamDirectory, 'deformers.json'), JSON.stringify(kraReferences(upstream)));
   await writeFile(author, JSON.stringify(doc));
@@ -304,7 +305,7 @@ for (const [stage, pose, expected, invalid] of [
     const original = await readFile(f.author, 'utf8');
     await assert.rejects(f.execute({ action: 'fit', ...invalid }), /只拟合|拟合要求|需要非零/);
     await assert.rejects(f.execute({ action: 'fit', ...pose, x: 80 }), /超出工程范围/);
-    const blocked = stage === 'head-xy' || stage === 'accessories' ? 'face/face_base' : 'neck';
+    const blocked = 'face/face_base';
     await assert.rejects(f.execute({ action: 'fit', ...pose, id: blocked }), /范围外|斜角修正承载/);
     assert.equal(await readFile(f.author, 'utf8'), original);
 
@@ -331,9 +332,11 @@ test('right-corner inspection requires its own PNG and leaves the supplied image
   await assert.rejects(f.execute({ action: 'inspect', corner: 'right-up' }), /right-up\.png.*请传入真实的 reference PNG 路径/);
   const inspect = result(await f.execute({ action: 'inspect', corner: 'right-up', reference: path }));
   assert.deepEqual([inspect.reference, inspect.referenceSource, inspect.x, inspect.y], [path, 'explicit', 30, 25]);
-  const top = await sharp(inspect.traceCheck).extract({ left: 168, top: 3, width: 168, height: 1 }).removeAlpha().raw().toBuffer();
-  assert.deepEqual([...top.subarray(42 * 3, 42 * 3 + 3)], [255, 0, 0]);
-  assert.deepEqual([...top.subarray(142 * 3, 142 * 3 + 3)], [0, 0, 0]);
+  const [w, h] = inspect.panelSize;
+  const top = await sharp(inspect.traceCheck).extract({ left: w, top: Math.round(h * 3 / 168), width: w, height: 1 }).removeAlpha().raw().toBuffer();
+  const red = Math.round(w * 42 / 168), black = Math.round(w * 142 / 168);
+  assert.deepEqual([...top.subarray(red * 3, red * 3 + 3)], [255, 0, 0]);
+  assert.deepEqual([...top.subarray(black * 3, black * 3 + 3)], [0, 0, 0]);
   await assert.rejects(f.execute({ action: 'inspect', corner: 'left-up', reference: 'missing.png' }), /missing\.png.*请传入真实的 reference PNG 路径/);
   const fit = await f.execute({ action: 'fit', x: 12, y: 9, reference: path });
   const info = result(fit);
@@ -429,7 +432,7 @@ test('XY fits each selected frame into a saved corner, protects axes and the oth
     assert.equal(inspected.reference, join(f.directory, `${corner}.png`));
     const { data, info } = await sharp(inspected.traceCheck).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
-    assert.deepEqual(pixel(300, 100), corner === 'left-up' ? [136, 136, 136] : [170, 187, 204], 'overlay shows this corner\'s selected frame');
+    assert.deepEqual(pixel(inspected.panelSize[0] + Math.floor(inspected.panelSize[0] / 2), Math.floor(inspected.panelSize[1] / 2)), corner === 'left-up' ? [136, 136, 136] : [170, 187, 204], 'overlay shows this corner\'s selected frame');
     const fitted = result(await f.tool.execute({ action: 'fit', corner, trace, id: 'chosen', revision: inspected.revision }, f.signal));
     assert.ok(fitted.report.after[0].maxPixels < .01, JSON.stringify(fitted.report));
     const saved = JSON.parse(await readFile(f.author, 'utf8')), key = `${inspected.x},${inspected.y}`;
@@ -561,4 +564,67 @@ test('XY validates the affected corner independently of the other corner\'s unfi
   assert.ok(fitted.report.after[0].maxPixels < .01);
   const saved = JSON.parse(await readFile(f.author, 'utf8'));
   assert.deepEqual(saved.deformers.find((n: any) => n.id === 'chosen').keyformsXY['-40,-20'], chosen.keyformsXY['-40,-20'], 'opposite corner stays available for its own fitting pass');
+});
+
+
+test('unilateral traces and conflicting occlusion keep unconstrained corners bounded', () => {
+  const chosen = node('correction', [0, 0, 400, 400], 4, 4);
+  const part = { ...node('art', [0, 0, 400, 400]), parent: chosen.id, material: 'transparent' as const, textureBounds: [0, 0, 400, 400] };
+  const doc: HeadNineAxis = { version: 2, kind: 'head-nine-axis', levels: [{ id: 'face', includes: ['face'] }], deformers: [chosen], parts: [part] };
+  const samples = Array.from({ length: 41 }, (_, i) => ({ from: [100, i * 10] as [number, number], to: [110 + i * .15, i * 10] as [number, number] }));
+  const fitted = fitWarpToTraces(doc, { id: chosen.id, features: [
+    { id: 'visible', part: part.id, samples },
+    { id: 'hidden', part: part.id, visibility: 'occluded', weight: 100, samples: [{ from: [100, 0], to: [400, 180] }, { from: [400, 0], to: [700, 180] }] },
+  ] });
+  assert.ok(fitted.report.after[0].maxPixels < 1, JSON.stringify(fitted.report));
+  const values = fitted.doc.deformers[0].keyforms['-30'];
+  const rest = chosen.keyforms['0'];
+  assert.ok(Math.max(...values.map((p: number[], i: number) => Math.hypot(p[0] - rest[i][0], p[1] - rest[i][1]))) < 40);
+  for (let r = 0; r <= chosen.rows; r++) for (let c = 0; c < chosen.cols; c++) {
+    const i = r * (chosen.cols + 1) + c;
+    assert.ok((values[i + 1][0] - values[i][0]) / 100 > .4);
+  }
+});
+
+test('inspect focuses small traces, draws matched arc markers and isolated alpha', async t => {
+  const f = await hairFitFixture(t);
+  const edge = { ...f.contour(), source: 'M30 30L40 30L40 40', target: 'M32 31L42 31L42 41' };
+  await f.saveTrace({ curves: [edge] });
+  const inspected = result(await f.inspect());
+  assert.deepEqual(inspected.crop, [22, 22, 28, 27]);
+  assert.ok(inspected.panelSize[0] >= 512);
+  assert.deepEqual(inspected.alphaParts, [f.names[1]]);
+  assert.deepEqual(inspected.correspondence[0].source, [[30,30],[35,30],[40,30],[40,35],[40,40]]);
+  assert.deepEqual(inspected.correspondence[0].target, [[32,31],[37,31],[42,31],[42,36],[42,41]]);
+  const { data, info } = await sharp(inspected.traceCheck).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [cx, cy, cw, ch] = inspected.crop, [w,h] = inspected.panelSize;
+  for (const [panel, key] of [[0, 'source'], [1, 'target']] as const) for (const [x,y] of inspected.correspondence[0][key]) {
+    const px = Math.floor((x-cx)/cw*w) + panel*w, py = Math.floor((y-cy)/ch*h);
+    const i = (py * info.width + px) * info.channels;
+    assert.notDeepEqual([...data.subarray(i,i+3)], panel ? [0xbb,0x47,0x2c] : [0x23,0x60,0x46]);
+  }
+  // Widen bounds to expose the actual texture edge under the merged artwork.
+  await f.saveTrace({ curves: [f.contour()] });
+  const full = result(await f.inspect());
+  const strip = await sharp(full.traceCheck).extract({ left: Math.floor((12-full.crop[0])/full.crop[2]*full.panelSize[0])-2, top: Math.round((40-full.crop[1])/full.crop[3]*full.panelSize[1]), width: 5, height: 1 }).removeAlpha().raw().toBuffer();
+  assert.ok(Array.from({length: 5}, (_,i) => strip[i*3+1] > 150 && strip[i*3+2] > 100).some(Boolean), 'cyan neutral alpha edge is visible');
+});
+
+
+test('dense local strips preserve adjacent grid spacing on incremental corrections', () => {
+  const chosen = node('correction', [0, 0, 400, 400], 6, 6), parent = node('parent', [0,0,400,400]);
+  chosen.parent = parent.id;
+  const part = { ...node('art', [0,0,400,400]), parent: chosen.id, material: 'transparent' as const, textureBounds: [0,0,400,400] };
+  const doc: HeadNineAxis = { version: 2, kind: 'head-nine-axis', levels: [{id:'face',includes:['face']}], deformers: [parent,chosen], parts:[part] };
+  const samples = Array.from({length:81}, (_,i) => {
+    const x = 180 + i%9*5, y = 100 + Math.floor(i/9)*25;
+    return {from:[x,y] as [number,number],to:[200+(x-200)*.65+15,y] as [number,number]};
+  });
+  const fit = fitWarpToTraces(doc,{id:chosen.id,features:[{id:'strip',part:part.id,samples}]});
+  assert.ok(fit.report.after[0].maxPixels < 1, JSON.stringify(fit.report));
+  const values=fit.doc.deformers[1].keyforms['-30'];
+  for(let r=0;r<=chosen.rows;r++)for(let c=0;c<chosen.cols;c++) {
+    const i=r*(chosen.cols+1)+c;
+    assert.ok((values[i+1][0]-values[i][0])/(400/6)>.4);
+  }
 });

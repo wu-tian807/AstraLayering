@@ -71,14 +71,24 @@ export function fitWarpToTraces(document, options) {
       }
   };
   for (const row of rows) add(row.basis, row.weight * (row.occluded ? occludedScale : 1), row.residual);
-  // Penalize changes in curvature, rather than opposing translation/scale.
+  // Membrane energy on incremental displacement removes the affine nullspace
+  // of curvature alone, while a constant translation remains free. Child and
+  // Y/XY corrections should stay close to their already-deformed baseline.
+  const membrane = Math.max(0.0005, smoothness * (selected.parent || field !== 'keyforms' ? 0.3 : 0.2));
+  for (let r = 0; r <= selected.rows; r++) for (let c = 0; c <= selected.cols; c++) {
+    const i = r * (selected.cols + 1) + c;
+    for (const step of [c < selected.cols ? 1 : 0, r < selected.rows ? selected.cols + 1 : 0]) if (step) {
+      const a = new Float64Array(count); a[i] = -1; a[i + step] = 1; add(a, membrane);
+    }
+  }
+  // Curvature keeps the displacement field smooth between observed contours.
   for (let r = 0; r <= selected.rows; r++) for (let c = 0; c <= selected.cols; c++) {
     const middle = r * (selected.cols + 1) + c;
     for (const step of [c > 0 && c < selected.cols ? 1 : 0, r > 0 && r < selected.rows ? selected.cols + 1 : 0]) if (step) {
       const a = new Float64Array(count); a[middle - step] = 1; a[middle] = -2; a[middle + step] = 1; add(a, smoothness);
     }
   }
-  for (let i = 0; i < count; i++) { matrix[i][i] += 1e-5; for (let j = 0; j < i; j++) matrix[j][i] = matrix[i][j]; }
+  for (let i = 0; i < count; i++) { matrix[i][i] += 1e-4; for (let j = 0; j < i; j++) matrix[j][i] = matrix[i][j]; }
   const delta = rhs.map(b => cholesky(matrix, b));
   return current.map((v, i) => v + delta[i % 2][Math.floor(i / 2)]);
   };

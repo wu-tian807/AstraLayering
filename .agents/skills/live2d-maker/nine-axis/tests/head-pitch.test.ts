@@ -109,11 +109,7 @@ test('up/down reuse the KRA and merge exact half-axis functions without changing
   const f = await fixture(t);
   for (const direction of headPitchDirections) {
     const folder = join(f.output, direction); await seedHeadPitch(folder, f.upstream, f.task, direction, scale); await f.paint(direction, folder);
-    if(direction==='up'){
-      const path=join(folder,'head-up.json'),author=JSON.parse(await readFile(path,'utf8'));
-      const neutralFace=author.deformers.find((n:any)=>n.id===author.parts[0].parent);delete neutralFace.keyformsY;
-      await f.put(path,author);
-    }
+
     await f.put(join(folder, 'deformers.json'), JSON.parse(await readFile(join(folder, `head-${direction}.json`), 'utf8')));
     assert.equal((await readdir(folder)).some(p => p.endsWith('.kra')), false);
   }
@@ -233,4 +229,39 @@ test('the normal edit tool restricts head-pitch to its signed Y half-axis', asyn
   await assert.rejects(edit.execute({ operations: [{ action: 'transform', id: carrier, y: -25, translate: [0, -1] }] }, signal), Error);
   await assert.rejects(edit.execute({ operations: [{ action: 'mirror', targets: [carrier], x: 30, y: 25 }] }, signal), Error);
   await assert.rejects(edit.execute({ operations: [{ action: 'create_warp', id: 'extra', targets: [] }] }, signal), Error);
+});
+
+
+test('new head authors protect face geometry; legacy face carriers validate but remain uneditable', async t => {
+  const f = await fixture(t), upstream = f.doc;
+  for (const [stage, prefix] of [['head-up', 'pitch'], ['head-xy', 'corners']] as const) {
+    const initialize = (saved?: HeadNineAxis) => stage === 'head-up'
+      ? initializeHeadPitch(upstream, stage, scale, saved) : initializeHeadCorners(upstream, scale, saved);
+    const check = (doc: HeadNineAxis) => stage === 'head-up'
+      ? checkHeadPitch(doc, upstream, stage, scale) : checkHeadCorners(doc, upstream, scale);
+    const fresh = initialize(), face = upstream.parts[0], freshFace = fresh.parts.find(p => p.id === face.id)!;
+    for (const part of upstream.parts.filter(p => p.level === 'face'))
+      assert.deepEqual(fresh.parts.find(p => p.id === part.id), part);
+    assert.ok(headPitchScope.includes!(freshFace, fresh));
+    const changed = editNineAxis(fresh, [{ action: 'transform', id: face.id, x: stage === 'head-up' ? 0 : -30, y: 25, translate: [2,1] }]);
+    assert.throws(() => check(changed));
+    // Reconstruct the old whole-head topology from its saved face parent.
+    const hint = structuredClone(upstream);
+    hint.parts[0].parent = prefix + '/legacy';
+    let legacy = initialize(hint);
+    const faceControl = legacy.parts.find(p => p.id === face.id)!.parent!;
+    legacy = editNineAxis(legacy, [{ action: 'transform', id: faceControl, x: stage === 'head-up' ? 0 : -30, y: 25, translate: [2,1] }]);
+    assert.doesNotThrow(() => check(legacy));
+    const withoutMirror = structuredClone(legacy);
+    delete withoutMirror.deformers.find(n => n.id === faceControl)!.mirror;
+    assert.doesNotThrow(() => check(withoutMirror));
+    assert.deepEqual(initialize(legacy).deformers.find(n => n.id === faceControl), legacy.deformers.find(n => n.id === faceControl));
+    const folder = join(f.output, stage), filename = stage === 'head-up' ? 'head-up.json' : 'head-xy.json';
+    await f.put(join(folder, filename), legacy);
+    const tool = createContinuationEditTool(folder, f.upstream, stage, scale, f.task);
+    for (const id of [face.id, faceControl]) await assert.rejects(tool.execute({ operations: [
+      { action: 'transform', id, x: stage === 'head-up' ? 0 : -30, y: 25, translate: [1,0] },
+    ] }, new AbortController().signal));
+    assert.deepEqual(JSON.parse(await readFile(join(folder, filename), 'utf8')), legacy);
+  }
 });

@@ -302,7 +302,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const { head } = await getTurnInput();
       return createNineAxisFitTool(output, head, await crop(), scale, { stage, upstreamDirectory, ownership,
         ...(stage === 'hair' || stage === 'accessories' ? { materialize } : {}) },
-        { taskRoot: task, referenceDirectory: stage === 'head-xy' ? cornerFrames : frames });
+        { taskRoot: task, materialize, referenceDirectory: stage === 'head-xy' ? cornerFrames : frames });
     };
     if (pitch) {
       const upstream = join(directory, 'step09_head-accessories'), stage = headPitchStage(pitch);
@@ -342,7 +342,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const edit = axis === 'left' ? createHeadEditTool(output, head, box, scale, task, preparation) : createContinuationEditTool(output, upstream, stage ?? 'xy', scale, task, materialize);
     const referenceDirectory = axis ? frames : cornerFrames;
     const svg = createSvgPreviewTool({ directory: output, reference: join(referenceDirectory, axis ? `${axis}.png` : 'left-up.png'), canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] });
-    return [bitmap, view, edit, createNineAxisFitTool(output, head, box, scale, continuation, { taskRoot: task, referenceDirectory }), axis ? svg : { ...svg, async execute(value, signal, context) {
+    return [bitmap, view, edit, createNineAxisFitTool(output, head, box, scale, continuation, { taskRoot: task, referenceDirectory, materialize }), axis ? svg : { ...svg, async execute(value, signal, context) {
       const args = value as { mode?: string; reference?: string };
       if (args?.mode === 'edge' && !args.reference) throw Error('斜向 edge 必须指定所选 corner 参考帧');
       return svg.execute(value, signal, context);
