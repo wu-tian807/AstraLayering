@@ -1,4 +1,4 @@
-import { rm, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { readStep, runStep, type ChainStep, type StepStatus } from './step-chain.ts';
 import { stepName, stepNumber } from './step-paths.js';
@@ -46,9 +46,8 @@ export type SectionRun = {
   dryRun?: boolean;
   signal?: AbortSignal;
   progress?: (message: string) => void;
-  // Read-only checks for the plan and for kept deliveries.
+  // Read-only checks for the plan.
   check?(plan: SectionRunPlan): Promise<void>;
-  keep?(step: ChainStep, plan: SectionRunPlan): Promise<void>;
   // Right before steps run; not in a dry run.
   prepare?(plan: SectionRunPlan): Promise<void>;
   // The work a step still needs, or nothing for a completed step that is kept.
@@ -59,16 +58,24 @@ export type SectionRun = {
   finished?(step: ChainStep): Promise<boolean>;
 };
 
-async function requireDeliveries(step: PlannedStep, kept: boolean): Promise<void> {
+async function hasFile(path: string): Promise<boolean> {
+  const info = await stat(path).catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  });
+  return Boolean(info?.isFile() && info.size > 0);
+}
+
+export async function requireStepInputs(consumer: string, directory: string, files: readonly string[]): Promise<void> {
+  for (const file of files) {
+    const path = resolve(directory, file);
+    if (!await hasFile(path)) throw new Error(`${consumer} 缺少输入：${path}`);
+  }
+}
+
+async function requireDeliveries(step: PlannedStep): Promise<void> {
   for (const file of step.requiredFiles ?? []) {
     const path = resolve(step.directory, file);
-    const info = await stat(path).catch(error => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    });
-    if (!info?.isFile() || info.size === 0) {
-      const state = kept ? '已标记完成但交付缺失' : '缺少有效交付';
-      throw new Error(`${step.id} ${state}：${path}。请恢复文件，或重试该步骤。`);
-    }
+    if (!await hasFile(path)) throw new Error(`${step.id} 缺少有效交付：${path}。请恢复文件，或重试该步骤。`);
   }
 }
 
@@ -84,36 +91,29 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
     }
   }
   await run.check?.(plan);
-  for (const step of prefix) await keep(step);
-  for (const step of plan.selected) if (plan.statuses.get(step.id) === 'completed') await keep(step);
-  async function keep(step: PlannedStep) {
-    await requireDeliveries(step, true);
-    await run.keep?.(step, plan);
-  }
   if (!run.dryRun) {
     run.signal?.throwIfAborted();
     await run.prepare?.(plan);
   }
   for (const step of plan.selected) {
     run.signal?.throwIfAborted();
-    let status = plan.statuses.get(step.id)!;
-    // An unmarked directory never started properly: remove it, then run the step afresh.
-    if (status === 'unmarked' && !run.dryRun) {
-      await rm(step.directory, { recursive: true, force: true });
-      plan.statuses.set(step.id, status = 'absent');
-    }
-    const work = await run.step(step, status, plan);
-    if (!work) {
-      if (status !== 'completed') throw new Error(`${step.id} 尚未完成，不能跳过`);
-      continue;
-    }
-    if (status === 'completed') throw new Error(`${step.id} 已完成，不能重跑`);
-    if (run.dryRun) { await work(); continue; }
-    const outcome = await runStep(step.directory, status, async () => {
+    const status = plan.statuses.get(step.id)!;
+    const execute = async () => {
+      const work = await run.step(step, status, plan);
+      if (status === 'completed') {
+        if (work) throw new Error(`${step.id} 已完成，不能重跑`);
+        return;
+      }
+      if (!work) throw new Error(`${step.id} 尚未完成，不能跳过`);
       await work();
+    };
+    if (run.dryRun || status === 'completed') { await execute(); continue; }
+    const outcome = await runStep(step.directory, status, async () => {
+      plan.statuses.set(step.id, 'running');
+      await execute();
       run.signal?.throwIfAborted();
       if (await run.finished?.(step) === false) return false;
-      await requireDeliveries(step, false);
+      await requireDeliveries(step);
     });
     plan.statuses.set(step.id, outcome);
     if (outcome === 'running') break;

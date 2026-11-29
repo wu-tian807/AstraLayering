@@ -98,6 +98,8 @@ pnpm web --port 4387
 | 重试／`--retry` | 删除所选步骤的产物与会话，重新制作 |
 | 停止／`--stop` | 停止制作，保留进度 |
 
+步骤目录已有文件但缺少标记时，执行器补写 `.running`，按本步实际产物继续。已有 `.completed` 的步骤直接跳过。下游步骤读取所需文件时检查输入，缺失时报告消费步骤及文件路径。
+
 ```sh
 pnpm start --name my-character --resume --background
 pnpm start --name my-character --retry --section raster-layering --step step02 --background

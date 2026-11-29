@@ -87,7 +87,8 @@ test('the deterministic roll step requires completed corners and can retry using
   const modelPath = join(output, 'deformers.json'), saved = await readFile(modelPath, 'utf8');
   assert.deepEqual(JSON.parse(saved), prepareHeadRoll(original));
   await rename(marker, join(nine, upstream, '.running'));
-  await assert.rejects(runWorkflow(options, dependencies), Error);
+  await runWorkflow(options, dependencies);
+  assert.equal(await readFile(modelPath, 'utf8'), saved);
   await rename(join(nine, upstream, '.running'), marker);
   await applyStepAction({ ...options, section: 'nine-axis', action: 'retry' });
   await runWorkflow(options, dependencies);

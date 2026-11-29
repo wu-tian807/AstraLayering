@@ -5,8 +5,7 @@ import { copyAsPng, pngBytes } from '../shared/png.ts';
 import sharp from 'sharp';
 import { dirname, join, resolve } from 'node:path';
 import { readPreparationOptions } from '../shared/part/preparation-cache.ts';
-import { standardReferenceSteps } from '../shared/step-paths.js';
-import { inspectSection, runSection, stepName, type SectionPlan } from '../shared/step-section.ts';
+import { inspectSection, requireStepInputs, runSection, stepName, type SectionPlan } from '../shared/step-section.ts';
 import type { PreparationInput, PreparationReferences } from '../shared/part/preparation-types.ts';
 import { exists, findImage, preparationSteps, produce, publishStandardCanvas, reuseReference,
   sectionOf, stageNumber, stageStep, stepStage, writeJson, type PreparationStage, type PreparationStep } from './preparation-state.ts';
@@ -56,14 +55,11 @@ export async function loadPreparedReferences(runName: string, root?: string, sta
   const refs = await references(runName, root), directory = refs.directory;
   const saved = await readPreparationOptions(directory);
   if (standard !== undefined && saved !== undefined && standard !== saved) throw modeError(directory, saved);
-  const steps = await preparationSteps(refs, inputDirectory(runName, root)), paths = outputs(steps);
+  const steps = await preparationSteps(refs, inputDirectory(runName, root));
   const plan = await inspectSection(sectionOf(directory), steps);
-  const missing: string[] = [];
-  for (const step of plan.chain) {
-    const path = paths.get(step.id);
-    if (unfinished(plan, step.id) || (path && !await exists(path))) missing.push(`${step.id}：${path ?? step.directory}`);
-  }
+  const missing = plan.chain.filter(step => unfinished(plan, step.id)).map(step => `${step.id}：${step.directory}`);
   if (missing.length) throw new Error(`前置参考未完成：\n${missing.join('\n')}\n请先完成参考准备。`);
+  await requireStepInputs('part-layering 分组制作', directory, [refs.simplifiedSubject, refs.baseSubject]);
   return refs;
 }
 
@@ -94,15 +90,9 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
   const needsOriginal = () => new Error('首次启动或原图缺失时，需要 --image <角色图片路径>');
   await runSection({ directory: sectionOf(directory), steps: defined, progress, range, signal,
     async prepare() { await mkdir(directory, { recursive: true }); },
-    async check(plan) {
+    async check() {
       const saved = await readPreparationOptions(directory);
-      if (saved !== undefined && saved !== standard && !unfinished(plan, stageStep('options'))) throw modeError(directory, saved);
-      if (source || initial.originalImage) return;
-      const pending = plan.selected.find(step => unfinished(plan, step.id));
-      const pendingStandard = standardReferenceSteps.some(id => plan.defined.has(id) && unfinished(plan, id));
-      if (pending?.id === stageStep('original') || (pending && !initial.standardImage && !pendingStandard)) {
-        throw needsOriginal();
-      }
+      if (saved !== undefined && saved !== standard) throw modeError(directory, saved);
     },
     async step(step, status) {
       const stage = stepStage(step.id);
@@ -118,10 +108,10 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
     if (id === 'simplified') progress?.('简化图片：沿用已有参考');
     if (id === 'base') progress?.('素体换装：沿用已有参考');
   }
-  async function prepared(stage: 'simplified' | 'base', target: string, refs: PreparationReferences,
+  async function prepared(stage: 'simplified' | 'base', target: string,
     generate: (output: string, processGenerated: ProcessGenerated) => Promise<ReferenceChoice | void>) {
-    const standard = refs.standardImage;
-    if (!standard) throw new Error('参考后处理缺少 standard.png');
+    const standard = join(directory, 'standard.png');
+    await requireStepInputs(stageStep(stage), directory, ['standard.png']);
     const records = join(sectionOf(directory), stageStep(stage));
     const pending = join(records, `${stage}-input.png`);
     if (await exists(target)) {
@@ -151,9 +141,14 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
     switch (id) {
       case 'original':
         await mkdir(inputs, { recursive: true });
-        if (!await exists(output)) await produce(output, temporary => copyAsPng(source!, temporary));
+        if (!await exists(output)) {
+          if (!source) throw needsOriginal();
+          await produce(output, temporary => copyAsPng(source, temporary));
+        }
         return;
-      case 'options': return writeJson(output, { standard });
+      case 'options':
+        if (!await exists(output)) await writeJson(output, { standard });
+        return;
       case 'standard':
       case 'cutout':
       case 'passthrough': {
@@ -175,11 +170,13 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         return;
       }
       case 'simplified':
-        return prepared('simplified', output, refs, async (temporary, processGenerated) =>
+        return prepared('simplified', output, async (temporary, processGenerated) =>
           steps.simplify(refs.standardImage!, temporary, readPrompt('step05_simplified', refs), processGenerated));
       case 'base':
-        return prepared('base', output, refs, async (temporary, processGenerated) =>
-          steps.baseSubject(refs.simplifiedSubject, temporary, readPrompt('step06_base', refs), processGenerated));
+        return prepared('base', output, async (temporary, processGenerated) => {
+          await requireStepInputs(stageStep(id), directory, [refs.simplifiedSubject]);
+          return steps.baseSubject(refs.simplifiedSubject, temporary, readPrompt('step06_base', refs), processGenerated);
+        });
       case 'ready':
     }
   }

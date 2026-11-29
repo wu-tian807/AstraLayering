@@ -79,12 +79,12 @@ test('2K 的衣服参考在交付前超分，后处理失败后沿用已生成�
   assert.equal(attempts, 2);
 });
 
-test('deleting clothing reference is refused; retrying the step regenerates from the saved character', async t => {
+test('a missing clothing reference is reported by the consumer; removing its marker allows preparation', async t => {
   const f = await fixture(t);
   const refs = await prepareReferences({ runName: f.runName }, f.steps);
   await rm(refs.baseSubject);
   await assert.rejects(loadPreparedReferences(f.runName), Error);
-  await assert.rejects(prepareReferences({ runName: f.runName }, f.steps), Error);
+  await prepareReferences({ runName: f.runName }, f.steps);
   assert.equal(f.calls.length, 1);
   await rm(join(dirname(f.directory), clothingPreparationStep, '.completed'));
   await prepareReferences({ runName: f.runName }, f.steps);

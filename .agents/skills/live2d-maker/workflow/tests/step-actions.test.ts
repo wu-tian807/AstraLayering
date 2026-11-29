@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { artifactPath, draftPath } from '../../shared/part/artifact-facts.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
-import { partSteps } from '../../shared/step-paths.js';
+import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
 import { readStep } from '../../shared/step-chain.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { acquireTaskLock } from '../state.ts';
@@ -134,6 +134,37 @@ test('任务级重试也重做已标记完成但缺少交付的步骤；继续�
   assert.match(await task('retry'), /step02[\s\S]*step13_merge|step13_merge[\s\S]*step02/);
   assert.equal((await readStep(lost)).status, 'absent'); assert.equal((await readStep(merge)).status, 'absent');
   assert.equal((await readStep(intact)).status, 'completed');
+});
+
+test('任务级恢复也能清除无标记步骤的会话，保留草稿', async t => {
+  const f = await fixture(t), root = join(f.task, 'raster-layering'), step = join(root, 'step02');
+  const session = sessionPath(root, 'step02');
+  await put(join(step, 'draft.kra'), 'saved draft');
+  await put(session, JSON.stringify({ threadId: 'lost-marker' }));
+  await applyTaskAction({ name: 'case', dir: f.dir, action: 'resume' });
+  assert.equal((await readStep(step)).status, 'unmarked');
+  await gone(session);
+  assert.equal(await text(join(step, 'draft.kra')), 'saved draft');
+});
+
+test('明确重试参考准备时清除本步存于 references 的交付', async t => {
+  const f = await fixture(t);
+  const part = join(f.task, 'part-layering'), clothing = join(f.task, 'clothing-part-layering');
+  const standard = join(part, 'references/standard.png');
+  await put(standard, 'retained');
+  for (const [section, root, id, output] of [
+    ['part-layering', part, partSteps.simplified, 'simplified-subject.png'],
+    ['part-layering', part, partSteps.base, 'base-subject.png'],
+    ['clothing-part-layering', clothing, clothingPreparationStep, 'clothing.png'],
+  ]) {
+    const path = join(root, 'references', output);
+    await put(join(root, id, '.completed'), '');
+    await put(path, 'published reference');
+    await f.act(section, id, 'retry');
+    await gone(path);
+    assert.equal((await readStep(join(root, id))).status, 'absent');
+  }
+  assert.equal(await text(standard), 'retained');
 });
 
 test('part 合并与遮挡重试删除步骤外的产物；已完成步骤只能重试', async t => {

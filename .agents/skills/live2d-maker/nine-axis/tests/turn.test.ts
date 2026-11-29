@@ -507,6 +507,64 @@ test('单跑视频步骤只交付三路视频，选帧由后续步骤完成', as
   await assert.rejects(access(join(task,'nine-axis/step03_frames')), {code:'ENOENT'});
 });
 
+test('an unmarked video step reuses saved clips and keeps the pending provider job', async t => {
+  const { root, task } = await fixture(t), directory = join(task, 'nine-axis/step02_video');
+  await mkdir(directory, { recursive: true });
+  const left = Buffer.from('existing left video'), up = Buffer.from('existing up video');
+  const down = Buffer.from('resumed down video');
+  const job = { version: 1, id: 'pending-down', requestHash: 'a'.repeat(64) };
+  await writeFile(join(directory, 'left.mp4'), left);
+  await writeFile(join(directory, 'up.mp4'), up);
+  await writeFile(join(directory, 'down.job.json'), JSON.stringify(job));
+  let calls = 0;
+  await runWithFFmpeg({ name: 'case', dir: root, step: 'step02_video' }, {
+    environment: loadWorkflowEnvironment({}),
+    async generate(_prompt, _image, options) {
+      calls++;
+      assert.deepEqual(await options?.checkpoint?.read(), job);
+      return { id: job.id, status: { status: 'completed' }, bytes: down };
+    },
+  });
+  assert.equal(calls, 1);
+  for (const [name, bytes] of [['left', left], ['up', up], ['down', down]] as const) {
+    assert.deepEqual(await readFile(join(directory, `${name}.mp4`)), bytes);
+  }
+  assert.equal((await readStep(directory)).status, 'completed');
+});
+
+for (const marked of [true, false]) test(`unmarked angle parent recovers copied corner videos with ${marked ? 'a completed marker' : 'only deliveries'}`, async t => {
+  const { root, task } = await fixture(t), nine = join(task, 'nine-axis');
+  const parent = join(nine, 'step04_angles'), directory = join(parent, 'video'), frames = join(nine, 'step03_frames');
+  await mkdir(directory, { recursive: true });
+  await mkdir(frames, { recursive: true });
+  await writeFile(join(frames, 'up.png'), 'up-first');
+  await writeFile(join(frames, 'down.png'), 'down-first');
+  let seeded = 0;
+  await produceCornerVideos(directory, frames, async () => {
+    const id = `saved-${++seeded}`;
+    return { id, status: { status: 'completed' }, bytes: Buffer.from(id) };
+  }, { up: 'up', down: 'down' }, { model: 'fixture' });
+  if (marked) await writeFile(join(directory, '.completed'), '');
+  await rm(join(frames, 'up.png'));
+  await rm(join(frames, 'down.png'));
+  await writeFile(join(parent, 'notes.txt'), 'retain unrelated notes');
+  const files = ['left-up.mp4', 'left-down.mp4'];
+  const before = await Promise.all(files.map(name => readFile(join(directory, name))));
+  const records = async () => JSON.parse(await readFile(join(directory, 'videos.json'), 'utf8'));
+  const savedRecords = await records();
+  await runWithFFmpeg({ name: 'case', dir: root, step: 'step04_angles/video' }, {
+    environment: loadWorkflowEnvironment({}),
+    resolveInput: async () => assert.fail('saved corner videos do not need the original artwork'),
+  });
+  const result = await records();
+  assert.deepEqual(await Promise.all(files.map(name => readFile(join(directory, name)))), before);
+  for (const direction of ['left-up', 'left-down']) assert.equal(result[direction].videoId, savedRecords[direction].videoId);
+  assert.equal((await readStep(directory)).status, 'completed');
+  assert.equal((await readStep(parent)).status, 'running');
+  assert.equal(await readFile(join(parent, 'notes.txt'), 'utf8'), 'retain unrelated notes');
+  assert.equal((await readStep(join(parent, 'model'))).status, 'absent');
+});
+
 test('俯仰以实际 MP4 为准，修改提示词不自动废弃已有视频', async t => {
   const { root, task } = await fixture(t), nine = join(task, 'nine-axis'), front = join(nine, 'step02_video'), pitch = join(nine, 'pitch');
   const sample = join(root, 'sample.mp4'), ffmpeg = await testVideo(t, sample);

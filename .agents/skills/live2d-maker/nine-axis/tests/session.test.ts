@@ -217,6 +217,8 @@ for (const step of ['step03_frames', 'step05_frames'] as const) test(`${step} Âç
   await put(join(output,'.running'),'');
   const { createFramesHead }=await import('../run.ts');
   const names=step==='step03_frames'?['left','up','down']:['left-up','left-down'];
+  const videos=join(f.section,step==='step03_frames'?'step02_video':'step04_angles/video');
+  for (const view of names) await put(join(videos, view + '.mp4'), 'fixture video');
   const png=await sharp({create:{width:4,height:4,channels:3,background:'#888'}}).png().toBuffer();
   const agents={
     async run(): Promise<AgentResult> {assert.fail('frames use their saved step session');},
@@ -225,7 +227,6 @@ for (const step of ['step03_frames', 'step05_frames'] as const) test(`${step} Âç
         assert.equal(task.prompt, workspacePrompt('choose frames', executionPaths({ cwd: f.section, outputDirectory: output }, f.section)));
         await options.onSessionStarted?.(id??'frames-thread','codex');
         for(const name of names) for(const file of [`${name}.png`,`frames/${name}.png`]) { await mkdir(dirname(join(output,file)),{recursive:true}); await writeFile(join(output,file),png); }
-        const videos=join(f.section,step==='step03_frames'?'step02_video':'step04_angles/video');
         await put(join(output,'selected-frames.json'),JSON.stringify({version:1,frames:Object.fromEntries(names.map(name=>[name,{video:join(videos,name+'.mp4'),path:name+'.png',frameIndex:0,reason:'fixture'}]))}));
         return {text:'{"error":null}',images:[],threadId:'frames-thread',harness:'codex'};
       }, async close() {},

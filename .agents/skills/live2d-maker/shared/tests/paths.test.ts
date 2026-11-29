@@ -16,7 +16,7 @@ test('相对输入总是从任务根解析，不受管线或启动目录影响',
   assert.equal(sectionDirectory('sample', 'raster-layering'), join(taskDirectory('sample'), 'raster-layering'));
 });
 
-test('同名任务的管线互为输入；raster 直接读取且重跑仅清理自身目录', async t => {
+test('同名任务的管线互为输入；raster 缺标记时复用本步产物', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'shared-run-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const name = 'case', part = sectionDirectory(name, 'part-layering', root);
@@ -37,7 +37,8 @@ test('同名任务的管线互为输入；raster 直接读取且重跑仅清理�
   assert.equal(await readFile(join(part, 'parts/face.svg'), 'utf8'), 'original part');
   await rm(join(raster, 'step01/.completed'));
   await runWorkflow({ name, krita: process.execPath }, deps);
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
+  assert.equal(await readFile(join(raster, 'step01/.completed'), 'utf8'), '');
   assert.equal(await readFile(join(part, 'parts/face.svg'), 'utf8'), 'original part');
   assert.equal(await readFile(join(clothing, '.completed'), 'utf8'), 'another section');
 });

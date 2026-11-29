@@ -132,14 +132,19 @@ test('seed and edit use the upstream KRA without copying it, preserve asymmetric
   ]) await assert.rejects(edit.execute({ operations: [operation] }, signal));
 });
 
-test('official corners run one ordinary step, preserve upstream and refuse incomplete head-pitch delivery', async t => {
+test('official corners preserve upstream and consume the merged head-pitch model', async t => {
   useKnowledge(defaultKnowledgeDirectory); const f = await fixture(t), before = await readFile(join(f.upstream, 'deformers.json')); let calls = 0;
   await runWorkflow(f.options, { ...f.dependencies, fitHeadCorners: async (folder, _prompt, verify) => { calls++; await f.paint(folder); await verify!(); } });
   assert.equal(calls, 1); assert.equal((await readStep(f.output)).status, 'completed');
   assert.deepEqual(await readFile(join(f.upstream, 'deformers.json')), before);
   assert.ok(!(await readdir(f.output)).includes('up'));
   await rm(join(f.upstream, 'down/notes.md'));
-  await assert.rejects(runWorkflow(f.options, { ...f.dependencies, fitHeadCorners: async () => assert.fail('bad upstream cannot dispatch') }));
+  await runWorkflow(f.options, { ...f.dependencies, fitHeadCorners: async () => assert.fail('completed corners cannot dispatch') });
+  await rm(join(f.output, '.completed'));
+  await rm(join(f.upstream, 'deformers.json'));
+  await assert.rejects(runWorkflow(f.options, { ...f.dependencies, fitHeadCorners: async () => assert.fail('missing upstream model cannot dispatch') }),
+    { code: 'ENOENT', path: join(f.upstream, 'deformers.json') });
+  assert.equal((await readStep(f.output)).status, 'running');
 });
 
 test('continue, resume and retry reuse normal single-step session recovery and retain all upstream artwork and authors', async t => {
