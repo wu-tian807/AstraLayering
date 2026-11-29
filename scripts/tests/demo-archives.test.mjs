@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, stat, readdir } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { snapshot } from '../../web/snapshot.ts';
+import { studioProject } from '../../web/studio-project.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const json = async path => JSON.parse(await readFile(join(root, path), 'utf8'));
@@ -49,10 +50,25 @@ test('Tanuki exported completion markers survive omitted process images in the w
   assert.deepEqual(shadow.messages, {});
 });
 
-test('Pink Doll retains its completed static archive without head motion files or metadata', async () => {
+test('Pink Doll archive opens the completed head motion model with its own KRA', async () => {
   const base = 'demos/pink-doll';
-  assert.ok(!(await readdir(join(root, base))).some(name => /nine-axis|nineAxis|九轴/i.test(name)));
   const run = await json(base + '/run.json');
-  assert.equal(run.archive, true); assert.equal(run.to, 'shadow'); assert.equal(run.sections['nine-axis'], undefined);
-  assert.ok(!/nine-axis|nineAxis|九轴/i.test(await readFile(join(root, base, 'README.md'), 'utf8')));
+  assert.equal(run.archive, true);
+  assert.equal(run.to, 'nine-axis');
+  assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
+  assert.equal(run.runner, undefined);
+
+  const project = await studioProject(join(root, base), 'pink-doll', join(root, 'demos'), 'mask');
+  assert.equal(project.nineAxis.available, true);
+  assert.equal(project.nineAxis.stage, 'headRoll');
+  const model = await json(base + '/' + project.nineAxis.path);
+  assert.deepEqual(model.parameters.filter(parameter => parameter.id === 'ParamAngleZ').map(({ min, max }) => [min, max]), [[-15, 15]]);
+  assert.equal(model.source.document, 'nine-axis/step09_head-accessories/character-nine-axis.kra');
+  assert.ok((await stat(join(root, base, model.source.document))).size > 0);
+
+  const view = await snapshot(join(root, base), 'pink-doll', join(root, 'demos'));
+  assert.deepEqual(view.errors, []);
+  const nineAxis = view.sections.find(section => section.id === 'nine-axis');
+  assert.equal(nineAxis.status, 'done');
+  assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
 });
