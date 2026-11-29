@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
+import { readStep } from '../shared/step-chain.ts';
 import { partPath } from './ownership.ts';
 
 type Scope = 'face' | 'hair' | 'accessory';
@@ -65,6 +66,20 @@ export function selectHeadMaterials(layers: Map<string, Record<string, string>>,
   return values;
 }
 
+export async function readHeadShadowRelations(document: string, taskRoot: string): Promise<any[]> {
+  const directory = resolve(taskRoot, 'shadow/step01_mask'), path = join(directory, 'shadows.json');
+  const text = await readFile(path, 'utf8').catch(async error => {
+    if (error.code !== 'ENOENT') throw error;
+    if (resolve(document) === join(directory, 'character-shadowed.kra') && (await readStep(directory)).status === 'completed') {
+      throw new Error(`九轴准备缺少上游投影关系：${path}`, { cause: error });
+    }
+  });
+  if (text === undefined) return [];
+  const value = JSON.parse(text);
+  if (!Array.isArray(value?.shadows)) throw Error(`无效的投影关系：${path}`);
+  return value.shadows;
+}
+
 export async function headMaterialSelection(document: string, taskRoot: string,
   options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean } = {}) {
   const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml), partIds: string[] = [];
@@ -79,7 +94,7 @@ export async function headMaterialSelection(document: string, taskRoot: string,
     const name = layerPartName(layer.name ?? '').name;
     if (scopeOf(name)) partIds.push('character:' + name);
   }
-  const shadows = (await optional(join(taskRoot, 'shadow/step01_mask/shadows.json')))?.shadows ?? [];
+  const shadows = await readHeadShadowRelations(document, taskRoot);
   const selected = new Map(selectHeadMaterials(layers, [...new Set(partIds)], shadows, options.includeHidden).map(row=>[row.uuid,row]));
   // Preparation already resolved semantic parts to native UUIDs. That binding
   // survives later display-name changes and regrouping in editable KRA files.

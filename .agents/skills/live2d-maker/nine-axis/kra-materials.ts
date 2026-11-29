@@ -24,7 +24,8 @@ export type PaintStack = (PaintLayer | PaintGroup)[];
 export type StudioPaintLayer = { uuid: string; texture: string; bounds: Bounds; projection?: ProjectionBinding; groupMask?: boolean };
 type NativeProtection = { order: string[]; digests: Record<string, string>; parents?: Record<string, string> };
 export type MaterialBuilt = Built & { sourceDocument?: string; sourceRevision?: string; studioLayers?: StudioPaintLayer[]; paintStack?: PaintStack; nativeProtection?: NativeProtection };
-export type MaterialLoader = (directory: string, built: Built, signal?: AbortSignal, context?: boolean | 'shadows', protect?: boolean) => Promise<MaterialBuilt>;
+type MaterialContext = boolean | 'shadows' | 'face';
+export type MaterialLoader = (directory: string, built: Built, signal?: AbortSignal, context?: MaterialContext, protect?: boolean) => Promise<MaterialBuilt>;
 export const KRA_MATERIAL_CACHE_VERSION = 3;
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
@@ -228,7 +229,7 @@ export class KraMaterials {
   private exportLayers: MaterialExport;
   constructor(exportLayers: MaterialExport) { this.exportLayers = exportLayers; }
 
-  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: boolean | 'shadows' | 'studio' = true, protect = false): Promise<MaterialBuilt> {
+  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: MaterialContext | 'studio' = true, protect = false): Promise<MaterialBuilt> {
     signal?.throwIfAborted();
     const snapshot = await readKraSnapshot(root, built.doc), { document, revision, layers, selection } = snapshot;
     const doc = await bindKraDocument(root, built.doc, snapshot);
@@ -245,9 +246,17 @@ export class KraMaterials {
       rows.push({ id: part.id, ...(id ? { uuid: uuid(id) } : {}), bounds, transparent,
         ...(part.shadow ? {raw:true}:{}), texture: `${rows.length}.png` });
     }
-    if (context === 'studio') {
+    if (context === 'studio' || context === 'face') {
       const shadows = new Set(selection.shadowLayerUuids);
+      const face = context === 'face' ? Map.groupBy(doc.parts.filter(p => p.uuid && p.level === 'face' && !p.context && !p.role && !p.shadow), p => p.uuid!) : undefined;
       for (const [id, layer] of layers) if (!bound.has(id) && layer.nodetype === 'paintlayer') {
+        if (face) {
+          const binding = selection.projectionBindings.get(id);
+          // The native renderer follows a single posed caster. Both ends
+          // of the relation must be available in this face-only preview.
+          if (binding?.casters.length !== 1 || face.get(binding.casters[0])?.length !== 1
+            || !binding.receivers.some(receiver => face.has(receiver))) continue;
+        }
         rows.push({ id: '__studio__/' + id, uuid: id, texture: `${rows.length}.png`, studio: true, raw: shadows.has(id) });
       }
     } else if (context) for (const material of selection.selections) {

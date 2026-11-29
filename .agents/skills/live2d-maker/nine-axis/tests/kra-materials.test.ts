@@ -13,6 +13,8 @@ import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { createNineAxisViewTool } from '../view-tool.ts';
 import { modelVersion } from '../source.ts';
 import type { Built } from '../head.ts';
+import { createStageViewTool } from '../run.ts';
+import { readHeadShadowRelations } from '../materials.ts';
 
 const faceUuid = '11111111-1111-1111-1111-111111111111', hairUuid = '22222222-2222-2222-2222-222222222222';
 const xml = `<DOC><IMAGE><layers><layer uuid="{${hairUuid}}" name="hair/bangs" nodetype="paintlayer" visible="1"/><layer uuid="{${faceUuid}}" name="face/face_base" nodetype="paintlayer" visible="1"/></layers></IMAGE></DOC>`;
@@ -29,6 +31,71 @@ export const fixtureExport: MaterialExport = async (document, directory, rows) =
     return { ...row, bounds };
   }));
 };
+
+test('completed shadow input requires its relation file, while assembled artwork may have no relations', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'nine-shadow-input-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const folder = join(root, 'shadow/step01_mask'), path = join(folder, 'shadows.json');
+  const document = join(folder, 'character-shadowed.kra');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, '.completed'), '');
+  await assert.rejects(readHeadShadowRelations(document, root), (error: Error) => {
+    const cause = error.cause as NodeJS.ErrnoException | undefined;
+    return cause?.code === 'ENOENT' && cause.path === path;
+  });
+  assert.deepEqual(await readHeadShadowRelations(join(root, 'character-assembly/step01/character-assembled.kra'), root), []);
+  await writeFile(path, JSON.stringify({ version: 2, shadows: [], excluded: [{ reason: 'no applicable projection' }] }));
+  assert.deepEqual(await readHeadShadowRelations(document, root), []);
+});
+
+test('face-stage preview moves and clips registered KRA projections without adding author parts or static hair', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'nine-face-projection-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const input = materialFixture(), document = join(root, input.doc.source!.document);
+  const caster = '33333333-3333-3333-3333-333333333333';
+  const shadow = '44444444-4444-4444-4444-444444444444', hairShadow = '55555555-5555-5555-5555-555555555555';
+  const eye = 'face/eyes/eye_left/upper_eyelid', base = 'face/face_base';
+  const paint = (id: string, name: string, blend = 'normal') => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer" visible="1" compositeop="${blend}"/>`;
+  const merged = kraContents(await kraFixture('#fff')).merged;
+  await mkdir(join(document, '..'), { recursive: true });
+  await writeFile(document, zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE><layers>${
+    paint(hairUuid, 'hair/bangs') + paint(hairShadow, 'hair projection', 'multiply') + paint(shadow, 'lid projection', 'multiply')
+    + paint(caster, eye) + paint(faceUuid, base)}</layers></IMAGE></DOC>`), 'mergedimage.png': merged }));
+  const relation = (id: string, uuid: string, part: string) => ({ id, casterPartId: 'character:' + part,
+    casterLayerUuids: [uuid], receiverPartIds: ['character:' + base], receiverLayerUuids: [faceUuid],
+    shadowLayerUuid: id, follow: 'caster' });
+  await writeFile(join(document, '..', 'shadows.json'), JSON.stringify({ shadows: [relation(shadow, caster, eye), relation(hairShadow, hairUuid, 'hair/bangs')] }));
+  const grid = (x: number, y: number, w: number, h: number) => [[x,y],[x+w,y],[x,y+h],[x+w,y+h]] as [number, number][];
+  input.doc.canvas = [64, 40];
+  input.doc.parameters = [{ id: 'ParamAngleY', keys: [-25, 0, 25], min: -25, max: 25 }];
+  Object.assign(input.doc.parts[0], { textureBounds: [14,16,32,16], bbox: [14,16,46,32], keyforms: { '0': grid(14,16,32,16) },
+    keyformsY: { '0': grid(14,16,32,16), '25': grid(14,20,32,16) } });
+  input.doc.parts.push({ ...structuredClone(input.doc.parts[0]), uuid: caster, id: eye, texture: 'layers/lid.png',
+    textureBounds: [12,10,16,6], bbox: [12,10,28,16], keyforms: { '0': grid(12,10,16,6) },
+    keyformsY: { '0': grid(12,10,16,6), '25': grid(30,10,16,6) } });
+  const materials = new KraMaterials(async (_document, output, rows) => Promise.all(rows.map(async row => {
+    const bounds = row.bounds ?? [12,18,16,12];
+    const background = row.uuid === faceUuid ? '#c87864' : row.uuid === caster ? '#222' : '#808080';
+    await sharp({ create: { width: bounds[2], height: bounds[3], channels: 4, background } }).png().toFile(join(output, row.texture));
+    return { ...row, bounds };
+  })));
+  const directory = join(root, 'nine-axis');
+  const tool = createStageViewTool(directory, 'step04_angles/model/up', async () => input, async (folder, model, signal, context) => {
+    const hydrated = await materials.resolve(root, folder, model, signal, context);
+    assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
+    assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
+    return hydrated;
+  });
+  const result = await tool.execute({ frames: [{y: 0}, {y: 25}], crop: [0,0,64,40] }, new AbortController().signal);
+  const info = JSON.parse((result.contentItems[0] as { text: string }).text);
+  const pixels = await Promise.all(info.frames.map((frame: { savedPath: string }) => sharp(frame.savedPath).removeAlpha().raw().toBuffer()));
+  const pixel = (index: number, x: number, y: number) => [...pixels[index].subarray((y * 64 + x) * 3, (y * 64 + x) * 3 + 3)];
+  assert.ok(pixel(0, 20, 24)[0] < 140);
+  assert.deepEqual(pixel(1, 20, 24), [200,120,100]);
+  assert.ok(pixel(1, 38, 24)[0] < 140);
+  assert.deepEqual(pixel(1, 38, 32), [200,120,100]);
+  assert.notDeepEqual(pixel(1, 10, 24), pixel(1, 38, 24));
+});
 
 test('preparation UUID identities survive arbitrary native layer names and model aliases',async t=>{
   const root=await mkdtemp(join(tmpdir(),'nine-native-identity-'));t.after(()=>rm(root,{recursive:true,force:true}));

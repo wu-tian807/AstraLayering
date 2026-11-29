@@ -42,6 +42,7 @@ import { writeBuilt } from './head.ts';
 import { prepareNeutral } from './neutral.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { KraMaterials, nativeMaterialExport, type MaterialLoader } from './kra-materials.ts';
+import { readHeadShadowRelations } from './materials.ts';
 import { modelDocument, withDocument } from './source.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { mergeAxes } from './axis-merge.ts';
@@ -220,7 +221,7 @@ export function createStageViewTool(directory: string, stepId: string, build: ()
   const output = join(directory, stepId);
   const faceOnly = stepId.startsWith('step04_angles/model/') || stepId === 'step06_angle-xy' || stepId === 'step07_jaw-line';
   return createNineAxisViewTool(directory, join(output, 'observations'),
-    async () => materialize(output, await build(), signal, faceOnly ? false : undefined),
+    async () => materialize(output, await build(), signal, faceOnly ? 'face' : undefined),
     undefined, faceOnly ? facePreviewScope : scope, faceOnly ? 'face' : undefined);
 }
 
@@ -503,6 +504,9 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
             ...(selected.includes('model') ? (group ? [group] : axisGroups).flatMap(g => [outlinePrompt(task, g), axisPrompt(task, g)]) : []),
             ...(selected.includes('video') ? Object.values(cornerVideoPrompts()) : []),
           ].join('\n\n'));
+          if (selected.includes('model') && (await readStep(modelDirectory)).status !== 'completed') {
+            await readHeadShadowRelations(head.document, task);
+          }
           async function runBranch(b: (typeof selected)[number]) {
             const output = join(angles, b), { status } = await readStep(output);
             await beginStep(output, status);

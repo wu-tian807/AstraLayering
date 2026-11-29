@@ -39,7 +39,7 @@ test('a multiply cast shadow keeps KRA opacity, moves with hair and clips agains
   assert.deepEqual(await overlay(a.info.comparison.savedPath),await overlay(b.info.comparison.savedPath),'cast shadows do not expand receiver silhouettes');
 });
 
-test('face and jaw stages materialize without static context and only show authored face parts', async t => {
+test('face and jaw stages request face materials and only show authored face parts', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'nine-face-scope-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const rows = [
@@ -61,7 +61,7 @@ test('face and jaw stages materialize without static context and only show autho
   for (const step of ['step04_angles/model/left', 'step06_angle-xy', 'step07_jaw-line']) {
     const tool = createStageViewTool(directory, step, async () => ({ doc, textures }), async (dir, built, _, context) => {
       assert.equal(dir, join(directory, step));
-      assert.equal(context, false);
+      assert.equal(context, 'face');
       return built;
     });
     for (const level of [undefined, 'accessory']) {
