@@ -986,18 +986,7 @@ dialog select {
 }
 .workspace-tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
 .workspace-tabs button { padding: 7px 4px; }
-#physics-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; fill: none; stroke-width: 1; }
-.physics-mesh { stroke: #5066a899; }
-.physics-fixed { stroke: #39a16c; stroke-width: 2; }
-.physics-boundary { stroke: #a47927; stroke-width: 1.5; stroke-dasharray: 5 4; }
-#physics-overlay circle { stroke: #d29d3f; fill: #ffd4700b; stroke-dasharray: 4 3; }
-canvas.disturb { cursor: crosshair; }
-.physics-limit-panel { background: #2a2c32; border-left: 3px solid #b79755; }
-#physics-stats { font-size: 10px; line-height: 1.8; font-variant-numeric: tabular-nums; color: #a6bfde; }
-#physics-stats.limited { color: #e2b970; }
-#physics-filter { width: 100%; padding: 7px; color: inherit; background: #20232a; border: 1px solid var(--line); border-radius: 4px; }
-.physics-pulse { width: 100%; margin-top: 8px; }
-#physics-controls .toggle { margin-top: 14px; font-size: 11px; }
+#physics-workspace > p { margin: 14px 16px; }
 .projection-row { display: flex; gap: 9px; align-items: center; padding: 8px 5px; border-radius: 4px; border: 1px solid transparent; }
 .projection-row.selected { background: #343e55; border-color: #657aa5; }
 .projection-row input { flex: 0 0 auto; accent-color: var(--accent); }

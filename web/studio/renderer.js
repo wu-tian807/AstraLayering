@@ -274,7 +274,6 @@ vec4 studioShadowCoord() {
     };
   }
   updateNormal() {
-    if (this.deformation) { this.deformation.dirty = true; return; }
     if (!this.source) return;
     const { n, a } = this.source,
       b = this.normal.image.data,
@@ -292,7 +291,6 @@ vec4 studioShadowCoord() {
     this.normal.needsUpdate = true;
   }
   updateRelief() {
-    if (this.deformation) { this.deformation.dirty = true; this.renderer.shadowMap.needsUpdate = true; return; }
     if (!this.grid) return;
     const p = this.mesh.geometry.getAttribute("position");
     for (let i = 0; i < p.count; i++)
@@ -380,7 +378,6 @@ vec4 studioShadowCoord() {
     this.camera.updateMatrixWorld(true);
   }
   frame(width, height, exporting = false) {
-    this.deformation?.compose();
     this.configureCamera(width, height, exporting);
     this.scene.updateMatrixWorld(true);
     this.depthUniforms.studioModelView.value.multiplyMatrices(

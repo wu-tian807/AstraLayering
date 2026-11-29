@@ -5,9 +5,7 @@ import { stateKey } from "./layer-model.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionOnlyEdit } from './projection-model.js';
-import { PhysicsPanel } from './physics-panel.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
-import { physicsProjects, createPhysicsCase } from './physics-cases.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -24,6 +22,9 @@ const esc = (s) =>
         c
       ],
   );
+const requested = new URLSearchParams(location.search);
+const workspaces = ['mask', 'lighting', 'physics', 'nine-axis'];
+const requestedWorkspace = requested.get('workspace');
 const state = {
   settings: { ...presets.rightSoft.values },
   tool: "move",
@@ -36,10 +37,10 @@ const state = {
   projectOpening: false,
   waitingProject: null,
   generation: 0,
-  workspace: 'lighting',
+  workspace: workspaces.includes(requestedWorkspace) ? requestedWorkspace : 'lighting',
   lightingEnabled: true,
 };
-let projections, physics, nineAxis;
+let projections, nineAxis;
 function toast(message) {
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
@@ -56,16 +57,6 @@ async function blob(url) {
   const r = await fetch(url);
   if (!r.ok) throw Error(`文件读取失败 (${r.status})`);
   return r.blob();
-}
-async function hash(file) {
-  if (!file) return null;
-  return [
-    ...new Uint8Array(
-      await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
-    ),
-  ]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 // UI units are separate from renderer units. One world unit = half canvas height.
 const sliders = {
@@ -252,7 +243,6 @@ function overlay() {
 }
 stage.onRender = () => {
   overlay();
-  physics?.overlay();
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
 };
 function sync() {
@@ -272,7 +262,6 @@ function sync() {
   $("#shadow").checked = state.settings.shadow;
   $('#show-shading').checked = state.view === 'shading';
   const lighting = state.workspace === 'lighting';
-  const physical = state.workspace === 'physics';
   const hasNormal = !!state.source?.normal,
     hasDepth = !!state.source?.depth;
   $('#effect-lighting').checked = state.lightingEnabled;
@@ -306,13 +295,10 @@ function sync() {
   $('#show-shading').disabled = !hasNormal || !state.lightingEnabled || state.busy;
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
-  $('#physics-workspace').hidden = !physical;
+  $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
   nineAxis?.activate(state.workspace === 'nine-axis', state.workspace === 'mask' || state.workspace === 'nine-axis');
-  $('[data-tool="disturb"]').hidden = !physical;
-  $('[data-tool="disturb"]').disabled = !physics?.enabled || state.busy;
-  $('#engine').textContent = [state.lightingEnabled && hasNormal ? '光照' : '', physics?.enabled ? '物理' : '', '原尺寸'].filter(Boolean).join(' · ');
-  $('#physics-case-playback').hidden = !state.source?.physicsCase;
+  $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
     button.classList.toggle('active', selected);
@@ -335,10 +321,9 @@ function sync() {
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
-  $(".layer-panel").inert = state.projectOpening || state.surfaceActive && !physics?.ready;
+  $(".layer-panel").inert = state.projectOpening || state.surfaceActive;
 
   overlay();
-  physics?.sync();
 }
 function apply(custom = false) {
   state.settings = validateSettings(state.settings);
@@ -420,14 +405,12 @@ $("#views").onclick = (e) => {
 };
 $('#show-shading').onchange = e => selectView(e.target.checked ? 'shading' : 'lit');
 function selectTool(tool) {
-  if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled) || tool === 'disturb' && (state.workspace !== 'physics' || !physics?.enabled)) tool = 'move';
+  if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled)) tool = 'move';
   pointer = null;
-  if (physics) physics.pointer = null;
   state.tool = tool;
   for (const el of document.querySelectorAll("[data-tool]"))
     el.classList.toggle("active", el.dataset.tool === tool);
   $("#stage").classList.toggle("light", tool === "light");
-  $("#stage").classList.toggle("disturb", tool === "disturb");
   overlay();
 }
 $("#interaction").onclick = (e) => {
@@ -445,7 +428,6 @@ function placeLight(e) {
 for (const el of [$("#stage"), $("#light-handle")]) {
   el.onpointerdown = (e) => {
     if (state.busy || !state.source || e.button !== 0) return;
-    if (state.tool === 'disturb') return;
     nineAxis?.interruptCamera();
     pointer = {
       id: e.pointerId,
@@ -459,7 +441,6 @@ for (const el of [$("#stage"), $("#light-handle")]) {
     if (state.tool === "light") placeLight(e);
   };
   el.onpointermove = (e) => {
-    if (state.tool === 'disturb') { physics?.input(e); return; }
     if (!pointer || pointer.id !== e.pointerId) return;
     if (pointer.tool === "light") placeLight(e);
     else {
@@ -479,7 +460,6 @@ for (const el of [$("#stage"), $("#light-handle")]) {
         pointer = null;
       };
 }
-$('#stage').addEventListener('pointerleave', () => { if (physics) { physics.pointer = null; physics.overlay(); } });
 $("#light-handle").onkeydown = (e) => {
   const step = e.shiftKey ? 0.2 : 0.02,
     s = state.settings;
@@ -542,9 +522,6 @@ const layers = new LayerPanel({
   rendered() {
     projections?.render();
     nineAxis?.updateLayers();
-    if (physics?.ready) {
-      if (state.workspace === 'physics' && layers.selected !== physics.selected && physics.bindings.has(layers.selected)) physics.select(layers.selected);
-    }
   },
   busy(value) {
     state.layerBusy = value;
@@ -558,7 +535,6 @@ const layers = new LayerPanel({
   },
   async composite(owner, data, color) {
     if (state.source?.layerDocument !== owner.layerDocument) return;
-    const previousPhysics = physics?.ready ? { draft: physics.recipe(), enabled: physics.enabled, selected: physics.selected, paused: physics.paused, internal: true } : null;
     surfaces.clear();
     const source = state.source;
     const key = data.baseline ? "baseline" : stateKey(data.layers);
@@ -582,15 +558,11 @@ const layers = new LayerPanel({
     } finally {
       finish(id);
     }
-    if (previousPhysics && id === state.generation) await physics.prepare(previousPhysics);
   },
 });
 projections = new ProjectionPanel(layers, () => state.source);
 const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=>layers.session?{session:layers.session,revision:layers.revision}:null, error:toast,
-  changed(active){state.surfaceActive=active;if(!active)physics?.clear();sync();}});
-physics = new PhysicsPanel({stage, surfaces, source:()=>state.source, fingerprint:()=>state.source?.authorHash,
-  workspace:()=>state.workspace, tool:()=>state.tool, busy:()=>state.busy||state.layerBusy, error:toast,
-  changed(){layers.render();if(!physics.enabled&&state.tool==='disturb')selectTool('move');sync();}, selectLayer(id){if(layers.selected!==id){layers.selected=id;layers.render();}}});
+  changed(active){state.surfaceActive=active;sync();}});
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers,
   reloadProject: project => openProject(project.folder, project.previewMode, state.workspace, true) });
 $('#effect-lighting').onchange = e => {
@@ -598,7 +570,6 @@ $('#effect-lighting').onchange = e => {
   if (!state.lightingEnabled) { if (state.tool === 'light') selectTool('move'); if (state.view === 'shading') selectView('lit'); }
   stage.setLightingEnabled(state.lightingEnabled); sync();
 };
-$('#effect-physics').onchange = e => void physics.setEnabled(e.target.checked);
 function showSource() {
   const source = state.source;
   $("#document-info").hidden = !source;
@@ -662,12 +633,9 @@ async function install(source, id, reset = true) {
   try {
     for (const k of ["color", "normal", "depth"])
       if (source[k]) urls[k] = URL.createObjectURL(source[k]);
-    const [entries, authorHash] = await Promise.all([
-      Promise.all(
-        Object.entries(urls).map(async ([k, url]) => [k, await loadImage(url)]),
-      ),
-      source.authorHash || hash(source.file || source.originalColor || source.color),
-    ]);
+    const entries = await Promise.all(
+      Object.entries(urls).map(async ([k, url]) => [k, await loadImage(url)]),
+    );
     if (id !== state.generation) return;
     const priorZoom = stage.zoom,
       priorPan = [...stage.pan];
@@ -691,7 +659,6 @@ async function install(source, id, reset = true) {
       state.lightingEnabled = source.project?.previewMode !== 'mask';
     }
     state.source = source;
-    source.authorHash = authorHash;
     // Generated maps are data only. First lighting entry always uses an active
     // studio preset; later layer/workspace updates preserve the user's settings.
     if (reset || (source.normal && !source.lightingInitialized)) {
@@ -716,7 +683,7 @@ async function install(source, id, reset = true) {
     if (source.project) projectURL(source.project);
     else {
       const u = new URL(location.href);
-      for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'physicsCase']) u.searchParams.delete(key);
+      for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
       if (source.sample) u.searchParams.set("name", source.sample);
       history.replaceState(null, "", u);
     }
@@ -744,7 +711,6 @@ $("#close-document").onclick = () => {
   u.searchParams.delete("project");
   u.searchParams.delete("folder");
   u.searchParams.delete('preview');
-  u.searchParams.delete('physicsCase');
   history.replaceState(null, "", u);
 };
 // Files are not opened by dropping; keep a stray drop from navigating away from the editor.
@@ -774,7 +740,8 @@ let projectListGeneration = 0;
 async function openProject(folder, preview, workspace, refresh = false) {
   const id = begin("正在打开项目…", true);
   try {
-    const nineStage = new URLSearchParams(location.search).get('nineStage');
+    const params = new URLSearchParams(location.search);
+    const nineStage = params.get('nineStage');
     const nineSelection = nineStage ? { nineStage } : {};
     let project = await get(
       "./api/studio/project?" + new URLSearchParams({ folder, ...nineSelection, ...(preview ? { preview } : {}) }),
@@ -816,7 +783,8 @@ async function openProject(folder, preview, workspace, refresh = false) {
     if (id !== state.generation) return;
     const shadowBindings = bindings ? JSON.parse(await bindings.text()) : null;
     if (shadowBindings && (shadowBindings.version !== 2 || !Array.isArray(shadowBindings.shadows))) throw Error('投影关系产物无效');
-    state.workspace = workspace || (project.previewMode === 'mask' ? 'mask' : 'lighting');
+    const selectedWorkspace = workspace ?? params.get('workspace');
+    state.workspace = workspaces.includes(selectedWorkspace) ? selectedWorkspace : (project.previewMode === 'mask' ? 'mask' : 'lighting');
     const preserve = sameDocument && !!preview;
     const maps = { normal, depth };
     if (preserve) {
@@ -839,7 +807,7 @@ async function openProject(folder, preview, workspace, refresh = false) {
 // A project from the run directory is addressed by name; an imported one by its folder.
 function projectURL(project) {
   const u = new URL(location.href);
-  for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'physicsCase']) u.searchParams.delete(key);
+  for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
   if (project.inDirectory) u.searchParams.set('project', project.name);
   else u.searchParams.set('folder', project.folder);
   if (project.previewMode) u.searchParams.set('preview', project.previewMode);
@@ -879,8 +847,6 @@ async function chooseProject() {
     } else $('#project-list').append(button);
     return button;
   };
-  for (const [name, project] of Object.entries(physicsProjects))
-    addProject(project.label, () => void openExampleProject(project.caseId)).dataset.project = name;
   try {
     let base = projectBase(), response = await fetch('./api/studio/projects?' + new URLSearchParams(base ? { dir: base } : {}));
     let data = await response.json();
@@ -952,41 +918,16 @@ for (const button of document.querySelectorAll('[data-workspace]')) button.oncli
   const u = new URL(location.href); u.searchParams.set('workspace', workspace); history.replaceState(null, '', u);
   sync();
 };
-async function openExampleProject(caseId, workspace = 'lighting') {
-  if (state.busy || state.layerBusy) return;
-  const id = begin('正在加载示例项目…', true);
-  try {
-    const source = await createPhysicsCase(caseId);
-    if (id !== state.generation) return;
-    state.workspace = workspace;
-    await install(source, id);
-    if (id !== state.generation) return;
-    // Cases use the same active lighting preset and depth projection as a
-    // character. The independent effect switches provide the albedo comparison.
-    state.lightingEnabled = true;
-    state.settings.shadow = true;
-    apply(); stage.setLightingEnabled(true);
-    $('#task-dialog').close(); sync();
-  } catch (error) { if (id === state.generation) toast(error.message); }
-  finally { finish(id); }
-  if (id === state.generation && state.source?.physicsCase) {
-    await physics.prepare(); physics.setDemo(true);
-  }
-}
 sync();
 // Projects load the complete document; workspaces only choose the editor.
-const requested = new URLSearchParams(location.search);
-const requestedWorkspace = ['mask','lighting','physics','nine-axis'].includes(requested.get('workspace')) ? requested.get('workspace') : undefined;
-const requestedExample = physicsProjects[requested.get('project')] ?? (requested.get('physicsCase') ? physicsProjects[`example:cloth:${requested.get('physicsCase')}`] : undefined);
 // A run-directory project is named; an imported one keeps its folder. With neither, the list opens.
 async function openRequested() {
   const name = requested.get('project') || (requested.get('name') !== 'jianma' && requested.get('name'));
   const folder = requested.get('folder') || (name && (await get('./api/settings')).directory.replace(/[\\/]$/, '') + '/' + name);
-  if (folder) return openProject(folder, requested.get('preview'), requestedWorkspace);
+  if (folder) return openProject(folder, requested.get('preview'));
   void chooseProject();
 }
-if (requestedExample) void openExampleProject(requestedExample.caseId, requestedWorkspace);
-else if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
+if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
 else void openRequested().catch(error => toast(error.message));
 window.addEventListener("pagehide", () => {
   surfaces.clear();
@@ -996,16 +937,12 @@ window.addEventListener("pagehide", () => {
   stage.dispose();
 });
 window.studioDiagnostics = () => ({
-  physics: physics.diagnostics(),
   nineAxis: nineAxis.diagnostics(),
-  tool: state.tool,
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
   sample: state.source?.sample,
   project: state.source?.project?.name,
-  physicsCase: state.source?.physicsCase?.id,
-  caseMarker: state.source?.physicsCase?.marker,
   workspace: state.workspace,
   previewMode: state.source?.project?.previewMode,
   previewDraft: !!state.source?.project?.previewDraft,

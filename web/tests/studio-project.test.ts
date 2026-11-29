@@ -4,6 +4,8 @@ import { mkdir, mkdtemp, realpath, readFile, writeFile, symlink, rm } from "node
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from 'node:crypto';
+import { strToU8, zipSync } from 'fflate';
+import { openPage } from './browser-page.ts';
 import { startWorkbench } from "./workbench-server.ts";
 import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio-artifacts.ts";
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
@@ -44,6 +46,87 @@ async function linkOutput(target: string, link: string) {
     await symlink(target, link);
   }
 }
+
+test('studio returns 404 for all retired cloth physics modules', async t => {
+  const { base } = await fixture(t);
+  for (const name of ['model', 'panel', 'recipe', 'renderer', 'cases']) {
+    const path = `/studio/physics-${name}.js`;
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+});
+
+test('physics opens as an empty editor and leaves workspace and canvas controls usable', { timeout: 30_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
+  if (!page) return;
+  page.setDefaultTimeout(8_000);
+  const f = await fixture(t);
+  const size = 64;
+  const png = (background: string) => sharp({ create: { width: size, height: size, channels: 4, background } }).png().toBuffer();
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(studioArtifacts.document, zipSync({
+    'maindoc.xml': strToU8(`<DOC><IMAGE width="${size}" height="${size}"><layers><layer name="Paint" nodetype="paintlayer" visible="1"/></layers></IMAGE></DOC>`),
+    'mergedimage.png': await png('#ce956b'),
+  }));
+  await f.put(studioArtifacts.normal, await png('#8080ff'));
+  await f.put(studioArtifacts.depth, await png('#808080'));
+  await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+
+  const physics = page.getByRole('tab', { name: '物理', exact: true });
+  const placeholder = page.locator('#physics-workspace');
+  await page.goto(f.base + '/studio?workspace=physics');
+  const chooser = page.locator('#task-dialog');
+  await chooser.locator('[data-project]').first().waitFor();
+  assert.deepEqual(await chooser.locator('[data-project]').evaluateAll(items => items.map(item => item.getAttribute('data-project'))), [f.name]);
+  assert.equal(await page.locator('[data-workspace="physics"]').getAttribute('aria-selected'), 'true');
+  await chooser.locator('[data-project]').click();
+  await chooser.waitFor({ state: 'hidden' });
+  assert.ok(await placeholder.isVisible());
+
+  await page.reload();
+  await page.locator('#document-info').waitFor();
+  assert.equal(await page.getByRole('tab').count(), 4);
+  assert.equal(await physics.getAttribute('aria-controls'), 'physics-workspace');
+  assert.equal(await physics.getAttribute('aria-selected'), 'true');
+  assert.ok(await placeholder.isVisible());
+  assert.equal(await placeholder.locator('button, input, select').count(), 0);
+  assert.equal(await page.locator('#effect-physics, [data-tool="disturb"], #physics-overlay').count(), 0);
+  assert.equal(await page.locator('.preview-effects input').count(), 1);
+
+  const diagnostics = () => page.evaluate(() => (window as any).studioDiagnostics());
+  const original = page.locator('[data-view="color"]'), lit = page.locator('[data-view="lit"]');
+  await original.click();
+  assert.equal((await diagnostics()).view, 'color');
+  await lit.click();
+  assert.equal((await diagnostics()).view, 'lit');
+  const canvas = await page.locator('#stage').boundingBox();
+  assert.ok(canvas);
+  const x = canvas.x + canvas.width / 2, y = canvas.y + canvas.height / 2;
+  const before = await diagnostics();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 32, y + 12);
+  await page.mouse.up();
+  assert.equal((await diagnostics()).tool, 'move');
+  assert.notDeepEqual((await diagnostics()).projectedLight, before.projectedLight);
+  const zoom = await page.locator('#zoom').innerText();
+  await page.mouse.wheel(0, -240);
+  await page.waitForFunction(value => document.querySelector('#zoom')?.textContent !== value, zoom);
+
+  for (const [tab, panel] of [['mask', 'projection'], ['lighting', 'lighting'], ['nine-axis', 'nine-axis'], ['physics', 'physics']]) {
+    const button = page.locator(`[data-workspace="${tab}"]`);
+    await button.click();
+    assert.equal(await button.getAttribute('aria-selected'), 'true');
+    assert.ok(await page.locator(`#${panel}-workspace`).isVisible());
+    assert.equal(new URL(page.url()).searchParams.get('workspace'), tab);
+  }
+  const current = await diagnostics();
+  assert.deepEqual(['physics', 'physicsCase', 'caseMarker'].filter(key => Object.hasOwn(current, key)), []);
+  assert.deepEqual(errors, []);
+});
+
 test('the unfinished front round previews its own KRA and cumulative model while jaw remains selectable', async t => {
   const f = await fixture(t), paths = nineAxisArtifacts;
   await f.put(paths.neutralDeformers, '{}');

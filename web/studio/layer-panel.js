@@ -121,11 +121,6 @@ export class LayerPanel {
   async open(owner) {
     this.clear();
     this.owner = owner;
-    if (owner.physicsCase) {
-      this.layers = owner.layers.map(l => ({ ...l, opacity: Math.round(l.opacity * 255) }));
-      this.original = layerState(this.layers); this.selected = owner.physicsCase.layers[0]?.id;
-      this.message = '示例项目 · 图层只读'; this.callbacks.changed(owner, this.layers); this.render(); return;
-    }
     if (!/\.(kra|psd)$/i.test(owner.name)) return;
     // Read-only metadata is temporary until the native graph (including masks) is ready.
     const parents = [];

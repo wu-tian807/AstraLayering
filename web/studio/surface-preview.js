@@ -82,7 +82,6 @@ export class SurfacePreview {
   }
   schedule(){clearTimeout(this.timer);this.timer=setTimeout(()=>void this.update().catch(this.error),100);}
   async update(){
-    if(this.stage.deformation)return;
     if(!this.active||this.source()!==this.owner)return;
     const rest=[...this.poses.values()].every(p=>!p.x&&!p.y&&!p.angle&&!p.depth&&p.visible&&!p.front&&!p.replace);
     const zoom=this.stage.zoom,pan=[...this.stage.pan];
