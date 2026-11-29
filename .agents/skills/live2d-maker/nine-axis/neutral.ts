@@ -144,13 +144,14 @@ export async function prepareNeutral(directory: string, input: HeadInput, krita:
   for (const range of [scale.x, scale.y]) if (range.length !== 2 || !range.every(Number.isFinite) || !(range[0] < 0 && range[1] > 0))
     throw Error('neutral：角度范围须包含负值与正值');
   const colorMetadata = await sharp(color).metadata();
+  const materialSelection = await headMaterialSelection(document, root);
   await prepareNeutralBridge(krita, signal);
   signal?.throwIfAborted();
   const temporary = await mkdtemp(join(tmpdir(), 'nine-axis-neutral-'));
   let exported: Pick<NeutralManifest, 'canvas' | 'parts' | 'referenceLayers' | 'shadowLayers'>;
   try {
     const script = join(temporary, 'export_layers.py');
-    await writeFile(script, exportScript(document, output, await headMaterialSelection(document, root)));
+    await writeFile(script, exportScript(document, output, materialSelection));
     const reply = await submitJob(krita.bridge!, script, { signal });
     if (!reply.ok) throw bridgeFailure('原 KRA 导出', reply);
     exported = reply.result as typeof exported;

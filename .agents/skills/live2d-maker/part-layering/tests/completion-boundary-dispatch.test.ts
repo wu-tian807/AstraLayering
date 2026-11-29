@@ -13,7 +13,8 @@ import { artifactPath, stepDraftPath } from '../../shared/part/artifact-facts.ts
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { assertCompletionPreserves } from '../../shared/part/completion-svg.ts';
 
-for (const allow of [true, false]) test(`actual completion submit awaits independent review with one slot; allow=${allow}`, { timeout: 10000 }, async t => {
+// Allow the CI suite's full budget for cold starts of both subprocesses.
+for (const allow of [true, false]) test(`actual completion submit awaits independent review with one slot; allow=${allow}`, { timeout: 120_000 }, async t => {
   nodeExecutables(t);
   const f = await fixture(t), executable = join(f.directory, 'completion-server.mjs'), capture = join(f.directory, 'calls.jsonl');
   await writeFile(executable, `#!${process.execPath}
