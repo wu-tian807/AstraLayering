@@ -116,6 +116,7 @@ test('模拟步骤完成后实际入口复用完整事实且强制禁止模型�
   assert.equal(tree.groups[0].note, '已有识别的组');
   // 让最后一步重跑，证明隔离保护会立即报错，不能启动真实 SDK / app-server。
   await rm(join(directory, 'step14_occlusion/.completed'));
+  await rm(join(directory, 'occlusion.json'));
   await assert.rejects(runCli(['--name', runName]), Error);
 });
 

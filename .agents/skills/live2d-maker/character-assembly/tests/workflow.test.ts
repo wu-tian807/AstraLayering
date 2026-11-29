@@ -98,24 +98,26 @@ test('组装只调一次 agent；完整交付才完成，续跑复用结果', as
   for (const [kind, file] of Object.entries(f.inputs)) assert.equal(await readFile(file, 'utf8'), kind);
 });
 
-test('中断恢复同一组装 thread；删 completed 重建 thread，只清理组装输出', async t => {
+test('组装补标记时保留会话、草稿和交付', async t => {
   const f = await fixture(t);
   await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
     await request.onEvent({ type: 'thread.started', thread_id: 'in-progress' });
     await writeFile(join(f.output, 'step01/work.kra'), 'progress');
     throw new Error('interrupted');
   } }), Error);
+  await rm(join(f.output, 'step01/.running'));
   await runWorkflow({ name: 'case', dir: f.root, krita: f.options.krita }, { ...f.deps, agent: async request => {
     assert.equal(request.threadId, 'in-progress');
     assert.equal(await readFile(join(f.output, 'step01/work.kra'), 'utf8'), 'progress');
     return deliver(request);
   } });
   await rm(join(f.output, 'step01/.completed'));
-  await runWorkflow({ name: 'case', dir: f.root, krita: f.options.krita }, { ...f.deps, agent: async request => {
-    assert.equal(request.threadId, undefined);
-    await assert.rejects(stat(join(f.output, 'step01/work.kra')), { code: 'ENOENT' });
-    return deliver(request);
-  } });
+  const output = await readFile(join(f.output, 'step01/character-assembled.kra'));
+  await runWorkflow({ name: 'case', dir: f.root, krita: f.options.krita }, { ...f.deps, agent: async () => assert.fail('saved assembly must be reused') });
+  await stat(join(f.output, 'step01/.completed'));
+  assert.equal((await readStepSession(f.output, 'step01'))?.threadId, 'in-progress');
+  assert.equal(await readFile(join(f.output, 'step01/work.kra'), 'utf8'), 'progress');
+  assert.deepEqual(await readFile(join(f.output, 'step01/character-assembled.kra')), output);
   for (const [kind, file] of Object.entries(f.inputs)) assert.equal(await readFile(file, 'utf8'), kind);
 });
 

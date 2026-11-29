@@ -44,10 +44,6 @@ export async function readInitialGroups(directory: string): Promise<{ groups: Gr
 }
 
 type LayerCache = Map<number, boolean>;
-async function present(path: string): Promise<boolean> {
-  try { await readFile(path); return true; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
-}
 // One group and its subtree, as the completed step markers describe it.
 // Notes and names edited in groups.json are kept.
 export async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>, layers: LayerCache = new Map()): Promise<unknown> {
@@ -60,24 +56,23 @@ export async function readGroupTree(directory: string, seed: GroupSeed, saved: M
   }
   const prepared = await readPartStep(directory, groupStepId(id, 'outline'));
   const outline = artifactPath(directory, id, 'outline');
-  if (prepared.status === 'completed' && await present(outline)) {
+  if (prepared.status === 'completed') {
     const path = outline, bytes = await readSvg(path);
     const skipped = seed.hiddenInReference ? { note: '原图不可见：跳过描边和轮廓 review' } : {};
     steps.outline = { status: 'completed', output: { path, ...skipped } };
     steps.review = { status: 'completed', output: (bytes && reviewedArtifact(bytes, path,
       await readReviewReport(reportPath(directory, id, 'review'), id))) || { path, ...skipped } };
-    const reduced = artifactPath(directory, id, 'reduction');
-    if (layers.get(depth) && await present(reduced)) steps.reduction = { status: 'completed', output: { path: artifactPath(directory, id, 'reduction') } };
   }
-  const finished = await readPartStep(directory, groupStepId(id, 'completion')), part = artifactPath(directory, id, 'completion');
-  if (steps.reduction && finished.status === 'completed' && await present(part)) {
+  if (layers.get(depth) && steps.outline) steps.reduction = { status: 'completed', output: { path: artifactPath(directory, id, 'reduction') } };
+  const finished = await readPartStep(directory, groupStepId(id, 'completion'));
+  if (finished.status === 'completed') {
     const check = await readJson(reportPath(directory, id, 'completion-check'));
     steps.completion = { status: 'completed', output: { path: artifactPath(directory, id, 'completion') } };
     steps.completionCheck = { status: 'completed', output: { passed: true, ...(check?.note ? { note: check.note } : {}) } };
   }
   if ((await readPartStep(directory, groupStepId(id, 'children'))).status === 'completed') {
     groups = await Promise.all((await readChildren(directory, id)).groups.map(child => readGroupTree(directory, child, saved, layers)));
-    if (steps.completion) steps.children = { status: 'completed', output: { ids: groups.map(child => (child as GroupSeed).id) } };
+    steps.children = { status: 'completed', output: { ids: groups.map(child => (child as GroupSeed).id) } };
   }
   const { id: _id, kind: _kind, ...edited } = kept ?? {};
   return { ...seed, ...edited, groups, steps };

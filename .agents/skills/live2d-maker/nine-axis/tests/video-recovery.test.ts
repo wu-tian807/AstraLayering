@@ -40,7 +40,7 @@ for (const target of ['left', 'up', 'down', 'left-up', 'left-down']) test(`${tar
   const directory = target.startsWith('left-') ? corners : front;
   const names = target === 'left' ? ['left'] : target.startsWith('left-') ? ['left-up', 'left-down'] : ['up', 'down'];
   const run = () => target === 'left'
-    ? produceLeftVideo(front, { color: colour, source: { id: 'shadow', directory: root }, parts: [face] }, generate, 'left', { model: api.model })
+    ? produceLeftVideo(front, async () => ({ color: colour, source: { id: 'shadow', directory: root }, parts: [face] }), generate, 'left', { model: api.model })
     : target.startsWith('left-') ? produceCornerVideos(corners, front, generate, { up: 'left-up', down: 'left-down' }, { model: api.model })
       : producePitchVideos(front, front, generate, { up: 'up', down: 'down' }, { model: api.model });
   await assert.rejects(run(), Error);

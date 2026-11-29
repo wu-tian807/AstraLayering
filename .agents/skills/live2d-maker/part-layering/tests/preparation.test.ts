@@ -94,7 +94,7 @@ test('需要简化时先转换画风再换装，续跑不依赖外部原图', as
 
   // A completed step keeps its delivery; a missing one is refused until the step is retried.
   await rm(refs.baseSubject);
-  await assert.rejects(prepareReferences({ runName: f.runName }, f.steps), Error);
+  await prepareReferences({ runName: f.runName }, f.steps);
   await rm(join(section(refs), step('base'), '.completed'));
   await prepareReferences({ runName: f.runName }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['素体换装']);
@@ -234,7 +234,7 @@ test('素体准备中断后只恢复素体 agent，复用前面已完成的简�
   assert.deepEqual(await readFile(join(directory, 'base-subject.png')), await readFile(join(directory, 'simplified-subject.png')));
 });
 
-test('已有图片直接续跑；缺图时拒绝，删除完成标记只重做该步骤', async t => {
+test('参考准备沿用完成标记，由图像消费者报告缺失', async t => {
   const f = await fixture(t, true);
   const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
   f.calls.length = 0;
@@ -242,7 +242,8 @@ test('已有图片直接续跑；缺图时拒绝，删除完成标记只重做�
   await prepareReferences({ runName: f.runName }, f.steps);
   assert.equal(f.calls.length, 0);
   await rm(refs.simplifiedSubject);
-  await assert.rejects(prepareReferences({ runName: f.runName }, f.steps), Error);
+  await prepareReferences({ runName: f.runName }, f.steps);
+  await assert.rejects(loadPreparedReferences(f.runName), Error);
   assert.equal(f.calls.length, 0);
   await rm(join(section(refs), step('simplified'), '.completed'));
   await prepareReferences({ runName: f.runName }, f.steps);

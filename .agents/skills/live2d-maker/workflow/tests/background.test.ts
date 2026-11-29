@@ -19,7 +19,7 @@ process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
 process.env.ASTRA_TEST_UPSCAYL = 'fixture';
 
 const cli = fileURLToPath(new URL('../run.ts', import.meta.url));
-async function fixture(t: TestContext, slow = false) {
+async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' = 'completed') {
   const dir = await mkdtemp(join(tmpdir(), 'live2d-background-')), name = 'case', task = join(dir, name);
   t.after(() => rm(dir, { recursive: true, force: true }));
   const inputs = {
@@ -33,7 +33,7 @@ async function fixture(t: TestContext, slow = false) {
   await writeFile(krita, '#!' + process.execPath + '\n', { mode: 0o755 });
   // The worker's Codex startup check stands in for a tool process of its agent
   // call: the parent's capability check (the first) answers, the worker's hangs.
-  if (slow) {
+  if (state === 'slow') {
     const codex = join(task, 'slow-codex.cjs'), seen = join(task, 'codex-checked');
     await writeFile(codex, '#!' + process.execPath + '\nconst fs = require("node:fs");\n'
       + 'if (process.argv[2] !== "debug") console.log("codex-cli 0.161.0");\n'
@@ -46,12 +46,16 @@ async function fixture(t: TestContext, slow = false) {
     t.after(() => { process.env.ASTRA_TEST_CODEX_EXECUTABLE = previous; });
   }
   const output = join(task, 'character-assembly');
+  const step = join(output, 'step01'), draft = join(step, 'draft.kra');
   await mkdir(output, { recursive: true });
   await writeStepSession(output, 'step01', { threadId: 'completed-fixture', harness: 'codex' });
-  await mkdir(join(output, 'step01'));
-  // A slow fixture leaves the step unfinished, so the worker calls the agent.
-  for (const file of [...steps[0].requiredFiles, ...(slow ? [] : ['.completed'])]) await writeFile(join(output, 'step01', file), 'retained');
-  return { dir, name, task, inputs, output, options: { dir, name, krita, from: 'character-assembly' as const, to: 'character-assembly' as const } };
+  await mkdir(step);
+  if (state === 'completed') {
+    for (const file of [...steps[0].requiredFiles, '.completed']) await writeFile(join(step, file), 'retained');
+  } else {
+    await writeFile(draft, 'retained draft');
+  }
+  return { dir, name, task, inputs, output, draft, options: { dir, name, krita, from: 'character-assembly' as const, to: 'character-assembly' as const } };
 }
 async function until(check: () => Promise<boolean>, timeout = 10_000) {
   const end = Date.now() + timeout;
@@ -69,6 +73,7 @@ async function startFixtureBackground(f: Awaited<ReturnType<typeof fixture>>, kr
 
 test('真实后台父进程退出后任务继续，已完成组装跳过模型并记录交付', { skip: process.platform === 'win32' }, async t => {
   const f = await fixture(t);
+  await rm(f.inputs.clothingKra);
   const { stdout } = await startFixtureBackground(f, f.options.krita, '--size', '4K');
   await until(async () => !(await taskStatus(f.options)).lockHeld);
   const status = await taskStatus(f.options);
@@ -83,7 +88,7 @@ test('真实后台父进程退出后任务继续，已完成组装跳过模型�
 });
 
 test('后台前置错误不假报启动；子管线错误完整进入总控', { skip: process.platform === 'win32' }, async t => {
-  const f = await fixture(t);
+  const f = await fixture(t, 'pending');
   await assert.rejects(startBackground({ ...f.options, krita: join(f.task, 'missing') }), Error);
   await assert.rejects(taskStatus(f.options), Error);
   await rm(f.inputs.clothingKra);
@@ -122,7 +127,7 @@ test('后台启动转发 --knowledge，实际 worker 检查后才报告启动', 
 });
 
 test('取消总调度会终止实际管线子进程及其工具进程，保留已有工程', { skip: process.platform === 'win32' }, async t => {
-  const f = await fixture(t, true), controller = new AbortController();
+  const f = await fixture(t, 'slow'), controller = new AbortController();
   t.after(() => controller.abort(new Error('cancel test')));
   const running = runTask(f.options, { signal: controller.signal,
     // Skip just the parent's check, so cancellation targets the actual worker and its tool child.
@@ -141,6 +146,7 @@ test('取消总调度会终止实际管线子进程及其工具进程，保留�
     assert.match(await readFile('/proc/' + probePid + '/status', 'utf8').catch(() => 'State: Z'), /State:\s+Z/);
   } else assert.equal(processAlive(probePid), false);
   assert.equal((await taskStatus(f.options)).status, 'interrupted');
+  assert.equal(await readFile(f.draft, 'utf8'), 'retained draft');
   // Cancelling keeps the existing upstream projects untouched.
   for (const path of Object.values(f.inputs)) assert.equal(await readFile(path, 'utf8'), 'upstream');
 });

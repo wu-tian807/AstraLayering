@@ -24,13 +24,13 @@ const mockInput = async () => ({ color: '/unused/character.png', parts: [], sour
 const mockFFmpeg = async (executable: string) => ({ executable, version: 'ffmpeg version fixture' });
 
 for (const step of ['step02_video', 'step03_frames', 'step07_jaw-line', 'step08_hair', 'step04_angles/video', 'step04_angles/model']) {
-  test(`completed ${step} cannot hide missing deliveries`, async t => {
+  test(`completed ${step} is kept even when a delivery is missing`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');
     if (step.includes('/')) await writeFile(join(root, 'case/nine-axis/step04_angles/.running'), '');
-    await assert.rejects(runWorkflow({ name: 'case', dir: root, ffmpeg: process.execPath, step }, {
-      environment: videoEnvironment(), ffmpegCheck: mockFFmpeg, resolveInput: mockInput,
-    }), Error);
+    await runWorkflow({ name: 'case', dir: root, ffmpeg: process.execPath, step }, {
+      environment: videoEnvironment(), ffmpegCheck: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
+    });
     assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
   });
 }
@@ -53,6 +53,9 @@ test('a failed corner outline waits for its successful sibling before returning 
   await mkdir(join(model, 'layers'), { recursive: true });
   const doc = joint(); await writeFile(join(model, 'deformers.json'), JSON.stringify(doc));
   const png = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toBuffer();
+  const frames = join(root, 'case/nine-axis/step05_frames');
+  await mkdir(frames, { recursive: true });
+  for (const view of ['left-up', 'left-down']) await writeFile(join(frames, view + '.png'), png);
   for (const part of doc.parts) await writeFile(join(model, part.texture), png);
   let entered = 0, siblingFinished = false;
   const both = Promise.withResolvers<void>();

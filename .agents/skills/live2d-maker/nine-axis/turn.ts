@@ -219,7 +219,7 @@ export type GenerateVideo = (prompt: string, image: Buffer, options: VideoGenera
 type Run = { signal?: AbortSignal; progress?: (message: string) => void };
 type VideoRecord = { path: string; bytes: number; first?: string; prompt?: string; videoId?: string; status?: Record<string, unknown> };
 
-async function videoRecords(directory: string): Promise<Partial<Record<VideoName, VideoRecord>> | undefined> {
+async function videoRecords(directory: string): Promise<(Partial<Record<VideoName, VideoRecord>> & { model?: string }) | undefined> {
   try { return JSON.parse(await readFile(join(directory, 'videos.json'), 'utf8')); }
   catch (error) {
     // This file describes the outputs; its absence cannot erase an actual MP4.
@@ -237,7 +237,7 @@ export async function normalizeView(path: string, size: number): Promise<Buffer>
 
 // One video saved as <video>.mp4 in the step directory; the record's paths are
 // relative to it.
-async function takeVideo(directory: string, video: string, prompt: string, image: Buffer, first: string, generate: GenerateVideo, { signal, progress }: Run, previous?: VideoRecord): Promise<VideoRecord> {
+async function takeVideo(directory: string, video: string, prompt: string, image: () => Promise<Buffer>, first: string, generate: GenerateVideo, { signal, progress }: Run, previous?: VideoRecord): Promise<VideoRecord> {
   const mp4 = join(directory, `${video}.mp4`);
   const checkpointFile = join(directory, `${video}.job.json`);
   const checkpoint: VideoJobStore = {
@@ -255,7 +255,7 @@ async function takeVideo(directory: string, video: string, prompt: string, image
       prompt: previous?.prompt ?? prompt, ...(previous?.videoId ? {} : job ? {videoId:job.id} : {}) };
   }
   await rm(mp4, { force: true });
-  const result = await generate(prompt, image, { signal, checkpoint, progress: message => progress?.(`${video}：${message}`) });
+  const result = await generate(prompt, await image(), { signal, checkpoint, progress: message => progress?.(`${video}：${message}`) });
   if (!result.bytes.length) throw new Error(`${video} 没有产出视频内容`);
   await atomic(mp4, result.bytes);
   const { url: _url, ...status } = result.status;
@@ -288,18 +288,23 @@ export type VideoPrompts = { turn: string } & Record<ViewY, string>;
 
 // Left owns the original crop, video and reference frame. Each video record
 // names its first frame relative to the video step directory.
-export async function produceLeftVideo(directory: string, input: TurnInput, generate: GenerateVideo, prompt: string,
-  { signal, progress, model }: Run & { model: string }) {
-  const task = dirname(dirname(directory)), { width = 0, height = 0 } = await sharp(input.color).metadata();
-  const box = await upperBodyBox(input, width, height), image = await cropUpperBody(input.color, box);
-  await atomic(join(directory, 'upper-body.png'), image);
-  await atomic(join(directory, 'crop.json'), JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
-    parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n');
+export async function produceLeftVideo(directory: string, loadInput: () => Promise<TurnInput>, generate: GenerateVideo, prompt: string,
+  { signal, progress, model }: Run & { model?: string }) {
+  const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
+  if (!await exists(crop) || !await exists(upperBody)) {
+    const input = await loadInput(), task = dirname(dirname(directory));
+    const { width = 0, height = 0 } = await sharp(input.color).metadata();
+    const box = await upperBodyBox(input, width, height);
+    await atomic(upperBody, await cropUpperBody(input.color, box));
+    await atomic(crop, JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
+      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n');
+  }
+  const { box } = JSON.parse(await readFile(crop, 'utf8')) as { box: Box };
   const run = { signal, progress }, started = Date.now();
-  progress?.(`头部裁切 ${box.size}×${box.size}，提交向左转头视频`);
+  progress?.(`头部裁切 ${box.size}×${box.size}，处理向左转头视频`);
   const cached = await videoRecords(directory);
-  const left = await takeVideo(directory, 'left', prompt, image, 'upper-body.png', generate, run, cached?.left);
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model, seconds: turnSeconds, profileAngle,
+  const left = await takeVideo(directory, 'left', prompt, () => readFile(upperBody), 'upper-body.png', generate, run, cached?.left);
+  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     input: { path: 'upper-body.png' }, ...(cached ? { up: cached.up, down: cached.down } : {}), left,
     elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
   await clearVideoJobs(directory, ['left']);
@@ -307,41 +312,41 @@ export async function produceLeftVideo(directory: string, input: TurnInput, gene
 }
 
 export async function producePitchVideos(directory: string, front: string, generate: GenerateVideo, prompts: Record<ViewY, string>,
-  { signal, progress, model }: Run & { model: string }) {
-  const upperBody = join(front, 'upper-body.png'), image = await readFile(upperBody), started = Date.now();
+  { signal, progress, model }: Run & { model?: string }) {
+  const upperBody = join(front, 'upper-body.png'), started = Date.now();
   const cached = await videoRecords(directory);
   const first = relative(directory, upperBody).split(sep).join('/');
-  progress?.('提交抬头、低头绕轴视频，沿用左转步骤的正面裁框');
+  progress?.('处理抬头、低头绕轴视频，沿用左转步骤的正面裁框');
   const records = await runStepBatch(viewsY.map(view => ({
     id: view,
     async run() {
-      const record = await takeVideo(directory, view, prompts[view], image, first, generate, { signal, progress }, cached?.[view]);
+      const record = await takeVideo(directory, view, prompts[view], () => readFile(upperBody), first, generate, { signal, progress }, cached?.[view]);
       return [view, record] as const;
     },
   })));
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model, seconds: turnSeconds, profileAngle,
+  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     input: { path: first }, ...(directory === front && cached?.left ? { left: cached.left } : {}), ...Object.fromEntries(records),
     elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
   await clearVideoJobs(directory, viewsY);
 }
 
 export async function produceCornerVideos(directory: string, pitch: string, generate: GenerateVideo, prompts: Record<ViewY, string>,
-  { signal, progress, model }: Run & { model: string }) {
+  { signal, progress, model }: Run & { model?: string }) {
   const started = Date.now();
   const cached = await videoRecords(directory);
-  progress?.('提交左上、左下转头参考视频');
+  progress?.('处理左上、左下转头参考视频');
   const records = await runStepBatch(viewsY.map(view => {
     const corner = `left-${view}` as const, frame = join(pitch, `${view}.png`);
     return {
       id: corner,
       async run() {
         const first = relative(directory, frame).split(sep).join('/');
-        const record = await takeVideo(directory, corner, prompts[view], await readFile(frame), first, generate, { signal, progress }, cached?.[corner]);
+        const record = await takeVideo(directory, corner, prompts[view], () => readFile(frame), first, generate, { signal, progress }, cached?.[corner]);
         return [corner, record] as const;
       },
     };
   }));
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model, seconds: turnSeconds, profileAngle,
+  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     ...Object.fromEntries(records), elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
   await clearVideoJobs(directory, viewsY.map(view => `left-${view}`));
 }

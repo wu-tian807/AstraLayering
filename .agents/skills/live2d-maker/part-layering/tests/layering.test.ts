@@ -137,9 +137,13 @@ test('去重输出没有整批提交记录或只有部分输出时，不消费�
   assert.equal(events[0], 'layer-0:reduce');
   assert.ok(events.includes('a:completion'));
   await rm(artifactPath(f.directory, 'b', 'reduction'));
+  await rm(join(f.directory, groupStepId('b', 'completion'), '.completed'));
+  await rm(reportPath(f.directory, 'b', 'completion-check'));
   const state = (await GroupStore.open(f.directory)).snapshot();
   assert.equal(state.groups[0].steps.reduction.status, 'completed');
-  assert.equal(state.groups[1].steps.reduction.status, 'pending');
+  assert.equal(state.groups[1].steps.reduction.status, 'completed');
+  await assert.rejects(runLayering({ ...f, groups: null, steps }), error =>
+    error instanceof Error && error.message.includes(artifactPath(f.directory, 'b', 'reduction')));
 });
 
 test('补形中断只留下草稿；续跑从补形继续，不重做轮廓、review、去重', async t => {
@@ -189,6 +193,7 @@ test('分析提交后中断，子组记录已完成；续跑直接进入下一�
   assert.equal((await readJson(reportPath(f.directory, 'head', 'children'))).groups[0].id, 'head/eye');
   assert.equal((await readStep(join(f.directory, groupStepId('head', 'children')))).status, 'completed');
   events.length = 0;
+  await rm(join(f.directory, groupStepId('head', 'children'), '.completed'));
   await runLayering({ ...f, groups: null, steps });
   assert.ok(!events.includes('head:children'));
   assert.ok(events.includes('head/eye:outline'));
@@ -217,7 +222,7 @@ test('去重清空整个组时保留空 SVG，跳过该组补形和分析模型�
   assert.equal(state.groups[1].steps.children.status, 'completed');
 });
 
-test('显式分支可复核同层去重，只补全选中或实际改变的部件', async t => {
+test('显式分支只补全选中部件，缺标记时复用整批去重交付', async t => {
   const f = await fixture(t), events: string[] = [], steps = workingSteps(events, [{ id: 'a' }, { id: 'b' }]);
   await runLayering({ ...f, groups: null, steps: { ...steps, async completeOcclusion() { return { status: 'pending', message: 'not implemented' }; } } });
   events.length = 0;
@@ -226,8 +231,8 @@ test('显式分支可复核同层去重，只补全选中或实际改变的部�
   await rm(join(f.directory, layerStepId(0), '.completed'));
   events.length = 0;
   await runLayering({ ...f, groups: { id: 'a' }, steps });
-  // 重做本层得到相同字节，已完成的补全不受影响。
-  assert.deepEqual(events, ['layer-0:reduce']);
+  assert.deepEqual(events, []);
+  assert.equal((await readStep(join(f.directory, layerStepId(0)))).status, 'completed');
 });
 
 test('指定子组仍需完整祖先；禁止未知组、空选择、错误父子关系及导入外部进度', async t => {

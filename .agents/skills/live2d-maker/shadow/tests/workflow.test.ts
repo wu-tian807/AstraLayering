@@ -156,9 +156,9 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
   assert.deepEqual(await readFile(join(f.task, 'shadow/step01_mask/character-shadowed.kra')), mask);
   const normal = await sharp(join(f.task, 'lighting/normal.png')).raw().toBuffer();
   assert.deepEqual([...normal.filter((_value, i) => i % 4 === 3)], [255, 128, 0, 255]);
-  // A completed step is kept; a missing delivery is refused, not rerun.
+  // The missing audit report is not needed by any pending step.
   await rm(join(f.task, 'shadow/step01_mask/report.md'));
-  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('missing completed file') }), error => error instanceof Error && !(error instanceof assert.AssertionError));
+  await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('completed step must be kept') });
   assert.equal(JSON.parse(await readFile(join(f.task, 'shadow/selection.json'), 'utf8')).mode, 'normal-depth');
   assert.deepEqual(await readFile(join(f.source, 'character-assembled.kra')), Buffer.from(f.kra));
 });
@@ -183,7 +183,7 @@ test('法线深度发布失败保持步骤未完成，继续时只补发布', as
   assert.deepEqual(await readFile(join(lighting, 'depth.png')), await readFile(join(output, 'depth.png')));
   assert.equal(JSON.parse(await readFile(join(f.task, 'shadow/selection.json'), 'utf8')).mode, 'normal-depth');
 });
-test('法线深度只生成一步；删除的发布贴图从已完成步骤恢复', async t => {
+test('已完成的法线深度步骤不重新生成或发布', async t => {
   const f = await fixture(t);
   const options = { ...f.options, shadowMode: 'normal-depth' as const };
   await runWorkflow(options, { ...f.deps, agent: async request => {
@@ -198,8 +198,9 @@ test('法线深度只生成一步；删除的发布贴图从已完成步骤恢�
   await rm(join(f.task, 'lighting'), { recursive: true });
   await runWorkflow(options, { ...f.deps, agent: async () => assert.fail('completed maps must be reused') });
   assert.deepEqual(await readFile(join(output, 'normal.png')), normal);
-  assert.deepEqual(await readFile(join(f.task, 'lighting/normal.png')), normal);
-  assert.equal(JSON.parse(await readFile(join(output, 'source.json'), 'utf8')).mode, 'normal-depth');
+  await assert.rejects(readFile(join(f.task, 'lighting/normal.png')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(output, 'source.json')), { code: 'ENOENT' });
+  await readFile(join(output, '.completed'));
 });
 test('错误裁切引用与错误尺寸不能标记完成或切换预览方式', async t => {
   const f = await fixture(t);
@@ -226,15 +227,15 @@ test('一张完整阴影支持多个真实受影 part；未知部件不能登记
     await writeFile(path, JSON.stringify(data));
     await inspectMask(request.outputDirectory!, 'fixture-bridge', undefined, f.inspectNative); return result;
   } });
-  await rm(join(f.task, 'shadow/step01_mask/.completed'));
-  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
-    const result = await f.deliver(request, null);
+  const invalid = await fixture(t);
+  await assert.rejects(runWorkflow(invalid.options, { ...invalid.deps, agent: async request => {
+    const result = await invalid.deliver(request, null);
     const path = join(request.outputDirectory!, 'shadows.json'), data = JSON.parse(await readFile(path, 'utf8'));
     delete data.shadows[0].receiverPartId;
     data.shadows[0].receiverPartIds = ['character:face', 'character:missing'];
     await writeFile(path, JSON.stringify(data)); return result;
   } }), Error);
-  await assert.rejects(readFile(join(f.task, 'shadow/step01_mask/.completed')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(invalid.task, 'shadow/step01_mask/.completed')), { code: 'ENOENT' });
 });
 
 // The inspection tool with a stand-in for the section's Krita.

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { angleParameter, angleScale, type AngleScale } from './angles.ts';
@@ -75,13 +75,19 @@ export function checkHeadPitchDelivery(doc: HeadNineAxis, direction: HeadPitchDi
 }
 
 export async function seedHeadPitch(directory: string, upstreamDirectory: string, root: string, direction: HeadPitchDirection, scale = angleScale()) {
+  const path = join(directory, authorFile(headPitchStage(direction)));
+  const seeded = await stat(path).then(() => true, error => {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  });
+  if (seeded) return;
   const { doc } = await readUpstream(upstreamDirectory), document = modelDocument(root, doc);
   if (!document) throw Error('头部上下缺少上游 KRA');
   const initial = initializeHeadPitch(doc, headPitchStage(direction), scale);
   await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, authorFile(headPitchStage(direction))), JSON.stringify(kraReferences(initial)) + '\n', { flag: 'wx' });
   await writeFile(join(directory, 'source.json'), JSON.stringify({ version: 1, sourceDocument: toTaskPath(root, document), upstreamModel: toTaskPath(root, join(upstreamDirectory, 'deformers.json')) }) + '\n');
   await writeBuilt(directory, { doc: initial, textures: new Map() });
+  await writeFile(path, JSON.stringify(kraReferences(initial)) + '\n', { flag: 'wx' });
 }
 
 export const buildHeadPitch = (directory: string, upstream: string, direction: HeadPitchDirection, scale = angleScale(), materialize?: MaterialLoader): Promise<Built> =>

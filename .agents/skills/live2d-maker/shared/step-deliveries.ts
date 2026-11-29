@@ -32,7 +32,7 @@ async function textureDeliveries(directory: string): Promise<string[]> {
   return [...new Set<string>((Array.isArray(document.parts) ? document.parts : [])
     .flatMap((part: { texture?: unknown; uuid?: unknown; material?: unknown }) => !part?.uuid && part?.material !== 'transparent' && typeof part?.texture === 'string' ? [join(directory, part.texture)] : []))];
 }
-async function nineAxisDeliveries(root: string, id: string): Promise<string[]> {
+async function nineAxisDeliveries(root: string, id: string, includeChildren: boolean): Promise<string[]> {
   const directory = join(root, id), files = (names: string[]) => names.map(name => join(directory, name));
   if (id === 'step01_preparation') return [...files(['crop.json', 'deformers.json', 'source.json', 'export-record.json', 'head_parts_manifest.json']), ...await textureDeliveries(directory)];
   if (id === 'step02_video') return files(['upper-body.png', 'crop.json', ...nineAxisGroups.map(g => `${g}.mp4`)]);
@@ -45,23 +45,25 @@ async function nineAxisDeliveries(root: string, id: string): Promise<string[]> {
   }
   if (id === 'step04_angles/model') {
     const result = [...files(['deformers.json', 'axis-sources.json', 'source.json', 'merged/deformers.json', 'merged/axis-sources.json']), ...await textureDeliveries(directory), ...await textureDeliveries(join(directory, 'merged'))];
-    for (const group of nineAxisGroups) result.push(...await nineAxisDeliveries(root, id + '/' + group));
+    if (includeChildren) for (const group of nineAxisGroups) result.push(...await nineAxisDeliveries(root, id + '/' + group, true));
     return [...new Set(result)];
   }
-  if (id === 'step04_angles') return [...await nineAxisDeliveries(root, id + '/model'), ...await nineAxisDeliveries(root, id + '/video')];
+  if (id === 'step04_angles') return includeChildren
+    ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
   if (id === 'step06_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
   if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'export-record.json']), ...await textureDeliveries(directory)];
   if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch/up' || id === 'step10_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']), ...await nineAxisDeliveries(root, id + '/up'), ...await nineAxisDeliveries(root, id + '/down')];
+  if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
+    ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];
   if (id === 'step12_head-roll') return [...files(['deformers.json']), ...await textureDeliveries(directory)];
   if (id === 'step11_head-angle-xy') return [...files(['head-xy.json', 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   return [];
 }
 
-export async function stepDeliveries(root: string, section: SectionId, id: string): Promise<string[]> {
-  if (section === 'nine-axis') return nineAxisDeliveries(root, id);
+export async function stepDeliveries(root: string, section: SectionId, id: string, { includeChildren = true } = {}): Promise<string[]> {
+  if (section === 'nine-axis') return nineAxisDeliveries(root, id, includeChildren);
   const raster = rasterSteps[section];
   if (raster) return raster.find(step => step.id === id)?.requiredFiles.map(file => join(root, id, file)) ?? [];
   const [step, ...items] = id.split('/'), item = items.join('/');
@@ -100,8 +102,8 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
   return [];
 }
 
-export async function missingDeliveries(root: string, section: SectionId, id: string): Promise<string[]> {
+export async function missingDeliveries(root: string, section: SectionId, id: string, options?: Parameters<typeof stepDeliveries>[3]): Promise<string[]> {
   const missing: string[] = [];
-  for (const path of await stepDeliveries(root, section, id)) if (!await present(path)) missing.push(path);
+  for (const path of await stepDeliveries(root, section, id, options)) if (!await present(path)) missing.push(path);
   return missing;
 }

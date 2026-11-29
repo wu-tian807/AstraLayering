@@ -64,6 +64,7 @@ async function fixture(t: TestContext) {
   const seed = async (group: AxisGroup, output: string) => {
     assert.equal((await readStep(join(directory, 'neutral'))).status, 'completed');
     assert.equal(output, join(directory, group));
+    if (await access(join(output, `face-${group}.json`)).then(() => true, () => false)) return;
     seeded.push(group);
     await writeFile(join(output, `face-${group}.json`), JSON.stringify({ fixture: 'seeded author', group }));
     await writeFile(join(output, 'session.json'), JSON.stringify({ threadId: `original-${group}` }));
@@ -183,17 +184,10 @@ test('resume runs only failed left, retaining its draft/session and completed si
   }
   const left = join(f.directory, 'left');
   const leftDraft = await readFile(join(left, 'draft.json')), leftSession = await readFile(join(left, 'session.json'));
-  const resumed: AxisGroup[] = [], kept = new Set<AxisGroup>();
+  await rm(join(left, '.running'));
+  const resumed: AxisGroup[] = [];
   let merges = 0;
   await runParent(f.section, { prepare: f.prepare, seed: f.seed,
-    async keep(group) {
-      // ready rescans after the resumed child finishes, so left can be kept
-      // then too. It must have run once before entering that completed state.
-      if (group === 'left') {
-        assert.deepEqual(resumed, ['left']);
-        assert.equal((await readStep(left)).status, 'completed');
-      } else kept.add(group);
-    },
     async run(group, output) {
       resumed.push(group);
       assert.equal(group, 'left');
@@ -207,7 +201,6 @@ test('resume runs only failed left, retaining its draft/session and completed si
     },
   });
   assert.deepEqual(resumed, ['left']);
-  assert.deepEqual([...kept].sort(), ['down', 'up']);
   assert.deepEqual(f.preparations, ['neutral']);
   assert.deepEqual(f.seeded.toSorted(), ['down', 'left', 'up'], 'running left must not be reseeded');
   for (const [path, bytes] of original) assert.deepEqual(await readFile(path), bytes, path);
