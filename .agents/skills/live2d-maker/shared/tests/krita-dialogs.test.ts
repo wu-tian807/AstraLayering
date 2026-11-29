@@ -9,14 +9,16 @@ import { submitJob } from '../krita/bridge/client.mjs';
 
 // Opt in with the native executable: this exercises real Qt timers and nested
 // event loops, including the guard's delayed cancellation, without artwork.
+const hostedWindows = process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true';
 test('native Krita: wait for progress, reject interactive dialogs, and quit with an unsaved document',
-  { skip: !process.env.ASTRA_TEST_KRITA, timeout: 240_000 }, async t => {
+  { skip: !process.env.ASTRA_TEST_KRITA, timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'krita-dialog-test-'));
     // Share a dedicated 1-slot lock with other native Krita tests so separate test
     // workers do not contend on cold Krita startup and shared Windows kritarc.
     const section = new SectionKrita({
       section: root,
       krita: process.env.ASTRA_TEST_KRITA!,
+      readyTimeoutMs: hostedWindows ? 240_000 : undefined,
       env: { ...process.env, krita_max_instances: '1' },
       slotsDirectory: join(tmpdir(), 'astra-test-krita-slots'),
     });

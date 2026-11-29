@@ -152,7 +152,7 @@ jobs:
       - name: Test native Krita
         id: native_krita
         working-directory: .agents/skills/live2d-maker
-        timeout-minutes: 9
+        timeout-minutes: 11
         run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
       - name: Report Windows Krita startup logs
         if: failure() && runner.os == 'Windows' && steps.native_krita.outcome == 'failure'

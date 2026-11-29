@@ -168,7 +168,10 @@ test('exports never reuse a cache from the old ancestor-projection contract', as
   assert.equal(calls, 2);
 });
 
-test('native KRA leaves and masks composite like Krita mergedimage', { timeout: 240_000 }, async t => {
+// A fresh resource database on the Windows hosted runner can outlast the
+// normal bridge deadline. Leave time for the actual export after startup.
+const hostedWindows = process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true';
+test('native KRA leaves and masks composite like Krita mergedimage', { timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
   const executable = process.env.ASTRA_TEST_KRITA;
   if (!executable) { t.skip('set ASTRA_TEST_KRITA to run the native exporter'); return; }
   const root = await mkdtemp(join(tmpdir(), 'nine-native-composition-'));
@@ -191,6 +194,7 @@ test('native KRA leaves and masks composite like Krita mergedimage', { timeout: 
   const krita = new SectionKrita({
     section: join(root, 'native'),
     krita: executable,
+    readyTimeoutMs: hostedWindows ? 240_000 : undefined,
     env: { ...process.env, krita_max_instances: '1' },
     slotsDirectory: join(tmpdir(), 'astra-test-krita-slots'),
   });
