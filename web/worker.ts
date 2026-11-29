@@ -39,7 +39,7 @@ export async function launch(options: TaskOptions): Promise<number> {
   try {
     return await new Promise((resolve, reject) => {
       const child = fork(fileURLToPath(new URL('./worker.ts', import.meta.url)), [JSON.stringify(options)], {
-        cwd: directory, detached: true, stdio: ['ignore', log.fd, log.fd, 'ipc'],
+        cwd: directory, execArgv: [], detached: true, stdio: ['ignore', log.fd, log.fd, 'ipc'],
       });
       let settled = false, failure: Error | undefined;
       const finish = (error?: Error) => {
