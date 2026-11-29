@@ -71,7 +71,7 @@ export async function studioProject(directory: string, name: string, dir: string
   if ((mode === 'mask' || mode === 'mixed') && !availableModes[mode]) throw Error(mode === 'mixed' ? '混合预览需要同一组装版本的蒙版和法线／深度产物' : '投影蒙版尚未交付或源工程已变化');
   // Preview modes choose the source document, never unload matching data maps.
   // An explicit mask entry starts with lighting off in the UI; its toggle can
-  // enable lighting without replacing the document or its physics resources.
+  // enable lighting on the same document using the loaded maps.
   const useMask = mode !== 'normal-depth', useDraft = !publishedMaps && draftValid;
   const useMaps = publishedMaps || useDraft;
   const normal = useDraft ? all.draftNormal : all.normal, depth = useDraft ? all.draftDepth : all.depth;
