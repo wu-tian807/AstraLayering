@@ -137,6 +137,8 @@ jobs:
         run: pnpm check:web
       - name: Test workflows
         timeout-minutes: 10
+        env:
+          ASTRA_TEST_KRITA: ''
         run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
       - name: Test workbench
         timeout-minutes: 10
@@ -145,6 +147,25 @@ jobs:
         run: pnpm test:release
       - name: Test workbench launcher
         run: node --test scripts/start-workbench.test.mjs
+      # The desktop app initializes its resource database before the bridge is
+      # ready. Run both native cases serially without the workflow worker pool.
+      - name: Test native Krita
+        id: native_krita
+        working-directory: .agents/skills/live2d-maker
+        timeout-minutes: 11
+        run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
+      - name: Report Windows Krita startup logs
+        if: failure() && runner.os == 'Windows' && steps.native_krita.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+          foreach ($name in @('krita.log', 'kritacrash.log')) {
+            $path = Join-Path $localAppData $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+              Write-Output $name
+              Get-Content -LiteralPath $path -Tail 80
+            }
+          }
 
   release-intent:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
