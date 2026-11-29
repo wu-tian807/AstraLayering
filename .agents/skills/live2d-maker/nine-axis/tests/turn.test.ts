@@ -23,7 +23,7 @@ import { stepKnowledge } from '../../shared/knowledge.ts';
 import { stubStepTools } from '../../shared/tests/knowledge-fixture.ts';
 import { MissingDependencyError } from '../../shared/missing-dependency.ts';
 import { kraContents, kraLayers } from '../../shadow/delivery.ts';
-import { hairPreviewScope, readHairProgress, type HairRound } from '../hair.ts';
+import { hairPreviewScope, hairRounds, readHairProgress, type HairRound } from '../hair.ts';
 import type { MaterialLoader } from '../kra-materials.ts';
 
 // Most tests inject production handlers; startup still receives an explicit
@@ -34,7 +34,7 @@ const runWithFFmpeg: typeof runWorkflow = (options, dependencies = {}) => runWor
 
 const rect = (w: number, h: number, x: number, y: number, rw: number, rh: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${rw}" height="${rh}" fill="#000"/></svg>`;
-const originalLayers = ['face/face_base', 'face/eye_left', 'face/ear_right', 'face/ear_left', 'hair/bangs', 'hair/side_hair/left'];
+const originalLayers = ['face/face_base', 'face/eye_left', 'face/ear_right', 'face/ear_left', 'hair/bangs', 'hair/side_hair/left', 'hair/back_hair'];
 const jawLayers = ['face/jaw_mask', 'face/jaw_line'];
 const layerUuids = new Map([...originalLayers, ...jawLayers].map((id, i) =>
   [id, `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`] as const));
@@ -338,7 +338,7 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
   hasPaths(cornerFramesPrompt(root), ['step04_angles/video/left-up.mp4', 'step04_angles/video/left-down.mp4']);
 });
 
-test('完整脸部流程后只制作前发首轮，保留头发步骤等待同一会话的下一轮', { timeout: 30_000 }, async t => {
+test('完整脸部流程后持续制作四轮头发，完成才派发头饰', { timeout: 30_000 }, async t => {
   const { root, task } = await fixture(t);
   const sample = join(root, 'sample.mp4'), ffmpeg = await testVideo(t, sample);
   if (!ffmpeg) return;
@@ -441,20 +441,37 @@ test('完整脸部流程后只制作前发首轮，保留头发步骤等待同�
   };
   const editHair = (directory: string, round: HairRound) =>
     createContinuationEditTool(directory, join(nine, 'step07_jaw-line'), 'hair', undefined, task, materialize, hairPreviewScope(round));
+  const hairCalls: HairRound[] = [], hair = join(nine, 'step08_hair');
+  const hairLayers = { front: 'hair/bangs', side: 'hair/side_hair/left', back: 'hair/back_hair' };
+  let accessoryCalls = 0;
   const deps = {
     environment: loadWorkflowEnvironment({}), generate, viewFramesHead: pickViews(ffmpeg), framesHead: pickCorners, prepareNeutral, materialize,
     fitHair: async (directory: string, prompt: string) => {
-      assert.equal((await readHairProgress(directory)).next, 'front');
-      assert.equal(prompt, hairPrompt(task, 'front'));
-      await editHair(directory, 'front').execute({ operations: [
-        { action: 'add_part', part: { id: 'hair/bangs', uuid: layerUuid('hair/bangs'), level: 'hair', bbox: [60, 30, 130, 100] } },
-        { action: 'transform', id: 'hair/bangs', x: -30, translate: [-1, 0] },
-      ] }, new AbortController().signal);
-      await writeFile(join(directory, 'notes.md'), '前发首轮完成，等待侧发提示词');
+      const { next, completed } = await readHairProgress(directory);
+      if (next === 'done') assert.fail('completed hair must not be dispatched');
+      assert.equal(directory, hair);
+      assert.deepEqual(completed, hairCalls);
+      assert.equal((await readStep(hair)).status, 'running');
+      assert.equal(prompt, hairPrompt(task, next));
+      hairCalls.push(next);
+      if (next !== 'remaining') {
+        const id = hairLayers[next];
+        await editHair(directory, next).execute({ operations: [
+          { action: 'add_part', part: { id, uuid: layerUuid(id), level: 'hair', bbox: [60, 30, 130, 100] } },
+          { action: 'transform', id, x: -30, translate: [-1, 0] },
+        ] }, new AbortController().signal);
+      }
+      await writeFile(join(directory, 'notes.md'), 'fixture hair delivery');
+    },
+    fitAccessories: async (directory: string) => {
+      accessoryCalls++;
+      assert.equal((await readStep(hair)).status, 'completed');
+      assert.deepEqual(await readHairProgress(hair), { version: 2, completed: [...hairRounds], next: 'done' });
+      await writeFile(join(directory, 'notes.md'), 'fixture accessory inspection');
     },
     fitHead: fit('left'), fitUp: fit('up'), fitDown: fit('down'), fitAngleXY, fitJawLine,
   };
-  await runWithFFmpeg({ name: 'case', dir: root }, deps);
+  await runWithFFmpeg({ name: 'case', dir: root, selection: { toStep: 'step09_head-accessories' } }, deps);
   assert.deepEqual([...entered].sort(), ['down', 'left', 'up']);
   assert.deepEqual(fitted.sort(), ['down', 'left', 'up']);
   assert.equal(neutralPreparations, 1);
@@ -486,7 +503,7 @@ test('完整脸部流程后只制作前发首轮，保留头发步骤等待同�
   for (const name of ['left-up', 'left-down', 'right']) await assert.rejects(access(join(videos, `${name}.png`)), { code: 'ENOENT' });
   for (const step of ['step02_angle-x', 'step03_video-y', 'step04_angle-up', 'step05_angle-down', 'step01_video', 'step02_angles', 'step03_angle-xy', 'step04_jaw-line']) await assert.rejects(access(join(nine, step)), { code: 'ENOENT' });
   for (const step of ['step01_preparation','step02_video','step03_frames','step04_angles','step05_frames','step06_angle-xy','step07_jaw-line']) assert.equal((await readStep(join(nine, step))).status, 'completed');
-  assert.equal((await readStep(join(nine,'step08_hair'))).status,'running');
+  assert.equal((await readStep(hair)).status, 'completed');
   const source = JSON.parse(await readFile(join(axes, 'source.json'), 'utf8'));
   assert.equal(source.sourceDocument, 'character-assembly/step01/character-assembled.kra');
   await assert.rejects(access(join(preparation, 'character-nine-axis.kra')), { code: 'ENOENT' });
@@ -535,19 +552,9 @@ test('完整脸部流程后只制作前发首轮，保留头发步骤等待同�
     const current=(await readUpstream(output)).doc;
     for(const part of neutral.doc.parts){const next=current.parts.find(p=>p.id===part.id)!;assert.equal(next.uuid,part.uuid);assert.equal(next.texture,undefined);}
   }
-  await runWithFFmpeg({ name: 'case', dir: root }, { ...deps, fitHair: async (directory, prompt) => {
-    assert.deepEqual((await readHairProgress(directory)).completed, ['front']);
-    assert.equal((await readHairProgress(directory)).next, 'side');
-    assert.equal(prompt, hairPrompt(task, 'side'));
-    await editHair(directory, 'side').execute({ operations: [
-      { action: 'add_part', part: { id: 'hair/side_hair/left', uuid: layerUuid('hair/side_hair/left'), level: 'hair', bbox: [50, 40, 75, 95] } },
-    ] }, new AbortController().signal);
-    await writeFile(join(directory, 'notes.md'), '侧发完成，等待后发');
-  } });
-  assert.deepEqual((await readHairProgress(join(nine, 'step08_hair'))).completed, ['front', 'side']);
-  assert.equal((await readHairProgress(join(nine, 'step08_hair'))).next, 'back');
-  assert.equal((await readStep(join(nine, 'step08_hair'))).status, 'running');
-  assert.equal((await readStep(join(nine, 'step09_head-accessories'))).status, 'absent');
+  assert.deepEqual(hairCalls, [...hairRounds]);
+  assert.equal(accessoryCalls, 1);
+  assert.equal((await readStep(join(nine, 'step09_head-accessories'))).status, 'completed');
   assert.equal(prompts.length, 5);
   assert.equal(fitted.length, 3);
   assert.equal(neutralPreparations, 1);

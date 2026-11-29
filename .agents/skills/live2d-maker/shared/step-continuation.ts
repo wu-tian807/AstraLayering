@@ -3,7 +3,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isPromptRounds, type PromptRound } from './prompt-rounds.ts';
 
 type Continuation = { version: 1; rounds: readonly PromptRound[]; completed: string[] };
-type RunRound = (round: PromptRound, position: { first: boolean; last: boolean }) => Promise<void>;
+type RunRound<Round extends PromptRound = PromptRound> = (round: Round, position: { first: boolean; last: boolean }) => Promise<void>;
 
 async function savedContinuation(path: string): Promise<Continuation | undefined> {
   let value;
@@ -34,12 +34,11 @@ async function saveContinuation(path: string, state: Continuation): Promise<void
 
 // Adapters provide the session-bound call and their completion fact. A later
 // round can only run after the earlier one has published that fact.
-export async function runContinuation(options: {
-  rounds: readonly PromptRound[];
+export async function runContinuation<Round extends PromptRound>(options: {
+  rounds: readonly Round[];
   completed: readonly string[];
-  run: RunRound;
-  commit(round: PromptRound): Promise<void>;
-  oneRound?: boolean;
+  run: RunRound<Round>;
+  commit(round: Round): Promise<void>;
   signal?: AbortSignal;
 }): Promise<void> {
   for (let index = options.completed.length; index < options.rounds.length; index++) {
@@ -48,7 +47,6 @@ export async function runContinuation(options: {
     await options.run(round, { first: index === 0, last: index + 1 === options.rounds.length });
     options.signal?.throwIfAborted();
     await options.commit(round);
-    if (options.oneRound) return;
   }
 }
 

@@ -72,7 +72,7 @@ step04_angles：并发制作独立单轴模型和斜角视频；单轴的描边�
 step05_frames：从 step04 的视频提取并选择斜角参考帧。
 step06_angle-xy：基于 step04 单轴模型与 step05 参考帧制作斜角。
 step07_jaw-line：完成下颌与固定脖子连接，交付脸部＋五官九轴的中间成果。
-step08_hair：left/right，Y=0；同一 KRA、同一会话，每次操作派发一轮：前发、侧发、后发、其余头发与整体协调。
+step08_hair：left/right，Y=0；同一 KRA、同一会话，依次制作并保存前发、侧发、后发、其余头发与整体协调。
 step09_head-accessories：基于已完成脸发制作 head_accessories 的 left/right，Y=0，连同关联投影检查最终遮挡。
 step10_head-pitch：从完整左右结果并发制作整个头部的 up/down；两个独立上下文，完成后由程序合并。可用 --step step10_head-pitch/up 或 down 选择分支。
 step11_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
@@ -171,8 +171,7 @@ export function createFitHead(agents: Agents, tools: (step: string) => Promise<F
   };
 }
 
-// One dispatch is one hair round. All later prompts resume the same step key;
-// the scheduler, not a single overall prompt, advances the production order.
+// Each saved round advances the scheduler. All rounds use the same step session.
 export function createHairHead(agents: Agents, tools: (step: string) => Promise<FunctionTool[]>, signal?: AbortSignal, sectionDirectory?: string): FitHead {
   return async (directory,prompt,verify) => {
     const {next}=await readHairProgress(directory);
@@ -567,40 +566,41 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           summary = `nine-axis/step06_angle-xy 已完成：${await finishAngleXY(xyDirectory, modelDirectory, scale, cornerFrames, cornerVideos)} 个原图层的斜向四角`;
         };
         if (step.id === 'step08_hair') return async () => {
-          const { input } = await getTurnInput();
-          const hair=stepDocument(input,step.directory), upstream=join(directory,'step07_jaw-line');
           const saved = await readHairState(step.directory);
           const completed = saved?.progress.completed ?? [];
           const plan = saved?.plan ?? hairPromptPlan();
-          const round = plan.at(completed.length)?.id ?? 'done';
-          if(round==='done') { summary='nine-axis/step08_hair：全部头发左右制作已完成'; return; }
-          if(options.dryRun) return preview(hairPrompt(task, round, plan));
+          const pending = plan.slice(completed.length);
+          if (!pending.length) { summary='nine-axis/step08_hair：全部头发左右制作已完成'; return; }
+          if (options.dryRun) return preview(pending.map(({ id }) => hairPrompt(task, id, plan)).join('\n\n'));
+          const { input } = await getTurnInput();
+          const hair=stepDocument(input,step.directory), upstream=join(directory,'step07_jaw-line');
+          const round = pending[0].id;
           if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', 'character-nine-axis.kra']);
           if (!saved?.plan) await saveHairPlan(step.directory, plan, completed);
           await (dependencies.prepareHair ?? prepareHair)(step.directory,upstream,task,materialize,scale,options.signal);
           builds[step.id]=()=>buildHair(step.directory,upstream,scale,materialize);
-          const before=await materialize(step.directory,await builds[step.id](),options.signal,true,true);
           const fit=dependencies.fitHair ?? (await preflight(),createHairHead(agents(),faceTools,options.signal,directory));
-          let verified=false;
-          const verify=async()=>{
-            await checkHairRound(before,await materialize(step.directory,await builds[step.id](),options.signal,true,true),round);
-            await writeFile(hair.color,kraContents(await readFile(hair.document)).merged);
-            await finishHair(step.directory,upstream,scale,materialize);
-            await checkDelivery(step.id);
-            verified=true;
-          };
-          // Deliveries belong to the checked turn: a missing or empty product
-          // gets the same two repair rounds before progress can advance.
           await runContinuation({
-            rounds: plan, completed, oneRound: true,
-            async run() {
-              await fit(step.directory, hairPrompt(task, round, plan), verify);
+            rounds: plan, completed, signal: options.signal,
+            async run({ id }) {
+              const before = await materialize(step.directory, await builds[step.id](), options.signal, true, true);
+              let verified = false;
+              const verify = async () => {
+                await checkHairRound(before, await materialize(step.directory, await builds[step.id](), options.signal, true, true), id);
+                await writeFile(hair.color, kraContents(await readFile(hair.document)).merged);
+                await finishHair(step.directory, upstream, scale, materialize);
+                await checkDelivery(step.id);
+                verified = true;
+              };
+              await fit(step.directory, hairPrompt(task, id, plan), verify);
               if (!verified) await verify();
             },
-            commit: () => completeHairRound(step.directory, round),
+            async commit({ id }) {
+              await completeHairRound(step.directory, id);
+              progress(`nine-axis/step08_hair：${hairRoundLabel(id)}轮次已完成并保存`);
+            },
           });
-          const next=(await readHairProgress(step.directory)).next;
-          summary=next==='done'?`nine-axis/step08_hair：${hairRoundLabel(round)}轮次已完成并保存，头发步骤完成`:`nine-axis/step08_hair：${hairRoundLabel(round)}轮次已完成并保存，等待同一会话的${hairRoundLabel(next)}提示词`;
+          summary='nine-axis/step08_hair：全部头发左右制作已完成';
         };
         if(step.id==='step09_head-accessories')return async()=>{
           const { input } = await getTurnInput();
