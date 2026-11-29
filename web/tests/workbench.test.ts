@@ -182,12 +182,14 @@ test('页面与状态查询读取同一份最新日志，不被旧 run.json 摘�
   assert.equal(status.log, value.logPath);
 });
 
-test('网页后台启动同样只使用 workflow.log，失败时等待日志完成写入', async t => {
+test('网页后台独立于工作台的 Node 启动参数，失败记录写入 workflow.log', async t => {
   const f = await fixture(t);
+  t.mock.property(process, 'execArgv', ['--input-type=module']);
   // A missing executable fails the Krita check whatever the host's display setup.
-  await assert.rejects(launch({ name: 'test', dir: f.dir, krita: join(f.dir, 'missing-krita'),
+  const missingKrita = join(f.dir, 'missing-krita');
+  await assert.rejects(launch({ name: 'test', dir: f.dir, krita: missingKrita,
     from: 'raster-layering', to: 'raster-layering' }), Error);
-  assert.match(await readFile(join(f.dir, 'test/workflow.log'), 'utf8'), /Krita|krita/);
+  assert.ok((await readFile(join(f.dir, 'test/workflow.log'), 'utf8')).includes(missingKrita));
   assert.equal(await readFile(join(f.dir, 'test/service.log')).then(() => true, () => false), false);
 });
 
