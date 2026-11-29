@@ -2,7 +2,7 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 import { normalizeGeneratedReference, type ReferenceProcessingOptions } from '../shared/part/reference-normalization.ts';
 import { asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
 import { sectionDirectory, taskDirectory } from '../shared/paths.ts';
-import { inspectSection, runSection } from '../shared/step-section.ts';
+import { inspectSection, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { clothingPreparationStep, partSteps, stepNumber } from '../shared/step-paths.js';
 import { recordedReferenceBranch } from '../shared/part/preparation-steps.ts';
@@ -70,23 +70,15 @@ async function requireUpstreamSteps(runName: string, root?: string): Promise<voi
   }
 }
 
-async function requireDelivery(refs: PreparationReferences): Promise<void> {
-  if (!await lstat(refs.baseSubject).then(info => info.isFile(), () => false)) {
-    throw new Error(`${clothingPreparationStep} 已标记完成但交付缺失：${refs.baseSubject}；请恢复文件，或重试该步骤（网页「重试」或 --retry）。`);
-  }
-}
-
 // Explicit groups only read an already prepared input; never invoke a model or mutate it.
 export async function loadPreparedReferences(runName: string, root?: string): Promise<PreparationReferences> {
   const directory = getPreparationDirectory(runName, root), image = await simplifiedCharacter(runName, root);
   const refs = references(directory, image);
-  await requireUpstreamSteps(runName, root);
   const plan = await inspectSection(sectionOf(directory), [step]);
   if (plan.statuses.get(clothingPreparationStep) !== 'completed') {
     throw new Error(`纯衣服参考尚未完成，请先运行 ${clothingPreparationStep}（${join(sectionOf(directory), clothingPreparationStep)}）。`);
   }
-  await requireDelivery(refs);
-  await checkImage(refs.baseSubject, join(sectionDirectory(runName, 'part-layering', root), 'references/standard.png'));
+  await requireStepInputs('clothing-part-layering 分组制作', directory, [refs.baseSubject]);
   return refs;
 }
 
@@ -97,13 +89,13 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
   const directory = getPreparationDirectory(input.runName, input.dir);
   if (input.image !== undefined) throw new Error('clothing-part-layering 按 --name 读取上游简化角色，不接受 --image；请将图片放到同名 part-layering/references/simplified-subject.png。');
   if (input.standard !== undefined) throw new Error('--standard / --no-standard 只适用于人物 part 的 preparation；衣服按 --name 读取上游简化角色。');
-  const image = await simplifiedCharacter(input.runName, input.dir);
+  const person = sectionDirectory(input.runName, 'part-layering', input.dir);
+  const image = join(person, 'references/simplified-subject.png');
   await mkdir(directory, { recursive: true });
   const refs = references(directory, image);
-  const standard = join(sectionDirectory(input.runName, 'part-layering', input.dir), 'references/standard.png');
+  const standard = join(person, 'references/standard.png');
   const records = join(sectionOf(directory), clothingPreparationStep);
   const pending = join(records, 'clothing-input.png');
-  await requireUpstreamSteps(input.runName, input.dir);
   await runSection({
     directory: sectionOf(directory), steps: [{ ...step, requiredFiles: [refs.baseSubject] }], progress, signal,
     async step(_step, status) {
@@ -117,6 +109,8 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         const temporary = `${refs.baseSubject}.${randomUUID()}.tmp`;
         try {
           if (!await regularFile(pending)) {
+            await requireUpstreamSteps(input.runName, input.dir);
+            await simplifiedCharacter(input.runName, input.dir);
             const baseImage = await characterBase(input.runName, input.dir);
             const prompt = stepKnowledge('clothing-part-layering', 'step01_preparation')
               .render('main', {}, { taskRoot: taskDirectory(input.runName, input.dir) });
@@ -133,7 +127,6 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       };
     },
   });
-  await checkImage(refs.baseSubject, standard);
   return refs;
 }
 

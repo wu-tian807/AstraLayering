@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { defaultKnowledgeDirectory, knowledgeDirectory } from '../../shared/knowledge.ts';
 import { readStep } from '../../shared/step-chain.ts';
-import { rangeSummary, runSection } from '../../shared/step-section.ts';
+import { rangeSummary, requireStepInputs, runSection } from '../../shared/step-section.ts';
 import { runSectionCommand } from '../section-cli.ts';
 import type { SectionDefinition } from '../sections.ts';
 
@@ -27,6 +27,7 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
           async step(step, status) {
             if (status === 'completed') return;
             return async () => {
+              if (step.id === 'step02_selected') await requireStepInputs(step.id, directory, ['step01/delivery.txt']);
               events.push(step.id + ':' + status);
               if (step.id === 'step01') await writeFile(join(step.directory, 'delivery.txt'), 'kept delivery');
             };
@@ -46,7 +47,7 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
   const delivery = join(directory, 'step01', 'delivery.txt');
   await rm(delivery);
   await assert.rejects(launch('--from-step', 'step02_selected'), Error);
-  assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'absent');
+  assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'running');
   await writeFile(delivery, 'kept delivery');
   await launch('--from-step', 'step02', '--to-step', 'step03');
   assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'running');
@@ -56,7 +57,7 @@ test('新注册的 section 直接获得起止范围、前置交付检查和续�
   assert.equal((await readStep(join(directory, 'step02_selected'))).status, 'completed');
   assert.equal((await readStep(join(directory, 'step03'))).status, 'absent');
   assert.equal(await readFile(delivery, 'utf8'), 'kept delivery');
-  assert.deepEqual(events, ['step01:absent', 'step02_selected:absent', 'step02_selected:running']);
+  assert.deepEqual(events, ['step01:absent', 'step02_selected:running', 'step02_selected:running']);
 });
 
 test('公共命令检查启动必需参数', async () => {

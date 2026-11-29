@@ -7,14 +7,14 @@ import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
 import { occlusionPath } from '../shared/part/occlusion-plan.ts';
 import { artifactPath, draftPath } from '../shared/part/artifact-facts.ts';
-import { partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
+import { clothingPreparationStep, partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, sectionId, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
-// marked .running (web toolbar and CLI, applyTaskAction); retry also takes the
-// completed steps that lost a delivery, which a run refuses to keep:
+// interrupted (web toolbar and CLI, applyTaskAction). Resume includes unmarked
+// steps; retry also takes the completed steps that lost a delivery:
 //   continue: change nothing; the next run continues the step with its
 //             products and session.
 //   resume:   drop the step's session and keep its products, so the next run
@@ -120,7 +120,8 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir'>
       const steps = await listSteps(root, section);
       const parentRunning = section === 'nine-axis' && steps.some(step => step.id === anglesStep && step.status === 'running');
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
-      const selected = steps.filter(step => step.status === 'running' || action === 'retry' && step.missing
+      const selected = steps.filter(step => step.status === 'running' || action === 'resume' && step.status === 'unmarked'
+        || action === 'retry' && step.missing
         || parentRunning && axisChild(step.id) && step.status !== 'completed' || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
       const hasChild = section === 'nine-axis' && selected.some(step => axisChild(step.id));
       for (const step of selected) {
@@ -152,7 +153,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   if (action === 'resume') {
     if (status === 'completed') throw new Error(`步骤 ${step} 已完成；只能对中断或失败的步骤恢复。`);
     if (section === 'nine-axis' && step === headPitchStep) {
-      const children = (await listSteps(root, section)).filter(child => nineAxisPitchSteps.includes(child.id) && child.status === 'running');
+      const children = (await listSteps(root, section)).filter(child => nineAxisPitchSteps.includes(child.id) && child.status !== 'completed');
       const messages = [];
       for (const child of children) messages.push(await actOnStep(root, section, child.id, action));
       return messages.join('\n') || `${step}：保留产物，下次运行继续未完成分支。`;
@@ -188,10 +189,15 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   // retry: the step directory holds its session; some part products live outside it.
   const outputs: string[] = [];
   if (section === 'part-layering') {
-    if (standardReferenceSteps.some(id => id === step)) outputs.push(...await stepDeliveries(root, section, step));
+    if (standardReferenceSteps.some(id => id === step) || step === partSteps.simplified || step === partSteps.base) {
+      outputs.push(...await stepDeliveries(root, section, step));
+    }
     if (step === partSteps.pose) for (const id of standardReferenceSteps) {
       if ((await readStep(join(root, id))).status !== 'absent') await actOnStep(root, section, id, 'retry');
     }
+  }
+  if (section === 'clothing-part-layering' && step === clothingPreparationStep) {
+    outputs.push(...await stepDeliveries(root, section, step));
   }
   const group = step.startsWith(partSteps.completion + '/') ? step.slice(partSteps.completion.length + 1).split('/children/').join('/') : undefined;
   if (part && group) outputs.push(artifactPath(root, group, 'completion'), draftPath(artifactPath(root, group, 'completion')));

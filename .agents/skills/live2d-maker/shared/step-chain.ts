@@ -1,4 +1,4 @@
-import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // One progress rule for every section. A step owns a directory with a .running
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 //   absent    -> run it
 //   running   -> continue it (its session and drafts are still there)
 //   completed -> keep it
-//   unmarked  -> leftover of a step that never started; delete and run it
+//   unmarked  -> mark running and continue with the files already there
 // Markers are empty files. Older JSON markers read the same way.
 // Session identity (threadId) belongs to the step's own records, so deleting a
 // step always drops its session.
@@ -33,18 +33,17 @@ export async function readStep(directory: string): Promise<{ status: StepStatus 
 }
 
 export const stepAction = (status: StepStatus): StepAction =>
-  status === 'completed' ? 'keep' : status === 'running' ? 'continue' : 'run';
+  status === 'completed' ? 'keep' : status === 'absent' ? 'run' : 'continue';
 
 export async function checkStep(directory: string): Promise<{ action: StepAction; status: StepStatus }> {
   const { status } = await readStep(directory);
   return { action: stepAction(status), status };
 }
 
-// Marks a step running. A fresh run starts from an empty directory.
+// Mark a new or unmarked step running without changing its artifacts.
 export async function beginStep(directory: string, status: StepStatus): Promise<void> {
   if (status === 'running') return;
   if (status === 'completed') throw new Error(`步骤已完成，不能重新开始：${directory}`);
-  if (status === 'unmarked') await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, '.running'), '', { flag: 'wx' });
 }

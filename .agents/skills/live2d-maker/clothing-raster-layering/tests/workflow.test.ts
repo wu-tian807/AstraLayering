@@ -105,15 +105,19 @@ test('interrupted drawing resumes saved thread and directly reads upstream', asy
 });
 
 
-test('clothing-part-layering occlusion 未完成时拒绝且不动本管线；完成后全部沿用', async t => {
+test('只有待运行的衣服绘制会检查上游遮挡状态', async t => {
   const f = await fixture(t), occlusion = join(f.source, 'step14_occlusion');
   await mkdir(occlusion);
+  await writeFile(join(occlusion, '.running'), '');
+  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('upstream running') }),
+    error => error instanceof Error && !(error instanceof assert.AssertionError));
+  await rm(join(occlusion, '.running'));
   await writeFile(join(occlusion, '.completed'), '');
   await runWorkflow(f.options, { ...f.deps, agent: request => deliver(request) });
   await rm(join(occlusion, '.completed'));
   await writeFile(join(occlusion, '.running'), '');
   const before = await readFile(join(f.output, 'step02/.completed'));
-  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('upstream running') }), error => error instanceof Error && !(error instanceof assert.AssertionError));
+  await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('completed raster must be kept') });
   assert.deepEqual(await readFile(join(f.output, 'step02/.completed')), before);
   await rm(join(occlusion, '.running'));
   await writeFile(join(occlusion, '.completed'), '');

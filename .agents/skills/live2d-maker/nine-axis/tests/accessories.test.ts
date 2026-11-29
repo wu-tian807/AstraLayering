@@ -161,15 +161,18 @@ test('a character without accessories can complete an explicit inspection withou
 
 test('unfinished hair blocks targeted accessories before creating the new step',async t=>{
   const f=await fixture(t);await writeFile(join(f.upstream,'hair-progress.json'),JSON.stringify({version:2,completed:['front'],next:'side'}));
+  await rm(join(f.upstream,'.completed'));
+  await writeFile(join(f.upstream,'.running'),'');
   await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitAccessories:async()=>assert.fail('not ready')}),error => error instanceof Error && !(error instanceof assert.AssertionError));
   assert.equal((await readStep(f.output)).status,'absent');
 });
 
-test('a completed accessories marker cannot hide a lost delivery',async t=>{
+test('completed accessories are kept without rechecking the report',async t=>{
   const f=await fixture(t);
   await runWorkflow(f.options,{...f.dependencies,fitAccessories:async()=>{await f.select();await writeFile(join(f.output,'notes.md'),'checked');}});
   await rm(join(f.output,'notes.md'));
-  await assert.rejects(runWorkflow(f.options,f.dependencies),Error);
+  await runWorkflow(f.options,{...f.dependencies,fitAccessories:async()=>assert.fail('completed accessories cannot dispatch')});
+  assert.equal((await readStep(f.output)).status,'completed');
 });
 
 test('a saved round that is still waiting stops the sequential chain before accessories',async t=>{

@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { findGroup, groupCompleted, GroupStore, nodeSeed, normalizeGroups, setGroupProgress, walkGroups, writeAtomic } from './groups.ts';
-import { artifactPath, draftPath, stepDraftPath, publishSvg, readReviewReport, readSvg, reportPath, reviewedArtifact } from './artifact-facts.ts';
+import { artifactPath, draftPath, stepDraftPath, publishSvg, readJson, readReviewReport, readSvg, reportPath, reviewedArtifact } from './artifact-facts.ts';
 import { mergePartSvgs } from './merge-svg.ts';
 import { publishDepthPreview } from './depth-preview.ts';
 import { type GroupContext, type GroupInput, type GroupNode, type GroupSeed, type GroupStage, type GroupStageOutputs, type LayeringResult, type LayeringSteps, type StepResult, type SvgArtifact, type SvgMerger } from './layering-types.ts';
@@ -14,8 +14,9 @@ import { validateGroupSvg } from './svg-tools.ts';
 import { clearCopyDecision, readCopyDecision } from './parent-copy-decision.ts';
 import { occlusionPath, occlusionSourceHash, validateOcclusionPlan } from './occlusion-plan.ts';
 import { beginStep, checkStep, completeStep, runStep, type ChainStep, type StepAction, type StepStatus } from '../step-chain.ts';
+import { requireStepInputs } from '../step-section.ts';
 import { taskRootOf } from '../task-paths.ts';
-import { copiedOutlineNote, groupStep, layerStep, readInitialGroups } from './part-steps.ts';
+import { copiedOutlineNote, groupStep, layerStep, readChildren, readInitialGroups } from './part-steps.ts';
 import { partSteps, stepNumber } from '../step-paths.js';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
 
@@ -54,8 +55,7 @@ export function validateLayeringDepth(maxDepth = Infinity): void {
 
 // Every unit of work is a step directory (part-steps.ts), checked in order as
 // the tree grows by its own marker (step-chain.ts): a completed step is kept, a
-// running one continues with its drafts and session, and any other starts fresh
-// with a new session.
+// running or unmarked directory continues with its drafts and session.
 export async function runLayering(input: {
   profile?: PartProfile; directory: string; references: PreparationReferences; groups: GroupInput | GroupInput[] | null;
   steps: LayeringSteps; mergeSvg?: SvgMerger; maxDepth?: number;
@@ -164,17 +164,15 @@ export async function runLayering(input: {
     const outline = artifactPath(directory, id, 'outline');
     const hidden = context(id).group.hiddenInReference === true;
     if (!run) return;
-    if (check.action === 'keep') {
-      if (input.range && !await exists(outline)) throw new GroupExecutionError(id, 'outline', new Error(`缺少已完成步骤的轮廓：${outline}`));
-      return;
-    }
+    if (check.action === 'keep') return;
     await begin(step, check);
     if (hidden) {
-      await clearCopyDecision(directory, id);
-      const meta = await sharp(resolve(directory, input.references.baseSubject)).metadata();
-      const width = meta.autoOrient.width, height = meta.autoOrient.height;
-      // This is an empty input for completion, not a fabricated drawing or review.
-      await writeAtomic(outline, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" data-hidden-in-reference="true"><g id="source" data-group-path="${id}"/></svg>\n`);
+      if (!await readSvg(outline)) {
+        await clearCopyDecision(directory, id);
+        const meta = await sharp(resolve(directory, input.references.baseSubject)).metadata();
+        const width = meta.autoOrient.width, height = meta.autoOrient.height;
+        await writeAtomic(outline, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" data-hidden-in-reference="true"><g id="source" data-group-path="${id}"/></svg>\n`);
+      }
       const output = { path: outline, note: '原图不可见：跳过描边和轮廓 review，以空底稿直接补全' };
       await completed(id, 'outline', output);
       await completed(id, 'review', output);
@@ -213,15 +211,22 @@ export async function runLayering(input: {
       for (const id of ids) setGroupProgress(findGroup(document, id), 'reduction', { status: 'completed', output: { path: artifactPath(directory, id, 'reduction') } });
     });
     if (check.action === 'keep') { await finished(); return true; }
-    report(`第 ${depth} 层轮廓去重：开始`);
     await beginStep(step.directory, check.status);
+    const saved = check.action === 'continue' && (await Promise.all(ids.map(id => readSvg(artifactPath(directory, id, 'reduction'))))).every(Boolean);
+    if (saved) {
+      await completeStep(step.directory);
+      await finished();
+      return true;
+    }
+    report(`第 ${depth} 层轮廓去重：开始`);
     await store.update(document => { for (const id of ids) setGroupProgress(findGroup(document, id), 'reduction', { status: 'running' }); });
     const inputs = await Promise.all(entries.map(async entry => {
       const id = entry.group.id;
-      const bytes = (await readSvg(artifactPath(directory, id, 'outline')))!;
+      const outline = artifactPath(directory, id, 'outline');
+      await requireStepInputs(step.id, directory, [outline]);
+      const bytes = (await readSvg(outline))!;
       const output = artifactPath(directory, id, 'reduction'), draft = stepDraftPath(directory, id, 'reduction');
       await mkdir(dirname(draft), { recursive: true });
-      await rm(draft, { force: true });
       return { ...entry, bytes, output, draft };
     }));
     const visible = inputs.filter(entry => !entry.group.hiddenInReference);
@@ -262,8 +267,16 @@ export async function runLayering(input: {
     if (check.action !== 'keep') {
       await begin(step, check);
       const completion = artifactPath(directory, id, 'completion');
+      const saved = check.action === 'continue' && await readSvg(completion) && await readJson(reportPath(directory, id, 'completion-check'));
+      if (saved?.groupId === id && saved.passed === true) {
+        await completed(id, 'completion', { path: completion });
+        await completed(id, 'completionCheck', { passed: true, note: saved.note });
+        await completeStep(step.directory);
+        return true;
+      }
       const decision = await copied(id);
       const reduced = artifact(id, 'reduction');
+      await requireStepInputs(step.id, directory, [reduced.path, artifact(id, 'outline').path]);
       // A complete independent copy can pass through unchanged. If reduction
       // changed it, the old outline decision cannot authorize bypassing completion.
       if (decision?.needsCompletion === false && (await readFile(reduced.path)).equals(await readFile(artifact(id, 'outline').path))) {
@@ -308,19 +321,15 @@ export async function runLayering(input: {
     }
     await begin(split, splitCheck);
     await execute(id, 'children', async () => {
-      const completed = artifact(id, 'completion');
-      const source = (await readSvg(completed.path))!;
-      const completedMask = await sharp(source).ensureAlpha().extractChannel('alpha').raw().toBuffer();
-      const result = context(id).group.kind === 'part' || !completedMask.some(value => value >= 128)
-        ? { status: 'completed' as const, output: { groups: [] as GroupSeed[], note: undefined } }
-        : await input.steps.splitChildren({ ...context(id), completed });
+      const path = join(split.directory, 'children.json');
+      const saved = await exists(path);
+      const result = saved ? { status: 'completed' as const, output: await readChildren(directory, id) } : await analyzeChildren(id, split);
       if (result.status === 'pending') return result;
-      if (!(await readFile(completed.path)).equals(source)) throw new Error('子组分析修改了父组完成 SVG');
       const children = proposal(result.output, seenOutside(id), true);
       if (children.some(child => !child.id.startsWith(`${id}/`) || child.id.slice(id.length + 1).includes('/'))) {
         throw new Error('子组 ID 必须是父组 ID 下的直属路径');
       }
-      await writeAtomic(join(split.directory, 'children.json'), JSON.stringify({ groupId: id, groups: children.map(nodeSeed),
+      if (!saved) await writeAtomic(path, JSON.stringify({ groupId: id, groups: children.map(nodeSeed),
         ...(result.output.note ? { note: result.output.note } : {}) }, null, 2) + '\n');
       await store.update(draft => {
         findGroup(draft, id).groups = children.map(child => normalizeGroups([nodeSeed(child)])[0]);
@@ -328,6 +337,18 @@ export async function runLayering(input: {
       await completeStep(split.directory);
       return { status: 'completed', output: { ids: children.map(child => child.id) } };
     });
+  }
+  async function analyzeChildren(id: string, split: ChainStep) {
+    const completed = artifact(id, 'completion');
+    await requireStepInputs(split.id, directory, [completed.path]);
+    const source = (await readSvg(completed.path))!;
+    const mask = await sharp(source).ensureAlpha().extractChannel('alpha').raw().toBuffer();
+    if (context(id).group.kind === 'part' || !mask.some(value => value >= 128)) {
+      return { status: 'completed' as const, output: { groups: [] as GroupSeed[], note: undefined } };
+    }
+    const result = await input.steps.splitChildren({ ...context(id), completed });
+    if (!(await readFile(completed.path)).equals(source)) throw new Error('子组分析修改了父组完成 SVG');
+    return result;
   }
   function outlineStep(id: string, selected: boolean): StepInstance {
     return { id: groupStep(directory, id, 'outline').id, run: () => {
@@ -463,17 +484,16 @@ export async function runLayering(input: {
       const output = join(directory, 'preview.svg');
       const check = await checkStep(step.directory);
       let merged = check.action === 'keep';
-      if (merged) {
-        if (!await exists(output)) throw new Error(`${step.id} 已标记完成但交付缺失：${output}`);
-        report('最终预览合并：沿用');
-      }
+      if (merged) report('最终预览合并：沿用');
       else {
         const outcome = await runStandaloneStep(step, check, async () => {
+          if (await readSvg(output)) return;
+          const parts = all.filter(({ group }) => !group.groups.length).map(({ group }) => ({ groupId: group.id, svg: artifact(group.id, 'completion') }));
+          await requireStepInputs(step.id, directory, parts.map(part => part.svg.path));
           const draft = draftPath(output);
-          await rm(draft, { force: true });
           report('最终预览合并：开始');
           const result = await (input.mergeSvg ?? mergePartSvgs)({ directory, outputPath: draft, groups: document.groups,
-            parts: all.filter(({ group }) => !group.groups.length).map(({ group }) => ({ groupId: group.id, svg: artifact(group.id, 'completion') })) });
+            parts });
           if (result.status === 'pending') { report(result.message); return false; }
           const candidate = resolve(directory, result.output.path);
           if (candidate !== draft) await writeAtomic(draft, await readFile(candidate));
@@ -489,8 +509,7 @@ export async function runLayering(input: {
     // 独立的最后一步。raster 会改写层级表中的深度，已完成时直接沿用现有层级表。
     const merged = store.snapshot();
     input.signal?.throwIfAborted();
-    if (allows('occlusion') && !allows('merge') && (!treeComplete || merged.merge.status !== 'completed'
-      || !await exists(join(directory, 'preview.svg')))) {
+    if (allows('occlusion') && !allows('merge') && (!treeComplete || merged.merge.status !== 'completed')) {
       throw new Error(`前置步骤 ${partSteps.merge} 尚未完成或交付缺失`);
     }
     if (allows('occlusion') && merged.merge.status === 'completed') {
@@ -499,28 +518,29 @@ export async function runLayering(input: {
       const check = await checkStep(step.directory);
       if (check.action === 'keep') {
         completedOcclusion = occlusionPath(directory);
-        if (!await stat(completedOcclusion).then(() => true, () => false)) throw new Error(`${partSteps.occlusion} 已标记完成但交付缺失；请恢复 occlusion.json，或重试该步骤（网页「重试」或 --retry）。`);
         report('遮挡层级规划：沿用已完成的独立层级表');
       } else {
-        if (check.action === 'run') await rm(occlusionPath(directory), { force: true });
         const outcome = await runStandaloneStep(step, check, async () => {
+          await requireStepInputs(step.id, directory, [context.preview.path]);
           report('遮挡层级规划：开始');
+          const path = occlusionPath(directory);
+          if (await exists(path)) {
+            await publishDepthPreview(directory, merged.groups, JSON.parse(await readFile(path, 'utf8')));
+            return;
+          }
           const sourceHash = await occlusionSourceHash(context);
           const result = input.steps.planOcclusion ? await input.steps.planOcclusion(context)
             : { status: 'pending' as const, message: '遮挡层级规划：待接入' };
         if (result.status === 'pending') { report(result.message); return false; }
           if (await occlusionSourceHash(context) !== sourceHash) throw new Error('层级规划期间输入发生变化');
           const plan = validateOcclusionPlan(result.output, context, sourceHash);
-          await writeAtomic(occlusionPath(directory), JSON.stringify(plan, null, 2) + '\n');
+          await writeAtomic(path, JSON.stringify(plan, null, 2) + '\n');
+          await publishDepthPreview(directory, merged.groups, plan);
         });
         if (outcome === 'completed') {
           completedOcclusion = occlusionPath(directory);
           report(`遮挡层级规划：完成 ${completedOcclusion}`);
         }
-      }
-      if (completedOcclusion) {
-        const plan = JSON.parse(await readFile(completedOcclusion, 'utf8'));
-        await publishDepthPreview(directory, merged.groups, plan);
       }
     }
   } catch (error) {

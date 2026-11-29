@@ -258,16 +258,19 @@ test('残留的旧管线 run.json 不被读取或改写；使用当前环境模�
   assert.equal(attempts[1].model, 'gpt-6.1-sol'); assert.equal(attempts[1].effort, 'low');
 });
 
-test('part 终止步骤 occlusion 未完成时拒绝且不动本管线；完成后全部沿用', async t => {
+test('只有待运行的人物绘制会检查上游遮挡状态', async t => {
   const f = await fixture(t), occlusion = join(f.input, 'step14_occlusion');
   await mkdir(occlusion);
+  await writeFile(join(occlusion, '.running'), '');
+  await assert.rejects(runWorkflow(f.options, { ...f.deps, steps: f.definitions, agent: forbidden }), Error);
+  await rm(join(occlusion, '.running'));
   await writeFile(join(occlusion, '.completed'), '');
   let index = 0;
   await runWorkflow(f.options, { ...f.deps, steps: f.definitions, agent: request => deliver(request, f.definitions[index++]) });
   await rm(join(occlusion, '.completed'));
   await writeFile(join(occlusion, '.running'), '');
   const before = await readFile(join(f.output, 'step03/.completed'));
-  await assert.rejects(runWorkflow(f.resume, { ...f.deps, steps: f.definitions, agent: forbidden }), Error);
+  await runWorkflow(f.resume, { ...f.deps, steps: f.definitions, agent: forbidden });
   assert.deepEqual(await readFile(join(f.output, 'step03/.completed')), before);
   await rm(join(occlusion, '.running'));
   await writeFile(join(occlusion, '.completed'), '');
@@ -298,9 +301,10 @@ test('模型受阻、缺交付或取消均保留 .running；即使 result.json �
   await absent(join(f.output, 'step01/.completed'));
 });
 
-test('完成标记保留但交付丢失时明确报错，不悄悄重跑；每次运行使用本次给出的 Krita', async t => {
+test('完成步骤直接沿用，缺失的交付由实际依赖它的步骤报错', async t => {
   const f = await fixture(t);
-  await runWorkflow(f.options, { ...f.deps, agent: request => deliver(request) });
+  const definitions = f.definitions.slice(0, 2), deps = { ...f.deps, steps: definitions };
+  await runWorkflow(f.options, { ...deps, agent: request => deliver(request, definitions.find(step => join(f.output, step.id) === request.outputDirectory)!) });
   const replacement = join(f.directory, 'explicit-krita');
   await runWorkflow({ ...f.resume, krita: replacement }, { ...f.deps, agent: forbidden, preflight: async path => {
     assert.equal(path, replacement);
@@ -308,8 +312,13 @@ test('完成标记保留但交付丢失时明确报错，不悄悄重跑；每�
   } });
   await assert.rejects(runWorkflow({ name: 'test' }, { ...f.deps, agent: forbidden }), Error);
   await rm(join(f.output, 'step01/report.md'));
-  await assert.rejects(runWorkflow(f.resume, { ...f.deps, agent: forbidden }), Error);
+  await runWorkflow(f.resume, { ...f.deps, agent: forbidden });
+  await rm(join(f.output, 'step02/.completed'));
+  await rm(join(f.output, 'step02/character-soft-edges.kra'));
+  await assert.rejects(runWorkflow({ ...f.resume, selection: { fromStep: 'step02', toStep: 'step02' } }, { ...deps, agent: forbidden }),
+    error => error instanceof Error && error.message.includes('step02') && error.message.includes(join(f.output, 'step01/report.md')));
   await readFile(join(f.output, 'step01/.completed'));
+  await readFile(join(f.output, 'step02/.running'));
 });
 
 test('续跑失败或 SDK 返回不同 thread ID 时保留原会话，不静默新开', async t => {

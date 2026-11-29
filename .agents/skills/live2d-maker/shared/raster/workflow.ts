@@ -14,7 +14,7 @@ import { checkKrita, type KritaInstallation } from './krita.ts';
 import type { StepDefinition } from './steps.ts';
 type ResolvedStep = StepDefinition & {model:string;effort:NonNullable<StepDefinition['effort']>;review?:NonNullable<StepDefinition['review']> & {model:string;effort:NonNullable<StepDefinition['effort']>}};
 import { readStep, type ChainStep, type StepStatus } from '../step-chain.ts';
-import { rangeSummary, runSection } from '../step-section.ts';
+import { rangeSummary, requireStepInputs, runSection } from '../step-section.ts';
 import { includesStep, resolveStepRange, type StepSelection } from '../step-range.ts';
 import { clearStepSession, readStepSession, writeStepSession, type StepSession } from '../agents/step-session.ts';
 import { canonicalPath, fileInfo, rasterSteps, within } from './run-store.ts';
@@ -110,20 +110,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       if (environment.stepModels[key].harness !== 'codex') await cliExecutable(environment, environment.stepModels[key].harness);
     }
   }
-  const reference = await section.resolveInput(options.name, root);
-  const inputDirectories = section.inputDirectories(reference);
-  await requireUpstreamStep(section.upstreamStep?.(reference));
-  for (const source of inputDirectories) {
-    if (within(source, directory) || within(directory, source)) throw new Error('上游与本管线目录必须分开');
-  }
-  // The section keeps no state of its own: every run is given its Krita.
-  if (!options.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');
-  const kritaPath = resolveInput(options.name, options.krita, root);
-  const krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.codex.env));
   const taskRoot = taskRootOf(directory);
-  options.progress?.(`前置检查通过：Krita ${krita.executable}`);
-  options.progress?.(`任务目录：${directory}；直接读取上游：${inputDirectories.join('、')}`);
-
   const previous: string[] = [];
   const previews: string[] = [];
   const byId = new Map(definitions.map(step => [step.id, step]));
@@ -131,18 +118,29 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
   // `krita: false` reserves a machine-wide Krita slot before it starts (queueing
   // while all are taken) and its drawing, review and repair agents get the krita tool;
   // other steps get neither. The slot and Krita are released when the section ends.
-  const sectionKrita = new SectionKrita({ section: directory, krita: krita.executable, env: environment.codex.env,
-    record: join(directory, kritaRecordFile) });
-  const kritaTool = createKritaTool(sectionKrita, taskRoot);
+  let sectionKrita: SectionKrita | undefined;
+  let krita: KritaInstallation;
+  let reference: Input;
   try {
     const plan = await runSection({ directory, steps: rasterSteps(definitions), range, dryRun: options.dryRun, signal: options.signal,
       progress: options.progress,
-      async keep(chainStep) {
-        const step = byId.get(chainStep.id)!;
-        await section.validateDelivery?.(chainStep.directory, reference, step, krita, options.dryRun);
-        if (!options.dryRun) await logDeliveryWarnings(step);
-        // A retained prefix still supplies inputs to the selected steps.
-        if (!includesStep(range, chainStep.id)) previous.push(chainStep.directory);
+      async check(plan) {
+        if (plan.selected.some(step => plan.statuses.get(step.id) !== 'completed')) {
+          reference = await section.resolveInput(options.name, root);
+          const sources = section.inputDirectories(reference);
+          await requireUpstreamStep(section.upstreamStep?.(reference));
+          for (const source of sources) {
+            if (within(source, directory) || within(directory, source)) throw new Error('上游与本管线目录必须分开');
+          }
+          options.progress?.(`任务目录：${directory}；直接读取上游：${sources.join('、')}`);
+        }
+        if (!options.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');
+        const kritaPath = resolveInput(options.name, options.krita, root);
+        krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.codex.env));
+        options.progress?.(`前置检查通过：Krita ${krita.executable}`);
+        for (const upstream of plan.chain) if (range && !includesStep(range, upstream.id) && plan.statuses.get(upstream.id) === 'completed') {
+          previous.push(upstream.directory);
+        }
       },
       async prepare() { await mkdir(directory, { recursive: true }); },
       step: (chainStep, status) => stepWork(byId.get(chainStep.id)!, status),
@@ -150,7 +148,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     if (options.dryRun) return previews.join('\n\n') || '当前已定义步骤均已完成；无需调用模型。';
     if (range) return rangeSummary(plan);
     return `已完成当前已定义步骤。交付目录：${previous.at(-1) ?? directory}`;
-  } finally { await sectionKrita.release(); }
+  } finally { await sectionKrita?.release(); }
 
   async function logDeliveryWarnings(step: StepDefinition) {
     for (const warning of await section.deliveryWarnings?.(reference, step) ?? []) {
@@ -160,6 +158,14 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
 
   async function stepWork(step: ResolvedStep, status: StepStatus): Promise<(() => Promise<void>) | undefined> {
     const output = join(directory, step.id);
+    if (status === 'completed') {
+      options.progress?.(`${step.id}：.completed 已存在，跳过`);
+      previous.push(output);
+      return;
+    }
+    const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.codex.env,
+      record: join(directory, kritaRecordFile) });
+    const kritaTool = createKritaTool(instance, taskRoot);
     const records = join(directory, 'agents', 'steps', step.id);
     const publish = section.publishDelivery?.bind(section, output, reference, step);
     const readyToPublish = join(output, '.delivery-ready');
@@ -174,25 +180,27 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     // directory removed) starts a new one.
     if (status === 'absent' && !options.dryRun) await clearStepSession(directory, step.id, '步骤重新开始');
     const drawingReady = status !== 'absent' && !!step.review && !!await fileInfo(join(output, 'report.md'));
-    if (status === 'completed') {
-      if (!options.dryRun) await publish?.();
-      options.progress?.(`${step.id}：.completed 已存在，跳过`);
-      previous.push(output);
-      return;
-    }
-    if (status === 'running' && publish && (await fileInfo(readyToPublish))?.isFile()) {
-      options.progress?.(`${step.id}：沿用已验收产物，继续发布`);
+    const ready = publish && (await fileInfo(readyToPublish))?.isFile();
+    const savedOutputs = status !== 'absent' && !step.review && step.requiredFiles.length > 0
+      && (await Promise.all(step.requiredFiles.map(file => fileInfo(join(output, file))))).every(info => info?.isFile() && info.size > 0);
+    if (ready || savedOutputs) {
+      options.progress?.(`${step.id}：沿用已保存交付`);
       return async () => {
         if (!options.dryRun) {
+          if (!ready) {
+            await section.prepareDelivery?.(output, reference, step);
+            await publishReportAssets(join(output, 'report.md'), join(output, 'workspace'));
+          }
           await checkFiles(output, step.requiredFiles);
           await section.validateDelivery?.(output, reference, step, krita);
-          options.signal?.throwIfAborted();
-          await publish();
+          await logDeliveryWarnings(step);
+          await publishValidatedDelivery();
           await rm(join(records, 'error.txt'), { force: true });
         }
         previous.push(output);
       };
     }
+    if (!options.dryRun) await requireStepInputs(step.id, directory, step.inputFiles ?? []);
     const reviewTask = step.review && drawingReady ? await nextReviewTask(output) : undefined;
     const passthrough = await section.passthrough?.(output, reference, step);
     if (passthrough) {
@@ -255,10 +263,10 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       const result = await (dependencies.agent ?? runAgent)({
         prompt, directory, outputDirectory: output, model: selected.model, effort: selected.effort, environment, step: key,
         tools: stepKnowledge(step.knowledge.section, step.knowledge.step).tools(fresh ? 'review' : phase === 'draw' ? 'main' : 'repair', [
-          ...section.tools?.(output, reference, step, phase, sectionKrita) ?? [],
+          ...section.tools?.(output, reference, step, phase, instance) ?? [],
           // Drawing, review and repairs run one after another in this section
           // and share its Krita; a fresh reviewer thread is still the same section.
-          ...(step.krita === false || !sectionKrita.reserved ? [] : [kritaTool])]),
+          ...(step.krita === false || !instance.reserved ? [] : [kritaTool])]),
         imageNormalization: { env: environment.codex.env, runsRoot: root, progress: options.progress },
         recoveryPrompt: session.threadId && !fresh && phase !== 'draw' ? workspacePrompt(await resumeRepair(repairPrompt), paths) : undefined,
         threadId: fresh ? undefined : session.threadId, signal: options.signal, verify,
@@ -287,7 +295,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       await writeFile(resultFile, JSON.stringify(result, null, 2) + '\n');
       return result;
     };
-    if (step.krita !== false) await sectionKrita.reserve(options.signal, waiting => options.progress?.(`${step.id}：${waiting}`));
+    if (step.krita !== false) await instance.reserve(options.signal, waiting => options.progress?.(`${step.id}：${waiting}`));
     // A failed program check goes back to the step's own thread as a repair turn
     // (at most maxRepairs per attempt).
     const repairing = async (check: () => Promise<void>) => {
