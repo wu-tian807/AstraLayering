@@ -1,6 +1,6 @@
 # 总流程、工作台与恢复
 
-人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作阴影。加 `--live` 继续头部九轴。所有管线共用 `--jobs` 个 agent 名额，默认 3。
+人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作阴影。加 `--live` 继续[头部九轴](../nine-axis/README.md)。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
 ## 总入口
 
@@ -14,8 +14,6 @@ pnpm start --name my-character --stop
 ```
 
 `--from`、`--to` 指定制作范围，`--dir` 指定运行根目录。总调度在任务 `run.json` 中保存参数，续跑沿用；网页全局设置用于新任务默认值，已有任务在“执行参数”中修改。
-
-独立 section 启动无状态，每次传入 `--dir`、`--knowledge` 和所需软件路径。九轴需要 Krita、FFmpeg 和 Seedance 视频配置，选帧 agent 调用 `extract_video_frame` 工具。[参数与独立入口](../SKILL.md#单独运行一个-section)。
 
 启动时校验所选先验知识目录根部的 `version.json`。目录未标版本或版本不兼容时，请从当前发行包复制 `knowledge`，再迁移自定义内容。更改先验知识的目录或配置契约时，同步更新管线和内置目录的兼容版本。
 
@@ -39,6 +37,29 @@ Agent 启动新任务时读取原图长边，按下表换算后直接传入 `--s
 ### 姿态与参考
 
 `--standard` 开启姿态标准化，`--no-standard` 保留原图姿态，默认关闭。两种模式都准备透明的[标准参考](../part-layering/README.md#参考准备)。已有任务沿用保存的选项，切换姿态标准化请使用新任务名。画法足够简单时直接沿用标准参考。没有独立衣服时，自动跳过两条衣服管线。
+
+## 单独运行一个 section
+
+开发调试前先停止同一任务的总调度。每次传入所需的 `--knowledge` 和软件路径，并沿用同一运行根目录 `--dir`。原有的 `pnpm <section-id>` 命令与 `pnpm section <section-id>` 使用同一个入口。
+
+```sh
+pnpm section raster-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --from-step step02 --to-step step03
+```
+
+- `--from-step` 和 `--to-step` 包含两端。只给起点时只执行该步，只给停点时从开头执行，两项都省略时执行整个 section。
+- 从中间开始前，确认前置步骤已完成且交付齐全。中断步骤沿用当前会话，已完成步骤复用其产物。
+- `--max-recursive-counts` 限制返回较早步骤的次数。`0` 只执行当前轮。线性 section 的回环次数为零。
+- 每次独立运行都读取 `--size`，省略时用 `1K`。续接已有高分辨率任务时，传入任务的档位。
+
+| 管线 | 用途 |
+| --- | --- |
+| [part-layering](../part-layering/README.md) | 人物参考准备与拆分 |
+| [raster-layering](../raster-layering/README.md) | 人物绘制、精修、换装素体 |
+| [clothing-part-layering](../clothing-part-layering/README.md) | 衣服提取与拆分 |
+| [clothing-raster-layering](../clothing-raster-layering/README.md) | 衣服绘制与精修 |
+| [character-assembly](../character-assembly/README.md) | 人物与衣服组装 |
+| [shadow](../shadow/README.md) | 阴影蒙版或法线／深度 |
+| [nine-axis](../nine-axis/README.md) | 头部九轴 |
 
 ## 生效配置核对
 
@@ -64,7 +85,7 @@ pnpm env:check
 └── nine-axis/                头部九轴
 ```
 
-相对路径以任务目录为基准，绝对路径直接使用。每个步骤的 `workspace/` 放草稿，步骤目录放正式产物与报告，`agents/steps/<步骤>/session.json` 保存绘制会话。
+默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。每个步骤的 `workspace/` 放草稿，步骤目录放正式产物与报告，`agents/steps/<步骤>/session.json` 保存绘制会话。
 
 自定义运行根目录时，所有操作传同一个 `--dir`。更新程序时保留任务目录、`.web/settings.json` 和 `.env`。
 

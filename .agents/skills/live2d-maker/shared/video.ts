@@ -1,10 +1,11 @@
 import type { WorkflowEnvironment } from './codex/environment.ts';
-export const videoProviders = ['volcengine','openrouter','openai'] as const;
+export const videoProviders = ['volcengine','openrouter','minimax','openai'] as const;
 export type VideoProvider = typeof videoProviders[number];
 export type VideoApi = {provider:VideoProvider;baseUrl:string;apiKey:string;model:string};
 export const videoModels = ['doubao-seedance-2-5-260628','doubao-seedance-2-0-260128',
   'doubao-seedance-2-0-fast-260128','doubao-seedance-2-0-mini-260615',
-  'bytedance/seedance-2.0','seedance-2.5','seedance-2','seedance-2-fast','seedance-2-mini'] as const;
+  'bytedance/seedance-2.0','seedance-2.5','seedance-2','seedance-2-fast','seedance-2-mini',
+  'MiniMax-H3','minimax/hailuo-3','minimax/hailuo-3-max'] as const;
 export function videoProvider(value:string):VideoProvider {
   if(!(videoProviders as readonly string[]).includes(value))throw new Error(`video_provider 仅支持 ${videoProviders.join(' / ')}。`);
   return value as VideoProvider;

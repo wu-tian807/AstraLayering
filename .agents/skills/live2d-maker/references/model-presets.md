@@ -190,15 +190,26 @@ Nano 后处理保持第一张生成图的尺寸和比例；工作流仍负责后
 
 ## 九轴视频模型与服务
 
-Web 分别提供“视频模型”和“视频服务”，对应生图的两个分组。模型支持预设和手动输入；服务仅支持以下三种：
+Web 分别提供“视频模型”和“视频服务”。模型支持预设和手动输入。
 
 | `video_provider` | 地址示例 | 首帧图生视频接口 |
 | --- | --- | --- |
 | `volcengine`（默认） | `https://ark.cn-beijing.volces.com/api/v3` | 火山原生 `/contents/generations/tasks` |
 | `openrouter` | `https://openrouter.ai/api/v1` | OpenRouter `/videos` |
+| `minimax` | `https://api.minimax.cn` 或 `https://api.minimax.io` | MiniMax 官方 V2 `/v2/video_generation` |
 | `openai` | 服务提供的 `/v1` 地址 | OpenAI 视频兼容接口，包含 LiteLLM |
 
 同时填写 `video_base_url` 和 `video_api_key`；`nine_axis_view_video_model` 为模型 ID，默认 `doubao-seedance-2-5-260628`。火山预设另含 `doubao-seedance-2-0-260128`、`doubao-seedance-2-0-fast-260128`、`doubao-seedance-2-0-mini-260615`；OpenRouter 可用 `bytedance/seedance-2.0`，其他 ID 以服务实际支持为准。切换服务时同步选择对应模型。
+
+九轴自动按服务和模型设置 H3 的请求分辨率。下面的组合可直接填入工作台或 `.env`：
+
+| `video_provider` | `video_base_url` | `nine_axis_view_video_model` | 请求分辨率 |
+| --- | --- | --- | --- |
+| `minimax` | `https://api.minimax.cn`（国内）或 `https://api.minimax.io`（国际） | `MiniMax-H3` | `768P` |
+| `openrouter` | `https://openrouter.ai/api/v1` | `minimax/hailuo-3` | `2K` |
+| `openrouter` | `https://openrouter.ai/api/v1` | `minimax/hailuo-3-max` | `768p` |
+
+API易的 `MiniMax-H3` 通道要求公网 HTTPS 首帧。接入工作台前需要为九轴生成的本地首帧提供公网链接。
 
 ```dotenv
 video_provider=volcengine
@@ -209,7 +220,7 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 
 原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务与 FFmpeg，见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
 
-接口依据：[火山视频生成](https://www.volcengine.com/docs/82379/1520757)、[OpenRouter 视频生成](https://openrouter.ai/docs/guides/overview/multimodal/video-generation)。
+接口依据：[火山视频生成](https://www.volcengine.com/docs/82379/1520757)、[OpenRouter 视频生成](https://openrouter.ai/docs/guides/overview/multimodal/video-generation)、[MiniMax H3 视频生成](https://platform.minimax.cn/docs/api-reference/video-generation-v2-create)。
 
 ## 配置覆盖与旧键迁移
 

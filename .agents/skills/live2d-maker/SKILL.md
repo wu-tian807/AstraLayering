@@ -5,85 +5,41 @@ description: 任何 Live2D 工作流操作前必读，涵盖工作台使用及�
 
 # Live2D Maker
 
-**面向用户的启动、续跑、停止等执行操作一律走工作台总调度，CLI 在本 skill 目录用 `pnpm start` 并沿用同一任务目录。**
+**用户任务的启动、续跑和停止统一走工作台总调度。使用 CLI 时在本技能目录运行 `pnpm start`，后续操作沿用同一任务目录。**
 
 ## 执行流程
 
-1. 确定参考图、任务名、运行目录、制作范围和是否标准化姿态。新任务读取原图尺寸并确定分辨率档位。沿用用户已确认的选择及已有任务参数，只补问缺失信息。
-2. 按[安装说明](references/setup.md)准备环境，运行 `pnpm env:check` 核对模型配置。已有任务先查状态；正在运行的任务直接跟进。
-3. 后台启动，打开任务页面并给出链接，优先复用已有工作台。
-4. 使用宿主的定时能力每 2 小时检查进展、处理可恢复故障。在任务 `monitor.md` 记下任务路径、启动参数和定时 ID；宿主没有定时能力时告知用户。
-5. 完成后查看合成图，核对 KRA、PNG 和报告，给出文件及网页入口，关闭本任务的定时检查。
+1. 新任务确认参考图、任务名、运行目录、制作范围和姿态选项。优先采用用户指定的分辨率，否则按[原图长边选择](workflow/README.md#分辨率与画布)。已有任务先查状态，沿用已保存的选择。
+2. 按[安装与前置](references/setup.md)检查所需环境。首次配置或更换服务时，运行 `pnpm env:check`。涉及九轴时查阅[头部九轴](nine-axis/README.md)。
+3. 后台启动并给出任务页链接，优先复用已有工作台。按[总流程](workflow/README.md)跟进执行和故障恢复。重试会清除所选步骤的产物与会话。
+4. 核对合成预览和实际交付文件，给出文件与任务页入口。需要导出时查阅[导出成果](workflow/README.md#导出成果)。
 
-## 启动与续跑
+## 常用启动参数
+
+在本技能目录执行，替换示例中的任务名、路径和档位。
 
 ```sh
-pnpm start --name my-character --image /绝对路径/角色.png --krita /绝对路径/krita --size 2K --background
+pnpm start --name my-character --image "/绝对路径/角色.png" --krita "/绝对路径/krita" --size 2K --background
 pnpm start --name my-character --status --json
 pnpm start --name my-character --continue --background
 pnpm start --name my-character --stop
 ```
 
-默认任务目录是 `<仓库>/.run/<任务名>/`，独立安装时在 skill 上一级的 `.run/`。自定义运行目录用 `--dir`，以后每次操作都传同一个目录。相对路径以任务目录为基准，绝对路径直接使用；给绘制 agent 的文件路径使用绝对路径。
-
 | 参数 | 用途 |
 | --- | --- |
-| `--name`、`--image`、`--dir` | 任务名、首次参考图、运行根目录 |
-| `--krita` | Krita 可执行文件，绘制、组装、阴影和九轴使用 |
-| `--ffmpeg` | FFmpeg 可执行文件，仅九轴使用 |
-| `--from`、`--to` | 制作范围，默认人物分块到阴影 |
-| `--live`、`--no-live` | 开启或关闭阴影后的九轴制作，续跑沿用已保存选择 |
-| `--standard`、`--no-standard` | 开启或关闭姿态标准化，默认关闭 |
-| `--shadow-mode mask\|normal-depth` | 投影蒙版或法线／深度，默认 mask |
-| `--jobs` | 全流程共用的 agent 并发名额，默认 3 |
-| `--size` | 新任务的分辨率档位，按原图长边选 `1K`、`2K`、`3K` 或 `4K` |
-| `--background` | 后台运行 |
+| `--name`、`--image`、`--krita` | 任务名、原图、Krita 可执行文件。续跑沿用已保存的原图和 Krita 路径。 |
+| `--dir` | 自定义运行根目录。查询、续跑和停止时传同一个值。 |
+| `--size`、`--background` | 选择 `1K` 至 `4K` 的制作档位并在后台执行。续跑省略 `--size` 时沿用原档位。 |
+| `--from`、`--to`、`--live` | 指定制作范围。默认从人物分块做到阴影，`--live` 在阴影后继续九轴，显式指定的范围优先。 |
+| `--standard` | 开启姿态标准化，默认保持原图姿态。 |
 
-网页全局设置提供新任务的默认值。总调度在任务 `run.json` 中维护本任务参数，已有任务可在“执行参数”中调整 Krita、knowledge 和制作选项。
-
-- `--continue`：保留产物和会话，从中断处继续。
-- `--resume`：保留产物，换新会话继续。
-- `--retry`：删除所选步骤的产物与会话，重新制作。
-
-单步操作使用 `--section <管线> --step <步骤>`，例如 `--retry --section raster-layering --step step02`。制作成功以实际交付文件为准，详细操作见[总流程](workflow/README.md)。
-
-### 新任务分辨率
-
-读取原图长边并自行传入 `--size`，让生成结果尽量贴近原图尺寸。每 1024 像素升一档，1024–2047 为 `1K`、2048–3071 为 `2K`、3072–4095 为 `3K`、4096 起为 `4K`，小于 1024 也用 `1K`。用户指定档位时按其选择，总调度续跑沿用已有档位。
-
-管线会为 `2K` 至 `4K` 自动检查环境并准备 Upscayl。环境不支持时，CLI 以 `1K` 执行并记录原因。[平台支持](references/setup.md#超分环境与自动安装)。
+需要更换会话或重做步骤时，查看[恢复方式](workflow/README.md#恢复方式)。
 
 ## 单独运行一个 section
 
-单独运行用于开发调试，先停止同一任务的总调度。独立 section 每次传入 `--knowledge` 和所需软件路径，并沿用任务的运行根目录 `--dir`。它从步骤记录沿用工程和会话。原有的 `pnpm <section-id>` 命令与通用的 `pnpm section <section-id>` 使用同一个入口。
+独立运行用于开发调试。先停止同一任务的总调度，再按[独立运行说明](workflow/README.md#单独运行一个-section)操作。
 
-```sh
-pnpm section raster-layering --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --from-step step02 --to-step step03
-```
+## 按需查阅
 
-- `--from-step` 和 `--to-step` 包含两端。只给起点时只执行该步，只给停点时从开头执行，两项都省略时执行整个 section。
-- 从中间开始前，前置步骤须已完成且必需交付存在。范围内的中断步骤沿用当前会话，已完成步骤直接复用。
-- `--max-recursive-counts` 限制返回较早步骤的次数。`0` 只执行当前轮。线性 section 的回环次数为零。
-- 独立 section 每次读取 `--size`，省略时用 `1K`。续接已有高分辨率任务时，传入任务的档位。
-
-| 管线 | 用途 |
-| --- | --- |
-| [part-layering](part-layering/README.md) | 人物参考准备与拆分 |
-| [raster-layering](raster-layering/README.md) | 人物绘制、精修、换装素体 |
-| [clothing-part-layering](clothing-part-layering/README.md) | 衣服提取与拆分 |
-| [clothing-raster-layering](clothing-raster-layering/README.md) | 衣服绘制与精修 |
-| [character-assembly](character-assembly/README.md) | 人物与衣服组装 |
-| [shadow](shadow/README.md) | 阴影蒙版或法线／深度 |
-| [nine-axis](nine-axis/README.md) | 头部九轴 |
-
-## 头部九轴
-
-网页开启“阴影完成后制作头部九轴”，或总入口加 `--live`。准备 Krita、FFmpeg 和 Seedance 视频配置后即可制作；默认使用火山 `doubao-seedance-2-5-260628`。[查看九轴配置](nine-axis/README.md#依赖与视频配置)。
-
-选帧 agent 调用 `extract_video_frame` 工具即可，FFmpeg 路径由工具使用。
-
-## 交付与参考
-
-完成后点击“导出成果”，或运行 `pnpm export --name <任务名> --output <目录或.zip>`。导出案例放在 `demos/`，继续制作使用 `.run/` 中的任务。
-
-[安装](references/setup.md) · [模型配置](references/model-presets.md) · [工作台与恢复](workflow/README.md) · [工具和产物约定](shared/README.md) · [Codex 补丁](patches/README.md)
+- 配置模型或服务时查阅[模型配置](references/model-presets.md)。
+- 开发工具或处理产物时查阅[工具和产物约定](shared/README.md)。
