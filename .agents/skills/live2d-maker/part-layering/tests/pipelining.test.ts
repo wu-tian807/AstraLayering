@@ -31,7 +31,7 @@ for (const [name, fixtures] of [['人物', character], ['衣服', clothing]] as 
     assert.ok(!events.includes('merge'));
   });
 
-  test(`${name}：四层树在每一层都提前描边，但去重与补全不会越过全层屏障`, { timeout: 5000 }, async t => {
+  test(`${name}：四层树在每一层都提前描边，但去重与补全不会越过全层屏障`, async t => {
     const f = await fixtures.fixture(t), events: string[] = [];
     const levels = [['a', 'b'], ['a/child', 'b/child'],
       ['a/child/mid', 'b/child/mid'], ['a/child/mid/leaf', 'b/child/mid/leaf']];
@@ -67,7 +67,10 @@ for (const [name, fixtures] of [['人物', character], ['衣服', clothing]] as 
     }, mergeSvg: fixtures.workingMerger(events) });
     try {
       for (const [index, gate] of gates.entries()) {
-        await Promise.all([gate.blocked.promise, gate.reviewed.promise]);
+        await Promise.race([
+          Promise.all([gate.blocked.promise, gate.reviewed.promise]),
+          run.then(() => assert.fail(`Layering finished before the split and review at ${gate.parent}`)),
+        ]);
         const child = levels[index + 2][0];
         assert.ok(events.includes(`${child}:outline`) && events.includes(`${child}:review`));
         assert.ok(!events.includes(`${gate.parent}:children`));
