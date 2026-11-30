@@ -12,6 +12,7 @@ test('face and face_base completion bind their own priors and the complete-face 
     const own=join(root,'prompts','groups',group);
     assert.deepEqual(knowledge.files('main',group),[
       join(specialized?own:join(root,'prompts'),'9-正面遮挡补全.md'),
+      join(root,'prompts','9-关节胶水约定.md'),
       join(root,'prompts','9-补全操作约定.md'),
       join(group==='face'?own:join(root,'prompts'),'参考图片.md'),
     ]);
