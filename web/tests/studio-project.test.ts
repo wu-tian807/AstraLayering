@@ -211,17 +211,21 @@ test('head physics previews roll, anchors and temporary tuning without writing t
   assert.equal(await page.locator('#nine-axis-save').isVisible(), false);
   await page.locator('#actual').click();
   await page.locator('#physics-anchors').check();
-  const canvas = await page.locator('#stage').boundingBox();
-  assert.ok(canvas);
   const anchor = page.locator('.physics-anchor circle');
+  await anchor.waitFor({ state: 'visible' });
   assert.equal(await anchor.count(), 1);
   const assertPivot = async (z: number) => {
-    const [cx, cy] = await anchor.evaluate(circle => [Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
-    const angle = z * Math.PI / 180;
-    // At 100%, [32, 32] is the canvas center and one model pixel is one CSS pixel.
-    // Roll uses the neck pivot [32, 40], 20 pixels below the anchor [32, 20].
-    assert.ok(Math.abs(cx - (canvas.width / 2 + 20 * Math.sin(angle))) < 1);
-    assert.ok(Math.abs(cy - (canvas.height / 2 + 8 - 20 * Math.cos(angle))) < 1);
+    await page.waitForFunction(z => {
+      const circle = document.querySelector('.physics-anchor circle[cx][cy]');
+      const canvas = document.querySelector('#stage')?.getBoundingClientRect();
+      if (!circle || !canvas) return false;
+      const cx = Number(circle.getAttribute('cx')), cy = Number(circle.getAttribute('cy'));
+      const angle = z * Math.PI / 180;
+      // At 100%, [32, 32] is the canvas center and one model pixel is one CSS pixel.
+      // Roll uses the neck pivot [32, 40], 20 pixels below the anchor [32, 20].
+      return Math.abs(cx - (canvas.width / 2 + 20 * Math.sin(angle))) < 1
+        && Math.abs(cy - (canvas.height / 2 + 8 - 20 * Math.cos(angle))) < 1;
+    }, z);
   };
   const referenceAngle = () => page.locator('#physics-pendulum .physics-head-axis').evaluate(line => {
     const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(name => Number(line.getAttribute(name)));
