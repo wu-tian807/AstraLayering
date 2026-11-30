@@ -1,0 +1,41 @@
+import type { createPointDeformer, HeadNineAxis, Point } from './nine-axis-model.js';
+
+export type PhysicsInput = {
+  param: string; type: 'x' | 'y' | 'angle'; weight: number; reflect?: boolean;
+  normalization?: { min: number; center: number; max: number };
+};
+export type PhysicsPendulumLink = { length: number; mobility: number; delay: number; acceleration: number };
+export type PhysicsOutput = { id: string; vertex: number; scale: number; weight: number; reflect?: boolean; type?: 'angle' | 'x' | 'y' };
+export type PhysicsSwayPrimitive = { partId: string; followShadows?: boolean;
+  type: 'sway'; anchor: Point | [Point, Point]; direction: Point; fixedRatio: number; segments: 1 | 2 | 3; maxAngle: number;
+  outputX?: string; outputY?: string; verticalAmplitude?: number };
+export type PhysicsPrimitive = PhysicsSwayPrimitive;
+export type PhysicsGroup = { id: string; name: string; enabled?: boolean; gravity?: Point; wind?: Point; inputs: PhysicsInput[]; pendulum: PhysicsPendulumLink[];
+  outputs: PhysicsOutput[]; primitives: PhysicsPrimitive[] };
+export type PhysicsDocument = { version: 1; kind: 'physics'; fps?: 60; gravity?: Point; wind?: Point; groups: PhysicsGroup[] };
+type ChannelValues = Record<string, number>;
+export type PhysicsSnapshot = { fps: number; settled: boolean; groups: { id: string; nodes: Point[]; angles: number[];
+  outputs: ChannelValues; maxOutputPercent: ChannelValues }[] };
+type PoseDeformer = ReturnType<typeof createPointDeformer>;
+export type PhysicsEvaluator = {
+  affects(partId: string, casterId?: string): boolean;
+  anchors(deform: PoseDeformer): { partId: string; groupId: string; type: PhysicsPrimitive['type']; points: number[] }[];
+  apply(partId: string, points: Float32Array, deform: PoseDeformer, casterId?: string, out?: Float32Array): Float32Array;
+};
+
+export function validatePhysics(physicsDoc: unknown, nineAxisDoc?: HeadNineAxis): PhysicsDocument & { fps: number };
+export function resolvePhysicsOutput(groups: PhysicsGroup[], group: PhysicsGroup, reference?: string): { group: PhysicsGroup; output: PhysicsOutput } | undefined;
+export class PhysicsSimulation {
+  constructor(physicsDoc: PhysicsDocument, nineAxisDoc?: HeadNineAxis);
+  readonly document: PhysicsDocument & { fps: number };
+  readonly stepDt: number;
+  readonly active: boolean;
+  needsStep(params: ChannelValues): boolean;
+  step(dt: number, params?: ChannelValues): boolean;
+  reset(params?: ChannelValues): void;
+  resetMotion(): void;
+  snapshot(): PhysicsSnapshot;
+  evaluator(): PhysicsEvaluator | undefined;
+}
+export function createPhysicsEvaluator(nineAxisDoc: HeadNineAxis, physicsDoc: PhysicsDocument, channels: Record<string, ChannelValues>): PhysicsEvaluator;
+export function checkPhysicsGeometry(nineAxisDoc: HeadNineAxis, physicsDoc: PhysicsDocument, options?: { poses?: Point[]; subdivision?: number }): true;

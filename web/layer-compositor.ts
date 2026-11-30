@@ -249,6 +249,19 @@ export class LayerCompositor {
       return { session: value.session, revision, ...metadata };
     });
   }
+  async preview(value: any) {
+    return this.exclusive(async () => {
+      const session = this.session(value.session);
+      if (value.revision !== session.revision)
+        throw Error("图层版本已改变，请等待当前合成完成");
+      const hidden = value.hidden;
+      if (!Array.isArray(hidden) || hidden.length > 10_000 || !hidden.every(id => typeof id === "string"))
+        throw Error("无效的预览图层");
+      const output = join(session.directory, "preview.png");
+      await this.command({ op: "preview", session: value.session, hidden, output });
+      return readFile(output);
+    });
+  }
   async asset(token: string, revision: number, kind: string) {
     const session = this.session(token);
     if (kind === "kra") return join(session.directory, "edited.kra");

@@ -47,12 +47,25 @@ async function linkOutput(target: string, link: string) {
   }
 }
 
-test('studio returns 404 for all retired cloth physics modules', async t => {
+test('studio serves the shared physics module and panel', async t => {
   const { base } = await fixture(t);
-  for (const name of ['model', 'panel', 'recipe', 'renderer', 'cases']) {
+  for (const name of ['model', 'recipe', 'renderer', 'cases']) {
     const path = `/studio/physics-${name}.js`;
     assert.equal((await fetch(base + path)).status, 404, path);
   }
+  assert.equal((await fetch(`${base}/studio/head-physics.js`)).status, 404);
+  for (const name of ['physics', 'physics-panel']) assert.equal((await fetch(`${base}/studio/${name}.js`)).status, 200);
+});
+
+test('a standalone physics file does not add project metadata or extend the artifact allowlist', async t => {
+  const f = await fixture(t), path = 'nine-axis/physics.json';
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(path, JSON.stringify({ version: 1, kind: 'physics', groups: [] }));
+  const project = await f.get();
+  assert.equal(project.status, 200);
+  assert.equal(Object.hasOwn(await project.json(), 'physics'), false);
+  const artifact = await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
+  assert.equal(artifact.status, 400);
 });
 
 test('physics opens as an empty editor and leaves workspace and canvas controls usable', { timeout: 30_000 }, async t => {
@@ -91,9 +104,16 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(await physics.getAttribute('aria-controls'), 'physics-workspace');
   assert.equal(await physics.getAttribute('aria-selected'), 'true');
   assert.ok(await placeholder.isVisible());
-  assert.equal(await placeholder.locator('button, input, select').count(), 0);
-  assert.equal(await page.locator('#effect-physics, [data-tool="disturb"], #physics-overlay').count(), 0);
-  assert.equal(await page.locator('.preview-effects input').count(), 1);
+  assert.equal(await placeholder.locator('button:visible, input:visible, select:visible').count(), 0);
+  assert.equal(await page.locator('[data-tool="disturb"], #physics-overlay').count(), 0);
+  assert.equal(await page.locator('.preview-effects input').count(), 4);
+  assert.ok(await page.locator('#effect-shadows').isChecked());
+  assert.ok(await page.locator('#effect-shadows').isDisabled());
+  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.ok(await page.locator('#effect-physics').isDisabled());
+  assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
+  assert.ok(await page.locator('#effect-nine-axis').isDisabled());
+  assert.ok(await page.locator('#effect-lighting').isEnabled());
 
   const diagnostics = () => page.evaluate(() => (window as any).studioDiagnostics());
   const original = page.locator('[data-view="color"]'), lit = page.locator('[data-view="lit"]');
@@ -123,7 +143,269 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
     assert.equal(new URL(page.url()).searchParams.get('workspace'), tab);
   }
   const current = await diagnostics();
-  assert.deepEqual(['physics', 'physicsCase', 'caseMarker'].filter(key => Object.hasOwn(current, key)), []);
+  assert.equal(current.physics.available, false);
+  assert.deepEqual(['physicsCase', 'caseMarker'].filter(key => Object.hasOwn(current, key)), []);
+  assert.deepEqual(errors, []);
+});
+
+test('head physics previews roll, anchors and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
+  if (!page) return;
+  const f = await fixture(t), physicsPath = 'fixture/physics.json';
+  const image = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#daa573' } }).png().toBuffer();
+  const vertices = [[0, 0], [64, 0], [0, 64], [64, 64]];
+  const part = { id: 'face', level: 'face', texture: 'layers/face.png', textureBounds: [0, 0, 64, 64], bbox: [0, 0, 64, 64], cols: 1, rows: 1,
+    keyforms: { 0: vertices, '-30': vertices.map(([x, y]) => [x - 6, y]), 30: vertices.map(([x, y]) => [x + 6, y]) } };
+  const geometry = { version: 2, kind: 'head-nine-axis', canvas: [64, 64], axis: 32, view: { x: 0, y: 0, width: 64, height: 64 },
+    levels: [{ id: 'face', includes: ['face'] }], deformers: [], parts: [part],
+    headRoll: { pivot: [32, 40], parts: ['face'] },
+    parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0, keys: [-30, 0, 30] },
+      { id: 'ParamAngleZ', min: -15, max: 15, default: 0 }] };
+  const physics = JSON.stringify({ version: 1, kind: 'physics', groups: [{ id: 'test', name: 'Pendulum',
+    inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+    pendulum: [{ length: 7, mobility: .9, delay: 1, acceleration: 1.5 }],
+    outputs: [{ id: 'swing', vertex: 1, scale: 2, weight: 1 }],
+    primitives: [{ type: 'sway', partId: 'face', anchor: [32, 20], direction: [0, 1], fixedRatio: 0, segments: 1,
+      maxAngle: 28, outputX: 'swing', outputY: 'bounce/lift', verticalAmplitude: 5 }],
+  }, {
+    id: 'bounce', name: 'Bounce', gravity: [1, 0], inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1, reflect: true }],
+    pendulum: [{ length: 3, mobility: .9, delay: 1, acceleration: 1 }],
+    outputs: [{ id: 'lift', vertex: 1, scale: 3, weight: 1 }], primitives: [],
+  }] });
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(studioArtifacts.document, zipSync({
+    'maindoc.xml': strToU8('<DOC><IMAGE width="64" height="64"><layers><layer name="Paint" nodetype="paintlayer" visible="1"/></layers></IMAGE></DOC>'),
+    'mergedimage.png': image,
+  }));
+  await f.put(studioArtifacts.normal, await sharp({ create: { width: 64, height: 64, channels: 4, background: '#8080ff' } }).png().toBuffer());
+  await f.put(studioArtifacts.depth, await sharp({ create: { width: 64, height: 64, channels: 4, background: '#808080' } }).png().toBuffer());
+  const path = 'nine-axis/step12_head-roll/deformers.json';
+  await f.put(path, JSON.stringify(geometry));
+  await f.put('nine-axis/step12_head-roll/.completed', '');
+  await f.put(physicsPath, physics);
+  const project = await (await f.get()).json();
+  const physicsArtifact = { available: true, path: physicsPath, version: 'fixture-physics-1' };
+  await page.route(url => url.pathname === '/api/studio/project', route => route.fulfill({
+    json: { ...project, physics: physicsArtifact },
+  }));
+  await page.route(url => url.pathname === '/studio-artifact' && url.searchParams.get('path') === physicsPath, async route => {
+    assert.equal(new URL(route.request().url()).searchParams.get('version'), physicsArtifact.version);
+    await route.fulfill({ contentType: 'application/json', body: await readFile(join(f.project, physicsPath), 'utf8') });
+  });
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
+    json: { doc: geometry, version: project.nineAxis.version, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
+  }));
+  await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+  const errors: string[] = [], writes: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('request', request => { if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/studio')) writes.push(request.url()); });
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  await page.goto(f.base + '/studio?' + new URLSearchParams({ project: f.name, workspace: 'physics' }));
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().physics.available, undefined, { timeout: 12_000 });
+  assert.ok(await page.locator('#physics-controls').isVisible());
+  assert.equal(await page.locator('#physics-workspace #nine-axis-pad, [data-physics-action]').count(), 0);
+  assert.equal(await page.locator('#nine-axis-workspace #nine-axis-pad').count(), 1);
+  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.equal(await page.locator('#physics-pendulum circle').count(), 2);
+  assert.equal(await page.locator('#nine-axis-save').isVisible(), false);
+  await page.locator('#actual').click();
+  await page.locator('#physics-anchors').check();
+  const canvas = await page.locator('#stage').boundingBox();
+  assert.ok(canvas);
+  const anchor = page.locator('.physics-anchor circle');
+  assert.equal(await anchor.count(), 1);
+  const assertPivot = async (z: number) => {
+    const [cx, cy] = await anchor.evaluate(circle => [Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
+    const angle = z * Math.PI / 180;
+    // At 100%, [32, 32] is the canvas center and one model pixel is one CSS pixel.
+    // Roll uses the neck pivot [32, 40], 20 pixels below the anchor [32, 20].
+    assert.ok(Math.abs(cx - (canvas.width / 2 + 20 * Math.sin(angle))) < 1);
+    assert.ok(Math.abs(cy - (canvas.height / 2 + 8 - 20 * Math.cos(angle))) < 1);
+  };
+  const referenceAngle = () => page.locator('#physics-pendulum .physics-head-axis').evaluate(line => {
+    const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(name => Number(line.getAttribute(name)));
+    return Math.atan2(x1 - x2, y2 - y1) * 180 / Math.PI;
+  });
+  await assertPivot(0);
+  assert.ok(Math.abs(await referenceAngle()) < .01);
+  await page.locator('#physics-group').selectOption('bounce');
+  assert.equal(await page.locator('#physics-bindings li').count(), 1);
+  assert.match(await page.locator('#physics-bindings li').innerText(), /face/);
+  await assertPivot(0);
+  const [horizontal, flat] = await page.locator('#physics-pendulum circle').evaluateAll(([root, tip]) => [
+    Number(tip.getAttribute('cx')) - Number(root.getAttribute('cx')),
+    Number(tip.getAttribute('cy')) - Number(root.getAttribute('cy')),
+  ]);
+  assert.ok(horizontal > 20);
+  assert.equal(flat, 0);
+  await page.locator('#physics-group').selectOption('test');
+  const workspace = (name: string) => page.locator(`[data-workspace="${name}"]`);
+  await workspace('nine-axis').click();
+  const pad = page.locator('#nine-axis-pad');
+  const padBox = await pad.boundingBox();
+  assert.ok(padBox);
+  assert.equal((await diag()).nineAxis.matrix.x.min, -30);
+  await pad.click({ position: { x: padBox.width * .25, y: padBox.height / 2 } });
+  await page.waitForFunction(() => {
+    const { nineAxis, physics } = (window as any).studioDiagnostics();
+    return nineAxis.value < 0 && physics.snapshot.groups[0].maxOutputPercent.swing > 0;
+  }, undefined, { timeout: 8000 });
+  await page.locator('#nine-axis-angle-number').fill('0');
+  await page.locator('#nine-axis-angle-number').press('Tab');
+  await page.locator('#actual').focus();
+  await page.keyboard.down('a');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ < -1);
+  await page.keyboard.up('a');
+  const roll = async (z: number) => {
+    await workspace('nine-axis').click();
+    await page.locator('#nine-axis-angle-z').fill(String(z));
+    assert.equal((await diag()).physics.enabled, true);
+  };
+  await roll(-15);
+  await page.waitForFunction(() => {
+    const { nineAxis, physics } = (window as any).studioDiagnostics();
+    return nineAxis.valueZ === -15 && Math.abs(physics.snapshot.groups[0].angles[0] - 15) < .05;
+  });
+  await workspace('physics').click();
+  await assertPivot(-15);
+  assert.ok(Math.abs(await referenceAngle() + 15) < .01);
+  await page.waitForFunction(() => {
+    const [root, tip] = document.querySelectorAll('#physics-pendulum circle');
+    return Math.abs(Number(root.getAttribute('cx')) - Number(tip.getAttribute('cx'))) < .1;
+  });
+  await roll(15);
+  await page.waitForFunction(() => {
+    const { nineAxis, physics } = (window as any).studioDiagnostics();
+    return nineAxis.valueZ === 15 && Math.abs(physics.snapshot.groups[0].angles[0] + 15) < .05;
+  });
+  assert.ok((await diag()).physics.snapshot.groups[0].outputs.swing < -.5);
+  await workspace('physics').click();
+  await page.locator('#physics-reset').click();
+  assert.equal((await diag()).nineAxis.valueZ, 15);
+  await page.locator('#effect-physics').uncheck();
+  assert.equal((await diag()).physics.enabled, false);
+  await page.locator('#effect-physics').check();
+  await roll(0);
+  await workspace('physics').click();
+  await page.locator('#physics-tuning summary').click();
+  await page.locator('#physics-tuning-fields input').first().fill('12');
+  assert.equal((await diag()).physics.config.groups[0].pendulum[0].length, 12);
+  await page.locator('#physics-restore').click();
+  assert.equal((await diag()).physics.config.groups[0].pendulum[0].length, 7);
+  for (const tab of ['mask', 'lighting', 'nine-axis', 'physics']) {
+    await page.locator(`[data-workspace="${tab}"]`).click();
+    assert.equal((await diag()).workspace, tab);
+    assert.equal((await diag()).physics.enabled, tab === 'physics' || tab === 'nine-axis');
+  }
+  const follow = page.locator('#effect-nine-axis');
+  assert.ok(await follow.isEnabled());
+  assert.equal(await follow.isChecked(), false);
+  assert.equal(await page.locator('#nine-axis-follow').count(), 0);
+  await page.locator('#actual').focus();
+  await page.keyboard.down('d');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ > 1);
+  await page.keyboard.up('d');
+  await follow.check();
+  const move = (x: number) => page.evaluate(x =>
+    document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: innerHeight / 2 })), x);
+  const switchTo = (key: string) => workspace(key).evaluate((tab: HTMLElement) => tab.click());
+  await move(36);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value < -20);
+  const pose = (await diag()).nineAxis.value;
+  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerleave')));
+  await switchTo('mask');
+  assert.equal((await diag()).nineAxis.value, pose);
+  assert.equal((await diag()).effects.posed, true);
+  await move(1364);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value > 20);
+  const beforeRoll = (await diag()).nineAxis.valueZ;
+  await page.keyboard.down('a');
+  await page.waitForFunction(value => (window as any).studioDiagnostics().nineAxis.valueZ < value - 1, beforeRoll);
+  await page.keyboard.up('a');
+  assert.equal((await diag()).physics.enabled, true);
+  await switchTo('lighting');
+  const beforeStatic = (await diag()).nineAxis;
+  await follow.evaluate((toggle: HTMLInputElement) => toggle.click());
+  const staticPreview = await diag();
+  assert.equal(staticPreview.effects.posed, false);
+  assert.equal(staticPreview.maps.normal, true);
+  assert.equal(staticPreview.lightingEnabled, true);
+  assert.equal(staticPreview.view, 'lit');
+  await switchTo('physics');
+  const afterStatic = (await diag()).nineAxis;
+  assert.deepEqual([afterStatic.value, afterStatic.valueY, afterStatic.valueZ], [beforeStatic.value, beforeStatic.valueY, beforeStatic.valueZ]);
+  assert.equal(await readFile(join(f.project, physicsPath), 'utf8'), physics);
+  assert.equal(await readFile(join(f.project, path), 'utf8'), JSON.stringify(geometry));
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test('static projection visibility previews preserve native layer state, undo and lighting maps', { timeout: 30_000 }, async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await fixture(t), size = 32;
+  const png = (background: string) => sharp({ create: { width: size, height: size, channels: 4, background } }).png().toBuffer();
+  const normal = await png('#8080ff'), depth = await png('#808080'), original = await png('#bd946e'), unshadowed = await png('#dca77b');
+  const document = zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="${size}" height="${size}"><layers/></IMAGE></DOC>`), 'mergedimage.png': original });
+  const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+  const provenance = { sourceKraHash: hash(document), sourceColorHash: hash(original), version: 1 };
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(studioArtifacts.document, document); await f.put(studioArtifacts.color, original);
+  await f.put(studioArtifacts.normal, normal); await f.put(studioArtifacts.depth, depth);
+  await f.put(shadowArtifacts.maskDocument, document);
+  await f.put(shadowArtifacts.selection, JSON.stringify({ ...provenance, mode: 'mask' }));
+  await f.put('shadow/step01_mask/source.json', JSON.stringify({ ...provenance, mode: 'mask' }));
+  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...provenance, mode: 'normal-depth' }));
+  await f.put(shadowArtifacts.bindings, JSON.stringify({ version: 2, shadows: ['a', 'b'].map(id => ({
+    id, shadowLayerUuid: id, casterPartId: 'hair', receiverPartIds: ['face'],
+  })) }));
+  let layers = ['a', 'b', 'body'].map(id => ({ id, uuid: id, name: id, visible: id !== 'b', opacity: 255,
+    depth: 0, parentId: null, type: 'paintlayer', blend: 'normal', inheritAlpha: false, passThrough: null }));
+  let revision = 0;
+  const overrides: unknown[] = [], layerEdits: unknown[] = [], errors: string[] = [];
+  await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: true } }));
+  await page.route(f.base + '/api/studio/layers/open?*', route => route.fulfill({ json: { session: 'test', revision, layers, baseline: true } }));
+  await page.route(f.base + '/api/studio/layers/preview', async route => {
+    overrides.push(route.request().postDataJSON());
+    await route.fulfill({ contentType: 'image/png', body: unshadowed });
+  });
+  await page.route(f.base + '/api/studio/layers/edit', async route => {
+    const { state } = route.request().postDataJSON();
+    layerEdits.push(state);
+    layers = layers.map(l => ({ ...l, ...state.find((row: { id: string }) => row.id === l.id) }));
+    await route.fulfill({ json: { session: 'test', revision: ++revision, layers, baseline: true } });
+  });
+  page.on('pageerror', (error: Error) => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto(f.base + '/studio?' + new URLSearchParams({ project: f.name, workspace: 'lighting' }));
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  const pixels = () => page.locator('#stage').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().layerSession === 'test');
+  assert.ok(await page.locator('#effect-lighting').isChecked());
+  const before = await diag(), originalPixels = await pixels(), toggle = page.locator('#effect-shadows');
+  await toggle.uncheck();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().effects.shadowOverlay);
+  assert.notEqual(await pixels(), originalPixels);
+  assert.deepEqual(overrides, [{ session: 'test', revision: 0, hidden: ['a'] }]);
+  assert.deepEqual((await diag()).maps, { normal: true, depth: true });
+  await page.locator('[data-workspace="mask"]').click();
+  assert.ok(await page.locator('[data-shadow="a"] input').isChecked());
+  assert.equal(await page.locator('[data-shadow="b"] input').isChecked(), false);
+  assert.ok(await page.locator('#layer-undo').isDisabled());
+  await page.locator('[data-shadow="b"] input').check();
+  await page.waitForFunction(() => {
+    const current = (window as any).studioDiagnostics();
+    return current.layerRevision === 1 && current.effects.shadowOverlay;
+  });
+  assert.deepEqual(overrides.at(-1), { session: 'test', revision: 1, hidden: ['a', 'b'] });
+  await toggle.check();
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.shadowOverlay);
+  assert.equal(await pixels(), originalPixels);
+  assert.equal(layerEdits.length, 1);
+  assert.ok(await page.locator('[data-shadow="b"] input').isChecked());
+  assert.ok(await page.locator('#layer-undo').isEnabled());
+  assert.deepEqual((await diag()).maps, before.maps);
   assert.deepEqual(errors, []);
 });
 

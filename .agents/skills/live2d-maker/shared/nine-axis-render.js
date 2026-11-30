@@ -128,8 +128,8 @@ const paintTexture = (texture, premultiplyAlpha) => {
   texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = 8; texture.needsUpdate = true;
   return texture;
 };
-function writePoints(mesh, points) {
-  if (mesh.userData.writtenPoints === points) return;
+function writePoints(mesh, points, changed = false) {
+  if (!changed && mesh.userData.writtenPoints === points) return;
   mesh.userData.writtenPoints = points;
   const position = mesh.geometry.attributes.position, values = position.array;
   for (let i = 0, k = 0; i < points.length; i += 2, k += 3) { values[k] = points[i]; values[k + 1] = points[i + 1]; }
@@ -231,6 +231,10 @@ export class HeadNineAxisRenderer {
   }
   setStaticLayers(layers) {
     this.clearMasks();
+    this.nativePlan = null;
+    this.compositeView = null;
+    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
+    this.nativeSources = new Map();
     for (const m of this.staticLayers) {
       this.scene.remove(m);
       this.meshes.delete(m.userData.id);
@@ -250,6 +254,7 @@ export class HeadNineAxisRenderer {
       const id = '__studio__/' + layer.uuid;
       const casters = parts.filter(part => !part.role && projection?.casters.includes(part.uuid));
       const caster = layer.groupMask ? parts.find(part => part.id === maskAnchors.get(id))
+        : layer.caster ? parts.find(part => part.id === layer.caster)
         : projection?.casters.length === 1 && casters.length === 1 ? casters[0] : null;
       const grid = caster && (layer.groupMask ? groupMaskGeometry(layer.bounds, caster) : savedProjectionGeometry(layer.bounds, caster));
       const m = paintMesh(grid ? grid.geometry : new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(image), false));
@@ -270,6 +275,7 @@ export class HeadNineAxisRenderer {
   }
   install(doc, images, paintStack) {
     this.doc = doc; this.invalidatePose(); this.scene = new THREE.Scene();
+    this.nativePlan = null;
     this.native = paintStack === undefined ? undefined : nativeStack(paintStack);
     doc.parts.forEach((p, order) => {
       const [tx, ty, tw, th] = p.textureBounds, grid = renderMeshSamples(p), uvSource = grid.points, uv = new Float32Array(uvSource.length);
@@ -354,12 +360,56 @@ export class HeadNineAxisRenderer {
       this.screen = { scene, quad, composite, copy, camera: new THREE.Camera() };
     }
     const { scene, quad, composite, copy, camera } = this.screen;
+    const region = [this.camera.left, this.camera.right, this.camera.top, this.camera.bottom, size.x, size.y];
+    const same = (a, b) => a?.length === b.length && a.every((value, i) => value === b[i]);
+    this.nativeSources ??= new Map();
+    if (!same(this.compositeView, region)) {
+      this.compositeView = region;
+      for (const record of this.nativeSources.values()) record.stamp = null;
+    }
+    const maskRevisions = new Map([...this.targets.values()].map(mask => [mask.target.texture, mask.revision]));
+    const stamps = new Map();
+    const groupStamp = ids => ids.flatMap(id => {
+      if (!stamps.has(id)) {
+        const mesh = this.meshes.get(id);
+        if (!mesh) return [false];
+        const u = mesh.material.uniforms;
+        stamps.set(id, [visible.has(id), mesh.geometry.attributes.position.version,
+          mesh.position.x, mesh.position.y, u.map.value, u.map.value.version, u.paintOpacity.value, u.dim.value,
+          u.tint.value, u.clipMode.value, u.clip.value, maskRevisions.get(u.clip.value)]);
+      }
+      return stamps.get(id);
+    });
     const target = key => this.compositionTarget(key, size);
+    const blit = (source, destination) => {
+      copy.uniforms.src.value = source.texture;
+      quad.material = copy; renderer.setRenderTarget(destination); renderer.render(scene, camera);
+    };
     const apply = (out, dst, src, opacity, blend, inheritAlpha, mask) => {
       const values = { dst: dst.texture, src: src.texture, opacity, blend, inheritAlpha: +inheritAlpha,
         mask: mask?.texture ?? src.texture, useMask: +!!mask };
       for (const [key, value] of Object.entries(values)) composite.uniforms[key].value = value;
       quad.material = composite; renderer.setRenderTarget(out); renderer.render(scene, camera);
+    };
+    const sourceFor = (layer, depth) => {
+      let record = this.nativeSources.get(layer);
+      if (!record && layer.sources.length >= 2 && this.nativeSources.size < 12) {
+        record = {};
+        this.nativeSources.set(layer, record);
+      }
+      if (!record) return compose(layer.children, depth);
+      const stamp = groupStamp(layer.sources), stable = same(record.stamp, stamp);
+      if (stable && record.ready) return record.target;
+      const source = compose(layer.children, depth);
+      record.stamp = stamp;
+      record.ready = stable;
+      if (!stable) return source;
+      // The native group already composes in isolation. Copy its exact RGBA8
+      // result, then apply its mask, alpha inheritance and blend as before.
+      record.target ??= new THREE.WebGLRenderTarget(size.x, size.y, { depthBuffer: false });
+      if (record.target.width !== size.x || record.target.height !== size.y) record.target.setSize(size.x, size.y);
+      blit(source, record.target);
+      return record.target;
     };
     const compose = (entries, depth) => {
       let dst = target(depth + ':a'), out = target(depth + ':b');
@@ -374,7 +424,7 @@ export class HeadNineAxisRenderer {
         if (ids && !ids.length) continue;
         paint(direct, dst); direct = [];
         let source;
-        if (layer.children) source = compose(layer.children, depth + 1);
+        if (layer.children) source = sourceFor(layer, depth + 1);
         else {
           source = target(depth + ':source'); clear(source);
           for (const id of ids) this.meshes.get(id).material.uniforms.paintOpacity.value = 1;
@@ -398,8 +448,7 @@ export class HeadNineAxisRenderer {
       return dst;
     };
     try {
-      copy.uniforms.src.value = compose(stack, 0).texture;
-      quad.material = copy; renderer.setRenderTarget(null); renderer.render(scene, camera);
+      blit(compose(stack, 0), null);
     } finally {
       renderer.setRenderTarget(null); renderer.autoClear = savedAutoClear;
       renderer.setClearColor(clearColor, clearAlpha);
@@ -436,27 +485,33 @@ export class HeadNineAxisRenderer {
   // shown: the part ids drawn; dim(part) scales a drawn part's alpha.
   // A pose-only preview can reuse the grid. Authoring draws always re-evaluate it.
   draw({ x0, y0, width, height }, x, y, shown, dim = () => 1, z = 0,
-    { reuseXY = false, opacity = p => p.shadow?.opacity ?? 1, deform = () => true } = {}) {
+    { reuseXY = false, opacity = p => p.shadow?.opacity ?? 1, deform = () => true, physics, showShadows = true } = {}) {
     if (!this.doc) return;
-    if (!reuseXY) this.invalidatePose();
+    if (!reuseXY && !physics) this.invalidatePose();
     const pose = (x, y) => ({ x, y, points: new Map(), deform: createPointDeformer(this.doc, x, y) });
     const neutral = this.neutralPose ??= pose(0, 0);
     if (!this.xyPose || this.xyPose.x !== x || this.xyPose.y !== y) this.xyPose = x || y ? pose(x, y) : neutral;
-    const pointsAt = (m, node, samples, moves) => {
+    const pointsAt = (m, node, samples, moves, casterId) => {
       const current = moves ? this.xyPose : neutral;
       let base = current.points.get(m);
       if (!base) { base = current.deform(node, samples); current.points.set(m, base); }
       const roll = moves ? z : 0;
-      if (m.userData.base !== base || m.userData.roll !== roll) {
-        m.userData.base = base; m.userData.roll = roll;
-        writePoints(m, roll ? rollEvaluatedPoints(this.doc, node, base, roll) : base);
+      const id = casterId ? m.userData.id : node.id;
+      const frame = moves && physics?.affects(id, casterId) ? physics : undefined;
+      if (m.userData.base !== base || m.userData.roll !== roll || m.userData.physics !== frame) {
+        m.userData.base = base; m.userData.roll = roll; m.userData.physics = frame;
+        const points = frame ? frame.apply(id, base, current.deform, casterId,
+          m.userData.physicsPoints ??= new Float32Array(base.length)) : base;
+        writePoints(m, roll ? rollEvaluatedPoints(this.doc, node, points, roll) : points, points === m.userData.physicsPoints);
       }
     };
     Object.assign(this.camera, { left: x0, right: x0 + width, top: y0, bottom: y0 + height }); this.camera.updateProjectionMatrix();
-    const visible = new Set([...shown].filter(id => !this.native || this.nativeOpacity.has(id)));
+    const visible = new Set([...shown].filter(id => (!this.native || this.nativeOpacity.has(id)) &&
+      (showShadows || !this.meshes.get(id)?.userData.part?.shadow)));
     const clips = new Map(this.doc.parts.filter(p => p.role !== 'mask' && p.clip && visible.has(p.id)).map(p => [p.id, p.clip]));
     for (const m of this.staticLayers) {
       const { id, layer, caster, samples } = m.userData;
+      if (!showShadows && layer.projection) continue;
       if (layer.groupMask) {
         if (caster) {
           if (!deform(caster)) { m.userData.base = null; writePoints(m, samples); }
@@ -479,7 +534,7 @@ export class HeadNineAxisRenderer {
       clips.set(id, { by });
       if (!caster) continue;
       if (!deform(caster)) { m.userData.base = null; writePoints(m, samples); continue; }
-      pointsAt(m, caster, samples, true);
+      pointsAt(m, caster, samples, true, caster.id);
     }
     const needed = new Set([...visible, ...[...clips.values()].flatMap(clip => clip.by)]);
     for (const p of this.doc.parts) {
@@ -509,6 +564,7 @@ export class HeadNineAxisRenderer {
       }
       if (mask.inputs?.every((value, i) => value === inputs[i])) continue;
       mask.inputs = inputs;
+      mask.revision = (mask.revision ?? 0) + 1;
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       this.renderer.setRenderTarget(target); this.renderer.render(scene, this.camera);
     }
@@ -543,8 +599,18 @@ export class HeadNineAxisRenderer {
     try {
       if (!this.native) this.renderer.render(this.scene, this.camera);
       else {
-        const shadows = new Set([...this.meshes].filter(([, mesh]) => mesh.userData.part?.shadow || mesh.userData.layer?.projection).map(([id]) => id));
-        const stack = drawStack(this.native, shadows);
+        if (!this.nativePlan) {
+          const shadows = new Set([...this.meshes].filter(([, mesh]) => mesh.userData.part?.shadow || mesh.userData.layer?.projection).map(([id]) => id));
+          const stack = drawStack(this.native, shadows);
+          const collect = entries => [...new Set(entries.flatMap(layer => {
+            if (!layer.children) return layer.parts;
+            layer.sources = collect(layer.children);
+            return [...layer.sources, ...layer.masks];
+          }))];
+          collect(stack);
+          this.nativePlan = { stack, shadows };
+        }
+        const { stack, shadows } = this.nativePlan;
         if (stack.every(layer => layer.direct)) this.renderer.render(this.scene, this.camera);
         else this.composeNative(stack, shadows, new Set([...this.meshes].filter(([, mesh]) => mesh.visible).map(([id]) => id)), size);
       }

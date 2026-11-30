@@ -334,6 +334,18 @@ class Layers(Extension):
                 raise ValueError('无法保存图层工程')
             session['doc'].waitForDone()
             return {'saved': True}
+        if job['op'] == 'preview':
+            hidden = set(job['hidden'])
+            if not hidden.issubset(session['nodes']):
+                raise ValueError('无效预览图层')
+            visible = [{'id': key, **state(session['nodes'][key])}
+                       for key in hidden if session['nodes'][key].visible()]
+            try:
+                self.apply(session, [{**row, 'visible': False} for row in visible])
+                self.render(session, Path(job['output']))
+            finally:
+                self.apply(session, visible)
+            return {'preview': True}
         if job['op'] != 'compose':
             raise ValueError('未知图层操作')
         changes = job['state']

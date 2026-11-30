@@ -4,8 +4,9 @@ import { SurfacePreview } from "./surface-preview.js";
 import { stateKey } from "./layer-model.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
-import { projectionOnlyEdit } from './projection-model.js';
+import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
+import { PhysicsPanel } from './physics-panel.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -39,6 +40,8 @@ const state = {
   generation: 0,
   workspace: workspaces.includes(requestedWorkspace) ? requestedWorkspace : 'lighting',
   lightingEnabled: true,
+  shadowsEnabled: true,
+  followHead: false,
 };
 let projections, nineAxis;
 function toast(message) {
@@ -297,7 +300,14 @@ function sync() {
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
-  nineAxis?.activate(state.workspace === 'nine-axis', state.workspace === 'mask' || state.workspace === 'nine-axis');
+  const physicsPreview = state.workspace === 'physics';
+  const headEditor = state.workspace === 'nine-axis';
+  const follow = state.followHead && !!nineAxis?.doc;
+  if (nineAxis) {
+    nineAxis.showShadows = state.shadowsEnabled;
+    nineAxis.activate(headEditor, headEditor || physicsPreview || follow, physicsPreview, follow);
+  }
+  syncPreviewEffects();
   $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
@@ -321,7 +331,7 @@ function sync() {
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
-  $(".layer-panel").inert = state.projectOpening || state.surfaceActive;
+  $(".layer-panel").inert = state.projectOpening || state.surfaceActive || physicsPreview;
 
   overlay();
 }
@@ -522,6 +532,7 @@ const layers = new LayerPanel({
   rendered() {
     projections?.render();
     nineAxis?.updateLayers();
+    if (nineAxis) syncPreviewEffects();
   },
   busy(value) {
     state.layerBusy = value;
@@ -560,11 +571,79 @@ const layers = new LayerPanel({
     }
   },
 });
+let baseImages, shadowPreview, shadowRequest;
+function syncPreviewEffects() {
+  const source = state.source;
+  const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
+  shadows.checked = state.shadowsEnabled;
+  shadows.disabled = !(source?.shadowBindings?.shadows?.length ||
+    (source && (nineAxis?.doc?.parts.some(part => part.shadow) || nineAxis?.projections?.length)));
+  follow.checked = state.followHead;
+  follow.disabled = !source || !nineAxis?.doc;
+  if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
+}
+async function redrawStatic(images) {
+  const zoom = stage.zoom, pan = [...stage.pan];
+  await stage.load(images);
+  stage.zoom = zoom; stage.pan = pan;
+  stage.render();
+}
+async function updateShadowPreview() {
+  const source = state.source;
+  if (!source || !baseImages || nineAxis.active) return;
+  const { session, revision } = layers;
+  const projections = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
+  const hidden = new Set(projections.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
+  if (!hidden.size) {
+    shadowRequest = null;
+    if (shadowPreview) {
+      shadowPreview = null;
+      await redrawStatic(baseImages);
+    }
+    return;
+  }
+  if ([shadowRequest, shadowPreview].some(item => item?.source === source && item.session === session && item.revision === revision)) return;
+  const rows = layers.layers.map(layer => hidden.has(layer.id) ? { ...layer, visible: false } : layer);
+  if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
+  const request = shadowRequest = { source, session, revision };
+  const current = () => shadowRequest === request && state.source === source && layers.session === session &&
+    layers.revision === revision && !state.shadowsEnabled && !nineAxis.active && !state.surfaceActive;
+  try {
+    const response = await fetch('./api/studio/layers/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session, revision, hidden: [...hidden] }),
+    });
+    if (!current()) return;
+    if (!response.ok) throw Error((await response.json()).error);
+    const url = URL.createObjectURL(await response.blob());
+    try {
+      const color = await loadImage(url);
+      if (!current()) return;
+      await redrawStatic({ ...baseImages, color });
+      shadowPreview = request;
+    } finally { URL.revokeObjectURL(url); }
+  } catch (error) {
+    if (current()) toast(error.message);
+  } finally {
+    if (shadowRequest === request) shadowRequest = null;
+  }
+}
 projections = new ProjectionPanel(layers, () => state.source);
 const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=>layers.session?{session:layers.session,revision:layers.revision}:null, error:toast,
-  changed(active){state.surfaceActive=active;sync();}});
-nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers,
+  changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
+nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
+  toolbarChanged: () => sync(),
   reloadProject: project => openProject(project.folder, project.previewMode, state.workspace, true) });
+$('#effect-shadows').onchange = e => {
+  state.shadowsEnabled = e.target.checked;
+  nineAxis.showShadows = state.shadowsEnabled;
+  if (nineAxis.active) nineAxis.draw({ reuseXY: true });
+  syncPreviewEffects();
+};
+$('#effect-nine-axis').onchange = e => {
+  state.followHead = e.target.checked;
+  sync();
+};
 $('#effect-lighting').onchange = e => {
   state.lightingEnabled = e.target.checked;
   if (!state.lightingEnabled) { if (state.tool === 'light') selectTool('move'); if (state.view === 'shading') selectView('lit'); }
@@ -641,12 +720,19 @@ async function install(source, id, reset = true) {
       priorPan = [...stage.pan];
     // Stage validates dimensions before replacing GPU resources. Failed bindings
     // leave the active document and its existing maps intact.
-    await stage.load(Object.fromEntries(entries));
+    const images = Object.fromEntries(entries);
+    await stage.load(images);
+    baseImages = images;
+    shadowPreview = shadowRequest = null;
     if (!reset) {
       stage.zoom = priorZoom;
       stage.pan = priorPan;
     }
     if (reset) {
+      if (source.project?.folder !== state.source?.project?.folder || !state.source) {
+        state.shadowsEnabled = true;
+        state.followHead = false;
+      }
       surfaces.clear();
       state.waitingProject = null;
       source.layerDocument = Symbol("document");
@@ -699,9 +785,13 @@ $("#close-document").onclick = () => {
   state.busy = false;
   state.projectOpening = false;
   state.source = null;
+  state.shadowsEnabled = true;
+  state.followHead = false;
+  baseImages = shadowPreview = shadowRequest = null;
   state.waitingProject = null;
   $("#loading").hidden = true;
   stage.clear();
+  void nineAxis.load(null);
   selectTool("move");
   selectView("color");
   showSource();
@@ -938,6 +1028,7 @@ window.addEventListener("pagehide", () => {
 });
 window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
+  physics: nineAxis.physics.diagnostics(),
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
@@ -976,6 +1067,7 @@ window.studioDiagnostics = () => ({
   maps: { normal: !!state.source?.normal, depth: !!state.source?.depth },
   settings: { ...state.settings },
   lightingEnabled: state.lightingEnabled,
+  effects: { shadows: state.shadowsEnabled, follow: state.followHead, shadowOverlay: !!shadowPreview, posed: stage.posed },
   view: state.view,
   tool: state.tool,
   busy: state.busy,

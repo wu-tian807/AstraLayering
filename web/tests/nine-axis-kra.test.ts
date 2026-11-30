@@ -157,12 +157,19 @@ test('studio adds native correction RGB only over the visible lower paint in its
       view.clear();
       view.install(doc, images.slice(0, 1), toggle(paintStack, hide));
       view.setStaticLayers(studioLayers.map((layer: any, i: number) => ({ ...layer, image: images[i + 1] })));
-      view.draw(frame, 0, 0, new Set(['right']));
-      out.push(view.renderer.domElement.toDataURL().split(',')[1]);
+      const samples = [];
+      for (let i = 0; i < 3; i++) {
+        view.draw(frame, 0, 0, new Set(['right']), undefined, 0, { reuseXY: true });
+        samples.push(view.renderer.domElement.toDataURL().split(',')[1]);
+      }
+      out.push(samples);
     }
     return out;
   }, query);
-  const [base, corrected, hiddenBase] = await Promise.all(images.map(image => sharp(Buffer.from(image, 'base64')).ensureAlpha().raw().toBuffer()));
+  for (const [first, ...repeated] of images) {
+    for (const image of repeated) assert.equal(image, first);
+  }
+  const [base, corrected, hiddenBase] = await Promise.all(images.map(([image]) => sharp(Buffer.from(image, 'base64')).ensureAlpha().raw().toBuffer()));
   const at = (data: Buffer, x: number) => [...data.subarray((20 * 5 + x) * 4, (20 * 5 + x) * 4 + 4)];
   at(corrected, 2).forEach((value, k) => assert.ok(Math.abs(value - [90, 118, 126, 255][k]) <= 1));
   at(corrected, 10).forEach((value, k) => assert.ok(Math.abs(value - [90, 118, 126, 128][k]) <= 3));

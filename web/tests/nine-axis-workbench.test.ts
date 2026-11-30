@@ -401,6 +401,7 @@ test('mouse follow respects available poses and held roll keys move continuously
   const display = { activeElement: null as { isContentEditable: boolean } | null, querySelector: () => null };
   for (const [key, value] of Object.entries({
     document: display,
+    innerWidth: 420, innerHeight: 380,
     requestAnimationFrame: (callback: (time: number) => void) => { frame = callback; return 1; },
     cancelAnimationFrame: () => { frame = undefined; },
   })) {
@@ -605,7 +606,8 @@ test('the fit control restores its default action when the head preview closes',
   const stage = { source: {}, zoom: 2, pan: [.1, .2], render() {} };
   const layers = { session: 'fixture', focus: new Set(['body']) as Set<string> | null, setFocus(keep: null) { this.focus = keep; } };
   Object.assign(panel, { active: true, inSharedPreview: true, doc: {}, stage, layers, rollKeys: new Set(),
-    focus: { home: { zoom: 1, pan: [0, 0] } }, updateLayers: () => panel.syncFocus() });
+    focus: { home: { zoom: 1, pan: [0, 0] } }, overlay: { replaceChildren() {} }, syncAngles() {}, syncSelection() {},
+    updateLayers: () => panel.syncFocus() });
   panel.syncFocus();
   assert.equal(hide.hidden, false);
   panel.activate(false, true);
@@ -648,7 +650,9 @@ test('a saved projection follows its posed caster and clips to the posed receive
   doc.headRoll = { pivot: [0, 0], parts: [caster.id, 'receiver'] };
   doc.parameters.push({ id: 'ParamAngleZ', min: -15, max: 15 });
   const receiver = { ...structuredClone(caster), id: 'receiver', uuid: 'receiver-uuid' };
-  doc.parts.push(receiver);
+  const shade = { ...structuredClone(receiver), id: 'shade', uuid: 'shade-uuid',
+    shadow: { casters: [caster.id], receivers: [receiver.id] }, clip: { by: [receiver.id] } };
+  doc.parts.push(receiver, shade);
   const engine = {
     getDrawingBufferSize: (size: any) => size.set(100, 100),
     setRenderTarget() {},
@@ -686,6 +690,13 @@ test('a saved projection follows its posed caster and clips to the posed receive
   passLayers.length = 0;
   renderer.draw(frame, 0, 0, new Set([receiver.id]), undefined, 0);
   assert.deepEqual(passLayers, [[receiver.id]], 'a composition without the caster also hides its saved shadow');
+  const all = new Set([...shown, shade.id]);
+  passLayers.length = 0;
+  renderer.draw(frame, 0, 0, all, undefined, 0, { reuseXY: true, showShadows: false });
+  assert.deepEqual(passLayers, [[caster.id, receiver.id]]);
+  passLayers.length = 0;
+  renderer.draw(frame, 0, 0, all, undefined, 0, { reuseXY: true, showShadows: true });
+  assert.deepEqual(passLayers, [[receiver.id], [caster.id, receiver.id, shade.id, '__studio__/cast']]);
 });
 
 test('studio uses the chosen head composition at neutral and posed angles, matching the workflow preview', async () => {
@@ -704,8 +715,9 @@ test('studio uses the chosen head composition at neutral and posed angles, match
   assert.deepEqual([...draws.at(-1)!.shown], ['face', 'hair']);
   panel.mode.scope.add('accessory'); panel.present();
   assert.deepEqual([...draws.at(-1)!.shown], ['face', 'hair', 'accessory']);
-  panel.value = panel.valueY = 0; panel.active = false;
-  assert.equal(panel.present(), false, 'other neutral workspaces keep their original paint view');
+  panel.active = false;
+  assert.equal(panel.present(), false, 'inactive workspaces show their static renderer even while a pose is saved');
+  assert.deepEqual([panel.value, panel.valueY], [-30, 25]);
 });
 
 test('dynamic studio preview preserves angles and defers refresh during user edits or parameter dragging', async t => {
