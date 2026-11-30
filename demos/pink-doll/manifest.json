@@ -1,9 +1,9 @@
 {
   "version": 1,
   "format": "live2d-export",
-  "name": "pink-doll-standard-20261118",
+  "name": "pink-doll",
   "status": "completed",
-  "exportedAt": "2026-11-29T12:52:15.750Z",
+  "exportedAt": "2026-11-30T19:13:38.072Z",
   "files": {
     "character-assembly/step01/.completed": {
       "bytes": 0,
@@ -3590,8 +3590,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "part-layering/step14_occlusion/preview.svg": {
-      "bytes": 147548,
-      "sha256": "bb47ac77cfd1c79af07acdf30a792477322efec660cd5663abb6943c0b579dcd"
+      "bytes": 146161,
+      "sha256": "e45b623d54c4309e80d8196af66e226ed7b1d93e14a70ee6f0f65b4834a48a9f"
     },
     "raster-layering/step01/.completed": {
       "bytes": 0,
@@ -3701,125 +3701,9 @@
       "bytes": 705004,
       "sha256": "8ce4a40a97f5501c87cff25b69423fdbd735b07ff01c9a65a60bb1ab34cadcff"
     },
-    "shadow/step01_mask/inspection.json": {
-      "bytes": 116434,
-      "sha256": "371c1b48d6c36166eb6659f07f28dfc7cf94d68c655a971e4dcd791119fc93d1"
-    },
-    "shadow/step01_mask/inspection/overview.png": {
-      "bytes": 199284,
-      "sha256": "f726590171abbac7e32178445269062437653640c5a6215e4c0b9369fde098b0"
-    },
-    "shadow/step01_mask/inspection/relation-000-review.png": {
-      "bytes": 558103,
-      "sha256": "81075149f08566148b7f22b1327f8e4c7ce5b0fd4f8e23e9dae1b7af6059cea7"
-    },
-    "shadow/step01_mask/inspection/relation-001-review.png": {
-      "bytes": 547539,
-      "sha256": "9373773f31a46696c3c988861379e4d79e96ce876a0e63af9b92b1f5d8e33333"
-    },
-    "shadow/step01_mask/inspection/relation-002-review.png": {
-      "bytes": 550382,
-      "sha256": "953e3b50c3841f12a4f6fc3dc74b20afd96ae78fd8e33cfda5e5bf4f186bf8dd"
-    },
-    "shadow/step01_mask/inspection/relation-003-review.png": {
-      "bytes": 538228,
-      "sha256": "34968c4dca8f441f4cbf378e1fc73526f21ef38b17dd76a7b4fb23a519c1ab25"
-    },
-    "shadow/step01_mask/inspection/relation-004-review.png": {
-      "bytes": 525976,
-      "sha256": "efa54071f08acf42ce515335260d51ed6f3354f64d7ed712e7939a4cc6298acc"
-    },
-    "shadow/step01_mask/inspection/relation-005-review.png": {
-      "bytes": 426059,
-      "sha256": "dbc1ee2c07342c93e15af125e0591f664374e304a041bb05a7ea6416de795b21"
-    },
-    "shadow/step01_mask/inspection/relation-006-review.png": {
-      "bytes": 702893,
-      "sha256": "5b294d675e4a494205d574402b7b1d77888a79d0a0dc815caa27ff03d6f7f85f"
-    },
-    "shadow/step01_mask/inspection/relation-007-review.png": {
-      "bytes": 549529,
-      "sha256": "27c57b37fe2999ea76a9346c81114a18f13685cd4b904a822d3302fcf0bc1281"
-    },
-    "shadow/step01_mask/inspection/relation-008-review.png": {
-      "bytes": 549836,
-      "sha256": "d6f4a1f592378c3217edf08cd729274010cedf482d43a3accdf313d8bf4f2ad3"
-    },
-    "shadow/step01_mask/inspection/relation-009-review.png": {
-      "bytes": 480977,
-      "sha256": "f87532f256adf0330c75b8a1637cf4ddb2bda614ae87f770fae7358b225faff7"
-    },
-    "shadow/step01_mask/inspection/relation-010-review.png": {
-      "bytes": 472497,
-      "sha256": "29848bdc8cad3607987180c8f64d75e726dd94d2fb4d9ff0b47b7c8bf927a7dc"
-    },
-    "shadow/step01_mask/inspection/relation-011-review.png": {
-      "bytes": 676151,
-      "sha256": "4e9c14d97809d17d5bcb493c633c7eb078c43e7c7f24f74f8dbf73406ca70525"
-    },
-    "shadow/step01_mask/inspection/relation-012-review.png": {
-      "bytes": 517754,
-      "sha256": "566ac6e3f9779e9e4a977734c0ead8c6724e09ca348c0c0c812282c3bc820ff7"
-    },
-    "shadow/step01_mask/inspection/relation-013-review.png": {
-      "bytes": 520910,
-      "sha256": "3644bd412c18eac0c4e5dcf69294f90ffc2f3920e954b2a70eb24a8a5048876b"
-    },
-    "shadow/step01_mask/inspection/relation-014-review.png": {
-      "bytes": 495613,
-      "sha256": "38050bc63b3e8624f5922afbf051c0a655329f8243b010baba31cab082dea48f"
-    },
-    "shadow/step01_mask/inspection/relation-015-review.png": {
-      "bytes": 469106,
-      "sha256": "ceb6e12399fdeef220a81ba7b3504dfb2d195f834eabb5b615200fa67ee19a3f"
-    },
-    "shadow/step01_mask/inspection/relation-016-review.png": {
-      "bytes": 450355,
-      "sha256": "d9602f0ea145b31c1f178325aa9d171877efdb58589d15df15a7b73a2fd8ca33"
-    },
-    "shadow/step01_mask/inspection/relation-017-review.png": {
-      "bytes": 580044,
-      "sha256": "198aa52ea565f0cb710ff74e855a2de12f3104501fe6d7bdb72e7133acd3dd09"
-    },
-    "shadow/step01_mask/inspection/relation-018-review.png": {
-      "bytes": 580361,
-      "sha256": "af146282b4aaa958b76f1a9e54c3ebc62e130983bf6c532ca9bc09c18d275c52"
-    },
-    "shadow/step01_mask/inspection/relation-019-review.png": {
-      "bytes": 580589,
-      "sha256": "e87ef9089d9900e3602dc9251306abb77e7d1b8450d9b909d3960ab1e8b9852d"
-    },
-    "shadow/step01_mask/inspection/relation-020-review.png": {
-      "bytes": 581679,
-      "sha256": "853308b266a60a51399b2012b88fea3a9356b098268afd18971b14bf68811d79"
-    },
-    "shadow/step01_mask/inspection/relation-021-review.png": {
-      "bytes": 433025,
-      "sha256": "c25fbb7ca70a869e7d7929bb38a5eac9f94bf3a0fc0f549210527d6f3154e09f"
-    },
-    "shadow/step01_mask/inspection/relation-022-review.png": {
-      "bytes": 486591,
-      "sha256": "d225ddd2167795a1f58fdba66fa46f06a1d73edf621558e06b8a23bb0c46216b"
-    },
-    "shadow/step01_mask/inspection/relation-023-review.png": {
-      "bytes": 564369,
-      "sha256": "88d9aec48e6227b8770c872cffd793333a7472601e6746e344cb5970173f375a"
-    },
-    "shadow/step01_mask/inspection/relation-024-review.png": {
-      "bytes": 432192,
-      "sha256": "7e11557505b5651202b46133bb90c929b21a968b87e673d9cd53b139a1b8adf8"
-    },
-    "shadow/step01_mask/inspection/relation-025-review.png": {
-      "bytes": 488469,
-      "sha256": "83cf119b8739f08bdea450b7e0e82c093ec40d0d680a54beafc90c0fb4f1b1f1"
-    },
-    "shadow/step01_mask/inspection/relation-026-review.png": {
-      "bytes": 539677,
-      "sha256": "bac178afd5cb191adad1ac3c02b4982482ecafae3d004047a98a80d87c1314bf"
-    },
     "shadow/step01_mask/report.md": {
-      "bytes": 7311,
-      "sha256": "5ec67d85354e43735f5982005c9d6229c7600d549d94469e7f9d7d9806a4925a"
+      "bytes": 7406,
+      "sha256": "698eaf0106e984372093db9851ec1ee11b49b1e19e0c45366f15958e80788046"
     },
     "shadow/step01_mask/shadows.json": {
       "bytes": 28736,
@@ -3828,14 +3712,6 @@
     "shadow/step01_mask/source.json": {
       "bytes": 256,
       "sha256": "2413f1f6a2a438cf326e3e9bc2a4fd7df9448877187b44008fc0674afcfee80f"
-    },
-    "ARCHIVE.md": {
-      "bytes": 964,
-      "sha256": "6990a5ae43ba9dc26a9563d0eb16bc7acffe4dfb241c261af16ab0542a274745"
-    },
-    "README.md": {
-      "bytes": 3212,
-      "sha256": "c488d4cc143c9d52fdb74343a1079b62e9e8d03190399678dd38a4d033601ee9"
     }
   },
   "warnings": []
