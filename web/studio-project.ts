@@ -8,12 +8,13 @@ import { safePath } from './files.ts';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { nineAxisArtifacts, nineAxisStages, type NineAxisStage } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
+import { HEAD_PHYSICS_PATH } from '../.agents/skills/live2d-maker/shared/head-physics.js';
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
-export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts)]);
+export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts), HEAD_PHYSICS_PATH]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
 export const isStudioPath = (path: string) => studioPaths.has(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
@@ -116,7 +117,8 @@ export async function studioProject(directory: string, name: string, dir: string
       nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
     }
   }
-  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
+  const physics = await file(HEAD_PHYSICS_PATH);
+  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, physics, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };
 }

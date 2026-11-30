@@ -1,6 +1,11 @@
 // Normalized display motion. Each half of Y bows the side limit inward;
 // cardinal and corner endpoints remain reachable. This never edits keyforms.
 const clamp = value => Math.max(-1, Math.min(1, value));
+export function headRollInputBlocked(target) {
+  return document.hidden || target?.isContentEditable ||
+    target?.closest?.('textarea, select, input:not([type="checkbox"]):not([type="radio"])') ||
+    document.querySelector('dialog[open]');
+}
 export function headPointerPosition(x, y, width, height) {
   // The edge poses can be reached within the page, without placing the
   // pointer on the browser's outermost pixel or leaving the document.

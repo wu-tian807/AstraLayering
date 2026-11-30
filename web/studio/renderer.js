@@ -162,8 +162,15 @@ vec4 studioShadowCoord() {
     this.caster.renderOrder = -1;
     this.scene.add(this.caster);
     this.textures = [];
-    this.observer = new ResizeObserver(() => this.render());
+    this.resizeViewport = () => {
+      this.viewport = canvas.parentElement.getBoundingClientRect();
+      this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    };
+    this.resizeViewport();
+    this.observer = new ResizeObserver(() => { this.resizeViewport(); this.render(); });
     this.observer.observe(canvas.parentElement);
+    this.onResize = () => { this.resizeViewport(); this.render(); };
+    window.addEventListener('resize', this.onResize);
     this.onLost = (e) => {
       e.preventDefault();
       canvas.dispatchEvent(
@@ -408,15 +415,19 @@ vec4 studioShadowCoord() {
   }
   render() {
     if (this.disposed || !this.source) return;
-    const box = this.canvas.parentElement.getBoundingClientRect(),
-      ratio = Math.min(window.devicePixelRatio || 1, 2),
+    const box = this.viewport,
+      ratio = this.pixelRatio,
       w = Math.max(1, Math.round(box.width * ratio)),
       h = Math.max(1, Math.round(box.height * ratio));
     if (this.canvas.width !== w || this.canvas.height !== h)
       this.renderer.setSize(w, h, false);
     if (this.layerPreview) this.configureCamera(w, h);
-    if (!this.layerPreview?.()) this.frame(w, h);
-    this.canvas.style.backgroundColor = this.settings.background;
+    this.posed = !!this.layerPreview?.();
+    if (!this.posed) this.frame(w, h);
+    if (this.lastBackground !== this.settings.background) {
+      this.lastBackground = this.settings.background;
+      this.canvas.style.backgroundColor = this.lastBackground;
+    }
     this.onRender?.();
   }
   canvasFrame() {
@@ -426,7 +437,7 @@ vec4 studioShadowCoord() {
       width: (camera.right - camera.left) * scale, height: (camera.top - camera.bottom) * scale };
   }
   focusCamera({ x, y, width, height }) {
-    const bounds = this.canvas.getBoundingClientRect(), aspect = bounds.width / bounds.height;
+    const bounds = this.viewport, aspect = bounds.width / bounds.height;
     const { w, h } = this.source;
     const fit = Math.max(1.1, 1.1 * w / h / aspect);
     return { zoom: Math.min(40, fit * h / (1.15 * Math.max(height, width / aspect))),
@@ -455,7 +466,7 @@ vec4 studioShadowCoord() {
     ];
   }
   actualSize() {
-    const box = this.canvas.getBoundingClientRect(),
+    const box = this.viewport,
       aspect = box.width / box.height;
     const fit = Math.max(1.1, (1.1 * this.source.w) / this.source.h / aspect);
     this.zoom = (this.source.h * fit) / box.height;
@@ -465,7 +476,7 @@ vec4 studioShadowCoord() {
   viewScale() {
     if (!this.source) return 1;
     return (
-      (2 * this.canvas.getBoundingClientRect().height) /
+      (2 * this.viewport.height) /
       ((this.camera.top - this.camera.bottom) * this.source.h)
     );
   }
@@ -485,6 +496,7 @@ vec4 studioShadowCoord() {
     this.textures.forEach((t) => t.dispose());
     this.textures = [];
     this.source = this.grid = this.color = this.normal = this.depth = null;
+    this.posed = false;
     this.material.map =
       this.material.shadeMultiplyTexture =
       this.material.normalMap =
@@ -503,6 +515,7 @@ vec4 studioShadowCoord() {
   dispose() {
     this.disposed = true;
     this.observer.disconnect();
+    window.removeEventListener('resize', this.onResize);
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
     this.textures.forEach((t) => t.dispose());
     this.mesh.geometry.dispose();

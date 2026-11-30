@@ -57,8 +57,9 @@ fieldset:disabled {
   opacity: 0.45;
 }
 .preview-effects {
-  display: flex;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
   margin-top: 14px;
 }
 fieldset {
@@ -1026,6 +1027,19 @@ dialog select {
 .nine-pad-down { left: 50%; bottom: 1%; transform: translateX(-50%); }
 #nine-axis-pad-handle { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; border: 2px solid #e4f3ff; border-radius: 50%; background: #4383b8; box-shadow: 0 0 0 3px #172b4299; transform: translate(-50%, -50%); pointer-events: none; }
 #nine-axis-pad-hint { font-size: 11px; }
+#physics-group { width: 100%; margin: 6px 0; }
+#physics-bindings, #physics-values { padding-inline-start: 16px; overflow-wrap: anywhere; }
+#physics-bindings li, #physics-values li { margin-block: 4px; }
+#physics-pendulum { display: block; width: 100%; height: 128px; background: #20242d; border-radius: 6px; }
+#physics-pendulum polyline { stroke: #8fb6df; stroke-width: 2; fill: none; }
+#physics-pendulum .physics-head-axis { stroke: #c1ccda; stroke-width: 1; stroke-dasharray: 3 4; opacity: .55; }
+#physics-pendulum .physics-trail { stroke: #efac74; stroke-width: 1; opacity: .65; }
+#physics-pendulum circle, .physics-anchor circle { fill: #f3a46a; stroke: #20242d; stroke-width: 1; }
+.physics-anchor line { stroke: #f3a46a; stroke-width: 2; }
+.physics-outputs { width: 100%; margin-top: 8px; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.physics-outputs :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
+#physics-tuning-fields fieldset { margin: 8px 0; border: 1px solid var(--line); min-width: 0; }
+#physics-tuning-fields input { width: 6em; }
 .nine-keys { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .nine-keys > div { display: flex; flex-wrap: wrap; gap: 4px; }
 .nine-keys button { min-width: 38px; }

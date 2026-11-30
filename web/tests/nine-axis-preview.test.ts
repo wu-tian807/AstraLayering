@@ -4,15 +4,20 @@ import { readFile } from 'node:fs/promises';
 import { evaluatePoints, nineAxisCapabilities } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { nextPreviewSelection, nineAxisPreviewModes } from '../../.agents/skills/live2d-maker/shared/nine-axis-preview.js';
 
-test('an unchanged workflow preview refresh redraws without refitting all endpoint poses', async t => {
+async function previewModule() {
   let source = await readFile(new URL('../head-preview.js', import.meta.url), 'utf8');
   for (const [from, to] of [
     ['./studio/nine-axis-model.js', '../../.agents/skills/live2d-maker/shared/nine-axis-model.js'],
     ['./studio/nine-axis-render.js', '../../.agents/skills/live2d-maker/shared/nine-axis-render.js'],
     ['./studio/nine-axis-preview.js', '../../.agents/skills/live2d-maker/shared/nine-axis-preview.js'],
+    ['./studio/head-physics.js', '../../.agents/skills/live2d-maker/shared/head-physics.js'],
     ['./head-motion.js', '../head-motion.js'],
   ]) source = source.replace("'" + from + "'", JSON.stringify(new URL(to, import.meta.url).href));
-  const { HeadPreview } = await import('data:text/javascript,' + encodeURIComponent(source));
+  return import('data:text/javascript,' + encodeURIComponent(source));
+}
+
+test('an unchanged workflow preview refresh redraws without refitting all endpoint poses', async t => {
+  const { HeadPreview } = await previewModule();
   const preview = Object.create(HeadPreview.prototype), element = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: () => null };
   Object.assign(preview, { element, folder: 'fixture', epoch: 1, version: 'model:1', loadError: true });
   let draws = 0;
@@ -162,4 +167,79 @@ test('newly made combinations become default once; saves preserve manual selecti
   state = nextPreviewSelection(state, modes.map(mode => ({ ...mode, available: mode.id !== 'accessory' })));
   assert.equal(state.level, 'hair');
   state = nextPreviewSelection(state, modes); assert.equal(state.level, 'accessory');
+});
+
+test('workflow preview keeps its off-page pose, drives roll and physics, and stops after settling', async t => {
+  const { HeadPreview } = await previewModule();
+  const doc = fixture();
+  doc.parameters = [
+    { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
+    { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
+    { id: 'ParamAngleZ', min: -15, max: 15, keys: [-15, 0, 15] },
+  ];
+  doc.headRoll = { pivot: [5, 5], parts: doc.parts.map((p: {id: string}) => p.id) };
+  let frame: FrameRequestCallback | undefined, time = 0;
+  const display = Object.assign(new EventTarget(), { hidden: false, activeElement: null, querySelector: () => null });
+  for (const [key, value] of Object.entries({
+    document: display, window: new EventTarget(), devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
+    matchMedia: () => ({ matches: true }),
+    requestAnimationFrame: (callback: FrameRequestCallback) => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+  })) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, key, descriptor) : Reflect.deleteProperty(globalThis, key));
+  }
+  const preview = new HeadPreview(), draws: any[] = [];
+  const element = { dataset: {} as Record<string, string>, isConnected: true, querySelectorAll: () => [], querySelector: () => null };
+  Object.assign(preview, { doc, element, label: { textContent: '' }, folder: 'fixture', epoch: 1, version: 'model:1',
+    canvasSize: { width: 400, height: 400 }, intersecting: true, available: true, view: { x: 0, y: 0, width: 10, height: 10 },
+    renderer: { renderer: { setPixelRatio() {}, setSize() {} }, draw(...args: unknown[]) { draws.push(args); } } });
+  preview.configureMode();
+  const configs = [1, 2].map(scale => ({ version: 1, kind: 'head-physics', groups: [{
+    id: 'g', name: 'Hair', inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+    pendulum: [{ length: 3, mobility: .8, delay: 1, acceleration: 1 }],
+    outputs: [{ id: 'swing', vertex: 1, scale, weight: 1 }],
+    primitives: [{ type: 'sway', partId: 'hair/front', anchor: [5, 0], direction: [0, 1], fixedRatio: .2, segments: 1, maxAngle: 25 }],
+  }] }));
+  let version = 1, loads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.startsWith('./studio-artifact')) {
+      loads++;
+      return Response.json(configs[version - 1]);
+    }
+    return Response.json({ nineAxis: { available: true, path: 'model', version: 1 },
+      physics: { available: true, path: 'nine-axis/physics.json', version } });
+  });
+  await preview.update(element, 'fixture');
+  const initial = preview.physics.evaluator();
+  const dispatch = (type: string, props = {}) => display.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), props));
+  const advance = () => { const next = frame; assert.ok(next); frame = undefined; next(time += 1000 / 60); };
+  dispatch('pointermove', { pointerType: 'mouse', clientX: 740, clientY: 290, buttons: 0 }); advance();
+  const x = element.dataset.angleX;
+  assert.ok(Number(x) > 20);
+  assert.notEqual(preview.physics.evaluator(), initial);
+  assert.equal(draws.at(-1)[6].physics, preview.physics.evaluator());
+  dispatch('pointerleave'); advance();
+  assert.equal(element.dataset.angleX, x);
+  dispatch('keydown', { key: 'd', shiftKey: true }); advance(); advance();
+  assert.ok(Number(element.dataset.angleZ) > 5);
+  dispatch('keyup', { key: 'd' });
+  assert.match(preview.label.textContent, /Z \d/);
+  for (let i = 0; frame && i < 600; i++) advance();
+  assert.equal(frame, undefined);
+  assert.equal(preview.physics.snapshot().settled, true);
+  const z = preview.valueZ;
+  preview.rollKeyDown({ key: 'a', target: { closest: () => ({}) }, preventDefault() {} });
+  assert.equal(preview.valueZ, z);
+  preview.intersecting = false;
+  dispatch('keydown', { key: 'a' });
+  assert.equal(preview.valueZ, z);
+  assert.equal(frame, undefined);
+  await preview.update(element, 'fixture');
+  assert.equal(loads, 1);
+  version = 2;
+  await preview.update(element, 'fixture');
+  assert.equal(loads, 2);
+  assert.equal(preview.physics.document.groups[0].outputs[0].scale, 2);
 });
