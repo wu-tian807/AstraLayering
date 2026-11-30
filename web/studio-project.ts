@@ -11,6 +11,7 @@ import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
+const physicsPaths = [nineAxisArtifacts.headPhysics];
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
 export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts)]);
@@ -116,7 +117,9 @@ export async function studioProject(directory: string, name: string, dir: string
       nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
     }
   }
-  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
+  const physicsFiles = await Promise.all(physicsPaths.map(file));
+  const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
+  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, physics, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };
 }

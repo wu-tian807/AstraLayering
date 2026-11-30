@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
+import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsPrimitive, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
 import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
 
 const link = { length: 8, mobility: .9, delay: 1, acceleration: 1 };
@@ -32,6 +32,7 @@ function withPrimitives(primitives: PhysicsPrimitive[]): PhysicsDocument {
 }
 const sway: PhysicsSwayPrimitive = { type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 1]], direction: [0, 1], segments: 2,
   fixedRatio: .3, maxAngle: 22, outputY: 'lift', verticalAmplitude: 1 };
+const rigid: PhysicsRigidPrimitive = { type: 'rigid', partId: 'pendant', anchor: [5, 8], maxAngle: 90, outputX: 'swing' };
 
 test('the fixed step agrees at 30, 60 and 120 Hz along the same linearly sampled driver path', () => {
   const states = [30, 60, 120].map(fps => {
@@ -166,17 +167,18 @@ test('a horizontal pendulum drives another group through nod, overshoot and reco
 
 test('cross-group sway starts at the selected output in the source chain', () => {
   const strand = part('strand'), doc = model(strand);
-  const config = withPrimitives([{ ...sway, segments: 1, outputX: 'bounce/lift', outputY: undefined }]);
+  const primitive: PhysicsSwayPrimitive = { ...sway, segments: 1, outputX: 'bounce/lift', outputY: undefined };
+  const config = withPrimitives([primitive]);
   config.groups.push(bounce);
   const posed = createPointDeformer(doc, 0, 0), points = posed(strand, lattice(strand));
   const evaluate = () => createPhysicsEvaluator(doc, config, { bounce: { lift: .5 } }).apply(strand.id, points, posed);
   assert.notDeepEqual(evaluate(), points);
   config.groups[1] = { ...bounce, enabled: false };
   assert.strictEqual(evaluate(), points);
-  config.groups[0].primitives[0].segments = 2;
+  primitive.segments = 2;
   assert.throws(() => validatePhysics(config, doc), /primitives/);
-  config.groups[0].primitives[0].segments = 1;
-  config.groups[0].primitives[0].outputX = 'bounce/unknown';
+  primitive.segments = 1;
+  primitive.outputX = 'bounce/unknown';
   assert.throws(() => validatePhysics(config, doc), /primitives/);
 });
 
@@ -211,6 +213,104 @@ test('wide hair strands sweep in parallel without lifting either edge', () => {
     near(result[5], result[7]);
     assert.ok(Math.abs(result[4]) > 1);
   }
+});
+
+test('rigid requires a single finite pivot, a positive finite angle and valid channels', () => {
+  const doc = model(part(rigid.partId));
+  assert.deepEqual(validatePhysics(withPrimitives([rigid]), doc).groups[0].primitives[0], { ...rigid, followShadows: true });
+  assert.throws(() => validatePhysics(withPrimitives([rigid]), model(part('elsewhere'))), /partId/);
+  for (const [invalid, field] of [
+    [{ anchor: [[5, 8], [6, 8]] }, /anchor/],
+    [{ anchor: [5, Infinity] }, /anchor/],
+    [{ maxAngle: 0 }, /maxAngle/],
+    [{ maxAngle: -5 }, /maxAngle/],
+    [{ maxAngle: Infinity }, /maxAngle/],
+    [{ outputX: 'missing' }, /primitives/],
+    [{ outputY: 'missing' }, /primitives/],
+    [{ verticalAmplitude: -1 }, /primitives/],
+  ] as const) {
+    const config = withPrimitives([structuredClone(rigid)]);
+    Object.assign(config.groups[0].primitives[0], invalid);
+    assert.throws(() => validatePhysics(config, doc), field);
+  }
+});
+
+test('rigid uses the posed pivot once, clamps the angle and preserves all pair distances', () => {
+  const pendant = part(rigid.partId), doc = model(pendant), config = withPrimitives([rigid]);
+  const deform = createPointDeformer(doc, 30, 25);
+  const points = deform(pendant, new Float32Array([...rigid.anchor, 10, 8, 0, 20, 10, 40]));
+  const [px, py] = points;
+  assert.deepEqual([px, py], [8, 15]);
+  for (const sign of [-1, 1]) {
+    const frame = createPhysicsEvaluator(doc, config, { g: { swing: 3 * sign, tip: 1 } });
+    assert.deepEqual(frame.anchors(deform), [{ partId: rigid.partId, groupId: 'g', type: 'rigid', points: [px, py] }]);
+    const moved = frame.apply(pendant.id, points, deform);
+    assert.deepEqual([...moved.slice(0, 4)], [px, py, px, py + 5 * sign]);
+    for (let i = 0; i < points.length; i += 2) for (let j = i + 2; j < points.length; j += 2) {
+      const distance = (p: Float32Array) => Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]);
+      near(distance(moved), distance(points));
+    }
+  }
+  assert.equal(checkPhysicsGeometry(doc, config), true);
+});
+
+test('geometry tolerates inherited concavity but rejects a new fold in the same cell', () => {
+  const pendant = part(rigid.partId);
+  pendant.cols = pendant.rows = 1;
+  delete pendant.keyformsY;
+  // The first triangle has positive signed area; the second is already inverted.
+  pendant.keyforms = { 0: [[0, 0], [10, 0], [0, 40], [1, 1]] };
+  const doc = model(pendant), options = { poses: [[0, 0]] as Point[], subdivision: 1 };
+  assert.equal(checkPhysicsGeometry(doc, withPrimitives([rigid]), options), true);
+
+  const stretch: PhysicsSwayPrimitive = { ...sway, partId: pendant.id,
+    anchor: [[0, 0], [10, 0]], segments: 1, fixedRatio: 0, maxAngle: 0, verticalAmplitude: 60 };
+  assert.throws(() => checkPhysicsGeometry(doc, withPrimitives([stretch]), options), /网格折叠/);
+});
+
+test('rigid reuses a cross-group bounce channel and translates the whole part', () => {
+  const pendant = part(rigid.partId), doc = model(pendant);
+  const config = withPrimitives([{ ...rigid, outputY: 'bounce/lift', verticalAmplitude: 12 }]);
+  config.groups[0].inputs = config.groups[0].inputs.filter(input => input.type === 'angle');
+  config.groups.push(bounce);
+  const sim = new PhysicsSimulation(config, doc), deform = createPointDeformer(doc, 0, -25);
+  const posed = deform(pendant, new Float32Array([...rigid.anchor, 10, 8, 5, 40]));
+  const sample = () => {
+    const moved = sim.evaluator()!.apply(pendant.id, posed, deform);
+    const dy = sim.snapshot().groups[1].outputs.lift * 12;
+    for (let i = 0; i < posed.length; i += 2) {
+      near(moved[i], posed[i]);
+      near(moved[i + 1], posed[i + 1] + dy);
+    }
+    return dy;
+  };
+  run(sim, 1, 60, { ParamAngleY: -25 });
+  assert.ok(sample() < -1);
+  const trace = [];
+  for (let i = 0; i < 90; i++) {
+    run(sim, 1, 60, { ParamAngleY: -25 });
+    trace.push(sample());
+  }
+  assert.ok(trace.some(dy => dy > 1));
+  run(sim, 480, 60, { ParamAngleY: -25 });
+  assert.equal(sample(), 0);
+  assert.equal(checkPhysicsGeometry(doc, config), true);
+});
+
+test('rigid applies the same posed transform to authored and static shadows', () => {
+  const pendant = part(rigid.partId);
+  const shadow = { ...part('shadow'), clip: { by: ['receiver'] }, shadow: { casters: [pendant.id], receivers: ['receiver'] } };
+  const doc = model(pendant, shadow, part('receiver')), deform = createPointDeformer(doc, -30, -25);
+  const posed = deform(shadow, lattice(shadow)), values = { g: { swing: .5 } };
+  const frame = createPhysicsEvaluator(doc, withPrimitives([rigid]), values);
+  const expected = frame.apply(pendant.id, posed, deform);
+  assert.notDeepEqual(expected, posed);
+  assert.deepEqual(frame.apply(shadow.id, posed, deform), expected);
+  assert.deepEqual(frame.apply('__studio__/projection', posed, deform, pendant.id), expected);
+  const detached = createPhysicsEvaluator(doc, withPrimitives([{ ...rigid, followShadows: false }]), values);
+  assert.equal(detached.apply(shadow.id, posed, deform), posed);
+  assert.equal(detached.apply('__studio__/projection', posed, deform, pendant.id), posed);
+  assert.deepEqual(shadow.clip, { by: ['receiver'] });
 });
 
 test('wind and moving roots preserve every link length, and reset motion preserves particle positions', () => {

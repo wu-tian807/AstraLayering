@@ -123,7 +123,8 @@ export class PhysicsPanel {
           .map(mesh => mesh.userData.layer.name ?? mesh.userData.layer.uuid),
       ] : [];
       const coupling = linked.includes(binding) ? ' · 跨组驱动' : '';
-      return `${part.name ? part.name + ' · ' : ''}${binding.partId} · 柔性摆动${coupling}${shadows.length ? ' · 随动阴影 ' + shadows.join('、') : ''}`;
+      const type = binding.type === 'rigid' ? '刚体摆动' : '柔性摆动';
+      return `${part.name ? part.name + ' · ' : ''}${binding.partId} · ${type}${coupling}${shadows.length ? ' · 随动阴影 ' + shadows.join('、') : ''}`;
     }));
     const labels = { x: '位置 X', y: '位置 Y', angle: '倾角' };
     $('#physics-inputs').textContent = [...group.inputs.map(input => {
@@ -172,7 +173,11 @@ export class PhysicsPanel {
     const fmt = n => Number(n.toFixed(2));
     list('#physics-values', [
       ...(group.gravity || group.wind ? [`重力 [${group.gravity ?? this.config.gravity}] · 风力 [${group.wind ?? this.config.wind}]`] : []),
-      ...group.primitives.map(p => `${p.partId} · 锚点 ${JSON.stringify(p.anchor)} · 方向 ${p.direction.join(', ')} · 固定区 ${fmt(p.fixedRatio * 100)}% · ${p.segments} 段 · ${p.maxAngle}° · 纵向 ${p.verticalAmplitude ?? 0} px`),
+      ...group.primitives.map(p => {
+        const span = `${p.maxAngle}° · 纵向 ${p.verticalAmplitude ?? 0} px`;
+        if (p.type === 'rigid') return `${p.partId} · 枢轴 ${JSON.stringify(p.anchor)} · ${span}`;
+        return `${p.partId} · 锚点 ${JSON.stringify(p.anchor)} · 方向 ${p.direction.join(', ')} · 固定区 ${fmt(p.fixedRatio * 100)}% · ${p.segments} 段 · ${span}`;
+      }),
       ...group.pendulum.map((p, i) => `第 ${i + 1} 段 · 摆长 ${p.length} · 摇摆度 ${p.mobility} · 延迟 ${p.delay} · 加速度 ${p.acceleration}`),
       ...group.outputs.map(o => `${o.id} · ${o.type ?? 'angle'} · 倍率 ${fmt(o.scale)}`),
     ]);
