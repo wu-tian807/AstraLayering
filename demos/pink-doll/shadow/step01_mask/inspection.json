@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "signature": "3157cc917280cffd36b3b110241512454e9c30cb1c06b51f803a1c20d59b4f47",
+  "signature": "23de60e49a3d7814ab37964364bc949d9ef62754851d8c641917822c51fd56b2",
   "passed": true,
   "nativeVersion": "5.3.1 (git 9069dbc)",
   "width": 1254,
@@ -14,48 +14,48 @@
         218,
         264
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-00.png"
         },
         {
           "offset": [
             -5,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-01.png"
         },
         {
           "offset": [
             5,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             5
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 22604,
       "receiverIntersectionPixels": 9582,
       "outsideReceiverPixels": 13022,
       "review": "shadow/step01_mask/inspection/relation-000-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-side-hair-to-face",
@@ -65,48 +65,48 @@
         189,
         207
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-00.png"
         },
         {
           "offset": [
             5,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-01.png"
         },
         {
           "offset": [
             -4,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             5
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 3962,
       "receiverIntersectionPixels": 1744,
       "outsideReceiverPixels": 2218,
       "review": "shadow/step01_mask/inspection/relation-001-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-side-hair-to-face",
@@ -116,48 +116,48 @@
         188,
         207
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-00.png"
         },
         {
           "offset": [
             -5,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-01.png"
         },
         {
           "offset": [
             4,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             5
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 3992,
       "receiverIntersectionPixels": 1723,
       "outsideReceiverPixels": 2269,
       "review": "shadow/step01_mask/inspection/relation-002-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-upper-lid-to-eye",
@@ -167,48 +167,48 @@
         84,
         50
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-00.png"
         },
         {
           "offset": [
             0,
             3
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-01.png"
         },
         {
           "offset": [
             -3,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-02.png"
         },
         {
           "offset": [
             3,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 2023,
       "receiverIntersectionPixels": 919,
       "outsideReceiverPixels": 1104,
       "review": "shadow/step01_mask/inspection/relation-003-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-upper-lid-to-eye",
@@ -218,48 +218,48 @@
         86,
         52
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-00.png"
         },
         {
           "offset": [
             0,
             3
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-01.png"
         },
         {
           "offset": [
             -3,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-02.png"
         },
         {
           "offset": [
             3,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 2021,
       "receiverIntersectionPixels": 697,
       "outsideReceiverPixels": 1324,
       "review": "shadow/step01_mask/inspection/relation-004-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "chin-to-neck",
@@ -269,48 +269,48 @@
         120,
         79
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-00.png"
         },
         {
           "offset": [
             -6,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-01.png"
         },
         {
           "offset": [
             6,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             7
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 6808,
       "receiverIntersectionPixels": 2968,
       "outsideReceiverPixels": 3840,
       "review": "shadow/step01_mask/inspection/relation-005-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "headpiece-to-bun",
@@ -320,48 +320,48 @@
         132,
         115
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-00.png"
         },
         {
           "offset": [
             5,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-01.png"
         },
         {
           "offset": [
             -5,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 3230,
       "receiverIntersectionPixels": 2333,
       "outsideReceiverPixels": 897,
       "review": "shadow/step01_mask/inspection/relation-006-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-side-lock-to-rear-hair",
@@ -371,48 +371,48 @@
         271,
         636
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-00.png"
         },
         {
           "offset": [
             6,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-01.png"
         },
         {
           "offset": [
             -5,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 6390,
       "receiverIntersectionPixels": 5482,
       "outsideReceiverPixels": 908,
       "review": "shadow/step01_mask/inspection/relation-007-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-side-lock-to-rear-hair",
@@ -422,99 +422,99 @@
         271,
         636
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-00.png"
         },
         {
           "offset": [
             -6,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-01.png"
         },
         {
           "offset": [
             5,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 6196,
       "receiverIntersectionPixels": 5497,
       "outsideReceiverPixels": 699,
       "review": "shadow/step01_mask/inspection/relation-008-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-sleeve-to-arm",
       "bounds": [
         465,
-        333,
+        334,
         111,
-        185
+        188
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-00.png"
         },
         {
           "offset": [
             6,
             -2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-01.png"
         },
         {
           "offset": [
             -5,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 4855,
-      "receiverIntersectionPixels": 2889,
-      "outsideReceiverPixels": 1966,
+      "receiverIntersectionPixels": 2617,
+      "outsideReceiverPixels": 2238,
       "review": "shadow/step01_mask/inspection/relation-009-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-sleeve-to-arm",
@@ -522,50 +522,50 @@
         684,
         333,
         104,
-        183
+        202
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-00.png"
         },
         {
           "offset": [
             -6,
             -2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-01.png"
         },
         {
           "offset": [
             5,
             2
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 4446,
-      "receiverIntersectionPixels": 2977,
-      "outsideReceiverPixels": 1469,
+      "receiverIntersectionPixels": 2601,
+      "outsideReceiverPixels": 1845,
       "review": "shadow/step01_mask/inspection/relation-010-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "skirt-hem-to-legs",
@@ -575,56 +575,56 @@
         279,
         634
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-00.png"
         },
         {
           "offset": [
             -11,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-01.png"
         },
         {
           "offset": [
             11,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             -10
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-03.png"
         },
         {
           "offset": [
             0,
             13
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-04.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-04.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-04.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-04.png"
         }
       ],
       "rawAlphaPixels": 24002,
       "receiverIntersectionPixels": 15602,
       "outsideReceiverPixels": 8400,
       "review": "shadow/step01_mask/inspection/relation-011-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "neckline-to-bodice",
@@ -634,48 +634,48 @@
         218,
         108
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-01.png"
         },
         {
           "offset": [
             7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 4244,
       "receiverIntersectionPixels": 1658,
       "outsideReceiverPixels": 2586,
       "review": "shadow/step01_mask/inspection/relation-012-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "waistband-to-tier-one",
@@ -685,48 +685,48 @@
         247,
         126
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-01.png"
         },
         {
           "offset": [
             7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 3543,
       "receiverIntersectionPixels": 1912,
       "outsideReceiverPixels": 1631,
       "review": "shadow/step01_mask/inspection/relation-013-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "tier-one-to-tier-two",
@@ -736,48 +736,48 @@
         330,
         136
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-01.png"
         },
         {
           "offset": [
             7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 6187,
       "receiverIntersectionPixels": 4441,
       "outsideReceiverPixels": 1746,
       "review": "shadow/step01_mask/inspection/relation-014-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "tier-two-to-tier-three",
@@ -787,48 +787,48 @@
         394,
         119
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-01.png"
         },
         {
           "offset": [
             7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 7241,
       "receiverIntersectionPixels": 5663,
       "outsideReceiverPixels": 1578,
       "review": "shadow/step01_mask/inspection/relation-015-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "tier-three-to-tier-four",
@@ -838,48 +838,48 @@
         457,
         116
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-01.png"
         },
         {
           "offset": [
             7,
             1
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-02.png"
         },
         {
           "offset": [
             0,
             6
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-03.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-03.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-03.png"
         }
       ],
       "rawAlphaPixels": 8553,
       "receiverIntersectionPixels": 6578,
       "outsideReceiverPixels": 1975,
       "review": "shadow/step01_mask/inspection/relation-016-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-forelock-to-bodice",
@@ -889,40 +889,40 @@
         175,
         143
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-00.png"
         },
         {
           "offset": [
             7,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-01.png"
         },
         {
           "offset": [
             0,
             8
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-02.png"
         }
       ],
       "rawAlphaPixels": 3393,
       "receiverIntersectionPixels": 1403,
       "outsideReceiverPixels": 1990,
       "review": "shadow/step01_mask/inspection/relation-017-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-forelock-to-bodice",
@@ -932,40 +932,40 @@
         175,
         143
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-00.png"
         },
         {
           "offset": [
             -7,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-01.png"
         },
         {
           "offset": [
             0,
             8
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-02.png"
         }
       ],
       "rawAlphaPixels": 3383,
       "receiverIntersectionPixels": 1356,
       "outsideReceiverPixels": 2027,
       "review": "shadow/step01_mask/inspection/relation-018-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "right-forelock-to-skirt",
@@ -975,40 +975,40 @@
         327,
         255
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-00.png"
         },
         {
           "offset": [
             8,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-01.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-02.png"
         }
       ],
       "rawAlphaPixels": 5403,
       "receiverIntersectionPixels": 3826,
       "outsideReceiverPixels": 1577,
       "review": "shadow/step01_mask/inspection/relation-019-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     },
     {
       "id": "left-forelock-to-skirt",
@@ -1018,294 +1018,635 @@
         327,
         255
       ],
-      "fullPaint": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/full-paint.png",
-      "receiver": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/receiver.png",
-      "clipBase": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-base.png",
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-base.png",
       "frames": [
         {
           "offset": [
             0,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-00.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-00.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-00.png"
         },
         {
           "offset": [
             -8,
             0
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-01.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-01.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-01.png"
         },
         {
           "offset": [
             0,
             9
           ],
-          "file": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-02.png",
-          "clipped": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-02.png"
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-02.png"
         }
       ],
       "rawAlphaPixels": 5428,
       "receiverIntersectionPixels": 3476,
       "outsideReceiverPixels": 1952,
       "review": "shadow/step01_mask/inspection/relation-020-review.png",
-      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356"
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "right-elbow",
+      "bounds": [
+        445,
+        334,
+        127,
+        339
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            -5,
+            3
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            6,
+            -4
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-02.png"
+        },
+        {
+          "offset": [
+            0,
+            7
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-03.png"
+        }
+      ],
+      "rawAlphaPixels": 2940,
+      "receiverIntersectionPixels": 1042,
+      "outsideReceiverPixels": 1898,
+      "review": "shadow/step01_mask/inspection/relation-021-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "right-palm-web",
+      "bounds": [
+        425,
+        646,
+        51,
+        125
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            -2,
+            1
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            2,
+            -2
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-02.png"
+        }
+      ],
+      "rawAlphaPixels": 246,
+      "receiverIntersectionPixels": 246,
+      "outsideReceiverPixels": 0,
+      "review": "shadow/step01_mask/inspection/relation-022-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "right-thumb-contact",
+      "bounds": [
+        430,
+        706,
+        42,
+        64
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            -2,
+            1
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            2,
+            -2
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-02.png"
+        }
+      ],
+      "rawAlphaPixels": 512,
+      "receiverIntersectionPixels": 305,
+      "outsideReceiverPixels": 207,
+      "review": "shadow/step01_mask/inspection/relation-023-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "left-elbow",
+      "bounds": [
+        672,
+        333,
+        132,
+        342
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            5,
+            3
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            -6,
+            -4
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-02.png"
+        },
+        {
+          "offset": [
+            0,
+            7
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-03.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-03.png"
+        }
+      ],
+      "rawAlphaPixels": 3354,
+      "receiverIntersectionPixels": 978,
+      "outsideReceiverPixels": 2376,
+      "review": "shadow/step01_mask/inspection/relation-024-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "left-palm-web",
+      "bounds": [
+        774,
+        650,
+        49,
+        121
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            2,
+            1
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            -2,
+            -2
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-02.png"
+        }
+      ],
+      "rawAlphaPixels": 262,
+      "receiverIntersectionPixels": 262,
+      "outsideReceiverPixels": 0,
+      "review": "shadow/step01_mask/inspection/relation-025-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
+    },
+    {
+      "id": "left-thumb-contact",
+      "bounds": [
+        777,
+        704,
+        33,
+        59
+      ],
+      "fullPaint": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/full-paint.png",
+      "receiver": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/receiver.png",
+      "clipBase": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-base.png",
+      "frames": [
+        {
+          "offset": [
+            0,
+            0
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-00.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-00.png"
+        },
+        {
+          "offset": [
+            2,
+            1
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-01.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-01.png"
+        },
+        {
+          "offset": [
+            -2,
+            -2
+          ],
+          "file": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-02.png",
+          "clipped": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-02.png"
+        }
+      ],
+      "rawAlphaPixels": 533,
+      "receiverIntersectionPixels": 224,
+      "outsideReceiverPixels": 309,
+      "review": "shadow/step01_mask/inspection/relation-026-review.png",
+      "nativeDirectory": "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db"
     }
   ],
   "problems": [],
-  "warnings": [],
+  "warnings": [
+    "right-palm-web：完整影层没有裁切外像素，请检查是否预裁死或确实适用",
+    "left-palm-web：完整影层没有裁切外像素，请检查是否预裁死或确实适用"
+  ],
   "fileHashes": {
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/without-shadows.png": "9b72a83b779f549d8799ebeeba07600b79ddf970f86ed9f7bb2b02213d310f8a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/native-final.png": "3644ffbfc1fea19c82a25eb821f2c0011e00164ce0e5ea8537c1630e68a2c085",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/full-paint.png": "a0d49c55477f53d6479105b8612e9fdb2a84f0a19bbe6abfa062f077ed6e5b9e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/receiver.png": "6d3264801d83b47f00007759a431d2d3b781ad21abaeefdc75c01bd498b6c1e7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-base.png": "6d3264801d83b47f00007759a431d2d3b781ad21abaeefdc75c01bd498b6c1e7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-00.png": "3644ffbfc1fea19c82a25eb821f2c0011e00164ce0e5ea8537c1630e68a2c085",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-00.png": "9cb4d4abf33f366b17fee5b55e2b46034c9db02341e3a05994fa6bbd46553c5f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-01.png": "72ca26ba144e8debea0cf1ce911bfed123e8e5ac70598dd35719ab5142e9ffe8",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-01.png": "ac3b5251ddc2064ab95616ef68b9d88d57216521343598ac14c172c1d7eb0976",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-02.png": "6e522122ed84cdf28abfa97645ba912f889b9bdd808da714f3b5f4e2e9072e8b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-02.png": "832084bd0c1f27b1551a7d3b0b55d00f96ce7c994674395ed713ddb807dfa42e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/offset-03.png": "3d9094d4d5168af782760bc0b63fa14bd280dd99e602af276510a6da15187b96",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-000/clip-offset-03.png": "b0e4d3349bb54602a607654142b0d830f0ec7e01d1fdc86351cfd8301628ca99",
-    "shadow/step01_mask/inspection/relation-000-review.png": "6d0eceafc29ce526b428a6a3f797f556993dccf591ff74e524c421f5ee7c2d8e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/full-paint.png": "7bbe3789c767fdb933913191829084961a46cc68ed2dc519749b5bf6cdde3b71",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/receiver.png": "13143ccde60e2617fb957941896dbcaf7ec083398075b5aa82dea3a895828152",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-base.png": "13143ccde60e2617fb957941896dbcaf7ec083398075b5aa82dea3a895828152",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-00.png": "aaeddaa0569ad049418d743189b8da3f3b4e19fc82987e79ce85036c1005da08",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-00.png": "5e7290d8a47c359b20f79caf3158c7fe049705e4b258370ea491a4df4b9f990f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-01.png": "bf792635e94729ad534d42cadf13528df5063ff1e41b438a05395e93660ccb99",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-01.png": "df4a89d2c070cd7fa592e6bea13401171a07c97ba73f6a332e126903347d938f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-02.png": "e0b254cf3a7314e53daface6c9a6701172954a59649c81470f8c4b07307d3543",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-02.png": "b2d82b8a2a5f6844884e92191b914559e131b140aa377296eca15136268c2f2a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/offset-03.png": "413e2790f2f58160232552c60d3983d69ae011b5fa29b0f95b72a58e5f03d72f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-001/clip-offset-03.png": "e33ec96356ed6da3212441f5b37476768cdf1af4071e6b084eab05c33bb3e124",
-    "shadow/step01_mask/inspection/relation-001-review.png": "7d65f1c96e083495667e0df69cfa695f6f8d344b9698e1ea928bf196f1911e24",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/full-paint.png": "7195026792ddab0ffc3a205b89737f8d84bc88bc73c59a463a0a4149e4a8f244",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/receiver.png": "471dfb45d947be35f93e04c48dae3c939ff2ff88699bb31af016a26f9d0bdf9d",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-base.png": "471dfb45d947be35f93e04c48dae3c939ff2ff88699bb31af016a26f9d0bdf9d",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-00.png": "dea0dc415e245427d97e271ebe2a15bd4e75c0bc4bfaf9eeb003b78cedf00e25",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-00.png": "1736608faf695bed98071b208b80538aed68102f15ecf3e3d0176008d0038ee7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-01.png": "bf112460784752464d10f57af04e69340df306fccf05c186092654ee17af8290",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-01.png": "5be4af6434031144e6fde5f8c045978f8cc611cd811407fee95a6050842c70c2",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-02.png": "ce34d0440af1abdb1ab7d65cd0bf315cc5d767cf32ded08e45657334454b0a59",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-02.png": "989820dd52283f4d82639be81f3858c82604f9b623008c1d056b8f2a7708b6d4",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/offset-03.png": "4889d1071216510ccde0c98dbf767ac30592cfdcfcd64d058d855fee2b4dd646",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-002/clip-offset-03.png": "61f93018fc0de65d61296b463159f70637a65793251b9d9d47e1c6bd43740c85",
-    "shadow/step01_mask/inspection/relation-002-review.png": "3b5b2fa999c8af6bd4b3108a150053e662da87340a3a80f83a19783602819574",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/full-paint.png": "1316c4681bd8a492c5ef056749af03279c67a594568d35b0f8a7daed2cb960cb",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/receiver.png": "2d09b64796c0815c7f140dd06a4e61c62dcc7f67961a6c6d8ea53b7bfe203ca9",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-base.png": "2d09b64796c0815c7f140dd06a4e61c62dcc7f67961a6c6d8ea53b7bfe203ca9",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-00.png": "52ba101074bde976fb16792304b6fc7b553fdb5821cfbdfc17371864106ad3bf",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-00.png": "bd81369949b6ed6bbdaa599134db9deae0ed5c2170ec97eb649f83ff523c4609",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-01.png": "e90bb826d51ec1b58d65a89c8b436267b41baf6e8495c95c82e98ae30186b0c2",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-01.png": "1d4b3fe9449f857f2b150289f523443ee01ee9ce6107defaaef6e366ad4066b2",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-02.png": "1e9bbd4be06518724122dc23377e3d6e9860106a61a967a90ebbc23d0d0c48ff",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-02.png": "47caed936df7374687d38fb674f38bde607961bf41f7ebb5e7280da5d59451c2",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/offset-03.png": "8ac197631b55e1c3d3699630f27b9f4c748061664a728f87e058f9d300eb5007",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-003/clip-offset-03.png": "0023dc040512f73f07c4d1ccb4c26159f33ae86ca80b0cb6b603eae3f7839584",
-    "shadow/step01_mask/inspection/relation-003-review.png": "e8090eb6e632a82c12261ad1615e64a73c6797bed88ad1047795fe2203c4520e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/full-paint.png": "519ddbe542fb0e0c267e2e0ce96535ffbceb345f81f054343124edd3f9663574",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/receiver.png": "be1d566e1d7602e38efdf336a931503a6f9d61593bc170bad1cb0c612bf89d41",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-base.png": "be1d566e1d7602e38efdf336a931503a6f9d61593bc170bad1cb0c612bf89d41",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-00.png": "494484a321b3cdcd638818d67cf166a2571ebab2099e2c690c7342e9111d5cad",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-00.png": "a18acf176b6541db13f52a38d7b1791d336a63b1e11de8084e90acf5b5c23ea8",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-01.png": "5c8b99f32da37fb3379da21fd2c51c345f5b0ef14042094d1a1b5b4e44ef588a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-01.png": "cfb4dc1f882a3abf1ab11151bf67ea6c4bb0ca80a2c00916cc6cc937235f4805",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-02.png": "61f267c3f9b58594f648180aeb48f64ae9939c80769ed7aa5503a73bcbc46c84",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-02.png": "5e5e2af6f6505eeffddc105d25caaa2cafb11f41eee48c959f04a74a84bacbfd",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/offset-03.png": "060814d438bb9e5556ee24245198210f5065f77eccd09142554c3f4dbc7c2185",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-004/clip-offset-03.png": "1711752677d32d58fdfe339cc8a4275d0ba4c08b01419168eeceb6e530abb0af",
-    "shadow/step01_mask/inspection/relation-004-review.png": "a8e9c66f221f65b9a3067a8b2b09f27d84da9467ffadd725589fdcb8658f62f5",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/full-paint.png": "b67c63059476efdd7ea0dad0f78b3655ad688f1bea658168f0e42615032bed52",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/receiver.png": "33974974f02e6a940d03b2300cf5ea4c5955148b08c1211b66cfd802d7589562",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-base.png": "8833a451980d6519418995ea65f8a1b884be300b42254837674aa0ec7ec16010",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-00.png": "28aa5a39143c67d7cf86e260babcade112e9221229ee05ae86470775a9951c60",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-00.png": "fafca660c8d7efc27ec4f3806e13848028634f694f713743ed021a7cf4130390",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-01.png": "5116fd423e6784949b1bf9bd3abc097b40c411b409bf0fd4a24d5742c9a124e3",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-01.png": "47071aceb9c5bfb87fe594d097d606dc7306ab27754ed43cf27b29cfd17c87fa",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-02.png": "a3a3a78399c7b93db9beca587a5158ef9c9cf8c52cc0c94f88f53c2b79e2f747",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-02.png": "1acddd4d4a859671128ff987e65baf3be6698050be5d63c31a64e9dd79c9b747",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/offset-03.png": "0ab116dc32c06d3cc6bcad8b4bdf706d7a9979cdbe3a062843e658c85cbdff97",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-005/clip-offset-03.png": "d3fb9a85c4d4150f245a0b2c5d7a5ad73646bfd0193430d452fd0ba9fe029216",
-    "shadow/step01_mask/inspection/relation-005-review.png": "0451938b3fff382683bba89b38fd29f4f1bf1feb80992bc928bc76a9c36a9c32",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/full-paint.png": "a26bb82afcd612e1304534dc6c43ddb1f9432639dd152179d954a936d0e3cb85",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/receiver.png": "75d91a52b4c187ae7e6b92e4f71f8b90aedf0fd46cfce61047288e0b63c22d63",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-base.png": "75d91a52b4c187ae7e6b92e4f71f8b90aedf0fd46cfce61047288e0b63c22d63",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-00.png": "4461ca904fcede6c64ec0db31342b4de3061d7476437c6db037de75d6af72409",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-00.png": "9d4a06500ed49d94011d8e6cd0cdc3b3ac4b1725f3be627b7be3012a096cfea6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-01.png": "9577432a7476ac2872a0303bc3047119bb97306f2c55f0d9a7fd047ae357044c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-01.png": "fdd7d9de35fa0516447c4a99dce863617a5851c9a7bd00a28425e56db83b3ea1",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-02.png": "be9fa4b128ba4eab264e2633751f3c6ecd1142397d85896d26f1b6c9873e9f76",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-02.png": "9c663547a4d3e4ab731cf0b2b8729b74368581358eb875ffffe04ffa94258606",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/offset-03.png": "e8057f8f2de01a0dd05667bad4db32bf4f518d1b052930ed9638d656a7727bd3",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-006/clip-offset-03.png": "a3e6d40c3afb40ba70b0810776404380521d0400630ccfd60038db169cf851f3",
-    "shadow/step01_mask/inspection/relation-006-review.png": "caf2ae563177d381c78d29135f59df02f40a9e243b41e2c1fc43760354cc7f11",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/full-paint.png": "4aeb32d54007f09e3898c0d843af18d9b7f68a2003a2b38dafec695651e1842f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/receiver.png": "f880ca6ed6b157656820947e3a4465860361957714bfab800066d044d60c1db7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-base.png": "d4268caa96aa04adaf1f180fb2a6d091b01772452a4ac738b6e37c034dd545c0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-00.png": "aa6fe57ccab4ff40590fdbe6659bbc6c4d9d02083339f0993cba8db9954cb344",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-00.png": "faf719f50856f7ce6bd4ba565263d15af1125cd1a979cc07370dd4203def655e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-01.png": "7cac59da8da184399776d56795a03546dff939a2be164252ff9d0efe2ea69ff3",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-01.png": "e54365a8edf9b98ff4e44c5d42c38274aa5430bdf2330082a3fe0a4c222b2ca6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-02.png": "1bbc433cdae8a19bf938503a7e5fef0a6921d3c379380e63f1ee66ddd4cec258",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-02.png": "bf3524a90ba8caf0b4eeaa47899df0dc91774ee91c4073daba615d4fa6ed6431",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/offset-03.png": "13aba370674221c8bf83c9f6697c065bd86ad497666faf4cf7c2eebc9ddc00c6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-007/clip-offset-03.png": "b7c7e9e215b4f3a9793db7d6cb995a62709f3fa2c2ab5b297832e8d584a6aaad",
-    "shadow/step01_mask/inspection/relation-007-review.png": "a068cb4237eae7b8d98d96be240d97ab05c7d7b01ea1b2f318568df93c9fe368",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/full-paint.png": "147c5003775ec31aeabec6ec7d4a31cc8c3f9c4091e9a545e50934ede9b017d8",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/receiver.png": "9cc55b19205271f80b9f40593a9275928fadbf748e385e897160a360158f60f0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-base.png": "517d349bbe74ce04f0c831eef50c47c86cdc4d11a8239a34f8a06ffe5e5af95f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-00.png": "f9436aad0cbd11466b1599035cdda06b3d31202be8c615aac0205ba556e4c4e9",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-00.png": "8f3f2e2a78520f8477a51c712f333d7ccd6da4f11e1670e62eac563613378016",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-01.png": "6b1749f2318f202035b4da9fcaffcab2a0660be5990b45108c8dec0ec74fe7b1",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-01.png": "395e2881ad87c009369a3c7fb1ae824229fb18b4a76e6455aad7e8c5373edb22",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-02.png": "00997e94499705ddc102888372b190f0df21ec4e954724df3e3f4b9875d58f34",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-02.png": "9fe05e282bfacb011d1b3455eb45d6706b7ca228f35182798e43513a05d7b5aa",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/offset-03.png": "23ecb1a8b87e0565dee7b6ceefcc34868401312ba05ea940495bf2dd68d8f515",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-008/clip-offset-03.png": "d36c953fd60acda15f1bc9783f3c1c4b9c5b0de1e556e616dd2b8c2506b9a90e",
-    "shadow/step01_mask/inspection/relation-008-review.png": "0343d0d0811f365c288babd16e324a64abbd85ba9b09ba7b754bdb358983b1c5",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/full-paint.png": "331d4a622769b5c0d778c8d3dc692ff441073d68cbc1512fe87ac88741fd0468",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/receiver.png": "1ec41214bfbf6c76844b4e5c3efee1e48b4ac018340ddb2af4c15f7a94230f23",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-base.png": "cd54dccb7dfd0d114072d242a024e03af2441020d87b6a3288de3016da6b5c05",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-00.png": "5297bea68ad8af68a40681267a38b62e1509920af3ab8e8b4e209eb6cf77b138",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-00.png": "ac1fe45bec616f5df7f5b0480d9ecf5c96f98ff966d8ba3c7b67aeec3c8488b1",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-01.png": "0bb5a48a0f1681ad19ab9970b9af372847da041555d59f0c387df6d1af13e9c5",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-01.png": "23b0f6f62aecadbd77836e7fafb0804b2eb3189da8d2c1f714e631f6d127fba0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-02.png": "fe4f6b65dd8f8ad66744147e3121cc0c23f3f9200614e22b0cfdc387dbe19ca6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-02.png": "1b9f157264f48de016af21bd8a16458ff9e7a3a87f520b596179cea2ff1d08b4",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/offset-03.png": "caacad6929bbd2b1656ef915d9b4d93e02edab83fedcbe22ba65e1db8c1ea53c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-009/clip-offset-03.png": "502c14ded51cf705760cd25415216bb3b245d59c8a04a089ee32d7cf07601813",
-    "shadow/step01_mask/inspection/relation-009-review.png": "ba3b78c11ba15ac49cb14ff963ad6d0e0f90857314997e9027397bb820fc361d",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/full-paint.png": "b439d3c7de868b8ccb0399b1eec4757d23f6c38fc43bb516b74dbea755222040",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/receiver.png": "96fae6d0797fb4c0989545a4e7945f31ccc48d05f86ac9c8b8040c76ab0ce51b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-base.png": "6ccdaccf54ef3a91af37e40ed11b183c33a477267076b51edf250c69a03e7002",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-00.png": "da9d1f6d0ca87760542090750e1b23dbccf0118934fce9b2f18ddc0ef2941a29",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-00.png": "25a2f8b112ebd3e821963c96c13f9bc4b5cbecc663235fdf52f929a9f7218746",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-01.png": "6e0ba2773c1fdef484da2c827b11b1b0b51b86c038a0263a1cb9b095d7ac2b69",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-01.png": "ec493c235c57d8fc0fedde405212b61b009467611db86a4c1749beaf18af624b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-02.png": "96dbe161d5e5e0b2c784a389e784981743672cdde8866a2350a0e8211f16b5e6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-02.png": "ce1a48d4111203bc69f64eb769a7ab39eba4dbc55bb8d5e1c68a4a20582f3730",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/offset-03.png": "cac5a299479dd000eacf0a3bab281ff3d9e911567aaaa91f0fd4827d2dd1f7bc",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-010/clip-offset-03.png": "9296539ecd2b91f8bab1dda79b1e817a975ba4f298f8b518b6809c9fdcc76787",
-    "shadow/step01_mask/inspection/relation-010-review.png": "f080e839e2a4502bef9ff3a9bcfd2ff90dbf88acedab173a151279cc38c9c579",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/full-paint.png": "8af9f6551c22ee729b7e79b7843afef81dc141a42d75ae850f934fcefe3e32d5",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/receiver.png": "9690d24b3442e3d978faaa2e5e8bdbe58a104699962473ba28d52b53d175478a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-base.png": "bde80a6d7b43a03f7aca3c43cddd77ad72edaba5ed4b33dc58204ea9fc159c32",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-00.png": "96acdd0a9ac348aa5545259a4a3db339b60f9368a21c6ebb80f1131d37585a69",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-00.png": "bdb1b0aca997794acce33fc01b0a7102e63be3b3741981ed3e42f6577a4c984e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-01.png": "80b24e69d68ed4075e0c9e90a3b5aead9fc99728cc01f7608e863fff8a003703",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-01.png": "6dc4667b81256bef2949a2e041b38998955a642118238b8d2d4877eb272475bd",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-02.png": "e7ec152c6054565a67c8d9e7f1de90bfa4176d05674caa8047f1197000b653fe",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-02.png": "307966e7a95f3e09bfd5c172b5ee0212c817b70a622978a30493995d29caae5f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-03.png": "7fe97b0721766bf854946664f5e4cc5ce76b6976bc9e77ef18de201ac20e5c82",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-03.png": "f5b3939455fd1dd1197b5d5d807bbb0e3308259d2a91de07a86087892239acfc",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/offset-04.png": "bdfb6dd7f75f108c437ea54ef2fea4eec5cf1c3720b70837369126d5ab88a385",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-011/clip-offset-04.png": "7301834305fe90954db2ec044c126266e3e4fee15e86d6749382175e84bd1fb0",
-    "shadow/step01_mask/inspection/relation-011-review.png": "e92d33bcfa05fd1a2a382fe5d69e23065536c75e802bec0cd529d7e4fe9ecb6c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/full-paint.png": "f8ca882037c2be8069d16f84455be62c8c0fb55d359f329606bc5d7d46d4c758",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/receiver.png": "6005976c18524553020bbc0ddc00f5bf342b51b6eda3731c0ba60ef0a7c19f68",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-base.png": "6005976c18524553020bbc0ddc00f5bf342b51b6eda3731c0ba60ef0a7c19f68",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-00.png": "d11ec87c5ca30210035b510d2d3f746db46b0341d473e8ff8f5226fe02cfd7a6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-00.png": "df2f528a0d69148eb4b0120b515a6c8fa5e6b19f1d82622a6691303017774fe5",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-01.png": "b1d75ebb8299167e92dbfb7c2cf4fbec407e6349f9bb7babfa54511b9a887a68",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-01.png": "ea98d1617143f7b1ff9d42ae7824372e2bd0166b6f2786f9c351977b2f949cf6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-02.png": "14a47b7801a6b383fb959b31a97c8b1d61b976fe113e8ef78205cf1744fe05b0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-02.png": "3dfeaafe19dc9d5873fe985025d87f298c8e46abd4e8eb73ef0e38e690369e83",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/offset-03.png": "e107eacd2b169d97b2aad4848ad94ba8005814d5d51d75cc955fd85742cb3304",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-012/clip-offset-03.png": "3bdebf24e62919b509753ddd4baca0de9c47915963c460e6e57ef39dff90b56d",
-    "shadow/step01_mask/inspection/relation-012-review.png": "8f0d7637326853d5df6754c97ce666f5371077367afcbe0704cab58311bc6c77",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/full-paint.png": "b27eb8e7e54dd4222fc6e2bae601f674dcfcd87e1a33ea59364de632a5b15d74",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/receiver.png": "9265413cec0bc4b9f9c8e4c6ddaed9599d26aaf3ceffe17dda0e807e5c920608",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-base.png": "9265413cec0bc4b9f9c8e4c6ddaed9599d26aaf3ceffe17dda0e807e5c920608",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-00.png": "c486f2c66598cb98c7b140005dc5e26ea589545faf39e84fcadec5955e993550",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-00.png": "27008d01b0299b2fbb6e476a988bae4387dee47983bd8bc31a28739aa00de810",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-01.png": "9725d3afeea0301adcc3497984d4f60237b3605e569e64483c8ad36dbb5ec313",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-01.png": "630afd463d1678cd9f9a97265d480e104a259bedd647cba828e69af2ff97b1b1",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-02.png": "ce2580bcbe8b25a42a5b0f09e4634db6345e8dfbdfcb42b770136438c0a6e6fc",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-02.png": "7583e6a7942191480b00bef1fa205088fdc441a296c39e2eca58ab2a1fc03d9b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/offset-03.png": "20c13e90b1223aac660f07c8ae57f9938e7fa850ca2f8ac0e79eabd3ced4bf4a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-013/clip-offset-03.png": "86b56a5abc3bc6986886cd9678ce6f261d9a582a1f45c0b4be54c3325f642d16",
-    "shadow/step01_mask/inspection/relation-013-review.png": "76e0c4315e4155156f2f54e2d5794d9af1acc834de773e5bb92475ba20f834d7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/full-paint.png": "c5a0c0a882378b71916f1824fb78b8aeb76fc7f0e11c50e8fb6a866e14f41c66",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/receiver.png": "bdc1294adc6024c94fc2192a804f9fe6349ac67953545f18e4acfed347e280ee",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-base.png": "bdc1294adc6024c94fc2192a804f9fe6349ac67953545f18e4acfed347e280ee",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-00.png": "6c93fd888f7dcfcf2ec6473ac0330c67df343df6f5d1cc448e607293b8cb691c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-00.png": "d92fee9b37129f42c45ffdb4785286948d081cda7267f0f01d74d809b28815a7",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-01.png": "620c967cd37e9b5925ec23191149f5b33ee76e3445359ee032ece6b11b827d19",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-01.png": "5c766f10063d45632acdfda9f04dd5fb53cfc14150358d0b64ce079af5b8cba0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-02.png": "d65fd04106346f6cdc7863ccd2a1373a42e3d3b87d4b9961ef86215a7712a09a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-02.png": "4de8bcfb98adfeb02efe99b6a9a26bf2ccf352c6f0d16ed19b5d8603dd7030eb",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/offset-03.png": "e485bc38375cbfe660baa72b990bd2521d6a3867030853d2e568a58fca25b3d0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-014/clip-offset-03.png": "ffe0eb1538ed5bc028e363d6c7360dffb538111bafc54baaacb5df35f6fdec49",
-    "shadow/step01_mask/inspection/relation-014-review.png": "e87d31871e369d6a0e61c3e84f9aa13033ecc04da7df11ec3fb34c425970684c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/full-paint.png": "5b8284fa8ea5b98e4571277dde71432144ec86a6f4ec5955d89c150f11091981",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/receiver.png": "f8d0c51159393a98342fbdaa8ef6c3e8e35456060c60599df88fc0490847a72c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-base.png": "f8d0c51159393a98342fbdaa8ef6c3e8e35456060c60599df88fc0490847a72c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-00.png": "16241eb7169b541d2d13a7579ed86901a3d2a32209a6de7df2902ce2958e8d78",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-00.png": "72f9fe02be87c2ebff4f1c19d0f503ebfd966dfa4848cc078e74f8845b8b9557",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-01.png": "c91b75d60145be35ee4084ec8c3543a6c88fb18a465e033de9102481d2585d1c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-01.png": "636625d0c39df2e0a724c6b7371cfeb24b3b1de06e7a6ab757d24ef2a4b7756c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-02.png": "df40f071fa647576ac304dc1ce6aabfe2fbe7b0aec8a601751460c92f7ee54fb",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-02.png": "5a253a4d2979a18dd9d2020712cc754dd0f4789c83eac8962bbf46053e592faa",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/offset-03.png": "31a2e253567b45f8d81c386ab37603676d0daf5386e74e9a0bef2dff8cd3c1c8",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-015/clip-offset-03.png": "dc71020f8f46966312009456db8726045d32c31e0e473d92d96c8b06af1e7b17",
-    "shadow/step01_mask/inspection/relation-015-review.png": "285da2c62f91f4d99f43c4f655586186732d8179a549c82348b4d9e358527e05",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/full-paint.png": "9c8046de4f2e5e04c836405d1d97a3dac2d7cf5a82dd24b7b172b906b2f5cb83",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/receiver.png": "125c1fb95d4f6e2af39c87938172d2d3857c9d9fa92732f0a14ff680bdcdc6e6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-base.png": "125c1fb95d4f6e2af39c87938172d2d3857c9d9fa92732f0a14ff680bdcdc6e6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-00.png": "7beb186722f8656423700b06679543db20e9e86e2c792ecbdc920cc4f8f7050c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-00.png": "a6068849817a5a6e95ce7a62f2c24f2d238e2b4fe0c9be873b8788cff28f2230",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-01.png": "ed07fbc681483527a6a51309e7dfd36d300dfae41e3cea99820e6071be7ef5ff",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-01.png": "d0865bb5d69be76bef1fdc0aedba95d9fff56556998503c4f360a67493e448e0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-02.png": "37a762956b3393c4682d532675b812962de9795db1984358ac7caed7ba7d22bd",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-02.png": "552ce73f852c0d777fce9ffcffb74af9705056a343b3083a2bca041816615a63",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/offset-03.png": "e8ccd2e61252d4c1006f28359eeef0f39d1e8f6308b7323c1ae7654525d9cb5b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-016/clip-offset-03.png": "12a8a14b627d905f1bd66269842e4a85d6a5e0f7c662c7ecbb49eda4221a8c82",
-    "shadow/step01_mask/inspection/relation-016-review.png": "0559307e4d7e42ae8100d9e77163b10b95ca059347854e247ed64a932bd1fc91",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/full-paint.png": "c32080f834fb62ee729709da3560251ebad1009651af4985243a7686a36881f3",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/receiver.png": "83c21ab8103c51e145f9eda96e131ed60c8da4065b764f4a4be21bba2dc35c6b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-base.png": "83c21ab8103c51e145f9eda96e131ed60c8da4065b764f4a4be21bba2dc35c6b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-00.png": "e6a36fa41085d7d292972fc167ca33149f46fded96e6208d3aab18ccc6fdeece",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-00.png": "9ddae4a4083661eae60b8c271436db03454d52638fcb7660b5fc67c133252a00",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-01.png": "aa11733770ecb0e62caa883c650c36b51c725a05e74fbebdb1bc6b7af6875f93",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-01.png": "278a96998daf364dd3c176c76d1dc43e7d08e37b5d544bcec01ef2fe83d33f19",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/offset-02.png": "7b9902660d2519a13f6f99db7a37cb042fd539bc1dab61a74d9baa5283e93d62",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-017/clip-offset-02.png": "f7dc610d6632f8e8c2f65afaf02f58445858b8d936c5ce3a3b45bb838ff9c5a8",
-    "shadow/step01_mask/inspection/relation-017-review.png": "caee76148ebf8ecb4ca99ee233f8527d025230cfb75da97d8846d224131c2240",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/full-paint.png": "6e5edc0d81c7ef47946bc083c1c92496559a487d6cee9f56a6519669b2bdcde0",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/receiver.png": "a2c2bcf57638569d8d26d4263b35b45fc25123a0dce271d5697c491e7e108054",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-base.png": "a2c2bcf57638569d8d26d4263b35b45fc25123a0dce271d5697c491e7e108054",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-00.png": "8f186a4883504d15dbe6b5ec146c91d9d79bb82c9b263870891566b7244162cc",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-00.png": "5babd09a473aac6f70edafa3b5bb4cebb47b3d5021dd391c5b8a730daea25691",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-01.png": "a85b03ab1282c8c26730728aeae877eb9018c974564588604e5f463a64bc8e0f",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-01.png": "78ba2ec80012a629d26b09b11c4b0da7f5de411041ee15dbba021661f831c881",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/offset-02.png": "339f52d3722904a18c8ac4144f3b5f5583b2c29eb554c8facf0847705de076fb",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-018/clip-offset-02.png": "0fecfeee56a213c3c15c807e6556522782674885c3d6cd1100ec7b435c69949a",
-    "shadow/step01_mask/inspection/relation-018-review.png": "96a41df59e642104e6c0535405952436755ce7217e743e0d46fa069739068c09",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/full-paint.png": "3aedeeeb0c815092ed0caa3d46a491f78f0d6750ed3056fd21857f4adec3f92a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/receiver.png": "eb5c2624cf33ca13ac57d3fae5c9abb7ad99c46ac2b33f30ae065199cc6a3f6d",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-base.png": "a1a799818ab34491defab88a8ad61b0e527878a1a276c63878e330e43a51b65b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-00.png": "119a3f564d024c9d8d3d23d4429b576f84557fac8eb13d9cedd9092df20902db",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-00.png": "8eeaa8fd78a01698e682d9fa2d3eed72a7e52c4826a1f6174b1825fff8354a46",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-01.png": "3edab106cc392a0ecdf87801454257a3f65db46efdf13a127ab5f1dbd86361cc",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-01.png": "6a82089bd41b22a10930f756781d60ddff8c3d53275d68a59f097b8a7b04f6fd",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/offset-02.png": "52d63e8a775d5606471bbd98f0e218e2ba96976bd0dd73cc82e968db208c4f26",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-019/clip-offset-02.png": "a20d08ec5ef96aeda0d56c343b7dc94cc2da84624a282efdc127a70a26a77173",
-    "shadow/step01_mask/inspection/relation-019-review.png": "6462bc23a9ec671da08ca87023564aa4f8d28649586d6d18d06dc6b0d2c67235",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/full-paint.png": "bb686803129ece01d9de6353d520e206ab70136a3e82e6af13c9b11e8e2ea155",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/receiver.png": "eb5c2624cf33ca13ac57d3fae5c9abb7ad99c46ac2b33f30ae065199cc6a3f6d",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-base.png": "a1a799818ab34491defab88a8ad61b0e527878a1a276c63878e330e43a51b65b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-00.png": "8556465c44da9d011778adb6ca9b7585bbada36bab40e3353a31719409953d8a",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-00.png": "1f783ed6e2715e12c2c91100775777443fa6f22cf712ccb6e914ec9ed6aad88e",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-01.png": "55af18f14f0aeb74b22eea37839582607513800d50b4668513a67282d3e3c38c",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-01.png": "89a2bf97f6e3bacc1a14f12e79eb54db954f881d697a3733cb485a40e721e61b",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/offset-02.png": "c9082fa40f8dfb235b2678b2972d184a63b61009d19f7fcd954d509f063670d6",
-    "shadow/step01_mask/workspace/inspection/native-25c04666-f992-4c43-8615-5ee9a7225356/relation-020/clip-offset-02.png": "35116b8437149718068e314e913e18e3b362d92aec64839f7753d6e6a9df06c8",
-    "shadow/step01_mask/inspection/relation-020-review.png": "2befdc23715ad8c55aa402dc66d3ae4d5879859e483f1de74603d0686eb5048e",
-    "shadow/step01_mask/inspection/overview.png": "c6da9e5adcab5ae6091371be968393f995280c5bd590daecceda8cbbb15e5808"
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/without-shadows.png": "399026050190466eb7654f29c6aeca8010ca2bdf4aa8dcb20fbbf3e2418400d0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/native-final.png": "08120976ad32fcce996a6787555779b286eb099cd14e6075107421e7a193ea66",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/full-paint.png": "a0d49c55477f53d6479105b8612e9fdb2a84f0a19bbe6abfa062f077ed6e5b9e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/receiver.png": "6d3264801d83b47f00007759a431d2d3b781ad21abaeefdc75c01bd498b6c1e7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-base.png": "6d3264801d83b47f00007759a431d2d3b781ad21abaeefdc75c01bd498b6c1e7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-00.png": "08120976ad32fcce996a6787555779b286eb099cd14e6075107421e7a193ea66",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-00.png": "9cb4d4abf33f366b17fee5b55e2b46034c9db02341e3a05994fa6bbd46553c5f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-01.png": "a621b3265c94908aebe9eade25e30be0276a80594ac844f81b0f91231fea0acd",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-01.png": "ac3b5251ddc2064ab95616ef68b9d88d57216521343598ac14c172c1d7eb0976",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-02.png": "16018804234801f0dc8178b8de2b355e821cb9f57f0654303a09b67a18e9dc71",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-02.png": "832084bd0c1f27b1551a7d3b0b55d00f96ce7c994674395ed713ddb807dfa42e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/offset-03.png": "3133d89cf9588dc6ecb4756e3d94bcd3aadf745ecc8d93b0270d07a43f344142",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-000/clip-offset-03.png": "b0e4d3349bb54602a607654142b0d830f0ec7e01d1fdc86351cfd8301628ca99",
+    "shadow/step01_mask/inspection/relation-000-review.png": "81075149f08566148b7f22b1327f8e4c7ce5b0fd4f8e23e9dae1b7af6059cea7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/full-paint.png": "7bbe3789c767fdb933913191829084961a46cc68ed2dc519749b5bf6cdde3b71",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/receiver.png": "13143ccde60e2617fb957941896dbcaf7ec083398075b5aa82dea3a895828152",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-base.png": "13143ccde60e2617fb957941896dbcaf7ec083398075b5aa82dea3a895828152",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-00.png": "278a3d2a620ea0ba3d709e0672f73cfef0213d83495621d5a7502e642916df8e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-00.png": "5e7290d8a47c359b20f79caf3158c7fe049705e4b258370ea491a4df4b9f990f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-01.png": "10466820d6410ec3631c8a752771c1715293554d63ba5c70ccb3d61216e180ee",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-01.png": "df4a89d2c070cd7fa592e6bea13401171a07c97ba73f6a332e126903347d938f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-02.png": "753e2a1f00b059fe7966a844cd7b0797de17030d6bf6973ce88fc5f723683ae4",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-02.png": "b2d82b8a2a5f6844884e92191b914559e131b140aa377296eca15136268c2f2a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/offset-03.png": "bd2c74e95956b3c1886d5e2214a3cc0740ff5c79fb24e88141b4071e92555f88",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-001/clip-offset-03.png": "e33ec96356ed6da3212441f5b37476768cdf1af4071e6b084eab05c33bb3e124",
+    "shadow/step01_mask/inspection/relation-001-review.png": "9373773f31a46696c3c988861379e4d79e96ce876a0e63af9b92b1f5d8e33333",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/full-paint.png": "7195026792ddab0ffc3a205b89737f8d84bc88bc73c59a463a0a4149e4a8f244",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/receiver.png": "471dfb45d947be35f93e04c48dae3c939ff2ff88699bb31af016a26f9d0bdf9d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-base.png": "471dfb45d947be35f93e04c48dae3c939ff2ff88699bb31af016a26f9d0bdf9d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-00.png": "ee654b8404aa3dae02a4ff740f1d26671ab02b4ab942a3a3c71563e5d4b0f904",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-00.png": "1736608faf695bed98071b208b80538aed68102f15ecf3e3d0176008d0038ee7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-01.png": "b42be870896bda951043a341bc193e12080da3eee14411da16076e87c52282d0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-01.png": "5be4af6434031144e6fde5f8c045978f8cc611cd811407fee95a6050842c70c2",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-02.png": "dc48daac0a8e132878db71335c17038e460ab7d2fd49f525a2336bac9851d2ec",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-02.png": "989820dd52283f4d82639be81f3858c82604f9b623008c1d056b8f2a7708b6d4",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/offset-03.png": "17bef789cf193742592977cae1f0e5985917eda0f9542f90c22f414f2738bbb3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-002/clip-offset-03.png": "61f93018fc0de65d61296b463159f70637a65793251b9d9d47e1c6bd43740c85",
+    "shadow/step01_mask/inspection/relation-002-review.png": "953e3b50c3841f12a4f6fc3dc74b20afd96ae78fd8e33cfda5e5bf4f186bf8dd",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/full-paint.png": "1316c4681bd8a492c5ef056749af03279c67a594568d35b0f8a7daed2cb960cb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/receiver.png": "2d09b64796c0815c7f140dd06a4e61c62dcc7f67961a6c6d8ea53b7bfe203ca9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-base.png": "2d09b64796c0815c7f140dd06a4e61c62dcc7f67961a6c6d8ea53b7bfe203ca9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-00.png": "f0014d7c9338d97bc6ec65a46ddb4f1f5ed22e660ed6a12a58fd1ff991433aef",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-00.png": "bd81369949b6ed6bbdaa599134db9deae0ed5c2170ec97eb649f83ff523c4609",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-01.png": "1aee8ea870168e497936eea438b0a910754bff333a4ed6a77847af3a6336a673",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-01.png": "1d4b3fe9449f857f2b150289f523443ee01ee9ce6107defaaef6e366ad4066b2",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-02.png": "153c4c0a23c26e8a20bdab808ba14369b4267c107c61bfc169a153fcc4afa794",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-02.png": "47caed936df7374687d38fb674f38bde607961bf41f7ebb5e7280da5d59451c2",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/offset-03.png": "42eabc4598276e061f0fe86655fb5f455e901bdfe18f85f7b93b61ebaf575ef9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-003/clip-offset-03.png": "0023dc040512f73f07c4d1ccb4c26159f33ae86ca80b0cb6b603eae3f7839584",
+    "shadow/step01_mask/inspection/relation-003-review.png": "34968c4dca8f441f4cbf378e1fc73526f21ef38b17dd76a7b4fb23a519c1ab25",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/full-paint.png": "519ddbe542fb0e0c267e2e0ce96535ffbceb345f81f054343124edd3f9663574",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/receiver.png": "be1d566e1d7602e38efdf336a931503a6f9d61593bc170bad1cb0c612bf89d41",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-base.png": "be1d566e1d7602e38efdf336a931503a6f9d61593bc170bad1cb0c612bf89d41",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-00.png": "f5461dc0108620c21f1977f9758d68b4b7103064a26cae13c3047aa37534afd8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-00.png": "a18acf176b6541db13f52a38d7b1791d336a63b1e11de8084e90acf5b5c23ea8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-01.png": "5cefdc589bb58eaaa7860dcc385529a3f1a1b34cd2ee9d09c4e47136251f0bca",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-01.png": "cfb4dc1f882a3abf1ab11151bf67ea6c4bb0ca80a2c00916cc6cc937235f4805",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-02.png": "5895a5c7d1163ab2ce16ea4b8a148151b3271edc6408b871b8b3565ecf85e4f7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-02.png": "5e5e2af6f6505eeffddc105d25caaa2cafb11f41eee48c959f04a74a84bacbfd",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/offset-03.png": "748c133645ce94a0177c6ab071b6510ecaf33309880f25b3bb24ed66c9aa6002",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-004/clip-offset-03.png": "1711752677d32d58fdfe339cc8a4275d0ba4c08b01419168eeceb6e530abb0af",
+    "shadow/step01_mask/inspection/relation-004-review.png": "efa54071f08acf42ce515335260d51ed6f3354f64d7ed712e7939a4cc6298acc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/full-paint.png": "b67c63059476efdd7ea0dad0f78b3655ad688f1bea658168f0e42615032bed52",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/receiver.png": "33974974f02e6a940d03b2300cf5ea4c5955148b08c1211b66cfd802d7589562",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-base.png": "8833a451980d6519418995ea65f8a1b884be300b42254837674aa0ec7ec16010",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-00.png": "b4a9abf499f85c1032b7773f523785b58272ca06dc19cead467e7158c58df7fb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-00.png": "fafca660c8d7efc27ec4f3806e13848028634f694f713743ed021a7cf4130390",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-01.png": "fe9c980bd9248b86b1573c586060d25b1e318f266f95f2b775e2e33be245cf9e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-01.png": "47071aceb9c5bfb87fe594d097d606dc7306ab27754ed43cf27b29cfd17c87fa",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-02.png": "7a1e5001fe8974a86804762e273b3157ee71e3b0358da44fcd505575e0b6661d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-02.png": "1acddd4d4a859671128ff987e65baf3be6698050be5d63c31a64e9dd79c9b747",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/offset-03.png": "4ff0dbfcb2710d0889887189d65cef9a397bb3bb59df5cfa18eec90cce7c39cc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-005/clip-offset-03.png": "d3fb9a85c4d4150f245a0b2c5d7a5ad73646bfd0193430d452fd0ba9fe029216",
+    "shadow/step01_mask/inspection/relation-005-review.png": "dbc1ee2c07342c93e15af125e0591f664374e304a041bb05a7ea6416de795b21",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/full-paint.png": "a26bb82afcd612e1304534dc6c43ddb1f9432639dd152179d954a936d0e3cb85",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/receiver.png": "75d91a52b4c187ae7e6b92e4f71f8b90aedf0fd46cfce61047288e0b63c22d63",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-base.png": "75d91a52b4c187ae7e6b92e4f71f8b90aedf0fd46cfce61047288e0b63c22d63",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-00.png": "f070c4a0a5a68f0b7d7d8680d7b22ac257d03defe103cc07bfa415f1c804e31e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-00.png": "9d4a06500ed49d94011d8e6cd0cdc3b3ac4b1725f3be627b7be3012a096cfea6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-01.png": "1aa7bff403c7963ddb9bffc4f7c0d3955ec40ceb59584e4a628c9fde8d9d0f90",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-01.png": "fdd7d9de35fa0516447c4a99dce863617a5851c9a7bd00a28425e56db83b3ea1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-02.png": "3f1e3be173531aadf9ff0e1e5316c981df3537d1174519a0983592bae332c02e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-02.png": "9c663547a4d3e4ab731cf0b2b8729b74368581358eb875ffffe04ffa94258606",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/offset-03.png": "5250d54a035baa532876fbd9d869e49f192536d65cce1df78599a33c0c884e9a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-006/clip-offset-03.png": "a3e6d40c3afb40ba70b0810776404380521d0400630ccfd60038db169cf851f3",
+    "shadow/step01_mask/inspection/relation-006-review.png": "5b294d675e4a494205d574402b7b1d77888a79d0a0dc815caa27ff03d6f7f85f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/full-paint.png": "4aeb32d54007f09e3898c0d843af18d9b7f68a2003a2b38dafec695651e1842f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/receiver.png": "f880ca6ed6b157656820947e3a4465860361957714bfab800066d044d60c1db7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-base.png": "d4268caa96aa04adaf1f180fb2a6d091b01772452a4ac738b6e37c034dd545c0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-00.png": "c43eaf4dd1f839e7b38cd084ab367d3079e50003d4222e20f66566ad94b6b51f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-00.png": "faf719f50856f7ce6bd4ba565263d15af1125cd1a979cc07370dd4203def655e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-01.png": "02ed61a5c6a2c852263e5af5559a6eb787770b104198b187445c5ba82552673f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-01.png": "e54365a8edf9b98ff4e44c5d42c38274aa5430bdf2330082a3fe0a4c222b2ca6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-02.png": "c8cb952dacf3bd54b2b719e486c1abab09e2c6b085b5a3070fdbedd5ea48f666",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-02.png": "bf3524a90ba8caf0b4eeaa47899df0dc91774ee91c4073daba615d4fa6ed6431",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/offset-03.png": "89f0c6cb42d3a9bfc8320476c55f12bcfe5a12b822efc6bf35e4cf6fb4fc6d3a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-007/clip-offset-03.png": "b7c7e9e215b4f3a9793db7d6cb995a62709f3fa2c2ab5b297832e8d584a6aaad",
+    "shadow/step01_mask/inspection/relation-007-review.png": "27c57b37fe2999ea76a9346c81114a18f13685cd4b904a822d3302fcf0bc1281",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/full-paint.png": "147c5003775ec31aeabec6ec7d4a31cc8c3f9c4091e9a545e50934ede9b017d8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/receiver.png": "9cc55b19205271f80b9f40593a9275928fadbf748e385e897160a360158f60f0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-base.png": "517d349bbe74ce04f0c831eef50c47c86cdc4d11a8239a34f8a06ffe5e5af95f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-00.png": "38f64e944c51d679f602472b3a9e75862a2e933b38e7f5e13f379f014623d60c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-00.png": "8f3f2e2a78520f8477a51c712f333d7ccd6da4f11e1670e62eac563613378016",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-01.png": "869832de882921407421c8d73cc0f139fbad9eec401da8f0fbf1a984c2048ff6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-01.png": "395e2881ad87c009369a3c7fb1ae824229fb18b4a76e6455aad7e8c5373edb22",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-02.png": "31246178c08b9ec34a1206d1b421ca668a838829d222d3eaa76922fda3a2b79c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-02.png": "9fe05e282bfacb011d1b3455eb45d6706b7ca228f35182798e43513a05d7b5aa",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/offset-03.png": "3c812cafc3e7369100edabcc619f1a58bdf78bc660960322b9461b142c360118",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-008/clip-offset-03.png": "d36c953fd60acda15f1bc9783f3c1c4b9c5b0de1e556e616dd2b8c2506b9a90e",
+    "shadow/step01_mask/inspection/relation-008-review.png": "d6f4a1f592378c3217edf08cd729274010cedf482d43a3accdf313d8bf4f2ad3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/full-paint.png": "8d49d1816e73ffa43166e6ae21ee0926dbe5ca38bdf64f2749eba0f97690e7fe",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/receiver.png": "5a11b19ae489a3ae4d9f34bc402801f730f0f6d26d1f90ad2a8345a247669e87",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-base.png": "83ed0d359f639126ad388cf8cfb4dfd9eeac498e6b9aece1609120bf691f95d4",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-00.png": "2a1db65c806d80f4ff4d113e5ed012318b68567c5d8a62527f48698a395921ed",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-00.png": "55cdc7c8349120cbc6cb09b4232cb814ae5672205a733088ae6f11c8240ea8e4",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-01.png": "76294f4e94558688bb0ad5c3addc8e4db58aa6a01000fef44eadeb20260e53c7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-01.png": "ec81f91858db0422fb364c65a10ad5042e7867c53f79626bff302a2589142a80",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-02.png": "2ef39e4e888521b53da224bba0ce17ab6a6bea6565f89a509badf5a8fcaf5deb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-02.png": "eb625dbf4880a59d47d64fd34dc3bcd80d264a02e5ea4bf702d0866956fe301a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/offset-03.png": "58882a175b557291d68959328a28e6118b267953bd9c1bb0edcd8e12ae802d40",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-009/clip-offset-03.png": "0ede73c8c3c0c472c364fc97003087dbcc973c96104b900a4a06cad130e9755c",
+    "shadow/step01_mask/inspection/relation-009-review.png": "f87532f256adf0330c75b8a1637cf4ddb2bda614ae87f770fae7358b225faff7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/full-paint.png": "6f70670177ead18643788762f9a18b225292c31eaeeef122b7b1a56c031e8c81",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/receiver.png": "edbdc48e8ebffc6cc4d3b52893e086028ce7a9201d81bc35567e14a38f8f12dc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-base.png": "8c5fc8500d09c423cac02b1b390e802cdd75cd82977ba74d4cad6831eb5a9285",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-00.png": "650a364e46e503a0966062eaf587442e7e4d1928b9f1b79cd59928a68a3e365e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-00.png": "640bf1f68fe7f8adf78e394a05a23f7b7c1c2311a10dd3d1e910ea0bb0995f2a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-01.png": "84d35ec0103a80d5d07e8fdc83a013b16e3423c1ac87b75c5182f6c7dea9593b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-01.png": "2f1d665acabde6beccb3221ad27c535ce73c6542542e5d7b8f72288f9335aa38",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-02.png": "42ba82e2dffdae936db48c2de8ac4286b2b927a14085c7df7b8fd41104b8d4fe",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-02.png": "180c830203a88607a471a96c08a9e4d346b17a8d661c54eeb0a5baec70c25baf",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/offset-03.png": "ef2d3a10e54c2433e97dfefd7e80dcf7d8b8f2254d932a44e89a7937b3773bc6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-010/clip-offset-03.png": "74ae93997968009f8b4060f7d0d38bdce51a847265daf691912784f2610c2192",
+    "shadow/step01_mask/inspection/relation-010-review.png": "29848bdc8cad3607987180c8f64d75e726dd94d2fb4d9ff0b47b7c8bf927a7dc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/full-paint.png": "8af9f6551c22ee729b7e79b7843afef81dc141a42d75ae850f934fcefe3e32d5",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/receiver.png": "9690d24b3442e3d978faaa2e5e8bdbe58a104699962473ba28d52b53d175478a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-base.png": "bde80a6d7b43a03f7aca3c43cddd77ad72edaba5ed4b33dc58204ea9fc159c32",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-00.png": "7b8b27409d575430bd8148427e8420d26eb51d8177f92f0cedcda338b08ffae3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-00.png": "bdb1b0aca997794acce33fc01b0a7102e63be3b3741981ed3e42f6577a4c984e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-01.png": "3c4a74de42f01e067c4c4a1b90fda0b19673995d33478cf1003e3fcb1abe3f78",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-01.png": "6dc4667b81256bef2949a2e041b38998955a642118238b8d2d4877eb272475bd",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-02.png": "395325d72608d7d5cc08b539ac854b44421c40747fc9ad6f9b1a94e4010e5e18",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-02.png": "307966e7a95f3e09bfd5c172b5ee0212c817b70a622978a30493995d29caae5f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-03.png": "f1ea9451da3e99a199c4839820d9cb75b0603811d6b73680b8006e4a10569b2d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-03.png": "f5b3939455fd1dd1197b5d5d807bbb0e3308259d2a91de07a86087892239acfc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/offset-04.png": "5ced7c84f1a71b80908da80942fbcc9bab0ebdc25c31b7caf242caec1f6bf2c7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-011/clip-offset-04.png": "7301834305fe90954db2ec044c126266e3e4fee15e86d6749382175e84bd1fb0",
+    "shadow/step01_mask/inspection/relation-011-review.png": "4e9c14d97809d17d5bcb493c633c7eb078c43e7c7f24f74f8dbf73406ca70525",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/full-paint.png": "f8ca882037c2be8069d16f84455be62c8c0fb55d359f329606bc5d7d46d4c758",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/receiver.png": "6005976c18524553020bbc0ddc00f5bf342b51b6eda3731c0ba60ef0a7c19f68",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-base.png": "6005976c18524553020bbc0ddc00f5bf342b51b6eda3731c0ba60ef0a7c19f68",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-00.png": "293b4ea8e3848e3c870ab8fc15a3ec13075034325069fc3590c599d84853f5c3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-00.png": "df2f528a0d69148eb4b0120b515a6c8fa5e6b19f1d82622a6691303017774fe5",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-01.png": "6d7b8dc81c470badd502ad478bd421dfb0e828f68859360a2f65c87aadc1ef5e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-01.png": "ea98d1617143f7b1ff9d42ae7824372e2bd0166b6f2786f9c351977b2f949cf6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-02.png": "cb1d718f9fa0801bb8ad0843ce7921ecf02d06809efc77bcb225284a21e564c6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-02.png": "3dfeaafe19dc9d5873fe985025d87f298c8e46abd4e8eb73ef0e38e690369e83",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/offset-03.png": "18b620d346be58de00e571ead003501903eb32614eea5d38054ebfdb956d329d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-012/clip-offset-03.png": "3bdebf24e62919b509753ddd4baca0de9c47915963c460e6e57ef39dff90b56d",
+    "shadow/step01_mask/inspection/relation-012-review.png": "566ac6e3f9779e9e4a977734c0ead8c6724e09ca348c0c0c812282c3bc820ff7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/full-paint.png": "b27eb8e7e54dd4222fc6e2bae601f674dcfcd87e1a33ea59364de632a5b15d74",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/receiver.png": "9265413cec0bc4b9f9c8e4c6ddaed9599d26aaf3ceffe17dda0e807e5c920608",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-base.png": "9265413cec0bc4b9f9c8e4c6ddaed9599d26aaf3ceffe17dda0e807e5c920608",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-00.png": "79c4a5bf5681cd94388aaf28f8b5db7a0d1f3b279c2ce28e34b809e9919a9eb8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-00.png": "27008d01b0299b2fbb6e476a988bae4387dee47983bd8bc31a28739aa00de810",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-01.png": "6d3b9f785d230357e5dd6dced4992fde8746ad6388d7559c62faabcb5499843d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-01.png": "630afd463d1678cd9f9a97265d480e104a259bedd647cba828e69af2ff97b1b1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-02.png": "5b3d38bec2b9a8caae447861b6744f6f8ec0bed7e7f50a2dcd8f620316f48682",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-02.png": "7583e6a7942191480b00bef1fa205088fdc441a296c39e2eca58ab2a1fc03d9b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/offset-03.png": "0832d37a2b69914857024a39ec549c53bbea2754c4b3662c77e925409f8fa71e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-013/clip-offset-03.png": "86b56a5abc3bc6986886cd9678ce6f261d9a582a1f45c0b4be54c3325f642d16",
+    "shadow/step01_mask/inspection/relation-013-review.png": "3644bd412c18eac0c4e5dcf69294f90ffc2f3920e954b2a70eb24a8a5048876b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/full-paint.png": "c5a0c0a882378b71916f1824fb78b8aeb76fc7f0e11c50e8fb6a866e14f41c66",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/receiver.png": "bdc1294adc6024c94fc2192a804f9fe6349ac67953545f18e4acfed347e280ee",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-base.png": "bdc1294adc6024c94fc2192a804f9fe6349ac67953545f18e4acfed347e280ee",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-00.png": "84bb9e31cdb57f1f3730767ae7091347f65c339a3becebe5b92dbbeb705e5276",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-00.png": "d92fee9b37129f42c45ffdb4785286948d081cda7267f0f01d74d809b28815a7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-01.png": "e87e3a068cfed4c11a6967a752de6ee56dd9493042c2ad1529b36510bd4bdf0f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-01.png": "5c766f10063d45632acdfda9f04dd5fb53cfc14150358d0b64ce079af5b8cba0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-02.png": "4557d01242692b7721abc3d0a0ae97dff340a811ab6de91fd63d30e2106f8f87",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-02.png": "4de8bcfb98adfeb02efe99b6a9a26bf2ccf352c6f0d16ed19b5d8603dd7030eb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/offset-03.png": "d6cc781a88924fc776feba6a835c688860d04b78e9ffe6a7f706727ee2d13a4f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-014/clip-offset-03.png": "ffe0eb1538ed5bc028e363d6c7360dffb538111bafc54baaacb5df35f6fdec49",
+    "shadow/step01_mask/inspection/relation-014-review.png": "38050bc63b3e8624f5922afbf051c0a655329f8243b010baba31cab082dea48f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/full-paint.png": "5b8284fa8ea5b98e4571277dde71432144ec86a6f4ec5955d89c150f11091981",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/receiver.png": "f8d0c51159393a98342fbdaa8ef6c3e8e35456060c60599df88fc0490847a72c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-base.png": "f8d0c51159393a98342fbdaa8ef6c3e8e35456060c60599df88fc0490847a72c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-00.png": "b2ad3823df888aa7cf493ea0f54bc4d3b4d5dfd9cf7052d2eaabd2ba694cc2f5",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-00.png": "72f9fe02be87c2ebff4f1c19d0f503ebfd966dfa4848cc078e74f8845b8b9557",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-01.png": "f71f8d9247fa1ed3b5cf4fe06057b01cea42602a6d226542bec1e2166a98895c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-01.png": "636625d0c39df2e0a724c6b7371cfeb24b3b1de06e7a6ab757d24ef2a4b7756c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-02.png": "9fa3062acb863682fb3ed52c12e43b94de78db0d1581cd4686f5180699dd0d00",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-02.png": "5a253a4d2979a18dd9d2020712cc754dd0f4789c83eac8962bbf46053e592faa",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/offset-03.png": "d8795f94005417e739a240ebad7ae8e9db63e3e115c76524408041ef3fe74166",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-015/clip-offset-03.png": "dc71020f8f46966312009456db8726045d32c31e0e473d92d96c8b06af1e7b17",
+    "shadow/step01_mask/inspection/relation-015-review.png": "ceb6e12399fdeef220a81ba7b3504dfb2d195f834eabb5b615200fa67ee19a3f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/full-paint.png": "9c8046de4f2e5e04c836405d1d97a3dac2d7cf5a82dd24b7b172b906b2f5cb83",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/receiver.png": "125c1fb95d4f6e2af39c87938172d2d3857c9d9fa92732f0a14ff680bdcdc6e6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-base.png": "125c1fb95d4f6e2af39c87938172d2d3857c9d9fa92732f0a14ff680bdcdc6e6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-00.png": "f4af14725e817597f114fea117e2ecec1267ca49641581807f6e61660c77cae0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-00.png": "a6068849817a5a6e95ce7a62f2c24f2d238e2b4fe0c9be873b8788cff28f2230",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-01.png": "c3d0f40e7acd44c3f33474921093e31277b12781feaea53c9c7e968ab2c70e57",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-01.png": "d0865bb5d69be76bef1fdc0aedba95d9fff56556998503c4f360a67493e448e0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-02.png": "5d82d6147cf7c3d71544344f7eaf12a81de26aece5c40515738d3317cb91640b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-02.png": "552ce73f852c0d777fce9ffcffb74af9705056a343b3083a2bca041816615a63",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/offset-03.png": "d6420dc92cea223ad5beb9a0de2a4604bc223d2e22110d6511b0736d0f4e2788",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-016/clip-offset-03.png": "12a8a14b627d905f1bd66269842e4a85d6a5e0f7c662c7ecbb49eda4221a8c82",
+    "shadow/step01_mask/inspection/relation-016-review.png": "d9602f0ea145b31c1f178325aa9d171877efdb58589d15df15a7b73a2fd8ca33",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/full-paint.png": "c32080f834fb62ee729709da3560251ebad1009651af4985243a7686a36881f3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/receiver.png": "83c21ab8103c51e145f9eda96e131ed60c8da4065b764f4a4be21bba2dc35c6b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-base.png": "83c21ab8103c51e145f9eda96e131ed60c8da4065b764f4a4be21bba2dc35c6b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-00.png": "d28c36fb0a141415f75d996080ea928ae130e2f938c51c725d217337b421cbd2",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-00.png": "9ddae4a4083661eae60b8c271436db03454d52638fcb7660b5fc67c133252a00",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-01.png": "235879ef1c4623998015761c24292ec2f6651aca6f817808d2058e8c8c418efe",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-01.png": "278a96998daf364dd3c176c76d1dc43e7d08e37b5d544bcec01ef2fe83d33f19",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/offset-02.png": "828cdd2425cf52de3377c0c4474824f9f7215bdacaaf88863da1b11aacbe5114",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-017/clip-offset-02.png": "f7dc610d6632f8e8c2f65afaf02f58445858b8d936c5ce3a3b45bb838ff9c5a8",
+    "shadow/step01_mask/inspection/relation-017-review.png": "198aa52ea565f0cb710ff74e855a2de12f3104501fe6d7bdb72e7133acd3dd09",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/full-paint.png": "6e5edc0d81c7ef47946bc083c1c92496559a487d6cee9f56a6519669b2bdcde0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/receiver.png": "a2c2bcf57638569d8d26d4263b35b45fc25123a0dce271d5697c491e7e108054",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-base.png": "a2c2bcf57638569d8d26d4263b35b45fc25123a0dce271d5697c491e7e108054",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-00.png": "c4b1cfd1c3d5f1e425515b039f5f8d82a0bb976923d1bee621dac065e314bd96",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-00.png": "5babd09a473aac6f70edafa3b5bb4cebb47b3d5021dd391c5b8a730daea25691",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-01.png": "62a7ceb713b3ccaa7084b64e44951659ca40c3264d8ebed2e5e939f283739e96",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-01.png": "78ba2ec80012a629d26b09b11c4b0da7f5de411041ee15dbba021661f831c881",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/offset-02.png": "f9a14ad3aaa8b3227d9d52d647fcec4dd62f28cebeafb4484a3b8e0fea8e8f81",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-018/clip-offset-02.png": "0fecfeee56a213c3c15c807e6556522782674885c3d6cd1100ec7b435c69949a",
+    "shadow/step01_mask/inspection/relation-018-review.png": "af146282b4aaa958b76f1a9e54c3ebc62e130983bf6c532ca9bc09c18d275c52",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/full-paint.png": "3aedeeeb0c815092ed0caa3d46a491f78f0d6750ed3056fd21857f4adec3f92a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/receiver.png": "eb5c2624cf33ca13ac57d3fae5c9abb7ad99c46ac2b33f30ae065199cc6a3f6d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-base.png": "a1a799818ab34491defab88a8ad61b0e527878a1a276c63878e330e43a51b65b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-00.png": "795d70906d73077b3ccbd241e5027d85927f77a5c65ff1a66d2054c04401c627",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-00.png": "8eeaa8fd78a01698e682d9fa2d3eed72a7e52c4826a1f6174b1825fff8354a46",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-01.png": "ef4566cbfb9e5ca6c96b9fd791327bc4c91c9635757c878e62d0c179062ef5a1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-01.png": "6a82089bd41b22a10930f756781d60ddff8c3d53275d68a59f097b8a7b04f6fd",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/offset-02.png": "657cfbea152ac0d52d7ad4db3bec2da1b6e97fd35c0987acefdc6ea09c693911",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-019/clip-offset-02.png": "a20d08ec5ef96aeda0d56c343b7dc94cc2da84624a282efdc127a70a26a77173",
+    "shadow/step01_mask/inspection/relation-019-review.png": "e87ef9089d9900e3602dc9251306abb77e7d1b8450d9b909d3960ab1e8b9852d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/full-paint.png": "bb686803129ece01d9de6353d520e206ab70136a3e82e6af13c9b11e8e2ea155",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/receiver.png": "eb5c2624cf33ca13ac57d3fae5c9abb7ad99c46ac2b33f30ae065199cc6a3f6d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-base.png": "a1a799818ab34491defab88a8ad61b0e527878a1a276c63878e330e43a51b65b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-00.png": "3b48f9fd90a50481de07052c1b1709b45aebda1b1cfb4ceedb5597e16b77b582",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-00.png": "1f783ed6e2715e12c2c91100775777443fa6f22cf712ccb6e914ec9ed6aad88e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-01.png": "150ac845bd81c47f314588a63c45d309f1a782263ab09c5d93152e20d867b53a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-01.png": "89a2bf97f6e3bacc1a14f12e79eb54db954f881d697a3733cb485a40e721e61b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/offset-02.png": "1e3bb18ed14cb09fa8ec2f18ecddcf30f7a107e412d48480f172e77bd81db3e8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-020/clip-offset-02.png": "35116b8437149718068e314e913e18e3b362d92aec64839f7753d6e6a9df06c8",
+    "shadow/step01_mask/inspection/relation-020-review.png": "853308b266a60a51399b2012b88fea3a9356b098268afd18971b14bf68811d79",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/full-paint.png": "790ee2df19f50d9336058d35789b8a8acf1fe111fdff44276053f20b2025a6bc",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/receiver.png": "1cf2724193b36961d063d5741068d3e7aedaa4f0b1fcbee14a64b19aa85176c1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-base.png": "e669a8471b0f6f4ccbb2576904a9b30a17cc2c0c302f92a9c97ec24397bf7f53",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-00.png": "364ef8ffc7a718f48a9a0ca15e2e14e5a5151665b6ff9b6edf07486d687c55cb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-00.png": "72c9b9bb889aed85967b84bb9d302cfbd1f593babcc63fceb433d95d9ca121d9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-01.png": "ecdb11720c56a21c5cf8ee764376de070448da031404032e7fdce7be538e0fa6",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-01.png": "be67b21f926b437966ef57005f3d7376c106b0f3588fc7ef443878b50ee805ee",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-02.png": "768bbf6643137290ab7420004201809835448942a25f6509b69bda488720297d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-02.png": "639dcb0f169ce86ec99289a03a961ccaa093c48054fb222b653c069f5331fef1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/offset-03.png": "562c464a56fe78ba1c24e7a2efce1227cbb693e8b5469df4ea28b898304ded7e",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-021/clip-offset-03.png": "4c4856ca4cd00182d3228a3da96a5a7795364f13ef577c21fcb8099bb7eff60f",
+    "shadow/step01_mask/inspection/relation-021-review.png": "c25fbb7ca70a869e7d7929bb38a5eac9f94bf3a0fc0f549210527d6f3154e09f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/full-paint.png": "c24e6222e538cb86baadd144eb37ca5b74029afb016cbebd5dfa0ecd3fffc738",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/receiver.png": "3d626d220375b4db42e7b3651c206ccbe01d8caeb1be3bb4bc3128f6c1dfc80b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-base.png": "bf5071e5e7bd9eeb068d8817eb0597f201634a93e6862dedf62fa46a9184af25",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-00.png": "b1de1755ea2b97ee177663791b9636aea2b4325836c73ce11cf4624e3f3704ba",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-00.png": "e8a6ee55932108417c7aeffea71253684875f497d7990b7e0264181fd111a931",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-01.png": "e106c892cd0277ab4f0707b55bfa747a7879fa7e36d7b5a47fe1dd22b8878893",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-01.png": "867ed73fcfe4cbed50c96fdb5a0af1f72f791da0d81ccf75d5c7fc0552c23123",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/offset-02.png": "09b34b40f8f7b48cadca8965896f91556a28a3d21ba0db22f502ba279b0ff87c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-022/clip-offset-02.png": "6a15f3215ab0b6cae3142aea7ddc0e6a32d69e970af6704ac201772b500d3840",
+    "shadow/step01_mask/inspection/relation-022-review.png": "d225ddd2167795a1f58fdba66fa46f06a1d73edf621558e06b8a23bb0c46216b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/full-paint.png": "1ff93b1954af61b02da6905b00da85f0b20badd03ff726fed713787460172a30",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/receiver.png": "b6c65c6703778a1aea8ebe55b9fe747b3bbc395324625d94adcb2e63c046f7b8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-base.png": "b6c65c6703778a1aea8ebe55b9fe747b3bbc395324625d94adcb2e63c046f7b8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-00.png": "fe8368ef3f4492974a951759908db90efffd5894e96e92784bc96b5b40a8b783",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-00.png": "dac39824ffb30c0985ab0e3cfd7c9b12ddf2c8790264c9bd3da585c48b163aac",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-01.png": "f6500485c063817bffc3243308fc37f8fe7fd4e47c88018081e75dd19df421f7",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-01.png": "fad41d342bd9e679ee287a56503df492f861e1d2b67789788502804771736c97",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/offset-02.png": "ddb97cdea99c5d1eb4c084d249402c919a1d489cf13c2e26ecdc9ca5aa5d2898",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-023/clip-offset-02.png": "7c6eabf23de2c7916ddc3efaacfaa560d2a4d908be24f12bfc09260cb1df9544",
+    "shadow/step01_mask/inspection/relation-023-review.png": "88d9aec48e6227b8770c872cffd793333a7472601e6746e344cb5970173f375a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/full-paint.png": "89409fc8d783d432b82b85856edc354ae5b6e43d14aea29747d63bb852752d7c",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/receiver.png": "69a017e3dcd1afdb5c0ac5239495c876c853735000ca52edcd5f6ff1f1055975",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-base.png": "c0055e0287f9c1e4b71deb63c0bafae0248d7e7d44c516eadb01d80c1cff7b47",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-00.png": "f7245930cb7f721cb429af747a1b6d0b295ec535981d541c830951a51db598e0",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-00.png": "fc0ebfee00471782005acb23d557f4ecfded98d0385ea3f505a7a39a45b78fdb",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-01.png": "04d4112b95e23298b672d512ef5f02e5f95e4a320e8b662a4b5a8997bd1b5aa2",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-01.png": "95244af07b05eaad67abc9d9209e9fa56ea1c2de352a035f0f323edabc4e8cd9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-02.png": "9ccdfabad79a97269b3d70b3d6a872ec594bc48e8041ae6d138094cdf67d1443",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-02.png": "1dbe297b334d30ee9f0baa00c8161d72746baf7914c8ce2f29e3355612348841",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/offset-03.png": "8f00aac0a959e4c8fb90a1394c09781c7730493def46a318f96de4647bee3da4",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-024/clip-offset-03.png": "2924db4a07c8a21fe27450b5ec35c975124d15901fe902ab4399d1f1fd0f2ec9",
+    "shadow/step01_mask/inspection/relation-024-review.png": "7e11557505b5651202b46133bb90c929b21a968b87e673d9cd53b139a1b8adf8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/full-paint.png": "ee681eb699628e2e675031269e39acfc87ba8b55c64d10471fdeb5acd97e05d8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/receiver.png": "a75c8dccb1cd72f3fb72a059dceb421a272cc32c10c99545dcb9d5cf4ba579c3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-base.png": "1122bbb717bccb664aa30107b123d2e298fd16bf18befd31f7e15eaf1c66446a",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-00.png": "477b3fc824111cb8afe3425f6d4f59381636215142df1b7dfacd94d54d0ceec9",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-00.png": "7e13245b0b77106a31bc3fd00940d877e595c9ad82632309d76698681dcf4cd8",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-01.png": "fc3d6ffbee161fe97c556708d67a9a251634acd7cbdea3a1e0d478cbfa66d70b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-01.png": "6e1ba85abd58c65070fa98a88d1799705d934d7f410c233aa94f6fdffdcf1f0f",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/offset-02.png": "19e9927345f0bf48da153e041ddf22feeb954baa0420f9f7a0041beb6626c02d",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-025/clip-offset-02.png": "e5fc1532fa93865e3964a98e8bcc51eda3ac85a3af72a412756e3e44b316c40f",
+    "shadow/step01_mask/inspection/relation-025-review.png": "83cf119b8739f08bdea450b7e0e82c093ec40d0d680a54beafc90c0fb4f1b1f1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/full-paint.png": "08300896eae5c9c625d96259647a69855b2f4c295f55e84f587da328cfa8f771",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/receiver.png": "476d7a850c239c38a96d168b8589bb74e98cc84e696ce75b1d6c3c467257f0b1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-base.png": "476d7a850c239c38a96d168b8589bb74e98cc84e696ce75b1d6c3c467257f0b1",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-00.png": "90d7cd4ab380ed11dd6d35528c94c74483651afd313faa3b983968bbcf15565b",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-00.png": "6e572490d46eae23323d96a4d32c064a7c0002cbe5d09933f5172065bd2e7536",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-01.png": "3aa1186593ce5af074fdae430a708dd350b02abd5e3d84f20bf9fd6f946daa25",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-01.png": "084e2a94d2bca11344d35b1edabb24902dd3ab8fe0abbf8980813d0d181cce66",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/offset-02.png": "e02e6f570000d357b3147426ad5ec84244df875e5c6a3e466ce577694d0574b3",
+    "shadow/step01_mask/workspace/inspection/native-0af73f3e-1ecc-4470-8b57-0618820725db/relation-026/clip-offset-02.png": "5eb12aad0fb47a5c246e304c735ea8e9e7073f5f2b1809dafb281be8d634f9a5",
+    "shadow/step01_mask/inspection/relation-026-review.png": "bac178afd5cb191adad1ac3c02b4982482ecafae3d004047a98a80d87c1314bf",
+    "shadow/step01_mask/inspection/overview.png": "f726590171abbac7e32178445269062437653640c5a6215e4c0b9369fde098b0"
   },
   "scope": "Native clipping and declared relative offsets; not physics or deformer animation. Raw intersection is before ancestor masks and final occluders."
 }

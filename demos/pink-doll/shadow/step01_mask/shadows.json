@@ -779,6 +779,248 @@
         ]
       ],
       "notes": "长前束沿前两层裙片的相邻边投下柔窄梅红。连续画过两片接缝，底部随发梢收细，发下、裙片轮廓外及腰带遮挡区留有搭量。"
+    },
+    {
+      "id": "right-elbow",
+      "casterPartId": "character:arms/arm_right/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_right/upper_arm",
+        "character:arms/arm_right/forearm"
+      ],
+      "casterLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49"
+      ],
+      "receiverLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49",
+        "4a3cd6c9-e952-4c3a-bb02-4776e9100853"
+      ],
+      "shadowLayerUuid": "2c095618-807b-4bd5-b13d-dacafad0487d",
+      "clipBaseLayerUuid": "298e4161-9efb-46f4-b236-d4dae7cdedc1",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -5,
+          3
+        ],
+        [
+          6,
+          -4
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "color": "#E3BFB7",
+      "opacity": 212,
+      "notes": "上臂覆盖侧驱动；内肘暖色钝角暗面跨上臂与前臂连续铺开，靠外轮廓留底色，下端软化。沿内侧伸出裁切并预留上下搭接。"
+    },
+    {
+      "id": "right-palm-web",
+      "casterPartId": "character:arms/arm_right/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger",
+        "character:arms/arm_right/hand/little_finger",
+        "character:arms/arm_right/hand/thumb",
+        "character:arms/arm_right/hand/palm"
+      ],
+      "casterLayerUuids": [
+        "e0267803-d8a6-45d9-b6c9-2c00047ceab1"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2",
+        "a8b933cc-2b65-4246-bf45-6d1239cd5650",
+        "8c1c4e43-1f46-4659-a8c5-69024f647218",
+        "e0267803-d8a6-45d9-b6c9-2c00047ceab1"
+      ],
+      "shadowLayerUuid": "519a2545-656c-4bd5-8de4-6d90971f1bc5",
+      "clipBaseLayerUuid": "cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -2,
+          1
+        ],
+        [
+          2,
+          -2
+        ]
+      ],
+      "color": "#E8B8AF",
+      "opacity": 149,
+      "notes": "掌缘驱动虎口及邻接指根的连续暖红过渡。斜向笔触顺着掌缘向被盖的指根下方延伸，逐渐消失在掌面和内收指，留约 4–6 px 供小幅错位。静止时整片接触影位于手部联合轮廓内。"
+    },
+    {
+      "id": "right-thumb-contact",
+      "casterPartId": "character:arms/arm_right/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger"
+      ],
+      "casterLayerUuids": [
+        "8c1c4e43-1f46-4659-a8c5-69024f647218"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2"
+      ],
+      "shadowLayerUuid": "7153fb3d-9e86-402f-9f72-a62d1227bb98",
+      "clipBaseLayerUuid": "f6c4e1a1-5397-4158-b9fb-5885972d9b38",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          -2,
+          1
+        ],
+        [
+          2,
+          -2
+        ]
+      ],
+      "color": "#E2B4A5",
+      "opacity": 137,
+      "notes": "拇指缘投到内收指根和浅甲尖后方；近遮挡侧暖棕较实，离开拇指后随短弧变薄，保留原指缝线。"
+    },
+    {
+      "id": "left-elbow",
+      "casterPartId": "character:arms/arm_left/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_left/upper_arm",
+        "character:arms/arm_left/forearm"
+      ],
+      "casterLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0"
+      ],
+      "receiverLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0",
+        "85541358-95df-4d69-b657-1009ffb22f7a"
+      ],
+      "shadowLayerUuid": "68df0f17-e497-4ae1-a683-12a6a1b196be",
+      "clipBaseLayerUuid": "7a9d2144-c510-4f9d-aeaa-e24c67b2db15",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          -6,
+          -4
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "color": "#E5C6BF",
+      "opacity": 215,
+      "notes": "上臂覆盖侧驱动；内肘暖色钝角暗面跨上臂与前臂连续铺开，靠外轮廓留底色，下端软化。沿内侧伸出裁切并预留上下搭接。"
+    },
+    {
+      "id": "left-palm-web",
+      "casterPartId": "character:arms/arm_left/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger",
+        "character:arms/arm_left/hand/middle_finger",
+        "character:arms/arm_left/hand/index_finger",
+        "character:arms/arm_left/hand/thumb",
+        "character:arms/arm_left/hand/palm"
+      ],
+      "casterLayerUuids": [
+        "37da5a78-27b2-46e0-a03d-23513fa2a3f4"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc",
+        "3b0d77ea-19c2-4367-97f3-f118487079db",
+        "abcd98bf-4dd2-44bd-b571-c8ae9c8d667f",
+        "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed",
+        "37da5a78-27b2-46e0-a03d-23513fa2a3f4"
+      ],
+      "shadowLayerUuid": "952dbe3b-81d1-4237-ac9a-cfa73083a51b",
+      "clipBaseLayerUuid": "68af31ef-d2aa-42ac-b0b9-82f05a218adc",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          -2,
+          -2
+        ]
+      ],
+      "color": "#E8B8AF",
+      "opacity": 149,
+      "notes": "掌缘驱动虎口及邻接指根的连续暖红过渡。斜向笔触顺着掌缘向被盖的指根下方延伸，逐渐消失在掌面和内收指，留约 4–6 px 供小幅错位。静止时整片接触影位于手部联合轮廓内。"
+    },
+    {
+      "id": "left-thumb-contact",
+      "casterPartId": "character:arms/arm_left/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger"
+      ],
+      "casterLayerUuids": [
+        "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc"
+      ],
+      "shadowLayerUuid": "42bab98b-7174-4b2e-8c8b-a8ee1d538041",
+      "clipBaseLayerUuid": "81b665e1-d7e9-4d31-84c2-ba7c292698b7",
+      "follow": "caster",
+      "blendMode": "multiply",
+      "testOffsets": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          -2,
+          -2
+        ]
+      ],
+      "color": "#E2B4A5",
+      "opacity": 137,
+      "notes": "拇指缘投到内收指根和浅甲尖后方；近遮挡侧暖棕较实，离开拇指后随短弧变薄，保留原指缝线。"
     }
   ],
   "excluded": [
