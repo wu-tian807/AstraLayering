@@ -130,29 +130,42 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
   signal = AbortSignal.any([AbortSignal.timeout(timeout), ...signal ? [signal] : []]);
   signal.throwIfAborted();
   const dataUrl='data:image/png;base64,'+image.toString('base64');
-  const volc=api.provider==='volcengine', router=api.provider==='openrouter';
-  const path=volc?'/contents/generations/tasks':'/videos';
-  const requestBody=(fixedRatio=false)=>volc?{model:api.model,content:[{type:'text',text:prompt},
-    {type:'image_url',image_url:{url:dataUrl},role:'first_frame'}],duration:Number(turnSeconds),resolution:'720p',
-    ...(fixedRatio?{ratio:'1:1'}:{}),generate_audio:false}
-    :router?{model:api.model,prompt,duration:Number(turnSeconds),resolution:'720p',
+  const volc=api.provider==='volcengine', router=api.provider==='openrouter', minimax=api.provider==='minimax';
+  const path=volc?'/contents/generations/tasks':minimax?'/v2/video_generation':'/videos';
+  const queryPath=minimax?'/v2/query/video_generation':path;
+  const routerResolution = api.model === 'minimax/hailuo-3' ? '2K'
+    : api.model === 'minimax/hailuo-3-max' ? '768p' : '720p';
+  const requestBody=(fixedRatio=false, resolution=routerResolution)=>{
+    if (volc || minimax) return {model:api.model,content:[{type:'text',text:prompt},
+      {type:'image_url',image_url:{url:dataUrl},role:'first_frame'}],duration:Number(turnSeconds),
+      resolution:minimax?'768P':'720p',...(fixedRatio?{ratio:'1:1'}:{}),generate_audio:false};
+    if (router) return {model:api.model,prompt,duration:Number(turnSeconds),resolution,
       ...(fixedRatio?{aspect_ratio:'1:1'}:{}),generate_audio:false,
-      frame_images:[{type:'image_url',image_url:{url:dataUrl},frame_type:'first_frame'}]}
-    :{model:api.model,prompt,seconds:turnSeconds,input_reference:dataUrl};
+      frame_images:[{type:'image_url',image_url:{url:dataUrl},frame_type:'first_frame'}]};
+    return {model:api.model,prompt,seconds:turnSeconds,input_reference:dataUrl};
+  };
   const hashRequest=(body:ReturnType<typeof requestBody>)=>createHash('sha256')
     .update(JSON.stringify({provider:api.provider??'openai',baseUrl:api.baseUrl.replace(/\/+$/,''),body})).digest('hex');
   const body=requestBody(), requestHash=hashRequest(body);
   const job=checkVideoJob(await checkpoint?.read());
-  const reuse = job && (job.requestHash === requestHash || ((volc || router) && job.requestHash === hashRequest(requestBody(true))));
-  const query=(id:string)=>retryVideoRead(async()=>
-    (await call(api,'GET',`${path}/${encodeURIComponent(id)}`,signal)).json() as Promise<Record<string,unknown>>,
-    '生视频查询',signal!,progress,retryDelay);
+  const reuse = job && (job.requestHash === requestHash
+    || ((volc || router) && job.requestHash === hashRequest(requestBody(true)))
+    // A submitted OpenRouter job must still be recoverable after its default changes.
+    || (router && routerResolution !== '720p' && [false, true].some(fixedRatio =>
+      job.requestHash === hashRequest(requestBody(fixedRatio, '720p')))));
+  const query=(id:string)=>retryVideoRead(async()=>{
+    const response = await (await call(api,'GET',`${queryPath}/${encodeURIComponent(id)}`,signal)).json() as Record<string,unknown>;
+    if (!minimax) return response;
+    const task = response?.task as Record<string,unknown> | undefined;
+    if (typeof task?.status !== 'string') throw new Error(`生视频查询没有返回任务状态：${redact(JSON.stringify(response),api)}`);
+    return task;
+  },'生视频查询',signal!,progress,retryDelay);
   let id: string, status: Record<string,unknown>;
   if(reuse){
     id=job.id;progress?.(`续接生视频 ${id}（${api.model}）`);status=await query(id);
   }else{
     status=await (await call(api,'POST',path,signal,body)).json() as Record<string,unknown>;
-    id=String(status?.id??'').trim();
+    id=String((minimax?status?.task_id:status?.id)??'').trim();
     if(!id)throw new Error(`生视频没有返回任务 id：${redact(JSON.stringify(status),api)}`);
     await checkpoint?.write({version:1,id,requestHash});
     progress?.(`已提交生视频 ${id}（${api.model}）`);
@@ -161,11 +174,12 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
     await delay(poll,undefined,{signal});
     status=await query(id);
   }
-  if(status.status!==(volc?'succeeded':'completed'))throw new Error(`生视频失败：${redact(JSON.stringify(status),api)}`);
+  if(status.status!==(volc||minimax?'succeeded':'completed'))throw new Error(`生视频失败：${redact(JSON.stringify(status),api)}`);
   const download=async()=>{
-    if(!volc)return call(api,'GET',`/videos/${encodeURIComponent(id)}/content${router?'?index=0':''}`,signal);
-    const url=(status.content as Record<string,unknown>|undefined)?.video_url;
-    if(typeof url!=='string'||!/^https?:\/\//.test(url))throw new Error('生视频没有返回可下载的 video_url');
+    if(!volc&&!minimax)return call(api,'GET',`/videos/${encodeURIComponent(id)}/content${router?'?index=0':''}`,signal);
+    const content=status.content as Record<string,unknown>|undefined;
+    const url=minimax?content?.url:content?.video_url;
+    if(typeof url!=='string'||!/^https?:\/\//.test(url))throw new Error('生视频没有返回可下载的视频地址');
     // Signed CDN URLs carry their own authorization; never forward the API key.
     const response=await fetch(url,{signal});
     if(!response.ok)throw new VideoHTTPError(`生视频下载 HTTP ${response.status}`,response.status);
