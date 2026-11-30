@@ -88,7 +88,7 @@ test('补全默认适配器用只读 agent 和新增工具，提交后正式发�
   const adapter = createLayeringSteps(sessioned(async task => {
     calls++;
     assert.ok(task.tools!.some(tool => tool.name === 'view_bitmap'));
-    const rules = (await readFile(partKnowledge(profile, 'completion').files('main')[1], 'utf8')).replace(/\r\n/g, '\n');
+    const rules = (await readFile(partKnowledge(profile, 'completion').files('main')[2], 'utf8')).replace(/\r\n/g, '\n');
     assert.ok(task.prompt.replace(/\r\n/g, '\n').includes(rules.trim()));
     const input = promptInput(task.prompt);
     await tool(task, 'preview_svg').execute({ path: input.sourceSvg, mode: 'blend' }, signal);
@@ -124,6 +124,29 @@ test('face 特化按完整 ID 独立读取，未特化的子组沿用通用正�
   const completion = partKnowledge(profile, 'completion');
   assert.notEqual(completion.files('main', 'face')[0], completion.files('main', 'face/eye')[0]);
   assert.ok(completion.files('main', 'face/eye')[0].endsWith(join('step11_completion', 'prompts', '9-正面遮挡补全.md')));
+});
+
+test('关节胶水按完整组 ID 装配，位于形体正文与操作约定之间', () => {
+  const completion = partKnowledge(profile, 'completion');
+  const prompts = join(completion.directory, 'prompts');
+  const jointFile = '9-关节胶水约定.md';
+  const fingers = ['arm_left', 'arm_right'].flatMap(side =>
+    ['thumb', 'index_finger', 'middle_finger', 'ring_finger', 'little_finger'].map(finger => `arms/${side}/hand/${finger}`));
+  for (const id of ['arms', 'body', ...fingers]) {
+    const own = join(prompts, 'groups', id);
+    assert.deepEqual(completion.files('main', id).slice(0, 3), [
+      join(own, '9-正面遮挡补全.md'),
+      join(own, jointFile),
+      join(prompts, '9-补全操作约定.md'),
+    ], id);
+  }
+  for (const id of ['arms/arm_left/upper_arm', 'arms/arm_left/forearm', 'arms/arm_left/hand/palm']) {
+    assert.deepEqual(completion.files('main', id).slice(0, 3), [
+      join(prompts, '9-正面遮挡补全.md'),
+      join(prompts, jointFile),
+      join(prompts, '9-补全操作约定.md'),
+    ], id);
+  }
 });
 
 test('正式调度中左右十指附加实际掌片与完整指体图片，part 不再分析子组', async t => {
