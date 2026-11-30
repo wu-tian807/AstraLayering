@@ -9,7 +9,7 @@
 | Codex 登录认证或 API 配置 | 默认模型方案；补丁版 CLI 由管线准备 |
 | C/C++ 编译工具 | 构建 Codex 补丁：macOS 用 Xcode Command Line Tools，Windows 用 Visual Studio Build Tools 的 C++ 桌面开发组件，Ubuntu／Debian 用 build-essential |
 | Xvfb | Linux 无桌面环境 |
-| FFmpeg、Seedance 视频服务 | 九轴 |
+| FFmpeg、首帧图生视频服务 | 九轴 |
 | Upscayl CLI | `2K` 至 `4K` 任务启动时自动准备 |
 
 Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-presets.md)。按用户选择准备所需软件，复用已有安装和配置。

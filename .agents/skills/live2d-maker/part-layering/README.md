@@ -12,7 +12,7 @@ pnpm part-layering --name my-character --image /绝对路径/角色.png --knowle
 pnpm section part-layering --name my-character --knowledge /绝对路径/knowledge --from-step step09 --to-step step12 --max-recursive-counts 0
 ```
 
-`--jobs`／`-j`（别名 `--agents`／`-a`）设置实际 agent 并发上限，默认 3。首次准备可用 `--standard` 调整姿态，续跑沿用已保存的选项。通用范围规则见 [独立 section](../SKILL.md#单独运行一个-section)。
+`--jobs`／`-j`（别名 `--agents`／`-a`）设置实际 agent 并发上限，默认 3。首次准备可用 `--standard` 调整姿态，续跑沿用已保存的选项。通用范围规则见[独立 section](../workflow/README.md#单独运行一个-section)。
 
 回环次数从首个待制作层计算。`0` 停在当前层，`1` 允许再做一层。停点在 `step09` 到 `step12` 时默认回环零次。允许回环时，`step09` 和 `step12` 都须在选定范围内。
 
