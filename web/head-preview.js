@@ -1,7 +1,7 @@
 import { validateHeadNineAxis, evaluatePoints, headRollLimit } from './studio/nine-axis-model.js';
 import { HeadNineAxisRenderer, shownParts, createNineAxisBitmap } from './studio/nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './studio/nine-axis-preview.js';
-import { HeadPhysicsSimulation } from './studio/head-physics.js';
+import { PhysicsSimulation } from './studio/physics.js';
 import { constrainHeadPoint, headPreviewAngles, headPointerPosition, headRollInputBlocked } from './head-motion.js';
 
 async function previewRequest(url, signal, fallback) {
@@ -111,7 +111,7 @@ export class HeadPreview {
       }), signal, '无法读取物理数据');
       const config = await response.json();
       if (signal.aborted) return;
-      this.physics = new HeadPhysicsSimulation(config, doc);
+      this.physics = new PhysicsSimulation(config, doc);
       this.physics.reset(this.parameters());
       this.physicsVersion = version; this.physicsDoc = doc; this.physicsError = false;
     } catch (error) {

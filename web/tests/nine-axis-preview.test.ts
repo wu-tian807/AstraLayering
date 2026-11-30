@@ -10,7 +10,7 @@ async function previewModule() {
     ['./studio/nine-axis-model.js', '../../.agents/skills/live2d-maker/shared/nine-axis-model.js'],
     ['./studio/nine-axis-render.js', '../../.agents/skills/live2d-maker/shared/nine-axis-render.js'],
     ['./studio/nine-axis-preview.js', '../../.agents/skills/live2d-maker/shared/nine-axis-preview.js'],
-    ['./studio/head-physics.js', '../../.agents/skills/live2d-maker/shared/head-physics.js'],
+    ['./studio/physics.js', '../../.agents/skills/live2d-maker/shared/physics.js'],
     ['./head-motion.js', '../head-motion.js'],
   ]) source = source.replace("'" + from + "'", JSON.stringify(new URL(to, import.meta.url).href));
   return import('data:text/javascript,' + encodeURIComponent(source));
@@ -196,7 +196,7 @@ test('workflow preview keeps its off-page pose, drives roll and physics, and sto
     canvasSize: { width: 400, height: 400 }, intersecting: true, available: true, view: { x: 0, y: 0, width: 10, height: 10 },
     renderer: { renderer: { setPixelRatio() {}, setSize() {} }, draw(...args: unknown[]) { draws.push(args); } } });
   preview.configureMode();
-  const configs = [1, 2].map(scale => ({ version: 1, kind: 'head-physics', groups: [{
+  const configs = [1, 2].map(scale => ({ version: 1, kind: 'physics', groups: [{
     id: 'g', name: 'Hair', inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
     pendulum: [{ length: 3, mobility: .8, delay: 1, acceleration: 1 }],
     outputs: [{ id: 'swing', vertex: 1, scale, weight: 1 }],
@@ -209,7 +209,7 @@ test('workflow preview keeps its off-page pose, drives roll and physics, and sto
       return Response.json(configs[version - 1]);
     }
     return Response.json({ nineAxis: { available: true, path: 'model', version: 1 },
-      physics: { available: true, path: 'nine-axis/physics.json', version } });
+      physics: { available: true, path: 'fixture/physics.json', version } });
   });
   await preview.update(element, 'fixture');
   const initial = preview.physics.evaluator();

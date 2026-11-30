@@ -1,4 +1,4 @@
-import { HeadPhysicsSimulation, resolvePhysicsOutput, validateHeadPhysics } from './head-physics.js';
+import { PhysicsSimulation, resolvePhysicsOutput, validatePhysics } from './physics.js';
 
 const $ = selector => document.querySelector(selector);
 const list = (selector, values) => $(selector).replaceChildren(...values.map(value => {
@@ -64,7 +64,7 @@ export class PhysicsPanel {
       if (!response.ok) throw Error('无法读取 physics.json');
       const data = await response.json();
       if (epoch !== this.epoch) return;
-      this.delivered = validateHeadPhysics(data, doc);
+      this.delivered = validatePhysics(data, doc);
       this.install(structuredClone(this.delivered));
     } catch (error) {
       if (epoch === this.epoch) $('#physics-status').textContent = error.message;
@@ -87,7 +87,7 @@ export class PhysicsPanel {
   params() { return { ParamAngleX: this.head.value, ParamAngleY: this.head.valueY, ParamAngleZ: this.head.valueZ }; }
 
   rebuildSimulation() {
-    this.simulation = new HeadPhysicsSimulation(this.config, this.head.doc);
+    this.simulation = new PhysicsSimulation(this.config, this.head.doc);
     this.simulation.reset(this.params());
     this.time = undefined;
     this.trace = [];

@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HeadPhysicsSimulation, checkPhysicsGeometry, createHeadPhysicsEvaluator, validateHeadPhysics, type HeadPhysicsDocument, type PhysicsPrimitive } from '../../shared/head-physics.js';
-import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
+import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
+import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
 
 const link = { length: 8, mobility: .9, delay: 1, acceleration: 1 };
-const profile: HeadPhysicsDocument = { version: 1, kind: 'head-physics', groups: [{ id: 'g', name: 'Group',
+const profile: PhysicsDocument = { version: 1, kind: 'physics', groups: [{ id: 'g', name: 'Group',
   inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleY', type: 'y', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
   pendulum: [link, { ...link, length: 12 }], outputs: [{ id: 'swing', vertex: 1, scale: 2, weight: 1 },
     { id: 'tip', vertex: 2, scale: 2, weight: 1 }, { id: 'lift', vertex: 1, scale: .5, weight: 1, type: 'y' }], primitives: [],
 }] };
-const group = (simulation: HeadPhysicsSimulation) => simulation.snapshot().groups[0];
-const run = (simulation: HeadPhysicsSimulation, frames: number, fps: number, params: Record<string, number>) => {
+const group = (simulation: PhysicsSimulation) => simulation.snapshot().groups[0];
+const run = (simulation: PhysicsSimulation, frames: number, fps: number, params: Record<string, number>) => {
   for (let i = 0; i < frames; i++) simulation.step(1 / fps, params);
 };
 const near = (actual: number, expected: number, precision = 1e-4) => assert.ok(Math.abs(actual - expected) < precision, `${actual} ≈ ${expected}`);
@@ -27,15 +27,15 @@ function model(...parts: HeadDeformer[]): HeadNineAxis {
   return { version: 2, kind: 'head-nine-axis', parts, deformers: [], levels: [{ id: 'hair', includes: ['hair'] }],
     headRoll: { pivot: [5, 0], parts: parts.map(p => p.id) }, parameters: [{id: 'ParamAngleZ', min: -15, max: 15, default: 0}] };
 }
-function withPrimitives(primitives: PhysicsPrimitive[]): HeadPhysicsDocument {
+function withPrimitives(primitives: PhysicsPrimitive[]): PhysicsDocument {
   const doc = structuredClone(profile); doc.groups[0].primitives = primitives; return doc;
 }
-const sway: PhysicsPrimitive = { type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 1]], direction: [0, 1], segments: 2,
+const sway: PhysicsSwayPrimitive = { type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 1]], direction: [0, 1], segments: 2,
   fixedRatio: .3, maxAngle: 22, outputY: 'lift', verticalAmplitude: 1 };
 
 test('the fixed step agrees at 30, 60 and 120 Hz along the same linearly sampled driver path', () => {
   const states = [30, 60, 120].map(fps => {
-    const sim = new HeadPhysicsSimulation(profile);
+    const sim = new PhysicsSimulation(profile);
     const every = fps / 30, sampled = [];
     let from = [0, 0, 0];
     for (const { frames, to } of [{ frames: 3, to: [23, -15, 10] }, { frames: 6, to: [-5, 12, -4] }, { frames: 3, to: [-5, 12, -4] }]) {
@@ -59,7 +59,7 @@ test('the fixed step agrees at 30, 60 and 120 Hz along the same linearly sampled
 });
 
 test('sustained roll leaves both pendulum links aimed down in world space', () => {
-  const sim = new HeadPhysicsSimulation(profile);
+  const sim = new PhysicsSimulation(profile);
   for (const z of [-15, 15]) {
     sim.reset(); run(sim, 480, 60, { ParamAngleZ: z });
     const state = group(sim);
@@ -75,7 +75,7 @@ test('sustained roll leaves both pendulum links aimed down in world space', () =
 });
 
 test('changing Z direction starts a transient and settles at the opposite world-down angle', () => {
-  const sim = new HeadPhysicsSimulation(profile);
+  const sim = new PhysicsSimulation(profile);
   sim.reset({ ParamAngleZ: -15 });
   run(sim, 1, 60, { ParamAngleZ: 15 });
   assert.ok(group(sim).angles[0] > 0 && group(sim).angles[0] < 15);
@@ -97,7 +97,7 @@ test('positional outputs measure the parent-relative link and settle to zero at 
   const config = structuredClone(profile);
   config.groups[0].outputs.push({ id: 'tipX', vertex: 2, type: 'x', scale: .1, weight: 1 },
     { id: 'tipY', vertex: 2, type: 'y', scale: .1, weight: 1 });
-  const sim = new HeadPhysicsSimulation(config), driver = { ParamAngleX: 30, ParamAngleY: 25 };
+  const sim = new PhysicsSimulation(config), driver = { ParamAngleX: 30, ParamAngleY: 25 };
   run(sim, 1, 60, driver);
   const { nodes: [root, parent, tip], outputs } = group(sim);
   assert.ok(parent[0] < root[0]);
@@ -110,12 +110,12 @@ test('positional outputs measure the parent-relative link and settle to zero at 
     assert.equal(sim.snapshot().settled, true);
     assert.equal(sim.step(1 / 60, params), false);
   }
-  const angled = new HeadPhysicsSimulation({ ...config, wind: [.3, 0] });
+  const angled = new PhysicsSimulation({ ...config, wind: [.3, 0] });
   angled.reset(driver);
   assert.deepEqual(group(angled).outputs, { swing: 0, tip: 0, lift: 0, tipX: 0, tipY: 0 });
 });
 
-const bounce: HeadPhysicsDocument['groups'][number] = {
+const bounce: PhysicsDocument['groups'][number] = {
   id: 'bounce', name: 'Bounce', gravity: [1, 0], wind: [0, 0],
   inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1, reflect: true }],
   pendulum: [{ length: 3.6, mobility: .92, delay: .85, acceleration: 1.1 }],
@@ -127,12 +127,12 @@ test('a horizontal pendulum drives another group through nod, overshoot and reco
   const config = withPrimitives([{ ...sway, outputY: 'bounce/lift', verticalAmplitude: 12 }]);
   config.groups[0].inputs = config.groups[0].inputs.filter(input => input.type === 'angle');
   config.groups.push(bounce);
-  const sim = new HeadPhysicsSimulation(config, doc);
+  const sim = new PhysicsSimulation(config, doc);
   const horizontal = () => sim.snapshot().groups[1];
   assert.deepEqual(horizontal().nodes, [[0, 0], [3.6, 0]]);
   const sample = (y: number) => {
     const pose = createPointDeformer(doc, 0, y);
-    const base = pose(strand, [0, 0, 5, 40]);
+    const base = pose(strand, new Float32Array([0, 0, 5, 40]));
     const moved = sim.evaluator()!.apply(strand.id, base, pose);
     assert.deepEqual(moved.slice(0, 2), base.slice(0, 2));
     return moved[3] - base[3];
@@ -169,25 +169,25 @@ test('cross-group sway starts at the selected output in the source chain', () =>
   const config = withPrimitives([{ ...sway, segments: 1, outputX: 'bounce/lift', outputY: undefined }]);
   config.groups.push(bounce);
   const posed = createPointDeformer(doc, 0, 0), points = posed(strand, lattice(strand));
-  const evaluate = () => createHeadPhysicsEvaluator(doc, config, { bounce: { lift: .5 } }).apply(strand.id, points, posed);
+  const evaluate = () => createPhysicsEvaluator(doc, config, { bounce: { lift: .5 } }).apply(strand.id, points, posed);
   assert.notDeepEqual(evaluate(), points);
   config.groups[1] = { ...bounce, enabled: false };
   assert.strictEqual(evaluate(), points);
   config.groups[0].primitives[0].segments = 2;
-  assert.throws(() => validateHeadPhysics(config, doc), /primitives/);
+  assert.throws(() => validatePhysics(config, doc), /primitives/);
   config.groups[0].primitives[0].segments = 1;
   config.groups[0].primitives[0].outputX = 'bounce/unknown';
-  assert.throws(() => validateHeadPhysics(config, doc), /primitives/);
+  assert.throws(() => validatePhysics(config, doc), /primitives/);
 });
 
 test('sway keeps the posed root line fixed, preserves section width and passes extrema', () => {
   const strand = part('strand'), doc = model(strand), config = withPrimitives([sway]);
-  const deform = createPointDeformer(doc, 30, 25), evaluator = createHeadPhysicsEvaluator(doc, config, {g: {swing: 1, tip: -.85}});
+  const deform = createPointDeformer(doc, 30, 25), evaluator = createPhysicsEvaluator(doc, config, {g: {swing: 1, tip: -.85}});
   const root = deform(strand, new Float32Array([0, 0, 10, 1]));
   assert.deepEqual([...evaluator.apply(strand.id, root, deform)], [...root]);
   assert.deepEqual(evaluator.anchors(deform)[0].points, [...root]);
   const withFlatRoot = withPrimitives([{ ...sway, anchor: [5, 0] }]);
-  const evalFlat = createHeadPhysicsEvaluator(doc, withFlatRoot, {g: {swing: 1, tip: -.85}});
+  const evalFlat = createPhysicsEvaluator(doc, withFlatRoot, {g: {swing: 1, tip: -.85}});
   const posed = deform(strand, new Float32Array([0, 36, 10, 36]));
   const after = evalFlat.apply(strand.id, posed, deform);
   near(Math.hypot(after[2] - after[0], after[3] - after[1]), 10);
@@ -205,7 +205,7 @@ test('wide hair strands sweep in parallel without lifting either edge', () => {
   const points = new Float32Array([0, 0, 154, 0, 0, 30, 154, 30]);
   const config = withPrimitives([{ ...sway, anchor: [[0, 0], [154, 0]] }]);
   for (const swing of [-1, 1]) {
-    const result = createHeadPhysicsEvaluator(doc, config, {g: {swing, tip: -swing, lift: .6}}).apply('strand', points, deform);
+    const result = createPhysicsEvaluator(doc, config, {g: {swing, tip: -swing, lift: .6}}).apply('strand', points, deform);
     assert.deepEqual(result.slice(0, 4), points.slice(0, 4));
     near(result[6] - result[4], 154);
     near(result[5], result[7]);
@@ -214,7 +214,7 @@ test('wide hair strands sweep in parallel without lifting either edge', () => {
 });
 
 test('wind and moving roots preserve every link length, and reset motion preserves particle positions', () => {
-  const sim = new HeadPhysicsSimulation({ ...profile, wind: [.4, 0] });
+  const sim = new PhysicsSimulation({ ...profile, wind: [.4, 0] });
   assert.ok(group(sim).nodes[1][0] > 0);
   for (let i = 0; i < 90; i++) {
     sim.step(1 / 60, { ParamAngleX: Math.sin(i) * 30, ParamAngleZ: Math.cos(i) * 15 });
@@ -232,14 +232,14 @@ test('authored and saved projections get the same physics transform as their cas
   const doc = model(strand, shadow, part('receiver'));
   const deform = createPointDeformer(doc, 30, 0), points = deform(strand, lattice(strand));
   const values = {g: {swing: 1, tip: 1, lift: .5}};
-  const frame = createHeadPhysicsEvaluator(doc, withPrimitives([sway]), values);
+  const frame = createPhysicsEvaluator(doc, withPrimitives([sway]), values);
   const expected = frame.apply('strand', points, deform);
   assert.notDeepEqual(expected, points);
   assert.deepEqual(frame.apply('shadow', points, deform), expected);
   assert.deepEqual(frame.apply('__studio__/projection', points, deform, 'strand'), expected);
   assert.equal(frame.apply('receiver', points, deform), points);
   assert.deepEqual(shadow.clip, { by: ['receiver'] });
-  const optedOut = createHeadPhysicsEvaluator(doc, withPrimitives([{ ...sway, followShadows: false }]), values);
+  const optedOut = createPhysicsEvaluator(doc, withPrimitives([{ ...sway, followShadows: false }]), values);
   assert.equal(optedOut.apply('shadow', points, deform), points);
   assert.equal(optedOut.apply('__studio__/projection', points, deform, 'strand'), points);
 });
@@ -247,28 +247,29 @@ test('authored and saved projections get the same physics transform as their cas
 test('validates the schema, references and model ranges without mutating the input', () => {
   const doc = model(part('strand')); doc.parameters!.push({ id: 'ParamAngleX', min: -40, default: 5, max: 35 });
   const input = withPrimitives([sway]), original = structuredClone(input);
-  const config = validateHeadPhysics(input, doc);
+  const config = validatePhysics(input, doc);
   assert.equal(config.fps, 60); assert.equal(config.groups[0].enabled, true);
   assert.deepEqual(config.groups[0].inputs[0].normalization, { min: -40, center: 5, max: 35 });
   assert.deepEqual(input, original);
-  assert.throws(() => validateHeadPhysics({ ...input, version: 2 }, doc), /version/);
-  assert.throws(() => validateHeadPhysics({ ...input, fps: 30 }, doc), /fps/);
-  assert.throws(() => validateHeadPhysics(withPrimitives([{ ...sway, partId: 'missing' }]), doc), /partId/);
-  assert.throws(() => validateHeadPhysics(withPrimitives([{ ...sway, fixedRatio: .9 }]), doc), /primitives/);
-  assert.throws(() => validateHeadPhysics(withPrimitives([{ ...sway, direction: [0, 2] }]), doc), /primitives/);
-  assert.throws(() => validateHeadPhysics(withPrimitives([{ ...sway, outputY: 'missing' }]), doc), /primitives/);
+  assert.throws(() => validatePhysics({ ...input, version: 2 }, doc), /version/);
+  assert.throws(() => validatePhysics({ ...input, kind: 'head-physics' }, doc), /物理：kind/);
+  assert.throws(() => validatePhysics({ ...input, fps: 30 }, doc), /fps/);
+  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, partId: 'missing' }]), doc), /partId/);
+  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, fixedRatio: .9 }]), doc), /primitives/);
+  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, direction: [0, 2] }]), doc), /primitives/);
+  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, outputY: 'missing' }]), doc), /primitives/);
   input.groups[0].pendulum[0].length = 0;
-  assert.throws(() => validateHeadPhysics(input, doc), /pendulum/);
+  assert.throws(() => validatePhysics(input, doc), /pendulum/);
   input.groups[0].pendulum[0].length = .01;
   input.groups[0].outputs[0].vertex = 3;
-  assert.throws(() => validateHeadPhysics(input, doc), /outputs/);
+  assert.throws(() => validatePhysics(input, doc), /outputs/);
 });
 
 test('an unnamed sway channel drives the corresponding pendulum segment directly', () => {
   const doc = model(part('strand'));
   const config = withPrimitives([{ ...sway, outputY: undefined }]);
   config.groups[0].outputs = [];
-  const sim = new HeadPhysicsSimulation(config, doc), deform = createPointDeformer(doc, 0, 0);
+  const sim = new PhysicsSimulation(config, doc), deform = createPointDeformer(doc, 0, 0);
   const base = lattice(doc.parts[0]);
   assert.equal(sim.evaluator()!.apply('strand', base, deform), base);
   sim.step(1 / 60, { ParamAngleX: 30 });
@@ -277,7 +278,7 @@ test('an unnamed sway channel drives the corresponding pendulum segment directly
 });
 
 test('renderer reuses the XY pose and updates only affected geometry before final roll', async () => {
-  const rendererModule = '../../shared/nine-axis-render.js';
+  const rendererModule = '../nine-axis-render.js';
   const { HeadNineAxisRenderer } = await import(rendererModule);
   const renderer = new HeadNineAxisRenderer(null, {
     render() {}, clear() {}, setRenderTarget() {}, getDrawingBufferSize: (size: { set(x: number, y: number): unknown }) => size.set(64, 64),
@@ -291,7 +292,7 @@ test('renderer reuses the XY pose and updates only affected geometry before fina
   renderer.setStaticLayers([{ uuid: 'shade', image, bounds: [0, 0, 10, 40], opacity: 255, visible: true,
     caster: 'strand', projection: { casters: [], receivers: ['receiver-uuid'] } }]);
   renderer.meshesByUuid.set('receiver-uuid', ['receiver']);
-  const physics = (swing: number) => createHeadPhysicsEvaluator(doc, config, {g: { swing, tip: swing }});
+  const physics = (swing: number) => createPhysicsEvaluator(doc, config, {g: { swing, tip: swing }});
   const frame = { x0: 0, y0: 0, width: 64, height: 64 }, shown = doc.parts.map(p => p.id);
   const draw = (swing: number) => renderer.draw(frame, 30, 0, shown, undefined, 15, { physics: physics(swing) });
   draw(.25);

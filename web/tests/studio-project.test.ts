@@ -47,13 +47,25 @@ async function linkOutput(target: string, link: string) {
   }
 }
 
-test('studio serves the head physics preview and returns 404 for retired cloth modules', async t => {
+test('studio serves the shared physics module and panel', async t => {
   const { base } = await fixture(t);
   for (const name of ['model', 'recipe', 'renderer', 'cases']) {
     const path = `/studio/physics-${name}.js`;
     assert.equal((await fetch(base + path)).status, 404, path);
   }
-  for (const name of ['head-physics', 'physics-panel']) assert.equal((await fetch(`${base}/studio/${name}.js`)).status, 200);
+  assert.equal((await fetch(`${base}/studio/head-physics.js`)).status, 404);
+  for (const name of ['physics', 'physics-panel']) assert.equal((await fetch(`${base}/studio/${name}.js`)).status, 200);
+});
+
+test('a standalone physics file does not add project metadata or extend the artifact allowlist', async t => {
+  const f = await fixture(t), path = 'nine-axis/physics.json';
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(path, JSON.stringify({ version: 1, kind: 'physics', groups: [] }));
+  const project = await f.get();
+  assert.equal(project.status, 200);
+  assert.equal(Object.hasOwn(await project.json(), 'physics'), false);
+  const artifact = await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
+  assert.equal(artifact.status, 400);
 });
 
 test('physics opens as an empty editor and leaves workspace and canvas controls usable', { timeout: 30_000 }, async t => {
@@ -139,7 +151,7 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
 test('head physics previews roll, anchors and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
   if (!page) return;
-  const f = await fixture(t), physicsPath = 'nine-axis/physics.json';
+  const f = await fixture(t), physicsPath = 'fixture/physics.json';
   const image = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#daa573' } }).png().toBuffer();
   const vertices = [[0, 0], [64, 0], [0, 64], [64, 64]];
   const part = { id: 'face', level: 'face', texture: 'layers/face.png', textureBounds: [0, 0, 64, 64], bbox: [0, 0, 64, 64], cols: 1, rows: 1,
@@ -149,7 +161,7 @@ test('head physics previews roll, anchors and temporary tuning without writing t
     headRoll: { pivot: [32, 40], parts: ['face'] },
     parameters: [{ id: 'ParamAngleX', min: -30, max: 30, default: 0, keys: [-30, 0, 30] },
       { id: 'ParamAngleZ', min: -15, max: 15, default: 0 }] };
-  const physics = JSON.stringify({ version: 1, kind: 'head-physics', groups: [{ id: 'test', name: 'Pendulum',
+  const physics = JSON.stringify({ version: 1, kind: 'physics', groups: [{ id: 'test', name: 'Pendulum',
     inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
     pendulum: [{ length: 7, mobility: .9, delay: 1, acceleration: 1.5 }],
     outputs: [{ id: 'swing', vertex: 1, scale: 2, weight: 1 }],
@@ -172,8 +184,14 @@ test('head physics previews roll, anchors and temporary tuning without writing t
   await f.put('nine-axis/step12_head-roll/.completed', '');
   await f.put(physicsPath, physics);
   const project = await (await f.get()).json();
-  assert.deepEqual({ available: project.physics.available, path: project.physics.path }, { available: true, path: physicsPath });
-  assert.ok(project.physics.version);
+  const physicsArtifact = { available: true, path: physicsPath, version: 'fixture-physics-1' };
+  await page.route(url => url.pathname === '/api/studio/project', route => route.fulfill({
+    json: { ...project, physics: physicsArtifact },
+  }));
+  await page.route(url => url.pathname === '/studio-artifact' && url.searchParams.get('path') === physicsPath, async route => {
+    assert.equal(new URL(route.request().url()).searchParams.get('version'), physicsArtifact.version);
+    await route.fulfill({ contentType: 'application/json', body: await readFile(join(f.project, physicsPath), 'utf8') });
+  });
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
     json: { doc: geometry, version: project.nineAxis.version, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
   }));

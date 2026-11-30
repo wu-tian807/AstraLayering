@@ -1,6 +1,5 @@
 import { createPointDeformer, lattice, refine } from './nine-axis-model.js';
 
-export const HEAD_PHYSICS_PATH = 'nine-axis/physics.json';
 const rad = Math.PI / 180;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const unit = ([x, y]) => { const length = Math.hypot(x, y); return [x / length, y / length]; };
@@ -26,8 +25,8 @@ export function resolvePhysicsOutput(groups, group, reference) {
   if (output) return { group: source, output };
 }
 
-export function validateHeadPhysics(physicsDoc, nineAxisDoc) {
-  const require = (ok, field) => { if (!ok) throw Error(`头部物理：${field} 无效`); };
+export function validatePhysics(physicsDoc, nineAxisDoc) {
+  const require = (ok, field) => { if (!ok) throw Error(`物理：${field} 无效`); };
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const string = value => typeof value === 'string' && !!value.trim();
   const number = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -37,7 +36,7 @@ export function validateHeadPhysics(physicsDoc, nineAxisDoc) {
   const direction = p => point(p) && Math.abs(Math.hypot(...p) - 1) < 1e-5;
   const ranges = parameterRanges(nineAxisDoc);
   const parts = nineAxisDoc && new Map(nineAxisDoc.parts.map(part => [part.id, part]));
-  require(object(physicsDoc) && physicsDoc.version === 1 && physicsDoc.kind === 'head-physics', 'kind / version');
+  require(object(physicsDoc) && physicsDoc.version === 1 && physicsDoc.kind === 'physics', 'kind / version');
   const { fps = 60 } = physicsDoc;
   require(fps === 60, 'fps');
   require(Array.isArray(physicsDoc.groups), 'groups');
@@ -100,7 +99,7 @@ export function validateHeadPhysics(physicsDoc, nineAxisDoc) {
       return { ...structuredClone(p), followShadows: p.followShadows ?? true };
     });
   }
-  return { version: 1, kind: 'head-physics', fps, gravity: [...gravity], wind: [...wind], groups };
+  return { version: 1, kind: 'physics', fps, gravity: [...gravity], wind: [...wind], groups };
 }
 
 function inputValues(group, params) {
@@ -127,11 +126,11 @@ function forceAt([gx, gy], [wx, wy], angle) {
   return { x, y, direction: length > 1e-9 ? [x / length, y / length] : [s, c] };
 }
 
-export class HeadPhysicsSimulation {
+export class PhysicsSimulation {
   constructor(physicsDoc, nineAxisDoc) {
-    this.document = validateHeadPhysics(physicsDoc, nineAxisDoc);
+    this.document = validatePhysics(physicsDoc, nineAxisDoc);
     for (const g of this.document.groups) for (const input of g.inputs) {
-      if (!input.normalization) throw Error(`头部物理：${input.param} 缺少标准化范围`);
+      if (!input.normalization) throw Error(`物理：${input.param} 缺少标准化范围`);
     }
     this.rig = nineAxisDoc && createRig(nineAxisDoc, this.document);
     this.stepDt = 1 / this.document.fps;
@@ -275,8 +274,8 @@ function poseBinding(binding, deform) {
   const [start, end] = boundsAlong(part.bbox, origin, axis);
   const side = [-axis[1], axis[0]];
   const [v0, v1] = boundsAlong(part.bbox, origin, side);
-  const posed = deform(part, [...origin, ...expandPoint(origin, axis, Math.max(1, (end - start) / 4)),
-    ...expandPoint(origin, axis, end), ...expandPoint(origin, side, v0), ...expandPoint(origin, side, v1), ...(line ? line[1] : [])]);
+  const posed = deform(part, new Float32Array([...origin, ...expandPoint(origin, axis, Math.max(1, (end - start) / 4)),
+    ...expandPoint(origin, axis, end), ...expandPoint(origin, side, v0), ...expandPoint(origin, side, v1), ...(line ? line[1] : [])]));
   const [x, y, px, py, ex, ey, ax, ay, bx, by, lx, ly] = posed;
   const [dx, dy] = Math.hypot(px - x, py - y) > 1e-6 ? unit([px - x, py - y]) : axis;
   const project = (u, v) => (u - x) * dx + (v - y) * dy;
@@ -423,8 +422,8 @@ function createFrame(rig, outputs) {
 }
 
 // Offline callers can evaluate authored output extrema without advancing time.
-export function createHeadPhysicsEvaluator(nineAxisDoc, physicsDoc, channels) {
-  return createFrame(createRig(nineAxisDoc, validateHeadPhysics(physicsDoc, nineAxisDoc)), new Map(Object.entries(channels)));
+export function createPhysicsEvaluator(nineAxisDoc, physicsDoc, channels) {
+  return createFrame(createRig(nineAxisDoc, validatePhysics(physicsDoc, nineAxisDoc)), new Map(Object.entries(channels)));
 }
 
 function* extremeValues(ids, signs = [], i = 0) {
@@ -441,7 +440,7 @@ function* extremeValues(ids, signs = [], i = 0) {
 }
 
 export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 } = {}) {
-  const config = validateHeadPhysics(physicsDoc, doc), rig = createRig(doc, config);
+  const config = validatePhysics(physicsDoc, doc), rig = createRig(doc, config);
   const ranges = parameterRanges(doc), x = ranges.get('ParamAngleX'), y = ranges.get('ParamAngleY');
   poses ??= [x.min, x.center, x.max].flatMap(x => [y.min, y.center, y.max].map(y => [x, y]));
   const samples = doc.parts.filter(p => rig.direct.has(p.id) || rig.inherited.has(p.id)).map(p => ({
@@ -465,7 +464,7 @@ export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 }
         const cross = (a, b, c) => (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]);
         for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
           const a = 2 * (j * (cols + 1) + k), b = a + 2, c = a + 2 * (cols + 1), d = c + 2;
-          if (!(cross(a, b, c) > 0 && cross(b, d, c) > 0)) throw Error(`头部物理：${p.id} 在 X=${x}、Y=${y} 的网格折叠（${j},${k}）`);
+          if (!(cross(a, b, c) > 0 && cross(b, d, c) > 0)) throw Error(`物理：${p.id} 在 X=${x}、Y=${y} 的网格折叠（${j},${k}）`);
         }
       }
       check(0);
