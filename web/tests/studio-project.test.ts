@@ -68,10 +68,9 @@ test('a standalone physics file does not add project metadata or extend the arti
   assert.equal(artifact.status, 400);
 });
 
-test('physics opens as an empty editor and leaves workspace and canvas controls usable', { timeout: 30_000 }, async t => {
+test('physics opens as an empty editor and leaves workspace and canvas controls usable', async t => {
   const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
   if (!page) return;
-  page.setDefaultTimeout(8_000);
   const f = await fixture(t);
   const size = 64;
   const png = (background: string) => sharp({ create: { width: size, height: size, channels: 4, background } }).png().toBuffer();
@@ -89,17 +88,27 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
 
   const physics = page.getByRole('tab', { name: '物理', exact: true });
   const placeholder = page.locator('#physics-workspace');
+  const diagnostics = () => page.evaluate(() => (window as any).studioDiagnostics());
   await page.goto(f.base + '/studio?workspace=physics');
   const chooser = page.locator('#task-dialog');
   await chooser.locator('[data-project]').first().waitFor();
   assert.deepEqual(await chooser.locator('[data-project]').evaluateAll(items => items.map(item => item.getAttribute('data-project'))), [f.name]);
   assert.equal(await page.locator('[data-workspace="physics"]').getAttribute('aria-selected'), 'true');
-  await chooser.locator('[data-project]').click();
-  await chooser.waitFor({ state: 'hidden' });
+  const [opened] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/studio/project'),
+    chooser.locator('[data-project]').click(),
+  ]);
+  assert.ok(opened.ok(), await opened.text());
+  await page.waitForFunction(() => (window as any).studioDiagnostics()?.busy === false);
+  assert.equal((await diagnostics()).project, f.name, await page.locator('#project-status').innerText());
+  assert.equal(await chooser.isVisible(), false);
   assert.ok(await placeholder.isVisible());
 
   await page.reload();
-  await page.locator('#document-info').waitFor();
+  await page.waitForFunction(name => {
+    const studio = (window as any).studioDiagnostics?.();
+    return studio?.project === name && !studio.busy;
+  }, f.name);
   assert.equal(await page.getByRole('tab').count(), 4);
   assert.equal(await physics.getAttribute('aria-controls'), 'physics-workspace');
   assert.equal(await physics.getAttribute('aria-selected'), 'true');
@@ -115,7 +124,6 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.ok(await page.locator('#effect-nine-axis').isDisabled());
   assert.ok(await page.locator('#effect-lighting').isEnabled());
 
-  const diagnostics = () => page.evaluate(() => (window as any).studioDiagnostics());
   const original = page.locator('[data-view="color"]'), lit = page.locator('[data-view="lit"]');
   await original.click();
   assert.equal((await diagnostics()).view, 'color');
