@@ -9,7 +9,10 @@ export type PhysicsOutput = { id: string; vertex: number; scale: number; weight:
 export type PhysicsSwayPrimitive = { partId: string; followShadows?: boolean;
   type: 'sway'; anchor: Point | [Point, Point]; direction: Point; fixedRatio: number; segments: 1 | 2 | 3; maxAngle: number;
   outputX?: string; outputY?: string; verticalAmplitude?: number };
-export type PhysicsPrimitive = PhysicsSwayPrimitive;
+export type PhysicsRigidPrimitive = { partId: string; followShadows?: boolean;
+  type: 'rigid'; anchor: Point; maxAngle: number;
+  outputX?: string; outputY?: string; verticalAmplitude?: number };
+export type PhysicsPrimitive = PhysicsSwayPrimitive | PhysicsRigidPrimitive;
 export type PhysicsGroup = { id: string; name: string; enabled?: boolean; gravity?: Point; wind?: Point; inputs: PhysicsInput[]; pendulum: PhysicsPendulumLink[];
   outputs: PhysicsOutput[]; primitives: PhysicsPrimitive[] };
 export type PhysicsDocument = { version: 1; kind: 'physics'; fps?: 60; gravity?: Point; wind?: Point; groups: PhysicsGroup[] };

@@ -87,15 +87,20 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
       const part = parts?.get(p.partId);
       if (parts) require(part && part.material !== 'transparent' && part.role !== 'mask' && !part.shadow, `${label}.partId (${p.partId})`);
       bound.add(p.partId);
-      require(p.type === 'sway', `${label}.type`);
-      const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
-      const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];
+      require(p.type === 'sway' || p.type === 'rigid', `${label}.type`);
       const first = resolvePhysicsOutput(groups, g, p.outputX);
-      require((point(p.anchor) || Math.abs(transverse) > 1e-5) && direction(p.direction) && number(p.fixedRatio, 0, .7) &&
-        Number.isInteger(p.segments) && number(p.segments, 1, 3) && number(p.maxAngle, 0, 180) &&
-        (p.outputX === undefined || first) && optional(p.outputY, ref => resolvePhysicsOutput(groups, g, ref)) &&
-        optional(p.verticalAmplitude, v => number(v, 0, 1e3)) &&
-        (first?.output.vertex ?? 1) + p.segments - 1 <= (first?.group ?? g).pendulum.length, label);
+      require((p.outputX === undefined || first) && optional(p.outputY, ref => resolvePhysicsOutput(groups, g, ref)) &&
+        optional(p.verticalAmplitude, v => number(v, 0, 1e3)), label);
+      if (p.type === 'rigid') {
+        require(point(p.anchor), `${label}.anchor`);
+        require(Number.isFinite(p.maxAngle) && p.maxAngle > 0 && p.maxAngle <= 180, `${label}.maxAngle`);
+      } else {
+        const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
+        const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];
+        require((point(p.anchor) || Math.abs(transverse) > 1e-5) && direction(p.direction) && number(p.fixedRatio, 0, .7) &&
+          Number.isInteger(p.segments) && number(p.segments, 1, 3) && number(p.maxAngle, 0, 180) &&
+          (first?.output.vertex ?? 1) + p.segments - 1 <= (first?.group ?? g).pendulum.length, label);
+      }
       return { ...structuredClone(p), followShadows: p.followShadows ?? true };
     });
   }
@@ -268,6 +273,7 @@ function boundsAlong([x0, y0, x1, y1], [ox, oy], [dx, dy]) {
 
 function poseBinding(binding, deform) {
   const { part, primitive: p } = binding;
+  if (p.type === 'rigid') return { origin: deform(part, new Float32Array(p.anchor)) };
   const line = Array.isArray(p.anchor[0]) ? p.anchor : null;
   const origin = line ? line[0] : p.anchor;
   const axis = p.direction;
@@ -307,7 +313,7 @@ function createRig(doc, physicsDoc) {
     for (const p of g.primitives) {
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       const source = first?.group ?? g;
-      const channels = Array.from({ length: p.segments }, (_, i) => {
+      const channels = Array.from({ length: p.type === 'rigid' ? 1 : p.segments }, (_, i) => {
         if (!source.enabled) return;
         const vertex = (first?.output.vertex ?? 1) + i;
         const channel = (!i && first?.output) || source.outputs.find(o => o.vertex === vertex && (!o.type || o.type === 'angle'));
@@ -370,6 +376,15 @@ function swayTransform(p, pose, angles, lift) {
   };
 }
 
+function rigidTransform([px, py], angle, lift) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return (x, y, out, i) => {
+    const dx = x - px, dy = y - py;
+    out[i] = px + c * dx - s * dy;
+    out[i + 1] = py + s * dx + c * dy + lift;
+  };
+}
+
 function primitiveTransform(binding, pose, outputs) {
   const p = binding.primitive;
   const read = channel => {
@@ -385,7 +400,9 @@ function primitiveTransform(binding, pose, outputs) {
     return clamp(direction, -limit, limit);
   });
   const lift = read(binding.lift) * (p.verticalAmplitude ?? 0);
-  if (lift || angles.some(Boolean)) return swayTransform(p, pose, angles, lift);
+  if (lift || angles.some(Boolean)) {
+    return p.type === 'rigid' ? rigidTransform(pose.origin, angles[0], lift) : swayTransform(p, pose, angles, lift);
+  }
 }
 
 function createFrame(rig, outputs) {
@@ -450,6 +467,7 @@ export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 }
     const deform = createPointDeformer(doc, x, y);
     for (const { p, rest, cols, rows } of samples) {
       const list = rig.inherited.get(p.id) ?? [rig.direct.get(p.id)];
+      const rigid = list.every(b => b.primitive.type === 'rigid');
       const keys = new Map();
       for (const b of list) collectChannels(keys, [...b.channels, b.lift]);
       const entries = [...keys];
@@ -461,10 +479,26 @@ export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 }
           return;
         }
         const pts = createFrame(rig, values).apply(p.id, base, deform);
-        const cross = (a, b, c) => (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]);
+        const label = `物理：${p.id} 在 X=${x}、Y=${y}`;
+        if (!pts.every(Number.isFinite)) throw Error(`${label} 存在非有限坐标`);
+        const cross = (points, a, b, c) => (points[b] - points[a]) * (points[c + 1] - points[a + 1]) -
+          (points[b + 1] - points[a + 1]) * (points[c] - points[a]);
+        // Physics owns new folds, including the other triangle of an already concave cell.
+        const folds = (a, b, c) => cross(base, a, b, c) > 0 && cross(pts, a, b, c) <= 0;
+        const checkLength = (a, b) => {
+          // Limit the comparison error to Float32 rounding at the stored coordinates.
+          const tolerance = 4 * 2 ** -23 * Math.max(1, Math.abs(pts[a]), Math.abs(pts[a + 1]), Math.abs(pts[b]), Math.abs(pts[b + 1]));
+          const before = Math.hypot(base[b] - base[a], base[b + 1] - base[a + 1]);
+          const after = Math.hypot(pts[b] - pts[a], pts[b + 1] - pts[a + 1]);
+          if (!(Math.abs(before - after) <= tolerance)) throw Error(`${label} 的刚体网格边长发生变化`);
+        };
         for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
           const a = 2 * (j * (cols + 1) + k), b = a + 2, c = a + 2 * (cols + 1), d = c + 2;
-          if (!(cross(a, b, c) > 0 && cross(b, d, c) > 0)) throw Error(`物理：${p.id} 在 X=${x}、Y=${y} 的网格折叠（${j},${k}）`);
+          if (folds(a, b, c) || folds(b, d, c)) throw Error(`${label} 的网格折叠（${j},${k}）`);
+          if (rigid) {
+            checkLength(a, b); checkLength(a, c); checkLength(b, c);
+            checkLength(b, d); checkLength(c, d);
+          }
         }
       }
       check(0);

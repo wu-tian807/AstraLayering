@@ -1,6 +1,7 @@
 // Task-relative paths for the current pipeline.
 // Models name their saved KRA source; PNG snapshots are derived data.
 export const headRollStep = 'step12_head-roll';
+export const headPhysicsStep = 'step13_head-physics';
 export const nineAxisSteps = ['step01_preparation', 'step02_video', 'step03_frames', 'step04_angles', 'step05_frames', 'step06_angle-xy', 'step07_jaw-line', 'step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep] as const;
 export const nineAxisGroups = ['left', 'up', 'down'] as const;
 export const nineAxisBranches = ['model', 'video'] as const;
@@ -42,6 +43,7 @@ export const nineAxisArtifacts = {
   headCornersAuthor: 'nine-axis/step11_head-angle-xy/head-xy.json', headCornersDeformers: 'nine-axis/step11_head-angle-xy/deformers.json',
   headCornersSource: 'nine-axis/step11_head-angle-xy/source.json', headCornersNotes: 'nine-axis/step11_head-angle-xy/notes.md',
   headRollDeformers: `nine-axis/${headRollStep}/deformers.json`,
+  headPhysics: `nine-axis/${headPhysicsStep}/physics.json`,
 } as const;
 export const nineAxisStages = {
   neutral: nineAxisArtifacts.preparationDeformers,

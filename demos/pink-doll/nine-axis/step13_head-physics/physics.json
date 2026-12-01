@@ -1,0 +1,457 @@
+{
+  "version": 1,
+  "kind": "physics",
+  "fps": 60,
+  "gravity": [
+    0,
+    1
+  ],
+  "wind": [
+    0,
+    0
+  ],
+  "groups": [
+    {
+      "id": "bangs",
+      "name": "前发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 0.7
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.55
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 3,
+          "mobility": 0.88,
+          "delay": 1,
+          "acceleration": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swing",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 3.819718634205488
+        }
+      ],
+      "primitives": [
+        {
+          "type": "sway",
+          "partId": "hair/bangs",
+          "anchor": [
+            [
+              550,
+              48
+            ],
+            [
+              704,
+              47
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.34,
+          "segments": 1,
+          "maxAngle": 15,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 7
+        }
+      ]
+    },
+    {
+      "id": "sidelocks",
+      "name": "侧发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 0.98
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.65
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 4,
+          "mobility": 0.9,
+          "delay": 1,
+          "acceleration": 1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swing",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 3.0155673427938066
+        }
+      ],
+      "primitives": [
+        {
+          "type": "sway",
+          "partId": "hair/side_hair/side_hair_right",
+          "anchor": [
+            [
+              521,
+              64
+            ],
+            [
+              620,
+              62
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.26,
+          "segments": 1,
+          "maxAngle": 19,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 8
+        },
+        {
+          "type": "sway",
+          "partId": "hair/side_hair/side_hair_left",
+          "anchor": [
+            [
+              634,
+              62
+            ],
+            [
+              729,
+              64
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.26,
+          "segments": 1,
+          "maxAngle": 19,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 8
+        }
+      ]
+    },
+    {
+      "id": "long-front",
+      "name": "前长发 · 双段摆",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 0.88
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 4,
+          "mobility": 0.86,
+          "delay": 1,
+          "acceleration": 1
+        },
+        {
+          "length": 5,
+          "mobility": 0.84,
+          "delay": 1.05,
+          "acceleration": 1.08
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swing",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 2.4911208483948837
+        },
+        {
+          "id": "tip",
+          "type": "angle",
+          "vertex": 2,
+          "weight": 1,
+          "scale": 2.4911208483948837
+        }
+      ],
+      "primitives": [
+        {
+          "type": "sway",
+          "partId": "hair/front_long_hair/front_long_hair_right",
+          "anchor": [
+            [
+              501,
+              181
+            ],
+            [
+              551,
+              178
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.12,
+          "segments": 2,
+          "maxAngle": 23,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 12
+        },
+        {
+          "type": "sway",
+          "partId": "hair/front_long_hair/front_long_hair_left",
+          "anchor": [
+            [
+              699,
+              178
+            ],
+            [
+              748,
+              181
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.12,
+          "segments": 2,
+          "maxAngle": 23,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 12
+        }
+      ]
+    },
+    {
+      "id": "back-base",
+      "name": "主后发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 0.68
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 5,
+          "mobility": 0.76,
+          "delay": 0.9,
+          "acceleration": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swing",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 2.864788975654116
+        }
+      ],
+      "primitives": [
+        {
+          "type": "sway",
+          "partId": "hair/back_hair/base",
+          "anchor": [
+            [
+              506,
+              70
+            ],
+            [
+              745,
+              70
+            ]
+          ],
+          "fixedRatio": 0.3,
+          "direction": [
+            0,
+            1
+          ],
+          "maxAngle": 20,
+          "verticalAmplitude": 7,
+          "outputY": "hair-bounce/lift",
+          "segments": 1
+        },
+        {
+          "type": "sway",
+          "partId": "hair/back_hair/base/underlap",
+          "anchor": [
+            [
+              525,
+              219
+            ],
+            [
+              740,
+              219
+            ]
+          ],
+          "fixedRatio": 0.09,
+          "direction": [
+            0,
+            1
+          ],
+          "maxAngle": 20,
+          "verticalAmplitude": 7,
+          "outputY": "hair-bounce/lift",
+          "segments": 1
+        }
+      ]
+    },
+    {
+      "id": "back-locks",
+      "name": "后发束 · 双段摆",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 0.98
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 5,
+          "mobility": 0.84,
+          "delay": 1,
+          "acceleration": 1.1
+        },
+        {
+          "length": 5.5,
+          "mobility": 0.84,
+          "delay": 1.05,
+          "acceleration": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "id": "swing",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 2.3873241463784303
+        },
+        {
+          "id": "tip",
+          "type": "angle",
+          "vertex": 2,
+          "weight": 1,
+          "scale": 2.3873241463784303
+        }
+      ],
+      "primitives": [
+        {
+          "type": "sway",
+          "partId": "hair/back_hair/lock_right",
+          "anchor": [
+            [
+              435,
+              101
+            ],
+            [
+              539,
+              101
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.24,
+          "segments": 2,
+          "maxAngle": 24,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 10
+        },
+        {
+          "type": "sway",
+          "partId": "hair/back_hair/lock_left",
+          "anchor": [
+            [
+              716,
+              107
+            ],
+            [
+              815,
+              107
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.24,
+          "segments": 2,
+          "maxAngle": 24,
+          "outputY": "hair-bounce/lift",
+          "verticalAmplitude": 10
+        }
+      ]
+    },
+    {
+      "id": "hair-bounce",
+      "name": "头发纵向起伏",
+      "gravity": [
+        1,
+        0
+      ],
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "reflect": true
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 3.6,
+          "mobility": 0.92,
+          "delay": 0.85,
+          "acceleration": 1.1
+        }
+      ],
+      "outputs": [
+        {
+          "id": "lift",
+          "type": "angle",
+          "vertex": 1,
+          "weight": 1,
+          "scale": 3.6
+        }
+      ],
+      "primitives": []
+    }
+  ]
+}

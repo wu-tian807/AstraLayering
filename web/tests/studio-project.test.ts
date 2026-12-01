@@ -57,15 +57,23 @@ test('studio serves the shared physics module and panel', async t => {
   for (const name of ['physics', 'physics-panel']) assert.equal((await fetch(`${base}/studio/${name}.js`)).status, 200);
 });
 
-test('a standalone physics file does not add project metadata or extend the artifact allowlist', async t => {
-  const f = await fixture(t), path = 'nine-axis/physics.json';
+test('studio discovers physics only at the standard artifact path', async t => {
+  const f = await fixture(t), path = nineAxisArtifacts.headPhysics, legacy = 'nine-axis/physics.json';
+  const config = { version: 1, kind: 'physics', groups: [] };
   await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
-  await f.put(path, JSON.stringify({ version: 1, kind: 'physics', groups: [] }));
+  await f.put(legacy, JSON.stringify(config));
   const project = await f.get();
   assert.equal(project.status, 200);
-  assert.equal(Object.hasOwn(await project.json(), 'physics'), false);
-  const artifact = await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
-  assert.equal(artifact.status, 400);
+  assert.deepEqual((await project.json()).physics, { path, available: false, version: null });
+  const artifact = (path: string) => fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
+  assert.equal((await artifact(legacy)).status, 400);
+  await f.put(path, '');
+  assert.equal((await (await f.get()).json()).physics.available, false);
+  await f.put(path, JSON.stringify(config));
+  const delivered = (await (await f.get()).json()).physics;
+  assert.deepEqual([delivered.path, delivered.available], [path, true]);
+  assert.ok(delivered.version);
+  assert.deepEqual(await (await artifact(path)).json(), config);
 });
 
 test('physics opens as an empty editor and leaves workspace and canvas controls usable', async t => {
@@ -156,10 +164,10 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.deepEqual(errors, []);
 });
 
-test('head physics previews roll, anchors and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
+test('head physics previews roll, a rigid pivot and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
   if (!page) return;
-  const f = await fixture(t), physicsPath = 'fixture/physics.json';
+  const f = await fixture(t), physicsPath = nineAxisArtifacts.headPhysics;
   const image = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#daa573' } }).png().toBuffer();
   const vertices = [[0, 0], [64, 0], [0, 64], [64, 64]];
   const part = { id: 'face', level: 'face', texture: 'layers/face.png', textureBounds: [0, 0, 64, 64], bbox: [0, 0, 64, 64], cols: 1, rows: 1,
@@ -173,7 +181,7 @@ test('head physics previews roll, anchors and temporary tuning without writing t
     inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
     pendulum: [{ length: 7, mobility: .9, delay: 1, acceleration: 1.5 }],
     outputs: [{ id: 'swing', vertex: 1, scale: 2, weight: 1 }],
-    primitives: [{ type: 'sway', partId: 'face', anchor: [32, 20], direction: [0, 1], fixedRatio: 0, segments: 1,
+    primitives: [{ type: 'rigid', partId: 'face', anchor: [32, 20],
       maxAngle: 28, outputX: 'swing', outputY: 'bounce/lift', verticalAmplitude: 5 }],
   }, {
     id: 'bounce', name: 'Bounce', gravity: [1, 0], inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1, reflect: true }],
@@ -192,14 +200,6 @@ test('head physics previews roll, anchors and temporary tuning without writing t
   await f.put('nine-axis/step12_head-roll/.completed', '');
   await f.put(physicsPath, physics);
   const project = await (await f.get()).json();
-  const physicsArtifact = { available: true, path: physicsPath, version: 'fixture-physics-1' };
-  await page.route(url => url.pathname === '/api/studio/project', route => route.fulfill({
-    json: { ...project, physics: physicsArtifact },
-  }));
-  await page.route(url => url.pathname === '/studio-artifact' && url.searchParams.get('path') === physicsPath, async route => {
-    assert.equal(new URL(route.request().url()).searchParams.get('version'), physicsArtifact.version);
-    await route.fulfill({ contentType: 'application/json', body: await readFile(join(f.project, physicsPath), 'utf8') });
-  });
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
     json: { doc: geometry, version: project.nineAxis.version, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
   }));
@@ -209,12 +209,19 @@ test('head physics previews roll, anchors and temporary tuning without writing t
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('request', request => { if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/studio')) writes.push(request.url()); });
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
-  await page.goto(f.base + '/studio?' + new URLSearchParams({ project: f.name, workspace: 'physics' }));
+  const [loaded] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/studio-artifact' && new URL(response.url()).searchParams.get('path') === physicsPath),
+    page.goto(f.base + '/studio?' + new URLSearchParams({ project: f.name, workspace: 'physics' })),
+  ]);
+  assert.equal(loaded.status(), 200);
+  assert.equal(new URL(loaded.url()).searchParams.get('version'), project.physics.version);
   await page.waitForFunction(() => (window as any).studioDiagnostics?.().physics.available, undefined, { timeout: 12_000 });
   assert.ok(await page.locator('#physics-controls').isVisible());
   assert.equal(await page.locator('#physics-workspace #nine-axis-pad, [data-physics-action]').count(), 0);
   assert.equal(await page.locator('#nine-axis-workspace #nine-axis-pad').count(), 1);
   assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.ok(await page.locator('#effect-physics').isEnabled());
+  assert.equal((await diag()).physics.config.groups[0].primitives[0].type, 'rigid');
   assert.equal(await page.locator('#physics-pendulum circle').count(), 2);
   assert.equal(await page.locator('#nine-axis-save').isVisible(), false);
   await page.locator('#actual').click();
@@ -222,6 +229,8 @@ test('head physics previews roll, anchors and temporary tuning without writing t
   const anchor = page.locator('.physics-anchor circle');
   await anchor.waitFor({ state: 'visible' });
   assert.equal(await anchor.count(), 1);
+  assert.equal(await page.locator('.physics-anchor line').count(), 0);
+  assert.equal(await page.locator('#physics-bindings li').count(), 1);
   const assertPivot = async (z: number) => {
     await page.waitForFunction(z => {
       const circle = document.querySelector('.physics-anchor circle[cx][cy]');
