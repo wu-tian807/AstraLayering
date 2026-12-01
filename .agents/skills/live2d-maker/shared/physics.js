@@ -93,7 +93,7 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
         optional(p.verticalAmplitude, v => number(v, 0, 1e3)), label);
       if (p.type === 'rigid') {
         require(point(p.anchor), `${label}.anchor`);
-        require(Number.isFinite(p.maxAngle) && p.maxAngle > 0, `${label}.maxAngle`);
+        require(Number.isFinite(p.maxAngle) && p.maxAngle > 0 && p.maxAngle <= 180, `${label}.maxAngle`);
       } else {
         const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
         const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];

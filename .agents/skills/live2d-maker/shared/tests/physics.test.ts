@@ -224,6 +224,7 @@ test('rigid requires a single finite pivot, a positive finite angle and valid ch
     [{ anchor: [5, Infinity] }, /anchor/],
     [{ maxAngle: 0 }, /maxAngle/],
     [{ maxAngle: -5 }, /maxAngle/],
+    [{ maxAngle: 181 }, /maxAngle/],
     [{ maxAngle: Infinity }, /maxAngle/],
     [{ outputX: 'missing' }, /primitives/],
     [{ outputY: 'missing' }, /primitives/],
