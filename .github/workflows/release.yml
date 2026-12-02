@@ -23,14 +23,14 @@ jobs:
   verify:
     name: Verify (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: Linux, os: ubuntu-24.04 }
-          - { platform: Windows, os: windows-2025 }
-          - { platform: macOS, os: macos-15 }
+          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
+          - { platform: Windows, os: windows-2025, timeout_minutes: 25 }
+          - { platform: macOS, os: macos-15, timeout_minutes: 25 }
     env:
       ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
     steps:
@@ -62,18 +62,35 @@ jobs:
         run: |
           npm install --global pnpm@10.33.0
           pnpm install --frozen-lockfile
+      - name: Install Linux test tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          packages=(ffmpeg krita python3-pyqt5 xauth xvfb)
+          download_packages() {
+            sudo timeout --kill-after=10s "$1" bash -e -c '
+              apt-get -o APT::Update::Error-Mode=any update
+              apt-get install --download-only --no-install-recommends -y "$@"
+            ' _ "${packages[@]}"
+          }
+          # Time-limit downloads separately so switching mirrors cannot interrupt dpkg.
+          if ! download_packages 5m; then
+            echo "::warning::Downloading Linux test packages failed on the runner mirror. Retrying with archive.ubuntu.com."
+            sudo sed -Ei 's#https?://[[:alnum:].-]+\.archive\.ubuntu\.com/ubuntu/?([[:space:]]|$)#https://archive.ubuntu.com/ubuntu\1#g' \
+              /etc/apt/sources.list.d/ubuntu.sources
+            if ! download_packages 15m; then
+              echo "::error::Unable to download Linux test packages after switching to archive.ubuntu.com."
+              exit 1
+            fi
+          fi
+          sudo apt-get install --no-download --no-install-recommends -y "${packages[@]}"
+          echo "ASTRA_TEST_KRITA=$(command -v krita)" >> "$GITHUB_ENV"
       - name: Install Chromium and Linux browser libraries
         if: runner.os == 'Linux'
         run: pnpm exec playwright install --with-deps chromium
       - name: Install Chromium
         if: runner.os != 'Linux'
         run: pnpm exec playwright install chromium
-      - name: Install Linux test tools
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg krita python3-pyqt5 xauth xvfb
-          echo "ASTRA_TEST_KRITA=$(command -v krita)" >> "$GITHUB_ENV"
       - name: Install macOS test tools
         if: runner.os == 'macOS'
         run: |
