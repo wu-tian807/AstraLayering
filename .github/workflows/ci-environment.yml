@@ -1,0 +1,36 @@
+name: Warm CI dependencies
+
+on:
+  schedule:
+    - cron: '27 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Warm (${{ matrix.platform }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
+          - { platform: Windows, os: windows-2025, timeout_minutes: 25 }
+          - { platform: macOS, os: macos-15, timeout_minutes: 25 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-environment
+        with:
+          runner-image: ${{ matrix.os }}
+      # Cache entries are saved only after the job succeeds. Exercise the
+      # native bridge before a newly prepared environment is reused by PRs.
+      - name: Test native Krita
+        working-directory: .agents/skills/live2d-maker
+        timeout-minutes: 11
+        run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
