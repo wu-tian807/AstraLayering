@@ -28,6 +28,7 @@ import { completeRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { copiedInput, inputKras } from './kra-inputs.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisProgress } from './nine-axis-progress.ts';
+import { bodyNineAxisProgress } from './body-nine-axis-progress.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
 
 export { phases } from './part-progress.ts';
@@ -251,6 +252,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     failed: nineSaved?.status === 'failed',
     since: record.run?.runner?.startedAt, reason: nineSaved?.status === 'failed' ? nineSaved.summary : undefined,
   }), summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
+  sections.push(await bodyNineAxisProgress(directory, fileSet, errors));
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const observedSections = await Promise.all(sections.map(async section => {

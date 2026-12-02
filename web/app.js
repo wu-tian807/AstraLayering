@@ -54,11 +54,11 @@ const stages = [
  {name:'人物分块',id:'part-layering'}, {name:'人物绘制',id:'raster-layering'},
  {name:'衣服分块',id:'clothing-part-layering'}, {name:'衣服绘制',id:'clothing-raster-layering'},
  {name:'穿戴组装',id:'character-assembly'}, {name:'阴影制作',id:'shadow'},
- {name:'头部九轴',id:'nine-axis'},
+ {name:'头部九轴',id:'nine-axis'}, {name:'身体九轴',id:'body-nine-axis'},
 ];
-const runnableStages=stages.filter(stage=>initial.sections?initial.sections.includes(stage.id):stage.id!=='nine-axis');
+const runnableStages=stages.filter(stage=>initial.sections?initial.sections.includes(stage.id):!['nine-axis','body-nine-axis'].includes(stage.id));
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,6];
+const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,6,7];
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
 const hasKraPreview = index => isRasterSection(index)||stages[index]?.id==='character-assembly'
@@ -76,7 +76,7 @@ function defaultStep(index) {
 }
 if (Number.isInteger(requestedStage) && requestedStage >= 0 && requestedStage < stages.length) {
  state.stage = requestedStage;
- state.selectedStep = requestedStage===6?defaultStep(requestedStage):requestedStage===0||requestedStage===2?'layers':requestedStage>=4?'step01':'step02';
+ state.selectedStep = requestedStage>=6?defaultStep(requestedStage):requestedStage===0||requestedStage===2?'layers':requestedStage>=4?'step01':'step02';
 }
 const taskParams = () => new URLSearchParams({name:state.name,dir:state.directory});
 const artifact = (path, thumbnail=false) => './artifact?'+new URLSearchParams({name:state.name,dir:state.directory,path,v:data.fileVersions?.[path]||'',...(/\.kra$/i.test(path)?{preview:'kra',...(thumbnail?{fit:'content'}:{})}:thumbnail&&/\.svg$/i.test(path)?{preview:'content'}:{})});
@@ -272,8 +272,8 @@ const stepActionHelp={
  retry:['删除这些步骤的产物、会话和 agent 尝试记录，从干净状态重做。','适合：结果方向不对，需要从头再来。'],
 };
 function stepTargets() {
- return (data.sections||[]).flatMap((section,index)=>[
-  ...(section.steps||[]).map(step=>({index,id:step.id,status:step.status,session:step.session}))]);
+ return (data.sections||[]).flatMap((section,index)=>runnableStages.some(stage=>stage.id===section.id)?[
+  ...(section.steps||[]).map(step=>({index,id:step.id,status:step.status,session:step.session}))]:[]);
 }
 const brokenSteps=(targets=stepTargets(),action='continue')=>targets.filter(target=>target.status==='running');
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
@@ -371,7 +371,9 @@ function reviewNodes(index,children) {
 function stepNode(index,step,nested=false) {
  const status=observedDisplayStatus(index,step.status,step.id);
  if(step.status==='skipped')return `<section class="step-node nested skipped-node" data-node="${index}:${step.id}"><div class="skipped-heading"><span class="phase-mark">${icon('arrow')}</span><h3>${esc(step.title)}</h3><small>无需执行</small></div></section>`;
- if(stages[index].id==='nine-axis')return nineAxisStepCard(step,{esc,icon,statusMark,statusLabel,content:nineAxisContent,
+ if(stages[index].id==='nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,content:nineAxisContent,
+  collapsed:state.collapsedSteps,selected:state.inspect&&state.stage===index?state.selectedStep:null});
+ if(stages[index].id==='body-nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,content:bodyNineAxisContent,
   collapsed:state.collapsedSteps,selected:state.inspect&&state.stage===index?state.selectedStep:null});
  const selected=state.inspect&&state.stage===index&&state.selectedStep===step.id;
  const key=`${index}:${step.id}`, closed=state.collapsedSteps.has(key);
@@ -412,6 +414,20 @@ function nineAxisContent(step) {
  const message=section?.messages?.[step.id];
  const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
  return artifacts(items,6,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(6,step);
+}
+function bodyNineAxisContent(step) {
+ const section=data.sections[7],report=section?.reports?.[step.id];
+ let items=available(stepArtifacts[7]?.[step.id]);
+ const preview=section?.previews?.[step.id];
+ if(preview?.path.endsWith('.kra')) {
+  items=items.filter(item=>item.kind!=='image');
+  items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
+  if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});
+ }
+ if(report&&!items.some(item=>item.path===report.path))items.push({path:report.path,label:'阶段报告',kind:'file'});
+ const message=section?.messages?.[step.id];
+ const notice=!message?'':step.status==='throttled'?waitBox(message):['failed','interrupted'].includes(step.status)?errorBox(message):`<p class="step-activity">${esc(message)}</p>`;
+ return artifacts(items,7,step.id,'nine-artifacts')+(section?.products?.[step.id]?'<p class="step-activity">已有产物</p>':'')+notice+processArtifacts(7,step);
 }
 function processArtifacts(index, step) {
  const directory=step.processDirectory||(step.id.startsWith('step')?stages[index].id+'/'+step.id:null);
@@ -585,6 +601,10 @@ function connectFlow() {
   link(cards[5],cards[6],connection.label,done,(cards[5].x+cards[5].w+cards[6].x-6)/2,undefined,undefined,'shadow-nine-axis');
   label(connection.detail,(cards[5].x+cards[5].w+cards[6].x-6)/2,cards[5].y+cards[5].h/2+24,status(done));
  }
+ if(cards[6]&&cards[7]){
+  const done=finished(stages[6])&&finished(stages[7]);
+  link(cards[6],cards[7],'暂未接入总调度',done,(cards[6].x+cards[6].w+cards[7].x-6)/2,undefined,undefined,'head-body-nine-axis');
+ }
  // The clothing lane hangs off the character preparation, down the left gutter.
  if(cards[0]&&cards[2]){
   const preparation=box('[data-node="0:preparation"]'),collapsed=box('[data-section="0"] .lane-collapsed-body'),from=preparation?preparation.y+40:collapsed?collapsed.y+collapsed.h/2:cards[0].y+cards[0].h+20,x=cards[0].x-34,to=cards[2].y+cards[2].h/2,state=status(!!data.reference);
@@ -692,7 +712,7 @@ function jsonLines(text) {
 // open by themselves; one the user opened or closed stays so until the page reloads.
 function configTree() {
  const scope=file=>file;
- const families=[['part-layering','人物分块'],['raster-layering','人物绘制'],['clothing-part-layering','衣服分块'],['clothing-raster-layering','衣服绘制'],['character-assembly','穿戴组装'],['shadow','阴影制作'],['head-nine-axis','头部九轴'],['shared','公共先验'],['','其他文件']];
+ const families=[['part-layering','人物分块'],['raster-layering','人物绘制'],['clothing-part-layering','衣服分块'],['clothing-raster-layering','衣服绘制'],['character-assembly','穿戴组装'],['shadow','阴影制作'],['head-nine-axis','头部九轴'],['body-nine-axis','身体九轴'],['shared','公共先验'],['','其他文件']];
  const query=state.configFilter.toLowerCase();
  const owned=file=>families.some(([prefix])=>prefix&&scope(file).startsWith(prefix+'/'));
  const count=node=>node.files.length+[...node.folders.values()].reduce((sum,child)=>sum+count(child),0);
