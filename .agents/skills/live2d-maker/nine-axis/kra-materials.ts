@@ -24,7 +24,7 @@ export type PaintStack = (PaintLayer | PaintGroup)[];
 export type StudioPaintLayer = { uuid: string; texture: string; bounds: Bounds; projection?: ProjectionBinding; groupMask?: boolean };
 type NativeProtection = { order: string[]; digests: Record<string, string>; parents?: Record<string, string> };
 export type MaterialBuilt = Built & { sourceDocument?: string; sourceRevision?: string; studioLayers?: StudioPaintLayer[]; paintStack?: PaintStack; nativeProtection?: NativeProtection };
-type MaterialContext = boolean | 'shadows' | 'face';
+type MaterialContext = boolean | 'shadows' | 'face' | 'studio';
 export type MaterialLoader = (directory: string, built: Built, signal?: AbortSignal, context?: MaterialContext, protect?: boolean) => Promise<MaterialBuilt>;
 export const KRA_MATERIAL_CACHE_VERSION = 3;
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
@@ -226,10 +226,10 @@ result = exported
  * JSON describes geometry/UUID bindings; PNG never selects the source artwork. */
 export class KraMaterials {
   private pending = new Map<string, Promise<Exported[]>>();
-  private exportLayers: MaterialExport;
-  constructor(exportLayers: MaterialExport) { this.exportLayers = exportLayers; }
+  private exportLayers?: MaterialExport;
+  constructor(exportLayers?: MaterialExport) { this.exportLayers = exportLayers; }
 
-  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: MaterialContext | 'studio' = true, protect = false): Promise<MaterialBuilt> {
+  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: MaterialContext = true, protect = false): Promise<MaterialBuilt> {
     signal?.throwIfAborted();
     const snapshot = await readKraSnapshot(root, built.doc), { document, revision, layers, selection } = snapshot;
     const doc = await bindKraDocument(root, built.doc, snapshot);
@@ -294,8 +294,9 @@ export class KraMaterials {
         if (cached) {
           const complete = await Promise.all((cached as Exported[]).map(row => row.fingerprint ? !!row.paintDigest : readFile(join(cache, row.texture)).then(() => true, () => false)));
           if (complete.every(Boolean)) return cached as Exported[];
-          await rm(cache, { recursive: true, force: true });
+          if (this.exportLayers) await rm(cache, { recursive: true, force: true });
         }
+        if (!this.exportLayers) throw Error('缺少当前 KRA 版本的原生预览材质。请先在角色工作台打开该九轴模型，完成材质导出后再预览头部物理。');
         const temporary = cache + '.' + randomUUID(); await mkdir(temporary, { recursive: true });
         try {
           const exported = await this.exportLayers(document, temporary, rows, selection.shadowLayerUuids, signal);

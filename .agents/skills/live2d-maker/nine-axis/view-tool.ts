@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { validateHeadNineAxis, keyformAt, evaluatePoints, nodes, descendants, type HeadDeformer, type HeadLevel } from '../shared/nine-axis-model.js';
 import type { Built } from './head.ts';
 import type { MaterialBuilt } from './kra-materials.ts';
+import type { PhysicsDocument } from '../shared/physics.js';
 import { previewAvailability } from './ownership.ts';
 
 // view_nine_axis: the step's current delivery, built as the program will build
@@ -28,7 +29,7 @@ const page = (width: number, height: number, overlay: string) => `<!doctype html
 <script type="importmap">{"imports":{"three":"/three.module.js"}}</script></head><body><div id="view"><img id="reference"/><canvas></canvas>${overlay}</div><script type="module">
 import { HeadNineAxisRenderer, shownParts, createNineAxisBitmap } from '/nine-axis-render.js';
 try {
-  const { doc, paintStack, studioLayers, x, y, level, masks, only, hidden, allowed, frame, mode } = await (await fetch('/args.json')).json();
+  const { doc, paintStack, studioLayers, x, y, level, masks, only, hidden, allowed, frame, mode, z, physics } = await (await fetch('/args.json')).json();
   const image = async i => createNineAxisBitmap(await (await fetch('/texture/' + i)).blob());
   const images = await Promise.all(doc.parts.map((_, i) => image(i)));
   const view = new HeadNineAxisRenderer(document.querySelector('canvas'));
@@ -36,11 +37,65 @@ try {
   view.install(doc, images, paintStack);
   view.setStaticLayers(await Promise.all(studioLayers.map(async (layer, i) => ({ ...layer, image: await image(doc.parts.length + i) }))));
   const shown = new Set([...shownParts(doc, level, { masks: new Set(masks), hidden: new Set(hidden) })].filter(id => allowed.includes(id)));
-  view.draw(frame, x, y, only.length ? new Set([...shown].filter(id => only.includes(id))) : shown);
+  const visible = only.length ? new Set([...shown].filter(id => only.includes(id))) : shown;
+  if (physics) {
+    const { PhysicsSimulation } = await import('/physics.js');
+    const simulation = new PhysicsSimulation(physics, doc);
+    window.drawPhysicsFrame = async ({ pose, ticks }) => {
+      for (const tick of ticks) simulation.step(simulation.stepDt, {ParamAngleX: tick.x, ParamAngleY: tick.y, ParamAngleZ: tick.z});
+      view.draw(frame, pose.x, pose.y, visible, undefined, pose.z, { reuseXY: true, physics: simulation.evaluator() });
+      await new Promise(requestAnimationFrame);
+    };
+  } else view.draw(frame, x, y, visible, undefined, z);
   if (mode === 'edge') window.modelPng = document.querySelector('canvas').toDataURL('image/png');
   await new Promise(requestAnimationFrame); window.rendered = 'ok';
 } catch (error) { window.rendered = String(error?.message ?? error); }
 </script></body></html>`;
+
+async function preparePreviewPage(tab: Page, width: number, height: number, overlay: string, built: MaterialBuilt,
+  doc: Built['doc'], args: Record<string, unknown>, reference?: Buffer) {
+  const { paintStack, studioLayers = [] } = built;
+  const textures = [...doc.parts, ...studioLayers].map(p => built.textures.get(p.texture!)!);
+  await tab.route(origin + '/**', async route => {
+    const path = new URL(route.request().url()).pathname, js = 'text/javascript';
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: page(width, height, overlay) });
+    if (path === '/args.json') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ doc, paintStack, studioLayers, ...args }) });
+    if (path === '/reference.png' && reference) return route.fulfill({ contentType: 'image/png', body: reference });
+    if (path.startsWith('/texture/')) return route.fulfill({ contentType: 'image/png', body: await readFile(textures[Number(path.slice(9))]) });
+    if (path === '/three.module.js' || path === '/three.core.js') return route.fulfill({ contentType: js, body: await readFile(join(three, path)) });
+    if (['/nine-axis-render.js', '/nine-axis-model.js', '/nine-axis-warp.js', '/physics.js'].includes(path)) return route.fulfill({ contentType: js, body: await readFile(join(shared, path)) });
+    return route.fulfill({ status: 404 });
+  });
+  await tab.goto(origin + '/');
+  await tab.waitForFunction(() => (globalThis as { rendered?: string }).rendered, undefined, { timeout: 60_000 });
+  const rendered = await tab.evaluate(() => (globalThis as { rendered?: string }).rendered);
+  if (rendered !== 'ok') throw new Error('渲染失败：' + rendered);
+}
+
+export type PhysicsPose = { x: number; y: number; z: number };
+export type PhysicsPreviewFrame = { pose: PhysicsPose; ticks: PhysicsPose[] };
+export async function renderPhysicsFrames(built: MaterialBuilt, crop: number[], scale: number, pose: PhysicsPose,
+  overlay: string, motion: { physics: PhysicsDocument; frames: PhysicsPreviewFrame[] } | undefined, signal: AbortSignal, session?: Browser) {
+  const [x0, y0, cw, ch] = crop, width = Math.round(cw * scale), height = Math.round(ch * scale);
+  const doc = validateHeadNineAxis(structuredClone(built.doc));
+  signal.throwIfAborted();
+  const browser = session ?? await chromium.launch({ args: browserArgs });
+  let tab: Page | undefined;
+  try {
+    tab = await browser.newPage({ viewport: { width, height } });
+    await preparePreviewPage(tab, width, height, overlay, built, doc, { ...pose, level: doc.levels.reduce((full, level) => level.includes.length > full.includes.length ? level : full).id,
+      masks: [], only: [], hidden: [], allowed: doc.parts.map(part => part.id), frame: { x0, y0, width: cw, height: ch }, physics: motion?.physics });
+    const view = tab.locator('#view');
+    if (!motion) return [await view.screenshot({ type: 'png' })];
+    const images = [];
+    for (const frame of motion.frames) {
+      signal.throwIfAborted();
+      await tab.evaluate(frame => (globalThis as unknown as { drawPhysicsFrame(value: PhysicsPreviewFrame): Promise<void> }).drawPhysicsFrame(frame), frame);
+      images.push(await view.screenshot({ type: 'png' }));
+    }
+    return images;
+  } finally { if (session) await tab?.close(); else await browser.close(); }
+}
 
 type Args = { x?: unknown; y?: unknown; frames?: unknown; level?: unknown; crop?: unknown; scale?: unknown; mode?: unknown; masks?: unknown; grid?: unknown; only?: unknown; hidden?: unknown; reference?: unknown };
 type Parameter = { id: string; min?: number; max?: number; keys?: number[]; status?: string };
@@ -177,8 +232,6 @@ export function createNineAxisViewTool(directory: string, observationDirectory: 
         for (let i = 0; i <= cols; i++) { d += 'M'; for (let j = 0; j <= rows * 5; j++) d += at(j * c + i * 5) + ' '; }
         return `<path class="nine-grid" d="${d}"/><g class="nine-points">${points.map(([px, py]) => `<circle cx="${sx(px)}" cy="${sy(py)}" r="3"/>`).join('')}</g>`;
       }).join('')}</svg>` : '';
-      const { paintStack, studioLayers = [] } = built as MaterialBuilt;
-      const textures = [...doc.parts, ...studioLayers].map(p => built.textures.get(p.texture!)!);
       signal.throwIfAborted();
       const browser = session ?? await chromium.launch({ args: browserArgs });
       let tab: Page | undefined;
@@ -186,20 +239,8 @@ export function createNineAxisViewTool(directory: string, observationDirectory: 
       let comparison: Buffer | undefined;
       try {
         tab = await browser.newPage({ viewport: { width, height } });
-        await tab.route(origin + '/**', async route => {
-          const path = new URL(route.request().url()).pathname, js = 'text/javascript';
-          if (path === '/') return route.fulfill({ contentType: 'text/html', body: page(width, height, overlay) });
-          if (path === '/args.json') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ doc, paintStack, studioLayers, x, y, level, masks, only, hidden, allowed, mode, frame: { x0, y0, width: cw, height: ch } }) });
-          if (path === '/reference.png' && reference) return route.fulfill({ contentType: 'image/png', body: reference.bytes });
-          if (path.startsWith('/texture/')) return route.fulfill({ contentType: 'image/png', body: await readFile(textures[Number(path.slice(9))]) });
-          if (path === '/three.module.js' || path === '/three.core.js') return route.fulfill({ contentType: js, body: await readFile(join(three, path)) });
-          if (['/nine-axis-render.js', '/nine-axis-model.js', '/nine-axis-warp.js'].includes(path)) return route.fulfill({ contentType: js, body: await readFile(join(shared, path)) });
-          return route.fulfill({ status: 404 });
-        });
-        await tab.goto(origin + '/');
-        await tab.waitForFunction(() => (globalThis as { rendered?: string }).rendered, undefined, { timeout: 60_000 });
-        const rendered = await tab.evaluate(() => (globalThis as { rendered?: string }).rendered);
-        if (rendered !== 'ok') throw new Error('渲染失败：' + rendered);
+        await preparePreviewPage(tab, width, height, overlay, built, doc,
+          { x, y, level, masks, only, hidden, allowed, mode, frame: { x0, y0, width: cw, height: ch } }, reference?.bytes);
         data = await tab.locator('#view').screenshot({ type: 'png' });
         if (reference) {
           // Three full-frame views in the same canvas coordinates. No fitting,

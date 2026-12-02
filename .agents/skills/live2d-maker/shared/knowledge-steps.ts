@@ -45,6 +45,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'nine-axis', step: 'step09_head-accessories', required: ['krita', 'edit_nine_axis', 'view_nine_axis'] },
   { section: 'nine-axis', step: 'step10_head-pitch', required: ['edit_nine_axis', 'view_nine_axis'] },
   { section: 'nine-axis', step: 'step11_head-angle-xy', required: ['edit_nine_axis', 'view_nine_axis'] },
+  { section: 'nine-axis', step: 'step13_head-physics', required: ['edit_head_physics', 'view_head_physics'] },
   { section: 'part-layering', step: 'step03_pose' },
   { section: 'part-layering', step: 'step04_standard' },
   { section: 'part-layering', step: 'step04_cutout' },

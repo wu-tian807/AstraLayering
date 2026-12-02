@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/头部物理制作.md"],
+    "tools": ["view_bitmap", "edit_head_physics", "view_head_physics"]
+  }
+}

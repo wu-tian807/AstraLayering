@@ -163,9 +163,7 @@ export async function runTask(options: TaskOptions, dependencies: {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
     const selected = selectedSections(run.from, run.to);
-    const steps = selected.flatMap(id => id === 'nine-axis'
-      ? ['nine_axis_view_frames', 'nine_axis_outline', 'nine_axis_head', 'nine_axis_frames', 'nine_axis_head_xy', 'nine_axis_head_jaw', 'nine_axis_head_hair', 'nine_axis_head_accessories', 'nine_axis_head_pitch', 'nine_axis_head_corners'] as const
-      : sectionAgentSteps(id, run!.standard, run!.shadowMode));
+    const steps = selected.flatMap(id => sectionAgentSteps(id, run!.standard, run!.shadowMode));
     if (environment) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
         building: () => { progress('准备中：构建补丁版 Codex，完成后自动开始；构建期间的停止请求在构建结束后生效。'); dependencies.preparing?.(run!); } });

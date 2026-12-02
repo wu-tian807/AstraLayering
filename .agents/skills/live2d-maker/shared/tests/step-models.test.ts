@@ -59,6 +59,9 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   assert.deepEqual(settings.stepModels.raster_step02, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
   assert.deepEqual(settings.stepModels.nine_axis_head_pitch, settings.stepModels.nine_axis_head);
   assert.deepEqual(settings.stepModels.nine_axis_head_corners, settings.stepModels.nine_axis_head);
+  assert.equal(stepModelSlots.nine_axis_head_physics, 'nine_axis_head_physics');
+  assert.deepEqual(settings.stepModels.nine_axis_head_physics, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
+  assert.ok(!imageSteps().includes('nine_axis_head_physics'));
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.ok(!sectionAgentSteps('clothing-part-layering').some(step => step.startsWith('clothing_raster_')));
   assert.ok(sectionAgentSteps('part-layering').includes('part_standardize'));
@@ -116,6 +119,7 @@ test('template and code defaults resolve all role efforts and native images with
     part_completion_boundary_review: 'gpt-6.1-terra-medium', part_depth: 'gpt-6.2-sol-high',
     raster_step01: 'gpt-6.2-sol-xhigh', raster_step01_review: 'gpt-6.2-sol-high', raster_step02: 'gpt-6.2-sol-medium',
     raster_step03: 'gpt-6.2-sol-medium', assembly: 'gpt-6.2-sol-high', shadow: 'gpt-6.2-sol-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
+    nine_axis_head_physics: 'gpt-6.2-sol-medium',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);

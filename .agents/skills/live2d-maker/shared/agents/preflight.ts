@@ -56,6 +56,7 @@ export function sectionAgentSteps(section: SectionId, _standard = false, shadowM
     if (section === 'clothing-part-layering') return step.startsWith('clothing_') && !step.startsWith('clothing_raster_');
     if (section === 'raster-layering') return step.startsWith('raster_');
     if (section === 'clothing-raster-layering') return step.startsWith('clothing_raster_');
+    if (section === 'nine-axis') return step.startsWith('nine_axis_');
     if (section === 'shadow') return step === (shadowMode === 'mask' ? 'shadow_mask' : 'shadow_maps');
     return step === 'assembly';
   });

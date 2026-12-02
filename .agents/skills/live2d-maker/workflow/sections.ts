@@ -14,7 +14,7 @@ import { runWorkflow as nineAxis, isArtworkOnly, help as nineAxisHelp } from '..
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { nineAxisSteps } from '../shared/nine-axis.ts';
+import { headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import { requireFFmpeg } from './ffmpeg.ts';
 import type { StepAction } from './step-actions.ts';
@@ -114,14 +114,13 @@ export const sections = {
         ffmpeg: options.ffmpeg ? resolveInput(options.name, options.ffmpeg, options.dir) : environment.codex.env?.ASTRA_STUDIO_FFMPEG });
       const retryVideo = action === 'retry' && (!options.step || ['step02_video', 'step04_angles', 'step04_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      if (options.krita) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.codex.env);
+      if (options.krita && options.step !== headPhysicsStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.codex.env);
     },
     async run(options) {
       const summary = await nineAxis(options);
       if (options.dryRun || options.selection || options.step) return { summary };
-      const last = nineAxisSteps.at(-1)!;
-      const folder = join(taskDirectory(options.name, options.dir), 'nine-axis', last);
-      return { summary, output: 'nine-axis/' + last + '/deformers.json', completed: (await readStep(folder)).status === 'completed' };
+      const folder = join(taskDirectory(options.name, options.dir), 'nine-axis', headPhysicsStep);
+      return { summary, output: nineAxisArtifacts.headPhysics, completed: (await readStep(folder)).status === 'completed' };
     },
   },
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;
