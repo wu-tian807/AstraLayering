@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24.16.0
+          cache: npm
+          cache-dependency-path: package.json
       - name: Verify Windows file symlink support
         if: runner.os == 'Windows'
         shell: pwsh
@@ -58,10 +60,16 @@ jobs:
           if (!lstatSync(link).isSymbolicLink() || readFileSync(link, 'utf8') !== 'native') throw Error('Windows file symlink probe failed');
           '@ | node --input-type=module
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install pnpm
+        timeout-minutes: 3
+        # Fetch the pinned tarball directly and reuse it from the npm cache.
+        run: >-
+          npm install --global --prefer-offline --no-audit --no-fund
+          --fetch-timeout=30000 --fetch-retries=2
+          --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=5000
+          https://registry.npmjs.org/pnpm/-/pnpm-10.33.0.tgz
       - name: Install dependencies
-        run: |
-          npm install --global pnpm@10.33.0
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Install Linux test tools
         if: runner.os == 'Linux'
         shell: bash
