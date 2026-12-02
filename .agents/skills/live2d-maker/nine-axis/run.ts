@@ -10,7 +10,7 @@ import { runContinuation } from '../shared/step-continuation.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/codex/environment.ts';
 import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
 import { CheckFailure, asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
-import { preflightAgentSteps } from '../shared/agents/preflight.ts';
+import { preflightAgentSteps, sectionAgentSteps } from '../shared/agents/preflight.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts';
@@ -28,6 +28,8 @@ import { isHairPromptPlan, readHairState, saveHairPlan, type HairPromptRound } f
 import { prepareAccessories, buildAccessories, finishAccessories, checkAccessories, checkAccessoryShadows, accessoryPreviewScope } from './accessories.ts';
 import { headPitchDirections, headPitchStage, headPitchScope, headPitchPreviewScope, seedHeadPitch, buildHeadPitch, mergeHeadPitch, checkHeadPitchDelivery, type HeadPitchDirection } from './head-pitch.ts';
 import { finishHeadRoll } from './head-roll.ts';
+import { seedHeadPhysics, finishHeadPhysics } from './head-physics.ts';
+import { createEditHeadPhysicsTool, createViewHeadPhysicsTool } from './head-physics-tool.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headCornerScope, seedHeadCorners, buildHeadCorners, finishHeadCorners } from './head-corners.ts';
 import { createNineAxisViewTool, type PreviewScope } from './view-tool.ts';
@@ -52,7 +54,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { checkOutlineFiles, runOutline } from './outline.ts';
 import sharp from 'sharp';
 import { createStepDispatcher, runStepBatch } from '../shared/step-dispatch.ts';
-import { headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
+import { headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
 import { upperBodyBox } from './turn.ts';
 import { ffmpegEnvironment, type FFmpegCheck } from '../shared/ffmpeg.ts';
 import { requireFFmpeg } from '../workflow/ffmpeg.ts';
@@ -77,6 +79,7 @@ step09_head-accessories：基于已完成脸发制作 head_accessories 的 left/
 step10_head-pitch：从完整左右结果并发制作整个头部的 up/down；两个独立上下文，完成后由程序合并。可用 --step step10_head-pitch/up 或 down 选择分支。
 step11_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
 step12_head-roll：从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
+step13_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
 部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step02_video/references/angles.json。
 `;
 
@@ -216,8 +219,9 @@ export type NineAxisDependencies = { environment?: WorkflowEnvironment; ffmpegCh
   prepareAccessories?:typeof prepareAccessories;fitAccessories?:FitHead;
   fitHeadPitch?:Partial<Record<HeadPitchDirection,FitHead>>;
   fitHeadCorners?: FitHead;
+  physicsAgents?: Agents;
   resolveInput?: (name: string, root: string) => Promise<TurnInput> };
-export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep].includes(step ?? '');
+export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep].includes(step ?? '');
 
 const facePreviewScope: PreviewScope = { includes: part => part.level === 'face' && !part.context };
 
@@ -240,7 +244,9 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   if (branch && !(requested==='step10_head-pitch'&&!group&&(headPitchDirections as readonly string[]).includes(branch))
     && (requested !== 'step04_angles' || !nineAxisBranches.includes(branch as 'model' | 'video') || group && (branch !== 'model' || !axisGroups.includes(group))))
     throw Error('--step 子项支持 step04_angles/model、video、model/left|up|down，或 step10_head-pitch/up|down');
-  const steps = nineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7) })).filter(step => !target || stepName(step.number, step.note) === target);
+  const singleStep = target ?? (requested === headPhysicsStep ? requested : undefined);
+  const steps = nineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7) }))
+    .filter(step => !singleStep || stepName(step.number, step.note) === singleStep);
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
   const root = resolveRunsDirectory(options.dir), progress = options.progress ?? (() => {}), task = taskDirectory(options.name, root), directory = join(task, 'nine-axis');
   const preparation = join(directory, 'step01_preparation'), videos = join(directory, 'step02_video'), frames = join(directory, 'step03_frames');
@@ -272,10 +278,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     return { run: pool.run.bind(pool), createSession: pool.createSession.bind(pool) };
   };
   let preflightPromise: Promise<unknown> | undefined;
-  const modelSteps = ['nine_axis_view_frames', 'nine_axis_outline', 'nine_axis_head', 'nine_axis_frames', 'nine_axis_head_xy',
-    'nine_axis_head_jaw', 'nine_axis_head_hair', 'nine_axis_head_accessories', 'nine_axis_head_pitch', 'nine_axis_head_corners'] as const;
   const preflight = () => preflightPromise ??= preflightAgentSteps(environment,
-    modelSteps.filter(step => includesStep(range, agentWorkflowStep(step))), { runsRoot: root, progress, env: environment.codex.env });
+    sectionAgentSteps('nine-axis').filter(step => selectedIds.some(id => agentWorkflowStep(step).split('/')[0] === id)
+      || selectedIds.includes('step04_angles') && step === 'nine_axis_outline'),
+    { runsRoot: root, progress, env: environment.codex.env });
   const video = () => {
     const generate: GenerateVideo = dependencies.generate ?? ((prompt, image, o) => generateVideo(requireVideoApi(environment), prompt, image, o));
     return { model: dependencies.generate ? 'injected' : environment.videoApi?.model, generate };
@@ -374,14 +380,15 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     'step10_head-pitch': 'step09_head-accessories',
     'step11_head-angle-xy': 'step10_head-pitch',
     [headRollStep]: rollUpstream,
+    [headPhysicsStep]: headRollStep,
   };
   try {
     const plan = await runSection({ directory, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
       async check(plan) {
-        if (options.dryRun || !target || plan.statuses.get(target) === 'completed') return;
-        const upstream = headUpstream[target];
+        if (options.dryRun || !singleStep || plan.statuses.get(singleStep) === 'completed') return;
+        const upstream = headUpstream[singleStep];
         if (upstream && (await readStep(join(directory, upstream))).status !== 'completed') {
-          throw Error(`${target} 需要先完成 ${upstream}：${join(directory, upstream)}`);
+          throw Error(`${singleStep} 需要先完成 ${upstream}：${join(directory, upstream)}`);
         }
       },
       async finished(step) {
@@ -392,6 +399,25 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       },
       async step(step, status) {
         if (status === 'completed') return;
+        if (step.id === headPhysicsStep) return async () => {
+          const prompt = stepKnowledge('nine-axis', step.id).render('main', {}, { taskRoot: task }).trim();
+          if (options.dryRun) return preview(prompt);
+          const upstream = join(directory, headRollStep), observations = join(step.directory, 'observations');
+          await checkDelivery(headRollStep);
+          const doc = await seedHeadPhysics(step.directory, upstream, task);
+          const cache = new KraMaterials();
+          const build = (signal: AbortSignal) => dependencies.materialize
+            ? dependencies.materialize(upstream, { doc, textures: new Map() }, signal, 'studio')
+            : cache.resolve(task, upstream, { doc, textures: new Map() }, signal, 'studio');
+          const physicsAgents = dependencies.physicsAgents ?? (await preflight(), agents());
+          const verify = () => finishHeadPhysics(step.directory, upstream, task);
+          await runAgentTurn(physicsAgents, directory, step.directory, {
+            step: 'nine_axis_head_physics', knowledge: step.id, role: 'main', session: step.id, name: '头部物理制作', prompt,
+            tools: [createBitmapTool(directory, observations), createEditHeadPhysicsTool(task, step.directory, doc),
+              createViewHeadPhysicsTool(task, step.directory, build)], verify,
+          }, options.signal);
+          summary = 'nine-axis/step13_head-physics：头部物理已完成';
+        };
         if (step.id === headRollStep) return async () => {
           if (options.dryRun) return preview(`从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜`);
           await finishHeadRoll(step.directory, join(directory, rollUpstream), task);
@@ -409,6 +435,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           };
           await fit(step.directory, headCornersPrompt(task), verify);
           await verify();
+          // Roll preserves the native material rows. Prepare the shared Studio
+          // cache here, outside agent repairs, while this step owns Krita.
+          if (!dependencies.fitHeadCorners || dependencies.materialize) {
+            const { doc } = await readUpstream(step.directory);
+            await materialize(step.directory, { doc, textures: new Map() }, options.signal, 'studio');
+          }
           summary = 'nine-axis/step11_head-angle-xy：完整头部四角已完成';
         };
         if(step.id==='step10_head-pitch')return async()=>{

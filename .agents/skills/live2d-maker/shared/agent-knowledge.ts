@@ -48,6 +48,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   nine_axis_head_accessories: { section: 'nine-axis', step: 'step09_head-accessories' },
   nine_axis_head_pitch: { section: 'nine-axis', step: 'step10_head-pitch' },
   nine_axis_head_corners: { section: 'nine-axis', step: 'step11_head-angle-xy' },
+  nine_axis_head_physics: { section: 'nine-axis', step: 'step13_head-physics' },
 };
 
 export function agentImageGeneration(step: AgentStep, directory?:string): boolean {

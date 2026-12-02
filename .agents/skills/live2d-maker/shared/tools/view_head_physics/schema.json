@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "anchors",
+        "motion"
+      ]
+    },
+    "preset": {
+      "type": "string",
+      "enum": [
+        "yaw",
+        "pitch",
+        "roll"
+      ]
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "z": {
+      "type": "number"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "partIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "crop": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "scale": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 8
+    }
+  }
+}

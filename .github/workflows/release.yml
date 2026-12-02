@@ -23,94 +23,23 @@ jobs:
   verify:
     name: Verify (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: Linux, os: ubuntu-24.04 }
-          - { platform: Windows, os: windows-2025 }
-          - { platform: macOS, os: macos-15 }
+          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
+          - { platform: Windows, os: windows-2025, timeout_minutes: 25 }
+          - { platform: macOS, os: macos-15, timeout_minutes: 25 }
     env:
       ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: ./.github/actions/ci-environment
         with:
-          node-version: 24.16.0
-      - name: Verify Windows file symlink support
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # Enable unprivileged symlinks only on this disposable CI machine.
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
-          New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 -Force | Out-Null
-          @'
-          import { lstatSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-          import { join } from 'node:path';
-          const directory = mkdtempSync(join(process.env.RUNNER_TEMP, 'file-link-'));
-          const source = join(directory, 'source'), link = join(directory, 'link');
-          writeFileSync(source, 'native');
-          symlinkSync(source, link, 'file');
-          if (!lstatSync(link).isSymbolicLink() || readFileSync(link, 'utf8') !== 'native') throw Error('Windows file symlink probe failed');
-          '@ | node --input-type=module
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install dependencies
-        run: |
-          npm install --global pnpm@10.33.0
-          pnpm install --frozen-lockfile
-      - name: Install Chromium and Linux browser libraries
-        if: runner.os == 'Linux'
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Install Chromium
-        if: runner.os != 'Linux'
-        run: pnpm exec playwright install chromium
-      - name: Install Linux test tools
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg krita python3-pyqt5 xauth xvfb
-          echo "ASTRA_TEST_KRITA=$(command -v krita)" >> "$GITHUB_ENV"
-      - name: Install macOS test tools
-        if: runner.os == 'macOS'
-        run: |
-          brew install ffmpeg
-          brew install --cask krita
-          test -x /Applications/Krita.app/Contents/MacOS/krita
-          echo 'ASTRA_TEST_KRITA=/Applications/Krita.app/Contents/MacOS/krita' >> "$GITHUB_ENV"
-      - name: Check Unix test tools
-        if: runner.os != 'Windows'
-        run: |
-          ffmpeg=$(command -v ffmpeg)
-          python=$(command -v python3)
-          "$ffmpeg" -version
-          "$python" -c 'import sys; print(sys.executable)'
-          echo "ASTRA_STUDIO_FFMPEG=$ffmpeg" >> "$GITHUB_ENV"
-          echo "ASTRA_TEST_PYTHON=$python" >> "$GITHUB_ENV"
-      - name: Install Windows test tools
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install ffmpeg --version=8.0.1 --no-progress --yes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          choco install krita --version=5.3.1 --no-progress --yes
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $bin = Join-Path $env:ChocolateyInstall 'bin'
-          $ffmpeg = Join-Path $bin 'ffmpeg.exe'
-          $krita = Join-Path $env:ProgramFiles 'Krita (x64)\bin\krita.exe'
-          $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
-          foreach ($path in @($ffmpeg, $krita, $python)) {
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing native test tool: $path" }
-          }
-          "ASTRA_STUDIO_FFMPEG=$ffmpeg" >> $env:GITHUB_ENV
-          "ASTRA_TEST_KRITA=$krita" >> $env:GITHUB_ENV
-          & $python -c 'import sys; print(sys.executable)'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "ASTRA_TEST_PYTHON=$python" >> $env:GITHUB_ENV
-          $bin >> $env:GITHUB_PATH
+          runner-image: ${{ matrix.os }}
       - name: Check publication shell syntax
         if: runner.os == 'Linux'
         run: |

@@ -413,9 +413,18 @@ function createFrame(rig, outputs) {
   };
   return {
     affects: (id, casterId) => !!bindings(id, casterId),
-    anchors: deform => [...rig.direct.values()].map(b => {
+    anchors: (deform, guides = false) => [...rig.direct.values()].map(b => {
       const pose = posedBinding(rig, deform, b);
-      return { partId: b.part.id, groupId: b.group, type: b.primitive.type, points: pose.line ? [...pose.origin, ...pose.line] : [...pose.origin] };
+      const result = { partId: b.part.id, groupId: b.group, type: b.primitive.type, points: pose.line ? [...pose.origin, ...pose.line] : [...pose.origin] };
+      if (!guides || b.primitive.type !== 'sway') return result;
+      const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, halfWidth, line } = pose;
+      const at = (u, v) => [ox + dx * u - dy * v, oy + dy * u + dx * v];
+      const boundary = v => {
+        const root = clamp(v, Math.min(0, rootWidth), Math.max(0, rootWidth)) * rootSlope;
+        return at(root + Math.max(1, end - root) * b.primitive.fixedRatio, v);
+      };
+      return { ...result, direction: [...pose.origin, ...at(Math.max(1, end) / 3, 0)],
+        fixed: line ? [...boundary(0), ...boundary(rootWidth)] : [...boundary(-halfWidth), ...boundary(halfWidth)] };
     }),
     apply(id, points, deform, casterId, out) {
       const list = bindings(id, casterId);

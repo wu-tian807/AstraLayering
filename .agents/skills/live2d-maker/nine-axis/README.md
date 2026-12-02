@@ -49,6 +49,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | `step10_head-pitch` | 继承完整左右成果；up／down 两个独立分支并发制作整个头部，程序合并上下 |
 | `step11_head-angle-xy` | 继承完整左右、上下；一个新会话统一协调脸、头发、头饰与投影的四角 |
 | `step12_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜 |
+| `step13_head-physics` | 制作头发和悬垂挂饰的被动随动 |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step02_video/references/angles.json)。
 
@@ -118,7 +119,13 @@ continue 保留本步产物和 thread，resume 保留产物并换新 thread，re
 
 ### 头部 Z 轴
 
-`step12_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。步骤由程序执行，工作台在交付完成后显示 Z 滑杆。重试四角时一并清理其派生的 Z 轴模型。
+`step12_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。步骤由程序执行，工作台在交付完成后显示 Z 滑杆。重试四角时一并清理其派生的 Z 轴和物理交付。
+
+### 头部物理
+
+`step13_head-physics` 读取已经完成的 Z 轴模型。交付 `physics.json`、`notes.md` 和程序写入的 `source.json`。九轴 X/Y、物理变形、整头 Z 旋转依次求值。运行物理步骤只需读取斜角交付时生成的原生 Studio 材质缓存。旧任务或清理过缓存的任务可先在角色工作台打开已完成的九轴模型，让工作台生成当前 KRA 版本的材质。
+
+单步可以用 `--from-step step13_head-physics` 运行。continue 复用草稿和会话，resume 保留草稿并开启新会话，retry 清理本步后重新制作。
 
 在“流程预览”中播放视频、查看选帧和模型。从九轴卡片的“打开九轴工作台”进入角色工作台，可使用控制点、鼠标跟随和 Z 轴快捷键预览，也可编辑和保存关键形。完成后通过制作页的“导出成果”保存模型、贴图、工程和说明。[工作台操作](../../../../web/README.md#九轴预览与编辑)
 

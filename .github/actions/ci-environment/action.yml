@@ -1,0 +1,114 @@
+name: Prepare CI environment
+description: Prepare and reuse the locked JavaScript dependencies, Chromium, and native test tools
+inputs:
+  runner-image:
+    description: GitHub-hosted runner label
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 24.16.0
+
+    - name: Verify Windows file symlink support
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        # Enable unprivileged symlinks only on this disposable CI machine.
+        $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+        New-Item -Path $key -Force | Out-Null
+        New-ItemProperty -Path $key -Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 -Force | Out-Null
+        @'
+        import { lstatSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+        import { join } from 'node:path';
+        const directory = mkdtempSync(join(process.env.RUNNER_TEMP, 'file-link-'));
+        const source = join(directory, 'source'), link = join(directory, 'link');
+        writeFileSync(source, 'native');
+        symlinkSync(source, link, 'file');
+        if (!lstatSync(link).isSymbolicLink() || readFileSync(link, 'utf8') !== 'native') throw Error('Windows file symlink probe failed');
+        '@ | node --input-type=module
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Identify dependency caches
+      id: environment
+      shell: bash
+      env:
+        ASTRA_CI_RUNNER_IMAGE: ${{ inputs.runner-image }}
+      run: node "$GITHUB_ACTION_PATH/environment.mjs"
+
+    - name: Cache JavaScript dependencies and Chromium
+      id: js
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ steps.environment.outputs.js }}
+        key: astra-ci-js-${{ runner.os }}-${{ runner.arch }}-${{ steps.environment.outputs.runner_image }}-${{ hashFiles('.github/actions/ci-environment/action.yml', '.github/actions/ci-environment/environment.mjs', '.github/actions/ci-environment/pnpm.mjs', 'package.json', '.agents/skills/live2d-maker/package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+
+    - name: Install pnpm
+      shell: bash
+      env:
+        ASTRA_CI_JS_HIT: ${{ steps.js.outputs.cache-hit }}
+      run: |
+        node "$GITHUB_ACTION_PATH/pnpm.mjs"
+        npm install --global --offline --no-audit --no-fund "$ASTRA_CI_JS/pnpm.tgz"
+
+    - name: Install locked JavaScript dependencies
+      shell: bash
+      env:
+        ASTRA_CI_JS_HIT: ${{ steps.js.outputs.cache-hit }}
+      run: |
+        if [[ "$ASTRA_CI_JS_HIT" == 'true' ]]; then
+          pnpm install --offline --frozen-lockfile --store-dir "$ASTRA_CI_JS/store"
+        else
+          pnpm install --frozen-lockfile --store-dir "$ASTRA_CI_JS/store"
+        fi
+
+    - name: Cache native test tools
+      if: steps.environment.outputs.image_version != ''
+      id: native
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ steps.environment.outputs.native }}
+        key: astra-ci-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.environment.outputs.runner_image }}-${{ steps.environment.outputs.image_version }}-${{ steps.environment.outputs.playwright }}-${{ hashFiles('.github/actions/ci-environment/action.yml', '.github/actions/ci-environment/native-linux.sh', '.github/actions/ci-environment/native-macos.sh', '.github/actions/ci-environment/native-windows.ps1') }}
+
+    - name: Prepare Linux native test tools
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
+      run: bash "$GITHUB_ACTION_PATH/native-linux.sh"
+
+    - name: Prepare macOS native test tools
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
+      run: bash "$GITHUB_ACTION_PATH/native-macos.sh"
+
+    - name: Prepare Windows native test tools
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
+      run: '& "$env:GITHUB_ACTION_PATH/native-windows.ps1"'
+
+    - name: Check Unix test tools
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        ffmpeg=$(command -v ffmpeg)
+        python=$(command -v python3)
+        "$ffmpeg" -version
+        "$python" -c 'import sys; print(sys.executable)'
+        echo "ASTRA_STUDIO_FFMPEG=$ffmpeg" >> "$GITHUB_ENV"
+        echo "ASTRA_TEST_PYTHON=$python" >> "$GITHUB_ENV"
+
+    - name: Install Chromium
+      if: steps.js.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm exec playwright install chromium
+
+    - name: Check Chromium startup
+      shell: bash
+      run: |
+        node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close();'

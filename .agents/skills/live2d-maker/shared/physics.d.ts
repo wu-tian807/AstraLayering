@@ -22,7 +22,7 @@ export type PhysicsSnapshot = { fps: number; settled: boolean; groups: { id: str
 type PoseDeformer = ReturnType<typeof createPointDeformer>;
 export type PhysicsEvaluator = {
   affects(partId: string, casterId?: string): boolean;
-  anchors(deform: PoseDeformer): { partId: string; groupId: string; type: PhysicsPrimitive['type']; points: number[] }[];
+  anchors(deform: PoseDeformer, guides?: boolean): { partId: string; groupId: string; type: PhysicsPrimitive['type']; points: number[]; direction?: number[]; fixed?: number[] }[];
   apply(partId: string, points: Float32Array, deform: PoseDeformer, casterId?: string, out?: Float32Array): Float32Array;
 };
 
