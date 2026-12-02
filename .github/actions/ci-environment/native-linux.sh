@@ -9,7 +9,10 @@ if [[ "$ASTRA_CI_NATIVE_HIT" == 'true' ]]; then
   # missing from that image, including Playwright's Linux libraries.
   archives=("${ASTRA_CI_NATIVE}/"*.deb)
   if (( ${#archives[@]} )); then
-    sudo apt-get install --no-download --no-install-recommends -y "${archives[@]}"
+    # APT queues explicit debs as file: acquisitions. Disable remote sources
+    # while allowing those local acquisitions and dependency ordering.
+    sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null \
+      install --no-install-recommends -y "${archives[@]}"
   fi
 else
   downloads=$(mktemp -d "$RUNNER_TEMP/astra-apt.XXXXXXXX")
