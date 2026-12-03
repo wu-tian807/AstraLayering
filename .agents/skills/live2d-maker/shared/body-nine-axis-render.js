@@ -46,6 +46,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.meshes.clear();
     this.headMeshes.clear();
     this.staticLayers = [];
+    this.doc = this.headDoc = this.paintStack = this.native = this.layerStyles = this.scene = null;
     this.clearMasks();
     this.clearComposition();
   }
@@ -55,7 +56,9 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.doc = doc;
     this.headDoc = headDoc;
     this.scene = new THREE.Scene();
+    this.paintStack = paintStack;
     this.native = paintStack === undefined ? undefined : nativeStack(paintStack, false);
+    this.layerStyles = undefined;
 
     doc.parts.forEach((p, order) => {
       const image = bodyImages[order];
@@ -81,6 +84,17 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       });
     }
 
+    this.assignNativeOrder();
+  }
+
+  setLayerStyles(styles) {
+    if (this.paintStack === undefined) return;
+    const update = stack => stack.map(layer => ({
+      ...layer, ...styles.get(layer.id),
+      ...(layer.children ? { children: update(layer.children) } : {}),
+    }));
+    this.layerStyles = styles;
+    this.native = nativeStack(update(this.paintStack), false);
     this.assignNativeOrder();
   }
 
@@ -125,12 +139,13 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     const visible = new Set();
     for (const id of shown) {
       const m = this.meshes.get(id);
-      if (!m) continue;
+      if (!m || (this.native && !this.nativeOpacity.has(id))) continue;
       if (!showShadows && m.userData.part?.shadow) continue;
       visible.add(id);
     }
     if (showHead && this.headDoc) {
       for (const [id, m] of this.headMeshes) {
+        if (this.native && !this.nativeOpacity.has(id)) continue;
         if (!showShadows && m.userData.part?.shadow) continue;
         visible.add(id);
       }
@@ -139,7 +154,8 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       const { id, layer } = m.userData;
       if (!showHead && layer.headMounted) continue;
       if (!showShadows && layer.projection) continue;
-      if (layer.groupMask ? !this.native : this.native && !this.nativeOpacity.has(id)) continue;
+      if (layer.groupMask ? !this.native || !(this.layerStyles?.get(layer.uuid)?.visible ?? layer.visible ?? true)
+        : this.native && !this.nativeOpacity.has(id)) continue;
       visible.add(id);
     }
 

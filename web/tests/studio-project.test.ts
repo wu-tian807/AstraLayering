@@ -11,6 +11,7 @@ import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
 import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow.ts';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import sharp from 'sharp';
 
 async function fixture(t: any) {
@@ -76,6 +77,35 @@ test('studio discovers physics only at the standard artifact path', async t => {
   assert.deepEqual(await (await artifact(path)).json(), config);
 });
 
+test('studio discovers preparation and then Body XYZ without changing the source or head and physics selection', async t => {
+  const f = await fixture(t);
+  const project = async () => {
+    const response = await f.get();
+    assert.ok(response.ok, await response.clone().text());
+    return response.json();
+  };
+  const { preparationDeformers, xyzDeformers, xyzRig } = bodyNineAxisArtifacts;
+  await f.put(studioArtifacts.document);
+  await f.put(nineAxisArtifacts.headPhysics, '{}');
+  await f.put(nineAxisArtifacts.preparationDeformers, '{}');
+  const before = await project();
+  assert.deepEqual(before.bodyNineAxis, { path: preparationDeformers, available: false, version: null, stage: 'preparation' });
+  await f.put(preparationDeformers, JSON.stringify({ source: { document: studioArtifacts.document } }));
+  await f.put(xyzDeformers, '');
+  const neutral = await project();
+  assert.equal(neutral.bodyNineAxis.path, preparationDeformers);
+  assert.equal(neutral.bodyNineAxis.available, true);
+  assert.equal(neutral.bodyNineAxis.stage, 'preparation');
+  await f.put(xyzDeformers, '{}');
+  const xyz = await project();
+  assert.deepEqual({ ...xyz.bodyNineAxis, version: null }, { path: xyzDeformers, available: true, version: null, stage: 'bodyXyz' });
+  await f.put(xyzRig, '{}');
+  const updated = await project();
+  assert.notEqual(updated.bodyNineAxis.version, xyz.bodyNineAxis.version);
+  for (const key of ['files', 'nineAxis', 'physics']) assert.deepEqual(updated[key], before[key]);
+  for (const name of ['model', 'render', 'rig', 'panel']) assert.equal((await fetch(f.base + '/studio/body-nine-axis-' + name + '.js')).status, 200);
+});
+
 test('physics opens as an empty editor and leaves workspace and canvas controls usable', async t => {
   const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
   if (!page) return;
@@ -117,7 +147,7 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
     const studio = (window as any).studioDiagnostics?.();
     return studio?.project === name && !studio.busy;
   }, f.name);
-  assert.equal(await page.getByRole('tab').count(), 4);
+  assert.equal(await page.getByRole('tab').count(), 5);
   assert.equal(await physics.getAttribute('aria-controls'), 'physics-workspace');
   assert.equal(await physics.getAttribute('aria-selected'), 'true');
   assert.ok(await placeholder.isVisible());

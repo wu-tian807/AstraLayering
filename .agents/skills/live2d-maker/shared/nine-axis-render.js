@@ -385,9 +385,9 @@ export class NineAxisRenderBase {
           paint(ids, source, replaceSlices && ids.length > 1);
         }
         let mask;
-        if (visibleMaskUnion && layer.masks?.length) {
-          mask = target(depth + ':mask'); clear(mask);
-          paint(layer.masks.filter(id => visible.has(id)), mask);
+        if (visibleMaskUnion) {
+          const masks = layer.masks?.filter(id => visible.has(id));
+          if (masks?.length) { mask = target(depth + ':mask'); clear(mask); paint(masks, mask); }
         } else for (const id of layer.masks ?? []) {
           if (mask) {
             const empty = target(depth + ':empty'), masked = target(depth + ':masked' + +(source === target(depth + ':masked0')));

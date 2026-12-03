@@ -985,8 +985,9 @@ dialog select {
   color: #dde1e8;
   font: inherit;
 }
-.workspace-tabs { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; }
-.workspace-tabs button { padding: 7px 4px; }
+.workspace-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+.workspace-tabs button { grid-column: span 2; padding: 7px 4px; }
+.workspace-tabs [data-workspace$="nine-axis"] { grid-column: span 3; }
 #physics-workspace > p { margin: 14px 16px; }
 .projection-row { display: flex; gap: 9px; align-items: center; padding: 8px 5px; border-radius: 4px; border: 1px solid transparent; }
 .projection-row.selected { background: #343e55; border-color: #657aa5; }
@@ -997,6 +998,20 @@ dialog select {
 /* Head nine-axis: Cubism-style deformer editor over its own canvas. */
 #nine-axis-view { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 #nine-axis-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#body-nine-axis-notes { white-space: pre-line; overflow-wrap: anywhere; }
+#body-nine-axis-controls .toggle { margin-top: 10px; }
+.body-axis + .body-axis { margin-top: 13px; }
+.body-axis .nine-param { grid-template-columns: 53px minmax(0,1fr) 36px; }
+.body-axis input[type="range"] { --fill: 0%; }
+.body-axis input[type="range"]:disabled { opacity: .45; cursor: default; }
+.body-axis output { text-align: right; font-variant-numeric: tabular-nums; }
+.body-axis .nine-keys { margin-left: 53px; }
+.body-axis .nine-keys > div { display: grid; width: 100%; grid-template-columns: repeat(auto-fit,minmax(32px,1fr)); }
+.body-axis .nine-keys button { min-width: 32px; padding-inline: 4px; }
+.body-rig-overlay polyline, .body-rig-overlay circle { stroke: #ffcf72; stroke-width: 2; }
+.body-rig-overlay polyline { fill: none; }
+.body-rig-overlay circle { fill: #343021; }
+.body-rig-overlay .ground { stroke: #81ffba; stroke-width: 2; stroke-dasharray: 6 4; }
 .nine-grid { fill: none; stroke: #6fd1ff; stroke-width: 1; opacity: .75; }
 .nine-points circle { fill: #1d3a4a; stroke: #6fd1ff; stroke-width: 1; }
 .nine-points.editable circle { fill: #e9f7ff; stroke: #1f7fb4; pointer-events: all; cursor: move; }
