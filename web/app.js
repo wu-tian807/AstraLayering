@@ -167,6 +167,10 @@ function applySnapshot(next) {
      if(hair.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===hair.next)?.title||'下一轮'}`;
     } else if(step.status==='done')step.rounds=[];
    }
+   if(index===7&&step.id==='step02_body-xyz') {
+    const body=data.sections[index]?.body;
+    if(body)step.rounds=body.rounds;
+   }
    if(index===0&&step.id==='standard')step.note=data.run?.standard===true?'标准化：已开启':data.run?.standard===false?'标准化：未开启':'标准化：未记录';
    mark(step.children);
   });
@@ -419,7 +423,7 @@ function bodyNineAxisContent(step) {
  const section=data.sections[7],report=section?.reports?.[step.id];
  let items=available(stepArtifacts[7]?.[step.id]);
  const preview=section?.previews?.[step.id];
- if(preview?.path.endsWith('.kra')) {
+ if(preview?.path.toLowerCase().endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import sharp from 'sharp';
 import { ToolCatalog } from '../../shared/codex/tool-config.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
+import { solveBodyY } from '../../shared/body-nine-axis-rig.js';
 import type { HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { createBodyEditTool } from '../edit-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';
@@ -67,14 +68,54 @@ function sampleBodyDoc(): BodyNineAxis {
   });
 }
 
-test('ToolCatalog registers edit_body_nine_axis and view_body_nine_axis with valid schemas and descriptions', () => {
+test('ToolCatalog registers the body tools with schemas and descriptions', () => {
   const catalog = new ToolCatalog();
-  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis']) {
+  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis', 'solve_body_rig']) {
     assert.ok(catalog.names().includes(name), `${name} must be registered`);
     const def = catalog.get(name);
     assert.ok(def.description.length > 20, `${name} must have a non-empty description`);
     assert.equal(def.inputSchema.type, 'object');
   }
+});
+
+test('static KRA head paint follows head_mount without a head model, and showRig changes the overlay only', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-static-head-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const step = join(root, 'body-nine-axis', 'step02_body-xyz');
+  await mkdir(step, { recursive: true });
+  const texture = join(root, 'head.png');
+  await sharp({ create: { width: 30, height: 14, channels: 4, background: '#fd297d' } }).png().toFile(texture);
+  const { doc, rig, poses, diagnostics } = solveBodyY(sampleBodyDoc(), {
+    framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+  }, { down: { pelvisDrop: 11 } });
+  await writeFile(join(step, 'rig.json'), JSON.stringify({ version: 1, ...rig, solveY: poses, diagnostics }));
+  const layer = { uuid: 'head-detail', texture: 'head.png', bounds: [40, 13, 30, 14] as [number, number, number, number], headMounted: true };
+  const view = createBodyViewTool(step, join(step, 'observations'), async () => ({
+    doc, textures: new Map([[layer.texture, texture]]), studioLayers: [layer],
+    paintStack: [{ id: layer.uuid, name: 'unbound head detail', parent: '', visible: true, opacity: 1,
+      blend: 'normal', inheritAlpha: false, parts: ['__studio__/' + layer.uuid] }],
+  }));
+  const render = async (args: object) => {
+    const [text, image] = (await view.execute(args, t.signal)).contentItems;
+    assert.equal(text.type, 'inputText');
+    assert.equal(image.type, 'inputImage');
+    return { info: JSON.parse(text.text), png: Buffer.from(image.imageUrl.split(',')[1], 'base64') };
+  };
+  const pixel = async (png: Buffer, left: number, top: number) => [...await sharp(png)
+    .extract({ left, top, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
+  const neutral = await render({});
+  const moved = await render({ y: -10 });
+  const hidden = await render({ y: -10, showHead: false });
+  const overlay = await render({ y: -10, showRig: true });
+  assert.equal(neutral.info.showHead, true);
+  const color = await pixel(neutral.png, 50, 17);
+  assert.ok(color[0] > 200 && color[1] < 80);
+  assert.deepEqual(await pixel(moved.png, 50, 28), color);
+  assert.notDeepEqual(await pixel(moved.png, 50, 17), color);
+  assert.notDeepEqual(await pixel(hidden.png, 50, 28), color);
+  assert.deepEqual(overlay.info.rig.headPivot, [60, 61]);
+  assert.equal(moved.info.rig, undefined);
+  assert.notDeepEqual(await pixel(overlay.png, 60, 61), await pixel(moved.png, 60, 61));
 });
 
 test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mirror, enforces revision, and persists compiled deformers', async t => {

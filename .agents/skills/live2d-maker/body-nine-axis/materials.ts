@@ -38,6 +38,17 @@ const exists = (path: string) => access(path).then(() => true, () => false);
 const headScopes = ['face', 'hair', 'head_accessories'];
 const headOnlyScope = (id: string) => headScopes.some(scope => withinPart(id, scope));
 
+function headOwnership(layers: ReturnType<typeof kraLayers>, id: string, bound: ReadonlySet<string>,
+  labels: (id: string) => readonly string[]) {
+  let head = bound.has(id), neck = false;
+  for (let at: string | undefined = id; at && layers.has(at); at = layers.get(at)?.parent) {
+    const names = labels(at);
+    neck ||= names.some(name => withinPart(name, 'neck'));
+    head ||= names.some(headOnlyScope);
+  }
+  return head && !neck;
+}
+
 const headModelCandidates = [
   nineAxisArtifacts.headRollDeformers,
   nineAxisArtifacts.headCornersDeformers,
@@ -142,17 +153,15 @@ export function selectBodyMaterials(
     return [id, { name, partId }];
   }));
   const ownership = (id: string) => {
-    let head = headLayerUuids.has(id);
-    let neck = false;
+    const excluded = headOwnership(layers, id, headLayerUuids, at => {
+      const label = names.get(at)!;
+      return [label.name, label.partId ?? ''];
+    });
     let inherited: string | undefined;
-    for (let at: string | undefined = id; at; at = layers.get(at)?.parent) {
-      const label = names.get(at);
-      if (!label) break;
-      neck ||= withinPart(label.name, 'neck') || withinPart(label.partId ?? '', 'neck');
-      head ||= headOnlyScope(label.name) || headOnlyScope(label.partId ?? '');
-      if (at !== id) inherited ??= label.partId;
+    for (let at = layers.get(id)?.parent; at && names.has(at) && !inherited; at = layers.get(at)?.parent) {
+      inherited = names.get(at)?.partId;
     }
-    return { excluded: head && !neck, inherited };
+    return { excluded, inherited };
   };
 
   // Body owns every visible paint layer left after removing the head. Semantic
@@ -284,5 +293,9 @@ export async function bodyMaterialSelection(
       });
     }
   }
-  return { selections, shadowLayerUuids: [...projectionBindings.keys()], projectionBindings, headLayerUuids };
+  const headPaintUuids = new Set([...layers].filter(([id]) => headOwnership(layers, id, headLayerUuids, at => {
+    const { name, namespace } = layerPartName(layers.get(at)?.name ?? '');
+    return [name, matchLayerPart(layers.get(at)?.name ?? '', partIds) ?? (namespace ? namespace + name : '')];
+  })).map(([id]) => id));
+  return { selections, shadowLayerUuids: [...projectionBindings.keys()], projectionBindings, headLayerUuids, headPaintUuids };
 }

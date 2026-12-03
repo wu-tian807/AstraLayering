@@ -23,10 +23,11 @@ export type BodyBuilt = {
   sourceDocument?: string;
   sourceRevision?: string;
   paintStack?: PaintStack;
-  studioLayers?: StudioPaintLayer[];
+  studioLayers?: BodyStudioPaintLayer[];
   headDoc?: HeadNineAxis;
   headTextures?: Map<string, string>;
 };
+export type BodyStudioPaintLayer = StudioPaintLayer & { headMounted?: boolean };
 
 export type BodyMaterialLoader = (
   directory: string,
@@ -189,8 +190,9 @@ export class BodyKraMaterials {
       headDoc = await optional(headPath);
     }
 
-    const headUuids = new Set((headDoc?.parts ?? []).map(p => p.uuid).filter((u): u is string => !!u));
     const bodyUuids = new Set(doc.parts.map(p => p.uuid).filter((u): u is string => !!u));
+    const headUuids = new Set((headDoc?.parts ?? []).filter(p => p.uuid && layers.has(p.uuid) && !bodyUuids.has(p.uuid) &&
+      p.material !== 'transparent' && !p.role && !/^neck(?:\/|$)/.test(p.id)).map(p => p.uuid!));
     const rows: MaterialRow[] = [];
     const seenKeys = new Set<string>();
     const addRow = (row: MaterialRow) => {
@@ -212,7 +214,7 @@ export class BodyKraMaterials {
       });
     }
     for (const part of headDoc?.parts ?? []) {
-      if (part.material === 'transparent' || !part.uuid || bodyUuids.has(part.uuid)) continue;
+      if (!part.uuid || !headUuids.has(part.uuid) || part.material === 'transparent' || part.role || /^neck(?:\/|$)/.test(part.id)) continue;
       addRow({
         id: '__head__/' + part.id,
         uuid: part.uuid,
@@ -222,7 +224,7 @@ export class BodyKraMaterials {
         texture: `layers/head-${part.uuid}-${hash(JSON.stringify(part.textureBounds)).slice(0, 8)}.png`,
       });
     }
-    const studioLayers: StudioPaintLayer[] = [];
+    const studioLayers: BodyStudioPaintLayer[] = [];
     for (const [id, layer] of layers) {
       if (bodyUuids.has(id) || headUuids.has(id) || !savedLayerVisible(layers, id)) continue;
       if (layer.nodetype !== 'paintlayer' && layer.nodetype !== 'transparencymask') continue;
@@ -236,11 +238,15 @@ export class BodyKraMaterials {
         groupMask,
         texture,
       });
+      const projection = selection.projectionBindings.get(id);
+      const headMounted = selection.headPaintUuids.has(id) || !!projection?.casters.length &&
+        projection.casters.every(caster => selection.headPaintUuids.has(caster));
       studioLayers.push({
         uuid: id,
         texture,
         bounds: [0, 0, 1, 1],
-        projection: selection.projectionBindings.get(id),
+        projection,
+        ...(headMounted ? { headMounted } : {}),
         ...(groupMask ? { groupMask } : {}),
       });
     }
@@ -283,7 +289,7 @@ export class BodyKraMaterials {
       part.textureBounds = row.bounds;
       headTextures.set(row.texture, join(cacheDir, row.texture));
     }
-    const resolvedStudio: StudioPaintLayer[] = [];
+    const resolvedStudio: BodyStudioPaintLayer[] = [];
     for (const layer of studioLayers) {
       const row = byId.get('__studio__/' + layer.uuid);
       if (!row || row.bounds[2] <= 0 || row.bounds[3] <= 0) continue;
@@ -291,7 +297,8 @@ export class BodyKraMaterials {
       resolvedStudio.push({ ...layer, texture: row.texture, bounds: row.bounds });
     }
 
-    const paintStack = buildBodyPaintStack(layers, doc, headDoc, resolvedStudio);
+    const headPaint = headDoc && { ...headDoc, parts: headDoc.parts.filter(p => p.uuid && headUuids.has(p.uuid) && !p.role) };
+    const paintStack = buildBodyPaintStack(layers, doc, headPaint, resolvedStudio);
     return {
       doc,
       textures,

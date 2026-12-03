@@ -18,6 +18,9 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import type { BodyBuilt } from './kra-materials.ts';
+import { bodyRigPose } from '../shared/body-nine-axis-rig.js';
+import type { Point } from '../shared/nine-axis-model.js';
+import { readBodyRig } from './rig-tool.ts';
 
 const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared');
 const three = dirname(fileURLToPath(import.meta.resolve('three')));
@@ -31,6 +34,9 @@ html,body{margin:0}
 canvas,svg{position:absolute;inset:0}
 .body-grid{fill:none;stroke:#6fd1ff;stroke-width:1;opacity:.8}
 .body-points circle{fill:#1d3a4a;stroke:#6fd1ff;stroke-width:1.2}
+.body-rig line,.body-rig polyline,.body-rig circle{stroke-width:2;stroke:#ffcf72}
+.body-rig polyline{fill:none}.body-rig circle{fill:#343021}
+.body-rig .ground{stroke:#81ffba;stroke-dasharray:6 4}
 </style>
 <script type="importmap">{"imports":{"three":"/three.module.js"}}</script></head>
 <body><div id="view"><canvas></canvas>${overlay}</div>
@@ -62,6 +68,7 @@ type FrameArgs = { x?: number; y?: number; z?: number; head?: HeadPose };
 type ViewArgs = FrameArgs & {
   frames?: FrameArgs[];
   showHead?: boolean;
+  showRig?: boolean;
   level?: 'body' | 'full';
   crop?: number[];
   scale?: number;
@@ -188,7 +195,9 @@ export function createBodyViewTool(
       const y = checkAxis(args.y, 'y', doc, 'ParamBodyAngleY');
       const z = checkAxis(args.z, 'z', doc, 'ParamBodyAngleZ');
       const head = checkHeadPose(args.head);
-      const showHead = args.showHead ?? !!built.headDoc;
+      const staticHead = built.studioLayers?.filter(layer => layer.headMounted && !layer.groupMask) ?? [];
+      const showHead = args.showHead ?? (!!built.headDoc || !!staticHead.length);
+      if (args.showRig !== undefined && typeof args.showRig !== 'boolean') throw Error('showRig 须为布尔值');
 
       const level = args.level ?? defaultLevel;
       const levelIds = doc.levels.map(l => l.id);
@@ -204,7 +213,15 @@ export function createBodyViewTool(
 
       const fallbackView = doc.canvas ? { x: 0, y: 0, width: doc.canvas[0], height: doc.canvas[1] } : { x: 0, y: 0, width: 512, height: 512 };
       const v = doc.view ?? fallbackView;
-      const crop = args.crop ?? [v.x, v.y, v.width, v.height];
+      let defaultCrop = [v.x, v.y, v.width, v.height];
+      if (showHead && staticHead.length) {
+        const left = Math.min(v.x, ...staticHead.map(l => l.bounds[0]));
+        const top = Math.min(v.y, ...staticHead.map(l => l.bounds[1]));
+        const right = Math.max(v.x + v.width, ...staticHead.map(l => l.bounds[0] + l.bounds[2]));
+        const bottom = Math.max(v.y + v.height, ...staticHead.map(l => l.bounds[1] + l.bounds[3]));
+        defaultCrop = [left, top, right - left, bottom - top];
+      }
+      const crop = args.crop ?? defaultCrop;
       if (!Array.isArray(crop) || crop.length !== 4 || crop.some(n => typeof n !== 'number' || !Number.isFinite(n)) || !(crop[2] > 0 && crop[3] > 0)) {
         throw Error('crop 须为 [x,y,width,height]，宽高大于零');
       }
@@ -247,7 +264,10 @@ export function createBodyViewTool(
 
       const sx = (val: number) => ((val - x0) * scale).toFixed(1);
       const sy = (val: number) => ((val - y0) * scale).toFixed(1);
-      const overlay = grids.length
+      const rigRecord = args.showRig ? await readBodyRig(directory) : undefined;
+      const rig = rigRecord && bodyRigPose(rigRecord, rigRecord.solveY, rigRecord.diagnostics, y);
+      const rigOverlay = rig ? drawRig(rig, sx, sy, width) : '';
+      const overlay = grids.length || rigOverlay
         ? `<svg width="${width}" height="${height}">${grids.map(({ id, cols, rows, points }) => {
             const curve = curves.get(id)!;
             const c = cols * 5 + 1;
@@ -256,7 +276,7 @@ export function createBodyViewTool(
             for (let j = 0; j <= rows; j++) { d += 'M'; for (let i = 0; i < c; i++) d += at(j * 5 * c + i) + ' '; }
             for (let i = 0; i <= cols; i++) { d += 'M'; for (let j = 0; j <= rows * 5; j++) d += at(j * c + i * 5) + ' '; }
             return `<path class="body-grid" d="${d}"/><g class="body-points">${points.map(([px, py]) => `<circle cx="${sx(px)}" cy="${sy(py)}" r="3"/>`).join('')}</g>`;
-          }).join('')}</svg>`
+          }).join('')}${rigOverlay}</svg>`
         : '';
 
       const textureFiles: string[] = [];
@@ -354,6 +374,7 @@ export function createBodyViewTool(
               height,
               savedPath: await toAgentPath(root, savedPath),
               ...(grids.length ? { grid: grids } : {}),
+              ...(rig ? { rig } : {}),
             }),
           },
           { type: 'inputImage', imageUrl: `data:image/png;base64,${data.toString('base64')}` },
@@ -361,4 +382,18 @@ export function createBodyViewTool(
       };
     },
   };
+}
+
+function drawRig(rig: ReturnType<typeof bodyRigPose>, sx: (x: number) => string, sy: (y: number) => string, width: number) {
+  const line = (points: Point[]) => `<polyline points="${points.map(([x, y]) => sx(x) + ',' + sy(y)).join(' ')}"/>`;
+  const dot = ([x, y]: Point, radius = 4) => `<circle cx="${sx(x)}" cy="${sy(y)}" r="${radius}"/>`;
+  const spine = [rig.pelvis, rig.chest, rig.neckBase, rig.headPivot];
+  const legs = Object.values(rig.legs ?? {}).map(leg => {
+    const points = [leg.hip, leg.knee, leg.ankle, leg.contact];
+    const ground = leg.locked
+      ? `<line class="ground" x1="${Number(sx(leg.contact[0])) - width * .14}" x2="${Number(sx(leg.contact[0])) + width * .14}" y1="${sy(leg.contact[1])}" y2="${sy(leg.contact[1])}"/>`
+      : '';
+    return ground + line([rig.pelvis, ...points]) + points.map(p => dot(p)).join('');
+  });
+  return `<g class="body-rig">${line(spine)}${spine.map(p => dot(p, p === rig.headPivot ? 6 : 4)).join('')}${legs.join('')}</g>`;
 }

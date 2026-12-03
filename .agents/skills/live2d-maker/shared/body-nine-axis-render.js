@@ -88,9 +88,11 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.staticLayers = layers.map((layer, index) => {
       const [x, y, width, height] = layer.bounds;
       const id = '__studio__/' + layer.uuid;
-      const m = paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment);
-      m.position.set(x + width / 2, y + height / 2, 0);
-      m.userData = { id, layer, kind: 'static' };
+      const m = layer.headMounted
+        ? makePartMesh({ bbox: [x, y, x + width, y + height], textureBounds: layer.bounds, cols: 1, rows: 1 }, layer.image, index, linearPaintFragment)
+        : paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment);
+      if (!layer.headMounted) m.position.set(x + width / 2, y + height / 2, 0);
+      Object.assign(m.userData, { id, layer, kind: 'static' });
       m.renderOrder = this.nativeOrder?.get(id) ?? index;
       this.meshes.set(id, m);
       this.scene.add(m);
@@ -135,9 +137,9 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     }
     for (const m of this.staticLayers) {
       const { id, layer } = m.userData;
+      if (!showHead && layer.headMounted) continue;
       if (!showShadows && layer.projection) continue;
-      if (layer.groupMask) continue;
-      if (this.native && !this.nativeOpacity.has(id)) continue;
+      if (layer.groupMask ? !this.native : this.native && !this.nativeOpacity.has(id)) continue;
       visible.add(id);
     }
 
@@ -167,6 +169,20 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
         }
       }
     }
+    const receiversByUuid = new Map();
+    for (const id of visible) {
+      const { part, layer } = this.meshes.get(id).userData;
+      const uuid = part?.uuid ?? layer?.uuid;
+      if (!uuid || part?.role || layer?.groupMask) continue;
+      if (!receiversByUuid.has(uuid)) receiversByUuid.set(uuid, []);
+      receiversByUuid.get(uuid).push(id);
+    }
+    for (const { userData: { id, layer } } of this.staticLayers) {
+      if (!layer.projection || !visible.has(id)) continue;
+      const by = layer.projection.receivers.flatMap(uuid => receiversByUuid.get(uuid) ?? []).filter(receiver => receiver !== id && visible.has(receiver));
+      if (by.length) clips.set(id, { by });
+      else visible.delete(id);
+    }
 
     const needed = new Set([...visible, ...[...clips.values()].flatMap(c => c.by)]);
     for (const [id, m] of this.meshes) {
@@ -187,7 +203,8 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
         m.material.uniforms.dim.value = 1;
         m.material.uniforms.paintOpacity.value = this.native ? 1 : (m.userData.part.shadow?.opacity ?? 1);
       } else if (m.userData.kind === 'static') {
-        m.material.uniforms.paintOpacity.value = this.native ? 1 : 1;
+        const { layer, grid } = m.userData;
+        if (layer.headMounted) writePoints(m, mount ? mount.transformPoints(grid.points) : grid.points);
       }
     }
 

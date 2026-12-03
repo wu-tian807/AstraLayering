@@ -138,7 +138,9 @@ export const sectionSteps = [
     step('step11_head-angle-xy', '完整头部斜角', 'pending', [], '一个会话统一调整四角，保留已完成的左右与上下。'),
     step('step12_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step13_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
-  [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点（暂未接入总调度）。')],
+  [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点。'),
+    { ...step('step02_body-xyz', '身体九轴绑定', 'pending', [], '标定骨架并求解身体 Y，核对整头衔接和足底约束。'),
+      rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] }],
 ];
 
 export function groupLayers(groups) {
@@ -225,6 +227,13 @@ stepArtifacts.push({
     file('body-nine-axis/step01_preparation/source.json', '工程来源'),
     file('body-nine-axis/step01_preparation/body_parts_manifest.json', '身体图层清单'),
     file('body-nine-axis/step01_preparation/deformers.json', '初始身体模型'),
+  ],
+  'step02_body-xyz': [
+    file('body-nine-axis/step02_body-xyz/rig.json', '身体骨架'),
+    file('body-nine-axis/step02_body-xyz/body-progress.json', '轮次进度'),
+    file('body-nine-axis/step02_body-xyz/deformers.json', '身体九轴模型'),
+    file('body-nine-axis/step02_body-xyz/notes.md', '制作说明'),
+    file('body-nine-axis/step02_body-xyz/report.md', '阶段报告'),
   ],
 });
 export function shadowInspectionArtifacts(files) {
