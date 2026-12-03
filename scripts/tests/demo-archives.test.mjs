@@ -33,9 +33,14 @@ test('Tanuki reference archive contains raster, shadow and full head motion with
 });
 
 test('Tanuki exported completion markers survive omitted process images in the workbench', async () => {
+  const run = await json('demos/tanuki-girl/run.json');
   const value = await snapshot(join(root, 'demos/tanuki-girl'), 'tanuki-girl', join(root, 'demos'));
   assert.deepEqual(value.errors, []);
-  assert.ok(value.sections.every(section => section.status === 'done'));
+  const included = new Set(Object.keys(run.sections));
+  assert.ok(value.sections.filter(section => included.has(section.id)).every(section => section.status === 'done'));
+  const bodyNineAxis = value.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(bodyNineAxis?.status, 'pending');
+  assert.equal(bodyNineAxis?.orchestrator, false);
   const nineAxis = value.sections.find(section => section.id === 'nine-axis');
   assert.equal(nineAxis.status, 'done');
   assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));

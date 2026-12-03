@@ -249,9 +249,10 @@ test('runWorkflow step01_preparation supports dry-run and idempotent completion'
 test('bodyMaterialSelection parses real demo KRA files (tanuki-girl & pink-doll) cleanly', async () => {
   for (const demo of ['tanuki-girl', 'pink-doll']) {
     const root = join(repoRoot, 'demos', demo);
-    if (!existsSync(join(root, 'nine-axis/step12_head-roll/deformers.json'))) continue;
+    const expectedHeadModel = join(root, 'nine-axis', 'step12_head-roll', 'deformers.json');
+    if (!existsSync(expectedHeadModel)) continue;
     const input = await resolveBodyInput(root);
-    assert.ok(input.upstreamHeadModel?.endsWith('step12_head-roll/deformers.json'));
+    assert.equal(input.upstreamHeadModel, expectedHeadModel);
     const selection = await bodyMaterialSelection(input.document, root, { upstreamHeadModel: input.upstreamHeadModel });
     const ids = selection.selections.map(s => s.id);
     assert.ok(ids.some(id => id === 'neck' || id.startsWith('neck::')), `${demo}: neck must be selected`);
