@@ -1,9 +1,0 @@
-{
-  "file_count": 22,
-  "all_input_files_unchanged": true,
-  "changed": [],
-  "kra_sha256": "56561f759db31d2ac8cb18697af202d3d30bdf0a3a8581d1d595b6f40ad148df",
-  "reference_sha256": "119c1d7ef01ca537a006bf49616ca68ef3b0ea4812b64d2e96a29d0dad23579d",
-  "fresh_kra_export_equals_saved_merged_rgba": true,
-  "restored_projection_equals_original_rgba": true
-}

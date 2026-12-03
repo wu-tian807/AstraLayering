@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="941" height="1672" viewBox="0 0 941 1672">
-  <g id="breast-outline" data-group-path="body/breast" fill="#E7AC99" stroke="none">
-    <path d="M 469.5 426 C 463 408 447 397 429 396 C 405 394 387 411 377 431 C 370 442 365 453 366 466 C 366 482 372 494 380 504 C 389 524 408 532 427 528 C 445 526 458 516 469.5 514 C 481 516 494 526 512 528 C 531 532 548 524 557 504 C 566 494 573 482 573 466 C 574 453 568 442 561 431 C 551 411 534 394 510 396 C 492 397 476 408 469.5 426 Z" data-repair="retain-own-lower-fabric-gradient" />
-    <path data-visible-adjustment="cleavage-ownership" d="M458 408 Q469.5 417 481 408 L481 430 L458 430 Z" />
-  </g>
-</svg>

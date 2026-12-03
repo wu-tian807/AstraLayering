@@ -71,7 +71,7 @@
 
 ## 检查结果
 
-最终保存工程已经 `inspect_shadow_mask` 独立重开检查，**passed: true，problems: []，warnings: []**。结果见 [inspection.json](inspection.json) 和 [检查总图](inspection/overview.png)，每处有完整影形、接收覆盖、复位与全部声明偏移的原生 PNG。
+最终保存工程已经 `inspect_shadow_mask` 独立重开检查，**passed: true，problems: []，warnings: []**。结果见 [inspection.json](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/shadow/step01_mask/inspection.json) 和 [检查总图](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/shadow/step01_mask/inspection/overview.png)，每处有完整影形、接收覆盖、复位与全部声明偏移的原生 PNG。
 
 - 124 个原节点全部保留；111 个原绘画层逐层原始像素完全一致。
 - 9 个原蒙版的 UUID、原所属节点 UUID、启用状态、不透明度、位置与混合方式全部保持原样。移动上臂时使用原蒙版节点，没有创建替代蒙版。
@@ -79,6 +79,6 @@
 - 关闭所有新影后与原组装有 174 个像素出现最大 1/255 通道差异，来自原生隔离组合成舍入；原层原始像素未改。没有在原图透明范围外增加非零 alpha。
 - 保存期间桥接曾自动取消进度对话框，均以实际落盘文件及独立重开原生合成确认恢复成功，最终工程可正常打开。
 
-逐层核对记录：[original-layer-check.json](review/original-layer-check.json)。像素合成核对记录：[pixel-check.json](review/pixel-check.json)。
+逐层核对记录：[original-layer-check.json](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/shadow/step01_mask/review/original-layer-check.json)。像素合成核对记录：[pixel-check.json](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/shadow/step01_mask/review/pixel-check.json)。
 
-正式交付：[character-shadowed.kra](character-shadowed.kra)、[character-shadowed.png](character-shadowed.png)、[shadows.json](shadows.json)、[face-review.png](face-review.png)。所有脚本与草稿仅位于本步骤 workspace，未修改上游或运行标记。
+正式交付：[character-shadowed.kra](character-shadowed.kra)、[character-shadowed.png](character-shadowed.png)、[shadows.json](shadows.json)、[face-review.png](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/shadow/step01_mask/face-review.png)。所有脚本与草稿仅位于本步骤 workspace，未修改上游或运行标记。

@@ -25,16 +25,16 @@ Krita 5.3.4.1 内制作，未调用生图。原尺寸 1145×1374，透明背景�
 
 最终原生检查通过、无警告。已逐图查看原尺寸脸部、六处完整影层/接收面、全部24张声明偏移、去影对照及眼球素材。原82个图层/蒙版UUID均保留；原蒙版归属、启用、坐标与模式核对一致。保存KRA合成与PNG逐像素一致。
 
-![原组装、去影、最终及两侧细发偏移，裁切不缩放](face-review.png)
+[原组装、去影、最终及两侧细发偏移，裁切不缩放](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/face-review.png)
 
-![刘海原尺寸偏移](bangs-offset-review.png)
+[刘海原尺寸偏移](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/bangs-offset-review.png)
 
-![两侧贴肤细束原尺寸偏移](side-detail-review.png)
+[两侧贴肤细束原尺寸偏移](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/side-detail-review.png)
 
-![双眼素材，左列去影、右列有影](98d13668a743-eyes-material-review.png)
+[双眼素材，左列去影、右列有影](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/98d13668a743-eyes-material-review.png)
 
-![双眼素材偏移](eyes-offset-review.png)
+[双眼素材偏移](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/eyes-offset-review.png)
 
-![颈部原尺寸偏移](neck-offset-review.png)
+[颈部原尺寸偏移](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/neck-offset-review.png)
 
-[原生检查记录](inspection.json) · [检查总览](inspection/overview.png)
+[原生检查记录](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/inspection.json) · [检查总览](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/closed-face-full-20261026/shadow/step01_mask/inspection/overview.png)

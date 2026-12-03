@@ -26,8 +26,8 @@
 
 制作中发现 Krita remove 会拆开子节点，已从只读源恢复并保存／重挂原节点树。保存后核对全部 143 个原节点 UUID、21 个原蒙版的 UUID、原父归属、启用状态与位置均保留。首轮检查的名称归属问题已通过上述真实父组与叶级来源双重记录消除。最终导出 PNG 与保存 KRA 的原生合成逐像素一致。
 
-![原尺寸脸部：原组装、去影、最终及细发偏移](face-review.png)
+[原尺寸脸部：原组装、去影、最终及细发偏移](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/face-review.png)
 
-![全部关系的原尺寸偏移局部](offsets-detail.png)
+[全部关系的原尺寸偏移局部](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/offsets-detail.png)
 
-完整影层、接收面及全身偏移：[宽发右](inspection/relation-000-review.png)、[宽发左](inspection/relation-001-review.png)、[右上睑](inspection/relation-002-review.png)、[左上睑](inspection/relation-003-review.png)、[裙口](inspection/relation-004-review.png)。检查记录：[inspection.json](inspection.json)。
+完整影层、接收面及全身偏移：[宽发右](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection/relation-000-review.png)、[宽发左](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection/relation-001-review.png)、[右上睑](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection/relation-002-review.png)、[左上睑](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection/relation-003-review.png)、[裙口](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection/relation-004-review.png)。检查记录：[inspection.json](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/jianma/shadow/step01_mask/inspection.json)。

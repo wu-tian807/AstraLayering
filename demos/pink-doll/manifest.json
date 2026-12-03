@@ -5,6 +5,14 @@
   "status": "completed",
   "exportedAt": "2026-11-30T19:13:38.072Z",
   "files": {
+    "ARCHIVE.md": {
+      "bytes": 419,
+      "sha256": "6292020045c64a2c7bfa35c9863e85218921240a51dffa98ae17c41725342245"
+    },
+    "README.md": {
+      "bytes": 1126,
+      "sha256": "c233c3b9d431c41a2d951a7a640c68fc7669b3b0fc401190653aeb0a3dcf2f85"
+    },
     "character-assembly/step01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -17,10 +25,6 @@
       "bytes": 637908,
       "sha256": "3e98ad48faa8dcf6c162002a73eebbea0a803b81fa67a8d4d5e2e55acda5cc50"
     },
-    "character-assembly/step01/report.md": {
-      "bytes": 2626,
-      "sha256": "7d56048efcec69fa630c26f3e1d38edfbb1faf2a6e2b7a6a97d8aad809944fc8"
-    },
     "clothing-part-layering/groups.json": {
       "bytes": 8145,
       "sha256": "323a511c405d627c6beffa864781a4ce34eb8b8fe5f70fabdab38f89dc7a2fa0"
@@ -28,66 +32,6 @@
     "clothing-part-layering/occlusion.json": {
       "bytes": 10450,
       "sha256": "354d5a67631cbdf19a764f6a45b4e4a38413f0348e4b974d525f4316f091b457"
-    },
-    "clothing-part-layering/parts/dress_bodice.svg": {
-      "bytes": 1451,
-      "sha256": "bab3af688b070e72aa0f17c4350293513200fadeafc44c57dd95ea1f60dfd594"
-    },
-    "clothing-part-layering/parts/image_left_shoulder_assembly.svg": {
-      "bytes": 1320,
-      "sha256": "2276d7b5b46260d4b5e590db9ae11522cada4f2ae152548c7d48be8c4e4bf985"
-    },
-    "clothing-part-layering/parts/image_left_shoulder_assembly/right_shoulder_ruffle.svg": {
-      "bytes": 1200,
-      "sha256": "933d7ed45f1a8a860ab8827cfaefc53676dafca5aaebb0c41f7e777bb59b8ba9"
-    },
-    "clothing-part-layering/parts/image_left_shoulder_assembly/right_shoulder_strap.svg": {
-      "bytes": 517,
-      "sha256": "3a0cdc441463c8052303aa0e329259a54979db15f9f397c2621a64fd209b0932"
-    },
-    "clothing-part-layering/parts/image_right_shoulder_assembly.svg": {
-      "bytes": 1073,
-      "sha256": "3e9b2be2e1a910809d0544a05cf6babddb6c071ebad09dd8f32399d11323afc7"
-    },
-    "clothing-part-layering/parts/image_right_shoulder_assembly/left_shoulder_ruffle.svg": {
-      "bytes": 1115,
-      "sha256": "e40bdda214a092d97cb46d4c78faeceb641d8a699d3f0d0ead95edbd23b358bc"
-    },
-    "clothing-part-layering/parts/image_right_shoulder_assembly/left_shoulder_strap.svg": {
-      "bytes": 775,
-      "sha256": "ad984af6bbee2840600997f23d9b5873d8da223b6a9cd4b1a1e27ac509f30bdb"
-    },
-    "clothing-part-layering/parts/neckline_ruffle.svg": {
-      "bytes": 1168,
-      "sha256": "dc3bb4fa0b177eda07cbd58452ce911e5c102472a7aff204b26a14b0f8acb85d"
-    },
-    "clothing-part-layering/parts/skirt_tier_four.svg": {
-      "bytes": 1908,
-      "sha256": "3180d2ed8ad9fe4e1a260796302f4750ce8ad572358c25f166d1530fbff1bd4f"
-    },
-    "clothing-part-layering/parts/skirt_tier_one.svg": {
-      "bytes": 1112,
-      "sha256": "b8a3b12ed6b0dfa6850b76f6eac810cc823f69a3bae4b83bd55f3949b713106f"
-    },
-    "clothing-part-layering/parts/skirt_tier_three.svg": {
-      "bytes": 1190,
-      "sha256": "ab1bfbd54da6d18d483656305ee224d09e650e0ee4fa8c377740230dc54e97ff"
-    },
-    "clothing-part-layering/parts/skirt_tier_two.svg": {
-      "bytes": 1402,
-      "sha256": "6449647e949b1c6f296775fffd64b31b894c950b3d188f4f36e91008d0c6c090"
-    },
-    "clothing-part-layering/parts/waistband.svg": {
-      "bytes": 438,
-      "sha256": "882f0220358b9e48d9fd0ac970d9eae2255fb3f787ef2786396758b0a848a29b"
-    },
-    "clothing-part-layering/preview.svg": {
-      "bytes": 16319,
-      "sha256": "5b5e9286c70e2f406bdc5220846770252c0ff41805339107c33f78946fcbf737"
-    },
-    "clothing-part-layering/references/clothing.png": {
-      "bytes": 764292,
-      "sha256": "b73e60925c07d9da23d54eab1dcfeb4dbd99096dde75f2a836fc40cf59e61dd0"
     },
     "clothing-part-layering/step01_preparation/.completed": {
       "bytes": 0,
@@ -97,21 +41,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step08_initial/groups.json": {
-      "bytes": 4297,
-      "sha256": "069afc7664631255850aa6f77390ca176b2d4426cad21537fc5e1bb08c1de4ed"
-    },
     "clothing-part-layering/step09_outline/dress_bodice/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/dress_bodice/outline.svg": {
-      "bytes": 549,
-      "sha256": "782edb7536122355de31aaaeee0d2a0aee738f8da159587f32a9a006284c9cd0"
-    },
-    "clothing-part-layering/step09_outline/dress_bodice/review.json": {
-      "bytes": 4112,
-      "sha256": "bd252197a7b09373cc98e184784bbcd11def0dbaa5f8a8b07aea92960344cf06"
     },
     "clothing-part-layering/step09_outline/image_left_shoulder_assembly/.completed": {
       "bytes": 0,
@@ -121,33 +53,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/children/right_shoulder_ruffle/outline.svg": {
-      "bytes": 690,
-      "sha256": "a8c21005a08e318b5935db5024a65d036cbb21ecf4052a0679a9ea4d895597ca"
-    },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/children/right_shoulder_ruffle/review.json": {
-      "bytes": 2969,
-      "sha256": "5c9d9e70dfce191d16836268bc48945fe0d7cba620d2b04e0f0672eb386a8b8d"
-    },
     "clothing-part-layering/step09_outline/image_left_shoulder_assembly/children/right_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/children/right_shoulder_strap/outline.svg": {
-      "bytes": 517,
-      "sha256": "3a0cdc441463c8052303aa0e329259a54979db15f9f397c2621a64fd209b0932"
-    },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/children/right_shoulder_strap/review.json": {
-      "bytes": 2389,
-      "sha256": "b125f1fc77b59a8317dbb996e46d925d661afa10a0538fd61a017cb2227602fb"
-    },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/outline.svg": {
-      "bytes": 757,
-      "sha256": "006999e1fd86e0b8f1bc15746a08a1544fa87ddd1bfbeaee0dcab898afe2192d"
-    },
-    "clothing-part-layering/step09_outline/image_left_shoulder_assembly/review.json": {
-      "bytes": 4954,
-      "sha256": "f5751fb041e80c5b5fdd7051f31fdee25208b13154b0686c182f08ad8511b6c5"
     },
     "clothing-part-layering/step09_outline/image_right_shoulder_assembly/.completed": {
       "bytes": 0,
@@ -157,373 +65,145 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/children/left_shoulder_ruffle/outline.svg": {
-      "bytes": 652,
-      "sha256": "9bfad51e854f41f15193992b7324cce85479a99888a82a82038664d4e07cab9a"
-    },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/children/left_shoulder_ruffle/review.json": {
-      "bytes": 2751,
-      "sha256": "831cc79d54351ad04e0022815f689160e8ecf7bdcd091b1df60be6b6d88beea9"
-    },
     "clothing-part-layering/step09_outline/image_right_shoulder_assembly/children/left_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/children/left_shoulder_strap/outline.svg": {
-      "bytes": 415,
-      "sha256": "25fc14337438990904283c585be671e96394f3cff1ca215b474b961545a562e3"
-    },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/children/left_shoulder_strap/review.json": {
-      "bytes": 2262,
-      "sha256": "d096741a705a44da651813b6658958ee1febabd13fa12f7dcce508687a860a46"
-    },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/outline.svg": {
-      "bytes": 698,
-      "sha256": "073867b82a90d7d47ea066b68dab0ae3dbaecb385d40e8f79e01cf86994c8c47"
-    },
-    "clothing-part-layering/step09_outline/image_right_shoulder_assembly/review.json": {
-      "bytes": 2178,
-      "sha256": "f16428ed9d48912bc783f8cad72c7ed93d2a80dab3cf6ae630d42cc94c3354d6"
     },
     "clothing-part-layering/step09_outline/neckline_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step09_outline/neckline_ruffle/outline.svg": {
-      "bytes": 721,
-      "sha256": "c1f27df3d98a2c5ab92fb1c8cec367eecb51214b81a1ccc973b416f123899204"
-    },
-    "clothing-part-layering/step09_outline/neckline_ruffle/review.json": {
-      "bytes": 5426,
-      "sha256": "32acbf601ffbb7fe7d41116d11f714c2d9816b02d76ec3ce80bc69d6e4a75474"
-    },
     "clothing-part-layering/step09_outline/skirt_tier_four/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_four/outline.svg": {
-      "bytes": 1321,
-      "sha256": "2ddd4e1579222af9de76ce964f00fa5cdb9770e20a725a70acd7867e35b9212f"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_four/review.json": {
-      "bytes": 2380,
-      "sha256": "65e3481e734ac4f18ebd65c5ffb61cc4fc05bd334dde715646975f2c038abb9c"
     },
     "clothing-part-layering/step09_outline/skirt_tier_one/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step09_outline/skirt_tier_one/outline.svg": {
-      "bytes": 746,
-      "sha256": "b0dd039794b56b0ffb0d9e9ae58c32bcb06ecae9d705ed71e8e01af3b9d2dfe7"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_one/review.json": {
-      "bytes": 1749,
-      "sha256": "c66da4beb5df041fce86b0c24fb271ab16291e845d8b21001bb5c19c84e31165"
-    },
     "clothing-part-layering/step09_outline/skirt_tier_three/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_three/outline.svg": {
-      "bytes": 731,
-      "sha256": "52caf60851745045a304c4730596b1b99d98c898a58d264582c577f1f57cb2e3"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_three/review.json": {
-      "bytes": 1949,
-      "sha256": "65e619f3770567713133572a027a5b5d26d2053c4bd9321cf1d61a4634a4f796"
     },
     "clothing-part-layering/step09_outline/skirt_tier_two/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step09_outline/skirt_tier_two/outline.svg": {
-      "bytes": 947,
-      "sha256": "25870d59ae2d8f99bbd2bcd6c5af83b9060c4fc23aeb8255c97d064bb9638048"
-    },
-    "clothing-part-layering/step09_outline/skirt_tier_two/review.json": {
-      "bytes": 5368,
-      "sha256": "f8c4db7814a3aedf0e2c52c9b32180dea135850b377ca30cfbd3b2b8d5293354"
-    },
     "clothing-part-layering/step09_outline/waistband/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step09_outline/waistband/outline.svg": {
-      "bytes": 438,
-      "sha256": "882f0220358b9e48d9fd0ac970d9eae2255fb3f787ef2786396758b0a848a29b"
-    },
-    "clothing-part-layering/step09_outline/waistband/review.json": {
-      "bytes": 4081,
-      "sha256": "9bff782b09002332405d44cb517496f0a4af2a106429557e445b69201198cceb"
     },
     "clothing-part-layering/step10_reduce/depth01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step10_reduce/depth01/dress_bodice.svg": {
-      "bytes": 549,
-      "sha256": "782edb7536122355de31aaaeee0d2a0aee738f8da159587f32a9a006284c9cd0"
-    },
-    "clothing-part-layering/step10_reduce/depth01/image_left_shoulder_assembly.svg": {
-      "bytes": 757,
-      "sha256": "006999e1fd86e0b8f1bc15746a08a1544fa87ddd1bfbeaee0dcab898afe2192d"
-    },
-    "clothing-part-layering/step10_reduce/depth01/image_right_shoulder_assembly.svg": {
-      "bytes": 698,
-      "sha256": "073867b82a90d7d47ea066b68dab0ae3dbaecb385d40e8f79e01cf86994c8c47"
-    },
-    "clothing-part-layering/step10_reduce/depth01/neckline_ruffle.svg": {
-      "bytes": 721,
-      "sha256": "c1f27df3d98a2c5ab92fb1c8cec367eecb51214b81a1ccc973b416f123899204"
-    },
-    "clothing-part-layering/step10_reduce/depth01/skirt_tier_four.svg": {
-      "bytes": 1321,
-      "sha256": "2ddd4e1579222af9de76ce964f00fa5cdb9770e20a725a70acd7867e35b9212f"
-    },
-    "clothing-part-layering/step10_reduce/depth01/skirt_tier_one.svg": {
-      "bytes": 746,
-      "sha256": "b0dd039794b56b0ffb0d9e9ae58c32bcb06ecae9d705ed71e8e01af3b9d2dfe7"
-    },
-    "clothing-part-layering/step10_reduce/depth01/skirt_tier_three.svg": {
-      "bytes": 731,
-      "sha256": "52caf60851745045a304c4730596b1b99d98c898a58d264582c577f1f57cb2e3"
-    },
-    "clothing-part-layering/step10_reduce/depth01/skirt_tier_two.svg": {
-      "bytes": 947,
-      "sha256": "25870d59ae2d8f99bbd2bcd6c5af83b9060c4fc23aeb8255c97d064bb9638048"
-    },
-    "clothing-part-layering/step10_reduce/depth01/waistband.svg": {
-      "bytes": 438,
-      "sha256": "882f0220358b9e48d9fd0ac970d9eae2255fb3f787ef2786396758b0a848a29b"
-    },
     "clothing-part-layering/step10_reduce/depth02/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step10_reduce/depth02/image_left_shoulder_assembly/right_shoulder_ruffle.svg": {
-      "bytes": 690,
-      "sha256": "a8c21005a08e318b5935db5024a65d036cbb21ecf4052a0679a9ea4d895597ca"
-    },
-    "clothing-part-layering/step10_reduce/depth02/image_left_shoulder_assembly/right_shoulder_strap.svg": {
-      "bytes": 517,
-      "sha256": "3a0cdc441463c8052303aa0e329259a54979db15f9f397c2621a64fd209b0932"
-    },
-    "clothing-part-layering/step10_reduce/depth02/image_right_shoulder_assembly/left_shoulder_ruffle.svg": {
-      "bytes": 652,
-      "sha256": "9bfad51e854f41f15193992b7324cce85479a99888a82a82038664d4e07cab9a"
-    },
-    "clothing-part-layering/step10_reduce/depth02/image_right_shoulder_assembly/left_shoulder_strap.svg": {
-      "bytes": 415,
-      "sha256": "25fc14337438990904283c585be671e96394f3cff1ca215b474b961545a562e3"
     },
     "clothing-part-layering/step11_completion/dress_bodice/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/dress_bodice/check.json": {
-      "bytes": 185,
-      "sha256": "c4e4bdbee276fada50151a058817dd53e9a4880748ea89bcd4aafebc55fcfd37"
-    },
     "clothing-part-layering/step11_completion/image_left_shoulder_assembly/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/image_left_shoulder_assembly/check.json": {
-      "bytes": 201,
-      "sha256": "8be7c97195823c59648d51b686f70c1e586b39a3cdaa1223188ce70397b461f2"
     },
     "clothing-part-layering/step11_completion/image_left_shoulder_assembly/children/right_shoulder_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/image_left_shoulder_assembly/children/right_shoulder_ruffle/check.json": {
-      "bytes": 223,
-      "sha256": "6e59d3706a4fd0a82da809c62e7e3da1209270b634c57e1b4f9daa2d35204477"
-    },
     "clothing-part-layering/step11_completion/image_left_shoulder_assembly/children/right_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/image_left_shoulder_assembly/children/right_shoulder_strap/check.json": {
-      "bytes": 222,
-      "sha256": "c39d32ebc95bd6f19e774272c47c774fa7b5537c0d8e1d3c098490f991596720"
     },
     "clothing-part-layering/step11_completion/image_right_shoulder_assembly/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/image_right_shoulder_assembly/check.json": {
-      "bytes": 202,
-      "sha256": "d753f4599475d3ac3387527647921b327e416c02a0e80f4d2f721a4b384fea90"
-    },
     "clothing-part-layering/step11_completion/image_right_shoulder_assembly/children/left_shoulder_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/image_right_shoulder_assembly/children/left_shoulder_ruffle/check.json": {
-      "bytes": 223,
-      "sha256": "8a4ef55009fbf6859910d6f1865fded32e6c9250963c59519aaf19cd95040fc4"
     },
     "clothing-part-layering/step11_completion/image_right_shoulder_assembly/children/left_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/image_right_shoulder_assembly/children/left_shoulder_strap/check.json": {
-      "bytes": 222,
-      "sha256": "d88ffc31c51ad40eeee19df67883ef9d55641efcd4181c7939b82083549644b6"
-    },
     "clothing-part-layering/step11_completion/neckline_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/neckline_ruffle/check.json": {
-      "bytes": 188,
-      "sha256": "dbade9e096f9358051d451e9da0ac2c2232f5d8b936b5c801a7178d51632062a"
     },
     "clothing-part-layering/step11_completion/skirt_tier_four/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/skirt_tier_four/check.json": {
-      "bytes": 188,
-      "sha256": "7f60b5d6b10f5587462d49f17d252157b7a520e71cbf522e9f0563ca94ce96a9"
-    },
     "clothing-part-layering/step11_completion/skirt_tier_one/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/skirt_tier_one/check.json": {
-      "bytes": 187,
-      "sha256": "6148d1a46f3db3f911a086d1f56a57f97c541379228957cc59f86c66d581bd75"
     },
     "clothing-part-layering/step11_completion/skirt_tier_three/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/skirt_tier_three/check.json": {
-      "bytes": 189,
-      "sha256": "1a71b0a759062dd1a0dbeb8e0e6e6ca52002c2426d321705b22b89191bbb82e1"
-    },
     "clothing-part-layering/step11_completion/skirt_tier_two/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step11_completion/skirt_tier_two/check.json": {
-      "bytes": 187,
-      "sha256": "b62f5ad46139cb2365e8b109f1f1751abd0f1a184d5008bedf3bfb4811eb6387"
     },
     "clothing-part-layering/step11_completion/waistband/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step11_completion/waistband/check.json": {
-      "bytes": 182,
-      "sha256": "066d8ce59beee2eb8d9ddbcfceca8d05be9061d940ce26afabca989421f41f24"
-    },
     "clothing-part-layering/step12_children/dress_bodice/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/dress_bodice/children.json": {
-      "bytes": 1023,
-      "sha256": "895d755dfc6b850ba90a073ce1049ee46bc5a265139fa55bd724c8b65c467812"
     },
     "clothing-part-layering/step12_children/image_left_shoulder_assembly/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/image_left_shoulder_assembly/children.json": {
-      "bytes": 2048,
-      "sha256": "5ced5b8beea3d4799f1c6f3f2ca19d7ad6fd2017149a8338a059ad7330999c15"
-    },
     "clothing-part-layering/step12_children/image_left_shoulder_assembly/children/right_shoulder_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/image_left_shoulder_assembly/children/right_shoulder_ruffle/children.json": {
-      "bytes": 86,
-      "sha256": "2e8e9ce4bd4cca341b41c9138691291794bddff0fe484e72a9cad6ea908d9299"
     },
     "clothing-part-layering/step12_children/image_left_shoulder_assembly/children/right_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/image_left_shoulder_assembly/children/right_shoulder_strap/children.json": {
-      "bytes": 85,
-      "sha256": "63e01447abeea45240653034fb07b4e336b741519b4eadd3b656e0ab5f638ebe"
-    },
     "clothing-part-layering/step12_children/image_right_shoulder_assembly/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/image_right_shoulder_assembly/children.json": {
-      "bytes": 1854,
-      "sha256": "53af71349ff666e1fdc524bb8072605cc11e174e465cce9d65faff239ced060a"
     },
     "clothing-part-layering/step12_children/image_right_shoulder_assembly/children/left_shoulder_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/image_right_shoulder_assembly/children/left_shoulder_ruffle/children.json": {
-      "bytes": 86,
-      "sha256": "2e6698f0b7a3d566dcaa6507d496a30cf8642156442ee6604b9c34726b417a2e"
-    },
     "clothing-part-layering/step12_children/image_right_shoulder_assembly/children/left_shoulder_strap/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/image_right_shoulder_assembly/children/left_shoulder_strap/children.json": {
-      "bytes": 85,
-      "sha256": "b9ed0d2b070cb58d02cfd19f13288bfdcd0235a16cbc5ea108a7955ee2061fae"
     },
     "clothing-part-layering/step12_children/neckline_ruffle/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/neckline_ruffle/children.json": {
-      "bytes": 936,
-      "sha256": "3772600039be81da7c6676606a91fcd6f8e5004ea67ced84c1d60bd1e2c77fed"
-    },
     "clothing-part-layering/step12_children/skirt_tier_four/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/skirt_tier_four/children.json": {
-      "bytes": 691,
-      "sha256": "c9ad056bc50b26a92b527518357e512394816a86d5a5343d81927fd4a625c389"
     },
     "clothing-part-layering/step12_children/skirt_tier_one/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/skirt_tier_one/children.json": {
-      "bytes": 1045,
-      "sha256": "e7de57bcc8f2ffcb84f3b8d87c167d4202d2f47cd8eb32b93e90e2a872dfa8bb"
-    },
     "clothing-part-layering/step12_children/skirt_tier_three/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/skirt_tier_three/children.json": {
-      "bytes": 1146,
-      "sha256": "0b941ebf2c79072625028b00700b222b8bef1d4dacc723300b5968c6351755bf"
     },
     "clothing-part-layering/step12_children/skirt_tier_two/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step12_children/skirt_tier_two/children.json": {
-      "bytes": 838,
-      "sha256": "85bf5bbcc90e71165434f9e5ad828fbeaa38a0a7a610e1b361b7d5bf21a89e4f"
-    },
     "clothing-part-layering/step12_children/waistband/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-part-layering/step12_children/waistband/children.json": {
-      "bytes": 806,
-      "sha256": "34d8b4302e743043259cb7d126f704eb9f157c41d76bb91a3ae1c0e40b624b36"
     },
     "clothing-part-layering/step13_merge/.completed": {
       "bytes": 0,
@@ -533,137 +213,13 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-part-layering/step14_occlusion/preview.svg": {
-      "bytes": 15807,
-      "sha256": "7a1bf1df2f320646e57b391dadc167c26b8448661c56b2f7cd2100574a9f1ab3"
-    },
     "clothing-raster-layering/step01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "clothing-raster-layering/step01/clothing-depth.kra": {
-      "bytes": 2200797,
-      "sha256": "a745c41b2b7f3eacc8c4bc8555808dc927305ef546a6e6cb66a59b55cb5dea64"
-    },
-    "clothing-raster-layering/step01/composite.png": {
-      "bytes": 735652,
-      "sha256": "7949745909e3c535cbe5768dec786a8839557f80d0b4e0d7fff4927879b5cae2"
-    },
-    "clothing-raster-layering/step01/repair-01.md": {
-      "bytes": 5975,
-      "sha256": "d5ad2dafc79099066998e8efbd49ac4804ceefc65d9a701d1b29d47ce187ce55"
-    },
-    "clothing-raster-layering/step01/repair-02.md": {
-      "bytes": 5918,
-      "sha256": "4b80c1243a7ea9a045cd3d56cd7a33f143f70b848b94cd3df149e7df4e702dde"
-    },
-    "clothing-raster-layering/step01/report.md": {
-      "bytes": 8021,
-      "sha256": "7a4d53865d4448333e1779f9e69910ea155ddd5a22b213b74f616545ed954785"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/bodice/regions.json": {
-      "bytes": 1973,
-      "sha256": "c6a6da833f12a1df7e28ed6e6cad3a5f43f8488ddcfc03e5803acd3496f55b75"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/composite-folds/regions.json": {
-      "bytes": 2046,
-      "sha256": "edc54d6e843b40c2ebe05f3181a614b213cbeaacb8436d86cf513786b06763b4"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/composite/regions.json": {
-      "bytes": 4284,
-      "sha256": "148459e3a2f7363b1f34081afadc9c23d62227522ea8eb8d4a09f05c5433352a"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/left-ruffle/regions.json": {
-      "bytes": 1304,
-      "sha256": "3b310dee16c40bffa45ccc114dddefc483407134780d18c89455ba4c1457e6b8"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/left-strap/regions.json": {
-      "bytes": 1257,
-      "sha256": "b7f87062a61e9a66d4c5efb1e709a304295660d5ab22f8d68d3f9b6332024200"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/neckline/regions.json": {
-      "bytes": 1257,
-      "sha256": "976126b36e9899f920c590ead19889cbea75e1785a11a7824f8304ecb2ffcc9e"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/right-ruffle/regions.json": {
-      "bytes": 2130,
-      "sha256": "e35f54ef7e25aa005d6acd179a28767f400d04741007625b2ec40a22549a893b"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/right-strap/regions.json": {
-      "bytes": 1262,
-      "sha256": "7f6603ee0f1efda6ce15581ee9125015b1716c8af07479f4635d5fccbd64ef61"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/tier-four/regions.json": {
-      "bytes": 1286,
-      "sha256": "c774fe28e132e7bfc552acbbc8a2531f17853eb2454c796e92890026bf6891ff"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/tier-one/regions.json": {
-      "bytes": 1313,
-      "sha256": "326aae63ae528b1390284a800d57f03d72a8fa6f0112114f72b03b1f9c03e8c4"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/tier-three/regions.json": {
-      "bytes": 1292,
-      "sha256": "a19c4b826a3d338b737138d81c8d24e8f308667df6a38f7433f3b6a6f00271ae"
-    },
-    "clothing-raster-layering/step01/review-01-evidence/tier-two/regions.json": {
-      "bytes": 1282,
-      "sha256": "0cd23da0dd7feefeec378ddc7c6d684da3f5270b17e31157443f209457a4f946"
-    },
-    "clothing-raster-layering/step01/review-01.md": {
-      "bytes": 14347,
-      "sha256": "95861f6ad1384224e5f0652bf9cd4b42aa09c1d2ec42b8464916cb73cb603bc8"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/composite/regions.json": {
-      "bytes": 9360,
-      "sha256": "257cf2a63d7184233ccd4b3cf3e1ea40ee019f30ad553eef54fe444d2160320c"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/left-ruffle/regions.json": {
-      "bytes": 1338,
-      "sha256": "3ea74da3a4f0be05bcbaf7bd016a4c8f0f2e4e4c1bb42cd65da73685c01d72f4"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/neckline/regions.json": {
-      "bytes": 1364,
-      "sha256": "02b47f256fb2bb0f8ec3aa84382d5a25456a440d6ed4259083a227be1e546c2d"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/right-ruffle/regions.json": {
-      "bytes": 1313,
-      "sha256": "81f6d43e796120b0cffc61efd4d81916135af1ed38dae3a0f37968fbc116254f"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/tier-four/regions.json": {
-      "bytes": 1334,
-      "sha256": "638823d16075eb16adf6a166590052bbf1dc6025705ea71a9ebb20e0cefadd0f"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/tier-one/regions.json": {
-      "bytes": 1357,
-      "sha256": "acfa818d9b71cfb3e52fa1ce5b183eea685a31a02bb5da24de65fe5254e9eda0"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/tier-three/regions.json": {
-      "bytes": 1354,
-      "sha256": "bbbefa13463a6036183938ded92cdcf6fbe87f56f698b8f39f857a1b0d869ff0"
-    },
-    "clothing-raster-layering/step01/review-02-evidence/tier-two/regions.json": {
-      "bytes": 1357,
-      "sha256": "a136535dac8c61be5d2f1e8c8e7bf89a697e27ffd8932136e96be65c5fe03833"
-    },
-    "clothing-raster-layering/step01/review-02.md": {
-      "bytes": 14619,
-      "sha256": "acc0dbf6cf579c252e068da717e385f512e41acdf2bcf259100678397e180394"
-    },
     "clothing-raster-layering/step02/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "clothing-raster-layering/step02/clothing-soft-edges.kra": {
-      "bytes": 2198834,
-      "sha256": "5f0c1273930fa6ba5bba648a86fb4f34f49f65818b27a488a737605c37290517"
-    },
-    "clothing-raster-layering/step02/composite.png": {
-      "bytes": 734035,
-      "sha256": "4acadafe73f5735957a539395a4d29f172ffd54169f5ce19d0b76aa74519891d"
-    },
-    "clothing-raster-layering/step02/report.md": {
-      "bytes": 5545,
-      "sha256": "2ca214b576388ae6dd6f5c00b0473390ae88b6f0d7847591ab8dfedba94aae7d"
     },
     "input/original.png": {
       "bytes": 964210,
@@ -761,6 +317,22 @@
       "bytes": 840176,
       "sha256": "f57eca566c0248dfb3980d1147464e589417414515771ab94626218f06043493"
     },
+    "nine-axis/step13_head-physics/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step13_head-physics/notes.md": {
+      "bytes": 1117,
+      "sha256": "1946dba2d4c4428ad438434ac84c7bfd5e61a7cbc5eaaf0a9a5a1c933736454d"
+    },
+    "nine-axis/step13_head-physics/physics.json": {
+      "bytes": 10624,
+      "sha256": "fb7993e131322ebafbbe57f3215a98d8f7182ebb1888a8fd3d0b67443b046f75"
+    },
+    "nine-axis/step13_head-physics/source.json": {
+      "bytes": 164,
+      "sha256": "cb13a5c90db9a24f1a4f33f70d35f0bb65b7142a37d56430040c0f82688ce75f"
+    },
     "part-layering/groups.json": {
       "bytes": 38463,
       "sha256": "4913f4ab1be9d4f48f7d02155557d64667496155a3279113c2f4f83324cafb44"
@@ -768,326 +340,6 @@
     "part-layering/occlusion.json": {
       "bytes": 36067,
       "sha256": "cc39ae5f78f01a2d9696016142d709c29bfc9df2f80a35264adbfef66c6f77ce"
-    },
-    "part-layering/parts/arms.svg": {
-      "bytes": 2230,
-      "sha256": "0884e2f293b814bf31b975179fc96d1a47269e9bd4562e18d392e4b45fdeb346"
-    },
-    "part-layering/parts/arms/arm_left.svg": {
-      "bytes": 2046,
-      "sha256": "f3b9633d7f84b950305cfa282e12f8628d2679ba30f4f31591041d82ed07c69b"
-    },
-    "part-layering/parts/arms/arm_left/forearm.svg": {
-      "bytes": 2657,
-      "sha256": "d47e609a2127f9f5410638c4a0652eb1ed307775e40d6196d16471875e428eb8"
-    },
-    "part-layering/parts/arms/arm_left/hand.svg": {
-      "bytes": 1854,
-      "sha256": "0b24145d8f2527973d8138944ef796e0b2e336684cb1114fe245c07914c1ed12"
-    },
-    "part-layering/parts/arms/arm_left/hand/index_finger.svg": {
-      "bytes": 2628,
-      "sha256": "ab759e929414e8c560e3864a150d033a91528400517e032749fb34d46d1c2133"
-    },
-    "part-layering/parts/arms/arm_left/hand/little_finger.svg": {
-      "bytes": 1300,
-      "sha256": "fecb18522f0a6e429dd479120b9573fc8a0660a73618c3c16466753031e58326"
-    },
-    "part-layering/parts/arms/arm_left/hand/middle_finger.svg": {
-      "bytes": 1070,
-      "sha256": "7f96387a11db8a36cdd0ddef51384d2230b95691a4eccbfcf1cfd2eaa34b4e0b"
-    },
-    "part-layering/parts/arms/arm_left/hand/palm.svg": {
-      "bytes": 3408,
-      "sha256": "45a51fb80dadb7d61524555b0b7e3bc7537a49d51c389bd22de025f9e268e36a"
-    },
-    "part-layering/parts/arms/arm_left/hand/ring_finger.svg": {
-      "bytes": 1388,
-      "sha256": "c591e1d0bedbc6563cbd265f715388ed9cc17ed8220cb0889d49d73cab6f165a"
-    },
-    "part-layering/parts/arms/arm_left/hand/thumb.svg": {
-      "bytes": 2248,
-      "sha256": "f73f43981a689573baba26db6c24cc1a5af9108b58fb497f6b41fb8aab2a59a9"
-    },
-    "part-layering/parts/arms/arm_left/upper_arm.svg": {
-      "bytes": 3069,
-      "sha256": "b299a139c24c07695ae17ba4c3453487ac8480d8952f5d99d45545a6c76a1584"
-    },
-    "part-layering/parts/arms/arm_right.svg": {
-      "bytes": 1528,
-      "sha256": "d8fd9bd648c385d80917636e8847fb7397982ba55ef0f3f283f74f4e42f6f6f6"
-    },
-    "part-layering/parts/arms/arm_right/forearm.svg": {
-      "bytes": 2129,
-      "sha256": "95b4ed54b23906beede8cbe46f9a75cf1e87efe18c95162d6907256974b39fca"
-    },
-    "part-layering/parts/arms/arm_right/hand.svg": {
-      "bytes": 1753,
-      "sha256": "3a5d466435a41fa18ea34c381d8168cfb8413c9ea7e258455defe2abcf6461c2"
-    },
-    "part-layering/parts/arms/arm_right/hand/index_finger.svg": {
-      "bytes": 1183,
-      "sha256": "c83b544ce6139488c93d1f4594a9c8e853427c7d5a64f4ebc2723160e8d208e3"
-    },
-    "part-layering/parts/arms/arm_right/hand/little_finger.svg": {
-      "bytes": 2190,
-      "sha256": "ad33ac69f89bbb9edd02868e57f67d106898670aca4f7d16c346309ab43146db"
-    },
-    "part-layering/parts/arms/arm_right/hand/middle_finger.svg": {
-      "bytes": 1082,
-      "sha256": "38282c1ac547de9631ff135dae15a3c8deaf82adab6c010eb14a794cc8de0106"
-    },
-    "part-layering/parts/arms/arm_right/hand/palm.svg": {
-      "bytes": 3423,
-      "sha256": "6f18b7bfefd53a2fc4fe9d02ed6c68faf4163a84490fea99fe95ef839961bda1"
-    },
-    "part-layering/parts/arms/arm_right/hand/ring_finger.svg": {
-      "bytes": 1105,
-      "sha256": "cfd94f3c6ae16945dfaf9d879b5285b68359274bb5fbc1385abbbf299c4dad5a"
-    },
-    "part-layering/parts/arms/arm_right/hand/thumb.svg": {
-      "bytes": 791,
-      "sha256": "496587b22d52ffc9b5288863a5507d5942988aec989f153fe6f4de8a9236a4fd"
-    },
-    "part-layering/parts/arms/arm_right/upper_arm.svg": {
-      "bytes": 948,
-      "sha256": "14fd40ad8f6d4a75c611feccd1eda098173025ea489b933de465aa98f04e861c"
-    },
-    "part-layering/parts/body.svg": {
-      "bytes": 1601,
-      "sha256": "8a7c8deccb2c03df0f68cbd077500baa2f117f263e53c41d5d99e131a5d9756a"
-    },
-    "part-layering/parts/face.svg": {
-      "bytes": 2732,
-      "sha256": "d03d1d93f3bd0f3021d12be4006be6918851810cd524777cca02a9ac9c6d43cc"
-    },
-    "part-layering/parts/face/blush_left.svg": {
-      "bytes": 613,
-      "sha256": "da56f04c4234962a1cf5b1de232fabc4b111ca4199198cb9b74a2991659f79fd"
-    },
-    "part-layering/parts/face/blush_right.svg": {
-      "bytes": 662,
-      "sha256": "ec4a4522aaf448a52f7a45e642b2df01448dfa622fcd057509dc3a6cba03d578"
-    },
-    "part-layering/parts/face/ears.svg": {
-      "bytes": 3459,
-      "sha256": "c490bae68aeec80836aeb888b2089f1456af006d491c3f3039a2a3303526fc6b"
-    },
-    "part-layering/parts/face/ears/ear_left.svg": {
-      "bytes": 2814,
-      "sha256": "a5817c64e74c403eb7ebd79f95d51061c8f99bb29937b6bfe73612d527a31320"
-    },
-    "part-layering/parts/face/ears/ear_right.svg": {
-      "bytes": 3471,
-      "sha256": "100b9359118e88184aa7d5fa57cab560c6f95fea62286f71a7f778b75c30f34e"
-    },
-    "part-layering/parts/face/eyebrows.svg": {
-      "bytes": 2067,
-      "sha256": "5b7b6bb40fe69a454a4b27dfda9e00dab3648a0ea9d824a0b66da3641126659c"
-    },
-    "part-layering/parts/face/eyebrows/eyebrow_left.svg": {
-      "bytes": 2551,
-      "sha256": "d055296879a158d95808dcbd0f0b830503773cc4c5adf1fc4f1037b963235fdc"
-    },
-    "part-layering/parts/face/eyebrows/eyebrow_right.svg": {
-      "bytes": 1596,
-      "sha256": "0c15d12e2a59aa0abcef9cd6ebe9e883064f4f987579c8801beb19f3c6a24d70"
-    },
-    "part-layering/parts/face/eyes.svg": {
-      "bytes": 1057,
-      "sha256": "e70dfff491b7a90250739a885ab8760dff6dd7efc8c87494a96c562c5a12539b"
-    },
-    "part-layering/parts/face/eyes/eye_left.svg": {
-      "bytes": 848,
-      "sha256": "12f6a1fdb1e380b2e8a643e48062d97aa177576c3b554d074dcaecc324d220ee"
-    },
-    "part-layering/parts/face/eyes/eye_left/eyelid_crease.svg": {
-      "bytes": 670,
-      "sha256": "e88be0e89cd7d65df0196e44961610ff8bea79a47b543cfd564884714a7daeaa"
-    },
-    "part-layering/parts/face/eyes/eye_left/highlight.svg": {
-      "bytes": 483,
-      "sha256": "43ddf83884f9e1b56c90d7eca016d7ac2ecba33006006bdea74978d43335aca5"
-    },
-    "part-layering/parts/face/eyes/eye_left/iris.svg": {
-      "bytes": 835,
-      "sha256": "b66802ed6de4bafb42d8e363fd5013be9090aeb01d7416ffeb4fbfc93ead5774"
-    },
-    "part-layering/parts/face/eyes/eye_left/lower_eyelashes.svg": {
-      "bytes": 779,
-      "sha256": "585cd2375000e5e1a0752d7f4dcc45dc1cafdfd1e4aecc6813b8f55a9ba744e2"
-    },
-    "part-layering/parts/face/eyes/eye_left/sclera.svg": {
-      "bytes": 1269,
-      "sha256": "8569384bc756c50efab393d46768effd7c51bfc2e1f47842f50427cd16994ace"
-    },
-    "part-layering/parts/face/eyes/eye_left/upper_eyelid.svg": {
-      "bytes": 643,
-      "sha256": "2eb09be4e2b4517dbcf6e86ae2fbb5cfa708adedfe32090287a9f450875b4ef4"
-    },
-    "part-layering/parts/face/eyes/eye_right.svg": {
-      "bytes": 858,
-      "sha256": "4ed95ffb99e154925fba1c51104fa825bb394315efd58df43859a2113de86166"
-    },
-    "part-layering/parts/face/eyes/eye_right/eyelid_crease.svg": {
-      "bytes": 546,
-      "sha256": "47eeae7400d7f3c2522b35c73c5cb4aebb6b3cb21cac21ec17981f35c45c9f46"
-    },
-    "part-layering/parts/face/eyes/eye_right/highlight.svg": {
-      "bytes": 516,
-      "sha256": "e8679a362de04afb18124bc762c62ca4782fa6087c17a6f2cfe783c56442dabf"
-    },
-    "part-layering/parts/face/eyes/eye_right/iris.svg": {
-      "bytes": 1473,
-      "sha256": "537c10582b3ea6fa54e454bd05a5cbc7fe7041af640412196250a3333a8f91e5"
-    },
-    "part-layering/parts/face/eyes/eye_right/lower_eyelashes.svg": {
-      "bytes": 521,
-      "sha256": "f9b52a4a10570c5e3cca35c7568e5d9e0f893e61800bf2e50e60fde570f0a3fe"
-    },
-    "part-layering/parts/face/eyes/eye_right/sclera.svg": {
-      "bytes": 975,
-      "sha256": "c3fd3c9336ed466000b22d8bb139e74dc0f84c658e6a579cc25e44e4d6f3fc59"
-    },
-    "part-layering/parts/face/eyes/eye_right/upper_eyelid.svg": {
-      "bytes": 1144,
-      "sha256": "5b70c44b93bf18528b901f804969a07101c189e269d3654899b932640cf28b27"
-    },
-    "part-layering/parts/face/face_base.svg": {
-      "bytes": 4485,
-      "sha256": "4988fea11796387394ccc9e28f3e50c6035a58881b16741b8fa0f7e3854ba7ef"
-    },
-    "part-layering/parts/face/mouth.svg": {
-      "bytes": 650,
-      "sha256": "e615590504848ce6b3ab54fcb2b8c4ca5b695bef6069c28792830b01252bc111"
-    },
-    "part-layering/parts/face/mouth/lower_lip.svg": {
-      "bytes": 1789,
-      "sha256": "3498ce32a3c73bca2ff892106b74a4111b5f7762ca41e40c31ca76ec85faf6cd"
-    },
-    "part-layering/parts/face/mouth/lower_teeth.svg": {
-      "bytes": 655,
-      "sha256": "24b478558d7300439a9edefebcca8b1cd567b23a2f04c433794e8b36a5fecaef"
-    },
-    "part-layering/parts/face/mouth/mouth_interior.svg": {
-      "bytes": 1337,
-      "sha256": "8632d62c1c2daa2a98d65fd49b1fd845dc7fd8b8758cb84b546267f800256f9d"
-    },
-    "part-layering/parts/face/mouth/tongue.svg": {
-      "bytes": 968,
-      "sha256": "9d826a4a1963695beb2b04db3fb939e0cf3fb7ecfa36d94d82fd083da1774dcc"
-    },
-    "part-layering/parts/face/mouth/upper_lip.svg": {
-      "bytes": 795,
-      "sha256": "c06f8ece06336d95ef2d88a56bb63c3acda78b7c0eda170c3203a52d300a15ec"
-    },
-    "part-layering/parts/face/mouth/upper_teeth.svg": {
-      "bytes": 963,
-      "sha256": "6a2bcb9b351d977235adb964661afb331bbfecac747201cf8baf4709de9dd22c"
-    },
-    "part-layering/parts/face/nose.svg": {
-      "bytes": 376,
-      "sha256": "3bf0df9b5ceff653c84266779a0c20b49808c03136b1dea64a8136055d9a4089"
-    },
-    "part-layering/parts/hair.svg": {
-      "bytes": 10297,
-      "sha256": "2dce08f9e5bb5016d38106183e13d2352cb9fe38ef313b7a34515463f0418cb8"
-    },
-    "part-layering/parts/hair/back_hair.svg": {
-      "bytes": 7977,
-      "sha256": "6fa3d8c696fc0e9961e5412753c6eaacc66df9cd0ac8a6a49ed6eb25d48948c0"
-    },
-    "part-layering/parts/hair/back_hair/base.svg": {
-      "bytes": 3049,
-      "sha256": "eb445c090af27475e31f7b4f0ac9b6b7df269df30b646a21c2546d58d6ca2bf9"
-    },
-    "part-layering/parts/hair/back_hair/lock_left.svg": {
-      "bytes": 2868,
-      "sha256": "51c1b914eac1873b769b31e30b587bf4d2a358fe410e6e934b53622def61b623"
-    },
-    "part-layering/parts/hair/back_hair/lock_right.svg": {
-      "bytes": 2848,
-      "sha256": "00f2fdd1fe31f745141f8cef7d707cdf83be581fc0b2fc4092eb30fcf6e4ccf7"
-    },
-    "part-layering/parts/hair/bangs.svg": {
-      "bytes": 1790,
-      "sha256": "daab04d3bb34cb98c1d1f24507a652d0df0fe62b2853340b8e85796ed41da286"
-    },
-    "part-layering/parts/hair/bun.svg": {
-      "bytes": 10414,
-      "sha256": "c3f393f0db898f99a4e68f5c941971dcea13e742152630ed0098b0a063884803"
-    },
-    "part-layering/parts/hair/bun/bun_left.svg": {
-      "bytes": 10036,
-      "sha256": "084480d9062cf4a339e551eeeec3b4c4e268da6afc1002e914e5d00fd8d1cd66"
-    },
-    "part-layering/parts/hair/bun/bun_right.svg": {
-      "bytes": 11047,
-      "sha256": "bc7f9a9eb5dcd764073b2eb892a26cab47df009cf84e34bea52887a7d53ffb90"
-    },
-    "part-layering/parts/hair/front_long_hair.svg": {
-      "bytes": 10980,
-      "sha256": "53ddffb9a2de3037261e05a341f6fe5e0d162fc973d60c5104f0457be4a07043"
-    },
-    "part-layering/parts/hair/front_long_hair/front_long_hair_left.svg": {
-      "bytes": 10293,
-      "sha256": "43fc40b075e975ccd850c2a95860a4e2ddb5a193d4b0d70636acc50b50b06125"
-    },
-    "part-layering/parts/hair/front_long_hair/front_long_hair_right.svg": {
-      "bytes": 10711,
-      "sha256": "7c026cf3113f4c174f84fb54b1476e1b3597c22260bebfa46ad0cbcacb239805"
-    },
-    "part-layering/parts/hair/side_hair.svg": {
-      "bytes": 1378,
-      "sha256": "8bb1962f84b93fd75503bdb1dd05f96cae0752e57acef79ccf4578e42d643483"
-    },
-    "part-layering/parts/hair/side_hair/side_hair_left.svg": {
-      "bytes": 915,
-      "sha256": "00f66be1d0936e41c547e0ca8429fa18f9d11680df74f3db8d38af6db9f57bfb"
-    },
-    "part-layering/parts/hair/side_hair/side_hair_right.svg": {
-      "bytes": 1167,
-      "sha256": "29a8d233f18975388e2f50bde8ca0e5ddd9c3c2e6eb51c500879f985bf1d6c0d"
-    },
-    "part-layering/parts/head_accessories.svg": {
-      "bytes": 946,
-      "sha256": "5b00308a65f65986b0116c1cb283700d4f2703e402968f18b88d21197f224366"
-    },
-    "part-layering/parts/legs.svg": {
-      "bytes": 3478,
-      "sha256": "c606d9519752b227032557897bd975100712f79b5e64aacf73c65b2e86b3c860"
-    },
-    "part-layering/parts/legs/leg_left.svg": {
-      "bytes": 2520,
-      "sha256": "d92b71adc5917e78587f13f96e341c6cfc6f83699d7f35e35ed5fbd1c3f2fbca"
-    },
-    "part-layering/parts/legs/leg_right.svg": {
-      "bytes": 2512,
-      "sha256": "265925ccceec7c8f4a00ee81e43f1303dac58866cd88f21b936140f0740a3532"
-    },
-    "part-layering/parts/neck.svg": {
-      "bytes": 1014,
-      "sha256": "32c8aa98780dfd9b845647f78fd81c220797c1cf8f4fc8f2dccd4858f5f883c6"
-    },
-    "part-layering/parts/pelvis.svg": {
-      "bytes": 1291,
-      "sha256": "0b7d24ef97fcd4d928e9115f5aba8804a325d7741a0d25a15fb8c23f947df55c"
-    },
-    "part-layering/preview.svg": {
-      "bytes": 150772,
-      "sha256": "3e2e3b036c8d22c9bdfc7cebf03e9180b4bb09379a4ce82f5748349ca5f7e6bc"
-    },
-    "part-layering/references/base-subject.png": {
-      "bytes": 630285,
-      "sha256": "b80043f2ff82405baad84a173c72eac7c3ca921f452e8e639fa6cfc47dacb4e1"
-    },
-    "part-layering/references/simplified-subject.png": {
-      "bytes": 1057800,
-      "sha256": "9609bcd32d9fd9ef7740e6593eb1beca0c8b901e50ad479d908b9faa5b5c4bd7"
-    },
-    "part-layering/references/standard.png": {
-      "bytes": 2059857,
-      "sha256": "83ecb257fb21d7ea5f983c655f97a19de697635fa52beb2ebb95d625c5369df7"
     },
     "part-layering/step01_original/.completed": {
       "bytes": 0,
@@ -1097,17 +349,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step02_options/options.json": {
-      "bytes": 23,
-      "sha256": "4ce42e217cf18ef5ce76da56de22878ed1f81994841c6de32c66b61a06182e1f"
-    },
     "part-layering/step03_pose/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step03_pose/judgment.json": {
-      "bytes": 262,
-      "sha256": "6a69efef623655b202c6027bfe2f452eb9f0a1ff3e7465633e6bd08c0317dd4d"
     },
     "part-layering/step04_standard/.completed": {
       "bytes": 0,
@@ -1121,10 +365,6 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step06_base/decision.json": {
-      "bytes": 212,
-      "sha256": "350550c114b6573856af99a1a69b49cbf971f7273c957d68f4ac375bcbc7bf43"
-    },
     "part-layering/step07_ready/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -1132,10 +372,6 @@
     "part-layering/step08_initial/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step08_initial/groups.json": {
-      "bytes": 2225,
-      "sha256": "5b8378cc2c2d62e0e25f940e69b25fc134a2dc1f2c0d371f2f5f188b9ed55afd"
     },
     "part-layering/step09_outline/arms/.completed": {
       "bytes": 0,
@@ -1149,14 +385,6 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_left/children/forearm/copy-decision.json": {
-      "bytes": 164,
-      "sha256": "c5d324f77c9ce53c0e32d7c30e2ace789543b6a5da8cfe7e128a356f832f0273"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/forearm/outline.svg": {
-      "bytes": 2668,
-      "sha256": "f80cc75bab093dcbcd64ee0f18ec93715b595560eb1a5f781dd8b7efa1f48f63"
-    },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -1165,101 +393,29 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/outline.svg": {
-      "bytes": 667,
-      "sha256": "396a2d564673a8e7c86f64ec63efd84cc9edfe766360d06ba154458a4bc8178e"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/review.json": {
-      "bytes": 4832,
-      "sha256": "632c9ff09caf983539f40788cf3c598a8c954c1068973f91289ba1b24495e408"
-    },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/little_finger/outline.svg": {
-      "bytes": 610,
-      "sha256": "1275e582db59b054689fb2d8ee9c3dbdddc47761e63fb6a2eb899f57e41c139f"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/little_finger/review.json": {
-      "bytes": 5825,
-      "sha256": "e776edfdda37d77265f6cade169d649ef1aeae1972181ce9f3e860f535eb09c1"
     },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg": {
-      "bytes": 565,
-      "sha256": "b07810087dcf2e11f18168346342004a37dcee1d73846348b002928feb2ee160"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/review.json": {
-      "bytes": 5670,
-      "sha256": "b5f330901ea584596be7187f30b22ee1a6d4f2b8e0cbd079ee69585dc75a5418"
-    },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/palm/copy-decision.json": {
-      "bytes": 166,
-      "sha256": "5b188a977b9bc66b58c81992802dda177e46abf41e3aaad6ea47ef915ac59abb"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/palm/outline.svg": {
-      "bytes": 2622,
-      "sha256": "b0bbdc791ab15d33d65409417cd53787dfbb6f1ba37f983a5fcebdda5a400f74"
     },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg": {
-      "bytes": 719,
-      "sha256": "9f2120e615122ac3d3667c317617cec725b9e745b4e7a2715189365a6a28c92c"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/review.json": {
-      "bytes": 5666,
-      "sha256": "100a16dbb5f92d58517068df1fb92560616ece321dd3fbd5bfbe64119105aaab"
-    },
     "part-layering/step09_outline/arms/children/arm_left/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/thumb/outline.svg": {
-      "bytes": 495,
-      "sha256": "e07ae73d40059e90b67ff018e1882ede15a6bebb51c26e6ae2065daf6e74dda9"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/children/thumb/review.json": {
-      "bytes": 5442,
-      "sha256": "8ebb1994976ebe179b3f660ea9b9097153a42795f3a0d496b727dabf11dc625a"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/copy-decision.json": {
-      "bytes": 161,
-      "sha256": "f680fe3df9bb08027c820fbe215743be74a72da412168774affac294a5c7ddec"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/hand/outline.svg": {
-      "bytes": 1902,
-      "sha256": "bda13ca82e15a3d2312da4e7079672ecc7b01dcdfa848ca40ca2037d56883cfc"
-    },
     "part-layering/step09_outline/arms/children/arm_left/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/upper_arm/copy-decision.json": {
-      "bytes": 166,
-      "sha256": "5465302f43e187c71b56c18ef83ae173601493a950896c1adfc26acdb1aee3b1"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/children/upper_arm/outline.svg": {
-      "bytes": 2665,
-      "sha256": "964cfe74e97ac2969d18d9597ae4d524daf4e73445ab65167f374fb15b973f32"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/copy-decision.json": {
-      "bytes": 156,
-      "sha256": "3386d36037e3a638a713c7eadade586c60ca4a328f0da11f5d8f0e749632a001"
-    },
-    "part-layering/step09_outline/arms/children/arm_left/outline.svg": {
-      "bytes": 1988,
-      "sha256": "0224a38af48c75b2a036310ec18a65aece25e1cdf5fd07769c91050e64419d25"
     },
     "part-layering/step09_outline/arms/children/arm_right/.completed": {
       "bytes": 0,
@@ -1269,14 +425,6 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_right/children/forearm/copy-decision.json": {
-      "bytes": 165,
-      "sha256": "e281a5e58caf86980b36c403d6d99fc84f174d35f5c103abaf2d312507dbbe7a"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/forearm/outline.svg": {
-      "bytes": 1742,
-      "sha256": "7be17d652a232d24e9aa634c7e4ccc566d4119337e40cc8d7172e44a983cbc56"
-    },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -1285,121 +433,33 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/index_finger/copy-decision.json": {
-      "bytes": 175,
-      "sha256": "9242a049f79a04fdd81a093824cdf361fb5192b798ed2b95b89e9496675c31db"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/index_finger/outline.svg": {
-      "bytes": 1813,
-      "sha256": "50ee378cd4c12b70f50e881001a9064fbefee74d109ae8e83de8d78ccaef6d28"
-    },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/little_finger/copy-decision.json": {
-      "bytes": 176,
-      "sha256": "cbb9a7472c296ed7e6134f7f536a1746ad0df83959f0c267ac39c61007f7162b"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/little_finger/outline.svg": {
-      "bytes": 1722,
-      "sha256": "db5956cca270bb64cb0ee54137f8cb29dbb68a67569d29e652e6dd9175d72cbf"
     },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/copy-decision.json": {
-      "bytes": 176,
-      "sha256": "3bba68729e214611a0edad2c0355d22670dcdb1a96bb0e1ed0e94ab8a704f455"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg": {
-      "bytes": 1874,
-      "sha256": "e761b7d5ea1a7e4949c17a82b0d419d95a2f96b2b220c442b2a73182b24b4079"
-    },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/palm/copy-decision.json": {
-      "bytes": 167,
-      "sha256": "fb767688f64f76eba1dc41a5309e5a512c3298c4df40e4dd8f5973923650dd9b"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/palm/outline.svg": {
-      "bytes": 1920,
-      "sha256": "6164b050fb888015fc832992f77df0024ad61af8b16946210c77cdda1e4ac02c"
     },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg": {
-      "bytes": 544,
-      "sha256": "effffbf3c7050a4ee04dd04db87fd4dad43b1433534ff1bb6579975f5825b750"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/review.json": {
-      "bytes": 5259,
-      "sha256": "d093d1abb40ff125458278c2bd3a4871d4b17d6f9c06bcfb50a396db29ddd738"
-    },
     "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/copy-decision.json": {
-      "bytes": 168,
-      "sha256": "65106560ccbd2b75d1a1d65eb16bb7f5cc0d012929a492a74a62a3996837866f"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg": {
-      "bytes": 1701,
-      "sha256": "6944d1231e4d256dcd027aebf4608a58ce8ae12aac80e2a758f3d6ed75cfdb93"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/copy-decision.json": {
-      "bytes": 162,
-      "sha256": "ca05cec0b9aa907e65485dd0614d07a701a19bd483bd72a2a1c8eabe41d2b6e9"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/hand/outline.svg": {
-      "bytes": 1320,
-      "sha256": "9841434f77c08f5b0b9a3a09981ab9b704a91e409823606650a2f2132c2f2b61"
     },
     "part-layering/step09_outline/arms/children/arm_right/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/arms/children/arm_right/children/upper_arm/copy-decision.json": {
-      "bytes": 167,
-      "sha256": "e2815defbb4a42bec3945e3f37d5307b3d4df53127173dff45c59cf1ba883201"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/children/upper_arm/outline.svg": {
-      "bytes": 1719,
-      "sha256": "c230740dae42946d5e196f9d10fa60f1c9d02dbd2b9ca0d6af6cad33ba5f6a56"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/copy-decision.json": {
-      "bytes": 168,
-      "sha256": "4e571cdfad0c367de262b3281d93d3575758b10c1cc064698c4f614084127e1e"
-    },
-    "part-layering/step09_outline/arms/children/arm_right/outline.svg": {
-      "bytes": 1427,
-      "sha256": "7757760dbc5eea075f79b6fd3acc223e8b451b0cd1bcad5d2b3ee60dfc7a4542"
-    },
-    "part-layering/step09_outline/arms/outline.svg": {
-      "bytes": 1492,
-      "sha256": "89217c9fe77c09559de3e4f88a9662bac89c2b13062cd0cdd6aa374a691ff397"
-    },
-    "part-layering/step09_outline/arms/review.json": {
-      "bytes": 7618,
-      "sha256": "de84a5b43623b9a74ac8896e9c0ab2bc8b926bdf1cd01a605240efd75d72e43e"
-    },
     "part-layering/step09_outline/body/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/body/outline.svg": {
-      "bytes": 815,
-      "sha256": "498fb42fe827b61873b46d2518270f375969d29a99d84dd42f7f979c979d1176"
-    },
-    "part-layering/step09_outline/body/review.json": {
-      "bytes": 6396,
-      "sha256": "f32fe8aff9bba22e79b396e28c336544b2d30e12c7806a57804e35768723b0c9"
     },
     "part-layering/step09_outline/face/.completed": {
       "bytes": 0,
@@ -1409,25 +469,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/blush_left/outline.svg": {
-      "bytes": 613,
-      "sha256": "da56f04c4234962a1cf5b1de232fabc4b111ca4199198cb9b74a2991659f79fd"
-    },
-    "part-layering/step09_outline/face/children/blush_left/review.json": {
-      "bytes": 3987,
-      "sha256": "2b4e76604451af891548198b973d2a282009bfc84387ff07b9f715d87e06b95b"
-    },
     "part-layering/step09_outline/face/children/blush_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/blush_right/outline.svg": {
-      "bytes": 662,
-      "sha256": "ec4a4522aaf448a52f7a45e642b2df01448dfa622fcd057509dc3a6cba03d578"
-    },
-    "part-layering/step09_outline/face/children/blush_right/review.json": {
-      "bytes": 1724,
-      "sha256": "45b9adb8def78ca42c0879251706695b41a336a2d742cf0ec0ebcdaac8b76967"
     },
     "part-layering/step09_outline/face/children/ears/.completed": {
       "bytes": 0,
@@ -1437,33 +481,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/ears/children/ear_left/copy-decision.json": {
-      "bytes": 163,
-      "sha256": "8f79c51776d9a0ce9376d08aec388629f4470e1b1e5f9392a85db350da87974f"
-    },
-    "part-layering/step09_outline/face/children/ears/children/ear_left/outline.svg": {
-      "bytes": 2814,
-      "sha256": "a5817c64e74c403eb7ebd79f95d51061c8f99bb29937b6bfe73612d527a31320"
-    },
     "part-layering/step09_outline/face/children/ears/children/ear_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/ears/children/ear_right/copy-decision.json": {
-      "bytes": 162,
-      "sha256": "1e068c47b86bb28b9d986a60d24979f52a4388f588e1f9d349d3c244b71151dc"
-    },
-    "part-layering/step09_outline/face/children/ears/children/ear_right/outline.svg": {
-      "bytes": 2988,
-      "sha256": "59e7150a68a51b09d74ef6396de387205ae71730af9d93d0f43cf54465cf7ecc"
-    },
-    "part-layering/step09_outline/face/children/ears/copy-decision.json": {
-      "bytes": 152,
-      "sha256": "e9d0b79f1564ed2e1d66f31dddf294ad553b00cc2dfa835dadf5710a41531db9"
-    },
-    "part-layering/step09_outline/face/children/ears/outline.svg": {
-      "bytes": 2601,
-      "sha256": "7eca70ac9f8c0b6fd80f2ff24bd537d1314b0ebaeba9aa282aea7770b0666511"
     },
     "part-layering/step09_outline/face/children/eyebrows/.completed": {
       "bytes": 0,
@@ -1473,33 +493,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyebrows/children/eyebrow_left/copy-decision.json": {
-      "bytes": 169,
-      "sha256": "23234568ab4408179a82b2c30bb2519d3ea47c91984cb9731c56bec0aaa31b96"
-    },
-    "part-layering/step09_outline/face/children/eyebrows/children/eyebrow_left/outline.svg": {
-      "bytes": 1757,
-      "sha256": "4de7a3d0e14528a61fe0b80388087f48a602fbba875c9f5e68a4eb2f87ca907e"
-    },
     "part-layering/step09_outline/face/children/eyebrows/children/eyebrow_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyebrows/children/eyebrow_right/copy-decision.json": {
-      "bytes": 170,
-      "sha256": "d191b84be3203de64e6d9b97529dd776807b30be5e0df6c31840995c6ef957cd"
-    },
-    "part-layering/step09_outline/face/children/eyebrows/children/eyebrow_right/outline.svg": {
-      "bytes": 1228,
-      "sha256": "f921ba32ffb138405eb77eb2cdd253da87cb6b62fd175d66666202e2eaff2e6f"
-    },
-    "part-layering/step09_outline/face/children/eyebrows/outline.svg": {
-      "bytes": 972,
-      "sha256": "ae9c90c529076660005ef02c1cee67ebb46b54311274e407e6cfbe92db7c6df6"
-    },
-    "part-layering/step09_outline/face/children/eyebrows/review.json": {
-      "bytes": 5657,
-      "sha256": "7b28b724be54c895412a99f795950111e1055893036b1193476fd7e03c390f94"
     },
     "part-layering/step09_outline/face/children/eyes/.completed": {
       "bytes": 0,
@@ -1513,81 +509,25 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/eyelid_crease/outline.svg": {
-      "bytes": 205,
-      "sha256": "5c7705a821cb3caa0046f5200042b5ca5b88749d702c7b1b8820865752580919"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/eyelid_crease/review.json": {
-      "bytes": 2207,
-      "sha256": "5b10f7a3394de63026407c655e687d9c3965cf79d413c04774f100280b837847"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_left/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/highlight/outline.svg": {
-      "bytes": 483,
-      "sha256": "43ddf83884f9e1b56c90d7eca016d7ac2ecba33006006bdea74978d43335aca5"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/highlight/review.json": {
-      "bytes": 2070,
-      "sha256": "9703120ef5101d113806da9b1ac90d2a0309634abad51a49b0c2c8c04b7816c0"
     },
     "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/outline.svg": {
-      "bytes": 457,
-      "sha256": "6792a9cf90c10a5a8a07fe9051a3ef8d8937daa5368b3c1972b2b7af5c61bf50"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/review.json": {
-      "bytes": 2675,
-      "sha256": "95c9ffd454a8193521102e1892fe88d1365d489e7e9c6dfb0a28e5a1b0e9a6f7"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/outline.svg": {
-      "bytes": 435,
-      "sha256": "ffe69ca4a5d7d73ede2ba3feec771e6e39ad8af510946982b8e4bbf6816aad37"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/review.json": {
-      "bytes": 2046,
-      "sha256": "db42128586dc49fee68c339a96bc9aa2763ee2f1adc26f4f639711f8de058e9e"
     },
     "part-layering/step09_outline/face/children/eyes/children/eye_left/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/sclera/copy-decision.json": {
-      "bytes": 168,
-      "sha256": "249ad31ed2530e08b0c5cc8e19e18582be0f7d6c41ea9527ed9c6e05749356b7"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/sclera/outline.svg": {
-      "bytes": 1269,
-      "sha256": "8569384bc756c50efab393d46768effd7c51bfc2e1f47842f50427cd16994ace"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg": {
-      "bytes": 643,
-      "sha256": "2eb09be4e2b4517dbcf6e86ae2fbb5cfa708adedfe32090287a9f450875b4ef4"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/review.json": {
-      "bytes": 4978,
-      "sha256": "de4e6924de8f8044e037f5dd279c4047bc93abfa0478f14ca700e4d6d56b3736"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/copy-decision.json": {
-      "bytes": 172,
-      "sha256": "e926bacf7fb648fd41054113942bcb17744683f1a35a463d7bad1214dd20b16c"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_left/outline.svg": {
-      "bytes": 848,
-      "sha256": "12f6a1fdb1e380b2e8a643e48062d97aa177576c3b554d074dcaecc324d220ee"
     },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/.completed": {
       "bytes": 0,
@@ -1597,101 +537,29 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/eyelid_crease/outline.svg": {
-      "bytes": 211,
-      "sha256": "2a2b988263a529b30e558061aec63a2dd429a72a147c76378e39c906eddbf86e"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/eyelid_crease/review.json": {
-      "bytes": 2390,
-      "sha256": "b43f1bb32ab12c966971b7d424f951cb26d9cc84a11d2584126053b6db7f3b8a"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg": {
-      "bytes": 516,
-      "sha256": "e8679a362de04afb18124bc762c62ca4782fa6087c17a6f2cfe783c56442dabf"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/review.json": {
-      "bytes": 2111,
-      "sha256": "d777f4e644fa6675874f89719f78e2dc9bd453fd5cbce05a989c0255c801f319"
     },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/outline.svg": {
-      "bytes": 658,
-      "sha256": "b7852bd58a787ef44046798e99c559de38b6fb296706836814dba56f100be2db"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/review.json": {
-      "bytes": 4371,
-      "sha256": "13d2ee136ac8d93d763d99da941697a466fa68a04847f4e91c32fdafb40ba64b"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/lower_eyelashes/outline.svg": {
-      "bytes": 521,
-      "sha256": "f9b52a4a10570c5e3cca35c7568e5d9e0f893e61800bf2e50e60fde570f0a3fe"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/lower_eyelashes/review.json": {
-      "bytes": 2148,
-      "sha256": "e023c13c082865fa53ab78ccf6742298dbcea9ebfdc754de4e81f501c61630c0"
     },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg": {
-      "bytes": 520,
-      "sha256": "ae8d71a2f43b543c24c501275cd928a54b41245bad83b6037a002ac26014ad5a"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/review.json": {
-      "bytes": 5138,
-      "sha256": "62114a7b4dc629702cd2b4696ee2cc3d3d17d7c3fb41fca9166ab7b5252f5c4c"
-    },
     "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg": {
-      "bytes": 1144,
-      "sha256": "5b70c44b93bf18528b901f804969a07101c189e269d3654899b932640cf28b27"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/review.json": {
-      "bytes": 6267,
-      "sha256": "a3f4430778bb725e744102585f58428e7bfaf34c7c23d2f72863cfd9670d333f"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/copy-decision.json": {
-      "bytes": 173,
-      "sha256": "804edfd731b2f1e43f94306d2d0b5290a7b8f03e68ef475eb82eb3af67659a49"
-    },
-    "part-layering/step09_outline/face/children/eyes/children/eye_right/outline.svg": {
-      "bytes": 858,
-      "sha256": "4ed95ffb99e154925fba1c51104fa825bb394315efd58df43859a2113de86166"
-    },
-    "part-layering/step09_outline/face/children/eyes/outline.svg": {
-      "bytes": 1057,
-      "sha256": "e70dfff491b7a90250739a885ab8760dff6dd7efc8c87494a96c562c5a12539b"
-    },
-    "part-layering/step09_outline/face/children/eyes/review.json": {
-      "bytes": 6744,
-      "sha256": "784f5d48ad3f9ab872bf91b5a87f365806f692f3a34be9d33635d122dbc11f56"
-    },
     "part-layering/step09_outline/face/children/face_base/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/face_base/copy-decision.json": {
-      "bytes": 157,
-      "sha256": "9c1387d7a4c41058f8c17a71441b6a8fead7a3cfd2f40f76f80b8280acaea058"
-    },
-    "part-layering/step09_outline/face/children/face_base/outline.svg": {
-      "bytes": 3965,
-      "sha256": "b98bd00c876d487f0270ae114a13eec5ba80471cf454ddaa1a3c2847a8150b50"
     },
     "part-layering/step09_outline/face/children/mouth/.completed": {
       "bytes": 0,
@@ -1701,97 +569,29 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/mouth/children/lower_lip/copy-decision.json": {
-      "bytes": 163,
-      "sha256": "0ae1089a07958d3fe2845c97db080ebff0cef4959f88d28fa1d39ff2f9513088"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/lower_lip/outline.svg": {
-      "bytes": 1118,
-      "sha256": "2c3cd9db108e73ac0dcff32ede7909abb3e532f621afea2cc138ee357ff5a1ab"
-    },
     "part-layering/step09_outline/face/children/mouth/children/lower_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/lower_teeth/outline.svg": {
-      "bytes": 187,
-      "sha256": "d1104c5bd6aeecd5f914e4068a60985993f971af67834a388c72e9f840a5dded"
     },
     "part-layering/step09_outline/face/children/mouth/children/mouth_interior/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/mouth/children/mouth_interior/outline.svg": {
-      "bytes": 776,
-      "sha256": "17a91922fad7e92131d92f5fa38ab4456b992fb1e9a74c3b0b85772cb4410600"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/mouth_interior/review.json": {
-      "bytes": 4586,
-      "sha256": "93652645c9676370176c5792392981cc3c7aa5dc21ee719d82d4b72cd35ce5b1"
-    },
     "part-layering/step09_outline/face/children/mouth/children/tongue/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/tongue/outline.svg": {
-      "bytes": 588,
-      "sha256": "69fae316ec971b3f9c0ce4a47e068f1ad66edcd14f9a3427f6cad98bb23882c8"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/tongue/review.json": {
-      "bytes": 4400,
-      "sha256": "4b5166071eb1f2c35eadda210bf5f7f1577b41557ece943122f907fe41f83c87"
     },
     "part-layering/step09_outline/face/children/mouth/children/upper_lip/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/mouth/children/upper_lip/outline.svg": {
-      "bytes": 795,
-      "sha256": "c06f8ece06336d95ef2d88a56bb63c3acda78b7c0eda170c3203a52d300a15ec"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/upper_lip/review.json": {
-      "bytes": 4891,
-      "sha256": "e83f21eaca2d7767ab22c6b5939d0d4e9e48c2b8480e31a440b160031a69f024"
-    },
     "part-layering/step09_outline/face/children/mouth/children/upper_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/face/children/mouth/children/upper_teeth/outline.svg": {
-      "bytes": 540,
-      "sha256": "e5868157595e27854c543962ad8ff308853b6c41f279e4a6f3d8ca35d51f047f"
-    },
-    "part-layering/step09_outline/face/children/mouth/children/upper_teeth/review.json": {
-      "bytes": 3997,
-      "sha256": "7bc3a3d6be10489b1bd5427835c033c601c6bc2f4c1d27df75f02ad20d4d72ce"
-    },
-    "part-layering/step09_outline/face/children/mouth/outline.svg": {
-      "bytes": 650,
-      "sha256": "e615590504848ce6b3ab54fcb2b8c4ca5b695bef6069c28792830b01252bc111"
-    },
-    "part-layering/step09_outline/face/children/mouth/review.json": {
-      "bytes": 1790,
-      "sha256": "47881d5f3f6335fc3ff9320509778d2acddd6df7c344f545deed96707a316c42"
-    },
     "part-layering/step09_outline/face/children/nose/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/face/children/nose/outline.svg": {
-      "bytes": 376,
-      "sha256": "3bf0df9b5ceff653c84266779a0c20b49808c03136b1dea64a8136055d9a4089"
-    },
-    "part-layering/step09_outline/face/children/nose/review.json": {
-      "bytes": 1713,
-      "sha256": "242c78079948510db3f979f0713559ca43389342c0784c002a8d320052959041"
-    },
-    "part-layering/step09_outline/face/outline.svg": {
-      "bytes": 1433,
-      "sha256": "4944fd848a271b28de669431aaf7b26c058312b10540475bcfae97e349cc6145"
-    },
-    "part-layering/step09_outline/face/review.json": {
-      "bytes": 6838,
-      "sha256": "7640acbdabf2ffc3f5f5668788d14dd16a4c8e8a9298acdb24d8e00cbdd0c2ea"
     },
     "part-layering/step09_outline/hair/.completed": {
       "bytes": 0,
@@ -1805,57 +605,17 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/back_hair/children/base/outline.svg": {
-      "bytes": 1851,
-      "sha256": "ae60de1dddac23227eca3aed1a7a813e6a2deea443e82e7740adafa3e4f7b24f"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/children/base/review.json": {
-      "bytes": 10105,
-      "sha256": "42f2f540d1db7939df6646939fa20b6b7f3bca27133fe91ede921e3ccbaaf93e"
-    },
     "part-layering/step09_outline/hair/children/back_hair/children/lock_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/children/lock_left/outline.svg": {
-      "bytes": 1961,
-      "sha256": "6c0f58ced0991a1b4a897a09ba740ac0900cf78a70fb34fc616ef917813188e2"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/children/lock_left/review.json": {
-      "bytes": 7203,
-      "sha256": "9ec090d5c1d7776823f9389ae15ef4349a61c67c30b10b157769754eec1302ed"
     },
     "part-layering/step09_outline/hair/children/back_hair/children/lock_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/back_hair/children/lock_right/outline.svg": {
-      "bytes": 1845,
-      "sha256": "5623edf3953c22394310b1f3107ff7c0c65db1e33499b9e068f0d6cb19310518"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/children/lock_right/review.json": {
-      "bytes": 8387,
-      "sha256": "4df3a7ebf47ed1fc57aa104cf86902aa67c99415c830952efa7a0c522c32ed2a"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/outline.svg": {
-      "bytes": 5245,
-      "sha256": "3c7375067fc74c437fadb1152ef3275fabad6a4f352cf0aee93cc92ab78e6552"
-    },
-    "part-layering/step09_outline/hair/children/back_hair/review.json": {
-      "bytes": 11073,
-      "sha256": "14bbac7b4b6193df72f7b6f12aef83381ee51b0ce8b4b865d51eb1af5f6976a6"
-    },
     "part-layering/step09_outline/hair/children/bangs/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/hair/children/bangs/outline.svg": {
-      "bytes": 1592,
-      "sha256": "b379bfc0e08d053e0c622aaa2004eac24a87b64f63a14a73f30d063c68e9a6f9"
-    },
-    "part-layering/step09_outline/hair/children/bangs/review.json": {
-      "bytes": 7312,
-      "sha256": "1d22fa40fb7eff9235bba8f4c9b3629d37e94005b660d48e97c4c7397e34c329"
     },
     "part-layering/step09_outline/hair/children/bun/.completed": {
       "bytes": 0,
@@ -1865,33 +625,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/bun/children/bun_left/copy-decision.json": {
-      "bytes": 160,
-      "sha256": "cf1d50052b3cfd10532ca91efc573bc3dd5bc72b23ffb9ac4e657802e172a6cf"
-    },
-    "part-layering/step09_outline/hair/children/bun/children/bun_left/outline.svg": {
-      "bytes": 9544,
-      "sha256": "3b07f42a2c7165bc854da366f67f608707925e7373d4af5bb5f59ae0dc4bb26a"
-    },
     "part-layering/step09_outline/hair/children/bun/children/bun_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/hair/children/bun/children/bun_right/copy-decision.json": {
-      "bytes": 161,
-      "sha256": "0f0d6689cc7e79449f943850ba450d7007a66947687c4384951456aa8c5f6f60"
-    },
-    "part-layering/step09_outline/hair/children/bun/children/bun_right/outline.svg": {
-      "bytes": 10326,
-      "sha256": "3b1369dfe3b91346c57240b9fde917fe519ea9600d0eeca1e1bda8894760f9dc"
-    },
-    "part-layering/step09_outline/hair/children/bun/copy-decision.json": {
-      "bytes": 151,
-      "sha256": "23425c90174eaf716e9a61aa374731893a5eece37fb90a4df0b5898f186e947e"
-    },
-    "part-layering/step09_outline/hair/children/bun/outline.svg": {
-      "bytes": 9268,
-      "sha256": "b9d52b1c622889d79e63750512b6853d32d816b18fc97807c7cdc41b71e97aab"
     },
     "part-layering/step09_outline/hair/children/front_long_hair/.completed": {
       "bytes": 0,
@@ -1901,33 +637,9 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/front_long_hair/children/front_long_hair_left/copy-decision.json": {
-      "bytes": 195,
-      "sha256": "fdd755d090f3c90f2a074d2e7900f624edfd38c00f8a8a3351855cfce7ddc304"
-    },
-    "part-layering/step09_outline/hair/children/front_long_hair/children/front_long_hair_left/outline.svg": {
-      "bytes": 10293,
-      "sha256": "43fc40b075e975ccd850c2a95860a4e2ddb5a193d4b0d70636acc50b50b06125"
-    },
     "part-layering/step09_outline/hair/children/front_long_hair/children/front_long_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/hair/children/front_long_hair/children/front_long_hair_right/copy-decision.json": {
-      "bytes": 185,
-      "sha256": "dcdf5474c0c05372bd044033a050a28839f5670ad12e90e7ce2959e1c9d5b874"
-    },
-    "part-layering/step09_outline/hair/children/front_long_hair/children/front_long_hair_right/outline.svg": {
-      "bytes": 10244,
-      "sha256": "757913a995c9afcdeb0d90dc250068bd43a62b06bcc28c8aed034b657447d2d0"
-    },
-    "part-layering/step09_outline/hair/children/front_long_hair/outline.svg": {
-      "bytes": 9644,
-      "sha256": "74c0ccc4218de29cabc76a2e27fe4fda1e367d1ab796eb8f27ba8b97d381c2f9"
-    },
-    "part-layering/step09_outline/hair/children/front_long_hair/review.json": {
-      "bytes": 7545,
-      "sha256": "10037878dae73b5c1f64ff91290124940424ce0314854a2a020fc1dc37a23643"
     },
     "part-layering/step09_outline/hair/children/side_hair/.completed": {
       "bytes": 0,
@@ -1937,53 +649,13 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/side_hair/children/side_hair_left/copy-decision.json": {
-      "bytes": 183,
-      "sha256": "23324660567ff2c63b412ac5b42c76d48c647d4e8c96e8de0b57467b70bf8cf3"
-    },
-    "part-layering/step09_outline/hair/children/side_hair/children/side_hair_left/outline.svg": {
-      "bytes": 915,
-      "sha256": "00f66be1d0936e41c547e0ca8429fa18f9d11680df74f3db8d38af6db9f57bfb"
-    },
     "part-layering/step09_outline/hair/children/side_hair/children/side_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/hair/children/side_hair/children/side_hair_right/copy-decision.json": {
-      "bytes": 184,
-      "sha256": "34cae45ab114f15e4e37e9f1c2ae830ca65921d0497ab95c188367d00d80b36d"
-    },
-    "part-layering/step09_outline/hair/children/side_hair/children/side_hair_right/outline.svg": {
-      "bytes": 1167,
-      "sha256": "29a8d233f18975388e2f50bde8ca0e5ddd9c3c2e6eb51c500879f985bf1d6c0d"
-    },
-    "part-layering/step09_outline/hair/children/side_hair/outline.svg": {
-      "bytes": 1089,
-      "sha256": "fc3229ad917231ece3abfddc9f21d4f08df35b9db9f4f99b20d56aab1ac95e3f"
-    },
-    "part-layering/step09_outline/hair/children/side_hair/review.json": {
-      "bytes": 7894,
-      "sha256": "fab669edd3a4b799a8330833e0612664fa2d1db3486065272470eb84d0773793"
-    },
-    "part-layering/step09_outline/hair/outline.svg": {
-      "bytes": 8399,
-      "sha256": "543a63fb2e9c44328c6e9f25624bf760916b1afc57d55ce9af5b8d3ef75e0642"
-    },
-    "part-layering/step09_outline/hair/review.json": {
-      "bytes": 8912,
-      "sha256": "fed2a64b60874eba93f68abfd28e3e58700969b78521d254139856bc92ed362c"
-    },
     "part-layering/step09_outline/head_accessories/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/head_accessories/outline.svg": {
-      "bytes": 646,
-      "sha256": "7ae14dd77c1e97282b8ef0b8fa41170079694ad153b00b46245085b658eaff34"
-    },
-    "part-layering/step09_outline/head_accessories/review.json": {
-      "bytes": 5408,
-      "sha256": "525125200e034d89b6ad5745e1d46117ec12f4aa1991a1bf2dc6d493aae9f3fb"
     },
     "part-layering/step09_outline/legs/.completed": {
       "bytes": 0,
@@ -1993,1593 +665,641 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/legs/children/leg_left/copy-decision.json": {
-      "bytes": 156,
-      "sha256": "7dc573703ec9aa7384c8d6c4af47da826e950822ce9ebe47fc9cf2dda2c0da05"
-    },
-    "part-layering/step09_outline/legs/children/leg_left/outline.svg": {
-      "bytes": 2159,
-      "sha256": "484ac24d506afc23300f3ee8b4d35414b273e4d9918373ad2ed5a5b9a362cea6"
-    },
     "part-layering/step09_outline/legs/children/leg_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/legs/children/leg_right/copy-decision.json": {
-      "bytes": 157,
-      "sha256": "9b246e3bf10f6a679d514609fb72044af971f15f7038805068c7e7be8ba729b5"
-    },
-    "part-layering/step09_outline/legs/children/leg_right/outline.svg": {
-      "bytes": 2155,
-      "sha256": "c3dc5b7147de0dd2d7e2387bf43124fdd0a15d0d8b4ba306f86fb66f20b3b723"
-    },
-    "part-layering/step09_outline/legs/outline.svg": {
-      "bytes": 2827,
-      "sha256": "baa87a4512e8c18cea09921d85eb01a9e878f6ff8d29ae5ce18fedd1398d1320"
-    },
-    "part-layering/step09_outline/legs/review.json": {
-      "bytes": 8370,
-      "sha256": "1ce2c590155b10e525e562e788cb35e4dc811681955a78fccb68760e24796b1b"
     },
     "part-layering/step09_outline/neck/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step09_outline/neck/outline.svg": {
-      "bytes": 581,
-      "sha256": "09af89b0702d0ca87fcf014738975e2fb21b1cd2ae9a6c3d2c60ac705e895f61"
-    },
-    "part-layering/step09_outline/neck/review.json": {
-      "bytes": 3625,
-      "sha256": "43baabb29858726340799972f6b9d545074d3b1a31ad8c9a865e19ff82e36d88"
-    },
     "part-layering/step09_outline/pelvis/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step09_outline/pelvis/outline.svg": {
-      "bytes": 639,
-      "sha256": "2d7110ab980867657043e4f10cf586d6a7117f1f3c9531e9475e3a59b78dd9f6"
-    },
-    "part-layering/step09_outline/pelvis/review.json": {
-      "bytes": 5770,
-      "sha256": "7ea2e6d451cd040cf2a522ec716eb55149b1c11d711aa98d721d183fa10907ff"
     },
     "part-layering/step10_reduce/depth01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step10_reduce/depth01/arms.svg": {
-      "bytes": 1492,
-      "sha256": "89217c9fe77c09559de3e4f88a9662bac89c2b13062cd0cdd6aa374a691ff397"
-    },
-    "part-layering/step10_reduce/depth01/body.svg": {
-      "bytes": 815,
-      "sha256": "498fb42fe827b61873b46d2518270f375969d29a99d84dd42f7f979c979d1176"
-    },
-    "part-layering/step10_reduce/depth01/face.svg": {
-      "bytes": 1433,
-      "sha256": "4944fd848a271b28de669431aaf7b26c058312b10540475bcfae97e349cc6145"
-    },
-    "part-layering/step10_reduce/depth01/hair.svg": {
-      "bytes": 8399,
-      "sha256": "543a63fb2e9c44328c6e9f25624bf760916b1afc57d55ce9af5b8d3ef75e0642"
-    },
-    "part-layering/step10_reduce/depth01/head_accessories.svg": {
-      "bytes": 646,
-      "sha256": "7ae14dd77c1e97282b8ef0b8fa41170079694ad153b00b46245085b658eaff34"
-    },
-    "part-layering/step10_reduce/depth01/legs.svg": {
-      "bytes": 2827,
-      "sha256": "baa87a4512e8c18cea09921d85eb01a9e878f6ff8d29ae5ce18fedd1398d1320"
-    },
-    "part-layering/step10_reduce/depth01/neck.svg": {
-      "bytes": 581,
-      "sha256": "09af89b0702d0ca87fcf014738975e2fb21b1cd2ae9a6c3d2c60ac705e895f61"
-    },
-    "part-layering/step10_reduce/depth01/pelvis.svg": {
-      "bytes": 639,
-      "sha256": "2d7110ab980867657043e4f10cf586d6a7117f1f3c9531e9475e3a59b78dd9f6"
-    },
     "part-layering/step10_reduce/depth02/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step10_reduce/depth02/arms/arm_left.svg": {
-      "bytes": 1988,
-      "sha256": "0224a38af48c75b2a036310ec18a65aece25e1cdf5fd07769c91050e64419d25"
-    },
-    "part-layering/step10_reduce/depth02/arms/arm_right.svg": {
-      "bytes": 1427,
-      "sha256": "7757760dbc5eea075f79b6fd3acc223e8b451b0cd1bcad5d2b3ee60dfc7a4542"
-    },
-    "part-layering/step10_reduce/depth02/face/blush_left.svg": {
-      "bytes": 613,
-      "sha256": "da56f04c4234962a1cf5b1de232fabc4b111ca4199198cb9b74a2991659f79fd"
-    },
-    "part-layering/step10_reduce/depth02/face/blush_right.svg": {
-      "bytes": 662,
-      "sha256": "ec4a4522aaf448a52f7a45e642b2df01448dfa622fcd057509dc3a6cba03d578"
-    },
-    "part-layering/step10_reduce/depth02/face/ears.svg": {
-      "bytes": 2601,
-      "sha256": "7eca70ac9f8c0b6fd80f2ff24bd537d1314b0ebaeba9aa282aea7770b0666511"
-    },
-    "part-layering/step10_reduce/depth02/face/eyebrows.svg": {
-      "bytes": 972,
-      "sha256": "ae9c90c529076660005ef02c1cee67ebb46b54311274e407e6cfbe92db7c6df6"
-    },
-    "part-layering/step10_reduce/depth02/face/eyes.svg": {
-      "bytes": 1057,
-      "sha256": "e70dfff491b7a90250739a885ab8760dff6dd7efc8c87494a96c562c5a12539b"
-    },
-    "part-layering/step10_reduce/depth02/face/face_base.svg": {
-      "bytes": 3965,
-      "sha256": "b98bd00c876d487f0270ae114a13eec5ba80471cf454ddaa1a3c2847a8150b50"
-    },
-    "part-layering/step10_reduce/depth02/face/mouth.svg": {
-      "bytes": 650,
-      "sha256": "e615590504848ce6b3ab54fcb2b8c4ca5b695bef6069c28792830b01252bc111"
-    },
-    "part-layering/step10_reduce/depth02/face/nose.svg": {
-      "bytes": 376,
-      "sha256": "3bf0df9b5ceff653c84266779a0c20b49808c03136b1dea64a8136055d9a4089"
-    },
-    "part-layering/step10_reduce/depth02/hair/back_hair.svg": {
-      "bytes": 5245,
-      "sha256": "3c7375067fc74c437fadb1152ef3275fabad6a4f352cf0aee93cc92ab78e6552"
-    },
-    "part-layering/step10_reduce/depth02/hair/bangs.svg": {
-      "bytes": 1592,
-      "sha256": "b379bfc0e08d053e0c622aaa2004eac24a87b64f63a14a73f30d063c68e9a6f9"
-    },
-    "part-layering/step10_reduce/depth02/hair/bun.svg": {
-      "bytes": 9268,
-      "sha256": "b9d52b1c622889d79e63750512b6853d32d816b18fc97807c7cdc41b71e97aab"
-    },
-    "part-layering/step10_reduce/depth02/hair/front_long_hair.svg": {
-      "bytes": 10109,
-      "sha256": "a153a99d26c78f9c23f65b4d2aac06eaa7cddfdb40e1314ecc4183990cfac2ac"
-    },
-    "part-layering/step10_reduce/depth02/hair/side_hair.svg": {
-      "bytes": 1089,
-      "sha256": "fc3229ad917231ece3abfddc9f21d4f08df35b9db9f4f99b20d56aab1ac95e3f"
-    },
-    "part-layering/step10_reduce/depth02/legs/leg_left.svg": {
-      "bytes": 2159,
-      "sha256": "484ac24d506afc23300f3ee8b4d35414b273e4d9918373ad2ed5a5b9a362cea6"
-    },
-    "part-layering/step10_reduce/depth02/legs/leg_right.svg": {
-      "bytes": 2155,
-      "sha256": "c3dc5b7147de0dd2d7e2387bf43124fdd0a15d0d8b4ba306f86fb66f20b3b723"
     },
     "part-layering/step10_reduce/depth03/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step10_reduce/depth03/arms/arm_left/forearm.svg": {
-      "bytes": 2668,
-      "sha256": "f80cc75bab093dcbcd64ee0f18ec93715b595560eb1a5f781dd8b7efa1f48f63"
-    },
-    "part-layering/step10_reduce/depth03/arms/arm_left/hand.svg": {
-      "bytes": 1902,
-      "sha256": "bda13ca82e15a3d2312da4e7079672ecc7b01dcdfa848ca40ca2037d56883cfc"
-    },
-    "part-layering/step10_reduce/depth03/arms/arm_left/upper_arm.svg": {
-      "bytes": 2665,
-      "sha256": "964cfe74e97ac2969d18d9597ae4d524daf4e73445ab65167f374fb15b973f32"
-    },
-    "part-layering/step10_reduce/depth03/arms/arm_right/forearm.svg": {
-      "bytes": 1742,
-      "sha256": "7be17d652a232d24e9aa634c7e4ccc566d4119337e40cc8d7172e44a983cbc56"
-    },
-    "part-layering/step10_reduce/depth03/arms/arm_right/hand.svg": {
-      "bytes": 1320,
-      "sha256": "9841434f77c08f5b0b9a3a09981ab9b704a91e409823606650a2f2132c2f2b61"
-    },
-    "part-layering/step10_reduce/depth03/arms/arm_right/upper_arm.svg": {
-      "bytes": 1719,
-      "sha256": "c230740dae42946d5e196f9d10fa60f1c9d02dbd2b9ca0d6af6cad33ba5f6a56"
-    },
-    "part-layering/step10_reduce/depth03/face/ears/ear_left.svg": {
-      "bytes": 2814,
-      "sha256": "a5817c64e74c403eb7ebd79f95d51061c8f99bb29937b6bfe73612d527a31320"
-    },
-    "part-layering/step10_reduce/depth03/face/ears/ear_right.svg": {
-      "bytes": 2988,
-      "sha256": "59e7150a68a51b09d74ef6396de387205ae71730af9d93d0f43cf54465cf7ecc"
-    },
-    "part-layering/step10_reduce/depth03/face/eyebrows/eyebrow_left.svg": {
-      "bytes": 1757,
-      "sha256": "4de7a3d0e14528a61fe0b80388087f48a602fbba875c9f5e68a4eb2f87ca907e"
-    },
-    "part-layering/step10_reduce/depth03/face/eyebrows/eyebrow_right.svg": {
-      "bytes": 1228,
-      "sha256": "f921ba32ffb138405eb77eb2cdd253da87cb6b62fd175d66666202e2eaff2e6f"
-    },
-    "part-layering/step10_reduce/depth03/face/eyes/eye_left.svg": {
-      "bytes": 848,
-      "sha256": "12f6a1fdb1e380b2e8a643e48062d97aa177576c3b554d074dcaecc324d220ee"
-    },
-    "part-layering/step10_reduce/depth03/face/eyes/eye_right.svg": {
-      "bytes": 858,
-      "sha256": "4ed95ffb99e154925fba1c51104fa825bb394315efd58df43859a2113de86166"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/lower_lip.svg": {
-      "bytes": 1118,
-      "sha256": "2c3cd9db108e73ac0dcff32ede7909abb3e532f621afea2cc138ee357ff5a1ab"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/lower_teeth.svg": {
-      "bytes": 187,
-      "sha256": "d1104c5bd6aeecd5f914e4068a60985993f971af67834a388c72e9f840a5dded"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/mouth_interior.svg": {
-      "bytes": 776,
-      "sha256": "17a91922fad7e92131d92f5fa38ab4456b992fb1e9a74c3b0b85772cb4410600"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/tongue.svg": {
-      "bytes": 588,
-      "sha256": "69fae316ec971b3f9c0ce4a47e068f1ad66edcd14f9a3427f6cad98bb23882c8"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/upper_lip.svg": {
-      "bytes": 795,
-      "sha256": "c06f8ece06336d95ef2d88a56bb63c3acda78b7c0eda170c3203a52d300a15ec"
-    },
-    "part-layering/step10_reduce/depth03/face/mouth/upper_teeth.svg": {
-      "bytes": 540,
-      "sha256": "e5868157595e27854c543962ad8ff308853b6c41f279e4a6f3d8ca35d51f047f"
-    },
-    "part-layering/step10_reduce/depth03/hair/back_hair/base.svg": {
-      "bytes": 1851,
-      "sha256": "ae60de1dddac23227eca3aed1a7a813e6a2deea443e82e7740adafa3e4f7b24f"
-    },
-    "part-layering/step10_reduce/depth03/hair/back_hair/lock_left.svg": {
-      "bytes": 1961,
-      "sha256": "6c0f58ced0991a1b4a897a09ba740ac0900cf78a70fb34fc616ef917813188e2"
-    },
-    "part-layering/step10_reduce/depth03/hair/back_hair/lock_right.svg": {
-      "bytes": 1845,
-      "sha256": "5623edf3953c22394310b1f3107ff7c0c65db1e33499b9e068f0d6cb19310518"
-    },
-    "part-layering/step10_reduce/depth03/hair/bun/bun_left.svg": {
-      "bytes": 9544,
-      "sha256": "3b07f42a2c7165bc854da366f67f608707925e7373d4af5bb5f59ae0dc4bb26a"
-    },
-    "part-layering/step10_reduce/depth03/hair/bun/bun_right.svg": {
-      "bytes": 10326,
-      "sha256": "3b1369dfe3b91346c57240b9fde917fe519ea9600d0eeca1e1bda8894760f9dc"
-    },
-    "part-layering/step10_reduce/depth03/hair/front_long_hair/front_long_hair_left.svg": {
-      "bytes": 10293,
-      "sha256": "43fc40b075e975ccd850c2a95860a4e2ddb5a193d4b0d70636acc50b50b06125"
-    },
-    "part-layering/step10_reduce/depth03/hair/front_long_hair/front_long_hair_right.svg": {
-      "bytes": 10244,
-      "sha256": "757913a995c9afcdeb0d90dc250068bd43a62b06bcc28c8aed034b657447d2d0"
-    },
-    "part-layering/step10_reduce/depth03/hair/side_hair/side_hair_left.svg": {
-      "bytes": 915,
-      "sha256": "00f66be1d0936e41c547e0ca8429fa18f9d11680df74f3db8d38af6db9f57bfb"
-    },
-    "part-layering/step10_reduce/depth03/hair/side_hair/side_hair_right.svg": {
-      "bytes": 1167,
-      "sha256": "29a8d233f18975388e2f50bde8ca0e5ddd9c3c2e6eb51c500879f985bf1d6c0d"
-    },
     "part-layering/step10_reduce/depth04/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/index_finger.svg": {
-      "bytes": 667,
-      "sha256": "396a2d564673a8e7c86f64ec63efd84cc9edfe766360d06ba154458a4bc8178e"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/little_finger.svg": {
-      "bytes": 610,
-      "sha256": "1275e582db59b054689fb2d8ee9c3dbdddc47761e63fb6a2eb899f57e41c139f"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/middle_finger.svg": {
-      "bytes": 565,
-      "sha256": "b07810087dcf2e11f18168346342004a37dcee1d73846348b002928feb2ee160"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/palm.svg": {
-      "bytes": 2622,
-      "sha256": "b0bbdc791ab15d33d65409417cd53787dfbb6f1ba37f983a5fcebdda5a400f74"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/ring_finger.svg": {
-      "bytes": 719,
-      "sha256": "9f2120e615122ac3d3667c317617cec725b9e745b4e7a2715189365a6a28c92c"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_left/hand/thumb.svg": {
-      "bytes": 495,
-      "sha256": "e07ae73d40059e90b67ff018e1882ede15a6bebb51c26e6ae2065daf6e74dda9"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/index_finger.svg": {
-      "bytes": 1813,
-      "sha256": "50ee378cd4c12b70f50e881001a9064fbefee74d109ae8e83de8d78ccaef6d28"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/little_finger.svg": {
-      "bytes": 1722,
-      "sha256": "db5956cca270bb64cb0ee54137f8cb29dbb68a67569d29e652e6dd9175d72cbf"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/middle_finger.svg": {
-      "bytes": 1874,
-      "sha256": "e761b7d5ea1a7e4949c17a82b0d419d95a2f96b2b220c442b2a73182b24b4079"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/palm.svg": {
-      "bytes": 1920,
-      "sha256": "6164b050fb888015fc832992f77df0024ad61af8b16946210c77cdda1e4ac02c"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/ring_finger.svg": {
-      "bytes": 544,
-      "sha256": "effffbf3c7050a4ee04dd04db87fd4dad43b1433534ff1bb6579975f5825b750"
-    },
-    "part-layering/step10_reduce/depth04/arms/arm_right/hand/thumb.svg": {
-      "bytes": 1701,
-      "sha256": "6944d1231e4d256dcd027aebf4608a58ce8ae12aac80e2a758f3d6ed75cfdb93"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/eyelid_crease.svg": {
-      "bytes": 205,
-      "sha256": "5c7705a821cb3caa0046f5200042b5ca5b88749d702c7b1b8820865752580919"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/highlight.svg": {
-      "bytes": 483,
-      "sha256": "43ddf83884f9e1b56c90d7eca016d7ac2ecba33006006bdea74978d43335aca5"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/iris.svg": {
-      "bytes": 457,
-      "sha256": "6792a9cf90c10a5a8a07fe9051a3ef8d8937daa5368b3c1972b2b7af5c61bf50"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/lower_eyelashes.svg": {
-      "bytes": 435,
-      "sha256": "ffe69ca4a5d7d73ede2ba3feec771e6e39ad8af510946982b8e4bbf6816aad37"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/sclera.svg": {
-      "bytes": 1269,
-      "sha256": "8569384bc756c50efab393d46768effd7c51bfc2e1f47842f50427cd16994ace"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_left/upper_eyelid.svg": {
-      "bytes": 643,
-      "sha256": "2eb09be4e2b4517dbcf6e86ae2fbb5cfa708adedfe32090287a9f450875b4ef4"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/eyelid_crease.svg": {
-      "bytes": 211,
-      "sha256": "2a2b988263a529b30e558061aec63a2dd429a72a147c76378e39c906eddbf86e"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/highlight.svg": {
-      "bytes": 516,
-      "sha256": "e8679a362de04afb18124bc762c62ca4782fa6087c17a6f2cfe783c56442dabf"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/iris.svg": {
-      "bytes": 658,
-      "sha256": "b7852bd58a787ef44046798e99c559de38b6fb296706836814dba56f100be2db"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/lower_eyelashes.svg": {
-      "bytes": 521,
-      "sha256": "f9b52a4a10570c5e3cca35c7568e5d9e0f893e61800bf2e50e60fde570f0a3fe"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/sclera.svg": {
-      "bytes": 520,
-      "sha256": "ae8d71a2f43b543c24c501275cd928a54b41245bad83b6037a002ac26014ad5a"
-    },
-    "part-layering/step10_reduce/depth04/face/eyes/eye_right/upper_eyelid.svg": {
-      "bytes": 1144,
-      "sha256": "5b70c44b93bf18528b901f804969a07101c189e269d3654899b932640cf28b27"
     },
     "part-layering/step11_completion/arms/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/check.json": {
-      "bytes": 177,
-      "sha256": "4c95fcf01741de5a31cb24a97cc15e96767286ca97044dbdc3c1fc04e2327004"
-    },
     "part-layering/step11_completion/arms/children/arm_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_left/check.json": {
-      "bytes": 186,
-      "sha256": "20bfb06c2b1d5165ef541187483a51c7ac3d01ece67750eb9242c46173ed8a09"
     },
     "part-layering/step11_completion/arms/children/arm_left/children/forearm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_left/children/forearm/check.json": {
-      "bytes": 194,
-      "sha256": "9d435b900916d88ff18b9918dbecdb2dcb4fc5c2f4e343b8b2024788e91b1735"
-    },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/check.json": {
-      "bytes": 191,
-      "sha256": "b7cbd26345cde2115ec04c1482c205e814951c7bbfa5e2c6890abe54d71a2819"
     },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/index_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/index_finger/check.json": {
-      "bytes": 204,
-      "sha256": "8cdfd0530222632e001e84350051db836c33eeed967048f10cdfaca7e055d9ff"
-    },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/little_finger/check.json": {
-      "bytes": 205,
-      "sha256": "0303561ac8be5cf9fea0127a0eef871467416e15338649e5d0ce1d964678c5f3"
     },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/middle_finger/check.json": {
-      "bytes": 205,
-      "sha256": "321030ceee59f16143927abe5b7ce8432441d560b56166d5cd58b016669afcd3"
-    },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/palm/check.json": {
-      "bytes": 196,
-      "sha256": "d4750566a5396502cf5c62566ba13c3ec4e71333b7320ba02ba9e93d90b0f4da"
     },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/ring_finger/check.json": {
-      "bytes": 203,
-      "sha256": "46f7f3f174ef6d2ba0ce3be9239c0c5887a1b5f444517578865fd6be05c6a2da"
-    },
     "part-layering/step11_completion/arms/children/arm_left/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_left/children/hand/children/thumb/check.json": {
-      "bytes": 197,
-      "sha256": "58453432f7355475bbba289f87d4e5465f1fb833cc180eca05736e511c56b421"
     },
     "part-layering/step11_completion/arms/children/arm_left/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_left/children/upper_arm/check.json": {
-      "bytes": 196,
-      "sha256": "60badca285a65e62b2eba00b783e3d2ccfcffb01045a1ee223923507fcb8c097"
-    },
     "part-layering/step11_completion/arms/children/arm_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_right/check.json": {
-      "bytes": 180,
-      "sha256": "fda8283555a9e2755957f2d030db9c33456a5c8023a5d3199341f1e88a629fbd"
     },
     "part-layering/step11_completion/arms/children/arm_right/children/forearm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_right/children/forearm/check.json": {
-      "bytes": 195,
-      "sha256": "ace379af9f35af4c884521f4fd4d55ce042526c90d6e944c5d50a7ab07d9577b"
-    },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/check.json": {
-      "bytes": 192,
-      "sha256": "10dfdb038e9d316a457886a022e91414356c6a328792884e8864e5cecc57047f"
     },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/index_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/index_finger/check.json": {
-      "bytes": 205,
-      "sha256": "71a245acd071d99c3261a9d40e6bb7c4bfb3c1d15a2d708e1e33556e26a4ff0c"
-    },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/little_finger/check.json": {
-      "bytes": 206,
-      "sha256": "8b62bd76d48bb1547ef0530ce58a106f238667c4edb30c118458e7415d91cf42"
     },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/middle_finger/check.json": {
-      "bytes": 206,
-      "sha256": "99b734c4515f69d3bfb58913a3491008886157b1f789e713705267009d0bb0e3"
-    },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/palm/check.json": {
-      "bytes": 197,
-      "sha256": "6cad4911dc1c926e57e404a8a61200eb5d4150ce602a707085678751176ab0c4"
     },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/ring_finger/check.json": {
-      "bytes": 204,
-      "sha256": "ac190b9b8ded288642d7ae3e627acfe4b613ed69d18fced33e8a4879890b9f91"
-    },
     "part-layering/step11_completion/arms/children/arm_right/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/arms/children/arm_right/children/hand/children/thumb/check.json": {
-      "bytes": 198,
-      "sha256": "d724b4713761df0b9d2ff1b41c7316eba8e37391e2c8f53201cafee65ca11741"
     },
     "part-layering/step11_completion/arms/children/arm_right/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/arms/children/arm_right/children/upper_arm/check.json": {
-      "bytes": 197,
-      "sha256": "6d25efb3dc5c350d7872cf26500a60810e2ca60c6ebad5d2db4cc2bbd70dd4ee"
-    },
     "part-layering/step11_completion/body/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/body/check.json": {
-      "bytes": 177,
-      "sha256": "ae984d77869d388070ba77e8ca6916234d8c5dacb81d5f1d31d0775b56669b8c"
     },
     "part-layering/step11_completion/face/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/check.json": {
-      "bytes": 177,
-      "sha256": "d07e2156a1569e073156a956049f746c64126450a57f5fa188f3c6d1bb338fa6"
-    },
     "part-layering/step11_completion/face/children/blush_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/blush_left/check.json": {
-      "bytes": 188,
-      "sha256": "c699bbfa541d2d27775a71093350aa5579c51affbaef8cc105755ff335bc9420"
     },
     "part-layering/step11_completion/face/children/blush_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/blush_right/check.json": {
-      "bytes": 189,
-      "sha256": "f1a935efddbe19b5c5ac6f66b4830b2ab5833b0a7d7cfd52ce3631ef2832fe47"
-    },
     "part-layering/step11_completion/face/children/ears/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/ears/check.json": {
-      "bytes": 182,
-      "sha256": "b7d397bf2cc9de707ab66f9e1309e620d0145d601bf7908cb9272cd241893513"
     },
     "part-layering/step11_completion/face/children/ears/children/ear_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/ears/children/ear_left/check.json": {
-      "bytes": 191,
-      "sha256": "fc9969375d409eec60117bbd5d8cb6fbbbb4bbd4d917f082d5be8638b7ea8976"
-    },
     "part-layering/step11_completion/face/children/ears/children/ear_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/ears/children/ear_right/check.json": {
-      "bytes": 192,
-      "sha256": "056cef7aeec86d4a716a1f35cb5e335b40ebc1b9ee32a915f706bc0b3a47f379"
     },
     "part-layering/step11_completion/face/children/eyebrows/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyebrows/check.json": {
-      "bytes": 186,
-      "sha256": "141ebdd87b41867c3923787bedf5cdb4cf6efbf4bf8e0111c4c9e3a330694d1c"
-    },
     "part-layering/step11_completion/face/children/eyebrows/children/eyebrow_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyebrows/children/eyebrow_left/check.json": {
-      "bytes": 199,
-      "sha256": "8f2099dc482812b27044ac2c55c174f058f6d4d8fa7c2e45c35c0be10c8f0df2"
     },
     "part-layering/step11_completion/face/children/eyebrows/children/eyebrow_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyebrows/children/eyebrow_right/check.json": {
-      "bytes": 200,
-      "sha256": "d193598fb632a5fd64d8127f13904905f792d0ec6a6321cbaaa4326d19a75636"
-    },
     "part-layering/step11_completion/face/children/eyes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/check.json": {
-      "bytes": 182,
-      "sha256": "fb34f02fd1644f757979e8a49b4016a1d11c32a455117b21756a321f06f4f6f1"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/check.json": {
-      "bytes": 184,
-      "sha256": "bf207ce88126db771fcac337e42a151e8257e69f16992224aea86093b22538af"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/eyelid_crease/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/eyelid_crease/check.json": {
-      "bytes": 205,
-      "sha256": "ebb6ddd958deb9c3219c46673895665b8d6495bd48223963902298d767357d8f"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/highlight/check.json": {
-      "bytes": 201,
-      "sha256": "8116d321822630618ed9640c3e87836d8656ae5deba2de92251856a4baa45345"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/iris/check.json": {
-      "bytes": 196,
-      "sha256": "9b7749f1308b224bdb30d80581069011a03cab0137da36d73057c50bf997a657"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/lower_eyelashes/check.json": {
-      "bytes": 207,
-      "sha256": "aae01545a61e6ad3c1b3699ca65f5598ed596e0482b84b0145ffa28fef454c35"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/sclera/check.json": {
-      "bytes": 198,
-      "sha256": "06835f4078223e2d8f4077e6a651e5138d28db1cb209780ed7e2ab90940d2c9c"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_left/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_left/children/upper_eyelid/check.json": {
-      "bytes": 204,
-      "sha256": "b77812049d3b792549803b92a7c4a04642632fba376fc9a1fc847a6b086bcde5"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/check.json": {
-      "bytes": 185,
-      "sha256": "2394c0f102a5ff349722f7d0fe049f4a85d6fa10cca8c205edea52f39c13e9d9"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/eyelid_crease/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/eyelid_crease/check.json": {
-      "bytes": 206,
-      "sha256": "600c60e68970c38de65347b0f3bd1269979c3dc7b35c54bf37f91eaecbb51b99"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/highlight/check.json": {
-      "bytes": 202,
-      "sha256": "c071ddcb133915d57ee9e97d5ed13a6badecdd9594b6b33f6dca82105d16887f"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/iris/check.json": {
-      "bytes": 197,
-      "sha256": "0e6e5f553206926f907b3d02689d9f86df48765910e383a0a69c1e30cc849c71"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/lower_eyelashes/check.json": {
-      "bytes": 208,
-      "sha256": "2390aa09a590e60320d5ff1661fb28948c96f2ae0fd6094d6801c2396725d8fc"
     },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/sclera/check.json": {
-      "bytes": 199,
-      "sha256": "72112ec21bff50eab50b865e75a67732e88e418f691c837edb58c73831a9ddf2"
-    },
     "part-layering/step11_completion/face/children/eyes/children/eye_right/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/eyes/children/eye_right/children/upper_eyelid/check.json": {
-      "bytes": 205,
-      "sha256": "69b2325aed1e8cbca996329e13dd32498f8015be331acd3533c32f15b7f66fc4"
     },
     "part-layering/step11_completion/face/children/face_base/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/face_base/check.json": {
-      "bytes": 187,
-      "sha256": "bc5d2d2dfd9dff8c7ec6de153561ccb6c7ec1d7a2f41a011854cf8fab488c1ff"
-    },
     "part-layering/step11_completion/face/children/mouth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/mouth/check.json": {
-      "bytes": 183,
-      "sha256": "4985e9106f38f8e28c7debf9e248768a48c02c5dc223eb12e336b97e87cc1b44"
     },
     "part-layering/step11_completion/face/children/mouth/children/lower_lip/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/mouth/children/lower_lip/check.json": {
-      "bytes": 193,
-      "sha256": "fb90b985d297d59dbeec1cf3b61a7a7014b5743dd55f8a37c73737130024611d"
-    },
     "part-layering/step11_completion/face/children/mouth/children/lower_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/mouth/children/lower_teeth/check.json": {
-      "bytes": 195,
-      "sha256": "fd87e7d92c173c0034e7aaab310e18ddb961323af7052c7e3df61bc7d13fb485"
     },
     "part-layering/step11_completion/face/children/mouth/children/mouth_interior/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/mouth/children/mouth_interior/check.json": {
-      "bytes": 198,
-      "sha256": "856738c3a9dc70dc48401246e9f23c212bfa04ed6a14cc233ec63c87df23b8a9"
-    },
     "part-layering/step11_completion/face/children/mouth/children/tongue/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/mouth/children/tongue/check.json": {
-      "bytes": 190,
-      "sha256": "6decafeb926d40406b234bd0e2ad14d4604f08bbbe8f7e17c0e7829a42221dea"
     },
     "part-layering/step11_completion/face/children/mouth/children/upper_lip/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/mouth/children/upper_lip/check.json": {
-      "bytes": 193,
-      "sha256": "8c4688a0e3ab5861a515e2917d399e36df438e39c34c69279d227e1f281182bf"
-    },
     "part-layering/step11_completion/face/children/mouth/children/upper_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/face/children/mouth/children/upper_teeth/check.json": {
-      "bytes": 195,
-      "sha256": "1db70767513f9b9c3840834a8f7159006f6d17bd329d8754e347100c8950d2e0"
     },
     "part-layering/step11_completion/face/children/nose/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/face/children/nose/check.json": {
-      "bytes": 182,
-      "sha256": "5bb6d61c2deba42188191ab29555a24c6602803cf2bfb66d45ea0c8027e4a301"
-    },
     "part-layering/step11_completion/hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/check.json": {
-      "bytes": 177,
-      "sha256": "e2ec0d2773560815074c9f9d71e73f3fa28fdfb2e2e4616a3e288f4eeaba68b0"
     },
     "part-layering/step11_completion/hair/children/back_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/back_hair/check.json": {
-      "bytes": 187,
-      "sha256": "0fd2e2dc91d879bb412c1b7bc2e186042395b5a09ba66e5f21d4108b47e65fc7"
-    },
     "part-layering/step11_completion/hair/children/back_hair/children/base/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/back_hair/children/base/check.json": {
-      "bytes": 192,
-      "sha256": "96d921602b7f750e81043a7513d34c2a9af9735ebc86935556299b688da3ad56"
     },
     "part-layering/step11_completion/hair/children/back_hair/children/lock_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/back_hair/children/lock_left/check.json": {
-      "bytes": 197,
-      "sha256": "b09bbdeedb797417351b25c4c2316c4668252836a4463c816f42487d33a68f65"
-    },
     "part-layering/step11_completion/hair/children/back_hair/children/lock_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/back_hair/children/lock_right/check.json": {
-      "bytes": 198,
-      "sha256": "113af40b9f9dca7f80711f87e1f565f1d54730154c45c8435937eac1153baaef"
     },
     "part-layering/step11_completion/hair/children/bangs/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/bangs/check.json": {
-      "bytes": 183,
-      "sha256": "1358b30d4bffcc304025b0b26476ce740c8148157591b12ba72be48a8e8e55db"
-    },
     "part-layering/step11_completion/hair/children/bun/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/bun/check.json": {
-      "bytes": 181,
-      "sha256": "242dda2ec0053ef44b08e57f0249a78bdbf43279f33e5ca99a466ba2edf4a208"
     },
     "part-layering/step11_completion/hair/children/bun/children/bun_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/bun/children/bun_left/check.json": {
-      "bytes": 190,
-      "sha256": "ec10595928b32ade54330dcd787d06dd013dfe0a9d7535da3e80942921d5b012"
-    },
     "part-layering/step11_completion/hair/children/bun/children/bun_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/bun/children/bun_right/check.json": {
-      "bytes": 191,
-      "sha256": "2ce169fb1c7b544c46ccab5127b8e34248260b9109071b039c07232b006802c7"
     },
     "part-layering/step11_completion/hair/children/front_long_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/front_long_hair/check.json": {
-      "bytes": 193,
-      "sha256": "c9e3137aa47d20d34e161e7d1ac90cbc58a3c6518deaa371cc422d0e8ec1ddba"
-    },
     "part-layering/step11_completion/hair/children/front_long_hair/children/front_long_hair_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/front_long_hair/children/front_long_hair_left/check.json": {
-      "bytes": 207,
-      "sha256": "581b19a0ebd342a9e66ac5893de7137f1c79cb14f2010d92e5dec293c1ee696c"
     },
     "part-layering/step11_completion/hair/children/front_long_hair/children/front_long_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/front_long_hair/children/front_long_hair_right/check.json": {
-      "bytes": 215,
-      "sha256": "bf1a793a7de4c13caf820fa8c06bef2edc1e27aee17fb105422d5f9d24fbe41d"
-    },
     "part-layering/step11_completion/hair/children/side_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/side_hair/check.json": {
-      "bytes": 187,
-      "sha256": "0df1bc6e3b0f42d949ad9f7eeeef36782a6c1ff5b8f723fc8cf7bbc30e011ca4"
     },
     "part-layering/step11_completion/hair/children/side_hair/children/side_hair_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/hair/children/side_hair/children/side_hair_left/check.json": {
-      "bytes": 195,
-      "sha256": "27dc58b6b8791334873c35e8a18f0a09ceee55f2dc6cd53965ec7d426a17c157"
-    },
     "part-layering/step11_completion/hair/children/side_hair/children/side_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/hair/children/side_hair/children/side_hair_right/check.json": {
-      "bytes": 196,
-      "sha256": "1cfd2003d0cdf92ababc44d34747f477964fcb94705def923e17d08e7f88bdcc"
     },
     "part-layering/step11_completion/head_accessories/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/head_accessories/check.json": {
-      "bytes": 189,
-      "sha256": "3c611d9728aa232477fa7e966d76238926e5d8fd99747d0fda7bd01fad01d839"
-    },
     "part-layering/step11_completion/legs/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/legs/check.json": {
-      "bytes": 177,
-      "sha256": "d3cced4531faa7ef4f56a393c33c777edec37d5e0f41236233da3cb693ba29b6"
     },
     "part-layering/step11_completion/legs/children/leg_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/legs/children/leg_left/check.json": {
-      "bytes": 186,
-      "sha256": "0c8fc1224ce6613eafe3cde248a6499a140939e640d43f1cdccc23e1f253167e"
-    },
     "part-layering/step11_completion/legs/children/leg_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/legs/children/leg_right/check.json": {
-      "bytes": 187,
-      "sha256": "593b76a2d01755f72dcf5ab23d315f6daad4d7adb56c6143f7e5a4352d9b9d65"
     },
     "part-layering/step11_completion/neck/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step11_completion/neck/check.json": {
-      "bytes": 177,
-      "sha256": "5b6489cb6cd01bf999ca0645a44651b8480d8e6536e5f80251d7e6bb450b19ba"
-    },
     "part-layering/step11_completion/pelvis/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step11_completion/pelvis/check.json": {
-      "bytes": 179,
-      "sha256": "59d129d6102f4fc9348ecba01d1c787ede73cf89db9728fc7ce2af25eccfd324"
     },
     "part-layering/step12_children/arms/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children.json": {
-      "bytes": 1591,
-      "sha256": "472ac17c916caa1b24de051bd27a78b4c337c08d7fe906877c285d65abfac455"
-    },
     "part-layering/step12_children/arms/children/arm_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_left/children.json": {
-      "bytes": 1621,
-      "sha256": "e3d0ab06ad4cf736b5da064eb4745df616fe4f7744bc7a7e40a31ba634c879da"
     },
     "part-layering/step12_children/arms/children/arm_left/children/forearm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_left/children/forearm/children.json": {
-      "bytes": 57,
-      "sha256": "deff99067725449f79e548040964dd96663f62db60172ee03d7dc60327410706"
-    },
     "part-layering/step12_children/arms/children/arm_left/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children.json": {
-      "bytes": 3023,
-      "sha256": "d0b9b1be8264628b410be02b4653ad80696d7ecbcb9a4898bfd1ac00d879f0ce"
     },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/index_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/index_finger/children.json": {
-      "bytes": 67,
-      "sha256": "e34747e892ce8cd66d11d7cbad045ee531d6fdf037b15738ab3f2931b91f64d8"
-    },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/little_finger/children.json": {
-      "bytes": 68,
-      "sha256": "8f5e772b9f4962263e2efb5fcccf97da788445ed30140350381c0388fe051fad"
     },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/middle_finger/children.json": {
-      "bytes": 68,
-      "sha256": "dd177c86e43d7ca1c2db75ade6074aa7bfb58ecaf6b95bec48b5618983715d8c"
-    },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/palm/children.json": {
-      "bytes": 59,
-      "sha256": "ebbfcff580d20b43660429f9868a9fbb6f067c88da56576f84bad918ed818efe"
     },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/ring_finger/children.json": {
-      "bytes": 66,
-      "sha256": "7dd414572a6c548693d4c70a03ac1611a53753620e501fb9e5239b14dc25cd86"
-    },
     "part-layering/step12_children/arms/children/arm_left/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_left/children/hand/children/thumb/children.json": {
-      "bytes": 60,
-      "sha256": "a941f73ae248f485e69f198daac37b4a9a09c4fe5f789e9922a03371e8afabc0"
     },
     "part-layering/step12_children/arms/children/arm_left/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_left/children/upper_arm/children.json": {
-      "bytes": 59,
-      "sha256": "d2f4a3721aa9fb12f0bc5ed77b421ad86268a479e5e455e50a2552bcf3dfb9a5"
-    },
     "part-layering/step12_children/arms/children/arm_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_right/children.json": {
-      "bytes": 1511,
-      "sha256": "726f56fe6110bcf98859aa36f2b88cd341dac9af5a6a4ebed2e3c6bfa2598c9a"
     },
     "part-layering/step12_children/arms/children/arm_right/children/forearm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_right/children/forearm/children.json": {
-      "bytes": 58,
-      "sha256": "aecfc53128ad3e773df9272bb7f2709db8738c5c091fd90fe6cdfe47a7b171fa"
-    },
     "part-layering/step12_children/arms/children/arm_right/children/hand/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children.json": {
-      "bytes": 3250,
-      "sha256": "46ca67f0f6521b94a3cb8ee9eef78bc3b49d3862b06727f3054dbe615547b844"
     },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/index_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/index_finger/children.json": {
-      "bytes": 68,
-      "sha256": "3ba0b0437f86f766d577bf1c39ef5169c813520d2afe9772b807eda960849444"
-    },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/little_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/little_finger/children.json": {
-      "bytes": 69,
-      "sha256": "a42a5fa9193e6e15e0d39de38fcac9aa40d2c7e9630b77f35c52f226f3d3e670"
     },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/middle_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/middle_finger/children.json": {
-      "bytes": 69,
-      "sha256": "c3a710400101d734b1bbe6d33e3aff6bfe59f88214f7c349fbc6dad69c300c56"
-    },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/palm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/palm/children.json": {
-      "bytes": 60,
-      "sha256": "419d9bacc1592767ebbd04d7ea6dbd760a1f2c88974a68369a55e5c4b25638e5"
     },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/ring_finger/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/ring_finger/children.json": {
-      "bytes": 67,
-      "sha256": "bc7705fbe21c4862e7aa406f52f3baab8e6404585d7fbc4e6d5ce2e577a78b18"
-    },
     "part-layering/step12_children/arms/children/arm_right/children/hand/children/thumb/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/arms/children/arm_right/children/hand/children/thumb/children.json": {
-      "bytes": 61,
-      "sha256": "730a95d12ff0a3f821487af30ea6c16e7638f8b6ea6e1006aaa3cab181f3ad73"
     },
     "part-layering/step12_children/arms/children/arm_right/children/upper_arm/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/arms/children/arm_right/children/upper_arm/children.json": {
-      "bytes": 60,
-      "sha256": "2eafaf99edbab64c5dafd813206ad82c8d59517f8945714a685ab46cc2f98510"
-    },
     "part-layering/step12_children/body/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/body/children.json": {
-      "bytes": 560,
-      "sha256": "491404f5d48a19f38a7ec0b1d14ea44265488f6532d465d97b0f73496578b0fa"
     },
     "part-layering/step12_children/face/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children.json": {
-      "bytes": 3306,
-      "sha256": "beaba2e4d6ba5b8991f84701973e7252ab51071b00caaf87da1e7076899adf3b"
-    },
     "part-layering/step12_children/face/children/blush_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/blush_left/children.json": {
-      "bytes": 51,
-      "sha256": "51b8868214f2b6d7c821e5664d9773fe7d19f375cbbcf339d13d138831d06c39"
     },
     "part-layering/step12_children/face/children/blush_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/blush_right/children.json": {
-      "bytes": 52,
-      "sha256": "8eef3962c5bbc20b2d6c2fdbad4436add55defe85b2a363178a70ac5dd4fd864"
-    },
     "part-layering/step12_children/face/children/ears/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/ears/children.json": {
-      "bytes": 1108,
-      "sha256": "dea6ae3f3ddafffc6c77a8a597681a61ec096649b5c59dc410996b4e3c3d06c9"
     },
     "part-layering/step12_children/face/children/ears/children/ear_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/ears/children/ear_left/children.json": {
-      "bytes": 54,
-      "sha256": "7cf409f3f91e8ff54a05e3a298ec987e2da04f709b6902a71de8e19d4ad89f4f"
-    },
     "part-layering/step12_children/face/children/ears/children/ear_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/ears/children/ear_right/children.json": {
-      "bytes": 55,
-      "sha256": "27c86de0da19de3d539181319cf0c93aa5df7f988b890622bbc07e37a42cd9c5"
     },
     "part-layering/step12_children/face/children/eyebrows/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyebrows/children.json": {
-      "bytes": 1518,
-      "sha256": "2086f008a056fa6d15419ef9e705b9e7c206b25d4b527fd4d39d3e95520ca01b"
-    },
     "part-layering/step12_children/face/children/eyebrows/children/eyebrow_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyebrows/children/eyebrow_left/children.json": {
-      "bytes": 62,
-      "sha256": "2cb203644d559c84c338c62fe443bbe6b3f117a509f4f74a8bb40356491810da"
     },
     "part-layering/step12_children/face/children/eyebrows/children/eyebrow_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyebrows/children/eyebrow_right/children.json": {
-      "bytes": 63,
-      "sha256": "04915abf7649ac1fe72db9c0f83e96eb5102db16c6fce26d082bfef03ee5daed"
-    },
     "part-layering/step12_children/face/children/eyes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children.json": {
-      "bytes": 1344,
-      "sha256": "ce55e61005d1327684f0536dfeefa38825b1482f40477db11c7c07809f06fdd4"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children.json": {
-      "bytes": 2525,
-      "sha256": "58eb638eb7b053feb078bde6db03f4b7e6a5ab460c894369babed107571b042b"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/eyelid_crease/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/eyelid_crease/children.json": {
-      "bytes": 68,
-      "sha256": "53920b3c783dbb55d2bf9d89920caea04ce517757f40c8084fe05e242e001e66"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/highlight/children.json": {
-      "bytes": 64,
-      "sha256": "1c316f0f37cfcc063efa18b703206d138d6d4a6b0fa09b5deba0c46e0ce12507"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/iris/children.json": {
-      "bytes": 59,
-      "sha256": "e0adb98a09853cd09c3226070da1f79ec4b929344cab442241fac77f7658dd3f"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/lower_eyelashes/children.json": {
-      "bytes": 70,
-      "sha256": "f3a15cd817d19b60b54800b6757dd3be25badde15e1d6d242a73ff07ab99f4b9"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/sclera/children.json": {
-      "bytes": 61,
-      "sha256": "6fe11daa7de908a5491766230e369d734c5afc8ae043cf8c7b8309771cf91b3e"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_left/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_left/children/upper_eyelid/children.json": {
-      "bytes": 67,
-      "sha256": "c3fac8fda1afce9a4899e3f32923132600fbc3ebe46ae1a402798c4e2f74c33e"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children.json": {
-      "bytes": 2651,
-      "sha256": "f05443856aa413ac4dcf655caa3f6f764ff22b648c23aee70b85f37e41aef272"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/eyelid_crease/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/eyelid_crease/children.json": {
-      "bytes": 69,
-      "sha256": "d76f39d129e28c3391ccfc08ff8b890127b2aacd18e1b43462ab4b1ce1ecb1e1"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/highlight/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/highlight/children.json": {
-      "bytes": 65,
-      "sha256": "34fd566fd8d33ceee938ddcbcc1a8f9dabb6eb4a1012eba0de3f7b236d2a2a79"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/iris/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/iris/children.json": {
-      "bytes": 60,
-      "sha256": "2d1bcddc0b70bc3c50f575d768e423c66e12a9c80a99070e26ab97bb264c1691"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/lower_eyelashes/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/lower_eyelashes/children.json": {
-      "bytes": 71,
-      "sha256": "3f247853dc4bbccc4d6817c6f0383766273767d6d2ab1ade54b06bd6d06e63ce"
     },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/sclera/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/sclera/children.json": {
-      "bytes": 62,
-      "sha256": "33921656c39a1a1c13b2a9939f540e9be4793b84995ff1f4713ff56c0e8f3428"
-    },
     "part-layering/step12_children/face/children/eyes/children/eye_right/children/upper_eyelid/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/eyes/children/eye_right/children/upper_eyelid/children.json": {
-      "bytes": 68,
-      "sha256": "1cf7b98ff42c5dd324436de2ad43ff4f3c19bd1951361b4459b11514622991d7"
     },
     "part-layering/step12_children/face/children/face_base/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/face_base/children.json": {
-      "bytes": 50,
-      "sha256": "63d95e7c16903c3daa99d3730f0061d6cf6f5241bead9fe2e75f5780733957ae"
-    },
     "part-layering/step12_children/face/children/mouth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/mouth/children.json": {
-      "bytes": 2557,
-      "sha256": "885e07e5b5bab543e9a7957b63d22d2752cd0118d372796a9775388df9e3e431"
     },
     "part-layering/step12_children/face/children/mouth/children/lower_lip/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/mouth/children/lower_lip/children.json": {
-      "bytes": 56,
-      "sha256": "f9a50187e3cd89d864d34e8600e1f8f0f70fe0d7b98af58685462709bb3b9725"
-    },
     "part-layering/step12_children/face/children/mouth/children/lower_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/mouth/children/lower_teeth/children.json": {
-      "bytes": 58,
-      "sha256": "b68dd1e93b58282d5c7e1b8906e25d3f6546c1c2cf58e5ced686f80f4882dedc"
     },
     "part-layering/step12_children/face/children/mouth/children/mouth_interior/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/mouth/children/mouth_interior/children.json": {
-      "bytes": 61,
-      "sha256": "f955c738b676d53132e0869e3be07fd5288f2e1147dc52af6f54056125dacc37"
-    },
     "part-layering/step12_children/face/children/mouth/children/tongue/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/mouth/children/tongue/children.json": {
-      "bytes": 53,
-      "sha256": "f6f84e7ffca7e553b5d7529c6d42e4822d33e00eaf4ef36e14eeeebb3307dc6a"
     },
     "part-layering/step12_children/face/children/mouth/children/upper_lip/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/mouth/children/upper_lip/children.json": {
-      "bytes": 56,
-      "sha256": "0573c5948e48dc31612d26ea47f1c2fe4943881d6b4f48327b875f27a819d0d7"
-    },
     "part-layering/step12_children/face/children/mouth/children/upper_teeth/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/face/children/mouth/children/upper_teeth/children.json": {
-      "bytes": 58,
-      "sha256": "855e8956da3838e92c7ce79a09a7fe884bdc77f3a8f8eaa4ee56fdcf51d9c662"
     },
     "part-layering/step12_children/face/children/nose/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/face/children/nose/children.json": {
-      "bytes": 45,
-      "sha256": "f42166edde187587f4f7fadf59c44b27616d3a86bda2052e72a60d3fab3dbeaf"
-    },
     "part-layering/step12_children/hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children.json": {
-      "bytes": 3918,
-      "sha256": "62697e0d23352eff9e5c1f1ad35d13f40ea34dc4b7badce1560d4144529debf3"
     },
     "part-layering/step12_children/hair/children/back_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/back_hair/children.json": {
-      "bytes": 2575,
-      "sha256": "d8e750d3902572f0290e9eb5a6595d8260b2b23a0cccbab31b750eca35119751"
-    },
     "part-layering/step12_children/hair/children/back_hair/children/base/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/back_hair/children/base/children.json": {
-      "bytes": 55,
-      "sha256": "1f07ab875ed4b5bda1821e181344d2a463fad938e2ba199523afb6a314896a0b"
     },
     "part-layering/step12_children/hair/children/back_hair/children/lock_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/back_hair/children/lock_left/children.json": {
-      "bytes": 60,
-      "sha256": "10adb5a07f2f6402e6f12e38add4f1624e6099e29e34f28f6de770295b8f01a4"
-    },
     "part-layering/step12_children/hair/children/back_hair/children/lock_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/back_hair/children/lock_right/children.json": {
-      "bytes": 61,
-      "sha256": "bb33844f14f6da105e8b9b467a018e5fe2a7c1e95260e821df621dcfbf381776"
     },
     "part-layering/step12_children/hair/children/bangs/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/bangs/children.json": {
-      "bytes": 46,
-      "sha256": "9d87035256c6c9ee1b02b1fd74aa6ba00b5e7a0e2946835a264ae92d8a74c162"
-    },
     "part-layering/step12_children/hair/children/bun/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/bun/children.json": {
-      "bytes": 1563,
-      "sha256": "1bf32f5c5b68b62febbbd2d6c22fc7f7f3b54f6b0c8ba8c79ff767c897152baf"
     },
     "part-layering/step12_children/hair/children/bun/children/bun_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/bun/children/bun_left/children.json": {
-      "bytes": 53,
-      "sha256": "54f9b6fa27acf0be4ccbe27d9b3e7229444c97080aa9100bd8cb569c2e933beb"
-    },
     "part-layering/step12_children/hair/children/bun/children/bun_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/bun/children/bun_right/children.json": {
-      "bytes": 54,
-      "sha256": "058dac2a3110e0261340c46da801c303ae91fca13ebba9b6d533c39d119057f6"
     },
     "part-layering/step12_children/hair/children/front_long_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/front_long_hair/children.json": {
-      "bytes": 1702,
-      "sha256": "4c7bd70841c1022da0fc7a882853941ec35a32bca19d083b55d4d1a71fc62e91"
-    },
     "part-layering/step12_children/hair/children/front_long_hair/children/front_long_hair_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/front_long_hair/children/front_long_hair_left/children.json": {
-      "bytes": 77,
-      "sha256": "101e24e83f9c6fb9b6465b41c6544a9927745286c6efbe57d41fb2ca30e3fe81"
     },
     "part-layering/step12_children/hair/children/front_long_hair/children/front_long_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/front_long_hair/children/front_long_hair_right/children.json": {
-      "bytes": 78,
-      "sha256": "c89079602857bda1d23f98aa8d51066848b1585246c2a329a9b5ea4b0272c5a2"
-    },
     "part-layering/step12_children/hair/children/side_hair/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/side_hair/children.json": {
-      "bytes": 2146,
-      "sha256": "01fe8405ac2fa3b79afa6029ae3445049b8b8ffef86252f02d9d74ed31a04418"
     },
     "part-layering/step12_children/hair/children/side_hair/children/side_hair_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/hair/children/side_hair/children/side_hair_left/children.json": {
-      "bytes": 65,
-      "sha256": "451d604376c55620291855006eb444011a435b02fa99cf99429684b75c195d1b"
-    },
     "part-layering/step12_children/hair/children/side_hair/children/side_hair_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/hair/children/side_hair/children/side_hair_right/children.json": {
-      "bytes": 66,
-      "sha256": "845b9562b8ae27e71285199fc4a3657b174e0cffb89161e9f9685108e284cbcf"
     },
     "part-layering/step12_children/head_accessories/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/head_accessories/children.json": {
-      "bytes": 603,
-      "sha256": "3330175b3f8e925c714a9dce25b70ed659fceb3b340753253708492ea94b6696"
-    },
     "part-layering/step12_children/legs/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/legs/children.json": {
-      "bytes": 1616,
-      "sha256": "ed3da7befe8eb6eabdf2535abc27b025df674f070a623b7263880652e2e61c5a"
     },
     "part-layering/step12_children/legs/children/leg_left/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/legs/children/leg_left/children.json": {
-      "bytes": 49,
-      "sha256": "03ce6fe4618640ede8bf99c306293780e53d2030a58a1906df243fb227f38b95"
-    },
     "part-layering/step12_children/legs/children/leg_right/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/legs/children/leg_right/children.json": {
-      "bytes": 50,
-      "sha256": "6450b5ece57a02d61deedec473663d989e917240c92757f3b80bd377d04c2bff"
     },
     "part-layering/step12_children/neck/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step12_children/neck/children.json": {
-      "bytes": 419,
-      "sha256": "63343600fbbcf5ba3eebeb9eea37b526a34fa1478ffb51dbb643ac28ef394594"
-    },
     "part-layering/step12_children/pelvis/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "part-layering/step12_children/pelvis/children.json": {
-      "bytes": 479,
-      "sha256": "5c1480d6b44efe25998a14dd13c9de8dec674c121f46e26ccb640cc5bea17e44"
     },
     "part-layering/step13_merge/.completed": {
       "bytes": 0,
@@ -3589,97 +1309,17 @@
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "part-layering/step14_occlusion/preview.svg": {
-      "bytes": 146161,
-      "sha256": "e45b623d54c4309e80d8196af66e226ed7b1d93e14a70ee6f0f65b4834a48a9f"
-    },
     "raster-layering/step01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "raster-layering/step01/character-depth.kra": {
-      "bytes": 2886417,
-      "sha256": "08159529257a401cad0d7971078eaf6d67757de7f96a8e89123f2062cd90f0bb"
-    },
-    "raster-layering/step01/composite.png": {
-      "bytes": 577544,
-      "sha256": "b937f21c0e350d47ce3514c8367e51f5ae34ac9bc70ea6de26bfae6d81e2b407"
-    },
-    "raster-layering/step01/repair-01.md": {
-      "bytes": 12041,
-      "sha256": "0919f3b517fc359b1171b89898bed3a7acf4bbeb1aeb6debe5dac6679534a7c3"
-    },
-    "raster-layering/step01/repair-02.md": {
-      "bytes": 13623,
-      "sha256": "8c3fcc94665434ab626f7685fb026687920004337e490fcee503002de10558cc"
-    },
-    "raster-layering/step01/report.md": {
-      "bytes": 24947,
-      "sha256": "d873efe0f822906a85abc914616f97e6785d92f01ce0955eb88877dd2db29c54"
-    },
-    "raster-layering/step01/review-01-evidence/bangs_solo/regions.json": {
-      "bytes": 1267,
-      "sha256": "06819268dae1dc54a3d9651a28a1332e19b0b3cb640b0b37d6b4fd5b91606421"
-    },
-    "raster-layering/step01/review-01-evidence/base_solo/regions.json": {
-      "bytes": 1848,
-      "sha256": "10aad2c84df44eab5e0897748a8d3e93969f387d38a959ea6f61195252c8291a"
-    },
-    "raster-layering/step01/review-01-evidence/body/regions.json": {
-      "bytes": 10900,
-      "sha256": "be8d0ca39735ae4f03ad08ddd460e8a4a74c431936e37985ade6e2e197673f2e"
-    },
-    "raster-layering/step01/review-01-evidence/eyes/regions.json": {
-      "bytes": 2089,
-      "sha256": "8d6c8fa1962524e6195ca1aac152c726b05d69e49766f21680417b919a616ae1"
-    },
-    "raster-layering/step01/review-01-evidence/head/regions.json": {
-      "bytes": 14302,
-      "sha256": "b49ba87002b94d8f6348ec271a5f1c2e2ec0dc3e98efe203f207d82c317e777d"
-    },
-    "raster-layering/step01/review-01.md": {
-      "bytes": 27383,
-      "sha256": "f1fecbfc6ef8990fdeab158219fb2198faee322d68112b209b5b9c7ab41c1ced"
-    },
-    "raster-layering/step01/review-02-evidence/regions.json": {
-      "bytes": 29230,
-      "sha256": "9c87195b8e8a4c24b3d70c71a780713a8f1ae3166599fc242c9ad36e803e4ef3"
-    },
-    "raster-layering/step01/review-02.md": {
-      "bytes": 32699,
-      "sha256": "7103214faf50f5758e6e3a8ed381853c3ec9a76141e857b028a248daa7d3dd67"
     },
     "raster-layering/step02/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "raster-layering/step02/character-soft-edges.kra": {
-      "bytes": 2903367,
-      "sha256": "91ef33ca8b0cae2c4175339594f2e0134d66675caa21573fceadc63434f9541d"
-    },
-    "raster-layering/step02/character-soft-edges.png": {
-      "bytes": 580128,
-      "sha256": "0014e4f746c18fde170b8493f402cd754324404b39312bfb9275749cb77780d9"
-    },
-    "raster-layering/step02/report.md": {
-      "bytes": 10593,
-      "sha256": "15a00be59c3a58c510695107a9c023c2140d8cb41666cc961a3588697277b80a"
-    },
     "raster-layering/step03/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "raster-layering/step03/character-dressup-base.kra": {
-      "bytes": 2844404,
-      "sha256": "6b6df8d367f70542660f5419d3978a6c6c963682a0bc5d1549bdbe704807ac09"
-    },
-    "raster-layering/step03/character-dressup-base.png": {
-      "bytes": 536862,
-      "sha256": "c3c4a90327863522cb453aedc4ea3fb9ab79bd1d9a6157f1f8c7fd4188154258"
-    },
-    "raster-layering/step03/report.md": {
-      "bytes": 4328,
-      "sha256": "6d4f41c50c2e06da76adecb5fe751f92b5abc7115448f7de1bc725284397fef2"
     },
     "run.json": {
       "bytes": 1025,
@@ -3696,10 +1336,6 @@
     "shadow/step01_mask/character-shadowed.png": {
       "bytes": 641700,
       "sha256": "08120976ad32fcce996a6787555779b286eb099cd14e6075107421e7a193ea66"
-    },
-    "shadow/step01_mask/face-review.png": {
-      "bytes": 705004,
-      "sha256": "8ce4a40a97f5501c87cff25b69423fdbd735b07ff01c9a65a60bb1ab34cadcff"
     },
     "shadow/step01_mask/report.md": {
       "bytes": 7406,
