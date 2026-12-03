@@ -595,7 +595,10 @@ function motionDrivers() {
   const head = (pose, axes, limit) => ({ id: 'head', pose, axes, roll: { min: -limit, max: limit } });
   if (motionPreview === 'body' && bodyNineAxis.doc) {
     const { bodyAxes, pose, headAxes, headPose, headRoll } = bodyNineAxis;
-    drivers.push({ id: 'body', pose, axes: { ...bodyAxes, plane: true }, roll: bodyAxes.z });
+    // Keep head tracking responsive while body follows with gentle damping and
+    // restrained Y gain so looking down doesn't force a full-depth crouch.
+    const follow = headAxes ? { gain: { x: 0.65, y: 0.45 }, lagMs: 110 } : { lagMs: 110 };
+    drivers.push({ id: 'body', pose, axes: { ...bodyAxes, plane: true }, roll: bodyAxes.z, follow });
     if (headAxes) drivers.push(head(headPose, headAxes, headRoll));
   } else if (motionPreview === 'head' && nineAxis.doc) {
     drivers.push(head(nineAxis.pose, nineAxis.axes, nineAxis.rollLimit));

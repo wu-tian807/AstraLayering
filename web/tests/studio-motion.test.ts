@@ -134,6 +134,48 @@ for (const coupled of [false, true]) {
   });
 }
 
+test('lagged coupled body driver trails the head with restrained gain, settles cleanly, and freezes on stop', t => {
+  const root = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { documentElement: root, querySelector: (): object | null => null, hidden: false, activeElement: null });
+  const win = Object.assign(new EventTarget(), { innerWidth: 1000, innerHeight: 800 });
+  for (const [name, value] of Object.entries({ document: doc, window: win })) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : Reflect.deleteProperty(globalThis, name));
+  }
+  const values = { head: { x: 0, y: 0, z: 0 }, body: { x: 0, y: 0, z: 0 } };
+  const head = { min: -30, max: 30 }, body = { min: -10, max: 10 };
+  const input = new NineAxisFollow({ wake() {}, blocked: () => false,
+    read: () => [
+      { id: 'head', pose: values.head, axes: { x: head, y: head, plane: true }, roll: { min: -12, max: 12 } },
+      { id: 'body', pose: values.body, axes: { x: { min: 0, max: 0 }, y: body, plane: true }, roll: body,
+        follow: { gain: { x: 0.65, y: 0.45 }, lagMs: 110 } },
+    ],
+    apply: (pose: Partial<typeof values>) => Object.assign(values, pose),
+  });
+  input.configure('nine-axis', {}, true);
+  input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: 500, clientY: 780 });
+  assert.equal(input.tick(100), true);
+  assert.equal(values.head.y, -30, 'head tracks pointer immediately');
+  assert.ok(values.body.y < 0 && values.body.y > -2, 'body eases smoothly behind head on first frame');
+  assert.equal(input.pending, true, 'pending stays true while body settles');
+  let now = 100;
+  for (let i = 0; i < 60 && input.pending; i++) { now += 16; input.tick(now); }
+  assert.equal(input.pending, false, 'body settles cleanly to idle');
+  assert.ok(Math.abs(values.body.y - -4.5) < 1e-9, 'body settles at restrained 45% Y gain');
+
+  // Interrupting mid-settle freezes body immediately with no residual drift.
+  input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: 500, clientY: 20 });
+  assert.equal(input.tick(now + 16), true);
+  assert.equal(values.head.y, 30);
+  const midBodyY = values.body.y;
+  assert.ok(midBodyY > -4.5 && midBodyY < 4.5);
+  root.dispatchEvent(new Event('mouseleave'));
+  assert.equal(input.pending, false);
+  assert.equal(input.tick(now + 32), false);
+  assert.equal(values.body.y, midBodyY);
+});
+
 test('shared roll applies the same tap and hold to all authored Z ranges and stops in controls', t => {
   const { input, values, press, block } = followFixture(t, true);
   assert.equal(press('d', { ctrlKey: true }), false);

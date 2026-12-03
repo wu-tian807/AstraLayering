@@ -322,7 +322,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   await move(.81, .1);
   await page.waitForFunction(() => {
     const { bodyNineAxis: d } = (window as any).studioDiagnostics();
-    return d.following && d.pose.y > 6 && d.headPose.x > 5 && d.headPose.y > 12;
+    return d.following && d.pose.y > 2.5 && d.pose.y < 5 && d.headPose.x > 5 && d.headPose.y > 12;
   });
   assert.equal(await density(), 2);
   assert.deepEqual([(await diag()).bodyNineAxis.pose.x, (await diag()).bodyNineAxis.pose.z], [0, 0]);
@@ -330,7 +330,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.equal((await diag()).motionPreview, 'body');
   assert.equal(await page.locator('.body-rig-overlay').count(), 0);
   await move(.30, .92);
-  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -6);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -2.5);
   await page.keyboard.down('d');
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.headPose.z > 1);
   await page.keyboard.up('d');
@@ -343,7 +343,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   await move(.50, .01);
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics().bodyNineAxis;
-    return d.pose.y === 10 && d.headPose.y === 30;
+    return d.pose.y === 4.5 && d.headPose.y === 30;
   });
   const beforeManual = (await diag()).bodyNineAxis.pose.y;
   const headY = page.locator('#nine-axis-angle-y-number');
@@ -357,15 +357,16 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   await move(.50, .99);
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics().bodyNineAxis;
-    return d.pose.y < -8 && d.headPose.y < -24;
+    return d.pose.y < -3.5 && d.headPose.y < -24;
   });
-  const frozen = (await diag()).bodyNineAxis;
   // Exercise the listeners through their browser events, with a pending sample
-  // in the same frame. Leaving the window must keep both consumers' last pose.
-  await page.evaluate(() => {
+  // in the same frame. Leaving the window must freeze both consumers immediately,
+  // even while the damped body follow is still settling.
+  const frozen = await page.evaluate(() => {
     document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
       clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 }));
     document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
+    return (window as any).studioDiagnostics().bodyNineAxis;
   });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
   assert.deepEqual((await diag()).bodyNineAxis.pose, frozen.pose);
