@@ -6,12 +6,44 @@
   "exportedAt": "2026-11-30T19:13:38.072Z",
   "files": {
     "ARCHIVE.md": {
-      "bytes": 419,
-      "sha256": "6292020045c64a2c7bfa35c9863e85218921240a51dffa98ae17c41725342245"
+      "bytes": 513,
+      "sha256": "0cb2c592e2f11380f102fc7f1567cce77e6a194feb5539c61643c8ef3c44e183"
     },
-    "README.md": {
-      "bytes": 1126,
-      "sha256": "c233c3b9d431c41a2d951a7a640c68fc7669b3b0fc401190653aeb0a3dcf2f85"
+    "body-nine-axis/step01_preparation/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "body-nine-axis/step01_preparation/body_parts_manifest.json": {
+      "bytes": 40603,
+      "sha256": "6f2216d2cdca7ee67ebb45e154f55fcffbc628a5be7b492a7772e253d2872f63"
+    },
+    "body-nine-axis/step01_preparation/deformers.json": {
+      "bytes": 89932,
+      "sha256": "8dbfa6ef673aa61259eed75fbbd57204163b766845e0b2f39102f069f07b9b92"
+    },
+    "body-nine-axis/step01_preparation/export-record.json": {
+      "bytes": 103223,
+      "sha256": "54fb32a2469c51786f7dc95bfe603c8996d2f6549a8fec52c97ffa0f33ba930a"
+    },
+    "body-nine-axis/step01_preparation/source.json": {
+      "bytes": 317,
+      "sha256": "0c5b858240d9f0820f7b4dc84b0a24ac941d09d12d9a41ade19a49f6774eea93"
+    },
+    "body-nine-axis/step02_body-xyz/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "body-nine-axis/step02_body-xyz/body.json": {
+      "bytes": 461596,
+      "sha256": "602c437e0b0cae0f49245baadb94c84e3046cf767046698669a7b8bcba89255e"
+    },
+    "body-nine-axis/step02_body-xyz/deformers.json": {
+      "bytes": 461596,
+      "sha256": "602c437e0b0cae0f49245baadb94c84e3046cf767046698669a7b8bcba89255e"
+    },
+    "body-nine-axis/step02_body-xyz/rig.json": {
+      "bytes": 3522,
+      "sha256": "63768e3320b03546532be24646c98183989811d0093fc71c68f85ccd8618ac71"
     },
     "character-assembly/step01/.completed": {
       "bytes": 0,
@@ -1320,6 +1352,10 @@
     "raster-layering/step03/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "README.md": {
+      "bytes": 1126,
+      "sha256": "c233c3b9d431c41a2d951a7a640c68fc7669b3b0fc401190653aeb0a3dcf2f85"
     },
     "run.json": {
       "bytes": 1025,
