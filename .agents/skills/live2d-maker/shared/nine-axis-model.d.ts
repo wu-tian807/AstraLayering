@@ -11,6 +11,7 @@ export function validateHeadNineAxis(doc: any): HeadNineAxis;
 export type NineAxisCapabilities = { x: { keys: number[]; min: number; max: number }; y: { keys: number[]; min: number; max: number }; plane: boolean; region: string; cornerKeys: string[] };
 export function nineAxisCapabilities(doc: HeadNineAxis, allowPlane?: boolean): NineAxisCapabilities;
 export function keyValues(part: WarpGrid, axis?: 'x' | 'y'): number[];
+export function span(keys: number[], value: number): [number, number, number];
 export function keyformAt(part: WarpGrid, x: number, y?: number, out?: Float32Array): Float32Array;
 export function lattice(part: WarpGrid): Float32Array;
 export function warpPoint(part: WarpGrid, points: ArrayLike<number>, x: number, y: number): Point;

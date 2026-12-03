@@ -9,7 +9,7 @@ import { studioProject } from '../../web/studio-project.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const json = async path => JSON.parse(await readFile(join(root, path), 'utf8'));
 
-test('Tanuki reference archive contains raster, shadow and full head motion without live runner state', async () => {
+test('Tanuki reference archive contains finished assembly, shadow and head motion without live runner state', async () => {
   const base = 'demos/tanuki-girl';
   const run = await json(base + '/run.json');
   assert.equal(run.archive, true);
@@ -25,23 +25,29 @@ test('Tanuki reference archive contains raster, shadow and full head motion with
   assert.ok((await stat(join(root, base, model.source.document))).size > 0);
   assert.ok((await stat(join(root, base, 'head-roll.gif'))).size > 0);
   assert.ok((await stat(join(root, base, 'nine-axis/step12_head-roll/.completed'))).isFile());
-  for (const file of ['input/original.png', 'raster-layering/step01/character-depth.kra', 'raster-layering/step01/composite.png',
-    'raster-layering/step03/character-dressup-base.kra', 'character-assembly/step01/character-assembled.kra',
+  for (const file of ['input/original.png', 'character-assembly/step01/character-assembled.kra',
     'character-assembly/step01/character-assembled.png', 'shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/character-shadowed.png']) {
     assert.ok((await stat(join(root, base, file))).size > 0);
   }
 });
 
 test('Tanuki exported completion markers survive omitted process images in the workbench', async () => {
+  const run = await json('demos/tanuki-girl/run.json');
   const value = await snapshot(join(root, 'demos/tanuki-girl'), 'tanuki-girl', join(root, 'demos'));
   assert.deepEqual(value.errors, []);
-  assert.ok(value.sections.every(section => section.status === 'done'));
+  const included = new Set(Object.keys(run.sections));
+  assert.ok(value.sections.filter(section => included.has(section.id)).every(section => section.status === 'done'));
+  const bodyNineAxis = value.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(bodyNineAxis?.status, 'pending');
+  assert.equal(bodyNineAxis?.orchestrator, false);
   const nineAxis = value.sections.find(section => section.id === 'nine-axis');
   assert.equal(nineAxis.status, 'done');
   assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
   for (const id of ['raster-layering', 'character-assembly']) {
     const section = value.sections.find(section => section.id === id);
-    assert.ok(Object.values(section.states).every(status => status === 'done'));
+    for (const [step, status] of Object.entries(section.states)) {
+      assert.ok(status === 'done' || (/^(review|repair)-/.test(step) && status === 'skipped'));
+    }
     assert.deepEqual(section.messages, {});
   }
   const shadow = value.sections.find(section => section.id === 'shadow');

@@ -170,7 +170,7 @@ export function nineAxisCapabilities(doc, allowPlane = true) {
 
 // The neighbouring keys of a value and its fraction between them; values
 // outside the keys hold the end key.
-function span(keys, value) {
+export function span(keys, value) {
   if (value <= keys[0]) return [keys[0], keys[0], 0];
   if (value >= keys.at(-1)) return [keys.at(-1), keys.at(-1), 0];
   const i = keys.findIndex((k, n) => value >= k && value <= keys[n + 1]);

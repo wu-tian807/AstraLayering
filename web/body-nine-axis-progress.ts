@@ -1,0 +1,87 @@
+import { lstat, readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
+import { bodyNineAxisSteps } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { bodyStepDeliveries } from '../.agents/skills/live2d-maker/body-nine-axis/run.ts';
+import { bodyModelDocument } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
+import { toTaskPathReal } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
+import { safePath } from './files.ts';
+import { reportPreview, type ReportPreview } from './report.ts';
+import type { Status } from './snapshot.ts';
+import { aggregateStatus, executionStatus } from './execution-state.js';
+import { isStudioPath } from './studio-project.ts';
+
+// Read-only observation for body-nine-axis artifacts. The section is rendered in
+// the workbench after head nine-axis, while remaining decoupled from orchestrator
+// scheduling until its interactive authoring steps are ready.
+export async function bodyNineAxisProgress(directory: string, files: Set<string>, errors: string[], active = false) {
+  const root = join(directory, 'body-nine-axis');
+  const states: Record<string, Status> = {};
+  const messages: Record<string, string> = {};
+  const products: Record<string, boolean> = {};
+  const previews: Record<string, { path: string; savedAt: string }> = {};
+  const reports: Record<string, ReportPreview> = {};
+  const foldedFiles = new Map<string, string | null>();
+  for (const path of files) {
+    const key = path.toLowerCase();
+    foldedFiles.set(key, foldedFiles.has(key) ? null : path);
+  }
+  const listedFile = (path: string) => files.has(path) ? path : foldedFiles.get(path.toLowerCase());
+
+  for (const id of bodyNineAxisSteps) {
+    const prefix = `body-nine-axis/${id}`;
+    let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
+    try { status = (await readStep(await safePath(directory, prefix))).status; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
+
+    const deliveries = await bodyStepDeliveries(root, id);
+    const hasProducts = deliveries.some(path => listedFile('body-nine-axis/' + relative(root, path).replaceAll('\\', '/')))
+      || [...foldedFiles.keys()].some(path => path.startsWith(prefix.toLowerCase() + '/') && !path.includes('/agents/'));
+    products[id] = status === 'running' && hasProducts;
+    states[id] = executionStatus(status, { active });
+
+    for (const name of ['notes.md', 'report.md']) {
+      const path = listedFile(prefix + '/' + name);
+      if (path) {
+        reports[id] = await reportPreview(directory, path, await readFile(await safePath(directory, path), 'utf8'), files);
+      }
+    }
+
+    const model = listedFile(prefix + '/deformers.json');
+    if (model) {
+      try {
+        const path = await safePath(directory, model);
+        const doc = JSON.parse(await readFile(path, 'utf8'));
+        const document = bodyModelDocument(directory, doc);
+        const source = document && await toTaskPathReal(directory, document);
+        const kra = source && listedFile(source);
+        if (kra && isStudioPath(kra.toLowerCase()) && kra.toLowerCase().endsWith('.kra')) {
+          previews[id] = { path: kra, savedAt: (await lstat(await safePath(directory, kra))).mtime.toISOString() };
+        }
+      } catch (error) {
+        if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          errors.push(model + ': ' + String(error));
+        }
+      }
+    }
+  }
+
+  const status: Status = aggregateStatus(bodyNineAxisSteps.map(id => states[id]));
+  return {
+    id: 'body-nine-axis',
+    status,
+    states,
+    messages,
+    products,
+    // Keep steps empty so orchestrator continue/resume/retry actions ignore this section.
+    steps: [] as { id: string; status: string; session: boolean; threadId?: string }[],
+    groups: [],
+    previews,
+    feedback: {} as Record<string, string>,
+    reports,
+    threadId: null as string | null,
+    summary: undefined as string | undefined,
+    skipped: undefined as boolean | undefined,
+    orchestrator: false,
+  };
+}

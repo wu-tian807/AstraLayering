@@ -1,0 +1,364 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import sharp from 'sharp';
+import { toolDefinition } from '../shared/codex/tool-config.ts';
+import type { FunctionTool } from '../shared/codex/function-tools.ts';
+import { fromTaskPath, taskRootOf, toAgentPath } from '../shared/task-paths.ts';
+import {
+  BODY_AXIS_LIMIT,
+  bodyDescendants,
+  bodyKeyformAt,
+  bodyNodes,
+  evaluateBodyPoints,
+  validateBodyNineAxis,
+  type BodyLevel,
+  type BodyNineAxis,
+} from '../shared/body-nine-axis-model.js';
+import type { BodyBuilt } from './kra-materials.ts';
+
+const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared');
+const three = dirname(fileURLToPath(import.meta.resolve('three')));
+const origin = 'http://body-nine-axis.local';
+const browserArgs = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const checker = 'background:#2b2e35;background-image:linear-gradient(45deg,#30333a 25%,transparent 25%,transparent 75%,#30333a 75%),linear-gradient(45deg,#30333a 25%,transparent 25%,transparent 75%,#30333a 75%);background-size:24px 24px;background-position:0 0,12px 12px';
+
+const pageHtml = (width: number, height: number, overlay: string) => `<!doctype html><html><head><style>
+html,body{margin:0}
+#view{position:relative;overflow:hidden;width:${width}px;height:${height}px;${checker}}
+canvas,svg{position:absolute;inset:0}
+.body-grid{fill:none;stroke:#6fd1ff;stroke-width:1;opacity:.8}
+.body-points circle{fill:#1d3a4a;stroke:#6fd1ff;stroke-width:1.2}
+</style>
+<script type="importmap">{"imports":{"three":"/three.module.js"}}</script></head>
+<body><div id="view"><canvas></canvas>${overlay}</div>
+<script type="module">
+import { BodyNineAxisRenderer, shownBodyParts, createNineAxisBitmap } from '/body-nine-axis-render.js';
+try {
+  const { doc, headDoc, paintStack, studioLayers, x, y, z, head, showHead, level, masks, only, hidden, frame, bodyTextureIndices, headTextureIndices, studioTextureIndices } = await (await fetch('/args.json')).json();
+  const loadImage = async idx => idx < 0 ? null : createNineAxisBitmap(await (await fetch('/texture/' + idx)).blob());
+  const bodyImages = await Promise.all(bodyTextureIndices.map(loadImage));
+  const headImages = await Promise.all(headTextureIndices.map(loadImage));
+  const staticLayers = await Promise.all(studioLayers.map(async (layer, i) => ({ ...layer, image: await loadImage(studioTextureIndices[i]) })));
+  const view = new BodyNineAxisRenderer(document.querySelector('canvas'));
+  view.renderer.setPixelRatio(1);
+  view.renderer.setSize(${width}, ${height}, false);
+  view.install(doc, bodyImages, paintStack, headDoc, headImages);
+  view.setStaticLayers(staticLayers.filter(l => l.image));
+  const shown = shownBodyParts(doc, level, { masks: new Set(masks), hidden: new Set(hidden) });
+  const visible = only.length ? new Set([...shown].filter(id => only.includes(id))) : shown;
+  view.draw(frame, x, y, z, visible, { head, showHead });
+  await new Promise(requestAnimationFrame);
+  window.rendered = 'ok';
+} catch (error) {
+  window.rendered = String(error?.stack ?? error?.message ?? error);
+}
+</script></body></html>`;
+
+type HeadPose = { x?: number; y?: number; z?: number };
+type FrameArgs = { x?: number; y?: number; z?: number; head?: HeadPose };
+type ViewArgs = FrameArgs & {
+  frames?: FrameArgs[];
+  showHead?: boolean;
+  level?: 'body' | 'full';
+  crop?: number[];
+  scale?: number;
+  masks?: string[];
+  only?: string[];
+  hidden?: string[];
+  grid?: string[];
+};
+
+function checkAxis(value: unknown, name: string, doc: BodyNineAxis, paramId: string): number {
+  const n = value ?? 0;
+  if (typeof n !== 'number' || !Number.isFinite(n)) throw Error(`${name} 须为有限数字`);
+  const param = doc.parameters?.find(p => p.id === paramId);
+  const min = param?.min ?? -BODY_AXIS_LIMIT;
+  const max = param?.max ?? BODY_AXIS_LIMIT;
+  if (n < min || n > max) throw Error(`${name} 须在 ${min} 至 ${max} 之间`);
+  return n;
+}
+
+function checkHeadPose(head: unknown): { x: number; y: number; z: number } {
+  if (head === undefined) return { x: 0, y: 0, z: 0 };
+  if (!head || typeof head !== 'object' || Array.isArray(head)) throw Error('head 须为 {x?,y?,z?} 对象');
+  const { x = 0, y = 0, z = 0 } = head as HeadPose;
+  if (![x, y, z].every(v => typeof v === 'number' && Number.isFinite(v))) throw Error('head.x/y/z 须为有限数字');
+  return { x, y, z };
+}
+
+export function createBodyViewTool(
+  directory: string,
+  observationDirectory: string,
+  build: () => Promise<BodyBuilt>,
+  session?: Browser,
+  defaultLevel: 'body' | 'full' = 'full',
+): FunctionTool {
+  return {
+    ...toolDefinition('view_body_nine_axis'),
+    async execute(value, signal, context) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
+      const args = value as ViewArgs;
+
+      if (args.frames !== undefined) {
+        const { frames, x, y, z, head, ...common } = args;
+        if (x !== undefined || y !== undefined || z !== undefined || head !== undefined) {
+          throw Error('frames 和顶层 x/y/z/head 不能同时使用');
+        }
+        if (!Array.isArray(frames) || !frames.length || frames.length > 16 || frames.some(f => !f || typeof f !== 'object' || Array.isArray(f))) {
+          throw Error('frames 须为 1 至 16 个 {x?,y?,z?,head?}');
+        }
+        const snapshot = await build();
+        const results: any[] = [];
+        const browser = session ?? await chromium.launch({ args: browserArgs });
+        try {
+          const single = createBodyViewTool(directory, observationDirectory, async () => snapshot, browser, defaultLevel);
+          for (const frame of frames) {
+            signal.throwIfAborted();
+            if (Object.keys(frame).some(key => !['x', 'y', 'z', 'head'].includes(key))) {
+              throw Error('frame 只接受 x、y、z、head');
+            }
+            const rendered = await single.execute({ ...common, ...frame }, signal, context);
+            const info = rendered.contentItems[0];
+            if (info.type !== 'inputText') throw Error('身体九轴预览没有返回帧信息');
+            results.push(JSON.parse(info.text));
+          }
+        } finally {
+          if (!session) await browser.close();
+        }
+        const root = context?.root ?? taskRootOf(directory);
+        const columns = Math.min(4, results.length);
+        const cellWidth = Math.max(...results.map(r => r.width));
+        const cellHeight = Math.max(...results.map(r => r.height)) + 28;
+        if (cellWidth * columns * cellHeight * Math.ceil(results.length / columns) > 32_000_000) {
+          throw Error('多帧预览过大，请降低 scale 或减少帧数');
+        }
+        const labelFor = (r: any) => {
+          const h = r.head && (r.head.x || r.head.y || r.head.z) ? ` H(${r.head.x},${r.head.y},${r.head.z})` : '';
+          return `BX=${r.x} BY=${r.y} BZ=${r.z}${h}`;
+        };
+        const sheet = await sharp({
+          create: {
+            width: cellWidth * columns,
+            height: cellHeight * Math.ceil(results.length / columns),
+            channels: 4,
+            background: '#20242b',
+          },
+        }).composite([
+          ...results.map((result, i) => ({
+            input: fromTaskPath(root, result.savedPath),
+            left: (i % columns) * cellWidth,
+            top: Math.floor(i / columns) * cellHeight + 28,
+          })),
+          {
+            input: Buffer.from(
+              `<svg width="${cellWidth * columns}" height="${cellHeight * Math.ceil(results.length / columns)}"><g fill="white" font-family="sans-serif" font-size="13">${results.map((r, i) => `<text x="${(i % columns) * cellWidth + 8}" y="${Math.floor(i / columns) * cellHeight + 19}">${labelFor(r)}</text>`).join('')}</g></svg>`,
+            ),
+            left: 0,
+            top: 0,
+          },
+        ]).png().toBuffer();
+
+        const destination = context ? join(context.workspace, 'bitmaps') : observationDirectory;
+        await mkdir(destination, { recursive: true });
+        const path = join(destination, `${randomUUID()}-body-frames.png`);
+        await writeFile(path, sheet);
+        return {
+          success: true,
+          contentItems: [
+            {
+              type: 'inputText',
+              text: JSON.stringify({
+                frames: results,
+                savedPath: await toAgentPath(root, path),
+                document: snapshot.sourceDocument ?? snapshot.doc.source?.document,
+                revision: snapshot.sourceRevision,
+              }),
+            },
+            { type: 'inputImage', imageUrl: `data:image/png;base64,${sheet.toString('base64')}` },
+          ],
+        };
+      }
+
+      const built = await build();
+      const doc = validateBodyNineAxis(structuredClone(built.doc));
+      const x = checkAxis(args.x, 'x', doc, 'ParamBodyAngleX');
+      const y = checkAxis(args.y, 'y', doc, 'ParamBodyAngleY');
+      const z = checkAxis(args.z, 'z', doc, 'ParamBodyAngleZ');
+      const head = checkHeadPose(args.head);
+      const showHead = args.showHead ?? !!built.headDoc;
+
+      const level = args.level ?? defaultLevel;
+      const levelIds = doc.levels.map(l => l.id);
+      if (typeof level !== 'string' || !levelIds.includes(level)) {
+        throw Error(`level 须为 ${levelIds.join('、')} 之一`);
+      }
+
+      const maskIds = new Set(doc.parts.filter(p => p.role === 'mask').map(p => p.id));
+      const masks = args.masks ?? [];
+      if (!Array.isArray(masks) || masks.some(m => !maskIds.has(m))) {
+        throw Error(`masks 须为蒙版部件 id：${[...maskIds].join('、') || '本步没有蒙版'}`);
+      }
+
+      const fallbackView = doc.canvas ? { x: 0, y: 0, width: doc.canvas[0], height: doc.canvas[1] } : { x: 0, y: 0, width: 512, height: 512 };
+      const v = doc.view ?? fallbackView;
+      const crop = args.crop ?? [v.x, v.y, v.width, v.height];
+      if (!Array.isArray(crop) || crop.length !== 4 || crop.some(n => typeof n !== 'number' || !Number.isFinite(n)) || !(crop[2] > 0 && crop[3] > 0)) {
+        throw Error('crop 须为 [x,y,width,height]，宽高大于零');
+      }
+      const scale = args.scale ?? 1;
+      if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 0.25 || scale > 8) {
+        throw Error('scale 须为 0.25 至 8');
+      }
+      const [x0, y0, cw, ch] = crop;
+      const width = Math.round(cw * scale);
+      const height = Math.round(ch * scale);
+      if (width < 1 || height < 1 || width * height > 16_000_000) {
+        throw Error('预览过大或过小，请调整选框或 scale');
+      }
+
+      const allNodes = bodyNodes(doc);
+      const nodeIds = new Set(allNodes.map(n => n.id));
+      const selection = (input: unknown, name: string) => {
+        if (input === undefined) return [];
+        if (!Array.isArray(input) || input.some(id => !nodeIds.has(id))) throw Error(`${name} 须为部件/变形器 id 数组`);
+        return [...new Set(input.flatMap(id => [...bodyDescendants(doc, id)]))];
+      };
+      const only = selection(args.only, 'only');
+      const hidden = selection(args.hidden, 'hidden');
+
+      const gridIds = args.grid ?? [];
+      if (!Array.isArray(gridIds) || gridIds.some(id => !nodeIds.has(id))) throw Error('grid 须为部件或变形器 id 列表');
+      const curves = new Map<string, Float32Array>();
+      const grids = gridIds.map(id => {
+        const node = allNodes.find(n => n.id === id)!;
+        const pts = evaluateBodyPoints(doc, node, x, y, z);
+        const points: number[][] = [];
+        for (let i = 0; i < pts.length; i += 2) {
+          points.push([Math.round(pts[i] * 10) / 10, Math.round(pts[i + 1] * 10) / 10]);
+        }
+        curves.set(id, evaluateBodyPoints(doc, node, x, y, z, 5));
+        const local = bodyKeyformAt(node, x, y, z);
+        const localPoints = points.map((_, i) => [Math.round(local[i * 2] * 10) / 10, Math.round(local[i * 2 + 1] * 10) / 10]);
+        return { id, cols: node.cols, rows: node.rows, points, ...(node.parent ? { parent: node.parent, localPoints } : {}) };
+      });
+
+      const sx = (val: number) => ((val - x0) * scale).toFixed(1);
+      const sy = (val: number) => ((val - y0) * scale).toFixed(1);
+      const overlay = grids.length
+        ? `<svg width="${width}" height="${height}">${grids.map(({ id, cols, rows, points }) => {
+            const curve = curves.get(id)!;
+            const c = cols * 5 + 1;
+            const at = (i: number) => `${sx(curve[i * 2])},${sy(curve[i * 2 + 1])}`;
+            let d = '';
+            for (let j = 0; j <= rows; j++) { d += 'M'; for (let i = 0; i < c; i++) d += at(j * 5 * c + i) + ' '; }
+            for (let i = 0; i <= cols; i++) { d += 'M'; for (let j = 0; j <= rows * 5; j++) d += at(j * c + i * 5) + ' '; }
+            return `<path class="body-grid" d="${d}"/><g class="body-points">${points.map(([px, py]) => `<circle cx="${sx(px)}" cy="${sy(py)}" r="3"/>`).join('')}</g>`;
+          }).join('')}</svg>`
+        : '';
+
+      const textureFiles: string[] = [];
+      const registerTexture = (path: string | undefined): number => {
+        if (!path) return -1;
+        const idx = textureFiles.length;
+        textureFiles.push(path);
+        return idx;
+      };
+      const bodyTextureIndices = doc.parts.map(p => (p.texture ? registerTexture(built.textures.get(p.texture)) : -1));
+      const headTextureIndices = (built.headDoc?.parts ?? []).map(p => (p.texture ? registerTexture(built.headTextures?.get(p.texture)) : -1));
+      const studioLayers = built.studioLayers ?? [];
+      const studioTextureIndices = studioLayers.map(layer => registerTexture(built.textures.get(layer.texture)));
+
+      signal.throwIfAborted();
+      const browser = session ?? await chromium.launch({ args: browserArgs });
+      let tab: Page | undefined;
+      let data: Buffer;
+      try {
+        tab = await browser.newPage({ viewport: { width, height } });
+        await tab.route(origin + '/**', async route => {
+          const path = new URL(route.request().url()).pathname;
+          const js = 'text/javascript';
+          if (path === '/') return route.fulfill({ contentType: 'text/html', body: pageHtml(width, height, overlay) });
+          if (path === '/args.json') {
+            return route.fulfill({
+              contentType: 'application/json',
+              body: JSON.stringify({
+                doc,
+                headDoc: built.headDoc ?? null,
+                paintStack: built.paintStack,
+                studioLayers,
+                x,
+                y,
+                z,
+                head,
+                showHead,
+                level,
+                masks,
+                only,
+                hidden,
+                frame: { x0, y0, width: cw, height: ch },
+                bodyTextureIndices,
+                headTextureIndices,
+                studioTextureIndices,
+              }),
+            });
+          }
+          if (path.startsWith('/texture/')) {
+            const file = textureFiles[Number(path.slice(9))];
+            return route.fulfill({ contentType: 'image/png', body: await readFile(file) });
+          }
+          if (path === '/three.module.js' || path === '/three.core.js') {
+            return route.fulfill({ contentType: js, body: await readFile(join(three, path)) });
+          }
+          if (['/body-nine-axis-render.js', '/body-nine-axis-model.js', '/nine-axis-render.js', '/nine-axis-model.js', '/nine-axis-warp.js'].includes(path)) {
+            return route.fulfill({ contentType: js, body: await readFile(join(shared, path)) });
+          }
+          return route.fulfill({ status: 404 });
+        });
+        await tab.goto(origin + '/');
+        await tab.waitForFunction(() => (globalThis as { rendered?: string }).rendered, undefined, { timeout: 60_000 });
+        const rendered = await tab.evaluate(() => (globalThis as { rendered?: string }).rendered);
+        if (rendered !== 'ok') throw Error('身体九轴渲染失败：' + rendered);
+        data = await tab.locator('#view').screenshot({ type: 'png' });
+      } finally {
+        if (session) await tab?.close();
+        else await browser.close();
+      }
+
+      signal.throwIfAborted();
+      const root = context?.root ?? taskRootOf(directory);
+      const destination = context ? join(context.workspace, 'bitmaps') : observationDirectory;
+      await mkdir(destination, { recursive: true });
+      const savedPath = join(destination, `${randomUUID()}.png`);
+      await writeFile(savedPath, data);
+
+      return {
+        success: true,
+        contentItems: [
+          {
+            type: 'inputText',
+            text: JSON.stringify({
+              x,
+              y,
+              z,
+              head,
+              showHead,
+              level: level as BodyLevel | 'full',
+              document: built.sourceDocument ?? doc.source?.document,
+              revision: built.sourceRevision,
+              crop,
+              scale,
+              width,
+              height,
+              savedPath: await toAgentPath(root, savedPath),
+              ...(grids.length ? { grid: grids } : {}),
+            }),
+          },
+          { type: 'inputImage', imageUrl: `data:image/png;base64,${data.toString('base64')}` },
+        ],
+      };
+    },
+  };
+}

@@ -1,0 +1,406 @@
+import {
+  checkWarpGeometry,
+  descendants as bodyDescendants,
+  dragKeyform,
+  inversePoint,
+  inverseWarpPoint,
+  lattice,
+  meshIndices,
+  nodes as bodyNodes,
+  refine,
+  span,
+  warpPoint,
+} from './nine-axis-model.js';
+
+// Body nine-axis v2: artist-owned group Warp hierarchy over ParamBodyAngleX/Y/Z.
+// All grids live in undeformed canvas pixels. A node's local (x, y, z) shape is
+// evaluated first, then carried through its parent and ancestor Warp deformers.
+// Group warps carry all descendants; parts retain local editable meshes.
+// A virtual `head_mount` part tracks where the completed head attaches at the
+// neck so head and body deformations compose cleanly without mutating head steps.
+export const BODY_AXIS_LIMIT = 10;
+export const bodyLevelNames = { body: '脖子＋素体＋配饰', clothing: '衣服与穿戴' };
+
+export { bodyDescendants, bodyNodes };
+
+const formFields = [
+  ['keyforms', 'X', 1],
+  ['keyformsY', 'Y', 1],
+  ['keyformsZ', 'Z', 1],
+  ['keyformsXY', 'XY', 2],
+  ['keyformsXZ', 'XZ', 2],
+  ['keyformsYZ', 'YZ', 2],
+];
+
+export function validateBodyNineAxis(doc) {
+  if (doc?.version !== 2 || doc.kind !== 'body-nine-axis') throw Error('身体九轴数据须为 version 2');
+  if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
+  if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
+  if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('身体九轴数据没有预览层级');
+  const ids = new Set();
+  const partIds = new Set(doc.parts.map(p => p.id));
+  for (const p of bodyNodes(doc)) {
+    if (typeof p.id !== 'string' || !p.id || ids.has(p.id)) throw Error('部件编号无效或重复：' + p.id);
+    ids.add(p.id);
+    if (!bodyLevelNames[p.level]) throw Error(p.id + '：未知层级 ' + p.level);
+    if (partIds.has(p.id) && !(p.uuid || p.material === 'transparent') && !/^layers\/[\w-]+\.png$/.test(p.texture)) {
+      throw Error(p.id + '：贴图路径无效');
+    }
+    if (!Number.isInteger(p.cols) || !Number.isInteger(p.rows) || p.cols < 1 || p.rows < 1) throw Error(p.id + '：网格尺寸无效');
+    if (!Array.isArray(p.bbox) || p.bbox.length !== 4 || !p.bbox.every(Number.isFinite) || !(p.bbox[2] > p.bbox[0] && p.bbox[3] > p.bbox[1])) {
+      throw Error(p.id + '：网格范围无效');
+    }
+    if (partIds.has(p.id) && (!Array.isArray(p.textureBounds) || p.textureBounds.length !== 4 || !p.textureBounds.every(Number.isFinite) || p.textureBounds[2] <= 0 || p.textureBounds[3] <= 0)) {
+      throw Error(p.id + '：贴图范围无效');
+    }
+    if (p.interpolation !== undefined && !['linear', 'smooth'].includes(p.interpolation)) throw Error(p.id + '：interpolation 须为 linear 或 smooth');
+    const count = (p.cols + 1) * (p.rows + 1);
+    if (!Object.keys(p.keyforms ?? {}).includes('0')) throw Error(p.id + '：缺少静止关键形');
+    for (const [field, name, arity] of formFields) {
+      const forms = p[field] ?? {};
+      for (const k of Object.keys(forms)) {
+        const parts = k.split(',');
+        const validKey = arity === 1
+          ? parts.length === 1 && parts[0] !== '' && Number.isFinite(Number(parts[0]))
+          : parts.length === 2 && parts.every(v => v !== '' && Number.isFinite(Number(v)));
+        if (!validKey) throw Error(`${p.id}：${name} 关键形参数无效 ${k}`);
+        const pts = forms[k];
+        if (!Array.isArray(pts) || pts.length !== count || pts.some(q => !Array.isArray(q) || q.length !== 2 || !q.every(Number.isFinite))) {
+          throw Error(`${p.id}：${name} 关键形 ${k} 需要 ${count} 个控制点`);
+        }
+      }
+    }
+  }
+  const parents = new Map(doc.deformers.map(p => [p.id, p]));
+  const byId = new Map(bodyNodes(doc).map(p => [p.id, p]));
+  for (const p of bodyNodes(doc)) {
+    if (p.mirror !== undefined && (!byId.has(p.mirror) || p.mirror === p.id || partIds.has(p.id) !== partIds.has(p.mirror) || byId.get(p.mirror).mirror !== p.id)) {
+      throw Error(p.id + '：mirror 必须与同类节点互相配对');
+    }
+    const chain = new Set([p.id]);
+    let next = p.parent;
+    while (next !== undefined && next !== null) {
+      if (!parents.has(next)) throw Error(p.id + '：父变形器不存在 ' + next);
+      if (chain.has(next)) throw Error(p.id + '：父子变形器存在循环 ' + next);
+      chain.add(next);
+      next = parents.get(next).parent;
+    }
+  }
+  for (const p of doc.parts) {
+    if (p.role !== undefined && !['mask', 'head_mount'].includes(p.role)) throw Error(p.id + '：未知角色 ' + p.role);
+    if (p.shadow !== undefined) {
+      const s = p.shadow;
+      if (!s) throw Error(p.id + '：阴影需要投射者和接收者');
+      for (const key of ['casters', 'receivers']) {
+        if (!Array.isArray(s[key]) || !s[key].length || s[key].some(id => !partIds.has(id) || id === p.id)) {
+          throw Error(p.id + '：阴影的投射者和接收者必须是已有贴图部件');
+        }
+      }
+      if (s.casters.some(id => doc.parts.find(q => q.id === id).shadow)) throw Error(p.id + '：阴影不能作为另一阴影的投射者');
+      if (!p.clip || !Array.isArray(p.clip.by) || p.clip.invert || p.clip.by.length !== s.receivers.length || s.receivers.some(id => !p.clip.by.includes(id))) {
+        throw Error(p.id + '：阴影须裁切到当前接收部件');
+      }
+    }
+    if (p.clip === undefined) continue;
+    const by = p.clip?.by;
+    if (!Array.isArray(by) || !by.length || by.some(id => !partIds.has(id) || id === p.id)) {
+      throw Error(p.id + '：裁切来源无效：须为其他贴图部件，组级 Warp 没有蒙版像素');
+    }
+    if (p.clip.invert !== undefined && typeof p.clip.invert !== 'boolean') throw Error(p.id + '：裁切反转须为布尔值');
+  }
+  for (const l of doc.levels) {
+    if (!Array.isArray(l.includes) || l.includes.some(x => !bodyLevelNames[x])) throw Error('预览层级无效：' + l.id);
+  }
+  if (doc.headMount !== undefined) {
+    const { nodeId, pivot } = doc.headMount ?? {};
+    if (typeof nodeId !== 'string' || !byId.has(nodeId) || !Array.isArray(pivot) || pivot.length !== 2 || !pivot.every(Number.isFinite)) {
+      throw Error('身体九轴 headMount 需要有效的承载节点和颈部基准点');
+    }
+  }
+  return doc;
+}
+
+export function bodyAxisForms(part, axis = 'x') {
+  if (axis === 'x') return part.keyforms;
+  if (axis === 'y') return { '0': part.keyforms['0'], ...part.keyformsY };
+  return { '0': part.keyforms['0'], ...part.keyformsZ };
+}
+
+export const bodyKeyValues = (part, axis = 'x') =>
+  Object.keys(bodyAxisForms(part, axis)).map(Number).sort((a, b) => a - b);
+
+// Grid form at discrete key triple (x, y, z). Pairwise corner refinements
+// override additive single-axis composition when authored; otherwise single-axis
+// offsets from rest compose cleanly as in Cubism parameter blending.
+function bodyGridForm(part, x, y, z) {
+  const R = part.keyforms['0'];
+  const X = x ? part.keyforms[String(x)] : R;
+  const Y = y ? part.keyformsY?.[String(y)] ?? R : R;
+  const Z = z ? part.keyformsZ?.[String(z)] ?? R : R;
+  if (!y && !z) return X;
+  if (!x && !z) return Y;
+  if (!x && !y) return Z;
+  const xy = x && y ? part.keyformsXY?.[`${x},${y}`] : undefined;
+  const xz = x && z ? part.keyformsXZ?.[`${x},${z}`] : undefined;
+  const yz = y && z ? part.keyformsYZ?.[`${y},${z}`] : undefined;
+  if (!z && xy) return xy;
+  if (!y && xz) return xz;
+  if (!x && yz) return yz;
+  return R.map((r, i) => {
+    let dx = (X[i][0] - r[0]) + (Y[i][0] - r[0]) + (Z[i][0] - r[0]);
+    let dy = (X[i][1] - r[1]) + (Y[i][1] - r[1]) + (Z[i][1] - r[1]);
+    if (xy) {
+      dx += xy[i][0] - (X[i][0] + Y[i][0] - r[0]);
+      dy += xy[i][1] - (X[i][1] + Y[i][1] - r[1]);
+    }
+    if (xz) {
+      dx += xz[i][0] - (X[i][0] + Z[i][0] - r[0]);
+      dy += xz[i][1] - (X[i][1] + Z[i][1] - r[1]);
+    }
+    if (yz) {
+      dx += yz[i][0] - (Y[i][0] + Z[i][0] - r[0]);
+      dy += yz[i][1] - (Y[i][1] + Z[i][1] - r[1]);
+    }
+    return [r[0] + dx, r[1] + dy];
+  });
+}
+
+// Trilinear blend over X, Y, Z keyforms.
+export function bodyKeyformAt(part, x = 0, y = 0, z = 0, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2)) {
+  const [x0, x1, sx] = span(bodyKeyValues(part, 'x'), x);
+  const [y0, y1, sy] = part.keyformsY ? span(bodyKeyValues(part, 'y'), y) : [0, 0, 0];
+  const [z0, z1, sz] = part.keyformsZ ? span(bodyKeyValues(part, 'z'), z) : [0, 0, 0];
+  const c000 = bodyGridForm(part, x0, y0, z0);
+  const c100 = x1 === x0 ? c000 : bodyGridForm(part, x1, y0, z0);
+  const c010 = y1 === y0 ? c000 : bodyGridForm(part, x0, y1, z0);
+  const c110 = x1 === x0 ? c010 : y1 === y0 ? c100 : bodyGridForm(part, x1, y1, z0);
+  if (z0 === z1 && sz === 0) {
+    for (let i = 0; i < c000.length; i++) {
+      for (const k of [0, 1]) {
+        out[i * 2 + k] = (c000[i][k] * (1 - sx) + c100[i][k] * sx) * (1 - sy)
+          + (c010[i][k] * (1 - sx) + c110[i][k] * sx) * sy;
+      }
+    }
+    return out;
+  }
+  const c001 = bodyGridForm(part, x0, y0, z1);
+  const c101 = x1 === x0 ? c001 : bodyGridForm(part, x1, y0, z1);
+  const c011 = y1 === y0 ? c001 : bodyGridForm(part, x0, y1, z1);
+  const c111 = x1 === x0 ? c011 : y1 === y0 ? c101 : bodyGridForm(part, x1, y1, z1);
+  for (let i = 0; i < c000.length; i++) {
+    for (const k of [0, 1]) {
+      const front = (c000[i][k] * (1 - sx) + c100[i][k] * sx) * (1 - sy)
+        + (c010[i][k] * (1 - sx) + c110[i][k] * sx) * sy;
+      const back = (c001[i][k] * (1 - sx) + c101[i][k] * sx) * (1 - sy)
+        + (c011[i][k] * (1 - sx) + c111[i][k] * sx) * sy;
+      out[i * 2 + k] = front * (1 - sz) + back * sz;
+    }
+  }
+  return out;
+}
+
+function parentChain(doc, node, x, y, z, byId = new Map(doc.deformers.map(n => [n.id, n])), cache) {
+  const chain = [];
+  for (let id = node.parent; id; id = byId.get(id).parent) {
+    const p = byId.get(id);
+    let pts = cache?.get(p);
+    if (!pts) {
+      pts = bodyKeyformAt(p, x, y, z);
+      cache?.set(p, pts);
+    }
+    chain.push([p, pts]);
+  }
+  return chain;
+}
+
+export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false) {
+  const chain = parentChain(doc, node, x, y, z);
+  let cx = px, cy = py;
+  if (inverse) {
+    for (let i = chain.length - 1; i >= 0; i--) {
+      [cx, cy] = inverseWarpPoint(chain[i][0], chain[i][1], cx, cy);
+    }
+  } else {
+    for (let i = 0; i < chain.length; i++) {
+      [cx, cy] = warpPoint(chain[i][0], chain[i][1], cx, cy);
+    }
+  }
+  return [cx, cy];
+}
+
+export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0) {
+  const byId = new Map(doc.deformers.map(n => [n.id, n]));
+  const formCache = new Map();
+  const chainCache = new Map();
+  const getForm = node => {
+    let pts = formCache.get(node);
+    if (!pts) { pts = bodyKeyformAt(node, x, y, z); formCache.set(node, pts); }
+    return pts;
+  };
+  return (node, samples, out = new Float32Array(samples.length)) => {
+    const local = getForm(node);
+    let chain = chainCache.get(node);
+    if (!chain) { chain = parentChain(doc, node, x, y, z, byId, formCache); chainCache.set(node, chain); }
+    for (let i = 0; i < samples.length; i += 2) {
+      let [px, py] = warpPoint(node, local, samples[i], samples[i + 1]);
+      for (let j = 0; j < chain.length; j++) [px, py] = warpPoint(chain[j][0], chain[j][1], px, py);
+      out[i] = px;
+      out[i + 1] = py;
+    }
+    return out;
+  };
+}
+
+export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1) {
+  const samples = refine(lattice(node), node.cols, node.rows, subdivision);
+  return createBodyPointDeformer(doc, x, y, z)(node, samples);
+}
+
+// Compute the rigid translation + rotation carrying the whole completed head
+// from the deformed head_mount node at body pose (x, y, z). Measuring the pivot
+// and local vertical tangent avoids squishing facial features while preserving
+// exact neck contact and subtle upper-body tilt.
+export function evaluateHeadMountPose(doc, x = 0, y = 0, z = 0) {
+  if (!doc?.headMount) return null;
+  const node = bodyNodes(doc).find(n => n.id === doc.headMount.nodeId);
+  if (!node) return null;
+  const [px, py] = doc.headMount.pivot;
+  const spanY = Math.max(8, (node.bbox[3] - node.bbox[1]) * 0.25);
+  const deform = createBodyPointDeformer(doc, x, y, z);
+  const out = deform(node, new Float32Array([px, py, px, py - spanY]));
+  const nx = out[0], ny = out[1], tx = out[2] - nx, ty = out[3] - ny;
+  const angleRad = Math.atan2(tx, -ty);
+  const cos = Math.cos(angleRad), sin = Math.sin(angleRad);
+  return {
+    pivot: [px, py],
+    target: [nx, ny],
+    offset: [nx - px, ny - py],
+    rotationRad: angleRad,
+    rotationDeg: angleRad * 180 / Math.PI,
+    transformPoint(hx, hy) {
+      const dx = hx - px, dy = hy - py;
+      return [nx + cos * dx - sin * dy, ny + sin * dx + cos * dy];
+    },
+    transformPoints(points, target = new Float32Array(points.length)) {
+      for (let i = 0; i < points.length; i += 2) {
+        const dx = points[i] - px, dy = points[i + 1] - py;
+        target[i] = nx + cos * dx - sin * dy;
+        target[i + 1] = ny + sin * dx + cos * dy;
+      }
+      return target;
+    },
+  };
+}
+
+export function bodyReparent(doc, ids, parent) {
+  const byId = new Map(bodyNodes(doc).map(n => [n.id, n]));
+  if (parent && !doc.deformers.some(n => n.id === parent)) throw Error('父变形器不存在：' + parent);
+  if (new Set(ids).size !== ids.length || ids.some(id => !byId.has(id))) throw Error('改挂的部件或变形器编号无效');
+  for (const id of ids) if (parent && bodyDescendants(doc, id).has(parent)) throw Error(id + '：改挂会造成父子循环');
+  if (ids.some(id => ids.some(other => other !== id && bodyDescendants(doc, other).has(id)))) {
+    throw Error('一次改挂不能同时选中祖先和它的子级');
+  }
+  const keyCoords = (field, key) => {
+    if (field === 'keyforms') return [Number(key), 0, 0];
+    if (field === 'keyformsY') return [0, Number(key), 0];
+    if (field === 'keyformsZ') return [0, 0, Number(key)];
+    const [a, b] = key.split(',').map(Number);
+    if (field === 'keyformsXY') return [a, b, 0];
+    if (field === 'keyformsXZ') return [a, 0, b];
+    return [0, a, b];
+  };
+  const collectKeys = node => {
+    const found = new Map();
+    const add = (field, key) => { const id = `${field}:${key}`; if (!found.has(id)) found.set(id, [field, key, ...keyCoords(field, key)]); };
+    const visit = start => {
+      for (let cur = start; cur; cur = byId.get(cur.parent)) {
+        for (const [field] of formFields) for (const key of Object.keys(cur[field] ?? {})) add(field, key);
+      }
+    };
+    visit(node);
+    if (parent) visit(byId.get(parent));
+    return [...found.values()];
+  };
+  const before = ids.map(id => {
+    const n = byId.get(id), snapshots = [];
+    for (const [field, key, x, y, z] of collectKeys(n)) {
+      const evaluated = evaluateBodyPoints(doc, n, x, y, z);
+      const pts = Array.from({ length: evaluated.length / 2 }, (_, i) => [evaluated[i * 2], evaluated[i * 2 + 1]]);
+      snapshots.push({ field, key, x, y, z, owned: Object.hasOwn(n[field] ?? {}, key), points: pts });
+    }
+    return { n, snapshots };
+  });
+  for (const { n, snapshots } of before) {
+    if (parent) n.parent = parent; else delete n.parent;
+    const rest = n.keyforms['0'];
+    for (const { field, key, x, y, z, owned, points } of snapshots) {
+      const local = points.map(([px, py]) => bodyParentPoint(doc, n, x, y, z, px, py, true));
+      const changed = local.some((q, i) => Math.abs(q[0] - rest[i][0]) > 1e-5 || Math.abs(q[1] - rest[i][1]) > 1e-5);
+      if (owned || changed) {
+        n[field] ??= {};
+        n[field][key] = local;
+      }
+    }
+    // A corner needs both axis keys on the sampling lattice, even when its
+    // single-axis poses are unchanged from the baked neutral pose.
+    for (const [field, first, second] of [
+      ['keyformsXY', 'keyforms', 'keyformsY'],
+      ['keyformsXZ', 'keyforms', 'keyformsZ'],
+      ['keyformsYZ', 'keyformsY', 'keyformsZ'],
+    ]) {
+      for (const key of Object.keys(n[field] ?? {})) {
+        const [a, b] = key.split(',');
+        n[first] ??= {};
+        n[second] ??= {};
+        n[first][a] ??= n.keyforms['0'].map(point => [...point]);
+        n[second][b] ??= n.keyforms['0'].map(point => [...point]);
+      }
+    }
+  }
+}
+
+export function checkBodyWarpGeometry(node) {
+  for (const [field] of formFields) {
+    const forms = node[field];
+    if (!forms) continue;
+    checkWarpGeometry({ ...node, keyforms: forms, keyformsY: undefined, keyformsXY: undefined });
+  }
+}
+
+export function bodyLevelParts(doc, levelId) {
+  const level = doc.levels.find(l => l.id === levelId) ?? doc.levels[0];
+  return doc.parts.filter(p => level.includes.includes(p.level));
+}
+
+export function bodyCapabilities(doc) {
+  const all = bodyNodes(doc);
+  const byId = new Map(all.map(n => [n.id, n]));
+  const form = (n, field, key) => {
+    const p = n[field]?.[String(key)];
+    return Array.isArray(p) && p.length === (n.cols + 1) * (n.rows + 1)
+      && p.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite));
+  };
+  const inheritedForm = (node, field, key) => {
+    const visited = new Set();
+    for (let current = node; current && !visited.has(current.id); current = byId.get(current.parent)) {
+      visited.add(current.id);
+      if (Object.hasOwn(current[field] ?? {}, String(key))) return form(current, field, key);
+    }
+    return false;
+  };
+  const axis = (id, field) => {
+    const param = doc.parameters?.find(p => p.id === id && !p.status);
+    const authored = all.filter(n => Object.keys(n[field] ?? {}).some(key => key !== '0'));
+    const keys = [...new Set([0, ...(param?.keys ?? []).filter(k =>
+      Number.isFinite(k) && (k === 0 || (authored.length > 0 && authored.every(n => inheritedForm(n, field, k))))
+    )])].sort((a, b) => a - b);
+    return { keys, min: keys[0], max: keys.at(-1) };
+  };
+  return {
+    x: axis('ParamBodyAngleX', 'keyforms'),
+    y: axis('ParamBodyAngleY', 'keyformsY'),
+    z: axis('ParamBodyAngleZ', 'keyformsZ'),
+  };
+}
+
+export { dragKeyform, inversePoint, inverseWarpPoint, lattice, meshIndices, refine, warpPoint };

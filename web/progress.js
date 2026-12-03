@@ -138,6 +138,7 @@ export const sectionSteps = [
     step('step11_head-angle-xy', '完整头部斜角', 'pending', [], '一个会话统一调整四角，保留已完成的左右与上下。'),
     step('step12_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step13_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
+  [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点（暂未接入总调度）。')],
 ];
 
 export function groupLayers(groups) {
@@ -218,6 +219,13 @@ stepArtifacts.push({
   'step13_head-physics': [file('nine-axis/step13_head-physics/physics.json','头部物理配置'), file('nine-axis/step13_head-physics/notes.md','制作说明')],
   'step11_head-angle-xy': [file('nine-axis/step11_head-angle-xy/deformers.json','完整头部斜角模型'),file('nine-axis/step11_head-angle-xy/head-xy.json','斜角作者模型'),file('nine-axis/step11_head-angle-xy/notes.md','制作说明')],
   ...Object.fromEntries(['up','down'].map(direction=>[`step10_head-pitch/${direction}`,[file(`nine-axis/step10_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step10_head-pitch/${direction}/notes.md`,'制作说明')]])),
+});
+stepArtifacts.push({
+  step01_preparation: [
+    file('body-nine-axis/step01_preparation/source.json', '工程来源'),
+    file('body-nine-axis/step01_preparation/body_parts_manifest.json', '身体图层清单'),
+    file('body-nine-axis/step01_preparation/deformers.json', '初始身体模型'),
+  ],
 });
 export function shadowInspectionArtifacts(files) {
   return files.filter(path => /^shadow\/step01_mask\/inspection\/relation-\d{3,}-review\.png$/.test(path)).sort()

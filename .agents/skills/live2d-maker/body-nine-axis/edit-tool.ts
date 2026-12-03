@@ -1,0 +1,209 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { toolDefinition } from '../shared/codex/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
+import { editBodyNineAxis } from '../shared/body-nine-axis-edit.js';
+import {
+  BODY_AXIS_LIMIT,
+  bodyNodes,
+  validateBodyNineAxis,
+  type BodyNineAxis,
+} from '../shared/body-nine-axis-model.js';
+import { kraReferences } from '../shared/nine-axis-model.js';
+import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
+import { bodyAngleParameter, defaultBodyScale, type BodyScale } from './preparation.ts';
+
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+
+function refreshBodyParameters(doc: BodyNineAxis, scale: BodyScale): BodyNineAxis {
+  const all = bodyNodes(doc);
+  const axisParam = (
+    id: string,
+    name: string,
+    range: [number, number],
+    field: 'keyforms' | 'keyformsY' | 'keyformsZ',
+  ) => {
+    const keys = new Set<number>([0]);
+    for (const n of all) {
+      for (const k of Object.keys(n[field] ?? {})) {
+        const num = Number(k);
+        if (Number.isFinite(num)) keys.add(num);
+      }
+    }
+    const sorted = [...keys].sort((a, b) => a - b);
+    const authored = sorted.some(k => k !== 0);
+    const base = bodyAngleParameter(id, name, range, authored);
+    return { ...base, keys: authored ? sorted : [0] };
+  };
+  return {
+    ...doc,
+    parameters: [
+      axisParam('ParamBodyAngleX', '身体旋转 X', scale.x, 'keyforms'),
+      axisParam('ParamBodyAngleY', '身体旋转 Y', scale.y, 'keyformsY'),
+      axisParam('ParamBodyAngleZ', '身体旋转 Z', scale.z, 'keyformsZ'),
+    ],
+  };
+}
+
+export type BodyEditOptions = {
+  authorFileName?: string;
+  scale?: BodyScale;
+  taskRoot?: string;
+  bindKra?: boolean;
+};
+
+/** Edit tool for body nine-axis authoring:
+ * Pure `edit` workflow (no fit tool). Supports hierarchical group Warp deformers
+ * (`create_warp`, `reparent`, `remove_warp`), affine transforms (`translate`, `scale`,
+ * `rotate`, `shear`, `origin`), soft `drag`, exact `points`, and X/Z symmetry `mirror`.
+ */
+export function createBodyEditTool(
+  directory: string,
+  upstreamDirectory: string,
+  options: BodyEditOptions = {},
+): FunctionTool {
+  const authorPath = join(directory, options.authorFileName ?? 'body.json');
+  const compiledPath = join(directory, 'deformers.json');
+  const scale = options.scale ?? defaultBodyScale();
+  const taskRoot = options.taskRoot ?? dirname(dirname(directory));
+  const bindKra = options.bindKra ?? true;
+
+  return {
+    ...toolDefinition('edit_body_nine_axis'),
+    async execute(value, signal) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
+      const args = value as {
+        revision?: string;
+        axis?: number;
+        notes?: string;
+        bindings?: { id: string; uuid?: string; material?: 'transparent' }[];
+        operations?: any[];
+      };
+
+      let text = '';
+      let doc: BodyNineAxis;
+      try {
+        text = await readFile(authorPath, 'utf8');
+        doc = validateBodyNineAxis(JSON.parse(text));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        const upstream = JSON.parse(await readFile(join(upstreamDirectory, 'deformers.json'), 'utf8'));
+        doc = validateBodyNineAxis(upstream);
+      }
+
+      const catalog = bindKra && doc.source?.document ? await bodyKraCatalog(taskRoot, doc) : undefined;
+      const revisionFor = (content: string) => hash(catalog ? JSON.stringify([content, catalog.revision]) : content);
+      if (args.revision !== undefined && args.revision !== revisionFor(text)) {
+        throw Error('身体九轴数据或 KRA 已变化，请先读取最新 revision 再编辑');
+      }
+
+      if (args.axis !== undefined) {
+        if (typeof args.axis !== 'number' || !Number.isFinite(args.axis)) throw Error('axis 须为有限数字');
+        doc = { ...doc, axis: args.axis };
+      }
+
+      if (args.operations) {
+        const operations = structuredClone(args.operations);
+        if (Array.isArray(operations)) {
+          for (const op of operations) {
+            if (['points', 'drag', 'transform'].includes(op?.action)) {
+              const x = op.x ?? 0, y = op.y ?? 0, z = op.z ?? 0;
+              if (x < scale.x[0] || x > scale.x[1]) throw Error(`x 须在 ${scale.x[0]} 至 ${scale.x[1]} 之间`);
+              if (y < scale.y[0] || y > scale.y[1]) throw Error(`y 须在 ${scale.y[0]} 至 ${scale.y[1]} 之间`);
+              if (z < scale.z[0] || z > scale.z[1]) throw Error(`z 须在 ${scale.z[0]} 至 ${scale.z[1]} 之间`);
+            }
+          }
+        }
+        doc = editBodyNineAxis(doc, operations, (_current, _target, _source, x, y, z) => {
+          if (x < scale.x[0] || x > scale.x[1] || y < scale.y[0] || y > scale.y[1] || z < scale.z[0] || z > scale.z[1]) {
+            throw Error(`mirror 超出身体九轴可编辑范围 ±${BODY_AXIS_LIMIT}`);
+          }
+        });
+      }
+
+      if (args.bindings !== undefined) {
+        if (!Array.isArray(args.bindings)) throw Error('bindings 须为图层绑定数组');
+        for (const binding of args.bindings) {
+          const part = doc.parts.find(p => p.id === binding.id);
+          if (!part || (!!binding.uuid === (binding.material === 'transparent'))) {
+            throw Error('binding 需要现有部件 id 和 uuid，或 material=transparent');
+          }
+          if (binding.uuid) {
+            part.uuid = binding.uuid.replace(/[{}]/g, '').toLowerCase();
+            delete part.material;
+          } else {
+            part.material = 'transparent';
+            delete part.uuid;
+          }
+        }
+      }
+
+      if (args.notes !== undefined) doc.notes = args.notes;
+      doc = refreshBodyParameters(doc, scale);
+      if (bindKra && doc.source?.document) doc = await bindBodyKraDocument(taskRoot, doc);
+      doc = validateBodyNineAxis(doc);
+      signal.throwIfAborted();
+
+      const mutated = !text || args.operations !== undefined || args.bindings !== undefined || args.axis !== undefined || args.notes !== undefined;
+      if (mutated) {
+        const current = await readFile(authorPath, 'utf8').catch(error => {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+          throw error;
+        });
+        if (current !== text) throw Error('身体九轴数据在编辑期间变化，请重试');
+        if (catalog && (await bodyKraCatalog(taskRoot, doc)).revision !== catalog.revision) {
+          throw Error('KRA 在编辑期间变化，请重试');
+        }
+        await mkdir(directory, { recursive: true });
+        const serialized = JSON.stringify(kraReferences(doc), null, 2) + '\n';
+        const tmpAuthor = `${authorPath}.${randomUUID()}.tmp`;
+        await writeFile(tmpAuthor, serialized);
+        await rename(tmpAuthor, authorPath);
+        const tmpCompiled = `${compiledPath}.${randomUUID()}.tmp`;
+        await writeFile(tmpCompiled, serialized);
+        await rename(tmpCompiled, compiledPath);
+        text = serialized;
+      }
+
+      return textResult({
+        revision: revisionFor(text),
+        source: authorPath,
+        document: doc.source?.document,
+        axis: doc.axis,
+        guides: doc.guides,
+        headMount: doc.headMount,
+        parameters: doc.parameters,
+        ...(catalog && !args.operations && !args.bindings ? { materials: catalog } : {}),
+        nodes: bodyNodes(doc).map(n => {
+          const part = doc.parts.find(p => p.id === n.id);
+          return {
+            id: n.id,
+            name: n.name,
+            kind: doc.deformers.some(d => d.id === n.id) ? 'warp' : 'part',
+            level: n.level,
+            parent: n.parent ?? null,
+            mirror: n.mirror ?? null,
+            bbox: n.bbox,
+            cols: n.cols,
+            rows: n.rows,
+            keys: Object.keys(n.keyforms),
+            keysY: Object.keys(n.keyformsY ?? {}),
+            keysZ: Object.keys(n.keyformsZ ?? {}),
+            keysXY: Object.keys(n.keyformsXY ?? {}),
+            keysXZ: Object.keys(n.keyformsXZ ?? {}),
+            keysYZ: Object.keys(n.keyformsYZ ?? {}),
+            ...(part ? {
+              textureBounds: part.textureBounds,
+              uuid: part.uuid,
+              partId: part.partId,
+              material: part.material,
+              role: part.role,
+              ...(part.shadow ? { shadow: part.shadow } : {}),
+            } : {}),
+          };
+        }),
+      });
+    },
+  };
+}

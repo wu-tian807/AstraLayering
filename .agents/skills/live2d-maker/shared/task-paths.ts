@@ -10,8 +10,12 @@ import { sectionIds } from './paths.ts';
 // Reading is lenient: absolute paths are accepted as is, and a relative path
 // always means the task root.
 
-const sections = new Set<string>([...sectionIds, 'nine-axis']);
-const inside = (root: string, path: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+const sections = new Set<string>([...sectionIds, 'nine-axis', 'body-nine-axis']);
+function inside(root: string, path: string): boolean {
+  // Native relative() compares path components case-insensitively on Windows.
+  const local = relative(root, path);
+  return !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
+}
 
 // The task root of a section directory. Every section directory is created
 // directly in the task root, so the

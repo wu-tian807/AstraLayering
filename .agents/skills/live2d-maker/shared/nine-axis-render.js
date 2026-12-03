@@ -61,11 +61,17 @@ vec4 samplePaint(vec2 uv, vec2 dx, vec2 dy) {
   return mix(paint, textureGrad(map, uv, dx, dy), reduce);
 }
 `;
-const fragmentShader = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;varying vec2 vUv;'
-  + samplePaint
-  + 'void main(){vec2 dx=dFdx(vUv),dy=dFdy(vUv);if(any(lessThan(vUv,vec2(0.0)))||any(greaterThan(vUv,vec2(1.0))))discard;if(maskPass>0.5){float a=textureGrad(map,vUv,dx,dy).a;if(a<0.002)discard;gl_FragColor=vec4(a*paintOpacity);return;}vec4 c=samplePaint(vUv,dx,dy);if(c.a<0.002)discard;'
-  + 'float opacity=dim*paintOpacity;if(clipMode>0.5){float m=texture2D(clip,gl_FragCoord.xy/res).a;opacity*=clipMode>1.5?1.0-m:m;}'
+const paintUniforms = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;varying vec2 vUv;';
+const paintBounds = 'if(any(lessThan(vUv,vec2(0.0)))||any(greaterThan(vUv,vec2(1.0))))discard;';
+const applyPaint = 'float opacity=dim*paintOpacity;if(clipMode>0.5){float m=texture2D(clip,gl_FragCoord.xy/res).a;opacity*=clipMode>1.5?1.0-m:m;}'
   + 'gl_FragColor=vec4(mix(c.rgb,vec3(0.25,0.85,1.0)*c.a,tint)*opacity,c.a*opacity);}';
+const fragmentShader = paintUniforms + samplePaint
+  + 'void main(){vec2 dx=dFdx(vUv),dy=dFdy(vUv);' + paintBounds
+  + 'if(maskPass>0.5){float a=textureGrad(map,vUv,dx,dy).a;if(a<0.002)discard;gl_FragColor=vec4(a*paintOpacity);return;}vec4 c=samplePaint(vUv,dx,dy);if(c.a<0.002)discard;'
+  + applyPaint;
+export const linearPaintFragment = paintUniforms + 'void main(){' + paintBounds
+  + 'vec4 c=texture2D(map,vUv);if(c.a<0.002)discard;if(maskPass>0.5){gl_FragColor=vec4(c.a*paintOpacity);return;}'
+  + applyPaint;
 const clipKey = clip => clip.by.join('|');
 const blendModes = { normal: 0, multiply: 1, add: 2 };
 const compositeFragment = `
@@ -85,18 +91,21 @@ const compositeFragment = `
   }`;
 const screenVertex = 'varying vec2 vScreen;void main(){vScreen=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 
-function nativeStack(stack, opacity = 1, inheritAlpha = false) {
+export function nativeStack(stack, strict = true, opacity = 1, inheritAlpha = false) {
   return stack.flatMap(layer => {
     if (!layer.visible || !layer.opacity) return [];
     const mergedOpacity = Math.round(layer.opacity * opacity * 255) / 255;
     const mergedInheritAlpha = inheritAlpha || layer.inheritAlpha;
     if (layer.children && layer.passThrough) {
       // Krita projects pass-through children directly and drops group masks.
-      return nativeStack(layer.children, mergedOpacity, mergedInheritAlpha);
+      return nativeStack(layer.children, strict, mergedOpacity, mergedInheritAlpha);
     }
-    if (!Object.hasOwn(blendModes, layer.blend)) throw Error(`${layer.name}：九轴暂不支持 KRA 混合模式 ${layer.blend}`);
+    if (!Object.hasOwn(blendModes, layer.blend)) {
+      if (strict) throw Error(`${layer.name}：九轴暂不支持 KRA 混合模式 ${layer.blend}`);
+      return [];
+    }
     return [{ ...layer, opacity: mergedOpacity, inheritAlpha: mergedInheritAlpha,
-      ...(layer.children ? { children: nativeStack(layer.children) } : {}) }];
+      ...(layer.children ? { children: nativeStack(layer.children, strict) } : {}) }];
   });
 }
 
@@ -112,28 +121,48 @@ function drawStack(stack, shadows) {
   });
 }
 
-function paintMesh(geometry, texture) {
+export function paintMesh(geometry, texture, fragment = fragmentShader) {
   const uniforms = { map: { value: texture }, dim: { value: 1 }, paintOpacity: { value: 1 }, clip: { value: null },
     clipMode: { value: 0 }, maskPass: { value: 0 }, tint: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms, vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false,
+    uniforms, vertexShader, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, premultipliedAlpha: true,
   }));
   mesh.frustumCulled = false;
   return mesh;
 }
-const paintTexture = (texture, premultiplyAlpha) => {
+export const paintTexture = (texture, premultiplyAlpha) => {
   texture.flipY = false; texture.colorSpace = THREE.NoColorSpace; texture.premultiplyAlpha = premultiplyAlpha;
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = 8; texture.needsUpdate = true;
   return texture;
 };
-function writePoints(mesh, points, changed = false) {
+export function writePoints(mesh, points, changed = false) {
   if (!changed && mesh.userData.writtenPoints === points) return;
   mesh.userData.writtenPoints = points;
   const position = mesh.geometry.attributes.position, values = position.array;
   for (let i = 0, k = 0; i < points.length; i += 2, k += 3) { values[k] = points[i]; values[k + 1] = points[i + 1]; }
   position.needsUpdate = true;
+}
+
+export function makePartMesh(part, image, order, fragment) {
+  const [tx, ty, tw, th] = part.textureBounds;
+  const grid = renderMeshSamples(part);
+  const uvSource = grid.points;
+  const uv = new Float32Array(uvSource.length);
+  for (let i = 0; i < uv.length; i += 2) {
+    uv[i] = (uvSource[i] - tx) / tw;
+    uv[i + 1] = (uvSource[i + 1] - ty) / th;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(uv.length / 2 * 3), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(meshIndices(grid.cols, grid.rows), 1));
+  const t = paintTexture(new THREE.Texture(image), false);
+  const m = paintMesh(g, t, fragment);
+  m.renderOrder = order;
+  Object.assign(m.userData, { part, grid });
+  return m;
 }
 
 function savedProjectionGeometry([x, y, width, height], caster) {
@@ -207,106 +236,19 @@ export function shownParts(doc, level, { hidden = new Set(), masks = new Set(), 
   return new Set(doc.parts.filter(p => p.role === 'mask' ? selected === p.id || masks.has(p.id) : visible.has(p.id) && !hidden.has(p.id)).map(p => p.id));
 }
 
-export class HeadNineAxisRenderer {
-  staticLayers = [];
+export class NineAxisRenderBase {
   constructor(canvas, renderer) {
     this.renderer = renderer ?? new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: true });
     if (!renderer) this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    this.camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1); this.meshes = new Map(); this.targets = new Map(); this.compositionTargets = new Map(); this.paintPairs = []; this.scene = null; this.doc = null;
+    this.camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1);
+    this.meshes = new Map();
+    this.targets = new Map();
+    this.compositionTargets = new Map();
+    this.scene = null;
+    this.doc = null;
   }
-  clear() {
-    this.setStaticLayers([]);
-    this.invalidatePose();
-    for (const m of this.meshes.values()) { m.geometry.dispose(); m.material.uniforms.map.value.dispose(); m.material.dispose(); }
-    for (const target of this.compositionTargets.values()) target.dispose();
-    this.compositionTargets.clear();
-    if (this.screen) {
-      this.screen.quad.geometry.dispose();
-      this.screen.composite.dispose(); this.screen.copy.dispose();
-      this.screen = undefined;
-    }
-    for (const pair of this.paintPairs) pair.texture?.dispose();
-    this.paintPairs = [];
-    this.meshes = new Map(); this.scene = null; this.doc = null; this.renderer.clear();
-  }
-  setStaticLayers(layers) {
-    this.clearMasks();
-    this.nativePlan = null;
-    this.compositeView = null;
-    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
-    this.nativeSources = new Map();
-    for (const m of this.staticLayers) {
-      this.scene.remove(m);
-      this.meshes.delete(m.userData.id);
-      const texture = m.material.uniforms.map.value;
-      texture.image.close?.();
-      m.geometry.dispose(); texture.dispose(); m.material.dispose();
-    }
-    const parts = this.doc?.parts ?? [];
-    const maskAnchors = new Map();
-    const groups = stack => { for (const layer of stack) if (layer.children) {
-      for (const mask of layer.masks) maskAnchors.set(mask, layer.maskAnchor);
-      groups(layer.children);
-    } };
-    if (this.native) groups(this.native);
-    this.staticLayers = layers.map(layer => {
-      const { image, order, bounds: [x, y, width, height], projection } = layer;
-      const id = '__studio__/' + layer.uuid;
-      const casters = parts.filter(part => !part.role && projection?.casters.includes(part.uuid));
-      const caster = layer.groupMask ? parts.find(part => part.id === maskAnchors.get(id))
-        : layer.caster ? parts.find(part => part.id === layer.caster)
-        : projection?.casters.length === 1 && casters.length === 1 ? casters[0] : null;
-      const grid = caster && (layer.groupMask ? groupMaskGeometry(layer.bounds, caster) : savedProjectionGeometry(layer.bounds, caster));
-      const m = paintMesh(grid ? grid.geometry : new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(image), false));
-      if (!grid) m.position.set(x + width / 2, y + height / 2, 0);
-      Object.assign(m.userData, { id, layer, caster, samples: grid?.samples,
-        xy: grid && new Float32Array(grid.samples.length) });
-      m.renderOrder = this.nativeOrder?.get(m.userData.id) ?? order ?? 0;
-      this.meshes.set(m.userData.id, m);
-      this.scene.add(m); return m;
-    });
-    this.meshesByUuid = new Map();
-    for (const [id, mesh] of this.meshes) {
-      const uuid = mesh.userData.part?.uuid ?? mesh.userData.layer?.uuid;
-      if (!uuid || mesh.userData.part?.role === 'mask' || mesh.userData.layer?.groupMask) continue;
-      if (!this.meshesByUuid.has(uuid)) this.meshesByUuid.set(uuid, []);
-      this.meshesByUuid.get(uuid).push(id);
-    }
-  }
-  install(doc, images, paintStack) {
-    this.doc = doc; this.invalidatePose(); this.scene = new THREE.Scene();
-    this.nativePlan = null;
-    this.native = paintStack === undefined ? undefined : nativeStack(paintStack);
-    doc.parts.forEach((p, order) => {
-      const [tx, ty, tw, th] = p.textureBounds, grid = renderMeshSamples(p), uvSource = grid.points, uv = new Float32Array(uvSource.length);
-      for (let i = 0; i < uv.length; i += 2) { uv[i] = (uvSource[i] - tx) / tw; uv[i + 1] = (uvSource[i + 1] - ty) / th; }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(uv.length / 2 * 3), 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(meshIndices(grid.cols, grid.rows), 1));
-      const t = paintTexture(new THREE.Texture(images[order]), false);
-      const m = paintMesh(g, t);
-      m.renderOrder = order; Object.assign(m.userData, { part: p, grid });
-      this.scene.add(m); this.meshes.set(p.id, m);
-    });
-    this.fixed = new Set(doc.parts.filter(p => /^neck(?:\/|$)/.test(p.id) || p.material === 'transparent' && !p.role).map(p => p.id));
-    const byId = new Map(doc.parts.map((part, i) => [part.id, { part, image: images[i] }]));
-    const pair = (baseId, overlayId) => {
-      const a = byId.get(baseId), b = byId.get(overlayId);
-      if (!a || !b) return [];
-      const base = a.part, overlay = b.part, [x, y, w, h] = base.textureBounds;
-      if (!rasterPaint(base, a.image) || !rasterPaint(overlay, b.image) || base.parent !== overlay.parent ||
-          !inside(overlay.textureBounds, [x, y, x + w, y + h]) ||
-          !inside(overlay.textureBounds, base.bbox) || !inside(overlay.textureBounds, overlay.bbox)) return [];
-      return [{ base, overlay, texture: null }];
-    };
-    const opaque = layer => layer?.parts?.length === 1 && layer.blend === 'normal' && layer.opacity === 1 &&
-      !layer.inheritAlpha && !layer.masked;
-    const pairs = stack => stack.flatMap((layer, i) => {
-      if (layer.children) return layer.masks.length ? [] : pairs(layer.children);
-      const next = stack[i + 1];
-      return opaque(layer) && opaque(next) && layer.parent === next.parent ? pair(layer.parts[0], next.parts[0]) : [];
-    });
-    this.paintPairs = this.native ? pairs(this.native) : doc.parts.slice(1).flatMap((overlay, i) => pair(doc.parts[i].id, overlay.id));
+
+  assignNativeOrder() {
     this.nativeOpacity = new Map(); this.nativeOrder = new Map();
     const order = stack => { for (const layer of stack) {
       if (layer.children) { order(layer.children); continue; }
@@ -320,6 +262,16 @@ export class HeadNineAxisRenderer {
     if (this.native) order(this.native);
   }
 
+  clearComposition() {
+    for (const target of this.compositionTargets.values()) target.dispose();
+    this.compositionTargets.clear();
+    if (this.screen) {
+      this.screen.quad.geometry.dispose();
+      this.screen.composite.dispose(); this.screen.copy.dispose();
+      this.screen = undefined;
+    }
+  }
+
   compositionTarget(key, size) {
     let target = this.compositionTargets.get(key);
     if (!target) {
@@ -329,7 +281,7 @@ export class HeadNineAxisRenderer {
     return target;
   }
 
-  composeNative(stack, shadows, visible, size) {
+  composePaintStack(stack, shadows, visible, size, { replaceSlices = true, visibleMaskUnion = false } = {}) {
     const renderer = this.renderer, savedAutoClear = renderer.autoClear;
     const clearColor = renderer.getClearColor(new THREE.Color()), clearAlpha = renderer.getClearAlpha();
     renderer.autoClear = false;
@@ -393,7 +345,7 @@ export class HeadNineAxisRenderer {
     };
     const sourceFor = (layer, depth) => {
       let record = this.nativeSources.get(layer);
-      if (!record && layer.sources.length >= 2 && this.nativeSources.size < 12) {
+      if (!record && layer.sources?.length >= 2 && this.nativeSources.size < 12) {
         record = {};
         this.nativeSources.set(layer, record);
       }
@@ -428,12 +380,15 @@ export class HeadNineAxisRenderer {
         else {
           source = target(depth + ':source'); clear(source);
           for (const id of ids) this.meshes.get(id).material.uniforms.paintOpacity.value = 1;
-          // Slices share a native layer. At overlap the later stable id owns
-          // the sample, so layer opacity and the blending operation run once.
-          paint(ids, source, ids.length > 1);
+          // For replacement slices, the later stable id owns samples at overlap.
+          // The layer's opacity and blend are applied to the combined source.
+          paint(ids, source, replaceSlices && ids.length > 1);
         }
         let mask;
-        for (const id of layer.masks ?? []) {
+        if (visibleMaskUnion && layer.masks?.length) {
+          mask = target(depth + ':mask'); clear(mask);
+          paint(layer.masks.filter(id => visible.has(id)), mask);
+        } else for (const id of layer.masks ?? []) {
           if (mask) {
             const empty = target(depth + ':empty'), masked = target(depth + ':masked' + +(source === target(depth + ':masked0')));
             clear(empty); apply(masked, empty, source, 1, 0, false, mask); source = masked;
@@ -441,7 +396,7 @@ export class HeadNineAxisRenderer {
           mask = target(depth + ':mask'); clear(mask); paint([id], mask);
         }
         apply(out, dst, source, layer.opacity, blendModes[layer.blend],
-          layer.inheritAlpha || !!ids?.some(id => shadows.has(id)), mask);
+          layer.inheritAlpha || !!ids?.some(id => shadows?.has(id)), mask);
         [dst, out] = [out, dst];
       }
       paint(direct, dst);
@@ -459,7 +414,7 @@ export class HeadNineAxisRenderer {
     const scene = new THREE.Scene();
     const sources = ids.map(id => {
       const original = this.meshes.get(id);
-      const proxy = paintMesh(original.geometry, original.material.uniforms.map.value);
+      const proxy = paintMesh(original.geometry, original.material.uniforms.map.value, original.material.fragmentShader);
       proxy.renderOrder = original.renderOrder;
       proxy.userData.id = id;
       proxy.material.uniforms.maskPass.value = 1;
@@ -477,6 +432,132 @@ export class HeadNineAxisRenderer {
   clearMasks() {
     for (const mask of this.targets.values()) this.disposeMask(mask);
     this.targets.clear();
+  }
+
+  renderClipMasks(clips, size, frame) {
+    const keys = new Map([...clips.values()].map(clip => [clipKey(clip), clip.by]));
+    for (const [key, mask] of this.targets) if (!keys.has(key)) {
+      this.disposeMask(mask); this.targets.delete(key);
+    }
+    for (const [key, by] of keys) {
+      let mask = this.targets.get(key);
+      if (!mask) { mask = this.createMask(by, size); this.targets.set(key, mask); }
+      const { target, scene, sources } = mask;
+      const inputs = frame && [...frame];
+      for (const { original, proxy } of sources) {
+        const { map, paintOpacity } = original.material.uniforms;
+        proxy.material.uniforms.paintOpacity.value = paintOpacity.value;
+        proxy.material.uniforms.map.value = map.value;
+        proxy.position.copy(original.position);
+        inputs?.push(original.geometry.attributes.position.version, paintOpacity.value, map.value.version);
+      }
+      if (inputs && mask.inputs?.every((value, i) => value === inputs[i])) continue;
+      mask.inputs = inputs;
+      mask.revision = (mask.revision ?? 0) + 1;
+      if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+      this.renderer.setRenderTarget(target);
+      // The uncached path clears explicitly for renderers with autoClear disabled.
+      if (!frame) { this.renderer.setClearColor(0, 0); this.renderer.clear(); }
+      this.renderer.render(scene, this.camera);
+    }
+    this.renderer.setRenderTarget(null);
+  }
+
+  setMeshClip(mesh, clip, size) {
+    const u = mesh.material.uniforms;
+    u.clipMode.value = clip ? (clip.invert ? 2 : 1) : 0;
+    if (clip) { u.clip.value = this.targets.get(clipKey(clip)).target.texture; u.res.value.copy(size); }
+  }
+}
+
+export class HeadNineAxisRenderer extends NineAxisRenderBase {
+  staticLayers = [];
+  paintPairs = [];
+  clear() {
+    this.setStaticLayers([]);
+    this.invalidatePose();
+    for (const m of this.meshes.values()) { m.geometry.dispose(); m.material.uniforms.map.value.dispose(); m.material.dispose(); }
+    this.clearComposition();
+    for (const pair of this.paintPairs) pair.texture?.dispose();
+    this.paintPairs = [];
+    this.meshes = new Map(); this.scene = null; this.doc = null; this.renderer.clear();
+  }
+  setStaticLayers(layers) {
+    this.clearMasks();
+    this.nativePlan = null;
+    this.compositeView = null;
+    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
+    this.nativeSources = new Map();
+    for (const m of this.staticLayers) {
+      this.scene.remove(m);
+      this.meshes.delete(m.userData.id);
+      const texture = m.material.uniforms.map.value;
+      texture.image.close?.();
+      m.geometry.dispose(); texture.dispose(); m.material.dispose();
+    }
+    const parts = this.doc?.parts ?? [];
+    const maskAnchors = new Map();
+    const groups = stack => { for (const layer of stack) if (layer.children) {
+      for (const mask of layer.masks) maskAnchors.set(mask, layer.maskAnchor);
+      groups(layer.children);
+    } };
+    if (this.native) groups(this.native);
+    this.staticLayers = layers.map(layer => {
+      const { image, order, bounds: [x, y, width, height], projection } = layer;
+      const id = '__studio__/' + layer.uuid;
+      const casters = parts.filter(part => !part.role && projection?.casters.includes(part.uuid));
+      const caster = layer.groupMask ? parts.find(part => part.id === maskAnchors.get(id))
+        : layer.caster ? parts.find(part => part.id === layer.caster)
+        : projection?.casters.length === 1 && casters.length === 1 ? casters[0] : null;
+      const grid = caster && (layer.groupMask ? groupMaskGeometry(layer.bounds, caster) : savedProjectionGeometry(layer.bounds, caster));
+      const m = paintMesh(grid ? grid.geometry : new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(image), false));
+      if (!grid) m.position.set(x + width / 2, y + height / 2, 0);
+      Object.assign(m.userData, { id, layer, caster, samples: grid?.samples,
+        xy: grid && new Float32Array(grid.samples.length) });
+      m.renderOrder = this.nativeOrder?.get(m.userData.id) ?? order ?? 0;
+      this.meshes.set(m.userData.id, m);
+      this.scene.add(m); return m;
+    });
+    this.meshesByUuid = new Map();
+    for (const [id, mesh] of this.meshes) {
+      const uuid = mesh.userData.part?.uuid ?? mesh.userData.layer?.uuid;
+      if (!uuid || mesh.userData.part?.role === 'mask' || mesh.userData.layer?.groupMask) continue;
+      if (!this.meshesByUuid.has(uuid)) this.meshesByUuid.set(uuid, []);
+      this.meshesByUuid.get(uuid).push(id);
+    }
+  }
+  install(doc, images, paintStack) {
+    this.doc = doc; this.invalidatePose(); this.scene = new THREE.Scene();
+    this.nativePlan = null;
+    this.native = paintStack === undefined ? undefined : nativeStack(paintStack);
+    doc.parts.forEach((p, order) => {
+      const m = makePartMesh(p, images[order], order);
+      this.scene.add(m); this.meshes.set(p.id, m);
+    });
+    this.fixed = new Set(doc.parts.filter(p => /^neck(?:\/|$)/.test(p.id) || p.material === 'transparent' && !p.role).map(p => p.id));
+    const byId = new Map(doc.parts.map((part, i) => [part.id, { part, image: images[i] }]));
+    const pair = (baseId, overlayId) => {
+      const a = byId.get(baseId), b = byId.get(overlayId);
+      if (!a || !b) return [];
+      const base = a.part, overlay = b.part, [x, y, w, h] = base.textureBounds;
+      if (!rasterPaint(base, a.image) || !rasterPaint(overlay, b.image) || base.parent !== overlay.parent ||
+          !inside(overlay.textureBounds, [x, y, x + w, y + h]) ||
+          !inside(overlay.textureBounds, base.bbox) || !inside(overlay.textureBounds, overlay.bbox)) return [];
+      return [{ base, overlay, texture: null }];
+    };
+    const opaque = layer => layer?.parts?.length === 1 && layer.blend === 'normal' && layer.opacity === 1 &&
+      !layer.inheritAlpha && !layer.masked;
+    const pairs = stack => stack.flatMap((layer, i) => {
+      if (layer.children) return layer.masks.length ? [] : pairs(layer.children);
+      const next = stack[i + 1];
+      return opaque(layer) && opaque(next) && layer.parent === next.parent ? pair(layer.parts[0], next.parts[0]) : [];
+    });
+    this.paintPairs = this.native ? pairs(this.native) : doc.parts.slice(1).flatMap((overlay, i) => pair(doc.parts[i].id, overlay.id));
+    this.assignNativeOrder();
+  }
+
+  composeNative(stack, shadows, visible, size) {
+    this.composePaintStack(stack, shadows, visible, size);
   }
   invalidatePose() {
     this.xyPose = this.neutralPose = null;
@@ -545,30 +626,8 @@ export class HeadNineAxisRenderer {
       u.tint.value = mask ? 1 : 0; u.dim.value = (mask ? .55 : 1) * dim(p);
       u.paintOpacity.value = this.native ? (this.nativeOpacity.get(p.id) ?? (mask ? 1 : 0)) : opacity(p);
     }
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2()), keys = new Map([...clips.values()].map(clip => [clipKey(clip), clip.by]));
-    const frame = [x0, y0, width, height, size.x, size.y];
-    for (const [key, mask] of this.targets) if (!keys.has(key)) {
-      this.disposeMask(mask); this.targets.delete(key);
-    }
-    for (const [key, by] of keys) {
-      let mask = this.targets.get(key);
-      if (!mask) { mask = this.createMask(by, size); this.targets.set(key, mask); }
-      const { target, scene, sources } = mask;
-      const inputs = [...frame];
-      for (const { original, proxy } of sources) {
-        const { map, paintOpacity } = original.material.uniforms;
-        proxy.material.uniforms.paintOpacity.value = paintOpacity.value;
-        proxy.material.uniforms.map.value = map.value;
-        proxy.position.copy(original.position);
-        inputs.push(original.geometry.attributes.position.version, paintOpacity.value, map.value.version);
-      }
-      if (mask.inputs?.every((value, i) => value === inputs[i])) continue;
-      mask.inputs = inputs;
-      mask.revision = (mask.revision ?? 0) + 1;
-      if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
-      this.renderer.setRenderTarget(target); this.renderer.render(scene, this.camera);
-    }
-    this.renderer.setRenderTarget(null);
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.renderClipMasks(clips, size, [x0, y0, width, height, size.x, size.y]);
     for (const [id, m] of this.meshes) {
       const { part, layer, state } = m.userData, u = m.material.uniforms, clip = clips.get(id);
       const blend = this.native ? undefined : part ? part.shadow?.blendMode : state?.blend;
@@ -580,8 +639,7 @@ export class HeadNineAxisRenderer {
       // Clipped corrections and shadows modify paint without changing coverage.
       m.material.blendSrcAlpha = preserveAlpha ? THREE.ZeroFactor : THREE.OneFactor;
       m.material.blendDstAlpha = preserveAlpha ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
-      u.clipMode.value = clip ? (clip.invert ? 2 : 1) : 0;
-      if (clip) { u.clip.value = this.targets.get(clipKey(clip)).target.texture; u.res.value.copy(size); }
+      this.setMeshClip(m, clip, size);
     }
     const combined = [];
     for (const pair of this.paintPairs) {

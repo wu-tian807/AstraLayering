@@ -39,7 +39,7 @@
 
 ## 检查结果
 
-最终 `inspect_shadow_mask`：passed=true，problems=[]。已查看每处完整影层、接收覆盖、静帧及全部声明偏移；复核图见 [检查总览](inspection/overview.png)，各项 `inspection/relation-000-review.png` 至 `relation-014-review.png`。原尺寸检查输出位置以 inspection.json 中的实际绝对路径解析记录为准。
+最终 `inspect_shadow_mask`：passed=true，problems=[]。已查看每处完整影层、接收覆盖、静帧及全部声明偏移；复核图见 [检查总览](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/black-white-doll/shadow/step01_mask/inspection/overview.png)，各项 `inspection/relation-000-review.png` 至 `relation-014-review.png`。原尺寸检查输出位置以 inspection.json 中的实际绝对路径解析记录为准。
 
 四条 warnings 均是胸结影层“没有裁切外像素”。这四件附件完全位于宽阔衣身内部；软笔影子是完整自由笔触，没有按衣身预裁。附件下已有隐藏根部与软边，声明的 3px 微动仍位于接收面内，因此保留该提示，无需把影子无依据地延伸到衣服外缘。
 

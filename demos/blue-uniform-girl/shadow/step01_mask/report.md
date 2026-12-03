@@ -2,7 +2,7 @@
 
 已完成 19 张独立笔绘影层。工程与透明 PNG 均为 1115×1410；新投影全部使用 Krita 原生隔离组、透明度继承和正片叠底。最后一次 `inspect_shadow_mask` 为 passed，problems 与 warnings 均为空。
 
-[工程](character-shadowed.kra) · [最终 PNG](character-shadowed.png) · [随动关系 v2](shadows.json) · [检查记录](inspection.json) · [原像素与蒙版核对](inspection/verification.json)
+[工程](character-shadowed.kra) · [最终 PNG](character-shadowed.png) · [随动关系 v2](shadows.json) · [检查记录](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/blue-uniform-girl/shadow/step01_mask/inspection.json) · [原像素与蒙版核对](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/blue-uniform-girl/shadow/step01_mask/inspection/verification.json)
 
 ## 参考与配准
 

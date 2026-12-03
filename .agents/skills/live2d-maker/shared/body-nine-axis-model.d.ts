@@ -1,0 +1,96 @@
+import type { CastShadow, Point } from './nine-axis-model.js';
+
+export type BodyLevel = 'body' | 'clothing';
+
+export interface BodyWarpGrid {
+  id: string;
+  name?: string;
+  level: BodyLevel;
+  parent?: string;
+  mirror?: string;
+  bbox: number[];
+  cols: number;
+  rows: number;
+  keyforms: Record<string, Point[] | number[][]>;
+  keyformsY?: Record<string, Point[] | number[][]>;
+  keyformsZ?: Record<string, Point[] | number[][]>;
+  keyformsXY?: Record<string, Point[] | number[][]>;
+  keyformsXZ?: Record<string, Point[] | number[][]>;
+  keyformsYZ?: Record<string, Point[] | number[][]>;
+  interpolation?: 'linear' | 'smooth';
+  status?: string;
+}
+
+export interface BodyDeformer extends BodyWarpGrid {
+  group?: string;
+  texture?: string;
+  textureBounds: number[];
+  uuid?: string;
+  partId?: string;
+  material?: 'transparent';
+  role?: 'mask' | 'head_mount';
+  clip?: { by: string[]; invert?: boolean };
+  shadow?: CastShadow;
+}
+
+export interface BodyGuides {
+  framing: 'full-body' | 'half-body' | 'bust';
+  axis: number;
+  neckBounds?: number[];
+  headPivot: Point;
+  waistY: number;
+  bottomAnchorY: number;
+  bodyBounds: number[];
+}
+
+export interface BodyNineAxis {
+  version: 2;
+  kind: 'body-nine-axis';
+  canvas?: number[];
+  axis?: number;
+  source?: {
+    document: string;
+    upstreamHeadModel?: string;
+    upstreamHeadPhysics?: string;
+  };
+  view?: { x: number; y: number; width: number; height: number };
+  guides?: BodyGuides;
+  headMount?: { nodeId: string; pivot: Point };
+  parameters?: any[];
+  levels: { id: string; name?: string; includes: BodyLevel[] }[];
+  notes?: string;
+  deformers: BodyWarpGrid[];
+  parts: BodyDeformer[];
+}
+
+export const BODY_AXIS_LIMIT: number;
+export const bodyLevelNames: Record<BodyLevel, string>;
+export function bodyNodes(doc: BodyNineAxis): BodyWarpGrid[];
+export function bodyDescendants(doc: BodyNineAxis, id: string): Set<string>;
+export function validateBodyNineAxis(doc: any): BodyNineAxis;
+export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): Record<string, Point[] | number[][]>;
+export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): number[];
+export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, out?: Float32Array): Float32Array;
+export function bodyParentPoint(doc: BodyNineAxis, node: BodyWarpGrid, x: number, y: number, z: number, px: number, py: number, inverse?: boolean): Point;
+export function createBodyPointDeformer(doc: BodyNineAxis, x?: number, y?: number, z?: number): (node: BodyWarpGrid, samples: Float32Array, out?: Float32Array) => Float32Array;
+export function evaluateBodyPoints(doc: BodyNineAxis, node: BodyWarpGrid, x?: number, y?: number, z?: number, subdivision?: number): Float32Array;
+export interface HeadMountPose {
+  pivot: Point;
+  target: Point;
+  offset: Point;
+  rotationRad: number;
+  rotationDeg: number;
+  transformPoint(hx: number, hy: number): Point;
+  transformPoints(points: Float32Array, target?: Float32Array): Float32Array;
+}
+export function evaluateHeadMountPose(doc: BodyNineAxis | undefined, x?: number, y?: number, z?: number): HeadMountPose | null;
+export function bodyReparent(doc: BodyNineAxis, ids: string[], parent?: string): void;
+export function checkBodyWarpGeometry(node: BodyWarpGrid): void;
+export function bodyLevelParts(doc: BodyNineAxis, levelId: string): BodyDeformer[];
+export function bodyCapabilities(doc: BodyNineAxis): {
+  x: { keys: number[]; min: number; max: number };
+  y: { keys: number[]; min: number; max: number };
+  z: { keys: number[]; min: number; max: number };
+};
+export function lattice(part: { bbox: number[]; cols: number; rows: number }): Float32Array;
+export { dragKeyform, inversePoint, inverseWarpPoint, meshIndices, refine, warpPoint } from './nine-axis-model.js';
