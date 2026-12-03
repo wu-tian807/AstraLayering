@@ -6,7 +6,7 @@ import {
 export const BODY_Y_KEYS = [-10, -5, 0, 5, 10];
 export const MIN_BODY_JACOBIAN = 0.28;
 const SIDES = ['left', 'right'];
-const REGIONS = ['upper_body', 'pelvis', 'leg_left', 'leg_right', 'arm_left', 'arm_right', 'skirt', 'neck', 'head_mount'];
+const REGIONS = ['upper_body', 'pelvis', 'legs', 'leg_left', 'leg_right', 'arm_left', 'arm_right', 'skirt', 'neck', 'head_mount'];
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const blend = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
@@ -67,35 +67,75 @@ export function validateBodyRig(input, doc) {
   return rig;
 }
 
-const layerName = p => [p.partId, p.id, p.name].filter(Boolean).join(' ').toLowerCase();
-const sideOf = (name, x, center) => {
-  const hint = name.match(/(?:^|[\s_/:-])(left|right)(?=$|[^a-z0-9])|画面([左右])/);
-  return hint?.[1] ?? (hint?.[2] === '左' || !hint && x < center ? 'left' : 'right');
-};
-
-function assignment(part, rig) {
-  if (part.role === 'head_mount') return { region: 'head_mount' };
-  const override = (Object.hasOwn(rig.assignments ?? {}, part.id) && rig.assignments[part.id])
-    || (part.partId && Object.hasOwn(rig.assignments ?? {}, part.partId) && rig.assignments[part.partId]);
-  if (override) return override;
-  const label = layerName(part);
-  const side = sideOf(label, (part.bbox[0] + part.bbox[2]) / 2, rig.pelvis[0]);
-  const depth = /(?:back|rear|behind|后片)/.test(label) ? 'back' : /(?:front|前片)/.test(label) ? 'front' : 'mid';
-  if (/(?:^|[\s:/])neck(?:[\s:/]|$)/.test(label)) return { region: 'neck' };
-  if (/(?:skirt|dress.*hem|hem.*dress|petticoat|裙)/.test(label)) return { region: 'skirt', depth };
-  if (/(?:legs?[/_: -]|thigh|shin|calf|foot|feet|sock|stocking|boot|shoe|ankle|小腿|大腿|脚)/.test(label)) return { region: 'leg_' + side, depth };
-  if (/(?:arms?[/_: -]|elbow|forearm|hand|wrist|sleeve|手臂|袖)/.test(label)) return { region: 'arm_' + side, depth };
-  if (/(?:pelvis|waist|hips?|腰)/.test(label)) return { region: 'pelvis', depth };
-  return { region: 'upper_body', depth };
+// Deterministic anatomical binding from canonical part-layering paths only.
+// Arbitrary clothing, accessory, and free-named layers must never be guessed
+// by multilingual name regexes; they inherit KRA structure or require explicit
+// rig.assignments.
+function canonicalPartBinding(part) {
+  const raw = part.partId ?? (part.level === 'clothing' ? undefined : part.id);
+  if (!raw || raw.startsWith('clothing:')) return null;
+  const path = raw.replace(/^character:/, '').replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!path) return null;
+  if (path === 'neck' || path.startsWith('neck/')) return { region: 'neck' };
+  if (path === 'body' || path.startsWith('body/') || path === 'torso' || path.startsWith('torso/')) return { region: 'upper_body', depth: 'mid' };
+  if (path === 'pelvis' || path.startsWith('pelvis/')) return { region: 'pelvis', depth: 'mid' };
+  if (path === 'legs') return { region: 'legs', depth: 'mid' };
+  if (/^(?:legs\/)?(?:leg_)?left(?:\/|$)/.test(path)) return { region: 'leg_left', depth: 'mid' };
+  if (/^(?:legs\/)?(?:leg_)?right(?:\/|$)/.test(path)) return { region: 'leg_right', depth: 'mid' };
+  if (/^(?:arms\/)?(?:arm_)?left(?:\/|$)/.test(path)) return { region: 'arm_left', depth: 'mid' };
+  if (/^(?:arms\/)?(?:arm_)?right(?:\/|$)/.test(path)) return { region: 'arm_right', depth: 'mid' };
+  return null;
 }
 
-export function bodyRigBindings(doc, rig) {
-  const parts = new Map(doc.parts.map(part => [part.id, part]));
-  return Object.fromEntries(doc.parts.map(part => {
-    const caster = part.shadow && parts.get(part.shadow.casters[0]);
-    const explicit = Object.hasOwn(rig.assignments ?? {}, part.id) || Object.hasOwn(rig.assignments ?? {}, part.partId);
-    return [part.id, assignment(caster && !explicit ? caster : part, rig)];
-  }));
+function explicitAssignment(part, rig) {
+  if (Object.hasOwn(rig.assignments ?? {}, part.id)) return rig.assignments[part.id];
+  if (part.partId && Object.hasOwn(rig.assignments ?? {}, part.partId)) return rig.assignments[part.partId];
+  return null;
+}
+
+function combineInheritedBindings(bindings) {
+  const regions = new Set(bindings.map(b => b.region));
+  if (!regions.size) return null;
+  if (regions.size === 1) return { ...bindings[0] };
+  if ([...regions].every(r => r === 'leg_left' || r === 'leg_right' || r === 'legs')) return { region: 'legs', depth: 'mid' };
+  return null;
+}
+
+export function bodyRigBindings(doc, rig = {}, { attachments } = {}) {
+  const byId = new Map(doc.parts.map(part => [part.id, part]));
+  const cache = new Map();
+  const visiting = new Set();
+  const resolve = id => {
+    if (cache.has(id)) return cache.get(id);
+    if (visiting.has(id)) return null;
+    const part = byId.get(id);
+    if (!part) return null;
+    visiting.add(id);
+    let result = null;
+    if (part.role === 'head_mount') {
+      result = { region: 'head_mount' };
+    } else {
+      result = explicitAssignment(part, rig);
+      if (!result && part.shadow) {
+        const casterId = part.shadow.casters?.[0];
+        if (casterId) result = resolve(casterId);
+      }
+      if (!result && !part.shadow) {
+        result = canonicalPartBinding(part);
+      }
+      if (!result && !part.shadow && attachments) {
+        const bases = attachments instanceof Map ? attachments.get(part.id) : attachments[part.id];
+        if (Array.isArray(bases) && bases.length) {
+          const resolved = bases.map(baseId => resolve(baseId)).filter(Boolean);
+          if (resolved.length === bases.length) result = combineInheritedBindings(resolved);
+        }
+      }
+    }
+    visiting.delete(id);
+    cache.set(id, result);
+    return result;
+  };
+  return Object.fromEntries(doc.parts.map(part => [part.id, resolve(part.id)]));
 }
 
 const bounds = parts => parts.length ? [
@@ -109,7 +149,7 @@ export function guessBodyRig(doc) {
   const all = doc.guides?.bodyBounds ?? bounds(parts) ?? [0, 0, ...(doc.canvas ?? [400, 800])];
   const h = Math.max(24, all[3] - all[1]), w = Math.max(12, all[2] - all[0]);
   const x = doc.guides?.axis ?? doc.axis ?? centerX(all);
-  const neck = doc.guides?.neckBounds ?? bounds(parts.filter(p => assignment(p, { pelvis: [x, 0] }).region === 'neck'));
+  const neck = doc.guides?.neckBounds ?? bounds(parts.filter(p => canonicalPartBinding(p)?.region === 'neck'));
   const headPivot = doc.headMount?.pivot ?? doc.guides?.headPivot ?? [x, all[1]];
   const neckBase = [neck ? centerX(neck) : x, neck?.[3] ?? headPivot[1] + h * .04];
   const pelvis = [x, Math.max(neckBase[1] + h * .13, doc.guides?.waistY ?? neckBase[1] + h * .36)];
@@ -118,16 +158,17 @@ export function guessBodyRig(doc) {
     chest: blend(neckBase, pelvis, .4), neckBase, headPivot: [...headPivot],
   };
   if (rig.framing === 'full-body') {
-    const legParts = parts.filter(p => assignment(p, rig).region.startsWith('leg_'));
+    const legParts = parts.filter(p => {
+      const r = canonicalPartBinding(p)?.region;
+      return r === 'leg_left' || r === 'leg_right';
+    });
     const allLegs = bounds(legParts) ?? all;
     rig.legs = Object.fromEntries(SIDES.map((side, index) => {
-      const own = legParts.filter(p => assignment(p, rig).region === 'leg_' + side);
+      const own = legParts.filter(p => canonicalPartBinding(p)?.region === 'leg_' + side);
       const b = bounds(own) ?? allLegs;
       const end = Math.max(pelvis[1] + h * .15, b[3]);
       const from = clamp(pelvis[1], b[1], end - h * .13), span = end - from;
-      const feet = own.filter(p => /foot|feet|shoe|boot|脚/.test(layerName(p)) && p.bbox[3] >= end - span * .24);
-      const foot = bounds(feet);
-      const contactX = foot ? centerX(foot) : own.length ? centerX(b) : x + (index ? 1 : -1) * w * .12;
+      const contactX = own.length ? centerX(b) : x + (index ? 1 : -1) * w * .12;
       const sign = Math.sign(contactX - x) || (index ? 1 : -1);
       const hip = [mix(x, contactX, .76) + sign * w * .025, from];
       const ankle = [contactX, end - span * .095];
@@ -196,7 +237,10 @@ function bodyYFrame(rig, pose, amount) {
   const shoulderY = drop + shoulderShift;
   const hipStart = legs ? Math.min(...SIDES.map(s => rig.legs[s].hip[1])) : rig.pelvis[1];
   const hipBand = legs ? Math.min(...SIDES.map(s => rig.legs[s].knee[1] - rig.legs[s].hip[1])) * .48 : 1;
-  const hipWidth = legs ? Math.max(1, Math.abs(rig.legs.left.hip[0] - rig.legs.right.hip[0]) * .55) : 1;
+  const hipSpan = legs ? Math.abs(rig.legs.left.hip[0] - rig.legs.right.hip[0]) : 1;
+  const hipWidth = Math.max(1, hipSpan * .55);
+  const legMidX = legs ? (rig.legs.left.hip[0] + rig.legs.right.hip[0]) / 2 : rig.pelvis[0];
+  const legMidBand = Math.max(4, hipSpan * .08);
   const leftFirst = !legs || rig.legs.left.hip[0] <= rig.legs.right.hip[0];
   const shared = p => {
     const right = smooth(rig.pelvis[0] - hipWidth, rig.pelvis[0] + hipWidth, p[0]);
@@ -206,6 +250,13 @@ function bodyYFrame(rig, pose, amount) {
   const map = (binding, p) => {
     const { region, depth = 'mid' } = binding;
     if (region === 'head_mount' || region === 'neck') return translated(p, shoulderY);
+    if (legs && region === 'legs') {
+      // Transition cleanly across the narrow gap between both legs so pixels on
+      // either leg match that leg's exact IK deformation without cross-bleed.
+      const right = smooth(legMidX - legMidBand, legMidX + legMidBand, p[0]);
+      const pairPoint = blend(legs.left.map(p), legs.right.map(p), leftFirst ? right : 1 - right);
+      return blend(shared(p), pairPoint, smooth(hipStart, hipStart + hipBand, p[1]));
+    }
     if (legs && region.startsWith('leg_')) {
       const seam = smooth(hipStart, hipStart + hipBand, p[1]);
       return blend(shared(p), legs[region.slice(4)].map(p), seam);
@@ -245,25 +296,37 @@ function legClearance(frame, radii) {
 
 const FIELDS = ['keyforms', 'keyformsY', 'keyformsZ', 'keyformsXY', 'keyformsXZ', 'keyformsYZ'];
 
-function subdivide(node, replacedSides) {
-  if (node.rows >= 8) return;
-  const factor = Math.ceil(8 / node.rows), width = node.cols + 1, rows = node.rows;
-  // A smooth spline that is affine between rows can be refined exactly.
-  // Keep a coarse authored spline if refining it would alter another pose.
+function subdivide(node, replacedSides, minCols = 0) {
+  const rowFactor = node.rows >= 8 ? 1 : Math.ceil(8 / node.rows);
+  const colFactor = minCols <= 0 || node.cols >= minCols ? 1 : Math.ceil(minCols / node.cols);
+  if (rowFactor === 1 && colFactor === 1) return;
+  const width = node.cols + 1, rows = node.rows, cols = node.cols;
+  // A smooth spline that is affine along the subdivided axes can be refined
+  // exactly. Keep a coarse authored spline if refining it would alter another pose.
   if (node.interpolation === 'smooth' && FIELDS.some(field => Object.entries(node[field] ?? {}).some(([key, form]) => {
     if (field === 'keyformsY' && replacedSides.has(Math.sign(Number(key)))) return false;
     return form.some((p, i) => {
       const col = i % width, row = Math.floor(i / width);
-      return distance(p, blend(form[col], form[rows * width + col], row / rows)) > .0002;
+      if (rowFactor > 1 && distance(p, blend(form[col], form[rows * width + col], row / rows)) > .0002) return true;
+      if (colFactor > 1 && distance(p, blend(form[row * width], form[row * width + cols], col / cols)) > .0002) return true;
+      return false;
     });
   }))) return;
+  const nextCols = cols * colFactor, nextRows = rows * rowFactor, nextWidth = nextCols + 1;
   for (const field of FIELDS) for (const [key, form] of Object.entries(node[field] ?? {})) {
-    node[field][key] = Array.from({ length: (rows * factor + 1) * width }, (_, i) => {
-      const row = Math.floor(i / width), col = i % width, j = Math.floor(row / factor), r = row % factor;
-      return r ? blend(form[j * width + col], form[(j + 1) * width + col], r / factor) : [...form[j * width + col]];
+    node[field][key] = Array.from({ length: (nextRows + 1) * nextWidth }, (_, i) => {
+      const row = Math.floor(i / nextWidth), col = i % nextWidth;
+      const r0 = Math.floor(row / rowFactor), rr = (row % rowFactor) / rowFactor;
+      const c0 = Math.floor(col / colFactor), cc = (col % colFactor) / colFactor;
+      const at = (r, c) => form[r * width + c];
+      const top = cc ? blend(at(r0, c0), at(r0, c0 + 1), cc) : at(r0, c0);
+      if (!rr) return [...top];
+      const bottom = cc ? blend(at(r0 + 1, c0), at(r0 + 1, c0 + 1), cc) : at(r0 + 1, c0);
+      return blend(top, bottom, rr);
     });
   }
-  node.rows *= factor;
+  node.rows = nextRows;
+  node.cols = nextCols;
 }
 
 function gridRatio(grid, before, after) {
@@ -279,7 +342,7 @@ function gridRatio(grid, before, after) {
   return minimum;
 }
 
-export function solveBodyY(source, calibration, inputs) {
+export function solveBodyY(source, calibration, inputs, options = {}) {
   const doc = validateBodyNineAxis(structuredClone(source)), rig = validateBodyRig(calibration, doc);
   if (!object(inputs) || !inputs.down && !inputs.up) throw Error('solveY 需要 down 或 up');
   const poses = {};
@@ -289,11 +352,17 @@ export function solveBodyY(source, calibration, inputs) {
     if (direction === 'down' ? pose.pelvisDrop < 0 : pose.pelvisDrop > 0) throw Error('down 的 pelvisDrop 须为非负，up 须为非正');
     poses[direction] = pose;
   }
-  const bindings = bodyRigBindings(doc, rig);
+  const bindings = bodyRigBindings(doc, rig, options);
+  const unassigned = doc.parts.filter(part => !bindings[part.id]).map(part => part.id);
+  if (unassigned.length) {
+    throw Error('以下图层尚未指定身体归属，请在 rig.assignments 中显式配置：' + unassigned.join('、'));
+  }
   const signs = new Set(Object.keys(poses).map(side => side === 'down' ? -1 : 1));
   for (const part of doc.parts) {
     const region = bindings[part.id].region;
-    if (rig.legs && (region.startsWith('leg_') || region === 'skirt')) subdivide(part, signs);
+    if (rig.legs && (region === 'legs' || region.startsWith('leg_') || region === 'skirt')) {
+      subdivide(part, signs, region === 'legs' ? 8 : 0);
+    }
   }
   const neutral = createBodyPointDeformer(doc);
   const rows = doc.parts.map(node => {

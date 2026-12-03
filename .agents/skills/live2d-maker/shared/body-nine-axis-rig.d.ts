@@ -1,8 +1,9 @@
 import type { BodyNineAxis, BodyGuides } from './body-nine-axis-model.js';
 import type { Point } from './nine-axis-model.js';
 
-export type BodyRigRegion = 'upper_body' | 'pelvis' | 'leg_left' | 'leg_right' | 'arm_left' | 'arm_right' | 'skirt' | 'neck' | 'head_mount';
+export type BodyRigRegion = 'upper_body' | 'pelvis' | 'legs' | 'leg_left' | 'leg_right' | 'arm_left' | 'arm_right' | 'skirt' | 'neck' | 'head_mount';
 export type BodyRigBinding = { region: BodyRigRegion; depth?: 'front' | 'mid' | 'back' | number };
+export type BodyRigBindingOptions = { attachments?: ReadonlyMap<string, readonly string[]> | Record<string, readonly string[]> };
 export type BodyRigSide = 'left' | 'right';
 export type BodyRigLeg = { hip: Point; knee: Point; ankle: Point; contact: Point; kneeBendSign?: -1 | 1; softness?: number };
 export type BodyRig = {
@@ -31,9 +32,9 @@ export const BODY_Y_KEYS: readonly number[];
 export const MIN_BODY_JACOBIAN: number;
 export function validateBodyRig(input: unknown, doc?: BodyNineAxis): BodyRig;
 export function guessBodyRig(doc: BodyNineAxis): BodyRig;
-export function bodyRigBindings(doc: BodyNineAxis, rig: BodyRig): Record<string, BodyRigBinding>;
+export function bodyRigBindings(doc: BodyNineAxis, rig?: BodyRig, options?: BodyRigBindingOptions): Record<string, BodyRigBinding | null>;
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
-export function solveBodyY(source: BodyNineAxis, rig: BodyRig, poses: BodyYPoses): {
+export function solveBodyY(source: BodyNineAxis, rig: BodyRig, poses: BodyYPoses, options?: BodyRigBindingOptions): {
   doc: BodyNineAxis; rig: BodyRig; poses: BodyYPoses; diagnostics: BodyRigDiagnostics;
 };
 export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number): {

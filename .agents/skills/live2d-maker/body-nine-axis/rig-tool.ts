@@ -91,10 +91,11 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
       if (!args.solveY || typeof args.solveY !== 'object' || !args.solveY.down && !args.solveY.up) throw Error('solveY 需要 down 或 up');
       poses = { ...poses, ...args.solveY };
     }
+    const bindingOptions = catalog ? { attachments: catalog.attachments } : undefined;
     if (writes) {
       let modelText: string | undefined;
       if (poses) {
-        const solved = solveBodyY(doc, rig, poses);
+        const solved = solveBodyY(doc, rig, poses, bindingOptions);
         ({ doc, rig, diagnostics, poses } = solved);
         modelText = serialize(doc);
       }
@@ -112,9 +113,10 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
       await replaceJSON(rigPath, state);
       revision = revisionFor([modelText ?? before[0], modelText ?? before[1], state, before[3]]);
     }
-    const bindings = bodyRigBindings(doc, rig);
+    const bindings = bodyRigBindings(doc, rig, bindingOptions);
+    const unassigned = doc.parts.filter(part => !bindings[part.id]).map(part => part.id);
     return textResult({
-      revision, rig, suggested: !saved && args.rig === undefined, solveY: poses, diagnostics,
+      revision, rig, suggested: !saved && args.rig === undefined, solveY: poses, diagnostics, unassigned,
       parts: doc.parts.map(({ id, uuid, partId, bbox, role }) => ({ id, uuid, partId, bbox, role, assignment: bindings[id] })),
     });
   };

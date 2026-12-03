@@ -32,6 +32,7 @@ const rig: BodyRig = {
     left: { hip: [51, 77], knee: [42, 110], ankle: [47, 146], contact: [47, 151] },
     right: { hip: [77, 77], knee: [87, 110], ankle: [81, 146], contact: [81, 151] },
   },
+  assignments: { skirt: { region: 'skirt' } },
 };
 
 async function fixture(t: TestContext) {

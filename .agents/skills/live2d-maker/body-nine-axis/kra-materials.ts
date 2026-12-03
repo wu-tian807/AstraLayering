@@ -98,12 +98,56 @@ export async function bindBodyKraDocument(
   return validateBodyNineAxis(doc);
 }
 
+const isInheritAlpha = (layer: Record<string, string>) =>
+  layer.alphainherit === '1' || (layer.colorspacename === 'RGBA' && layer.channelflags === '1110');
+
+/** Resolve KRA group-scoped alpha-inheritance bases for non-shadow body paint layers. */
+export function kraInheritedAttachments(
+  layers: ReturnType<typeof kraLayers>,
+  doc: BodyNineAxis,
+): Record<string, string[]> {
+  const boundByUuid = Map.groupBy(
+    doc.parts.filter(p => p.uuid && p.material !== 'transparent' && !p.role),
+    p => p.uuid!,
+  );
+  const children = Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent ?? '');
+  const collectParts = (id: string, out: Set<string>) => {
+    const layer = layers.get(id);
+    if (!layer || layer.visible === '0') return;
+    for (const part of boundByUuid.get(id) ?? []) out.add(part.id);
+    if (layer.nodetype === 'grouplayer') {
+      for (const child of children.get(id) ?? []) collectParts(child, out);
+    }
+  };
+  const attachments: Record<string, string[]> = {};
+  for (const part of doc.parts) {
+    if (!part.uuid || part.role || part.shadow) continue;
+    const layer = layers.get(part.uuid);
+    if (!layer || !isInheritAlpha(layer)) continue;
+    const parent = layer.parent ?? '';
+    if (!parent) continue;
+    const siblings = children.get(parent) ?? [];
+    const index = siblings.indexOf(part.uuid);
+    if (index <= 0) continue;
+    const bases = new Set<string>();
+    for (let i = 0; i < index; i++) {
+      const sibling = layers.get(siblings[i]);
+      if (!sibling || sibling.visible === '0' || isInheritAlpha(sibling)) continue;
+      collectParts(siblings[i], bases);
+    }
+    bases.delete(part.id);
+    if (bases.size) attachments[part.id] = [...bases];
+  }
+  return attachments;
+}
+
 /** Saved document inventory for edit_body_nine_axis inspection. */
 export async function bodyKraCatalog(root: string, doc: BodyNineAxis) {
   const { document, layers, revision, selection } = await readBodyKraSnapshot(root, doc);
   return {
     document: toTaskPath(root, document),
     revision,
+    attachments: kraInheritedAttachments(layers, doc),
     layers: [...layers].map(([id, layer]) => ({
       uuid: id,
       name: layer.name,
@@ -113,6 +157,7 @@ export async function bodyKraCatalog(root: string, doc: BodyNineAxis) {
       visible: layer.visible !== '0',
       opacity: Number(layer.opacity ?? 255) / 255,
       blendMode: layer.compositeop ?? 'normal',
+      inheritAlpha: isInheritAlpha(layer),
       partId: selection.selections.find(row => row.uuid === id)?.partId,
       scope: selection.selections.find(row => row.uuid === id)?.scope,
       binding: doc.parts.filter(p => p.uuid === id).map(p => p.id),

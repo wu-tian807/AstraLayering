@@ -87,6 +87,7 @@ test('static KRA head paint follows head_mount without a head model, and showRig
   await sharp({ create: { width: 30, height: 14, channels: 4, background: '#fd297d' } }).png().toFile(texture);
   const { doc, rig, poses, diagnostics } = solveBodyY(sampleBodyDoc(), {
     framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+    assignments: { dress: { region: 'skirt' } },
   }, { down: { pelvisDrop: 11 } });
   await writeFile(join(step, 'rig.json'), JSON.stringify({ version: 1, ...rig, solveY: poses, diagnostics }));
   const layer = { uuid: 'head-detail', texture: 'head.png', bounds: [40, 13, 30, 14] as [number, number, number, number], headMounted: true };
@@ -135,6 +136,7 @@ test('head eye mask and static projection follow the same head and body pose as 
     .composite([{ input: await png(12, 10, '#ffffffff'), left: 8, top: 4 }]).png().toBuffer());
   const { doc } = solveBodyY(sampleBodyDoc(), {
     framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+    assignments: { dress: { region: 'skirt' } },
   }, { down: { pelvisDrop: 11 } });
   const headDoc: HeadNineAxis = {
     version: 2, kind: 'head-nine-axis', canvas: doc.canvas, deformers: [], levels: [{ id: 'face', includes: ['face'] }],

@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { bodyKeyformAt, createBodyPointDeformer, evaluateBodyPoints, lattice, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigPose, guessBodyRig, solveBodyY, type BodyRig } from '../../shared/body-nine-axis-rig.js';
+import { BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyY, type BodyRig } from '../../shared/body-nine-axis-rig.js';
+import { kraLayers } from '../../shadow/delivery.ts';
+import { kraInheritedAttachments } from '../kra-materials.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import type { FunctionTool } from '../../shared/codex/function-tools.ts';
@@ -22,8 +24,8 @@ const points = (coords: Float32Array) => Array.from({ length: coords.length / 2 
 const makePart = (id: string, bbox: number[], partId = id) => {
   const [x, y, right, bottom] = bbox;
   const grid = { bbox, cols: 2, rows: 2 };
-  return { ...grid, id, partId, level: 'body', texture: 'layers/' + id + '.png', textureBounds: [x, y, right - x, bottom - y],
-    interpolation: 'smooth', keyforms: { '0': points(lattice(grid)) } };
+  return { ...grid, id, partId, level: 'body' as const, texture: 'layers/' + id + '.png', textureBounds: [x, y, right - x, bottom - y],
+    interpolation: 'smooth' as const, keyforms: { '0': points(lattice(grid)) } };
 };
 const doc = () => validateBodyNineAxis({
   version: 2, kind: 'body-nine-axis', canvas: [200, 240], axis: 100,
@@ -46,6 +48,11 @@ const rig: BodyRig = {
   legs: {
     left: { hip: [79, 110], knee: [59, 162], ankle: [69, 218], contact: [72, 227] },
     right: { hip: [121, 110], knee: [141, 162], ankle: [131, 218], contact: [128, 227] },
+  },
+  assignments: {
+    front_panel: { region: 'upper_body', depth: 'front' },
+    back_panel: { region: 'upper_body', depth: 'back' },
+    skirt: { region: 'skirt' },
   },
 };
 const solveY = { down: { pelvisDrop: 8, upperPitch: 5, shoulderShift: 1 }, up: { pelvisDrop: -2, upperPitch: -3 } };
@@ -121,6 +128,7 @@ test('Body Y limits unreachable extent, supports single-foot lock, and uses rigi
   for (const framing of ['half-body', 'bust'] as const) {
     const cropped = { ...rig, framing, assignments: {
       front_panel: { region: 'upper_body', depth: 'front' }, back_panel: { region: 'upper_body', depth: 'back' },
+      skirt: { region: 'skirt' },
     } } as const;
     const source = doc();
     const solved = solveBodyY(source, cropped, { down: { pelvisDrop: 8, upperPitch: 10 } });
@@ -169,6 +177,8 @@ test('solve_body_rig inspects without writing, persists calibration, rejects sta
   const read = await invoke(tool, {}, t.signal);
   assert.equal(read.suggested, true);
   assert.equal(read.parts.find((part: { id: string }) => part.id === 'leg_left').assignment.region, 'leg_left');
+  assert.deepEqual(read.unassigned, ['front_panel', 'back_panel', 'skirt']);
+  await assert.rejects(() => invoke(tool, { rig: read.rig, solveY, revision: read.revision }, t.signal), /尚未指定身体归属.*skirt/);
   await assert.rejects(access(step), { code: 'ENOENT' });
   const calibration = await invoke(tool, { rig, revision: read.revision }, t.signal);
   await assert.rejects(() => invoke(tool, { solveY, revision: read.revision }, t.signal), /revision/);
@@ -227,4 +237,43 @@ test('Step02 requires preparation, dry-runs without writes, and resumes the pers
   await runWorkflow(options, { agents });
   assert.equal(sessions.length, 2);
   assert.equal(JSON.parse(await readFile(join(step, 'rig.json'), 'utf8')).version, 1);
+});
+
+test('bindings never guess free-named layers by keywords, inherit KRA alpha-inherit dual-leg bases, and lock dual-leg pixels to each leg IK', () => {
+  const source = doc();
+  source.parts.push({
+    ...makePart('底色校正｜裙下大腿残影', [52, 150, 148, 180], 'character:底色校正｜裙下大腿残影'),
+    uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  });
+  source.parts.find(p => p.id === 'leg_left')!.uuid = '11111111-1111-4111-8111-111111111111';
+  source.parts.find(p => p.id === 'leg_right')!.uuid = '22222222-2222-4222-8222-222222222222';
+  // Without KRA inheritance or explicit assignment, free-named layers stay unassigned (never guessed as skirt).
+  const withoutKra = bodyRigBindings(source, rig);
+  assert.equal(withoutKra['底色校正｜裙下大腿残影'], null);
+  assert.throws(() => solveBodyY(source, rig, solveY), /尚未指定身体归属.*底色校正｜裙下大腿残影/);
+
+  // With KRA group alpha-inheritance over both legs, it deterministically binds to 'legs' regardless of layer name.
+  const xml = `<DOC><IMAGE width="200" height="240"><layers>
+    <layer name="grp" uuid="{00000000-0000-4000-8000-000000000001}" nodetype="grouplayer" visible="1"><layers>
+      <layer name="under_skirt_leg_fix" uuid="{aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa}" nodetype="paintlayer" visible="1" colorspacename="RGBA" channelflags="1110" compositeop="add"/>
+      <layer name="base" uuid="{00000000-0000-4000-8000-000000000002}" nodetype="grouplayer" visible="1"><layers>
+        <layer name="leg_right" uuid="{22222222-2222-4222-8222-222222222222}" nodetype="paintlayer" visible="1"/>
+        <layer name="leg_left" uuid="{11111111-1111-4111-8111-111111111111}" nodetype="paintlayer" visible="1"/>
+      </layers></layer>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  const attachments = kraInheritedAttachments(kraLayers(xml), source);
+  assert.deepEqual(attachments['底色校正｜裙下大腿残影']?.sort(), ['leg_left', 'leg_right']);
+  const withKra = bodyRigBindings(source, rig, { attachments });
+  assert.deepEqual(withKra['底色校正｜裙下大腿残影'], { region: 'legs', depth: 'mid' });
+
+  const solved = solveBodyY(source, rig, solveY, { attachments });
+  const fixPart = solved.doc.parts.find(p => p.id === '底色校正｜裙下大腿残影')!;
+  const leftLeg = solved.doc.parts.find(p => p.id === 'leg_left')!;
+  const rightLeg = solved.doc.parts.find(p => p.id === 'leg_right')!;
+  assert.ok(fixPart.cols >= 8 && fixPart.rows >= 8);
+  const deform = createBodyPointDeformer(solved.doc, 0, -10);
+  // Points on either leg deform identically to that leg's own IK mesh.
+  close(deform(fixPart, Float32Array.from([64, 165])), deform(leftLeg, Float32Array.from([64, 165])), 0.25);
+  close(deform(fixPart, Float32Array.from([136, 165])), deform(rightLeg, Float32Array.from([136, 165])), 0.25);
 });

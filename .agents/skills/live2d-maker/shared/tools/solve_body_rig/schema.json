@@ -37,7 +37,7 @@
             "additionalProperties": false,
             "required": ["region"],
             "properties": {
-              "region": { "enum": ["upper_body", "pelvis", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+              "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
               "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
             }
           }

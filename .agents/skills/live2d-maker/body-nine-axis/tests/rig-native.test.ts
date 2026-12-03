@@ -51,11 +51,20 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
       const execute = async (args: object) => {
         const item = (await tool.execute(args, t.signal)).contentItems[0];
         assert.equal(item.type, 'inputText');
-        return JSON.parse(item.text) as { revision: string; rig: BodyRig; diagnostics: BodyRigDiagnostics };
+        return JSON.parse(item.text) as { revision: string; rig: BodyRig; diagnostics: BodyRigDiagnostics; unassigned: string[]; parts: { id: string; assignment: { region: string } | null }[] };
       };
       const initial = await execute({});
+      if (name === 'pink-doll') {
+        assert.equal(initial.parts.find(p => p.id === '底色校正｜裙下大腿残影')?.assignment?.region, 'legs');
+      }
+      const assignments: BodyRig['assignments'] = Object.fromEntries(initial.unassigned.map(id => [
+        id,
+        id.startsWith('skirt_') ? { region: 'skirt' as const }
+          : id === 'waistband' || id === 'tail' ? { region: 'pelvis' as const }
+          : { region: 'upper_body' as const },
+      ]));
       const span = initial.rig.pelvis[1] - initial.rig.neckBase[1];
-      const solved = await execute({ revision: initial.revision, rig: initial.rig, solveY: {
+      const solved = await execute({ revision: initial.revision, rig: { ...initial.rig, assignments }, solveY: {
         down: { pelvisDrop: span * .035, upperPitch: 2 }, up: { pelvisDrop: -span * .012, upperPitch: -1 },
       } });
       await verifyBodyYDelivery(step);
@@ -73,7 +82,7 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
       t.diagnostic(JSON.stringify({ framing: rig.framing, diagnostics: solved.diagnostics }));
       const bindings = bodyRigBindings(doc, rig);
       for (const [side, leg] of Object.entries(rig.legs)) {
-        const footParts = doc.parts.filter(p => bindings[p.id].region === 'leg_' + side && !p.shadow && p.keyformsY && p.rows >= 8 &&
+        const footParts = doc.parts.filter(p => bindings[p.id]?.region === 'leg_' + side && !p.shadow && p.keyformsY && p.rows >= 8 &&
           p.bbox[0] <= leg.contact[0] && p.bbox[2] >= leg.contact[0] && p.bbox[1] <= leg.contact[1] && p.bbox[3] >= leg.contact[1]);
         assert.ok(footParts.length, `${side} contact intersects a subdivided mesh`);
         for (const y of BODY_Y_KEYS) for (const part of footParts) {
