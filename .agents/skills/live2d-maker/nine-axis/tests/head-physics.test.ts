@@ -160,6 +160,11 @@ test('step13 anchor overlays and 60 Hz motion contact sheets use the shared read
     assert.equal(result.frames[3][axis], preset === 'roll' ? 15 : 0);
     assert.ok(result.frames[3].settled);
     assert.ok(Object.values(result.maxOutputPercent.find((g: {id: string}) => g.id === channel).outputs).some(n => Number(n) > 0));
+    const settledGroup = result.frames[3].groups.find((g: {id: string}) => g.id === 'hair');
+    if (preset === 'roll') {
+      assert.equal(settledGroup.primitives[0].partId, strand);
+      assert.ok(settledGroup.primitives[0].angles[0] < 0);
+    }
     const png = result.savedPath;
     const { width, height } = await sharp(png).metadata();
     assert.deepEqual([width, height], [400, 108]);

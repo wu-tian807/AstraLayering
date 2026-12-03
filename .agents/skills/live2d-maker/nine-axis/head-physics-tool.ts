@@ -96,10 +96,14 @@ function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Pres
   const simulation = new PhysicsSimulation(physics, doc);
   const ticks = [neutral];
   const snapshot = () => simulation.snapshot();
+  const primitiveStates = () => simulation.evaluator()?.states() ?? [];
   const measure = (state: PhysicsSnapshot) => Math.max(0, ...state.groups.filter(group => picked.has(group.id))
-    .flatMap(group => Object.values(group.outputs).map(Math.abs)));
+    .flatMap(group => {
+      const outputs = Object.values(group.outputs).map(Math.abs);
+      return outputs.length ? outputs : group.angles.map(angle => Math.abs(angle) / 90);
+    }));
   let pose = neutral;
-  const save = () => ({ tick: ticks.length - 1, pose, state: snapshot() });
+  const save = () => ({ tick: ticks.length - 1, pose, state: snapshot(), primitives: primitiveStates() });
   const advance = (value: number) => {
     signal.throwIfAborted();
     pose = { ...neutral, [axis]: value };
@@ -129,11 +133,21 @@ function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Pres
   const end = save();
   const samples = [start, peak, reverse, end];
   const labels = ['Rest', 'Peak', 'Reverse', end.state.settled ? 'Settled' : 'Tail'];
+  const round = (n: number) => Number(n.toFixed(2));
   return {
     frames: samples.map(({ tick, pose }, i) => ({ pose, ticks: ticks.slice(i ? samples[i - 1].tick + 1 : 0, tick + 1) })),
-    telemetry: samples.map(({ tick, pose, state }, i) => ({ label: labels[i], timeSeconds: tick / state.fps, ...pose, settled: state.settled,
-      groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({ id, angles, outputs, maxOutputPercent })),
-    })),
+    telemetry: samples.map(({ tick, pose, state, primitives }, i) => {
+      const byGroup = Map.groupBy(primitives, item => item.groupId);
+      return {
+        label: labels[i], timeSeconds: tick / state.fps, ...pose, settled: state.settled,
+        groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({
+          id, angles, outputs, maxOutputPercent,
+          primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift }) => ({
+            partId, angles: angles.map(round), lift: round(lift),
+          })),
+        })),
+      };
+    }),
   };
 }
 
