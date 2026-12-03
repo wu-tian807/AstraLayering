@@ -121,6 +121,18 @@ function drawStack(stack, shadows) {
   });
 }
 
+export function nativePaintPlan(native, meshes) {
+  const shadows = new Set([...meshes].filter(([, mesh]) => mesh.userData.part?.shadow || mesh.userData.layer?.projection).map(([id]) => id));
+  const stack = drawStack(native, shadows);
+  const collect = entries => [...new Set(entries.flatMap(layer => {
+    if (!layer.children) return layer.parts;
+    layer.sources = collect(layer.children);
+    return [...layer.sources, ...layer.masks];
+  }))];
+  collect(stack);
+  return { stack, shadows };
+}
+
 export function paintMesh(geometry, texture, fragment = fragmentShader) {
   const uniforms = { map: { value: texture }, dim: { value: 1 }, paintOpacity: { value: 1 }, clip: { value: null },
     clipMode: { value: 0 }, maskPass: { value: 0 }, tint: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } };
@@ -165,7 +177,7 @@ export function makePartMesh(part, image, order, fragment) {
   return m;
 }
 
-function savedProjectionGeometry([x, y, width, height], caster) {
+export function savedProjectionGeometry([x, y, width, height], caster) {
   const grid = { bbox: [x, y, x + width, y + height], cols: caster.cols, rows: caster.rows };
   const { cols, rows, points: samples } = renderMeshSamples(grid), uv = new Float32Array(samples.length);
   for (let i = 0; i < samples.length; i += 2) { uv[i] = (samples[i] - x) / width; uv[i + 1] = (samples[i + 1] - y) / height; }
@@ -176,7 +188,7 @@ function savedProjectionGeometry([x, y, width, height], caster) {
   return { geometry, samples };
 }
 
-function groupMaskGeometry([x, y, width, height], anchor) {
+export function groupMaskGeometry([x, y, width, height], anchor) {
   // The mask can cover the entire canvas. Include the anchor's grid inside
   // its texture so a small eye or mouth Warp is still sampled at normal density.
   const coordinates = (start, end, from, to, count) => [start,
@@ -657,17 +669,7 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
     try {
       if (!this.native) this.renderer.render(this.scene, this.camera);
       else {
-        if (!this.nativePlan) {
-          const shadows = new Set([...this.meshes].filter(([, mesh]) => mesh.userData.part?.shadow || mesh.userData.layer?.projection).map(([id]) => id));
-          const stack = drawStack(this.native, shadows);
-          const collect = entries => [...new Set(entries.flatMap(layer => {
-            if (!layer.children) return layer.parts;
-            layer.sources = collect(layer.children);
-            return [...layer.sources, ...layer.masks];
-          }))];
-          collect(stack);
-          this.nativePlan = { stack, shadows };
-        }
+        this.nativePlan ??= nativePaintPlan(this.native, this.meshes);
         const { stack, shadows } = this.nativePlan;
         if (stack.every(layer => layer.direct)) this.renderer.render(this.scene, this.camera);
         else this.composeNative(stack, shadows, new Set([...this.meshes].filter(([, mesh]) => mesh.visible).map(([id]) => id)), size);

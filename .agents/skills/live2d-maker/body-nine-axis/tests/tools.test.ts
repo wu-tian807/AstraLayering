@@ -118,6 +118,61 @@ test('static KRA head paint follows head_mount without a head model, and showRig
   assert.notDeepEqual(await pixel(overlay.png, 60, 61), await pixel(moved.png, 60, 61));
 });
 
+test('head eye mask and static projection follow the same head and body pose as their eye paint', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-head-mask-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = join(root, 'observations');
+  const make = async (name: string, bytes: Buffer) => {
+    const path = join(root, name);
+    await sharp(bytes).png().toFile(path);
+    return path;
+  };
+  const png = (width: number, height: number, background: string) =>
+    sharp({ create: { width, height, channels: 4, background } }).png().toBuffer();
+  const face = await make('face.png', await png(40, 24, '#f04038'));
+  const shade = await make('shade.png', await png(5, 6, '#203cc9'));
+  const mask = await make('mask.png', await sharp({ create: { width: 40, height: 24, channels: 4, background: '#00000000' } })
+    .composite([{ input: await png(12, 10, '#ffffffff'), left: 8, top: 4 }]).png().toBuffer());
+  const { doc } = solveBodyY(sampleBodyDoc(), {
+    framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+  }, { down: { pelvisDrop: 11 } });
+  const headDoc: HeadNineAxis = {
+    version: 2, kind: 'head-nine-axis', canvas: doc.canvas, deformers: [], levels: [{ id: 'face', includes: ['face'] }],
+    parts: [{ id: 'eye', uuid: 'eye-paint', level: 'face', texture: 'layers/eye.png', bbox: [40, 12, 80, 36],
+      textureBounds: [40, 12, 40, 24], cols: 1, rows: 1, keyforms: {
+        0: rectPoints([40, 12, 80, 36]), 30: rectPoints([52, 12, 92, 36]),
+      }, keyformsY: { 30: rectPoints([40, 19, 80, 43]) } }],
+  };
+  const group = { visible: true, opacity: 1, blend: 'normal', inheritAlpha: false };
+  const built: BodyBuilt = {
+    doc, headDoc, headTextures: new Map([['layers/eye.png', face]]), textures: new Map([['mask.png', mask], ['shade.png', shade]]),
+    studioLayers: [
+      { uuid: 'mask', texture: 'mask.png', bounds: [40, 12, 40, 24], groupMask: true, headMounted: true },
+      { uuid: 'shade', texture: 'shade.png', bounds: [53, 17, 5, 6], headMounted: true,
+        projection: { casters: ['eye-paint'], receivers: ['eye-paint'] } },
+    ],
+    paintStack: [{ ...group, id: 'eyes', parent: '', name: 'Eyes', passThrough: false, maskAnchor: '__head__/eye', masks: ['__studio__/mask'], children: [
+      { ...group, id: 'eye-paint', parent: 'eyes', name: 'Eye', parts: ['__head__/eye'] },
+      { ...group, id: 'shade', parent: 'eyes', name: 'Shading', parts: ['__studio__/shade'] },
+    ] }],
+  };
+  const view = createBodyViewTool(root, output, async () => built);
+  const capture = async (args: object) => {
+    const image = (await view.execute(args, t.signal)).contentItems[1];
+    assert.equal(image.type, 'inputImage');
+    return Buffer.from(image.imageUrl.split(',')[1], 'base64');
+  };
+  const pixel = (image: Buffer, left: number, top: number) =>
+    sharp(image).extract({ left, top, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+  const neutral = await capture({});
+  const posed = await capture({ y: -10, head: { x: 30, y: 30 } });
+  const eye = await pixel(neutral, 50, 19), projected = await pixel(neutral, 55, 19);
+  assert.ok(eye[0] > 180 && projected[2] > 150);
+  assert.deepEqual(await pixel(posed, 62, 37), eye);
+  assert.deepEqual(await pixel(posed, 67, 37), projected);
+  assert.notDeepEqual(await pixel(posed, 50, 30), eye);
+});
+
 test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mirror, enforces revision, and persists compiled deformers', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-edit-tool-'));
   t.after(() => rm(root, { recursive: true, force: true }));

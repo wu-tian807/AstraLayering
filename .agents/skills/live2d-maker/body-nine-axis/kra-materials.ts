@@ -9,6 +9,7 @@ import type { HeadNineAxis } from '../shared/nine-axis-model.js';
 import {
   KRA_MATERIAL_CACHE_VERSION,
   nativeMaterialExport,
+  paintGroupMaskAnchor,
   type MaterialExport,
   type MaterialRow,
   type PaintStack,
@@ -128,6 +129,7 @@ export function buildBodyPaintStack(
 ): PaintStack {
   const bodyBound = Map.groupBy(doc.parts.filter(p => p.uuid && p.material !== 'transparent'), p => p.uuid!);
   const headBound = Map.groupBy((headDoc?.parts ?? []).filter(p => p.uuid && p.material !== 'transparent'), p => p.uuid!);
+  const maskAnchors = new Map((headDoc?.parts ?? []).map(p => ['__head__/' + p.id, p]));
   const staticById = new Map(staticLayers.map(layer => [layer.uuid, layer]));
   const siblings = Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
 
@@ -158,7 +160,8 @@ export function buildBodyPaintStack(
           const masks = (siblings.get(id) ?? [])
             .filter(mask => staticById.get(mask)?.groupMask)
             .map(mask => '__studio__/' + mask);
-          stack.push({ ...style, children, passThrough: layer.passthrough === '1', masks });
+          const maskAnchor = masks.length && paintGroupMaskAnchor(children, maskAnchors);
+          stack.push({ ...style, children, passThrough: layer.passthrough === '1', masks, ...(maskAnchor ? { maskAnchor } : {}) });
         }
       }
     }

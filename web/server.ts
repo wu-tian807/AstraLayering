@@ -529,7 +529,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
       for (const name of ['nine-axis-model.js', 'nine-axis-render.js', 'nine-axis-preview.js', 'nine-axis-warp.js', 'physics.js',
         'body-nine-axis-model.js', 'body-nine-axis-render.js', 'body-nine-axis-rig.js']) staticFiles['/studio/' + name] = '../.agents/skills/live2d-maker/shared/' + name;
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js', 'camera-focus.js', 'nine-axis-follow.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });

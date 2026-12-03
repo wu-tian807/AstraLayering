@@ -352,23 +352,28 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   const follow = page.locator('#effect-nine-axis');
   assert.ok(await follow.isEnabled());
   assert.equal(await follow.isChecked(), false);
+  assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
+  assert.equal(await page.locator('#fit').textContent(), '聚焦头部');
   assert.equal(await page.locator('#nine-axis-follow').count(), 0);
   await page.locator('#actual').focus();
   await page.keyboard.down('d');
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ > 1);
   await page.keyboard.up('d');
   await follow.check();
-  const move = (x: number) => page.evaluate(x =>
-    document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: innerHeight / 2 })), x);
+  const move = (x: number) => page.locator('#stage').evaluate((canvas, x) => {
+    const rect = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: rect.left + rect.width * x, clientY: rect.top + rect.height / 2 }));
+  }, x);
   const switchTo = (key: string) => workspace(key).evaluate((tab: HTMLElement) => tab.click());
-  await move(36);
+  await move(.01);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value < -20);
   const pose = (await diag()).nineAxis.value;
-  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerleave')));
+  await page.locator('#stage').dispatchEvent('pointerleave', { pointerType: 'mouse' });
   await switchTo('mask');
   assert.equal((await diag()).nineAxis.value, pose);
   assert.equal((await diag()).effects.posed, true);
-  await move(1364);
+  await move(.99);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value > 20);
   const beforeRoll = (await diag()).nineAxis.valueZ;
   await page.keyboard.down('a');
@@ -378,6 +383,7 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await switchTo('lighting');
   const beforeStatic = (await diag()).nineAxis;
   await follow.evaluate((toggle: HTMLInputElement) => toggle.click());
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
   const staticPreview = await diag();
   assert.equal(staticPreview.effects.posed, false);
   assert.equal(staticPreview.maps.normal, true);

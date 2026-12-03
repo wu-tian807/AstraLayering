@@ -1016,7 +1016,6 @@ dialog select {
 .nine-points circle { fill: #1d3a4a; stroke: #6fd1ff; stroke-width: 1; }
 .nine-points.editable circle { fill: #e9f7ff; stroke: #1f7fb4; pointer-events: all; cursor: move; }
 .nine-points.editable circle:hover { fill: #ffcf5a; }
-#nine-axis-hud { position: absolute; left: 10px; top: 8px; padding: 3px 7px; border-radius: 4px; background: #000a; color: #cfe3ff; font-variant-numeric: tabular-nums; pointer-events: none; }
 .nine-levels { display: grid; grid-template-columns: repeat(3,1fr); }
 .nine-levels button.active, .nine-keys button.active { background: #414b66; border-color: #596e97; }
 .nine-param { display: grid; grid-template-columns: 48px 1fr 64px; gap: 6px; align-items: center; margin: 6px 0; }

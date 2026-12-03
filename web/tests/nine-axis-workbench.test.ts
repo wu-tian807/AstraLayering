@@ -391,101 +391,12 @@ test('Z shortcuts use the authored roll limits and preserve the X and Y pose', a
   assert.deepEqual(keys.children, []);
 });
 
-test('mouse follow respects available poses and held roll keys move continuously within the active preview', async t => {
-  const { HeadNineAxisPanel } = await panelModule();
-  const doc = composed(), panel = Object.create(HeadNineAxisPanel.prototype);
-  doc.headRoll = { pivot: [0, 0], parts: [doc.parts[0].id] };
-  doc.parameters!.push({ id: 'ParamAngleZ', min: -12, max: 12, keys: [-12, 0, 12] });
-  let frame: ((time: number) => void) | undefined;
-  let renders = 0;
-  const display = { activeElement: null as { isContentEditable: boolean } | null, querySelector: () => null };
-  for (const [key, value] of Object.entries({
-    document: display,
-    innerWidth: 420, innerHeight: 380,
-    requestAnimationFrame: (callback: (time: number) => void) => { frame = callback; return 1; },
-    cancelAnimationFrame: () => { frame = undefined; },
-  })) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-    t.after(() => {
-      if (previous) Object.defineProperty(globalThis, key, previous);
-      else Reflect.deleteProperty(globalThis, key);
-    });
-  }
-  Object.assign(panel, {
-    doc, axes: nineAxisCapabilities(doc), active: true, following: false, value: 0, valueY: 0, valueZ: 0, rollKeys: new Set(),
-    view: { getBoundingClientRect: () => ({ left: 50, top: 30, width: 320, height: 320 }) },
-    syncPose() { renders++; },
-  });
-  const advance = (time: number) => {
-    const callback = frame;
-    frame = undefined;
-    assert.ok(callback);
-    callback(time);
-  };
-  const pointer = { pointerType: 'mouse', clientX: 368, clientY: 126, buttons: 0 };
-  panel.trackPointer(pointer);
-  assert.deepEqual([panel.value, panel.valueY], [0, 0]);
-  panel.following = true;
-  panel.trackPointer(pointer);
-  panel.trackPointer({ ...pointer, clientX: 352 });
-  assert.equal(renders, 0);
-  advance(0);
-  assert.equal(renders, 1);
-  assert.ok(panel.value > 0 && panel.valueY > 0);
-  assert.ok(Math.abs(panel.value / 30) <= headSideLimit(panel.valueY / 25));
-  let previous = panel.valueY;
-  const edge = { ...pointer, clientX: 368 };
-  for (let y = 125; y >= 60; y--) {
-    panel.trackPointer({ ...edge, clientY: y });
-    assert.ok(Math.abs(panel.valueY - previous) < .3, 'moving vertically near the edge must not snap to an endpoint');
-    previous = panel.valueY;
-  }
-  advance(8);
-  const xy = [panel.value, panel.valueY];
-  let consumed = 0;
-  const press = (key: string, extra = {}) => panel.rollKeyDown({ key, preventDefault() { consumed++; }, ...extra });
-  const release = (key: string) => panel.rollKeyUp({ key });
-  press('a');
-  assert.deepEqual([panel.value, panel.valueY, panel.valueZ], [...xy, -1]);
-  advance(16); advance(32);
-  assert.ok(panel.valueZ < -1 && panel.valueZ > -2);
-  const held = panel.valueZ;
-  press('a', { repeat: true });
-  assert.equal(panel.valueZ, held);
-  release('a');
-  assert.equal(frame, undefined);
-  press('D', { shiftKey: true });
-  assert.equal(panel.valueZ, held + 5);
-  advance(48); advance(64);
-  assert.ok(panel.valueZ > held + 6);
-  display.activeElement = { isContentEditable: true };
-  const beforeFocus = panel.valueZ;
-  advance(80);
-  assert.equal(panel.valueZ, beforeFocus);
-  assert.equal(frame, undefined);
-  display.activeElement = null;
-  press('d', { target: { isContentEditable: true } });
-  press('a', { ctrlKey: true });
-  panel.viewDrag = () => {};
-  press('d');
-  assert.equal(consumed, 3);
-  panel.viewDrag = null;
-  panel.valueZ = 11;
-  press('D', { shiftKey: true });
-  assert.equal(panel.valueZ, 12);
-  release('D');
-  panel.active = false;
-  press('a');
-  assert.equal(panel.valueZ, 12);
-});
-
 test('workbench dragging inside excluded lobes follows the boundary tangent in all four quadrants', async () => {
   const { HeadNineAxisPanel } = await panelModule();
   for (const side of [-1, 1]) for (const pitch of [-1, 1]) {
     const panel = Object.create(HeadNineAxisPanel.prototype), doc = composed(), before = JSON.stringify(doc);
     Object.assign(panel, { doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, padDrag: { id: 1, axis: null },
-      padCoordinates(event: any) { return { x: event.x, y: event.y }; }, schedulePoseFrame() {} });
+      padCoordinates(event: any) { return { x: event.x, y: event.y }; }, syncPose() {} });
     const move = (x: number, y: number) => panel.padPointerMove({ pointerId: 1, x, y });
     const onBoundary = () => assert.ok(Math.abs(Math.abs(panel.value / 30) - headSideLimit(panel.valueY / 25)) < 1e-12);
     move(side * 27, pitch * 5);
@@ -573,73 +484,6 @@ test('staged progress shows draft model and generated video before branches comp
   assert.equal(value.states['step04_angles/video'], 'done');
   assert.equal(value.states['step04_angles/model/up'], 'available');
   assert.equal(value.states.step04_angles, 'available');
-});
-
-test('focus camera interpolates and reaches the exact restore target', async () => {
-  const { HeadNineAxisPanel } = await panelModule();
-  const panel = Object.create(HeadNineAxisPanel.prototype);
-  const from = { zoom: 2.5, pan: [-.5, 0] }, to = { zoom: 1, pan: [0, .4] };
-  Object.assign(panel, { stage: { ...from }, cameraMove: { from, to } });
-  panel.moveCamera(10);
-  assert.equal(panel.stage.zoom, from.zoom);
-  panel.moveCamera(140);
-  assert.ok(panel.stage.zoom < from.zoom && panel.stage.zoom > to.zoom);
-  panel.moveCamera(270);
-  assert.deepEqual(panel.stage, to);
-  assert.equal(panel.cameraMove, null);
-});
-
-test('the fit control restores its default action when the head preview closes', async t => {
-  const { HeadNineAxisPanel } = await panelModule();
-  const fit = { textContent: '适应', setAttribute() {}, removeAttribute() {} };
-  const hide = { hidden: true };
-  const elements: Record<string, object> = { '#fit': fit, '#nine-axis-focus-layers': hide };
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    querySelector: (selector: string) => elements[selector] ?? {},
-  } });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, 'document', previous);
-    else Reflect.deleteProperty(globalThis, 'document');
-  });
-  const panel = Object.create(HeadNineAxisPanel.prototype);
-  const stage = { source: {}, zoom: 2, pan: [.1, .2], render() {} };
-  const layers = { session: 'fixture', focus: new Set(['body']) as Set<string> | null, setFocus(keep: null) { this.focus = keep; } };
-  Object.assign(panel, { active: true, inSharedPreview: true, doc: {}, stage, layers, rollKeys: new Set(),
-    focus: { home: { zoom: 1, pan: [0, 0] } }, overlay: { replaceChildren() {} }, syncAngles() {}, syncSelection() {},
-    updateLayers: () => panel.syncFocus() });
-  panel.syncFocus();
-  assert.equal(hide.hidden, false);
-  panel.activate(false, true);
-  assert.equal(panel.canFocus, false);
-  assert.equal(hide.hidden, true);
-  assert.equal(layers.focus, null);
-  assert.deepEqual([stage.zoom, stage.pan], [1, [0, 0]]);
-});
-
-test('focus hides only in preview, and eye edits made while focused survive restoring the view', async () => {
-  const { LayerPanel } = await import(new URL('../studio/layer-panel.js', import.meta.url).href);
-  const panel = Object.create(LayerPanel.prototype);
-  const layers = [
-    { id: 'foreground', visible: true },
-    { id: 'group', group: true, visible: true },
-    { id: 'front', visible: true, parentId: 'group' },
-    { id: 'mask', mask: true, visible: true, parentId: 'front' },
-    { id: 'middle', visible: true, parentId: 'group' },
-    { id: 'back', visible: true, parentId: 'group' },
-    { id: 'background', visible: true },
-  ];
-  Object.assign(panel, { layers, session: 'fixture', render() {}, queue() {}, undo: [] });
-  panel.setFocus(new Set(['front', 'back']));
-  const eye = () => panel.previewLayers().map((row: { visible: boolean }) => row.visible);
-  assert.deepEqual(eye(), [false, true, true, true, false, true, false]);
-  assert.ok(layers.every(row => row.visible));
-  panel.setVisible('foreground', true);
-  assert.equal(eye()[0], true);
-  panel.setVisible('foreground', false);
-  panel.setFocus(null);
-  assert.deepEqual(eye(), [false, true, true, true, true, true, true]);
-  assert.equal(panel.undo.length, 1);
 });
 
 test('a saved projection follows its posed caster and clips to the posed receiver', async () => {
@@ -796,26 +640,16 @@ test('renderer preserves coarse tessellation and reduces dense meshes per axis',
   assert.equal(mixed.rows, dense.rows);
 });
 
-test('pad input coalesces multiple moves into a single lightweight pose update', async t => {
+test('pad input updates the pose without rebuilding the authoring tree', async () => {
   const { HeadNineAxisPanel } = await panelModule();
-  const original = globalThis.requestAnimationFrame;
-  let callback: FrameRequestCallback | undefined;
-  globalThis.requestAnimationFrame = next => {
-    assert.equal(callback, undefined); callback = next; return 1;
-  };
-  t.after(() => { globalThis.requestAnimationFrame = original; });
-  const doc = composed(), frames: number[][] = [];
+  const doc = composed(), updates: number[][] = [];
   const panel = Object.assign(Object.create(HeadNineAxisPanel.prototype), {
     doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, valueZ: 0,
-    padDrag: { id: 1, axis: null }, rollKeys: new Set(),
+    padDrag: { id: 1, axis: null },
     padCoordinates(event: { clientX: number; clientY: number }) { return { x: event.clientX, y: event.clientY }; },
     sync() { assert.fail('pose input should not rebuild the tree'); },
-    syncPose() { frames.push([this.value, this.valueY]); },
+    syncPose() { updates.push([this.value, this.valueY]); },
   });
   for (const clientX of [4, 7, 10]) panel.padPointerMove({ pointerId: 1, clientX, clientY: 5 });
-  assert.equal(frames.length, 0);
-  assert.ok(callback);
-  callback(16);
-  assert.deepEqual(frames, [[panel.value, panel.valueY]]);
-  assert.notEqual(frames[0][0], 0);
+  assert.deepEqual(updates, [[4, 5], [7, 5], [10, 5]]);
 });

@@ -130,6 +130,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   assert.equal(body.rig.framing, 'full-body');
   assert.deepEqual(body.rig.diagnostics, diagnostics);
   assert.ok(body.paintStack.length);
+  assert.equal(body.paintStack.find((entry: { name: string }) => entry.name === 'face').maskAnchor, '__head__/face');
   assert.ok(body.studioLayers.some((layer: { uuid: string; headMounted?: boolean }) => layer.uuid === uuid('head-highlight') && layer.headMounted));
   assert.ok(body.studioLayers.some((layer: { uuid: string; groupMask?: boolean; visible?: boolean }) =>
     layer.uuid === uuid('head-mask') && layer.groupMask && !layer.visible));
@@ -154,7 +155,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
 });
 
 test('studio keeps legacy head follow and switches to one combined preview when Body Y is available', { timeout: 35_000 }, async t => {
-  const page = await openPage(t, { viewport: { width: 1320, height: 920 } });
+  const page = await openPage(t, { viewport: { width: 1320, height: 920 }, deviceScaleFactor: 2 });
   if (!page) return;
   const f = await fixture(t);
   const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
@@ -183,16 +184,18 @@ test('studio keeps legacy head follow and switches to one combined preview when 
     const d = (window as any).studioDiagnostics?.();
     return d?.nineAxis.loaded && d.bodyNineAxis.loaded && d.layerSession && !d.busy;
   });
-  const move = (x: number, y: number) => page.evaluate(([x, y]) => document.dispatchEvent(new PointerEvent('pointermove', {
-    pointerType: 'mouse', clientX: x, clientY: y,
-  })), [x, y]);
+  const move = (x: number, y: number, options = {}) => page.locator('#stage').evaluate((canvas, { x, y, options }) => {
+    const rect = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * y, ...options }));
+  }, { x, y, options });
   const setFollow = () => page.locator('#effect-nine-axis').evaluate((toggle: HTMLInputElement) => toggle.click());
   const pixels = () => page.locator('#stage').screenshot();
   await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'lighting' }));
   await waitLoaded();
   assert.equal((await diag()).bodyNineAxis.stage, 'preparation');
   await setFollow();
-  await move(35, 240);
+  await move(.01, .5);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value < -12);
   assert.equal((await diag()).motionPreview, 'head');
   assert.equal((await diag()).bodyNineAxis.active, false);
@@ -202,7 +205,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   await waitLoaded();
   await tab('body-nine-axis');
   assert.equal((await diag()).motionPreview, 'body');
-  assert.equal((await diag()).effects.posed, true);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().effects.posed);
   assert.ok(await page.getByText('身体九轴绑定 · 已制作 Y · 6 个部件').isVisible());
   assert.ok(await page.locator('#body-nine-axis-x').isDisabled());
   assert.ok(await page.locator('#body-nine-axis-z').isDisabled());
@@ -217,12 +220,68 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.equal((await diag()).bodyNineAxis.pose.y, -10);
   await page.locator('#body-nine-axis-show-rig').check();
   const headPoint = page.locator('.body-rig-overlay circle[r="6"]');
+  await headPoint.waitFor({ state: 'visible' });
   assert.equal(await page.locator('.body-rig-overlay .ground').count(), 2);
   const low = Number(await headPoint.getAttribute('cy'));
   await page.locator('#body-nine-axis-y-keys [data-key="10"]').click();
-  assert.ok(Number(await headPoint.getAttribute('cy')) < low);
+  await page.waitForFunction(low => Number(document.querySelector('.body-rig-overlay circle[r="6"]')?.getAttribute('cy')) < low, low);
   await page.locator('#body-nine-axis-reset').click();
   assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 0, y: 0, z: 0 });
+  const focus = page.locator('#fit');
+  const camera = async () => (await diag()).camera;
+  const waitCamera = () => page.waitForFunction(() => !(window as any).studioDiagnostics().camera.moving);
+  for (const workspace of ['body-nine-axis', 'nine-axis', 'physics']) {
+    await tab(workspace);
+    const home = await camera();
+    assert.equal(await focus.innerText(), '聚焦头部');
+    assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
+    assert.equal(await focus.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      return (window as any).studioDiagnostics().camera.moving;
+    }), true);
+    assert.equal(await focus.innerText(), '退出聚焦');
+    assert.equal(await focus.getAttribute('aria-pressed'), 'true');
+    await waitCamera();
+    assert.notDeepEqual(await camera(), { ...home, focused: true });
+    await focus.click();
+    assert.equal(await focus.getAttribute('aria-pressed'), 'false');
+    await waitCamera();
+    assert.deepEqual(await camera(), home);
+  }
+  await tab('body-nine-axis');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const home = await camera();
+  await focus.click();
+  assert.equal((await camera()).moving, false);
+  assert.notEqual((await camera()).zoom, home.zoom);
+  await focus.click();
+  assert.deepEqual(await camera(), home);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // A wheel event interrupts the same animation on every workspace.
+  await focus.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  });
+  assert.equal((await camera()).moving, false);
+  assert.notEqual((await camera()).zoom, home.zoom);
+  await focus.click();
+  await waitCamera();
+  assert.deepEqual(await camera(), home);
+
+  const canvas = await page.locator('#stage').boundingBox();
+  assert.ok(canvas);
+  const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+  await page.mouse.move(center.x, center.y);
+  await focus.evaluate((button: HTMLButtonElement) => button.click());
+  await page.mouse.down();
+  const dragStart = await camera();
+  assert.equal(dragStart.moving, false);
+  await page.mouse.move(center.x + 20, center.y);
+  await page.mouse.up();
+  assert.notDeepEqual((await camera()).pan, dragStart.pan);
+  await focus.click();
+  await waitCamera();
+  assert.deepEqual(await camera(), home);
 
   await page.locator('#body-nine-axis-show-rig').uncheck();
   const full = await pixels();
@@ -243,16 +302,22 @@ test('studio keeps legacy head follow and switches to one combined preview when 
 
   await page.locator('#body-nine-axis-show-rig').check();
   await setFollow();
-  await move(850, 90);
+  const density = () => page.locator('#stage').evaluate(el => {
+    const canvas = el as HTMLCanvasElement;
+    return canvas.width / canvas.getBoundingClientRect().width;
+  });
+  assert.equal(await density(), 2);
+  await move(.81, .1);
   await page.waitForFunction(() => {
     const { bodyNineAxis: d } = (window as any).studioDiagnostics();
     return d.following && d.pose.y > 6 && d.headPose.x > 5 && d.headPose.y > 12;
   });
+  assert.equal(await density(), 2);
   assert.deepEqual([(await diag()).bodyNineAxis.pose.x, (await diag()).bodyNineAxis.pose.z], [0, 0]);
   await tab('lighting');
   assert.equal((await diag()).motionPreview, 'body');
   assert.equal(await page.locator('.body-rig-overlay').count(), 0);
-  await move(420, 800);
+  await move(.30, .92);
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -6);
   await page.keyboard.down('d');
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.headPose.z > 1);
@@ -260,16 +325,44 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.equal((await diag()).bodyNineAxis.pose.z, 0);
   await tab('mask');
   assert.equal((await diag()).motionPreview, 'body');
-  for (const workspace of ['nine-axis', 'physics']) {
-    await tab(workspace);
-    assert.equal((await diag()).motionPreview, 'head');
-    assert.equal((await diag()).bodyNineAxis.active, false);
-    assert.equal(await page.locator('.body-rig-overlay').count(), 0);
-  }
+  await tab('nine-axis');
+  assert.equal((await diag()).motionPreview, 'body');
+  assert.equal(await page.locator('.body-rig-overlay').count(), 0);
+  await move(.50, .01);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().bodyNineAxis;
+    return d.pose.y === 10 && d.headPose.y === 30;
+  });
+  const beforeManual = (await diag()).bodyNineAxis.pose.y;
+  const headY = page.locator('#nine-axis-angle-y-number');
+  await headY.fill('-15');
+  await headY.press('Tab');
+  assert.equal((await diag()).bodyNineAxis.headPose.y, -15);
+  assert.equal((await diag()).bodyNineAxis.pose.y, beforeManual);
+  await tab('physics');
+  assert.equal((await diag()).motionPreview, 'body');
+  assert.equal(await focus.innerText(), '聚焦头部');
+  await move(.50, .99);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().bodyNineAxis;
+    return d.pose.y < -8 && d.headPose.y < -24;
+  });
+  const frozen = (await diag()).bodyNineAxis;
+  // Exercise the listeners through their browser events, with a pending sample
+  // in the same frame. Both consumers must keep their last presented pose.
+  await page.locator('#stage').evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+    document.querySelector('#fit')!.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  assert.deepEqual((await diag()).bodyNineAxis.pose, frozen.pose);
+  assert.deepEqual((await diag()).bodyNineAxis.headPose, frozen.headPose);
   await tab('lighting');
   await setFollow();
   assert.equal((await diag()).motionPreview, null);
-  assert.equal((await diag()).effects.posed, false);
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
   assert.deepEqual((await diag()).maps, { normal: true, depth: true });
   assert.deepEqual(errors, []);
 });

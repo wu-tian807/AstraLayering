@@ -13,9 +13,12 @@ import {
   createNineAxisBitmap,
   linearPaintFragment,
   makePartMesh,
+  groupMaskGeometry,
+  nativePaintPlan,
   nativeStack,
   paintMesh,
   paintTexture,
+  savedProjectionGeometry,
   writePoints,
 } from './nine-axis-render.js';
 
@@ -47,6 +50,8 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.headMeshes.clear();
     this.staticLayers = [];
     this.doc = this.headDoc = this.paintStack = this.native = this.layerStyles = this.scene = null;
+    this.bodyPose = this.headXY = this.previewHead = null;
+    this.invalidatePaintPlan();
     this.clearMasks();
     this.clearComposition();
   }
@@ -95,23 +100,47 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     }));
     this.layerStyles = styles;
     this.native = nativeStack(update(this.paintStack), false);
+    this.invalidatePaintPlan();
     this.assignNativeOrder();
   }
 
   setStaticLayers(layers) {
+    const maskAnchors = new Map();
+    const collect = stack => {
+      for (const group of stack) if (group.children) {
+        for (const id of group.masks) maskAnchors.set(id, this.meshes.get(group.maskAnchor));
+        collect(group.children);
+      }
+    };
+    if (this.paintStack) collect(this.paintStack);
+    const carriers = Map.groupBy([...this.meshes].filter(([, mesh]) => mesh.userData.part?.uuid && !mesh.userData.part.role),
+      ([, mesh]) => mesh.userData.part.uuid);
     this.staticLayers = layers.map((layer, index) => {
       const [x, y, width, height] = layer.bounds;
       const id = '__studio__/' + layer.uuid;
-      const m = layer.headMounted
-        ? makePartMesh({ bbox: [x, y, x + width, y + height], textureBounds: layer.bounds, cols: 1, rows: 1 }, layer.image, index, linearPaintFragment)
-        : paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment);
-      if (!layer.headMounted) m.position.set(x + width / 2, y + height / 2, 0);
-      Object.assign(m.userData, { id, layer, kind: 'static' });
+      const casters = layer.projection?.casters;
+      const matches = casters?.length === 1 && carriers.get(casters[0]);
+      const [carrierId, carrier] = layer.groupMask ? [undefined, maskAnchors.get(id)] : matches?.length === 1 ? matches[0] : [];
+      const part = carrier?.userData.part;
+      const grid = part ? (layer.groupMask ? groupMaskGeometry(layer.bounds, part) : savedProjectionGeometry(layer.bounds, part)) : null;
+      const m = grid ? paintMesh(grid.geometry, paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment)
+        : layer.headMounted
+          ? makePartMesh({ bbox: [x, y, x + width, y + height], textureBounds: layer.bounds, cols: 1, rows: 1 }, layer.image, index, linearPaintFragment)
+          : paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment);
+      if (!grid && !layer.headMounted) m.position.set(x + width / 2, y + height / 2, 0);
+      Object.assign(m.userData, { id, layer, kind: 'static', carrier, carrierId, samples: grid?.samples });
       m.renderOrder = this.nativeOrder?.get(id) ?? index;
       this.meshes.set(id, m);
       this.scene.add(m);
       return m;
     });
+    this.invalidatePaintPlan();
+  }
+
+  invalidatePaintPlan() {
+    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
+    this.nativeSources?.clear();
+    this.renderPlan = null;
   }
 
   composeNative(stack, visible, size) {
@@ -125,13 +154,36 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     y = 0,
     z = 0,
     shown = new Set(),
-    { head = { x: 0, y: 0, z: 0 }, showHead = true, showShadows = true } = {},
+    { head = { x: 0, y: 0, z: 0 }, showHead = true, showShadows = true, physics } = {},
   ) {
     if (!this.doc) return;
-    const bodyDeform = createBodyPointDeformer(this.doc, x, y, z);
-    const mount = evaluateHeadMountPose(this.doc, x, y, z);
-    const headDeform = this.headDoc ? createPointDeformer(this.headDoc, head.x ?? 0, head.y ?? 0) : null;
-    const headZ = head.z ?? 0;
+    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z) {
+      this.bodyPose = { x, y, z, deform: createBodyPointDeformer(this.doc, x, y, z), mount: evaluateHeadMountPose(this.doc, x, y, z) };
+    }
+    const { mount, deform: bodyDeform } = this.bodyPose;
+    const { x: headX = 0, y: headY = 0, z: headZ = 0 } = head;
+    if (this.headDoc && (this.headXY?.x !== headX || this.headXY.y !== headY)) {
+      this.headXY = { x: headX, y: headY, deform: createPointDeformer(this.headDoc, headX, headY) };
+    }
+    const onBody = (mesh, part, samples) => {
+      if (mesh.userData.bodyPose === this.bodyPose) return;
+      mesh.userData.bodyPose = this.bodyPose;
+      writePoints(mesh, bodyDeform(part, samples));
+    };
+    const onHead = (mesh, part, samples, projection = false) => {
+      const data = mesh.userData, id = projection ? data.id : part.id;
+      if (data.headXY !== this.headXY) { data.headBase = this.headXY.deform(part, samples); data.headXY = this.headXY; }
+      const caster = projection ? part.id : undefined;
+      const motion = physics?.affects(id, caster) ? physics : null;
+      if (data.physicsFrame === motion && data.headZ === headZ && data.mount === mount && data.headBase === data.lastHeadBase) return;
+      let points = data.headBase;
+      if (motion) points = motion.apply(id, points, this.headXY.deform, caster,
+        data.physicsPoints ??= new Float32Array(points.length));
+      if (headZ) points = rollEvaluatedPoints(this.headDoc, part, points, headZ);
+      if (mount) points = mount.transformPoints(points);
+      writePoints(mesh, points, points === data.physicsPoints);
+      Object.assign(data, { headZ, mount, physicsFrame: motion, lastHeadBase: data.headBase });
+    };
 
     Object.assign(this.camera, { left: x0, right: x0 + width, top: y0, bottom: y0 + height });
     this.camera.updateProjectionMatrix();
@@ -193,8 +245,9 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       if (!receiversByUuid.has(uuid)) receiversByUuid.set(uuid, []);
       receiversByUuid.get(uuid).push(id);
     }
-    for (const { userData: { id, layer } } of this.staticLayers) {
+    for (const { userData: { id, layer, carrierId } } of this.staticLayers) {
       if (!layer.projection || !visible.has(id)) continue;
+      if (carrierId && !visible.has(carrierId)) { visible.delete(id); continue; }
       const by = layer.projection.receivers.flatMap(uuid => receiversByUuid.get(uuid) ?? []).filter(receiver => receiver !== id && visible.has(receiver));
       if (by.length) clips.set(id, { by });
       else visible.delete(id);
@@ -204,23 +257,22 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     for (const [id, m] of this.meshes) {
       if (!needed.has(id)) continue;
       if (m.userData.kind === 'body') {
-        const pts = bodyDeform(m.userData.part, m.userData.grid.points);
-        writePoints(m, pts);
+        onBody(m, m.userData.part, m.userData.grid.points);
         const mask = m.userData.part.role === 'mask';
         m.material.uniforms.tint.value = mask ? 1 : 0;
         m.material.uniforms.dim.value = mask ? 0.55 : 1;
-        m.material.uniforms.paintOpacity.value = this.native ? 1 : (m.userData.part.shadow?.opacity ?? 1);
-      } else if (m.userData.kind === 'head' && headDeform) {
-        let pts = headDeform(m.userData.part, m.userData.grid.points);
-        if (headZ) pts = rollEvaluatedPoints(this.headDoc, m.userData.part, pts, headZ);
-        if (mount) pts = mount.transformPoints(pts);
-        writePoints(m, pts);
+      } else if (m.userData.kind === 'head') {
+        onHead(m, m.userData.part, m.userData.grid.points);
         m.material.uniforms.tint.value = 0;
         m.material.uniforms.dim.value = 1;
-        m.material.uniforms.paintOpacity.value = this.native ? 1 : (m.userData.part.shadow?.opacity ?? 1);
       } else if (m.userData.kind === 'static') {
-        const { layer, grid } = m.userData;
-        if (layer.headMounted) writePoints(m, mount ? mount.transformPoints(grid.points) : grid.points);
+        const { layer, grid, carrier, samples } = m.userData;
+        if (carrier?.userData.kind === 'body') onBody(m, carrier.userData.part, samples);
+        else if (carrier?.userData.kind === 'head') onHead(m, carrier.userData.part, samples, !!layer.projection);
+        else if (layer.headMounted && m.userData.bodyPose !== this.bodyPose) {
+          m.userData.bodyPose = this.bodyPose;
+          writePoints(m, mount ? mount.transformPoints(grid.points) : grid.points);
+        }
       }
     }
 
@@ -230,6 +282,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     for (const [id, m] of this.meshes) {
       const clip = clips.get(id);
       const u = m.material.uniforms;
+      u.paintOpacity.value = this.native ? this.nativeOpacity.get(id) ?? 1 : m.userData.part?.shadow?.opacity ?? 1;
       m.visible = visible.has(id);
       u.maskPass.value = 0;
       m.material.blendSrc = THREE.OneFactor;
@@ -240,12 +293,15 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     }
 
     if (this.native) {
-      this.composeNative(this.native, visible, size);
+      this.renderPlan ??= nativePaintPlan(this.native, this.meshes);
+      this.composeNative(this.renderPlan.stack, visible, size);
     } else {
       this.renderer.setClearColor(0, 0);
       this.renderer.clear();
       this.renderer.render(this.scene, this.camera);
     }
+    this.previewHead = this.headXY && { deform: this.headXY.deform, mount, shown: new Set(
+      [...this.headMeshes].filter(([id]) => visible.has(id)).map(([, mesh]) => mesh.userData.headPartId)) };
   }
 }
 

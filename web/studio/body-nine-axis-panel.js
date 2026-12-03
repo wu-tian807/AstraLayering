@@ -3,13 +3,11 @@ import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './bo
 import { bodyRigPose } from './body-nine-axis-rig.js';
 import { headRollLimit, nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
-import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInputBlocked } from '../head-motion.js';
 
 const axes = ['x', 'y', 'z'];
 const zero = () => ({ x: 0, y: 0, z: 0 });
 const available = axis => !!axis && axis.min < axis.max;
 const clamp = (value, axis) => Math.min(axis.max, Math.max(axis.min, value));
-const axisValue = (value, axis) => value * (value < 0 ? -axis.min : axis.max);
 const $ = selector => document.querySelector(selector);
 const el = name => $('#body-nine-axis-' + name);
 const format = value => String(Math.round(value * 10) / 10);
@@ -17,15 +15,13 @@ const uuid = value => value.replace(/[{}]/g, '').toLowerCase();
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export class BodyNineAxisPanel {
-  constructor({ stage, layers, toolbarChanged }) {
-    Object.assign(this, { stage, layers, toolbarChanged });
+  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw }) {
+    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw });
     this.view = new BodyNineAxisRenderer(stage.canvas, stage.renderer);
     this.overlay = $('#nine-axis-overlay');
     this.active = this.editor = this.following = false;
     this.pose = zero();
     this.headPose = zero();
-    this.target = zero();
-    this.rollKeys = new Set();
     this.level = 'full';
     this.showHead = this.showShadows = true;
     this.showRig = false;
@@ -34,17 +30,14 @@ export class BodyNineAxisPanel {
     for (const button of document.querySelectorAll('[data-body-level]')) {
       button.onclick = () => { this.level = button.dataset.bodyLevel; this.syncControls(); this.draw(); };
     }
-    el('reset').onclick = () => { this.resetPose(); this.syncPose(); this.draw(); };
+    el('reset').onclick = () => {
+      this.resetPose();
+      if (this.headPanel?.linked && this.headPanel.following) this.headPanel.receivePose(this.headPose);
+      this.syncPose();
+      this.draw();
+    };
     el('show-head').onchange = event => { this.showHead = event.target.checked; this.draw(); };
     el('show-rig').onchange = event => { this.showRig = event.target.checked; this.draw(); };
-    document.addEventListener('pointermove', event => this.trackPointer(event), { passive: true });
-    document.addEventListener('keydown', event => this.keyDown(event));
-    document.addEventListener('keyup', event => {
-      this.rollKeys.delete(event.key.toLowerCase());
-      this.fastRoll = event.shiftKey;
-    });
-    window.addEventListener('blur', () => this.stopInput());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stopInput(); });
   }
 
   async load(project) {
@@ -125,7 +118,6 @@ export class BodyNineAxisPanel {
   clear() {
     this.loading?.abort();
     this.loading = undefined;
-    this.stopInput();
     this.resetPose();
     this.view.clear();
     for (const image of this.images ?? []) image.close();
@@ -142,12 +134,39 @@ export class BodyNineAxisPanel {
 
   resetPose() {
     this.pose = zero();
-    this.target = zero();
     this.headPose = zero();
-    this.headTarget = undefined;
   }
 
   hasAuthoredAxes() { return axes.some(axis => available(this.bodyAxes?.[axis])); }
+
+  get headBounds() {
+    if (this.view.headDoc?.view) return this.view.headDoc.view;
+    const layers = this.studioLayers?.filter(layer => layer.headMounted && !layer.groupMask && !layer.projection) ?? [];
+    if (!layers.length) return;
+    const x = Math.min(...layers.map(layer => layer.bounds[0])), y = Math.min(...layers.map(layer => layer.bounds[1]));
+    return { x, y, width: Math.max(...layers.map(layer => layer.bounds[0] + layer.bounds[2])) - x,
+      height: Math.max(...layers.map(layer => layer.bounds[1] + layer.bounds[3])) - y };
+  }
+
+  focusRect() {
+    const bounds = this.headBounds;
+    if (!this.doc || !bounds) return;
+    const { x, y, width, height } = bounds;
+    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z);
+    if (!mount) return bounds;
+    const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
+      .map(point => mount.transformPoint(...point));
+    const X = corners.map(point => point[0]), Y = corners.map(point => point[1]);
+    return { x: Math.min(...X), y: Math.min(...Y), width: Math.max(...X) - Math.min(...X), height: Math.max(...Y) - Math.min(...Y) };
+  }
+
+  receivePose(body, head) {
+    if (body) {
+      this.pose = body;
+      if (this.editor) this.syncPose();
+    }
+    if (head) this.headPose = head;
+  }
 
   hasShadows() {
     return this.doc?.parts.some(part => part.shadow) || this.view.headDoc?.parts.some(part => part.shadow) ||
@@ -203,7 +222,7 @@ export class BodyNineAxisPanel {
 
   setAxis(axis, value) {
     if (!available(this.bodyAxes?.[axis]) || !Number.isFinite(value)) return;
-    this.target[axis] = this.pose[axis] = clamp(value, this.bodyAxes[axis]);
+    this.pose[axis] = clamp(value, this.bodyAxes[axis]);
     this.syncPose();
     this.draw();
   }
@@ -214,87 +233,15 @@ export class BodyNineAxisPanel {
     this.active = active;
     this.editor = editor;
     this.following = following;
-    this.stopInput();
-    $('#nine-axis-view').hidden = !active;
-    $('#nine-axis-hud').hidden = active;
     if (!editor) { this.rigOverlay?.remove(); this.rigOverlay = undefined; }
     if (active) this.updateLayers();
-  }
-
-  stopInput() {
-    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
-    this.frame = this.frameTime = undefined;
-    this.headTarget = undefined;
-    this.target = { ...this.pose };
-    this.rollKeys.clear();
-    this.fastRoll = false;
-  }
-
-  trackPointer(event) {
-    if (!this.active || !this.following || !this.doc || document.hidden || event.buttons ||
-        event.pointerType === 'touch' || document.querySelector('dialog[open]')) return;
-    const point = headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight);
-    this.target.x = axisValue(point.x, this.bodyAxes.x);
-    this.target.y = axisValue(point.y, this.bodyAxes.y);
-    this.headTarget = this.headAxes && headPreviewAngles(this.headAxes.plane ? constrainHeadPoint(point) : point, this.headAxes);
-    this.schedule();
-  }
-
-  keyDown(event) {
-    const key = event.key.toLowerCase();
-    if (!this.active || !this.doc || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
-        headRollInputBlocked(event.target)) return;
-    this.fastRoll = event.shiftKey;
-    if ((key !== 'a' && key !== 'd') || (!available(this.bodyAxes.z) && !this.headRoll)) return;
-    event.preventDefault();
-    if (event.repeat) return;
-    this.rollKeys.add(key);
-    if (this.rollKeys.size === 1) this.turn((key === 'a' ? -1 : 1) * (this.fastRoll ? 5 : 1));
-    this.schedule();
-  }
-
-  turn(delta) {
-    this.pose.z = clamp(this.pose.z + delta, this.bodyAxes.z);
-    this.headPose.z = clamp(this.headPose.z + delta, { min: -this.headRoll, max: this.headRoll });
-    this.syncPose();
-    this.draw();
-  }
-
-  schedule() {
-    this.frame ??= requestAnimationFrame(time => this.animate(time));
-  }
-
-  animate(time) {
-    this.frame = undefined;
-    if (!this.active || !this.doc || document.hidden) { this.stopInput(); return; }
-    const elapsed = Math.min(50, time - (this.frameTime ?? time - 16));
-    this.frameTime = time;
-    let pending = false, changed = false;
-    const ease = 1 - Math.exp(-elapsed / 70);
-    for (const [pose, target] of [[this.pose, this.target], [this.headPose, this.headTarget]]) {
-      if (!target) continue;
-      for (const axis of ['x', 'y']) {
-        const delta = target[axis] - pose[axis];
-        if (!delta) continue;
-        pose[axis] = Math.abs(delta) < .02 ? target[axis] : pose[axis] + delta * ease;
-        changed = true;
-        pending ||= pose[axis] !== target[axis];
-      }
-    }
-    if (this.rollKeys.size && headRollInputBlocked(document.activeElement)) this.rollKeys.clear();
-    if (this.rollKeys.size === 1) {
-      const delta = (this.rollKeys.has('a') ? -1 : 1) * elapsed * (this.fastRoll ? .072 : .036);
-      this.turn(delta);
-    } else if (changed) { this.syncPose(); this.draw(); }
-    if (pending || this.rollKeys.size) this.schedule();
-    else this.frameTime = undefined;
   }
 
   updateLayers() {
     if (!this.active || !this.doc) return;
     const baseline = new Map((this.layers.original ?? []).map(layer => [layer.id, layer]));
     const sameSource = this.project.files?.document?.path === this.doc.source?.document;
-    const overrides = (this.layers.session ? this.layers.previewLayers() : []).flatMap(layer => {
+    const overrides = (this.layers.session ? this.layers.layers : []).flatMap(layer => {
       const before = baseline.get(layer.id);
       const styles = {};
       for (const field of ['visible', 'opacity', 'blend', 'inheritAlpha', 'passThrough']) {
@@ -312,15 +259,25 @@ export class BodyNineAxisPanel {
     this.draw();
   }
 
-  draw() { if (this.active) this.stage.render(); }
+  draw() { if (this.active) this.requestDraw(); }
 
   present() {
     if (!this.active || !this.doc) return false;
     const frame = this.stage.canvasFrame();
     const level = this.editor ? this.level : this.doc.levels.some(level => level.id === 'full') ? 'full' : this.level;
-    this.view.draw(frame, this.pose.x, this.pose.y, this.pose.z, shownBodyParts(this.doc, level),
-      { head: this.headPose, showHead: !this.editor || this.showHead, showShadows: this.showShadows });
+    if (this.visibleLevel !== level || this.visibleDoc !== this.doc) {
+      this.visibleLevel = level;
+      this.visibleDoc = this.doc;
+      this.shownParts = shownBodyParts(this.doc, level);
+    }
+    const physics = this.headPanel?.linked ? this.headPanel.physics : null;
+    this.view.draw(frame, this.pose.x, this.pose.y, this.pose.z, this.shownParts,
+      { head: this.headPose, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
     this.drawRig(frame);
+    const preview = this.view.previewHead;
+    if (this.headPanel?.linked && this.headPanel.physicsMode && preview) {
+      this.headPanel.drawPhysicsAnchors(frame, preview.shown, preview, preview.mount);
+    }
     return true;
   }
 
@@ -331,7 +288,7 @@ export class BodyNineAxisPanel {
       return;
     }
     const rig = bodyRigPose(this.rig, this.rig.solveY, this.rig.diagnostics, this.pose.y);
-    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z);
+    const mount = this.view.bodyPose.mount;
     const width = this.stage.viewport.width;
     const scale = width / frame.width;
     const x = value => (value - frame.x0) * scale, y = value => (value - frame.y0) * scale;
