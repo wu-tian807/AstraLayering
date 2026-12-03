@@ -43,7 +43,7 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
     await writeFile(file, typeof value === 'string' ? value : JSON.stringify(value));
   };
 
-  const kra = 'shadow/step01_mask/character-shadowed.kra';
+  const kra = 'shadow/step01_mask/Character-Shadowed.KRA';
   await put(kra, 'saved kra');
 
   // Pending before any body-nine-axis artifacts exist.
@@ -54,7 +54,9 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   assert.deepEqual(emptySnap.sections.at(-1)?.steps, []);
 
   // Completed step01_preparation reflects done status and resolves KRA preview from deformers.json.
-  await put('body-nine-axis/step01_preparation/deformers.json', { source: { document: kra } });
+  await put('body-nine-axis/step01_preparation/Deformers.JSON', {
+    source: { document: 'SHADOW/STEP01_MASK/CHARACTER-SHADOWED.KRA' },
+  });
   await put('body-nine-axis/step01_preparation/body_parts_manifest.json', { version: 1 });
   await put('body-nine-axis/step01_preparation/export-record.json', { version: 1 });
   await put('body-nine-axis/step01_preparation/source.json', { version: 1, sourceDocument: kra });
@@ -72,6 +74,22 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   const doneSnap = await snapshot(taskDir, 'demo', root);
   assert.equal(doneSnap.sections.at(-1)?.id, 'body-nine-axis');
   assert.equal(doneSnap.sections.at(-1)?.status, 'done');
+});
+
+test('body-nine-axis .running is active only while an independent Krita reservation is live', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-nine-running-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'demo');
+  const section = join(directory, 'body-nine-axis');
+  const step = join(section, 'step01_preparation');
+  await mkdir(step, { recursive: true });
+  await writeFile(join(step, '.running'), '');
+  const status = async () => (await snapshot(directory, 'demo', root)).sections.at(-1)?.status;
+  assert.equal(await status(), 'interrupted');
+  await writeFile(join(section, 'krita.json'), JSON.stringify({
+    section, owner: process.pid, limit: 1, since: new Date().toISOString(), state: 'reserved',
+  }));
+  assert.equal(await status(), 'running');
 });
 
 test('web/app.js wires body-nine-axis after nine-axis in flow and excludes it from runnableStages fallback', async () => {

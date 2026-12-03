@@ -132,6 +132,27 @@ test('mirror supports both X and Z axes across paired and centered nodes includi
   assert.ok(Math.abs(mountPosZ.rotationDeg - 8) < 0.5, `expected ~ +8 deg, got ${mountPosZ.rotationDeg}`);
 });
 
+test('reparent preserves pure XY, XZ and YZ combination shapes and their neutral single axes', () => {
+  for (const [x, y, z] of [[-10, 10, 0], [-10, 0, 10], [0, -10, 10]]) {
+    const base = makeBaseDoc();
+    const grouped = editBodyNineAxis(base, [
+      { action: 'create_warp', id: 'parent', targets: ['torso'] },
+      { action: 'transform', id: 'parent', x, y, z, translate: [-6, 4] },
+    ]);
+    const torso = grouped.parts.find(p => p.id === 'torso')!;
+    const rest = [...evaluateBodyPoints(grouped, torso, 0, 0, 0)];
+    const before = [...evaluateBodyPoints(grouped, torso, x, y, z)];
+    assert.deepEqual(before.slice(0, 2), [rest[0] - 6, rest[1] + 4]);
+    const reparented = editBodyNineAxis(grouped, [{ action: 'reparent', targets: ['torso'], parent: null }]);
+    const detached = reparented.parts.find(p => p.id === 'torso')!;
+    assert.equal(detached.parent, undefined);
+    assert.deepEqual([...evaluateBodyPoints(reparented, detached, x, y, z)], before);
+    for (const [a, b, c] of [[x, 0, 0], [0, y, 0], [0, 0, z]]) {
+      assert.deepEqual([...evaluateBodyPoints(reparented, detached, a, b, c)], rest);
+    }
+  }
+});
+
 test('points and drag invert parent warps and reject folded grids or 3-way simultaneous edits', () => {
   const base = makeBaseDoc();
   const edited = editBodyNineAxis(base, [

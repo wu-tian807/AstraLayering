@@ -429,6 +429,7 @@ export class BodyNineAxisRenderer {
       if (p.role !== 'mask' && p.clip && visible.has(p.id)) {
         const by = p.clip.by.filter(id => visible.has(id));
         if (by.length) clips.set(p.id, { by, invert: p.clip.invert });
+        else if (!p.clip.invert) visible.delete(p.id);
       }
     }
     if (showHead && this.headDoc) {
@@ -445,6 +446,7 @@ export class BodyNineAxisRenderer {
             return matched && this.meshes.has(matched) ? matched : null;
           }).filter(id => id && visible.has(id)))];
           if (by.length) clips.set(hid, { by, invert: p.clip.invert });
+          else if (!p.clip.invert) visible.delete(hid);
         }
       }
     }

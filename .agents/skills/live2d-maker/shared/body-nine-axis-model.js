@@ -359,6 +359,21 @@ export function bodyReparent(doc, ids, parent) {
         n[field][key] = local;
       }
     }
+    // A corner needs both axis keys on the sampling lattice, even when its
+    // single-axis poses are unchanged from the baked neutral pose.
+    for (const [field, first, second] of [
+      ['keyformsXY', 'keyforms', 'keyformsY'],
+      ['keyformsXZ', 'keyforms', 'keyformsZ'],
+      ['keyformsYZ', 'keyformsY', 'keyformsZ'],
+    ]) {
+      for (const key of Object.keys(n[field] ?? {})) {
+        const [a, b] = key.split(',');
+        n[first] ??= {};
+        n[second] ??= {};
+        n[first][a] ??= n.keyforms['0'].map(point => [...point]);
+        n[second][b] ??= n.keyforms['0'].map(point => [...point]);
+      }
+    }
   }
 }
 

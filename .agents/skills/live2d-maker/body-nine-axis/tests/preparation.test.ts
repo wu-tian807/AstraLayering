@@ -4,19 +4,70 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { evaluateHeadMountPose, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { bodyMaterialSelection, resolveBodyInput, type BodyInput } from '../materials.ts';
+import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
+import { bodyMaterialSelection, resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../../../..', import.meta.url)));
 const pythonExecutable = process.env.ASTRA_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
+
+test('resolveBodyInput skips an interrupted head-corners draft and uses completed head pitch', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-head-input-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const writeStage = async (path: string, marker: string, document: string) => {
+    const folder = join(root, dirname(path));
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(root, document), 'saved KRA');
+    await writeFile(join(root, path), JSON.stringify({ source: { document } }));
+    await writeFile(join(folder, marker), '');
+  };
+  await writeStage(nineAxisArtifacts.headPitchDeformers, '.completed', 'pitch.kra');
+  await writeStage(nineAxisArtifacts.headCornersDeformers, '.running', 'draft.kra');
+
+  const input = await resolveBodyInput(root);
+  assert.equal(input.upstreamHeadModel, join(root, nineAxisArtifacts.headPitchDeformers));
+  assert.equal(input.document, join(root, 'pitch.kra'));
+});
+
+test('body material selection excludes head ancestry and bound UUIDs while keeping the neck and arbitrary body layers', () => {
+  const layers = new Map<string, Record<string, string>>([
+    ['face', { name: '人物 | face', nodetype: 'grouplayer' }],
+    ['makeup', { name: 'Makeup', nodetype: 'grouplayer', parent: 'face' }],
+    ['face-aux', { name: 'auxiliary glow', nodetype: 'paintlayer', parent: 'makeup' }],
+    ['neck-paint', { name: 'neck', nodetype: 'paintlayer', parent: 'face' }],
+    ['head-bound', { name: 'unlabeled detail', nodetype: 'paintlayer' }],
+    ['accessories', { name: 'head_accessories::front', nodetype: 'grouplayer' }],
+    ['hat-detail', { name: 'edge shine', nodetype: 'paintlayer', parent: 'accessories' }],
+    ['tail', { name: 'tail', nodetype: 'paintlayer' }],
+    ['wing', { name: 'wing', nodetype: 'paintlayer' }],
+    ['clothes', { name: '衣服 | cape', nodetype: 'grouplayer' }],
+    ['cape-detail', { name: 'trim', nodetype: 'paintlayer', parent: 'clothes' }],
+    ['hidden', { name: 'hidden', nodetype: 'grouplayer', visible: '0' }],
+    ['hidden-paint', { name: 'hidden effect', nodetype: 'paintlayer', parent: 'hidden' }],
+    ['tail-shadow', { name: 'tail shadow', nodetype: 'paintlayer' }],
+  ]);
+  const shadows = [{
+    shadowLayerUuid: 'tail-shadow', casterLayerUuids: ['tail'], casterPartId: 'character:tail',
+    receiverLayerUuids: ['neck-paint'], receiverPartIds: ['character:neck'],
+  }];
+  const result = selectBodyMaterials(layers, ['character:face', 'character:body'], shadows, new Set(['head-bound', 'neck-paint']));
+  assert.deepEqual(result.map(row => [row.uuid, row.scope, row.role]), [
+    ['neck-paint', 'body', undefined],
+    ['tail', 'body', undefined],
+    ['wing', 'body', undefined],
+    ['cape-detail', 'clothing', undefined],
+    ['tail-shadow', 'body', 'shadow'],
+  ]);
+  assert.deepEqual(result.find(row => row.role === 'shadow')?.receiverLayerUuids, ['neck-paint']);
+});
 
 type FakeLayer = { name: string; uuid?: string; bounds?: number[]; visible?: boolean; children?: FakeLayer[] };
 

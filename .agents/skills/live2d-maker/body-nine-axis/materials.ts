@@ -1,11 +1,12 @@
 import { access, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
 import { nineAxisArtifacts } from '../shared/nine-axis.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
-import { partPath } from '../nine-axis/ownership.ts';
+import { partPath, withinPart } from '../nine-axis/ownership.ts';
+import { readStep } from '../shared/step-chain.ts';
 import type { BodyLevel } from '../shared/body-nine-axis-model.js';
 
 export type BodyScope = BodyLevel;
@@ -34,19 +35,8 @@ export type BodyInput = {
 const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
 const exists = (path: string) => access(path).then(() => true, () => false);
 
-const headOnlyScope = (id: string): boolean => {
-  const path = partPath(id);
-  return path === 'face' || path.startsWith('face/')
-    || path === 'hair' || path.startsWith('hair/')
-    || path === 'head_accessories' || path.startsWith('head_accessories/') || path.startsWith('head_accessories::');
-};
-
-const bodyScopeOf = (partId: string): BodyScope | undefined => {
-  if (partId.startsWith('clothing:')) return 'clothing';
-  const path = partPath(partId);
-  if (!path || headOnlyScope(partId)) return undefined;
-  return 'body';
-};
+const headScopes = ['face', 'hair', 'head_accessories'];
+const headOnlyScope = (id: string) => headScopes.some(scope => withinPart(id, scope));
 
 const headModelCandidates = [
   nineAxisArtifacts.headRollDeformers,
@@ -57,6 +47,13 @@ const headModelCandidates = [
   nineAxisArtifacts.jawLineDeformers,
 ];
 
+async function* completedHeadModels(root: string) {
+  for (const relative of headModelCandidates) {
+    const path = fromTaskPath(root, relative);
+    if ((await readStep(dirname(path))).status === 'completed' && await exists(path)) yield path;
+  }
+}
+
 /** Resolve the latest saved KRA and completed head model for a task. */
 export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   const root = resolve(taskRoot);
@@ -66,9 +63,7 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   let headPivot: [number, number] | undefined;
   let headBounds: [number, number, number, number] | undefined;
 
-  for (const relative of headModelCandidates) {
-    const path = fromTaskPath(root, relative);
-    if (!await exists(path)) continue;
+  for await (const path of completedHeadModels(root)) {
     const doc = JSON.parse(await readFile(path, 'utf8'));
     if (typeof doc?.source?.document === 'string') {
       const candidateDoc = fromTaskPath(root, doc.source.document);
@@ -125,106 +120,76 @@ export function selectBodyMaterials(
   headLayerUuids: ReadonlySet<string> = new Set(),
   includeHidden = false,
 ): BodyMaterialSelection[] {
-  const selected = new Map<string, BodyMaterialSelection>();
-  const shadowIds = new Set(shadows.map(s => uuid(s.shadowLayerUuid ?? '')).filter(Boolean));
-  const neckUuids = new Set<string>();
-  for (const [layerId, layer] of layers) {
-    const partId = matchLayerPart(layer.name ?? '', partIds);
-    const p = partId ? partPath(partId) : layerPartName(layer.name ?? '').name;
-    if (p === 'neck' || p.startsWith('neck/')) neckUuids.add(layerId);
-  }
-  const isExcludedHead = (layerId: string) => headLayerUuids.has(layerId) && !neckUuids.has(layerId);
-
-  // 1. Resolve explicit shadow casters/receivers that belong to body or clothing.
+  const selected: BodyMaterialSelection[] = [];
+  const shadowIds = new Set(shadows.map(s => uuid(s.shadowLayerUuid ?? '')));
+  const references = new Map<string, string>();
   for (const shadow of shadows) {
     for (const [ids, parts] of [
       [shadow.casterLayerUuids, [shadow.casterPartId]],
       [shadow.receiverLayerUuids, shadow.receiverPartIds],
     ] as const) {
       for (const [i, rawId] of (ids ?? []).entries()) {
-        const layerId = uuid(rawId ?? '');
         const partId = parts?.length === 1 ? parts[0] : parts?.[i];
-        const scope = typeof partId === 'string' ? bodyScopeOf(partId) : undefined;
-        if (scope && layers.has(layerId) && !isExcludedHead(layerId) && (includeHidden || savedLayerVisible(layers, layerId))) {
-          selected.set(layerId, { uuid: layerId, id: partPath(partId), partId, scope });
-        }
+        if (typeof partId === 'string' && partId) references.set(uuid(rawId ?? ''), partId);
       }
     }
   }
 
-  // 2. Match visible paint/group layers against known character body and clothing part IDs.
-  for (const [layerId, layer] of layers) {
-    if (selected.has(layerId) || shadowIds.has(layerId) || isExcludedHead(layerId)) continue;
-    if (layer.nodetype.endsWith('mask') || (!includeHidden && !savedLayerVisible(layers, layerId))) continue;
-    const partId = matchLayerPart(layer.name ?? '', partIds);
-    const scope = partId ? bodyScopeOf(partId) : undefined;
-    if (partId && scope) {
-      selected.set(layerId, { uuid: layerId, id: partPath(partId), partId, scope });
+  const names = new Map([...layers].map(([id, layer]) => {
+    const { name, namespace } = layerPartName(layer.name ?? '');
+    const explicit = /^(?:character|clothing):/.test(name) ? name : namespace && namespace + name;
+    const partId = references.get(id) ?? matchLayerPart(layer.name ?? '', partIds) ?? explicit;
+    return [id, { name, partId }];
+  }));
+  const ownership = (id: string) => {
+    let head = headLayerUuids.has(id);
+    let neck = false;
+    let inherited: string | undefined;
+    for (let at: string | undefined = id; at; at = layers.get(at)?.parent) {
+      const label = names.get(at);
+      if (!label) break;
+      neck ||= withinPart(label.name, 'neck') || withinPart(label.partId ?? '', 'neck');
+      head ||= headOnlyScope(label.name) || headOnlyScope(label.partId ?? '');
+      if (at !== id) inherited ??= label.partId;
     }
-  }
-
-  // 3. Drop parent groups when a descendant layer is already selected.
-  const descendant = (child: string, parent: string) => {
-    for (let at = layers.get(child)?.parent; at; at = layers.get(at)?.parent) if (at === parent) return true;
-    return false;
+    return { excluded: head && !neck, inherited };
   };
-  for (const layerId of [...selected.keys()]) {
-    if (layers.get(layerId)?.nodetype !== 'grouplayer') continue;
-    if ([...selected.values()].some(other => other.uuid !== layerId && descendant(other.uuid, layerId))) {
-      selected.delete(layerId);
-    }
+
+  // Body owns every visible paint layer left after removing the head. Semantic
+  // bindings only label the remaining layers and identify projection endpoints.
+  for (const [layerId, layer] of layers) {
+    if (layer.nodetype !== 'paintlayer' || shadowIds.has(layerId) || (!includeHidden && !savedLayerVisible(layers, layerId))) continue;
+    const { excluded, inherited } = ownership(layerId);
+    if (excluded) continue;
+    const { name, partId: ownPart } = names.get(layerId)!;
+    const partId = ownPart ?? inherited ?? `character:${name || layerId}`;
+    const id = ownPart ? partPath(ownPart) : name || `body/${layerId.slice(0, 8)}`;
+    selected.push({ uuid: layerId, id, partId, scope: partId.startsWith('clothing:') ? 'clothing' : 'body' });
   }
 
-  // 4. Register body/clothing cast shadows.
   for (const shadow of shadows) {
-    const scope = bodyScopeOf(shadow.casterPartId ?? '');
+    const partId = shadow.casterPartId;
     const layerId = uuid(shadow.shadowLayerUuid ?? '');
-    if (!scope || !layers.has(layerId)) continue;
+    if (typeof partId !== 'string' || !partId || headOnlyScope(partId) || !layers.has(layerId) || ownership(layerId).excluded) continue;
     if (!includeHidden && !savedLayerVisible(layers, layerId)) continue;
-    selected.set(layerId, {
+    selected.push({
       uuid: layerId,
       id: shadow.id ?? layerId,
-      partId: shadow.casterPartId,
-      scope,
+      partId,
+      scope: partId.startsWith('clothing:') ? 'clothing' : 'body',
       role: 'shadow',
-      casterPartId: shadow.casterPartId,
+      casterPartId: partId,
       receiverPartIds: shadow.receiverPartIds ?? [],
       receiverLayerUuids: (shadow.receiverLayerUuids ?? []).map(uuid),
       follow: shadow.follow,
     });
   }
 
-  // 5. Retain any remaining visible non-head paint layers (e.g. auxiliary contact shadows
-  // or color-correction overlays inside a body/clothing group) so nothing visible disappears.
-  const ancestorScope = (layerId: string): { scope: BodyScope; partId: string } | undefined => {
-    for (let at = layers.get(layerId)?.parent; at; at = layers.get(at)?.parent) {
-      const parent = layers.get(at);
-      const partId = parent ? matchLayerPart(parent.name ?? '', partIds) : undefined;
-      if (partId) {
-        if (headOnlyScope(partId)) return undefined;
-        const scope = bodyScopeOf(partId);
-        if (scope) return { scope, partId };
-      }
-    }
-    return undefined;
-  };
-  for (const [layerId, layer] of layers) {
-    if (layer.nodetype !== 'paintlayer' || selected.has(layerId) || shadowIds.has(layerId) || isExcludedHead(layerId)) continue;
-    if (!includeHidden && !savedLayerVisible(layers, layerId)) continue;
-    const rawName = layerPartName(layer.name ?? '').name;
-    if (headOnlyScope(rawName)) continue;
-    const inherited = ancestorScope(layerId);
-    const scope: BodyScope = inherited?.scope ?? 'body';
-    const partId = inherited?.partId ?? `character:${rawName || layerId}`;
-    selected.set(layerId, { uuid: layerId, id: rawName || `body/${layerId.slice(0, 8)}`, partId, scope });
-  }
-
-  // 6. Disambiguate layers that share a semantic id (e.g. multi-depth front/back cloth slices).
-  const values = [...selected.values()];
-  for (const [id, paints] of Map.groupBy(values.filter(row => !row.role), row => row.id)) {
+  // Disambiguate multiple native layers belonging to the same part.
+  for (const [id, paints] of Map.groupBy(selected.filter(row => !row.role), row => row.id)) {
     if (paints.length > 1) for (const paint of paints) paint.id = `${id}::${paint.uuid}`;
   }
-  return values;
+  return selected;
 }
 
 export async function bodyMaterialSelection(
@@ -252,34 +217,24 @@ export async function bodyMaterialSelection(
   // Collect head-bound UUIDs from the latest head model (if any) so head parts are excluded,
   // while keeping `neck` available for body nine-axis.
   const headLayerUuids = new Set<string>();
-  const headModelPath = options.upstreamHeadModel
-    ?? (await (async () => {
-      for (const relative of headModelCandidates) {
-        const candidate = fromTaskPath(root, relative);
-        if (await exists(candidate)) return candidate;
-      }
-    })());
+  let headModelPath = options.upstreamHeadModel;
+  if (!headModelPath) for await (const candidate of completedHeadModels(root)) {
+    headModelPath = candidate;
+    break;
+  }
   if (headModelPath) {
     const headDoc = await optional(headModelPath);
     for (const part of headDoc?.parts ?? []) {
       if (!part?.uuid) continue;
-      if (/^neck(?:\/|$)/.test(part.id ?? '') || partPath(part.partId ?? '') === 'neck') continue;
+      if (withinPart(part.id ?? '', 'neck') || withinPart(part.partId ?? '', 'neck')) continue;
       headLayerUuids.add(uuid(part.uuid));
     }
   }
   const headManifest = await optional(join(root, 'nine-axis/step01_preparation/head_parts_manifest.json'));
   for (const row of [...headManifest?.parts ?? [], ...headManifest?.referenceLayers ?? [], ...headManifest?.shadowLayers ?? []]) {
     if (!row?.uuid) continue;
-    if (partPath(row.partId ?? row.id ?? '') === 'neck') continue;
+    if (withinPart(row.partId ?? row.id ?? '', 'neck')) continue;
     if (row.scope === 'face' || row.scope === 'hair' || row.scope === 'accessory') headLayerUuids.add(uuid(row.uuid));
-  }
-
-  // Fallback for KRA documents without groups.json.
-  if (!partIds.length) {
-    for (const layer of layers.values()) {
-      const name = layerPartName(layer.name ?? '').name;
-      if (name && !headOnlyScope(name)) partIds.push('character:' + name);
-    }
   }
 
   const shadows = await readHeadShadowRelations(document, root);
@@ -292,8 +247,8 @@ export async function bodyMaterialSelection(
   const bodyManifest = await optional(join(root, 'body-nine-axis/step01_preparation/body_parts_manifest.json'));
   for (const row of [...bodyManifest?.parts ?? [], ...bodyManifest?.shadowLayers ?? []]) {
     const key = uuid(row.uuid ?? '');
-    if (!layers.has(key) || !row.partId || !row.scope) continue;
     const previous = selected.get(key);
+    if (!previous || !row.partId || !row.scope) continue;
     selected.set(key, {
       ...previous,
       uuid: key,

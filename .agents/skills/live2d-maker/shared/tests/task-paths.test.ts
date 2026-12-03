@@ -44,3 +44,15 @@ test('经由符号链接到达的任务根同样写成相对路径', async t => 
   await linkDirectory(join(base, 'real'), join(base, 'link'));
   assert.equal(await toTaskPathReal(join(base, 'link/case'), join(base, 'real/case/input/original.png')), 'input/original.png');
 });
+
+test('Windows 任务路径识别不同大小写的盘符和目录，保留文件原拼写', { skip: process.platform !== 'win32' }, async () => {
+  const root = 'C:\\Runs\\Character';
+  const document = 'c:\\RUNS\\character\\shadow\\Draft.KRA';
+  assert.equal(toTaskPath(root, document), 'shadow/Draft.KRA');
+  assert.equal(await toTaskPathReal(root, document), 'shadow/Draft.KRA');
+  assert.equal(toTaskPath(root, 'c:\\runs\\CHARACTER'), '.');
+  const sibling = 'c:\\RUNS\\character-copy\\Draft.KRA';
+  assert.equal(toTaskPath(root, sibling), resolve(sibling));
+  const otherDrive = 'D:\\Runs\\Character\\Draft.KRA';
+  assert.equal(toTaskPath(root, otherDrive), resolve(otherDrive));
+});
