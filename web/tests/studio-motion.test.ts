@@ -51,23 +51,23 @@ test('shared focus eases for 260 ms, interrupts at the current camera and restor
 });
 
 function followFixture(t: TestContext, coupled: boolean) {
+  const root = new EventTarget();
   const doc = Object.assign(new EventTarget(), {
+    documentElement: root,
     querySelector: (): object | null => null,
     hidden: false,
     activeElement: null,
   });
-  const win = new EventTarget();
+  const win = Object.assign(new EventTarget(), { innerWidth: 1000, innerHeight: 800 });
   for (const [name, value] of Object.entries({ document: doc, window: win })) {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
     t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : Reflect.deleteProperty(globalThis, name));
   }
-  const rect = { left: 100, top: 80, width: 320, height: 320 };
-  const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => rect });
   const owner = {}, values = { head: { x: 0, y: 0, z: 0 }, body: { x: 0, y: 0, z: 0 } };
   let applied = 0, blocked = false;
   const head = { min: -30, max: 30 }, body = { min: -10, max: 10 };
-  const input = new NineAxisFollow({ canvas, wake() {}, blocked: () => blocked,
+  const input = new NineAxisFollow({ wake() {}, blocked: () => blocked,
     read: () => [
       { id: 'head', pose: values.head, axes: { x: head, y: head, plane: true }, roll: { min: -12, max: 12 } },
       ...(coupled ? [{ id: 'body', pose: values.body, axes: { x: { min: 0, max: 0 }, y: body, plane: true }, roll: body }] : []),
@@ -75,41 +75,45 @@ function followFixture(t: TestContext, coupled: boolean) {
     apply: (pose: Partial<typeof values>) => { applied++; Object.assign(values, pose); },
   });
   input.configure('physics', owner, true);
-  const move = (x: number, y: number, extra = {}) => input.pointerMove({ target: canvas,
-    pointerType: 'mouse', buttons: 0, clientX: rect.left + x, clientY: rect.top + y, ...extra });
+  const move = (x: number, y: number, extra = {}) => input.pointerMove({ target: root,
+    pointerType: 'mouse', buttons: 0, clientX: x, clientY: y, ...extra });
   const press = (key: string, extra = {}) => {
     let consumed = false;
     input.keyDown({ key, shiftKey: false, preventDefault() { consumed = true; }, ...extra });
     return consumed;
   };
-  return { doc, win, canvas, values, input, move, press, owner, count: () => applied, block: () => { blocked = true; } };
+  return { doc, root, win, values, input, move, press, owner, count: () => applied, block: () => { blocked = true; } };
 }
 
 for (const coupled of [false, true]) {
-  test(`shared follow coalesces canvas input, slides on the boundary and freezes on interruption (coupled: ${coupled})`, t => {
-    const { doc, win, canvas, values, input, move, owner, count, press } = followFixture(t, coupled);
-    move(20, 40);
-    move(310, 96);
+  test(`shared follow coalesces viewport input, slides smoothly along boundary and freezes on interruption (coupled: ${coupled})`, t => {
+    const { doc, root, win, values, input, move, owner, count, press } = followFixture(t, coupled);
+    move(80, 120);
+    // Right edge inset (x = 1) at y = +0.5 -> clientY = 400 - 0.5 * (400 - 32) = 216
+    move(990, 216);
     assert.equal(count(), 0);
     assert.equal(input.tick(10), true);
     assert.equal(count(), 1);
     assert.equal(values.head.x / 30, headSideLimit(values.head.y / 30));
     assert.equal(values.head.y, 15);
     if (coupled) assert.deepEqual(values.body, { x: 0, y: 5, z: 0 });
-    move(320, 96);
+    move(999, 216);
     assert.equal(input.tick(20), false, 'outward travel beyond the inset holds the boundary');
-    move(320, 86);
-    assert.equal(input.tick(30), true);
-    assert.ok(values.head.y > 15);
-    assert.ok(Math.abs(values.head.x / 30 - headSideLimit(values.head.y / 30)) < 1e-12);
+    // Sliding vertically along the right edge tracks Y 1:1 along the curved limit without stalling.
+    for (const [step, clientY, expectedY] of [[30, 124, 22.5], [40, 32, 30], [50, 584, -15], [60, 768, -30]] as const) {
+      move(995, clientY);
+      assert.equal(input.tick(step), true);
+      assert.ok(Math.abs(values.head.y - expectedY) < 1e-9);
+      assert.ok(Math.abs(values.head.x / 30 - headSideLimit(values.head.y / 30)) < 1e-12);
+      if (coupled) assert.ok(Math.abs(values.body.y - expectedY / 3) < 1e-9);
+    }
     const held = structuredClone(values);
     for (const interrupt of [
-      () => move(0, 0, { target: {} }),
-      () => canvas.dispatchEvent(new Event('pointerleave')),
+      () => root.dispatchEvent(new Event('mouseleave')),
       () => doc.dispatchEvent(new Event('pointerdown')),
-      () => move(160, 160, { buttons: 1 }),
-      () => { doc.querySelector = () => ({}); move(160, 160); },
-      () => { win.dispatchEvent(new Event('blur')); move(160, 160); },
+      () => move(500, 400, { buttons: 1 }),
+      () => { doc.querySelector = () => ({}); move(500, 400); },
+      () => { win.dispatchEvent(new Event('blur')); move(500, 400); },
       () => { doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange')); },
       () => input.configure('nine-axis', owner, true),
       () => input.configure('physics', owner, false),
@@ -118,15 +122,15 @@ for (const coupled of [false, true]) {
       doc.querySelector = () => null;
       win.dispatchEvent(new Event('focus'));
       input.configure('physics', owner, true);
-      move(160, 160);
+      move(500, 400);
       assert.equal(press('d'), true);
       interrupt();
       assert.equal(input.pending, false);
-      assert.equal(input.tick(46), false);
+      assert.equal(input.tick(80), false);
       assert.deepEqual(values, held);
     }
-    move(160, 160);
-    assert.equal(input.tick(60), false, 'unchecked follow ignores the pointer');
+    move(500, 400);
+    assert.equal(input.tick(96), false, 'unchecked follow ignores the pointer');
   });
 }
 

@@ -18,7 +18,7 @@ import { startWorkbench } from './workbench-server.ts';
 const { preparationDeformers, xyzDeformers, xyzRig } = bodyNineAxisArtifacts;
 const headPath = nineAxisArtifacts.headRollDeformers;
 const documentPath = studioArtifacts.document;
-const ids = ['face', 'head-highlight', 'neck', 'torso', 'skirt', 'leg_left', 'leg_right', 'face-group', 'shadow', 'head-mask'];
+const ids = ['face', 'jaw_line', 'jaw_mask', 'head-highlight', 'neck', 'torso', 'skirt', 'leg_left', 'leg_right', 'face-group', 'shadow', 'head-mask'];
 const uuid = (id: string) => '12340000-1234-4234-8234-' + String(ids.indexOf(id) + 1).padStart(12, '0');
 const paint = (id: string, bbox: [number, number, number, number], level = 'body') => {
   const [x, y, right, bottom] = bbox;
@@ -48,13 +48,13 @@ async function fixture(t: TestContext) {
     sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
   const merged = await png('#596a82');
   const headImage = await png('#dd987a', 48, 26);
-  const layer = (id: string) => `<layer name="${id === 'skirt' ? '衣服 | skirt' : id}" uuid="{${uuid(id)}}" nodetype="paintlayer" visible="1"/>`;
+  const layer = (id: string, visible = '1') => `<layer name="${id === 'skirt' ? '衣服 | skirt' : id}" uuid="{${uuid(id)}}" nodetype="paintlayer" visible="${visible}"/>`;
   const kra = zipSync({
     'maindoc.xml': strToU8(`<DOC><IMAGE width="128" height="160"><layers>
       <layer name="face" uuid="{${uuid('face-group')}}" nodetype="grouplayer" visible="1"><layers>
         <layer name="head-mask" uuid="{${uuid('head-mask')}}" nodetype="transparencymask" visible="0"/>
-        ${layer('head-highlight')}${layer('face')}</layers></layer>
-      ${['neck', 'skirt', 'shadow', 'torso', 'leg_left', 'leg_right'].map(layer).join('')}</layers></IMAGE></DOC>`),
+        ${layer('head-highlight')}${layer('jaw_mask', '0')}${layer('jaw_line')}${layer('face')}</layers></layer>
+      ${['neck', 'skirt', 'shadow', 'torso', 'leg_left', 'leg_right'].map(id => layer(id)).join('')}</layers></IMAGE></DOC>`),
     'mergedimage.png': merged,
   });
   await put(documentPath, kra);
@@ -74,6 +74,8 @@ async function fixture(t: TestContext) {
     parts: [
       { ...face, texture: 'layers/face.png', keyforms: { 0: neutral, '-30': shifted(neutral, -7, 0), 30: shifted(neutral, 7, 0) },
         keyformsY: { '-30': shifted(neutral, 0, 4), 30: shifted(neutral, 0, -4) } },
+      { ...paint('jaw_line', [52, 24, 76, 30], 'face'), clip: { by: ['jaw_mask'], invert: true } },
+      { ...paint('jaw_mask', [52, 24, 76, 30], 'face'), role: 'mask' as const },
       paint('neck', [52, 24, 76, 40], 'face'),
     ],
   };
@@ -93,7 +95,8 @@ async function fixture(t: TestContext) {
     ],
   });
   await put(preparationDeformers, doc);
-  const colors = new Map([['torso', '#744ce5'], ['skirt', '#00a57c'], ['shadow', '#301b2c'], ['__head__/face', '#dd987a']]);
+  const colors = new Map([['torso', '#744ce5'], ['skirt', '#00a57c'], ['shadow', '#301b2c'], ['__head__/face', '#dd987a'],
+    ['__head__/jaw_line', '#14ff20'], ['__head__/jaw_mask', '#ffffff']]);
   const materials = new BodyKraMaterials(directory, async (_document, output, rows) => {
     return Promise.all(rows.map(async row => {
       const bounds = row.bounds ?? (row.groupMask ? [0, 0, 128, 160] : [45, 12, 7, 8]);
@@ -125,8 +128,11 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   assert.equal(body.doc.kind, 'body-nine-axis');
   assert.equal(body.headDoc.kind, 'head-nine-axis');
   validateHeadNineAxis(body.headDoc);
-  assert.deepEqual(body.headDoc.parts[1].textureBounds, f.head.parts[1].textureBounds);
-  assert.equal(body.headTextures[1], null);
+  const neckIndex = body.headDoc.parts.findIndex((part: { id: string }) => part.id === 'neck');
+  const maskIndex = body.headDoc.parts.findIndex((part: { id: string }) => part.id === 'jaw_mask');
+  assert.deepEqual(body.headDoc.parts[neckIndex].textureBounds, f.head.parts[neckIndex].textureBounds);
+  assert.equal(body.headTextures[neckIndex], null);
+  assert.ok(body.headTextures[maskIndex], 'attached head mask part must export its texture for inverted clipping');
   assert.equal(body.rig.framing, 'full-body');
   assert.deepEqual(body.rig.diagnostics, diagnostics);
   assert.ok(body.paintStack.length);
@@ -160,11 +166,11 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   const f = await fixture(t);
   const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
-    json: { doc: f.head, studioLayers: [], textures: [headImage, headImage] },
+    json: { doc: f.head, studioLayers: [], textures: [headImage, headImage, headImage, headImage] },
   }));
   let revision = 0;
   let layers = ids.filter(id => id !== 'face-group').map(id => ({
-    id: uuid(id), uuid: uuid(id), name: id, visible: id !== 'head-mask', opacity: 255,
+    id: uuid(id), uuid: uuid(id), name: id, visible: id !== 'head-mask' && id !== 'jaw_mask', opacity: 255,
     type: id === 'head-mask' ? 'transparencymask' : 'paintlayer',
     depth: 0, parentId: null, blend: 'normal', inheritAlpha: false, passThrough: null,
   }));
@@ -184,10 +190,9 @@ test('studio keeps legacy head follow and switches to one combined preview when 
     const d = (window as any).studioDiagnostics?.();
     return d?.nineAxis.loaded && d.bodyNineAxis.loaded && d.layerSession && !d.busy;
   });
-  const move = (x: number, y: number, options = {}) => page.locator('#stage').evaluate((canvas, { x, y, options }) => {
-    const rect = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
-      clientX: rect.left + rect.width * x, clientY: rect.top + rect.height * y, ...options }));
+  const move = (x: number, y: number, options = {}) => page.evaluate(({ x, y, options }) => {
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: window.innerWidth * x, clientY: window.innerHeight * y, ...options }));
   }, { x, y, options });
   const setFollow = () => page.locator('#effect-nine-axis').evaluate((toggle: HTMLInputElement) => toggle.click());
   const pixels = () => page.locator('#stage').screenshot();
@@ -285,6 +290,13 @@ test('studio keeps legacy head follow and switches to one combined preview when 
 
   await page.locator('#body-nine-axis-show-rig').uncheck();
   const full = await pixels();
+  // Attached head inverted mask (jaw_mask, hidden in KRA) must erase bright-green jaw_line (#14ff20).
+  const fullMeta = await sharp(full).raw().toBuffer({ resolveWithObject: true });
+  let greenPixels = 0;
+  for (let i = 0; i < fullMeta.data.length; i += fullMeta.info.channels) {
+    if (fullMeta.data[i + 1] > 210 && fullMeta.data[i] < 60 && fullMeta.data[i + 2] < 80) greenPixels++;
+  }
+  assert.equal(greenPixels, 0, 'head role=mask layer must erase inverted-clip jaw_line in body renderer');
   await page.locator('#body-nine-axis-show-head').uncheck();
   assert.notDeepEqual(await pixels(), full);
   await page.locator('#body-nine-axis-show-head').check();
@@ -349,12 +361,11 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   });
   const frozen = (await diag()).bodyNineAxis;
   // Exercise the listeners through their browser events, with a pending sample
-  // in the same frame. Both consumers must keep their last presented pose.
-  await page.locator('#stage').evaluate(canvas => {
-    const rect = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
-      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
-    document.querySelector('#fit')!.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+  // in the same frame. Leaving the window must keep both consumers' last pose.
+  await page.evaluate(() => {
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 }));
+    document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));
   });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
   assert.deepEqual((await diag()).bodyNineAxis.pose, frozen.pose);

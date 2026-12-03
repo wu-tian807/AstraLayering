@@ -11,7 +11,6 @@ import { createPointDeformer, rollEvaluatedPoints } from './nine-axis-model.js';
 import {
   NineAxisRenderBase,
   createNineAxisBitmap,
-  linearPaintFragment,
   makePartMesh,
   groupMaskGeometry,
   nativePaintPlan,
@@ -68,7 +67,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     doc.parts.forEach((p, order) => {
       const image = bodyImages[order];
       if (!image || p.material === 'transparent' || p.role === 'head_mount') return;
-      const m = makePartMesh(p, image, order, linearPaintFragment);
+      const m = makePartMesh(p, image, order);
       m.userData.kind = 'body';
       this.scene.add(m);
       this.meshes.set(p.id, m);
@@ -78,14 +77,14 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       const baseOrder = doc.parts.length + 100;
       headDoc.parts.forEach((p, i) => {
         const image = headImages[i];
-        if (!image || p.material === 'transparent' || p.role === 'mask' || /^neck(?:\/|$)/.test(p.id)) return;
+        if (!image || p.material === 'transparent' || (p.role && p.role !== 'mask') || /^neck(?:\/|$)/.test(p.id)) return;
         const id = '__head__/' + p.id;
-        const m = makePartMesh(p, image, baseOrder + i, linearPaintFragment);
+        const m = makePartMesh(p, image, baseOrder + i);
         m.userData.kind = 'head';
         m.userData.headPartId = p.id;
         this.scene.add(m);
         this.meshes.set(id, m);
-        this.headMeshes.set(id, m);
+        if (p.role !== 'mask') this.headMeshes.set(id, m);
       });
     }
 
@@ -123,10 +122,10 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       const [carrierId, carrier] = layer.groupMask ? [undefined, maskAnchors.get(id)] : matches?.length === 1 ? matches[0] : [];
       const part = carrier?.userData.part;
       const grid = part ? (layer.groupMask ? groupMaskGeometry(layer.bounds, part) : savedProjectionGeometry(layer.bounds, part)) : null;
-      const m = grid ? paintMesh(grid.geometry, paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment)
+      const m = grid ? paintMesh(grid.geometry, paintTexture(new THREE.Texture(layer.image), false))
         : layer.headMounted
-          ? makePartMesh({ bbox: [x, y, x + width, y + height], textureBounds: layer.bounds, cols: 1, rows: 1 }, layer.image, index, linearPaintFragment)
-          : paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false), linearPaintFragment);
+          ? makePartMesh({ bbox: [x, y, x + width, y + height], textureBounds: layer.bounds, cols: 1, rows: 1 }, layer.image, index)
+          : paintMesh(new THREE.PlaneGeometry(width, height), paintTexture(new THREE.Texture(layer.image), false));
       if (!grid && !layer.headMounted) m.position.set(x + width / 2, y + height / 2, 0);
       Object.assign(m.userData, { id, layer, kind: 'static', carrier, carrierId, samples: grid?.samples });
       m.renderOrder = this.nativeOrder?.get(id) ?? index;
@@ -143,9 +142,9 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.renderPlan = null;
   }
 
-  composeNative(stack, visible, size) {
+  composeNative(stack, shadows, visible, size) {
     // Body paint keeps source-over slices and the union of visible group masks.
-    this.composePaintStack(stack, null, visible, size, { replaceSlices: false, visibleMaskUnion: true });
+    this.composePaintStack(stack, shadows, visible, size, { replaceSlices: false, visibleMaskUnion: true });
   }
 
   draw(
@@ -166,23 +165,28 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       this.headXY = { x: headX, y: headY, deform: createPointDeformer(this.headDoc, headX, headY) };
     }
     const onBody = (mesh, part, samples) => {
-      if (mesh.userData.bodyPose === this.bodyPose) return;
-      mesh.userData.bodyPose = this.bodyPose;
-      writePoints(mesh, bodyDeform(part, samples));
+      const data = mesh.userData;
+      if (data.bodyPose === this.bodyPose) return;
+      data.bodyPose = this.bodyPose;
+      writePoints(mesh, bodyDeform(part, samples, data.bodyPoints ??= new Float32Array(samples.length)), true);
     };
     const onHead = (mesh, part, samples, projection = false) => {
       const data = mesh.userData, id = projection ? data.id : part.id;
-      if (data.headXY !== this.headXY) { data.headBase = this.headXY.deform(part, samples); data.headXY = this.headXY; }
+      const xyChanged = data.headXY !== this.headXY;
+      if (xyChanged) {
+        data.headBase = this.headXY.deform(part, samples, data.headBase ??= new Float32Array(samples.length));
+        data.headXY = this.headXY;
+      }
       const caster = projection ? part.id : undefined;
       const motion = physics?.affects(id, caster) ? physics : null;
-      if (data.physicsFrame === motion && data.headZ === headZ && data.mount === mount && data.headBase === data.lastHeadBase) return;
+      if (!xyChanged && data.physicsFrame === motion && data.headZ === headZ && data.mount === mount) return;
       let points = data.headBase;
       if (motion) points = motion.apply(id, points, this.headXY.deform, caster,
         data.physicsPoints ??= new Float32Array(points.length));
       if (headZ) points = rollEvaluatedPoints(this.headDoc, part, points, headZ);
-      if (mount) points = mount.transformPoints(points);
-      writePoints(mesh, points, points === data.physicsPoints);
-      Object.assign(data, { headZ, mount, physicsFrame: motion, lastHeadBase: data.headBase });
+      if (mount) points = mount.transformPoints(points, data.mountPoints ??= new Float32Array(points.length));
+      writePoints(mesh, points, true);
+      Object.assign(data, { headZ, mount, physicsFrame: motion });
     };
 
     Object.assign(this.camera, { left: x0, right: x0 + width, top: y0, bottom: y0 + height });
@@ -211,10 +215,11 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       visible.add(id);
     }
 
+    const clipActive = id => visible.has(id) || this.meshes.get(id)?.userData.part?.role === 'mask';
     const clips = new Map();
     for (const p of this.doc.parts) {
       if (p.role !== 'mask' && p.clip && visible.has(p.id)) {
-        const by = p.clip.by.filter(id => visible.has(id));
+        const by = p.clip.by.filter(clipActive);
         if (by.length) clips.set(p.id, { by, invert: p.clip.invert });
         else if (!p.clip.invert) visible.delete(p.id);
       }
@@ -231,7 +236,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
             const headSource = headById.get(cid);
             const matched = headSource?.uuid && bodyByUuid.get(headSource.uuid);
             return matched && this.meshes.has(matched) ? matched : null;
-          }).filter(id => id && visible.has(id)))];
+          }).filter(id => id && clipActive(id)))];
           if (by.length) clips.set(hid, { by, invert: p.clip.invert });
           else if (!p.clip.invert) visible.delete(hid);
         }
@@ -271,18 +276,20 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
         else if (carrier?.userData.kind === 'head') onHead(m, carrier.userData.part, samples, !!layer.projection);
         else if (layer.headMounted && m.userData.bodyPose !== this.bodyPose) {
           m.userData.bodyPose = this.bodyPose;
-          writePoints(m, mount ? mount.transformPoints(grid.points) : grid.points);
+          writePoints(m, mount ? mount.transformPoints(grid.points, m.userData.mountPoints ??= new Float32Array(grid.points.length)) : grid.points, true);
         }
       }
+      m.material.uniforms.paintOpacity.value = this.native
+        ? (this.nativeOpacity.get(id) ?? 1)
+        : (m.userData.part?.role === 'mask' ? 1 : m.userData.part?.shadow?.opacity ?? 1);
     }
 
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    this.renderClipMasks(clips, size);
+    this.renderClipMasks(clips, size, [x0, y0, width, height, size.x, size.y]);
 
     for (const [id, m] of this.meshes) {
       const clip = clips.get(id);
       const u = m.material.uniforms;
-      u.paintOpacity.value = this.native ? this.nativeOpacity.get(id) ?? 1 : m.userData.part?.shadow?.opacity ?? 1;
       m.visible = visible.has(id);
       u.maskPass.value = 0;
       m.material.blendSrc = THREE.OneFactor;
@@ -294,7 +301,12 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
 
     if (this.native) {
       this.renderPlan ??= nativePaintPlan(this.native, this.meshes);
-      this.composeNative(this.renderPlan.stack, visible, size);
+      const { stack, shadows } = this.renderPlan;
+      if (stack.every(layer => layer.direct)) {
+        this.renderer.setClearColor(0, 0);
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.camera);
+      } else this.composeNative(stack, shadows, visible, size);
     } else {
       this.renderer.setClearColor(0, 0);
       this.renderer.clear();

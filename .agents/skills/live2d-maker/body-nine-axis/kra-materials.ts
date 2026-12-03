@@ -143,7 +143,7 @@ export function buildBodyPaintStack(
         id,
         name: layer.name ?? id,
         parent,
-        visible: layer.visible !== '0' || !!bodyParts?.every(part => part.role === 'mask'),
+        visible: layer.visible !== '0' || !!bodyParts?.every(part => part.role === 'mask') || !!headParts?.every(part => part.role === 'mask'),
         opacity: Number(layer.opacity ?? 255) / 255,
         blend: layer.compositeop ?? 'normal',
         inheritAlpha: layer.alphainherit === '1' || (layer.colorspacename === 'RGBA' && layer.channelflags === '1110'),
@@ -195,7 +195,7 @@ export class BodyKraMaterials {
 
     const bodyUuids = new Set(doc.parts.map(p => p.uuid).filter((u): u is string => !!u));
     const headParts = (headDoc?.parts ?? []).filter(p => p.uuid && layers.has(p.uuid) && !bodyUuids.has(p.uuid) &&
-      p.material !== 'transparent' && !p.role && !/^neck(?:\/|$)/.test(p.id));
+      p.material !== 'transparent' && (!p.role || p.role === 'mask') && !/^neck(?:\/|$)/.test(p.id));
     const headUuids = new Set(headParts.map(p => p.uuid!));
     const rows: MaterialRow[] = [];
     const cachedNames = new Map<string, string>();

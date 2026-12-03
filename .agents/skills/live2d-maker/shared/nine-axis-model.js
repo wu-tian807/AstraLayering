@@ -278,12 +278,12 @@ export function inverseWarpPoint(part, points, x, y) {
 // Float32 control storage must not add a second rounding displacement when an
 // identity root carries a source's original function. Detect identity once per
 // prepared grid (also important for neutral groups with fractional spacing).
-function preparedWarp(node, points) {
+function preparedWarp(node, points, roundRest = Math.fround) {
   const [x0, y0, x1, y1] = node.bbox;
   let identity = true;
   for (let j = 0; j <= node.rows && identity; j++) for (let i = 0; i <= node.cols; i++) {
     const k = (j * (node.cols + 1) + i) * 2;
-    if (points[k] !== Math.fround(x0 + (x1 - x0) * i / node.cols) || points[k + 1] !== Math.fround(y0 + (y1 - y0) * j / node.rows)) { identity = false; break; }
+    if (points[k] !== roundRest(x0 + (x1 - x0) * i / node.cols) || points[k + 1] !== roundRest(y0 + (y1 - y0) * j / node.rows)) { identity = false; break; }
   }
   if (identity) return [node, points, true];
   // Pose-dependent displacement, including the same linear edge handles as
@@ -432,17 +432,28 @@ export function deformPoints(doc, node, samples, x, y, out = new Float32Array(sa
 // One synchronous pose snapshot. Callers making edits create a fresh evaluator;
 // only protected independent source mappings persist between frames.
 export function createPointDeformer(doc, x, y) {
-  const byId = new Map(doc.deformers.map(n => [n.id, n])), prepared = prepareNodes(x, y), chains = new Map();
   const sources = doc.axisSources && new Map(doc.axisSources.map(s => [s.axis, s.doc]));
   const X = x && sources ? sourceMapping(sources.get('x'), x, 0) : null;
   const Y = y && sources ? sourceMapping(sources.get(y > 0 ? 'up' : 'down'), 0, y) : null;
   const parts = sources ? new Set(doc.parts.map(p => p.id)) : null;
+  return createGridDeformer(doc, node => keyformAt(node, x, y), { independentAxes: node => {
+    if (!parts?.has(node.id)) return;
+    const ax = X?.get(node.id), ay = Y?.get(node.id);
+    if (ax || ay) return [ax, ay];
+  } });
+}
+
+export function createGridDeformer(doc, formAt, { independentAxes, roundRest } = {}) {
+  const byId = new Map(doc.deformers.map(node => [node.id, node])), grids = new Map(), chains = new Map();
+  const prepared = node => {
+    let grid = grids.get(node);
+    if (!grid) { grid = preparedWarp(node, formAt(node), roundRest); grids.set(node, grid); }
+    return grid;
+  };
   return (node, samples, out = new Float32Array(samples.length)) => {
     let chain = chains.get(node);
-    if (!chain) { chain = parentChain(doc, node, x, y, byId, prepared); chains.set(node, chain); }
-    const sourcePart = parts?.has(node.id);
-    const ax = sourcePart ? X?.get(node.id) : undefined, ay = sourcePart ? Y?.get(node.id) : undefined;
-    return deformPrepared(prepared(node), chain, ax || ay ? [ax, ay] : undefined, samples, out);
+    if (!chain) { chain = parentChain(doc, node, 0, 0, byId, prepared); chains.set(node, chain); }
+    return deformPrepared(prepared(node), chain, independentAxes?.(node), samples, out);
   };
 }
 function deformPrepared(local, chain, axes, samples, out) {

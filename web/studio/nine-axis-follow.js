@@ -1,17 +1,17 @@
-import { followHeadPointer, headPointerPosition, headPreviewAngles, headRollInputBlocked } from '../head-motion.js';
+import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInputBlocked } from '../head-motion.js';
 
 const lower = event => event.key.toLowerCase();
 
 export class NineAxisFollow {
-  constructor({ canvas, wake, read, apply, blocked }) {
-    Object.assign(this, { canvas, wake, read, apply, blocked });
+  constructor({ wake, read, apply, blocked }) {
+    Object.assign(this, { wake, read, apply, blocked });
     this.keys = new Set();
     this.stop();
     document.addEventListener('pointermove', event => this.pointerMove(event), { passive: true });
     for (const event of ['pointerdown', 'pointercancel']) {
       document.addEventListener(event, () => this.stop(), { capture: true, passive: true });
     }
-    canvas.addEventListener('pointerleave', () => this.stop(), { passive: true });
+    document.documentElement?.addEventListener('mouseleave', () => this.stop(), { passive: true });
     document.addEventListener('focusin', event => {
       if (headRollInputBlocked(event.target)) this.stop();
     });
@@ -28,7 +28,7 @@ export class NineAxisFollow {
   }
 
   stop() {
-    this.pointer = this.previous = this.point = this.rollTime = undefined;
+    this.pointer = this.rollTime = undefined;
     this.keys.clear();
     this.tap = 0;
     this.fast = false;
@@ -39,15 +39,15 @@ export class NineAxisFollow {
 
   pointerMove(event) {
     if (!this.following || event.pointerType === 'touch') return;
-    if (event.target !== this.canvas || event.buttons || this.inputBlocked(event.target)) {
+    if (event.buttons || this.inputBlocked(event.target)) {
       this.stop();
       return;
     }
-    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const width = window.innerWidth, height = window.innerHeight;
     if (!width || !height) { this.stop(); return; }
-    // Poses hit the boundary inside the canvas. Clamped input beyond that
-    // inset stays there, and tangential travel slides along the contour.
-    this.pointer = headPointerPosition(event.clientX - left, event.clientY - top, width, height);
+    // Map across the full viewport with an edge inset so sliding along any
+    // side smoothly follows the curved boundary instead of stalling at borders.
+    this.pointer = headPointerPosition(event.clientX, event.clientY, width, height);
     this.wake();
   }
 
@@ -80,10 +80,7 @@ export class NineAxisFollow {
     }
     const pointer = this.pointer;
     this.pointer = undefined;
-    if (pointer) {
-      this.point = followHeadPointer(pointer, this.point ?? pointer, this.previous);
-      this.previous = pointer;
-    }
+    const constrained = pointer && constrainHeadPoint(pointer);
     const elapsed = Math.min(50, now - (this.rollTime ?? now)) / 1000;
     const direction = Number(this.keys.has('d')) - Number(this.keys.has('a'));
     const delta = this.tap + direction * elapsed * (this.fast ? 72 : 36);
@@ -92,7 +89,8 @@ export class NineAxisFollow {
 
     const updates = {};
     for (const { id, pose, axes, roll } of this.read()) {
-      const xy = pointer && axes ? headPreviewAngles(this.point, axes) : pose;
+      const target = pointer && axes ? (axes.plane ? constrained : pointer) : null;
+      const xy = target ? headPreviewAngles(target, axes) : pose;
       const z = roll ? Math.min(roll.max, Math.max(roll.min, pose.z + delta)) : pose.z;
       if (xy.x !== pose.x || xy.y !== pose.y || z !== pose.z) updates[id] = { x: xy.x, y: xy.y, z };
     }

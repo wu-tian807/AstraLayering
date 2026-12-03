@@ -236,7 +236,6 @@ function updateStudio(time) {
 }
 const cameraFocus = new CameraFocus(stage, $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
-  canvas: stage.canvas,
   wake: wakeStudio,
   read: motionDrivers,
   apply: ({ head, body }) => {

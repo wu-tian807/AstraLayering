@@ -1,5 +1,6 @@
 import {
   checkWarpGeometry,
+  createGridDeformer,
   descendants as bodyDescendants,
   dragKeyform,
   inversePoint,
@@ -229,26 +230,9 @@ export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false) {
 }
 
 export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0) {
-  const byId = new Map(doc.deformers.map(n => [n.id, n]));
-  const formCache = new Map();
-  const chainCache = new Map();
-  const getForm = node => {
-    let pts = formCache.get(node);
-    if (!pts) { pts = bodyKeyformAt(node, x, y, z); formCache.set(node, pts); }
-    return pts;
-  };
-  return (node, samples, out = new Float32Array(samples.length)) => {
-    const local = getForm(node);
-    let chain = chainCache.get(node);
-    if (!chain) { chain = parentChain(doc, node, x, y, z, byId, formCache); chainCache.set(node, chain); }
-    for (let i = 0; i < samples.length; i += 2) {
-      let [px, py] = warpPoint(node, local, samples[i], samples[i + 1]);
-      for (let j = 0; j < chain.length; j++) [px, py] = warpPoint(chain[j][0], chain[j][1], px, py);
-      out[i] = px;
-      out[i + 1] = py;
-    }
-    return out;
-  };
+  // Match the original body evaluator even when the rest lattice cannot be
+  // represented exactly by the Float32 keyform.
+  return createGridDeformer(doc, node => bodyKeyformAt(node, x, y, z), { roundRest: value => value });
 }
 
 export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1) {

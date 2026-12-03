@@ -360,20 +360,17 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ > 1);
   await page.keyboard.up('d');
   await follow.check();
-  const move = (x: number) => page.locator('#stage').evaluate((canvas, x) => {
-    const rect = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
-      clientX: rect.left + rect.width * x, clientY: rect.top + rect.height / 2 }));
-  }, x);
+  const move = (x: number) => page.evaluate(x =>
+    document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: innerHeight / 2 })), x);
   const switchTo = (key: string) => workspace(key).evaluate((tab: HTMLElement) => tab.click());
-  await move(.01);
+  await move(36);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value < -20);
   const pose = (await diag()).nineAxis.value;
-  await page.locator('#stage').dispatchEvent('pointerleave', { pointerType: 'mouse' });
+  await page.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave')));
   await switchTo('mask');
   assert.equal((await diag()).nineAxis.value, pose);
   assert.equal((await diag()).effects.posed, true);
-  await move(.99);
+  await move(1364);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value > 20);
   const beforeRoll = (await diag()).nineAxis.valueZ;
   await page.keyboard.down('a');
