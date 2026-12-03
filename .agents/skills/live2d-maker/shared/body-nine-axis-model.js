@@ -1,11 +1,14 @@
 import {
   checkWarpGeometry,
+  descendants as bodyDescendants,
   dragKeyform,
   inversePoint,
   inverseWarpPoint,
   lattice,
   meshIndices,
+  nodes as bodyNodes,
   refine,
+  span,
   warpPoint,
 } from './nine-axis-model.js';
 
@@ -18,21 +21,7 @@ import {
 export const BODY_AXIS_LIMIT = 10;
 export const bodyLevelNames = { body: '脖子＋素体＋配饰', clothing: '衣服与穿戴' };
 
-export const bodyNodes = doc => [...doc.deformers, ...doc.parts];
-
-export function bodyDescendants(doc, id) {
-  const found = new Set([id]);
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const n of bodyNodes(doc)) {
-      if (found.has(n.parent) && !found.has(n.id)) {
-        found.add(n.id);
-        changed = true;
-      }
-    }
-  }
-  return found;
-}
+export { bodyDescendants, bodyNodes };
 
 const formFields = [
   ['keyforms', 'X', 1],
@@ -139,13 +128,6 @@ export function bodyAxisForms(part, axis = 'x') {
 
 export const bodyKeyValues = (part, axis = 'x') =>
   Object.keys(bodyAxisForms(part, axis)).map(Number).sort((a, b) => a - b);
-
-function span(keys, value) {
-  if (value <= keys[0]) return [keys[0], keys[0], 0];
-  if (value >= keys.at(-1)) return [keys.at(-1), keys.at(-1), 0];
-  const i = keys.findIndex((k, n) => value >= k && value <= keys[n + 1]);
-  return [keys[i], keys[i + 1], (value - keys[i]) / (keys[i + 1] - keys[i])];
-}
 
 // Grid form at discrete key triple (x, y, z). Pairwise corner refinements
 // override additive single-axis composition when authored; otherwise single-axis
