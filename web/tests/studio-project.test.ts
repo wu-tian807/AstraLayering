@@ -13,6 +13,7 @@ import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { DEFAULT_HEAD_XY_TO_Z, HEAD_ROLL_LIMIT, type HeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/paint-stack-fixture.ts';
 import sharp from 'sharp';
 
 async function fixture(t: any) {
@@ -222,7 +223,8 @@ test('head-only Studio follows declared diagonal roll and keeps manual roll sepa
   await f.put('nine-axis/step12_head-roll/.completed', '');
   let model = legacy;
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
-    json: { doc: model, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
+    json: { doc: model, paintStack: flatPaintStack(model.parts.map(part => part.id)),
+      studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
   }));
   await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
 
@@ -327,7 +329,8 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await f.put(physicsPath, physics);
   const project = await (await f.get()).json();
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
-    json: { doc: geometry, version: project.nineAxis.version, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
+    json: { doc: geometry, version: project.nineAxis.version, paintStack: flatPaintStack([part.id]),
+      studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
   }));
   await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
   const errors: string[] = [], writes: string[] = [];

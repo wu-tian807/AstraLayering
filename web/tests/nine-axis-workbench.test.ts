@@ -16,6 +16,7 @@ import { readStepSession, writeStepSession } from '../../.agents/skills/live2d-m
 import { stepDeliveries } from '../../.agents/skills/live2d-maker/shared/step-deliveries.ts';
 import { hairRounds, hairRoundLabel } from '../../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
 import { headSideLimit } from '../head-motion.js';
+import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/paint-stack-fixture.ts';
 
 async function fixture(t: any) {
   const root = await mkdtemp(join(tmpdir(), 'nine-workbench-'));
@@ -505,7 +506,12 @@ test('a saved projection follows its posed caster and clips to the posed receive
     },
   };
   const renderer = new HeadNineAxisRenderer(null, engine), texture = { width: 1, height: 1 };
-  renderer.install(doc, doc.parts.map(() => texture));
+  const images = doc.parts.map(() => texture);
+  assert.throws(() => renderer.install(doc, images), /缺少图层栈/);
+  const paintStack = flatPaintStack([caster.id, receiver.id, shade.id, '__studio__/cast']);
+  Object.assign(paintStack[3], { blend: 'multiply', opacity: 100 / 255 });
+  renderer.install(doc, images, paintStack);
+  renderer.composeNative = () => engine.render(renderer.scene);
   renderer.setStaticLayers([{ uuid: 'cast', visible: true, blend: 'multiply', opacity: 100, bounds: [3, 4, 1, 1], order: 2, image: texture,
     projection: { casters: [caster.uuid], receivers: [receiver.uuid] } }]);
   const frame = { x0: 0, y0: 0, width: 100, height: 100 };
@@ -525,7 +531,9 @@ test('a saved projection follows its posed caster and clips to the posed receive
   assert.deepEqual(passLayers, [[caster.id, receiver.id, "__studio__/cast"]]);
   assert.equal(mesh.geometry.attributes.position.version, poseVersion);
   passLayers.length = 0;
-  renderer.draw(frame, 30, 25, shown, undefined, 15, { reuseXY: true, opacity: (part: {id: string}) => part.id === receiver.id ? .5 : 1 });
+  renderer.nativeOpacity.set(receiver.id, .5);
+  renderer.draw(frame, 30, 25, shown, undefined, 15, { reuseXY: true });
+  renderer.nativeOpacity.set(receiver.id, 1);
   assert.deepEqual(passLayers, [[receiver.id], [caster.id, receiver.id, "__studio__/cast"]]);
   passLayers.length = 0;
   renderer.draw(frame, 0, 0, new Set([caster.id]), undefined, 15);

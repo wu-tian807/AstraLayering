@@ -16,6 +16,7 @@ import { kraInheritedAttachments } from '../kra-materials.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
 import type { AgentOptions, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { linkFile } from '../../shared/tests/link-fixture.ts';
+import { flatPaintStack } from '../../shared/tests/paint-stack-fixture.ts';
 import type { FunctionTool } from '../../shared/codex/function-tools.ts';
 import { bodyNineAxisArtifacts, bodyStepFiles } from '../../shared/body-nine-axis.ts';
 import { readBodyProgress, saveBodyProgress } from '../body-progress.ts';
@@ -814,7 +815,9 @@ test('view_body_nine_axis maps explicit head and body axes in either direction a
     levels: [{ id: 'face', includes: ['face'] }],
     parameters: [{ id: 'ParamAngleX', min: -20, max: 40 }, { id: 'ParamAngleY', min: -10, max: 20 }],
   };
-  const view = createBodyViewTool(f.output, join(f.output, 'observations'), async () => ({ doc: solved, textures: new Map(), headDoc }));
+  const view = createBodyViewTool(f.output, join(f.output, 'observations'), async () => ({
+    doc: solved, textures: new Map(), headDoc, paintStack: flatPaintStack(solved.parts.map(part => part.id)),
+  }));
   const result = await invoke(view, { scale: .25, level: 'body', showHead: false, showRig: true, coupleHead: true,
     frames: [{ head: { x: 40, y: -10, z: 15 } }, { x: -5, y: 5, z: 5 }, { x: 5, head: { x: -4 } }] }, t.signal);
   const [headDriven, bodyDriven, explicit] = result.frames;
@@ -1163,7 +1166,9 @@ test('view_body_nine_axis couples Z in both directions and overlays cumulative X
     version: 2, kind: 'head-nine-axis', canvas: model.canvas, parts: [], deformers: [],
     levels: [{ id: 'face', includes: ['face'] }], parameters: [{ id: 'ParamAngleZ', min: -12, max: 20 }],
   };
-  const view = createBodyViewTool(f.zOutput, join(f.zOutput, 'observations'), async () => ({ doc: model, textures: new Map(), headDoc }));
+  const view = createBodyViewTool(f.zOutput, join(f.zOutput, 'observations'), async () => ({
+    doc: model, textures: new Map(), headDoc, paintStack: flatPaintStack(model.parts.map(part => part.id)),
+  }));
   const response = await invoke(view, { scale: .25, level: 'body', showHead: false, showRig: true, coupleHead: true,
     frames: [{ head: { z: -12 } }, { x: 10, z: 5 }, { z: 5 }] }, t.signal);
   const [headDriven, combined, zOnly] = response.frames;

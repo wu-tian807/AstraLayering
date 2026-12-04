@@ -124,8 +124,9 @@ export class HeadNineAxisPanel {
   }
   status(text) { $('#nine-axis-status').textContent = text; }
   install(doc, images, allowPlane = true, staticLayers = [], paintStack) {
-    this.doc = doc; this.view3.install(doc, images, paintStack);
+    this.view3.install(doc, images, paintStack);
     this.view3.setStaticLayers(staticLayers);
+    this.doc = doc;
     this.projections = staticLayers.filter(layer => layer.projection);
     this.allowPlane = allowPlane;
     this.modes = nineAxisPreviewModes(doc, allowPlane);
