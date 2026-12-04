@@ -4,6 +4,9 @@ inputs:
   runner-image:
     description: GitHub-hosted runner label
     required: true
+  full:
+    description: Prepare Chromium and native test tools
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -37,7 +40,7 @@ runs:
         ASTRA_CI_RUNNER_IMAGE: ${{ inputs.runner-image }}
       run: node "$GITHUB_ACTION_PATH/environment.mjs"
 
-    - name: Cache JavaScript dependencies and Chromium
+    - name: Cache JavaScript dependencies
       id: js
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
@@ -64,7 +67,7 @@ runs:
         fi
 
     - name: Cache native test tools
-      if: steps.environment.outputs.image_version != ''
+      if: inputs.full == 'true' && steps.environment.outputs.image_version != ''
       id: native
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
@@ -72,28 +75,28 @@ runs:
         key: astra-ci-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.environment.outputs.runner_image }}-${{ steps.environment.outputs.image_version }}-${{ steps.environment.outputs.playwright }}-${{ hashFiles('.github/actions/ci-environment/action.yml', '.github/actions/ci-environment/native-linux.sh', '.github/actions/ci-environment/native-macos.sh', '.github/actions/ci-environment/native-windows.ps1') }}
 
     - name: Prepare Linux native test tools
-      if: runner.os == 'Linux'
+      if: inputs.full == 'true' && runner.os == 'Linux'
       shell: bash
       env:
         ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
       run: bash "$GITHUB_ACTION_PATH/native-linux.sh"
 
     - name: Prepare macOS native test tools
-      if: runner.os == 'macOS'
+      if: inputs.full == 'true' && runner.os == 'macOS'
       shell: bash
       env:
         ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
       run: bash "$GITHUB_ACTION_PATH/native-macos.sh"
 
     - name: Prepare Windows native test tools
-      if: runner.os == 'Windows'
+      if: inputs.full == 'true' && runner.os == 'Windows'
       shell: pwsh
       env:
         ASTRA_CI_NATIVE_HIT: ${{ steps.native.outputs.cache-hit }}
       run: '& "$env:GITHUB_ACTION_PATH/native-windows.ps1"'
 
     - name: Check Unix test tools
-      if: runner.os != 'Windows'
+      if: inputs.full == 'true' && runner.os != 'Windows'
       shell: bash
       run: |
         ffmpeg=$(command -v ffmpeg)
@@ -103,12 +106,21 @@ runs:
         echo "ASTRA_STUDIO_FFMPEG=$ffmpeg" >> "$GITHUB_ENV"
         echo "ASTRA_TEST_PYTHON=$python" >> "$GITHUB_ENV"
 
+    - name: Cache Chromium
+      if: inputs.full == 'true'
+      id: chromium
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ${{ steps.environment.outputs.chromium }}
+        key: astra-ci-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.environment.outputs.playwright }}
+
     - name: Install Chromium
-      if: steps.js.outputs.cache-hit != 'true'
+      if: inputs.full == 'true' && steps.chromium.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm exec playwright install chromium
 
     - name: Check Chromium startup
+      if: inputs.full == 'true'
       shell: bash
       run: |
         node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close();'

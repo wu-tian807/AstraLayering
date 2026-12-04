@@ -4,11 +4,11 @@
 
 ## 准备与合入
 
-1. 从最新 main 整理发布 PR，更新根版本号与对应更新记录。
-2. 核对升级操作、README 演示和工作台截图；面向 main 的 PR 与 main 的推送共用 Linux、Windows、macOS CI，覆盖类型、管线、Web、打包和启动器检查。
-3. 发布相关文件推送到 main 且三平台检查通过后，工作流自动为该提交创建 `vX.Y.Z` 标签、打包 ZIP 并发布同名 GitHub Release。相同版本已发布时跳过。
+1. 从最新 `main` 整理发布 PR，更新根版本号与对应更新记录，核对升级操作、README 演示和工作台截图。使用 `codex/release-vX.Y.Z` 或 `release/` 下的分支名，也可以为 PR 加上 `release` 标签。
+2. 每个 PR 运行 Linux、Windows、macOS 三项 `Quick` 检查，覆盖类型、路径、文件系统、软件发现和启动。发布 PR 额外运行三项 `Full` 检查，覆盖完整管线、Web、原生 Krita、示例工程和打包。
+3. 等六项检查通过后再合入。发布工作流核对合入提交与 PR 验证过的 Git 文件树一致，然后创建 `vX.Y.Z` 标签、打包 ZIP 并发布同名 GitHub Release。相同版本已发布时跳过。
 
-版本 PR 合入即进入自动发布流程，准备阶段只提交 PR。
+普通合入结束于 PR 检查。若合入后的版本文件树缺少匹配的验证结果，可在 `main` 上手动运行 `Publish release`。手动发布会先为选定的提交重跑六项检查。
 
 ## 本地打包
 
@@ -24,4 +24,4 @@ pnpm release:pack vX.Y.Z
 
 ## 同版本重建
 
-确需替换已发布安装包时，更新 `.github/release-rebuild.json` 的版本、预期标签提交及 Release／资产 ID，通过发布工作流的重建入口处理。普通版本升级不改此文件。
+确需替换已发布安装包时，更新 `.github/release-rebuild.json` 的版本、预期标签提交及 Release／资产 ID，并按发布 PR 流程合入。若需手动重验并发布，启用 `Publish release` 的 `rebuild_existing` 选项。普通版本升级不改此文件。

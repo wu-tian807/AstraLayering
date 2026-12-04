@@ -1,0 +1,82 @@
+name: Release PR checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled]
+    paths: [package.json, .github/release-rebuild.json]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-full-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name || 'release' }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: Full (${{ matrix.platform }})
+    if: >-
+      github.event_name != 'pull_request' ||
+      ((github.event.action != 'labeled' || github.event.label.name == 'release') &&
+      (startsWith(github.head_ref, 'codex/release-') || startsWith(github.head_ref, 'release/') ||
+      contains(github.event.pull_request.labels.*.name, 'release')))
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
+          - { platform: Windows, os: windows-2025, timeout_minutes: 30 }
+          - { platform: macOS, os: macos-15, timeout_minutes: 30 }
+    env:
+      ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-environment
+        with:
+          runner-image: ${{ matrix.os }}
+      - name: Test workflows
+        timeout-minutes: 10
+        env:
+          ASTRA_TEST_KRITA: ''
+        run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
+      - name: Test workbench
+        timeout-minutes: 10
+        run: node .github/ci-tests.mjs . test:web
+      - name: Test release packaging
+        run: pnpm test:release
+      - name: Test workbench launcher
+        run: node --test scripts/start-workbench.test.mjs
+      # Krita initializes its resource database before the bridge is ready.
+      # Keep the native checks serial and outside the workflow worker pool.
+      - name: Test native Krita
+        id: native_krita
+        working-directory: .agents/skills/live2d-maker
+        timeout-minutes: 11
+        run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
+      - name: Test Body Y with native Krita
+        id: native_body
+        working-directory: .agents/skills/live2d-maker
+        timeout-minutes: 6
+        run: node --test --import ./shared/tests/ignore-local-env.ts body-nine-axis/tests/rig-native.test.ts
+      - name: Report Windows Krita startup logs
+        if: failure() && runner.os == 'Windows' && (steps.native_krita.outcome == 'failure' || steps.native_body.outcome == 'failure')
+        shell: pwsh
+        run: |
+          $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+          foreach ($name in @('krita.log', 'kritacrash.log')) {
+            $path = Join-Path $localAppData $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+              Write-Output $name
+              Get-Content -LiteralPath $path -Tail 80
+            }
+          }
+      - uses: ./.github/actions/record-verified-tree
+        if: github.event_name == 'pull_request'
+        with:
+          platform: ${{ matrix.platform }}

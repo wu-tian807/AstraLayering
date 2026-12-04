@@ -1,0 +1,87 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-quick-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name || 'release' }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Quick (${{ matrix.platform }})
+    if: github.event.action != 'labeled' || github.event.label.name == 'release'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Linux, os: ubuntu-24.04 }
+          - { platform: Windows, os: windows-2025 }
+          - { platform: macOS, os: macos-15 }
+    env:
+      ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            .agents/skills/live2d-maker
+            scripts
+            web
+      - uses: ./.github/actions/ci-environment
+        with:
+          runner-image: ${{ matrix.os }}
+          full: 'false'
+      - name: Check publication shell syntax
+        if: runner.os == 'Linux'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          const lines = readFileSync('.github/workflows/release.yml', 'utf8').split('\n  publish:\n')[1].split('\n');
+          let checked = 0;
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i] !== '        run: |') continue;
+            const script = [];
+            while (++i < lines.length && (lines[i].startsWith('          ') || !lines[i].trim())) script.push(lines[i].slice(10));
+            i--;
+            const result = spawnSync('bash', ['-n'], { input: script.join('\n'), encoding: 'utf8' });
+            if (result.error || result.status !== 0) throw new Error(result.stderr || String(result.error));
+            checked++;
+          }
+          if (checked < 5) throw new Error('Publication scripts were not found');
+          console.log('Publication shell scripts checked:', checked);
+          NODE
+      - name: Check workflow types
+        run: pnpm --dir .agents/skills/live2d-maker check
+      - name: Check workbench types
+        run: pnpm check:web
+      - name: Test paths, filesystem and workflow launch
+        working-directory: .agents/skills/live2d-maker
+        shell: bash
+        run: >-
+          node --test --test-timeout=30000 --import ./shared/tests/ignore-local-env.ts
+          shared/tests/task-paths.test.ts shared/tests/windows-cli.test.ts
+          shared/tests/windows-krita-launch.test.ts body-nine-axis/tests/input-paths.test.ts
+      - name: Test workbench paths, software discovery and launch
+        shell: bash
+        run: >-
+          node --test --test-timeout=30000 scripts/start-workbench.test.mjs
+          web/tests/file-paths.test.ts web/tests/software-scan.test.ts
+          web/tests/project-metadata.test.ts
+      - uses: ./.github/actions/record-verified-tree
+        if: >-
+          github.event_name == 'pull_request' &&
+          (startsWith(github.head_ref, 'codex/release-') || startsWith(github.head_ref, 'release/') ||
+          contains(github.event.pull_request.labels.*.name, 'release'))
+        with:
+          platform: ${{ matrix.platform }}
