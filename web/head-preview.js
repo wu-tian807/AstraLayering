@@ -2,27 +2,18 @@ import { validateHeadNineAxis, evaluateHeadCoupledPose, evaluatePoints, headRoll
 import { HeadNineAxisRenderer, shownParts } from './studio/nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './studio/nine-axis-preview.js';
 import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
-import { constrainHeadPoint, headPreviewAngles, headPointerPosition, headRollInputBlocked } from './head-motion.js';
+import { constrainHeadPoint, headPreviewAngles, headPointerPosition } from './head-motion.js';
 
 // One read-only thumbnail, using the same project selection and renderer as
 // Studio. The workflow's existing refresh supplies new intermediate products.
 export class HeadPreview {
-  constructor({ canRoll } = {}) {
-    this.canRoll = canRoll;
+  constructor() {
     this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 }; this.epoch = 0;
-    this.valueZ = 0; this.rollKeys = new Set();
     document.addEventListener('pointermove', event => {
       if (!this.visible || event.buttons || event.pointerType === 'touch') return;
       const pointer = headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight);
       this.target = constrainHeadPoint(pointer); this.animate();
     }, { passive: true });
-    document.addEventListener('keydown', event => this.rollKeyDown(event));
-    document.addEventListener('keyup', event => {
-      if (event.key === 'Shift') this.rollFast = false;
-      this.rollKeys.delete(event.key.toLowerCase());
-      this.animate();
-    });
-    window.addEventListener('blur', () => this.rollKeys.clear());
     document.addEventListener('visibilitychange', () => this.visibilityChanged());
   }
   async update(element, folder) {
@@ -72,7 +63,6 @@ export class HeadPreview {
       const pitchUnlocked=entry.stage==='headPitch'&&this.stage!==entry.stage;
       this.available = true; element.dataset.model = 'available';
       this.stage = entry.stage; this.loadError = false; this.configureMode();
-      this.valueZ = this.limitRoll(this.valueZ);
       await this.loadPhysics(project.physics, controller.signal);
       if (epoch !== this.epoch) return;
       if(pitchUnlocked)this.selectLevel('accessory');
@@ -151,33 +141,15 @@ export class HeadPreview {
   visibilityChanged() {
     if (this.visible) { this.draw(); this.animate(); }
     else {
-      this.rollKeys.clear();
       cancelAnimationFrame(this.frame); this.frame = null;
     }
   }
   parameters() {
     const { x, y } = headPreviewAngles(this.current, this.axes);
     const limit = headRollLimit(this.doc);
-    const pose = evaluateHeadCoupledPose(this.doc, { x, y, z: this.valueZ },
+    const pose = evaluateHeadCoupledPose(this.doc, { x, y },
       { ranges: { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } } });
     return { ParamAngleX: pose.x, ParamAngleY: pose.y, ParamAngleZ: pose.z };
-  }
-  limitRoll(value) {
-    const limit = headRollLimit(this.doc);
-    return Math.max(-limit, Math.min(limit, value));
-  }
-  rollKeyDown(event) {
-    const key = event.key.toLowerCase();
-    if (key === 'shift') this.rollFast = true;
-    if ((key !== 'a' && key !== 'd') || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-        !this.visible || this.canRoll?.() === false || headRollInputBlocked(event.target) || !headRollLimit(this.doc)) return;
-    event.preventDefault();
-    if (event.repeat) return;
-    this.rollKeys.add(key);
-    this.rollFast = event.shiftKey;
-    if (this.rollKeys.size === 1) this.valueZ = this.limitRoll(this.valueZ + (key === 'a' ? -1 : 1) * (this.rollFast ? 5 : 1));
-    this.draw();
-    this.animate();
   }
   draw() {
     if (!this.visible) return;
@@ -198,8 +170,7 @@ export class HeadPreview {
   animate() {
     if (this.frame !== null && this.frame !== undefined || !this.visible) return;
     const moving = () => this.current.x !== this.target.x || this.current.y !== this.target.y;
-    const direction = () => Number(this.rollKeys.has('d')) - Number(this.rollKeys.has('a'));
-    const pending = () => moving() || this.limitRoll(this.valueZ + direction()) !== this.valueZ || this.physics?.needsStep(this.parameters());
+    const pending = () => moving() || this.physics?.needsStep(this.parameters());
     if (!pending()) return;
     let last;
     const tick = time => {
@@ -207,18 +178,14 @@ export class HeadPreview {
       if (!this.visible) return;
       const dt = Math.min(time - (last ?? time - 1000 / 60), 50);
       last = time;
-      const motion = moving(), z = this.valueZ, previous = this.physics?.evaluator();
+      const motion = moving(), previous = this.physics?.evaluator();
       if (motion) {
         const amount = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp(-dt / 85);
         this.current = constrainHeadPoint({ x: this.current.x + (this.target.x - this.current.x) * amount, y: this.current.y + (this.target.y - this.current.y) * amount });
         if (Math.hypot(this.target.x - this.current.x, this.target.y - this.current.y) <= .001) this.current = this.target;
       }
-      if (this.rollKeys.size) {
-        if (headRollInputBlocked(document.activeElement)) this.rollKeys.clear();
-        else this.valueZ = this.limitRoll(z + direction() * (this.rollFast ? 72 : 36) * dt / 1000);
-      }
       this.physics?.step(dt / 1000, this.parameters());
-      if (motion || z !== this.valueZ || previous !== this.physics?.evaluator()) this.draw();
+      if (motion || previous !== this.physics?.evaluator()) this.draw();
       if (pending()) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);
@@ -229,7 +196,7 @@ export class HeadPreview {
     this.renderer?.clear(); this.renderer?.renderer.dispose(); this.renderer = null;
     this.images?.forEach(image => image.close()); this.images = null; this.doc = null; this.version = null; this.canvasSize = this.size = this.view = null;
     this.available = false; this.loadError = false; this.modes = []; this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 };
-    this.intersecting = false; this.valueZ = 0; this.rollKeys.clear();
+    this.intersecting = false;
     this.physics = this.physicsVersion = this.physicsDoc = null; this.physicsError = false;
   }
 }

@@ -53,7 +53,7 @@ test('shared focus eases for 260 ms, interrupts at the current camera and restor
   assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
 });
 
-function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (pose: HeadPose, xy: Partial<HeadPose> | undefined, delta: number) => HeadPose) {
+function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (xy?: Partial<HeadPose>) => HeadPose) {
   const root = new EventTarget();
   const doc = Object.assign(new EventTarget(), {
     documentElement: root,
@@ -72,26 +72,20 @@ function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (pose: H
   const head = { min: -30, max: 30 }, body = { min: -10, max: 10 };
   const input = new NineAxisFollow({ wake() {}, blocked: () => blocked,
     read: () => [
-      { id: 'head', pose: values.head, axes: { x: head, y: head, plane: true }, roll: { min: -12, max: 12 },
-        evaluate: evaluateHead && ((xy: Partial<HeadPose> | undefined, delta: number) => evaluateHead(values.head, xy, delta)) },
-      ...(coupled ? [{ id: 'body', pose: values.body, axes: { x: { min: 0, max: 0 }, y: body, plane: true }, roll: body }] : []),
+      { id: 'head', pose: values.head, axes: { x: head, y: head, plane: true }, evaluate: evaluateHead },
+      ...(coupled ? [{ id: 'body', pose: values.body, axes: { x: { min: 0, max: 0 }, y: body, plane: true } }] : []),
     ],
     apply: (pose: Partial<typeof values>) => { applied++; Object.assign(values, pose); },
   });
   input.configure('physics', owner, true);
   const move = (x: number, y: number, extra = {}) => input.pointerMove({ target: root,
     pointerType: 'mouse', buttons: 0, clientX: x, clientY: y, ...extra });
-  const press = (key: string, extra = {}) => {
-    let consumed = false;
-    input.keyDown({ key, shiftKey: false, preventDefault() { consumed = true; }, ...extra });
-    return consumed;
-  };
-  return { doc, root, win, values, input, move, press, owner, count: () => applied, block: () => { blocked = true; } };
+  return { doc, root, win, values, input, move, owner, count: () => applied, block: () => { blocked = true; } };
 }
 
 for (const coupled of [false, true]) {
   test(`shared follow coalesces viewport input, slides smoothly along boundary and freezes on interruption (coupled: ${coupled})`, t => {
-    const { doc, root, win, values, input, move, owner, count, press } = followFixture(t, coupled);
+    const { doc, root, win, values, input, move, owner, count } = followFixture(t, coupled);
     move(80, 120);
     // Right edge inset (x = 1) at y = +0.5 -> clientY = 400 - 0.5 * (400 - 32) = 216
     move(990, 216);
@@ -127,7 +121,6 @@ for (const coupled of [false, true]) {
       win.dispatchEvent(new Event('focus'));
       input.configure('physics', owner, true);
       move(500, 400);
-      assert.equal(press('d'), true);
       interrupt();
       assert.equal(input.pending, false);
       assert.equal(input.tick(80), false);
@@ -138,38 +131,29 @@ for (const coupled of [false, true]) {
   });
 }
 
-test('head follow uses the driver for diagonal roll, shortcuts and immediate coupling refresh', t => {
+test('head follow evaluates around its persistent offset and refreshes the same pointer', t => {
   const axis = { min: -30, max: 30 };
   const ranges = { x: axis, y: axis, z: { min: -12, max: 12 } };
   const options = { ranges, headXYToZ: .5, secondaryCoupling: true };
-  let baseRoll = 0;
-  const { input, values, move, press } = followFixture(t, false, (current, xy, delta) => {
-    baseRoll += delta;
-    return evaluateHeadCoupledPose(undefined, { ...(xy ?? current), z: baseRoll }, options);
+  const base = { x: -3, y: 0, z: 2 };
+  let pointer = { x: 0, y: 0 };
+  const { input, values, move } = followFixture(t, false, xy => {
+    if (xy) pointer = { x: xy.x ?? 0, y: xy.y ?? 0 };
+    return evaluateHeadCoupledPose(undefined, { x: base.x + pointer.x, y: base.y + pointer.y, z: base.z }, options);
   });
   move(995, 20);
   assert.equal(input.tick(100), true);
-  assert.deepEqual(values.head, { x: 30, y: 30, z: -6 });
-  for (let i = 1; i < 4; i++) {
-    move(995, 20);
-    assert.equal(input.tick(100 + i * 16), false);
-    assert.equal(baseRoll, 0);
-  }
-  assert.equal(press('d'), true);
-  input.keyUp({ key: 'd' });
-  assert.equal(input.tick(164), true);
-  assert.deepEqual(values.head, { x: 30, y: 30, z: -5 });
-  assert.equal(baseRoll, 1);
+  const diagonal = { x: 27, y: 30, z: 2 - (27 / 30) ** .65 * 6 };
+  assert.deepEqual(values.head, diagonal);
+  move(995, 20);
+  assert.equal(input.tick(116), false);
   options.secondaryCoupling = false;
   input.refreshCoupling();
-  assert.deepEqual(values.head, { x: 30, y: 30, z: 1 });
+  assert.deepEqual(values.head, { ...diagonal, z: 2 });
   options.secondaryCoupling = true;
   input.refreshCoupling();
-  assert.deepEqual(values.head, { x: 30, y: 30, z: -5 });
-  move(5, 20);
-  assert.equal(input.tick(180), true);
-  assert.deepEqual(values.head, { x: -30, y: 30, z: 7 });
-  assert.equal(baseRoll, 1);
+  assert.deepEqual(values.head, diagonal);
+  assert.deepEqual(base, { x: -3, y: 0, z: 2 });
 });
 
 test('coupled follow uses separate declared lags, settles to the shared pose and freezes on interruption', t => {
@@ -189,20 +173,19 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
       keyforms: { 0: rest, ...forms }, keyformsY: forms, keyformsZ: forms }],
     parameters: ['X', 'Y', 'Z'].map(axis => ({ id: 'ParamBodyAngle' + axis, min: -10, max: 10, keys: [-10, 0, 10] })),
     headCoupling: { gain: { x: .8, y: .3, z: .6 }, lagMs: 40 },
-    secondaryCoupling: { headXYToZ: .4, bodyXToZ: { gain: .25, lagMs: 200 } },
+    secondaryCoupling: { headXYToZ: .9, bodyXToZ: { gain: .25, lagMs: 200 } },
   });
   const stop = { x: 0, y: 0, z: 0 };
   const values = { head: stop, body: stop, channels: { inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 } };
   const options = { coupleHead: true, secondaryCoupling: true };
-  const headInput = { ...stop };
+  const headInput = { ...stop, z: 1 };
   const pose = () => evaluateBodyCoupledPose(model, undefined, { head: headInput }, options);
   const input = new NineAxisFollow({ wake() {}, blocked: () => false,
     read: () => [{ id: 'body', pose: values.body, channels: values.channels, bodyZ: { min: -10, max: 10 },
-      axes: { x: { min: -30, max: 30 }, y: { min: -25, max: 25 }, plane: true }, roll: { min: -15, max: 15 },
-      evaluate(xy: Partial<BodyPose> | undefined, delta: number, bodyXY: BodyPose): BodyCoupledPose {
+      axes: { x: { min: -30, max: 30 }, y: { min: -25, max: 25 }, plane: true },
+      evaluate(xy?: Partial<BodyPose>): BodyCoupledPose {
         Object.assign(headInput, xy);
-        headInput.z += delta;
-        return evaluateBodyCoupledPose(model, undefined, { head: headInput, ...(xy ? {} : { x: bodyXY.x, y: bodyXY.y }) }, options);
+        return pose();
       },
     }],
     apply: (patch: Partial<typeof values>) => Object.assign(values, patch),
@@ -211,9 +194,10 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   const move = (x: number, y: number) => input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y });
   const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, actual + ' vs ' + expected);
 
-  move(995, 20);
+  move(995, 216);
   assert.equal(input.tick(100), true);
   const target = pose();
+  close(target.channels.bodyZSecondary, .25);
   assert.deepEqual(values.head, target.head);
   const primaryStep = 1 - Math.exp(-16 / 40), secondaryStep = 1 - Math.exp(-16 / 200);
   close(values.body.x, target.x * primaryStep);
@@ -236,14 +220,6 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   options.secondaryCoupling = true;
   input.refreshCoupling();
 
-  input.keyDown({ key: 'd', preventDefault() {} });
-  input.keyUp({ key: 'd' });
-  input.tick(now += 16);
-  finish();
-  assert.equal(headInput.z, 1);
-  assert.deepEqual([values.body.x, values.body.y], [target.x, target.y]);
-  assert.equal(values.body.z, pose().z);
-
   move(5, 780);
   assert.equal(input.tick(now + 16), true);
   assert.deepEqual(values.head, pose().head);
@@ -255,25 +231,20 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   assert.deepEqual(values, held);
 });
 
-test('shared roll applies the same tap and hold to all authored Z ranges and stops in controls', t => {
-  const { input, values, press, block } = followFixture(t, true);
-  assert.equal(press('d', { ctrlKey: true }), false);
-  assert.equal(press('d', { target: { isContentEditable: true } }), false);
-  assert.equal(press('A'), true);
-  input.keyUp({ key: 'a' });
-  input.tick(0);
-  assert.deepEqual([values.head.z, values.body.z], [-1, -1]);
-  assert.equal(press('D', { shiftKey: true }), true);
-  input.tick(10);
-  assert.deepEqual([values.head.z, values.body.z], [4, 4]);
-  assert.equal(press('d', { repeat: true }), true);
-  input.tick(60);
-  assert.deepEqual([values.head.z, values.body.z], [7.6, 7.6]);
-  input.tick(110);
-  assert.deepEqual([values.head.z, values.body.z], [11.2, 10]);
-  block();
-  assert.equal(input.tick(160), false);
+test('follow ignores A and D and still stops when inputs are blocked', t => {
+  const { input, values, doc, move, block } = followFixture(t, true);
+  const pose = structuredClone(values);
+  for (const key of ['a', 'd']) for (const type of ['keydown', 'keyup']) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { key });
+    assert.equal(doc.dispatchEvent(event), true);
+  }
   assert.equal(input.pending, false);
-  assert.equal(press('d'), false);
-  assert.deepEqual([values.head.z, values.body.z], [11.2, 10]);
+  assert.equal(input.tick(16), false);
+  assert.deepEqual(values, pose);
+  move(700, 200);
+  assert.equal(input.pending, true);
+  block();
+  assert.equal(input.tick(32), false);
+  assert.equal(input.pending, false);
+  assert.deepEqual(values, pose);
 });

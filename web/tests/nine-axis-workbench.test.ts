@@ -360,7 +360,7 @@ test('workbench angle inputs exclude side lobes while preserving all main poses 
   assert.equal(projectNineAxisAngles(axes, NaN, 0), null);
 });
 
-test('Z shortcuts use the authored roll limits and preserve the X and Y pose', async t => {
+test('Z key buttons update the base roll and preserve the X and Y pose', async t => {
   const { HeadNineAxisPanel } = await panelModule();
   const doc = composed(), axes = nineAxisCapabilities(doc), elements = new Map<string, any>();
   doc.headRoll = { pivot: [0, 0], parts: [doc.parts[0].id] };
@@ -379,12 +379,15 @@ test('Z shortcuts use the authored roll limits and preserve the X and Y pose', a
     else Reflect.deleteProperty(globalThis, 'document');
   });
   const panel = Object.create(HeadNineAxisPanel.prototype), drawn: number[][] = [];
-  Object.assign(panel, { doc, level: 'face', modes: [{ id: 'face', axes }], value: 8, valueY: 6, valueZ: 0,
+  Object.assign(panel, { doc, level: 'face', modes: [{ id: 'face', axes }], value: 8, valueY: 6, valueZ: 0, basePose: { x: 8, y: 6, z: 0 },
     installPad() {}, syncPose() { drawn.push([this.value, this.valueY, this.valueZ]); } });
   panel.configureLevel();
   const keys = element('#nine-axis-keys-z');
   assert.equal(element('#nine-axis-z').hidden, false);
-  for (const button of [keys.children[0], keys.children[2], keys.children[1]]) button.onclick();
+  for (const [button, z] of [[keys.children[0], -12], [keys.children[2], 12], [keys.children[1], 0]]) {
+    button.onclick();
+    assert.deepEqual(panel.basePose, { x: 8, y: 6, z });
+  }
   assert.deepEqual(drawn, [[8, 6, -12], [8, 6, 12], [8, 6, 0]]);
   delete doc.headRoll;
   panel.configureLevel();
@@ -396,7 +399,7 @@ test('workbench dragging inside excluded lobes follows the boundary tangent in a
   const { HeadNineAxisPanel } = await panelModule();
   for (const side of [-1, 1]) for (const pitch of [-1, 1]) {
     const panel = Object.create(HeadNineAxisPanel.prototype), doc = composed(), before = JSON.stringify(doc);
-    Object.assign(panel, { doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, padDrag: { id: 1, axis: null },
+    Object.assign(panel, { doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, basePose: { x: 0, y: 0, z: 0 }, padDrag: { id: 1, axis: null },
       padCoordinates(event: any) { return { x: event.x, y: event.y }; }, syncPose() {} });
     const move = (x: number, y: number) => panel.padPointerMove({ pointerId: 1, x, y });
     const onBoundary = () => assert.ok(Math.abs(Math.abs(panel.value / 30) - headSideLimit(panel.valueY / 25)) < 1e-12);
@@ -580,15 +583,19 @@ test('dynamic studio preview preserves angles and defers refresh during user edi
   const panel = Object.create(HeadNineAxisPanel.prototype);
   const initial = { folder: '/fixture', nineAxis: { path: 'nine-axis/step04_angles/model/up/deformers.json', version: '1' } };
   let requests = 0, installs = 0;
-  Object.assign(panel, { active: true, project: initial, doc: {}, dirty: new Set(), value: 0, valueY: 12.5,
-    async load(next: any) { installs++; this.project = next; this.value = this.valueY = 0; },
-    setValue(x: number,y: number) { this.value=x; this.valueY=y; }, status(message: string) { assert.fail(message); } });
+  const basePose = { x: 0, y: 4, z: 0 }, pointerXY = { x: 0, y: 8.5 };
+  Object.assign(panel, { active: true, project: initial, doc: {}, dirty: new Set(), axes: nineAxisCapabilities(composed()),
+    value: 0, valueY: 12.5, valueZ: 0, basePose, pointerXY,
+    async load(next: any) { installs++; this.project = next; panel.resetPose(); },
+    syncPose() {}, status(message: string) { assert.fail(message); } });
   t.mock.method(globalThis, 'fetch', async (url: any) => {
     requests++; assert.match(String(url), /nineStage=up/);
     return Response.json({ ...initial, nineAxis: { ...initial.nineAxis, version: '2' } });
   });
   await panel.refresh();
   assert.equal(installs, 1); assert.deepEqual([panel.value,panel.valueY], [0,12.5]);
+  assert.deepEqual(panel.basePose, basePose);
+  assert.deepEqual(panel.pointerXY, pointerXY);
   panel.dirty.add('local edit'); await panel.refresh();
   panel.dirty.clear(); panel.padDrag = { id: 1 }; await panel.refresh();
   assert.equal(requests,1);
@@ -652,7 +659,7 @@ test('pad input updates the pose without rebuilding the authoring tree', async (
   const { HeadNineAxisPanel } = await panelModule();
   const doc = composed(), updates: number[][] = [];
   const panel = Object.assign(Object.create(HeadNineAxisPanel.prototype), {
-    doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, valueZ: 0,
+    doc, axes: nineAxisCapabilities(doc), value: 0, valueY: 0, valueZ: 0, basePose: { x: 0, y: 0, z: 0 },
     padDrag: { id: 1, axis: null },
     padCoordinates(event: { clientX: number; clientY: number }) { return { x: event.clientX, y: event.clientY }; },
     sync() { assert.fail('pose input should not rebuild the tree'); },

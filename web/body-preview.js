@@ -2,10 +2,10 @@ import {
   bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, validateBodyNineAxis,
 } from './studio/body-nine-axis-model.js';
 import { BodyNineAxisRenderer, shownBodyParts } from './studio/body-nine-axis-render.js';
-import { headRollLimit, validateHeadNineAxis } from './studio/nine-axis-model.js';
+import { validateHeadNineAxis } from './studio/nine-axis-model.js';
 import { nineAxisPreviewModes } from './studio/nine-axis-preview.js';
 import { smoothBodyFollow } from './studio/nine-axis-follow.js';
-import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInputBlocked } from './head-motion.js';
+import { constrainHeadPoint, headPointerPosition, headPreviewAngles } from './head-motion.js';
 import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
 
 const stages = { preparation: '身体素材准备', bodyY: '身体 Y 轴', bodyX: '身体 X 轴', bodyZ: '身体 Z 轴' };
@@ -37,21 +37,13 @@ function combinedView(doc, headDoc, layers) {
 export class BodyPreview {
   constructor() {
     this.epoch = 0;
-    this.rollKeys = new Set();
     this.pointer = { x: 0, y: 0 };
-    this.baseRoll = 0;
     document.addEventListener('pointermove', event => {
       if (!this.visible || event.buttons || event.pointerType === 'touch') return;
       this.pointer = constrainHeadPoint(headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight));
       this.pointerPending = true;
       this.animate();
     }, { passive: true });
-    document.addEventListener('keydown', event => this.rollKeyDown(event));
-    document.addEventListener('keyup', event => {
-      if (event.key === 'Shift') this.rollFast = false;
-      this.rollKeys.delete(event.key.toLowerCase());
-    });
-    window.addEventListener('blur', () => this.rollKeys.clear());
     document.addEventListener('visibilitychange', () => this.visibilityChanged());
   }
 
@@ -149,8 +141,6 @@ export class BodyPreview {
     const ranges = bodyCouplingHeadRanges(headDoc);
     const mode = headDoc && nineAxisPreviewModes(headDoc).findLast(mode => mode.available);
     this.headAxes = mode?.axes ?? { ...ranges, plane: true };
-    this.roll = headRollLimit(headDoc) > 0 || authored(this.bodyAxes.z) ? ranges.z : { min: 0, max: 0 };
-    this.baseRoll = this.limitRoll(this.baseRoll);
     this.level = doc.levels.some(level => level.id === this.level) ? this.level : doc.levels[0].id;
     this.shown = shownBodyParts(doc, this.level);
     this.stage = entry.stage;
@@ -183,8 +173,8 @@ export class BodyPreview {
   }
 
   retarget() {
-    const angles = headPreviewAngles(this.pointer, this.headAxes);
-    this.target = evaluateBodyCoupledPose(this.doc, this.headDoc, { head: { ...angles, z: this.baseRoll } }, { coupleHead: true });
+    const head = headPreviewAngles(this.pointer, this.headAxes);
+    this.target = evaluateBodyCoupledPose(this.doc, this.headDoc, { head }, { coupleHead: true });
     this.pointerPending = false;
     this.settled = false;
   }
@@ -222,36 +212,14 @@ export class BodyPreview {
   visibilityChanged() {
     if (this.visible) { this.draw(); this.animate(); }
     else {
-      this.rollKeys.clear();
       cancelAnimationFrame(this.frame);
       this.frame = null;
     }
   }
 
-  limitRoll(value) {
-    return Math.max(this.roll.min, Math.min(this.roll.max, value));
-  }
-
-  rollKeyDown(event) {
-    const key = event.key.toLowerCase();
-    if (key === 'shift') this.rollFast = true;
-    if ((key !== 'a' && key !== 'd') || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-        !this.visible || !authored(this.roll) || headRollInputBlocked(event.target)) return;
-    event.preventDefault();
-    if (event.repeat) return;
-    this.rollKeys.add(key);
-    this.rollFast = event.shiftKey;
-    if (this.rollKeys.size === 1) {
-      this.baseRoll = this.limitRoll(this.baseRoll + (key === 'a' ? -1 : 1) * (this.rollFast ? 5 : 1));
-      this.retarget();
-    }
-    this.animate();
-  }
-
   animate() {
     if (this.frame != null || !this.visible) return;
-    const direction = () => Number(this.rollKeys.has('d')) - Number(this.rollKeys.has('a'));
-    const pending = () => this.pointerPending || !this.settled || this.limitRoll(this.baseRoll + direction()) !== this.baseRoll ||
+    const pending = () => this.pointerPending || !this.settled ||
       this.physics?.needsStep(this.parameters());
     if (!pending()) return;
     let last;
@@ -260,12 +228,7 @@ export class BodyPreview {
       if (!this.visible) return;
       const dt = Math.min(time - (last ?? time - 1000 / 60), 50);
       last = time;
-      if (this.rollKeys.size && headRollInputBlocked(document.activeElement)) this.rollKeys.clear();
-      const roll = this.limitRoll(this.baseRoll + direction() * (this.rollFast ? 72 : 36) * dt / 1000);
-      if (roll !== this.baseRoll || this.pointerPending) {
-        this.baseRoll = roll;
-        this.retarget();
-      }
+      if (this.pointerPending) this.retarget();
       const moving = !this.settled;
       if (moving) {
         const { body, channels, settled } = smoothBodyFollow(this.pose, this.channels, this.target, dt, this.bodyAxes.z);
@@ -312,7 +275,6 @@ export class BodyPreview {
     this.renderer?.clear();
     closeImages(this.images);
     this.images = this.doc = this.headDoc = this.version = this.physics = this.physicsVersion = null;
-    this.rollKeys.clear();
     for (const attr of ['angleX', 'angleY', 'angleZ', 'headX', 'headY', 'headZ']) delete this.element?.dataset[attr];
   }
 
@@ -331,6 +293,5 @@ export class BodyPreview {
     this.intersecting = false;
     this.pointer = { x: 0, y: 0 };
     this.pointerPending = false;
-    this.baseRoll = 0;
   }
 }

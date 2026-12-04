@@ -725,17 +725,17 @@ export function solveBodyX(source, calibration, plan, inputs, options = {}) {
 }
 
 const Z_LIMITS = {
-  chestTiltDeg: [0, 14], pelvisTiltDeg: [-12, 12], pelvisShiftX: [-40, 40],
-  neckTiltDeg: [-6, 8], armGravity: [0, 1], skirtFollow: [0, 1],
+  chestTiltDeg: [0, 18], pelvisTiltDeg: [-12, 12], pelvisShiftX: [-80, 80],
+  neckTiltDeg: [-10, 8], armGravity: [0, 1], skirtFollow: [0, 1],
 };
 const Z_DEFAULTS = {
-  chestTiltDeg: 8, pelvisTiltDeg: 3, pelvisShiftX: 0, neckTiltDeg: 1,
-  armGravity: .75, skirtFollow: .58, footLock: 'both',
+  chestTiltDeg: 10.5, pelvisTiltDeg: 5.5, pelvisShiftX: 0, neckTiltDeg: -1.5,
+  armGravity: .72, skirtFollow: .82, footLock: 'both',
 };
 const Z_STYLES = {
-  c_sway: { chestTiltDeg: 8, pelvisTiltDeg: 3, neckTiltDeg: 1, shift: .018, skirtFollow: .62 },
-  s_curve: { chestTiltDeg: 10, pelvisTiltDeg: -6, neckTiltDeg: -2, shift: -.032, skirtFollow: .68 },
-  upright: { chestTiltDeg: 4, pelvisTiltDeg: 1.5, neckTiltDeg: 0, shift: .008, skirtFollow: .45 },
+  c_sway: { chestTiltDeg: 10.5, pelvisTiltDeg: 5.5, neckTiltDeg: -1.5, shift: .095, skirtFollow: .85 },
+  s_curve: { chestTiltDeg: 12, pelvisTiltDeg: -7, neckTiltDeg: -2.5, shift: -.11, skirtFollow: .88 },
+  upright: { chestTiltDeg: 6, pelvisTiltDeg: 2.5, neckTiltDeg: -.5, shift: .04, skirtFollow: .60 },
 };
 const Z_DIRECTIONS = ['neg', 'pos'];
 const headMountTiltLimit = 14;
@@ -751,7 +751,7 @@ export function suggestBodyZ(rig, plan) {
   if (!Object.hasOwn(Z_STYLES, plan.deformationStyle)) throw Error('身体方案的 deformationStyle 无效');
   const { shift, ...style } = Z_STYLES[plan.deformationStyle];
   return { ...Z_DEFAULTS, ...style,
-    pelvisShiftX: clamp((rig.pelvis[1] - rig.neckBase[1]) * shift, -40, 40),
+    pelvisShiftX: clamp((rig.pelvis[1] - rig.neckBase[1]) * shift, -80, 80),
     footLock: rig.framing === 'full-body' ? 'both' : 'none' };
 }
 
@@ -822,7 +822,7 @@ function bodyZFrame(rig, pose, amount, shoulders = {}) {
     if (region.startsWith('arm_')) return arms[region.slice(4)](p);
     if (region === 'skirt') {
       const hem = smooth(rig.pelvis[1], rig.pelvis[1] + span, p[1]);
-      return rotateAbout(p, rig.pelvis, pelvis, pelvisTilt * mix(1, pose.skirtFollow, hem));
+      return rotateAbout(p, rig.pelvis, pelvis, pelvisTilt * (1 + .55 * pose.skirtFollow * hem));
     }
     if (legs && (region === 'legs' || region.startsWith('leg_'))) {
       let point;

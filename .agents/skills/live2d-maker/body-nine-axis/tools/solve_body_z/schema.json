@@ -29,10 +29,10 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 18 },
         "pelvisTiltDeg": { "type": "number", "minimum": -12, "maximum": 12 },
-        "pelvisShiftX": { "type": "number", "minimum": -40, "maximum": 40 },
-        "neckTiltDeg": { "type": "number", "minimum": -6, "maximum": 8 },
+        "pelvisShiftX": { "type": "number", "minimum": -80, "maximum": 80 },
+        "neckTiltDeg": { "type": "number", "minimum": -10, "maximum": 8 },
         "armGravity": { "type": "number", "minimum": 0, "maximum": 1 },
         "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
         "footLock": { "enum": ["both", "left", "right", "none"] },
@@ -47,10 +47,10 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 18 },
         "pelvisTiltDeg": { "type": "number", "minimum": -12, "maximum": 12 },
-        "pelvisShiftX": { "type": "number", "minimum": -40, "maximum": 40 },
-        "neckTiltDeg": { "type": "number", "minimum": -6, "maximum": 8 },
+        "pelvisShiftX": { "type": "number", "minimum": -80, "maximum": 80 },
+        "neckTiltDeg": { "type": "number", "minimum": -10, "maximum": 8 },
         "armGravity": { "type": "number", "minimum": 0, "maximum": 1 },
         "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
         "footLock": { "enum": ["both", "left", "right", "none"] }

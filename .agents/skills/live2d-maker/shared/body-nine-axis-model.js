@@ -47,7 +47,7 @@ export function resolveBodyHeadCoupling(doc) {
 export function resolveBodySecondaryCoupling(doc) {
   const value = doc?.secondaryCoupling;
   return { headXYToZ: value?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z,
-    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .25, lagMs: value?.bodyXToZ?.lagMs ?? 140 } };
+    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 } };
 }
 
 function validateSecondaryCoupling(value) {
@@ -494,7 +494,9 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;
   if (secondary && bodyXToZ.gain > 0 && input.z === undefined && available.z.min < available.z.max) {
-    bodyZSecondary = body.x * bodyXToZ.gain;
+    const vertical = headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
+    const weight = (1 - Math.min(1, vertical)) ** 2;
+    bodyZSecondary = body.x * bodyXToZ.gain * weight;
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);
   }
   return { ...body, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },

@@ -12,7 +12,7 @@ import { HeadPreview } from './head-preview.js';
 import { BodyPreview } from './body-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-const headPreview = new HeadPreview({ canRoll: () => state.stage !== 7 || !bodyPreview.visible });
+const headPreview = new HeadPreview();
 const bodyPreview = new BodyPreview();
 
 const icons = {

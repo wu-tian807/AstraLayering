@@ -176,26 +176,25 @@ test('newly made combinations become default once; saves preserve manual selecti
   state = nextPreviewSelection(state, modes); assert.equal(state.level, 'accessory');
 });
 
-test('workflow Head preview adds declared diagonal roll while preserving the manual base roll', async () => {
+test('workflow Head preview adds declared diagonal roll and stays neutral for older models', async () => {
   const { HeadPreview } = await previewModule();
   const doc = fixture();
   doc.parameters.push({ id: 'ParamAngleZ', min: -15, max: 15 });
   doc.headRoll = { pivot: [5, 5], parts: [doc.parts[0].id] };
   const preview = Object.assign(Object.create(HeadPreview.prototype), {
-    doc, current: { x: 1, y: 1 }, axes: nineAxisPreviewModes(doc)[0].axes, valueZ: 4,
+    doc, current: { x: 1, y: 1 }, axes: nineAxisPreviewModes(doc)[0].axes,
   });
-  const manual = { ParamAngleX: 30, ParamAngleY: 25, ParamAngleZ: 4 };
-  assert.deepEqual(preview.parameters(), manual);
-  doc.secondaryCoupling = { headXYToZ: .45 };
-  for (let i = 0; i < 5; i++) assert.deepEqual(preview.parameters(), { ...manual, ParamAngleZ: -2.75 });
-  assert.equal(preview.valueZ, 4);
-  preview.valueZ += 1;
-  assert.deepEqual(preview.parameters(), { ...manual, ParamAngleZ: -1.75 });
+  const neutralRoll = { ParamAngleX: 30, ParamAngleY: 25, ParamAngleZ: 0 };
+  assert.deepEqual(preview.parameters(), neutralRoll);
+  doc.secondaryCoupling = { headXYToZ: .9 };
+  for (let i = 0; i < 5; i++) assert.deepEqual(preview.parameters(), { ...neutralRoll, ParamAngleZ: -13.5 });
   preview.current = { x: -1, y: 1 };
-  assert.deepEqual(preview.parameters(), { ...manual, ParamAngleX: -30, ParamAngleZ: 11.75 });
+  assert.deepEqual(preview.parameters(), { ...neutralRoll, ParamAngleX: -30, ParamAngleZ: 13.5 });
+  preview.current = { x: .5, y: .5 };
+  assert.ok(Math.abs(preview.parameters().ParamAngleZ + 5.482704) < 1e-6);
 });
 
-test('workflow preview keeps its off-page pose, drives roll and physics, and stops after settling', async t => {
+test('workflow preview keeps its off-page pose, drives coupled roll and physics, and ignores A and D', async t => {
   const { HeadPreview } = await previewModule();
   const doc = fixture();
   doc.parameters = [
@@ -204,6 +203,9 @@ test('workflow preview keeps its off-page pose, drives roll and physics, and sto
     { id: 'ParamAngleZ', min: -15, max: 15, keys: [-15, 0, 15] },
   ];
   doc.headRoll = { pivot: [5, 5], parts: doc.parts.map((p: {id: string}) => p.id) };
+  doc.secondaryCoupling = { headXYToZ: .9 };
+  doc.authoring.stage = 'head-pitch';
+  for (const part of doc.parts) part.keyformsY = { '-25': rest, 25: rest };
   let frame: FrameRequestCallback | undefined, time = 0;
   const display = Object.assign(new EventTarget(), { hidden: false, activeElement: null, querySelector: () => null });
   for (const [key, value] of Object.entries({
@@ -241,26 +243,27 @@ test('workflow preview keeps its off-page pose, drives roll and physics, and sto
   const initial = preview.physics.evaluator();
   const dispatch = (type: string, props = {}) => display.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), props));
   const advance = () => { const next = frame; assert.ok(next); frame = undefined; next(time += 1000 / 60); };
-  dispatch('pointermove', { pointerType: 'mouse', clientX: 740, clientY: 290, buttons: 0 }); advance();
+  dispatch('pointermove', { pointerType: 'mouse', clientX: 790, clientY: 10, buttons: 0 }); advance();
   const x = element.dataset.angleX;
   assert.ok(Number(x) > 20);
   assert.notEqual(preview.physics.evaluator(), initial);
   assert.equal(draws.at(-1)[6].physics, preview.physics.evaluator());
   dispatch('pointerleave'); advance();
   assert.equal(element.dataset.angleX, x);
-  dispatch('keydown', { key: 'd', shiftKey: true }); advance(); advance();
-  assert.ok(Number(element.dataset.angleZ) > 5);
-  dispatch('keyup', { key: 'd' });
-  assert.match(preview.label.textContent, /Z \d/);
+  const z = element.dataset.angleZ;
+  assert.equal(Number(z), -13.5);
+  assert.match(preview.label.textContent, /Z -13\.5/);
+  for (const key of ['a', 'd']) {
+    assert.equal(dispatch('keydown', { key }), true);
+    assert.equal(dispatch('keyup', { key }), true);
+  }
   for (let i = 0; frame && i < 600; i++) advance();
   assert.equal(frame, undefined);
   assert.equal(preview.physics.snapshot().settled, true);
-  const z = preview.valueZ;
-  preview.rollKeyDown({ key: 'a', target: { closest: () => ({}) }, preventDefault() {} });
-  assert.equal(preview.valueZ, z);
+  assert.equal(element.dataset.angleZ, z);
   preview.intersecting = false;
   dispatch('keydown', { key: 'a' });
-  assert.equal(preview.valueZ, z);
+  assert.equal(element.dataset.angleZ, z);
   assert.equal(frame, undefined);
   await preview.update(element, 'fixture');
   assert.equal(loads, 1);
