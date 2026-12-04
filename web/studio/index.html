@@ -262,7 +262,7 @@
               </div>
             </section>
             <section id="nine-axis-pose-controls" class="panel">
-              <h3>参数</h3>
+              <div class="panel-heading"><h3>参数</h3><button id="nine-axis-pose-reset" class="text-button" type="button" disabled>归零</button></div>
               <div id="nine-axis-pad" data-region="horizontal" tabindex="0" role="group" aria-label="头部角度" aria-describedby="nine-axis-pad-hint" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home">
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                   <path id="nine-axis-pad-plane" />
@@ -281,7 +281,7 @@
                 <div class="nine-param nine-angle-number"><label for="nine-axis-angle-y-number">角度 Y</label><input id="nine-axis-angle-y-number" type="number" step="any" value="0"></div>
                 <div class="nine-keys"><span class="muted">关键形</span><div id="nine-axis-keys-y"></div></div>
               </div>
-              <div id="nine-axis-z" aria-keyshortcuts="A D" hidden>
+              <div id="nine-axis-z" hidden>
                 <div class="nine-param">
                   <label for="nine-axis-angle-z">角度 Z</label>
                   <input id="nine-axis-angle-z" type="range" min="0" max="0" step="1" value="0">
@@ -289,7 +289,6 @@
                 </div>
                 <div class="nine-keys"><span class="muted">关键形</span><div id="nine-axis-keys-z"></div></div>
                 <label class="toggle"><input id="nine-axis-secondary-coupling" type="checkbox" checked disabled>次级联动 (X/Y→Z)</label>
-                <p class="muted">按住 A 左倾、D 右倾，Shift 加快</p>
               </div>
               <p id="nine-axis-other-params" class="muted"></p>
             </section>
@@ -338,7 +337,7 @@
                 <div class="nine-param"><label for="body-nine-axis-y">Body Y</label><input id="body-nine-axis-y" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-y" id="body-nine-axis-y-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-y-keys"></div></div>
               </div>
-              <div class="body-axis" aria-keyshortcuts="A D">
+              <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-z">Body Z</label><input id="body-nine-axis-z" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-z" id="body-nine-axis-z-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-z-keys"></div></div>
               </div>

@@ -833,11 +833,11 @@ const zStep = 'step05_body-z';
 const zPlan = { deformationStyle: 'c_sway', binding: { z: 'forward' } } as const;
 
 test('secondaryCoupling validates each component and fills missing model values independently', () => {
-  const defaults = { headXYToZ: .45, bodyXToZ: { gain: .25, lagMs: 140 } };
+  const defaults = { headXYToZ: .9, bodyXToZ: { gain: .50, lagMs: 140 } };
   assert.deepEqual(resolveBodySecondaryCoupling(doc()), defaults);
   assert.deepEqual(resolveBodySecondaryCoupling(validateBodyNineAxis({
     ...doc(), secondaryCoupling: { headXYToZ: 0, bodyXToZ: { lagMs: 500 } },
-  })), { headXYToZ: 0, bodyXToZ: { gain: .25, lagMs: 500 } });
+  })), { headXYToZ: 0, bodyXToZ: { gain: .50, lagMs: 500 } });
   for (const secondaryCoupling of [null, [], { headXYToZ: Infinity }, { headXYToZ: 1.01 }, { bodyXToZ: null },
     { bodyXToZ: [] }, { bodyXToZ: { gain: -.01 } }, { bodyXToZ: { gain: '0.2' } }, { bodyXToZ: { lagMs: 501 } }]) {
     assert.throws(() => validateBodyNineAxis({ ...doc(), secondaryCoupling }), /secondaryCoupling/);
@@ -857,6 +857,16 @@ test('Y, X and Z bakes progressively declare primary bindings and timing, includ
   const z = solveBodyZ(x, rig, zPlan, {}, { headCoupling: { gain: { z: .8 }, lagMs: 70 } }).doc;
   assert.deepEqual(z.headCoupling, { gain: { x: .72, y: 0, z: .8 }, lagMs: 70 });
   assert.deepEqual(z.secondaryCoupling, resolveBodySecondaryCoupling());
+  const horizontal = evaluateBodyCoupledPose(z, undefined, { head: { x: 30 } }, { coupleHead: true });
+  assert.equal(horizontal.z, horizontal.x * .50);
+  close([horizontal.channels.bodyZSecondary], [3.6]);
+  const mid = evaluateBodyCoupledPose(z, undefined, { head: { x: 15, y: 12.5 } }, { coupleHead: true });
+  close([mid.channels.bodyZSecondary], [.45]);
+  const [upper, lower] = [25, -25].map(y => evaluateBodyCoupledPose(z, undefined,
+    { head: { x: 30, y } }, { coupleHead: true }));
+  close([upper.head.z, lower.head.z, upper.z, lower.z], [-13.5, 13.5, -7.2, 7.2]);
+  assert.equal(upper.channels.bodyZSecondary, 0);
+  assert.equal(lower.channels.bodyZSecondary, 0);
 
   delete y.headCoupling;
   assert.deepEqual(solveBodyX(y, rig, xPlan, {}).doc.headCoupling, { gain: { x: 1, y: .45 }, lagMs: 110 });
@@ -880,8 +890,11 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   const options = { coupleHead: true } as const;
   const pose = evaluateBodyCoupledPose(model, head, input, options);
   assert.deepEqual(pose.timing, { primaryLagMs: 80, secondaryLagMs: 170 });
-  close([pose.x, pose.y, pose.z, pose.head.z], [3.5, 1.5, 1.715, 2.8]);
-  close(Object.values(pose.channels), [-1.2, .84, .875]);
+  const midDiagonal = .406126198178;
+  const headZ = 4 - 4.8 * midDiagonal;
+  const secondaryZ = .21875;
+  close([pose.x, pose.y, pose.z, pose.head.z], [3.5, 1.5, headZ * .3 + secondaryZ, headZ]);
+  close(Object.values(pose.channels), [headZ - 4, headZ * .3, secondaryZ]);
   assert.deepEqual(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).head, input.head);
   assert.equal(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).z, 6);
   assert.deepEqual(evaluateBodyCoupledPose(y, head, input, options).channels,
@@ -891,7 +904,8 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   assert.equal(hasBodySecondaryCoupling(model, head), true);
   assert.equal(hasBodySecondaryCoupling(x, { ...head, secondaryCoupling: { headXYToZ: .8 } }), true);
   const declaredHead = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: .8 } }, input, options);
-  close(Object.values(declaredHead.channels), [-2.4, .48, .875]);
+  const declaredInducedZ = -9.6 * midDiagonal;
+  close(Object.values(declaredHead.channels), [declaredInducedZ, (4 + declaredInducedZ) * .3, secondaryZ]);
   const rolledHead = prepareHeadRoll({ ...joint(), parameters: [
     { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
     { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
@@ -903,6 +917,7 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   assert.equal(withRoll.channels.bodyZPrimary, headPose.z / 15 * 10 * .6);
   const noHeadSecondary = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: 0 } }, input, options);
   assert.equal(noHeadSecondary.channels.inducedHeadZ, 0);
+  assert.equal(noHeadSecondary.channels.bodyZSecondary, .875);
   const disabled = evaluateBodyCoupledPose(model, head, input, { ...options, secondaryCoupling: false });
   close([disabled.x, disabled.y, disabled.z], [pose.x, pose.y, 1.2]);
   assert.deepEqual(disabled.head, input.head);
@@ -922,6 +937,30 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   assert.equal(clipped.z, 5);
 });
 
+test('Body Z accepts wider inputs and suggests distinct stance profiles with capped hip travel', () => {
+  assert.deepEqual(validateBodyZPose({}, 'full-body'), {
+    chestTiltDeg: 10.5, pelvisTiltDeg: 5.5, pelvisShiftX: 0, neckTiltDeg: -1.5, armGravity: .72, skirtFollow: .82, footLock: 'both',
+  });
+  for (const pelvisShiftX of [-80, 80]) {
+    const pose = { chestTiltDeg: 18, pelvisShiftX, neckTiltDeg: -10 };
+    const normalized = validateBodyZPose(pose, 'full-body');
+    for (const [key, value] of Object.entries(pose)) assert.equal(normalized[key as keyof typeof pose], value);
+  }
+  for (const [input, field] of [[{ chestTiltDeg: 18.01 }, /chestTiltDeg/], [{ pelvisShiftX: 80.01 }, /pelvisShiftX/],
+    [{ pelvisShiftX: -80.01 }, /pelvisShiftX/]] as const) assert.throws(() => validateBodyZPose(input, 'full-body'), field);
+  const span = rig.pelvis[1] - rig.neckBase[1];
+  for (const [deformationStyle, chestTiltDeg, pelvisTiltDeg, neckTiltDeg, shift, skirtFollow] of [
+    ['c_sway', 10.5, 5.5, -1.5, .095, .85], ['s_curve', 12, -7, -2.5, -.11, .88], ['upright', 6, 2.5, -.5, .04, .60],
+  ] as const) {
+    assert.deepEqual(suggestBodyZ(rig, { ...zPlan, deformationStyle }), {
+      chestTiltDeg, pelvisTiltDeg, neckTiltDeg, pelvisShiftX: span * shift, skirtFollow, armGravity: .72, footLock: 'both',
+    });
+  }
+  const tall: BodyRig = { ...rig, pelvis: [100, 1600] };
+  assert.equal(suggestBodyZ(tall, zPlan).pelvisShiftX, 80);
+  assert.equal(suggestBodyZ(tall, { ...zPlan, deformationStyle: 's_curve' }).pelvisShiftX, -80);
+});
+
 test('Body Z follows the C, S and upright profiles without shortening the spine or moving the locked feet', () => {
   const upstream = solveBodyX(solveBodyY(doc(), rig, solveY).doc, rig, xPlan, {}).doc;
   const original = structuredClone(upstream);
@@ -937,7 +976,7 @@ test('Body Z follows the C, S and upright profiles without shortening the spine 
     assert.deepEqual(model.parameters?.find(parameter => parameter.id === 'ParamBodyAngleZ')?.keys, BODY_Z_KEYS);
     assert.deepEqual(model.parameters?.filter(parameter => parameter.id !== 'ParamBodyAngleZ'), upstream.parameters);
     assert.deepEqual(resolveBodyHeadCoupling(model), { gain: { x: 1, y: .45, z: .6 }, lagMs: 90 });
-    assert.deepEqual(model.secondaryCoupling, { headXYToZ: .45, bodyXToZ: { gain: .25, lagMs: 140 } });
+    assert.deepEqual(model.secondaryCoupling, { headXYToZ: .9, bodyXToZ: { gain: .50, lagMs: 140 } });
     for (const [i, part] of model.parts.entries()) {
       assert.deepEqual(part.keyforms, upstream.parts[i].keyforms);
       assert.deepEqual(part.keyformsY, upstream.parts[i].keyformsY);
@@ -994,18 +1033,18 @@ test('Body Z clamps the actual head mount below 14 degrees on both sides and res
   const half = { ...upperRig, framing: 'half-body' } as const;
   const plan = { ...zPlan, binding: { z: 'reverse' } } as const;
   const { doc: result, diagnostics: { z } } = solveBodyZ(source, half, plan, {
-    chestTiltDeg: 14, neckTiltDeg: 8, pelvisTiltDeg: 0, pelvisShiftX: 0,
+    chestTiltDeg: 18, neckTiltDeg: 8, pelvisTiltDeg: 0, pelvisShiftX: 0,
   });
   for (const [side, axis] of [['neg', -10], ['pos', 10]] as const) {
     assert.equal(z[side].limitReason, 'head-mount-tilt');
-    assert.ok(z[side].factor > .6 && z[side].factor < .65);
+    assert.ok(z[side].factor > .52 && z[side].factor < .55);
     assert.ok(z[side].minJacobian >= MIN_BODY_JACOBIAN);
     const head = evaluateHeadMountPose(result, 0, 0, axis)!;
     assert.ok(head.rotationDeg * -Math.sign(axis) > 13.95);
     assert.ok(Math.abs(head.rotationDeg) < 14);
     assert.equal(head.rotationDeg, z[side].headMountTiltDeg);
   }
-  assert.throws(() => validateBodyZPose({ neckTiltDeg: -7 }, 'full-body'), /neckTiltDeg/);
+  assert.throws(() => validateBodyZPose({ neckTiltDeg: -10.01 }, 'full-body'), /neckTiltDeg/);
   assert.throws(() => validateBodyZPose({ armGravity: 1.01 }, 'full-body'), /armGravity/);
 });
 
@@ -1047,7 +1086,13 @@ test('Body Z pivots arms and palms rigidly from the shoulders and compensates fo
   const steady = solveBodyZ(model, calibrated, zPlan, { ...torque, skirtFollow: 0 }).doc;
   const sway = solveBodyZ(model, calibrated, zPlan, { ...torque, skirtFollow: 1 }).doc;
   close(skirt(steady, 57, 88), skirt(sway, 57, 88));
-  assert.ok(Math.abs(skirt(steady, 100, 160)[0] - skirt(sway, 100, 160)[0]) > 1);
+  assert.ok(skirt(sway, 100, 160)[0] < skirt(steady, 100, 160)[0] - 1);
+  const reverseHip = { ...torque, pelvisTiltDeg: -4 };
+  const sPlan = { ...zPlan, deformationStyle: 's_curve' } as const;
+  const steadyS = solveBodyZ(model, calibrated, sPlan, { ...reverseHip, skirtFollow: 0 }).doc;
+  const swayS = solveBodyZ(model, calibrated, sPlan, { ...reverseHip, skirtFollow: 1 }).doc;
+  close(skirt(steadyS, 57, 88), skirt(swayS, 57, 88));
+  assert.ok(skirt(swayS, 100, 160)[0] > skirt(steadyS, 100, 160)[0] + 1);
   for (const current of [steady, sway]) {
     assert.ok(skirt(current, 143, 160)[0] - skirt(current, 57, 160)[0] <= 86.001);
   }

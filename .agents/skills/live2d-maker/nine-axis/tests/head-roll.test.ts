@@ -137,13 +137,19 @@ test('head roll follows diagonal X/Y once and never feeds back into X/Y or into 
   const upstream = withHeadLift(18), model = prepareHeadRoll(upstream);
   const input = { x: 30, y: 25, z: 4 };
   assert.equal(hasHeadSecondaryCoupling(model), true);
-  const roll = DEFAULT_HEAD_XY_TO_Z * HEAD_ROLL_LIMIT;
+  const roll = 13.5;
   assert.deepEqual(evaluateHeadCoupledPose(model, input), { ...input, z: 4 - roll, inducedZ: -roll });
   assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, x: -30, z: 14 }),
     { x: -30, y: 25, z: HEAD_ROLL_LIMIT, inducedZ: roll });
   assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, x: 60, y: 80, z: -20 }),
     { x: 30, y: 25, z: -HEAD_ROLL_LIMIT, inducedZ: -roll });
   assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, y: 0 }), { ...input, y: 0, inducedZ: 0 });
+  assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, x: 0 }), { ...input, x: 0, inducedZ: 0 });
+  const mid = evaluateHeadCoupledPose(model, { x: 15, y: 12.5, z: 4 });
+  assert.ok(Math.abs(mid.inducedZ + 5.482704) < 1e-6);
+  assert.ok(Math.abs(mid.inducedZ) > .25 * roll);
+  assert.deepEqual(evaluateHeadCoupledPose(model, { x: 15, y: -12.5 }),
+    { x: 15, y: -12.5, z: -mid.inducedZ, inducedZ: -mid.inducedZ });
   assert.deepEqual(evaluateHeadCoupledPose(model, input, { secondaryCoupling: false }), { ...input, inducedZ: 0 });
   assert.deepEqual(evaluateHeadCoupledPose(model, input, { headXYToZ: 0 }), { ...input, inducedZ: 0 });
   const legacy = { ...model, secondaryCoupling: undefined };

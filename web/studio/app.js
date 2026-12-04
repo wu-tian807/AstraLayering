@@ -241,7 +241,7 @@ const followInput = new NineAxisFollow({
   apply: ({ head, body, channels }) => {
     if (motionPreview === 'body') bodyNineAxis.receivePose(body, head, channels);
     if (head && (motionPreview !== 'body' || bodyNineAxis.headAxes)) {
-      nineAxis.receivePose(head, motionPreview === 'body' ? bodyNineAxis.baseHeadPose.z : undefined);
+      nineAxis.receivePose(head);
     }
   },
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
@@ -614,12 +614,12 @@ function syncMotionPreview(physicsPreview) {
   stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
   if (bodyOwns) {
     if (previous === 'head' && headReady && bodyNineAxis.headAxes) {
-      bodyNineAxis.receivePose(undefined, nineAxis.pose, undefined, nineAxis.baseRoll);
+      bodyNineAxis.receivePose(undefined, nineAxis.pose);
     }
     const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
     nineAxis.activate(headEditor, following, physicsPreview, following, true);
     bodyNineAxis.activate(bodyEditor, following);
-    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose, bodyNineAxis.baseHeadPose.z);
+    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
   } else {
     bodyNineAxis.activate(false, false);
     nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
@@ -695,9 +695,10 @@ nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPan
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   couplingChanged: () => followInput.refreshCoupling(),
-  linkedPose: (pose, baseRoll) => {
-    followInput.stop();
-    bodyNineAxis.receivePose(undefined, pose, undefined, baseRoll);
+  manualPoseChanged: () => followInput.stop(),
+  linkedPose: (pose, reset) => {
+    if (reset) bodyNineAxis.resetHeadPose();
+    else bodyNineAxis.receivePose(undefined, pose);
   },
   reloadProject: project => cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });

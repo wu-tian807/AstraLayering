@@ -15,7 +15,7 @@ import { warpBatch } from './nine-axis-warp.js';
 // where (or, inverted, only where not) the union of its sources' current alpha
 // covers it; a part with role "mask" is never drawn itself, only clips others.
 export const HEAD_ROLL_LIMIT = 15;
-export const DEFAULT_HEAD_XY_TO_Z = 0.45;
+export const DEFAULT_HEAD_XY_TO_Z = 0.9;
 export const levelNames = { face: '脖子＋脸＋五官', hair: '头发', accessory: '头饰' };
 
 export function validateHeadNineAxis(doc) {
@@ -462,7 +462,8 @@ export function evaluateHeadCoupledPose(doc, input = {}, options = {}) {
   const reach = (value, range) => value < 0 ? -range.min : range.max;
   const norm = (value, range) => reach(value, range) > 0 ? value / reach(value, range) : 0;
   const x = clamp(input.x ?? 0, rangeX), y = clamp(input.y ?? 0, rangeY);
-  const contribution = -norm(x, rangeX) * norm(y, rangeY) * gain;
+  const product = -norm(x, rangeX) * norm(y, rangeY);
+  const contribution = (product ? Math.sign(product) * Math.abs(product) ** .65 : 0) * gain;
   const inducedZ = rangeZ.min < rangeZ.max ? contribution * reach(contribution, rangeZ) || 0 : 0;
   return { x, y, z: clamp((input.z ?? 0) + inducedZ, rangeZ), inducedZ };
 }

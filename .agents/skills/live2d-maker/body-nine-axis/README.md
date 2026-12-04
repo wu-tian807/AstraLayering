@@ -36,7 +36,7 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
   - 基于原生 KRA `paintStack` 与蒙版裁切渲染单帧或最多 16 帧联系表（`frames`）。
   - 支持 `grid` 网格叠加与坐标回传、`only` / `hidden` / `masks` / `level`（`body` / `full`），以及通过 `head_mount` 联动预览上游已完成头部（`head: {x, y, z}`）。
   - `showRig` 可叠加当前姿态下的骨盆、脊柱、整头接点、腿和锁地线。
-  - `coupleHead` 与工作台共用求值规则，显式身体角度优先。模型声明的 `Head X/Y → Head Z` 和 `Body X → Body Z` 可通过 `secondaryCoupling: false` 关闭。
+  - `coupleHead` 与工作台共用求值规则，显式身体角度优先。模型启用 `Head X/Y → Head Z` 时，`Body X → Body Z` 在水平跟随时保持全幅，随头部上下角度增加按平方衰减，在头部 Y 轴端点让位于 `Head Z → Body Z`。两路次级联动均可通过 `secondaryCoupling: false` 关闭。
 
 ## 模型与数据约定
 

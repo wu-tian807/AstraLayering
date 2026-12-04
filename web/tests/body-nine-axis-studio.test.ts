@@ -384,9 +384,9 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal(await page.locator('.body-rig-overlay').count(), 0);
   await move(.30, .92);
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -2.5);
-  await page.keyboard.down('d');
-  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.headPose.z > 1);
-  await page.keyboard.up('d');
+  await page.keyboard.press('d');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  assert.equal((await diag()).bodyNineAxis.headPose.z, 0);
   assert.equal((await diag()).bodyNineAxis.pose.z, 0);
   await tab('mask');
   assert.equal((await diag()).motionPreview, 'body');
@@ -443,63 +443,90 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   const spine = page.locator('.body-rig-overlay polyline').first();
   await spine.waitFor({ state: 'attached' });
   const neutralSpine = await spine.getAttribute('points');
-  await page.locator('#body-nine-axis-x').fill('5');
+  await page.locator('#body-nine-axis-x').fill('3');
   await page.waitForFunction(neutral => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== neutral, neutralSpine);
-  const turnedSpine = await spine.getAttribute('points');
   const manualX = (await diag()).bodyNineAxis;
-  assert.deepEqual(manualX.pose, { x: 5, y: 0, z: 0 });
+  assert.deepEqual(manualX.pose, { x: 3, y: 0, z: 0 });
   assert.deepEqual(manualX.headPose, { x: 0, y: 0, z: 0 });
+  await page.locator('#body-nine-axis-y').fill('-2');
+  const turnedSpine = await spine.getAttribute('points');
   await page.locator('#body-nine-axis-z').fill('-5');
   await page.waitForFunction(turned => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== turned, turnedSpine);
-  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 5, y: 0, z: -5 });
-  const coupledZ = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
-    head: { x: 30, y: 30 },
-  }, { coupleHead: true }).z;
-  assert.notEqual(coupledZ, -5);
-  await page.locator('#effect-nine-axis').check();
-  await move(.99, .01);
-  await page.waitForFunction(z => {
-    const { bodyNineAxis } = (window as any).studioDiagnostics();
-    return bodyNineAxis.following && bodyNineAxis.pose.z === z;
-  }, coupledZ);
-  await setFollow();
-  await page.locator('#body-nine-axis-reset').click();
+  const offsets = { x: 3, y: -2, z: -5 };
+  assert.deepEqual((await diag()).bodyNineAxis.pose, offsets);
+  assert.deepEqual((await diag()).bodyNineAxis.basePose, offsets);
 
-  const pressD = () => page.evaluate(() => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true, cancelable: true }));
-    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }));
-  });
-  await page.locator('#body-nine-axis-reset').evaluate((button: HTMLButtonElement) => button.focus());
-  await pressD();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.baseHeadRoll === 1);
-  await setFollow();
-  await move(.99, .01);
-  const snapshot = (await diag()).bodyNineAxis;
+  const follow = page.locator('#effect-nine-axis');
+  await follow.check();
+  await tab('nine-axis');
+  const headOffsets = { x: -5, y: -3, z: 1 };
+  for (const [selector, value] of [['#nine-axis-angle-number', headOffsets.x], ['#nine-axis-angle-y-number', headOffsets.y]] as const) {
+    const input = page.locator(selector);
+    await input.fill(String(value));
+    await input.press('Tab');
+  }
+  await page.locator('#nine-axis-angle-z').fill(String(headOffsets.z));
+  assert.deepEqual((await diag()).nineAxis.basePose, headOffsets);
+  assert.deepEqual((await diag()).bodyNineAxis.basePose, offsets);
+  await tab('body-nine-axis');
+  await follow.focus();
+
   const compare = async (secondaryCoupling: boolean) => {
-    const sample = (await diag()).bodyNineAxis;
-    const expected = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
-      head: { x: sample.headPose.x, y: sample.headPose.y, z: 1 },
+    const coupled = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
+      head: { x: 30 + headOffsets.x, y: 30 + headOffsets.y, z: headOffsets.z },
     }, { coupleHead: true, secondaryCoupling });
-    assert.deepEqual(sample.headPose, expected.head);
-    assert.deepEqual(sample.channels, expected.channels);
-    assert.deepEqual(sample.pose, { x: expected.x, y: expected.y, z: expected.z });
-    assert.equal(sample.baseHeadRoll, 1);
+    const clamp = (value: number) => Math.max(-10, Math.min(10, value));
+    const channels = { ...coupled.channels, bodyZPrimary: offsets.z + coupled.channels.bodyZPrimary };
+    const target = { x: clamp(coupled.x + offsets.x), y: clamp(coupled.y + offsets.y),
+      z: clamp(channels.bodyZPrimary + channels.bodyZSecondary) };
+    await page.waitForFunction(pose => {
+      const d = (window as any).studioDiagnostics().bodyNineAxis;
+      return d.following && d.pose.x === pose.x && d.pose.y === pose.y && d.pose.z === pose.z;
+    }, target);
+    const sample = (await diag()).bodyNineAxis;
+    assert.deepEqual(sample.headPose, coupled.head);
+    assert.deepEqual(sample.channels, channels);
+    assert.deepEqual(sample.basePose, offsets);
     assert.equal(sample.secondaryCoupling, secondaryCoupling);
+    assert.deepEqual((await diag()).nineAxis.basePose, headOffsets);
   };
-  await page.waitForFunction(() => {
-    const d = (window as any).studioDiagnostics().bodyNineAxis;
-    return d.following && d.headPose.x === 30 && d.pose.x === 8 && d.pose.y === 4.5 && d.channels.bodyZSecondary === 2;
-  });
-  assert.equal(snapshot.baseHeadRoll, 1);
+  await move(.99, .01);
   await compare(true);
+  assert.equal(await page.locator('#body-nine-axis-x').inputValue(), '3');
+  assert.equal(await page.locator('#body-nine-axis-z').inputValue(), '-5');
   await toggle.evaluate((box: HTMLInputElement) => box.click());
   await compare(false);
   await toggle.evaluate((box: HTMLInputElement) => box.click());
   await compare(true);
-  // Sampling the same diagonal again must not feed the induced roll back into A/D.
-  await move(.99, .01);
+  for (const key of ['a', 'd']) await page.keyboard.press(key);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
   await compare(true);
+
+  const neutral = { x: 0, y: 0, z: 0 };
+  await tab('nine-axis');
+  await page.locator('#nine-axis-pose-reset').evaluate((button: HTMLButtonElement) => button.click());
+  const centeredHead = await diag();
+  assert.deepEqual(centeredHead.nineAxis.basePose, neutral);
+  assert.deepEqual(centeredHead.bodyNineAxis.headPose, neutral);
+  assert.deepEqual(centeredHead.bodyNineAxis.pose, offsets);
+  await page.locator('#nine-axis-angle-z').fill('3');
+  await tab('body-nine-axis');
+  await page.locator('#body-nine-axis-reset').evaluate((button: HTMLButtonElement) => button.click());
+  const centeredBody = await diag();
+  assert.deepEqual(centeredBody.bodyNineAxis.basePose, neutral);
+  assert.deepEqual(centeredBody.bodyNineAxis.pose, neutral);
+  assert.deepEqual(centeredBody.bodyNineAxis.headPose, neutral);
+  assert.deepEqual(centeredBody.nineAxis.basePose, neutral);
+  assert.equal(centeredBody.nineAxis.valueZ, 0);
+
+  await follow.focus();
+  for (const [pointerY, headZ, bodyZ] of [[.01, -13.5, -5.4], [.99, 13.5, 5.4]]) {
+    await move(.99, pointerY);
+    await page.waitForFunction(({ headZ, bodyZ }) => {
+      const { pose, headPose, channels } = (window as any).studioDiagnostics().bodyNineAxis;
+      return headPose.z === headZ && Math.abs(pose.z - bodyZ) < 1e-8 && channels.bodyZSecondary === 0;
+    }, { headZ, bodyZ });
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -507,7 +534,7 @@ test('workflow Body preview renders head and body together and switches clothing
   const page = await openPage(t, { viewport: { width: 1300, height: 950 } });
   if (!page) return;
   const f = await fixture(t);
-  const head = validateHeadNineAxis({ ...f.head, secondaryCoupling: { headXYToZ: .45 } });
+  const head = validateHeadNineAxis({ ...f.head, secondaryCoupling: { headXYToZ: .9 } });
   await f.put(headPath, head);
   const bakedZ = await f.addZ(await f.addX(await f.addY()));
   await f.put(nineAxisArtifacts.headPhysics, { version: 1, kind: 'physics', groups: [{
@@ -562,21 +589,20 @@ test('workflow Body preview renders head and body together and switches clothing
   await body.locator('[data-body-level="full"]').evaluate((button: HTMLButtonElement) => button.click());
   assert.ok((await colors(bodyCanvas)).clothing > 50);
 
-  const corner = (z: number) => evaluateBodyCoupledPose(bakedZ.doc, head, { head: { x: 30, y: 30, z } }, { coupleHead: true });
-  const waitPose = async (z: number) => {
-    const target = corner(z);
+  const corner = evaluateBodyCoupledPose(bakedZ.doc, head, { head: { x: 30, y: 30 } }, { coupleHead: true });
+  const waitPose = async () => {
     await page.waitForFunction(({ x, y, z, head }) => {
       const data = (document.querySelector('[data-body-preview]') as HTMLElement | null)?.dataset;
       return !!data && Number(data.angleX) === x && Number(data.angleY) === y && Number(data.angleZ) === z && Number(data.headZ) === head.z;
-    }, target);
+    }, corner);
   };
   await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse',
     clientX: window.innerWidth - 1, clientY: 1 })));
-  await waitPose(0);
-  await page.evaluate(() => {
-    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'd', cancelable: true, bubbles: true }));
-  });
-  await waitPose(1);
+  await waitPose();
+  for (const key of ['a', 'd']) await page.keyboard.press(key);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+  assert.equal(Number(await body.getAttribute('data-head-z')), -13.5);
+  await waitPose();
 
   const headCanvas = page.locator('[data-head-preview] canvas');
   await headCanvas.scrollIntoViewIfNeeded();

@@ -3,7 +3,7 @@
   "format": "live2d-export",
   "name": "pink-doll",
   "status": "completed",
-  "exportedAt": "2026-12-04T14:35:08.507Z",
+  "exportedAt": "2026-12-04T16:49:55.282Z",
   "files": {
     "ARCHIVE.md": {
       "bytes": 932,
@@ -74,16 +74,16 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "body-nine-axis/step05_body-z/deformers.json": {
-      "bytes": 523769,
-      "sha256": "babc31f611875006631076fc53b3f99f880dc0e12386c98ee2d780aaa46f4b96"
+      "bytes": 523745,
+      "sha256": "13392b7391f5299e9cef4d5776b99d0c1f3fe5b6b4b866a51d55f0c555e8cc8f"
     },
     "body-nine-axis/step05_body-z/notes.md": {
-      "bytes": 1218,
-      "sha256": "55c8994d58e10d2f68a17417ef6a13243f61fa5dd29263a55e86a11295008f2f"
+      "bytes": 1558,
+      "sha256": "e0953a8fa1a18047c7b59942ddd01d0517101033446bf816595f7bca0be6affa"
     },
     "body-nine-axis/step05_body-z/z.json": {
-      "bytes": 3489,
-      "sha256": "3cc5a81ed7ecd9830a8c905479e5d94b0ab91f1edfa50cf5dd61382c03dcdcf4"
+      "bytes": 3483,
+      "sha256": "44ae094df7ee1e25994d2efc77fa510b0d7379f9e65cffe937644707ae4e6f25"
     },
     "character-assembly/step01/.completed": {
       "bytes": 0,
@@ -386,8 +386,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step12_head-roll/deformers.json": {
-      "bytes": 840215,
-      "sha256": "9f682d4b056b30838526aadb6e5317df11da705e30378b0962cd9b8463f1c79c"
+      "bytes": 840214,
+      "sha256": "5cd32ba1ef165950cc897569017de0fca72dfb573129771f2f98bc630af09439"
     },
     "nine-axis/step13_head-physics/.completed": {
       "bytes": 0,

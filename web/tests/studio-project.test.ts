@@ -11,7 +11,7 @@ import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
 import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow.ts';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
-import { DEFAULT_HEAD_XY_TO_Z, HEAD_ROLL_LIMIT, type HeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
+import { DEFAULT_HEAD_XY_TO_Z, evaluateHeadCoupledPose, HEAD_ROLL_LIMIT, type HeadNineAxis, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/paint-stack-fixture.ts';
 import sharp from 'sharp';
@@ -196,7 +196,7 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.deepEqual(errors, []);
 });
 
-test('head-only Studio follows declared diagonal roll and keeps manual roll separate', { timeout: 40_000 }, async t => {
+test('head-only Studio follows around persistent XYZ offsets, resets the pose and ignores roll keys', { timeout: 40_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1280, height: 850 } });
   if (!page) return;
   const f = await fixture(t);
@@ -232,17 +232,25 @@ test('head-only Studio follows declared diagonal roll and keeps manual roll sepa
     const d = (window as any).studioDiagnostics?.();
     return d?.nineAxis.loaded && !d.busy && d.motionPreview === 'head';
   });
-  const waitPose = (x: number, y: number, z: number, base: number) => page.waitForFunction(({ x, y, z, base }) => {
+  const neutral = { x: 0, y: 0, z: 0 };
+  const waitPose = (pose: HeadPose, base: HeadPose = neutral) => page.waitForFunction(({ pose, base }) => {
     const head = (window as any).studioDiagnostics().nineAxis;
-    return head.value === x && head.valueY === y && head.valueZ === z && head.baseRoll === base;
-  }, { x, y, z, base });
-  const move = (right = true) => page.evaluate(right => {
+    return head.value === pose.x && head.valueY === pose.y && head.valueZ === pose.z &&
+      head.basePose.x === base.x && head.basePose.y === base.y && head.basePose.z === base.z;
+  }, { pose, base });
+  const move = (right = true, midpoint = false) => page.evaluate(({ right, midpoint }) => {
     document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
-      clientX: right ? innerWidth - 1 : 1, clientY: 1 }));
-  }, right);
-  const tap = (key: string) => page.evaluate(key => {
-    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
-  }, key);
+      clientX: midpoint ? innerWidth * .75 - 16 : right ? innerWidth - 1 : 1,
+      clientY: midpoint ? innerHeight * .25 + 16 : 1 }));
+  }, { right, midpoint });
+  const frames = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+  const assertKeysIgnored = async (pose: HeadPose) => {
+    for (const key of ['a', 'd']) await page.keyboard.press(key);
+    await frames();
+    const { value, valueY, valueZ } = await page.evaluate(() => (window as any).studioDiagnostics().nineAxis);
+    assert.deepEqual({ x: value, y: valueY, z: valueZ }, { x: pose.x, y: pose.y, z: pose.z });
+  };
   const secondary = page.locator('#nine-axis-secondary-coupling');
   const follow = page.locator('#effect-nine-axis');
   const secondaryState = () => page.evaluate(() => {
@@ -253,11 +261,11 @@ test('head-only Studio follows declared diagonal roll and keeps manual roll sepa
   await waitLoaded();
   assert.ok(await secondary.isDisabled());
   assert.equal((await secondaryState()).secondaryCouplingAvailable, false);
+  const corner = { x: 30, y: 25, z: 0 };
   await follow.check();
   await move();
-  await waitPose(30, 25, 0, 0);
-  await tap('a');
-  await waitPose(30, 25, -1, -1);
+  await waitPose(corner);
+  await assertKeysIgnored(corner);
 
   model = { ...legacy, secondaryCoupling: { headXYToZ: DEFAULT_HEAD_XY_TO_Z } };
   await f.put(modelPath, JSON.stringify(model));
@@ -266,30 +274,49 @@ test('head-only Studio follows declared diagonal roll and keeps manual roll sepa
   assert.ok(await secondary.isEnabled());
   assert.ok(await secondary.isChecked());
   assert.deepEqual(await secondaryState(), { secondaryCoupling: true, secondaryCouplingAvailable: true });
-  await page.locator('#nine-axis-angle-z').fill('4');
-  await waitPose(0, 0, 4, 4);
+  const reset = page.locator('#nine-axis-pose-reset');
+  assert.ok(await reset.isEnabled());
+  assert.equal(await page.locator('#nine-axis-reset').count(), 1);
   await follow.check();
-  const induced = HEAD_ROLL_LIMIT * DEFAULT_HEAD_XY_TO_Z;
+  await move(true, true);
+  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().nineAxis.valueZ + 5.482704) < .03);
+  const offsets = { x: -5, y: -5, z: 4 };
+  for (const [selector, value] of [['#nine-axis-angle-number', offsets.x], ['#nine-axis-angle-y-number', offsets.y]] as const) {
+    const input = page.locator(selector);
+    await input.fill(String(value));
+    await input.press('Tab');
+  }
+  await page.locator('#nine-axis-angle-z').fill(String(offsets.z));
+  await waitPose(offsets, offsets);
+  await follow.focus();
+  const followed = { x: corner.x + offsets.x, y: corner.y + offsets.y, z: offsets.z };
+  const induced = evaluateHeadCoupledPose(model, followed);
   await move();
-  await waitPose(30, 25, 4 - induced, 4);
-  await tap('d');
-  await waitPose(30, 25, 5 - induced, 5);
+  await waitPose(induced, offsets);
+  await assertKeysIgnored(induced);
   await move(false);
-  await waitPose(-30, 25, 5 + induced, 5);
+  await waitPose(evaluateHeadCoupledPose(model, { ...followed, x: -30 }), offsets);
   await move();
-  await waitPose(30, 25, 5 - induced, 5);
+  await waitPose(induced, offsets);
+  assert.equal(await page.locator('#nine-axis-angle-number').inputValue(), String(offsets.x));
+  assert.equal(await page.locator('#nine-axis-angle-y-number').inputValue(), String(offsets.y));
+  assert.equal(await page.locator('#nine-axis-angle-z').inputValue(), String(offsets.z));
   const canvas = async () => {
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+    await frames();
     return page.locator('#stage').screenshot();
   };
   const coupled = await canvas();
-  // Synthetic clicks leave the pointer at the diagonal while changing the checkbox.
   await secondary.evaluate((box: HTMLInputElement) => box.click());
-  await waitPose(30, 25, 5, 5);
+  await waitPose(followed, offsets);
   assert.equal((await secondaryState()).secondaryCoupling, false);
   assert.notDeepEqual(await canvas(), coupled);
   await secondary.evaluate((box: HTMLInputElement) => box.click());
-  await waitPose(30, 25, 5 - induced, 5);
+  await waitPose(induced, offsets);
+  await reset.evaluate((button: HTMLButtonElement) => button.click());
+  await waitPose(neutral);
+  await secondary.evaluate((box: HTMLInputElement) => box.click());
+  await waitPose(neutral);
+  assert.ok(await follow.isChecked());
 });
 
 test('head physics previews roll, a rigid pivot and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
@@ -403,10 +430,6 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   }, undefined, { timeout: 8000 });
   await page.locator('#nine-axis-angle-number').fill('0');
   await page.locator('#nine-axis-angle-number').press('Tab');
-  await page.locator('#actual').focus();
-  await page.keyboard.down('a');
-  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ < -1);
-  await page.keyboard.up('a');
   const roll = async (z: number) => {
     await workspace('nine-axis').click();
     await page.locator('#nine-axis-angle-z').fill(String(z));
@@ -454,10 +477,6 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
   assert.equal(await page.locator('#fit').textContent(), '聚焦头部');
   assert.equal(await page.locator('#nine-axis-follow').count(), 0);
-  await page.locator('#actual').focus();
-  await page.keyboard.down('d');
-  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.valueZ > 1);
-  await page.keyboard.up('d');
   await follow.check();
   const move = (x: number) => page.evaluate(x =>
     document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: innerHeight / 2 })), x);
@@ -472,9 +491,9 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await move(1364);
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.value > 20);
   const beforeRoll = (await diag()).nineAxis.valueZ;
-  await page.keyboard.down('a');
-  await page.waitForFunction(value => (window as any).studioDiagnostics().nineAxis.valueZ < value - 1, beforeRoll);
-  await page.keyboard.up('a');
+  await page.keyboard.press('a');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  assert.equal((await diag()).nineAxis.valueZ, beforeRoll);
   assert.equal((await diag()).physics.enabled, true);
   await switchTo('lighting');
   const beforeStatic = (await diag()).nineAxis;
