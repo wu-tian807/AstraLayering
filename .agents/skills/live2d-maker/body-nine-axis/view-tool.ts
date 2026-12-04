@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import sharp from 'sharp';
@@ -13,14 +13,17 @@ import {
   bodyKeyformAt,
   bodyNodes,
   evaluateBodyPoints,
+  evaluateBodyCoupledPose,
   validateBodyNineAxis,
   type BodyLevel,
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import type { BodyBuilt } from './kra-materials.ts';
 import { bodyRigPose } from '../shared/body-nine-axis-rig.js';
-import type { Point } from '../shared/nine-axis-model.js';
+import type { HeadNineAxis, Point } from '../shared/nine-axis-model.js';
 import { readBodyRig } from './rig-tool.ts';
+import { readBodyXState } from './x-tool.ts';
+import { readBodyZState } from './z-tool.ts';
 
 const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared');
 const three = dirname(fileURLToPath(import.meta.resolve('three')));
@@ -68,6 +71,8 @@ type FrameArgs = { x?: number; y?: number; z?: number; head?: HeadPose };
 type ViewArgs = FrameArgs & {
   frames?: FrameArgs[];
   showHead?: boolean;
+  coupleHead?: boolean;
+  secondaryCoupling?: boolean;
   showRig?: boolean;
   level?: 'body' | 'full';
   crop?: number[];
@@ -79,7 +84,7 @@ type ViewArgs = FrameArgs & {
 };
 
 function checkAxis(value: unknown, name: string, doc: BodyNineAxis, paramId: string): number {
-  const n = value ?? 0;
+  const n = value;
   if (typeof n !== 'number' || !Number.isFinite(n)) throw Error(`${name} 须为有限数字`);
   const param = doc.parameters?.find(p => p.id === paramId);
   const min = param?.min ?? -BODY_AXIS_LIMIT;
@@ -88,12 +93,19 @@ function checkAxis(value: unknown, name: string, doc: BodyNineAxis, paramId: str
   return n;
 }
 
-function checkHeadPose(head: unknown): { x: number; y: number; z: number } {
-  if (head === undefined) return { x: 0, y: 0, z: 0 };
+function checkHeadPose(head: unknown) {
+  if (head === undefined) return;
   if (!head || typeof head !== 'object' || Array.isArray(head)) throw Error('head 须为 {x?,y?,z?} 对象');
   const { x = 0, y = 0, z = 0 } = head as HeadPose;
   if (![x, y, z].every(v => typeof v === 'number' && Number.isFinite(v))) throw Error('head.x/y/z 须为有限数字');
-  return { x, y, z };
+}
+
+function framePose(args: ViewArgs, doc: BodyNineAxis, headDoc?: HeadNineAxis) {
+  checkHeadPose(args.head);
+  for (const axis of ['x', 'y', 'z'] as const) {
+    if (args[axis] !== undefined) checkAxis(args[axis], axis, doc, 'ParamBodyAngle' + axis.toUpperCase());
+  }
+  return evaluateBodyCoupledPose(doc, headDoc, args, { coupleHead: args.coupleHead, secondaryCoupling: args.secondaryCoupling });
 }
 
 export function createBodyViewTool(
@@ -108,6 +120,9 @@ export function createBodyViewTool(
     async execute(value, signal, context) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as ViewArgs;
+      for (const option of ['coupleHead', 'secondaryCoupling'] as const) {
+        if (args[option] !== undefined && typeof args[option] !== 'boolean') throw Error(option + ' 须为布尔值');
+      }
 
       if (args.frames !== undefined) {
         const { frames, x, y, z, head, ...common } = args;
@@ -136,16 +151,19 @@ export function createBodyViewTool(
           if (!session) await browser.close();
         }
         const root = context?.root ?? taskRootOf(directory);
+        const labelFor = (r: any) => {
+          const label = (value: number) => Math.round(value * 100) / 100;
+          const h = r.head && (args.coupleHead || r.head.x || r.head.y || r.head.z)
+            ? ` H(${[r.head.x, r.head.y, r.head.z].map(label).join(',')})` : '';
+          return `BX=${label(r.x)} BY=${label(r.y)} BZ=${label(r.z)}${h}`;
+        };
+        const labels = results.map(labelFor);
         const columns = Math.min(4, results.length);
-        const cellWidth = Math.max(...results.map(r => r.width));
+        const cellWidth = Math.max(...results.map((r, i) => Math.max(r.width, labels[i].length * 8 + 16)));
         const cellHeight = Math.max(...results.map(r => r.height)) + 28;
         if (cellWidth * columns * cellHeight * Math.ceil(results.length / columns) > 32_000_000) {
           throw Error('多帧预览过大，请降低 scale 或减少帧数');
         }
-        const labelFor = (r: any) => {
-          const h = r.head && (r.head.x || r.head.y || r.head.z) ? ` H(${r.head.x},${r.head.y},${r.head.z})` : '';
-          return `BX=${r.x} BY=${r.y} BZ=${r.z}${h}`;
-        };
         const sheet = await sharp({
           create: {
             width: cellWidth * columns,
@@ -156,12 +174,12 @@ export function createBodyViewTool(
         }).composite([
           ...results.map((result, i) => ({
             input: fromTaskPath(root, result.savedPath),
-            left: (i % columns) * cellWidth,
+            left: (i % columns) * cellWidth + Math.floor((cellWidth - result.width) / 2),
             top: Math.floor(i / columns) * cellHeight + 28,
           })),
           {
             input: Buffer.from(
-              `<svg width="${cellWidth * columns}" height="${cellHeight * Math.ceil(results.length / columns)}"><g fill="white" font-family="sans-serif" font-size="13">${results.map((r, i) => `<text x="${(i % columns) * cellWidth + 8}" y="${Math.floor(i / columns) * cellHeight + 19}">${labelFor(r)}</text>`).join('')}</g></svg>`,
+              `<svg width="${cellWidth * columns}" height="${cellHeight * Math.ceil(results.length / columns)}"><g fill="white" font-family="monospace" font-size="13">${labels.map((label, i) => `<text x="${(i % columns) * cellWidth + 8}" y="${Math.floor(i / columns) * cellHeight + 19}">${label}</text>`).join('')}</g></svg>`,
             ),
             left: 0,
             top: 0,
@@ -191,10 +209,7 @@ export function createBodyViewTool(
 
       const built = await build();
       const doc = validateBodyNineAxis(structuredClone(built.doc));
-      const x = checkAxis(args.x, 'x', doc, 'ParamBodyAngleX');
-      const y = checkAxis(args.y, 'y', doc, 'ParamBodyAngleY');
-      const z = checkAxis(args.z, 'z', doc, 'ParamBodyAngleZ');
-      const head = checkHeadPose(args.head);
+      const { x, y, z, head, channels } = framePose(args, doc, built.headDoc);
       const staticHead = built.studioLayers?.filter(layer => layer.headMounted && !layer.groupMask) ?? [];
       const showHead = args.showHead ?? (!!built.headDoc || !!staticHead.length);
       if (args.showRig !== undefined && typeof args.showRig !== 'boolean') throw Error('showRig 须为布尔值');
@@ -264,8 +279,13 @@ export function createBodyViewTool(
 
       const sx = (val: number) => ((val - x0) * scale).toFixed(1);
       const sy = (val: number) => ((val - y0) * scale).toFixed(1);
-      const rigRecord = args.showRig ? await readBodyRig(directory) : undefined;
-      const rig = rigRecord && bodyRigPose(rigRecord, rigRecord.solveY, rigRecord.diagnostics, y);
+      const rigRecord = args.showRig ? await readBodyRig(directory) ?? await readBodyRig(join(dirname(directory), 'step02_body-y')) : undefined;
+      const xDirectory = basename(directory) === 'step05_body-z' ? join(dirname(directory), 'step04_body-x') : directory;
+      const bodyX = rigRecord ? await readBodyXState(xDirectory) : undefined;
+      const bodyZ = rigRecord ? await readBodyZState(directory) : undefined;
+      const rig = rigRecord && bodyRigPose(rigRecord, rigRecord.solveY, rigRecord.diagnostics, y,
+        bodyX && { value: x, poses: bodyX.solveX, diagnostics: bodyX.diagnostics, plan: bodyX.plan },
+        bodyZ && { value: z, poses: bodyZ.solveZ, diagnostics: bodyZ.diagnostics, plan: bodyZ.plan });
       const rigOverlay = rig ? drawRig(rig, sx, sy, width) : '';
       const overlay = grids.length || rigOverlay
         ? `<svg width="${width}" height="${height}">${grids.map(({ id, cols, rows, points }) => {
@@ -364,6 +384,7 @@ export function createBodyViewTool(
               y,
               z,
               head,
+              channels,
               showHead,
               level: level as BodyLevel | 'full',
               document: built.sourceDocument ?? doc.source?.document,

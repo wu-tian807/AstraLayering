@@ -11,6 +11,7 @@ import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
 import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow.ts';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { DEFAULT_HEAD_XY_TO_Z, HEAD_ROLL_LIMIT, type HeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import sharp from 'sharp';
 
@@ -192,6 +193,101 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(current.physics.available, false);
   assert.deepEqual(['physicsCase', 'caseMarker'].filter(key => Object.hasOwn(current, key)), []);
   assert.deepEqual(errors, []);
+});
+
+test('head-only Studio follows declared diagonal roll and keeps manual roll separate', { timeout: 40_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1280, height: 850 } });
+  if (!page) return;
+  const f = await fixture(t);
+  const image = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#daa573' } }).png().toBuffer();
+  const rest = [[0, 0], [64, 0], [0, 64], [64, 64]];
+  const legacy: HeadNineAxis = {
+    version: 2, kind: 'head-nine-axis', canvas: [64, 64], view: { x: 0, y: 0, width: 64, height: 64 },
+    levels: [{ id: 'face', includes: ['face'] }], deformers: [],
+    parts: [{ id: 'face', level: 'face', texture: 'layers/face.png', textureBounds: [0, 0, 64, 64],
+      bbox: [0, 0, 64, 64], cols: 1, rows: 1, keyforms: { 0: rest, '-30': rest, 30: rest },
+      keyformsY: { '-25': rest, 25: rest } }],
+    headRoll: { pivot: [32, 40], parts: ['face'] },
+    parameters: [{ id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
+      { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
+      { id: 'ParamAngleZ', min: -HEAD_ROLL_LIMIT, max: HEAD_ROLL_LIMIT }],
+  };
+  await f.put('run.json', JSON.stringify({ version: 1, sections: {}, status: 'ready' }));
+  await f.put(studioArtifacts.document, zipSync({
+    'maindoc.xml': strToU8('<DOC><IMAGE width="64" height="64"><layers><layer name="Paint" nodetype="paintlayer" visible="1"/></layers></IMAGE></DOC>'),
+    'mergedimage.png': image,
+  }));
+  const modelPath = nineAxisArtifacts.headRollDeformers;
+  await f.put(modelPath, JSON.stringify(legacy));
+  await f.put('nine-axis/step12_head-roll/.completed', '');
+  let model = legacy;
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
+    json: { doc: model, studioLayers: [], textures: ['data:image/png;base64,' + image.toString('base64')] },
+  }));
+  await page.route(f.base + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+
+  const waitLoaded = () => page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.nineAxis.loaded && !d.busy && d.motionPreview === 'head';
+  });
+  const waitPose = (x: number, y: number, z: number, base: number) => page.waitForFunction(({ x, y, z, base }) => {
+    const head = (window as any).studioDiagnostics().nineAxis;
+    return head.value === x && head.valueY === y && head.valueZ === z && head.baseRoll === base;
+  }, { x, y, z, base });
+  const move = (right = true) => page.evaluate(right => {
+    document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse',
+      clientX: right ? innerWidth - 1 : 1, clientY: 1 }));
+  }, right);
+  const tap = (key: string) => page.evaluate(key => {
+    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+  }, key);
+  const secondary = page.locator('#nine-axis-secondary-coupling');
+  const follow = page.locator('#effect-nine-axis');
+  const secondaryState = () => page.evaluate(() => {
+    const { secondaryCoupling, secondaryCouplingAvailable } = (window as any).studioDiagnostics().nineAxis;
+    return { secondaryCoupling, secondaryCouplingAvailable };
+  });
+  await page.goto(f.base + '/studio?' + new URLSearchParams({ folder: f.project, workspace: 'nine-axis' }));
+  await waitLoaded();
+  assert.ok(await secondary.isDisabled());
+  assert.equal((await secondaryState()).secondaryCouplingAvailable, false);
+  await follow.check();
+  await move();
+  await waitPose(30, 25, 0, 0);
+  await tap('a');
+  await waitPose(30, 25, -1, -1);
+
+  model = { ...legacy, secondaryCoupling: { headXYToZ: DEFAULT_HEAD_XY_TO_Z } };
+  await f.put(modelPath, JSON.stringify(model));
+  await page.reload();
+  await waitLoaded();
+  assert.ok(await secondary.isEnabled());
+  assert.ok(await secondary.isChecked());
+  assert.deepEqual(await secondaryState(), { secondaryCoupling: true, secondaryCouplingAvailable: true });
+  await page.locator('#nine-axis-angle-z').fill('4');
+  await waitPose(0, 0, 4, 4);
+  await follow.check();
+  const induced = HEAD_ROLL_LIMIT * DEFAULT_HEAD_XY_TO_Z;
+  await move();
+  await waitPose(30, 25, 4 - induced, 4);
+  await tap('d');
+  await waitPose(30, 25, 5 - induced, 5);
+  await move(false);
+  await waitPose(-30, 25, 5 + induced, 5);
+  await move();
+  await waitPose(30, 25, 5 - induced, 5);
+  const canvas = async () => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+    return page.locator('#stage').screenshot();
+  };
+  const coupled = await canvas();
+  // Synthetic clicks leave the pointer at the diagonal while changing the checkbox.
+  await secondary.evaluate((box: HTMLInputElement) => box.click());
+  await waitPose(30, 25, 5, 5);
+  assert.equal((await secondaryState()).secondaryCoupling, false);
+  assert.notDeepEqual(await canvas(), coupled);
+  await secondary.evaluate((box: HTMLInputElement) => box.click());
+  await waitPose(30, 25, 5 - induced, 5);
 });
 
 test('head physics previews roll, a rigid pivot and temporary tuning without writing the project', { timeout: 40_000 }, async t => {

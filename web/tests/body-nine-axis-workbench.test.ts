@@ -3,8 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { sectionIds } from '../../.agents/skills/live2d-maker/shared/paths.ts';
-import { bodyNineAxisSteps } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { bodyNineAxisArtifacts, bodyNineAxisSteps } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { acquireBodyPlanLock } from '../../.agents/skills/live2d-maker/body-nine-axis/plan-runner-lock.ts';
 import { bodyNineAxisProgress } from '../body-nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
@@ -40,6 +42,24 @@ test('web presents body-nine-axis right after head nine-axis without registering
   assert.match(bodyYCard, /data-node="7:step02_body-y"/);
   assert.match(bodyYCard, /class="nine-task running" data-body-round="body_y"/);
   assert.doesNotMatch(bodyYCard, /data-node="7:body_y"/);
+  const planCard = nineAxisStepCard(steps[2], {
+    index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),
+  });
+  assert.match(planCard, /data-node="7:step03_body-plan"/);
+  assert.match(planCard, /身体方案/);
+  assert.ok(stepArtifacts[7]['step03_body-plan'].some(item => item.path === bodyNineAxisArtifacts.bodyPlan));
+  for (const [index, id, title, files] of [
+    [3, 'step04_body-x', '身体 X 轴', [bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState]],
+    [4, 'step05_body-z', '身体 Z 轴', [bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState]],
+  ] as const) {
+    const card = nineAxisStepCard(steps[index], {
+      index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),
+    });
+    assert.ok(card.includes(`data-node="7:${id}"`));
+    assert.ok(card.includes(title));
+    assert.doesNotMatch(card, /data-body-round/);
+    assert.deepEqual(stepArtifacts[7][id].map(item => item.path), [...files, `body-nine-axis/${id}/notes.md`]);
+  }
 });
 
 test('bodyNineAxisProgress and snapshot expose read-only progress and KRA preview after head nine-axis', async t => {
@@ -105,9 +125,43 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   assert.equal(completed.reports['step02_body-y']?.path, step + '/report.md');
   assert.equal(completed.body.next, 'done');
   assert.equal(completed.body.rounds[0].status, 'done');
+  assert.equal(completed.states['step03_body-plan'], 'pending');
+  const planDir = dirname(bodyNineAxisArtifacts.bodyPlan);
+  await put(bodyNineAxisArtifacts.bodyPlan, { version: 1, deformationStyle: 'c_sway', binding: { x: 'forward', z: 'reverse' }, reason: '服装适合轻摆。' });
+  await put(planDir + '/.running');
+  const release = await acquireBodyPlanLock(join(taskDir, planDir));
+  try {
+    const runningPlan = await snapshot(taskDir, 'demo', root);
+    assert.equal(runningPlan.sections.at(-1)?.states['step03_body-plan'], 'running');
+    assert.equal(runningPlan.sections.at(-1)?.krita, null);
+  } finally { await release(); }
+  assert.equal((await snapshot(taskDir, 'demo', root)).sections.at(-1)?.states['step03_body-plan'], 'interrupted');
+  await rm(join(taskDir, planDir, '.running'));
+  await put(planDir + '/.completed');
+  for (const [id, model, state] of [
+    ['step04_body-x', bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState],
+    ['step05_body-z', bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState],
+  ] as const) {
+    const stepDir = dirname(model);
+    await put(stepDir + '/.running');
+    const running = await bodyNineAxisProgress(taskDir, new Set(await inventory(taskDir)), errors, true);
+    assert.equal(running.states[id], 'running');
+    assert.equal(running.previews[id]?.path, kra);
+    await rm(join(taskDir, stepDir, '.running'));
+    await put(stepDir + '/.completed');
+    await put(stepDir + '/notes.md', '# 轴向验收');
+    await put(model, { source: { document: kra } });
+    await put(state, { version: 1 });
+    const done = await bodyNineAxisProgress(taskDir, new Set(await inventory(taskDir)), errors);
+    assert.equal(done.states[id], 'done');
+    assert.equal(done.reports[id]?.path, stepDir + '/notes.md');
+  }
   const doneSnap = await snapshot(taskDir, 'demo', root);
+  assert.deepEqual(errors, []);
   assert.equal(doneSnap.sections.at(-1)?.id, 'body-nine-axis');
   assert.equal(doneSnap.sections.at(-1)?.status, 'done');
+  assert.equal(doneSnap.sections.at(-1)?.states['step03_body-plan'], 'done');
+  assert.ok(doneSnap.files.includes(bodyNineAxisArtifacts.bodyPlan));
 });
 
 test('body-nine-axis .running is active only while an independent Krita reservation is live', async t => {
@@ -131,4 +185,37 @@ test('web/app.js wires body-nine-axis after nine-axis in flow and excludes it fr
   assert.match(source, /\{name:'头部九轴',id:'nine-axis'\},\s*\{name:'身体九轴',id:'body-nine-axis'\}/);
   assert.match(source, /mergeStages\s*=\s*\[4,5,6,7\]/);
   assert.match(source, /head-body-nine-axis/);
+});
+
+
+test('Body flow card lists the real steps and links its separate live preview to Studio', async () => {
+  const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  const thumbnail = source.slice(source.indexOf('function bodyThumbnail('), source.indexOf('function flowCard('));
+  const html = runInNewContext(thumbnail + '\nbodyThumbnail();', {
+    bodyPreview: { folder: '/runs/case', available: true }, data: { directory: '/runs/case' }, state: { name: 'case' },
+    sectionSteps, URLSearchParams, icon: () => '', esc: String, statusMark: String, statusLabel,
+    flowStepList(steps: typeof sectionSteps[7], options: { index: number }) {
+      assert.equal(options.index, 7);
+      assert.deepEqual(steps, sectionSteps[7]);
+      return steps.map(step => `<button data-step="7:${step.id}"></button>`).join('');
+    },
+  });
+  assert.match(html, /class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="available"/);
+  assert.match(html, /data-step="7:step05_body-z"/);
+  assert.match(html, /data-body-level="body".*data-body-level="full"/);
+  assert.match(html, /<canvas aria-label="随鼠标运动的头身联动预览"><\/canvas>/);
+  assert.match(html, /href="\.\/studio\?project=case&workspace=body-nine-axis"/);
+
+  const focus = source.slice(source.indexOf('function focusPreviewStep('), source.indexOf('function updateViewURL('));
+  const viewport = { scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 10 }) };
+  const state = { stage: 7, selectedStep: 'step01_preparation', canvasLeft: 0, canvasTop: 0 };
+  const queries: string[] = [];
+  runInNewContext(focus + '\nfocusPreviewStep();', { state, laneScrollTop: () => 0, document: {
+    querySelector(selector: string) {
+      queries.push(selector);
+      return selector === '.flow-scroll' ? viewport : selector === '[data-body-preview]' ? { getBoundingClientRect: () => ({ left: 400 }) } : null;
+    },
+  } });
+  assert.equal(viewport.scrollLeft, 378);
+  assert.deepEqual(queries, ['.flow-scroll', '[data-body-preview]']);
 });

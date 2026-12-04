@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
-import { evaluatePoints, headRollLimit, HEAD_ROLL_LIMIT, kraReferences, nineAxisCapabilities, validateHeadNineAxis, type HeadNineAxis } from '../../shared/nine-axis-model.js';
+import { DEFAULT_HEAD_XY_TO_Z, evaluateHeadCoupledPose, evaluatePoints, hasHeadSecondaryCoupling, headRollLimit,
+  HEAD_ROLL_LIMIT, kraReferences, nineAxisCapabilities, validateHeadNineAxis, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { headRollStep } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
@@ -108,6 +109,50 @@ test('roll keeps the authored head lift and all nested XY geometry at Z=0', () =
   }
 });
 
+test('Step12 authors a default head secondary gain and preserves explicitly authored values including zero', () => {
+  const upstream = corners();
+  assert.deepEqual(prepareHeadRoll(upstream).secondaryCoupling, { headXYToZ: DEFAULT_HEAD_XY_TO_Z });
+  assert.equal(upstream.secondaryCoupling, undefined);
+  for (const headXYToZ of [0, .8]) {
+    const authored = { ...upstream, secondaryCoupling: { headXYToZ } };
+    assert.equal(hasHeadSecondaryCoupling(authored), false);
+    const rolled = prepareHeadRoll(authored);
+    assert.deepEqual(rolled.secondaryCoupling, { headXYToZ });
+    assert.equal(hasHeadSecondaryCoupling(rolled), headXYToZ > 0);
+  }
+});
+
+test('head secondary coupling accepts only a finite declared gain from zero to one', () => {
+  const model = prepareHeadRoll(corners());
+  for (const secondaryCoupling of [null, [], 1, 'on', { gain: .45 }, { headXYToZ: .45, gain: 1 },
+    ...[-.01, 1.01, NaN, Infinity, '0.45', null].map(headXYToZ => ({ headXYToZ }))]) {
+    assert.throws(() => validateHeadNineAxis({ ...model, secondaryCoupling }), /secondaryCoupling/);
+  }
+  for (const secondaryCoupling of [{}, { headXYToZ: 0 }, { headXYToZ: 1 }]) {
+    assert.deepEqual(validateHeadNineAxis({ ...model, secondaryCoupling }).secondaryCoupling, secondaryCoupling);
+  }
+});
+
+test('head roll follows diagonal X/Y once and never feeds back into X/Y or into its base roll', () => {
+  const upstream = withHeadLift(18), model = prepareHeadRoll(upstream);
+  const input = { x: 30, y: 25, z: 4 };
+  assert.equal(hasHeadSecondaryCoupling(model), true);
+  const roll = DEFAULT_HEAD_XY_TO_Z * HEAD_ROLL_LIMIT;
+  assert.deepEqual(evaluateHeadCoupledPose(model, input), { ...input, z: 4 - roll, inducedZ: -roll });
+  assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, x: -30, z: 14 }),
+    { x: -30, y: 25, z: HEAD_ROLL_LIMIT, inducedZ: roll });
+  assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, x: 60, y: 80, z: -20 }),
+    { x: 30, y: 25, z: -HEAD_ROLL_LIMIT, inducedZ: -roll });
+  assert.deepEqual(evaluateHeadCoupledPose(model, { ...input, y: 0 }), { ...input, y: 0, inducedZ: 0 });
+  assert.deepEqual(evaluateHeadCoupledPose(model, input, { secondaryCoupling: false }), { ...input, inducedZ: 0 });
+  assert.deepEqual(evaluateHeadCoupledPose(model, input, { headXYToZ: 0 }), { ...input, inducedZ: 0 });
+  const legacy = { ...model, secondaryCoupling: undefined };
+  assert.equal(hasHeadSecondaryCoupling(legacy), false);
+  assert.deepEqual(evaluateHeadCoupledPose(legacy, input), { ...input, inducedZ: 0 });
+  assert.deepEqual(evaluateHeadCoupledPose(upstream, input, { headXYToZ: 1 }), { ...input, z: 0, inducedZ: 0 });
+  assert.deepEqual(input, { x: 30, y: 25, z: 4 });
+});
+
 test('the deterministic roll step requires completed corners and can retry using the same saved KRA', async t => {
   const root = await mkdtemp(join(tmpdir(), 'head-roll-')), task = join(root, 'case'), nine = join(task, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -133,6 +178,7 @@ test('the deterministic roll step requires completed corners and can retry using
   assert.deepEqual((await readdir(output)).sort(), ['.completed', 'deformers.json']);
   const modelPath = join(output, 'deformers.json'), saved = await readFile(modelPath, 'utf8');
   assert.deepEqual(JSON.parse(saved), kraReferences(prepareHeadRoll(original)));
+  assert.deepEqual(JSON.parse(saved).secondaryCoupling, { headXYToZ: DEFAULT_HEAD_XY_TO_Z });
   await rename(marker, join(nine, upstream, '.running'));
   await runWorkflow(options, dependencies);
   assert.equal(await readFile(modelPath, 'utf8'), saved);

@@ -1,20 +1,31 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { bodyKeyformAt, createBodyPointDeformer, evaluateBodyPoints, lattice, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyY, type BodyRig } from '../../shared/body-nine-axis-rig.js';
+import sharp from 'sharp';
+import { bodyKeyformAt, createBodyPointDeformer, evaluateBodyCoupledPose, evaluateBodyPoints, evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodySecondaryCoupling, validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
+import { BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyX, solveBodyY, solveBodyZ,
+  suggestBodyX, suggestBodyZ, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../../shared/body-nine-axis-rig.js';
+import { evaluateHeadCoupledPose, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
+import { prepareHeadRoll } from '../../nine-axis/head-roll.ts';
+import { joint } from '../../nine-axis/tests/axis-fixtures.ts';
 import { kraLayers } from '../../shadow/delivery.ts';
 import { kraInheritedAttachments } from '../kra-materials.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
-import type { AgentTask } from '../../shared/agents/dispatcher.ts';
+import type { AgentOptions, AgentTask } from '../../shared/agents/dispatcher.ts';
+import { linkFile } from '../../shared/tests/link-fixture.ts';
 import type { FunctionTool } from '../../shared/codex/function-tools.ts';
-import { bodyStepFiles } from '../../shared/body-nine-axis.ts';
-import { readBodyProgress } from '../body-progress.ts';
+import { bodyNineAxisArtifacts, bodyStepFiles } from '../../shared/body-nine-axis.ts';
+import { readBodyProgress, saveBodyProgress } from '../body-progress.ts';
 import { createBodyRigTool, verifyBodyYDelivery } from '../rig-tool.ts';
 import { runWorkflow } from '../run.ts';
+import { createBodyPlanTool, readBodyPlan, verifyBodyPlanDelivery } from '../plan-tool.ts';
+import { createBodyXTool, readBodyXState, verifyBodyXDelivery } from '../x-tool.ts';
+import { createBodyZTool, readBodyZState, verifyBodyZDelivery } from '../z-tool.ts';
+import { createBodyEditTool } from '../edit-tool.ts';
+import { createBodyViewTool } from '../view-tool.ts';
 
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, tolerance = .001) => {
   assert.equal(a.length, b.length);
@@ -240,6 +251,159 @@ test('Step02 requires preparation, dry-runs without writes, and resumes the pers
   assert.equal(JSON.parse(await readFile(join(step, 'rig.json'), 'utf8')).version, 1);
 });
 
+const planStep = 'step03_body-plan';
+const submission = { deformationStyle: 'c_sway', binding: { x: 'forward', z: 'reverse' }, reason: '  蓬松短裙与自然站姿适合柔和摇摆。  ' };
+
+async function planFixture(t: TestContext) {
+  const f = await taskFixture(t);
+  const task = dirname(f.section);
+  const sourceColor = 'input/character.png';
+  const source = join(f.upstream, 'source.json');
+  const image = join(task, sourceColor);
+  await mkdir(dirname(image));
+  const rgba = Buffer.from([
+    255, 0, 0, 255, 0, 255, 0, 255,
+    0, 0, 255, 255, 255, 255, 255, 255,
+  ]);
+  await sharp(rgba, { raw: { width: 2, height: 2, channels: 4 } }).png().toFile(image);
+  await writeFile(source, JSON.stringify({ version: 1, sourceColor }));
+  const solver = createBodyRigTool(f.step, f.upstream, { bindKra: false });
+  const { revision } = await invoke(solver, {}, t.signal);
+  await invoke(solver, { revision, rig, solveY: { ...solveY, down: { ...solveY.down, footLock: 'left' } } }, t.signal);
+  await saveBodyProgress(f.step, [{ id: 'body_y', prompts: ['prompts/body-y.md'] }], ['body_y']);
+  return { ...f, task, source, image, rgba, plan: join(task, bodyNineAxisArtifacts.bodyPlan), tool: createBodyPlanTool(task) };
+}
+
+test('plan tool returns the saved composite, scoped rig summary, and a scaled crop of its real pixels', async t => {
+  const f = await planFixture(t);
+  const view = async (args: object) => {
+    const result = await f.tool.execute(args, t.signal);
+    assert.equal(result.success, true);
+    const [metadata, image] = result.contentItems;
+    assert.equal(metadata.type, 'inputText');
+    assert.equal(image.type, 'inputImage');
+    assert.ok(image.imageUrl.startsWith('data:image/png;base64,'));
+    return { metadata: JSON.parse(metadata.text), png: sharp(Buffer.from(image.imageUrl.split(',')[1], 'base64')) };
+  };
+  const original = await view({});
+  assert.deepEqual(original.metadata, {
+    image: { width: 2, height: 2, crop: [0, 0, 2, 2], scale: 1 },
+    rig: { framing: 'full-body', footLock: { down: 'left', up: 'both' }, regions: ['head_mount', 'leg_left', 'leg_right', 'neck', 'skirt', 'upper_body'] },
+    plan: null,
+  });
+  assert.deepEqual(await original.png.raw().toBuffer(), f.rgba);
+  const detail = await view({ crop: [1, 0, 1, 1], scale: 4 });
+  assert.deepEqual(detail.metadata.image, { width: 4, height: 4, crop: [1, 0, 1, 1], scale: 4 });
+  assert.deepEqual(await detail.png.raw().toBuffer(), Buffer.from(Array.from({ length: 16 }, () => [0, 255, 0, 255]).flat()));
+  assert.deepEqual((await view({ scale: .25 })).metadata.image, { width: 1, height: 1, crop: [0, 0, 2, 2], scale: .25 });
+  await assert.rejects(() => view({ crop: [1, 1, 2, 1] }), /超出原图/);
+  await assert.rejects(() => view({ scale: .24 }), /scale/);
+  await rm(join(f.step, 'deformers.json'));
+  assert.deepEqual((await view({})).metadata.rig.regions, ['skirt', 'upper_body']);
+  await assert.rejects(access(dirname(f.plan)), { code: 'ENOENT' });
+});
+
+test('plan tool rejects missing, unreadable, and out-of-task sourceColor files', async t => {
+  const f = await planFixture(t);
+  const view = () => f.tool.execute({}, t.signal);
+  await writeFile(f.source, '{}');
+  await assert.rejects(view, /缺少 sourceColor/);
+  await writeFile(f.source, JSON.stringify({ sourceColor: 'input/missing.png' }));
+  await assert.rejects(view, /无法读取.*完整角色合成图/);
+  await writeFile(f.source, JSON.stringify({ sourceColor: f.image }));
+  await writeFile(f.image, 'invalid png');
+  await assert.rejects(view, /无法读取图片/);
+  const outside = join(f.root, 'outside.png');
+  await writeFile(outside, 'outside the task');
+  await writeFile(f.source, JSON.stringify({ sourceColor: outside }));
+  await assert.rejects(view, /sourceColor 必须指向任务目录内/);
+  const link = join(dirname(f.image), 'linked.png');
+  if (!await linkFile(t, outside, link)) return;
+  await writeFile(f.source, JSON.stringify({ sourceColor: 'input/linked.png' }));
+  await assert.rejects(view, /sourceColor 必须指向任务目录内/);
+});
+
+test('plan tool checks both modes and atomically replaces a validated plan', async t => {
+  const f = await planFixture(t);
+  const submit = (args: object) => invoke(f.tool, args, t.signal);
+  await assert.rejects(() => submit({ ...submission, scale: 1 }), /不可混用/);
+  await assert.rejects(() => submit({ ...submission, crop: [0, 0, 1, 1] }), /不可混用/);
+  await assert.rejects(() => submit({ deformationStyle: submission.deformationStyle }), /binding/);
+  await assert.rejects(() => submit({ ...submission, deformationStyle: 'invalid' }), /deformationStyle/);
+  await assert.rejects(() => submit({ ...submission, binding: { x: 'forward', z: 'invalid' } }), /binding/);
+  await assert.rejects(() => submit({ ...submission, reason: ' \t\n' }), /reason/);
+  await assert.rejects(() => verifyBodyPlanDelivery(dirname(f.plan)), /缺少 plan.json/);
+  const plan = { ...submission, version: 1, reason: submission.reason.trim() };
+  assert.deepEqual(await submit(submission), { saved: true, plan });
+  assert.equal(await readFile(f.plan, 'utf8'), JSON.stringify({ version: 1, deformationStyle: plan.deformationStyle, binding: plan.binding, reason: plan.reason }, null, 2) + '\n');
+  assert.deepEqual((await submit({})).plan, plan);
+  const replacement = await submit({ ...submission, deformationStyle: 'upright' });
+  assert.deepEqual(await readBodyPlan(dirname(f.plan)), replacement.plan);
+  assert.deepEqual(await readdir(dirname(f.plan)), ['plan.json']);
+  await verifyBodyPlanDelivery(dirname(f.plan));
+});
+
+test('Step03 checks upstreams and delivery, dry-runs without writes, and resumes its own agent without Krita', async t => {
+  const f = await planFixture(t);
+  const directory = dirname(f.plan);
+  const options = { name: 'demo', dir: f.root, step: planStep };
+  await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step01_preparation/);
+  await writeFile(join(f.upstream, '.completed'), '');
+  await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step02_body-y/);
+  await writeFile(join(f.step, '.completed'), '');
+  await rm(join(f.upstream, 'deformers.json'));
+  assert.match(await runWorkflow({ ...options, dryRun: true }), /\[dry-run\] body-nine-axis\/step03_body-plan/);
+  assert.match(await runWorkflow({ name: options.name, dir: f.root, selection: { fromStep: 'step03', toStep: planStep }, dryRun: true }),
+    /\[dry-run\] body-nine-axis\/step03_body-plan/);
+  await assert.rejects(access(directory), { code: 'ENOENT' });
+
+  const sessions: { thread?: string | null; harness?: AgentOptions['resumeHarness'] }[] = [];
+  let turns = 0, closed = 0, allowDelivery = false;
+  const noKrita = async () => assert.fail('Step03 should not query or materialize KRA');
+  const deps = {
+    resolveInput: noKrita, materialize: noKrita,
+    agents: {
+      async run() { throw Error('use persistent session'); },
+      createSession(thread?: string | null, args?: AgentOptions) {
+        sessions.push({ thread, harness: args?.resumeHarness });
+        return {
+          async run(task: AgentTask) {
+            turns++;
+            assert.equal(task.step, 'body_nine_axis_plan');
+            assert.deepEqual(task.outputSchema?.required, ['error']);
+            assert.equal(task.outputSchema?.additionalProperties, false);
+            assert.deepEqual(task.tools?.map(tool => tool.name), ['plan_body_nine_axis']);
+            await assert.rejects(access(join(f.section, 'krita.json')), { code: 'ENOENT' });
+            if (allowDelivery) {
+              assert.equal((await invoke(task.tools![0], {}, t.signal)).plan, null);
+              await invoke(task.tools![0], submission, t.signal);
+            }
+            return { text: '{"error":null}', images: [], threadId: 'body-plan-session', harness: 'codex' as const };
+          },
+          async close() { closed++; },
+        };
+      },
+    },
+  };
+  await assert.rejects(() => runWorkflow(options, deps), /缺少 plan.json/);
+  await access(join(directory, '.running'));
+  await assert.rejects(access(join(directory, '.completed')), { code: 'ENOENT' });
+  assert.equal(turns, 3);
+  assert.deepEqual(await readStepSession(f.section, planStep), { threadId: 'body-plan-session', harness: 'codex' });
+
+  allowDelivery = true;
+  await runWorkflow(options, deps);
+  await access(join(directory, '.completed'));
+  await verifyBodyPlanDelivery(directory);
+  assert.deepEqual(sessions, [{ thread: undefined, harness: undefined }, { thread: 'body-plan-session', harness: 'codex' }]);
+  assert.equal(closed, 2);
+  await runWorkflow(options, deps);
+  assert.equal(turns, 4);
+  await writeFile(f.plan, '{"version":0}');
+  await assert.rejects(() => runWorkflow(options, deps), /plan.json.*version 1/);
+  assert.equal(turns, 4);
+});
+
 test('bindings never guess free-named layers by keywords, inherit KRA alpha-inherit dual-leg bases, and lock dual-leg pixels to each leg IK', () => {
   const source = doc();
   source.parts.push({
@@ -277,4 +441,749 @@ test('bindings never guess free-named layers by keywords, inherit KRA alpha-inhe
   // Points on either leg deform identically to that leg's own IK mesh.
   close(deform(fixPart, Float32Array.from([64, 165])), deform(leftLeg, Float32Array.from([64, 165])), 0.25);
   close(deform(fixPart, Float32Array.from([136, 165])), deform(rightLeg, Float32Array.from([136, 165])), 0.25);
+});
+
+const xStep = 'step04_body-x';
+const xPlan = { deformationStyle: 'c_sway', binding: { x: 'forward' } } as const;
+
+test('body head coupling validates optional gains and defaults independently for old models', () => {
+  assert.deepEqual(resolveBodyHeadCoupling(doc()), { gain: { x: 1, y: .45, z: 1 }, lagMs: 110 });
+  assert.deepEqual(resolveBodyHeadCoupling(validateBodyNineAxis({ ...doc(), headCoupling: { gain: { x: .6, z: 0 }, lagMs: 0 } })),
+    { gain: { x: .6, y: .45, z: 0 }, lagMs: 0 });
+  for (const headCoupling of [null, [], { gain: [] }, { gain: { y: -1 } }, { gain: { z: Infinity } }, { gain: { x: 1.01 } },
+    { lagMs: -1 }, { lagMs: 501 }]) assert.throws(() => validateBodyNineAxis({ ...doc(), headCoupling }), /headCoupling/);
+});
+
+test('Body X bakes a curved, depth-dependent turn with forward/reverse polarity, safe IK, and unchanged Y and Z data', () => {
+  const source = solveBodyY(doc(), rig, solveY).doc;
+  source.headCoupling = { gain: { y: .3 }, lagMs: 70 };
+  source.parts[0].keyformsZ = { '10': source.parts[0].keyforms['0'].map(([x, y]) => [x + 2, y - 2]) };
+  source.parts[0].keyformsXZ = { '10,10': source.parts[0].keyforms['0'].map(([x, y]) => [x + 4, y - 1]) };
+  const original = structuredClone(source);
+  for (const [binding, sign] of [['forward', 1], ['reverse', -1]] as const) {
+    const solved = solveBodyX(source, rig, { ...xPlan, binding: { x: binding } }, { pos: { chestTurnDeg: 17 } },
+      { headCoupling: { gain: { x: .7 } } });
+    assert.deepEqual(source, original);
+    for (const [i, part] of solved.doc.parts.entries()) {
+      assert.deepEqual(part.keyforms['0'], source.parts[i].keyforms['0']);
+      for (const field of ['keyformsY', 'keyformsZ', 'keyformsXZ', 'keyformsXY', 'keyformsYZ'] as const) {
+        assert.deepEqual(part[field], source.parts[i][field]);
+      }
+    }
+    assert.deepEqual(solved.doc.parameters?.find(p => p.id === 'ParamBodyAngleX')?.keys, BODY_X_KEYS);
+    assert.deepEqual(resolveBodyHeadCoupling(solved.doc), { gain: { x: .7, y: .3, z: 1 }, lagMs: 70 });
+    assert.equal(solved.poses.pos.chestTurnDeg, 17);
+    const at = (part: number, x: number) => createBodyPointDeformer(solved.doc, x)(solved.doc.parts[part], Float32Array.of(100, 65))[0];
+    assert.ok(sign * (at(1, 10) - 100) > 1);
+    assert.ok(sign * (at(1, -10) - 100) < -1);
+    assert.ok(sign * (at(1, 10) - at(2, 10)) > 1);
+    assert.ok(Math.abs(evaluateHeadMountPose(solved.doc, 10)!.rotationDeg) < .01);
+    for (const x of [-10, -7.5, -5, 5, 7.5, 10]) {
+      const joints = bodyRigPose(rig, undefined, undefined, 0, { value: x, ...solved, plan: { ...xPlan, binding: { x: binding } } });
+      assert.notDeepEqual(joints.pelvis, rig.pelvis);
+      for (const side of ['left', 'right'] as const) {
+        const part = solved.doc.parts.find(p => p.id === 'leg_' + side)!;
+        const contact = rig.legs![side].contact;
+        close(createBodyPointDeformer(solved.doc, x)(part, Float32Array.from(contact)), contact, .5);
+        assert.deepEqual(joints.legs![side].contact, contact);
+        assert.equal(joints.legs![side].locked, true);
+      }
+    }
+    for (const d of Object.values(solved.diagnostics.x)) {
+      assert.ok(d.minJacobian >= MIN_BODY_JACOBIAN);
+      assert.ok(d.anchorErrorPx < .5);
+    }
+  }
+  const straight = structuredClone(rig);
+  for (const leg of Object.values(straight.legs!)) {
+    const ratio = (leg.knee[1] - leg.hip[1]) / (leg.ankle[1] - leg.hip[1]);
+    leg.knee[0] = leg.hip[0] + (leg.ankle[0] - leg.hip[0]) * ratio + 3;
+  }
+  const extreme = solveBodyX(source, straight, xPlan, {
+    chestTurnDeg: 26, pelvisTurnDeg: 24, torsoShiftX: 50, perspective: 1, verticalPerspective: 1, armSwingDeg: 14, skirtSweep: 1,
+  });
+  assert.ok(Object.values(extreme.diagnostics.x).some(d => d.clamped && d.factor < 1 && d.limitReason));
+  assert.ok(Object.values(extreme.diagnostics.x).every(d => d.minJacobian >= MIN_BODY_JACOBIAN && d.anchorErrorPx < .5));
+});
+
+test('Body X parameters accept the new limits and retain defaults for old calls', () => {
+  const upper = { chestTurnDeg: 26, pelvisTurnDeg: 24, torsoShiftX: 50, verticalPerspective: 1, armSwingDeg: 14, skirtSweep: 1 };
+  const lower = { chestTurnDeg: 0, pelvisTurnDeg: -20, torsoShiftX: -50, verticalPerspective: 0, armSwingDeg: 0, skirtSweep: 0 };
+  for (const boundary of [upper, lower]) {
+    const parsed = validateBodyXPose(boundary, 'full-body');
+    for (const [key, value] of Object.entries(boundary)) assert.equal(parsed[key as keyof typeof boundary], value, key);
+  }
+  for (const invalid of [
+    { chestTurnDeg: 26.01 }, { pelvisTurnDeg: -20.01 }, { pelvisTurnDeg: 24.01 }, { torsoShiftX: -50.01 },
+    { verticalPerspective: -1 }, { armSwingDeg: 14.1 }, { skirtSweep: Infinity },
+  ]) assert.throws(() => validateBodyXPose(invalid, 'full-body'), new RegExp(Object.keys(invalid)[0]));
+  const legacy = validateBodyXPose({ chestTurnDeg: 13 }, 'full-body', { skirtFollow: .5 });
+  assert.equal(legacy.chestTurnDeg, 13);
+  assert.equal(legacy.skirtFollow, .5);
+  assert.ok(legacy.verticalPerspective > 0 && legacy.armSwingDeg > 0 && legacy.skirtSweep > 0);
+  assert.ok(suggestBodyX(rig, xPlan).armSwingDeg > suggestBodyX(rig, { ...xPlan, deformationStyle: 'upright' }).armSwingDeg);
+});
+
+function xGeometryFixture() {
+  const source = doc();
+  source.parts[0] = makePart('torso', [64, 30, 136, 102]);
+  source.parts.push(makePart('arm_left', [50, 66, 78, 138]), makePart('arm_right', [122, 66, 150, 138]),
+    makePart('palm_left', [50, 128, 66, 156], 'arms/arm_left/hand/palm'),
+    makePart('palm_right', [134, 128, 150, 156], 'arms/arm_right/hand/palm'),
+    makePart('waistband', [64, 102, 136, 115]));
+  const calibrated: BodyRig = { ...rig, assignments: { ...rig.assignments, waistband: { region: 'pelvis', depth: 12 } }, arms: {
+    left: { shoulder: [64, 66], elbow: [62, 102], wrist: [58, 138] },
+    right: { shoulder: [136, 66], elbow: [138, 102], wrist: [142, 138] },
+  } };
+  const upstream = solveBodyY(source, calibrated, solveY).doc;
+  const solve = (inputs: BodyXInputs) => {
+    const result = solveBodyX(upstream, calibrated, xPlan, {
+      chestTurnDeg: 18, pelvisTurnDeg: 16, torsoShiftX: 0, footLock: 'both',
+      verticalPerspective: 0, armSwingDeg: 0, skirtSweep: 0, ...inputs,
+    });
+    for (const [i, part] of result.doc.parts.entries()) assert.deepEqual(part.keyformsY, upstream.parts[i].keyformsY);
+    for (const d of Object.values(result.diagnostics.x)) {
+      assert.ok(d.minJacobian >= MIN_BODY_JACOBIAN);
+      assert.ok(d.anchorErrorPx < .5);
+      assert.ok(d.legClearancePx !== null && d.legClearancePx > 0);
+    }
+    for (const x of [-10, -7.5, -5, 0, 5, 7.5, 10]) for (const side of ['left', 'right'] as const) {
+      const contact = calibrated.legs![side].contact;
+      close(pointOn(result.doc, 'leg_' + side, x, contact), contact, .5);
+    }
+    return result.doc;
+  };
+  return { solve, calibrated };
+}
+
+function pointOn(model: BodyNineAxis, id: string, x: number, p: Point): Float32Array {
+  return createBodyPointDeformer(model, x)(model.parts.find(part => part.id === id)!, Float32Array.from(p));
+}
+
+function meshWidth(model: BodyNineAxis, id: string, x: number) {
+  const part = model.parts.find(part => part.id === id)!;
+  const vertices = points(evaluateBodyPoints(model, part, x, 0, 0, 4));
+  const columns = vertices.map(([px]) => px);
+  return Math.max(...columns) - Math.min(...columns);
+}
+
+test('Body X uses chest depth and vertical perspective to separate near and far shoulders without tilting the head mount', () => {
+  const { solve, calibrated } = xGeometryFixture();
+  const flat = solve({}), vertical = solve({ verticalPerspective: 1 });
+  for (const x of [-10, 10]) {
+    const near = x > 0 ? 'left' : 'right', far = x > 0 ? 'right' : 'left';
+    const nearPoint = calibrated.arms![near]!.shoulder, farPoint = calibrated.arms![far]!.shoulder;
+    const left = pointOn(vertical, 'torso', x, nearPoint), right = pointOn(vertical, 'torso', x, farPoint);
+    const mid = pointOn(vertical, 'torso', x, calibrated.chest);
+    assert.ok(left[1] < pointOn(flat, 'torso', x, nearPoint)[1] - .05);
+    assert.ok(right[1] > pointOn(flat, 'torso', x, farPoint)[1] + .05);
+    assert.ok(right[1] - left[1] < 2);
+    assert.ok(Math.abs(mid[0] - left[0]) > Math.abs(mid[0] - right[0]) + 4);
+    const front = pointOn(vertical, 'front_panel', x, [100, 66]);
+    const back = pointOn(vertical, 'back_panel', x, [100, 66]);
+    assert.ok((front[0] - back[0]) * Math.sign(x) > 6);
+    const head = evaluateHeadMountPose(vertical, x)!;
+    close(head.target, pointOn(vertical, 'neck', x, calibrated.headPivot), .01);
+    assert.ok(Math.abs(head.rotationDeg) < .01);
+    const shoulderShift = (left[0] + right[0] - nearPoint[0] - farPoint[0]) / 2;
+    assert.ok(shoulderShift * Math.sign(head.offset[0]) > 1);
+  }
+});
+
+test('Body X arm swing changes both shoulder-to-wrist angles while keeping the shoulder joint shared with the torso', () => {
+  const { solve, calibrated } = xGeometryFixture();
+  const still = solve({ verticalPerspective: .7 });
+  const swinging = solve({ verticalPerspective: .7, armSwingDeg: 12 });
+  for (const x of [-10, 10]) for (const side of ['left', 'right'] as const) {
+    const { shoulder, wrist } = calibrated.arms![side]!;
+    const anchor = pointOn(swinging, 'arm_' + side, x, shoulder);
+    close(anchor, pointOn(swinging, 'torso', x, shoulder), .01);
+    close(anchor, pointOn(still, 'arm_' + side, x, shoulder), .01);
+    const angle = (model: BodyNineAxis) => {
+      const hand = pointOn(model, 'arm_' + side, x, wrist);
+      return Math.atan2(hand[0] - anchor[0], hand[1] - anchor[1]);
+    };
+    assert.ok((angle(swinging) - angle(still)) * Math.sign(x) > .01, side);
+  }
+});
+
+test('Body X preserves arm and palm mesh proportions throughout the turn', () => {
+  const { solve } = xGeometryFixture();
+  const model = solve({ chestTurnDeg: 26, perspective: 1, verticalPerspective: 1, armSwingDeg: 14 });
+  const measure = (id: string, x: number) => {
+    const part = model.parts.find(p => p.id === id)!;
+    const vertices = points(evaluateBodyPoints(model, part, x));
+    const area = (a: number[], b: number[], c: number[]) =>
+      Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    const stride = part.cols + 1, widths = [];
+    let surface = 0;
+    for (let row = 0; row <= part.rows; row++) for (let col = 0; col < part.cols; col++) {
+      const i = row * stride + col, a = vertices[i], b = vertices[i + 1];
+      widths.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+      if (row < part.rows) surface += area(a, b, vertices[i + stride]) + area(b, vertices[i + stride + 1], vertices[i + stride]);
+    }
+    return { widths, surface };
+  };
+  for (const side of ['left', 'right']) {
+    const palm = 'palm_' + side;
+    for (const id of ['arm_' + side, palm]) {
+      const rest = measure(id, 0);
+      for (const x of [-10, -7.5, -5, 5, 7.5, 10]) {
+        const posed = measure(id, x);
+        assert.ok(posed.widths.every((width, i) => Math.abs(width / rest.widths[i] - 1) < .025), id);
+        assert.ok(Math.abs(posed.surface / rest.surface - 1) < .04, id);
+      }
+    }
+    for (const x of [-10, 10]) assert.ok(Math.abs(meshWidth(model, palm, x) / meshWidth(model, palm, 0) - 1) < .04);
+  }
+});
+
+test('Body X keeps torso and skirt silhouettes within neutral width and the hem nearly level', () => {
+  const { solve } = xGeometryFixture();
+  const drape = solve({ perspective: 1, verticalPerspective: 1 });
+  const swept = solve({ perspective: 1, verticalPerspective: 1, skirtSweep: 1 });
+  for (const x of [-10, -7.5, -5, 5, 7.5, 10]) for (const id of ['torso', 'waistband', 'skirt']) {
+    const rest = meshWidth(swept, id, 0), posed = meshWidth(swept, id, x);
+    assert.ok(posed <= rest * 1.0025, `${id} at ${x} widened from ${rest} to ${posed}`);
+  }
+  for (const x of [-10, 10]) {
+    for (const px of [57, 100, 143]) close(pointOn(swept, 'skirt', x, [px, 88]), pointOn(drape, 'skirt', x, [px, 88]));
+    const hem = [57, 80, 100, 120, 143].map(px => pointOn(swept, 'skirt', x, [px, 160])[1]);
+    assert.ok(Math.max(...hem) - Math.min(...hem) < 2);
+    const hemShift = [57, 100, 143].map(px =>
+      (pointOn(swept, 'skirt', x, [px, 160])[0] - pointOn(drape, 'skirt', x, [px, 160])[0]) * Math.sign(x));
+    assert.ok(Math.min(...hemShift) > .5 && Math.max(...hemShift) < 2);
+  }
+});
+
+async function xFixture(t: TestContext) {
+  const f = await planFixture(t);
+  await invoke(f.tool, submission, t.signal);
+  const planDirectory = dirname(f.plan);
+  const output = join(f.section, xStep);
+  const solver = createBodyXTool(output, f.step, planDirectory, { taskRoot: f.task, bindKra: false });
+  return { ...f, planDirectory, output, solver };
+}
+
+test('solve_body_x inspects and writes one model, preserves X edits across coupling-only updates, and verifies actual delivery', async t => {
+  const f = await xFixture(t);
+  const call = (args: object) => invoke(f.solver, args, t.signal);
+  const first = await call({});
+  assert.equal(first.plan.binding.x, 'forward');
+  assert.equal(first.suggestedX.neg.footLock, 'left');
+  assert.equal(first.suggestedX.pos.footLock, 'both');
+  await assert.rejects(access(f.output), { code: 'ENOENT' });
+  await assert.rejects(() => call({ solveX: { chestTurnDeg: 10 } }), /revision/);
+  await assert.rejects(() => call({ revision: first.revision, solveX: { pos: { chestTurnDeg: 27 } } }), /chestTurnDeg/);
+  await assert.rejects(() => call({ revision: first.revision, solveX: { neg: { armSwingDeg: 15 } } }), /armSwingDeg/);
+  const assignments = { front_panel: { region: 'upper_body', depth: .5 } };
+  const saved = await call({ revision: first.revision, assignments, headCoupling: { x: .7, lagMs: 65 },
+    solveX: { chestTurnDeg: 13, verticalPerspective: .65, armSwingDeg: 9, skirtSweep: .75, neg: { chestTurnDeg: 12, skirtSweep: .25 } } });
+  assert.notEqual(saved.revision, first.revision);
+  assert.deepEqual(saved.parts.find((p: {id: string}) => p.id === 'front_panel').assignment, assignments.front_panel);
+  assert.equal(saved.solveX.neg.chestTurnDeg, 12);
+  assert.equal(saved.solveX.pos.verticalPerspective, .65);
+  const persisted = JSON.parse(await readFile(join(f.output, 'x.json'), 'utf8'));
+  assert.deepEqual(persisted.solveX, saved.solveX);
+  assert.equal(persisted.solveX.neg.armSwingDeg, 9);
+  assert.equal(persisted.solveX.neg.skirtSweep, .25);
+  assert.equal(persisted.solveX.pos.skirtSweep, .75);
+  assert.equal((await readBodyXState(f.output))?.headCoupling.gain.x, .7);
+  assert.deepEqual((await readdir(f.output)).sort(), ['deformers.json', 'x.json']);
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+
+  const edit = createBodyEditTool(f.output, f.step, { authorFileName: 'deformers.json', bindKra: false });
+  const file = join(f.output, 'deformers.json');
+  const before = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  const inspected = await invoke(edit, {}, t.signal);
+  await invoke(edit, { revision: inspected.revision, operations: [{ action: 'transform', id: 'skirt', x: 10, translate: [.7, 0] }] }, t.signal);
+  const after = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  assert.deepEqual(after.headCoupling, before.headCoupling);
+  assert.deepEqual(after.parts.map(p => p.keyformsY), before.parts.map(p => p.keyformsY));
+  assert.notDeepEqual(after.parts.find(p => p.id === 'skirt')?.keyforms['10'], before.parts.find(p => p.id === 'skirt')?.keyforms['10']);
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+  assert.deepEqual((await readdir(f.output)).sort(), ['deformers.json', 'x.json']);
+  await assert.rejects(() => call({ revision: saved.revision, headCoupling: { lagMs: 40 } }), /revision/);
+  await call({ revision: (await call({})).revision, headCoupling: { lagMs: 40 } });
+  const coupled = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  assert.deepEqual(coupled.parts, after.parts);
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+  const [solveRead, editRead] = await Promise.all([call({}), invoke(edit, {}, t.signal)]);
+  const writes = await Promise.allSettled([
+    call({ revision: solveRead.revision, headCoupling: { lagMs: 80 } }),
+    invoke(edit, { revision: editRead.revision, operations: [
+      { action: 'create_warp', id: 'skirt_fit', targets: ['skirt'] },
+      { action: 'transform', id: 'skirt_fit', x: 10, translate: [.2, 0] },
+    ] }, t.signal),
+  ]);
+  assert.equal(writes.filter(result => result.status === 'fulfilled').length, 1);
+  if (writes[1].status === 'rejected') {
+    const nextEdit = await invoke(edit, {}, t.signal);
+    await invoke(edit, { revision: nextEdit.revision, operations: [
+      { action: 'create_warp', id: 'skirt_fit', targets: ['skirt'] },
+      { action: 'transform', id: 'skirt_fit', x: 10, translate: [.2, 0] },
+    ] }, t.signal);
+  }
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+  await writeFile(join(f.output, '.x-writing'), 'pending');
+  await assert.rejects(() => verifyBodyXDelivery(f.output, f.planDirectory), /尚未一起保存/);
+  await rm(join(f.output, '.x-writing'));
+  const flipped = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  for (const part of flipped.parts) [part.keyforms['10'], part.keyforms['-10']] = [part.keyforms['-10'], part.keyforms['10']];
+  await writeFile(file, JSON.stringify(flipped));
+  await assert.rejects(() => verifyBodyXDelivery(f.output, f.planDirectory), /plan.binding.x/);
+});
+
+test('solve_body_x can reopen old x.json poses and adjust coupling without rebaking them', async t => {
+  const f = await xFixture(t);
+  const call = (args: object) => invoke(f.solver, args, t.signal);
+  const controls = { verticalPerspective: 0, armSwingDeg: 0, skirtSweep: 0 };
+  await call({ revision: (await call({})).revision, solveX: controls });
+  const stateFile = join(f.output, 'x.json');
+  const modelFile = join(f.output, 'deformers.json');
+  const legacy = JSON.parse(await readFile(stateFile, 'utf8'));
+  for (const side of ['neg', 'pos']) {
+    for (const key of Object.keys(controls)) delete legacy.solveX[side][key];
+  }
+  await writeFile(stateFile, JSON.stringify(legacy));
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+  const model = validateBodyNineAxis(JSON.parse(await readFile(modelFile, 'utf8')));
+  const read = await call({});
+  for (const [key, value] of Object.entries(controls)) assert.equal(read.solveX.pos[key], value);
+  await call({ revision: read.revision, headCoupling: { lagMs: 55 } });
+  const updated = validateBodyNineAxis(JSON.parse(await readFile(modelFile, 'utf8')));
+  assert.deepEqual(updated.parts, model.parts);
+  assert.equal(updated.headCoupling?.lagMs, 55);
+  await verifyBodyXDelivery(f.output, f.planDirectory);
+});
+
+test('Step04 runs as its own step, persists its session on failure, and verifies resumed and completed deliveries', async t => {
+  const f = await xFixture(t);
+  const options = { name: 'demo', dir: f.root, step: xStep };
+  await writeFile(join(f.upstream, '.completed'), '');
+  await writeFile(join(f.step, '.completed'), '');
+  await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step03_body-plan/);
+  await writeFile(join(f.planDirectory, '.completed'), '');
+  const dry = await runWorkflow({ ...options, dryRun: true });
+  assert.match(dry, /\[dry-run\] body-nine-axis\/step04_body-x/);
+  await assert.rejects(access(f.output), { code: 'ENOENT' });
+  let allowDelivery = false, turns = 0;
+  const sessions: (string | null | undefined)[] = [];
+  const agents = {
+    async run() { throw Error('use persistent session'); },
+    createSession(thread?: string | null) {
+      sessions.push(thread);
+      return {
+        async run(task: AgentTask) {
+          turns++;
+          assert.equal(task.step, 'body_nine_axis_x');
+          assert.deepEqual(task.tools?.map(tool => tool.name), ['solve_body_x', 'edit_body_nine_axis', 'view_body_nine_axis', 'view_bitmap']);
+          if (allowDelivery) {
+            const tool = task.tools![0];
+            await invoke(tool, { revision: (await invoke(tool, {}, t.signal)).revision, solveX: { chestTurnDeg: 11 } }, t.signal);
+          }
+          return { text: '{"error":null}', images: [], threadId: 'body-x-session', harness: 'codex' as const };
+        },
+        async close() {},
+      };
+    },
+  };
+  await assert.rejects(() => runWorkflow(options, { agents }), /缺少 deformers.json 或 x.json/);
+  await access(join(f.output, '.running'));
+  await assert.rejects(access(join(f.output, 'body-progress.json')), { code: 'ENOENT' });
+  assert.equal((await readStepSession(f.section, xStep))?.threadId, 'body-x-session');
+  allowDelivery = true;
+  await runWorkflow(options, { agents });
+  await access(join(f.output, '.completed'));
+  await assert.rejects(access(join(f.output, 'body-progress.json')), { code: 'ENOENT' });
+  assert.deepEqual(sessions, [undefined, 'body-x-session']);
+  await runWorkflow(options, { agents });
+  assert.equal(turns, 4);
+  await writeFile(join(f.output, 'x.json'), '{"version":0}');
+  await assert.rejects(() => runWorkflow(options, { agents }), /x.json/);
+  assert.equal(turns, 4);
+});
+
+test('view_body_nine_axis maps explicit head and body axes in either direction and draws the X rig from upstream calibration', async t => {
+  const f = await xFixture(t);
+  const revision = (await invoke(f.solver, {}, t.signal)).revision;
+  await invoke(f.solver, { revision, headCoupling: { x: .6 }, solveX: { pos: { footLock: 'both' } } }, t.signal);
+  const solved = validateBodyNineAxis(JSON.parse(await readFile(join(f.output, 'deformers.json'), 'utf8')));
+  const headDoc: HeadNineAxis = {
+    version: 2, kind: 'head-nine-axis', canvas: solved.canvas, parts: [], deformers: [],
+    levels: [{ id: 'face', includes: ['face'] }],
+    parameters: [{ id: 'ParamAngleX', min: -20, max: 40 }, { id: 'ParamAngleY', min: -10, max: 20 }],
+  };
+  const view = createBodyViewTool(f.output, join(f.output, 'observations'), async () => ({ doc: solved, textures: new Map(), headDoc }));
+  const result = await invoke(view, { scale: .25, level: 'body', showHead: false, showRig: true, coupleHead: true,
+    frames: [{ head: { x: 40, y: -10, z: 15 } }, { x: -5, y: 5, z: 5 }, { x: 5, head: { x: -4 } }] }, t.signal);
+  const [headDriven, bodyDriven, explicit] = result.frames;
+  assert.deepEqual([headDriven.x, headDriven.y, headDriven.z], [6, -4.5, 0]);
+  assert.deepEqual(bodyDriven.head, { x: -10, y: 10, z: 7.5 });
+  assert.deepEqual([explicit.x, explicit.head.x], [5, -4]);
+  assert.notDeepEqual(explicit.rig.pelvis, rig.pelvis);
+  assert.deepEqual(explicit.rig.legs.left.contact, rig.legs!.left.contact);
+  assert.equal(explicit.rig.legs.right.locked, true);
+});
+
+const zStep = 'step05_body-z';
+const zPlan = { deformationStyle: 'c_sway', binding: { z: 'forward' } } as const;
+
+test('secondaryCoupling validates each component and fills missing model values independently', () => {
+  const defaults = { headXYToZ: .45, bodyXToZ: { gain: .25, lagMs: 140 } };
+  assert.deepEqual(resolveBodySecondaryCoupling(doc()), defaults);
+  assert.deepEqual(resolveBodySecondaryCoupling(validateBodyNineAxis({
+    ...doc(), secondaryCoupling: { headXYToZ: 0, bodyXToZ: { lagMs: 500 } },
+  })), { headXYToZ: 0, bodyXToZ: { gain: .25, lagMs: 500 } });
+  for (const secondaryCoupling of [null, [], { headXYToZ: Infinity }, { headXYToZ: 1.01 }, { bodyXToZ: null },
+    { bodyXToZ: [] }, { bodyXToZ: { gain: -.01 } }, { bodyXToZ: { gain: '0.2' } }, { bodyXToZ: { lagMs: 501 } }]) {
+    assert.throws(() => validateBodyNineAxis({ ...doc(), secondaryCoupling }), /secondaryCoupling/);
+  }
+});
+
+test('Y, X and Z bakes progressively declare primary bindings and timing, including legacy inputs', () => {
+  const source = doc();
+  const y = solveBodyY(source, rig, solveY).doc;
+  assert.deepEqual(y.headCoupling, { gain: { y: .45 }, lagMs: 110 });
+  assert.equal(source.headCoupling, undefined);
+
+  y.headCoupling = { gain: { y: 0 }, lagMs: 0 };
+  const x = solveBodyX(y, rig, xPlan, {}, { headCoupling: { gain: { x: .72 } } }).doc;
+  assert.deepEqual(x.headCoupling, { gain: { x: .72, y: 0 }, lagMs: 0 });
+
+  const z = solveBodyZ(x, rig, zPlan, {}, { headCoupling: { gain: { z: .8 }, lagMs: 70 } }).doc;
+  assert.deepEqual(z.headCoupling, { gain: { x: .72, y: 0, z: .8 }, lagMs: 70 });
+  assert.deepEqual(z.secondaryCoupling, resolveBodySecondaryCoupling());
+
+  delete y.headCoupling;
+  assert.deepEqual(solveBodyX(y, rig, xPlan, {}).doc.headCoupling, { gain: { x: 1, y: .45 }, lagMs: 110 });
+  delete x.headCoupling;
+  assert.deepEqual(solveBodyZ(x, rig, zPlan, {}).doc.headCoupling, { gain: { x: 1, y: .45, z: 1 }, lagMs: 110 });
+});
+
+test('shared coupling keeps declarations, explicit controls and both unidirectional channels independent', () => {
+  const y = solveBodyY(doc(), rig, solveY).doc;
+  const x = solveBodyX(y, rig, xPlan, {}).doc;
+  const model = solveBodyZ(x, rig, zPlan, {}).doc;
+  model.headCoupling = { gain: { x: .7, y: .3, z: .6 }, lagMs: 80 };
+  model.secondaryCoupling = { headXYToZ: .4, bodyXToZ: { gain: .25, lagMs: 170 } };
+  const head: HeadNineAxis = { version: 2, kind: 'head-nine-axis', parts: [], deformers: [], levels: [],
+    parameters: [
+      { id: 'ParamAngleX', min: -20, max: 40 },
+      { id: 'ParamAngleY', min: -10, max: 30 },
+      { id: 'ParamAngleZ', min: -12, max: 20 },
+    ] };
+  const input = { head: { x: 20, y: 15, z: 4 } };
+  const options = { coupleHead: true } as const;
+  const pose = evaluateBodyCoupledPose(model, head, input, options);
+  assert.deepEqual(pose.timing, { primaryLagMs: 80, secondaryLagMs: 170 });
+  close([pose.x, pose.y, pose.z, pose.head.z], [3.5, 1.5, 1.715, 2.8]);
+  close(Object.values(pose.channels), [-1.2, .84, .875]);
+  assert.deepEqual(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).head, input.head);
+  assert.equal(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).z, 6);
+  assert.deepEqual(evaluateBodyCoupledPose(y, head, input, options).channels,
+    { inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 });
+  assert.deepEqual([evaluateBodyCoupledPose(y, head, input, options).x, evaluateBodyCoupledPose(x, head, input, options).z], [0, 0]);
+  assert.equal(hasBodySecondaryCoupling(x, head), false);
+  assert.equal(hasBodySecondaryCoupling(model, head), true);
+  assert.equal(hasBodySecondaryCoupling(x, { ...head, secondaryCoupling: { headXYToZ: .8 } }), true);
+  const declaredHead = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: .8 } }, input, options);
+  close(Object.values(declaredHead.channels), [-2.4, .48, .875]);
+  const rolledHead = prepareHeadRoll({ ...joint(), parameters: [
+    { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
+    { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
+  ] });
+  const { inducedZ, ...headPose } = evaluateHeadCoupledPose(rolledHead, input.head);
+  const withRoll = evaluateBodyCoupledPose(model, rolledHead, input, options);
+  assert.deepEqual(withRoll.head, headPose);
+  assert.equal(withRoll.channels.inducedHeadZ, inducedZ);
+  assert.equal(withRoll.channels.bodyZPrimary, headPose.z / 15 * 10 * .6);
+  const noHeadSecondary = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: 0 } }, input, options);
+  assert.equal(noHeadSecondary.channels.inducedHeadZ, 0);
+  const disabled = evaluateBodyCoupledPose(model, head, input, { ...options, secondaryCoupling: false });
+  close([disabled.x, disabled.y, disabled.z], [pose.x, pose.y, 1.2]);
+  assert.deepEqual(disabled.head, input.head);
+  assert.equal(disabled.channels.bodyZSecondary, 0);
+
+  const rollOnly = evaluateBodyCoupledPose(model, head, { head: { ...input.head, z: 99 } }, options);
+  assert.deepEqual([rollOnly.x, rollOnly.y, rollOnly.head.x, rollOnly.head.y], [pose.x, pose.y, pose.head.x, pose.head.y]);
+  assert.equal(rollOnly.head.z, 20);
+  const explicit = evaluateBodyCoupledPose(model, head, { x: -5, y: 5, z: 10 }, options);
+  assert.deepEqual([explicit.x, explicit.y, explicit.z], [-5, 5, 10]);
+  assert.deepEqual(explicit.head, { x: -10, y: 15, z: 20 });
+  assert.equal(explicit.channels.bodyZSecondary, 0);
+  const capped = structuredClone(model);
+  capped.parameters!.find(parameter => parameter.id === 'ParamBodyAngleZ')!.keys = [-5, 0, 5];
+  const clipped = evaluateBodyCoupledPose(capped, undefined, { x: 10, head: { z: 30 } }, options);
+  assert.equal(clipped.head.z, 15);
+  assert.equal(clipped.z, 5);
+});
+
+test('Body Z follows the C, S and upright profiles without shortening the spine or moving the locked feet', () => {
+  const upstream = solveBodyX(solveBodyY(doc(), rig, solveY).doc, rig, xPlan, {}).doc;
+  const original = structuredClone(upstream);
+  const results = (['c_sway', 's_curve', 'upright'] as const).map(deformationStyle => {
+    const plan = { ...zPlan, deformationStyle };
+    const suggested = suggestBodyZ(rig, plan);
+    assert.equal(suggested.footLock, 'both');
+    const result = solveBodyZ(upstream, rig, plan, { pos: { armGravity: .8 } }, { headCoupling: { gain: { z: .6 }, lagMs: 90 } });
+    const { doc: model, diagnostics, poses } = result;
+    assert.deepEqual(upstream, original);
+    assert.deepEqual(poses.neg, suggested);
+    assert.equal(poses.pos.armGravity, .8);
+    assert.deepEqual(model.parameters?.find(parameter => parameter.id === 'ParamBodyAngleZ')?.keys, BODY_Z_KEYS);
+    assert.deepEqual(model.parameters?.filter(parameter => parameter.id !== 'ParamBodyAngleZ'), upstream.parameters);
+    assert.deepEqual(resolveBodyHeadCoupling(model), { gain: { x: 1, y: .45, z: .6 }, lagMs: 90 });
+    assert.deepEqual(model.secondaryCoupling, { headXYToZ: .45, bodyXToZ: { gain: .25, lagMs: 140 } });
+    for (const [i, part] of model.parts.entries()) {
+      assert.deepEqual(part.keyforms, upstream.parts[i].keyforms);
+      assert.deepEqual(part.keyformsY, upstream.parts[i].keyformsY);
+      assert.deepEqual(Object.keys(part.keyformsZ!).map(Number).sort((a, b) => a - b), [-10, -5, 5, 10]);
+    }
+    for (const d of Object.values(diagnostics.z)) {
+      assert.ok(d.anchorErrorPx < .5);
+      assert.ok(d.minJacobian >= MIN_BODY_JACOBIAN);
+      assert.ok(d.legClearancePx !== null && d.legClearancePx > 0);
+    }
+    for (const z of [-10, -7.5, -5, 5, 7.5, 10]) {
+      const joints = bodyRigPose(rig, undefined, undefined, 0, undefined, { value: z, ...result, plan });
+      for (const side of ['left', 'right'] as const) {
+        const part = model.parts.find(p => p.id === 'leg_' + side)!;
+        const contact = rig.legs![side].contact;
+        close(createBodyPointDeformer(model, 0, 0, z)(part, Float32Array.from(contact)), contact, .5);
+        assert.equal(joints.legs![side].locked, true);
+        assert.deepEqual(joints.legs![side].contact, contact);
+      }
+      const spine = ['pelvis', 'chest', 'neckBase', 'headPivot'] as const;
+      const side = z < 0 ? 'neg' : 'pos';
+      const { chestTiltDeg, pelvisTiltDeg, neckTiltDeg } = poses[side];
+      const tiltChanges = [chestTiltDeg - pelvisTiltDeg, neckTiltDeg, 0];
+      for (const [i, joint] of spine.slice(1).entries()) {
+        const lower = spine[i];
+        const length = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const halfAngle = tiltChanges[i] * (z / 10) * diagnostics.z[side].factor * Math.PI / 360;
+        const chordRatio = halfAngle ? Math.sin(halfAngle) / halfAngle : 1;
+        assert.ok(Math.abs(length(joints[joint], joints[lower]) / chordRatio - length(rig[joint], rig[lower])) < .001);
+      }
+      const mount = evaluateHeadMountPose(model, 0, 0, z)!;
+      assert.ok(Math.sign(z) * mount.rotationDeg > 0);
+      if (Math.abs(z) === 10) {
+        assert.equal(mount.rotationDeg, diagnostics.z[z < 0 ? 'neg' : 'pos'].headMountTiltDeg);
+        close(mount.target, joints.headPivot, .002);
+      }
+    }
+    const at = (id: string, point: Point) =>
+      createBodyPointDeformer(model, 0, 0, 10)(model.parts.find(part => part.id === id)!, Float32Array.from(point));
+    close(at('neck', [100, 43]), at('torso', [100, 43]), .5);
+    close(at('neck', [100, 29]), evaluateHeadMountPose(model, 0, 0, 10)!.target, .001);
+    return result;
+  });
+  const [c, s, upright] = results.map(result => result.poses.pos);
+  assert.ok(c.pelvisShiftX > 0 && c.pelvisTiltDeg > 0);
+  assert.ok(s.pelvisShiftX < 0 && s.pelvisTiltDeg < 0 && s.chestTiltDeg > 0);
+  assert.ok(upright.chestTiltDeg < c.chestTiltDeg && upright.chestTiltDeg < s.chestTiltDeg);
+});
+
+test('Body Z clamps the actual head mount below 14 degrees on both sides and respects reverse binding', () => {
+  const source = doc();
+  source.guides!.framing = 'half-body';
+  const { legs: _legs, ...upperRig } = rig;
+  const half = { ...upperRig, framing: 'half-body' } as const;
+  const plan = { ...zPlan, binding: { z: 'reverse' } } as const;
+  const { doc: result, diagnostics: { z } } = solveBodyZ(source, half, plan, {
+    chestTiltDeg: 14, neckTiltDeg: 8, pelvisTiltDeg: 0, pelvisShiftX: 0,
+  });
+  for (const [side, axis] of [['neg', -10], ['pos', 10]] as const) {
+    assert.equal(z[side].limitReason, 'head-mount-tilt');
+    assert.ok(z[side].factor > .6 && z[side].factor < .65);
+    assert.ok(z[side].minJacobian >= MIN_BODY_JACOBIAN);
+    const head = evaluateHeadMountPose(result, 0, 0, axis)!;
+    assert.ok(head.rotationDeg * -Math.sign(axis) > 13.95);
+    assert.ok(Math.abs(head.rotationDeg) < 14);
+    assert.equal(head.rotationDeg, z[side].headMountTiltDeg);
+  }
+  assert.throws(() => validateBodyZPose({ neckTiltDeg: -7 }, 'full-body'), /neckTiltDeg/);
+  assert.throws(() => validateBodyZPose({ armGravity: 1.01 }, 'full-body'), /armGravity/);
+});
+
+test('Body Z pivots arms and palms rigidly from the shoulders and compensates for gravity', () => {
+  const { solve, calibrated } = xGeometryFixture();
+  const model = solve({});
+  const torque = { chestTiltDeg: 9, pelvisTiltDeg: 4, pelvisShiftX: 1, neckTiltDeg: 0 } as const;
+  const pivoted = solveBodyZ(model, calibrated, zPlan, { ...torque, armGravity: 0 });
+  const hanging = solveBodyZ(model, calibrated, zPlan, { ...torque, armGravity: 1 });
+  for (const side of ['left', 'right'] as const) {
+    const at = (model: BodyNineAxis, id: string, p: Point, z: number) =>
+      createBodyPointDeformer(model, 0, 0, z)(model.parts.find(part => part.id === id)!, Float32Array.from(p));
+    const shoulder = calibrated.arms![side]!.shoulder;
+    close(at(pivoted.doc, 'arm_' + side, shoulder, 10), at(pivoted.doc, 'torso', shoulder, 10), .001);
+    close(at(hanging.doc, 'arm_' + side, shoulder, 10), at(hanging.doc, 'torso', shoulder, 10), .001);
+    for (const id of ['arm_' + side, 'palm_' + side]) {
+      const part = model.parts.find(part => part.id === id)!;
+      const [left, top, right, bottom] = part.bbox;
+      const sample = (current: BodyNineAxis, z: number) => {
+        const a = at(current, id, [left, top], z), b = at(current, id, [right, top], z), c = at(current, id, [left, bottom], z);
+        const ab = [b[0] - a[0], b[1] - a[1]], ac = [c[0] - a[0], c[1] - a[1]];
+        return { width: Math.hypot(...ab), height: Math.hypot(...ac), area: Math.abs(ab[0] * ac[1] - ab[1] * ac[0]),
+          direction: Math.atan2(ab[1], ab[0]) };
+      };
+      const rest = sample(model, 0);
+      for (const z of [-10, -5, 5, 10]) {
+        const rigid = sample(pivoted.doc, z), vertical = sample(hanging.doc, z);
+        for (const measure of ['width', 'height', 'area'] as const) {
+          assert.ok(Math.abs(rigid[measure] / rest[measure] - 1) < .00001, id + ' ' + measure);
+          assert.ok(Math.abs(vertical[measure] / rest[measure] - 1) < .00001, id + ' ' + measure);
+        }
+        assert.ok(Math.abs(vertical.direction - rest.direction) < .00001);
+        assert.ok((rigid.direction - rest.direction) * Math.sign(z) > .04);
+      }
+    }
+  }
+  const skirt = (model: BodyNineAxis, x: number, y: number) =>
+    createBodyPointDeformer(model, 0, 0, 10)(model.parts.find(part => part.id === 'skirt')!, Float32Array.of(x, y));
+  const steady = solveBodyZ(model, calibrated, zPlan, { ...torque, skirtFollow: 0 }).doc;
+  const sway = solveBodyZ(model, calibrated, zPlan, { ...torque, skirtFollow: 1 }).doc;
+  close(skirt(steady, 57, 88), skirt(sway, 57, 88));
+  assert.ok(Math.abs(skirt(steady, 100, 160)[0] - skirt(sway, 100, 160)[0]) > 1);
+  for (const current of [steady, sway]) {
+    assert.ok(skirt(current, 143, 160)[0] - skirt(current, 57, 160)[0] <= 86.001);
+  }
+});
+
+async function zFixture(t: TestContext) {
+  const f = await xFixture(t);
+  await invoke(f.solver, {
+    revision: (await invoke(f.solver, {}, t.signal)).revision,
+    assignments: { front_panel: { region: 'upper_body', depth: .7 } }, headCoupling: { x: .8 }, solveX: { footLock: 'both' },
+  }, t.signal);
+  const zOutput = join(f.section, zStep);
+  const zTool = createBodyZTool(zOutput, f.step, f.output, f.planDirectory, { taskRoot: f.task, bindKra: false });
+  return { ...f, zOutput, zTool };
+}
+
+test('solve_body_z inherits X assignments, writes one model and one record, and verifies mesh and mount edits', async t => {
+  const f = await zFixture(t);
+  const call = (args: object) => invoke(f.zTool, args, t.signal);
+  const inspected = await call({});
+  await assert.rejects(access(f.zOutput), { code: 'ENOENT' });
+  assert.equal(inspected.suggestedZ.neg.footLock, 'left');
+  assert.equal(inspected.suggestedZ.pos.footLock, 'both');
+  assert.equal(inspected.rig.assignments.front_panel.depth, .7);
+  await assert.rejects(() => call({ solveZ: { armGravity: .5 } }), /revision/);
+  const saved = await call({ revision: inspected.revision, assignments: { back_panel: { region: 'upper_body', depth: -.5 } },
+    headCoupling: { z: .75 }, solveZ: { armGravity: .9, neg: { chestTiltDeg: 4 } } });
+  assert.notEqual(saved.revision, inspected.revision);
+  assert.equal(saved.rig.assignments.front_panel.depth, .7);
+  assert.equal(saved.rig.assignments.back_panel.depth, -.5);
+  assert.equal(saved.solveZ.neg.chestTiltDeg, 4);
+  assert.equal(saved.solveZ.pos.armGravity, .9);
+  assert.deepEqual(saved.headCoupling.gain, { x: .8, y: .45, z: .75 });
+  assert.deepEqual((await readBodyZState(f.zOutput))?.diagnostics, saved.diagnostics);
+  assert.deepEqual((await readdir(f.zOutput)).sort(), ['deformers.json', 'z.json']);
+  await verifyBodyZDelivery(f.zOutput, f.planDirectory);
+  await assert.rejects(() => call({ revision: inspected.revision, solveZ: { armGravity: .5 } }), /revision/);
+
+  const edit = createBodyEditTool(f.zOutput, f.output, { authorFileName: 'deformers.json', bindKra: false });
+  const { revision } = await invoke(edit, {}, t.signal);
+  await invoke(edit, { revision, operations: [{ action: 'transform', id: 'skirt', z: 10, translate: [.2, 0] }] }, t.signal);
+  await verifyBodyZDelivery(f.zOutput, f.planDirectory);
+  const file = join(f.zOutput, 'deformers.json'), edited = JSON.parse(await readFile(file, 'utf8'));
+  await call({ revision: (await call({})).revision, headCoupling: { lagMs: 90 } });
+  const model = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  assert.deepEqual(model.parts, edited.parts);
+  assert.deepEqual(model.secondaryCoupling, edited.secondaryCoupling);
+  await verifyBodyZDelivery(f.zOutput, f.planDirectory);
+
+  const brokenX = structuredClone(model);
+  brokenX.parts[0].keyforms['5'] = brokenX.parts[0].keyforms['0'];
+  await writeFile(file, JSON.stringify(brokenX));
+  await assert.rejects(() => verifyBodyZDelivery(f.zOutput, f.planDirectory), /保留上游.*X/);
+  const brokenZ = structuredClone(model);
+  const mount = brokenZ.parts.find(part => part.id === 'head_mount')!;
+  mount.keyformsZ!['10'] = mount.keyformsZ!['-10'];
+  await writeFile(file, JSON.stringify(brokenZ));
+  await assert.rejects(() => verifyBodyZDelivery(f.zOutput, f.planDirectory), /plan.binding.z/);
+  for (const part of model.parts) part.keyformsZ!['5'] = part.keyforms['0'];
+  await writeFile(file, JSON.stringify(model));
+  await assert.rejects(() => verifyBodyZDelivery(f.zOutput, f.planDirectory), /Z=5 缺少有效形变/);
+});
+
+test('Step05 requires completed X, dry-runs without writes, and resumes its independent session after a failed delivery', async t => {
+  const f = await zFixture(t);
+  const options = { name: 'demo', dir: f.root, step: zStep };
+  for (const directory of [f.upstream, f.step, f.planDirectory]) await writeFile(join(directory, '.completed'), '');
+  await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step04_body-x/);
+  await writeFile(join(f.output, '.completed'), '');
+  assert.match(await runWorkflow({ ...options, dryRun: true }), /\[dry-run\] body-nine-axis\/step05_body-z/);
+  await assert.rejects(access(f.zOutput), { code: 'ENOENT' });
+
+  const sessions: (string | null | undefined)[] = [];
+  let allowDelivery = false, turns = 0;
+  const agents = {
+    async run() { throw Error('use persistent session'); },
+    createSession(thread?: string | null) {
+      sessions.push(thread);
+      return {
+        async run(task: AgentTask) {
+          turns++;
+          assert.equal(task.step, 'body_nine_axis_z');
+          assert.deepEqual(task.tools?.map(tool => tool.name), ['solve_body_z', 'edit_body_nine_axis', 'view_body_nine_axis', 'view_bitmap']);
+          assert.deepEqual(task.outputSchema?.required, ['error']);
+          if (allowDelivery) {
+            const tool = task.tools![0];
+            await invoke(tool, { revision: (await invoke(tool, {}, t.signal)).revision, solveZ: { chestTiltDeg: 9 } }, t.signal);
+          }
+          return { text: '{"error":null}', images: [], threadId: 'body-z-session', harness: 'codex' as const };
+        },
+        async close() {},
+      };
+    },
+  };
+  await assert.rejects(() => runWorkflow(options, { agents }), /缺少 deformers.json 或 z.json/);
+  await access(join(f.zOutput, '.running'));
+  assert.equal((await readStepSession(f.section, zStep))?.threadId, 'body-z-session');
+  allowDelivery = true;
+  await runWorkflow(options, { agents });
+  await access(join(f.zOutput, '.completed'));
+  await assert.rejects(access(join(f.zOutput, 'body-progress.json')), { code: 'ENOENT' });
+  assert.deepEqual(sessions, [undefined, 'body-z-session']);
+  await runWorkflow(options, { agents });
+  assert.equal(turns, 4);
+  await writeFile(join(f.zOutput, 'z.json'), '{"version":0}');
+  await assert.rejects(() => runWorkflow(options, { agents }), /z.json/);
+  assert.equal(turns, 4);
+});
+
+test('view_body_nine_axis couples Z in both directions and overlays cumulative X and Z poses', async t => {
+  const f = await zFixture(t);
+  await invoke(f.zTool, { revision: (await invoke(f.zTool, {}, t.signal)).revision,
+    headCoupling: { z: .6 }, solveZ: { footLock: 'both' } }, t.signal);
+  const model = validateBodyNineAxis(JSON.parse(await readFile(join(f.zOutput, 'deformers.json'), 'utf8')));
+  const headDoc: HeadNineAxis = {
+    version: 2, kind: 'head-nine-axis', canvas: model.canvas, parts: [], deformers: [],
+    levels: [{ id: 'face', includes: ['face'] }], parameters: [{ id: 'ParamAngleZ', min: -12, max: 20 }],
+  };
+  const view = createBodyViewTool(f.zOutput, join(f.zOutput, 'observations'), async () => ({ doc: model, textures: new Map(), headDoc }));
+  const response = await invoke(view, { scale: .25, level: 'body', showHead: false, showRig: true, coupleHead: true,
+    frames: [{ head: { z: -12 } }, { x: 10, z: 5 }, { z: 5 }] }, t.signal);
+  const [headDriven, combined, zOnly] = response.frames;
+  assert.equal(headDriven.z, -6);
+  assert.equal(combined.head.z, 10);
+  assert.notDeepEqual(zOnly.rig.headPivot, rig.headPivot);
+  assert.notDeepEqual(combined.rig.headPivot, zOnly.rig.headPivot);
+  assert.deepEqual(combined.rig.legs.left.contact, rig.legs!.left.contact);
+  assert.equal(combined.rig.legs.right.locked, true);
+
+  const args = { scale: .25, level: 'body', showHead: false, coupleHead: true };
+  const diagonal = { head: { x: 30, y: 25, z: 4 } };
+  const defaulted = await invoke(view, { ...args, ...diagonal }, t.signal);
+  const switchedOff = await invoke(view, { ...args, secondaryCoupling: false, frames: [diagonal, { ...diagonal, z: 5 }] }, t.signal);
+  const expected = evaluateBodyCoupledPose(model, headDoc, diagonal, { coupleHead: true });
+  assert.deepEqual(defaulted.head, expected.head);
+  assert.deepEqual(defaulted.channels, expected.channels);
+  assert.equal(defaulted.z, expected.z);
+  assert.equal(switchedOff.frames[0].head.z, 4);
+  assert.equal(switchedOff.frames[0].channels.bodyZSecondary, 0);
+  assert.equal(switchedOff.frames[1].z, 5);
+  await assert.rejects(() => invoke(view, { ...args, secondaryCoupling: 'false' }, t.signal), /secondaryCoupling/);
 });

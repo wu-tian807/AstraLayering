@@ -1,10 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toolDefinition } from '../shared/codex/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
 import { editBodyNineAxis } from '../shared/body-nine-axis-edit.js';
+import { writeAtomic } from '../shared/part/groups.ts';
 import {
   BODY_AXIS_LIMIT,
   bodyNodes,
@@ -14,6 +15,7 @@ import {
 import { kraReferences } from '../shared/nine-axis-model.js';
 import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
 import { bodyAngleParameter, defaultBodyScale, type BodyScale } from './preparation.ts';
+import { bodyXWriteMarker, bodyZWriteMarker, withBodyModelWrite } from './model-write.ts';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -35,7 +37,11 @@ function refreshBodyParameters(doc: BodyNineAxis, scale: BodyScale): BodyNineAxi
     const sorted = [...keys].sort((a, b) => a - b);
     const authored = sorted.some(k => k !== 0);
     const base = bodyAngleParameter(id, name, range, authored);
-    return { ...base, keys: authored ? sorted : [0] };
+    const current = doc.parameters?.find(p => p.id === id);
+    if (!current) return { ...base, keys: authored ? sorted : [0] };
+    const next = { ...base, ...current, keys: authored ? sorted : [0] };
+    if (authored) delete next.status;
+    return next;
   };
   return {
     ...doc,
@@ -43,6 +49,7 @@ function refreshBodyParameters(doc: BodyNineAxis, scale: BodyScale): BodyNineAxi
       axisParam('ParamBodyAngleX', '身体旋转 X', scale.x, 'keyforms'),
       axisParam('ParamBodyAngleY', '身体旋转 Y', scale.y, 'keyformsY'),
       axisParam('ParamBodyAngleZ', '身体旋转 Z', scale.z, 'keyformsZ'),
+      ...(doc.parameters ?? []).filter(p => !['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ'].includes(p.id)),
     ],
   };
 }
@@ -66,6 +73,7 @@ export function createBodyEditTool(
 ): FunctionTool {
   const authorPath = join(directory, options.authorFileName ?? 'body.json');
   const compiledPath = join(directory, 'deformers.json');
+  const compiledOnly = authorPath === compiledPath;
   const scale = options.scale ?? defaultBodyScale();
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const bindKra = options.bindKra ?? true;
@@ -146,24 +154,25 @@ export function createBodyEditTool(
       doc = validateBodyNineAxis(doc);
       signal.throwIfAborted();
 
-      const mutated = !text || args.operations !== undefined || args.bindings !== undefined || args.axis !== undefined || args.notes !== undefined;
+      const mutated = (!compiledOnly && !text) || args.operations !== undefined || args.bindings !== undefined || args.axis !== undefined || args.notes !== undefined;
       if (mutated) {
-        const current = await readFile(authorPath, 'utf8').catch(error => {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
-          throw error;
+        const serialized = JSON.stringify(kraReferences(doc), null, compiledOnly ? undefined : 2) + '\n';
+        await withBodyModelWrite(directory, async () => {
+          const read = (path: string) => readFile(path, 'utf8').catch(error => {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+            throw error;
+          });
+          if (compiledOnly && (await Promise.all([read(bodyXWriteMarker(directory)), read(bodyZWriteMarker(directory))])).some(v => v !== undefined)) {
+            throw Error('身体模型与轴向记录尚未一起保存，请先重新求解');
+          }
+          if ((await read(authorPath) ?? '') !== text) throw Error('身体九轴数据在编辑期间变化，请重试');
+          if (catalog && (await bodyKraCatalog(taskRoot, doc)).revision !== catalog.revision) {
+            throw Error('KRA 在编辑期间变化，请重试');
+          }
+          signal.throwIfAborted();
+          await writeAtomic(authorPath, serialized);
+          if (!compiledOnly) await writeAtomic(compiledPath, serialized);
         });
-        if (current !== text) throw Error('身体九轴数据在编辑期间变化，请重试');
-        if (catalog && (await bodyKraCatalog(taskRoot, doc)).revision !== catalog.revision) {
-          throw Error('KRA 在编辑期间变化，请重试');
-        }
-        await mkdir(directory, { recursive: true });
-        const serialized = JSON.stringify(kraReferences(doc), null, 2) + '\n';
-        const tmpAuthor = `${authorPath}.${randomUUID()}.tmp`;
-        await writeFile(tmpAuthor, serialized);
-        await rename(tmpAuthor, authorPath);
-        const tmpCompiled = `${compiledPath}.${randomUUID()}.tmp`;
-        await writeFile(tmpCompiled, serialized);
-        await rename(tmpCompiled, compiledPath);
         text = serialized;
       }
 
@@ -174,6 +183,7 @@ export function createBodyEditTool(
         axis: doc.axis,
         guides: doc.guides,
         headMount: doc.headMount,
+        headCoupling: doc.headCoupling,
         parameters: doc.parameters,
         ...(catalog && !args.operations && !args.bindings ? { materials: catalog } : {}),
         nodes: bodyNodes(doc).map(n => {

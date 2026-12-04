@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "crop": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "scale": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 8
+    },
+    "deformationStyle": {
+      "enum": ["c_sway", "s_curve", "upright"]
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "z"],
+      "properties": {
+        "x": { "enum": ["forward", "reverse"] },
+        "z": { "enum": ["forward", "reverse"] }
+      }
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

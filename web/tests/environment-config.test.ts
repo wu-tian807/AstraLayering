@@ -29,6 +29,12 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.deepEqual(data.fields.filter(f=>f.section==='llm').map(f=>f.key), modelSlots.map(modelSlotKey));
  assert.equal(data.fields.find(f=>f.key==='part_completion_boundary_review_agent_model')?.effective,'gpt-6.1-terra-medium');
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model']);
+ const bodyPlan=data.fields.find(f=>f.key==='body_nine_axis_plan_agent_model');
+ assert.equal(bodyPlan?.label,'身体九轴方案判断');
+ assert.equal(bodyPlan?.effective,'gpt-6.2-sol-low');
+ const bodyZ=data.fields.find(f=>f.key==='body_nine_axis_z_agent_model');
+ assert.equal(bodyZ?.label,'身体 Z 轴制作');
+ assert.equal(bodyZ?.effective,'gpt-6.2-sol-medium');
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...imageSteps().map(imageModelKey)]);
  assert.ok(!data.fields.some(f=>f.key==='raster_step03_image_model'));
  const claude=data.fields.find(f=>f.key==='claude_api_key')!;

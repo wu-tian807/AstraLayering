@@ -42,7 +42,7 @@ export function modelHarness(model:string,catalog:ModelCatalog={},key='模型'):
 export const modelSlots = [
   'preparation', 'part_draw', 'part_review', 'part_reduce', 'part_completion', 'part_completion_boundary_review',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
-  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics',
+  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis_plan', 'body_nine_axis_z',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -81,6 +81,9 @@ export const stepModelSlots = {
   nine_axis_head_corners: 'nine_axis_head',
   nine_axis_head_physics: 'nine_axis_head_physics',
   body_nine_axis_y: 'nine_axis_head',
+  body_nine_axis_plan: 'body_nine_axis_plan',
+  body_nine_axis_x: 'nine_axis_head',
+  body_nine_axis_z: 'body_nine_axis_z',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));

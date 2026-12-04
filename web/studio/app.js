@@ -238,9 +238,11 @@ const cameraFocus = new CameraFocus(stage, $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
   read: motionDrivers,
-  apply: ({ head, body }) => {
-    if (motionPreview === 'body') bodyNineAxis.receivePose(body, head);
-    if (head) nineAxis.receivePose(head);
+  apply: ({ head, body, channels }) => {
+    if (motionPreview === 'body') bodyNineAxis.receivePose(body, head, channels);
+    if (head && (motionPreview !== 'body' || bodyNineAxis.headAxes)) {
+      nineAxis.receivePose(head, motionPreview === 'body' ? bodyNineAxis.baseHeadPose.z : undefined);
+    }
   },
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
 });
@@ -591,20 +593,11 @@ const layers = new LayerPanel({
 });
 let baseImages, shadowPreview, shadowRequest;
 function motionDrivers() {
-  const drivers = [];
-  const head = (pose, axes, limit) => ({ id: 'head', pose, axes, roll: { min: -limit, max: limit } });
-  if (motionPreview === 'body' && bodyNineAxis.doc) {
-    const { bodyAxes, pose, headAxes, headPose, headRoll } = bodyNineAxis;
-    // Keep head tracking responsive while body follows with gentle damping and
-    // restrained Y gain so looking down doesn't force a full-depth crouch.
-    const follow = headAxes ? { gain: { x: 0.65, y: 0.45 }, lagMs: 110 } : { lagMs: 110 };
-    drivers.push({ id: 'body', pose, axes: { ...bodyAxes, plane: true }, roll: bodyAxes.z, follow });
-    if (headAxes) drivers.push(head(headPose, headAxes, headRoll));
-  } else if (motionPreview === 'head' && nineAxis.doc) {
-    drivers.push(head(nineAxis.pose, nineAxis.axes, nineAxis.rollLimit));
-  }
-  return drivers;
+  if (motionPreview === 'body' && bodyNineAxis.doc) return [bodyNineAxis.followDriver()];
+  if (motionPreview === 'head' && nineAxis.doc) return [nineAxis.followDriver()];
+  return [];
 }
+
 function syncMotionPreview(physicsPreview) {
   if (!nineAxis || !bodyNineAxis) return;
   const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
@@ -621,12 +614,12 @@ function syncMotionPreview(physicsPreview) {
   stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
   if (bodyOwns) {
     if (previous === 'head' && headReady && bodyNineAxis.headAxes) {
-      bodyNineAxis.receivePose(undefined, nineAxis.pose);
+      bodyNineAxis.receivePose(undefined, nineAxis.pose, undefined, nineAxis.baseRoll);
     }
     const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
     nineAxis.activate(headEditor, following, physicsPreview, following, true);
     bodyNineAxis.activate(bodyEditor, following);
-    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
+    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose, bodyNineAxis.baseHeadPose.z);
   } else {
     bodyNineAxis.activate(false, false);
     nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
@@ -701,10 +694,15 @@ const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
-  linkedPose: pose => bodyNineAxis.receivePose(undefined, pose),
+  couplingChanged: () => followInput.refreshCoupling(),
+  linkedPose: (pose, baseRoll) => {
+    followInput.stop();
+    bodyNineAxis.receivePose(undefined, pose, undefined, baseRoll);
+  },
   reloadProject: project => cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
-bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw, toolbarChanged: () => sync() });
+bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
+  toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop() });
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;

@@ -48,7 +48,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | `step09_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
 | `step10_head-pitch` | 继承完整左右成果；up／down 两个独立分支并发制作整个头部，程序合并上下 |
 | `step11_head-angle-xy` | 继承完整左右、上下；一个新会话统一协调脸、头发、头饰与投影的四角 |
-| `step12_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜 |
+| `step12_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜，并写入 `secondaryCoupling.headXYToZ` |
 | `step13_head-physics` | 制作头发和悬垂挂饰的被动随动 |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step02_video/references/angles.json)。
@@ -119,7 +119,7 @@ continue 保留本步产物和 thread，resume 保留产物并换新 thread，re
 
 ### 头部 Z 轴
 
-`step12_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。步骤由程序执行，工作台在交付完成后显示 Z 滑杆。重试四角时一并清理其派生的 Z 轴和物理交付。
+`step12_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。程序同时保存 `secondaryCoupling.headXYToZ`（默认 `0.45`），工作台可在 Z 滑杆下切换 X/Y 对 Z 的次级联动。重试四角时一并清理其派生的 Z 轴和物理交付。
 
 ### 头部物理
 

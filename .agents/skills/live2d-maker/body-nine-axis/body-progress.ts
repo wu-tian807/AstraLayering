@@ -9,11 +9,10 @@ export type BodyRound = typeof bodyNineAxisRounds[number];
 export type BodyRoundPlan = PromptRound & { id: BodyRound };
 export type BodyProgress = { version: 1; rounds: readonly BodyRoundPlan[]; completed: BodyRound[]; next: BodyRound | 'done' };
 const progressPath = (directory: string) => join(directory, 'body-progress.json');
-export const bodyRoundLabel = (round: BodyRound) => ({ body_y: '身体 Y 轴', body_x: '身体 X 轴', body_z: '身体 Z 轴' })[round];
+export const bodyRoundLabel = (round: BodyRound) => ({ body_y: '身体 Y 轴' })[round];
 
 export function isBodyRoundPlan(value: unknown): value is BodyRoundPlan[] {
-  return isPromptRounds(value) && value[0]?.id === 'body_y' &&
-    value.every(round => bodyNineAxisRounds.some(id => id === round.id));
+  return isPromptRounds(value) && value.length === bodyNineAxisRounds.length && value.every((round, i) => round.id === bodyNineAxisRounds[i]);
 }
 
 export async function readBodyProgress(directory: string): Promise<BodyProgress | undefined> {

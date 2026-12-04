@@ -3,13 +3,16 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { BodyKraMaterials, bodyModelDocument, nativeMaterialExport, type BodyBuilt } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { readBodyRig } from '../.agents/skills/live2d-maker/body-nine-axis/rig-tool.ts';
+import { readBodyXState } from '../.agents/skills/live2d-maker/body-nine-axis/x-tool.ts';
+import { readBodyZState } from '../.agents/skills/live2d-maker/body-nine-axis/z-tool.ts';
+import { readBodyPlan } from '../.agents/skills/live2d-maker/body-nine-axis/plan-tool.ts';
 import { validateBodyNineAxis } from '../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 import { safePath, webFilePath } from './files.ts';
-import { bodyNineAxisStages, bodyStudioVersion, isStudioPath, studioBodyRigPath } from './studio-project.ts';
+import { bodyNineAxisStages, bodyStudioVersion, isStudioPath, studioBodyRecords } from './studio-project.ts';
 
 function taskPath(root: string, source: string) {
   return webFilePath(relative(root, fromTaskPath(root, source)));
@@ -35,7 +38,7 @@ export class BodyNineAxisMaterials {
 
   private async read(root: string, path: string) {
     if (this.closed) throw Error('身体九轴预览已关闭');
-    if (path !== bodyNineAxisStages.preparation && path !== bodyNineAxisStages.bodyY) throw Error('只能预览已知的身体九轴模型');
+    if (!Object.values<string>(bodyNineAxisStages).includes(path)) throw Error('只能预览已知的身体九轴模型');
     const model = await safePath(root, path);
     const text = await readFile(model, 'utf8'), doc = validateBodyNineAxis(JSON.parse(text));
     const document = bodyModelDocument(root, doc);
@@ -50,9 +53,18 @@ export class BodyNineAxisMaterials {
       try { headDoc = validateHeadNineAxis(JSON.parse(await readFile(await safePath(root, head), 'utf8'))); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
-    const rig = await safePath(root, studioBodyRigPath(path)).then(file => readBodyRig(dirname(file))).catch(error => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    });
+    const records = studioBodyRecords(path);
+    const readRecord = async <T>(path: string | undefined, read: (directory: string) => Promise<T>) => {
+      if (!path) return;
+      try { return await read(dirname(await safePath(root, path))); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    };
+    const [rig, xState, zState, plan] = await Promise.all([
+      readRecord(records.rig, readBodyRig),
+      readRecord(records.xState, readBodyXState),
+      readRecord(records.zState, readBodyZState),
+      readRecord(records.plan, readBodyPlan),
+    ]);
     const materials = new BodyKraMaterials(root, async (...args) => {
       if (this.closed) throw Error('身体九轴预览已关闭');
       const executable = this.executable();
@@ -68,13 +80,13 @@ export class BodyNineAxisMaterials {
       throw Error('KRA、骨架或九轴模型在预览期间变化');
     }
     const key = createHash('sha256').update(JSON.stringify([
-      root, path, text, rig, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
+      root, path, text, rig, xState, zState, plan, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
     ])).digest('hex');
     this.snapshots.delete(key);
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
     return {
-      doc: built.doc, headDoc: built.headDoc, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], rig, version, key,
+      doc: built.doc, headDoc: built.headDoc, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], rig, xState, zState, plan, version, key,
       textures: built.doc.parts.map((part, index) => this.textureURL(root, key, 'body', index, built.textures.get(part.texture!))),
       headTextures: (built.headDoc?.parts ?? []).map((part, index) => this.textureURL(root, key, 'head', index, built.headTextures?.get(part.texture!))),
       studioTextures: (built.studioLayers ?? []).map((layer, index) => this.textureURL(root, key, 'studio', index, built.textures.get(layer.texture))),

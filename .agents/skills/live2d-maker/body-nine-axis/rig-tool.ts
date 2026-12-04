@@ -29,7 +29,7 @@ async function replaceJSON(path: string, text: string) {
 const serialize = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const serializeCompact = (value: unknown) => JSON.stringify(value) + '\n';
 
-function parseRigState(text: string, doc?: BodyNineAxis): RigState {
+export function parseRigState(text: string, doc?: BodyNineAxis): RigState {
   const input = JSON.parse(text);
   if (input?.version !== 1) throw Error('rig.json 须为 version 1');
   return { ...validateBodyRig(input, doc), version: 1, solveY: input.solveY, diagnostics: input.diagnostics, modelHash: input.modelHash };

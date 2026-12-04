@@ -1,9 +1,12 @@
 import {
   BODY_AXIS_LIMIT, bodyKeyformAt, bodyNodes, bodyParentPoint, checkBodyWarpGeometry,
-  createBodyPointDeformer, lattice, refine, validateBodyNineAxis, warpPoint,
+  createBodyPointDeformer, evaluateHeadMountPose, lattice, refine, resolveBodyHeadCoupling, resolveBodySecondaryCoupling,
+  validateBodyHeadCoupling, validateBodyNineAxis, warpPoint,
 } from './body-nine-axis-model.js';
 
 export const BODY_Y_KEYS = [-10, -5, 0, 5, 10];
+export const BODY_X_KEYS = [-10, -5, 0, 5, 10];
+export const BODY_Z_KEYS = [-10, -5, 0, 5, 10];
 export const MIN_BODY_JACOBIAN = 0.28;
 const SIDES = ['left', 'right'];
 const REGIONS = ['upper_body', 'pelvis', 'legs', 'leg_left', 'leg_right', 'arm_left', 'arm_right', 'skirt', 'neck', 'head_mount'];
@@ -189,13 +192,14 @@ export function validateBodyYPose(pose, framing) {
   return { pelvisDrop, upperPitch, shoulderShift, footLock: framing === 'full-body' ? footLock : 'none', skirtFollow };
 }
 
-function legPose(rest, drop, locked) {
-  const { contact } = rest, hip = translated(rest.hip, drop);
-  let knee = translated(rest.knee, drop), ankle = translated(rest.ankle, drop);
+function legPose(rest, [dx, dy], locked) {
+  const offset = ([x, y]) => [x + dx, y + dy];
+  const { contact } = rest, hip = offset(rest.hip);
+  let knee = offset(rest.knee), ankle = offset(rest.ankle);
   const thigh = distance(rest.hip, rest.knee), shin = distance(rest.knee, rest.ankle);
   const restKnee = deltaAngle(angle(rest.knee, rest.ankle), angle(rest.hip, rest.knee));
   let reachable = true;
-  if (locked && drop !== 0) {
+  if (locked && (dx !== 0 || dy !== 0)) {
     ankle = rest.ankle;
     const span = distance(hip, ankle);
     reachable = span > 1e-8 && span >= Math.abs(thigh - shin) - 1e-8 && span <= thigh + shin + 1e-8;
@@ -233,7 +237,7 @@ function bodyYFrame(rig, pose, amount) {
   const upper = y => 1 - smooth(rig.chest[1], rig.pelvis[1], y);
   const depthTaper = y => smooth(rig.neckBase[1], rig.chest[1], y) * upper(y);
   const legs = rig.framing === 'full-body' ? Object.fromEntries(SIDES.map(side => [side,
-    legPose(rig.legs[side], drop, pose.footLock === 'both' || pose.footLock === side)])) : undefined;
+    legPose(rig.legs[side], [0, drop], pose.footLock === 'both' || pose.footLock === side)])) : undefined;
   const shoulderY = drop + shoulderShift;
   const hipStart = legs ? Math.min(...SIDES.map(s => rig.legs[s].hip[1])) : rig.pelvis[1];
   const hipBand = legs ? Math.min(...SIDES.map(s => rig.legs[s].knee[1] - rig.legs[s].hip[1])) * .48 : 1;
@@ -342,6 +346,126 @@ function gridRatio(grid, before, after) {
   return minimum;
 }
 
+function prepareBodyMotion(doc, rig, bindings, { pairedFeet = false, axis = 'x' } = {}) {
+  const neutral = createBodyPointDeformer(doc);
+  const rows = doc.parts.map(node => {
+    const binding = bindings[node.id];
+    const latticePoints = lattice(node);
+    const subdivision = node.interpolation === 'smooth' || node.parent ? 2 : 1;
+    const probes = tuple(refine(latticePoints, node.cols, node.rows, subdivision));
+    const sampled = { cols: node.cols * subdivision, rows: node.rows * subdivision };
+    const feet = !rig.legs || node.role || node.shadow ? [] : SIDES.flatMap(side => {
+      if (binding.region !== 'leg_' + side && !(pairedFeet && binding.region === 'legs')) return [];
+      const contact = rig.legs[side].contact;
+      if (!between(contact[0], node.bbox[0], node.bbox[2]) || !between(contact[1], node.bbox[1], node.bbox[3])) return [];
+      return [{ side, contact, before: tuple(neutral(node, Float32Array.from(contact)))[0] }];
+    });
+    return {
+      node, binding, sampled, probes, feet, world: tuple(neutral(node, latticePoints)),
+      base: tuple(neutral(node, Float32Array.from(probes.flat()))),
+      parentPoint: (p, key, inverse = false) => node.parent
+        ? bodyParentPoint(doc, node, axis === 'x' ? key : 0, 0, axis === 'z' ? key : 0, ...p, inverse) : p,
+    };
+  });
+  const radiusFor = side => {
+    const leg = rig.legs?.[side];
+    if (!leg) return 0;
+    const widths = rows.filter(({node,binding}) => !node.shadow && binding.region === 'leg_' + side &&
+      node.bbox[1] <= leg.ankle[1] && node.bbox[3] >= leg.knee[1])
+      .map(({node}) => node.bbox[2] - node.bbox[0]);
+    return widths.length ? Math.min(...widths, distance(leg.knee, leg.ankle) * .32) * .28 : 0;
+  };
+  const radii = { left: radiusFor('left'), right: radiusFor('right') };
+  const solve = (pose, frameAt, { end = 0, reject = () => null, inspectPose } = {}) => {
+    for (const side of SIDES) {
+      if ((pose.footLock === 'both' || pose.footLock === side) && !rows.some(row => row.feet.some(foot => foot.side === side))) {
+        throw Error(side + ' 脚底接点未落在对应腿部网格内，请调整 contact 或图层归属');
+      }
+    }
+    const baseClearance = legClearance(frameAt(0), radii);
+    // Preserve authored overlaps. Allow a small tolerance for the proxy envelopes.
+    const clearanceLimit = baseClearance === null ? null : Math.min(2, baseClearance - 1);
+    const test = factor => {
+      let minJacobian = 1, legClearancePx = null, poseFailure;
+      const anchorErrors = { left: 0, right: 0 };
+      const samples = [];
+      const reason = reject(factor);
+      if (reason) return { reason };
+      const inspect = (row, grid, key, frame) => {
+        const local = Float32Array.from(grid.flat());
+        const deform = p => row.parentPoint(warpPoint(row.node, local, ...p), key);
+        poseFailure ??= inspectPose?.(row.node, deform);
+        minJacobian = Math.min(minJacobian, gridRatio(row.sampled, row.base, row.probes.map(deform)));
+        if (frame) for (const { side, contact, before } of row.feet) {
+          if (frame.legs[side].locked) anchorErrors[side] = Math.max(anchorErrors[side], distance(before, deform(contact)));
+        }
+      };
+      for (const t of [.25, .5, .75, 1]) {
+        const frame = frameAt(t * factor), key = t * end;
+        const clearance = legClearance(frame, radii);
+        if (clearance !== null) legClearancePx = Math.min(legClearancePx ?? clearance, clearance);
+        if (frame.legs && SIDES.some(side => !frame.legs[side].reachable)) return { reason: 'foot-unreachable' };
+        if (clearance !== null && clearance < clearanceLimit) return { reason: 'leg-clearance' };
+        const grids = rows.map(row => {
+          const grid = row.world.map(p => row.parentPoint(frame.map(row.binding, p), key, true));
+          inspect(row, grid, key, frame);
+          return grid;
+        });
+        if (poseFailure) return { reason: poseFailure };
+        if (minJacobian < MIN_BODY_JACOBIAN) return { reason: 'jacobian' };
+        if (Math.max(...Object.values(anchorErrors)) >= .5) return { reason: 'foot-anchor' };
+        if (t === .5 || t === 1) samples.push(grids);
+      }
+      // Inspect the interpolated grids the runtime actually draws, as well as
+      // the analytic intermediate poses used to choose the two baked keys.
+      for (let segment = 0; segment < 2; segment++) {
+        for (const t of [.25, .5, .75]) {
+          const at = (segment + t) / 2, frame = frameAt(at * factor);
+          for (const [i, row] of rows.entries()) {
+            const a = segment === 0 ? row.node.keyforms['0'] : samples[0][i];
+            const b = samples[segment][i];
+            inspect(row, a.map((p, j) => blend(p, b[j], t)), at * end, frame);
+          }
+        }
+      }
+      if (poseFailure) return { reason: poseFailure };
+      if (minJacobian < MIN_BODY_JACOBIAN) return { reason: 'jacobian' };
+      if (Math.max(...Object.values(anchorErrors)) >= .5) return { reason: 'foot-anchor' };
+      return { minJacobian, legClearancePx, anchorErrors, samples };
+    };
+    let factor = 1, result = test(factor);
+    const limitReason = result.reason ?? null;
+    if (limitReason) {
+      let hi = 1;
+      factor = 0; result = test(0);
+      if (result.reason) throw Error('中性模型未通过身体网格或锁地校验：' + result.reason);
+      for (let i = 0; i < 13; i++) {
+        const mid = (factor + hi) / 2, candidate = test(mid);
+        if (candidate.reason) hi = mid;
+        else { factor = mid; result = candidate; }
+      }
+    }
+    const frame = frameAt(factor);
+    const legs = frame.legs && Object.fromEntries(SIDES.map(side => {
+      const { hipDeg, kneeDeg, ankleDeg, locked } = frame.legs[side];
+      return [side, { hipDeg, kneeDeg, ankleDeg, anchorErrorPx: result.anchorErrors[side], locked }];
+    }));
+    return { samples: result.samples, diagnostic: { clamped: factor < 1, factor, limitReason, legs,
+      minJacobian: result.minJacobian, legClearancePx: result.legClearancePx, anchorErrorPx: Math.max(...Object.values(result.anchorErrors)) } };
+  };
+  return { rows, solve };
+}
+
+export function persistBodyHeadCoupling(doc, axis, requested = {}) {
+  const coupling = validateBodyHeadCoupling(requested);
+  const gain = { ...doc.headCoupling?.gain };
+  const defaults = resolveBodyHeadCoupling(doc);
+  gain.y = defaults.gain.y;
+  if (axis !== 'y') gain.x = axis === 'x' ? coupling.gain?.x ?? defaults.gain.x : defaults.gain.x;
+  if (axis === 'z') gain.z = coupling.gain?.z ?? defaults.gain.z;
+  doc.headCoupling = { gain, lagMs: coupling.lagMs ?? defaults.lagMs };
+}
+
 export function solveBodyY(source, calibration, inputs, options = {}) {
   const doc = validateBodyNineAxis(structuredClone(source)), rig = validateBodyRig(calibration, doc);
   if (!object(inputs) || !inputs.down && !inputs.up) throw Error('solveY 需要 down 或 up');
@@ -364,103 +488,12 @@ export function solveBodyY(source, calibration, inputs, options = {}) {
       subdivide(part, signs, region === 'legs' ? 8 : 0);
     }
   }
-  const neutral = createBodyPointDeformer(doc);
-  const rows = doc.parts.map(node => {
-    const binding = bindings[node.id];
-    const latticePoints = lattice(node);
-    const subdivision = node.interpolation === 'smooth' || node.parent ? 2 : 1;
-    const probes = tuple(refine(latticePoints, node.cols, node.rows, subdivision));
-    const sampled = { cols: node.cols * subdivision, rows: node.rows * subdivision };
-    const side = rig.legs && SIDES.find(side => binding.region === 'leg_' + side);
-    const contact = !node.role && !node.shadow && side && rig.legs[side].contact;
-    const foot = contact && between(contact[0], node.bbox[0], node.bbox[2]) && between(contact[1], node.bbox[1], node.bbox[3])
-      ? { side, contact, before: tuple(neutral(node, Float32Array.from(contact)))[0] } : null;
-    return {
-      node, binding, sampled, probes, foot, world: tuple(neutral(node, latticePoints)),
-      base: tuple(neutral(node, Float32Array.from(probes.flat()))),
-      toLocal: p => node.parent ? bodyParentPoint(doc, node, 0, 0, 0, ...p, true) : p,
-    };
-  });
-  const radiusFor = side => {
-    const leg = rig.legs?.[side];
-    if (!leg) return 0;
-    const widths = rows.filter(({node,binding}) => !node.shadow && binding.region === 'leg_' + side &&
-      node.bbox[1] <= leg.ankle[1] && node.bbox[3] >= leg.knee[1])
-      .map(({node}) => node.bbox[2] - node.bbox[0]);
-    return widths.length ? Math.min(...widths, distance(leg.knee, leg.ankle) * .32) * .28 : 0;
-  };
-  const radii = { left: radiusFor('left'), right: radiusFor('right') };
-  const solve = pose => {
-    for (const side of SIDES) {
-      if ((pose.footLock === 'both' || pose.footLock === side) && !rows.some(row => row.foot?.side === side)) {
-        throw Error(side + ' 脚底接点未落在对应腿部网格内，请调整 contact 或图层归属');
-      }
-    }
-    const baseClearance = legClearance(bodyYFrame(rig, pose, 0), radii);
-    // Preserve authored overlaps. Allow a small tolerance for the proxy envelopes.
-    const clearanceLimit = baseClearance === null ? null : Math.min(2, baseClearance - 1);
-    const test = factor => {
-      let minJacobian = 1, legClearancePx = null;
-      const anchorErrors = { left: 0, right: 0 };
-      const samples = [];
-      if (Math.abs(pose.shoulderShift * factor) > (rig.pelvis[1] - rig.neckBase[1]) * .08) return { reason: 'shoulder-shift' };
-      const inspect = (row, grid, frame) => {
-        const local = Float32Array.from(grid.flat());
-        const deform = p => {
-          const q = warpPoint(row.node, local, ...p);
-          return row.node.parent ? bodyParentPoint(doc, row.node, 0, 0, 0, ...q) : q;
-        };
-        minJacobian = Math.min(minJacobian, gridRatio(row.sampled, row.base, row.probes.map(deform)));
-        if (row.foot && frame) {
-          const { side, contact, before } = row.foot;
-          if (frame.legs[side].locked) anchorErrors[side] = Math.max(anchorErrors[side], distance(before, deform(contact)));
-        }
-      };
-      for (const t of [.25, .5, .75, 1]) {
-        const frame = bodyYFrame(rig, pose, t * factor);
-        const clearance = legClearance(frame, radii);
-        if (clearance !== null) legClearancePx = Math.min(legClearancePx ?? clearance, clearance);
-        if (frame.legs && SIDES.some(side => !frame.legs[side].reachable)) return { reason: 'foot-unreachable' };
-        if (clearance !== null && clearance < clearanceLimit) return { reason: 'leg-clearance' };
-        const grids = rows.map(row => {
-          const grid = row.world.map(p => row.toLocal(frame.map(row.binding, p)));
-          inspect(row, grid, frame);
-          return grid;
-        });
-        if (minJacobian < MIN_BODY_JACOBIAN) return { reason: 'jacobian' };
-        if (Math.max(...Object.values(anchorErrors)) >= .5) return { reason: 'foot-anchor' };
-        if (t === .5 || t === 1) samples.push(grids);
-      }
-      // Inspect the interpolated grids the runtime actually draws, as well as
-      // the analytic intermediate poses used to choose the two baked keys.
-      for (const [i, row] of rows.entries()) {
-        for (const [a,b] of [[row.node.keyforms['0'],samples[0][i]], [samples[0][i],samples[1][i]]]) {
-          for (const t of [.25,.5,.75]) inspect(row, a.map((p,j) => blend(p,b[j],t)));
-        }
-      }
-      if (minJacobian < MIN_BODY_JACOBIAN) return { reason: 'jacobian' };
-      return { minJacobian, legClearancePx, anchorErrors, samples };
-    };
-    let factor = 1, result = test(factor);
-    const limitReason = result.reason ?? null;
-    if (limitReason) {
-      let hi = 1;
-      factor = 0; result = test(0);
-      for (let i = 0; i < 13; i++) {
-        const mid = (factor + hi) / 2, candidate = test(mid);
-        if (candidate.reason) hi = mid;
-        else { factor = mid; result = candidate; }
-      }
-    }
-    const frame = bodyYFrame(rig, pose, factor);
-    const legs = frame.legs && Object.fromEntries(SIDES.map(side => {
-      const { hipDeg, kneeDeg, ankleDeg, locked } = frame.legs[side];
-      return [side, { hipDeg, kneeDeg, ankleDeg, anchorErrorPx: result.anchorErrors[side], locked }];
-    }));
-    return { samples: result.samples, diagnostic: { clamped: factor < 1, factor, limitReason, legs,
-      minJacobian: result.minJacobian, legClearancePx: result.legClearancePx, anchorErrorPx: Math.max(...Object.values(result.anchorErrors)) } };
-  };
-  const solved = Object.fromEntries(Object.entries(poses).map(([side, pose]) => [side, solve(pose)]));
+  const { rows, solve } = prepareBodyMotion(doc, rig, bindings);
+  const solved = Object.fromEntries(Object.entries(poses).map(([side, pose]) => [
+    side, solve(pose, factor => bodyYFrame(rig, pose, factor), {
+      reject: factor => Math.abs(pose.shoulderShift * factor) > (rig.pelvis[1] - rig.neckBase[1]) * .08 ? 'shoulder-shift' : null,
+    }),
+  ]));
   const keys = Object.entries(solved).flatMap(([side, value]) => value.samples.map((grid, i) =>
     [(side === 'down' ? -1 : 1) * BODY_AXIS_LIMIT * (i + 1) / 2, grid]));
   for (const {node} of rows) {
@@ -495,18 +528,394 @@ export function solveBodyY(source, calibration, inputs, options = {}) {
     min: -BODY_AXIS_LIMIT, max: BODY_AXIS_LIMIT, keys: yKeys };
   delete param.status;
   doc.parameters = current ? parameters.map(p => p === current ? param : p) : [...parameters, param];
+  persistBodyHeadCoupling(doc, 'y');
   for (const node of bodyNodes(doc)) checkBodyWarpGeometry(node);
   return { doc: validateBodyNineAxis(doc), rig, poses,
     diagnostics: { y: Object.fromEntries(Object.entries(solved).map(([side,v]) => [side, v.diagnostic])) } };
 }
 
-export function bodyRigPose(rig, poses, diagnostics, y) {
+const X_DIRECTIONS = ['neg', 'pos'];
+const X_LIMITS = {
+  chestTurnDeg: [0, 26], pelvisTurnDeg: [-20, 24], torsoShiftX: [-50, 50],
+  parallaxScale: [0, 2], perspective: [0, 1], verticalPerspective: [0, 1],
+  armSwingDeg: [0, 14], skirtFollow: [0, 1], skirtSweep: [0, 1],
+};
+const X_DEFAULTS = {
+  chestTurnDeg: 16, pelvisTurnDeg: 8, torsoShiftX: 0, parallaxScale: 1, perspective: .55,
+  verticalPerspective: .45, armSwingDeg: 6, skirtFollow: .60, skirtSweep: .60, footLock: 'both',
+};
+const X_STYLES = {
+  c_sway: { chestTurnDeg: 16, pelvisTurnDeg: 8, shiftRatio: .036, armSwingDeg: 7, skirtSweep: .68 },
+  s_curve: { chestTurnDeg: 20, pelvisTurnDeg: -10, shiftRatio: .032, armSwingDeg: 8, skirtFollow: .72, skirtSweep: .76 },
+  upright: { chestTurnDeg: 12, pelvisTurnDeg: 6, shiftRatio: .018, armSwingDeg: 4, skirtFollow: .46, skirtSweep: .40 },
+};
+const xPolarity = plan => {
+  const binding = plan?.binding?.x;
+  if (binding !== 'forward' && binding !== 'reverse') throw Error('身体方案缺少有效的 binding.x');
+  return binding === 'forward' ? 1 : -1;
+};
+
+export function suggestBodyX(rig, plan) {
+  const polarity = xPolarity(plan);
+  if (!Object.hasOwn(X_STYLES, plan.deformationStyle)) throw Error('身体方案的 deformationStyle 无效');
+  const { shiftRatio, ...style } = X_STYLES[plan.deformationStyle];
+  const restraint = polarity < 0 ? .8 : 1;
+  return { ...X_DEFAULTS, ...style,
+    chestTurnDeg: style.chestTurnDeg * restraint, pelvisTurnDeg: style.pelvisTurnDeg * restraint,
+    torsoShiftX: Math.min(X_LIMITS.torsoShiftX[1], (rig.pelvis[1] - rig.neckBase[1]) * shiftRatio) * restraint,
+    footLock: rig.framing === 'full-body' ? 'both' : 'none' };
+}
+
+export function validateBodyXPose(pose, framing, defaults) {
+  if (!object(pose) || Object.keys(pose).some(key => key !== 'footLock' && !Object.hasOwn(X_LIMITS, key))) {
+    throw Error('solveX 姿态须为受支持的参数对象');
+  }
+  const result = { ...X_DEFAULTS, ...defaults, ...pose };
+  for (const [key, [min, max]] of Object.entries(X_LIMITS)) {
+    if (!between(result[key], min, max)) throw Error('Body X ' + key + ' 须在 ' + min + ' 至 ' + max + ' 之间');
+  }
+  if (!['both', 'left', 'right', 'none'].includes(result.footLock)) throw Error('Body X 的 footLock 无效');
+  if (framing !== 'full-body') result.footLock = 'none';
+  return result;
+}
+
+function bodyArmShoulders(doc, rig, bindings) {
+  const span = rig.pelvis[1] - rig.neckBase[1];
+  return Object.fromEntries(SIDES.map(side => {
+    if (rig.arms?.[side]) return [side, rig.arms[side].shoulder];
+    const arm = doc.parts.filter(part => bindings[part.id].region === 'arm_' + side && !part.role && !part.shadow);
+    const upper = arm.find(part => (part.partId ?? part.id).split('/').at(-1) === 'upper_arm')
+      ?? arm.reduce((top, part) => !top || part.bbox[1] < top.bbox[1] ? part : top, undefined);
+    if (!upper) return [side, undefined];
+    const [left, top, right, bottom] = upper.bbox;
+    return [side, [(left + right) / 2, top + Math.min((bottom - top) * .14, span * .16)]];
+  }));
+}
+
+function bodyXFrame(rig, pose, amount, shoulders = {}) {
+  const span = rig.pelvis[1] - rig.neckBase[1];
+  const hipSpan = rig.legs ? Math.abs(rig.legs.left.hip[0] - rig.legs.right.hip[0]) : 0;
+  const shoulderSpan = Math.max(0, ...SIDES.map(side => Math.abs((rig.arms?.[side]?.shoulder[0] ?? rig.chest[0]) - rig.chest[0])));
+  const width = Math.max(1, span * .56, hipSpan * .72, shoulderSpan);
+  const radians = amount * Math.PI / 180;
+  const chestAngle = pose.chestTurnDeg * radians, pelvisAngle = pose.pelvisTurnDeg * radians;
+  const shift = pose.torsoShiftX * amount;
+  const verticalReach = Math.min(span * .04, 2.5);
+  const projection = (p, weight, depth) => {
+    const angle = mix(chestAngle, pelvisAngle, weight), c = Math.cos(angle), s = Math.sin(angle);
+    const radius = width * mix(1, .83, weight);
+    const x = mix(rig.chest[0], rig.pelvis[0], weight), y = mix(rig.chest[1], rig.pelvis[1], weight);
+    const dx = p[0] - x, u = dx / radius;
+    // Round the front of the cylinder and ease its side profile into a tangent
+    // so layers extending beyond the shoulder still turn without a hard crease.
+    const zSurface = radius * .82 * Math.sqrt(.12 + .88 * Math.exp(-1.65 * u * u));
+    const offset = depth === 'front' ? width * .36 : depth === 'back' ? -width * .44
+      : typeof depth === 'number' ? clamp(depth, -width, width) : 0;
+    const z = zSurface + offset * pose.parallaxScale;
+    const depthChange = clamp((z * (c - 1) - dx * s) / radius, -1, 1);
+    // Let depth shift the surface details, while the outer silhouette is
+    // dominated by cosine foreshortening rather than lens magnification.
+    const horizontal = 1 / (1 - pose.perspective * .10 * depthChange / (1 + u * u));
+    const vertical = pose.verticalPerspective * depthChange * verticalReach * clamp(.9 * (p[1] - y) / span - .55, -1, 1);
+    return [x + (dx * c + z * s) * horizontal + shift * mix(1, .40, weight), p[1] + vertical];
+  };
+  const torso = (p, depth) => projection(p, smooth(rig.chest[1], rig.pelvis[1], p[1]), depth);
+  const neckTarget = projection(rig.neckBase, 0, 'mid');
+  const neck = ([x, y]) => [x + neckTarget[0] - rig.neckBase[0], y + neckTarget[1] - rig.neckBase[1]];
+  const neckWeight = y => 1 - smooth(rig.neckBase[1], rig.chest[1], y);
+  const upper = (p, depth) => {
+    // Only the central collar follows the neck translation. Applying it out
+    // to the shoulders would slide one rim past the foreshortened silhouette.
+    const collar = 1 - smooth(width * .26, width * .72, Math.abs(p[0] - rig.neckBase[0]));
+    return blend(torso(p, depth), neck(p), collar * neckWeight(p[1]));
+  };
+  const legs = rig.legs && Object.fromEntries(SIDES.map(side => {
+    const leg = rig.legs[side], hip = projection(leg.hip, 1, 'mid');
+    return [side, legPose(leg, [hip[0] - leg.hip[0], hip[1] - leg.hip[1]], pose.footLock === 'both' || pose.footLock === side)];
+  }));
+  const leftFirst = !legs || rig.legs.left.hip[0] <= rig.legs.right.hip[0];
+  const hipLine = legs ? Math.min(...SIDES.map(side => rig.legs[side].hip[1])) : rig.pelvis[1];
+  const hipBand = legs ? Math.min(...SIDES.map(side => rig.legs[side].knee[1] - rig.legs[side].hip[1])) * .48 : 1;
+  const legMid = legs ? (rig.legs.left.hip[0] + rig.legs.right.hip[0]) / 2 : rig.pelvis[0];
+  const gap = Math.max(1, hipSpan * .08);
+  const pair = (p, blendWidth) => {
+    const right = smooth(legMid - blendWidth, legMid + blendWidth, p[0]);
+    return blend(legs.left.map(p), legs.right.map(p), leftFirst ? right : 1 - right);
+  };
+  const arms = Object.fromEntries(SIDES.map(side => {
+    const canvasSide = (side === 'left') === leftFirst ? -1 : 1;
+    const shoulder = shoulders[side] ?? rig.arms?.[side]?.shoulder ?? [rig.chest[0] + canvasSide * width * .78, rig.chest[1]];
+    const [sx, sy] = shoulder;
+    const lateral = Math.sign(sx - rig.chest[0]) || canvasSide;
+    const swing = -pose.armSwingDeg * radians * .07 * clamp(pose.chestTurnDeg / 16);
+    const c = Math.cos(swing), s = Math.sin(swing);
+    // Use one similarity transform for the entire arm and hand.
+    const scale = 1 - lateral * pose.perspective * .02 * Math.sin(chestAngle);
+    return [side, (p, depth) => {
+      const dx = p[0] - sx, dy = p[1] - sy;
+      const parallax = upper(shoulder, depth);
+      return [parallax[0] + (dx * c - dy * s) * scale, parallax[1] + (dx * s + dy * c) * scale];
+    }];
+  }));
+  const skirtYaw = Math.sin(pelvisAngle) * pose.skirtSweep;
+  const map = ({ region, depth = 'mid' }, p) => {
+    if (region === 'head_mount') return neck(p);
+    if (region === 'neck') return blend(torso(p, depth), neck(p), neckWeight(p[1]));
+    if (region === 'upper_body') return upper(p, depth);
+    if (region.startsWith('arm_')) return arms[region.slice(4)](p, depth);
+    const pelvis = projection(p, 1, depth);
+    if (region === 'skirt') {
+      const hem = smooth(rig.pelvis[1] - span * .12, rig.pelvis[1] + span * .72, p[1]);
+      const side = Math.abs(p[0] - rig.pelvis[0]) / width;
+      const [x, y] = blend(torso(p, depth), pelvis, pose.skirtFollow);
+      const skirt = [x + hem * skirtYaw * Math.min(width * .12, 6), y];
+      if (!legs) return skirt;
+      // Keep the inner drape coordinated with the hips while letting the hem
+      // and outer fabric turn independently of the planted legs.
+      const follow = pose.skirtFollow * .28 * (1 - .65 * hem) * (1 - smooth(.44, .96, side)) *
+        smooth(hipLine, hipLine + hipBand, p[1]);
+      return blend(skirt, pair(p, width), follow);
+    }
+    if (legs && (region === 'legs' || region.startsWith('leg_'))) {
+      const weight = smooth(hipLine, hipLine + hipBand, p[1]);
+      return blend(pelvis, region === 'legs' ? pair(p, gap) : legs[region.slice(4)].map(p), weight);
+    }
+    return pelvis;
+  };
+  return { map, legs, pelvis: projection(rig.pelvis, 1, 'mid'), chest: upper(rig.chest, 'mid'),
+    neckBase: neck(rig.neckBase), headPivot: neck(rig.headPivot) };
+}
+
+export function solveBodyX(source, calibration, plan, inputs, options = {}) {
+  const doc = validateBodyNineAxis(structuredClone(source)), rig = validateBodyRig(calibration, doc);
+  if (!object(inputs)) throw Error('solveX 须为对象');
+  const { neg = {}, pos = {}, ...common } = inputs;
+  if (!object(neg) || !object(pos)) throw Error('solveX.neg / pos 须为对象');
+  const defaults = suggestBodyX(rig, plan);
+  const poses = Object.fromEntries(X_DIRECTIONS.map((side, index) => {
+    const inherited = calibration.solveY?.[index === 0 ? 'down' : 'up']?.footLock;
+    return [side, validateBodyXPose({ ...common, ...{ neg, pos }[side] }, rig.framing,
+      { ...defaults, footLock: inherited ?? defaults.footLock })];
+  }));
+  const bindings = bodyRigBindings(doc, rig, options);
+  const unassigned = doc.parts.filter(part => !bindings[part.id]).map(part => part.id);
+  if (unassigned.length) throw Error('以下图层尚未指定身体归属，请设置 assignments：' + unassigned.join('、'));
+  const { rows, solve } = prepareBodyMotion(doc, rig, bindings, { pairedFeet: true });
+  const shoulders = bodyArmShoulders(doc, rig, bindings);
+  const polarity = xPolarity(plan);
+  const diagnostics = { x: {} };
+  for (const [index, side] of X_DIRECTIONS.entries()) {
+    const sign = index === 0 ? -1 : 1, pose = poses[side];
+    const result = solve(pose, factor => bodyXFrame(rig, pose, sign * polarity * factor, shoulders), { end: sign * BODY_AXIS_LIMIT });
+    for (const [i, { node }] of rows.entries()) {
+      node.keyforms[sign * 5] = result.samples[0][i];
+      node.keyforms[sign * 10] = result.samples[1][i];
+    }
+    diagnostics.x[side] = result.diagnostic;
+  }
+  const parameters = doc.parameters ?? [];
+  const current = parameters.find(p => p.id === 'ParamBodyAngleX');
+  const param = { ...current, id: 'ParamBodyAngleX', name: current?.name ?? '身体旋转 X', default: 0,
+    min: -BODY_AXIS_LIMIT, max: BODY_AXIS_LIMIT, keys: [...BODY_X_KEYS] };
+  delete param.status;
+  doc.parameters = current ? parameters.map(p => p === current ? param : p) : [...parameters, param];
+  persistBodyHeadCoupling(doc, 'x', options.headCoupling);
+  for (const node of bodyNodes(doc)) checkBodyWarpGeometry(node);
+  return { doc: validateBodyNineAxis(doc), rig, poses, diagnostics };
+}
+
+const Z_LIMITS = {
+  chestTiltDeg: [0, 14], pelvisTiltDeg: [-12, 12], pelvisShiftX: [-40, 40],
+  neckTiltDeg: [-6, 8], armGravity: [0, 1], skirtFollow: [0, 1],
+};
+const Z_DEFAULTS = {
+  chestTiltDeg: 8, pelvisTiltDeg: 3, pelvisShiftX: 0, neckTiltDeg: 1,
+  armGravity: .75, skirtFollow: .58, footLock: 'both',
+};
+const Z_STYLES = {
+  c_sway: { chestTiltDeg: 8, pelvisTiltDeg: 3, neckTiltDeg: 1, shift: .018, skirtFollow: .62 },
+  s_curve: { chestTiltDeg: 10, pelvisTiltDeg: -6, neckTiltDeg: -2, shift: -.032, skirtFollow: .68 },
+  upright: { chestTiltDeg: 4, pelvisTiltDeg: 1.5, neckTiltDeg: 0, shift: .008, skirtFollow: .45 },
+};
+const Z_DIRECTIONS = ['neg', 'pos'];
+const headMountTiltLimit = 14;
+
+function zPolarity(plan) {
+  const binding = plan?.binding?.z;
+  if (binding !== 'forward' && binding !== 'reverse') throw Error('身体方案缺少有效的 binding.z');
+  return binding === 'forward' ? 1 : -1;
+}
+
+export function suggestBodyZ(rig, plan) {
+  zPolarity(plan);
+  if (!Object.hasOwn(Z_STYLES, plan.deformationStyle)) throw Error('身体方案的 deformationStyle 无效');
+  const { shift, ...style } = Z_STYLES[plan.deformationStyle];
+  return { ...Z_DEFAULTS, ...style,
+    pelvisShiftX: clamp((rig.pelvis[1] - rig.neckBase[1]) * shift, -40, 40),
+    footLock: rig.framing === 'full-body' ? 'both' : 'none' };
+}
+
+export function validateBodyZPose(pose, framing, defaults) {
+  if (!object(pose) || Object.keys(pose).some(key => key !== 'footLock' && !Object.hasOwn(Z_LIMITS, key))) {
+    throw Error('solveZ 姿态须为受支持的参数对象');
+  }
+  const normalized = { ...Z_DEFAULTS, ...defaults, ...pose };
+  for (const [key, [min, max]] of Object.entries(Z_LIMITS)) {
+    if (!between(normalized[key], min, max)) throw Error('Body Z ' + key + ' 须在 ' + min + ' 至 ' + max + ' 之间');
+  }
+  if (!['both', 'left', 'right', 'none'].includes(normalized.footLock)) throw Error('Body Z 的 footLock 无效');
+  if (framing !== 'full-body') normalized.footLock = 'none';
+  return normalized;
+}
+
+const rotateAbout = (p, from, target, radians) => {
+  const dx = p[0] - from[0], dy = p[1] - from[1], c = Math.cos(radians), s = Math.sin(radians);
+  return [target[0] + dx * c - dy * s, target[1] + dx * s + dy * c];
+};
+
+// Integrate a tangent whose angle varies linearly along the rest segment.
+// The arc retains its rest length, with the exact chord given by sinc.
+function spinePoint(from, to, target, startTilt, endTilt, t) {
+  const half = (endTilt - startTilt) * t / 2;
+  const sinc = Math.abs(half) < 1e-8 ? 1 : Math.sin(half) / half;
+  return rotateAbout(blend(from, to, t * sinc), from, target, startTilt + half);
+}
+
+function bodyZFrame(rig, pose, amount, shoulders = {}) {
+  const radians = amount * Math.PI / 180;
+  const pelvisTilt = pose.pelvisTiltDeg * radians;
+  const chestTilt = pose.chestTiltDeg * radians;
+  const neckTilt = (pose.chestTiltDeg + pose.neckTiltDeg) * radians;
+  const span = rig.pelvis[1] - rig.neckBase[1];
+  const pelvis = [rig.pelvis[0] + pose.pelvisShiftX * amount, rig.pelvis[1]];
+  const chest = spinePoint(rig.pelvis, rig.chest, pelvis, pelvisTilt, chestTilt, 1);
+  const neckBase = spinePoint(rig.chest, rig.neckBase, chest, chestTilt, neckTilt, 1);
+  const neck = p => rotateAbout(p, rig.neckBase, neckBase, neckTilt);
+  const hip = p => rotateAbout(p, rig.pelvis, pelvis, pelvisTilt);
+  const spine = p => {
+    if (p[1] <= rig.neckBase[1]) return neck(p);
+    if (p[1] >= rig.pelvis[1]) return hip(p);
+    const lower = p[1] >= rig.chest[1];
+    const [from, to, target, startTilt, endTilt] = lower
+      ? [rig.pelvis, rig.chest, pelvis, pelvisTilt, chestTilt]
+      : [rig.chest, rig.neckBase, chest, chestTilt, neckTilt];
+    const t = (p[1] - from[1]) / (to[1] - from[1]);
+    return rotateAbout(p, blend(from, to, t), spinePoint(from, to, target, startTilt, endTilt, t), mix(startTilt, endTilt, t));
+  };
+  const legs = rig.legs && Object.fromEntries(SIDES.map(side => {
+    const leg = rig.legs[side], target = hip(leg.hip);
+    return [side, legPose(leg, [target[0] - leg.hip[0], target[1] - leg.hip[1]], pose.footLock === 'both' || pose.footLock === side)];
+  }));
+  const leftFirst = !legs || rig.legs.left.hip[0] <= rig.legs.right.hip[0];
+  const hipStart = legs ? Math.min(...SIDES.map(side => rig.legs[side].hip[1])) : rig.pelvis[1];
+  const hipBand = legs ? Math.min(...SIDES.map(side => rig.legs[side].knee[1] - rig.legs[side].hip[1])) * .48 : 1;
+  const legMid = legs ? (rig.legs.left.hip[0] + rig.legs.right.hip[0]) / 2 : rig.pelvis[0];
+  const legGap = legs ? Math.max(1, Math.abs(rig.legs.left.hip[0] - rig.legs.right.hip[0]) * .08) : 1;
+  const arms = Object.fromEntries(SIDES.map(side => {
+    const sign = (side === 'left') === leftFirst ? -1 : 1;
+    const shoulder = shoulders[side] ?? rig.arms?.[side]?.shoulder ?? [rig.chest[0] + sign * span * .44, rig.chest[1]];
+    const target = spine(shoulder);
+    return [side, p => rotateAbout(p, shoulder, target, chestTilt * (1 - pose.armGravity))];
+  }));
+  const map = ({ region }, p) => {
+    if (region === 'neck' || region === 'head_mount') return neck(p);
+    if (region.startsWith('arm_')) return arms[region.slice(4)](p);
+    if (region === 'skirt') {
+      const hem = smooth(rig.pelvis[1], rig.pelvis[1] + span, p[1]);
+      return rotateAbout(p, rig.pelvis, pelvis, pelvisTilt * mix(1, pose.skirtFollow, hem));
+    }
+    if (legs && (region === 'legs' || region.startsWith('leg_'))) {
+      let point;
+      if (region === 'legs') {
+        const right = smooth(legMid - legGap, legMid + legGap, p[0]);
+        point = blend(legs.left.map(p), legs.right.map(p), leftFirst ? right : 1 - right);
+      } else point = legs[region.slice(4)].map(p);
+      return blend(hip(p), point, smooth(hipStart, hipStart + hipBand, p[1]));
+    }
+    return region === 'pelvis' ? hip(p) : spine(p);
+  };
+  return { map, pelvis, chest, neckBase, headPivot: neck(rig.headPivot), legs };
+}
+
+export function solveBodyZ(source, calibration, plan, inputs, options = {}) {
+  const doc = validateBodyNineAxis(structuredClone(source)), rig = validateBodyRig(calibration, doc);
+  const mount = doc.parts.find(part => part.id === doc.headMount?.nodeId && part.role === 'head_mount');
+  if (!mount) throw Error('身体 Z 轴需要可变形的 head_mount 部件');
+  if (!object(inputs)) throw Error('solveZ 须为对象');
+  const { neg = {}, pos = {}, ...common } = inputs;
+  if (!object(neg) || !object(pos)) throw Error('solveZ.neg / pos 须为对象');
+  const defaults = suggestBodyZ(rig, plan);
+  const poses = Object.fromEntries(Z_DIRECTIONS.map((side, index) => {
+    const footLock = calibration.solveY?.[index === 0 ? 'down' : 'up']?.footLock ?? defaults.footLock;
+    const pose = validateBodyZPose({ ...common, ...{ neg, pos }[side] }, rig.framing, { ...defaults, footLock });
+    if (pose.chestTiltDeg + pose.neckTiltDeg <= 0) throw Error('胸腔与颈部合计倾角须大于零，以保持 plan.binding.z 的方向');
+    return [side, pose];
+  }));
+  const bindings = bodyRigBindings(doc, rig, options);
+  const unassigned = doc.parts.filter(part => !bindings[part.id]).map(part => part.id);
+  if (unassigned.length) throw Error('以下图层尚未指定身体归属，请设置 assignments：' + unassigned.join('、'));
+  const { rows, solve } = prepareBodyMotion(doc, rig, bindings, { pairedFeet: true, axis: 'z' });
+  const shoulders = bodyArmShoulders(doc, rig, bindings);
+  const polarity = zPolarity(plan);
+  const diagnostics = { z: {} };
+  const pivot = doc.headMount.pivot;
+  const tangent = [pivot[0], pivot[1] - Math.max(8, (mount.bbox[3] - mount.bbox[1]) * .25)];
+  for (const [index, side] of Z_DIRECTIONS.entries()) {
+    const sign = index === 0 ? -1 : 1, pose = poses[side];
+    const result = solve(pose, factor => bodyZFrame(rig, pose, sign * polarity * factor, shoulders), {
+      end: sign * BODY_AXIS_LIMIT,
+      inspectPose(node, deform) {
+        if (node !== mount) return;
+        const a = deform(pivot), b = deform(tangent);
+        const angle = Math.atan2(b[0] - a[0], a[1] - b[1]) * 180 / Math.PI;
+        if (Math.abs(angle) >= headMountTiltLimit - .01) return 'head-mount-tilt';
+      },
+    });
+    for (const [i, { node }] of rows.entries()) {
+      node.keyformsZ ??= {};
+      node.keyformsZ[sign * 5] = result.samples[0][i];
+      node.keyformsZ[sign * 10] = result.samples[1][i];
+    }
+    const headMountTiltDeg = evaluateHeadMountPose(doc, 0, 0, sign * BODY_AXIS_LIMIT).rotationDeg;
+    diagnostics.z[side] = { ...result.diagnostic, headMountTiltDeg };
+  }
+  const parameters = doc.parameters ?? [];
+  const current = parameters.find(p => p.id === 'ParamBodyAngleZ');
+  const parameter = { ...current, id: 'ParamBodyAngleZ', name: current?.name ?? '身体侧倾 Z', default: 0,
+    min: -BODY_AXIS_LIMIT, max: BODY_AXIS_LIMIT, keys: [...BODY_Z_KEYS] };
+  delete parameter.status;
+  doc.parameters = current ? parameters.map(p => p === current ? parameter : p) : [...parameters, parameter];
+  persistBodyHeadCoupling(doc, 'z', options.headCoupling);
+  doc.secondaryCoupling = resolveBodySecondaryCoupling(doc);
+  for (const node of bodyNodes(doc)) checkBodyWarpGeometry(node);
+  return { doc: validateBodyNineAxis(doc), rig, poses, diagnostics };
+}
+
+export function bodyRigPose(rig, poses, diagnostics, y, xState, zState) {
   const side = y < 0 ? 'down' : 'up';
   const pose = poses?.[side] ?? validateBodyYPose({ pelvisDrop: 0 }, rig.framing);
   const factor = diagnostics?.y?.[side]?.factor ?? 1;
-  const { pelvis, chest, neckBase, headPivot, legs } = bodyYFrame(rig, pose, clamp(Math.abs(y) / BODY_AXIS_LIMIT) * factor);
-  return { pelvis, chest, neckBase, headPivot, legs: legs && Object.fromEntries(SIDES.map(side => {
-    const { hip, knee, ankle, contact, locked } = legs[side];
-    return [side,{ hip, knee, ankle, contact, locked }];
-  })) };
+  const frame = bodyYFrame(rig, pose, clamp(Math.abs(y) / BODY_AXIS_LIMIT) * factor);
+  const x = xState?.value ?? 0, xSide = x < 0 ? 'neg' : 'pos';
+  const xPose = x && xState?.poses[xSide];
+  const xFrame = xPose && bodyXFrame(rig, xPose, clamp(x / BODY_AXIS_LIMIT, -1, 1) * xPolarity(xState.plan) *
+    (xState.diagnostics?.x[xSide]?.factor ?? 1));
+  const z = zState?.value ?? 0, zSide = z < 0 ? 'neg' : 'pos';
+  const zPose = z && zState?.poses[zSide];
+  const zFrame = zPose && bodyZFrame(rig, zPose, clamp(z / BODY_AXIS_LIMIT, -1, 1) * zPolarity(zState.plan) *
+    (zState.diagnostics?.z[zSide]?.factor ?? 1));
+  const add = (rest, point, ...others) => others.reduce((p, other) => other
+    ? [p[0] + other[0] - rest[0], p[1] + other[1] - rest[1]] : p, point);
+  const spine = Object.fromEntries(['pelvis', 'chest', 'neckBase', 'headPivot'].map(key => [
+    key, add(rig[key], frame[key], xFrame && xFrame[key], zFrame && zFrame[key]),
+  ]));
+  const legs = frame.legs && Object.fromEntries(SIDES.map(side => {
+    const points = Object.fromEntries(['hip', 'knee', 'ankle', 'contact'].map(key => [
+      key, add(rig.legs[side][key], frame.legs[side][key], xFrame && xFrame.legs[side][key], zFrame && zFrame.legs[side][key]),
+    ]));
+    const locked = (y !== 0 || !xFrame && !zFrame ? frame.legs[side].locked : true) &&
+      (!xFrame || xFrame.legs[side].locked) && (!zFrame || zFrame.legs[side].locked);
+    return [side, { ...points, locked }];
+  }));
+  return { ...spine, legs };
 }

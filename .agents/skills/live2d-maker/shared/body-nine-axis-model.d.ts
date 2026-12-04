@@ -1,6 +1,10 @@
-import type { CastShadow, Point } from './nine-axis-model.js';
+import type { CastShadow, HeadNineAxis, Point } from './nine-axis-model.js';
 
 export type BodyLevel = 'body' | 'clothing';
+export type BodyHeadCoupling = { gain?: Partial<Record<'x' | 'y' | 'z', number>>; lagMs?: number };
+export type ResolvedBodyHeadCoupling = { gain: Record<'x' | 'y' | 'z', number>; lagMs: number };
+export type BodySecondaryCoupling = { headXYToZ?: number; bodyXToZ?: { gain?: number; lagMs?: number } };
+export type ResolvedBodySecondaryCoupling = { headXYToZ: number; bodyXToZ: { gain: number; lagMs: number } };
 
 export interface BodyWarpGrid {
   id: string;
@@ -56,6 +60,8 @@ export interface BodyNineAxis {
   view?: { x: number; y: number; width: number; height: number };
   guides?: BodyGuides;
   headMount?: { nodeId: string; pivot: Point };
+  headCoupling?: BodyHeadCoupling;
+  secondaryCoupling?: BodySecondaryCoupling;
   parameters?: any[];
   levels: { id: string; name?: string; includes: BodyLevel[] }[];
   notes?: string;
@@ -68,6 +74,20 @@ export const bodyLevelNames: Record<BodyLevel, string>;
 export function bodyNodes(doc: BodyNineAxis): BodyWarpGrid[];
 export function bodyDescendants(doc: BodyNineAxis, id: string): Set<string>;
 export function validateBodyNineAxis(doc: any): BodyNineAxis;
+export function validateBodyHeadCoupling(coupling: unknown): BodyHeadCoupling;
+export function resolveBodyHeadCoupling(doc?: Pick<BodyNineAxis, 'headCoupling'>): ResolvedBodyHeadCoupling;
+export function resolveBodySecondaryCoupling(doc?: Pick<BodyNineAxis, 'secondaryCoupling'>): ResolvedBodySecondaryCoupling;
+export type BodyPose = { x: number; y: number; z: number };
+export type BodyCoupledPoseInput = Partial<BodyPose> & { head?: Partial<BodyPose> };
+export type BodyCoupledPose = BodyPose & {
+  head: BodyPose;
+  channels: { inducedHeadZ: number; bodyZPrimary: number; bodyZSecondary: number };
+  timing: { primaryLagMs: number; secondaryLagMs: number };
+};
+export function bodyCouplingHeadRanges(headDoc?: HeadNineAxis): Record<keyof BodyPose, { min: number; max: number }>;
+export function hasBodySecondaryCoupling(doc?: BodyNineAxis, headDoc?: HeadNineAxis): boolean;
+export function evaluateBodyCoupledPose(doc: BodyNineAxis, headDoc?: HeadNineAxis, input?: BodyCoupledPoseInput,
+  options?: { coupleHead?: boolean; secondaryCoupling?: boolean }): BodyCoupledPose;
 export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): Record<string, Point[] | number[][]>;
 export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): number[];
 export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, out?: Float32Array): Float32Array;

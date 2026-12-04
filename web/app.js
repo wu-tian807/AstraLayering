@@ -9,9 +9,11 @@ import { loadVideoCovers, videoCover } from './video-preview.js';
 import { createEnvEditor } from './env-editor.js';
 import { createSettings } from './settings-dialog.js';
 import { HeadPreview } from './head-preview.js';
+import { BodyPreview } from './body-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-const headPreview = new HeadPreview();
+const headPreview = new HeadPreview({ canRoll: () => state.stage !== 7 || !bodyPreview.visible });
+const bodyPreview = new BodyPreview();
 
 const icons = {
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
@@ -229,6 +231,7 @@ async function readTaskSnapshot(version,force) {
   }
  }
  void headPreview.update(document.querySelector('[data-head-preview]'),data.directory);
+ void bodyPreview.update(document.querySelector('[data-body-preview]'),data.directory);
 }
 function taskLoading() {
  return `${pageHeading()}<div class="run-notice ${state.loadError?'error':''}" role="status">${icon(state.loadError?'info':'clock')}<span>${state.loadError?`读取失败：${esc(state.loadError)}`:`正在读取 ${esc(state.name)} 的进展…`}</span></div>`;
@@ -456,9 +459,12 @@ const finished=stage=>stage.status==='done'||stage.status==='skipped';
 function headThumbnail() {
  return `<section class="kra-preview-panel head-preview-panel" data-head-preview data-model="${headPreview.folder===data.directory&&headPreview.available?'available':'pending'}" aria-label="头部九轴步骤与预览"><h3>${icon('layers')}九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[6],{index:6,esc,icon,statusMark,statusLabel})}</div><div class="head-preview-levels" role="group" aria-label="预览组合"><button data-head-level="face" aria-label="脸＋五官" disabled>脸＋五官</button><button data-head-level="hair" aria-label="脸＋五官＋头发" disabled>＋头发</button><button data-head-level="accessory" aria-label="脸＋五官＋头发＋头饰" disabled>＋头饰</button></div><canvas aria-label="随鼠标运动的九轴角色头"></canvas><p data-head-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'nine-axis'})}">${icon('eye')}打开九轴工作台</a></section>`;
 }
+function bodyThumbnail() {
+ return `<section class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="${bodyPreview.folder===data.directory&&bodyPreview.available?'available':'pending'}" aria-label="身体九轴步骤与预览"><h3>${icon('layers')}身体九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[7],{index:7,esc,icon,statusMark,statusLabel})}</div><div class="head-preview-levels" role="group" aria-label="预览组合"><button data-body-level="body" disabled>素体＋脖子</button><button data-body-level="full" disabled>完整身体＋衣物</button></div><canvas aria-label="随鼠标运动的头身联动预览"></canvas><p data-body-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'body-nine-axis'})}">${icon('eye')}打开身体九轴工作台</a></section>`;
+}
 function flowCard(index) {
  const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index),wide=!closed&&groupViews[index]?.open&&!state.collapsedSteps.has(`${index}:layers`);
- return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button><button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&stage.status==='failed'&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${esc(statusLabel(status))}</span><small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':stage.status==='failed'?laneFailure(data.sections[index]):'';return note?`<p class="${stage.status==='failed'?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}</div>`}</section>`;
+ return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button><button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&stage.status==='failed'&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${esc(statusLabel(status))}</span><small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':stage.status==='failed'?laneFailure(data.sections[index]):'';return note?`<p class="${stage.status==='failed'?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():stage.id==='body-nine-axis'?bodyThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}</div>`}</section>`;
 }
 function inspector() {
  const stage=stages[state.stage],step=selectedStep(),item=state.asset;
@@ -789,6 +795,7 @@ function render() {
  bind();setConfigBusy(configBusy);
  loadVideoCovers(document.querySelector('#app'));
  void headPreview.update(document.querySelector('[data-head-preview]'),data.directory);
+ void bodyPreview.update(document.querySelector('[data-body-preview]'),data.directory);
  if(state.page==='config'&&state.configMode==='env')envEditor.bind();
  document.querySelectorAll('[data-details]').forEach(node=>{if(state.details.has(node.dataset.details))node.open=state.details.get(node.dataset.details);});
  // A run that newly stops opens its notice once; closing it afterwards sticks.
@@ -940,7 +947,9 @@ function selectStage(index) {
  focusPreviewStep();
 }
 function focusPreviewStep() {
- const viewport=document.querySelector('.flow-scroll'),node=state.stage===6?document.querySelector('[data-head-preview]')||document.querySelector(`[data-node="${state.stage}:${state.selectedStep}"]`):document.querySelector(`[data-kra-preview="${state.stage}"]`)||document.querySelector(`[data-node="${state.stage}:${state.selectedStep}"]`);
+ const viewport=document.querySelector('.flow-scroll');
+ const preview=state.stage===6?'[data-head-preview]':state.stage===7?'[data-body-preview]':`[data-kra-preview="${state.stage}"]`;
+ const node=document.querySelector(preview)||document.querySelector(`[data-node="${state.stage}:${state.selectedStep}"]`);
  if(!viewport||!node)return;
  viewport.scrollLeft+=node.getBoundingClientRect().left-viewport.getBoundingClientRect().left-12;
  viewport.scrollTop=laneScrollTop();state.canvasLeft=viewport.scrollLeft;state.canvasTop=0;
