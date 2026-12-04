@@ -7,7 +7,7 @@ export class ProjectionPanel {
   }
   render() {
     const bindings = this.source()?.shadowBindings, panel = this.layers;
-    const shadows = projectionLayers(bindings, panel.previewLayers());
+    const shadows = projectionLayers(bindings, panel.layers);
     const key = JSON.stringify([bindings, panel.session, panel.selected, panel.saving,
       shadows.map(s => [s.layer?.id, s.layer?.visible, s.layer?.opacity])]);
     if (key === this.key) return; this.key = key;

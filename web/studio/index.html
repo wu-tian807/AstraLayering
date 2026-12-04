@@ -59,6 +59,7 @@
             <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace">光照</button>
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
             <button data-workspace="nine-axis" role="tab" aria-controls="nine-axis-workspace">头部九轴</button>
+            <button id="body-nine-axis-tab" data-workspace="body-nine-axis" role="tab" aria-controls="body-nine-axis-workspace">身体九轴</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
@@ -160,7 +161,6 @@
           </div>
           <span class="divider"></span><button id="fit">适应</button
           ><button id="actual">100%</button><span id="zoom">100%</span>
-          <label id="nine-axis-focus-layers" class="toggle" hidden><input id="nine-axis-focus-hide" type="checkbox">隐藏关注范围外图层</label>
         </div>
         <div class="viewport" id="drop-zone">
           <canvas id="stage" aria-label="角色光照预览"></canvas>
@@ -203,7 +203,6 @@
           </div>
           <div id="nine-axis-view" hidden>
             <svg id="nine-axis-overlay" width="100%" height="100%"></svg>
-            <span id="nine-axis-hud"></span>
           </div>
         </div>
         <div class="viewbar" id="views">
@@ -308,6 +307,39 @@
             <section class="panel">
               <p id="nine-axis-dirty" class="nine-dirty" hidden></p>
               <div class="file-actions"><button id="nine-axis-save">保存九轴变形</button><button id="nine-axis-restore">恢复项目数据</button></div>
+            </section>
+          </div>
+        </div>
+        <div id="body-nine-axis-workspace" role="tabpanel" aria-labelledby="body-nine-axis-tab" hidden>
+          <div class="panel-heading"><h2>身体九轴</h2><button id="body-nine-axis-reset" class="text-button" type="button" disabled>归零</button></div>
+          <section class="panel">
+            <p id="body-nine-axis-status" class="muted" role="status">打开含身体九轴数据的项目后预览</p>
+            <p id="body-nine-axis-notes" class="muted" hidden></p>
+          </section>
+          <div id="body-nine-axis-controls" hidden>
+            <section class="panel">
+              <h3>预览层级</h3>
+              <div class="segmented" aria-label="身体预览层级">
+                <button type="button" data-body-level="body" aria-pressed="false">素体＋脖子</button>
+                <button type="button" data-body-level="full" aria-pressed="true">完整身体＋衣物</button>
+              </div>
+              <label class="toggle"><input id="body-nine-axis-show-head" type="checkbox" checked>显示完整头部</label>
+              <label class="toggle"><input id="body-nine-axis-show-rig" type="checkbox" disabled>显示骨架</label>
+            </section>
+            <section class="panel">
+              <h3>参数</h3>
+              <div class="body-axis">
+                <div class="nine-param"><label for="body-nine-axis-x">Body X</label><input id="body-nine-axis-x" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-x" id="body-nine-axis-x-value">0</output></div>
+                <div class="nine-keys"><div id="body-nine-axis-x-keys"></div></div>
+              </div>
+              <div class="body-axis">
+                <div class="nine-param"><label for="body-nine-axis-y">Body Y</label><input id="body-nine-axis-y" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-y" id="body-nine-axis-y-value">0</output></div>
+                <div class="nine-keys"><div id="body-nine-axis-y-keys"></div></div>
+              </div>
+              <div class="body-axis" aria-keyshortcuts="A D">
+                <div class="nine-param"><label for="body-nine-axis-z">Body Z</label><input id="body-nine-axis-z" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-z" id="body-nine-axis-z-value">0</output></div>
+                <div class="nine-keys"><div id="body-nine-axis-z-keys"></div></div>
+              </div>
             </section>
           </div>
         </div>

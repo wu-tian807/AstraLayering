@@ -80,6 +80,7 @@ export const stepModelSlots = {
   nine_axis_head_pitch: 'nine_axis_head',
   nine_axis_head_corners: 'nine_axis_head',
   nine_axis_head_physics: 'nine_axis_head_physics',
+  body_nine_axis_y: 'nine_axis_head',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));

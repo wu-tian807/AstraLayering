@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { toolDefinition } from '../shared/codex/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
 import { editBodyNineAxis } from '../shared/body-nine-axis-edit.js';
@@ -70,7 +71,7 @@ export function createBodyEditTool(
   const bindKra = options.bindKra ?? true;
 
   return {
-    ...toolDefinition('edit_body_nine_axis'),
+    ...toolDefinition('edit_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(value, signal) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as {

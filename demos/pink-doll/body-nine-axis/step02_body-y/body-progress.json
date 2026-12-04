@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "id": "body_y",
+      "prompts": [
+        "prompts/01-身体Y轴.md"
+      ]
+    }
+  ],
+  "completed": [
+    "body_y"
+  ],
+  "next": "done"
+}

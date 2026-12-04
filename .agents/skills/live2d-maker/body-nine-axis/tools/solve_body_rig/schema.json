@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "string" },
+    "rig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framing", "pelvis", "chest", "neckBase", "headPivot"],
+      "properties": {
+        "framing": { "enum": ["full-body", "half-body", "bust"] },
+        "pelvis": { "$ref": "#/$defs/point" },
+        "chest": { "$ref": "#/$defs/point" },
+        "neckBase": { "$ref": "#/$defs/point" },
+        "headPivot": { "$ref": "#/$defs/point" },
+        "legs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["left", "right"],
+          "properties": {
+            "left": { "$ref": "#/$defs/leg" },
+            "right": { "$ref": "#/$defs/leg" }
+          }
+        },
+        "arms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": { "$ref": "#/$defs/arm" },
+            "right": { "$ref": "#/$defs/arm" }
+          }
+        },
+        "assignments": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["region"],
+            "properties": {
+              "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+              "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
+            }
+          }
+        }
+      }
+    },
+    "solveY": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "down": { "$ref": "#/$defs/pose" },
+        "up": { "$ref": "#/$defs/pose" }
+      }
+    }
+  },
+  "$defs": {
+    "point": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "leg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hip", "knee", "ankle", "contact"],
+      "properties": {
+        "hip": { "$ref": "#/$defs/point" },
+        "knee": { "$ref": "#/$defs/point" },
+        "ankle": { "$ref": "#/$defs/point" },
+        "contact": { "$ref": "#/$defs/point" },
+        "kneeBendSign": { "enum": [-1, 1] },
+        "softness": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "arm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shoulder", "elbow", "wrist"],
+      "properties": {
+        "shoulder": { "$ref": "#/$defs/point" },
+        "elbow": { "$ref": "#/$defs/point" },
+        "wrist": { "$ref": "#/$defs/point" }
+      }
+    },
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pelvisDrop"],
+      "properties": {
+        "pelvisDrop": { "type": "number" },
+        "upperPitch": { "type": "number", "minimum": -12, "maximum": 12 },
+        "shoulderShift": { "type": "number" },
+        "footLock": { "enum": ["both", "left", "right", "none"] },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}

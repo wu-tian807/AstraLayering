@@ -27,6 +27,11 @@ export function evaluatePoints(doc: HeadNineAxis, node: WarpGrid, x: number, y?:
 export function deformPoints(doc: HeadNineAxis, node: WarpGrid, samples: Float32Array, x: number, y: number, out?: Float32Array): Float32Array;
 /** A single pose snapshot shared across parts. Create again after editing the model. */
 export function createPointDeformer(doc: HeadNineAxis, x: number, y: number): (node: WarpGrid, samples: Float32Array, out?: Float32Array) => Float32Array;
+export function createGridDeformer<Node extends WarpGrid = WarpGrid>(
+  doc: { deformers: Node[] },
+  formAt: (node: Node) => Float32Array,
+  options?: { independentAxes?: (node: Node) => any; roundRest?: (value: number) => number },
+): (node: Node, samples: Float32Array, out?: Float32Array) => Float32Array;
 export function rollEvaluatedPoints(doc: HeadNineAxis, node: WarpGrid, points: Float32Array, z: number): Float32Array;
 /** Independent source pose of one leaf, before current canvas Warp parents. */
 export function axisPoint(doc: HeadNineAxis, node: WarpGrid, x: number, y: number, px: number, py: number): Point;

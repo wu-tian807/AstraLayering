@@ -6,7 +6,10 @@ import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
+import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
+import { CameraFocus } from './camera-focus.js';
+import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
   defaults,
@@ -24,7 +27,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'nine-axis'];
+const workspaces = ['mask', 'lighting', 'physics', 'nine-axis', 'body-nine-axis'];
 const requestedWorkspace = requested.get('workspace');
 const state = {
   settings: { ...presets.rightSoft.values },
@@ -43,7 +46,7 @@ const state = {
   shadowsEnabled: true,
   followHead: false,
 };
-let projections, nineAxis;
+let projections, nineAxis, bodyNineAxis, motionPreview;
 function toast(message) {
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
@@ -214,6 +217,33 @@ try {
   throw e;
 }
 $("#stage").addEventListener("studio-error", (e) => toast(e.detail));
+let studioFrame, studioDirty = false;
+function wakeStudio() {
+  studioFrame ??= requestAnimationFrame(updateStudio);
+}
+function requestStudioDraw() {
+  studioDirty = true;
+  wakeStudio();
+}
+function updateStudio(time) {
+  studioFrame = undefined;
+  const posed = followInput.tick(time);
+  const moved = cameraFocus.tick(time);
+  const simulated = nineAxis.physics.tick(time);
+  if (studioDirty || posed || moved || simulated) stage.render();
+  studioDirty = false;
+  if (followInput.pending || cameraFocus.moving || nineAxis.physics.ticking) wakeStudio();
+}
+const cameraFocus = new CameraFocus(stage, $('#fit'), requestStudioDraw);
+const followInput = new NineAxisFollow({
+  wake: wakeStudio,
+  read: motionDrivers,
+  apply: ({ head, body }) => {
+    if (motionPreview === 'body') bodyNineAxis.receivePose(body, head);
+    if (head) nineAxis.receivePose(head);
+  },
+  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
+});
 function overlay() {
   const active =
     state.workspace === 'lighting' && state.lightingEnabled && state.tool === "light" && !!state.source?.normal && !state.busy;
@@ -300,13 +330,9 @@ function sync() {
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
+  $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
   const physicsPreview = state.workspace === 'physics';
-  const headEditor = state.workspace === 'nine-axis';
-  const follow = state.followHead && !!nineAxis?.doc;
-  if (nineAxis) {
-    nineAxis.showShadows = state.shadowsEnabled;
-    nineAxis.activate(headEditor, headEditor || physicsPreview || follow, physicsPreview, follow);
-  }
+  syncMotionPreview(physicsPreview);
   syncPreviewEffects();
   $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
   for (const button of document.querySelectorAll('[data-workspace]')) {
@@ -438,7 +464,7 @@ function placeLight(e) {
 for (const el of [$("#stage"), $("#light-handle")]) {
   el.onpointerdown = (e) => {
     if (state.busy || !state.source || e.button !== 0) return;
-    nineAxis?.interruptCamera();
+    cameraFocus.interrupt();
     pointer = {
       id: e.pointerId,
       x: e.clientX,
@@ -491,7 +517,8 @@ $("#drop-zone").addEventListener(
   (e) => {
     if (!state.source || state.busy) return;
     e.preventDefault();
-    nineAxis?.interruptCamera();
+    cameraFocus.interrupt();
+    followInput.stop();
     if (state.tool === "light" && e.altKey) {
       state.settings.lightZ = Math.max(
         -4,
@@ -509,20 +536,10 @@ $("#drop-zone").addEventListener(
   },
   { passive: false },
 );
-$("#fit").onclick = () => {
-  if (nineAxis?.canFocus) {
-    nineAxis.toggleFocus();
-    return;
-  }
-  nineAxis?.interruptCamera();
-  stage.zoom = 1;
-  stage.pan = [0, 0];
-  stage.render();
-  sync();
-};
+$("#fit").onclick = () => cameraFocus.toggle();
 $("#actual").onclick = () => {
   if (stage.source) {
-    nineAxis?.interruptCamera();
+    cameraFocus.interrupt();
     stage.actualSize();
     sync();
   }
@@ -532,6 +549,7 @@ const layers = new LayerPanel({
   rendered() {
     projections?.render();
     nineAxis?.updateLayers();
+    bodyNineAxis?.updateLayers();
     if (nineAxis) syncPreviewEffects();
   },
   busy(value) {
@@ -572,14 +590,62 @@ const layers = new LayerPanel({
   },
 });
 let baseImages, shadowPreview, shadowRequest;
+function motionDrivers() {
+  const drivers = [];
+  const head = (pose, axes, limit) => ({ id: 'head', pose, axes, roll: { min: -limit, max: limit } });
+  if (motionPreview === 'body' && bodyNineAxis.doc) {
+    const { bodyAxes, pose, headAxes, headPose, headRoll } = bodyNineAxis;
+    // Keep head tracking responsive while body follows with gentle damping and
+    // restrained Y gain so looking down doesn't force a full-depth crouch.
+    const follow = headAxes ? { gain: { x: 0.65, y: 0.45 }, lagMs: 110 } : { lagMs: 110 };
+    drivers.push({ id: 'body', pose, axes: { ...bodyAxes, plane: true }, roll: bodyAxes.z, follow });
+    if (headAxes) drivers.push(head(headPose, headAxes, headRoll));
+  } else if (motionPreview === 'head' && nineAxis.doc) {
+    drivers.push(head(nineAxis.pose, nineAxis.axes, nineAxis.rollLimit));
+  }
+  return drivers;
+}
+function syncMotionPreview(physicsPreview) {
+  if (!nineAxis || !bodyNineAxis) return;
+  const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
+  const source = state.source, folder = source?.project?.folder;
+  const bodyReady = !!(folder && bodyNineAxis.doc && bodyNineAxis.project?.folder === folder);
+  const headReady = !!(folder && nineAxis.doc && nineAxis.project?.folder === folder);
+  const follow = state.followHead && !!source;
+  const bodyFollows = follow && bodyReady && bodyNineAxis.hasAuthoredAxes();
+  const bodyOwns = bodyReady && (bodyEditor || bodyFollows);
+  const headFollows = follow && headReady;
+  const previous = motionPreview;
+  motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows) ? 'head' : null;
+  nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
+  stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
+  if (bodyOwns) {
+    if (previous === 'head' && headReady && bodyNineAxis.headAxes) {
+      bodyNineAxis.receivePose(undefined, nineAxis.pose);
+    }
+    const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
+    nineAxis.activate(headEditor, following, physicsPreview, following, true);
+    bodyNineAxis.activate(bodyEditor, following);
+    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
+  } else {
+    bodyNineAxis.activate(false, false);
+    nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
+  }
+  $('#nine-axis-view').hidden = !motionPreview;
+  const panel = bodyOwns ? bodyNineAxis : motionPreview ? nineAxis : null;
+  cameraFocus.configure(source?.layerDocument, panel?.focusRect() ? () => panel.focusRect() : null);
+  followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
+    follow && (bodyOwns ? bodyNineAxis.following : headFollows));
+  if (previous !== motionPreview) requestStudioDraw();
+}
 function syncPreviewEffects() {
   const source = state.source;
   const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
   shadows.checked = state.shadowsEnabled;
   shadows.disabled = !(source?.shadowBindings?.shadows?.length ||
-    (source && (nineAxis?.doc?.parts.some(part => part.shadow) || nineAxis?.projections?.length)));
+    (source && (nineAxis?.doc?.parts.some(part => part.shadow) || nineAxis?.projections?.length || bodyNineAxis?.hasShadows())));
   follow.checked = state.followHead;
-  follow.disabled = !source || !nineAxis?.doc;
+  follow.disabled = !source || (!nineAxis?.doc && !bodyNineAxis?.hasAuthoredAxes());
   if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
 }
 async function redrawStatic(images) {
@@ -590,7 +656,8 @@ async function redrawStatic(images) {
 }
 async function updateShadowPreview() {
   const source = state.source;
-  if (!source || !baseImages || nineAxis.active) return;
+  const posed = () => nineAxis.active || (bodyNineAxis?.active && bodyNineAxis.doc);
+  if (!source || !baseImages || posed()) return;
   const { session, revision } = layers;
   const projections = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
   const hidden = new Set(projections.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
@@ -607,7 +674,7 @@ async function updateShadowPreview() {
   if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
   const request = shadowRequest = { source, session, revision };
   const current = () => shadowRequest === request && state.source === source && layers.session === session &&
-    layers.revision === revision && !state.shadowsEnabled && !nineAxis.active && !state.surfaceActive;
+    layers.revision === revision && !state.shadowsEnabled && !posed() && !state.surfaceActive;
   try {
     const response = await fetch('./api/studio/layers/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -633,11 +700,18 @@ const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=
   changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
   toolbarChanged: () => sync(),
-  reloadProject: project => openProject(project.folder, project.previewMode, state.workspace, true) });
+  requestDraw: requestStudioDraw,
+  linkedPose: pose => bodyNineAxis.receivePose(undefined, pose),
+  reloadProject: project => cameraFocus.focused || cameraFocus.moving
+    ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
+bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw, toolbarChanged: () => sync() });
+const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;
   nineAxis.showShadows = state.shadowsEnabled;
+  bodyNineAxis.showShadows = state.shadowsEnabled;
   if (nineAxis.active) nineAxis.draw({ reuseXY: true });
+  if (bodyNineAxis.active) bodyNineAxis.draw();
   syncPreviewEffects();
 };
 $('#effect-nine-axis').onchange = e => {
@@ -707,7 +781,7 @@ function finish(id) {
 async function install(source, id, reset = true) {
   // Rebinding invalidates preparations that have not reached active preview yet.
   surfaces.clear();
-  if (!source.project) void nineAxis.load(null);
+  if (!source.project) { void nineAxis.load(null); void bodyNineAxis.load(null); }
   const urls = {};
   try {
     for (const k of ["color", "normal", "depth"])
@@ -792,6 +866,7 @@ $("#close-document").onclick = () => {
   $("#loading").hidden = true;
   stage.clear();
   void nineAxis.load(null);
+  void bodyNineAxis.load(null);
   selectTool("move");
   selectView("color");
   showSource();
@@ -884,7 +959,10 @@ async function openProject(folder, preview, workspace, refresh = false) {
       }
     }
     await install({ ...source, ...maps, shadowBindings, project }, id, !preserve);
-    if (id === state.generation) $("#task-dialog").close();
+    if (id === state.generation) {
+      void bodyNineAxis.load(project);
+      $("#task-dialog").close();
+    }
   } catch (e) {
     if (id === state.generation) {
       $("#project-status").textContent = e.message;
@@ -1024,10 +1102,16 @@ window.addEventListener("pagehide", () => {
   layers.clear(true);
   cancelAnimationFrame(frame);
   nineAxis.clear();
+  bodyNineAxis.clear();
+  followInput.stop();
+  cancelAnimationFrame(studioFrame);
   stage.dispose();
 });
 window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
+  bodyNineAxis: bodyNineAxis.diagnostics(),
+  motionPreview,
+  camera: { focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   physics: nineAxis.physics.diagnostics(),
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,

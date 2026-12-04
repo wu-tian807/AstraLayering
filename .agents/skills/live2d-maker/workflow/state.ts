@@ -28,7 +28,7 @@ export type SectionProgress = {
   skipped?: true;
 };
 export type TaskRun = {
-  version: 1; from: SectionId; to: SectionId;
+  version: 1; archive?: boolean; from: SectionId; to: SectionId;
   krita?: string; ffmpeg?: string; jobs: number; standard?: boolean; shadowMode?: ShadowMode; live?: boolean;
   size?: SectionSize; // Older run.json files have no size.
   // The knowledge directory given with --knowledge; absent, the skill's own knowledge/.

@@ -1,23 +1,43 @@
 import { lstat, readFile } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { posix, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
 import { shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
-import { safePath } from './files.ts';
+import { safePath, webFilePath } from './files.ts';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { nineAxisArtifacts, nineAxisStages, type NineAxisStage } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
+import { bodyNineAxisArtifacts } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
 const physicsPaths = [nineAxisArtifacts.headPhysics];
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
-export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts)]);
+export const bodyNineAxisStages = {
+  preparation: bodyNineAxisArtifacts.preparationDeformers, bodyY: bodyNineAxisArtifacts.bodyYDeformers,
+} as const;
+export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
+  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
 export const isStudioPath = (path: string) => studioPaths.has(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
+
+export const studioBodyRigPath = (modelPath: string) => posix.join(posix.dirname(modelPath), 'rig.json');
+
+export async function bodyStudioVersion(root: string, path: string, source?: { document?: string; upstreamHeadModel?: string }) {
+  const inputs = [path, studioBodyRigPath(path), ...[source?.document, source?.upstreamHeadModel]
+    .filter((value): value is string => typeof value === 'string' && !!value)
+    .map(value => webFilePath(relative(root, fromTaskPath(root, value)))).filter(isStudioPath)];
+  return (await Promise.all(inputs.map(async input => {
+    try {
+      const info = await lstat(await safePath(root, input));
+      return `${input}:${info.mtimeMs}:${info.ctimeMs}:${info.size}`;
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; return input; }
+  }))).join('|');
+}
 
 export async function studioProject(directory: string, name: string, dir: string, preview?: string | null, nineStage?: string | null) {
   if (preview && !previewModes.includes(preview as any)) throw Error('预览方式必须为 mask、normal-depth 或 mixed');
@@ -119,7 +139,18 @@ export async function studioProject(directory: string, name: string, dir: string
   }
   const physicsFiles = await Promise.all(physicsPaths.map(file));
   const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
-  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, physics, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
+  let bodyNineAxis = { path: bodyNineAxisStages.preparation as string, available: false, version: null as string | null,
+    stage: 'preparation' as keyof typeof bodyNineAxisStages };
+  for (const stage of ['bodyY', 'preparation'] as const) {
+    const path = bodyNineAxisStages[stage];
+    const entry = await file(path).catch(() => undefined);
+    if (!entry?.available) continue;
+    // A malformed body draft is reported by its own materials endpoint.
+    const source = await readFile(await safePath(directory, path), 'utf8').then(text => JSON.parse(text)?.source).catch(() => undefined);
+    bodyNineAxis = { ...entry, stage, version: await bodyStudioVersion(directory, path, source).catch(() => entry.version) };
+    break;
+  }
+  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, bodyNineAxis, physics, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };
 }

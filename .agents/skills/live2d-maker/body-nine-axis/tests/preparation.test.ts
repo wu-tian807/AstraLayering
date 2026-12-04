@@ -13,6 +13,7 @@ import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { evaluateHeadMountPose, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
 import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
 import { bodyMaterialSelection, resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
+import { BodyKraMaterials } from '../kra-materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
@@ -271,13 +272,13 @@ test('runWorkflow step01_preparation supports dry-run and idempotent completion'
   const kraPath = join(taskDir, 'shadow/step01_mask/character-shadowed.kra');
   await writeFile(kraPath, 'placeholder');
 
-  const dry = await runWorkflow({ name: taskName, dir: runsRoot, dryRun: true }, {
+  const dry = await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation', dryRun: true }, {
     resolveInput: async () => ({ document: kraPath }),
   });
   assert.match(dry, /dry-run/);
 
   let calls = 0;
-  await runWorkflow({ name: taskName, dir: runsRoot }, {
+  await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation' }, {
     resolveInput: async () => ({ document: kraPath }),
     prepareBodyNeutral: async dir => {
       calls++;
@@ -290,11 +291,35 @@ test('runWorkflow step01_preparation supports dry-run and idempotent completion'
   assert.equal(calls, 1);
 
   // Second run sees completed step and skips re-running.
-  await runWorkflow({ name: taskName, dir: runsRoot }, {
+  await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation' }, {
     resolveInput: async () => ({ document: kraPath }),
     prepareBodyNeutral: async () => { calls++; },
   });
   assert.equal(calls, 1);
+});
+
+test('KRA material export attaches unmodeled head paint by UUID and ancestry, while keeping neck paint on the body', async t => {
+  const eyebrow = '00000000-0000-4000-8000-000000000201';
+  const headDetail = '00000000-0000-4000-8000-000000000202';
+  const neck = '00000000-0000-4000-8000-000000000203';
+  const { root, krita, input } = await setupBodyFixture(t, [
+    { name: 'face', children: [
+      { name: 'Extra highlights', uuid: headDetail, bounds: [79, 22, 24, 33] },
+      { name: 'neck', uuid: neck, bounds: [88, 76, 24, 30] },
+    ] },
+    { name: 'Loose detail', uuid: eyebrow, bounds: [88, 20, 20, 40] },
+    { name: 'body/torso', bounds: [70, 95, 60, 100] },
+  ]);
+  const meta = join(root, 'nine-axis', 'step01_preparation');
+  await mkdir(meta, { recursive: true });
+  await writeFile(join(meta, 'head_parts_manifest.json'), JSON.stringify({ parts: [{ uuid: eyebrow, scope: 'face' }] }));
+  const neutral = await prepareBodyNeutral(join(root, 'body-nine-axis/step01_preparation'), input, krita, undefined, t.signal, root);
+  const materials = new BodyKraMaterials(root, async (_document, _directory, rows) =>
+    rows.map(row => ({ ...row, bounds: row.bounds ?? [79, 22, 24, 33] })));
+  const built = await materials.materialize({ doc: neutral.doc, textures: new Map() }, t.signal);
+  assert.equal(built.headDoc, undefined);
+  assert.ok(built.doc.parts.some(part => part.uuid === neck));
+  assert.deepEqual(built.studioLayers?.filter(layer => layer.headMounted).map(layer => layer.uuid).sort(), [eyebrow, headDetail]);
 });
 
 test('bodyMaterialSelection parses real demo KRA files (tanuki-girl & pink-doll) cleanly', async () => {

@@ -33,6 +33,7 @@ import { LayerCompositor } from './layer-compositor.ts';
 import { isStudioPath, studioProject } from './studio-project.ts';
 import { saveNineAxis } from './nine-axis-save.ts';
 import { NineAxisMaterials } from './nine-axis-materials.ts';
+import { BodyNineAxisMaterials } from './body-nine-axis-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
 import { createUpdateCheck } from './update-check.ts';
 import { installedVersion } from '../.agents/skills/live2d-maker/shared/version.ts';
@@ -189,6 +190,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   const thumbnails = new SVGThumbnails();
   const kraPreviews = new KRAPreviews();
   const nineMaterials = new NineAxisMaterials(studioKrita);
+  const bodyMaterials = new BodyNineAxisMaterials(studioKrita);
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost'), path = url.pathname;
     const requestDir = settings.directory;
@@ -458,6 +460,18 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const file = nineMaterials.texture(directory, url.searchParams.get('key') ?? '', Number(url.searchParams.get('index')));
         response.writeHead(200, { 'Content-Type': 'image/png' }); createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
       }
+      if (path === '/api/studio/body-nine-axis/materials' || path === '/api/studio/body-nine-axis/texture') {
+        const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
+        if (path.endsWith('/materials')) {
+          json(await bodyMaterials.get(directory, url.searchParams.get('path') ?? ''));
+          return;
+        }
+        const file = bodyMaterials.texture(directory, url.searchParams.get('key') ?? '',
+          url.searchParams.get('kind') ?? '', Number(url.searchParams.get('index') ?? NaN));
+        response.writeHead(200, { 'Content-Type': 'image/png' });
+        createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        return;
+      }
       if (path === '/api/studio/project' || path === '/studio-artifact') {
         const { directory, name, dir } = await studioFolder(url.searchParams.get('folder') ?? '');
         if (path === '/api/studio/project') {
@@ -513,8 +527,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/flow-step-ui.js'] = 'flow-step-ui.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
-      for (const name of ['nine-axis-model.js', 'nine-axis-render.js', 'nine-axis-preview.js', 'nine-axis-warp.js', 'physics.js']) staticFiles['/studio/' + name] = '../.agents/skills/live2d-maker/shared/' + name;
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['nine-axis-model.js', 'nine-axis-render.js', 'nine-axis-preview.js', 'nine-axis-warp.js', 'physics.js',
+        'body-nine-axis-model.js', 'body-nine-axis-render.js', 'body-nine-axis-rig.js']) staticFiles['/studio/' + name] = '../.agents/skills/live2d-maker/shared/' + name;
+      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js', 'camera-focus.js', 'nine-axis-follow.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
@@ -525,8 +540,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
     }
   });
   const stopScans = () => { for (const scan of scans.values()) scan.stop(); };
-  server.once('close', () => { void compositor.dispose(); void nineMaterials.dispose(); stopScans(); });
-  return Object.assign(server, { disposeLayers: () => compositor.dispose(), stopScans });
+  const disposeLayers = () => Promise.allSettled([compositor.dispose(), nineMaterials.dispose(), bodyMaterials.dispose()]);
+  server.once('close', () => { void disposeLayers(); stopScans(); });
+  return Object.assign(server, { disposeLayers, stopScans });
 }
 if (import.meta.main) {
   const { values } = parseArgs({ options: { port: { type: 'string', default: '4387' } } });

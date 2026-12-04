@@ -80,6 +80,13 @@ export async function kraCatalog(root: string,doc: Built['doc']){
   return {document,revision,layers:[...layers].map(([uuid,layer])=>({uuid,name:layer.name,type:layer.nodetype,parent:layer.parent??null,order:Number(layer.order),visible:layer.visible!=='0',opacity:Number(layer.opacity??255)/255,blendMode:layer.compositeop??'normal',partId:selection.selections.find(row=>row.uuid===uuid)?.partId,binding:doc.parts.filter(p=>p.uuid===uuid).map(p=>p.id)})),relations:selection.selections.filter(row=>row.role==='shadow')};
 }
 
+export function paintGroupMaskAnchor(children: PaintStack, byId: ReadonlyMap<string, HeadDeformer>) {
+  let back = children[0];
+  while ('children' in back) back = back.children[0];
+  const anchor = back.parts.length === 1 ? byId.get(back.parts[0]) : undefined;
+  if (anchor && !anchor.context && !anchor.shadow && !anchor.role) return back.parts[0];
+}
+
 export function buildPaintStack(layers: ReturnType<typeof kraLayers>, doc: Built['doc'], staticLayers: StudioPaintLayer[]): PaintStack {
   const bound = Map.groupBy(doc.parts.filter(p => p.uuid && p.material !== 'transparent'), p => p.uuid!);
   const byId = new Map(doc.parts.map(part => [part.id, part]));
@@ -111,11 +118,9 @@ export function buildPaintStack(layers: ReturnType<typeof kraLayers>, doc: Built
           const unsupported = (siblings.get(id) ?? []).map(child => layers.get(child)!).find(child =>
             child.visible !== '0' && ['filtermask', 'transformmask', 'colorizemask'].includes(child.nodetype));
           if (unsupported && style.visible && layer.passthrough !== '1') throw Error(`${style.name}：九轴暂不支持 KRA 组蒙版 ${unsupported.nodetype}`);
-          let back = children[0];
-          while ('children' in back) back = back.children[0];
-          const maskAnchor = masks.length && back.parts.length === 1 ? byId.get(back.parts[0]) : undefined;
+          const maskAnchor = masks.length && paintGroupMaskAnchor(children, byId);
           stack.push({ ...style, children, passThrough: layer.passthrough === '1', masks,
-            ...(maskAnchor && !maskAnchor.context && !maskAnchor.shadow && !maskAnchor.role ? { maskAnchor: maskAnchor.id } : {}) });
+            ...(maskAnchor ? { maskAnchor } : {}) });
         }
       }
     }

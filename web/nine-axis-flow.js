@@ -24,8 +24,9 @@ export function nineAxisStepCard(step, { index = 6, esc, icon, statusMark, statu
   if (step.rounds?.length) {
     // Rounds share this step's session, products and recovery controls. These
     // display rows must not become executable child steps.
+    const roundAttribute = index === 7 ? 'data-body-round' : 'data-hair-round';
     branches += `<div class="nine-task-group"><div class="nine-group-heading"><h4>分轮制作</h4><span>依次执行</span></div>${step.rounds.map(round =>
-      `<div class="nine-task ${round.status}" data-hair-round="${esc(round.id)}"><div class="nine-task-heading">${statusMark(round.status)}<span class="nine-task-title">${esc(round.title)}</span><span class="nine-task-status">${esc(statusLabel(round.status))}</span></div></div>`).join('')}${step.roundNotice ? `<p class="step-activity">${esc(step.roundNotice)}</p>` : ''}</div>`;
+      `<div class="nine-task ${round.status}" ${roundAttribute}="${esc(round.id)}"><div class="nine-task-heading">${statusMark(round.status)}<span class="nine-task-title">${esc(round.title)}</span><span class="nine-task-status">${esc(statusLabel(round.status))}</span></div></div>`).join('')}${step.roundNotice ? `<p class="step-activity">${esc(step.roundNotice)}</p>` : ''}</div>`;
   }
   return `<section class="step-node nine-axis-step ${children.length ? 'nine-axis-branches' : ''} ${closed ? 'node-collapsed' : ''} ${step.status} ${selected === step.id ? 'selected' : ''}" data-node="${key}">
     ${flowStepHeading(step, { index, closed, esc, icon, statusMark, statusLabel })}

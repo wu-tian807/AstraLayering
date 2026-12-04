@@ -411,7 +411,7 @@ export async function prepareBodyNeutral(
   const exportRecordPath = join(output, 'export-record.json');
   const sourcePath = join(output, 'source.json');
 
-  await writeAtomic(deformersPath, JSON.stringify(kraReferences(doc), null, 2) + '\n');
+  await writeAtomic(deformersPath, JSON.stringify(kraReferences(doc)) + '\n');
   await writeAtomic(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   await writeAtomic(exportRecordPath, JSON.stringify({
     version: 1,

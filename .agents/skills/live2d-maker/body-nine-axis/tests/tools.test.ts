@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { ToolCatalog } from '../../shared/codex/tool-config.ts';
+import { fileURLToPath } from 'node:url';
+import { ToolCatalog, toolsDirectory } from '../../shared/codex/tool-config.ts';
+import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
+import { solveBodyY } from '../../shared/body-nine-axis-rig.js';
 import type { HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { createBodyEditTool } from '../edit-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';
@@ -67,21 +70,130 @@ function sampleBodyDoc(): BodyNineAxis {
   });
 }
 
-test('ToolCatalog registers edit_body_nine_axis and view_body_nine_axis with valid schemas and descriptions', () => {
-  const catalog = new ToolCatalog();
-  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis']) {
-    assert.ok(catalog.names().includes(name), `${name} must be registered`);
-    const def = catalog.get(name);
-    assert.ok(def.description.length > 20, `${name} must have a non-empty description`);
+test('body-only tools live under body-nine-axis/tools and knowledge/body-nine-axis/tools without polluting shared', async () => {
+  const ownTools = fileURLToPath(new URL('../tools/', import.meta.url));
+  const shared = new ToolCatalog();
+  const body = new ToolCatalog(toolsDirectory, ownTools);
+  const knowledge = stepKnowledge('body-nine-axis', 'step02_body-y');
+  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis', 'solve_body_rig']) {
+    assert.ok(!shared.names().includes(name), `${name} must not pollute shared ToolCatalog`);
+    assert.ok(body.names().includes(name), `${name} must be registered in body ToolCatalog`);
+    const def = body.get(name);
     assert.equal(def.inputSchema.type, 'object');
+    const description = await readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/tools', name, 'description.md'), 'utf8');
+    assert.ok(description.trim().length > 20, `${name} must have a non-empty section description`);
+    await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
   }
+  const resolved = knowledge.tools('main', [
+    { ...shared.get('view_bitmap'), execute: async () => ({ success: true, contentItems: [] }) },
+    { ...body.get('solve_body_rig'), execute: async () => ({ success: true, contentItems: [] }) },
+    { ...body.get('view_body_nine_axis'), execute: async () => ({ success: true, contentItems: [] }) },
+  ]);
+  for (const tool of resolved) assert.ok(tool.description.length > 20);
+});
+
+test('static KRA head paint follows head_mount without a head model, and showRig changes the overlay only', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-static-head-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const step = join(root, 'body-nine-axis', 'step02_body-y');
+  await mkdir(step, { recursive: true });
+  const texture = join(root, 'head.png');
+  await sharp({ create: { width: 30, height: 14, channels: 4, background: '#fd297d' } }).png().toFile(texture);
+  const { doc, rig, poses, diagnostics } = solveBodyY(sampleBodyDoc(), {
+    framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+    assignments: { dress: { region: 'skirt' } },
+  }, { down: { pelvisDrop: 11 } });
+  await writeFile(join(step, 'rig.json'), JSON.stringify({ version: 1, ...rig, solveY: poses, diagnostics }));
+  const layer = { uuid: 'head-detail', texture: 'head.png', bounds: [40, 13, 30, 14] as [number, number, number, number], headMounted: true };
+  const view = createBodyViewTool(step, join(step, 'observations'), async () => ({
+    doc, textures: new Map([[layer.texture, texture]]), studioLayers: [layer],
+    paintStack: [{ id: layer.uuid, name: 'unbound head detail', parent: '', visible: true, opacity: 1,
+      blend: 'normal', inheritAlpha: false, parts: ['__studio__/' + layer.uuid] }],
+  }));
+  const render = async (args: object) => {
+    const [text, image] = (await view.execute(args, t.signal)).contentItems;
+    assert.equal(text.type, 'inputText');
+    assert.equal(image.type, 'inputImage');
+    return { info: JSON.parse(text.text), png: Buffer.from(image.imageUrl.split(',')[1], 'base64') };
+  };
+  const pixel = async (png: Buffer, left: number, top: number) => [...await sharp(png)
+    .extract({ left, top, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
+  const neutral = await render({});
+  const moved = await render({ y: -10 });
+  const hidden = await render({ y: -10, showHead: false });
+  const overlay = await render({ y: -10, showRig: true });
+  assert.equal(neutral.info.showHead, true);
+  const color = await pixel(neutral.png, 50, 17);
+  assert.ok(color[0] > 200 && color[1] < 80);
+  assert.deepEqual(await pixel(moved.png, 50, 28), color);
+  assert.notDeepEqual(await pixel(moved.png, 50, 17), color);
+  assert.notDeepEqual(await pixel(hidden.png, 50, 28), color);
+  assert.deepEqual(overlay.info.rig.headPivot, [60, 61]);
+  assert.equal(moved.info.rig, undefined);
+  assert.notDeepEqual(await pixel(overlay.png, 60, 61), await pixel(moved.png, 60, 61));
+});
+
+test('head eye mask and static projection follow the same head and body pose as their eye paint', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-head-mask-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = join(root, 'observations');
+  const make = async (name: string, bytes: Buffer) => {
+    const path = join(root, name);
+    await sharp(bytes).png().toFile(path);
+    return path;
+  };
+  const png = (width: number, height: number, background: string) =>
+    sharp({ create: { width, height, channels: 4, background } }).png().toBuffer();
+  const face = await make('face.png', await png(40, 24, '#f04038'));
+  const shade = await make('shade.png', await png(5, 6, '#203cc9'));
+  const mask = await make('mask.png', await sharp({ create: { width: 40, height: 24, channels: 4, background: '#00000000' } })
+    .composite([{ input: await png(12, 10, '#ffffffff'), left: 8, top: 4 }]).png().toBuffer());
+  const { doc } = solveBodyY(sampleBodyDoc(), {
+    framing: 'bust', pelvis: [60, 110], chest: [60, 78], neckBase: [60, 58], headPivot: [60, 50],
+    assignments: { dress: { region: 'skirt' } },
+  }, { down: { pelvisDrop: 11 } });
+  const headDoc: HeadNineAxis = {
+    version: 2, kind: 'head-nine-axis', canvas: doc.canvas, deformers: [], levels: [{ id: 'face', includes: ['face'] }],
+    parts: [{ id: 'eye', uuid: 'eye-paint', level: 'face', texture: 'layers/eye.png', bbox: [40, 12, 80, 36],
+      textureBounds: [40, 12, 40, 24], cols: 1, rows: 1, keyforms: {
+        0: rectPoints([40, 12, 80, 36]), 30: rectPoints([52, 12, 92, 36]),
+      }, keyformsY: { 30: rectPoints([40, 19, 80, 43]) } }],
+  };
+  const group = { visible: true, opacity: 1, blend: 'normal', inheritAlpha: false };
+  const built: BodyBuilt = {
+    doc, headDoc, headTextures: new Map([['layers/eye.png', face]]), textures: new Map([['mask.png', mask], ['shade.png', shade]]),
+    studioLayers: [
+      { uuid: 'mask', texture: 'mask.png', bounds: [40, 12, 40, 24], groupMask: true, headMounted: true },
+      { uuid: 'shade', texture: 'shade.png', bounds: [53, 17, 5, 6], headMounted: true,
+        projection: { casters: ['eye-paint'], receivers: ['eye-paint'] } },
+    ],
+    paintStack: [{ ...group, id: 'eyes', parent: '', name: 'Eyes', passThrough: false, maskAnchor: '__head__/eye', masks: ['__studio__/mask'], children: [
+      { ...group, id: 'eye-paint', parent: 'eyes', name: 'Eye', parts: ['__head__/eye'] },
+      { ...group, id: 'shade', parent: 'eyes', name: 'Shading', parts: ['__studio__/shade'] },
+    ] }],
+  };
+  const view = createBodyViewTool(root, output, async () => built);
+  const capture = async (args: object) => {
+    const image = (await view.execute(args, t.signal)).contentItems[1];
+    assert.equal(image.type, 'inputImage');
+    return Buffer.from(image.imageUrl.split(',')[1], 'base64');
+  };
+  const pixel = (image: Buffer, left: number, top: number) =>
+    sharp(image).extract({ left, top, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+  const neutral = await capture({});
+  const posed = await capture({ y: -10, head: { x: 30, y: 30 } });
+  const eye = await pixel(neutral, 50, 19), projected = await pixel(neutral, 55, 19);
+  assert.ok(eye[0] > 180 && projected[2] > 150);
+  assert.deepEqual(await pixel(posed, 62, 37), eye);
+  assert.deepEqual(await pixel(posed, 67, 37), projected);
+  assert.notDeepEqual(await pixel(posed, 50, 30), eye);
 });
 
 test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mirror, enforces revision, and persists compiled deformers', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-edit-tool-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const upstreamDir = join(root, 'body-nine-axis/step01_preparation');
-  const stepDir = join(root, 'body-nine-axis/step02_body-xyz');
+  const stepDir = join(root, 'body-nine-axis/step02_body-y');
   await mkdir(upstreamDir, { recursive: true });
   await writeFile(join(upstreamDir, 'deformers.json'), JSON.stringify(sampleBodyDoc(), null, 2));
 
@@ -132,7 +244,7 @@ test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mir
 test('view_body_nine_axis renders body, grid overlay, coupled head via head_mount, and multi-frame contact sheet', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-view-tool-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const stepDir = join(root, 'body-nine-axis/step02_body-xyz');
+  const stepDir = join(root, 'body-nine-axis/step02_body-y');
   const layerDir = join(stepDir, 'layers');
   await mkdir(layerDir, { recursive: true });
 

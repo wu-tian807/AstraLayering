@@ -3,15 +3,47 @@
   "format": "live2d-export",
   "name": "pink-doll",
   "status": "completed",
-  "exportedAt": "2026-11-30T19:13:38.072Z",
+  "exportedAt": "2026-12-04T03:03:14.523Z",
   "files": {
     "ARCHIVE.md": {
-      "bytes": 419,
-      "sha256": "6292020045c64a2c7bfa35c9863e85218921240a51dffa98ae17c41725342245"
+      "bytes": 504,
+      "sha256": "1b067193443fad68b4023c901b9845b2a1e0a6069475002169f20c22335e96c8"
     },
-    "README.md": {
-      "bytes": 1126,
-      "sha256": "c233c3b9d431c41a2d951a7a640c68fc7669b3b0fc401190653aeb0a3dcf2f85"
+    "body-nine-axis/step01_preparation/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "body-nine-axis/step01_preparation/body_parts_manifest.json": {
+      "bytes": 40603,
+      "sha256": "6f2216d2cdca7ee67ebb45e154f55fcffbc628a5be7b492a7772e253d2872f63"
+    },
+    "body-nine-axis/step01_preparation/deformers.json": {
+      "bytes": 30714,
+      "sha256": "0a1b548ac0fd4dc4ac8c82f4202938f45c1f1ed49a800d0057b9276cb7967100"
+    },
+    "body-nine-axis/step01_preparation/export-record.json": {
+      "bytes": 103223,
+      "sha256": "54fb32a2469c51786f7dc95bfe603c8996d2f6549a8fec52c97ffa0f33ba930a"
+    },
+    "body-nine-axis/step01_preparation/source.json": {
+      "bytes": 317,
+      "sha256": "0c5b858240d9f0820f7b4dc84b0a24ac941d09d12d9a41ade19a49f6774eea93"
+    },
+    "body-nine-axis/step02_body-y/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "body-nine-axis/step02_body-y/body-progress.json": {
+      "bytes": 187,
+      "sha256": "843639b8c7565bca822a85cfe5a32c9b4a033484e75477d493ee28e32fbdee01"
+    },
+    "body-nine-axis/step02_body-y/deformers.json": {
+      "bytes": 154142,
+      "sha256": "ba301d6acfc3c992a74e95c115448981af1efe5a58a36dad2b744689540ac249"
+    },
+    "body-nine-axis/step02_body-y/rig.json": {
+      "bytes": 3522,
+      "sha256": "ee2fcc4a1f43d9cbf5d2a82e8295a5b808ce167f25aa2054f943716fe63567b4"
     },
     "character-assembly/step01/.completed": {
       "bytes": 0,
