@@ -110,6 +110,8 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       ANTIGRAVITY_GEMINI_DIR: join(data, 'home/.gemini'), GEMINI_DIR: join(data, 'home/.gemini'), AGY_LLM_GATEWAY_MODELS:settings.codex.env?.AGY_LLM_GATEWAY_MODELS||'',
     };
     if (model.harness === 'agv') {
+      // Match Google's SDK: use the host's quota settings rather than a workflow .env override.
+      Object.assign(env, { GOOGLE_CLOUD_QUOTA_PROJECT: process.env.GOOGLE_CLOUD_QUOTA_PROJECT });
       if (settings.agvAdc) applyAgvAdc(env, settings.agvAdc);
       else env.AGY_LLM_GATEWAY_MODELS = [...new Set([...(env.AGY_LLM_GATEWAY_MODELS || '').split(',').filter(Boolean), model.model])].join(',');
     }

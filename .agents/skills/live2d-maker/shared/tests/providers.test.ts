@@ -137,7 +137,7 @@ if(args.includes('--version')){console.log('fixture 2.1.280');process.exit(0);}
 const claude=args.includes('--settings'),flag=claude?'--resume':'--conversation';
 const id=args.includes(flag)?args[args.indexOf(flag)+1]:randomUUID();
 let input='';for await(const chunk of process.stdin)input+=chunk;
-const env=Object.fromEntries(['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','ANTHROPIC_AUTH_TOKEN','AGY_LLM_GATEWAY_API_KEY','AGY_LLM_GATEWAY_URL','AGY_LLM_GATEWAY_MODELS','AGY_LLM_GATEWAY_WIRE_PROTOCOL','CLAUDE_CONFIG_DIR','ANTIGRAVITY_APP_DATA_DIR'].map(key=>[key,process.env[key]]));
+const env=Object.fromEntries(['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','ANTHROPIC_AUTH_TOKEN','AGY_LLM_GATEWAY_API_KEY','AGY_LLM_GATEWAY_URL','AGY_LLM_GATEWAY_MODELS','AGY_LLM_GATEWAY_WIRE_PROTOCOL','CLAUDE_CONFIG_DIR','ANTIGRAVITY_APP_DATA_DIR','AGY_ADC_AUTH','GOOGLE_CLOUD_QUOTA_PROJECT'].map(key=>[key,process.env[key]]));
 const settings=claude?JSON.parse(await readFile(args[args.indexOf('--settings')+1],'utf8')):undefined;
 await writeFile(join(process.cwd(),'fixture.json'),JSON.stringify({args,input,env,settings}));
 console.log(JSON.stringify(claude?{type:'system',subtype:'init',session_id:id}:{event:'init',conversation_id:id}));
@@ -227,6 +227,22 @@ test('AGV receives native key, protocol and comma model list in its controlled w
     else { assert.match(meta.env.AGY_LLM_GATEWAY_URL, /^http:\/\/127\.0\.0\.1:/); assert.equal(result.threadId, previous); assert.equal(meta.env.ANTIGRAVITY_APP_DATA_DIR, data); }
     assert.equal(settings.codex.env!.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
     previous = result.threadId || undefined; data = meta.env.ANTIGRAVITY_APP_DATA_DIR;
+  }
+});
+
+test('AGV inherits host ADC quota settings with and without explicit Vertex selection', async t => {
+  const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fixture-cli');
+  await mkdir(cwd, { recursive: true });
+  await writeFile(cli, cliFixture, { mode: 0o700 });
+  await writeFile(join(root, '.env'), 'GOOGLE_CLOUD_QUOTA_PROJECT=workflow-quota\n');
+  for (const config of [{ AGY_ADC_AUTH: 'true' }, { agv_protocol: 'vertex' }]) {
+    const settings = loadWorkflowEnvironment({ agv_path: cli, ANTIGRAVITY_GEMINI_DIR: join(root, 'empty-home'),
+      GOOGLE_CLOUD_PROJECT: 'fixture-project', ...config }, root);
+    await runCliTask({ name: 'agv', cwd, prompt: 'fixture' }, parseAgentModel('gemini-4-argon-high', 'fixture'), settings,
+      { cwd, logDirectory: join(cwd, 'agents') }, new AbortController().signal);
+    const { env } = JSON.parse(await readFile(join(cwd, 'workspace', 'fixture.json'), 'utf8'));
+    assert.equal(env.AGY_ADC_AUTH, 'true');
+    assert.equal(env.GOOGLE_CLOUD_QUOTA_PROJECT, process.env.GOOGLE_CLOUD_QUOTA_PROJECT);
   }
 });
 

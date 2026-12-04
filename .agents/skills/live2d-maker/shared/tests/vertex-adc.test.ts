@@ -32,7 +32,6 @@ test('AGV keeps subscription, gateway and explicit ADC routing distinct', async 
   const env = { ...selected.codex.env };
   applyAgvAdc(env, selected.agvAdc!);
   assert.equal(env.AGY_ADC_AUTH, 'true');
-  assert.equal(env.GOOGLE_CLOUD_QUOTA_PROJECT, undefined);
   assert.equal(env.GEMINI_API_KEY, undefined);
   assert.equal(env.GOOGLE_GEMINI_BASE_URL, undefined);
   assert.equal(env.AGY_LLM_GATEWAY_URL, undefined);
@@ -51,13 +50,9 @@ test('Nano sends the existing contents and image parts to the Vertex endpoint wi
   await writeFile(adc, JSON.stringify({ quota_project_id: 'fixture-project' }));
   await writeFile(join(directory, '.env'), 'GOOGLE_CLOUD_QUOTA_PROJECT=workflow-quota\n');
   const env = loadWorkflowEnvironment({ google_image_protocol: 'vertex', GOOGLE_APPLICATION_CREDENTIALS: adc,
-    GOOGLE_CLOUD_PROJECT: 'fixture-project', GOOGLE_CLOUD_QUOTA_PROJECT: 'shell-quota',
     google_image_base_url: 'https://not-vertex.invalid', google_image_api_key: 'unused-developer-key' }, directory);
   const api = env.imageApis.google!;
   assert.equal(api.protocol, 'vertex');
-  const child: NodeJS.ProcessEnv = {};
-  if (api.protocol === 'vertex') applyAgvAdc(child, api.adc);
-  assert.equal(child.GOOGLE_CLOUD_QUOTA_PROJECT, 'workflow-quota');
   const model = 'gemini-nano-banana-2.1';
   const url = `https://aiplatform.googleapis.com/v1/projects/fixture-project/locations/global/publishers/google/models/${model}:generateContent`;
   const pixel = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer();
@@ -70,7 +65,7 @@ test('Nano sends the existing contents and image parts to the Vertex endpoint wi
     assert.equal(target, url);
     const headers = new Headers(init.headers);
     assert.equal(headers.get('authorization'), 'Bearer fixture-adc');
-    assert.equal(headers.get('x-goog-user-project'), 'workflow-quota');
+    assert.equal(headers.get('x-goog-user-project'), 'credential-quota');
     assert.equal(headers.get('x-goog-api-key'), null);
     assert.deepEqual(JSON.parse(String(init.body)), { contents: [{ role: 'user', parts: [
       { text: 'fixture prompt' }, { inlineData: { mimeType: 'image/png', data: pixel.toString('base64') } },
