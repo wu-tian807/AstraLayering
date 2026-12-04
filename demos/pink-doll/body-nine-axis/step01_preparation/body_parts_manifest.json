@@ -245,65 +245,6 @@
       "blendingMode": "normal"
     },
     {
-      "uuid": "8346528c-69b1-48ec-968b-a687d41ac861",
-      "id": "body",
-      "partId": "character:body",
-      "scope": "body",
-      "group": "body",
-      "textureBounds": [
-        506,
-        318,
-        242,
-        228
-      ],
-      "bbox": [
-        506,
-        318,
-        748,
-        546
-      ],
-      "layerName": "25 body",
-      "nodeType": "paintlayer",
-      "parentUuid": "{e6735b0c-cda2-477a-8be0-1e9d9cab44a9}",
-      "order": 8,
-      "stackPath": [
-        28
-      ],
-      "visible": true,
-      "layerOpacity": 255,
-      "blendingMode": "normal"
-    },
-    {
-      "uuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
-      "id": "neck",
-      "partId": "character:neck",
-      "scope": "body",
-      "group": "body",
-      "textureBounds": [
-        597,
-        242,
-        64,
-        93
-      ],
-      "bbox": [
-        597,
-        242,
-        661,
-        335
-      ],
-      "layerName": "24 neck",
-      "nodeType": "paintlayer",
-      "parentUuid": "{70a4ddc9-e27b-4672-b2d7-31e9f85f72f6}",
-      "order": 9,
-      "stackPath": [
-        29,
-        1
-      ],
-      "visible": true,
-      "layerOpacity": 255,
-      "blendingMode": "normal"
-    },
-    {
       "uuid": "9726363c-b14c-481a-8b21-d53757919b49",
       "id": "arms/arm_right/upper_arm",
       "partId": "character:arms/arm_right/upper_arm",
@@ -324,9 +265,9 @@
       "layerName": "23 arms/arm_right/upper_arm",
       "nodeType": "paintlayer",
       "parentUuid": "{3b9be486-7981-453d-9c13-880cb2623cb1}",
-      "order": 12,
+      "order": 10,
       "stackPath": [
-        30,
+        28,
         1,
         0,
         2
@@ -356,9 +297,9 @@
       "layerName": "22 arms/arm_right/forearm",
       "nodeType": "paintlayer",
       "parentUuid": "{298e4161-9efb-46f4-b236-d4dae7cdedc1}",
-      "order": 13,
+      "order": 11,
       "stackPath": [
-        30,
+        28,
         1,
         1
       ],
@@ -387,9 +328,9 @@
       "layerName": "21 arms/arm_right/hand/palm",
       "nodeType": "paintlayer",
       "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
-      "order": 15,
+      "order": 13,
       "stackPath": [
-        31,
+        29,
         1,
         0
       ],
@@ -418,9 +359,9 @@
       "layerName": "20 arms/arm_right/hand/thumb",
       "nodeType": "paintlayer",
       "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
-      "order": 16,
+      "order": 14,
       "stackPath": [
-        31,
+        29,
         1,
         1
       ],
@@ -449,9 +390,9 @@
       "layerName": "19 arms/arm_right/hand/little_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
-      "order": 17,
+      "order": 15,
       "stackPath": [
-        31,
+        29,
         1,
         2
       ],
@@ -480,9 +421,9 @@
       "layerName": "18 arms/arm_right/hand/index_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
-      "order": 19,
+      "order": 17,
       "stackPath": [
-        31,
+        29,
         1,
         3,
         1,
@@ -513,9 +454,9 @@
       "layerName": "17 arms/arm_right/hand/middle_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
-      "order": 20,
+      "order": 18,
       "stackPath": [
-        31,
+        29,
         1,
         3,
         1,
@@ -546,9 +487,9 @@
       "layerName": "16 arms/arm_right/hand/ring_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
-      "order": 21,
+      "order": 19,
       "stackPath": [
-        31,
+        29,
         1,
         3,
         1,
@@ -579,9 +520,9 @@
       "layerName": "15 arms/arm_left/upper_arm",
       "nodeType": "paintlayer",
       "parentUuid": "{b25eb707-0e25-4180-b141-7ad26d718a41}",
-      "order": 24,
+      "order": 22,
       "stackPath": [
-        32,
+        30,
         1,
         0,
         2
@@ -611,9 +552,9 @@
       "layerName": "14 arms/arm_left/forearm",
       "nodeType": "paintlayer",
       "parentUuid": "{7a9d2144-c510-4f9d-aeaa-e24c67b2db15}",
-      "order": 25,
+      "order": 23,
       "stackPath": [
-        32,
+        30,
         1,
         1
       ],
@@ -642,9 +583,9 @@
       "layerName": "13 arms/arm_left/hand/palm",
       "nodeType": "paintlayer",
       "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
-      "order": 27,
+      "order": 25,
       "stackPath": [
-        33,
+        31,
         1,
         0
       ],
@@ -673,9 +614,9 @@
       "layerName": "12 arms/arm_left/hand/thumb",
       "nodeType": "paintlayer",
       "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
-      "order": 28,
+      "order": 26,
       "stackPath": [
-        33,
+        31,
         1,
         1
       ],
@@ -704,9 +645,9 @@
       "layerName": "11 arms/arm_left/hand/index_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
-      "order": 29,
+      "order": 27,
       "stackPath": [
-        33,
+        31,
         1,
         2
       ],
@@ -735,9 +676,9 @@
       "layerName": "10 arms/arm_left/hand/middle_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
-      "order": 30,
+      "order": 28,
       "stackPath": [
-        33,
+        31,
         1,
         3
       ],
@@ -766,9 +707,9 @@
       "layerName": "09 arms/arm_left/hand/ring_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{81b665e1-d7e9-4d31-84c2-ba7c292698b7}",
-      "order": 32,
+      "order": 30,
       "stackPath": [
-        33,
+        31,
         1,
         4,
         1,
@@ -799,9 +740,9 @@
       "layerName": "08 arms/arm_left/hand/little_finger",
       "nodeType": "paintlayer",
       "parentUuid": "{81b665e1-d7e9-4d31-84c2-ba7c292698b7}",
-      "order": 33,
+      "order": 31,
       "stackPath": [
-        33,
+        31,
         1,
         4,
         1,
@@ -832,9 +773,9 @@
       "layerName": "skirt_tier_one",
       "nodeType": "paintlayer",
       "parentUuid": "{2c3e2744-025b-4767-9011-24daed10194e}",
-      "order": 35,
+      "order": 33,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         0,
@@ -865,9 +806,9 @@
       "layerName": "skirt_tier_two",
       "nodeType": "paintlayer",
       "parentUuid": "{f3333fca-c341-4de6-8e3b-0740dc4536d5}",
-      "order": 37,
+      "order": 35,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         1,
@@ -898,9 +839,9 @@
       "layerName": "skirt_tier_three",
       "nodeType": "paintlayer",
       "parentUuid": "{038cdf84-8bdc-4079-92c1-0303ecc1abbd}",
-      "order": 39,
+      "order": 37,
       "stackPath": [
-        34,
+        32,
         1,
         1
       ],
@@ -929,10 +870,69 @@
       "layerName": "skirt_tier_four",
       "nodeType": "paintlayer",
       "parentUuid": "{974272a0-ff86-4b5d-92ab-132572210e0f}",
+      "order": 39,
+      "stackPath": [
+        32,
+        2,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "8346528c-69b1-48ec-968b-a687d41ac861",
+      "id": "body",
+      "partId": "character:body",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        506,
+        318,
+        242,
+        228
+      ],
+      "bbox": [
+        506,
+        318,
+        748,
+        546
+      ],
+      "layerName": "25 body",
+      "nodeType": "paintlayer",
+      "parentUuid": "{e6735b0c-cda2-477a-8be0-1e9d9cab44a9}",
+      "order": 40,
+      "stackPath": [
+        33
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
+      "id": "neck",
+      "partId": "character:neck",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        597,
+        242,
+        64,
+        93
+      ],
+      "bbox": [
+        597,
+        242,
+        661,
+        335
+      ],
+      "layerName": "24 neck",
+      "nodeType": "paintlayer",
+      "parentUuid": "{70a4ddc9-e27b-4672-b2d7-31e9f85f72f6}",
       "order": 41,
       "stackPath": [
         34,
-        2,
         1
       ],
       "visible": true,
@@ -1133,12 +1133,12 @@
       "layerName": "Shadow · right-elbow",
       "nodeType": "paintlayer",
       "parentUuid": "{af00c135-658d-4eea-a8b3-b3e5504e3dae}",
-      "order": 10,
+      "order": 8,
       "stackPath": [
-        30,
+        28,
         0
       ],
-      "visible": true,
+      "visible": false,
       "layerOpacity": 212,
       "blendingMode": "multiply",
       "materialRole": "shadow"
@@ -1172,9 +1172,9 @@
       "layerName": "投影｜right-sleeve-to-arm",
       "nodeType": "paintlayer",
       "parentUuid": "{3b9be486-7981-453d-9c13-880cb2623cb1}",
-      "order": 11,
+      "order": 9,
       "stackPath": [
-        30,
+        28,
         1,
         0,
         0
@@ -1223,9 +1223,9 @@
       "layerName": "Shadow · right-palm-web",
       "nodeType": "paintlayer",
       "parentUuid": "{d19c0662-27dd-4508-bbf6-8f8e27572bfb}",
-      "order": 14,
+      "order": 12,
       "stackPath": [
-        31,
+        29,
         0
       ],
       "visible": true,
@@ -1266,9 +1266,9 @@
       "layerName": "Shadow · right-thumb-contact",
       "nodeType": "paintlayer",
       "parentUuid": "{89b29f92-08dd-4936-b963-3f979a7d085f}",
-      "order": 18,
+      "order": 16,
       "stackPath": [
-        31,
+        29,
         1,
         3,
         0
@@ -1309,12 +1309,12 @@
       "layerName": "Shadow · left-elbow",
       "nodeType": "paintlayer",
       "parentUuid": "{e4f82d84-6468-4d72-952a-33ae19d52fa5}",
-      "order": 22,
+      "order": 20,
       "stackPath": [
-        32,
+        30,
         0
       ],
-      "visible": true,
+      "visible": false,
       "layerOpacity": 215,
       "blendingMode": "multiply",
       "materialRole": "shadow"
@@ -1348,9 +1348,9 @@
       "layerName": "投影｜left-sleeve-to-arm",
       "nodeType": "paintlayer",
       "parentUuid": "{b25eb707-0e25-4180-b141-7ad26d718a41}",
-      "order": 23,
+      "order": 21,
       "stackPath": [
-        32,
+        30,
         1,
         0,
         0
@@ -1399,9 +1399,9 @@
       "layerName": "Shadow · left-palm-web",
       "nodeType": "paintlayer",
       "parentUuid": "{9a43c20c-cc93-4240-b5ce-3f473c1ac97e}",
-      "order": 26,
+      "order": 24,
       "stackPath": [
-        33,
+        31,
         0
       ],
       "visible": true,
@@ -1440,9 +1440,9 @@
       "layerName": "Shadow · left-thumb-contact",
       "nodeType": "paintlayer",
       "parentUuid": "{de0b038e-819b-4e67-afb7-67fbfcb41107}",
-      "order": 31,
+      "order": 29,
       "stackPath": [
-        33,
+        31,
         1,
         4,
         0
@@ -1481,9 +1481,9 @@
       "layerName": "投影｜waistband-to-tier-one",
       "nodeType": "paintlayer",
       "parentUuid": "{2c3e2744-025b-4767-9011-24daed10194e}",
-      "order": 34,
+      "order": 32,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         0,
@@ -1523,9 +1523,9 @@
       "layerName": "投影｜tier-one-to-tier-two",
       "nodeType": "paintlayer",
       "parentUuid": "{f3333fca-c341-4de6-8e3b-0740dc4536d5}",
-      "order": 36,
+      "order": 34,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         1,
@@ -1565,9 +1565,9 @@
       "layerName": "投影｜tier-two-to-tier-three",
       "nodeType": "paintlayer",
       "parentUuid": "{038cdf84-8bdc-4079-92c1-0303ecc1abbd}",
-      "order": 38,
+      "order": 36,
       "stackPath": [
-        34,
+        32,
         1,
         0
       ],
@@ -1605,9 +1605,9 @@
       "layerName": "投影｜tier-three-to-tier-four",
       "nodeType": "paintlayer",
       "parentUuid": "{974272a0-ff86-4b5d-92ab-132572210e0f}",
-      "order": 40,
+      "order": 38,
       "stackPath": [
-        34,
+        32,
         2,
         0
       ],
