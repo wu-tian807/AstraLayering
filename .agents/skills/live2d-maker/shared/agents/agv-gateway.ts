@@ -12,7 +12,7 @@ const quote = (value: string) => "'" + value.replaceAll("'", process.platform ==
 const resultMarker = /ASTRA_TOOL_RESULT:([^\s"'\\]+)/;
 export type GatewayEvent = { type: 'agv.gateway'; requestId: string; phase: 'started' | 'prepared' | 'headers' | 'first_body' | 'completed' | 'failed';
   path: string; elapsedMs: number; status?: number; upstreamRequestId?: string; aborted?: boolean; errorName?: string;
-  upstreamPath?: string; requestBytes?: number; inputImages?: number; requestedThinkingLevel?: string; thinkingLevel?: string };
+  upstreamPath?: string; requestBytes?: number; inputImages?: number };
 
 export function gatewayRequestUrl(base: string, request: string): URL {
   const target = new URL(base), incoming = new URL(request, 'http://localhost');
@@ -22,14 +22,6 @@ export function gatewayRequestUrl(base: string, request: string): URL {
   target.pathname = '/' + [...prefix, ...suffix.slice(overlap)].join('/');
   for (const [key, value] of incoming.searchParams) target.searchParams.append(key, value);
   return target;
-}
-
-export function prepareGenaiThinking(body: any, replacement?: string): void {
-  // Some gateways route CLI monitors to a model that does not accept MINIMAL.
-  // This opt-in wire compatibility setting never changes LOW/HIGH drawing calls.
-  const thinking = body.generationConfig?.thinkingConfig ?? body.generation_config?.thinking_config;
-  if (replacement && thinking?.thinkingLevel === 'MINIMAL') thinking.thinkingLevel = replacement;
-  if (replacement && thinking?.thinking_level === 'MINIMAL') thinking.thinking_level = replacement;
 }
 
 function imageCount(value: any): number {
@@ -98,10 +90,6 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
     if (budget.images || budget.bytes || budget.deduplicate) throw new Error('AGV 图片容量保护需要已配置的 genai 网关；当前接口无法拦截实际请求，未静默忽略保护配置。');
     return;
   }
-  const minimalThinking = env.agv_minimal_thinking_level?.trim();
-  if (minimalThinking && !['LOW', 'MEDIUM', 'HIGH'].includes(minimalThinking)) {
-    throw new Error('agv_minimal_thinking_level 只能为 LOW、MEDIUM、HIGH；留空保留 CLI 原值。');
-  }
   const visual = context ?? new VisualContext({ directory: `${logsRoot}/visual-context`, protocol: 'genai', budget });
   const upstream = env.AGY_LLM_GATEWAY_URL.replace(/\/+$/, '');
   const controllers = new Set<AbortController>();
@@ -117,16 +105,12 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
       let body = JSON.parse(Buffer.concat(chunks).toString());
       if (body.contents) await prepareGenaiTools(body, tools, logsRoot);
-      const thinking = body.generationConfig?.thinkingConfig ?? body.generation_config?.thinking_config;
-      const requestedThinkingLevel = thinking?.thinkingLevel ?? thinking?.thinking_level;
-      prepareGenaiThinking(body, minimalThinking);
       const target = gatewayRequestUrl(upstream, req.url || '/');
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([key, value]) => !['host', 'content-length', 'connection'].includes(key) && typeof value === 'string')) as Record<string, string>;
       body = await visual.prepare(body, async summary => readVisualSummary(await fetch(target, { method: 'POST', headers,
         body: JSON.stringify(summary), signal: AbortSignal.any([signal, controller.signal]) }), 'genai'));
       const payload = JSON.stringify(body);
-      await trace('prepared', { upstreamPath: target.pathname, requestBytes: Buffer.byteLength(payload), inputImages: imageCount(body),
-        requestedThinkingLevel, thinkingLevel: thinking?.thinkingLevel ?? thinking?.thinking_level });
+      await trace('prepared', { upstreamPath: target.pathname, requestBytes: Buffer.byteLength(payload), inputImages: imageCount(body) });
       const response = await fetch(target, { method: req.method, headers, body: payload, signal: AbortSignal.any([signal, controller.signal]) });
       res.writeHead(response.status, { 'content-type': response.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' });
       // writeHead alone buffers headers until the first body write. agy has a

@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ServerResponse } from 'node:http';
 import { createMcpBridge } from '../agents/mcp.ts';
-import { gatewayRequestUrl, genaiGateway, prepareGenaiThinking, prepareGenaiTools, rewriteGenaiTools } from '../agents/agv-gateway.ts';
+import { gatewayRequestUrl, genaiGateway, prepareGenaiTools, rewriteGenaiTools } from '../agents/agv-gateway.ts';
 import { ToolCatalog, toolDefinition, toolsDirectory } from '../codex/tool-config.ts';
 import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
@@ -59,23 +59,7 @@ test('AGV request URL preserves gateway prefixes and query parameters without re
     'https://fixture.test/models/argon:generateContent?key=fixture');
 });
 
-test('MINIMAL compatibility is opt-in and retains agent effort, thought flags and unrelated request data', () => {
-  for (const level of ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH']) {
-    const body = { contents: [{ role: 'user', parts: [{ text: 'unchanged task' }] }],
-      generationConfig: { maxOutputTokens: 65536, thinkingConfig: { includeThoughts: true, thinkingLevel: level } } };
-    const original = structuredClone(body);
-    prepareGenaiThinking(body);
-    assert.deepEqual(body, original);
-    prepareGenaiThinking(body, 'LOW');
-    assert.deepEqual(body, { ...original, generationConfig: { ...original.generationConfig,
-      thinkingConfig: { ...original.generationConfig.thinkingConfig, thinkingLevel: level === 'MINIMAL' ? 'LOW' : level } } });
-  }
-  const snake = { generation_config: { thinking_config: { thinking_level: 'MINIMAL', include_thoughts: true } } };
-  prepareGenaiThinking(snake, 'LOW');
-  assert.deepEqual(snake.generation_config.thinking_config, { thinking_level: 'LOW', include_thoughts: true });
-});
-
-test('gateway records actual request size/images and configured compatibility without exposing private data', async t => {
+test('AGV gateway forwards thinking settings and records request metadata without exposing private data', async t => {
   const root = await mkdtemp(join(tmpdir(), 'agv-prepared-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   let received: any, target: string | undefined;
@@ -87,7 +71,7 @@ test('gateway records actual request size/images and configured compatibility wi
   upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
   t.after(() => { upstream.closeAllConnections(); upstream.close(); });
   const env = { AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${(upstream.address() as { port: number }).port}/v1beta`,
-    AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'genai', agv_minimal_thinking_level: 'LOW' };
+    AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'genai' };
   const events: any[] = [];
   const gateway = await genaiGateway(env, [], root, new AbortController().signal, async event => { events.push(event); });
   assert.ok(gateway); t.after(() => gateway.close());
@@ -98,13 +82,10 @@ test('gateway records actual request size/images and configured compatibility wi
     method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
   await response.text();
   assert.equal(target, '/v1beta/models/argon:generateContent?key=private-key');
-  assert.equal(received.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+  assert.deepEqual(received.generationConfig, body.generationConfig);
   const prepared = events.find(e => e.phase === 'prepared');
   assert.equal(prepared.inputImages, 1); assert.equal(prepared.requestBytes, Buffer.byteLength(JSON.stringify(received)));
-  assert.equal(prepared.requestedThinkingLevel, 'MINIMAL'); assert.equal(prepared.thinkingLevel, 'LOW');
   assert.doesNotMatch(JSON.stringify(events), /private-key|private prompt|private-image/);
-  await assert.rejects(genaiGateway({ ...env, agv_minimal_thinking_level: 'UNKNOWN' }, [], root,
-    new AbortController().signal), Error);
 });
 
 test('AGV gateway keeps HTTP failures and broken streams visible after flushing headers', async t => {

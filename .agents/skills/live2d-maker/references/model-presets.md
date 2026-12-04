@@ -169,7 +169,7 @@ Claude 的已有 Bedrock／Vertex／Foundry 路由在统一连接留空时继承
 
 AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商前缀并避免重复追加 API 路径。请求日志记录实际图片数、请求字节数、上游响应头与首条内容时间，正文与鉴权保留在原接口调用环境。
 
-部分供应商需要兼容 CLI 内部请求中的 `MINIMAL`。`agv_minimal_thinking_level` 默认留空，完整保留原生协议；只有实际接口确认不支持时才显式填写 `LOW`、`MEDIUM` 或 `HIGH`，仅替换 MINIMAL。支持 MINIMAL 的上游保持此项留空，各 agent 沿用已选力度。若遇到响应头超时，可按[AGV 超时诊断](../patches/README.md#agv-自定义网关的响应超时)核对上游响应和 CLI 日志。
+若遇到响应头超时，可按[AGV 超时诊断](../patches/README.md#agv-自定义网关的响应超时)核对上游响应和 CLI 日志。
 
 ## 生图执行与透明处理
 
