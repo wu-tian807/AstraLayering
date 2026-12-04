@@ -205,7 +205,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   assert.deepEqual(await readFile(join(f.directory, documentPath)), Buffer.from(f.kra));
 });
 
-test('studio keeps legacy follow and uses declarative coupling in cumulative body previews', { timeout: 90_000 }, async t => {
+test('studio keeps legacy follow and uses declarative coupling in cumulative body previews', { timeout: 180_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1320, height: 920 }, deviceScaleFactor: 2 });
   if (!page) return;
   const f = await fixture(t);

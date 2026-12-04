@@ -68,9 +68,10 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   assert.equal(project.nineAxis.available, true);
   assert.equal(project.nineAxis.stage, 'headRoll');
   assert.equal(project.bodyNineAxis.available, true);
-  assert.equal(project.bodyNineAxis.stage, 'bodyY');
+  assert.equal(project.bodyNineAxis.stage, 'bodyZ');
   const model = await json(base + '/' + project.nineAxis.path);
   assert.deepEqual(model.parameters.filter(parameter => parameter.id === 'ParamAngleZ').map(({ min, max }) => [min, max]), [[-15, 15]]);
+  assert.equal(model.secondaryCoupling?.headXYToZ, 0.45);
   assert.equal(model.source.document, 'nine-axis/step09_head-accessories/character-nine-axis.kra');
   assert.ok((await stat(join(root, base, model.source.document))).size > 0);
 
@@ -79,4 +80,7 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   const nineAxis = view.sections.find(section => section.id === 'nine-axis');
   assert.equal(nineAxis.status, 'done');
   assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
+  const bodyNineAxis = view.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(bodyNineAxis.status, 'done');
+  assert.ok(Object.values(bodyNineAxis.states).every(status => status === 'done'));
 });
