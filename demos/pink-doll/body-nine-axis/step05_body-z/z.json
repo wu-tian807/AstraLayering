@@ -56,27 +56,27 @@
     "gain": {
       "x": 0.88,
       "y": 0.45,
-      "z": 0.83
+      "z": 0.87
     },
     "lagMs": 110
   },
   "solveZ": {
     "neg": {
-      "chestTiltDeg": 6.5,
-      "pelvisTiltDeg": 3,
-      "pelvisShiftX": 7,
-      "neckTiltDeg": -1.5,
+      "chestTiltDeg": 10,
+      "pelvisTiltDeg": 4,
+      "pelvisShiftX": 13,
+      "neckTiltDeg": -4.5,
       "armGravity": 0.72,
-      "skirtFollow": 0.68,
+      "skirtFollow": 0.82,
       "footLock": "both"
     },
     "pos": {
-      "chestTiltDeg": 6.5,
-      "pelvisTiltDeg": 3,
-      "pelvisShiftX": 7,
-      "neckTiltDeg": -1.5,
+      "chestTiltDeg": 10,
+      "pelvisTiltDeg": 4,
+      "pelvisShiftX": 13,
+      "neckTiltDeg": -4.5,
       "armGravity": 0.72,
-      "skirtFollow": 0.68,
+      "skirtFollow": 0.82,
       "footLock": "both"
     }
   },
@@ -88,24 +88,24 @@
         "limitReason": null,
         "legs": {
           "left": {
-            "hipDeg": -1.7797133450090803,
-            "kneeDeg": 3.7667354967841407,
-            "ankleDeg": -1.9870221517750606,
+            "hipDeg": -1.890388036784048,
+            "kneeDeg": 4.78815388376426,
+            "ankleDeg": -2.897765846980213,
             "anchorErrorPx": 0,
             "locked": true
           },
           "right": {
-            "hipDeg": -3.055616273676902,
-            "kneeDeg": 6.350831435187768,
-            "ankleDeg": -3.2952151615108662,
+            "hipDeg": -4.701690846594018,
+            "kneeDeg": 10.459966458232682,
+            "ankleDeg": -5.7582756116386635,
             "anchorErrorPx": 0,
             "locked": true
           }
         },
-        "minJacobian": 0.7727990254541641,
+        "minJacobian": 0.5306921704667382,
         "legClearancePx": 75.22562856029316,
         "anchorErrorPx": 0,
-        "headMountTiltDeg": 5.0000399189322495
+        "headMountTiltDeg": 5.500021013924962
       },
       "pos": {
         "clamped": false,
@@ -113,24 +113,24 @@
         "limitReason": null,
         "legs": {
           "left": {
-            "hipDeg": 2.794461803458083,
-            "kneeDeg": -5.826129689258353,
-            "ankleDeg": 3.03166788580027,
+            "hipDeg": 4.129371564108588,
+            "kneeDeg": -9.30979780852198,
+            "ankleDeg": 5.18042624441339,
             "anchorErrorPx": 0,
             "locked": true
           },
           "right": {
-            "hipDeg": 1.9216829567667926,
-            "kneeDeg": -4.049368142571122,
-            "ankleDeg": 2.127685185804329,
+            "hipDeg": 2.077006596397835,
+            "kneeDeg": -5.160608675816049,
+            "ankleDeg": 3.0836020794182137,
             "anchorErrorPx": 0,
             "locked": true
           }
         },
-        "minJacobian": 0.8336402860669385,
+        "minJacobian": 0.6378130193013843,
         "legClearancePx": 75.22562856029316,
         "anchorErrorPx": 0,
-        "headMountTiltDeg": -4.9999403832488865
+        "headMountTiltDeg": -5.500021013924962
       }
     }
   }
