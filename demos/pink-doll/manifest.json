@@ -6,8 +6,8 @@
   "exportedAt": "2026-12-04T03:03:14.523Z",
   "files": {
     "ARCHIVE.md": {
-      "bytes": 504,
-      "sha256": "1b067193443fad68b4023c901b9845b2a1e0a6069475002169f20c22335e96c8"
+      "bytes": 740,
+      "sha256": "badd454c6eecd6987752598268523e5e37ea3c25461188bfe6976669af157266"
     },
     "body-nine-axis/step01_preparation/.completed": {
       "bytes": 0,
@@ -15,15 +15,15 @@
     },
     "body-nine-axis/step01_preparation/body_parts_manifest.json": {
       "bytes": 40603,
-      "sha256": "6f2216d2cdca7ee67ebb45e154f55fcffbc628a5be7b492a7772e253d2872f63"
+      "sha256": "b79a615d5e4856e510da00386fb822cf303e22e9d6d23bc5bedf61cb6365f0a0"
     },
     "body-nine-axis/step01_preparation/deformers.json": {
       "bytes": 30714,
-      "sha256": "0a1b548ac0fd4dc4ac8c82f4202938f45c1f1ed49a800d0057b9276cb7967100"
+      "sha256": "faf4a1469a14b84fa49485ff5b33f01271f168395d5ea145e981968fec0d6cfb"
     },
     "body-nine-axis/step01_preparation/export-record.json": {
-      "bytes": 103223,
-      "sha256": "54fb32a2469c51786f7dc95bfe603c8996d2f6549a8fec52c97ffa0f33ba930a"
+      "bytes": 103221,
+      "sha256": "b3449f6ab9924bfc1ebdd0163da2bf891b8c43e25ed256e9f5d434b7f330535e"
     },
     "body-nine-axis/step01_preparation/source.json": {
       "bytes": 317,
@@ -39,31 +39,31 @@
     },
     "body-nine-axis/step02_body-y/deformers.json": {
       "bytes": 154142,
-      "sha256": "ba301d6acfc3c992a74e95c115448981af1efe5a58a36dad2b744689540ac249"
+      "sha256": "bee1eab0ade5a233ce62f2d8efad87b45e0141d2a5c4da2ebeb16dffcef35b52"
     },
     "body-nine-axis/step02_body-y/rig.json": {
       "bytes": 3522,
-      "sha256": "ee2fcc4a1f43d9cbf5d2a82e8295a5b808ce167f25aa2054f943716fe63567b4"
+      "sha256": "f992ef23b49f067c9c41c61c2fc6831ae63007d86941023047de3569c8b42cfa"
     },
     "character-assembly/step01/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "character-assembly/step01/character-assembled.kra": {
-      "bytes": 3683425,
-      "sha256": "61b97d4b45685d248d81e02d95050a87daa54d80dc1595513760c746ada586ab"
+      "bytes": 3013320,
+      "sha256": "1ec17a75ede9d233e577010307214eb03f3d3b11a9484f8dfe11f5396417d9f8"
     },
     "character-assembly/step01/character-assembled.png": {
-      "bytes": 637908,
-      "sha256": "3e98ad48faa8dcf6c162002a73eebbea0a803b81fa67a8d4d5e2e55acda5cc50"
+      "bytes": 645628,
+      "sha256": "92a51a639271a3673c9868ec06f8d77829cb83c2f806b498449aa22c0f9ab376"
     },
     "clothing-part-layering/groups.json": {
       "bytes": 8145,
       "sha256": "323a511c405d627c6beffa864781a4ce34eb8b8fe5f70fabdab38f89dc7a2fa0"
     },
     "clothing-part-layering/occlusion.json": {
-      "bytes": 10450,
-      "sha256": "354d5a67631cbdf19a764f6a45b4e4a38413f0348e4b974d525f4316f091b457"
+      "bytes": 10474,
+      "sha256": "b77dee2d711a7533f9490b96d00d6643085c4b2a3c52f3d50dc09d41090b4eca"
     },
     "clothing-part-layering/step01_preparation/.completed": {
       "bytes": 0,
@@ -318,12 +318,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step09_head-accessories/character-nine-axis.kra": {
-      "bytes": 4327257,
-      "sha256": "a2cf9e195b46999ceb5ba5a0cdeee63e309f69932c845a89bdb3114d5ea23993"
+      "bytes": 3483279,
+      "sha256": "c61e7f27c413d594bdaf55045ec3f558d1e5752cba0176330cc667a0443abc36"
     },
     "nine-axis/step09_head-accessories/character-nine-axis.png": {
-      "bytes": 640844,
-      "sha256": "ad8524681e0acea8ca624d9a5b94b6da41ad51a5e831e6dd69d4b24bf4b10b9f"
+      "bytes": 648706,
+      "sha256": "a91d3c29d255e838ecdffdf0d1dd76137afa689369ab2766d51709e1b03c345d"
     },
     "nine-axis/step10_head-pitch/.completed": {
       "bytes": 0,
@@ -347,7 +347,7 @@
     },
     "nine-axis/step12_head-roll/deformers.json": {
       "bytes": 840176,
-      "sha256": "f57eca566c0248dfb3980d1147464e589417414515771ab94626218f06043493"
+      "sha256": "f6eb64b314aaffb4052a131186dd46ad106b81426c8acbbb56c73bb545b4641a"
     },
     "nine-axis/step13_head-physics/.completed": {
       "bytes": 0,
@@ -370,8 +370,8 @@
       "sha256": "4913f4ab1be9d4f48f7d02155557d64667496155a3279113c2f4f83324cafb44"
     },
     "part-layering/occlusion.json": {
-      "bytes": 36067,
-      "sha256": "cc39ae5f78f01a2d9696016142d709c29bfc9df2f80a35264adbfef66c6f77ce"
+      "bytes": 36177,
+      "sha256": "0a2d4b3f2416e238646c826c33265d8e69333da1136cba042cd879da691a8ced"
     },
     "part-layering/step01_original/.completed": {
       "bytes": 0,
@@ -1362,12 +1362,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "shadow/step01_mask/character-shadowed.kra": {
-      "bytes": 4217233,
-      "sha256": "56eeddeb58321079278b1898bdee803827f2460e597c6e47fb6f454f26477cd4"
+      "bytes": 3426485,
+      "sha256": "2c5abe3cc9821abae8480adfa606e770b7e32737f1db64e6d64bfe9673b21ef9"
     },
     "shadow/step01_mask/character-shadowed.png": {
-      "bytes": 641700,
-      "sha256": "08120976ad32fcce996a6787555779b286eb099cd14e6075107421e7a193ea66"
+      "bytes": 649502,
+      "sha256": "53d8654ea089dd898e6ef8ffba349935131e44226b9701f3c6cc093619baaa74"
     },
     "shadow/step01_mask/report.md": {
       "bytes": 7406,
@@ -1379,7 +1379,7 @@
     },
     "shadow/step01_mask/source.json": {
       "bytes": 256,
-      "sha256": "2413f1f6a2a438cf326e3e9bc2a4fd7df9448877187b44008fc0674afcfee80f"
+      "sha256": "92c0e3c8a53512e44847ee0b3ce984ebc37516448ac87c88b32e6af48e235a10"
     }
   },
   "warnings": []
