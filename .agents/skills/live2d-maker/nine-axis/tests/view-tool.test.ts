@@ -9,8 +9,10 @@ import { createNineAxisViewTool } from '../view-tool.ts';
 import type { Built } from '../head.ts';
 import { frontPreviewScope } from '../hair.ts';
 import { createStageViewTool } from '../run.ts';
+import { flatPaintStack } from '../../shared/tests/paint-stack-fixture.ts';
 
 const grid = (x0: number, y0: number, x1: number, y1: number, dx = 0) => [[x0 + dx, y0], [x1 + dx, y0], [x0 + dx, y1], [x1 + dx, y1]];
+const previewFixture = <T extends Built>(built: T) => ({ ...built, paintStack: flatPaintStack(built.doc.parts.map(part => part.id)) });
 
 test('a multiply cast shadow keeps KRA opacity, moves with hair and clips against the current face',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'nine-shadow-render-'));t.after(()=>rm(directory,{recursive:true,force:true}));
@@ -22,11 +24,13 @@ test('a multiply cast shadow keeps KRA opacity, moves with hair and clips agains
   for(const p of [face,shade,hair]){const file=join(directory,`${textures.size}.png`);await sharp({create:{width:p.textureBounds[2],height:p.textureBounds[3],channels:4,background:p.colour}}).png().toFile(file);textures.set(p.texture,file);}
   const doc:Built['doc']={version:2,kind:'head-nine-axis',canvas:[100,80],parameters:[{id:'ParamAngleX',keys:[-30,0,30],min:-30,max:30}],levels:[{id:'hair',includes:['face','hair']},{id:'face',includes:['face']}],
     deformers:[{id:'hair/turn',level:'hair',bbox:[0,0,100,80],cols:1,rows:1,keyforms:{'-30':grid(0,0,100,80),0:grid(0,0,100,80),30:grid(0,0,100,80,20)}}],parts:[face,shade,hair]};
-  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>({doc,textures})),signal=new AbortController().signal;
+  const built = previewFixture({ doc, textures });
+  Object.assign(built.paintStack[1], { opacity: .5, blend: 'multiply' });
+  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>built),signal=new AbortController().signal;
   const render=async(args:object, view=tool)=>{const r=await view.execute({crop:[0,0,100,80],...args},signal),info=JSON.parse((r.contentItems[0] as {text:string}).text);return {info,pixels:await sharp(info.savedPath).removeAlpha().raw().toBuffer()};};
   const pixel=(p:Buffer,x:number,y:number)=>[...p.subarray((y*100+x)*3,(y*100+x)*3+3)];
   const initial=await render({});pixel(initial.pixels,45,37).forEach((v,i)=>assert.ok(Math.abs(v-[150,90,75][i])<=1));
-  const faceView = createNineAxisViewTool(directory, join(directory, 'observations'), async () => ({ doc, textures }), undefined, undefined, 'face');
+  const faceView = createNineAxisViewTool(directory, join(directory, 'observations'), async () => built, undefined, undefined, 'face');
   assert.deepEqual(pixel((await render({}, faceView)).pixels, 45, 25), [200, 120, 100]);
   assert.deepEqual(pixel((await render({ level: 'hair' }, faceView)).pixels, 45, 25), [255, 0, 0]);
   const moved=await render({x:30}),plain=await render({x:30,hidden:[shade.id]});
@@ -62,7 +66,7 @@ test('face and jaw stages request face materials and only show authored face par
     const tool = createStageViewTool(directory, step, async () => ({ doc, textures }), async (dir, built, _, context) => {
       assert.equal(dir, join(directory, step));
       assert.equal(context, 'face');
-      return built;
+      return previewFixture(built);
     });
     for (const level of [undefined, 'accessory']) {
       const reply = await tool.execute({ level, crop: [0, 0, 100, 20] }, signal);
@@ -89,7 +93,7 @@ test('front-stage previews retain the completed face and front hair but exclude 
   const textures=new Map<string,string>();
   for(const [i,row] of rows.entries()) {const file=join(directory,`${i}.png`);await sharp({create:{width:40,height:40,channels:4,background:row[2]}}).png().toFile(file);textures.set(parts[i].texture,file);}
   const doc:Built['doc']={version:2,kind:'head-nine-axis',canvas:[120,40],deformers:[],levels:[{id:'hair',includes:['face','hair']}],parts};
-  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>({doc,textures}),undefined,frontPreviewScope),signal=new AbortController().signal;
+  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>previewFixture({doc,textures}),undefined,frontPreviewScope),signal=new AbortController().signal;
   const result=await tool.execute({frames:[{x:0},{x:0}],crop:[0,0,120,40]},signal),info=JSON.parse((result.contentItems[0] as {text:string}).text);
   for(const frame of info.frames) {
     const pixels=await sharp(frame.savedPath).removeAlpha().raw().toBuffer(),pixel=(x:number)=>[...pixels.subarray((10*120+x)*3,(10*120+x)*3+3)];
@@ -121,7 +125,7 @@ test('transparent texel colour cannot stain filtered edges or darken translucent
       keyforms: { '0': grid(20, 20, 60, 60) } }] };
   const images = [];
   for (const texture of textures) {
-    const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => ({ doc, textures: new Map([['layers/edge.png', texture]]) }));
+    const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => previewFixture({ doc, textures: new Map([['layers/edge.png', texture]]) }));
     const result = await tool.execute({ crop: [0, 0, 80, 80], scale: 2 }, new AbortController().signal);
     const saved = JSON.parse((result.contentItems[0] as { text: string }).text).savedPath;
     images.push(await sharp(saved).removeAlpha().raw().toBuffer());
@@ -147,7 +151,7 @@ test('a deformed paint line keeps native Catmull–Rom detail and averages away 
     parts: [{ id: 'line', level: 'face', texture: 'layers/line.png', textureBounds: [0, 0, 16, 16],
       bbox: [0, 0, 16, 16], cols: 1, rows: 1, keyforms: { '-30': grid(0, 0, 16, 16),
         '0': grid(0, 0, 16, 16), '30': grid(0, 0, 12, 16) } }] };
-  const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => ({ doc, textures: new Map([['layers/line.png', texture]]) }));
+  const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => previewFixture({ doc, textures: new Map([['layers/line.png', texture]]) }));
   const render = async (scale: number, x: number) => {
     const result = await tool.execute({ crop: [0, 0, 16, 16], x, scale }, new AbortController().signal);
     const { savedPath } = JSON.parse((result.contentItems[0] as { text: string }).text);
@@ -168,7 +172,7 @@ test('view_nine_axis 用工作台渲染器在工作台底色上画出本步交�
     parameters: [{ id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, keys: [-30, 0, 30] }], levels: [{ id: 'face', name: '脸', includes: ['face'] }],
     parts: [{ id: 'face/face_base', level: 'face', group: 'face', texture: 'layers/000.png', textureBounds: [30, 30, 40, 40], bbox: [30, 30, 70, 70], cols: 1, rows: 1,
       keyforms: { '-30': grid(30, 30, 70, 70, -20), '0': grid(30, 30, 70, 70), '30': grid(30, 30, 70, 70, 20) } }] };
-  const built: Built = { doc, textures: new Map([['layers/000.png', texture]]) };
+  const built = previewFixture({ doc, textures: new Map([['layers/000.png', texture]]) });
   const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => built), signal = new AbortController().signal;
   const pixel = async (args: object, x: number, y: number) => {
     const result = await tool.execute(args, signal), saved = JSON.parse((result.contentItems[0] as { text: string }).text).savedPath;
@@ -220,7 +224,7 @@ test('isolated clipped parts retain mask coverage; hidden clipped layers need no
     {...p('clipped',[30,30,70,70],'layers/red.png'),clip:{by:['mask']}},
     {...p('hidden',[30,30,70,70],'layers/red.png'),clip:{by:['mask'],invert:true}}
   ]};
-  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>({doc,textures:new Map([['layers/red.png',red],['layers/white.png',white]])})),signal=new AbortController().signal;
+  const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>previewFixture({doc,textures:new Map([['layers/red.png',red],['layers/white.png',white]])})),signal=new AbortController().signal;
   const r=await tool.execute({only:['clipped']},signal),saved=JSON.parse((r.contentItems[0] as {text:string}).text).savedPath;
   const {data}=await sharp(saved).removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.deepEqual([...data.subarray((50*100+40)*3,(50*100+40)*3+3)],[255,0,0]);
@@ -250,7 +254,7 @@ test('overlapping paint with the same motion filters as composed pixels; indepen
   };
   const signal = new AbortController().signal;
   const render = async (model: Built['doc'], args: Record<string, unknown> = {}) => {
-    const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => ({ doc: model, textures: files }));
+    const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => previewFixture({ doc: model, textures: files }));
     const reply = await tool.execute({ scale: 4, ...args }, signal);
     const { savedPath } = JSON.parse((reply.contentItems[0] as { text: string }).text);
     return sharp(savedPath).removeAlpha().raw().toBuffer();
@@ -283,7 +287,7 @@ test('edge compares only the visible silhouette at fixed canvas coordinates with
     parameters: [{ id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, keys: [-30, 0, 30] }],
     parts: [part('hair/bangs', 20), part('hair/side_hair/side_hair_left', 60)] };
   const before = structuredClone(doc), originalReference = await readFile(reference);
-  const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => ({ doc, textures: new Map([['layers/red.png', texture]]) }));
+  const tool = createNineAxisViewTool(directory, join(directory, 'observations'), async () => previewFixture({ doc, textures: new Map([['layers/red.png', texture]]) }));
   assert.deepEqual((tool.inputSchema.properties as Record<string, { enum?: string[] }>).mode.enum, ['edge']);
   const signal = new AbortController().signal;
   await assert.rejects(tool.execute({ mode: 'edge' }, signal), Error);
@@ -316,7 +320,7 @@ test('multi-frame preview resolves one cumulative model snapshot and returns per
       keyforms:{'0':grid(20,20,30,30),'-30':grid(20,20,30,30,-10),'30':grid(20,20,30,30,10)}}]};
   let builds=0;
   const tool=createNineAxisViewTool(directory,join(directory,'observations'),async()=>{
-    builds++; return {doc,textures:new Map([['layers/face.png',texture]]),sourceRevision:'saved-kra-revision'};
+    builds++; return previewFixture({doc,textures:new Map([['layers/face.png',texture]]),sourceRevision:'saved-kra-revision'});
   });
   const result=await tool.execute({frames:[{x:0},{x:-15},{x:-30}],grid:['face/face_base']},new AbortController().signal);
   const info=JSON.parse((result.contentItems[0] as {text:string}).text);

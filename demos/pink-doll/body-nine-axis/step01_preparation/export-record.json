@@ -516,6 +516,260 @@
       }
     },
     {
+      "id": "neck",
+      "name": "24 neck",
+      "group": "body",
+      "level": "body",
+      "uuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
+      "partId": "character:neck",
+      "textureBounds": [
+        597,
+        242,
+        64,
+        93
+      ],
+      "bbox": [
+        597,
+        242,
+        661,
+        335
+      ],
+      "cols": 4,
+      "rows": 4,
+      "interpolation": "smooth",
+      "keyforms": {
+        "0": [
+          [
+            597,
+            242
+          ],
+          [
+            613,
+            242
+          ],
+          [
+            629,
+            242
+          ],
+          [
+            645,
+            242
+          ],
+          [
+            661,
+            242
+          ],
+          [
+            597,
+            265.25
+          ],
+          [
+            613,
+            265.25
+          ],
+          [
+            629,
+            265.25
+          ],
+          [
+            645,
+            265.25
+          ],
+          [
+            661,
+            265.25
+          ],
+          [
+            597,
+            288.5
+          ],
+          [
+            613,
+            288.5
+          ],
+          [
+            629,
+            288.5
+          ],
+          [
+            645,
+            288.5
+          ],
+          [
+            661,
+            288.5
+          ],
+          [
+            597,
+            311.75
+          ],
+          [
+            613,
+            311.75
+          ],
+          [
+            629,
+            311.75
+          ],
+          [
+            645,
+            311.75
+          ],
+          [
+            661,
+            311.75
+          ],
+          [
+            597,
+            335
+          ],
+          [
+            613,
+            335
+          ],
+          [
+            629,
+            335
+          ],
+          [
+            645,
+            335
+          ],
+          [
+            661,
+            335
+          ]
+        ]
+      }
+    },
+    {
+      "id": "body",
+      "name": "25 body",
+      "group": "body",
+      "level": "body",
+      "uuid": "8346528c-69b1-48ec-968b-a687d41ac861",
+      "partId": "character:body",
+      "textureBounds": [
+        506,
+        318,
+        242,
+        228
+      ],
+      "bbox": [
+        506,
+        318,
+        748,
+        546
+      ],
+      "cols": 4,
+      "rows": 4,
+      "interpolation": "smooth",
+      "keyforms": {
+        "0": [
+          [
+            506,
+            318
+          ],
+          [
+            566.5,
+            318
+          ],
+          [
+            627,
+            318
+          ],
+          [
+            687.5,
+            318
+          ],
+          [
+            748,
+            318
+          ],
+          [
+            506,
+            375
+          ],
+          [
+            566.5,
+            375
+          ],
+          [
+            627,
+            375
+          ],
+          [
+            687.5,
+            375
+          ],
+          [
+            748,
+            375
+          ],
+          [
+            506,
+            432
+          ],
+          [
+            566.5,
+            432
+          ],
+          [
+            627,
+            432
+          ],
+          [
+            687.5,
+            432
+          ],
+          [
+            748,
+            432
+          ],
+          [
+            506,
+            489
+          ],
+          [
+            566.5,
+            489
+          ],
+          [
+            627,
+            489
+          ],
+          [
+            687.5,
+            489
+          ],
+          [
+            748,
+            489
+          ],
+          [
+            506,
+            546
+          ],
+          [
+            566.5,
+            546
+          ],
+          [
+            627,
+            546
+          ],
+          [
+            687.5,
+            546
+          ],
+          [
+            748,
+            546
+          ]
+        ]
+      }
+    },
+    {
       "id": "skirt_tier_four",
       "name": "skirt_tier_four",
       "group": "clothing",
@@ -3056,260 +3310,6 @@
       }
     },
     {
-      "id": "neck",
-      "name": "24 neck",
-      "group": "body",
-      "level": "body",
-      "uuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
-      "partId": "character:neck",
-      "textureBounds": [
-        597,
-        242,
-        64,
-        93
-      ],
-      "bbox": [
-        597,
-        242,
-        661,
-        335
-      ],
-      "cols": 4,
-      "rows": 4,
-      "interpolation": "smooth",
-      "keyforms": {
-        "0": [
-          [
-            597,
-            242
-          ],
-          [
-            613,
-            242
-          ],
-          [
-            629,
-            242
-          ],
-          [
-            645,
-            242
-          ],
-          [
-            661,
-            242
-          ],
-          [
-            597,
-            265.25
-          ],
-          [
-            613,
-            265.25
-          ],
-          [
-            629,
-            265.25
-          ],
-          [
-            645,
-            265.25
-          ],
-          [
-            661,
-            265.25
-          ],
-          [
-            597,
-            288.5
-          ],
-          [
-            613,
-            288.5
-          ],
-          [
-            629,
-            288.5
-          ],
-          [
-            645,
-            288.5
-          ],
-          [
-            661,
-            288.5
-          ],
-          [
-            597,
-            311.75
-          ],
-          [
-            613,
-            311.75
-          ],
-          [
-            629,
-            311.75
-          ],
-          [
-            645,
-            311.75
-          ],
-          [
-            661,
-            311.75
-          ],
-          [
-            597,
-            335
-          ],
-          [
-            613,
-            335
-          ],
-          [
-            629,
-            335
-          ],
-          [
-            645,
-            335
-          ],
-          [
-            661,
-            335
-          ]
-        ]
-      }
-    },
-    {
-      "id": "body",
-      "name": "25 body",
-      "group": "body",
-      "level": "body",
-      "uuid": "8346528c-69b1-48ec-968b-a687d41ac861",
-      "partId": "character:body",
-      "textureBounds": [
-        506,
-        318,
-        242,
-        228
-      ],
-      "bbox": [
-        506,
-        318,
-        748,
-        546
-      ],
-      "cols": 4,
-      "rows": 4,
-      "interpolation": "smooth",
-      "keyforms": {
-        "0": [
-          [
-            506,
-            318
-          ],
-          [
-            566.5,
-            318
-          ],
-          [
-            627,
-            318
-          ],
-          [
-            687.5,
-            318
-          ],
-          [
-            748,
-            318
-          ],
-          [
-            506,
-            375
-          ],
-          [
-            566.5,
-            375
-          ],
-          [
-            627,
-            375
-          ],
-          [
-            687.5,
-            375
-          ],
-          [
-            748,
-            375
-          ],
-          [
-            506,
-            432
-          ],
-          [
-            566.5,
-            432
-          ],
-          [
-            627,
-            432
-          ],
-          [
-            687.5,
-            432
-          ],
-          [
-            748,
-            432
-          ],
-          [
-            506,
-            489
-          ],
-          [
-            566.5,
-            489
-          ],
-          [
-            627,
-            489
-          ],
-          [
-            687.5,
-            489
-          ],
-          [
-            748,
-            489
-          ],
-          [
-            506,
-            546
-          ],
-          [
-            566.5,
-            546
-          ],
-          [
-            627,
-            546
-          ],
-          [
-            687.5,
-            546
-          ],
-          [
-            748,
-            546
-          ]
-        ]
-      }
-    },
-    {
       "id": "image_left_shoulder_assembly/right_shoulder_ruffle",
       "name": "image_left_shoulder_assembly/right_shoulder_ruffle",
       "group": "image_left_shoulder_assembly",
@@ -5430,9 +5430,9 @@
       "layerName": "Shadow · right-elbow",
       "nodeType": "paintlayer",
       "parentUuid": "{af00c135-658d-4eea-a8b3-b3e5504e3dae}",
-      "order": 10,
+      "order": 8,
       "stackPath": [
-        30,
+        28,
         0
       ],
       "visible": true,
@@ -5469,9 +5469,9 @@
       "layerName": "投影｜right-sleeve-to-arm",
       "nodeType": "paintlayer",
       "parentUuid": "{3b9be486-7981-453d-9c13-880cb2623cb1}",
-      "order": 11,
+      "order": 9,
       "stackPath": [
-        30,
+        28,
         1,
         0,
         0
@@ -5520,9 +5520,9 @@
       "layerName": "Shadow · right-palm-web",
       "nodeType": "paintlayer",
       "parentUuid": "{d19c0662-27dd-4508-bbf6-8f8e27572bfb}",
-      "order": 14,
+      "order": 12,
       "stackPath": [
-        31,
+        29,
         0
       ],
       "visible": true,
@@ -5563,9 +5563,9 @@
       "layerName": "Shadow · right-thumb-contact",
       "nodeType": "paintlayer",
       "parentUuid": "{89b29f92-08dd-4936-b963-3f979a7d085f}",
-      "order": 18,
+      "order": 16,
       "stackPath": [
-        31,
+        29,
         1,
         3,
         0
@@ -5606,9 +5606,9 @@
       "layerName": "Shadow · left-elbow",
       "nodeType": "paintlayer",
       "parentUuid": "{e4f82d84-6468-4d72-952a-33ae19d52fa5}",
-      "order": 22,
+      "order": 20,
       "stackPath": [
-        32,
+        30,
         0
       ],
       "visible": true,
@@ -5645,9 +5645,9 @@
       "layerName": "投影｜left-sleeve-to-arm",
       "nodeType": "paintlayer",
       "parentUuid": "{b25eb707-0e25-4180-b141-7ad26d718a41}",
-      "order": 23,
+      "order": 21,
       "stackPath": [
-        32,
+        30,
         1,
         0,
         0
@@ -5696,9 +5696,9 @@
       "layerName": "Shadow · left-palm-web",
       "nodeType": "paintlayer",
       "parentUuid": "{9a43c20c-cc93-4240-b5ce-3f473c1ac97e}",
-      "order": 26,
+      "order": 24,
       "stackPath": [
-        33,
+        31,
         0
       ],
       "visible": true,
@@ -5737,9 +5737,9 @@
       "layerName": "Shadow · left-thumb-contact",
       "nodeType": "paintlayer",
       "parentUuid": "{de0b038e-819b-4e67-afb7-67fbfcb41107}",
-      "order": 31,
+      "order": 29,
       "stackPath": [
-        33,
+        31,
         1,
         4,
         0
@@ -5778,9 +5778,9 @@
       "layerName": "投影｜waistband-to-tier-one",
       "nodeType": "paintlayer",
       "parentUuid": "{2c3e2744-025b-4767-9011-24daed10194e}",
-      "order": 34,
+      "order": 32,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         0,
@@ -5820,9 +5820,9 @@
       "layerName": "投影｜tier-one-to-tier-two",
       "nodeType": "paintlayer",
       "parentUuid": "{f3333fca-c341-4de6-8e3b-0740dc4536d5}",
-      "order": 36,
+      "order": 34,
       "stackPath": [
-        34,
+        32,
         0,
         2,
         1,
@@ -5862,9 +5862,9 @@
       "layerName": "投影｜tier-two-to-tier-three",
       "nodeType": "paintlayer",
       "parentUuid": "{038cdf84-8bdc-4079-92c1-0303ecc1abbd}",
-      "order": 38,
+      "order": 36,
       "stackPath": [
-        34,
+        32,
         1,
         0
       ],
@@ -5902,9 +5902,9 @@
       "layerName": "投影｜tier-three-to-tier-four",
       "nodeType": "paintlayer",
       "parentUuid": "{974272a0-ff86-4b5d-92ab-132572210e0f}",
-      "order": 40,
+      "order": 38,
       "stackPath": [
-        34,
+        32,
         2,
         0
       ],

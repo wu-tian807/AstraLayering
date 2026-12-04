@@ -12,6 +12,7 @@ import { solveBodyY, type BodyRig } from '../../.agents/skills/live2d-maker/shar
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
+import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/paint-stack-fixture.ts';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
@@ -167,7 +168,8 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   const f = await fixture(t);
   const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
   await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
-    json: { doc: f.head, studioLayers: [], textures: [headImage, headImage, headImage, headImage] },
+    json: { doc: f.head, paintStack: flatPaintStack(f.head.parts.map(part => part.id)),
+      studioLayers: [], textures: [headImage, headImage, headImage, headImage] },
   }));
   let revision = 0;
   let layers = ids.filter(id => id !== 'face-group').map(id => ({

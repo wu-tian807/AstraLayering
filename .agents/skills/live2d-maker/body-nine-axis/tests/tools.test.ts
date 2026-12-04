@@ -14,6 +14,7 @@ import type { HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { createBodyEditTool } from '../edit-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';
 import type { BodyBuilt } from '../kra-materials.ts';
+import { flatPaintStack } from '../../shared/tests/paint-stack-fixture.ts';
 
 const rectPoints = (box: number[]): [number, number][] => [
   [box[0], box[1]],
@@ -287,6 +288,7 @@ test('view_body_nine_axis renders body, grid overlay, coupled head via head_moun
     textures,
     headDoc,
     headTextures: new Map([['layers/head_face.png', headTexFile]]),
+    paintStack: flatPaintStack([...doc.parts.map(part => part.id), '__head__/face/face_base']),
   };
 
   const viewTool = createBodyViewTool(stepDir, join(stepDir, 'observations'), async () => built);
@@ -372,7 +374,8 @@ test('body and mapped head projections disappear when the receiving neck is hidd
     [bodyShadow.texture, await makeTexture('body-shadow.png', '#ff3300')],
   ]);
   const headTextures = new Map([[chin.texture, await makeTexture('chin-shadow.png', '#0033ff')]]);
-  const view = createBodyViewTool(root, join(root, 'observations'), async () => ({ doc, textures, headDoc, headTextures }));
+  const paintStack = flatPaintStack([backdrop.id, neck.id, bodyShadow.id, '__head__/chin-shadow']);
+  const view = createBodyViewTool(root, join(root, 'observations'), async () => ({ doc, textures, headDoc, headTextures, paintStack }));
   const render = async (hidden: string[], showShadows: boolean) => {
     const result = await view.execute({ hidden, showShadows }, new AbortController().signal);
     const image = result.contentItems[1];
