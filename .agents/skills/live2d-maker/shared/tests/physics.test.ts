@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsPrimitive, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
 import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
+import { flatPaintStack } from './paint-stack-fixture.ts';
 
 const link = { length: 8, mobility: .9, delay: 1, acceleration: 1 };
 const profile: PhysicsDocument = { version: 1, kind: 'physics', groups: [{ id: 'g', name: 'Group',
@@ -395,7 +396,8 @@ test('renderer reuses the XY pose and updates only affected geometry before fina
   const doc = model(strand, receiver, shadow);
   const config = withPrimitives([sway]);
   const image = { width: 64, height: 64 };
-  renderer.install(doc, [image, image, image]);
+  renderer.install(doc, [image, image, image], flatPaintStack(['strand', 'receiver', 'shadow', '__studio__/shade']));
+  renderer.composeNative = () => {};
   renderer.setStaticLayers([{ uuid: 'shade', image, bounds: [0, 0, 10, 40], opacity: 255, visible: true,
     caster: 'strand', projection: { casters: [], receivers: ['receiver-uuid'] } }]);
   renderer.meshesByUuid.set('receiver-uuid', ['receiver']);
