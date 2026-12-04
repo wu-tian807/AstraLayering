@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/01-身体方案.md"],
+    "tools": ["plan_body_nine_axis"]
+  }
+}

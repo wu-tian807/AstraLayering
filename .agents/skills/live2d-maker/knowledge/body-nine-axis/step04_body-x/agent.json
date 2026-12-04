@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/01-身体X轴.md"],
+    "tools": ["solve_body_x", "edit_body_nine_axis", "view_body_nine_axis", "view_bitmap"]
+  }
+}

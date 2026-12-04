@@ -3,6 +3,23 @@ import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInp
 const lower = event => event.key.toLowerCase();
 const SETTLE_EPSILON = 0.01;
 const INITIAL_STEP_MS = 16;
+const clamp = (value, { min, max }) => Math.max(min, Math.min(max, value));
+const settle = (current, target, ms, lagMs) => lagMs <= 0 || Math.abs(target - current) <= SETTLE_EPSILON
+  ? target : current + (target - current) * -Math.expm1(-ms / lagMs);
+
+export function smoothBodyFollow(pose, channels, target, elapsed, zRange) {
+  const { primaryLagMs, secondaryLagMs } = target.timing;
+  const x = settle(pose.x, target.x, elapsed, primaryLagMs);
+  const y = settle(pose.y, target.y, elapsed, primaryLagMs);
+  const bodyZPrimary = settle(channels.bodyZPrimary, target.channels.bodyZPrimary, elapsed, primaryLagMs);
+  const bodyZSecondary = settle(channels.bodyZSecondary, target.channels.bodyZSecondary, elapsed, secondaryLagMs);
+  return {
+    body: { x, y, z: clamp(bodyZPrimary + bodyZSecondary, zRange) },
+    channels: { inducedHeadZ: target.channels.inducedHeadZ, bodyZPrimary, bodyZSecondary },
+    settled: x === target.x && y === target.y && bodyZPrimary === target.channels.bodyZPrimary &&
+      bodyZSecondary === target.channels.bodyZSecondary,
+  };
+}
 
 export class NineAxisFollow {
   constructor({ wake, read, apply, blocked }) {
@@ -76,6 +93,33 @@ export class NineAxisFollow {
     if (!this.keys.size) this.rollTime = undefined;
   }
 
+  refreshCoupling() {
+    const driver = this.read().find(driver => driver.evaluate);
+    if (!driver) return;
+    const previous = this.targets.get(driver.id);
+    const desired = driver.evaluate(undefined, 0, previous ?? driver.pose);
+    if (driver.id === 'body') {
+      if (previous) this.targets.set(driver.id, desired);
+      this.apply({ head: desired.head, body: { ...driver.pose, z: desired.z }, channels: desired.channels });
+    } else {
+      const { x, y, z } = desired;
+      this.apply({ [driver.id]: { x, y, z } });
+    }
+    this.wake();
+  }
+
+  followBody(driver, pointer, constrained, delta, elapsed) {
+    const { id, pose, axes, channels } = driver;
+    const previous = this.targets.get(id);
+    const headXY = pointer && headPreviewAngles(axes.plane ? constrained : pointer, axes);
+    const target = headXY || delta ? driver.evaluate(headXY, delta, previous ?? pose) : previous;
+    if (!target) return;
+    const { body, channels: nextChannels, settled } = smoothBodyFollow(pose, channels, target, elapsed, driver.bodyZ);
+    if (settled) this.targets.delete(id);
+    else this.targets.set(id, target);
+    return { head: target.head, body, channels: nextChannels };
+  }
+
   tick(now) {
     if (!this.pending) return false;
     if (this.inputBlocked(document.activeElement)) {
@@ -97,25 +141,18 @@ export class NineAxisFollow {
     for (const id of this.targets.keys()) if (!activeIds.has(id)) this.targets.delete(id);
 
     const updates = {};
-    for (const { id, pose, axes, roll, follow } of drivers) {
-      let xy = pose;
-      const lagMs = follow?.lagMs ?? 0;
-      if (pointer && axes) {
-        const raw = axes.plane ? constrained : pointer;
-        const gx = follow?.gain?.x ?? 1, gy = follow?.gain?.y ?? 1;
-        const desired = headPreviewAngles({ x: raw.x * gx, y: raw.y * gy }, axes);
-        if (lagMs > 0) this.targets.set(id, desired);
-        else { this.targets.delete(id); xy = desired; }
+    for (const driver of drivers) {
+      if (driver.id === 'body' && driver.evaluate) {
+        const coupled = this.followBody(driver, pointer, constrained, delta, smoothMs);
+        if (coupled) Object.assign(updates, coupled);
+        continue;
       }
-      if (lagMs > 0 && this.targets.has(id)) {
-        const goal = this.targets.get(id);
-        const factor = 1 - Math.exp(-smoothMs / lagMs);
-        const step = (current, target) => Math.abs(target - current) <= SETTLE_EPSILON ? target : current + (target - current) * factor;
-        xy = { x: step(pose.x, goal.x), y: step(pose.y, goal.y) };
-        if (xy.x === goal.x && xy.y === goal.y) this.targets.delete(id);
-      }
-      const z = roll ? Math.min(roll.max, Math.max(roll.min, pose.z + delta)) : pose.z;
-      if (xy.x !== pose.x || xy.y !== pose.y || z !== pose.z) updates[id] = { x: xy.x, y: xy.y, z };
+      const { id, pose, axes, roll } = driver;
+      const xy = pointer && axes ? headPreviewAngles(axes.plane ? constrained : pointer, axes) : undefined;
+      if (!xy && !delta) continue;
+      const { x, y, z } = driver.evaluate ? driver.evaluate(xy, delta) :
+        { ...(xy ?? pose), z: roll ? clamp(pose.z + delta, roll) : pose.z };
+      if (x !== pose.x || y !== pose.y || z !== pose.z) updates[id] = { x, y, z };
     }
     this.smoothTime = this.targets.size ? now : undefined;
     if (!Object.keys(updates).length) return false;

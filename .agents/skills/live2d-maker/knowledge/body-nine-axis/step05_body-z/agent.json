@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/01-身体Z轴.md"],
+    "tools": ["solve_body_z", "edit_body_nine_axis", "view_body_nine_axis", "view_bitmap"]
+  }
+}

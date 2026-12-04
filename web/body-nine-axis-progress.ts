@@ -1,8 +1,9 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
-import { bodyNineAxisRounds, bodyNineAxisSteps, bodyStepFiles } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { bodyNineAxisArtifacts, bodyNineAxisRounds, bodyNineAxisSteps, bodyStepFiles } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { bodyRoundLabel, readBodyProgress, type BodyProgress } from '../.agents/skills/live2d-maker/body-nine-axis/body-progress.ts';
+import { bodyPlanRunning } from '../.agents/skills/live2d-maker/body-nine-axis/plan-runner-lock.ts';
 import { bodyModelDocument } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { toTaskPathReal } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 import { safePath } from './files.ts';
@@ -30,13 +31,18 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
   for (const id of bodyNineAxisSteps) {
     const prefix = `body-nine-axis/${id}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
-    try { status = (await readStep(await safePath(directory, prefix))).status; }
+    let stepActive = active;
+    try {
+      const step = await safePath(directory, prefix);
+      status = (await readStep(step)).status;
+      if (id === 'step03_body-plan') stepActive = status === 'running' && await bodyPlanRunning(step);
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
 
     const hasProducts = bodyStepFiles[id].some(path => listedFile(prefix + '/' + path))
       || [...foldedFiles.keys()].some(path => path.startsWith(prefix.toLowerCase() + '/') && !path.includes('/agents/'));
     products[id] = status === 'running' && hasProducts;
-    states[id] = executionStatus(status, { active });
+    states[id] = executionStatus(status, { active: stepActive });
 
     for (const name of ['notes.md', 'report.md']) {
       const path = listedFile(prefix + '/' + name);
@@ -45,8 +51,10 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
       }
     }
 
-    const model = listedFile(prefix + '/deformers.json') ?? (id === 'step02_body-y' && status !== 'absent'
-      ? listedFile('body-nine-axis/step01_preparation/deformers.json') : undefined);
+    const upstreamModel = id === 'step02_body-y' ? bodyNineAxisArtifacts.preparationDeformers
+      : id === 'step04_body-x' ? bodyNineAxisArtifacts.bodyYDeformers
+      : id === 'step05_body-z' ? bodyNineAxisArtifacts.bodyXDeformers : undefined;
+    const model = listedFile(prefix + '/deformers.json') ?? (upstreamModel && status !== 'absent' ? listedFile(upstreamModel) : undefined);
     if (model) {
       try {
         const path = await safePath(directory, model);
@@ -65,16 +73,16 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     }
   }
 
-  const bodyYStep = 'step02_body-y';
+  const yStep = 'step02_body-y';
   let progress: BodyProgress | undefined;
-  try { progress = await readBodyProgress(join(root, bodyYStep)); }
-  catch (error) { errors.push('body-nine-axis/' + bodyYStep + '/body-progress.json: ' + String(error)); }
+  try { progress = await readBodyProgress(join(root, yStep)); }
+  catch (error) { errors.push('body-nine-axis/' + yStep + '/body-progress.json: ' + String(error)); }
   const order = progress?.rounds.map(round => round.id) ?? bodyNineAxisRounds;
   const next = progress?.next ?? order[0];
   const body = {
     next,
     rounds: order.map(id => ({ id, title: bodyRoundLabel(id), status: progress?.completed.includes(id) ? 'done'
-      : id === next && ['running', 'interrupted', 'failed'].includes(states[bodyYStep]) ? states[bodyYStep] : 'pending' })),
+      : id === next && ['running', 'interrupted', 'failed'].includes(states[yStep]) ? states[yStep] : 'pending' })),
   };
   const status: Status = aggregateStatus(bodyNineAxisSteps.map(id => states[id]));
   return {

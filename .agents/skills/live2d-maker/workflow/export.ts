@@ -33,7 +33,8 @@ const optionalSections = [
 const optionalStepsById = new Map<string, readonly string[]>(optionalSections.map(section => [section.id, section.steps]));
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
-  ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.'));
+  ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.')
+  || (name === 'observations' && path.startsWith('body-nine-axis/')));
 // Relative PNG paths named anywhere inside a delivered JSON document.
 const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])

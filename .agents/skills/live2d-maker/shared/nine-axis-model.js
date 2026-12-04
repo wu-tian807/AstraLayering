@@ -15,6 +15,7 @@ import { warpBatch } from './nine-axis-warp.js';
 // where (or, inverted, only where not) the union of its sources' current alpha
 // covers it; a part with role "mask" is never drawn itself, only clips others.
 export const HEAD_ROLL_LIMIT = 15;
+export const DEFAULT_HEAD_XY_TO_Z = 0.45;
 export const levelNames = { face: '脖子＋脸＋五官', hair: '头发', accessory: '头饰' };
 
 export function validateHeadNineAxis(doc) {
@@ -22,6 +23,17 @@ export function validateHeadNineAxis(doc) {
   if (!Array.isArray(doc.deformers)) throw Error('头部九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('头部九轴数据没有部件');
   if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('头部九轴数据没有预览层级');
+  if (doc.secondaryCoupling !== undefined) {
+    const coupling = doc.secondaryCoupling;
+    if (!coupling || typeof coupling !== 'object' || Array.isArray(coupling) ||
+        Object.keys(coupling).some(key => key !== 'headXYToZ')) {
+      throw Error('头部 secondaryCoupling 须为只包含 headXYToZ 的对象');
+    }
+    const gain = coupling.headXYToZ;
+    if (gain !== undefined && (!Number.isFinite(gain) || gain < 0 || gain > 1)) {
+      throw Error('secondaryCoupling.headXYToZ 须在 0 至 1');
+    }
+  }
   const ids = new Set();
   const partIds = new Set(doc.parts.map(p => p.id));
   if (doc.headRoll !== undefined) {
@@ -423,6 +435,36 @@ export function parentPoint(doc, node, x, y, px, py, inverse = false) {
 }
 export function headRollLimit(doc) {
   return doc?.headRoll ? doc.parameters?.find(p => p.id === 'ParamAngleZ')?.max ?? 0 : 0;
+}
+
+export function hasHeadSecondaryCoupling(doc) {
+  return (doc?.secondaryCoupling?.headXYToZ ?? 0) > 0 && headRollLimit(doc) > 0;
+}
+
+function headPoseRanges(doc) {
+  const capabilities = doc && nineAxisCapabilities(doc);
+  const range = (axis, id) => {
+    if (capabilities && capabilities[axis].min < capabilities[axis].max) return capabilities[axis];
+    const parameter = doc?.parameters?.find(p => p.id === id);
+    return {
+      min: Number.isFinite(parameter?.min) ? Math.min(0, parameter.min) : 0,
+      max: Number.isFinite(parameter?.max) ? Math.max(0, parameter.max) : 0,
+    };
+  };
+  const roll = headRollLimit(doc);
+  return { x: range('x', 'ParamAngleX'), y: range('y', 'ParamAngleY'), z: { min: -roll, max: roll } };
+}
+
+export function evaluateHeadCoupledPose(doc, input = {}, options = {}) {
+  const { x: rangeX, y: rangeY, z: rangeZ } = options.ranges ?? headPoseRanges(doc);
+  const gain = options.secondaryCoupling === false ? 0 : (options.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0);
+  const clamp = (value, { min, max }) => Math.max(min, Math.min(max, value));
+  const reach = (value, range) => value < 0 ? -range.min : range.max;
+  const norm = (value, range) => reach(value, range) > 0 ? value / reach(value, range) : 0;
+  const x = clamp(input.x ?? 0, rangeX), y = clamp(input.y ?? 0, rangeY);
+  const contribution = -norm(x, rangeX) * norm(y, rangeY) * gain;
+  const inducedZ = rangeZ.min < rangeZ.max ? contribution * reach(contribution, rangeZ) || 0 : 0;
+  return { x, y, z: clamp((input.z ?? 0) + inducedZ, rangeZ), inducedZ };
 }
 
 export function deformPoints(doc, node, samples, x, y, out = new Float32Array(samples.length)) {

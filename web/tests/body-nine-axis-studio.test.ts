@@ -7,8 +7,8 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { BodyKraMaterials } from '../../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
-import { validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { solveBodyY, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
+import { evaluateBodyCoupledPose, validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
+import { solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
@@ -16,7 +16,8 @@ import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/p
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-const { preparationDeformers, bodyYDeformers, bodyYRig } = bodyNineAxisArtifacts;
+const { preparationDeformers, bodyYDeformers, bodyYRig, bodyXDeformers, bodyXState, bodyZDeformers, bodyZState, bodyPlan } = bodyNineAxisArtifacts;
+const plan = { version: 1, deformationStyle: 'c_sway', binding: { x: 'forward', z: 'reverse' }, reason: '示例方案' } as const;
 const headPath = nineAxisArtifacts.headRollDeformers;
 const documentPath = studioArtifacts.document;
 const ids = ['face', 'jaw_line', 'jaw_mask', 'head-highlight', 'neck', 'torso', 'skirt', 'leg_left', 'leg_right', 'face-group', 'shadow', 'head-mask'];
@@ -115,14 +116,39 @@ async function fixture(t: TestContext) {
     await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
     return solved;
   };
+  const addX = async (y: Awaited<ReturnType<typeof addY>>) => {
+    const solved = solveBodyX(y.doc, { ...rig, solveY: y.poses }, plan, {}, { headCoupling: { gain: { x: .8 }, lagMs: 65 } });
+    await put(bodyXDeformers, solved.doc);
+    await put(bodyPlan, plan);
+    await put(bodyXState, { version: 1, plan, assignments: solved.rig.assignments, headCoupling: solved.doc.headCoupling,
+      solveX: solved.poses, diagnostics: solved.diagnostics });
+    await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
+    return solved;
+  };
+  const addZ = async (x: Awaited<ReturnType<typeof addX>>) => {
+    const solved = solveBodyZ(x.doc, rig, plan, {}, { headCoupling: { gain: { z: .6 } } });
+    await put(bodyZDeformers, solved.doc);
+    await put(bodyZState, { version: 1, plan, assignments: solved.rig.assignments, headCoupling: solved.doc.headCoupling,
+      solveZ: solved.poses, diagnostics: solved.diagnostics });
+    await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
+    return solved;
+  };
   const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const materialsURL = (path: string) => '/api/studio/body-nine-axis/materials?' + new URLSearchParams({ folder: directory, path });
-  return { directory, url, materialsURL, addY, head: linkedHead, headImage, merged, kra };
+  return { directory, url, materialsURL, addY, addX, addZ, put, head: linkedHead, headImage, merged, kra };
 }
 
 test('body materials API serves prepared and baked KRA snapshots, rig, attached head and categorized textures', async t => {
   const f = await fixture(t);
-  const { diagnostics } = await f.addY();
+  const project = async () => {
+    const response = await fetch(f.url + '/api/studio/project?' + new URLSearchParams({ folder: f.directory }));
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await response.json()).bodyNineAxis;
+  };
+  assert.equal((await project()).stage, 'preparation');
+  const y = await f.addY();
+  assert.equal((await project()).stage, 'bodyY');
+  const { diagnostics } = y;
   const get = (path: string) => fetch(f.url + f.materialsURL(path));
   const response = await get(bodyYDeformers);
   assert.equal(response.status, 200, await response.clone().text());
@@ -159,10 +185,27 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   const wrongTexture = new URL(body.headTextures[0], f.url);
   wrongTexture.searchParams.set('index', '-1');
   assert.equal((await fetch(wrongTexture)).status, 400);
+  const x = await f.addX(y);
+  assert.equal((await project()).stage, 'bodyX');
+  const xMaterials = await (await get(bodyXDeformers)).json();
+  assert.deepEqual(xMaterials.xState?.solveX, x.poses);
+  assert.equal(xMaterials.zState, undefined);
+  assert.deepEqual(xMaterials.plan, plan);
+  const z = await f.addZ(x);
+  const newest = await project();
+  assert.equal(newest.stage, 'bodyZ');
+  const zMaterials = await (await get(bodyZDeformers)).json();
+  assert.deepEqual(zMaterials.xState?.solveX, x.poses);
+  assert.deepEqual(zMaterials.zState?.solveZ, z.poses);
+  assert.deepEqual(zMaterials.rig.diagnostics, y.diagnostics);
+  assert.equal(newest.version, zMaterials.version);
+  await f.put(bodyXState, { ...xMaterials.xState, solveX: { ...x.poses, neg: { ...x.poses.neg, chestTurnDeg: 10 } } });
+  assert.notEqual((await project()).version, newest.version);
+  assert.equal((await (await get(bodyZDeformers)).json()).xState.solveX.neg.chestTurnDeg, 10);
   assert.deepEqual(await readFile(join(f.directory, documentPath)), Buffer.from(f.kra));
 });
 
-test('studio keeps legacy head follow and switches to one combined preview when Body Y is available', { timeout: 90_000 }, async t => {
+test('studio keeps legacy follow and uses declarative coupling in cumulative body previews', { timeout: 180_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1320, height: 920 }, deviceScaleFactor: 2 });
   if (!page) return;
   const f = await fixture(t);
@@ -214,7 +257,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.equal((await diag()).motionPreview, 'head');
   assert.equal((await diag()).bodyNineAxis.active, false);
 
-  await f.addY();
+  const bakedY = await f.addY();
   await page.reload();
   await waitLoaded();
   await tab('body-nine-axis');
@@ -223,6 +266,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.ok(await page.getByText('身体 Y 轴 · 已制作 Y · 6 个部件').isVisible());
   assert.ok(await page.locator('#body-nine-axis-x').isDisabled());
   assert.ok(await page.locator('#body-nine-axis-z').isDisabled());
+  assert.ok(await page.locator('#body-nine-axis-secondary-coupling').isDisabled());
   const ySlider = page.locator('#body-nine-axis-y');
   assert.ok(await ySlider.isEnabled());
   assert.equal(await page.locator('#body-nine-axis-notes').innerText(), '校准记录');
@@ -385,5 +429,161 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   assert.equal((await diag()).motionPreview, null);
   await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
   assert.deepEqual((await diag()).maps, { normal: true, depth: true });
+  const bakedX = await f.addX(bakedY);
+  const bakedZ = await f.addZ(bakedX);
+  await page.reload();
+  await waitLoaded();
+  await tab('body-nine-axis');
+  assert.equal((await diag()).bodyNineAxis.stage, 'bodyZ');
+  const toggle = page.locator('#body-nine-axis-secondary-coupling');
+  assert.ok(await toggle.isEnabled());
+  assert.ok(await toggle.isChecked());
+
+  await page.locator('#body-nine-axis-show-rig').check();
+  const spine = page.locator('.body-rig-overlay polyline').first();
+  await spine.waitFor({ state: 'attached' });
+  const neutralSpine = await spine.getAttribute('points');
+  await page.locator('#body-nine-axis-x').fill('5');
+  await page.waitForFunction(neutral => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== neutral, neutralSpine);
+  const turnedSpine = await spine.getAttribute('points');
+  const manualX = (await diag()).bodyNineAxis;
+  assert.deepEqual(manualX.pose, { x: 5, y: 0, z: 0 });
+  assert.deepEqual(manualX.headPose, { x: 0, y: 0, z: 0 });
+  await page.locator('#body-nine-axis-z').fill('-5');
+  await page.waitForFunction(turned => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== turned, turnedSpine);
+  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 5, y: 0, z: -5 });
+  const coupledZ = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
+    head: { x: 30, y: 30 },
+  }, { coupleHead: true }).z;
+  assert.notEqual(coupledZ, -5);
+  await page.locator('#effect-nine-axis').check();
+  await move(.99, .01);
+  await page.waitForFunction(z => {
+    const { bodyNineAxis } = (window as any).studioDiagnostics();
+    return bodyNineAxis.following && bodyNineAxis.pose.z === z;
+  }, coupledZ);
+  await setFollow();
+  await page.locator('#body-nine-axis-reset').click();
+
+  const pressD = () => page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true, cancelable: true }));
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }));
+  });
+  await page.locator('#body-nine-axis-reset').evaluate((button: HTMLButtonElement) => button.focus());
+  await pressD();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.baseHeadRoll === 1);
+  await setFollow();
+  await move(.99, .01);
+  const snapshot = (await diag()).bodyNineAxis;
+  const compare = async (secondaryCoupling: boolean) => {
+    const sample = (await diag()).bodyNineAxis;
+    const expected = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
+      head: { x: sample.headPose.x, y: sample.headPose.y, z: 1 },
+    }, { coupleHead: true, secondaryCoupling });
+    assert.deepEqual(sample.headPose, expected.head);
+    assert.deepEqual(sample.channels, expected.channels);
+    assert.deepEqual(sample.pose, { x: expected.x, y: expected.y, z: expected.z });
+    assert.equal(sample.baseHeadRoll, 1);
+    assert.equal(sample.secondaryCoupling, secondaryCoupling);
+  };
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().bodyNineAxis;
+    return d.following && d.headPose.x === 30 && d.pose.x === 8 && d.pose.y === 4.5 && d.channels.bodyZSecondary === 2;
+  });
+  assert.equal(snapshot.baseHeadRoll, 1);
+  await compare(true);
+  await toggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(false);
+  await toggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(true);
+  // Sampling the same diagonal again must not feed the induced roll back into A/D.
+  await move(.99, .01);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  await compare(true);
+  assert.deepEqual(errors, []);
+});
+
+test('workflow Body preview renders head and body together and switches clothing levels', { timeout: 60_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1300, height: 950 } });
+  if (!page) return;
+  const f = await fixture(t);
+  const head = validateHeadNineAxis({ ...f.head, secondaryCoupling: { headXYToZ: .45 } });
+  await f.put(headPath, head);
+  const bakedZ = await f.addZ(await f.addX(await f.addY()));
+  await f.put(nineAxisArtifacts.headPhysics, { version: 1, kind: 'physics', groups: [{
+    id: 'roll', name: 'Roll', inputs: [{ param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+    pendulum: [{ length: 7, mobility: .8, delay: 1, acceleration: 1 }],
+    outputs: [{ id: 'swing', vertex: 1, scale: 2, weight: 1 }],
+    primitives: [{ type: 'rigid', partId: 'face', anchor: [64, 20], maxAngle: 12, outputX: 'swing' }],
+  }] });
+  const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => {
+    assert.equal(new URL(route.request().url()).searchParams.has('scene'), false);
+    return route.fulfill({ json: { doc: head, version: 'head', paintStack: flatPaintStack(head.parts.map(part => part.id)),
+      studioLayers: [], textures: head.parts.map(() => headImage) } });
+  });
+  const errors: string[] = [];
+  const physicsRequests: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/studio-artifact' && url.searchParams.get('path') === nineAxisArtifacts.headPhysics) physicsRequests.push(request.url());
+  });
+  await page.goto(f.url + '/?name=case&page=preview&stage=7');
+  const body = page.locator('[data-body-preview]');
+  const bodyCanvas = body.locator('canvas');
+  await bodyCanvas.waitFor({ state: 'visible' });
+  await bodyCanvas.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('[data-body-preview]')?.hasAttribute('data-head-z'));
+  assert.equal(await body.locator('[data-step="7:step05_body-z"]').count(), 1);
+  assert.match(await body.locator('[data-body-status]').innerText(), /身体 Z 轴 · BX/);
+  assert.match((await body.locator('a').getAttribute('href')) ?? '', /workspace=body-nine-axis/);
+
+  const colors = async (canvas: typeof bodyCanvas) => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+    const { data, info } = await sharp(await canvas.screenshot()).raw().toBuffer({ resolveWithObject: true });
+    const counts = { head: 0, torso: 0, clothing: 0 };
+    for (let i = 0; i < data.length; i += info.channels) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (r > 160 && g > 85 && r > g + 30 && g > b + 8) counts.head++;
+      if (b > 145 && b > g + 60 && r > g + 18) counts.torso++;
+      if (r < 30 && g > 100 && b > 70 && g > b + 25) counts.clothing++;
+    }
+    return counts;
+  };
+  const full = await colors(bodyCanvas);
+  assert.ok(full.head > 50 && full.torso > 50 && full.clothing > 50, JSON.stringify(full));
+  await body.locator('[data-body-level="body"]').evaluate((button: HTMLButtonElement) => button.click());
+  assert.equal(await body.locator('[data-body-level="body"]').getAttribute('aria-pressed'), 'true');
+  const base = await colors(bodyCanvas);
+  assert.ok(base.head > 50 && base.torso > 50);
+  assert.equal(base.clothing, 0);
+  await body.locator('[data-body-level="full"]').evaluate((button: HTMLButtonElement) => button.click());
+  assert.ok((await colors(bodyCanvas)).clothing > 50);
+
+  const corner = (z: number) => evaluateBodyCoupledPose(bakedZ.doc, head, { head: { x: 30, y: 30, z } }, { coupleHead: true });
+  const waitPose = async (z: number) => {
+    const target = corner(z);
+    await page.waitForFunction(({ x, y, z, head }) => {
+      const data = (document.querySelector('[data-body-preview]') as HTMLElement | null)?.dataset;
+      return !!data && Number(data.angleX) === x && Number(data.angleY) === y && Number(data.angleZ) === z && Number(data.headZ) === head.z;
+    }, target);
+  };
+  await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse',
+    clientX: window.innerWidth - 1, clientY: 1 })));
+  await waitPose(0);
+  await page.evaluate(() => {
+    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: 'd', cancelable: true, bubbles: true }));
+  });
+  await waitPose(1);
+
+  const headCanvas = page.locator('[data-head-preview] canvas');
+  await headCanvas.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('[data-head-preview]')?.hasAttribute('data-angle-z'));
+  const headOnly = await colors(headCanvas);
+  assert.ok(headOnly.head > 50);
+  assert.equal(headOnly.torso + headOnly.clothing, 0);
+  assert.ok(physicsRequests.length >= 2, 'both cards load declared head physics');
   assert.deepEqual(errors, []);
 });

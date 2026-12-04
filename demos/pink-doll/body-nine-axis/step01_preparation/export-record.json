@@ -5435,7 +5435,7 @@
         28,
         0
       ],
-      "visible": true,
+      "visible": false,
       "layerOpacity": 212,
       "blendingMode": "multiply",
       "materialRole": "shadow"
@@ -5611,7 +5611,7 @@
         30,
         0
       ],
-      "visible": true,
+      "visible": false,
       "layerOpacity": 215,
       "blendingMode": "multiply",
       "materialRole": "shadow"

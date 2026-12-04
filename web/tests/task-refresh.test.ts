@@ -25,6 +25,7 @@ function fixture(status: string, interaction: string) {
     applySnapshot: (value: any) => { context.data = value; calls.push('apply'); },
     render: () => calls.push('render'),
     headPreview: { update: () => {} },
+    bodyPreview: { update: () => {} },
   };
   return { calls, next, context, run: () => runInNewContext(refresh + '\nrefreshTask();', context) };
 }

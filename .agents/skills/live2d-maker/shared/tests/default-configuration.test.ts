@@ -47,6 +47,9 @@ test('the skill template drives missing .env, missing role keys, legacy tiers an
   assert.equal(updated.stepImages.part_simplify,'gpt-image-2.5-flare');
   assert.equal(updated.imageApis.google?.protocol,'openai');
   assert.equal(await readFile(join(root,'.env'),'utf8'),'# partial config\nshadow_agent_model=gpt-6.1-sol-medium\n');
+  const planOverride = loadWorkflowEnvironment({body_nine_axis_plan_agent_model:'gpt-6.2-astra-medium'},root);
+  assert.deepEqual(planOverride.stepModels.body_nine_axis_plan,{model:'gpt-6.2-astra',effort:'medium',harness:'codex'});
+  assert.deepEqual(planOverride.stepModels.body_nine_axis_y,updated.stepModels.body_nine_axis_y);
 });
 
 test('invalid or incomplete defaults identify the skill template and preserve the user file', async t => {

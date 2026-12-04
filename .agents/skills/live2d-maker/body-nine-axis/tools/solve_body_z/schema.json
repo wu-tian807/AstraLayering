@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "string" },
+    "assignments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["region"],
+        "properties": {
+          "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+          "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
+        }
+      }
+    },
+    "headCoupling": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "z": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lagMs": { "type": "number", "minimum": 0, "maximum": 500 }
+      }
+    },
+    "solveZ": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "pelvisTiltDeg": { "type": "number", "minimum": -12, "maximum": 12 },
+        "pelvisShiftX": { "type": "number", "minimum": -40, "maximum": 40 },
+        "neckTiltDeg": { "type": "number", "minimum": -6, "maximum": 8 },
+        "armGravity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "footLock": { "enum": ["both", "left", "right", "none"] },
+        "neg": { "$ref": "#/$defs/zSide" },
+        "pos": { "$ref": "#/$defs/zSide" }
+      }
+    }
+  },
+  "$defs": {
+    "zSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "chestTiltDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "pelvisTiltDeg": { "type": "number", "minimum": -12, "maximum": 12 },
+        "pelvisShiftX": { "type": "number", "minimum": -40, "maximum": 40 },
+        "neckTiltDeg": { "type": "number", "minimum": -6, "maximum": 8 },
+        "armGravity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "footLock": { "enum": ["both", "left", "right", "none"] }
+      }
+    }
+  }
+}

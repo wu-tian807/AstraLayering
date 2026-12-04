@@ -136,11 +136,14 @@ export const sectionSteps = [
       step(`step10_head-pitch/${direction}`, direction === 'up' ? '完整头部抬头' : '完整头部低头', 'pending')),
       '抬头与低头独立并发，完成后合并；保留已有左右成果。'), childrenMode: 'parallel' },
     step('step11_head-angle-xy', '完整头部斜角', 'pending', [], '一个会话统一调整四角，保留已完成的左右与上下。'),
-    step('step12_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
+    step('step12_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头，并加入 X/Y → Z 次级联动。'),
     step('step13_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
   [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点。'),
     { ...step('step02_body-y', '身体 Y 轴', 'pending', [], '标定骨架并求解身体 Y，核对整头衔接和足底约束。'),
-      rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] }],
+      rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] },
+    step('step03_body-plan', '身体方案', 'pending', [], '确定躯干形变方式和 X、Z 轴的头身正反绑。'),
+    step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
+    step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。')],
 ];
 
 export function groupLayers(groups) {
@@ -234,6 +237,17 @@ stepArtifacts.push({
     file('body-nine-axis/step02_body-y/deformers.json', '身体 Y 模型'),
     file('body-nine-axis/step02_body-y/notes.md', '制作说明'),
     file('body-nine-axis/step02_body-y/report.md', '阶段报告'),
+  ],
+  'step03_body-plan': [file('body-nine-axis/step03_body-plan/plan.json', '身体方案')],
+  'step04_body-x': [
+    file('body-nine-axis/step04_body-x/deformers.json', '身体 X 模型'),
+    file('body-nine-axis/step04_body-x/x.json', 'X 轴求解记录'),
+    file('body-nine-axis/step04_body-x/notes.md', '制作说明'),
+  ],
+  'step05_body-z': [
+    file('body-nine-axis/step05_body-z/deformers.json', '身体 X、Y、Z 累计模型'),
+    file('body-nine-axis/step05_body-z/z.json', 'Z 轴求解记录'),
+    file('body-nine-axis/step05_body-z/notes.md', '制作说明'),
   ],
 });
 export function shadowInspectionArtifacts(files) {

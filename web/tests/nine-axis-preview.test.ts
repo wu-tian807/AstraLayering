@@ -5,15 +5,22 @@ import { evaluatePoints, nineAxisCapabilities } from '../../.agents/skills/live2
 import { nextPreviewSelection, nineAxisPreviewModes } from '../../.agents/skills/live2d-maker/shared/nine-axis-preview.js';
 
 async function previewModule() {
-  let source = await readFile(new URL('../head-preview.js', import.meta.url), 'utf8');
-  for (const [from, to] of [
+  const imports = [
     ['./studio/nine-axis-model.js', '../../.agents/skills/live2d-maker/shared/nine-axis-model.js'],
     ['./studio/nine-axis-render.js', '../../.agents/skills/live2d-maker/shared/nine-axis-render.js'],
     ['./studio/nine-axis-preview.js', '../../.agents/skills/live2d-maker/shared/nine-axis-preview.js'],
     ['./studio/physics.js', '../../.agents/skills/live2d-maker/shared/physics.js'],
     ['./head-motion.js', '../head-motion.js'],
-  ]) source = source.replace("'" + from + "'", JSON.stringify(new URL(to, import.meta.url).href));
-  return import('data:text/javascript,' + encodeURIComponent(source));
+  ];
+  const webModule = async (path: string, extra: string[][] = []) => {
+    let source = await readFile(new URL(path, import.meta.url), 'utf8');
+    for (const [from, to] of [...imports, ...extra]) {
+      source = source.replace("'" + from + "'", JSON.stringify(new URL(to, import.meta.url).href));
+    }
+    return 'data:text/javascript,' + encodeURIComponent(source);
+  };
+  const materials = await webModule('../flow-preview-materials.js');
+  return import(await webModule('../head-preview.js', [['./flow-preview-materials.js', materials]]));
 }
 
 test('an unchanged workflow preview refresh redraws without refitting all endpoint poses', async t => {
@@ -167,6 +174,25 @@ test('newly made combinations become default once; saves preserve manual selecti
   state = nextPreviewSelection(state, modes.map(mode => ({ ...mode, available: mode.id !== 'accessory' })));
   assert.equal(state.level, 'hair');
   state = nextPreviewSelection(state, modes); assert.equal(state.level, 'accessory');
+});
+
+test('workflow Head preview adds declared diagonal roll while preserving the manual base roll', async () => {
+  const { HeadPreview } = await previewModule();
+  const doc = fixture();
+  doc.parameters.push({ id: 'ParamAngleZ', min: -15, max: 15 });
+  doc.headRoll = { pivot: [5, 5], parts: [doc.parts[0].id] };
+  const preview = Object.assign(Object.create(HeadPreview.prototype), {
+    doc, current: { x: 1, y: 1 }, axes: nineAxisPreviewModes(doc)[0].axes, valueZ: 4,
+  });
+  const manual = { ParamAngleX: 30, ParamAngleY: 25, ParamAngleZ: 4 };
+  assert.deepEqual(preview.parameters(), manual);
+  doc.secondaryCoupling = { headXYToZ: .45 };
+  for (let i = 0; i < 5; i++) assert.deepEqual(preview.parameters(), { ...manual, ParamAngleZ: -2.75 });
+  assert.equal(preview.valueZ, 4);
+  preview.valueZ += 1;
+  assert.deepEqual(preview.parameters(), { ...manual, ParamAngleZ: -1.75 });
+  preview.current = { x: -1, y: 1 };
+  assert.deepEqual(preview.parameters(), { ...manual, ParamAngleX: -30, ParamAngleZ: 11.75 });
 });
 
 test('workflow preview keeps its off-page pose, drives roll and physics, and stops after settling', async t => {

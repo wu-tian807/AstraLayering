@@ -17,18 +17,29 @@ const physicsPaths = [nineAxisArtifacts.headPhysics];
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
 export const bodyNineAxisStages = {
-  preparation: bodyNineAxisArtifacts.preparationDeformers, bodyY: bodyNineAxisArtifacts.bodyYDeformers,
+  bodyZ: bodyNineAxisArtifacts.bodyZDeformers, bodyX: bodyNineAxisArtifacts.bodyXDeformers,
+  bodyY: bodyNineAxisArtifacts.bodyYDeformers, preparation: bodyNineAxisArtifacts.preparationDeformers,
 } as const;
 export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
-  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig]);
+  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig, bodyNineAxisArtifacts.bodyXState,
+  bodyNineAxisArtifacts.bodyZState, bodyNineAxisArtifacts.bodyPlan]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
 export const isStudioPath = (path: string) => studioPaths.has(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
 
-export const studioBodyRigPath = (modelPath: string) => posix.join(posix.dirname(modelPath), 'rig.json');
+export function studioBodyRecords(modelPath: string) {
+  const { bodyYRig, bodyXState, bodyZState, bodyPlan } = bodyNineAxisArtifacts;
+  const z = modelPath === bodyNineAxisStages.bodyZ;
+  const x = z || modelPath === bodyNineAxisStages.bodyX;
+  return {
+    rig: modelPath === bodyNineAxisStages.preparation ? posix.join(posix.dirname(modelPath), 'rig.json') : bodyYRig,
+    ...(x ? { xState: bodyXState, plan: bodyPlan } : {}),
+    ...(z ? { zState: bodyZState } : {}),
+  };
+}
 
 export async function bodyStudioVersion(root: string, path: string, source?: { document?: string; upstreamHeadModel?: string }) {
-  const inputs = [path, studioBodyRigPath(path), ...[source?.document, source?.upstreamHeadModel]
+  const inputs = [path, ...Object.values(studioBodyRecords(path)), ...[source?.document, source?.upstreamHeadModel]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .map(value => webFilePath(relative(root, fromTaskPath(root, value)))).filter(isStudioPath)];
   return (await Promise.all(inputs.map(async input => {
@@ -141,7 +152,7 @@ export async function studioProject(directory: string, name: string, dir: string
   const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
   let bodyNineAxis = { path: bodyNineAxisStages.preparation as string, available: false, version: null as string | null,
     stage: 'preparation' as keyof typeof bodyNineAxisStages };
-  for (const stage of ['bodyY', 'preparation'] as const) {
+  for (const stage of ['bodyZ', 'bodyX', 'bodyY', 'preparation'] as const) {
     const path = bodyNineAxisStages[stage];
     const entry = await file(path).catch(() => undefined);
     if (!entry?.available) continue;

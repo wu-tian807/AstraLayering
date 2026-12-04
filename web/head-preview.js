@@ -1,21 +1,14 @@
-import { validateHeadNineAxis, evaluatePoints, headRollLimit } from './studio/nine-axis-model.js';
-import { HeadNineAxisRenderer, shownParts, createNineAxisBitmap } from './studio/nine-axis-render.js';
+import { validateHeadNineAxis, evaluateHeadCoupledPose, evaluatePoints, headRollLimit } from './studio/nine-axis-model.js';
+import { HeadNineAxisRenderer, shownParts } from './studio/nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './studio/nine-axis-preview.js';
-import { PhysicsSimulation } from './studio/physics.js';
+import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
 import { constrainHeadPoint, headPreviewAngles, headPointerPosition, headRollInputBlocked } from './head-motion.js';
-
-async function previewRequest(url, signal, fallback) {
-  const response = await fetch(url, { signal });
-  if (response.ok) return response;
-  const body = await response.json().catch(() => null);
-  const reason = typeof body?.error === 'string' && body.error.trim();
-  throw Error(reason || fallback);
-}
 
 // One read-only thumbnail, using the same project selection and renderer as
 // Studio. The workflow's existing refresh supplies new intermediate products.
 export class HeadPreview {
-  constructor() {
+  constructor({ canRoll } = {}) {
+    this.canRoll = canRoll;
     this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 }; this.epoch = 0;
     this.valueZ = 0; this.rollKeys = new Set();
     document.addEventListener('pointermove', event => {
@@ -65,10 +58,7 @@ export class HeadPreview {
       this.label.textContent = '正在读取最新头部…';
       const result = await previewRequest('./api/studio/nine-axis/materials?' + new URLSearchParams({ folder, path: entry.path }), controller.signal, '无法读取九轴模型');
       const material = await result.json(), doc = validateHeadNineAxis(material.doc);
-      const readImage = async (index, id) => {
-        const texture = await previewRequest(material.textures[index], controller.signal, `无法读取图层 ${id} 的贴图`);
-        return createNineAxisBitmap(await texture.blob());
-      };
+      const readImage = (index, id) => previewTexture(material.textures[index], controller.signal, `无法读取图层 ${id} 的贴图`);
       const [images, staticLayers] = await Promise.all([
         Promise.all(doc.parts.map((part, index) => readImage(index, part.id))),
         Promise.all((material.studioLayers ?? []).map(async (layer, index) => ({ ...layer, image: await readImage(doc.parts.length + index, layer.uuid) }))),
@@ -106,13 +96,7 @@ export class HeadPreview {
     const doc = this.doc, version = `${entry.path}:${entry.version}`;
     if (this.physicsDoc === doc && this.physicsVersion === version) return;
     try {
-      const response = await previewRequest('./studio-artifact?' + new URLSearchParams({
-        folder: this.folder, path: entry.path, version: entry.version,
-      }), signal, '无法读取物理数据');
-      const config = await response.json();
-      if (signal.aborted) return;
-      this.physics = new PhysicsSimulation(config, doc);
-      this.physics.reset(this.parameters());
+      this.physics = await previewPhysics(this.folder, entry, doc, this.parameters(), signal);
       this.physicsVersion = version; this.physicsDoc = doc; this.physicsError = false;
     } catch (error) {
       if (signal.aborted) return;
@@ -173,7 +157,10 @@ export class HeadPreview {
   }
   parameters() {
     const { x, y } = headPreviewAngles(this.current, this.axes);
-    return { ParamAngleX: x, ParamAngleY: y, ParamAngleZ: this.valueZ };
+    const limit = headRollLimit(this.doc);
+    const pose = evaluateHeadCoupledPose(this.doc, { x, y, z: this.valueZ },
+      { ranges: { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } } });
+    return { ParamAngleX: pose.x, ParamAngleY: pose.y, ParamAngleZ: pose.z };
   }
   limitRoll(value) {
     const limit = headRollLimit(this.doc);
@@ -183,7 +170,7 @@ export class HeadPreview {
     const key = event.key.toLowerCase();
     if (key === 'shift') this.rollFast = true;
     if ((key !== 'a' && key !== 'd') || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-        !this.visible || headRollInputBlocked(event.target) || !headRollLimit(this.doc)) return;
+        !this.visible || this.canRoll?.() === false || headRollInputBlocked(event.target) || !headRollLimit(this.doc)) return;
     event.preventDefault();
     if (event.repeat) return;
     this.rollKeys.add(key);

@@ -1,8 +1,12 @@
 import {
+  DEFAULT_HEAD_XY_TO_Z,
+  HEAD_ROLL_LIMIT,
   checkWarpGeometry,
   createGridDeformer,
   descendants as bodyDescendants,
   dragKeyform,
+  evaluateHeadCoupledPose,
+  headRollLimit,
   inversePoint,
   inverseWarpPoint,
   lattice,
@@ -21,6 +25,43 @@ import {
 // neck so head and body deformations compose cleanly without mutating head steps.
 export const BODY_AXIS_LIMIT = 10;
 export const bodyLevelNames = { body: '脖子＋素体＋配饰', clothing: '衣服与穿戴' };
+const validObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+export function validateBodyHeadCoupling(coupling) {
+  if (!validObject(coupling)) throw Error('headCoupling 须为对象');
+  const { gain, lagMs } = coupling;
+  if (gain !== undefined && (!validObject(gain) || Object.entries(gain).some(([axis, value]) =>
+    !['x', 'y', 'z'].includes(axis) || !Number.isFinite(value) || value < 0 || value > 1))) {
+    throw Error('headCoupling.gain 的 x/y/z 须在 0 至 1');
+  }
+  if (lagMs !== undefined && (!Number.isFinite(lagMs) || lagMs < 0 || lagMs > 500)) {
+    throw Error('headCoupling.lagMs 须在 0 至 500');
+  }
+  return coupling;
+}
+
+export function resolveBodyHeadCoupling(doc) {
+  return { gain: { x: 1, y: .45, z: 1, ...doc?.headCoupling?.gain }, lagMs: doc?.headCoupling?.lagMs ?? 110 };
+}
+
+export function resolveBodySecondaryCoupling(doc) {
+  const value = doc?.secondaryCoupling;
+  return { headXYToZ: value?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z,
+    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .25, lagMs: value?.bodyXToZ?.lagMs ?? 140 } };
+}
+
+function validateSecondaryCoupling(value) {
+  if (!validObject(value) || (value.bodyXToZ !== undefined && !validObject(value.bodyXToZ))) {
+    throw Error('secondaryCoupling 与 bodyXToZ 须为对象');
+  }
+  for (const [key, input, maximum] of [
+    ['headXYToZ', value.headXYToZ, 1], ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
+  ]) {
+    if (input !== undefined && (!Number.isFinite(input) || input < 0 || input > maximum)) {
+      throw Error(`secondaryCoupling.${key} 须在 0 至 ${maximum}`);
+    }
+  }
+}
 
 export { bodyDescendants, bodyNodes };
 
@@ -35,6 +76,8 @@ const formFields = [
 
 export function validateBodyNineAxis(doc) {
   if (doc?.version !== 2 || doc.kind !== 'body-nine-axis') throw Error('身体九轴数据须为 version 2');
+  if (doc.headCoupling !== undefined) validateBodyHeadCoupling(doc.headCoupling);
+  if (doc.secondaryCoupling !== undefined) validateSecondaryCoupling(doc.secondaryCoupling);
   if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
   if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('身体九轴数据没有预览层级');
@@ -385,6 +428,77 @@ export function bodyCapabilities(doc) {
     y: axis('ParamBodyAngleY', 'keyformsY'),
     z: axis('ParamBodyAngleZ', 'keyformsZ'),
   };
+}
+
+const couplingAxes = ['x', 'y', 'z'];
+const fallbackHeadReach = { x: 30, y: 25, z: HEAD_ROLL_LIMIT };
+const clampCoupledAxis = (value, { min, max }) => Math.max(min, Math.min(max, value));
+const reach = (value, range) => value < 0 ? -range.min : range.max;
+const normalize = (value, range) => {
+  const limit = reach(value, range);
+  return limit > 0 ? value / limit : 0;
+};
+
+export function bodyCouplingHeadRanges(headDoc) {
+  const roll = headRollLimit(headDoc);
+  return Object.fromEntries(couplingAxes.map(axis => {
+    const parameter = headDoc?.parameters?.find(p => p.id === 'ParamAngle' + axis.toUpperCase());
+    const fallback = fallbackHeadReach[axis];
+    const min = Number.isFinite(parameter?.min) ? Math.min(0, parameter.min) : -fallback;
+    const max = Number.isFinite(parameter?.max) ? Math.max(0, parameter.max) : fallback;
+    return [axis, axis === 'z' && roll > 0 ? { min: Math.max(-roll, min), max: Math.min(roll, max) } : { min, max }];
+  }));
+}
+
+// Baking Step05 fills defaults. Preview reads only declared secondary channels
+// so older body models do not acquire motion just by opening them.
+function declaredSecondaryCoupling(doc, headDoc) {
+  return {
+    headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0,
+    bodyXToZ: { gain: doc?.secondaryCoupling?.bodyXToZ?.gain ?? 0, lagMs: doc?.secondaryCoupling?.bodyXToZ?.lagMs ?? 0 },
+  };
+}
+
+export function hasBodySecondaryCoupling(doc, headDoc) {
+  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
+  return headXYToZ > 0 || bodyXToZ.gain > 0;
+}
+
+export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
+  const body = { x: input.x ?? 0, y: input.y ?? 0, z: input.z ?? 0 };
+  if (options.coupleHead !== true) {
+    return { ...body, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
+      channels: { inducedHeadZ: 0, bodyZPrimary: body.z, bodyZSecondary: 0 },
+      timing: { primaryLagMs: 0, secondaryLagMs: 0 } };
+  }
+
+  const ranges = bodyCouplingHeadRanges(headDoc);
+  const { gain, lagMs } = resolveBodyHeadCoupling(doc);
+  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
+  const secondary = options.secondaryCoupling !== false;
+  const headInput = Object.fromEntries(couplingAxes.map(axis => {
+    const explicit = input[axis];
+    return [axis, input.head?.[axis] ?? (explicit === undefined ? 0 : explicit / BODY_AXIS_LIMIT * reach(explicit, ranges[axis]))];
+  }));
+  const { inducedZ: inducedHeadZ, ...head } = evaluateHeadCoupledPose(headDoc, headInput, {
+    ranges, headXYToZ, secondaryCoupling: secondary,
+  });
+
+  const available = bodyCapabilities(doc);
+  for (const axis of couplingAxes) {
+    const range = available[axis];
+    if (input[axis] === undefined && range.min < range.max) {
+      body[axis] = clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
+    }
+  }
+  const bodyZPrimary = body.z;
+  let bodyZSecondary = 0;
+  if (secondary && bodyXToZ.gain > 0 && input.z === undefined && available.z.min < available.z.max) {
+    bodyZSecondary = body.x * bodyXToZ.gain;
+    body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);
+  }
+  return { ...body, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
+    timing: { primaryLagMs: lagMs, secondaryLagMs: bodyXToZ.lagMs } };
 }
 
 export { dragKeyform, inversePoint, inverseWarpPoint, lattice, meshIndices, refine, warpPoint };

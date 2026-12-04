@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { HEAD_ROLL_LIMIT, validateHeadNineAxis, type HeadNineAxis } from '../shared/nine-axis-model.js';
+import { DEFAULT_HEAD_XY_TO_Z, HEAD_ROLL_LIMIT, validateHeadNineAxis, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { angleParameter } from './angles.ts';
 import { readUpstream } from './continuation.ts';
 import { writeBuilt } from './head.ts';
@@ -18,6 +18,7 @@ export function prepareHeadRoll(upstream: HeadNineAxis): HeadNineAxis {
     ...upstream,
     parameters: [...(upstream.parameters ?? []), angleParameter('ParamAngleZ', '角度 Z', [-HEAD_ROLL_LIMIT, HEAD_ROLL_LIMIT])],
     headRoll: { pivot: [x + width / 2, upperNeck ? y + height : y], parts },
+    secondaryCoupling: { headXYToZ: upstream.secondaryCoupling?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z },
   });
 }
 

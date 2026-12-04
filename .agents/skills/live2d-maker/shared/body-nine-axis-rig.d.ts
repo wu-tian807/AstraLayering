@@ -1,4 +1,4 @@
-import type { BodyNineAxis, BodyGuides } from './body-nine-axis-model.js';
+import type { BodyHeadCoupling, BodyNineAxis, BodyGuides } from './body-nine-axis-model.js';
 import type { Point } from './nine-axis-model.js';
 
 export type BodyRigRegion = 'upper_body' | 'pelvis' | 'legs' | 'leg_left' | 'leg_right' | 'arm_left' | 'arm_right' | 'skirt' | 'neck' | 'head_mount';
@@ -28,16 +28,51 @@ export type BodyYDiagnostic = {
   legClearancePx: number | null;
 };
 export type BodyRigDiagnostics = { y: Partial<Record<'down' | 'up', BodyYDiagnostic>> };
+export type BodyXPlan = { deformationStyle: 'c_sway' | 's_curve' | 'upright'; binding: { x: 'forward' | 'reverse' } };
+export type BodyXPose = {
+  chestTurnDeg: number; pelvisTurnDeg: number; torsoShiftX: number; parallaxScale: number;
+  perspective: number; verticalPerspective: number; armSwingDeg: number;
+  skirtFollow: number; skirtSweep: number; footLock: NonNullable<BodyYPose['footLock']>;
+};
+export type BodyXDirection = 'neg' | 'pos';
+export type BodyXInputs = Partial<BodyXPose> & Partial<Record<BodyXDirection, Partial<BodyXPose>>>;
+export type BodyXPoses = Record<BodyXDirection, BodyXPose>;
+export type BodyXDiagnostics = { x: Record<BodyXDirection, BodyYDiagnostic> };
+export type BodyZPlan = { deformationStyle: BodyXPlan['deformationStyle']; binding: { z: 'forward' | 'reverse' } };
+export type BodyZPose = {
+  chestTiltDeg: number; pelvisTiltDeg: number; pelvisShiftX: number; neckTiltDeg: number;
+  armGravity: number; skirtFollow: number; footLock: NonNullable<BodyYPose['footLock']>;
+};
+export type BodyZInputs = Partial<BodyZPose> & Partial<Record<BodyXDirection, Partial<BodyZPose>>>;
+export type BodyZPoses = Record<BodyXDirection, BodyZPose>;
+export type BodyZDiagnostics = { z: Record<BodyXDirection, BodyYDiagnostic & { headMountTiltDeg: number }> };
+export const BODY_X_KEYS: readonly number[];
 export const BODY_Y_KEYS: readonly number[];
+export const BODY_Z_KEYS: readonly number[];
 export const MIN_BODY_JACOBIAN: number;
 export function validateBodyRig(input: unknown, doc?: BodyNineAxis): BodyRig;
 export function guessBodyRig(doc: BodyNineAxis): BodyRig;
 export function bodyRigBindings(doc: BodyNineAxis, rig?: BodyRig, options?: BodyRigBindingOptions): Record<string, BodyRigBinding | null>;
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
+export function persistBodyHeadCoupling(doc: BodyNineAxis, axis: 'x' | 'y' | 'z', requested?: BodyHeadCoupling): void;
 export function solveBodyY(source: BodyNineAxis, rig: BodyRig, poses: BodyYPoses, options?: BodyRigBindingOptions): {
   doc: BodyNineAxis; rig: BodyRig; poses: BodyYPoses; diagnostics: BodyRigDiagnostics;
 };
-export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number): {
+export function suggestBodyX(rig: BodyRig, plan: BodyXPlan): BodyXPose;
+export function validateBodyXPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyXPose>): BodyXPose;
+export function solveBodyX(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyYPoses }, plan: BodyXPlan, inputs: BodyXInputs,
+  options?: BodyRigBindingOptions & { headCoupling?: BodyHeadCoupling }): {
+  doc: BodyNineAxis; rig: BodyRig; poses: BodyXPoses; diagnostics: BodyXDiagnostics;
+};
+export function suggestBodyZ(rig: BodyRig, plan: BodyZPlan): BodyZPose;
+export function validateBodyZPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyZPose>): BodyZPose;
+export function solveBodyZ(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyYPoses }, plan: BodyZPlan, inputs: BodyZInputs,
+  options?: BodyRigBindingOptions & { headCoupling?: BodyHeadCoupling }): {
+  doc: BodyNineAxis; rig: BodyRig; poses: BodyZPoses; diagnostics: BodyZDiagnostics;
+};
+export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number,
+  xState?: { value: number; poses: BodyXPoses; plan: BodyXPlan; diagnostics?: BodyXDiagnostics },
+  zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics }): {
   pelvis: Point; chest: Point; neckBase: Point; headPivot: Point;
   legs?: Record<BodyRigSide, Pick<BodyRigLeg, 'hip' | 'knee' | 'ankle' | 'contact'> & { locked: boolean }>;
 };

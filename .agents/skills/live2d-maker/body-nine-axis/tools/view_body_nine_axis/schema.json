@@ -38,6 +38,8 @@
       }
     },
     "showHead": { "type": "boolean" },
+    "coupleHead": { "type": "boolean" },
+    "secondaryCoupling": { "type": "boolean" },
     "showRig": { "type": "boolean" },
     "level": { "enum": ["body", "full"] },
     "crop": {

@@ -76,7 +76,7 @@ test('body-only tools live under body-nine-axis/tools and knowledge/body-nine-ax
   const shared = new ToolCatalog();
   const body = new ToolCatalog(toolsDirectory, ownTools);
   const knowledge = stepKnowledge('body-nine-axis', 'step02_body-y');
-  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis', 'solve_body_rig']) {
+  for (const name of ['edit_body_nine_axis', 'view_body_nine_axis', 'solve_body_rig', 'solve_body_x', 'solve_body_z']) {
     assert.ok(!shared.names().includes(name), `${name} must not pollute shared ToolCatalog`);
     assert.ok(body.names().includes(name), `${name} must be registered in body ToolCatalog`);
     const def = body.get(name);

@@ -1,0 +1,66 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "string" },
+    "assignments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["region"],
+        "properties": {
+          "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+          "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
+        }
+      }
+    },
+    "headCoupling": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lagMs": { "type": "number", "minimum": 0, "maximum": 500 }
+      }
+    },
+    "solveX": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "chestTurnDeg": { "type": "number", "minimum": 0, "maximum": 26 },
+        "pelvisTurnDeg": { "type": "number", "minimum": -20, "maximum": 24 },
+        "torsoShiftX": { "type": "number", "minimum": -50, "maximum": 50 },
+        "parallaxScale": { "type": "number", "minimum": 0, "maximum": 2 },
+        "perspective": { "type": "number", "minimum": 0, "maximum": 1 },
+        "verticalPerspective": { "type": "number", "minimum": 0, "maximum": 1 },
+        "armSwingDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtSweep": { "type": "number", "minimum": 0, "maximum": 1 },
+        "footLock": { "enum": ["both", "left", "right", "none"] },
+        "neg": { "$ref": "#/$defs/xSide" },
+        "pos": { "$ref": "#/$defs/xSide" }
+      }
+    }
+  },
+  "$defs": {
+    "xSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "chestTurnDeg": { "type": "number", "minimum": 0, "maximum": 26 },
+        "pelvisTurnDeg": { "type": "number", "minimum": -20, "maximum": 24 },
+        "torsoShiftX": { "type": "number", "minimum": -50, "maximum": 50 },
+        "parallaxScale": { "type": "number", "minimum": 0, "maximum": 2 },
+        "perspective": { "type": "number", "minimum": 0, "maximum": 1 },
+        "verticalPerspective": { "type": "number", "minimum": 0, "maximum": 1 },
+        "armSwingDeg": { "type": "number", "minimum": 0, "maximum": 14 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtSweep": { "type": "number", "minimum": 0, "maximum": 1 },
+        "footLock": { "enum": ["both", "left", "right", "none"] }
+      }
+    }
+  }
+}

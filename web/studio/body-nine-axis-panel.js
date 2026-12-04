@@ -1,10 +1,13 @@
-import { bodyCapabilities, evaluateHeadMountPose, validateBodyNineAxis } from './body-nine-axis-model.js';
+import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateHeadMountPose,
+  hasBodySecondaryCoupling, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
 import { bodyRigPose } from './body-nine-axis-rig.js';
 import { headRollLimit, nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
 
 const axes = ['x', 'y', 'z'];
+const stageNames = { bodyZ: '身体 Z 轴', bodyX: '身体 X 轴', bodyY: '身体 Y 轴', preparation: '身体素材准备' };
+const neutralChannels = () => ({ inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 });
 const zero = () => ({ x: 0, y: 0, z: 0 });
 const available = axis => !!axis && axis.min < axis.max;
 const clamp = (value, axis) => Math.min(axis.max, Math.max(axis.min, value));
@@ -15,13 +18,13 @@ const uuid = value => value.replace(/[{}]/g, '').toLowerCase();
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export class BodyNineAxisPanel {
-  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw }) {
-    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw });
+  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged }) {
+    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged });
     this.view = new BodyNineAxisRenderer(stage.canvas, stage.renderer);
     this.overlay = $('#nine-axis-overlay');
     this.active = this.editor = this.following = false;
-    this.pose = zero();
-    this.headPose = zero();
+    this.resetPose();
+    this.secondaryCoupling = true;
     this.level = 'full';
     this.showHead = this.showShadows = true;
     this.showRig = false;
@@ -31,13 +34,19 @@ export class BodyNineAxisPanel {
       button.onclick = () => { this.level = button.dataset.bodyLevel; this.syncControls(); this.draw(); };
     }
     el('reset').onclick = () => {
+      this.manualPoseChanged();
       this.resetPose();
-      if (this.headPanel?.linked && this.headPanel.following) this.headPanel.receivePose(this.headPose);
+      if (this.headPanel?.linked && this.headPanel.following) this.headPanel.receivePose(this.headPose, this.baseHeadPose.z);
       this.syncPose();
       this.draw();
     };
     el('show-head').onchange = event => { this.showHead = event.target.checked; this.draw(); };
     el('show-rig').onchange = event => { this.showRig = event.target.checked; this.draw(); };
+    el('secondary-coupling').onchange = event => {
+      this.secondaryCoupling = event.target.checked;
+      this.couplingChanged();
+      this.draw();
+    };
   }
 
   async load(project) {
@@ -88,12 +97,16 @@ export class BodyNineAxisPanel {
       this.images = images;
       this.doc = doc;
       this.rig = material.rig;
+      this.xState = material.xState;
+      this.zState = material.zState;
+      this.plan = material.plan;
       this.bodyAxes = bodyCapabilities(doc);
       this.headAxes = headDoc && (nineAxisPreviewModes(headDoc).findLast(mode => mode.available)?.axes ?? nineAxisCapabilities(headDoc));
-      this.headRoll = headRollLimit(headDoc);
+      this.headRanges = bodyCouplingHeadRanges(headDoc);
+      this.roll = (headRollLimit(headDoc) > 0 || available(this.bodyAxes.z)) ? this.headRanges.z : undefined;
       this.level = doc.levels.some(level => level.id === 'full') ? 'full' : doc.levels[0].id;
       const authored = axes.filter(axis => available(this.bodyAxes[axis])).map(axis => axis.toUpperCase());
-      const stageName = entry.stage === 'bodyY' ? '身体 Y 轴' : '身体素材准备';
+      const stageName = stageNames[entry.stage];
       el('status').textContent = [stageName, authored.length ? '已制作 ' + authored.join('、') : '暂无已制作轴向',
         doc.parts.filter(part => !part.role).length + ' 个部件'].join(' · ');
       const notes = (doc.notes ?? '').split(/\r?\n/).filter(line =>
@@ -122,19 +135,22 @@ export class BodyNineAxisPanel {
     this.view.clear();
     for (const image of this.images ?? []) image.close();
     this.images = this.doc = this.rig = this.headAxes = this.bodyAxes = this.studioLayers = this.styleKey = undefined;
-    this.headRoll = 0;
+    this.xState = this.zState = this.plan = this.headRanges = this.roll = undefined;
     this.showHead = true;
     this.showRig = false;
     this.rigOverlay?.remove();
     this.rigOverlay = undefined;
     el('controls').hidden = el('notes').hidden = true;
-    el('reset').disabled = true;
+    el('reset').disabled = el('secondary-coupling').disabled = true;
     this.draw();
   }
 
   resetPose() {
     this.pose = zero();
     this.headPose = zero();
+    this.baseHeadPose = zero();
+    this.channels = neutralChannels();
+    this.manualBodyZ = undefined;
   }
 
   hasAuthoredAxes() { return axes.some(axis => available(this.bodyAxes?.[axis])); }
@@ -160,12 +176,42 @@ export class BodyNineAxisPanel {
     return { x: Math.min(...X), y: Math.min(...Y), width: Math.max(...X) - Math.min(...X), height: Math.max(...Y) - Math.min(...Y) };
   }
 
-  receivePose(body, head) {
+  receivePose(body, head, channels, baseRoll) {
     if (body) {
       this.pose = body;
       if (this.editor) this.syncPose();
     }
-    if (head) this.headPose = head;
+    if (head) {
+      if (!channels) {
+        // The head editor sends the displayed roll back when only X/Y change.
+        // Keep the uninduced roll unless that control actually changed.
+        const z = baseRoll ?? (head.z === this.headPose.z ? this.baseHeadPose.z : head.z);
+        this.baseHeadPose = { ...head, z };
+      }
+      this.headPose = head;
+    }
+    if (channels) this.channels = channels;
+  }
+
+  followDriver() {
+    return {
+      id: 'body', pose: this.pose, channels: this.channels, roll: this.roll, bodyZ: this.bodyAxes.z,
+      axes: this.headAxes ?? { ...this.headRanges, plane: true },
+      evaluate: (xy, rollDelta, bodyXY) => {
+        if (xy) {
+          Object.assign(this.baseHeadPose, xy);
+          this.manualBodyZ = undefined;
+        }
+        if (rollDelta && this.roll) {
+          this.baseHeadPose.z = clamp(this.baseHeadPose.z + rollDelta, this.roll);
+          this.manualBodyZ = undefined;
+        }
+        const input = { head: this.baseHeadPose, z: this.manualBodyZ };
+        if (!xy) { input.x = bodyXY.x; input.y = bodyXY.y; }
+        return evaluateBodyCoupledPose(this.doc, this.view.headDoc, input,
+          { coupleHead: true, secondaryCoupling: this.secondaryCoupling });
+      },
+    };
   }
 
   hasShadows() {
@@ -192,6 +238,8 @@ export class BodyNineAxisPanel {
     el('show-head').checked = this.showHead;
     el('show-rig').disabled = !this.rig;
     el('show-rig').checked = this.showRig;
+    el('secondary-coupling').checked = this.secondaryCoupling;
+    el('secondary-coupling').disabled = !hasBodySecondaryCoupling(this.doc, this.view.headDoc);
     el('controls').hidden = false;
     this.syncControls();
     this.syncPose();
@@ -222,7 +270,12 @@ export class BodyNineAxisPanel {
 
   setAxis(axis, value) {
     if (!available(this.bodyAxes?.[axis]) || !Number.isFinite(value)) return;
+    this.manualPoseChanged();
     this.pose[axis] = clamp(value, this.bodyAxes[axis]);
+    if (axis === 'z') {
+      this.manualBodyZ = this.pose.z;
+      this.channels = { ...this.channels, bodyZPrimary: this.pose.z, bodyZSecondary: 0 };
+    }
     this.syncPose();
     this.draw();
   }
@@ -287,7 +340,11 @@ export class BodyNineAxisPanel {
       this.rigOverlay = undefined;
       return;
     }
-    const rig = bodyRigPose(this.rig, this.rig.solveY, this.rig.diagnostics, this.pose.y);
+    const state = (axis, record, poses) => record && {
+      value: this.pose[axis], plan: record.plan ?? this.plan, poses, diagnostics: record.diagnostics,
+    };
+    const rig = bodyRigPose(this.rig, this.rig.solveY, this.rig.diagnostics, this.pose.y,
+      state('x', this.xState, this.xState?.solveX), state('z', this.zState, this.zState?.solveZ));
     const mount = this.view.bodyPose.mount;
     const width = this.stage.viewport.width;
     const scale = width / frame.width;
@@ -317,6 +374,8 @@ export class BodyNineAxisPanel {
   diagnostics() {
     return { loaded: !!this.doc, stage: this.project?.bodyNineAxis?.stage ?? null, axes: this.bodyAxes ?? null,
       pose: { ...this.pose }, headPose: { ...this.headPose }, level: this.level, active: this.active,
-      following: this.following, showRig: this.showRig, showHead: this.showHead };
+      following: this.following, showRig: this.showRig, showHead: this.showHead,
+      secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasBodySecondaryCoupling(this.doc, this.view.headDoc),
+      baseHeadRoll: this.baseHeadPose.z, channels: { ...this.channels } };
   }
 }
