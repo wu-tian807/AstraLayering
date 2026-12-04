@@ -90,6 +90,8 @@ python3 patches/codex/image-compaction-smoke.py --codex /absolute/codex
 
 原版 AGV 的 HTTP 响应头期限由 CLI 控制。已验证的构建中，上游 60 秒内未返回响应头会触发超时。项目的 GenAI 网关收到上游响应头即转发，随后逐段转发 SSE。真实 HTTP 状态与 CLI 超时原因进入原有诊断和重试逻辑。调试时对照 `workflow.log` 中同一请求的准备完成、响应头和首段正文时间。
 
+在自定义 GenAI 网关中，可以开启 `agv_slow_response_redirect=true`。当流式 POST 等了 45 秒还没有响应头，项目的本地网关用同源 HTTP 307 交给 CLI 继续等待。重定向只接续同一次请求，真实的成功状态、HTTP 错误和 SSE 由网关转发。最多接续 7 次，超出后返回 504。需要原版 CLI 支持跟随 307 并重发 POST。此项默认关闭，生成和续接均使用已安装的原版 CLI。
+
 已验证构建的 `sir_flash_lite` 是 CLI 内置的安全预检查：在工具执行前查看近期推理和待执行操作，判断是否需要进一步安全审查。它不承担分层绘制或图像 review；嵌入配置为 `LOG` 模式、8 秒期限。实测中其 MINIMAL 请求报错后，主回合仍可完成，但检查本身失败，并产生额外请求和等待。这与主请求 60 秒响应头期限分别诊断，不关闭监视、不延长其专用期限，也不因这类内部日志重开已经成功交付的会话。
 
 ## Responses 错误透传

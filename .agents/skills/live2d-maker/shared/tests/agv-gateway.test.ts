@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ServerResponse } from 'node:http';
 import { createMcpBridge } from '../agents/mcp.ts';
-import { gatewayRequestUrl, genaiGateway, prepareGenaiTools, rewriteGenaiTools } from '../agents/agv-gateway.ts';
+import { gatewayRequestUrl, genaiGateway, prepareGenaiTools, rewriteGenaiTools, type GatewayEvent } from '../agents/agv-gateway.ts';
 import { ToolCatalog, toolDefinition, toolsDirectory } from '../codex/tool-config.ts';
 import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
@@ -57,6 +57,68 @@ test('AGV request URL preserves gateway prefixes and query parameters without re
     'https://fixture.test/tenant/v1beta/models/argon:generateContent');
   assert.equal(gatewayRequestUrl('https://fixture.test', '/models/argon:generateContent?key=fixture').href,
     'https://fixture.test/models/argon:generateContent?key=fixture');
+});
+
+for (const status of [200, 503]) test(`AGV follows local redirects without resending a slow upstream request that returns ${status}`, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'agv-slow-response-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let calls = 0, redirects = 0, release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const events: GatewayEvent[] = [];
+  const upstream = createServer(async (req, res) => {
+    calls++;
+    for await (const chunk of req) {}
+    assert.equal(req.url, '/v1beta/models/fixture:streamGenerateContent?alt=sse&key=fixture-secret');
+    await waiting;
+    res.writeHead(status, { 'content-type': status === 200 ? 'text/event-stream' : 'application/json',
+      ...(status === 503 ? { 'retry-after': '7' } : {}) });
+    res.end(status === 200 ? 'data: {"candidates":[{"content":{"parts":[{"text":"delayed success"}]}}]}\n\n'
+      : '{"error":{"message":"delayed unavailable"}}');
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  t.after(() => { release(); upstream.closeAllConnections(); upstream.close(); });
+  const gateway = await genaiGateway({ AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${(upstream.address() as { port: number }).port}`,
+    AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'genai', agv_slow_response_redirect: 'true' }, [], root, new AbortController().signal,
+    async event => {
+      events.push(event);
+      if (event.phase === 'redirected' && ++redirects === 2) release();
+    }, undefined, { intervalMs: 40, reconnectMs: 2000, maxRedirects: 4 });
+  assert.ok(gateway); t.after(() => gateway.close());
+  const response = await fetch(gateway.url + '/v1beta/models/fixture:streamGenerateContent?alt=sse&key=fixture-secret',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"contents":[]}', signal: AbortSignal.timeout(3000) });
+  assert.equal(response.status, status);
+  assert.equal(response.redirected, true);
+  assert.equal(new URL(response.url).origin, gateway.url);
+  assert.equal(new URL(response.url).search, '');
+  assert.equal(response.headers.get('retry-after'), status === 503 ? '7' : null);
+  assert.match(await response.text(), status === 200 ? /delayed success/ : /delayed unavailable/);
+  assert.equal(calls, 1);
+  assert.equal(redirects, 2);
+  assert.equal(new Set(events.map(e => e.requestId)).size, 1);
+  assert.doesNotMatch(JSON.stringify(events), /fixture-secret|\.astra-agy-wait/);
+});
+
+test('AGV gateway cancels a slow request when the client never follows the redirect', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'agv-unclaimed-response-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let upstreamClosed!: () => void;
+  const closed = new Promise<void>(resolve => { upstreamClosed = resolve; });
+  const upstream = createServer((req, res) => {
+    req.resume();
+    res.once('close', upstreamClosed);
+  });
+  upstream.listen(0, '127.0.0.1'); await once(upstream, 'listening');
+  t.after(() => { upstream.closeAllConnections(); upstream.close(); });
+  const gateway = await genaiGateway({ AGY_LLM_GATEWAY_URL: `http://127.0.0.1:${(upstream.address() as { port: number }).port}`,
+    AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'genai', agv_slow_response_redirect: 'true' }, [], root, new AbortController().signal,
+    undefined, undefined, { intervalMs: 50, reconnectMs: 50, maxRedirects: 2 });
+  assert.ok(gateway); t.after(() => gateway.close());
+  const init = { method: 'POST', body: '{}' };
+  const response = await fetch(gateway.url + '/models/fixture:streamGenerateContent', { ...init, redirect: 'manual' });
+  assert.equal(response.status, 307);
+  await Promise.race([closed, delay(2000).then(() => { throw new Error('Unclaimed upstream request was not cancelled'); })]);
+  const expired = await fetch(new URL(response.headers.get('location')!, gateway.url), init);
+  assert.equal(expired.status, 404);
 });
 
 test('AGV gateway forwards thinking settings and records request metadata without exposing private data', async t => {

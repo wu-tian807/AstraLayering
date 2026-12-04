@@ -13,6 +13,7 @@ export const modelHarnesses = {
   'claude-sonnet-5-5': 'claude',
   'claude-opus-5-5': 'claude',
   'claude-haiku-5-5': 'claude',
+  'gemini-4-neon': 'agv',
   'gemini-4-carbon': 'agv',
   'gemini-4-argon': 'agv',
   'gemini-4-hydrogen': 'agv',
@@ -110,6 +111,10 @@ export const imageModelProviders = {
   'gpt-image-2.6-sunburst': 'openai',
   'gpt-image-2.6-flare': 'openai',
   'gemini-nano-banana-2.1': 'google',
+  'gemini-3.1-flash-lite-image': 'google',
+  'gemini-3.1-flash-image': 'google',
+  'gemini-3-pro-image': 'google',
+  'gemini-2.5-flash-image': 'google',
 } as const;
 export type ImageModel = string;
 export type ImageProvider = typeof imageModelProviders[keyof typeof imageModelProviders];
@@ -124,7 +129,8 @@ export function imageProvider(model:string,rules?:ImageModelRules):ImageProvider
   if(Object.hasOwn(imageModelProviders,model))return imageModelProviders[model as keyof typeof imageModelProviders];
   throw new Error(`自定义生图模型 ${model} 需匹配 GPT 或 Nano 服务的自定义模型列表（openai_image_models / google_image_models）。`);
 }
-export type ImageApi = { baseUrl: string; apiKey: string; protocol: 'openai' | 'gemini'; provider?:'openai'|'google' };
+export type ApiKeyImageApi = { baseUrl: string; apiKey: string; protocol: 'openai' | 'gemini'; provider?:'openai'|'google' };
+export type ImageApi = ApiKeyImageApi | { protocol: 'vertex'; provider: 'google'; adc: import('./google-adc.ts').GoogleAdc };
 
 export function resolveImageDefaults(configuration: DefaultConfiguration) {
   const rules=imageModelRules(configuration);

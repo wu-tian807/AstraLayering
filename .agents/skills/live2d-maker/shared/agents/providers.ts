@@ -2,11 +2,11 @@ import type { Harness } from './models.ts';
 import { parseModelPatterns, modelPatternMatches } from './model-patterns.ts';
 
 export type HarnessProvider = {
-  connection: 'unified' | 'legacy' | 'inherited';
+  connection: 'unified' | 'legacy' | 'inherited' | 'vertex-adc';
   apiKey?: string;
   baseUrl?: string;
   models?: string[];
-  protocol?: 'responses' | 'anthropic' | 'genai' | 'openai';
+  protocol?: 'responses' | 'anthropic' | 'genai' | 'openai' | 'vertex';
   sources: Partial<Record<'apiKey' | 'baseUrl' | 'models' | 'protocol', string>>;
 };
 export type HarnessProviders = Record<Harness, HarnessProvider>;
@@ -45,17 +45,20 @@ export function resolveHarnessProviders(file: NodeJS.ProcessEnv, shell: NodeJS.P
   const providers = {} as HarnessProviders;
   for (const harness of ['codex', 'claude', 'agv'] as const) {
     const prefix = `${harness}_`;
+    const protocol = harness === 'agv' ? read('agv_protocol', aliases.agv.protocol) : undefined;
+    const useAdc = protocol?.key === 'agv_protocol' && protocol.value === 'vertex';
     const explicitUrl=[file,shell].map(source=>source[`${prefix}base_url`]?.trim()).find(Boolean);
-    const unifiedConnection = !![file,shell].some(source=>source[`${prefix}api_key`]?.trim()) || !!explicitUrl&&explicitUrl!==defaults[`${prefix}base_url`];
+    const unifiedConnection = !useAdc && ([file,shell].some(source=>source[`${prefix}api_key`]?.trim()) || !!explicitUrl&&explicitUrl!==defaults[`${prefix}base_url`]);
     const old = harness === 'codex' && !legacyCodex && !unifiedConnection
       ? { api_key: [], base_url: [], models: [], protocol: [] } : aliases[harness];
-    const key = read(`${prefix}api_key`, old.api_key), url = key||unifiedConnection?read(`${prefix}base_url`, old.base_url):undefined;
+    const key = useAdc ? undefined : read(`${prefix}api_key`, old.api_key);
+    const url = key||unifiedConnection?read(`${prefix}base_url`, old.base_url):undefined;
     const models = read(`${prefix}models`, old.models);
     const modelRules=[...new Set([...parseProviderModels(defaults[`${prefix}models`]||'',`${prefix}models`),...parseProviderModels(models?.value||'',models?.key||`${prefix}models`)])];
-    const protocol = harness === 'agv' ? read('agv_protocol', aliases.agv.protocol) : undefined;
     if (url) validateApiUrl(url.value, url.key);
-    if (protocol && !(agvProtocols as readonly string[]).includes(protocol.value)) {
-      throw new Error(`agv_protocol 仅支持 ${agvProtocols.join(' / ')}；该 CLI 不支持所选协议。`);
+    if (protocol && !useAdc && !(agvProtocols as readonly string[]).includes(protocol.value)) {
+      const choices = protocol.key === 'agv_protocol' ? [...agvProtocols, 'vertex'] : agvProtocols;
+      throw new Error(`${protocol.key} 仅支持 ${choices.join(' / ')}。`);
     }
     // Inherited native login variables retain their existing behavior. Explicit
     // unified gateway connections must be usable before any model is started.
@@ -70,7 +73,7 @@ export function resolveHarnessProviders(file: NodeJS.ProcessEnv, shell: NodeJS.P
     const selectedProtocol = protocol?.value ?? (harness === 'codex' ? 'responses'
       : unifiedConnection ? harness === 'claude' ? 'anthropic' : 'genai' : undefined);
     const provider: HarnessProvider = {
-      connection: unifiedConnection ? 'unified' : harness === 'codex' && legacyCodex ? 'legacy' : 'inherited',
+      connection: useAdc ? 'vertex-adc' : unifiedConnection ? 'unified' : harness === 'codex' && legacyCodex ? 'legacy' : 'inherited',
       ...(key ? { apiKey: key.value } : {}), ...(baseUrl ? { baseUrl } : {}),
       ...(modelRules.length ? { models:modelRules } : {}),
       ...(selectedProtocol ? { protocol: selectedProtocol as HarnessProvider['protocol'] } : {}),
@@ -86,7 +89,9 @@ export function resolveHarnessProviders(file: NodeJS.ProcessEnv, shell: NodeJS.P
       if (key) effective[nativeKey] = key.value;
       if (baseUrl) effective[nativeUrl] = baseUrl;
       if (harness === 'claude' && unifiedConnection && key) delete effective.ANTHROPIC_AUTH_TOKEN;
-      if (harness === 'agv') {
+      if (harness === 'agv' && !useAdc) {
+        // An explicit gateway wins. Otherwise preserve the native CLI's existing authentication settings.
+        if (key || effective[nativeUrl]?.trim()) delete effective.AGY_ADC_AUTH;
         if (provider.models) effective.AGY_LLM_GATEWAY_MODELS = provider.models.filter(model=>!model.includes('*')).join(',');
         if (provider.protocol) effective.AGY_LLM_GATEWAY_WIRE_PROTOCOL = provider.protocol;
       }

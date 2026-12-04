@@ -66,7 +66,8 @@ export async function createCodexImageRoute(settings: WorkflowEnvironment, step:
     } catch (error) {
       if (response.destroyed) return;
       response.writeHead(502, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ error: { message: String(error).replaceAll(api.apiKey, '[redacted]').replaceAll(token, '[redacted]') } }));
+      const message = (api.protocol === 'vertex' ? String(error) : String(error).replaceAll(api.apiKey, '[redacted]')).replaceAll(token, '[redacted]');
+      response.end(JSON.stringify({ error: { message } }));
     }
   });
   server.listen(0, '127.0.0.1');

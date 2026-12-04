@@ -39,7 +39,7 @@ export function configurationReport(env: NodeJS.ProcessEnv = process.env, direct
     })),
     cliPaths: settings.cliPaths,
     providers: Object.fromEntries(Object.entries(settings.providers ?? {}).map(([harness, provider]) => [harness, {
-      connection: provider.connection, credentialsConfigured: !!provider.apiKey,
+      connection: provider.connection, credentialsConfigured: !!provider.apiKey || provider.connection === 'vertex-adc',
       baseUrl: provider.baseUrl ?? null, protocol: provider.protocol ?? null,
       models: provider.models ?? null, sources: provider.sources,
     }])),

@@ -28,7 +28,7 @@ export function createEnvEditor({get,post,toast,render}) {
  function defaultLabel(f){const fallback=f.optionLabels?.[f.fallback]??(f.fallback==='true'?'开启':f.fallback==='false'?'关闭':f.fallback);return fallback?`使用默认（${fallback}）`:'使用默认';}
  function sourceLabel(f){return f.source==='environment'?'来自启动环境':f.source==='file'?'本地 .env':f.source==='cli'?(f.connectionMode==='account'?'账号登录／订阅':f.connectionMode==='cli-api'?'CLI 原有 API 认证':'CLI 原有连接'):'使用默认值';}
  function connectionView(){
-  const modes={api:['API 密钥连接','使用管线解析出的 API 密钥与服务地址。'],account:['账号登录／订阅','已检测到 CLI 账号凭据；套餐、权限及登录有效性由 CLI 在启动时确认。'],'cli-api':['CLI 原有 API 认证','使用 CLI 原有 API 认证；凭据内容不显示。'],cli:['CLI 原有连接（类型未确认）','可能使用订阅账号或原有 API 配置；尚未确认认证类型，启动时由 CLI 确认。'],invalid:['配置需修正','请先处理下方配置问题，再确认实际连接方式。']};
+  const modes={api:['API 密钥连接','使用管线解析出的 API 密钥与服务地址。'],adc:['Vertex ADC','原版 Antigravity 使用本机 Google Cloud ADC。'],account:['账号登录／订阅','已检测到 CLI 账号凭据；套餐、权限及登录有效性由 CLI 在启动时确认。'],'cli-api':['CLI 原有 API 认证','使用 CLI 原有 API 认证；凭据内容不显示。'],cli:['CLI 原有连接（类型未确认）','可能使用订阅账号或原有 API 配置；尚未确认认证类型，启动时由 CLI 确认。'],invalid:['配置需修正','请先处理下方配置问题，再确认实际连接方式。']};
   return `<div class="env-connections">${Object.entries(data.connections||{}).map(([h,c])=>{const [label,detail]=modes[c.mode]||modes.cli;return `<article data-env-connection="${h}"><strong>${{codex:'Codex',claude:'Claude Code',agv:'Antigravity'}[h]||escape(h)}</strong><span data-env-connection-mode>${label}</span><p>${detail}</p>${c.mode==='api'||c.mode==='cli-api'?`<small>${sourceLabel(c)}${c.sourceKey?` · ${escape(c.sourceKey)}`:''} · ${c.configured?'密钥已配置（内容已隐藏）':'尚未确认凭据'}</small>`:''}</article>`;}).join('')}</div>`;
  }
  function fieldView(f) {

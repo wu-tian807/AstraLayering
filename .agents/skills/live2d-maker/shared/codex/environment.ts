@@ -10,8 +10,9 @@ import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
 import { configurationSources } from '../configuration-sources.ts';
-import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi } from '../agents/models.ts';
+import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
+import { googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
 import type { ReportPreparation } from '../preparation-progress.ts';
 export type { VideoApi } from '../video.ts';
@@ -34,7 +35,7 @@ export type WorkflowEnvironment = {
   models: Record<ModelTier, ModelSelection>;
   stepModels: Record<AgentStep, AgentModel>;
   stepImages: Partial<Record<AgentStep, ImageModel>>;
-  imageApis: Partial<Record<'openai' | 'google', ImageApi>>;
+  imageApis: { openai?: ApiKeyImageApi; google?: ImageApi };
   imageRules?: ImageModelRules;
   // The video API of the nine-axis turn; without it that step cannot run.
   videoApi?: VideoApi;
@@ -43,6 +44,7 @@ export type WorkflowEnvironment = {
   imageCompactThreshold?: number;
   imageBudgets?: Record<Harness, ImageBudget>;
   providers?: HarnessProviders;
+  agvAdc?: GoogleAdc;
 };
 
 
@@ -80,10 +82,14 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   const selected=(name:string)=>sources.effective[name]?.trim();
   const flag = get('custom_provider');
   if (flag && !['true', 'false', '1', '0'].includes(flag)) throw new Error('custom_provider 只能为 true 或 false。');
+  const redirects = get('agv_slow_response_redirect');
+  if (redirects && !['true', 'false'].includes(redirects)) throw new Error('agv_slow_response_redirect 只能为 true 或 false。');
+  if (redirects) effective.agv_slow_response_redirect = redirects;
   // Normalized here so a bad value fails before any section starts.
   effective[kritaLimitKey] = String(kritaLimit(effective, defaults));
   const config: NonNullable<CodexOptions['config']> = {};
-  const providers = resolveHarnessProviders(file, env, effective, flag === 'true' || flag === '1',runtimeDefaults);
+  const providers = resolveHarnessProviders(file, env, effective, flag === 'true' || flag === '1', runtimeDefaults);
+  const agvAdc = providers.agv.connection === 'vertex-adc' ? googleAdc(effective, directory) : undefined;
   const unifiedCodex = providers.codex.connection === 'unified';
   if (unifiedCodex || flag === 'true' || flag === '1') {
     config.model_provider = 'custom';
@@ -125,11 +131,15 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     const baseUrl = get(`${provider}_image_base_url`) || (provider === 'openai' ? imageUrl : undefined);
     const apiKey = get(`${provider}_image_api_key`) || (provider === 'openai' ? imageKey : undefined);
     const protocol = provider === 'google' ? get('google_image_protocol') || defaults.google_image_protocol : 'openai';
-    if (!['openai', 'gemini'].includes(protocol)) throw new Error('google_image_protocol 无效。');
+    if (provider === 'google' && protocol === 'vertex') {
+      imageApis.google = { provider, protocol: 'vertex', adc: agvAdc ?? googleAdc(effective, directory) };
+      continue;
+    }
+    if (protocol !== 'openai' && protocol !== 'gemini') throw new Error('google_image_protocol 无效。');
     if (baseUrl || apiKey) {
       if (!baseUrl || !apiKey) throw new Error(`${provider} 生图需要同时填写 ${provider}_image_base_url 和 ${provider}_image_api_key。`);
       validateApiUrl(baseUrl, `${provider}_image_base_url`);
-      imageApis[provider] = { baseUrl, apiKey, provider, protocol: protocol as ImageApi['protocol'] };
+      imageApis[provider] = { baseUrl, apiKey, provider, protocol };
     }
   }
   // The video service has its own keys; the image services are never used for it.
@@ -158,7 +168,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     if (value) cliPaths[harness] = path(value);
   }
   return {
-    stepModels, stepImages, imageApis, imageRules, cliPaths, imageBudgets, providers, ...(videoApi ? { videoApi } : {}),
+    stepModels, stepImages, imageApis, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
     models: {
       medium: parseModel(get('medium_model'), tiers.medium, 'medium_model'),
       high: parseModel(get('high_model'), tiers.high, 'high_model'),

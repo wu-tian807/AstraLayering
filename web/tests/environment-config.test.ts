@@ -36,6 +36,10 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.equal(bodyZ?.label,'身体 Z 轴制作');
  assert.equal(bodyZ?.effective,'gpt-6.2-sol-medium');
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...imageSteps().map(imageModelKey)]);
+ for (const id of [
+  'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image',
+  'gemini-3-pro-image', 'gemini-2.5-flash-image',
+ ]) assert.ok(data.imageModels.includes(id), id);
  assert.ok(!data.fields.some(f=>f.key==='raster_step03_image_model'));
  const claude=data.fields.find(f=>f.key==='claude_api_key')!;
  assert.equal(claude.overridden,false);assert.equal(claude.sourceKey,'claude_api_key');assert.equal(claude.effectiveConfigured,true);
@@ -44,7 +48,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  const models=new Map(data.models.map(model=>[model.id,model]));
  for(const [id,harness] of [
   ['gpt-6.2-sol','codex'],['gpt-6.2-astra','codex'],['claude-fable-5-2','claude'],
-  ['gemini-4-carbon','agv'],['gemini-4-hydrogen','agv'],
+  ['gemini-4-neon','agv'],['gemini-4-carbon','agv'],['gemini-4-argon','agv'],['gemini-4-hydrogen','agv'],
  ]) {
   assert.equal(models.get(id)?.harness,harness,id);
   assert.equal(models.get(id)?.allowed,true,id);
@@ -52,7 +56,9 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  for(const id of ['gemini-4-carbon','gemini-4-argon']) {
   assert.deepEqual(models.get(id)?.efforts,['low','medium','high']);
  }
- assert.ok(models.get('gemini-4-hydrogen')?.efforts.includes('xhigh'));
+ for (const id of ['gemini-4-neon','gemini-4-hydrogen']) {
+  assert.deepEqual(models.get(id)?.efforts,['low','medium','high','xhigh']);
+ }
 });
 test('the workbench ignores prefixed aliases and saves the visible Codex budget independently', async t => {
  const original='layering_image_compact_threshold=49\nlayering_codex_api_key=old-secret\n';
@@ -63,6 +69,26 @@ test('the workbench ignores prefixed aliases and saves the visible Codex budget 
  assert.equal(saved.fields.find(field=>field.key==='codex_image_compact_threshold')?.effective,'49');
  assert.equal(loadWorkflowEnvironment({},f.directory).codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD,'49');
  assert.ok((await readFile(join(f.directory,'.env'),'utf8')).startsWith(original));
+});
+test('workbench selects Vertex through both existing protocol fields', async t => {
+ const shell={GOOGLE_CLOUD_PROJECT:'fixture-project'};
+ const f=await fixture(t,undefined,shell),before=await f.environment.read();
+ assert.equal(before.connections.agv.mode,'cli');
+ assert.equal(before.fields.some(field=>field.key==='AGY_ADC_AUTH'),false);
+ assert.deepEqual(before.fields.find(field=>field.key==='agv_protocol')?.options,['genai','openai','vertex']);
+ assert.equal(before.fields.find(field=>field.key==='agv_slow_response_redirect')?.type,'boolean');
+ assert.equal(before.fields.find(field=>field.key==='google_image_protocol')?.optionLabels?.vertex,'Vertex ADC');
+ const gateway=await f.environment.save({revision:before.revision,changes:{agv_api_key:'stored-key',agv_base_url:'https://gateway.example'}});
+ const saved=await f.environment.save({revision:gateway.revision,changes:{agv_protocol:'vertex',google_image_protocol:'vertex'}});
+ assert.equal(saved.connections.agv.mode,'adc');
+ assert.equal(saved.fields.find(field=>field.key==='agv_protocol')?.effective,'vertex');
+ assert.equal(saved.fields.find(field=>field.key==='google_image_protocol')?.effective,'vertex');
+ assert.equal(loadWorkflowEnvironment(shell,f.directory).imageApis.google?.protocol,'vertex');
+ const incompatible=await f.environment.preview({revision:saved.revision,changes:{agv_request_compact_mib:'5'}});
+ assert.ok(incompatible.issues.some(issue=>issue.includes('AGV 图片容量保护需要自定义 GenAI 网关')));
+ const restored=await f.environment.save({revision:saved.revision,changes:{agv_protocol:'openai'}});
+ assert.equal(restored.connections.agv.mode,'api');
+ assert.equal(loadWorkflowEnvironment(shell,f.directory).providers?.agv.apiKey,'stored-key');
 });
 test('Codex is managed by the pipeline and no executable-path field can be saved', async t => {
  const f=await fixture(t,'# keep\n'),data=await f.environment.read();

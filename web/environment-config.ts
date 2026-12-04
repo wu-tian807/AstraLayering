@@ -25,13 +25,14 @@ type Field = { key:string; label:string; section:string; type:string; options?:s
 export class EnvironmentConflict extends Error { }
 
 const scalarDescriptions: Record<string,{label?:string;hint:string}> = {
-  agv_protocol:{hint:'选择与服务端匹配的接口格式：genai 或 openai。留空使用 genai；图片容量保护需要 genai。'},
+  agv_protocol:{label:'Antigravity 连接协议',hint:'Vertex ADC 使用本机 Google Cloud 凭据。GenAI 和 OpenAI 兼容协议使用网关地址及密钥，二者均留空时沿用 agy 登录及订阅。'},
+  agv_slow_response_redirect:{label:'Antigravity 延长响应头等待',hint:'GenAI 自定义网关可选。慢请求经本地同源重定向接续等待，默认关闭。'},
   codex_home:{hint:'Codex 登录 profile 来源；复用 auth.json 和当前 provider（含 auth.command），留空使用 CODEX_HOME 或用户目录下的 .codex。'},
   openai_image_base_url:{hint:'GPT 生图接口的基础地址，通常以 /v1 结尾；与语言模型服务分别配置。'},
   openai_image_api_key:{hint:'调用 GPT 生图服务的密钥，与语言模型密钥分别配置。'},
   google_image_base_url:{hint:'Nano 生图接口的基础地址；Gemini 格式通常以 /v1beta 结尾，OpenAI 格式通常以 /v1 结尾。'},
   google_image_api_key:{hint:'调用 Nano 生图服务的密钥，与语言模型密钥分别配置。'},
-  google_image_protocol:{hint:'选择生图服务使用的接口格式：gemini 为 Google 原生格式，openai 为 OpenAI 兼容格式。'},
+  google_image_protocol:{hint:'Gemini 和 OpenAI 兼容接口使用 API 密钥，Vertex 使用本机 Google Cloud ADC。'},
   image_compact_threshold:{label:'Codex 图片张数阈值（旧配置）',hint:'旧版图片张数阈值，Codex 专用阈值优先于此项。单位：张；填正整数，留空不启用此项。'},
   krita_max_instances:{label:'Krita 同时运行上限',hint:'限制本机所有制作任务同时占用的 Krita 名额，满额时排队。填正整数，默认 4。'},
   update_check:{hint:'定期提示新版本，不自动下载或更新。默认开启；保存后工作台即可读取。'},
@@ -54,6 +55,8 @@ for (const [harness,label] of Object.entries({codex:'Codex',claude:'Claude Code'
   scalarDescriptions[`${harness}_request_compact_mib`]={label:`${label} 请求大小阈值`,hint:'整个请求体（含文字与图片）达到此大小时，先整理上下文。单位：MiB；填正整数，留空不按大小触发。'};
   if(harness!=='codex')scalarDescriptions[`${harness}_image_deduplicate`]={label:`${label} 重复图片去重`,hint:'移除内容及来源相同的重复图片，保留最新原图和全部文字记录；默认关闭。'};
 }
+scalarDescriptions.agv_api_key.hint='仅供 GenAI 或 OpenAI 兼容网关使用。切换到 Vertex ADC 时保留已填写的值。';
+scalarDescriptions.agv_base_url.hint='仅供 GenAI 或 OpenAI 兼容网关使用，需同时填写 API 密钥。';
 
 function scalarFields(defaults: Record<string,string>): Field[] {
   const result: Field[] = [];
@@ -63,16 +66,23 @@ function scalarFields(defaults: Record<string,string>): Field[] {
       result.push({key:`${harness}_${suffix}`,label:`${harness} ${label}`,section:'connection',type,hint:suffix==='models'?'逗号分隔模型 ID；留空沿用已有范围':suffix==='api_key'?'留空复用已有登录；填入新值可替换本地密钥':undefined});
     }
   }
-  const labels: Record<string,string> = {agv_protocol:'AGV 网关协议',codex_home:'Codex 认证来源目录',openai_image_base_url:'GPT 生图服务地址',openai_image_api_key:'GPT 生图 API 密钥',google_image_base_url:'Nano 生图服务地址',google_image_api_key:'Nano 生图 API 密钥',google_image_protocol:'Nano 生图协议',image_compact_threshold:'Codex 图片数量预算（兼容键）',krita_max_instances:'本机 Krita 并发上限',update_check:'检查新版本'};
-  const choices: Record<string,string[]> = {agv_protocol:['','genai','openai'],google_image_protocol:['gemini','openai']};
+  const labels: Record<string,string> = {codex_home:'Codex 认证来源目录',openai_image_base_url:'GPT 生图服务地址',openai_image_api_key:'GPT 生图 API 密钥',google_image_base_url:'Nano 生图服务地址',google_image_api_key:'Nano 生图 API 密钥',google_image_protocol:'Nano 生图协议',image_compact_threshold:'Codex 图片数量预算（兼容键）',krita_max_instances:'本机 Krita 并发上限',update_check:'检查新版本'};
+  const choices: Record<string,string[]> = {agv_protocol:['genai','openai','vertex'],google_image_protocol:['gemini','openai','vertex']};
+  const connectionKeys = new Set(['agv_protocol', 'agv_slow_response_redirect']);
+  const optionLabels: Record<string, Record<string, string>> = {
+    agv_protocol:{genai:'GenAI',openai:'OpenAI 兼容',vertex:'Vertex ADC'},
+    google_image_protocol: {gemini:'Gemini API Key',openai:'OpenAI 兼容 API Key',vertex:'Vertex ADC'},
+    video_provider:{volcengine:'火山官方',openrouter:'OpenRouter',minimax:'MiniMax 官方',openai:'OpenAI 兼容（含 LiteLLM）'},
+  };
   Object.assign(labels,{video_base_url:'视频服务地址',video_api_key:'视频服务 API 密钥',nine_axis_view_video_model:'头部九轴参考视频模型'});
   choices.video_provider=[...videoProviders];
   for (const key of Object.keys(defaults)) {
     if(key==='codex_path'||key==='layering_codex_path')continue;
     if (result.some(f=>f.key===key)||isModelSlotKey(key)||key.endsWith('_image_model')||key==='image_model') continue;
-    const type = key==='nine_axis_view_video_model'?'video':secretKey(key)?'secret':choices[key]?'select':/deduplicate$|unlimited_response_header_timeout$|update_check$/.test(key)?'boolean':/compact_threshold$|compact_mib$|_max_instances$/.test(key)?'number':'text';
+    const boolean = /deduplicate$|slow_response_redirect$|update_check$/.test(key);
+    const type = key==='nine_axis_view_video_model'?'video':secretKey(key)?'secret':choices[key]?'select':boolean?'boolean':/compact_threshold$|compact_mib$|_max_instances$/.test(key)?'number':'text';
     const video=videoFields.includes(key);
-    result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):key==='agv_protocol'?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(key==='video_provider'?{optionLabels:{volcengine:'火山官方',openrouter:'OpenRouter',minimax:'MiniMax 官方',openai:'OpenAI 兼容（含 LiteLLM）'}}:{}),fallback:defaults[key],...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
+    result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):connectionKeys.has(key)?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(optionLabels[key]?{optionLabels:optionLabels[key]}:{}),fallback:defaults[key],...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
   }
   for(const [key,label] of Object.entries({DISPLAY:'Linux 显示入口 DISPLAY',WAYLAND_DISPLAY:'Wayland 显示入口',QT_QPA_PLATFORM:'Qt 显示方式'})) if(!result.some(field=>field.key===key))result.push({key,label,section:'advanced',type:'text'});
   for(const field of result)Object.assign(field,scalarDescriptions[field.key]);
@@ -149,6 +159,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
     const connections=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async harness=>{
       const provider=settings?.providers?.[harness];
       if(!provider)return [harness,{mode:'invalid',configured:false}];
+      if(provider.connection==='vertex-adc')return [harness,{mode:'adc',configured:true}];
       if(provider.apiKey) {
         const sourceKey=provider.sources.apiKey!;
         const source=values[sourceKey]?.trim()?'file':shell[sourceKey]?.trim()?'environment':'default';
@@ -156,11 +167,13 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       }
       const auth=await authentication(harness,settings!.codex.env??sources.effective);
       const source=auth.sourceKey&&values[auth.sourceKey]?.trim()?'file':auth.sourceKey&&shell[auth.sourceKey]?.trim()?'environment':'cli';
-      return [harness,{mode:auth.kind==='account'?'account':auth.kind==='api'?'cli-api':'cli',configured:auth.configured,source,sourceKey:auth.sourceKey}];
+      return [harness,{mode:auth.kind==='api'?'cli-api':auth.kind==='unknown'?'cli':auth.kind,configured:auth.configured,source,sourceKey:auth.sourceKey}];
     })));
     const effective:Record<string,string>={},selectedSources:Record<string,string|undefined>={};
     const configured=(keys:string[])=>sources.select(keys)?.key;
     if(settings) {
+      const agvBudget=settings.imageBudgets?.agv;
+      if(connections.agv.mode==='adc'&&(agvBudget?.images||agvBudget?.bytes||agvBudget?.deduplicate))issues.push('AGV 图片容量保护需要自定义 GenAI 网关。使用 Vertex ADC 时，请在图片容量保护中清空 AGV 阈值并关闭去重。');
       for(const [step,slot] of Object.entries(stepModelSlots)) {
         const m=settings.stepModels[step as AgentStep],key=modelSlotKey(slot);effective[key]=`${m.model}-${m.effort}`;
         selectedSources[key]=configured([key,['raster_step01','raster_step02','raster_step01_review'].includes(slot)?'high_model':'medium_model']);

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { GoogleAuth } from 'google-auth-library';
+import sharp from 'sharp';
+import { applyAgvAdc } from '../agents/google-adc.ts';
+import { generateImage } from '../agents/images.ts';
+import { loadWorkflowEnvironment } from '../codex/environment.ts';
+
+test('AGV keeps subscription, gateway and explicit ADC routing distinct', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'astra-vertex-adc-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const local = { GOOGLE_CLOUD_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'global' };
+  const inherited = loadWorkflowEnvironment(local, directory);
+  assert.equal(inherited.providers?.agv.connection, 'inherited');
+  assert.equal(inherited.agvAdc, undefined);
+  assert.equal(inherited.codex.env?.AGY_ADC_AUTH, undefined);
+  const native = loadWorkflowEnvironment({ ...local, AGY_ADC_AUTH: 'true' }, directory);
+  assert.equal(native.providers?.agv.connection, 'inherited');
+  assert.equal(native.codex.env?.AGY_ADC_AUTH, 'true');
+
+  const gatewayConfig = { agv_api_key: 'fixture', agv_base_url: 'https://gateway.invalid' };
+  const selected = loadWorkflowEnvironment({ ...local, ...gatewayConfig, agv_protocol: 'vertex',
+    AGY_LLM_GATEWAY_URL: 'https://legacy.invalid', GOOGLE_GEMINI_BASE_URL: 'https://key.invalid',
+    GEMINI_API_KEY: 'unused-developer-key' }, directory);
+  assert.equal(selected.providers?.agv.connection, 'vertex-adc');
+  assert.equal(selected.providers?.agv.protocol, 'vertex');
+  assert.equal(selected.providers?.agv.baseUrl, undefined);
+  assert.equal(selected.providers?.agv.apiKey, undefined);
+  const env = { ...selected.codex.env };
+  applyAgvAdc(env, selected.agvAdc!);
+  assert.equal(env.AGY_ADC_AUTH, 'true');
+  assert.equal(env.GEMINI_API_KEY, undefined);
+  assert.equal(env.GOOGLE_GEMINI_BASE_URL, undefined);
+  assert.equal(env.AGY_LLM_GATEWAY_URL, undefined);
+  assert.equal(env.AGY_LLM_GATEWAY_WIRE_PROTOCOL, undefined);
+
+  const gateway = loadWorkflowEnvironment({ ...local, ...gatewayConfig, AGY_ADC_AUTH: 'true' }, directory);
+  assert.equal(gateway.providers?.agv.connection, 'unified');
+  assert.equal(gateway.providers?.agv.protocol, 'genai');
+  assert.equal(gateway.codex.env?.AGY_ADC_AUTH, undefined);
+});
+
+test('Nano sends the existing contents and image parts to the Vertex endpoint with ADC', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'astra-vertex-image-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const adc = join(directory, 'adc.json');
+  await writeFile(adc, JSON.stringify({ quota_project_id: 'fixture-project' }));
+  await writeFile(join(directory, '.env'), 'GOOGLE_CLOUD_QUOTA_PROJECT=workflow-quota\n');
+  const env = loadWorkflowEnvironment({ google_image_protocol: 'vertex', GOOGLE_APPLICATION_CREDENTIALS: adc,
+    google_image_base_url: 'https://not-vertex.invalid', google_image_api_key: 'unused-developer-key' }, directory);
+  const api = env.imageApis.google!;
+  assert.equal(api.protocol, 'vertex');
+  const model = 'gemini-nano-banana-2.1';
+  const url = `https://aiplatform.googleapis.com/v1/projects/fixture-project/locations/global/publishers/google/models/${model}:generateContent`;
+  const pixel = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer();
+  const draft = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'black' } }).png().toBuffer();
+  t.mock.method(GoogleAuth.prototype, 'getRequestHeaders', async (target: string) => {
+    assert.equal(target, url);
+    return new Headers({ authorization: 'Bearer fixture-adc', 'x-goog-user-project': 'credential-quota' });
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
+    assert.equal(target, url);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('authorization'), 'Bearer fixture-adc');
+    assert.equal(headers.get('x-goog-user-project'), 'credential-quota');
+    assert.equal(headers.get('x-goog-api-key'), null);
+    assert.deepEqual(JSON.parse(String(init.body)), { contents: [{ role: 'user', parts: [
+      { text: 'fixture prompt' }, { inlineData: { mimeType: 'image/png', data: pixel.toString('base64') } },
+    ] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } });
+    return Response.json({ candidates: [{ content: { parts: [
+      { thought: true, inlineData: { data: draft.toString('base64') } },
+      { inlineData: { data: pixel.toString('base64') } },
+    ] } }] });
+  });
+  const result = await generateImage(api, model, { prompt: 'fixture prompt', background: 'opaque' },
+    [{ bytes: pixel, mime: 'image/png' }], new AbortController().signal);
+  assert.equal((await sharp(result).metadata()).width, 1);
+  assert.equal(fetch.mock.callCount(), 1);
+});
