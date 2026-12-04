@@ -68,7 +68,7 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   assert.equal(project.nineAxis.available, true);
   assert.equal(project.nineAxis.stage, 'headRoll');
   assert.equal(project.bodyNineAxis.available, true);
-  assert.equal(project.bodyNineAxis.stage, 'bodyXyz');
+  assert.equal(project.bodyNineAxis.stage, 'bodyY');
   const model = await json(base + '/' + project.nineAxis.path);
   assert.deepEqual(model.parameters.filter(parameter => parameter.id === 'ParamAngleZ').map(({ min, max }) => [min, max]), [[-15, 15]]);
   assert.equal(model.source.document, 'nine-axis/step09_head-accessories/character-nine-axis.kra');

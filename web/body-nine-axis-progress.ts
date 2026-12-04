@@ -45,7 +45,7 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
       }
     }
 
-    const model = listedFile(prefix + '/deformers.json') ?? (id === 'step02_body-xyz' && status !== 'absent'
+    const model = listedFile(prefix + '/deformers.json') ?? (id === 'step02_body-y' && status !== 'absent'
       ? listedFile('body-nine-axis/step01_preparation/deformers.json') : undefined);
     if (model) {
       try {
@@ -65,16 +65,16 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     }
   }
 
-  const xyz = 'step02_body-xyz';
+  const bodyYStep = 'step02_body-y';
   let progress: BodyProgress | undefined;
-  try { progress = await readBodyProgress(join(root, xyz)); }
-  catch (error) { errors.push('body-nine-axis/' + xyz + '/body-progress.json: ' + String(error)); }
+  try { progress = await readBodyProgress(join(root, bodyYStep)); }
+  catch (error) { errors.push('body-nine-axis/' + bodyYStep + '/body-progress.json: ' + String(error)); }
   const order = progress?.rounds.map(round => round.id) ?? bodyNineAxisRounds;
   const next = progress?.next ?? order[0];
   const body = {
     next,
     rounds: order.map(id => ({ id, title: bodyRoundLabel(id), status: progress?.completed.includes(id) ? 'done'
-      : id === next && ['running', 'interrupted', 'failed'].includes(states[xyz]) ? states[xyz] : 'pending' })),
+      : id === next && ['running', 'interrupted', 'failed'].includes(states[bodyYStep]) ? states[bodyYStep] : 'pending' })),
   };
   const status: Status = aggregateStatus(bodyNineAxisSteps.map(id => states[id]));
   return {

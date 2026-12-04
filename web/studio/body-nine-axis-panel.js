@@ -93,7 +93,7 @@ export class BodyNineAxisPanel {
       this.headRoll = headRollLimit(headDoc);
       this.level = doc.levels.some(level => level.id === 'full') ? 'full' : doc.levels[0].id;
       const authored = axes.filter(axis => available(this.bodyAxes[axis])).map(axis => axis.toUpperCase());
-      const stageName = entry.stage === 'bodyXyz' ? '身体九轴绑定' : '身体素材准备';
+      const stageName = entry.stage === 'bodyY' ? '身体 Y 轴' : '身体素材准备';
       el('status').textContent = [stageName, authored.length ? '已制作 ' + authored.join('、') : '暂无已制作轴向',
         doc.parts.filter(part => !part.role).length + ' 个部件'].join(' · ');
       const notes = (doc.notes ?? '').split(/\r?\n/).filter(line =>

@@ -32,14 +32,14 @@ test('web presents body-nine-axis right after head nine-axis without registering
   });
   assert.match(card, /data-node="7:step01_preparation"/);
   for (const name of ['rig.json', 'body-progress.json', 'deformers.json']) {
-    assert.ok(stepArtifacts[7]['step02_body-xyz'].some(item => item.path === `body-nine-axis/step02_body-xyz/${name}`));
+    assert.ok(stepArtifacts[7]['step02_body-y'].some(item => item.path === `body-nine-axis/step02_body-y/${name}`));
   }
-  const xyz = nineAxisStepCard({ ...steps[1], rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'running' }] }, {
+  const bodyYCard = nineAxisStepCard({ ...steps[1], rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'running' }] }, {
     index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),
   });
-  assert.match(xyz, /data-node="7:step02_body-xyz"/);
-  assert.match(xyz, /class="nine-task running" data-body-round="body_y"/);
-  assert.doesNotMatch(xyz, /data-node="7:body_y"/);
+  assert.match(bodyYCard, /data-node="7:step02_body-y"/);
+  assert.match(bodyYCard, /class="nine-task running" data-body-round="body_y"/);
+  assert.doesNotMatch(bodyYCard, /data-node="7:body_y"/);
 });
 
 test('bodyNineAxisProgress and snapshot expose read-only progress and KRA preview after head nine-axis', async t => {
@@ -77,22 +77,22 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   assert.equal(progress.status, 'available');
   assert.equal(progress.states.step01_preparation, 'done');
   assert.equal(progress.previews.step01_preparation?.path, kra);
-  assert.equal(progress.states['step02_body-xyz'], 'pending');
+  assert.equal(progress.states['step02_body-y'], 'pending');
   assert.deepEqual(progress.body, { next: 'body_y', rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] });
   assert.equal(progress.orchestrator, false);
   assert.deepEqual(progress.steps, []);
 
-  const step = 'body-nine-axis/step02_body-xyz';
+  const step = 'body-nine-axis/step02_body-y';
   const rounds = [{ id: 'body_y', prompts: ['prompts/body-y.md'] }];
   await put(step + '/.running');
   await put(step + '/notes.md', '# Y 轴验收\n');
   await put(step + '/body-progress.json', { version: 1, rounds, completed: [], next: 'body_y' });
   const running = await bodyNineAxisProgress(taskDir, new Set(await inventory(taskDir)), errors, true);
   assert.deepEqual(errors, []);
-  assert.equal(running.states['step02_body-xyz'], 'running');
+  assert.equal(running.states['step02_body-y'], 'running');
   assert.equal(running.body.rounds[0].status, 'running');
-  assert.equal(running.previews['step02_body-xyz']?.path, kra);
-  assert.equal(running.reports['step02_body-xyz']?.path, step + '/notes.md');
+  assert.equal(running.previews['step02_body-y']?.path, kra);
+  assert.equal(running.reports['step02_body-y']?.path, step + '/notes.md');
 
   await rm(join(taskDir, step, '.running'));
   await put(step + '/.completed');
@@ -101,8 +101,8 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   await put(step + '/body-progress.json', { version: 1, rounds, completed: ['body_y'], next: 'done' });
   const completed = await bodyNineAxisProgress(taskDir, new Set(await inventory(taskDir)), errors);
   assert.deepEqual(errors, []);
-  assert.equal(completed.previews['step02_body-xyz']?.path, kra);
-  assert.equal(completed.reports['step02_body-xyz']?.path, step + '/report.md');
+  assert.equal(completed.previews['step02_body-y']?.path, kra);
+  assert.equal(completed.reports['step02_body-y']?.path, step + '/report.md');
   assert.equal(completed.body.next, 'done');
   assert.equal(completed.body.rounds[0].status, 'done');
   const doneSnap = await snapshot(taskDir, 'demo', root);

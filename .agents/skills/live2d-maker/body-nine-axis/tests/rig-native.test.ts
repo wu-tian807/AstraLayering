@@ -38,7 +38,7 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
     for (const name of ['pink-doll', 'tanuki-girl']) await t.test(name, async t => {
       const task = join(root, name);
       const upstream = join(task, 'body-nine-axis', 'step01_preparation');
-      const step = join(task, 'body-nine-axis', 'step02_body-xyz');
+      const step = join(task, 'body-nine-axis', 'step02_body-y');
       for (const path of inputs) {
         const dst = join(task, path);
         await mkdir(dirname(dst), { recursive: true });

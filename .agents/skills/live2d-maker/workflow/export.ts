@@ -7,6 +7,7 @@ import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { nineAxisSteps } from '../shared/nine-axis.ts';
+import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { artifactPath, reportPath } from '../shared/part/artifact-facts.ts';
@@ -38,9 +39,9 @@ export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed
 
 // Completion facts are portable. CLI configuration, model selection and thread
 // records stay at the source; an export cannot accidentally resume old sessions.
-function exportedRun(run: TaskRun, nineAxis: boolean): TaskRun {
-  const sections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : []];
-  return { version: 1, from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
+function exportedRun(run: TaskRun, nineAxis: boolean, bodyNineAxis: boolean): TaskRun {
+  const sections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : [], ...bodyNineAxis ? ['body-nine-axis'] : []];
+  return { version: 1, ...(run.archive ? { archive: true } : {}), from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
     jobs: run.jobs, standard: run.standard, shadowMode: run.shadowMode, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt,
     sections: Object.fromEntries(Object.entries(run.sections).filter(([id]) => sections.includes(id)).map(([id, value]) => [id,
@@ -72,7 +73,10 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const entries = new Map<string, Entry>(), files: string[] = [], steps = new Set<string>(), warnings: string[] = [];
   const nineAxis = !!await sourceFile(root, 'nine-axis/step01_preparation/.completed')
     && (await Promise.all(nineAxisSteps.slice(6).map(step => sourceFile(root, `nine-axis/${step}/.completed`)))).some(Boolean);
-  const selectedSections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : []];
+  const bodyNineAxis = !!await sourceFile(root, 'body-nine-axis/step01_preparation/.completed')
+    && (await Promise.all(bodyNineAxisSteps.slice(1).map(step => sourceFile(root, `body-nine-axis/${step}/.completed`)))).some(Boolean);
+  const selectedSections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : [], ...bodyNineAxis ? ['body-nine-axis'] : []];
+  const archived = Boolean(run.archive);
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
   // Same conversion as toTaskPath, also accepting the aliases; an outside path stays absolute.
   const taskPath = (path: string) => {
@@ -83,6 +87,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     for (const item of await readdir(join(root, path), { withFileTypes: true })) {
       const child = slash(join(path, item.name));
       if (path === 'nine-axis' && !(nineAxisSteps as readonly string[]).includes(item.name)) continue;
+      if (path === 'body-nine-axis' && !(bodyNineAxisSteps as readonly string[]).includes(item.name)) continue;
       if (item.name === '.completed' && item.isFile()) { files.push(child); steps.add(path); }
       else if (!excluded(child) && !item.isSymbolicLink()) {
         if (item.isDirectory() && (path || ['input', ...selectedSections].includes(item.name))) await walk(child);
@@ -110,7 +115,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       // Output keys are task-relative with paths: 'task', else relative to the step.
       const path = receipt.paths === 'task' ? resolve(root, output) : resolve(root, step, output);
       if (!inside(root, path)) throw new Error('完成记录的交付越过任务目录：' + marker);
-      await add(relative(root, path), true);
+      await add(relative(root, path), !archived);
     }
   }
   for (const path of files) {
@@ -121,14 +126,16 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       || /^(?:part-layering|clothing-part-layering)\/references\/[^/]+\.(png|jpe?g|webp)$/i.test(path)) await add(path);
   }
   await add('.web-project.json');
+  if (archived) await add('ARCHIVE.md');
   for (const section of ['part-layering', 'clothing-part-layering']) {
     for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion]) await add(join(section, step, '.completed'), true);
-    for (const path of ['groups.json', 'occlusion.json', 'preview.svg']) await add(join(section, path), true);
+    for (const path of ['groups.json', 'occlusion.json']) await add(join(section, path), true);
+    await add(join(section, 'preview.svg'), !archived);
     const groups = normalizeGroups(JSON.parse(await readFile(join(root, section, 'groups.json'), 'utf8')).groups);
     for (const { group } of walkGroups(groups)) {
       for (const step of groupSteps) await add(join(section, groupStepId(group.id, step), '.completed'), true);
       await add(join(section, layerStepId(groupDepth(group.id)), '.completed'), true);
-      for (const stage of ['outline', 'reduction', 'completion'] as const) await add(artifactPath(section, group.id, stage), true);
+      for (const stage of ['outline', 'reduction', 'completion'] as const) await add(artifactPath(section, group.id, stage), !archived);
       for (const kind of ['review', 'completion-check', 'children'] as const) await add(reportPath(section, group.id, kind));
     }
   }
@@ -137,9 +144,13 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     ['character-assembly', assemblySteps], ['shadow', stepsFor(shadowMode(run.shadowMode))],
   ] as const;
   for (const [section, definitionsForSection] of definitions) {
+    const keepRequired = !archived || section === 'character-assembly' || section === 'shadow';
     for (const step of definitionsForSection) {
       await add(join(section, step.id, '.completed'), true);
-      for (const path of step.requiredFiles) await add(join(section, step.id, path), true);
+      for (const path of step.requiredFiles) {
+        const required = !archived || keepRequired && (path.endsWith('.kra') || path.endsWith('shadows.json'));
+        await add(join(section, step.id, path), required);
+      }
       for (const pattern of ('previewFiles' in step ? step.previewFiles ?? [] : []) as readonly string[]) {
         const full = slash(join(section, step.id, pattern));
         const matcher = new RegExp('^' + full.split('*').map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$');
@@ -158,6 +169,10 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         await add(slash(join(dirname(path), texture)));
       }
     }
+  }
+  if (bodyNineAxis) for (const path of files) {
+    if (!path.startsWith('body-nine-axis/')) continue;
+    if (/\.(?:json|md)$/i.test(path)) await add(path);
   }
   // Report images are review views, not deliverables: their image syntax is
   // dropped and the prose stays. Other path mentions remain as plain text.
@@ -188,11 +203,18 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   for (const [path, entry] of [...entries]) {
     if (!entry.source || !/\.(md|json)$/.test(path) || path.endsWith('/.completed')) continue;
     const original = await readFile(entry.source, 'utf8');
-    const text = path.endsWith('.md') ? (await rewriteReport(original)).replace(/\n{2,}$/, '\n')
-      : JSON.stringify(await rewriteJSON(JSON.parse(original), path), null, 2) + '\n';
+    let text = original;
+    if (path.endsWith('.md')) text = (await rewriteReport(original)).replace(/\n{2,}$/, '\n');
+    else {
+      const parsed = JSON.parse(original);
+      const rewritten = await rewriteJSON(parsed, path);
+      if (JSON.stringify(rewritten) !== JSON.stringify(parsed)) {
+        text = JSON.stringify(rewritten, null, 2) + '\n';
+      }
+    }
     if (text !== original) entries.set(path, { bytes: Buffer.from(text) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, nineAxis), null, 2) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, nineAxis, bodyNineAxis), null, 2) + '\n') });
   return { entries, warnings: [...new Set(warnings)] };
 }
 
@@ -251,6 +273,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
       }
     }
     for (const section of ['part-layering', 'clothing-part-layering']) {
+      if (run!.archive && !entries.has(`${section}/preview.svg`)) continue;
       const directory = join(content, section);
       const document = JSON.parse(await readFile(join(directory, 'groups.json'), 'utf8'));
       await publishDepthPreview(directory, document.groups, JSON.parse(await readFile(join(directory, 'occlusion.json'), 'utf8')));
@@ -264,6 +287,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
         const path = section + '/' + step.id + '/composite.png';
         if (entries.has(path)) continue;
         const kra = step.requiredFiles.find(path => path.endsWith('.kra'))!;
+        if (run!.archive && !entries.has(section + '/' + step.id + '/' + kra)) continue;
         const png = unzipSync(await readFile(join(content, section, step.id, kra)), { filter: entry => entry.name === 'mergedimage.png' })['mergedimage.png'];
         if (!png) throw new Error('KRA 缺少已保存的合成预览：' + section + '/' + step.id);
         await writeFile(join(content, path), png); entries.set(path, {});

@@ -81,7 +81,7 @@ test('ToolCatalog registers the body tools with schemas and descriptions', () =>
 test('static KRA head paint follows head_mount without a head model, and showRig changes the overlay only', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-static-head-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const step = join(root, 'body-nine-axis', 'step02_body-xyz');
+  const step = join(root, 'body-nine-axis', 'step02_body-y');
   await mkdir(step, { recursive: true });
   const texture = join(root, 'head.png');
   await sharp({ create: { width: 30, height: 14, channels: 4, background: '#fd297d' } }).png().toFile(texture);
@@ -179,7 +179,7 @@ test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mir
   const root = await mkdtemp(join(tmpdir(), 'body-edit-tool-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const upstreamDir = join(root, 'body-nine-axis/step01_preparation');
-  const stepDir = join(root, 'body-nine-axis/step02_body-xyz');
+  const stepDir = join(root, 'body-nine-axis/step02_body-y');
   await mkdir(upstreamDir, { recursive: true });
   await writeFile(join(upstreamDir, 'deformers.json'), JSON.stringify(sampleBodyDoc(), null, 2));
 
@@ -230,7 +230,7 @@ test('edit_body_nine_axis creates group warps, edits X/Y/Z with rotate/shear/mir
 test('view_body_nine_axis renders body, grid overlay, coupled head via head_mount, and multi-frame contact sheet', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-view-tool-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const stepDir = join(root, 'body-nine-axis/step02_body-xyz');
+  const stepDir = join(root, 'body-nine-axis/step02_body-y');
   const layerDir = join(stepDir, 'layers');
   await mkdir(layerDir, { recursive: true });
 

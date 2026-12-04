@@ -26,6 +26,7 @@ async function replaceJSON(path: string, text: string) {
 }
 
 const serialize = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+const serializeCompact = (value: unknown) => JSON.stringify(value) + '\n';
 
 function parseRigState(text: string, doc?: BodyNineAxis): RigState {
   const input = JSON.parse(text);
@@ -39,10 +40,10 @@ export async function readBodyRig(directory: string): Promise<RigState | undefin
 }
 
 export async function verifyBodyYDelivery(directory: string) {
-  const [author, compiled, rigText] = await Promise.all(['body.json', 'deformers.json', 'rig.json']
+  const [compiled, rigText] = await Promise.all(['deformers.json', 'rig.json']
     .map(file => readFile(join(directory, file), 'utf8')));
   const doc = validateBodyNineAxis(JSON.parse(compiled)), rig = parseRigState(rigText, doc);
-  if (author !== compiled || rig.modelHash !== hash(compiled)) throw Error('身体模型和 rig.json 尚未一起保存，请重新求解');
+  if (rig.modelHash !== hash(compiled)) throw Error('身体模型和 rig.json 尚未一起保存，请重新求解');
   const parameter = doc.parameters?.find(p => p.id === 'ParamBodyAngleY');
   if (!BODY_Y_KEYS.every(key => parameter?.keys?.includes(key) && bodyCapabilities(doc).y.keys.includes(key))) {
     throw Error('Body Y 须交付 -10 / -5 / 0 / +5 / +10');
@@ -65,19 +66,19 @@ export async function readBodyDraft(directory: string, upstream: string): Promis
 }
 
 export function createBodyRigTool(directory: string, upstream: string, options: { taskRoot?: string; bindKra?: boolean } = {}): FunctionTool {
-  const authorPath = join(directory, 'body.json'), compiledPath = join(directory, 'deformers.json'), rigPath = join(directory, 'rig.json');
+  const compiledPath = join(directory, 'deformers.json'), rigPath = join(directory, 'rig.json');
   const task = options.taskRoot ?? dirname(dirname(directory));
   let pending: Promise<unknown> = Promise.resolve();
   const run: FunctionTool['execute'] = async (value, signal) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
     const args = value as { revision?: string; rig?: BodyRig; solveY?: BodyYPoses };
-    const paths = [authorPath, compiledPath, rigPath, join(upstream, 'deformers.json')];
+    const paths = [compiledPath, rigPath, join(upstream, 'deformers.json')];
     const load = () => Promise.all(paths.map(optionalText));
     const before = await load();
-    const source = before[0] ?? before[1] ?? before[3];
+    const source = before[0] ?? before[2];
     if (!source) throw Error('缺少 Step01 的 deformers.json');
     let doc = validateBodyNineAxis(JSON.parse(source));
-    const saved = before[2] !== undefined ? parseRigState(before[2], doc) : undefined;
+    const saved = before[1] !== undefined ? parseRigState(before[1], doc) : undefined;
     const catalog = options.bindKra !== false && doc.source?.document ? await bodyKraCatalog(task, doc) : undefined;
     if (catalog) doc = await bindBodyKraDocument(task, doc);
     const revisionFor = (values: (string | undefined)[]) => hash(JSON.stringify([catalog?.revision, ...values]));
@@ -97,7 +98,7 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
       if (poses) {
         const solved = solveBodyY(doc, rig, poses, bindingOptions);
         ({ doc, rig, diagnostics, poses } = solved);
-        modelText = serialize(doc);
+        modelText = serializeCompact(doc);
       }
       signal.throwIfAborted();
       if ((await load()).some((text, i) => text !== before[i]) ||
@@ -106,12 +107,9 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
       }
       const state = serialize({ ...rig, version: 1, solveY: poses, diagnostics, ...(modelText ? { modelHash: hash(modelText) } : {}) });
       await mkdir(directory, { recursive: true });
-      if (modelText !== undefined) {
-        await replaceJSON(authorPath, modelText);
-        await replaceJSON(compiledPath, modelText);
-      }
+      if (modelText !== undefined) await replaceJSON(compiledPath, modelText);
       await replaceJSON(rigPath, state);
-      revision = revisionFor([modelText ?? before[0], modelText ?? before[1], state, before[3]]);
+      revision = revisionFor([modelText ?? before[0], state, before[2]]);
     }
     const bindings = bodyRigBindings(doc, rig, bindingOptions);
     const unassigned = doc.parts.filter(part => !bindings[part.id]).map(part => part.id);

@@ -17,10 +17,10 @@ const physicsPaths = [nineAxisArtifacts.headPhysics];
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
 export const bodyNineAxisStages = {
-  preparation: bodyNineAxisArtifacts.preparationDeformers, bodyXyz: bodyNineAxisArtifacts.xyzDeformers,
+  preparation: bodyNineAxisArtifacts.preparationDeformers, bodyY: bodyNineAxisArtifacts.bodyYDeformers,
 } as const;
 export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
-  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.xyzRig]);
+  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
 export const isStudioPath = (path: string) => studioPaths.has(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
@@ -141,7 +141,7 @@ export async function studioProject(directory: string, name: string, dir: string
   const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
   let bodyNineAxis = { path: bodyNineAxisStages.preparation as string, available: false, version: null as string | null,
     stage: 'preparation' as keyof typeof bodyNineAxisStages };
-  for (const stage of ['bodyXyz', 'preparation'] as const) {
+  for (const stage of ['bodyY', 'preparation'] as const) {
     const path = bodyNineAxisStages[stage];
     const entry = await file(path).catch(() => undefined);
     if (!entry?.available) continue;

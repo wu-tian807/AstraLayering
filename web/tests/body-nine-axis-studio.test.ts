@@ -15,7 +15,7 @@ import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-const { preparationDeformers, xyzDeformers, xyzRig } = bodyNineAxisArtifacts;
+const { preparationDeformers, bodyYDeformers, bodyYRig } = bodyNineAxisArtifacts;
 const headPath = nineAxisArtifacts.headRollDeformers;
 const documentPath = studioArtifacts.document;
 const ids = ['face', 'jaw_line', 'jaw_mask', 'head-highlight', 'neck', 'torso', 'skirt', 'leg_left', 'leg_right', 'face-group', 'shadow', 'head-mask'];
@@ -109,8 +109,8 @@ async function fixture(t: TestContext) {
   await materials.materialize({ doc, textures: new Map() }, undefined, { includeHidden: true });
   const addY = async () => {
     const solved = solveBodyY(doc, rig, { down: { pelvisDrop: 5 }, up: { pelvisDrop: -2 } });
-    await put(xyzDeformers, solved.doc);
-    await put(xyzRig, { ...rig, version: 1, solveY: solved.poses, diagnostics: solved.diagnostics });
+    await put(bodyYDeformers, solved.doc);
+    await put(bodyYRig, { ...rig, version: 1, solveY: solved.poses, diagnostics: solved.diagnostics });
     await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
     return solved;
   };
@@ -123,7 +123,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   const f = await fixture(t);
   const { diagnostics } = await f.addY();
   const get = (path: string) => fetch(f.url + f.materialsURL(path));
-  const response = await get(xyzDeformers);
+  const response = await get(bodyYDeformers);
   assert.equal(response.status, 200, await response.clone().text());
   const body = await response.json();
   assert.equal(body.doc.kind, 'body-nine-axis');
@@ -150,7 +150,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
     assert.equal(texture.headers.get('content-type'), 'image/png');
     assert.equal((await sharp(Buffer.from(await texture.arrayBuffer())).metadata()).format, 'png');
   }
-  assert.equal((await (await get(xyzDeformers)).json()).key, body.key);
+  assert.equal((await (await get(bodyYDeformers)).json()).key, body.key);
   const prep = await (await get(preparationDeformers)).json();
   assert.equal(prep.rig, undefined);
   assert.notEqual(prep.key, body.key);
@@ -212,7 +212,7 @@ test('studio keeps legacy head follow and switches to one combined preview when 
   await tab('body-nine-axis');
   assert.equal((await diag()).motionPreview, 'body');
   await page.waitForFunction(() => (window as any).studioDiagnostics().effects.posed);
-  assert.ok(await page.getByText('身体九轴绑定 · 已制作 Y · 6 个部件').isVisible());
+  assert.ok(await page.getByText('身体 Y 轴 · 已制作 Y · 6 个部件').isVisible());
   assert.ok(await page.locator('#body-nine-axis-x').isDisabled());
   assert.ok(await page.locator('#body-nine-axis-z').isDisabled());
   const ySlider = page.locator('#body-nine-axis-y');

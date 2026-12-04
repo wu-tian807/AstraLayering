@@ -25,9 +25,9 @@ import { createBodyRigTool, readBodyDraft, verifyBodyYDelivery } from './rig-too
 import { createBodyViewTool } from './view-tool.ts';
 
 export const help = `body-nine-axis — 身体九轴
-pnpm body-nine-axis --name <任务名> --krita <可执行文件> [--dir <绝对运行根目录>] [--step step01_preparation|step02_body-xyz] [--dry-run]
+pnpm body-nine-axis --name <任务名> --krita <可执行文件> [--dir <绝对运行根目录>] [--step step01_preparation|step02_body-y] [--dry-run]
 step01_preparation：从上游最新 KRA 整理身体、脖子、衣物图层 UUID、原始范围、投影关系、虚拟 head_mount 与解剖参考线，不导出像素、不复制 KRA。
-step02_body-xyz：在准备好的模型上标定骨架，求解并检验身体 Y 轴。
+step02_body-y：在准备好的模型上标定骨架，求解并检验身体 Y 轴。
 `;
 
 export type BodyNineAxisOptions = {
@@ -90,24 +90,24 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     return sectionKrita;
   };
 
-  const xyz = 'step02_body-xyz';
+  const bodyYStep = 'step02_body-y';
   const upstream = join(directory, 'step01_preparation');
-  const know = () => stepKnowledge('body-nine-axis', xyz);
-  const xyzPrompt = (round: BodyRoundPlan) =>
+  const know = () => stepKnowledge('body-nine-axis', bodyYStep);
+  const bodyYPrompt = (round: BodyRoundPlan) =>
     know().render('main', {}, { taskRoot: task, round }).trim();
-  const runXYZ = async (output: string) => {
+  const runBodyY = async (output: string) => {
     const saved = await readBodyProgress(output);
     const configured = know().rounds('main').map((round, i) => i === 0 ? { ...round, id: 'body_y' } : round);
     if (!isBodyRoundPlan(configured)) throw Error('身体九轴先验的串行轮次无效');
     const rounds = saved?.rounds ?? configured, completed = [...saved?.completed ?? []];
-    if (options.dryRun) return `[dry-run] body-nine-axis/${xyz}\n${rounds.slice(completed.length).map(xyzPrompt).join('\n\n')}`;
-    await requireStepInputs(xyz, upstream, bodyStepFiles.step01_preparation);
+    if (options.dryRun) return `[dry-run] body-nine-axis/${bodyYStep}\n${rounds.slice(completed.length).map(bodyYPrompt).join('\n\n')}`;
+    await requireStepInputs(bodyYStep, upstream, bodyStepFiles.step01_preparation);
     if (saved?.next === 'done') {
       await verifyBodyYDelivery(output);
-      return `body-nine-axis/${xyz}：身体 Y 已完成`;
+      return `body-nine-axis/${bodyYStep}：身体 Y 已完成`;
     }
     if (!dependencies.agents) {
-      await preflightAgentSteps(environment, ['body_nine_axis_xyz'], { runsRoot: root, progress, env: environment.codex.env });
+      await preflightAgentSteps(environment, ['body_nine_axis_y'], { runsRoot: root, progress, env: environment.codex.env });
       await krita();
     }
     if (!saved) await saveBodyProgress(output, rounds, completed);
@@ -120,10 +120,10 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       return dependencies.materialize ? dependencies.materialize(output, built, options.signal) : materials.materialize(built, options.signal);
     });
     const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
-    let sessionState = await readStepSession(directory, xyz) ?? {};
+    let sessionState = await readStepSession(directory, bodyYStep) ?? {};
     const persist = async (threadId: string | null, harness = sessionState.harness) => {
       const next = { threadId: threadId || undefined, harness };
-      if (next.threadId !== sessionState.threadId || next.harness !== sessionState.harness) await writeStepSession(directory, xyz, next);
+      if (next.threadId !== sessionState.threadId || next.harness !== sessionState.harness) await writeStepSession(directory, bodyYStep, next);
       sessionState = next;
     };
     const session = agents.createSession?.(sessionState.threadId, { resumeHarness: sessionState.harness, onSessionStarted: persist, onThreadReplacement: () => persist(null) });
@@ -144,10 +144,10 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           const name = bodyRoundLabel(round.id);
           await checkedTurn({
             agents: runner, signal: options.signal, records: join(output, 'checks', round.id),
-            task: { step: 'body_nine_axis_xyz', name, cwd: directory, outputDirectory: output,
+            task: { step: 'body_nine_axis_y', name, cwd: directory, outputDirectory: output,
               outputSchema: { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false },
               tools: know().tools('main', [createBitmapTool(directory, observations), rigTool, view]),
-              prompt: workspacePrompt(xyzPrompt(round), paths) },
+              prompt: workspacePrompt(bodyYPrompt(round), paths) },
             async check(result) {
               const value = await asCheck('bad-result', () => {
                 const value = JSON.parse(result.text);
@@ -164,11 +164,11 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         async commit(round) {
           completed.push(round.id);
           await saveBodyProgress(output, rounds, completed);
-          progress(`body-nine-axis/${xyz}：${bodyRoundLabel(round.id)}已完成并保存`);
+          progress(`body-nine-axis/${bodyYStep}：${bodyRoundLabel(round.id)}已完成并保存`);
         },
       });
     } finally { await session?.close(); }
-    return `body-nine-axis/${xyz}：身体 Y 已完成`;
+    return `body-nine-axis/${bodyYStep}：身体 Y 已完成`;
   };
   let summary = '';
   const progress = (message: string) => options.progress?.(message);
@@ -184,7 +184,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           if (inspected.statuses.get(step.id) !== 'completed') continue;
           const missing = await missingBodyDeliveries(directory, step.id);
           if (missing.length) throw Error(`${step.id} 缺少必要交付文件：${missing.join('、')}`);
-          if (step.id === xyz) {
+          if (step.id === bodyYStep) {
             if ((await readBodyProgress(step.directory))?.next !== 'done') throw Error('已完成的身体九轴缺少轮次完成记录');
             await verifyBodyYDelivery(step.directory);
           }
@@ -192,7 +192,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       },
       step: async (step, status) => {
         if (status === 'completed') return;
-        if (step.id === xyz) return async () => { summary = [summary, await runXYZ(step.directory)].filter(Boolean).join('\n'); };
+        if (step.id === bodyYStep) return async () => { summary = [summary, await runBodyY(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === 'step01_preparation') {
           return async () => {
             const resolved = await getInput();

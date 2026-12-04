@@ -157,7 +157,7 @@ async function taskFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'body-y-step-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const section = join(root, 'demo', 'body-nine-axis'), upstream = join(section, 'step01_preparation');
-  const step = join(section, 'step02_body-xyz');
+  const step = join(section, 'step02_body-y');
   await mkdir(upstream, { recursive: true });
   for (const file of bodyStepFiles.step01_preparation) {
     await writeFile(join(upstream, file), JSON.stringify(file === 'deformers.json' ? doc() : {}));
@@ -189,17 +189,18 @@ test('solve_body_rig inspects without writing, persists calibration, rejects sta
   assert.ok(saved.diagnostics.y.down && saved.diagnostics.y.up);
   assert.equal((await invoke(tool, {}, t.signal)).revision, saved.revision);
   await verifyBodyYDelivery(step);
-  await writeFile(join(step, 'body.json'), '{}');
+  await assert.rejects(access(join(step, 'body.json')), { code: 'ENOENT' });
+  await writeFile(join(step, 'deformers.json'), JSON.stringify(doc()) + '\n');
   await assert.rejects(() => verifyBodyYDelivery(step), /一起保存/);
 });
 
 test('Step02 requires preparation, dry-runs without writes, and resumes the persisted agent session after an invalid delivery', async t => {
   const { root, section, step, upstream } = await taskFixture(t);
-  const options = { name: 'demo', dir: root, step: 'step02_body-xyz' };
+  const options = { name: 'demo', dir: root, step: 'step02_body-y' };
   await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step01_preparation/);
   await writeFile(join(upstream, '.completed'), '');
   const dry = await runWorkflow({ ...options, dryRun: true });
-  assert.match(dry, /\[dry-run\].*step02_body-xyz/);
+  assert.match(dry, /\[dry-run\].*step02_body-y/);
   assert.match(dry, /solve_body_rig/);
   await assert.rejects(access(step), { code: 'ENOENT' });
 

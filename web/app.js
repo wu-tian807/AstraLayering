@@ -167,7 +167,7 @@ function applySnapshot(next) {
      if(hair.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===hair.next)?.title||'下一轮'}`;
     } else if(step.status==='done')step.rounds=[];
    }
-   if(index===7&&step.id==='step02_body-xyz') {
+   if(index===7&&step.id==='step02_body-y') {
     const body=data.sections[index]?.body;
     if(body)step.rounds=body.rounds;
    }

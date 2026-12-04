@@ -35,7 +35,7 @@ export class BodyNineAxisMaterials {
 
   private async read(root: string, path: string) {
     if (this.closed) throw Error('身体九轴预览已关闭');
-    if (path !== bodyNineAxisStages.preparation && path !== bodyNineAxisStages.bodyXyz) throw Error('只能预览已知的身体九轴模型');
+    if (path !== bodyNineAxisStages.preparation && path !== bodyNineAxisStages.bodyY) throw Error('只能预览已知的身体九轴模型');
     const model = await safePath(root, path);
     const text = await readFile(model, 'utf8'), doc = validateBodyNineAxis(JSON.parse(text));
     const document = bodyModelDocument(root, doc);

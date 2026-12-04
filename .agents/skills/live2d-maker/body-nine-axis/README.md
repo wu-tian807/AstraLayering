@@ -7,7 +7,7 @@
 在 `.agents/skills/live2d-maker` 目录执行：
 
 ```sh
-pnpm body-nine-axis --name <任务名> --krita <Krita可执行文件> [--dir <绝对运行根目录>] [--step step01_preparation|step02_body-xyz] [--dry-run]
+pnpm body-nine-axis --name <任务名> --krita <Krita可执行文件> [--dir <绝对运行根目录>] [--step step01_preparation|step02_body-y] [--dry-run]
 ```
 
 ## 当前步骤
@@ -15,7 +15,7 @@ pnpm body-nine-axis --name <任务名> --krita <Krita可执行文件> [--dir <�
 | 步骤 | 内容 |
 | --- | --- |
 | `step01_preparation` | 纯程序确定性准备：读取上游最新 KRA（优先已完成头部九轴引用的工程，缺省 `shadow` / `character-assembly`），只查询身体、脖子（`neck`）、衣物与身体投影的图层 UUID、边界与层序，不导出 PNG、不复制 KRA；自动生成解剖参考线 `guides` 与虚拟整头承载锚点 `head_mount`，交付 `deformers.json`、`body_parts_manifest.json`、`export-record.json`、`source.json`。 |
-| `step02_body-xyz` | 标定骨架并求解 Y 轴，分别烘焙 `-10/-5/0/5/10`。全身默认双脚锁地，半身和胸像使用整体起伏。交付 `rig.json`、`body.json`、`deformers.json` 和 `body-progress.json`。 |
+| `step02_body-y` | 标定骨架并求解 Y 轴，分别烘焙 `-10/-5/0/5/10`。全身默认双脚锁地，半身和胸像使用整体起伏。交付 `rig.json`、`deformers.json` 和 `body-progress.json`。 |
 
 ## 已就绪工具（供后续 Agent 步骤直接接入）
 
