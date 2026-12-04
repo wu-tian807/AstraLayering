@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bodyKraCatalog, bindBodyKraDocument } from './kra-materials.ts';
 import { toolDefinition } from '../shared/codex/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
@@ -119,7 +120,7 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
     });
   };
   return {
-    ...toolDefinition('solve_body_rig'),
+    ...toolDefinition('solve_body_rig', fileURLToPath(new URL('./tools/', import.meta.url))),
     execute(...args) {
       const result = pending.then(() => run(...args));
       pending = result.catch(() => {});

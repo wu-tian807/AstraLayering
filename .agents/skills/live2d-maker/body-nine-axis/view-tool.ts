@@ -104,7 +104,7 @@ export function createBodyViewTool(
   defaultLevel: 'body' | 'full' = 'full',
 ): FunctionTool {
   return {
-    ...toolDefinition('view_body_nine_axis'),
+    ...toolDefinition('view_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(value, signal, context) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as ViewArgs;

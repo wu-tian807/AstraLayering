@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { ToolCatalog } from '../../shared/codex/tool-config.ts';
+import { fileURLToPath } from 'node:url';
+import { ToolCatalog, toolsDirectory } from '../../shared/codex/tool-config.ts';
+import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
 import { solveBodyY } from '../../shared/body-nine-axis-rig.js';
 import type { HeadNineAxis } from '../../shared/nine-axis-model.js';
@@ -68,14 +70,26 @@ function sampleBodyDoc(): BodyNineAxis {
   });
 }
 
-test('ToolCatalog registers the body tools with schemas and descriptions', () => {
-  const catalog = new ToolCatalog();
+test('body-only tools live under body-nine-axis/tools and knowledge/body-nine-axis/tools without polluting shared', async () => {
+  const ownTools = fileURLToPath(new URL('../tools/', import.meta.url));
+  const shared = new ToolCatalog();
+  const body = new ToolCatalog(toolsDirectory, ownTools);
+  const knowledge = stepKnowledge('body-nine-axis', 'step02_body-y');
   for (const name of ['edit_body_nine_axis', 'view_body_nine_axis', 'solve_body_rig']) {
-    assert.ok(catalog.names().includes(name), `${name} must be registered`);
-    const def = catalog.get(name);
-    assert.ok(def.description.length > 20, `${name} must have a non-empty description`);
+    assert.ok(!shared.names().includes(name), `${name} must not pollute shared ToolCatalog`);
+    assert.ok(body.names().includes(name), `${name} must be registered in body ToolCatalog`);
+    const def = body.get(name);
     assert.equal(def.inputSchema.type, 'object');
+    const description = await readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/tools', name, 'description.md'), 'utf8');
+    assert.ok(description.trim().length > 20, `${name} must have a non-empty section description`);
+    await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
   }
+  const resolved = knowledge.tools('main', [
+    { ...shared.get('view_bitmap'), execute: async () => ({ success: true, contentItems: [] }) },
+    { ...body.get('solve_body_rig'), execute: async () => ({ success: true, contentItems: [] }) },
+    { ...body.get('view_body_nine_axis'), execute: async () => ({ success: true, contentItems: [] }) },
+  ]);
+  for (const tool of resolved) assert.ok(tool.description.length > 20);
 });
 
 test('static KRA head paint follows head_mount without a head model, and showRig changes the overlay only', async t => {

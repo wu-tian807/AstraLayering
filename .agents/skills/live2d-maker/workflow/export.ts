@@ -6,8 +6,9 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { nineAxisSteps } from '../shared/nine-axis.ts';
+import { nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
+import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { artifactPath, reportPath } from '../shared/part/artifact-facts.ts';
@@ -18,13 +19,18 @@ import { partSteps } from '../shared/step-paths.js';
 import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
-import { stepsFor } from '../shadow/steps.ts';
-import { shadowMode } from '../shared/shadow.ts';
+import { mapSteps, maskSteps, stepsFor } from '../shadow/steps.ts';
+import { shadowArtifacts, shadowMode } from '../shared/shadow.ts';
 import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from './state.ts';
 
 const slash = (path: string) => path.split(sep).join('/');
-// The base static route ends at shadow; completed nine-axis artwork is included below.
+// The base static route ends at shadow; optional post-shadow motion sections are included when ready.
 const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
+const optionalSections = [
+  { id: 'nine-axis', steps: nineAxisSteps as readonly string[], readySteps: nineAxisSteps.slice(6) as readonly string[] },
+  { id: 'body-nine-axis', steps: bodyNineAxisSteps as readonly string[], readySteps: bodyNineAxisSteps.slice(1) as readonly string[] },
+] as const;
+const optionalStepsById = new Map<string, readonly string[]>(optionalSections.map(section => [section.id, section.steps]));
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
   ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.'));
@@ -39,8 +45,9 @@ export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed
 
 // Completion facts are portable. CLI configuration, model selection and thread
 // records stay at the source; an export cannot accidentally resume old sessions.
-function exportedRun(run: TaskRun, nineAxis: boolean, bodyNineAxis: boolean): TaskRun {
-  const sections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : [], ...bodyNineAxis ? ['body-nine-axis'] : []];
+function exportedRun(run: TaskRun, optional: ReadonlySet<string>): TaskRun {
+  const nineAxis = optional.has('nine-axis');
+  const sections = [...exportSectionIds, ...optional];
   return { version: 1, ...(run.archive ? { archive: true } : {}), from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
     jobs: run.jobs, standard: run.standard, shadowMode: run.shadowMode, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt,
@@ -71,11 +78,14 @@ async function sourceFile(root: string, path: string): Promise<string | undefine
 // (a symlinked runs root); those aliases map onto root.
 export async function exportFiles(root: string, run: TaskRun, aliases: readonly string[] = []): Promise<{ entries: Map<string, Entry>; warnings: string[] }> {
   const entries = new Map<string, Entry>(), files: string[] = [], steps = new Set<string>(), warnings: string[] = [];
-  const nineAxis = !!await sourceFile(root, 'nine-axis/step01_preparation/.completed')
-    && (await Promise.all(nineAxisSteps.slice(6).map(step => sourceFile(root, `nine-axis/${step}/.completed`)))).some(Boolean);
-  const bodyNineAxis = !!await sourceFile(root, 'body-nine-axis/step01_preparation/.completed')
-    && (await Promise.all(bodyNineAxisSteps.slice(1).map(step => sourceFile(root, `body-nine-axis/${step}/.completed`)))).some(Boolean);
-  const selectedSections = [...exportSectionIds, ...nineAxis ? ['nine-axis'] : [], ...bodyNineAxis ? ['body-nine-axis'] : []];
+  const includedOptional = new Set<string>();
+  for (const section of optionalSections) {
+    if (await sourceFile(root, `${section.id}/${section.steps[0]}/.completed`)
+      && (await Promise.all(section.readySteps.map(step => sourceFile(root, `${section.id}/${step}/.completed`)))).some(Boolean)) {
+      includedOptional.add(section.id);
+    }
+  }
+  const selectedSections = [...exportSectionIds, ...includedOptional];
   const archived = Boolean(run.archive);
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
   // Same conversion as toTaskPath, also accepting the aliases; an outside path stays absolute.
@@ -86,8 +96,8 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   async function walk(path = '') {
     for (const item of await readdir(join(root, path), { withFileTypes: true })) {
       const child = slash(join(path, item.name));
-      if (path === 'nine-axis' && !(nineAxisSteps as readonly string[]).includes(item.name)) continue;
-      if (path === 'body-nine-axis' && !(bodyNineAxisSteps as readonly string[]).includes(item.name)) continue;
+      const allowedSteps = optionalStepsById.get(path);
+      if (allowedSteps && !allowedSteps.includes(item.name)) continue;
       if (item.name === '.completed' && item.isFile()) { files.push(child); steps.add(path); }
       else if (!excluded(child) && !item.isSymbolicLink()) {
         if (item.isDirectory() && (path || ['input', ...selectedSections].includes(item.name))) await walk(child);
@@ -139,38 +149,53 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       for (const kind of ['review', 'completion-check', 'children'] as const) await add(reportPath(section, group.id, kind));
     }
   }
+  await add(shadowArtifacts.selection);
+  const activeShadow = shadowMode(run.shadowMode);
   const definitions = [
     ['raster-layering', personSteps], ['clothing-raster-layering', clothingSteps],
-    ['character-assembly', assemblySteps], ['shadow', stepsFor(shadowMode(run.shadowMode))],
+    ['character-assembly', assemblySteps], ['shadow', stepsFor(activeShadow)],
   ] as const;
-  for (const [section, definitionsForSection] of definitions) {
+  const addStepFiles = async (section: string, step: { id: string; requiredFiles: readonly string[]; previewFiles?: readonly string[] }, requiredFiles: boolean) => {
     const keepRequired = !archived || section === 'character-assembly' || section === 'shadow';
-    for (const step of definitionsForSection) {
-      await add(join(section, step.id, '.completed'), true);
-      for (const path of step.requiredFiles) {
-        const required = !archived || keepRequired && (path.endsWith('.kra') || path.endsWith('shadows.json'));
-        await add(join(section, step.id, path), required);
+    await add(join(section, step.id, '.completed'), requiredFiles);
+    for (const path of step.requiredFiles) {
+      const required = requiredFiles && (!archived || keepRequired && (path.endsWith('.kra') || path.endsWith('shadows.json')));
+      await add(join(section, step.id, path), required);
+    }
+    for (const pattern of ('previewFiles' in step ? step.previewFiles ?? [] : []) as readonly string[]) {
+      const full = slash(join(section, step.id, pattern));
+      const matcher = new RegExp('^' + full.split('*').map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$');
+      for (const path of files.filter(path => matcher.test(path))) await add(path);
+    }
+  };
+  for (const [section, definitionsForSection] of definitions) {
+    for (const step of definitionsForSection) await addStepFiles(section, step, true);
+  }
+  for (const step of activeShadow === 'mask' ? mapSteps : maskSteps) {
+    if (await sourceFile(root, `shadow/${step.id}/.completed`)) await addStepFiles('shadow', step, false);
+  }
+  // Keep the deliverables: KRA, JSON, Markdown, SVG and video, formal reference frames,
+  // each step's character-nine-axis.png preview, and layer textures (layers/*.png, plus
+  // any texture a deformers.json names). Check and review images stay out of the export.
+  if (includedOptional.has('nine-axis')) {
+    await add(nineAxisArtifacts.preparationPreview);
+    for (const id of nineAxisSteps) {
+      if (!steps.has(`nine-axis/${id}`)) continue;
+      for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
+        await add(relative(root, delivery));
       }
-      for (const pattern of ('previewFiles' in step ? step.previewFiles ?? [] : []) as readonly string[]) {
-        const full = slash(join(section, step.id, pattern));
-        const matcher = new RegExp('^' + full.split('*').map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$');
-        for (const path of files.filter(path => matcher.test(path))) await add(path);
+    }
+    for (const path of files) {
+      if (!path.startsWith('nine-axis/')) continue;
+      if (/\.(?:json|md|kra|svg|mp4)$/i.test(path) || /^nine-axis\/[^/]+\/character-nine-axis\.png$/i.test(path) || /\/layers\/[^/]+\.png$/i.test(path)) await add(path);
+      if (/(^|\/)deformers\.json$/i.test(path)) {
+        for (const texture of pngReferences(JSON.parse(await readFile(join(root, path), 'utf8')))) {
+          await add(slash(join(dirname(path), texture)));
+        }
       }
     }
   }
-  // Keep the deliverables: KRA, JSON, Markdown, SVG and video, each step's
-  // character-nine-axis.png preview, and layer textures (layers/*.png, plus any texture a
-  // deformers.json names). Check and review images stay out of the export.
-  if (nineAxis) for (const path of files) {
-    if (!path.startsWith('nine-axis/')) continue;
-    if (/\.(?:json|md|kra|svg|mp4)$/i.test(path) || /^nine-axis\/[^/]+\/character-nine-axis\.png$/i.test(path) || /\/layers\/[^/]+\.png$/i.test(path)) await add(path);
-    if (/(^|\/)deformers\.json$/i.test(path)) {
-      for (const texture of pngReferences(JSON.parse(await readFile(join(root, path), 'utf8')))) {
-        await add(slash(join(dirname(path), texture)));
-      }
-    }
-  }
-  if (bodyNineAxis) for (const path of files) {
+  if (includedOptional.has('body-nine-axis')) for (const path of files) {
     if (!path.startsWith('body-nine-axis/')) continue;
     if (/\.(?:json|md)$/i.test(path)) await add(path);
   }
@@ -214,7 +239,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
     if (text !== original) entries.set(path, { bytes: Buffer.from(text) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, nineAxis, bodyNineAxis), null, 2) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, includedOptional), null, 2) + '\n') });
   return { entries, warnings: [...new Set(warnings)] };
 }
 

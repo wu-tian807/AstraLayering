@@ -78,9 +78,26 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
   const old = 'nine-axis/step02_angles/deformers.json';
   await f.put(old, 'retired delivery');
   const output = join(f.base, 'nine-result');
+  await f.put('nine-axis/step01_preparation/original-full-face.png', f.png);
+  await f.put('shadow/selection.json', JSON.stringify({ version: 1, mode: 'mask' }));
+  await f.put('shadow/step01_normal-depth/.completed', '');
+  await f.put('shadow/step01_normal-depth/normal.png', f.png);
+  await f.put('shadow/step01_normal-depth/depth.png', f.png);
+  await f.put('shadow/step01_normal-depth/report.md', '法线深度已完成\n');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
   for (const file of ['deformers.json', 'layers/face.png', 'character-nine-axis.kra', 'character-nine-axis.png']) assert.ok(manifest.files[`nine-axis/${jaw}/${file}`], file);
+  for (const file of [
+    'nine-axis/step01_preparation/original-full-face.png',
+    'nine-axis/step02_video/upper-body.png',
+    'nine-axis/step03_frames/left.png',
+    'nine-axis/step05_frames/left-up.png',
+    'nine-axis/step13_head-physics/physics.json',
+    'shadow/selection.json',
+    'shadow/step01_normal-depth/normal.png',
+    'shadow/step01_normal-depth/depth.png',
+    'shadow/step01_normal-depth/report.md',
+  ]) assert.ok(manifest.files[file], file);
   for (const file of ['jaw-check.png', 'review/left-up.png']) assert.equal(manifest.files[`nine-axis/${jaw}/${file}`], undefined, file);
   assert.equal(JSON.parse(await readFile(join(output, 'run.json'), 'utf8')).to, 'nine-axis');
   assert.equal(manifest.files[old], undefined);

@@ -19,12 +19,12 @@ pnpm body-nine-axis --name <任务名> --krita <Krita可执行文件> [--dir <�
 
 ## 已就绪工具（供后续 Agent 步骤直接接入）
 
-- **`solve_body_rig`**（[rig-tool.ts](rig-tool.ts) / [schema.json](../shared/tools/solve_body_rig/schema.json)）读取骨架初猜、保存校准、烘焙身体 Y 关键形并返回脚底误差与限幅诊断。
-- **`edit_body_nine_axis`**（[edit-tool.ts](edit-tool.ts) / [schema.json](../shared/tools/edit_body_nine_axis/schema.json)）：
+- **`solve_body_rig`**（[rig-tool.ts](rig-tool.ts) / [schema.json](tools/solve_body_rig/schema.json)）读取骨架初猜、保存校准、烘焙身体 Y 关键形并返回脚底误差与限幅诊断。
+- **`edit_body_nine_axis`**（[edit-tool.ts](edit-tool.ts) / [schema.json](tools/edit_body_nine_axis/schema.json)）：
   - 支持多层嵌套组级 Warp（`create_warp` / `reparent` / `remove_warp`），改挂自动保持各轴画布形态。
   - 支持单轴（`x` / `y` / `z`）及两轴组合关键形编辑：`transform`（`translate`、`scale`、`shear`、`rotate`、`origin`）、软选择 `drag`、精确 `points`、`clip`、`bindings`、`interpolation`。
   - 支持 `mirror_pair` 与 `mirror`（同时支持 `axis: "x"` 与 `axis: "z"`，覆盖对称部件与组级 Warp）。
-- **`view_body_nine_axis`**（[view-tool.ts](view-tool.ts) / [schema.json](../shared/tools/view_body_nine_axis/schema.json)）：
+- **`view_body_nine_axis`**（[view-tool.ts](view-tool.ts) / [schema.json](tools/view_body_nine_axis/schema.json)）：
   - 基于原生 KRA `paintStack` 与蒙版裁切渲染单帧或最多 16 帧联系表（`frames`）。
   - 支持 `grid` 网格叠加与坐标回传、`only` / `hidden` / `masks` / `level`（`body` / `full`），以及通过 `head_mount` 联动预览上游已完成头部（`head: {x, y, z}`）。
   - `showRig` 可叠加当前姿态下的骨盆、脊柱、整头接点、腿和锁地线。
