@@ -1,0 +1,22 @@
+name: Record the verified PR tree
+description: Identify the source tree that passed checks on this runner
+inputs:
+  platform:
+    description: Platform that completed the checks
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: tree
+      shell: bash
+      run: |
+        set -euo pipefail
+        tree=$(git rev-parse 'HEAD^{tree}')
+        echo "sha=$tree" >> "$GITHUB_OUTPUT"
+        echo "$tree" > "$RUNNER_TEMP/verified-tree.txt"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: verified-pr-${{ github.event.pull_request.number }}-${{ steps.tree.outputs.sha }}-${{ inputs.platform }}
+        path: ${{ runner.temp }}/verified-tree.txt
+        if-no-files-found: error
+        overwrite: true

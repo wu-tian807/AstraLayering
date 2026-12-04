@@ -1,10 +1,9 @@
-name: Cross-platform CI and release
+name: Publish release
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
+    paths: [package.json, .github/release-rebuild.json]
   workflow_dispatch:
     inputs:
       rebuild_existing:
@@ -15,91 +14,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  verify:
-    name: Verify (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: Linux, os: ubuntu-24.04, timeout_minutes: 45 }
-          - { platform: Windows, os: windows-2025, timeout_minutes: 25 }
-          - { platform: macOS, os: macos-15, timeout_minutes: 25 }
-    env:
-      ASTRA_TEST_REQUIRE_FILE_SYMLINK: '1'
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-environment
-        with:
-          runner-image: ${{ matrix.os }}
-      - name: Check publication shell syntax
-        if: runner.os == 'Linux'
-        run: |
-          node --input-type=module <<'NODE'
-          import { readFileSync } from 'node:fs';
-          import { spawnSync } from 'node:child_process';
-          const lines = readFileSync('.github/workflows/release.yml', 'utf8').split('\n  publish:\n')[1].split('\n');
-          let checked = 0;
-          for (let i = 0; i < lines.length; i++) {
-            if (lines[i] !== '        run: |') continue;
-            const script = [];
-            while (++i < lines.length && (lines[i].startsWith('          ') || !lines[i].trim())) script.push(lines[i].slice(10));
-            i--;
-            const result = spawnSync('bash', ['-n'], { input: script.join('\n'), encoding: 'utf8' });
-            if (result.error || result.status !== 0) throw new Error(result.stderr || String(result.error));
-            checked++;
-          }
-          if (checked < 5) throw new Error('Publication scripts were not found');
-          console.log('Publication shell scripts checked:', checked);
-          NODE
-      - name: Check workflow types
-        run: pnpm --dir .agents/skills/live2d-maker check
-      - name: Check workbench types
-        run: pnpm check:web
-      - name: Test workflows
-        timeout-minutes: 10
-        env:
-          ASTRA_TEST_KRITA: ''
-        run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
-      - name: Test workbench
-        timeout-minutes: 10
-        run: node .github/ci-tests.mjs . test:web
-      - name: Test release packaging
-        run: pnpm test:release
-      - name: Test workbench launcher
-        run: node --test scripts/start-workbench.test.mjs
-      # The desktop app initializes its resource database before the bridge is
-      # ready. Run both native cases serially without the workflow worker pool.
-      - name: Test native Krita
-        id: native_krita
-        working-directory: .agents/skills/live2d-maker
-        timeout-minutes: 11
-        run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
-      - name: Report Windows Krita startup logs
-        if: failure() && runner.os == 'Windows' && steps.native_krita.outcome == 'failure'
-        shell: pwsh
-        run: |
-          $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
-          foreach ($name in @('krita.log', 'kritacrash.log')) {
-            $path = Join-Path $localAppData $name
-            if (Test-Path -LiteralPath $path -PathType Leaf) {
-              Write-Output $name
-              Get-Content -LiteralPath $path -Tail 80
-            }
-          }
-
   release-intent:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
       publish: ${{ steps.changes.outputs.publish }}
       rebuild: ${{ steps.changes.outputs.rebuild }}
@@ -111,8 +34,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /package.json
-            /CHANGELOG.md
-            /.github/workflows/release.yml
+            /.github/verify-release-pr.mjs
             /.github/release-rebuild.json
           sparse-checkout-cone-mode: false
       - name: Detect release inputs
@@ -128,20 +50,42 @@ jobs:
             echo "rebuild=$MANUAL_REBUILD" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          before="$BEFORE"
-          if [[ "$before" == 0000000000000000000000000000000000000000 ]]; then
-            before=$(git hash-object -w -t tree /dev/null)
+          previous_version=''
+          rebuild=false
+          if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            previous_version=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8')).version")
+            if [[ -f .github/release-rebuild.json && -n "$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- .github/release-rebuild.json)" ]]; then
+              rebuild=true
+            fi
           fi
-          paths=$(git diff --name-only "$before" "$GITHUB_SHA" -- \
-            package.json CHANGELOG.md .github/workflows/release.yml .github/release-rebuild.json)
-          if [[ -n "$paths" ]]; then echo 'publish=true' >> "$GITHUB_OUTPUT"; fi
-          if grep -Fxq '.github/release-rebuild.json' <<< "$paths"; then
-            echo 'rebuild=true' >> "$GITHUB_OUTPUT"
+          version=$(node -p "require('./package.json').version")
+          if [[ "$version" != "$previous_version" || "$rebuild" == true ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+            echo "rebuild=$rebuild" >> "$GITHUB_OUTPUT"
           fi
+      - name: Require successful PR checks for this source tree
+        if: github.event_name == 'push' && steps.changes.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/verify-release-pr.mjs
+
+  manual-quick:
+    if: github.event_name == 'workflow_dispatch' && needs.release-intent.outputs.publish == 'true'
+    needs: release-intent
+    uses: ./.github/workflows/pr.yml
+
+  manual-full:
+    if: github.event_name == 'workflow_dispatch' && needs.release-intent.outputs.publish == 'true'
+    needs: release-intent
+    uses: ./.github/workflows/release-checks.yml
 
   publish:
-    if: needs.release-intent.outputs.publish == 'true'
-    needs: [verify, release-intent]
+    if: >-
+      !cancelled() && needs.release-intent.result == 'success' &&
+      needs.release-intent.outputs.publish == 'true' &&
+      (github.event_name == 'push' ||
+      (needs.manual-quick.result == 'success' && needs.manual-full.result == 'success'))
+    needs: [release-intent, manual-quick, manual-full]
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false

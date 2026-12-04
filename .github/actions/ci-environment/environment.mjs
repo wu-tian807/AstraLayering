@@ -8,16 +8,18 @@ if (!ImageVersion) {
 const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const js = join(RUNNER_TEMP, 'astra-ci-js');
 const native = join(RUNNER_TEMP, 'astra-ci-native');
+const chromium = join(RUNNER_TEMP, 'astra-ci-chromium');
 
 appendFileSync(GITHUB_ENV, [
   'ASTRA_CI_JS=' + js,
   'ASTRA_CI_NATIVE=' + native,
-  'PLAYWRIGHT_BROWSERS_PATH=' + join(js, 'chromium'),
+  'PLAYWRIGHT_BROWSERS_PATH=' + chromium,
   '',
 ].join('\n'));
 appendFileSync(GITHUB_OUTPUT, [
   'js=' + js,
   'native=' + native,
+  'chromium=' + chromium,
   'runner_image=' + ASTRA_CI_RUNNER_IMAGE,
   'image_version=' + (ImageVersion ?? ''),
   'playwright=' + dependencies.playwright,

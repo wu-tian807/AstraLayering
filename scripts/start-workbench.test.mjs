@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, writeFile, readFile, copyFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { initializeConfiguration, savedService, supportedNode } from './start-workbench.mjs';
@@ -42,6 +42,42 @@ test('reuses only a healthy workbench registered to the same checkout', async t 
   assert.equal(await savedService(directory), url);
   await writeFile(marker, JSON.stringify({ root: directory, url: 'https://example.com' }));
   assert.equal(await savedService(directory), null);
+});
+
+test('the platform launcher enters its own checkout with spaces and Unicode', async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'astra-wrapper-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const directory = join(parent, 'Astra 工作台');
+  await mkdir(join(directory, 'scripts'), { recursive: true });
+  await writeFile(join(directory, 'scripts/start-workbench.mjs'), 'console.log(process.cwd());\n');
+
+  const windows = process.platform === 'win32';
+  const launcher = windows ? 'start-workbench.cmd' :
+    process.platform === 'darwin' ? 'start-workbench.command' : 'start-workbench.sh';
+  const launchPath = join(directory, launcher);
+  const files = launcher === 'start-workbench.command' ? [launcher, 'start-workbench.sh'] : [launcher];
+  for (const file of files) {
+    const source = new URL('../' + file, import.meta.url);
+    const target = join(directory, file);
+    await copyFile(source, target);
+    if (!windows) await chmod(target, (await stat(source)).mode & 0o777);
+  }
+
+  const result = spawnSync(
+    windows ? process.env.ComSpec ?? 'cmd.exe' : launchPath,
+    windows ? ['/d', '/c', 'call "%ASTRA_TEST_LAUNCHER%"'] : [],
+    {
+      cwd: parent,
+      encoding: 'utf8',
+      env: { ...process.env, ASTRA_TEST_LAUNCHER: launchPath },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 10_000,
+      windowsVerbatimArguments: windows,
+    },
+  );
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await realpath(result.stdout.trim()), await realpath(directory));
 });
 
 test('launcher installs pinned dependencies, opens a ready service, and stops its own server', { skip: process.platform === 'win32' }, async t => {
