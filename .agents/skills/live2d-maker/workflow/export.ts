@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
+import { headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
@@ -47,7 +47,7 @@ export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed
 // Completion facts are portable. CLI configuration, model selection and thread
 // records stay at the source; an export cannot accidentally resume old sessions.
 function exportedRun(run: TaskRun, optional: ReadonlySet<string>): TaskRun {
-  const nineAxis = optional.has('nine-axis');
+  const nineAxis = optional.has('nine-axis') && run.sections['nine-axis']?.status === 'completed';
   const sections = [...exportSectionIds, ...optional];
   return { version: 1, ...(run.archive ? { archive: true } : {}), from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
     jobs: run.jobs, standard: run.standard, shadowMode: run.shadowMode, status: run.status,
@@ -88,6 +88,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   }
   const selectedSections = [...exportSectionIds, ...includedOptional];
   const archived = Boolean(run.archive);
+  const requireHeadPhysics = run.to === 'nine-axis' && !archived;
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
   // Same conversion as toTaskPath, also accepting the aliases; an outside path stays absolute.
   const taskPath = (path: string) => {
@@ -95,10 +96,11 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     return path;
   };
   async function walk(path = '') {
+    const optionalSteps = optionalStepsById.get(path);
     for (const item of await readdir(join(root, path), { withFileTypes: true })) {
       const child = slash(join(path, item.name));
-      const allowedSteps = optionalStepsById.get(path);
-      if (allowedSteps && !allowedSteps.includes(item.name)) continue;
+      if (optionalSteps && (!optionalSteps.includes(item.name) || !item.isDirectory()
+        || !await sourceFile(root, `${child}/.completed`))) continue;
       if (item.name === '.completed' && item.isFile()) { files.push(child); steps.add(path); }
       else if (!excluded(child) && !item.isSymbolicLink()) {
         if (item.isDirectory() && (path || ['input', ...selectedSections].includes(item.name))) await walk(child);
@@ -178,12 +180,16 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   // Keep the deliverables: KRA, JSON, Markdown, SVG and video, formal reference frames,
   // each step's character-nine-axis.png preview, and layer textures (layers/*.png, plus
   // any texture a deformers.json names). Check and review images stay out of the export.
+  if (requireHeadPhysics) {
+    await add(`nine-axis/${nineAxisSteps[0]}/.completed`, true);
+    await add(`nine-axis/${headPhysicsStep}/.completed`, true);
+  }
   if (includedOptional.has('nine-axis')) {
     await add(nineAxisArtifacts.preparationPreview);
     for (const id of nineAxisSteps) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
-        await add(relative(root, delivery));
+        await add(relative(root, delivery), requireHeadPhysics && id === headPhysicsStep);
       }
     }
     for (const path of files) {
@@ -275,7 +281,8 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
   if (inside(root, output) || inside(output, root)) throw new Error('导出位置不能覆盖或嵌入原任务目录');
   if (await lstat(output).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) throw new Error('导出位置已存在：' + output);
   const state = await taskStatus(options);
-  if (state.runnerAlive || state.lockHeld || !completeRun(await readRun(root))) throw new Error('仅能导出全流程已完成且已停止的任务');
+  if (state.runnerAlive || state.lockHeld) throw new Error('任务仍在运行或被占用，请在任务结束后导出');
+  if (!completeRun(await readRun(root))) throw new Error('导出需要完成阴影。启用头部九轴的任务还须完成头部九轴');
   const release = await acquireTaskLock(root);
   let staging: string | undefined;
   try {

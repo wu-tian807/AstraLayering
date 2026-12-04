@@ -13,7 +13,7 @@ import { stepDeliveries } from '../../shared/step-deliveries.ts';
 import { nineAxisSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
-test('directory/ZIP exports retain artwork, completion facts and cited workspace images, without runtime files', async t => {
+test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {
   const f = await exportFixture(t), destination = join(f.base, 'result');
   const result = await exportCompletedRun({ name: f.name, dir: f.dir, output: destination });
   assert.equal(result.warnings.length, 0);
@@ -214,10 +214,46 @@ test('a completed body-nine-axis section exports Step01 through Step05 deliverab
   assert.doesNotMatch(await readFile(join(output, 'body-nine-axis/step02_body-y/notes.md'), 'utf8'), /check\.png/);
 });
 
-test('a live route cannot be exported as completed while its selected nine-axis section is unfinished', async t => {
-  const f = await exportFixture(t), path = join(f.root, 'run.json');
-  const run = JSON.parse(await readFile(path, 'utf8'));
-  run.to = 'nine-axis'; run.live = true; run.sections['nine-axis'].status = 'pending';
+test('a live route needs a completed nine-axis section and its final deliveries', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'live-result');
+  const run = structuredClone(f.run);
+  run.to = 'nine-axis';
+  run.sections['nine-axis']!.status = 'pending';
   await f.put('run.json', JSON.stringify(run));
-  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'live-result') }), Error);
+  const tryExport = () => exportCompletedRun({ name: f.name, dir: f.dir, output });
+  await assert.rejects(tryExport(), Error);
+
+  run.sections['nine-axis']!.status = 'completed';
+  await f.put('run.json', JSON.stringify(run));
+  await f.put('nine-axis/step01_preparation/.completed', '');
+  await assert.rejects(tryExport(), /step13_head-physics\/\.completed/);
+  await f.put('nine-axis/step13_head-physics/.completed', '');
+  await assert.rejects(tryExport(), /step13_head-physics\/physics\.json/);
+  assert.equal((await readdir(f.base)).includes('live-result'), false);
+});
+
+test('a static route keeps its endpoint and exports only completed optional steps', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'partial-motion');
+  const run = structuredClone(f.run);
+  delete run.sections['nine-axis'];
+  await f.put('run.json', JSON.stringify(run));
+
+  for (const step of ['nine-axis/step01_preparation', 'nine-axis/step07_jaw-line',
+    'body-nine-axis/step01_preparation', 'body-nine-axis/step02_body-y']) {
+    await f.put(step + '/.completed', '');
+    await f.put(step + '/deformers.json', '{}');
+  }
+  await f.put('nine-axis/step08_hair/.running', '');
+  await f.put('nine-axis/step08_hair/deformers.json', '{}');
+  await f.put('nine-axis/step08_hair/character-nine-axis.kra', f.kra);
+  await f.put('body-nine-axis/step03_body-plan/plan.json', '{}');
+
+  await exportCompletedRun({ name: f.name, dir: f.dir, output });
+  const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.files['nine-axis/step07_jaw-line/deformers.json']);
+  assert.ok(manifest.files['body-nine-axis/step02_body-y/deformers.json']);
+  assert.ok(Object.keys(manifest.files).every(path => !path.startsWith('nine-axis/step08_hair/')
+    && !path.startsWith('body-nine-axis/step03_body-plan/')));
+  const archived = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
+  assert.equal(archived.to, 'shadow');
 });
