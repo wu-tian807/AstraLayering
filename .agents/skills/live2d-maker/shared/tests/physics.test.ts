@@ -375,6 +375,12 @@ test('an unnamed sway channel drives the corresponding pendulum segment directly
   assert.equal(sim.evaluator()!.apply('strand', base, deform), base);
   sim.step(1 / 60, { ParamAngleX: 30 });
   assert.notDeepEqual(sim.evaluator()!.apply('strand', base, deform), base);
+  run(sim, 480, 60, { ParamAngleZ: 15 });
+  const [state] = sim.evaluator()!.states();
+  assert.equal(state.partId, 'strand');
+  near(state.angles[0], -15);
+  near(state.angles[1], -15);
+  assert.equal(state.lift, 0);
   assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 

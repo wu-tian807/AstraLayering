@@ -385,7 +385,7 @@ function rigidTransform([px, py], angle, lift) {
   };
 }
 
-function primitiveTransform(binding, pose, outputs) {
+function primitiveState(binding, outputs) {
   const p = binding.primitive;
   const read = channel => {
     if (!channel) return 0;
@@ -400,7 +400,13 @@ function primitiveTransform(binding, pose, outputs) {
     return clamp(direction, -limit, limit);
   });
   const lift = read(binding.lift) * (p.verticalAmplitude ?? 0);
+  return { angles, lift };
+}
+
+function primitiveTransform(binding, pose, outputs) {
+  const { angles, lift } = primitiveState(binding, outputs);
   if (lift || angles.some(Boolean)) {
+    const p = binding.primitive;
     return p.type === 'rigid' ? rigidTransform(pose.origin, angles[0], lift) : swayTransform(p, pose, angles, lift);
   }
 }
@@ -413,6 +419,10 @@ function createFrame(rig, outputs) {
   };
   return {
     affects: (id, casterId) => !!bindings(id, casterId),
+    states: () => [...rig.direct.values()].map(b => {
+      const { angles, lift } = primitiveState(b, outputs);
+      return { partId: b.part.id, groupId: b.group, angles: angles.map(angle => angle / rad), lift };
+    }),
     anchors: (deform, guides = false) => [...rig.direct.values()].map(b => {
       const pose = posedBinding(rig, deform, b);
       const result = { partId: b.part.id, groupId: b.group, type: b.primitive.type, points: pose.line ? [...pose.origin, ...pose.line] : [...pose.origin] };
