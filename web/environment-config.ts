@@ -32,7 +32,6 @@ const scalarDescriptions: Record<string,{label?:string;hint:string}> = {
   google_image_base_url:{hint:'Nano 生图接口的基础地址；Gemini 格式通常以 /v1beta 结尾，OpenAI 格式通常以 /v1 结尾。'},
   google_image_api_key:{hint:'调用 Nano 生图服务的密钥，与语言模型密钥分别配置。'},
   google_image_protocol:{hint:'选择生图服务使用的接口格式：gemini 为 Google 原生格式，openai 为 OpenAI 兼容格式。'},
-  agv_minimal_thinking_level:{label:'Antigravity 最低思考级别兼容',hint:'服务不支持 MINIMAL 时，选择替换级别；仅替换 MINIMAL 请求，留空保持原值。'},
   image_compact_threshold:{label:'Codex 图片张数阈值（旧配置）',hint:'旧版图片张数阈值，Codex 专用阈值优先于此项。单位：张；填正整数，留空不启用此项。'},
   krita_max_instances:{label:'Krita 同时运行上限',hint:'限制本机所有制作任务同时占用的 Krita 名额，满额时排队。填正整数，默认 4。'},
   update_check:{hint:'定期提示新版本，不自动下载或更新。默认开启；保存后工作台即可读取。'},
@@ -64,8 +63,8 @@ function scalarFields(defaults: Record<string,string>): Field[] {
       result.push({key:`${harness}_${suffix}`,label:`${harness} ${label}`,section:'connection',type,hint:suffix==='models'?'逗号分隔模型 ID；留空沿用已有范围':suffix==='api_key'?'留空复用已有登录；填入新值可替换本地密钥':undefined});
     }
   }
-  const labels: Record<string,string> = {agv_protocol:'AGV 网关协议',codex_home:'Codex 认证来源目录',openai_image_base_url:'GPT 生图服务地址',openai_image_api_key:'GPT 生图 API 密钥',google_image_base_url:'Nano 生图服务地址',google_image_api_key:'Nano 生图 API 密钥',google_image_protocol:'Nano 生图协议',agv_minimal_thinking_level:'AGV MINIMAL 兼容',image_compact_threshold:'Codex 图片数量预算（兼容键）',krita_max_instances:'本机 Krita 并发上限',update_check:'检查新版本'};
-  const choices: Record<string,string[]> = {agv_protocol:['','genai','openai'],google_image_protocol:['gemini','openai'],agv_minimal_thinking_level:['','LOW','MEDIUM','HIGH']};
+  const labels: Record<string,string> = {agv_protocol:'AGV 网关协议',codex_home:'Codex 认证来源目录',openai_image_base_url:'GPT 生图服务地址',openai_image_api_key:'GPT 生图 API 密钥',google_image_base_url:'Nano 生图服务地址',google_image_api_key:'Nano 生图 API 密钥',google_image_protocol:'Nano 生图协议',image_compact_threshold:'Codex 图片数量预算（兼容键）',krita_max_instances:'本机 Krita 并发上限',update_check:'检查新版本'};
+  const choices: Record<string,string[]> = {agv_protocol:['','genai','openai'],google_image_protocol:['gemini','openai']};
   Object.assign(labels,{video_base_url:'视频服务地址',video_api_key:'视频服务 API 密钥',nine_axis_view_video_model:'头部九轴参考视频模型'});
   choices.video_provider=[...videoProviders];
   for (const key of Object.keys(defaults)) {
