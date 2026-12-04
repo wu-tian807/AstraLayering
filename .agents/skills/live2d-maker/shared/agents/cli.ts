@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { genaiGateway } from './agv-gateway.ts';
+import { applyAgvAdc } from './google-adc.ts';
 import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
 import { AgvTurn } from './agv-turn.ts';
@@ -108,12 +109,15 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       ANTIGRAVITY_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'), JETSKI_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'),
       ANTIGRAVITY_GEMINI_DIR: join(data, 'home/.gemini'), GEMINI_DIR: join(data, 'home/.gemini'), AGY_LLM_GATEWAY_MODELS:settings.codex.env?.AGY_LLM_GATEWAY_MODELS||'',
     };
-    if(model.harness==='agv')env.AGY_LLM_GATEWAY_MODELS=[...new Set([...(env.AGY_LLM_GATEWAY_MODELS||'').split(',').filter(Boolean),model.model])].join(',');
+    if (model.harness === 'agv') {
+      if (settings.agvAdc) applyAgvAdc(env, settings.agvAdc);
+      else env.AGY_LLM_GATEWAY_MODELS = [...new Set([...(env.AGY_LLM_GATEWAY_MODELS || '').split(',').filter(Boolean), model.model])].join(',');
+    }
     for (const path of [env.TMPDIR, env.CLAUDE_CONFIG_DIR, env.ANTIGRAVITY_APP_DATA_DIR, env.ANTIGRAVITY_GEMINI_DIR]) await mkdir(path, { recursive: true, mode: 0o700 });
     if (model.harness === 'claude') {
       await syncCredential(data, join(settings.codex.env?.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json'), join(env.CLAUDE_CONFIG_DIR, '.credentials.json'));
     }
-    if (model.harness === 'agv') {
+    if (model.harness === 'agv' && !settings.agvAdc) {
       const sourceGemini = settings.codex.env?.ANTIGRAVITY_GEMINI_DIR || settings.codex.env?.GEMINI_DIR || join(homedir(), '.gemini');
       await syncCredential(data, join(sourceGemini, 'oauth_creds.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'oauth_creds.json'));
       await syncCredential(data, join(sourceGemini, 'google_accounts.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'google_accounts.json'));

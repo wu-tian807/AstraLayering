@@ -48,9 +48,13 @@
 | `gpt-image-2.6-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.5-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
 | `gpt-image-2.6-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
-| `gemini-nano-banana-2.1` | `google_image_base_url`、`google_image_api_key`；`google_image_protocol` 按服务选择 `gemini` 或 `openai` |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1，使用下述 Google 生图连接 |
+| `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite，使用同一连接 |
+| `gemini-3.1-flash-image` | Nano Banana 2，使用同一连接 |
+| `gemini-3-pro-image` | Nano Banana Pro，使用同一连接 |
+| `gemini-2.5-flash-image` | 第一代 Nano Banana，Google 将于 2027 年 3 月 15 日停用，建议切换到 2 Lite |
 
-OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/generations` 或 `/images/edits`；Gemini 原生服务的 base URL 通常包含 `/v1beta`，程序追加 `/models/<模型>:generateContent`。按服务提供的地址和协议填写，API 密钥在本机保存。
+OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/generations` 或 `/images/edits`。Gemini 原生服务的 base URL 通常包含 `/v1beta`，程序追加 `/models/<模型>:generateContent`。使用 API 密钥时，按服务填写 `google_image_base_url` 和 `google_image_api_key`，并选择 `google_image_protocol=gemini` 或 `openai`。使用本机 ADC 时，选择 `google_image_protocol=vertex`。参见 [Google 生图模型列表](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-generation)和[模型生命周期](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions#gemini_image_models)。
 
 所有 Codex 步骤都使用补丁版 Codex（管线自动准备并复用缓存，构建见 [setup](setup.md#codex-补丁构建与恢复)）；Codex 步骤选具体 GPT／Nano 生图模型时，补丁还须具备原生 image provider v2。Claude／AGV 使用共享生图函数工具。为 Claude／AGV 步骤选择上述 GPT／Nano 服务，并准备对应 API；`codex-native` 对应 Codex 步骤。
 
@@ -106,9 +110,11 @@ raster_step01_repair_image_model=gpt-image-2.5-flare
 | --- | --- | --- |
 | Codex | `gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra` | 管线自动准备并使用补丁版；`codex_home` 指定登录 profile 来源（留空取 shell 的 `CODEX_HOME`／`~/.codex`），复用 `auth.json` 与当前选中的 provider（含 `auth.command`）；会话历史和工作流配置保存在本管线 `agents/` 中 |
 | Claude Code | `claude-fable-5-2`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-haiku-5-5` | `claude_path`，未填则找全局 `claude` |
-| Antigravity（agv） | `gemini-4-carbon`、`gemini-4-argon`、`gemini-4-hydrogen` | `agv_path`，未填则从 PATH 查找原版 `agy` |
+| Antigravity（agv） | `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-4-hydrogen` | `agv_path`，未填则从 PATH 查找原版 `agy` |
 
-配置支持 `low`、`medium`、`high`、`xhigh`。Gemini 4 Carbon 和 Gemini 4 Argon 可用 `low`、`medium`、`high`，Gemini 4 Hydrogen 也支持 `xhigh`。配置路径相对于 skill 根目录；预览或保存配置、启动任务时，会直接拒绝已知不支持的力度组合。模型是否获授权仍由用户的 CLI 登录或 provider 决定。三种 CLI 复用支持的本机登录；文件型登录改变后下一次调用同步，继续原会话。动态认证由 CLI 和认证命令自身取值，支持范围与升级行为见 [Harness 登录与会话契约](../shared/README.md#harness-登录与会话契约)。启动会报告缺失条件，由 agent 与用户确认安装、登录或改选模型的方案。
+Gemini 4 Neon 和 Hydrogen 支持 `low`、`medium`、`high`、`xhigh`。Carbon 和 Argon 支持 `low`、`medium`、`high`。工作台按模型显示可用力度，预览、保存和启动共用同一校验。模型访问权限由 CLI 登录或 provider 决定。参见 [Google 的 Gemini 思考力度表](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking)。
+
+配置路径相对于 skill 根目录。三种 CLI 复用支持的本机登录；文件型登录改变后下一次调用同步，继续原会话。动态认证由 CLI 和认证命令自身取值，支持范围与升级行为见 [Harness 登录与会话契约](../shared/README.md#harness-登录与会话契约)。启动会报告缺失条件，由 agent 与用户确认安装、登录或改选模型的方案。
 
 例如，将人物和衣服的轮廓绘制与返修改为 Terra：
 
@@ -136,7 +142,7 @@ part_review_agent_model=gemini-4-argon-high
 | --- | --- | --- | --- |
 | Codex | `responses` | key 必填；URL 留空为 `https://api.openai.com/v1` | 启动前校验列表，App Server 传入步骤选定模型，保留宿主模型元数据 |
 | Claude Code | `anthropic`（Messages） | key 必填；URL 留空为 `https://api.anthropic.com` | 每次请求的私有 settings 中生成 `modelPicker` |
-| AGV | `genai` 或 `openai` | key 与 URL 都必填；协议留空默认 `genai` | 映射到原生 `AGY_LLM_GATEWAY_MODELS` |
+| AGV | `genai`、`openai` 或 `vertex` | 自定义网关填写 key 和 URL；`vertex` 使用本机 ADC；协议留空默认 `genai` | 网关连接映射到原生 `AGY_LLM_GATEWAY_MODELS` |
 
 `models` 是模型归属规则，按逗号分隔；自定义内容**追加到模板默认规则**，不会替换默认列表。默认 Codex 为 `gpt-*`、Claude 为 `claude-*`、AGV 为 `gemini-*`。先按非空 `.env` → 启动环境选择自定义列表，再与默认规则合并。选择模型仍使用职责键，列表不证明账号具有权限。
 
@@ -169,9 +175,13 @@ Claude 的已有 Bedrock／Vertex／Foundry 路由在统一连接留空时继承
 
 AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商前缀并避免重复追加 API 路径。请求日志记录实际图片数、请求字节数、上游响应头与首条内容时间，正文与鉴权保留在原接口调用环境。
 
-若遇到响应头超时，可按[AGV 超时诊断](../patches/README.md#agv-自定义网关的响应超时)核对上游响应和 CLI 日志。
+在工作台的 **Antigravity 连接协议** 中选择 **Vertex ADC**，对应 `agv_protocol=vertex`。管线启动原版 `agy` 时设置官方 ADC 开关，直接使用本机凭据。已保存的网关地址和密钥保留，选回 GenAI 或 OpenAI 兼容协议时重新生效。默认协议为 GenAI，地址和密钥均留空时沿用 `agy` 的已有鉴权，包括账号订阅和已启用的原生 ADC。图片容量保护和响应头接续适用于 GenAI 网关。若已配置 AGV 图片容量保护，切换到 Vertex ADC 时需清空 AGV 阈值并关闭去重。
+
+若自定义 GenAI 上游迟迟不返回响应头，可开启 `agv_slow_response_redirect=true`，并按 [AGV 超时诊断](../patches/README.md#agv-自定义网关的响应超时)核对上游响应和 CLI 日志。
 
 ## 生图执行与透明处理
+
+Nano Banana 的 `google_image_protocol` 可选择 Gemini API Key、OpenAI 兼容 API Key 或 Vertex ADC。选择 `vertex` 时，使用 Vertex 的 `generateContent` 路径，本次请求以本机 ADC 鉴权。可沿用 `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（默认 `global`）和 `GOOGLE_APPLICATION_CREDENTIALS`。未明确指定项目时，可使用 ADC 文件中的项目或配额项目。设置 `GOOGLE_CLOUD_QUOTA_PROJECT` 可覆盖 ADC 的配额项目，AGY 和 Nano 均读取该值。
 
 Codex 的自定义生图请求通过[原生补丁](../patches/README.md)接入；启动会核对补丁的 `image_provider_version: 2`，为本次请求准备本地生图路由。原生 imagegen 负责工具调用、保存图片与事件，路由复用共享 OpenAI／Google 适配器，模型与凭据通过运行配置传递。`codex-native` 直接使用宿主生图能力。
 

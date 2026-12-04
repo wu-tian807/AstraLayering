@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../codex/environment.ts';
 import type { FunctionTool } from '../codex/function-tools.ts';
 import { imageProvider, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
+import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../codex/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
@@ -129,11 +130,12 @@ async function requestImage(api: ImageApi, model: ImageModel, args: ImageArgumen
 async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArguments,
   inputs: ImageInput[], signal: AbortSignal): Promise<Buffer> {
   signal.throwIfAborted();
-  const base = api.baseUrl.replace(/\/+$/, '');
+  const base = api.protocol === 'vertex' ? vertexModelUrl(api.adc, model) : api.baseUrl.replace(/\/+$/, '');
   let url: string, body: BodyInit, headers: Record<string, string>;
-  if (api.protocol === 'gemini') {
-    url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
-    headers = { 'content-type': 'application/json', 'x-goog-api-key': api.apiKey };
+  if (api.protocol === 'gemini' || api.protocol === 'vertex') {
+    url = api.protocol === 'vertex' ? `${base}:generateContent` : `${base}/models/${encodeURIComponent(model)}:generateContent`;
+    headers = api.protocol === 'vertex' ? Object.fromEntries(await vertexAdcHeaders(api.adc, url)) : { 'x-goog-api-key': api.apiKey };
+    headers['content-type'] = 'application/json';
     body = JSON.stringify({ contents: [{ role: 'user', parts: [
       { text: args.prompt }, ...inputs.map(i => ({ inlineData: { mimeType: i.mime, data: i.bytes.toString('base64') } })),
     ] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } });
@@ -151,9 +153,11 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
     body = JSON.stringify({ model, prompt: args.prompt, n: 1, background: args.background || 'transparent',
       output_format: 'png', ...(args.size ? { size: args.size } : {}), ...(args.quality ? { quality: args.quality } : {}) });
   }
-  const response = await fetch(url, { method: 'POST', headers, body, signal });
+  const secret = api.protocol === 'vertex' ? headers.authorization?.replace(/^Bearer\s+/i, '') : api.apiKey;
+  const redact = (text: string) => (secret ? text.replaceAll(secret, '[redacted]') : text).slice(-3000);
+  const response = await fetch(url, { method: 'POST', headers, body, signal, ...(api.protocol === 'vertex' ? { redirect: 'error' } : {}) });
   if (!response.ok) {
-    const message = `生图 ${model} HTTP ${response.status}：${(await response.text()).replaceAll(api.apiKey, '[redacted]').slice(-3000)}`;
+    const message = `生图 ${model} HTTP ${response.status}：${redact(await response.text())}`;
     if (response.status === 408 || response.status === 429 || response.status >= 500) {
       const seconds = Number(response.headers.get('retry-after'));
       throw new TransientImageError(message, Number.isFinite(seconds) ? seconds * 1000 : undefined);
@@ -162,10 +166,11 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
   }
   const result = await response.json() as any;
   let bytes: Buffer;
-  if (api.protocol === 'gemini') {
+  if (api.protocol === 'gemini' || api.protocol === 'vertex') {
     const data = result.candidates?.flatMap((c: any) => c.content?.parts || [])
+      .filter((p: any) => !p.thought)
       .map((p: any) => p.inlineData || p.inline_data).find((i: any) => i?.data);
-    if (!data) throw new Error(`生图 ${model} 没有返回图片：${JSON.stringify(result).replaceAll(api.apiKey, '[redacted]').slice(-3000)}`);
+    if (!data) throw new Error(`生图 ${model} 没有返回图片：${redact(JSON.stringify(result))}`);
     bytes = Buffer.from(data.data, 'base64');
   } else {
     const image = result.data?.[0];
