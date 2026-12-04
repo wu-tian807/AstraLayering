@@ -29,7 +29,7 @@ jobs:
         with:
           runner-image: ${{ matrix.os }}
       # Cache entries are saved only after the job succeeds. Exercise the
-      # native bridge before a newly prepared environment is reused by PRs.
+      # native bridge before a newly prepared environment is reused by release checks.
       - name: Test native Krita
         working-directory: .agents/skills/live2d-maker
         timeout-minutes: 11
