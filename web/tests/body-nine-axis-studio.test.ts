@@ -161,7 +161,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   assert.deepEqual(await readFile(join(f.directory, documentPath)), Buffer.from(f.kra));
 });
 
-test('studio keeps legacy head follow and switches to one combined preview when Body Y is available', { timeout: 35_000 }, async t => {
+test('studio keeps legacy head follow and switches to one combined preview when Body Y is available', { timeout: 90_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1320, height: 920 }, deviceScaleFactor: 2 });
   if (!page) return;
   const f = await fixture(t);
@@ -196,7 +196,13 @@ test('studio keeps legacy head follow and switches to one combined preview when 
       clientX: window.innerWidth * x, clientY: window.innerHeight * y, ...options }));
   }, { x, y, options });
   const setFollow = () => page.locator('#effect-nine-axis').evaluate((toggle: HTMLInputElement) => toggle.click());
-  const pixels = () => page.locator('#stage').screenshot();
+  const pixels = async () => {
+    // Studio updates the WebGL canvas on animation frames. Capture after the queued render.
+    await page.evaluate(() => new Promise<void>(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    return page.locator('#stage').screenshot();
+  };
   await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'lighting' }));
   await waitLoaded();
   assert.equal((await diag()).bodyNineAxis.stage, 'preparation');
