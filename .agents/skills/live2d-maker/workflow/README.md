@@ -2,12 +2,14 @@
 
 人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作阴影。加 `--live` 继续[头部九轴](../nine-axis/README.md)。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
+用户要求运行全流程时，执行到头部九轴结束。用户明确要求身体九轴时，另用[身体九轴独立入口](../body-nine-axis/README.md)。
+
 ## 总入口
 
-在 skill 目录执行：
+在 skill 目录执行。首次启动按[启动前确认](../SKILL.md#启动前确认)确定任务、范围及制作选项。以下示例采用静态路线、`2K`、原图姿态和 Live2D 蒙版阴影。
 
 ```sh
-pnpm start --name my-character --image /绝对路径/角色.png --krita /绝对路径/krita --background
+pnpm start --name my-character --image /绝对路径/角色.png --krita /绝对路径/krita --no-live --size 2K --no-standard --shadow-mode mask --background
 pnpm start --name my-character --status --json
 pnpm start --name my-character --continue --background
 pnpm start --name my-character --stop
@@ -21,7 +23,7 @@ pnpm start --name my-character --stop
 
 `--size` 接受 `1K`、`2K`、`3K`、`4K`。新任务和独立 section 默认 `1K`，总调度续跑时省略则沿用已保存的档位。总调度将实际使用的档位写入 `run.json` 并传给各个 section。
 
-Agent 启动新任务时读取原图长边，按下表换算后直接传入 `--size`。网页“跟随输入图（最大 4K）”沿用同一规则。
+Agent 启动新任务前确认用户选择的分辨率。下表用于推荐档位，以及在用户选择跟随原图时换算 `--size`。网页“跟随输入图（最大 4K）”沿用同一规则。
 
 | 原图长边（像素） | 跟随档位 |
 | --- | --- |
@@ -104,9 +106,9 @@ pnpm web --port 4387
 
 ## 定时巡检
 
-使用宿主的定时能力每 2 小时查看状态、日志和产物，处理可恢复故障，直到完成或用户取消。在任务 `monitor.md` 记录定时 ID、任务路径、参数与运行环境。宿主没有定时能力时告知用户。
+长任务在当前任务内每 2 小时通过 `--status --json`、`workflow.log` 和实际产物巡检进度，处理可恢复故障。在任务 `monitor.md` 记录版本、任务路径、实际启动参数、运行环境、巡检安排和导出选择（绝对目标路径或仅保留运行任务）。自定义运行根目录时，分别记录源 `--dir` 和目标 `--output`。有当前任务的定时唤醒 ID 时也记下来。宿主无法维持定时巡检时，向用户说明能跟进到哪一步。
 
-正常推进交给总调度；发现失败时，查看对应步骤的错误和最新消息，按下文继续、恢复或重试。完成后交付成果并关闭定时检查。
+正常推进交给总调度。发现失败时，查看对应步骤的错误和最新消息，按下文继续、恢复或重试。制作完成后核对产物，并按已确认的路径[导出成果](#导出成果)。交付完成或任务取消后，关闭本任务的定时检查。
 
 ## 故障恢复
 
@@ -134,11 +136,20 @@ pnpm start --name my-character --retry --section raster-layering --step step02 -
 
 ## 导出成果
 
-全流程完成后，在网页点“导出成果”，或执行：
+任务完成并停止运行后，在工作台点击「导出成果」下载 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。`--live` 路线还须完成头部九轴（含头部物理）。头部九轴已有准备和下颌线或更后一步的完成标记时，纳入该阶段的已完成步骤。身体九轴已有准备和 Body Y 或更后一步的完成标记时，同样按已完成步骤打包。身体九轴无需为导出额外启动。
+
+Agent 代跑任务时，启动前确认是否导出以及放在哪里。默认建议把目录包保存到当前安装的 `.run` 同级的 `demos/<任务名>`。用户给的是存放目录时，在其中创建 `<任务名>` 子目录。用户给出明确的输出目录或 `.zip` 文件路径时，使用该路径。启动前核对最终目标是否已存在，已存在时请用户指定新的目标。
+
+制作完成后，用 `--status --json` 确认任务已完成、执行器已退出且任务锁已释放。沿用原任务的 `--name` 与实际运行根目录 `--dir`，用已确认的绝对路径作为 `--output` 执行导出。确认命令成功并核对实际包、清单和警告后再交付。导出失败时保留原任务，根据具体错误处理后重试。
 
 ```sh
-pnpm export --name my-character --output /绝对路径/my-character.zip
-pnpm export --name my-character --output /绝对路径/demos/my-character
+pnpm export --name my-character --dir "/绝对路径/.run" --output "/绝对路径/demos/my-character" --json
+pnpm export --name my-character
+pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "/绝对路径/my-character.zip" --json
 ```
 
-导出包含工程、正式产物、报告及报告引用的图片，可在工作台浏览。运行任务留在 `.run/`，案例放到 `demos/`；继续制作使用原任务。
+`--dir` 指运行根目录，沿用启动任务时的值。`--output` 省略时在当前目录创建 `<任务名>.zip`（文件名以 `.zip` 结尾时生成 ZIP，其余路径创建目录）。输出路径必须尚不存在。合并过的旧任务可重复传 `--alias <旧任务目录>`，将报告和 JSON 中指向这些目录的路径转成包内相对路径。
+
+包内保留正式 KRA、PNG、流程预览、报告及完成标记。报告保留正文，内嵌的检查图从报告中移除，步骤指定的正式预览单独保留。`manifest.json` 记录包内成果路径、字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果的字节总数。
+
+解压后，把工作台追踪目录切到任务文件夹的上一级即可浏览。继续制作使用原任务目录。

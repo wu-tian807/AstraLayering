@@ -14,11 +14,15 @@
 
 Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-presets.md)。按用户选择准备所需软件，复用已有安装和配置。
 
+需要另行安装系统依赖或变更模型服务时，说明缺少的条件和实际安装或配置方案，等用户确认后执行。已有针对当前机器和方案的授权直接沿用。启动器和管线已有的自动依赖准备见下文。
+
 ## 安装方式
 
-直接运行使用 [Releases](https://github.com/wu-tian807/AstraLayering/releases) 的最新版本，源码开发使用 main。
+首次安装或更新时，先确认用户要使用正式发布版还是开发主分支。用户已指定版本或渠道时直接沿用。正式版从 [Releases](https://github.com/wu-tian807/AstraLayering/releases) 获取，源码开发使用 `main`。
 
 完整发布包解压后，双击系统对应的 `start-workbench` 文件。启动器会准备 pnpm 10.33.0、项目依赖和默认 `.env`，打开工作台；已有 `.env` 保留。
+
+在 macOS 终端解压时，使用 `ditto -x -k "AstraLayering-vX.Y.Z.zip" "目标目录"`，以保留中文文件名和启动脚本的执行权限。
 
 只安装 skill 时，复制完整的 `.agents/skills/live2d-maker/` 目录。首次配置把 `example.env` 复制为 `.env`，已有配置继续使用，然后执行：
 

@@ -22,7 +22,7 @@ Krita 和 FFmpeg 使用共享选择与扫描组件。扫描先检查 PATH 和常
 | --- | --- |
 | `POST /api/task-options` | `{name, ...修改字段}`，保存本任务执行参数 |
 | `POST /api/task-action` | `{name, dir, action, section?}`，继续、恢复或重试；省略 section 时处理任务范围 |
-| `GET /api/export` | `dir`、`name`，下载完成任务的成果 ZIP |
+| `GET /api/export` | `dir` 为当前工作台追踪目录，`name` 为任务名。成功返回 `application/zip` 下载。追踪目录已切换时返回 `409`，任务未完成、运行中或缺少正式交付时返回 `400`，错误形状为 `{error}`。 |
 | `GET /api/config/environment` | 读取配置和 revision，敏感值隐藏 |
 | `POST /api/config/environment/preview` | `{revision, changes}`，预览生效配置 |
 | `POST /api/config/environment` | `{revision, changes}`，保存配置；版本冲突返回 409 |
