@@ -4,7 +4,7 @@ import sharp from 'sharp';
 // Crop the rendered alpha, not path/control-point bounds: include strokes, clips,
 // transforms and translucent paint, while ignoring invisible SVG geometry.
 export async function renderContentThumbnail(input: Buffer): Promise<Buffer> {
-  const { data, info } = await sharp(input, { limitInputPixels: 40_000_000 })
+  const { data, info } = await sharp(input)
     .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
     .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   let left = info.width, top = info.height, right = -1, bottom = -1;

@@ -67,7 +67,7 @@ export const mergePartSvgs: SvgMerger = async context => {
   const content = (await Promise.all(context.groups.map(branch))).join('\n');
   const metadata = xml(JSON.stringify({ version: 1, nodes }));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}" data-part-preview="1">\n<metadata id="part-preview-groups">${metadata}</metadata>\n${content}\n</svg>\n`;
-  await sharp(Buffer.from(svg), { limitInputPixels: 100_000_000 }).metadata();
+  await sharp(Buffer.from(svg)).metadata();
   await writeAtomic(context.outputPath, svg);
   return { status: 'completed', output: { path: context.outputPath, note: `${context.parts.length} 个终止 part 按 groups.json 树顺序合并；group 仅保留逻辑容器。` } };
 };

@@ -153,7 +153,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       case 'cutout':
       case 'passthrough': {
         const pending = join(sectionOf(directory), stageStep(id), 'standard-input.png');
-        if (await publishStandardCanvas(output, output) || await publishStandardCanvas(pending, output, normalization)) {
+        if (await publishStandardCanvas(output, output, normalization) || await publishStandardCanvas(pending, output, normalization)) {
           await rm(pending, { force: true });
           reuse(id);
           return;

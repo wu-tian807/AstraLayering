@@ -27,11 +27,10 @@ export function createReviewAnnotationTool(_directory: string, taskRoot: string,
       };
       signal.throwIfAborted();
       const image = await source('image'), reference = args.reference === undefined ? undefined : await source('reference');
-      const options = { limitInputPixels: 16_000_000 };
-      const { width, height } = await sharp(image.bytes, options).metadata();
+      const { width, height } = await sharp(image.bytes).metadata();
       if (!width || !height) throw new Error('无法读取图片画布');
       if (reference) {
-        const info = await sharp(reference.bytes, options).metadata();
+        const info = await sharp(reference.bytes).metadata();
         if (info.width !== width || info.height !== height) throw new Error('参考与当前图片画布尺寸不同；请使用同画布导出，不要缩放或移动参考');
       }
       const properties = definition.inputSchema.properties as Record<string, { default?: unknown }>;
@@ -62,7 +61,7 @@ export function createReviewAnnotationTool(_directory: string, taskRoot: string,
           + `<text x="${labelX + 4}" y="${labelY + 14}" fill="white" font-size="14">${id}</text>`;
       }).join('');
       const marked = join(folder, 'marked.png'), manifest = join(folder, 'regions.json');
-      await sharp(image.bytes, options).composite([{ input: Buffer.from(`<svg width="${width}" height="${height}">${rectangles}</svg>`) }]).png().toFile(marked);
+      await sharp(image.bytes).composite([{ input: Buffer.from(`<svg width="${width}" height="${height}">${rectangles}</svg>`) }]).png().toFile(marked);
       const evidence = [];
       for (const region of regions) {
         signal.throwIfAborted();
@@ -70,10 +69,10 @@ export function createReviewAnnotationTool(_directory: string, taskRoot: string,
         const crop = { left, top, width: Math.min(width, x + w + padding) - left, height: Math.min(height, y + h + padding) - top };
         const current = join(folder, `${region.id}-current.png`), ref = reference ? join(folder, `${region.id}-reference.png`) : undefined;
         const comparison = reference ? join(folder, `${region.id}-comparison.png`) : undefined;
-        const currentBytes = await sharp(image.bytes, options).extract(crop).png().toBuffer();
+        const currentBytes = await sharp(image.bytes).extract(crop).png().toBuffer();
         await writeFile(current, currentBytes);
         if (reference) {
-          const refBytes = await sharp(reference.bytes, options).extract(crop).png().toBuffer();
+          const refBytes = await sharp(reference.bytes).extract(crop).png().toBuffer();
           await writeFile(ref!, refBytes);
           await sharp({ create: { width: crop.width * 2, height: crop.height, channels: 4, background: '#888888' } })
             .composite([{ input: refBytes, left: 0, top: 0 }, { input: currentBytes, left: crop.width, top: 0 }]).png().toFile(comparison!);

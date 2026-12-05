@@ -7,6 +7,7 @@ import { stepKnowledge } from '../../shared/knowledge.ts';
 import { test, type TestContext } from 'node:test';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { getPreparationDirectory, loadPreparedReferences, prepareReferences, type PreparationReferences } from '../preparation.ts';
+import { publishStandardCanvas } from '../preparation-state.ts';
 import { createPreparationSteps } from '../run.ts';
 import { taskDirectory } from '../../shared/paths.ts';
 import sharp from 'sharp';
@@ -161,6 +162,28 @@ test('2K 的标准图、简化和素体在交付时各最多超分一次并共�
   assert.deepEqual(await prepareReferences(input, f.steps, undefined, { upscale }), refs);
   assert.equal(inputs.length, 3);
   assert.equal(f.calls.length, 3);
+});
+
+test('4K 输入在档位边界和越限时等比缩小至对齐画布，恢复时保留已发布的尺寸', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'part-layering-4k-canvas-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const input = join(folder, 'input.png'), output = join(folder, 'standard.png');
+  const options = { size: '4K' as const, upscale: async () => assert.fail('大画布不需要超分') };
+
+  await sharp({ create: { width: 5119, height: 33, channels: 4, background: '#a16b89' } }).png().toFile(input);
+  assert.equal(await publishStandardCanvas(input, output, options), true);
+  const image = sharp(output), { width, height } = await image.metadata();
+  assert.deepEqual([width, height], [5104, 48]);
+  const scaled = await sharp(input).resize(5104, 5104, { fit: 'inside' }).raw().toBuffer();
+  assert.deepEqual(await image.extract({ left: 0, top: 0, width: 5104, height: 33 }).raw().toBuffer(), scaled);
+  const delivered = await readFile(output);
+  assert.equal(await publishStandardCanvas(output, output, options), true);
+  assert.deepEqual(await readFile(output), delivered);
+
+  await sharp({ create: { width: 6000, height: 1500, channels: 4, background: '#a16b89' } }).png().toFile(input);
+  assert.equal(await publishStandardCanvas(input, output, options), true);
+  const fitted = await sharp(output).metadata();
+  assert.deepEqual([fitted.width, fitted.height], [5104, 1280]);
 });
 
 test('超分中断时保留已生成的简化图，续跑只补后处理并复用为素体', async t => {
