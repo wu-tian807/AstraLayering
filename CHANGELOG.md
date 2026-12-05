@@ -2,6 +2,16 @@
 
 ## 未发布
 
+## v0.5.3
+
+- **4K 分层**。父子轮廓检查按画布尺寸调整采样倍率，4K 使用原尺寸检查，修复子组校验触发的像素上限报错。标准画布宽高按 16 px 对齐，4K 成稿画布长边上限为 5104 px。
+- **代跑巡检与交付**。技能入口直接说明启动或恢复后的巡检安排、每两小时检查的内容，以及制作完成后核对产物并按约定导出的条件。
+- **可选模型连接**。Antigravity 和 Google 生图可选择 Vertex ADC，使用本机 Google Cloud 凭据。自定义 GenAI 网关可开启慢响应接续，继续等待同一次请求。新增 Gemini 4 Neon 和 Google 生图模型预设。
+
+### 升级
+
+保留 `.run/`、`.web/settings.json` 和 skill 的 `.env`。原有 API 密钥连接继续沿用。选择 Vertex ADC 时，可在工作台切换连接协议，或设置 `agv_protocol=vertex`、`google_image_protocol=vertex`。旧的 `agv_minimal_thinking_level` 已移除，Antigravity 沿用原生思考力度请求。
+
 ## v0.5.2
 
 - **制作任务**。恢复 Agent 启动前的确认流程，覆盖参考图、制作范围、分辨率、标准化姿态和阴影方式。恢复每两小时巡检与完成后交付。全流程在头部物理结束，身体九轴按需单独运行。
