@@ -1,17 +1,17 @@
 import { knowledgeDirectory } from '../knowledge.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { freshPrompt } from '../codex/fresh-prompt.ts';
-import { access, mkdir, readFile, writeFile, realpath, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve, delimiter } from 'node:path';
+import { dirname, join, resolve, delimiter } from 'node:path';
 import spawn from 'cross-spawn';
 import { stopCliProcess } from './process.ts';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { genaiGateway } from './agv-gateway.ts';
-import { applyAgvAdc } from './google-adc.ts';
+import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
 import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
 import { AgvTurn } from './agv-turn.ts';
@@ -55,6 +55,35 @@ export async function cliExecutable(settings: Pick<WorkflowEnvironment, 'cliPath
     return executable;
   }
   throw new Error(`所选步骤需要 ${harness} CLI，但没有可用的全局入口${explicit ? `：${explicit}` : ''}。工作流不会自动安装；请安装并登录，或设置 ${harness}_path / 改用已有模型。`);
+}
+
+// On macOS, agy reads subscription OAuth tokens from the user's Login Keychain via $HOME/Library/Keychains.
+// Expose only Library/Keychains (not ~/Library) inside the isolated HOME when AGV uses inherited subscription login,
+// and remove the symlink if the same session switches to Vertex ADC or an explicit gateway.
+async function syncMacKeychains(targetHome: string, sourceHome?: string): Promise<void> {
+  if (process.platform !== 'darwin') return;
+  const target = join(targetHome, 'Library', 'Keychains');
+  const removeIfSymlink = async () => {
+    try { if ((await lstat(target)).isSymbolicLink()) await rm(target, { force: true }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  };
+  if (!sourceHome) { await removeIfSymlink(); return; }
+  const source = resolve(sourceHome, 'Library', 'Keychains');
+  let sourceIsDir = false;
+  try { sourceIsDir = (await stat(source)).isDirectory(); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (!sourceIsDir) { await removeIfSymlink(); return; }
+  try {
+    const existing = await lstat(target);
+    if (existing.isSymbolicLink()) {
+      if (await readlink(target) === source) return;
+      await rm(target, { force: true });
+    } else return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  await symlink(source, target, 'dir');
 }
 
 export async function runCliTask(task: AgentTask, model: AgentModel, settings: WorkflowEnvironment, options: AgentOptions,
@@ -109,21 +138,34 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       ANTIGRAVITY_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'), JETSKI_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'),
       ANTIGRAVITY_GEMINI_DIR: join(data, 'home/.gemini'), GEMINI_DIR: join(data, 'home/.gemini'), AGY_LLM_GATEWAY_MODELS:settings.codex.env?.AGY_LLM_GATEWAY_MODELS||'',
     };
+    const processEnv: NodeJS.ProcessEnv = env;
     if (model.harness === 'agv') {
       // Match Google's SDK: use the host's quota settings rather than a workflow .env override.
       Object.assign(env, { GOOGLE_CLOUD_QUOTA_PROJECT: process.env.GOOGLE_CLOUD_QUOTA_PROJECT });
       if (settings.agvAdc) applyAgvAdc(env, settings.agvAdc);
-      else env.AGY_LLM_GATEWAY_MODELS = [...new Set([...(env.AGY_LLM_GATEWAY_MODELS || '').split(',').filter(Boolean), model.model])].join(',');
+      else {
+        env.AGY_LLM_GATEWAY_MODELS = [...new Set([...(env.AGY_LLM_GATEWAY_MODELS || '').split(',').filter(Boolean), model.model])].join(',');
+        if (processEnv.AGY_ADC_AUTH?.trim().toLowerCase() === 'true' && !processEnv.GOOGLE_APPLICATION_CREDENTIALS?.trim()) {
+          const adcFile = defaultAdcCredentialsFile(settings.codex.env ?? process.env);
+          if (adcFile) processEnv.GOOGLE_APPLICATION_CREDENTIALS = adcFile;
+        }
+      }
     }
     for (const path of [env.TMPDIR, env.CLAUDE_CONFIG_DIR, env.ANTIGRAVITY_APP_DATA_DIR, env.ANTIGRAVITY_GEMINI_DIR]) await mkdir(path, { recursive: true, mode: 0o700 });
     if (model.harness === 'claude') {
       await syncCredential(data, join(settings.codex.env?.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json'), join(env.CLAUDE_CONFIG_DIR, '.credentials.json'));
     }
-    if (model.harness === 'agv' && !settings.agvAdc) {
-      const sourceGemini = settings.codex.env?.ANTIGRAVITY_GEMINI_DIR || settings.codex.env?.GEMINI_DIR || join(homedir(), '.gemini');
-      await syncCredential(data, join(sourceGemini, 'oauth_creds.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'oauth_creds.json'));
-      await syncCredential(data, join(sourceGemini, 'google_accounts.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'google_accounts.json'));
-      await syncCredential(data, join(settings.codex.env?.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
+    if (model.harness === 'agv') {
+      const nativeAdc = processEnv.AGY_ADC_AUTH?.trim().toLowerCase() === 'true';
+      const usesGateway = !!(processEnv.AGY_LLM_GATEWAY_API_KEY?.trim() || processEnv.AGY_LLM_GATEWAY_URL?.trim());
+      const hostHome = settings.codex.env?.HOME?.trim() || homedir();
+      await syncMacKeychains(env.HOME, !settings.agvAdc && !nativeAdc && !usesGateway ? hostHome : undefined);
+      if (!settings.agvAdc) {
+        const sourceGemini = settings.codex.env?.ANTIGRAVITY_GEMINI_DIR || settings.codex.env?.GEMINI_DIR || join(hostHome, '.gemini');
+        await syncCredential(data, join(sourceGemini, 'oauth_creds.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'oauth_creds.json'));
+        await syncCredential(data, join(sourceGemini, 'google_accounts.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'google_accounts.json'));
+        await syncCredential(data, join(settings.codex.env?.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
+      }
     }
     const authSettings = join(log.directory, 'auth-settings.json');
     let userSettings: any = {};
