@@ -122,3 +122,76 @@ if(first)process.exitCode=1;
     assert.equal(await readFile(artifact, 'utf8'), 'saved artifact');
   } finally { await session.close(); }
 });
+
+test('agv: macOS subscription links Library/Keychains only when inheriting subscription, and native AGY_ADC_AUTH preserves default ADC path', { timeout: 10_000 }, async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'agv-auth-isolation-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const hostHome = join(root, 'host-home');
+  const hostKeychains = join(hostHome, 'Library', 'Keychains');
+  const hostAppData = join(hostHome, 'AppData', 'Roaming');
+  const hostGcloud = process.platform === 'win32' ? join(hostAppData, 'gcloud') : join(hostHome, '.config', 'gcloud');
+  const adcFile = join(hostGcloud, 'application_default_credentials.json');
+  await mkdir(hostKeychains, { recursive: true });
+  await mkdir(hostGcloud, { recursive: true });
+  await writeFile(adcFile, JSON.stringify({ project_id: 'fixture-project' }));
+
+  const executable = join(root, 'agy.mjs'), capture = join(root, 'capture.jsonl');
+  await writeFile(executable, `#!${process.execPath}
+import { appendFile, lstat, readlink } from 'node:fs/promises';
+import { join } from 'node:path';
+const args = process.argv.slice(2);
+const at = args.indexOf('--conversation'), id = at < 0 ? 'saved-session' : args[at + 1];
+let input = ''; for await (const chunk of process.stdin) input += chunk;
+const target = join(process.env.HOME, 'Library', 'Keychains');
+let keychainLink = null;
+try { if ((await lstat(target)).isSymbolicLink()) keychainLink = await readlink(target); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+await appendFile(${JSON.stringify(capture)}, JSON.stringify({
+  id, home: process.env.HOME, keychainLink,
+  adcAuth: process.env.AGY_ADC_AUTH ?? null,
+  googleCreds: process.env.GOOGLE_APPLICATION_CREDENTIALS ?? null,
+}) + '\\n');
+console.log(JSON.stringify({ event: 'result', result: { conversation_id: id, status: 'SUCCESS', response: 'done' } }));
+`, { mode: 0o700 });
+
+  const options = { cwd: root, logDirectory: join(root, 'agents') };
+  const model = parseAgentModel('gemini-4-hydrogen-medium', 'test');
+  const task = { name: 'agv-auth', prompt: 'continue', cwd: root };
+
+  const baseEnv = { agv_path: executable, HOME: hostHome, USERPROFILE: hostHome, APPDATA: hostAppData };
+
+  // 1. Inherited subscription: on macOS exposes host Library/Keychains symlink.
+  const subEnv = loadWorkflowEnvironment(baseEnv, root);
+  const first = await runCliTask(task, model, subEnv, options, new AbortController().signal);
+
+  // 2. Same session switches to native AGY_ADC_AUTH=true: resolves host ADC and removes Keychains symlink.
+  const nativeAdcEnv = loadWorkflowEnvironment({ ...baseEnv, AGY_ADC_AUTH: 'true' }, root);
+  const second = await runCliTask(task, model, nativeAdcEnv, options, new AbortController().signal, first.threadId!);
+
+  // 3. Same session switches back to subscription: re-links Library/Keychains on macOS.
+  const third = await runCliTask(task, model, subEnv, options, new AbortController().signal, second.threadId!);
+
+  // 4. Same session switches to explicit Vertex ADC protocol: keeps resolved ADC and removes Keychains symlink.
+  const vertexEnv = loadWorkflowEnvironment({ ...baseEnv, agv_protocol: 'vertex', GOOGLE_CLOUD_PROJECT: 'fixture-project' }, root);
+  const fourth = await runCliTask(task, model, vertexEnv, options, new AbortController().signal, third.threadId!);
+
+  // 5. Same session switches to explicit gateway: removes Keychains symlink too.
+  const gatewayEnv = loadWorkflowEnvironment({ ...baseEnv, agv_protocol: 'openai', agv_api_key: 'fixture-key', agv_base_url: 'https://gateway.invalid/v1' }, root);
+  const fifth = await runCliTask(task, model, gatewayEnv, options, new AbortController().signal, fourth.threadId!);
+
+  const records = (await readFile(capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(records.length, 5);
+  assert.ok(records.every(r => r.id === first.threadId && r.home === records[0].home));
+  assert.equal(fifth.threadId, first.threadId);
+  if (process.platform === 'darwin') {
+    assert.equal(records[0].keychainLink, hostKeychains);
+    assert.equal(records[1].keychainLink, null);
+    assert.equal(records[2].keychainLink, hostKeychains);
+    assert.equal(records[3].keychainLink, null);
+    assert.equal(records[4].keychainLink, null);
+  }
+  assert.equal(records[1].adcAuth, 'true');
+  assert.equal(records[1].googleCreds, adcFile);
+  assert.equal(records[3].adcAuth, 'true');
+  assert.equal(records[3].googleCreds, adcFile);
+});

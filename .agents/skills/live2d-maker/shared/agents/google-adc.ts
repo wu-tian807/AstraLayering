@@ -5,16 +5,21 @@ import type { GoogleAuth } from 'google-auth-library';
 
 export type GoogleAdc = { project: string; location: string; credentialsFile?: string };
 
-export function googleAdc(env: NodeJS.ProcessEnv, directory: string): GoogleAdc {
-  const location = env.GOOGLE_CLOUD_LOCATION?.trim() || 'global';
-  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(location)) throw new Error('GOOGLE_CLOUD_LOCATION 无效。');
-  const home = homedir();
+export function defaultAdcCredentialsFile(env: NodeJS.ProcessEnv, directory = process.cwd()): string | undefined {
+  const home = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir();
   const sdkDir = env.CLOUDSDK_CONFIG?.trim() || (process.platform === 'win32'
-    ? join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'gcloud') : join(home, '.config', 'gcloud'));
+    ? join(env.APPDATA?.trim() || join(home, 'AppData', 'Roaming'), 'gcloud') : join(home, '.config', 'gcloud'));
   const local = resolve(directory, sdkDir, 'application_default_credentials.json');
   const selected = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
   const credentialsFile = selected ? resolve(directory, selected) : existsSync(local) ? local : undefined;
   if (selected && credentialsFile && !existsSync(credentialsFile)) throw new Error('GOOGLE_APPLICATION_CREDENTIALS 指向的文件不存在。');
+  return credentialsFile;
+}
+
+export function googleAdc(env: NodeJS.ProcessEnv, directory: string): GoogleAdc {
+  const location = env.GOOGLE_CLOUD_LOCATION?.trim() || 'global';
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(location)) throw new Error('GOOGLE_CLOUD_LOCATION 无效。');
+  const credentialsFile = defaultAdcCredentialsFile(env, directory);
   let project = env.GOOGLE_CLOUD_PROJECT?.trim();
   if (!project && credentialsFile) {
     try {
