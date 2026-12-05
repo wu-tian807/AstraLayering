@@ -26,7 +26,7 @@ export class KRAPreviews {
         return true;
       } });
       if (!archive['mergedimage.png']) throw new Error('KRA 尚未保存有效的合成预览');
-      const png = await sharp(archive['mergedimage.png'], { limitInputPixels: 32_000_000 }).png().toBuffer();
+      const png = await sharp(archive['mergedimage.png']).png().toBuffer();
       const after = await stat(file);
       if (before.mtimeMs !== after.mtimeMs || before.size !== after.size) throw new Error('KRA 正在保存，请稍后刷新');
       this.cache.delete(file); this.cache.set(file, { version, png });

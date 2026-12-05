@@ -80,9 +80,9 @@ export async function publishStandardCanvas(input: string, output: string, optio
   if (options.size) {
     const nominal = sectionSizePixels(options.size);
     // The largest aligned size before the next tier starts.
-    const ceiling = nominal + 1024 - canvasGrid;
-    let bound = ceiling;
-    if (options.size !== '1K' && Math.max(metadata.width, metadata.height) < nominal) {
+    let bound = nominal + 1024 - canvasGrid;
+    // An already published reference is being recovered, so do not upscale it again.
+    if (input !== output && options.size !== '1K' && Math.max(metadata.width, metadata.height) < nominal) {
       bytes = await (options.upscale ?? upscaleReferenceImage)(bytes, options);
       metadata = await sharp(bytes).metadata();
       bound = nominal;

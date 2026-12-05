@@ -10,13 +10,26 @@ import type { ToolResult } from '../../shared/codex/function-tools.ts';
 
 const signal = new AbortController().signal;
 const canvas = { width: 100, height: 100 };
-function svg(id: string, shape: string) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g id="shape" data-group-path="${id}">${shape}</g></svg>`;
+function svg(id: string, shape: string, { width, height } = canvas) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g id="shape" data-group-path="${id}">${shape}</g></svg>`;
 }
 function info(result: ToolResult) {
   const item = result.contentItems[0];
   assert.equal(item.type, 'inputText');
   return JSON.parse(item.text);
+}
+function rasterSizes(t: TestContext) {
+  const sizes: [number, number][] = [];
+  const toBuffer = sharp.prototype.toBuffer;
+  t.mock.method(sharp.prototype, 'toBuffer', function(this: ReturnType<typeof sharp>, ...args: unknown[]) {
+    const result = Reflect.apply(toBuffer, this, args);
+    if (!(result instanceof Promise)) return result;
+    return result.then(value => {
+      if (value?.info) sizes.push([value.info.width, value.info.height]);
+      return value;
+    });
+  });
+  return sizes;
 }
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'part-layering-svg-'));
@@ -225,6 +238,62 @@ test('原分辨率漏掉的四分之一像素越界被识别，报告位置和�
   assert.equal(tip.status, 'fail');
   assert.equal(tip.outsideSamples, 1, '仅一个真实越界采样也不得按数量豁免');
   assert.deepEqual(tip.outsideBox, [80, 20, .25, .25]);
+});
+
+test('1K 非空校验复用子轮廓的 1× 渲染，父子只放大子图包围盒，空子图跳过父稿', async t => {
+  const f = await fixture(t), standard = { width: 1536, height: 1024 };
+  const parent = join(f.directory, 'parent.svg');
+  await writeFile(parent, svg('face', '<rect width="100%" height="100%"/>', standard));
+  await writeFile(f.path, svg('face', '<rect x="600" y="420" width="7" height="5"/>', standard));
+  const sizes = rasterSizes(t);
+  await validateGroupSvg(f.path, 'face', standard, parent);
+  assert.deepEqual(sizes, [[1536, 1024], [44, 36], [44, 36]]);
+
+  await writeFile(f.path, svg('face', '', standard));
+  sizes.length = 0;
+  const empty = await checkParentBounds(f.path, join(f.directory, 'missing-parent.svg'), standard);
+  assert.equal(empty.status, 'pass');
+  assert.equal(empty.scale, 4);
+  assert.deepEqual(sizes, [[1536, 1024]]);
+});
+
+test('2K 裁剪保留父稿的百分比坐标并识别半像素越界', async t => {
+  const f = await fixture(t), medium = { width: 2560, height: 1440 };
+  const parent = join(f.directory, 'parent.svg');
+  await writeFile(parent, svg('face', '<rect x="50%" y="510" width="6" height="4"/>', medium));
+  const child = '<rect x="1280" y="510" width="6" height="4"/>';
+  await writeFile(f.path, svg('face', child, medium));
+  const ok = await checkParentBounds(f.path, parent, medium);
+  assert.equal(ok.status, 'pass');
+  assert.equal(ok.scale, 2);
+
+  await writeFile(f.path, svg('face', child + '<rect x="1286" y="511" width=".5" height="1"/>', medium));
+  assert.deepEqual(await checkParentBounds(f.path, parent, medium), {
+    status: 'fail', parent, scale: 2, alphaThreshold: 128,
+    outsideSamples: 2, outsidePixels: .5, outsideBox: [1286, 511, .5, 1],
+  });
+});
+
+test('4K 全幅 1× 比较保留百分比坐标并拒绝真实越界', async t => {
+  for (const large of [{ width: 2736, height: 4096 }, { width: 5119, height: 5119 }]) {
+    await t.test(`${large.width}×${large.height}`, async t => {
+      const f = await fixture(t), parent = join(f.directory, 'parent.svg');
+      const x = Math.ceil(large.width / 2);
+      await writeFile(parent, svg('face', '<rect x="50%" y="510" width="6" height="4"/>', large));
+      const child = `<rect x="${x}" y="510" width="5" height="4"/>`;
+      await writeFile(f.path, svg('face', child, large));
+      const sizes = rasterSizes(t), ok = await checkParentBounds(f.path, parent, large);
+      assert.equal(ok.status, 'pass');
+      assert.equal(ok.scale, 1);
+      assert.deepEqual(sizes, [[large.width, large.height], [large.width, large.height]]);
+
+      await writeFile(f.path, svg('face', child + `<rect x="${x + 6}" y="511" width="1" height="1"/>`, large));
+      assert.deepEqual(await checkParentBounds(f.path, parent, large), {
+        status: 'fail', parent, scale: 1, alphaThreshold: 128,
+        outsideSamples: 1, outsidePixels: 1, outsideBox: [x + 6, 511, 1, 1],
+      });
+    });
+  }
 });
 
 test('父轮廓孔洞与分离区域继续约束子组，不用扩边或填洞掩盖越界', async t => {

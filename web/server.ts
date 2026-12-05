@@ -281,7 +281,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               if (!opts.image) throw new Error('新任务需要一张输入参考图');
               input = resolve(directory, opts.image);
             }
-            const image = sharp(input, { limitInputPixels: 40_000_000 });
+            const image = sharp(input);
             const meta = await image.metadata();
             if (!['png', 'jpeg', 'webp'].includes(meta.format) || (meta.pages ?? 1) > 1) throw new Error('请选择单张 PNG、JPG 或 WebP 图片');
             await image.resize(1, 1).raw().toBuffer();

@@ -62,6 +62,18 @@ test('无效框、重复编号或缺少图层说明先报错，不发布证据�
   await assert.rejects(readdir(f.output), { code: 'ENOENT' });
 });
 
+test('审查标注接受长边 5119 的 4K 方图并保留局部证据坐标', async t => {
+  const f = await fixture(t);
+  const image = join(f.cwd, '4k.png');
+  await sharp({ create: { width: 5119, height: 5119, channels: 3, background: '#a16b89' } }).png().toFile(image);
+  const bounds = [5117, 5118, 2, 1];
+  const result = await f.call({ image: '4k.png', regions: [{ ...region, bounds }], padding: 0 });
+  assert.deepEqual(result.canvas, [5119, 5119]);
+  assert.deepEqual(result.regions[0].crop, bounds);
+  const marked = await sharp(result.marked).metadata();
+  assert.deepEqual([marked.width, marked.height], [5119, 5119]);
+});
+
 test('框选证据支持外部输入、输出及符号链接，取消仍停止执行', async t => {
   const f = await fixture(t), directory = join(f.base, 'external'), outside = join(directory, 'outside.png');
   await mkdir(directory);

@@ -46,7 +46,7 @@ function keep(text: string, all: Piece[], kept: Set<number>): string {
 }
 
 async function mask(text: string, canvas: Canvas, scale = 1): Promise<Buffer> {
-  const { data, info } = await sharp(Buffer.from(text), { limitInputPixels: 100_000_000, density: 72 * scale })
+  const { data, info } = await sharp(Buffer.from(text), { density: 72 * scale })
     .ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
   if (info.width !== canvas.width * scale || info.height !== canvas.height * scale) throw new Error('父组完成稿画布尺寸不符');
   return data;
@@ -228,8 +228,9 @@ export async function previewParentMask(parentPath: string, region: ParentRegion
   if (!Number.isSafeInteger(scale) || scale < 1 || scale > 8) throw new Error('scale 须为 1–8 的整数');
   const outWidth = width * scale, outHeight = height * scale;
   if (outWidth * outHeight > 16_000_000) throw new Error('预览过大，请缩小 crop 或 scale');
-  const render = async (svg: string) => (await sharp(Buffer.from(updateSvgRoot(svg, { width: String(outWidth), height: String(outHeight), viewBox: crop!.join(' ') })),
-    { limitInputPixels: 100_000_000 }).ensureAlpha().raw().toBuffer());
+  const render = (svg: string) => sharp(Buffer.from(updateSvgRoot(svg, {
+    width: String(outWidth), height: String(outHeight), viewBox: crop!.join(' '),
+  }))).ensureAlpha().raw().toBuffer();
   const { found } = pieces(text);
   const clipped = clipTo(text, region, 'preview-region');
   const parent = await render(text), kept = await render(clipped), shape = await render(region.mask);

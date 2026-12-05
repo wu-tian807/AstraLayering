@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { textResult, type FunctionTool } from '../codex/function-tools.ts';
-import { svgSource, updateSvgRoot } from '../xml.ts';
+import { editXmlAttributes, svgSource, updateSvgRoot } from '../xml.ts';
 import { fromTaskPath, taskRootOf, toAgentPath, toTaskPathReal } from '../task-paths.ts';
 
 export type Canvas = { width: number; height: number };
@@ -23,7 +23,6 @@ export async function observedPath(path: string): Promise<string> {
   try { return await realpath(absolute); }
   catch { return join(await realpath(dirname(absolute)).catch(() => dirname(absolute)), basename(absolute)); }
 }
-const boundsScale = 4;
 const alphaThreshold = 128;
 
 export function createSvgReadTool(directory: string): FunctionTool {
@@ -59,7 +58,7 @@ async function svgDocument(path: string, canvas: Canvas) {
       viewBox.some((value, i) => value !== [0, 0, canvas.width, canvas.height][i])) {
     throw new Error(`SVG 必须沿用画布 viewBox="0 0 ${canvas.width} ${canvas.height}"：${path}`);
   }
-  const metadata = await sharp(bytes, { limitInputPixels: 100_000_000 }).metadata();
+  const metadata = await sharp(bytes).metadata();
   if (metadata.width !== canvas.width || metadata.height !== canvas.height) throw new Error(`SVG 画布尺寸不符：${path}`);
   return { bytes, text, root, elements: parsed.elements };
 }
@@ -82,30 +81,69 @@ export async function renderSvgCropAlpha(path: string, canvas: Canvas, crop: Svg
 }
 
 async function svgAlpha(bytes: Buffer, { width, height }: Canvas, path: string): Promise<Buffer> {
-  const { data, info } = await sharp(bytes, { limitInputPixels: 100_000_000 })
+  const { data, info } = await sharp(bytes)
     .ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
   if (info.width !== width || info.height !== height) throw new Error(`范围检查渲染尺寸不符：${path}`);
   return data;
 }
 
-// 同一四倍网格上先比较覆盖差，再二值化，避免共用曲线的抗锯齿差异被独立阈值放大。
-// 不扩张父范围、不按越界数量放行；任一个未覆盖采样达到阈值即失败。
-export async function checkParentBounds(path: string, parent: string, canvas: Canvas) {
-  const [childMask, parentMask] = await Promise.all([
-    renderSvgAlpha(path, canvas, boundsScale), renderSvgAlpha(parent, canvas, boundsScale),
-  ]);
-  const width = canvas.width * boundsScale, height = canvas.height * boundsScale;
-  let outsideSamples = 0, left = width, top = height, right = -1, bottom = -1;
-  for (let i = 0; i < childMask.length; i++) {
-    if (childMask[i] - parentMask[i] < alphaThreshold) continue;
-    outsideSamples++;
-    const x = i % width, y = Math.floor(i / width);
-    left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
+async function renderBoundsCrop(path: string, canvas: Canvas, crop: SvgCrop, scale: number): Promise<Buffer> {
+  const { text, root } = await svgDocument(path, canvas);
+  // Give the original SVG its full viewport so percentages and internal viewBoxes keep their meaning.
+  const source = editXmlAttributes(text, root, { x: null, y: null, width: String(canvas.width), height: String(canvas.height) });
+  const prolog = source.slice(0, root.start), document = source.slice(root.start);
+  const width = crop.width * scale, height = crop.height * scale;
+  const viewBox = `${crop.left} ${crop.top} ${crop.width} ${crop.height}`;
+  const svg = `${prolog}<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${viewBox}">${document}</svg>`;
+  return svgAlpha(Buffer.from(svg), { width, height }, path);
+}
+
+function boundsCrop(mask: Buffer, canvas: Canvas): SvgCrop | undefined {
+  let left = canvas.width, top = canvas.height, right = -1, bottom = -1;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === 0) continue;
+    const x = i % canvas.width, y = Math.floor(i / canvas.width);
+    left = Math.min(left, x); top = Math.min(top, y);
+    right = Math.max(right, x); bottom = Math.max(bottom, y);
   }
-  return { status: outsideSamples ? 'fail' : 'pass', parent, scale: boundsScale, alphaThreshold,
-    outsideSamples, outsidePixels: outsideSamples / (boundsScale * boundsScale),
-    outsideBox: outsideSamples ? [left / boundsScale, top / boundsScale,
-      (right - left + 1) / boundsScale, (bottom - top + 1) / boundsScale] : null };
+  if (right < left) return;
+  const padding = 2;
+  left = Math.max(0, left - padding); top = Math.max(0, top - padding);
+  return { left, top, width: Math.min(canvas.width, right + 1 + padding) - left,
+    height: Math.min(canvas.height, bottom + 1 + padding) - top };
+}
+
+// Compare alpha coverage on the same sample grid before applying the threshold.
+export async function checkParentBounds(path: string, parent: string, canvas: Canvas, childMask?: Buffer) {
+  const longest = Math.max(canvas.width, canvas.height);
+  const scale = longest <= 1536 ? 4 : longest <= 2560 ? 2 : 1;
+  const child = childMask ?? await renderSvgAlpha(path, canvas);
+  let outsideSamples = 0, left = Infinity, top = Infinity, right = -1, bottom = -1;
+
+  function compare(candidate: Buffer, allowed: Buffer, crop: SvgCrop) {
+    const stride = crop.width * scale, originX = crop.left * scale, originY = crop.top * scale;
+    for (let i = 0; i < candidate.length; i++) {
+      if (candidate[i] - allowed[i] < alphaThreshold) continue;
+      const x = originX + i % stride, y = originY + Math.floor(i / stride);
+      outsideSamples++;
+      left = Math.min(left, x); top = Math.min(top, y);
+      right = Math.max(right, x); bottom = Math.max(bottom, y);
+    }
+  }
+
+  if (scale === 1) {
+    compare(child, await renderSvgAlpha(parent, canvas), { ...canvas, left: 0, top: 0 });
+  } else {
+    const crop = boundsCrop(child, canvas);
+    if (crop) {
+      // The 1536px / 2560px tier limits keep each sampled edge at or below 6144px.
+      const [candidate, allowed] = await Promise.all([path, parent].map(file => renderBoundsCrop(file, canvas, crop, scale)));
+      compare(candidate, allowed, crop);
+    }
+  }
+  return { status: outsideSamples ? 'fail' : 'pass', parent, scale, alphaThreshold,
+    outsideSamples, outsidePixels: outsideSamples / (scale * scale),
+    outsideBox: outsideSamples ? [left / scale, top / scale, (right - left + 1) / scale, (bottom - top + 1) / scale] : null };
 }
 
 export async function validateGroupSvg(path: string, id: string, canvas: Canvas, parent?: string, allowEmpty = false): Promise<Buffer> {
@@ -118,10 +156,10 @@ export async function validateGroupSvg(path: string, id: string, canvas: Canvas,
         element.getAttribute('data-group-path') === id)) {
     throw new Error(`SVG 必须仅绑定当前组 data-group-path="${id}"，容器须有 id`);
   }
-  const mask = await renderSvgAlpha(path, canvas);
-  if (!allowEmpty && !mask.some(value => value >= 128)) throw new Error('组 SVG 没有可见填色区域');
+  const childMask = await svgAlpha(document.bytes, canvas, path);
+  if (!allowEmpty && !childMask.some(value => value >= alphaThreshold)) throw new Error('组 SVG 没有可见填色区域');
   if (parent) {
-    const bounds = await checkParentBounds(path, parent, canvas);
+    const bounds = await checkParentBounds(path, parent, canvas, childMask);
     if (bounds.status !== 'pass') throw new Error(`子组超出父轮廓：${JSON.stringify(bounds)}`);
   }
   return document.bytes;
@@ -174,7 +212,7 @@ export function createSvgPreviewTool(options: {
         if (typeof args.reference !== 'string' || !args.reference.trim() || mode === 'svg') throw new Error('reference 须为叠加对照的图片路径');
         referencePath = await realpath(fromTaskPath(root, args.reference));
         referenceBytes = await readFile(referencePath);
-        const meta = await sharp(referenceBytes, { limitInputPixels: 100_000_000 }).metadata();
+        const meta = await sharp(referenceBytes).metadata();
         if (!['png', 'jpeg', 'webp'].includes(meta.format ?? '')) throw new Error('对照图片须为 PNG、JPEG 或 WebP');
         if (fixedReference) {
           if (meta.autoOrient.width !== options.canvas.width || meta.autoOrient.height !== options.canvas.height) {

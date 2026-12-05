@@ -7,7 +7,7 @@ import type { FunctionTool } from '../codex/function-tools.ts';
 import { fromTaskPath, taskRootOf, toAgentPath } from '../task-paths.ts';
 
 export async function bitmapPreview(bytes: Buffer, selection: unknown, scale: number, signal: AbortSignal, format?: 'png') {
-  const source = sharp(bytes, { limitInputPixels: 100_000_000 });
+  const source = sharp(bytes);
   const meta = await source.metadata().catch(error => { throw Error('无法读取图片尺寸或格式', { cause: error }); });
   if (format && meta.format !== format) throw Error('图片须为 PNG');
   const { width, height } = meta.autoOrient;
