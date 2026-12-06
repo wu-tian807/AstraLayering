@@ -5,6 +5,7 @@
 | 软件 | 何时需要 |
 | --- | --- |
 | Node.js 24.12+、Git | 工作台和制作管线 |
+| Python 3.12（含 Pillow、numpy） | 制作管线图像与几何辅助脚本；任务启动时自动准备到 `data/python/` |
 | Krita | 人物／衣服绘制、组装、阴影和九轴 |
 | Codex 登录认证或 API 配置 | 默认模型方案；补丁版 CLI 由管线准备 |
 | C/C++ 编译工具 | 构建 Codex 补丁：macOS 用 Xcode Command Line Tools，Windows 用 Visual Studio Build Tools 的 C++ 桌面开发组件，Ubuntu／Debian 用 build-essential |
@@ -52,7 +53,7 @@ pnpm character-assembly --name my-character --dir /绝对路径/运行根目录 
 
 macOS 12+（Metal）和 Windows 10+ x64（Vulkan 计算）通过检测后可用 `2K` 至 `4K`。Linux 或检测未通过时使用 `1K`。远程工作台以服务器的检测结果为准。
 
-启动 `2K` 至 `4K` 任务时，管线自动准备 Upscayl。进度见“运行环境准备”，失败原因见 `workflow.log`。
+任务启动时，管线自动将独立 Python 3.12（含 Pillow 与 numpy）准备到 `.agents/skills/live2d-maker/data/python/` 并注入 agent 子进程；启动 `2K` 至 `4K` 任务时自动准备 Upscayl。也可以提前运行 `pnpm build:python` 预装托管 Python。进度见“运行环境准备”，失败原因见 `workflow.log`。
 
 ## 模型 CLI 与生图
 

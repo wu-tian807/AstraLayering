@@ -17,7 +17,9 @@ import { fakeModelCatalog, fakePatchedCodex, patchedCodexCapabilities } from '..
 // Real background workers inherit this and pass the Codex startup check without a build.
 process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
 process.env.ASTRA_TEST_UPSCAYL = 'fixture';
+process.env.ASTRA_TEST_MANAGED_PYTHON = 'fixture';
 process.env.ASTRA_TEST_FFMPEG = 'fixture';
+
 
 const cli = fileURLToPath(new URL('../run.ts', import.meta.url));
 async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' = 'completed') {

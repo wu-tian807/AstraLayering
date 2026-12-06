@@ -20,6 +20,7 @@ import { readDressup } from '../shared/part/dressup.ts';
 import { AgentSlotPool, agentSlotsVariable } from './agent-slots.ts';
 import { prepareRunCatalog, sharedCatalogVariable, type SharedCatalog } from '../shared/codex/catalog.ts';
 import { appServerCommand } from '../shared/codex/tool-agent.ts';
+import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
@@ -113,6 +114,7 @@ export async function runTask(options: TaskOptions, dependencies: {
   environment?: WorkflowEnvironment;
   preflight?: (path: string) => Promise<KritaInstallation>;
   preflightAgents?: typeof preflightAgentSteps;
+  preparePython?: typeof ensurePython;
   prepareUpscale?: typeof ensureUpscayl;
   prepareFFmpeg?: typeof ensureFFmpeg;
   upscaleEnvironment?: UpscaleEnvironmentCheck;
@@ -157,7 +159,11 @@ export async function runTask(options: TaskOptions, dependencies: {
       error => log.write('停止请求读取失败：' + formatAgentError(error)));
     const runId = run.runner.id;
     const report: ReportPreparation = event => log.preparation(runId, event);
+    if (!dependencies.execute || dependencies.preparePython) {
+      await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
+    }
     const selected = selectedSections(run.from, run.to);
+
     if (run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
