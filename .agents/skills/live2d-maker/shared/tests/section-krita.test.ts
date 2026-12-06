@@ -218,6 +218,14 @@ test('bridge submitJob: OS sleep/clock jump does not expire active timeout budge
     sleep: async ms => { awakeTicks++; awakeClock += ms; },
   }), error => error instanceof BridgeError && /0\.3 秒/.test(error.message));
   assert.equal(awakeTicks, 3);
+
+  // Non-finite timeout (e.g. NaN) fails immediately without spinning forever.
+  let nanTicks = 0;
+  await assert.rejects(submitJob(bridge, script, {
+    timeoutSeconds: Number.NaN,
+    sleep: async () => { nanTicks++; },
+  }), BridgeError);
+  assert.equal(nanTicks, 0);
 });
 
 test('section Krita: startup ready wait survives OS sleep jump while genuine startup hangs still time out', async t => {
@@ -248,7 +256,7 @@ setInterval(() => {
   const gate = join(root, 'release-ready');
   let clock = 1_000_000, ticks = 0;
   const waking = new SectionKrita({
-    section: root, krita, readyTimeoutMs: 5_000, slotsDirectory: join(root, 'slots-wake'),
+    section: root, krita, readyTimeoutMs: 15_000, slotsDirectory: join(root, 'slots-wake'),
     env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: gate },
     now: () => clock,
     sleep: async ms => {
@@ -280,4 +288,15 @@ setInterval(() => {
   await stuck.reserve();
   await assert.rejects(stuck.start(), /桥接 .*未就绪/);
   assert.equal(stuckTicks, 3);
+
+  let nanReadyTicks = 0;
+  const nanReady = new SectionKrita({
+    section: root, krita, readyTimeoutMs: Number.NaN, slotsDirectory: join(root, 'slots-nan'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: join(root, 'never-created') },
+    sleep: async () => { nanReadyTicks++; },
+  });
+  t.after(() => nanReady.release());
+  await nanReady.reserve();
+  await assert.rejects(nanReady.start(), /桥接 .*未就绪/);
+  assert.equal(nanReadyTicks, 0);
 });

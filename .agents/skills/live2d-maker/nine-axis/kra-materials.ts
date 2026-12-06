@@ -142,6 +142,37 @@ export function checkNativeProtection(before: MaterialBuilt, after: MaterialBuil
   }
 }
 
+const recoveringBridges = new WeakMap<SectionKrita, Promise<void>>();
+
+function waitForPromise(promise: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      () => { signal.removeEventListener('abort', onAbort); resolve(); },
+      error => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
+}
+
+async function recoverBridge(instance: SectionKrita, failedBridge: string | undefined, signal?: AbortSignal): Promise<void> {
+  for (;;) {
+    signal?.throwIfAborted();
+    const inFlight = recoveringBridges.get(instance);
+    if (!inFlight) break;
+    await waitForPromise(inFlight, signal);
+  }
+  // Another concurrent caller already replaced the failed bridge with a fresh Krita.
+  if (instance.bridge && instance.bridge !== failedBridge) return;
+  const attempt = instance.restart(signal);
+  const settled = attempt.then(() => {}, () => {});
+  recoveringBridges.set(instance, settled);
+  try { await attempt; }
+  finally { if (recoveringBridges.get(instance) === settled) recoveringBridges.delete(instance); }
+}
+
 /** Native export is read-only. Never reuse a user's open, possibly unsaved,
  * document: the saved KRA revision is the reproducible source of this preview. */
 export function nativeMaterialExport(
@@ -226,8 +257,10 @@ finally:
     doc.close()
 result = exported
 `);
+    let failedBridge = instance.bridge;
     const run = async (): Promise<BridgeResult> => {
       await prepare(instance, signal);
+      failedBridge = instance.bridge;
       return submit(instance.bridge!, script, { signal });
     };
     let reply: BridgeResult;
@@ -236,7 +269,7 @@ result = exported
     } catch (error) {
       // Read-only derived export can safely recover once from a hung or exited Krita.
       if (!(error instanceof BridgeError) || signal?.aborted) throw error;
-      await instance.restart(signal);
+      await recoverBridge(instance, failedBridge, signal);
       reply = await run();
     }
     if (!reply.ok || !Array.isArray(reply.result)) throw Error('九轴 KRA 图层导出失败：' + (reply.error || reply.stderr || JSON.stringify(reply.hints)));

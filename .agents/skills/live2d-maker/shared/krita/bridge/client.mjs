@@ -29,7 +29,7 @@ export async function submitJob(bridge, script, {
   const jobs = ready.jobs ?? join(bridge, 'jobs'), staged = join(jobs, `${id}.py.tmp`);
   await copyFile(script, staged);
   await rename(staged, join(jobs, `${id}.py`));
-  const limitMs = Math.max(0, timeoutSeconds) * 1000;
+  const limitMs = Number.isFinite(timeoutSeconds) ? Math.max(0, timeoutSeconds) * 1000 : 0;
   let elapsedMs = 0, last = now();
   for (;;) {
     signal?.throwIfAborted();

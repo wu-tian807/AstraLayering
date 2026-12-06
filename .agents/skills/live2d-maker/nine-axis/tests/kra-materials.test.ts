@@ -402,4 +402,43 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
     submit: async () => ({ id: 'e', ok: false, error: 'Missing KRA layer' }),
   })('/fake/doc.kra', root, [row], []), /Missing KRA layer/);
   assert.equal(scriptRestarts, 0);
+
+  // 4. Concurrent callers failing on the same dead bridge coalesce onto a single restart.
+  let sharedRestarts = 0, releaseRestart!: () => void;
+  const restartStarted = new Promise<void>(resolve => { releaseRestart = resolve; });
+  let finishRestart!: () => void;
+  const restartGate = new Promise<void>(resolve => { finishRestart = resolve; });
+  const sharedKrita = {
+    bridge: '/fake/shared-1',
+    async restart() {
+      sharedRestarts++;
+      releaseRestart();
+      await restartGate;
+      this.bridge = `/fake/shared-${sharedRestarts + 1}`;
+    },
+  } as unknown as SectionKrita;
+  const dirA = join(root, 'a'), dirB = join(root, 'b');
+  await Promise.all([mkdir(dirA, { recursive: true }), mkdir(dirB, { recursive: true })]);
+  let failOnce = 0;
+  const sharedExporter = nativeMaterialExport(async () => sharedKrita, {
+    prepare: async () => ({ id: 'p', ok: true }),
+    submit: async bridge => {
+      if (bridge === '/fake/shared-1') {
+        failOnce++;
+        throw new BridgeError('shared Krita hung');
+      }
+      assert.equal(bridge, '/fake/shared-2');
+      return { id: 'ok', ok: true, result: [row] };
+    },
+  });
+  const pendingA = sharedExporter('/fake/doc.kra', dirA, [row], []);
+  const pendingB = sharedExporter('/fake/doc.kra', dirB, [row], []);
+  await restartStarted;
+  await new Promise(resolve => setTimeout(resolve, 15));
+  finishRestart();
+  const [resA, resB] = await Promise.all([pendingA, pendingB]);
+  assert.deepEqual(resA, [row]);
+  assert.deepEqual(resB, [row]);
+  assert.equal(failOnce, 2);
+  assert.equal(sharedRestarts, 1);
 });

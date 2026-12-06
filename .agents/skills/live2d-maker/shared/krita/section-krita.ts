@@ -347,7 +347,8 @@ export class SectionKrita {
         resolve();
       }));
       live.add(this);
-      const timeout = Math.max(0, this.options.readyTimeoutMs ?? 120_000);
+      const rawTimeout = this.options.readyTimeoutMs ?? 120_000;
+      const timeout = Number.isFinite(rawTimeout) ? Math.max(0, rawTimeout) : 0;
       const now = this.options.now ?? Date.now;
       const sleep = this.options.sleep ?? ((ms: number, abort?: AbortSignal) => delay(ms, undefined, abort ? { signal: abort } : undefined));
       let elapsedMs = 0, last = now();
