@@ -48,7 +48,7 @@ test('同名任务可在不同 root 独立准备、读取上游、按 name 续�
     const person = { async simplify(input: string, output: string) { personCalls++; await copyFile(input, output); },
       async generateStandardReference() { assert.fail('original already has transparency'); },
       async baseSubject(input: string, output: string) { personCalls++; await copyFile(input, output); } };
-    const refs = await preparePerson({ runName: name, dir, image: 'ref.png' }, person);
+    const refs = await preparePerson({ runName: name, dir, image: 'ref.png', standard: false }, person);
     assert.equal(refs.directory, join(task, 'part-layering/references'));
     await rm(join(task, 'ref.png'));
     assert.deepEqual(await preparePerson({ runName: name, dir }, person), refs);
