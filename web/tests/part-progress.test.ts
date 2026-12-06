@@ -75,7 +75,7 @@ for (const section of ['part-layering', 'clothing-part-layering']) test(`${secti
   await f.mark('step09_outline/body');
   assert.equal((await f.get()).part.groups[0].webPhases.review, 'done');
   assert.deepEqual((await f.get()).part.groups[0].webReviewRounds.map((round: any) => [round.review.status, round.repair.status]),
-    [['done', 'skipped']]);
+    section === 'part-layering' ? [['done', 'skipped']] : [['done', 'skipped'], ['skipped', 'skipped']]);
   await f.put('step09_outline/body/review.json', { groupId: 'body', reviews: [review, { ...review, verdict: 'revise', candidateHash: 'old', repairedCandidateHash: svgHash(svg) }] });
   assert.equal((await f.get()).part.groups[0].webPhases.review, 'done');
   await f.put('step10_reduce/depth01/body.svg', svg);
@@ -138,7 +138,7 @@ for (const section of ['part-layering', 'clothing-part-layering']) test(`${secti
   assert.equal(node.webReviewSkip.skip, true);
   assert.equal(node.webReviewSkip.reason, node.webDetails.review);
   assert.deepEqual(node.webReviewRounds.map((round: any) => [round.review.status, round.repair.status]),
-    [['skipped', 'skipped']]);
+    section === 'part-layering' ? [['skipped', 'skipped']] : [['skipped', 'skipped'], ['skipped', 'skipped']]);
   assert.ok(node.webReviewRounds.every((round: any) => round.review.reportIndex === undefined && round.repair.reportIndex === undefined));
   assert.equal(value.files.some(file => file.endsWith('/review.json')), false, 'skipped reviews have no invented report');
   await f.put('step10_reduce/depth01/iris.svg', hiddenSource);
@@ -576,11 +576,14 @@ test('a failed extra review call does not replace the recorded outline review an
   assert.deepEqual(node.webReviewRounds.map((round: any) => [round.review.status, round.repair.status]), [['done', 'done']]);
 });
 
-test('collapsed and expanded groups list the same stage nodes', async t => {
-  const f = await fixture(t);
+for (const [section, reviewCards] of [
+  ['part-layering', [['review-1', '轮廓复核'], ['repair-1', '返修']]],
+  ['clothing-part-layering', [['review-1', '轮廓复核 1'], ['repair-1', '返修 1'], ['review-2', '轮廓复核 2'], ['repair-2', '返修 2']]],
+] as const) test(`${section}: collapsed and expanded groups read the same stage nodes`, async t => {
+  const f = await fixture(t, section);
   await f.put('groups.json', { groups: [{ id: 'body', groups: [] }] });
   const node = (await f.get()).part.groups[0];
-  const nodes = groupStageNodes(node, 'part-layering', 'body');
-  assert.deepEqual(nodes.map(item => item.id), ['outline', 'review-1', 'repair-1', 'reduction', 'completion', 'completionCheck', 'children']);
-  assert.deepEqual(nodes.slice(1, 3).map(item => item.title), ['轮廓复核', '返修']);
+  const nodes = groupStageNodes(node, section, 'body');
+  assert.deepEqual(nodes.map(item => item.id), ['outline', ...reviewCards.map(([id]) => id), 'reduction', 'completion', 'completionCheck', 'children']);
+  assert.deepEqual(nodes.slice(1, 1 + reviewCards.length).map(({ id, title }) => [id, title]), reviewCards);
 });

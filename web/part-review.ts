@@ -14,67 +14,86 @@ export function partReviewSkip(group: { hiddenInReference?: boolean; outlineFrom
   return { skip: !!reason && prepared === 'completed' && hasOutline, reason };
 }
 
-export function partReviewRounds(groupId: string, report: ReviewReport | undefined, outline: Buffer | undefined,
+export function partReviewRounds(maxRounds: number, groupId: string, report: ReviewReport | undefined, outline: Buffer | undefined,
   calls: AgentCall[], active: boolean, skip: ReviewSkip = { skip: false, reason: '' }, markerStatus?: ExecutionStatus): PartReviewRound[] {
-  if (skip.skip) return [{ round: 1,
-    review: { status: 'skipped', detail: skip.reason },
-    repair: { status: 'skipped', detail: '轮廓复核已跳过，无需返修' },
-  }];
-  const round: PartReviewRound = { round: 1,
-    review: { status: 'pending', detail: '等待轮廓复核' },
-    repair: { status: 'pending', detail: '等待轮廓复核意见' },
-  };
+  const rounds: PartReviewRound[] = Array.from({ length: maxRounds }, (_, index) => ({
+    round: index + 1,
+    review: skip.skip ? { status: 'skipped', detail: skip.reason } : { status: 'pending', detail: '等待轮廓复核' },
+    repair: skip.skip ? { status: 'skipped', detail: '轮廓复核已跳过，无需返修' } : { status: 'pending', detail: '等待本轮复核意见' },
+  }));
+  if (skip.skip) return rounds;
+
   const reviews = report?.groupId === groupId && Array.isArray(report.reviews)
     ? report.reviews.flatMap((review, index) => review && ['pass', 'revise', 'blocked'].includes(review.verdict)
       && typeof review.candidateHash === 'string' && typeof review.feedback === 'string' ? [{ review, index }] : []) : [];
-  const entry = reviews.find(({ review }) => review.verdict !== 'blocked') ?? reviews.at(-1);
-  if (entry) {
-    const { review, index } = entry;
-    const repaired = !!outline && matchesHash(outline, review.repairedCandidateHash);
-    const confirmed = repaired || (!!outline && matchesHash(outline, review.candidateHash));
-    const carried: ExecutionStatus = markerStatus && !['failed', 'interrupted'].includes(markerStatus) ? markerStatus : 'pending';
-    round.review = { status: review.verdict !== 'blocked' && confirmed ? 'done' : carried, reportIndex: index,
+  const quality = reviews.filter(({ review }) => review.verdict !== 'blocked').slice(0, maxRounds);
+  // Confirm earlier rounds through the candidate reviewed in the next round.
+  const confirmed = new Set<number>(), repaired = new Set<number>();
+  let downstream: string | undefined;
+  for (let i = quality.length - 1; i >= 0; i--) {
+    const { review, index } = quality[i];
+    const matches = (hash: unknown) => downstream === undefined
+      ? !!outline && matchesHash(outline, hash) : downstream === hash;
+    if (!matches(review.candidateHash) && !matches(review.repairedCandidateHash)) break;
+    confirmed.add(index);
+    if (matches(review.repairedCandidateHash)) repaired.add(index);
+    downstream = review.candidateHash;
+  }
+
+  const carried: ExecutionStatus = markerStatus && !['failed', 'interrupted'].includes(markerStatus) ? markerStatus : 'pending';
+  let completed = 0;
+  for (const { review, index } of reviews) {
+    if (completed >= maxRounds) break;
+    const round = rounds[completed];
+    round.review = { status: confirmed.has(index) ? 'done' : carried, reportIndex: index,
       detail: review.verdict === 'blocked' ? '复核受阻，本次不消耗质量轮次' : review.verdict === 'pass' ? '复核通过' : '已提交返修意见' };
-    if (!confirmed && review.verdict !== 'blocked' && markerStatus !== 'done') round.review.detail += ' · 与当前稿未匹配';
-    if (review.verdict === 'pass' && (confirmed || markerStatus === 'done')) {
+    if (!confirmed.has(index) && review.verdict !== 'blocked' && markerStatus !== 'done') round.review.detail += ' · 与当前稿未匹配';
+    if (review.verdict === 'blocked') continue;
+    completed++;
+    if (review.verdict === 'pass' && (confirmed.has(index) || markerStatus === 'done')) {
       round.repair = { status: 'skipped', detail: '复核通过，无需返修' };
-    } else if (review.verdict === 'revise') {
-      round.repair = { status: repaired ? 'done' : review.repairedCandidateHash ? carried : 'pending',
-        reportIndex: index, detail: repaired || (review.repairedCandidateHash && markerStatus === 'done') ? '已按复核意见返修并自检'
+      for (const later of rounds.slice(completed)) {
+        later.review = { status: 'skipped', detail: `第 ${completed} 轮通过，无需继续复核` };
+        later.repair = { status: 'skipped', detail: `第 ${completed} 轮通过，无需继续返修` };
+      }
+      break;
+    }
+    if (review.verdict === 'revise') {
+      round.repair = { status: repaired.has(index) ? 'done' : review.repairedCandidateHash ? carried : 'pending',
+        reportIndex: index, detail: repaired.has(index) || (review.repairedCandidateHash && markerStatus === 'done') ? '已按复核意见返修并自检'
           : review.repairedCandidateHash ? '已记录返修 · 与当前稿未匹配' : '等待返修并自检' };
     }
   }
-  const latest = new Map<'review' | 'repair', AgentCall>();
-  for (const call of calls) {
-    const mode = call.name === `组轮廓review-${groupId}` ? 'review'
-      : call.name === `组轮廓返修-${groupId}` ? 'repair' : undefined;
-    if (!mode) continue;
-    const submitted = mode === 'review'
-      ? reviews.find(({ review }) => Date.parse(review.updatedAt) >= call.mtime)
-      : reviews.filter(({ review }) => review.verdict === 'revise' &&
-        (!review.updatedAt || Date.parse(review.updatedAt) <= call.mtime)).at(-1);
-    const precedingReview = reviews.some(({ review, index }) => review.verdict !== 'blocked' &&
-      (submitted ? index < submitted.index : !review.updatedAt || Date.parse(review.updatedAt) < call.mtime));
-    if (!precedingReview) latest.set(mode, call);
-  }
-  for (const [mode, call] of latest) {
-    const observation = round[mode];
-    if (markerStatus === 'done' || markerStatus === 'pending') continue;
-    if (call.failed) { observation.status = 'failed'; observation.detail = '调用失败，请查看运行记录'; }
-    else if (active && throttled(call)) { observation.status = 'throttled'; observation.detail = call.retryError!; }
-    else if (active && !call.finished) {
-      observation.status = 'running'; observation.detail = mode === 'review' ? '正在复核轮廓' : '正在按复核意见返修';
+
+  if (markerStatus !== 'done' && markerStatus !== 'pending') {
+    const latest = new Map<PartReviewRound['review'], { mode: 'review' | 'repair'; call: AgentCall }>();
+    for (const call of calls) {
+      const mode = call.name === `组轮廓review-${groupId}` ? 'review'
+        : call.name === `组轮廓返修-${groupId}` ? 'repair' : undefined;
+      if (!mode) continue;
+      const submitted = mode === 'review'
+        ? reviews.find(({ review }) => Date.parse(review.updatedAt) >= call.mtime)
+        : reviews.filter(({ review }) => review.verdict === 'revise' &&
+          (!review.updatedAt || Date.parse(review.updatedAt) <= call.mtime)).at(-1);
+      const preceding = reviews.filter(({ review, index }) => review.verdict !== 'blocked' &&
+        (submitted ? index < submitted.index : !review.updatedAt || Date.parse(review.updatedAt) < call.mtime)).length;
+      const observation = rounds[preceding]?.[mode];
+      if (observation && observation.status !== 'skipped') latest.set(observation, { mode, call });
+    }
+    for (const [observation, { mode, call }] of latest) {
+      if (call.failed) { observation.status = 'failed'; observation.detail = '调用失败，请查看运行记录'; }
+      else if (active && throttled(call)) { observation.status = 'throttled'; observation.detail = call.retryError!; }
+      else if (active && !call.finished) {
+        observation.status = 'running'; observation.detail = mode === 'review' ? '正在复核轮廓' : '正在按复核意见返修';
+      }
     }
   }
-  // These rounds share the outline step's marker. An old or omitted report
-  // cannot reopen a completed step or leave an unfinished round running forever.
-  // A stop on the shared marker names no round: only a call that really failed
-  // (or was interrupted) above carries it, and unstarted rounds stay pending.
-  if (markerStatus) for (const mode of ['review', 'repair'] as const) {
-    const observation = round[mode];
-    if (markerStatus === 'done') {
-      if (observation.status !== 'skipped') observation.status = observation.reportIndex === undefined ? 'skipped' : 'done';
-    } else if (markerStatus === 'pending') observation.status = 'pending';
+
+  // All rounds share the outline marker. Missing reports cannot reopen a completed step.
+  for (const round of rounds) for (const observation of [round.review, round.repair]) {
+    if (observation.status === 'skipped') continue;
+    if (markerStatus === 'done') observation.status = observation.reportIndex === undefined ? 'skipped' : 'done';
+    if (markerStatus === 'pending') observation.status = 'pending';
   }
-  return [round];
+  return rounds;
 }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { artifactPath, matchesHash, reportPath, reviewedArtifact, stepDraftPath } from '../.agents/skills/live2d-maker/shared/part/artifact-facts.ts';
 import { groupStepId, layerStepId } from '../.agents/skills/live2d-maker/shared/part/part-steps.ts';
+import { outlineReviewLimit } from '../.agents/skills/live2d-maker/shared/part/profile.ts';
 import { readStep, type StepStatus } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { safePath, webFilePath } from './files.ts';
 import { currentAgentCalls, throttled, type AgentCall } from './agent-progress.ts';
@@ -22,6 +23,7 @@ export async function stepStatus(directory: string, section: string, id: string)
 // previews and details, including when an export omitted intermediate files.
 export async function partProgress(directory: string, section: string, groups: any[], files: Set<string>,
   json: (path: string) => Promise<any>, errors: string[], activeSince?: string, failedSince?: string, failed = !!failedSince) {
+  const maxReviews = outlineReviewLimit(section);
   const bytes = new Map<string, Promise<Buffer | undefined>>();
   const read = (path: string) => {
     if (!bytes.has(path)) bytes.set(path, (async () => {
@@ -68,7 +70,7 @@ export async function partProgress(directory: string, section: string, groups: a
     const report = await json(webFilePath(reportPath(section, node.id, 'review')));
     const validReport = report?.groupId === node.id && Array.isArray(report.reviews);
     reviewInputs.set(node, { report: validReport ? report : undefined, outline });
-    const reviewed = outline && validReport ? reviewedArtifact(outline, path('outline'), report) : undefined;
+    const reviewed = outline && validReport ? reviewedArtifact(outline, path('outline'), report, maxReviews) : undefined;
     const last = validReport ? report.reviews.at(-1) : undefined;
     mark('review', prepared, !!report, skipped ? skipDetail : reviewed ? reviewed.note ?? '复核通过'
       : last && outline && matchesHash(outline, last.candidateHash)
@@ -145,7 +147,7 @@ export async function partProgress(directory: string, section: string, groups: a
     const shared = !!stop && !node.webReviewSkip.skip;
     if (shared && reviewed && node.webPhases.outline === stop) node.webPhases.outline = outline ? 'available' : 'pending';
     if (shared && !reviewed && node.webPhases.review === stop) { node.webPhases.review = 'pending'; node.webMessages.review = statusLabel('pending'); }
-    node.webReviewRounds = partReviewRounds(node.id, report, outline, calls, !!activeSince, node.webReviewSkip,
+    node.webReviewRounds = partReviewRounds(maxReviews, node.id, report, outline, calls, !!activeSince, node.webReviewSkip,
       node.webPhases.review);
     if (shared && reviewed && node.webPhases.review === stop) {
       const items = node.webReviewRounds.flatMap((round: any) => [round.review, round.repair]);

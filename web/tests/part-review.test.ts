@@ -13,8 +13,8 @@ const review = (candidate: Buffer, verdict: Review['verdict'], time: number, rep
 const call = (mode: 'review' | 'repair', time: number, finished = false, failed = false): AgentCall => ({
   name: `组轮廓${mode === 'review' ? 'review' : '返修'}-face`, step: '', request: `agents/${time}/request.json`, mtime: time, finished, failed,
 });
-const observe = (reviews: Review[], outline = initial, calls: AgentCall[] = [], active = false) =>
-  partReviewRounds('face', { groupId: 'face', reviews }, outline, calls, active);
+const observe = (reviews: Review[], outline = initial, calls: AgentCall[] = [], active = false, maxRounds = 1) =>
+  partReviewRounds(maxRounds, 'face', { groupId: 'face', reviews }, outline, calls, active);
 const states = (rounds: ReturnType<typeof observe>) => rounds.flatMap(round => [round.review.status, round.repair.status]);
 
 test('one skip decision covers different reasons and requires a completed outline', () => {
@@ -25,7 +25,7 @@ test('one skip decision covers different reasons and requires a completed outlin
     assert.equal(partReviewSkip(group, 'completed', false).skip, false);
     const decision = partReviewSkip(group, 'completed', true);
     assert.equal(decision.skip, true);
-    const rounds = partReviewRounds('face', undefined, initial,
+    const rounds = partReviewRounds(1, 'face', undefined, initial,
       [call('review', 10, true, true), call('repair', 20)], true, decision);
     assert.deepEqual(states(rounds), ['skipped', 'skipped']);
     assert.ok(rounds.every(round => round.review.detail === decision.reason));
@@ -45,14 +45,19 @@ test('one review remains active until its call finishes and a repaired outline n
 
 test('only the first quality review and its repair are displayed', () => {
   const reviews = [review(initial, 'revise', 20, repaired1), review(repaired1, 'revise', 50, repaired2)];
-  const rounds = partReviewRounds('face', { groupId: 'face', reviews }, repaired2, [], false, undefined, 'done');
+  const rounds = partReviewRounds(1, 'face', { groupId: 'face', reviews }, repaired2, [], false, undefined, 'done');
   assert.deepEqual(states(rounds), ['done', 'done']);
   assert.equal(rounds[0].review.reportIndex, 0);
   assert.equal(rounds[0].repair.reportIndex, 0);
 });
 
-test('a pass skips its repair', () => {
-  assert.deepEqual(states(observe([review(initial, 'pass', 20)])), ['done', 'skipped']);
+test('a pass skips its repair and any later rounds', () => {
+  const pass = review(initial, 'pass', 20);
+  assert.deepEqual(states(observe([pass])), ['done', 'skipped']);
+  assert.deepEqual(states(observe([pass], initial, [call('review', 30, true, true)], true, 2)),
+    ['done', 'skipped', 'skipped', 'skipped']);
+  const afterRepair = [review(initial, 'revise', 20, repaired1), review(repaired1, 'pass', 50)];
+  assert.deepEqual(states(observe(afterRepair, repaired1, [], false, 2)), ['done', 'done', 'done', 'skipped']);
 });
 
 test('blocked inspections do not consume a quality round or hide their feedback', () => {
@@ -71,7 +76,7 @@ test('stale or mismatched reports cannot mark current artwork complete or skip w
   assert.deepEqual(states(observe([review(initial, 'pass', 20)], repaired2)), ['pending', 'pending']);
   const reviews = [review(initial, 'revise', 20, repaired1)];
   assert.deepEqual(states(observe(reviews, Buffer.from('<svg>unrelated</svg>'))), ['pending', 'pending']);
-  assert.deepEqual(states(partReviewRounds('face', { groupId: 'other', reviews }, repaired2, [], false)), ['pending', 'pending']);
+  assert.deepEqual(states(partReviewRounds(1, 'face', { groupId: 'other', reviews }, repaired2, [], false)), ['pending', 'pending']);
 });
 
 test('repair retries, failures and replacement calls stay on the repair card', () => {
@@ -83,12 +88,13 @@ test('repair retries, failures and replacement calls stay on the repair card', (
   assert.deepEqual(states(observe(reviews, initial, calls, false)), ['done', 'pending'], 'stopped requests do not stay running');
 });
 
-for (const section of ['part-layering', 'clothing-part-layering']) test(`${section}: expanded cards show one review and repair and stage previews follow drafts`, () => {
-  const rounds = observe([review(initial, 'revise', 20, repaired1)], repaired1);
+for (const [section, maxRounds] of [['part-layering', 1], ['clothing-part-layering', 2]] as const) test(`${section}: each card links to its own round and stage previews follow drafts`, () => {
+  const reviews = [review(initial, 'revise', 20, repaired1), review(repaired1, 'revise', 50, repaired2)].slice(0, maxRounds);
+  const rounds = observe(reviews, maxRounds === 1 ? repaired1 : repaired2, [], false, maxRounds);
   const steps = groupReviewSteps({ webReviewRounds: rounds }, section, 'face');
-  assert.deepEqual(steps.map(step => [step.id, step.title]), [['review-1', '轮廓复核'], ['repair-1', '返修']]);
-  assert.deepEqual(steps.map(step => step.artifacts[0].reviewIndex), [0, 0]);
-  const report: ReviewReport = { groupId: 'face', reviews: [review(initial, 'revise', 20, repaired1)] };
+  assert.deepEqual(steps.map(step => step.status), maxRounds === 1 ? ['done', 'done'] : ['done', 'done', 'done', 'done']);
+  assert.deepEqual(steps.map(step => step.artifacts[0].reviewIndex), maxRounds === 1 ? [0, 0] : [0, 0, 1, 1]);
+  const report: ReviewReport = { groupId: 'face', reviews };
   assert.ok(reviewReportText(JSON.stringify(report), steps[0].artifacts[0]).includes(report.reviews[0].feedback));
   assert.ok(reviewReportText(JSON.stringify(report), steps[1].artifacts[0]).includes('已按本轮意见返修并自检'));
   const artifacts = groupArtifacts(section, { id: 'face' }, 0);
