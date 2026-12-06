@@ -77,10 +77,11 @@ export function formatLayeringSummary(groups: GroupNode[]): string[] {
     const stage = groupStages.find(stage => group.steps[stage].status === 'failed')
       ?? groupStages.find(stage => group.steps[stage].status !== 'completed');
     const repaired = review.output?.reviewOutcome === 'repaired';
-    if (!stage) return `[${group.id}] 本组流程已完成（${nodeKind(group)}）${repaired ? `；轮廓：${review.output!.note ?? '两轮返修及自检完成，不再复审'}` : ''}`;
+    const repairNote = review.output?.note ?? '返修及自检完成';
+    if (!stage) return `[${group.id}] 本组流程已完成（${nodeKind(group)}）${repaired ? `；轮廓：${repairNote}` : ''}`;
     const step = group.steps[stage];
     const reviewLabel = review.status === 'completed'
-      ? repaired ? `轮廓：${review.output!.note ?? '两轮返修及自检完成，不再复审'}` : '轮廓 review 已通过'
+      ? repaired ? `轮廓：${repairNote}` : '轮廓 review 已通过'
       : '轮廓 review 尚未通过';
     const detail = step.status === 'failed' ? `失败：${step.message}`
       : step.message?.includes('：待接入') ? '待接入'

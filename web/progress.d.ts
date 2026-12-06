@@ -1,6 +1,6 @@
 export type ProgressStatus = 'pending' | 'running' | 'throttled' | 'available' | 'done' | 'failed' | 'interrupted' | 'unconfirmed';
 export type GroupPhase = 'outline' | 'review' | 'reduction' | 'completion' | 'completionCheck' | 'children';
-export type ReviewPhase = 'review-1' | 'repair-1' | 'review-2' | 'repair-2';
+export type ReviewPhase = 'review-1' | 'repair-1';
 export interface ReviewObservation { status: ProgressStatus | 'skipped'; detail: string; reportIndex?: number }
 export interface PartReviewRound { round: number; review: ReviewObservation; repair: ReviewObservation }
 export interface ProgressGroup {

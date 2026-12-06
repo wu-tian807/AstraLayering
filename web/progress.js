@@ -51,14 +51,14 @@ const groupStepPath = (section, id, step) => `${section}/${groupStepId(id, step)
 const layerPath = (section, depth) => `${section}/${layerStepId(depth)}`;
 
 export function groupReviewSteps(group, section, groupId) {
-  return [1, 2].flatMap(number => ['review', 'repair'].map(mode => {
-    const record = group.webReviewRounds?.[number - 1]?.[mode];
-    const title = `第 ${number} 轮${mode === 'review' ? '轮廓复核' : '返修'}`;
-    return { id: `${mode}-${number}`, title, status: record?.status || 'pending', detail: record?.detail || '',
+  return ['review', 'repair'].map(mode => {
+    const record = group.webReviewRounds?.[0]?.[mode];
+    const title = mode === 'review' ? '轮廓复核' : '返修';
+    return { id: `${mode}-1`, title, status: record?.status || 'pending', detail: record?.detail || '',
       artifacts: record?.reportIndex === undefined ? [] : [{ path: `${groupStepPath(section, groupId, 'outline')}/review.json`,
-        label: mode === 'review' ? `第 ${number} 轮反馈` : `第 ${number} 轮返修记录`, kind: 'file',
+        label: mode === 'review' ? '复核反馈' : '返修记录', kind: 'file',
         reviewIndex: record.reportIndex, reviewMode: mode }] };
-  }));
+  });
 }
 
 // One list of real stage nodes for both the collapsed and expanded group views.
