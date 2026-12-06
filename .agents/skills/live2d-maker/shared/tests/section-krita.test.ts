@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SectionKrita, kritaLimit, kritaSlotsInUse, readKritaRecord } from '../krita/section-krita.ts';
+import { BridgeError, submitJob } from '../krita/bridge/client.mjs';
 import { createKritaTool } from '../krita/tool.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 import type { TestContext } from 'node:test';
@@ -178,4 +179,43 @@ test('krita tool: argument errors', async () => {
   await assert.rejects(tool.execute({ action: 'paint' }, signal), Error);
   await assert.rejects(tool.execute({ action: 'run' }, signal), Error);
   await assert.rejects(tool.execute({ action: 'run', script: 'a.py', timeout_seconds: 0 }, signal), Error);
+});
+
+test('bridge submitJob: OS sleep/clock jump does not expire active timeout budget, while sustained hangs still time out', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'krita-bridge-sleep-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bridge = join(root, 'bridge'), jobs = join(bridge, 'jobs'), script = join(root, 'export.py');
+  await mkdir(jobs, { recursive: true });
+  await writeFile(join(bridge, 'ready.json'), JSON.stringify({ protocol: 1, pid: process.pid, jobs }));
+  await writeFile(script, 'result = 42\n');
+
+  // Simulate a 7-hour OS hibernation/safe-sleep jump on tick 1, a backward NTP shift on tick 2,
+  // and Krita completing on tick 3 after waking up.
+  let clock = 1_000_000, ticks = 0;
+  const reply = await submitJob(bridge, script, {
+    timeoutSeconds: 5,
+    now: () => clock,
+    sleep: async ms => {
+      ticks++;
+      if (ticks === 1) clock += 7 * 3600 * 1000;
+      else if (ticks === 2) clock -= 60_000;
+      else {
+        clock += ms;
+        const job = (await readdir(jobs)).find(name => name.endsWith('.py'))!;
+        await writeFile(join(jobs, job.replace(/\.py$/, '.json')), JSON.stringify({ ok: true, result: 'woke-up' }));
+      }
+    },
+  });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.result, 'woke-up');
+  assert.equal(ticks, 3);
+
+  // Sustained awake hang exhausts the active timeout budget and reports timeout.
+  let awakeClock = 2_000_000, awakeTicks = 0;
+  await assert.rejects(submitJob(bridge, script, {
+    timeoutSeconds: 0.3,
+    now: () => awakeClock,
+    sleep: async ms => { awakeTicks++; awakeClock += ms; },
+  }), error => error instanceof BridgeError && /0\.3 秒/.test(error.message));
+  assert.equal(awakeTicks, 3);
 });

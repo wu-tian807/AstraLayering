@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport, type PaintStack } from '../kra-materials.ts';
 import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
+import { BridgeError } from '../../shared/krita/bridge/client.mjs';
 import { createNineAxisViewTool } from '../view-tool.ts';
 import { modelVersion } from '../source.ts';
 import type { Built } from '../head.ts';
@@ -341,4 +342,64 @@ test('edited artwork may use a new UUID while immutable axis sources keep their 
   const built=await new KraMaterials(fixtureExport).resolve(root,directory,input,undefined,false);
   assert.equal(built.doc.parts[0].uuid,fresh);
   assert.ok(built.doc.axisSources!.every(axis=>axis.doc.parts[0].uuid===faceUuid));
+});
+
+test('nativeMaterialExport restarts Krita once on BridgeError and respects aborts and non-bridge errors', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'nine-native-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const row = { id: 'face/face_base', uuid: faceUuid, bounds: [0, 0, 12, 12] as [number, number, number, number], texture: '0.png' };
+
+  // 1. Recover once from a BridgeError (e.g., hung/exited Krita) by restarting Krita.
+  let restarts = 0, prepares = 0, submits = 0;
+  const fakeKrita = {
+    bridge: '/fake/bridge-1',
+    async restart() { restarts++; this.bridge = `/fake/bridge-${restarts + 1}`; },
+  } as unknown as SectionKrita;
+  const recovered = await nativeMaterialExport(async () => fakeKrita, {
+    prepare: async () => { prepares++; return { id: 'p', ok: true }; },
+    submit: async bridge => {
+      submits++;
+      if (submits === 1) throw new BridgeError('任务超时，Krita 卡死');
+      assert.equal(bridge, '/fake/bridge-2');
+      return { id: 'e2', ok: true, result: [row] };
+    },
+  })('/fake/doc.kra', root, [row], []);
+  assert.deepEqual(recovered, [row]);
+  assert.deepEqual({ restarts, prepares, submits }, { restarts: 1, prepares: 2, submits: 2 });
+
+  // 2. Fail cleanly after the single retry if the restarted Krita still throws BridgeError.
+  let secondRestarts = 0, secondSubmits = 0;
+  const stubborn = {
+    bridge: '/fake/bridge',
+    async restart() { secondRestarts++; },
+  } as unknown as SectionKrita;
+  await assert.rejects(nativeMaterialExport(async () => stubborn, {
+    prepare: async () => ({ id: 'p', ok: true }),
+    submit: async () => { secondSubmits++; throw new BridgeError('仍无响应'); },
+  })('/fake/doc.kra', root, [row], []), BridgeError);
+  assert.deepEqual({ secondRestarts, secondSubmits }, { secondRestarts: 1, secondSubmits: 2 });
+
+  // 3. Do not restart Krita on aborted signal or script-level errors.
+  let abortRestarts = 0;
+  const controller = new AbortController();
+  const abortedKrita = {
+    bridge: '/fake/bridge',
+    async restart() { abortRestarts++; },
+  } as unknown as SectionKrita;
+  await assert.rejects(nativeMaterialExport(async () => abortedKrita, {
+    prepare: async () => ({ id: 'p', ok: true }),
+    submit: async () => { controller.abort(new Error('user stop')); throw new BridgeError('aborted'); },
+  })('/fake/doc.kra', root, [row], [], controller.signal), BridgeError);
+  assert.equal(abortRestarts, 0);
+
+  let scriptRestarts = 0;
+  const scriptKrita = {
+    bridge: '/fake/bridge',
+    async restart() { scriptRestarts++; },
+  } as unknown as SectionKrita;
+  await assert.rejects(nativeMaterialExport(async () => scriptKrita, {
+    prepare: async () => ({ id: 'p', ok: true }),
+    submit: async () => ({ id: 'e', ok: false, error: 'Missing KRA layer' }),
+  })('/fake/doc.kra', root, [row], []), /Missing KRA layer/);
+  assert.equal(scriptRestarts, 0);
 });

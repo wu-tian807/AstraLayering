@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName } from '../shared/layer-names.ts';
-import { submitJob } from '../shared/krita/bridge/client.mjs';
+import { BridgeError, submitJob, type BridgeResult } from '../shared/krita/bridge/client.mjs';
 import type { SectionKrita } from '../shared/krita/section-krita.ts';
 import { lattice, validateHeadNineAxis, type HeadDeformer } from '../shared/nine-axis-model.js';
 import { headMaterialSelection, savedLayerVisible, type MaterialSelection, type ProjectionBinding } from './materials.ts';
@@ -144,9 +144,14 @@ export function checkNativeProtection(before: MaterialBuilt, after: MaterialBuil
 
 /** Native export is read-only. Never reuse a user's open, possibly unsaved,
  * document: the saved KRA revision is the reproducible source of this preview. */
-export function nativeMaterialExport(krita: () => Promise<SectionKrita>): MaterialExport {
+export function nativeMaterialExport(
+  krita: () => Promise<SectionKrita>,
+  dependencies: { prepare?: typeof prepareNeutralBridge; submit?: typeof submitJob } = {},
+): MaterialExport {
+  const prepare = dependencies.prepare ?? prepareNeutralBridge;
+  const submit = dependencies.submit ?? submitJob;
   return async (document, directory, rows, shadows, signal) => {
-    const instance = await krita(); await prepareNeutralBridge(instance, signal);
+    const instance = await krita();
     const script = join(directory, 'export.py');
     await writeFile(script, `from krita import Krita
 from PyQt5.QtGui import QImage
@@ -221,7 +226,19 @@ finally:
     doc.close()
 result = exported
 `);
-    const reply = await submitJob(instance.bridge!, script, { signal });
+    const run = async (): Promise<BridgeResult> => {
+      await prepare(instance, signal);
+      return submit(instance.bridge!, script, { signal });
+    };
+    let reply: BridgeResult;
+    try {
+      reply = await run();
+    } catch (error) {
+      // Read-only derived export can safely recover once from a hung or exited Krita.
+      if (!(error instanceof BridgeError) || signal?.aborted) throw error;
+      await instance.restart(signal);
+      reply = await run();
+    }
     if (!reply.ok || !Array.isArray(reply.result)) throw Error('九轴 KRA 图层导出失败：' + (reply.error || reply.stderr || JSON.stringify(reply.hints)));
     return reply.result as Exported[];
   };
