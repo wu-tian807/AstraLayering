@@ -18,6 +18,10 @@ import { readDefaultConfiguration, requiredDefault } from '../default-configurat
 export const bridgeSubmitScript = fileURLToPath(new URL('./bridge/submit.mjs', import.meta.url));
 const bridgePlugin = fileURLToPath(new URL('./bridge/astra_bridge.py', import.meta.url));
 const tempPrefix = 'astra-krita-';
+const readyPollIntervalMs = 150;
+// Cap each ready-poll step so OS sleep/hibernation or NTP jumps during startup
+// do not immediately exhaust the ready timeout on wake.
+const maxReadyTickElapsedMs = 1000;
 
 export type KritaState = 'stopped' | 'starting' | 'running' | 'crashed';
 export type KritaStatus = {
@@ -182,7 +186,10 @@ export const kritaRecordFile = 'krita.json';
 export type SectionKritaOptions = { section: string; krita: string; env?: NodeJS.ProcessEnv; record?: string; readyTimeoutMs?: number;
   plugin?: { module: string; source: string };
   // Where the machine-wide slot locks live (tests).
-  slotsDirectory?: string };
+  slotsDirectory?: string;
+  // Clock and sleep overrides for startup timeout tests.
+  now?: () => number;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<unknown> };
 
 export class SectionKrita {
   readonly section: string;
@@ -340,7 +347,10 @@ export class SectionKrita {
         resolve();
       }));
       live.add(this);
-      const timeout = this.options.readyTimeoutMs ?? 120_000, until = Date.now() + timeout;
+      const timeout = Math.max(0, this.options.readyTimeoutMs ?? 120_000);
+      const now = this.options.now ?? Date.now;
+      const sleep = this.options.sleep ?? ((ms: number, abort?: AbortSignal) => delay(ms, undefined, abort ? { signal: abort } : undefined));
+      let elapsedMs = 0, last = now();
       for (;;) {
         signal?.throwIfAborted();
         if (launchError) throw new Error(`无法启动 Krita：${krita}：${launchError.message}`);
@@ -351,8 +361,11 @@ export class SectionKrita {
           Object.assign(state, { pid: ready.pid, version: ready.version, startedAt: new Date().toISOString() });
           break;
         } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-        if (Date.now() > until) throw new Error(`Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`);
-        await delay(150);
+        if (elapsedMs >= timeout) throw new Error(`Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`);
+        await sleep(Math.min(readyPollIntervalMs, Math.max(1, timeout - elapsedMs)), signal);
+        const current = now();
+        elapsedMs += Math.min(Math.max(0, current - last), maxReadyTickElapsedMs);
+        last = current;
       }
       this.lastExit = undefined;
       await this.record('running', state);

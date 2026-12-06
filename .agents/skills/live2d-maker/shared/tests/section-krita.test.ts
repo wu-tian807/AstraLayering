@@ -219,3 +219,65 @@ test('bridge submitJob: OS sleep/clock jump does not expire active timeout budge
   }), error => error instanceof BridgeError && /0\.3 秒/.test(error.message));
   assert.equal(awakeTicks, 3);
 });
+
+test('section Krita: startup ready wait survives OS sleep jump while genuine startup hangs still time out', async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'section-krita-ready-sleep-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const windows = process.platform === 'win32';
+  const krita = join(root, windows ? 'bin/krita.cjs' : 'krita');
+  if (windows) await Promise.all(['bin', 'lib', 'share/krita'].map(path => mkdir(join(root, path), { recursive: true })));
+  const gatedKrita = `#!/usr/bin/env node
+const { mkdirSync, renameSync, writeFileSync, existsSync } = require('node:fs');
+const { join } = require('node:path');
+const root = process.env.ASTRA_KRITA_BRIDGE, jobs = join(root, 'jobs'), gate = process.env.FAKE_KRITA_GATE;
+mkdirSync(jobs, { recursive: true });
+let ready = false;
+setInterval(() => {
+  if (existsSync(join(root, 'quit'))) process.exit(0);
+  if (!ready && gate && existsSync(gate)) {
+    ready = true;
+    writeFileSync(root + '/ready.json.tmp', JSON.stringify({ protocol: 1, pid: process.pid, version: '0.fake', jobs }));
+    renameSync(root + '/ready.json.tmp', root + '/ready.json');
+  }
+}, 10);
+`;
+  await writeFile(krita, gatedKrita);
+  await chmod(krita, 0o755);
+
+  const gate = join(root, 'release-ready');
+  let clock = 1_000_000, ticks = 0;
+  const waking = new SectionKrita({
+    section: root, krita, readyTimeoutMs: 5_000, slotsDirectory: join(root, 'slots-wake'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: gate },
+    now: () => clock,
+    sleep: async ms => {
+      ticks++;
+      if (ticks === 1) clock += 7 * 3600 * 1000;
+      else if (ticks === 2) {
+        await writeFile(gate, 'go');
+        await new Promise(resolve => setTimeout(resolve, 40));
+        clock += ms;
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        clock += ms;
+      }
+    },
+  });
+  t.after(() => waking.release());
+  await waking.reserve();
+  assert.equal((await waking.start()).state, 'running');
+  assert.ok(ticks >= 2);
+
+  let stuckClock = 2_000_000, stuckTicks = 0;
+  const stuck = new SectionKrita({
+    section: root, krita, readyTimeoutMs: 450, slotsDirectory: join(root, 'slots-stuck'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: join(root, 'never-created') },
+    now: () => stuckClock,
+    sleep: async ms => { stuckTicks++; stuckClock += ms; },
+  });
+  t.after(() => stuck.release());
+  await stuck.reserve();
+  await assert.rejects(stuck.start(), /桥接 .*未就绪/);
+  assert.equal(stuckTicks, 3);
+});
