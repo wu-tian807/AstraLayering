@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, chmod, copyFile, link, lstat, mkdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, link, mkdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, posix, resolve, sep, win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -116,6 +116,7 @@ function cleanPythonProcessEnv(baseEnv: NodeJS.ProcessEnv = process.env, platfor
   }
   result.PYTHONUTF8 = '1';
   result.PYTHONIOENCODING = 'utf-8';
+  result.PYTHONNOUSERSITE = '1';
   return result;
 }
 
@@ -226,7 +227,7 @@ async function isReadyExecutable(
   }
   const stamp = `${info.mtimeMs}:${info.size}`;
   if (cache.get(executable) === stamp) return true;
-  const ok = await probe(executable, { signal, env: cleanPythonProcessEnv(process.env) });
+  const ok = await probe(executable, { signal, env: cleanPythonProcessEnv(process.env, isWin32 ? 'win32' : process.platform) });
   if (ok) cache.set(executable, stamp);
   else cache.delete(executable);
   return ok;
@@ -245,7 +246,8 @@ async function ensureCommandAliases(directory: string, asset: PythonAsset, isWin
   if (!await stat(primary).then(info => info.isFile(), () => false)) {
     throw new Error(`托管 Python 缺少可执行文件：${asset.binary}`);
   }
-  if (!await lstat(alias).then(() => true, () => false)) {
+  if (!await stat(alias).then(info => info.isFile(), () => false)) {
+    await rm(alias, { force: true });
     try {
       if (isWin32) await copyFile(primary, alias);
       else await symlink(basename(primary), alias);
@@ -455,11 +457,35 @@ export async function extractTarGz(
     catch { await copyFile(target, dest); }
   }
 
-  for (const { target, dest } of deferredWinSymlinks) {
-    const info = await stat(target).catch(() => undefined);
-    if (info?.isFile()) {
-      await mkdir(dirname(dest), { recursive: true });
-      await copyFile(target, dest);
+  let remainingWinSymlinks = deferredWinSymlinks;
+  for (let pass = 0; pass < 4 && remainingWinSymlinks.length > 0; pass++) {
+    const next: typeof remainingWinSymlinks = [];
+    let resolvedAny = false;
+    for (const entry of remainingWinSymlinks) {
+      const info = await stat(entry.target).catch(() => undefined);
+      if (info?.isFile()) {
+        await mkdir(dirname(entry.dest), { recursive: true });
+        await copyFile(entry.target, entry.dest);
+        resolvedAny = true;
+      } else {
+        next.push(entry);
+      }
+    }
+    remainingWinSymlinks = next;
+    if (!resolvedAny) break;
+  }
+}
+
+async function renameWithRetry(from: string, to: string, signal?: AbortSignal): Promise<void> {
+  const transient = new Set(['EPERM', 'EACCES', 'EBUSY']);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!code || !transient.has(code) || attempt >= 5) throw error;
+      await delay(200 * attempt, undefined, { signal });
     }
   }
 }
@@ -500,7 +526,7 @@ export async function ensurePython(
       throw new Error('托管 Python 3.12 未安装或缺少 Pillow / numpy。');
     }
     const alias = join(directory, asset.alias);
-    if (await lstat(alias).then(() => true, () => false) && await isReadyExecutable(executable, probe, { signal, isWin32 })) {
+    if (await stat(alias).then(info => info.isFile(), () => false) && await isReadyExecutable(executable, probe, { signal, isWin32 })) {
       return executable;
     }
     await mkdir(root, { recursive: true });
@@ -564,10 +590,12 @@ export async function ensurePython(
     signal?.throwIfAborted();
 
     await rm(directory, { recursive: true, force: true, maxRetries: 3 });
-    await rename(pending, directory);
+    await renameWithRetry(pending, directory, signal);
     probeCacheFor(probe).delete(pendingExecutable);
     probeCacheFor(probe).delete(executable);
-    await isReadyExecutable(executable, probe, { signal, isWin32 });
+    if (!await isReadyExecutable(executable, probe, { signal, isWin32 })) {
+      throw new Error('托管 Python 3.12 切换目录后未通过运行检查。');
+    }
     emit('completed', `Python ${pythonVersion} 已准备`);
     return executable;
   } catch (error) {

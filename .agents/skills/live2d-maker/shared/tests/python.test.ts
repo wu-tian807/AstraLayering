@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -164,6 +164,18 @@ test('extractTarGz handles PAX headers, GNU long names, symlinks, hardlinks, mod
   ]) {
     await assert.rejects(extractTarGz(buildTarGz(bad), join(root, 'bad'), { stripTopDirectory: 'python' }), Error);
   }
+
+  // Chained symlinks on Windows resolve cleanly regardless of archive entry order.
+  const winChained = buildTarGz([
+    { name: 'python/bin/python', type: '2', linkname: 'python3' },
+    { name: 'python/bin/python3', type: '2', linkname: 'python3.12' },
+    { name: 'python/bin/python3.12', content: 'real-python-payload' },
+  ]);
+  const winDest = join(root, 'win-chained');
+  await extractTarGz(winChained, winDest, { stripTopDirectory: 'python', platform: 'win32' });
+  assert.equal(await readFile(join(winDest, 'bin', 'python3.12'), 'utf8'), 'real-python-payload');
+  assert.equal(await readFile(join(winDest, 'bin', 'python3'), 'utf8'), 'real-python-payload');
+  assert.equal(await readFile(join(winDest, 'bin', 'python'), 'utf8'), 'real-python-payload');
 });
 
 test('probe readiness works without ready.json, memoizes per (executable, mtime), and re-probes on change', { skip: process.platform === 'win32' }, async t => {
@@ -181,6 +193,7 @@ fs.appendFileSync(${JSON.stringify(callsLog)}, JSON.stringify({
   argv: process.argv.slice(2),
   pythonHome: process.env.PYTHONHOME ?? null,
   pythonPath: process.env.PYTHONPATH ?? null,
+  pythonNoUserSite: process.env.PYTHONNOUSERSITE ?? null,
 }) + '\\n');
 const version = ${JSON.stringify(version)};
 const ok = ${JSON.stringify(hasDeps)} && (version[0] > 3 || (version[0] === 3 && version[1] >= 12));
@@ -212,6 +225,15 @@ process.exit(ok ? 0 : 1);
   assert.match(firstCalls[0].argv[1], /import sys, PIL, numpy; assert sys\.version_info >= \(3, 12\)/);
   assert.equal(firstCalls[0].pythonHome, null);
   assert.equal(firstCalls[0].pythonPath, null);
+  assert.equal(firstCalls[0].pythonNoUserSite, '1');
+
+  // A broken alias symlink is healed without re-downloading.
+  await rm(alias, { force: true });
+  await symlink('nonexistent-python-target', alias);
+  assert.equal(await ensurePython({}, services), executable);
+  assert.equal(downloads, 0);
+  assert.equal(await readlink(alias), 'python3');
+  assert.equal((await stat(alias)).isFile(), true);
 
   // Replace with Python 3.11 (bump mtime so filesystem timestamp changes) -> rejected!
   await writeFakePython([3, 11], true);
@@ -306,6 +328,19 @@ test('atomic staging install handles hash/pip failure cleanup, concurrent lockin
   assert.ok(await lstat(join(root, 'darwin-arm64', 'bin', 'python')));
   await assert.rejects(stat(join(root, 'darwin-arm64', 'ready.json')), { code: 'ENOENT' });
   assert.equal(await ensurePython({ installedOnly: true }, services), first);
+
+  // 4. Post-rename probe failure rejects rather than silently succeeding.
+  const brokenRoot = await tempRoot(t, 'python-post-rename-fail-');
+  const postEvents: PreparationProgress[] = [];
+  await assert.rejects(ensurePython({ report: event => postEvents.push(event) }, {
+    root: brokenRoot,
+    platform: 'darwin-arm64',
+    asset,
+    download: async () => archive,
+    run: async () => {},
+    probe: async (exe: string) => exe.includes('.tmp'),
+  }), /切换目录后未通过/);
+  assert.equal(postEvents.at(-1)?.state, 'failed');
 });
 
 test('Windows install creates python.exe + python3.exe and managedPythonEnvironment merges Path cleanly without PYTHONHOME/PYTHONPATH', async t => {
@@ -351,6 +386,7 @@ test('Windows install creates python.exe + python3.exe and managedPythonEnvironm
   assert.equal(winEnv.PATH, 'C:\\Astra\\data\\python\\win32-x64;C:\\Windows\\System32;C:\\Program Files\\Git\\cmd');
   assert.equal(winEnv.PYTHONUTF8, '1');
   assert.equal(winEnv.PYTHONIOENCODING, 'utf-8');
+  assert.equal(winEnv.PYTHONNOUSERSITE, '1');
   assert.equal(winEnv.PYTHONHOME, undefined);
   assert.equal(winEnv.PYTHONPATH, undefined);
   assert.equal('PYTHONHOME' in winEnv, false);
@@ -366,6 +402,7 @@ test('Windows install creates python.exe + python3.exe and managedPythonEnvironm
   assert.equal(posixEnv.PATH, '/opt/astra/data/python/darwin-arm64/bin:/usr/bin');
   assert.equal(posixEnv.PYTHONUTF8, '1');
   assert.equal(posixEnv.PYTHONIOENCODING, 'utf-8');
+  assert.equal(posixEnv.PYTHONNOUSERSITE, '1');
   assert.equal('PYTHONHOME' in posixEnv, false);
   assert.equal('PYTHONPATH' in posixEnv, false);
 });
@@ -398,6 +435,7 @@ writeFileSync(${JSON.stringify(codexEnvFile)}, JSON.stringify({
   PATH: process.env.PATH,
   PYTHONUTF8: process.env.PYTHONUTF8,
   PYTHONIOENCODING: process.env.PYTHONIOENCODING,
+  PYTHONNOUSERSITE: process.env.PYTHONNOUSERSITE,
   PYTHONHOME: process.env.PYTHONHOME,
   PYTHONPATH: process.env.PYTHONPATH,
 }));
@@ -434,6 +472,7 @@ for await (const line of rl) {
   assert.equal(codexEnv.PATH.split(delimiter)[0], pythonDir);
   assert.equal(codexEnv.PYTHONUTF8, '1');
   assert.equal(codexEnv.PYTHONIOENCODING, 'utf-8');
+  assert.equal(codexEnv.PYTHONNOUSERSITE, '1');
   assert.equal(codexEnv.PYTHONHOME, undefined);
   assert.equal(codexEnv.PYTHONPATH, undefined);
 
@@ -446,6 +485,7 @@ writeFileSync(join(process.cwd(), 'cli-env.json'), JSON.stringify({
   PATH: process.env.PATH,
   PYTHONUTF8: process.env.PYTHONUTF8,
   PYTHONIOENCODING: process.env.PYTHONIOENCODING,
+  PYTHONNOUSERSITE: process.env.PYTHONNOUSERSITE,
   PYTHONHOME: process.env.PYTHONHOME,
   PYTHONPATH: process.env.PYTHONPATH,
 }));
@@ -471,6 +511,7 @@ if (isAgv) {
     assert.equal(captured.PATH.split(delimiter)[0], pythonDir);
     assert.equal(captured.PYTHONUTF8, '1');
     assert.equal(captured.PYTHONIOENCODING, 'utf-8');
+    assert.equal(captured.PYTHONNOUSERSITE, '1');
     assert.equal(captured.PYTHONHOME, undefined);
     assert.equal(captured.PYTHONPATH, undefined);
   }
@@ -487,6 +528,7 @@ writeFileSync(${JSON.stringify(kritaEnvFile)}, JSON.stringify({
   PATH: process.env.PATH,
   PYTHONUTF8: process.env.PYTHONUTF8,
   PYTHONIOENCODING: process.env.PYTHONIOENCODING,
+  PYTHONNOUSERSITE: process.env.PYTHONNOUSERSITE,
   PYTHONHOME: process.env.PYTHONHOME,
   PYTHONPATH: process.env.PYTHONPATH,
 }));
@@ -514,4 +556,5 @@ setTimeout(() => {}, 30000);
   assert.equal(kritaEnv.PYTHONPATH, undefined);
   assert.equal(kritaEnv.PYTHONUTF8, undefined);
   assert.equal(kritaEnv.PYTHONIOENCODING, undefined);
+  assert.equal(kritaEnv.PYTHONNOUSERSITE, undefined);
 });
