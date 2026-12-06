@@ -441,4 +441,33 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
   assert.equal(failOnce, 2);
   assert.equal(sharedRestarts, 1);
   assert.deepEqual(restartIfBridges, ['/fake/shared-1', '/fake/shared-1']);
+
+  // 5. Cold-start prepare that starts a hung bridge passes that newly started bridge as ifBridge.
+  const coldIfBridges: Array<string | null | undefined> = [];
+  let coldRestarts = 0;
+  const coldKrita = {
+    bridge: undefined as string | undefined,
+    async restart(_signal?: AbortSignal, options?: { ifBridge?: string | null }) {
+      coldIfBridges.push(options?.ifBridge);
+      if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) return;
+      coldRestarts++;
+      this.bridge = '/fake/cold-2';
+    },
+  } as unknown as SectionKrita;
+  const coldResult = await nativeMaterialExport(async () => coldKrita, {
+    prepare: async inst => {
+      if (!inst.bridge) {
+        (inst as unknown as { bridge: string }).bridge = '/fake/cold-1';
+        throw new BridgeError('startup probe hung');
+      }
+      return { id: 'p', ok: true };
+    },
+    submit: async bridge => {
+      assert.equal(bridge, '/fake/cold-2');
+      return { id: 'ok', ok: true, result: [row] };
+    },
+  })('/fake/doc.kra', root, [row], []);
+  assert.deepEqual(coldResult, [row]);
+  assert.equal(coldRestarts, 1);
+  assert.deepEqual(coldIfBridges, ['/fake/cold-1']);
 });

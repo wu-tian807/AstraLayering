@@ -313,15 +313,20 @@ test('section Krita: concurrent guarded restarts coalesce while unconditional re
   const initial = await section.start();
   assert.ok(initial.bridge);
 
-  // Two concurrent recovery restarts referencing the same failed bridge coalesce into one restart.
-  const [first, second] = await Promise.all([
+  // Two concurrent recovery restarts referencing the same failed bridge coalesce into one restart,
+  // and a concurrent start() waits for the restart instead of receiving the dying bridge.
+  const [first, second, started] = await Promise.all([
     section.restart(undefined, { ifBridge: initial.bridge }),
     section.restart(undefined, { ifBridge: initial.bridge }),
+    section.start(),
   ]);
   assert.equal(first.state, 'running');
   assert.equal(second.state, 'running');
+  assert.equal(started.state, 'running');
   assert.equal(first.bridge, second.bridge);
   assert.equal(first.pid, second.pid);
+  assert.equal(started.bridge, first.bridge);
+  assert.equal(started.pid, first.pid);
   assert.notEqual(first.bridge, initial.bridge);
   assert.equal(section.status().restarts, 1);
 

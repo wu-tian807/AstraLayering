@@ -261,6 +261,16 @@ export class SectionKrita {
   // Starts Krita unless it already runs; resolves once its bridge is ready.
   async start(signal?: AbortSignal): Promise<KritaStatus> {
     if (this.released) throw new Error('这个 section 已结束，它的 Krita 不能再启动。');
+    const combined = signal ? AbortSignal.any([signal, this.ending.signal]) : this.ending.signal;
+    while (this.restarting) {
+      await awaitAbortable(this.restarting, combined);
+      combined.throwIfAborted();
+    }
+    return this.startUnlocked(signal);
+  }
+
+  private async startUnlocked(signal?: AbortSignal): Promise<KritaStatus> {
+    if (this.released) throw new Error('这个 section 已结束，它的 Krita 不能再启动。');
     if (!this.slot) throw new Error('这个 section 没有占用 Krita 名额，不能启动 Krita。');
     if (!this.current || this.current.exited) {
       if (this.current) await this.discard(this.current);
@@ -275,10 +285,10 @@ export class SectionKrita {
   // `{ ifBridge }` so a newly started replacement is reused instead of killed.
   async restart(signal?: AbortSignal, options?: { ifBridge?: string | null }): Promise<KritaStatus> {
     const combined = signal ? AbortSignal.any([signal, this.ending.signal]) : this.ending.signal;
-    for (;;) {
-      combined.throwIfAborted();
-      if (!this.restarting) break;
+    combined.throwIfAborted();
+    while (this.restarting) {
       await awaitAbortable(this.restarting, combined);
+      combined.throwIfAborted();
     }
     if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) {
       return this.status();
@@ -288,9 +298,11 @@ export class SectionKrita {
     this.restarting = lock;
     try {
       await this.pending?.catch(() => {});
-      if (this.current) { await this.stop(this.current); this.current = undefined; }
+      const stopping = this.current;
+      this.current = undefined;
+      if (stopping) await this.stop(stopping);
       this.restarts++;
-      return await this.start(signal);
+      return await this.startUnlocked(signal);
     } finally {
       if (this.restarting === lock) this.restarting = undefined;
       finish();

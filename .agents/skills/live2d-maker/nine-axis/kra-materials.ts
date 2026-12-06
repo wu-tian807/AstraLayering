@@ -238,7 +238,7 @@ result = exported
     } catch (error) {
       // Read-only derived export can safely recover once from a hung or exited Krita.
       if (!(error instanceof BridgeError) || signal?.aborted) throw error;
-      await instance.restart(signal, { ifBridge: failedBridge ?? null });
+      await instance.restart(signal, { ifBridge: failedBridge ?? instance.bridge ?? null });
       reply = await run();
     }
     if (!reply.ok || !Array.isArray(reply.result)) throw Error('九轴 KRA 图层导出失败：' + (reply.error || reply.stderr || JSON.stringify(reply.hints)));
