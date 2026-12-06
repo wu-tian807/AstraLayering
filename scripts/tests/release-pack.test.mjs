@@ -1,16 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { packRelease } from '../release-pack.mjs';
+import { packRelease, readZipEntries } from '../release-pack.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const attributes = readFileSync(join(project, '.gitattributes'), 'utf8');
-const prefix = 'AstraLayering-v0.1.0/';
+const portablePrefix = 'AstraLayering-v0.1.0-portable/';
+
+function looseObjectSet(root) {
+  const objectsDir = join(root, '.git', 'objects');
+  const objects = new Set();
+  for (const fanout of readdirSync(objectsDir)) {
+    if (!/^[0-9a-f]{2}$/.test(fanout)) continue;
+    for (const entry of readdirSync(join(objectsDir, fanout))) {
+      objects.add(`${fanout}${entry}`);
+    }
+  }
+  return objects;
+}
+
+function readCentralDirectoryModes(zipPath) {
+  const zip = readFileSync(zipPath);
+  const central = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
+  const modes = new Map();
+  let offset = zip.indexOf(central);
+  while (offset >= 0 && zip.subarray(offset, offset + 4).equals(central)) {
+    const length = zip.readUInt16LE(offset + 28);
+    const name = zip.subarray(offset + 46, offset + 46 + length).toString('utf8');
+    modes.set(name, zip.readUInt32LE(offset + 38) >>> 16);
+    offset += 46 + length + zip.readUInt16LE(offset + 30) + zip.readUInt16LE(offset + 32);
+  }
+  return modes;
+}
+
+function writeFileWithMode(filePath, content, mode) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, content);
+  if (mode !== undefined && process.platform !== 'win32') chmodSync(filePath, mode);
+}
 
 function fixture(t, { excludePreviewer = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'astra-release-'));
@@ -19,9 +61,11 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'package.json': '{"name":"astra-layering-web","version":"0.1.0"}\n',
     'CHANGELOG.md': '## v0.1.0\n',
     '.gitattributes': excludePreviewer ? attributes : attributes.replace('/svg-previewer export-ignore', ''),
-    'start-workbench.sh': '#!/bin/sh\n', 'web/server.ts': '// tagged entry point\n',
+    'start-workbench.sh': '#!/bin/sh\n',
+    'web/server.ts': '// tagged entry point\n',
     '.agents/skills/live2d-maker/SKILL.md': '# Skill\n',
-    'demos/pink-doll/run.json': '{"archive":true}\n', 'demos/other/run.json': '{}\n',
+    'demos/pink-doll/run.json': '{"archive":true}\n',
+    'demos/other/run.json': '{}\n',
     'demos/pink-doll/character-assembly/step01/composite.png': 'tagged preview bytes\n',
     'svg-previewer/part-preview.html': '<!doctype html>\n',
     'web/tests/sample.test.ts': 'web test\n',
@@ -31,52 +75,246 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'scripts/experiments/demo.mjs': 'experiment\n',
     'scripts/start-workbench.mjs': 'launcher\n',
     '.agents/skills/live2d-maker/workflow/run.ts': 'workflow entry\n',
-    'archive/old.md': 'history\n', 'rigging/old.md': 'research\n',
-    'tutorial/old.md': 'tutorial\n', 'sam_veirfy/old.md': 'experiment\n',
-    'LICENSE': 'license\n', 'COPYING': 'copying\n',
+    'archive/old.md': 'history\n',
+    'rigging/old.md': 'research\n',
+    'tutorial/old.md': 'tutorial\n',
+    'sam_veirfy/old.md': 'experiment\n',
+    'LICENSE': 'license\n',
+    'COPYING': 'copying\n',
   };
   for (const [file, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), content);
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), content);
   }
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=Release Test', '-c', 'user.email=release@example.invalid',
-    '-c', 'commit.gpgsign=false', '-c', `core.hooksPath=${join(root, 'no-hooks')}`, ...args], { cwd: root, encoding: 'utf8' });
+  const git = (...args) => execFileSync('git', [
+    '-c', 'user.name=Release Test',
+    '-c', 'user.email=release@example.invalid',
+    '-c', 'commit.gpgsign=false',
+    '-c', `core.hooksPath=${join(root, 'no-hooks')}`,
+    ...args,
+  ], { cwd: root, encoding: 'utf8' });
   git('init', '-q');
   git('config', 'core.autocrlf', 'false');
   git('config', 'core.eol', 'lf');
-  git('add', '.'); git('update-index', '--chmod=+x', 'start-workbench.sh');
-  git('commit', '-qm', 'release'); git('tag', 'v0.1.0');
+  git('add', '.');
+  git('update-index', '--chmod=+x', 'start-workbench.sh');
+  git('commit', '-qm', 'release');
+  git('tag', 'v0.1.0');
   return root;
 }
 
-test('the tagged release places Pink Doll in the default .run directory and excludes demos and research', t => {
+function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, nestedCodex = true } = {}) {
+  const codexRel = nestedCodex ? join('codex', platform, '0123456789abcdef0123', 'bin', 'codex') : join('codex', platform, 'codex');
+  writeFileWithMode(join(dataRoot, codexRel), '#!/bin/sh\necho codex\n', 0o755);
+  if (nestedCodex) {
+    writeFileWithMode(join(dataRoot, 'codex', platform, '0123456789abcdef0123', 'ready.json'), '{"version":"0.170.0"}\n', 0o644);
+  }
+  writeFileWithMode(join(dataRoot, 'python', platform, 'bin', 'python3'), '#!/bin/sh\necho python3\n', 0o755);
+  symlinkSync('python3', join(dataRoot, 'python', platform, 'bin', 'python'));
+  writeFileWithMode(join(dataRoot, 'python', platform, 'lib', 'site.py'), '# stdlib\n', 0o644);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', platform, 'ffmpeg'), '#!/bin/sh\necho ffmpeg\n', 0o755);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', platform, 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
+  if (includeUpscayl) {
+    writeFileWithMode(join(dataRoot, 'upscayl', platform, 'upscayl-bin'), '#!/bin/sh\necho upscayl\n', 0o755);
+    writeFileWithMode(join(dataRoot, 'upscayl', platform, 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
+  }
+}
+
+function populateWindowsRuntime(dataRoot) {
+  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', 'codex.exe'), 'MZ-codex', 0o755);
+  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python.exe'), 'MZ-python', 0o755);
+  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python3.exe'), 'MZ-python3', 0o755);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'ffmpeg.exe'), 'MZ-ffmpeg', 0o755);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'upscayl-bin.exe'), 'MZ-upscayl', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'vcomp140.dll'), 'MZ-vcomp140', 0o644);
+}
+
+test('portable release uses -portable naming, places Pink Doll in .run, excludes data binaries, and leaves .git/objects clean', t => {
   const root = fixture(t);
+  const objectsBefore = looseObjectSet(root);
   writeFileSync(join(root, 'web/server.ts'), '// uncommitted change\n');
   mkdirSync(join(root, '.run/private'), { recursive: true });
   writeFileSync(join(root, '.run/private/run.json'), 'local task\n');
   writeFileSync(join(root, 'demos/pink-doll/run.json'), 'uncommitted example\n');
+  // Even if local data binaries exist on disk, portable release must exclude all data/ files.
+  writeFileWithMode(join(root, '.agents/skills/live2d-maker/data/ffmpeg/darwin-arm64/ffmpeg'), 'local-bin', 0o755);
+
   const result = packRelease({ root, tag: 'v0.1.0' });
+  assert.equal(result.variant, 'portable');
+  assert.equal(result.platform, undefined);
+  assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-portable.zip'));
+
   const files = unzipSync(readFileSync(result.output));
-  assert.equal(new TextDecoder().decode(files[prefix + 'web/server.ts']), '// tagged entry point\n');
-  assert.equal(new TextDecoder().decode(files[prefix + '.run/pink-doll/run.json']), '{"archive":true}\n');
-  assert.equal(new TextDecoder().decode(files[prefix + '.run/pink-doll/character-assembly/step01/composite.png']), 'tagged preview bytes\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + 'web/server.ts']), '// tagged entry point\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/run.json']), '{"archive":true}\n');
+  assert.equal(new TextDecoder().decode(files[portablePrefix + '.run/pink-doll/character-assembly/step01/composite.png']), 'tagged preview bytes\n');
   assert.equal(readFileSync(join(root, '.run/private/run.json'), 'utf8'), 'local task\n');
   assert.equal(readFileSync(join(root, 'demos/pink-doll/run.json'), 'utf8'), 'uncommitted example\n');
-  assert.equal(Object.keys(files).some(name => name.startsWith(prefix + '.run/private/')), false);
-  assert.ok(files[prefix + '.agents/skills/live2d-maker/SKILL.md']);
-  assert.ok(files[prefix + '.agents/skills/live2d-maker/workflow/run.ts']);
-  assert.ok(files[prefix + 'scripts/start-workbench.mjs']);
+  assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.run/private/')), false);
+  assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + '.agents/skills/live2d-maker/data/')), false);
+  assert.ok(files[portablePrefix + '.agents/skills/live2d-maker/SKILL.md']);
+  assert.ok(files[portablePrefix + '.agents/skills/live2d-maker/workflow/run.ts']);
+  assert.ok(files[portablePrefix + 'scripts/start-workbench.mjs']);
   assert.equal(Object.keys(files).some(name => /(?:\/tests\/|\.test\.mjs$|\/scripts\/experiments\/)/.test(name)), false);
-  assert.equal(Object.keys(files).some(name => /^AstraLayering-v0\.1\.0\/(svg-previewer|archive|rigging|tutorial|sam_veirfy)\//.test(name)), false);
-  assert.equal(Object.keys(files).some(name => name.startsWith(prefix + 'demos/')), false);
-  // Git archive retains the executable bit while moving only the example tree.
-  const zip = readFileSync(result.output), central = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
-  let offset = zip.indexOf(central), launcherMode;
-  while (offset >= 0 && zip.subarray(offset, offset + 4).equals(central)) {
-    const length = zip.readUInt16LE(offset + 28);
-    if (zip.subarray(offset + 46, offset + 46 + length).toString() === prefix + 'start-workbench.sh') launcherMode = zip.readUInt32LE(offset + 38) >>> 16;
-    offset += 46 + length + zip.readUInt16LE(offset + 30) + zip.readUInt16LE(offset + 32);
+  assert.equal(Object.keys(files).some(name => /^AstraLayering-v0\.1\.0-portable\/(svg-previewer|archive|rigging|tutorial|sam_veirfy)\//.test(name)), false);
+  assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + 'demos/')), false);
+
+  const modes = readCentralDirectoryModes(result.output);
+  assert.equal(modes.get(portablePrefix + 'start-workbench.sh') & 0o111, 0o111);
+  assert.deepEqual(looseObjectSet(root), objectsBefore);
+});
+
+test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX symlinks, filters junk, and does not pollute .git/objects', { skip: process.platform === 'win32' }, t => {
+  const root = fixture(t);
+  const objectsBefore = looseObjectSet(root);
+  const dataRoot = join(root, '.agents/skills/live2d-maker/data');
+  populatePosixRuntime(dataRoot, 'darwin-arm64', { includeUpscayl: true, nestedCodex: true });
+
+  // Add other platforms, .tmp, .lock, __pycache__, .pyc, and .DS_Store that MUST be excluded.
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'ffmpeg.exe'), 'other-platform', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'darwin-x64', 'upscayl-bin'), 'other-arch', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'darwin-arm64.tmp', 'partial'), 'tmp-sibling', 0o644);
+  writeFileWithMode(join(dataRoot, 'codex', 'darwin-arm64.lock', 'pid'), 'lock-sibling', 0o644);
+  writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', 'lib', '__pycache__', 'site.cpython-312.pyc'), 'pyc', 0o644);
+  writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', 'lib', 'orphan.pyc'), 'pyc', 0o644);
+  writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', '.tmp', 'scratch.txt'), 'tmp-inner', 0o644);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'darwin-arm64', 'staging.tmp'), 'tmp-file', 0o644);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'darwin-arm64', 'write.lock'), 'lock-file', 0o644);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'darwin-arm64', '.DS_Store'), 'ds-store', 0o644);
+
+  const result = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot });
+  const prefix = 'AstraLayering-v0.1.0-full-darwin-arm64/';
+  const dataPrefix = prefix + '.agents/skills/live2d-maker/data/';
+  assert.equal(result.variant, 'full');
+  assert.equal(result.platform, 'darwin-arm64');
+  assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-full-darwin-arm64.zip'));
+
+  const files = unzipSync(readFileSync(result.output));
+  assert.ok(files[prefix + '.run/pink-doll/run.json']);
+  assert.ok(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex']);
+  assert.ok(files[dataPrefix + 'python/darwin-arm64/bin/python3']);
+  assert.equal(new TextDecoder().decode(files[dataPrefix + 'python/darwin-arm64/bin/python']), 'python3');
+  assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/ffmpeg']);
+  assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/LICENSES.txt']);
+  assert.ok(files[dataPrefix + 'upscayl/darwin-arm64/upscayl-bin']);
+
+  // Verify excluded entries are absent.
+  const allNames = Object.keys(files);
+  assert.equal(allNames.some(name => name.includes('win32-x64') || name.includes('darwin-x64')), false);
+  assert.equal(allNames.some(name => /(?:^|\/)(?:\.tmp|\.lock|__pycache__|\.DS_Store)(?:\/|$)|\.(?:tmp|lock|pyc)$/.test(name)), false);
+
+  // Verify ZIP central directory modes for executables (0o755) and symlink (0o120000).
+  const modes = readCentralDirectoryModes(result.output);
+  for (const execRel of [
+    'codex/darwin-arm64/0123456789abcdef0123/bin/codex',
+    'python/darwin-arm64/bin/python3',
+    'ffmpeg/darwin-arm64/ffmpeg',
+    'upscayl/darwin-arm64/upscayl-bin',
+  ]) {
+    assert.equal(modes.get(dataPrefix + execRel) & 0o777, 0o755, `expected 0o755 for ${execRel}`);
   }
-  assert.equal(launcherMode & 0o111, 0o111);
+  const pythonLinkMode = modes.get(dataPrefix + 'python/darwin-arm64/bin/python');
+  assert.equal(pythonLinkMode & 0o170000, 0o120000, 'expected POSIX symlink mode 0o120000 for bin/python');
+
+  // Verify readZipEntries matches Central Directory modes and zero objects were written to .git/objects.
+  const parsed = new Map(readZipEntries(result.output).map(entry => [entry.name, entry.mode]));
+  assert.equal(parsed.get(dataPrefix + 'python/darwin-arm64/bin/python') & 0o170000, 0o120000);
+  assert.deepEqual(looseObjectSet(root), objectsBefore);
+});
+
+test('full release for win32-x64 bundles Windows executables and vcomp140.dll', t => {
+  const root = fixture(t);
+  const objectsBefore = looseObjectSet(root);
+  const dataRoot = mkdtempSync(join(tmpdir(), 'astra-win-data-'));
+  t.after(() => rmSync(dataRoot, { recursive: true, force: true }));
+  populateWindowsRuntime(dataRoot);
+
+  const result = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot });
+  const prefix = 'AstraLayering-v0.1.0-full-win32-x64/';
+  const dataPrefix = prefix + '.agents/skills/live2d-maker/data/';
+  assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-full-win32-x64.zip'));
+
+  const files = unzipSync(readFileSync(result.output));
+  assert.ok(files[dataPrefix + 'codex/win32-x64/codex.exe']);
+  assert.ok(files[dataPrefix + 'python/win32-x64/python.exe']);
+  assert.ok(files[dataPrefix + 'python/win32-x64/python3.exe']);
+  assert.ok(files[dataPrefix + 'ffmpeg/win32-x64/ffmpeg.exe']);
+  assert.ok(files[dataPrefix + 'upscayl/win32-x64/upscayl-bin.exe']);
+  assert.ok(files[dataPrefix + 'upscayl/win32-x64/vcomp140.dll']);
+  assert.deepEqual(looseObjectSet(root), objectsBefore);
+});
+
+test('full release for linux-x64 skips upscayl when absent and includes it when present', { skip: process.platform === 'win32' }, t => {
+  const root = fixture(t);
+  const dataRoot = mkdtempSync(join(tmpdir(), 'astra-linux-data-'));
+  t.after(() => rmSync(dataRoot, { recursive: true, force: true }));
+  populatePosixRuntime(dataRoot, 'linux-x64', { includeUpscayl: false, nestedCodex: false });
+
+  const withoutUpscayl = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'linux-x64', dataRoot });
+  const prefix = 'AstraLayering-v0.1.0-full-linux-x64/';
+  const dataPrefix = prefix + '.agents/skills/live2d-maker/data/';
+  const files1 = unzipSync(readFileSync(withoutUpscayl.output));
+  assert.ok(files1[dataPrefix + 'codex/linux-x64/codex']);
+  assert.ok(files1[dataPrefix + 'python/linux-x64/bin/python3']);
+  assert.ok(files1[dataPrefix + 'ffmpeg/linux-x64/ffmpeg']);
+  assert.equal(Object.keys(files1).some(name => name.startsWith(dataPrefix + 'upscayl/')), false);
+
+  // Adding upscayl/linux-x64 includes it automatically.
+  writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'upscayl-bin'), '#!/bin/sh\n', 0o755);
+  const withUpscayl = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'linux-x64', dataRoot });
+  const files2 = unzipSync(readFileSync(withUpscayl.output));
+  assert.ok(files2[dataPrefix + 'upscayl/linux-x64/upscayl-bin']);
+});
+
+test('full release refuses when any required runtime binary is missing', t => {
+  const root = fixture(t);
+
+  // Missing codex on darwin-arm64
+  const missingCodex = mkdtempSync(join(tmpdir(), 'astra-miss-codex-'));
+  t.after(() => rmSync(missingCodex, { recursive: true, force: true }));
+  writeFileWithMode(join(missingCodex, 'codex', 'darwin-arm64', 'ready.json'), '{}', 0o644);
+  writeFileWithMode(join(missingCodex, 'python', 'darwin-arm64', 'bin', 'python3'), 'py', 0o755);
+  writeFileWithMode(join(missingCodex, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
+  writeFileWithMode(join(missingCodex, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
+  writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingCodex }), /codex/);
+
+  // Missing python3.exe on win32-x64
+  const missingPy3 = mkdtempSync(join(tmpdir(), 'astra-miss-py3-'));
+  t.after(() => rmSync(missingPy3, { recursive: true, force: true }));
+  populateWindowsRuntime(missingPy3);
+  rmSync(join(missingPy3, 'python', 'win32-x64', 'python3.exe'));
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingPy3 }), /python3\.exe/);
+
+  // Missing ffmpeg on linux-x64
+  const missingFfmpeg = mkdtempSync(join(tmpdir(), 'astra-miss-ffmpeg-'));
+  t.after(() => rmSync(missingFfmpeg, { recursive: true, force: true }));
+  writeFileWithMode(join(missingFfmpeg, 'codex', 'linux-x64', 'codex'), 'c', 0o755);
+  writeFileWithMode(join(missingFfmpeg, 'python', 'linux-x64', 'bin', 'python3'), 'p', 0o755);
+  writeFileWithMode(join(missingFfmpeg, 'python', 'linux-x64', 'bin', 'python'), 'p', 0o755);
+  mkdirSync(join(missingFfmpeg, 'ffmpeg', 'linux-x64'), { recursive: true });
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'linux-x64', dataRoot: missingFfmpeg }), /ffmpeg/);
+
+  // Missing vcomp140.dll on win32-x64
+  const missingDll = mkdtempSync(join(tmpdir(), 'astra-miss-dll-'));
+  t.after(() => rmSync(missingDll, { recursive: true, force: true }));
+  populateWindowsRuntime(missingDll);
+  rmSync(join(missingDll, 'upscayl', 'win32-x64', 'vcomp140.dll'));
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingDll }), /vcomp140\.dll/);
+
+  // Missing upscayl directory on darwin-arm64
+  const missingUpscayl = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-'));
+  t.after(() => rmSync(missingUpscayl, { recursive: true, force: true }));
+  writeFileWithMode(join(missingUpscayl, 'codex', 'darwin-arm64', 'codex'), 'c', 0o755);
+  writeFileWithMode(join(missingUpscayl, 'python', 'darwin-arm64', 'bin', 'python3'), 'p', 0o755);
+  writeFileWithMode(join(missingUpscayl, 'python', 'darwin-arm64', 'bin', 'python'), 'p', 0o755);
+  writeFileWithMode(join(missingUpscayl, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'f', 0o755);
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingUpscayl }), /upscayl/);
+
+  // Invalid variant & platform
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'invalid' }), /变体/);
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'freebsd-x64' }), /平台/);
 });
 
 test('packaging rejects svg-previewer when its archive exclusion is missing', t => {
@@ -85,7 +323,8 @@ test('packaging rejects svg-previewer when its archive exclusion is missing', t 
 });
 
 test('packaging succeeds with Node and Git when no unzip command is available', t => {
-  const root = fixture(t), emptyPath = join(root, 'empty-bin'); mkdirSync(emptyPath);
+  const root = fixture(t), emptyPath = join(root, 'empty-bin');
+  mkdirSync(emptyPath);
   const gitName = process.platform === 'win32' ? 'git.exe' : 'git';
   const gitCommand = (process.env.PATH ?? '').split(delimiter).map(path => join(path, gitName)).find(path => existsSync(path));
   assert.ok(gitCommand, 'Git is required for release packaging');
@@ -95,5 +334,5 @@ test('packaging succeeds with Node and Git when no unzip command is available', 
     cwd: root, env: { ...process.env, PATH: emptyPath }, encoding: 'utf8',
   }));
   assert.ok(result.files > 0);
-  assert.ok(unzipSync(readFileSync(result.output))[prefix + '.run/pink-doll/run.json']);
+  assert.ok(unzipSync(readFileSync(result.output))[portablePrefix + '.run/pink-doll/run.json']);
 });

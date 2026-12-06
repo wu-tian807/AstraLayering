@@ -44,7 +44,7 @@ AstraLayering 是一个由 AI agent 驱动的角色分层工具。从一张角�
 
 ## 开始使用
 
-下载 [最新发布包](https://github.com/wu-tian807/AstraLayering/releases/latest)，解压后双击对应系统的 `start-workbench`；源码启动和操作见[工作台说明](web/README.md)。模型与服务支持预设和自定义，配置见[模型方案](.agents/skills/live2d-maker/references/model-presets.md)。
+下载 [最新发布包](https://github.com/wu-tian807/AstraLayering/releases/latest)（提供两类压缩包：**完整版**按平台构建 `AstraLayering-vX.Y.Z-full-<platform>.zip`，预带 Codex、Python、FFmpeg 及超分运行环境，解压即用；**便携版**跨平台轻量 `AstraLayering-vX.Y.Z-portable.zip`，首次运行时按需自动安装所需环境），解压后双击对应系统的 `start-workbench`；源码启动和操作见[工作台说明](web/README.md)。模型与服务支持预设和自定义，配置见[模型方案](.agents/skills/live2d-maker/references/model-presets.md)。
 
 ## 开源协议
 
