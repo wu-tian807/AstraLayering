@@ -1,7 +1,7 @@
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
-import type { FunctionTool } from '../shared/codex/function-tools.ts';
-import { textResult } from '../shared/codex/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
+import type { FunctionTool } from '../shared/harness/function-tools.ts';
+import { textResult } from '../shared/harness/function-tools.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { extractVideoFrame, frameOverlay, normalizeView, translateFrame } from './turn.ts';
 import { mkdir, writeFile } from 'node:fs/promises';

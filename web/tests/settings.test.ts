@@ -8,7 +8,7 @@ import { createSoftwareScan } from '../software-scan.ts';
 import { defaultKnowledgeDirectory } from '../../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { preflightTaskInputs } from '../../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
 import { preflightKrita } from '../../.agents/skills/live2d-maker/workflow/krita.ts';
-import { loadWorkflowEnvironment } from '../../.agents/skills/live2d-maker/shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../.agents/skills/live2d-maker/shared/harness/environment.ts';
 
 async function bench(t: any, started: any[] = [], extra: { kritaScan?: ReturnType<typeof createSoftwareScan>; preseedSettings?: Record<string, unknown> } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'layering-settings-')));

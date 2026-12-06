@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
 import { normalizeReference, referenceNeedsGeneration } from '../part/reference-normalization.ts';
 import { runTask } from '../../workflow/runner.ts';

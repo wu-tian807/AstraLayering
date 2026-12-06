@@ -12,7 +12,7 @@ import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { KraMaterials, type MaterialLoader } from '../kra-materials.ts';
 import { createHairHead, hairPrompt, runWorkflow, type FitHead } from '../run.ts';
 import { withDocument } from '../source.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { readStepSession, sessionPath, writeStepSession } from '../../shared/agents/step-session.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../../workflow/step-actions.ts';

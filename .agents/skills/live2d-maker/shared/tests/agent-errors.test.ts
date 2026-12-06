@@ -6,18 +6,18 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { errorDetails, errorMessage } from '../agents/errors.ts';
-import { agentCallError, codexContentFilterInfo, agentOutcomeError, formatAgentError } from '../codex/diagnostics.ts';
+import { agentCallError, codexContentFilterInfo, agentOutcomeError, formatAgentError } from '../harness/diagnostics.ts';
 import { AgentCallError, AgentRuntime, recoverableAgentError, retryableAgentError } from '../agents/runtime.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { runCliTask } from '../agents/cli.ts';
 import { parseAgentModel } from '../agents/models.ts';
 import { runAgent } from '../raster/agent.ts';
-import {AgentLog} from '../codex/agent-log.ts';
+import {AgentLog} from '../harness/agent-log.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
-import { checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
+import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 
 const payload = { message: 'Provider rejected this reference', code: 'bad_reference',
   type: 'invalid_request_error', param: 'input[0]', status: 400, request_id: 'provider-request-123' };

@@ -12,7 +12,7 @@ import {prepareAccessories,buildAccessories,checkAccessories,checkAccessoryShado
 import {KraMaterials,type MaterialLoader} from '../kra-materials.ts';
 import {createContinuationEditTool} from '../continuation-edit-tool.ts';
 import {createFitHead,runWorkflow,accessoriesPrompt} from '../run.ts';
-import {loadWorkflowEnvironment} from '../../shared/codex/environment.ts';
+import {loadWorkflowEnvironment} from '../../shared/harness/environment.ts';
 import {readStepSession,writeStepSession} from '../../shared/agents/step-session.ts';
 import {readStep} from '../../shared/step-chain.ts';
 import {applyStepAction} from '../../workflow/step-actions.ts';

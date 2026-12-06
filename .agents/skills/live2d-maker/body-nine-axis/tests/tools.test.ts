@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
-import { ToolCatalog, toolsDirectory } from '../../shared/codex/tool-config.ts';
+import { ToolCatalog, toolsDirectory } from '../../shared/harness/tool-config.ts';
 import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
 import { solveBodyY } from '../../shared/body-nine-axis-rig.js';

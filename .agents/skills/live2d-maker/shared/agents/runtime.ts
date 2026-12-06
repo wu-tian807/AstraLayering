@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 import { runtimePrompt } from '../knowledge.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 

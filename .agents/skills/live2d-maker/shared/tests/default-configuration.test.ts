@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm, access, mkdir, copyFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { imageSteps, modelSlotKey, modelSlots, stepModelSlots } from '../agents/models.ts';
 
 const templateUrl = new URL('../../example.env', import.meta.url);
@@ -70,7 +70,7 @@ test('all scalar runtime defaults come from the template and partial local setti
  await writeFile(join(root,'example.env'),template);await writeFile(join(root,'.env'),'# partial\n');
  const actual=loadWorkflowEnvironment({},root);
  assert.equal(actual.imageBudgets!.agv.images,12);assert.equal(actual.imageBudgets!.codex.bytes,4*1048576);assert.equal(actual.imageBudgets!.claude.deduplicate,true);
- assert.equal(actual.codex.env!.krita_max_instances,'7');
+ assert.equal(actual.env.krita_max_instances,'7');
  await writeFile(join(root,'.env'),'agv_image_compact_threshold=8\nclaude_image_deduplicate=false\n');
  const local=loadWorkflowEnvironment({agv_image_compact_threshold:'9'},root);assert.equal(local.imageBudgets!.agv.images,8);assert.equal(local.imageBudgets!.claude.deduplicate,undefined);
  await writeFile(join(root,'example.env'),template.replace(/^video_api_key=[^\r\n]*\r?\n/m,''));assert.throws(()=>loadWorkflowEnvironment({},root),Error);

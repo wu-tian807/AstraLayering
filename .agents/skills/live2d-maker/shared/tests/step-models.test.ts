@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { parseEnv } from 'node:util';
 import sharp from 'sharp';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { modelHarnesses, resolveModelDefaults, modelSlotKey, type ModelSlot, stepModelSlots, imageSteps, parseAgentModel } from '../agents/models.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { cliExecutable, runCliTask } from '../agents/cli.ts';
@@ -348,7 +348,7 @@ const meta=`);
     assert.equal(child.childNode, process.execPath);
     assert.deepEqual(child.path.split(delimiter), [dirname(process.execPath), inheritedPath]);
   }
-  assert.equal(settings.codex.env!.PATH, inheritedPath);
+  assert.equal(settings.env.PATH, inheritedPath);
   assert.equal(process.env.PATH, hostPath);
 });
 

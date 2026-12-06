@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { runCliTask } from '../agents/cli.ts';
 import { parseAgentModel } from '../agents/models.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import { SectionKrita } from '../krita/section-krita.ts';
 import type { PreparationProgress } from '../preparation-progress.ts';
@@ -518,7 +518,7 @@ if (isAgv) {
     assert.equal(captured.PYTHONPATH, undefined);
   }
 
-  // 3. Krita launched with environment.codex.env does NOT receive managed Python overrides.
+  // 3. Krita launched with environment.env does NOT receive managed Python overrides.
   const kritaEnvFile = join(root, 'krita-env.json');
   const fakeKrita = join(root, 'fake-krita.mjs');
   await writeFile(fakeKrita, `#!${process.execPath}
@@ -542,7 +542,7 @@ setTimeout(() => {}, 30000);
   const krita = new SectionKrita({
     section: root,
     krita: fakeKrita,
-    env: kritaSettings.codex.env,
+    env: kritaSettings.env,
     slotsDirectory: join(root, 'slots'),
     readyTimeoutMs: 10_000,
   });

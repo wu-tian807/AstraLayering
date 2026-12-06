@@ -1,7 +1,7 @@
 import './ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { videoModels, requireVideoApi } from '../video.ts';
 
 test('video configuration preserves presets and manually entered model IDs', () => {

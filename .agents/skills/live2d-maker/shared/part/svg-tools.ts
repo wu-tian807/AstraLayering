@@ -1,9 +1,9 @@
-import { toolDefinition } from '../codex/tool-config.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { editXmlAttributes, svgSource, updateSvgRoot } from '../xml.ts';
 import { fromTaskPath, taskRootOf, toAgentPath, toTaskPathReal } from '../task-paths.ts';
 

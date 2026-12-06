@@ -13,7 +13,7 @@ import sharp from 'sharp';
 import { generateVideo, producePitchVideos, produceCornerVideos, runFrameSelection, ffmpegPath } from '../turn.ts';
 import { createFrameTool } from '../frame-tool.ts';
 import { runWorkflow } from '../run.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { missingDeliveries } from '../../shared/step-deliveries.ts';
 import { joint } from './axis-fixtures.ts';
 

@@ -50,7 +50,7 @@ test('dynamic Codex authentication does not restart the process during one retri
   const f = await fixture(t, { failedTurns: 1, nativeReconnect: true });
   const native = join(f.directory, 'native'); await mkdir(native);
   await writeFile(join(native, 'config.toml'), 'model_provider = "fixture"\n[model_providers.fixture]\nname = "Fixture"\n[model_providers.fixture.auth]\ncommand = "fixture-helper"\n');
-  f.environment.codex.env = { ...f.environment.codex.env, CODEX_HOME: native };
+  f.environment.env = { ...f.environment.env, CODEX_HOME: native };
   const result = await runAgent(f.request(), new AgentRuntime(1, async () => {}, () => 1));
   assert.equal(result.status, 'completed');
   const protocol = await f.protocol();

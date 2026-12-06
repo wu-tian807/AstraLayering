@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { CheckFailure, checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
+import { CheckFailure, checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { runtimePrompts } from '../knowledge-steps.ts';
 import { runtimePrompt } from '../knowledge.ts';
 

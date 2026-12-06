@@ -6,7 +6,7 @@ import { fixture, shape, publishGroups } from './layering-fixture.ts';
 import { nodeExecutables } from './node-executables.ts';
 import { fakeDebug } from '../../shared/tests/fake-codex.ts';
 import { AgentDispatcher } from '../../shared/agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { createLayeringSteps } from '../../shared/part/layering-steps.ts';
 import { normalizeGroups } from '../../shared/part/groups.ts';
 import { artifactPath, stepDraftPath } from '../../shared/part/artifact-facts.ts';

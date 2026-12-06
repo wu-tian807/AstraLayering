@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { createBitmapTool } from '../../shared/part/bitmap-tool.ts';
-import type { ToolResult } from '../../shared/codex/function-tools.ts';
+import type { ToolResult } from '../../shared/harness/function-tools.ts';
 
 const signal = new AbortController().signal;
 function text(result: ToolResult) {

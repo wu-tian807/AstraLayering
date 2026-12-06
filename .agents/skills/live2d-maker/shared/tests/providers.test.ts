@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseEnv } from 'node:util';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
-import { configurationReport } from '../codex/config-report.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
+import { configurationReport } from '../harness/config-report.ts';
 import { parseProviderModels, validateProviderModel } from '../agents/providers.ts';
 import { parseAgentModel, type Harness } from '../agents/models.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
@@ -32,9 +32,9 @@ test('blank uniform connections preserve native login, cloud routing and code de
   await writeFile(join(root, '.env'), template);
   const settings = loadWorkflowEnvironment(shell, root);
   assert.deepEqual(settings.codex.config, {});
-  assert.equal(settings.codex.env!.CODEX_HOME, shell.CODEX_HOME);
-  assert.equal(settings.codex.env!.ANTHROPIC_AUTH_TOKEN, shell.ANTHROPIC_AUTH_TOKEN);
-  assert.equal(settings.codex.env!.CLAUDE_CODE_USE_BEDROCK, '1');
+  assert.equal(settings.env.CODEX_HOME, shell.CODEX_HOME);
+  assert.equal(settings.env.ANTHROPIC_AUTH_TOKEN, shell.ANTHROPIC_AUTH_TOKEN);
+  assert.equal(settings.env.CLAUDE_CODE_USE_BEDROCK, '1');
   for (const provider of Object.values(settings.providers!)) {
     assert.equal(provider.connection, 'inherited');
     assert.ok(provider.models?.length);
@@ -56,7 +56,7 @@ test('uniform fields map to each CLI without modifying the caller or embedding k
     ANTHROPIC_AUTH_TOKEN: 'INHERITED_TOKEN',
   };
   const before = { ...shell }, hostToken = process.env.ANTHROPIC_AUTH_TOKEN;
-  const settings = loadWorkflowEnvironment(shell, root), env = settings.codex.env!;
+  const settings = loadWorkflowEnvironment(shell, root), env = settings.env;
   assert.deepEqual(settings.providers!.codex.models, ['gpt-*', 'gpt-6.1-sol', 'gpt-6-astra']);
   assert.equal(settings.codex.config!.model_provider, 'custom');
   assert.equal(settings.providers!.codex.protocol, 'responses');
@@ -123,7 +123,7 @@ test('reject unsupported protocols, malformed lists and unusable explicit connec
   assert.equal(image.imageApis.openai!.protocol, 'openai');
   assert.throws(() => loadWorkflowEnvironment({ agv_api_key: 'fixture' }, root), Error);
   assert.deepEqual(parseProviderModels('gemini-4-argon, vendors/model:version,gemini-4-argon', 'models'), ['gemini-4-argon', 'vendors/model:version']);
-  for (const protocol of ['genai', 'openai']) assert.equal(loadWorkflowEnvironment({ agv_api_key: 'fixture', agv_base_url: 'https://agv.test/v1', agv_protocol: protocol }, root).codex.env!.AGY_LLM_GATEWAY_WIRE_PROTOCOL, protocol);
+  for (const protocol of ['genai', 'openai']) assert.equal(loadWorkflowEnvironment({ agv_api_key: 'fixture', agv_base_url: 'https://agv.test/v1', agv_protocol: protocol }, root).env.AGY_LLM_GATEWAY_WIRE_PROTOCOL, protocol);
 });
 
 // Captures only fixture credentials inside the disposable request workspace.
@@ -225,7 +225,7 @@ test('AGV receives native key, protocol and comma model list in its controlled w
     assert.ok(meta.env.ANTIGRAVITY_APP_DATA_DIR.startsWith(join(cwd, 'agents')));
     if (protocol === 'openai') assert.equal(meta.env.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
     else { assert.match(meta.env.AGY_LLM_GATEWAY_URL, /^http:\/\/127\.0\.0\.1:/); assert.equal(result.threadId, previous); assert.equal(meta.env.ANTIGRAVITY_APP_DATA_DIR, data); }
-    assert.equal(settings.codex.env!.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
+    assert.equal(settings.env.AGY_LLM_GATEWAY_URL, 'https://agv.test/v1beta');
     previous = result.threadId || undefined; data = meta.env.ANTIGRAVITY_APP_DATA_DIR;
   }
 });

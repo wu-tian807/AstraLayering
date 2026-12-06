@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { drawGroupOutline } from '../part/outline-agent.ts';
 import { completeGroupOcclusion } from '../part/completion-agent.ts';
 import { assertCompletionPreserves } from '../part/completion-svg.ts';

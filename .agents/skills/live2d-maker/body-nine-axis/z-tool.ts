@@ -11,8 +11,8 @@ import {
   BODY_Z_KEYS, bodyRigBindings, persistBodyHeadCoupling, solveBodyZ, suggestBodyZ, validateBodyRig, validateBodyZPose,
   type BodyRigBinding, type BodyZDiagnostics, type BodyZInputs, type BodyZPoses,
 } from '../shared/body-nine-axis-rig.js';
-import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
 import {
   axisEndpoints, checkPreservedBodyAxes, isRecord, optionalText, requireBodyAxes, saveBodyAxisFiles, validAxisDiagnostic,
 } from './axis-delivery.ts';

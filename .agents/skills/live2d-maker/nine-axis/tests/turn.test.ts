@@ -1,10 +1,10 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
@@ -16,7 +16,7 @@ import { buildHead, writeBuilt, type FaceLeft, type HeadInput } from '../head.ts
 import { axisGroups, type AxisGroup } from '../axis-groups.ts';
 import { evaluatePoints, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { readStep } from '../../shared/step-chain.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { readUpstream, startContinuation } from '../continuation.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
@@ -719,4 +719,44 @@ test('nine-axis auto-provisions managed FFmpeg without --ffmpeg and ignores lega
     generate: async () => { assert.fail('video must not start when FFmpeg preparation fails'); },
   }), /download failed/);
   await assert.rejects(access(join(task, 'nine-axis', 'step02_video')), { code: 'ENOENT' });
+});
+
+test('nine-axis clones codex options without mutating baseEnvironment.codex and preserves FFmpeg PATH precedence', { skip: process.platform === 'win32' }, async t => {
+  const { root, task } = await fixture(t);
+  await mkdir(join(task, 'nine-axis', 'step02_video'), { recursive: true });
+  await writeFile(join(task, 'nine-axis', 'step02_video', '.completed'), JSON.stringify({ stamp: 'v1', inputs: {} }));
+  const ffmpegDir = join(root, 'managed-ffmpeg-bin'), seenPath = join(root, 'codex-path.txt');
+  await mkdir(ffmpegDir, { recursive: true });
+  const fakeCodex = join(root, 'fake-codex.mjs');
+  await writeFile(fakeCodex, `#!${process.execPath}
+import { writeFileSync } from 'node:fs';
+if (process.argv.includes('layering-capabilities')) {
+  writeFileSync(${JSON.stringify(seenPath)}, process.env.PATH ?? '');
+  console.log(JSON.stringify({ version: 1, failed_error_event_version: 1 }));
+} else if (process.argv.includes('--version')) {
+  console.log('codex 1.0.0');
+} else {
+  process.exit(1);
+}
+`);
+  await chmod(fakeCodex, 0o755);
+  const previous = process.env.ASTRA_TEST_CODEX_EXECUTABLE;
+  process.env.ASTRA_TEST_CODEX_EXECUTABLE = fakeCodex;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ASTRA_TEST_CODEX_EXECUTABLE;
+    else process.env.ASTRA_TEST_CODEX_EXECUTABLE = previous;
+  });
+
+  const baseEnvironment = loadWorkflowEnvironment({ PATH: '/base/bin', nine_axis_view_frames_agent_model: 'gpt-6.2-sol-medium' }, root);
+  baseEnvironment.codex.env = { PATH: '/codex/bin' };
+  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step03_frames' }, {
+    environment: baseEnvironment,
+    prepareFFmpeg: async () => join(ffmpegDir, 'ffmpeg'),
+  }), /step03_frames 缺少输入/);
+
+  assert.equal(baseEnvironment.codex.codexPathOverride, undefined);
+  assert.equal(baseEnvironment.codex.env.PATH, '/codex/bin');
+  const probedEntries = (await readFile(seenPath, 'utf8')).split(delimiter);
+  assert.equal(probedEntries[0], ffmpegDir);
+  assert.ok(probedEntries.includes('/codex/bin'));
 });

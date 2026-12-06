@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { executionPaths, prepareWorkspace, workspacePrompt } from '../agents/workspace.ts';
 import { prepareFileInputs, referencesDirectory } from '../agents/inputs.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
-import { textResult } from '../codex/function-tools.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
+import { textResult } from '../harness/function-tools.ts';
 import { publishReportAssets } from '../report-assets.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 

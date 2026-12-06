@@ -15,7 +15,7 @@ import { runWorkflow } from '../run.ts';
 import type { NativeInspect } from '../native.ts';
 import { inspectMask, createInspectionTool } from '../inspection.ts';
 import type { SectionKrita } from '../../shared/krita/section-krita.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { fakePatchedCodex } from '../../shared/tests/fake-codex.ts';
 import type { AgentRequest } from '../../shared/raster/agent.ts';
 import { sectionAgentSteps } from '../../shared/agents/preflight.ts';

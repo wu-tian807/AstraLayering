@@ -1,8 +1,8 @@
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { textResult, type FunctionTool } from '../../codex/function-tools.ts';
-import { toolDefinition } from '../../codex/tool-config.ts';
+import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
+import { toolDefinition } from '../../harness/tool-config.ts';
 import { artifactPath, readJson } from '../../part/artifact-facts.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../../part/groups.ts';
 import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../../part/svg-tools.ts';

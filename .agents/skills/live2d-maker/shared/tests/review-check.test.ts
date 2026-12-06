@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { CheckFailure } from '../codex/checked-turn.ts';
+import { CheckFailure } from '../harness/checked-turn.ts';
 import { runAgent, type AgentRequest } from '../raster/agent.ts';
 import { checkReport } from '../raster/review.ts';
 import { runReviewSchedule, type ReviewProgress } from '../review-schedule.ts';

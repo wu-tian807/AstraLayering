@@ -5,13 +5,13 @@ import { resolveInput, resolveRunsDirectory, taskDirectory } from '../shared/pat
 import { rangeSummary, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { AgentDispatcher } from '../shared/agents/dispatcher.ts';
 import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
-import { asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
-import { agentOutcomeError } from '../shared/codex/diagnostics.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
+import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
@@ -94,10 +94,10 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   let sectionKrita: SectionKrita | undefined;
   const krita = async () => {
     if (!sectionKrita) {
-      const raw = options.krita ?? environment.codex.env?.ASTRA_STUDIO_KRITA;
+      const raw = options.krita ?? environment.env.ASTRA_STUDIO_KRITA;
       if (!raw?.trim()) throw Error('身体九轴需要 --krita（或设置 ASTRA_STUDIO_KRITA）以读取 KRA 图层元数据');
-      const checked = await checkKrita(resolveInput(options.name, raw, root), environment.codex.env);
-      sectionKrita = new SectionKrita({ section: directory, krita: checked.executable, env: environment.codex.env, record: join(directory, kritaRecordFile) });
+      const checked = await checkKrita(resolveInput(options.name, raw, root), environment.env);
+      sectionKrita = new SectionKrita({ section: directory, krita: checked.executable, env: environment.env, record: join(directory, kritaRecordFile) });
     }
     await sectionKrita.reserve(options.signal, progress);
     return sectionKrita;
@@ -147,7 +147,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     releaseBodyPlan = await acquireBodyPlanLock(output);
     if ((await readStep(output)).status === 'completed') throw Error('身体方案已在另一运行中完成');
     if (!dependencies.agents) {
-      await preflightAgentSteps(environment, ['body_nine_axis_plan'], { runsRoot: root, progress, env: environment.codex.env });
+      await preflightAgentSteps(environment, ['body_nine_axis_plan'], { runsRoot: root, progress, env: environment.env });
     }
     const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
     const planTool = createBodyPlanTool(task);
@@ -185,7 +185,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       return `body-nine-axis/${bodyYStep}：身体 Y 已完成`;
     }
     if (!dependencies.agents) {
-      await preflightAgentSteps(environment, ['body_nine_axis_y'], { runsRoot: root, progress, env: environment.codex.env });
+      await preflightAgentSteps(environment, ['body_nine_axis_y'], { runsRoot: root, progress, env: environment.env });
       await krita();
     }
     if (!saved) await saveBodyProgress(output, rounds, completed);
@@ -240,7 +240,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     await requireStepInputs(step, bodyPlanDirectory, bodyStepFiles[bodyPlanStep]);
     if (isZ) await requireStepInputs(step, bodyXDirectory, bodyStepFiles[bodyXStep]);
     if (!dependencies.agents) {
-      await preflightAgentSteps(environment, [agentStep], { runsRoot: root, progress, env: environment.codex.env });
+      await preflightAgentSteps(environment, [agentStep], { runsRoot: root, progress, env: environment.env });
       await krita();
     }
     const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);

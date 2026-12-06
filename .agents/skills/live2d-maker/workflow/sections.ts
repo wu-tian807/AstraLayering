@@ -19,7 +19,7 @@ import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
-import { loadWorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { defaultAgentConcurrency, shareAgentSlots, type AgentSlots } from '../shared/agents/runtime.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 
@@ -110,7 +110,7 @@ export const sections = {
       const environment = loadWorkflowEnvironment();
       const retryVideo = action === 'retry' && (!options.step || ['step02_video', 'step04_angles', 'step04_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      if (options.krita && options.step !== headPhysicsStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.codex.env);
+      if (options.krita && options.step !== headPhysicsStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },
     async run(options) {
       const summary = await nineAxis(options);

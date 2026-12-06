@@ -1,4 +1,4 @@
-import { loadWorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import { MissingDependencyError } from '../shared/missing-dependency.ts';
 import { directoryFor, readRun, selectedSections, taskRoute, taskKrita, usesKrita, type TaskOptions, type TaskRun } from './state.ts';
@@ -15,7 +15,7 @@ export class KritaUnavailable extends Error {
 
 export type KritaCheck = (path: string) => Promise<KritaInstallation>;
 // Krita starts under the same display environment as the workflow's agents.
-export const workflowKrita: KritaCheck = path => checkKrita(path, loadWorkflowEnvironment().codex.env);
+export const workflowKrita: KritaCheck = path => checkKrita(path, loadWorkflowEnvironment().env);
 
 // Checks the Krita this run would use: the one given now, else the recorded one.
 // Routes without a Krita section need none. A missing system dependency does not

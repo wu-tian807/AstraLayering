@@ -8,10 +8,10 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { AgentDispatcher } from '../../shared/agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
-import { textResult } from '../../shared/codex/function-tools.ts';
-import { toolDefinition } from '../../shared/codex/tool-config.ts';
+import { textResult } from '../../shared/harness/function-tools.ts';
+import { toolDefinition } from '../../shared/harness/tool-config.ts';
 import { readDefaultConfiguration } from '../../shared/default-configuration.ts';
 
 const { values } = parseArgs({ options: { codex: { type: 'string' }, case: { type: 'string' } } });

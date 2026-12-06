@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { strToU8, zipSync } from 'fflate';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { nineAxisArtifacts, headPhysicsStep, headRollStep } from '../../shared/nine-axis.ts';

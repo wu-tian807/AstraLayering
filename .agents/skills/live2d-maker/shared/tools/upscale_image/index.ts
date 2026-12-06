@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { extname, join, parse } from 'node:path';
 import sharp from 'sharp';
-import { textResult, type FunctionTool } from '../../codex/function-tools.ts';
-import { toolDefinition } from '../../codex/tool-config.ts';
+import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
+import { toolDefinition } from '../../harness/tool-config.ts';
 import { writeAtomic } from '../../part/groups.ts';
 import { canonicalPath } from '../../raster/run-store.ts';
 import { imagePath } from '../../task-paths.ts';

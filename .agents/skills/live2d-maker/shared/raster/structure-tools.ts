@@ -1,7 +1,7 @@
 import { readFile, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { toolDefinition } from '../codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../part/groups.ts';
 import type { GroupInput } from '../part/layering-types.ts';
 import { validateOcclusionDocument, type OcclusionPlan } from '../part/occlusion-plan.ts';

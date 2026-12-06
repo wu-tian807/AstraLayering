@@ -1,6 +1,6 @@
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { normalizeGeneratedReference, type ReferenceProcessingOptions } from '../shared/part/reference-normalization.ts';
-import { asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { sectionDirectory, taskDirectory } from '../shared/paths.ts';
 import { inspectSection, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
