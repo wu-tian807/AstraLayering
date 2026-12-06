@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { FunctionTool } from './codex/function-tools.ts';
-import { toolSchemaNames } from './codex/tool-config.ts';
+import type { FunctionTool } from './harness/function-tools.ts';
+import { toolSchemaNames } from './harness/tool-config.ts';
 import { knowledgeSteps, runtimePrompts, type KnowledgeStep } from './knowledge-steps.ts';
 import { isPromptRounds, type PromptRound } from './prompt-rounds.ts';
 

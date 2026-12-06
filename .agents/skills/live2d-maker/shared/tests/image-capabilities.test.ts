@@ -12,7 +12,7 @@ import { agentImageGeneration } from '../agent-knowledge.ts';
 import { imageSteps, stepModelSlots } from '../agents/models.ts';
 import { imageGenerationTool } from '../agents/images.ts';
 import { createCodexImageRoute, usesPatchedImageTool } from '../agents/codex-images.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
@@ -142,7 +142,7 @@ for (const harness of ['claude', 'agv'] as const) test(`${harness}: only declare
     await session.run({ step: 'raster_step02', name: 'declared', prompt: 'fixture' });
     assert.equal(requests, 1);
     await setImages(knowledge, false);
-    settings.codex.env!.EXPECT_IMAGEGEN = 'false';
+    settings.env.EXPECT_IMAGEGEN = 'false';
     await session.run({ step: 'raster_step02', name: 'manual', prompt: 'fixture', imageGeneration: true,
       tools: [{ name: 'imagegen', description: 'stale', inputSchema: {}, execute: async () => assert.fail('removed tool ran') }] });
     assert.equal(requests, 1, 'disabled turn made no image API calls');

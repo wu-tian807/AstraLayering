@@ -4,7 +4,7 @@ import { access, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promise
 import { isAbsolute, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { CodexOptions } from '@openai/codex-sdk';
-import { agentCallError } from './diagnostics.ts';
+import { agentCallError } from '../harness/diagnostics.ts';
 import { codexAuthenticationSource, codexSessionEnvironment, productionCodexConfig } from './session-data.ts';
 
 export const sharedCatalogVariable = 'ASTRA_LAYERING_RUN_CATALOG';

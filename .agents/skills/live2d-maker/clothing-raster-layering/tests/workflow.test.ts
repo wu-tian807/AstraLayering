@@ -1,5 +1,5 @@
 import { readStepSession } from '../../shared/agents/step-session.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { seedUpstream } from '../../shared/tests/upstream-fixture.ts';
 import { sectionDirectory } from '../../shared/paths.ts';
 const runDirectory = (name: string) => sectionDirectory(name, 'clothing-raster-layering');

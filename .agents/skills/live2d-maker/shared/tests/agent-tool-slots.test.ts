@@ -5,7 +5,7 @@ import { AgentSlotPool, ipcAgentSlots } from '../../workflow/agent-slots.ts';
 import { AsyncResource } from 'node:async_hooks';
 import { test } from 'node:test';
 import { AgentRuntime, shareAgentSlots, withAgentSlotReleased, withAgentToolScope, type AgentSlots } from '../agents/runtime.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 
 const signal = new AbortController().signal;
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));

@@ -12,7 +12,7 @@ import { initializeHeadPitch, checkHeadPitch, checkHeadPitchDelivery, headPitchD
 import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { runWorkflow, createFitHead } from '../run.ts';
 import { checkHeadCorners, initializeHeadCorners } from '../head-corners.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { useKnowledge, defaultKnowledgeDirectory } from '../../shared/knowledge.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
 import { readStep } from '../../shared/step-chain.ts';

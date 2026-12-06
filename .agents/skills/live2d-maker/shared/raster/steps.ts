@@ -1,5 +1,5 @@
 import { stepKnowledge } from '../knowledge.ts';
-import type { ModelSelection, ModelTier } from '../codex/environment.ts';
+import type { ModelSelection, ModelTier } from '../harness/environment.ts';
 import type { AgentStep } from '../agents/models.ts';
 import { dirname } from 'node:path';
 import type { PartLayeringInput } from './input.ts';

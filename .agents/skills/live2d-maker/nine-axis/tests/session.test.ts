@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import type { AgentResult, AgentTask, AgentDispatcher } from '../../shared/agents/dispatcher.ts';
-import type { FunctionTool } from '../../shared/codex/function-tools.ts';
+import type { FunctionTool } from '../../shared/harness/function-tools.ts';
 import type { Harness } from '../../shared/agents/models.ts';
 import { clearStepSession, readStepSession, sessionPath } from '../../shared/agents/step-session.ts';
 import { executionPaths, workspacePrompt } from '../../shared/agents/workspace.ts';

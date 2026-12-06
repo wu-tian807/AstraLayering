@@ -8,14 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createCodexImageRoute, usesPatchedImageTool } from '../agents/codex-images.ts';
-import { loadWorkflowEnvironment, checkCodexCapabilities } from '../codex/environment.ts';
+import { loadWorkflowEnvironment, checkCodexCapabilities } from '../harness/environment.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
 import { imageGenerationTool } from '../agents/images.ts';
 import { runAgent } from '../raster/agent.ts';
-import { textResult } from '../codex/function-tools.ts';
+import { textResult } from '../harness/function-tools.ts';
 
 const capabilities = { version: 1, image_provider: true, image_provider_version: 2, image_compaction: true, image_compaction_version: 2, failed_error_event_version: 1 };
 
@@ -136,7 +136,7 @@ test('codex-native does not enable image patches; custom Codex models require cu
   const native = withCodex(loadWorkflowEnvironment({ LAYERING_IMAGE_BASE_URL: 'https://stale.example',
     image_base_url: 'https://legacy.example/v1', image_api_key: 'fixture', default_image_model: 'codex-native' }, root), '/missing/codex');
   assert.equal(usesPatchedImageTool(native, 'part_simplify'), false);
-  assert.equal(native.codex.env!.LAYERING_IMAGE_BASE_URL, undefined);
+  assert.equal(native.env.LAYERING_IMAGE_BASE_URL, undefined);
   await assert.rejects(checkCodexCapabilities(native), Error);
   const custom = withCodex(loadWorkflowEnvironment({
     part_simplify_image_model: 'gpt-image-2.5-flare', openai_image_base_url: 'https://image.example/v1',

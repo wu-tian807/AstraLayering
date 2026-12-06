@@ -12,7 +12,7 @@ import { readStep } from '../../shared/step-chain.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
 import { readStepSession, writeStepSession } from '../../shared/agents/step-session.ts';
 import { stubStepTools } from '../../shared/tests/knowledge-fixture.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { defaultKnowledgeDirectory, useKnowledge } from '../../shared/knowledge.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { initializeHeadCorners, checkHeadCorners, headCornerControlIds, headCornerPoses, headCornerScope, seedHeadCorners, buildHeadCorners } from '../head-corners.ts';

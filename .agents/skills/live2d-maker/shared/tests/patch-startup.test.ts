@@ -10,7 +10,7 @@ import lockfile from 'proper-lockfile';
 import { ensurePatchedCodex, codexCommit, pinnedGit, MissingToolchainError } from '../../patches/codex/build.ts';
 import { withRust, rustVersion } from '../../patches/codex/rust.ts';
 import { runCommand, watchOutput, type Command } from '../../patches/codex/process.ts';
-import { formatAgentError } from '../codex/diagnostics.ts';
+import { formatAgentError } from '../harness/diagnostics.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'patch-startup-'));

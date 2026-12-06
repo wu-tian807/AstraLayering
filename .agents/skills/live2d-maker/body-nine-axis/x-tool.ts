@@ -8,8 +8,8 @@ import { bodyNodes, checkBodyWarpGeometry, createBodyPointDeformer, lattice,
 import { BODY_X_KEYS, bodyRigBindings, persistBodyHeadCoupling, solveBodyX, suggestBodyX, validateBodyRig, validateBodyXPose,
   type BodyRig, type BodyRigBinding, type BodyXDiagnostics, type BodyXInputs, type BodyXPoses, type BodyXPose,
 } from '../shared/body-nine-axis-rig.js';
-import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
 import { bodyXWriteMarker, withBodyModelWrite } from './model-write.ts';
 import { readBodyPlan, validateBodyPlan } from './plan-tool.ts';

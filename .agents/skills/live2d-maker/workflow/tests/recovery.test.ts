@@ -8,7 +8,7 @@ import { runWorkflow as raster } from '../../raster-layering/run.ts';
 import { steps as rasterSteps } from '../../raster-layering/steps.ts';
 import { runWorkflow as clothing } from '../../clothing-raster-layering/run.ts';
 import { steps as clothingSteps } from '../../clothing-raster-layering/steps.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { seedUpstream } from '../../shared/tests/upstream-fixture.ts';
 import type { AgentRequest } from '../../shared/raster/agent.ts';
 import type { StepDefinition } from '../../shared/raster/steps.ts';

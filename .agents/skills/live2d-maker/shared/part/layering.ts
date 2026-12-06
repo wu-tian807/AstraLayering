@@ -1,4 +1,4 @@
-import { formatAgentError } from '../codex/diagnostics.ts';
+import { formatAgentError } from '../harness/diagnostics.ts';
 import { outlineReviewLimit, type PartProfile } from './profile.ts';
 import { lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';

@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises';
-import { toolDefinition } from '../codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { fromTaskPath } from '../task-paths.ts';
 import { bridgeSubmitScript, type SectionKrita } from './section-krita.ts';
 import { BridgeError, submitJob } from './bridge/client.mjs';

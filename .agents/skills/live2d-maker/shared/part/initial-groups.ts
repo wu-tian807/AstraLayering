@@ -1,6 +1,6 @@
 import { partStep } from '../agents/models.ts';
-import { checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
+import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { partProfile } from './profile.ts';
 import { join } from 'node:path';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
@@ -9,7 +9,7 @@ import { partKnowledge } from './group-prompts.ts';
 import { normalizeGroups, writeAtomic } from './groups.ts';
 import { readInitialGroups } from './part-steps.ts';
 import { partSteps } from '../step-paths.js';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import type { InitialContext, InitialGrouping } from './layering-types.ts';
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 

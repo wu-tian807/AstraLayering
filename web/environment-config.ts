@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { cliExecutable } from '../.agents/skills/live2d-maker/shared/agents/cli.ts';
 import { workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { modelHarness, modelHarnesses, modelSlots, modelSlotKey, isModelSlotKey, defaultImageModelKey, imageModelKey, resolveModelDefaults, resolveImageDefaults, imageSteps, imageModelProviders, modelReasoningEfforts, reasoningEfforts, stepModelSlots, type AgentStep, type Harness, type ModelSlot } from '../.agents/skills/live2d-maker/shared/agents/models.ts';
-import { parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/codex/environment.ts';
+import { parseWorkflowEnvironment, type WorkflowEnvironment } from '../.agents/skills/live2d-maker/shared/harness/environment.ts';
 import { validateImageSelection } from '../.agents/skills/live2d-maker/shared/agents/images.ts';
 import { validateProviderModel } from '../.agents/skills/live2d-maker/shared/agents/providers.ts';
 import { videoModels, videoProviders } from '../.agents/skills/live2d-maker/shared/video.ts';
@@ -133,7 +133,7 @@ export async function probeEnvironmentCli(harness: Harness, values: Record<strin
   const explicit=values[`${harness}_path`]?.trim()||env[`${harness}_path`]?.trim();
   let path: string;
   try {
-    path = await cliExecutable({ cliPaths: { [harness]: explicit ? resolve(directory, explicit) : undefined }, codex: { env: { PATH: env.PATH ?? '' } } }, harness);
+    path = await cliExecutable({ cliPaths: { [harness]: explicit ? resolve(directory, explicit) : undefined }, env: { PATH: env.PATH ?? '' } }, harness);
   } catch (error) {
     return {available:false,detail:(error as Error).message,path:explicit||''};
   }
@@ -155,7 +155,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
     const {fields}=await schema(),raw=envValues(text),sources=configurationSources(raw,env),values=sources.file,shell=sources.environment,issues:string[]=[];
     let settings:WorkflowEnvironment|undefined;
     try { settings=parseWorkflowEnvironment(text,env,directory); }catch(error) { issues.push((error as Error).message); }
-    const cli=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async h=>[h,await probe(h,values,settings?.codex.env??sources.effective,directory)])));
+    const cli=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async h=>[h,await probe(h,values,settings?.env??sources.effective,directory)])));
     const connections=Object.fromEntries(await Promise.all((['codex','claude','agv'] as const).map(async harness=>{
       const provider=settings?.providers?.[harness];
       if(!provider)return [harness,{mode:'invalid',configured:false}];
@@ -165,7 +165,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
         const source=values[sourceKey]?.trim()?'file':shell[sourceKey]?.trim()?'environment':'default';
         return [harness,{mode:'api',configured:true,source,sourceKey}];
       }
-      const auth=await authentication(harness,settings!.codex.env??sources.effective);
+      const auth=await authentication(harness,settings!.env??sources.effective);
       const source=auth.sourceKey&&values[auth.sourceKey]?.trim()?'file':auth.sourceKey&&shell[auth.sourceKey]?.trim()?'environment':'cli';
       return [harness,{mode:auth.kind==='api'?'cli-api':auth.kind==='unknown'?'cli':auth.kind,configured:auth.configured,source,sourceKey:auth.sourceKey}];
     })));

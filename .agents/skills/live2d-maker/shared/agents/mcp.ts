@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 
 export async function createMcpBridge(tools: readonly FunctionTool[], signal: AbortSignal,
   record?: (event: any) => Promise<unknown>) {

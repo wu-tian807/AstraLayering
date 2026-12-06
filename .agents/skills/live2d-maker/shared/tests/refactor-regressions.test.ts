@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { sectionDirectory, sectionIds } from '../paths.ts';
 import { AgentCallError, AgentRuntime, rateLimitedAgentError, retryableAgentError, type AgentRetry } from '../agents/runtime.ts';
-import { AgentLog, retryWaitFile } from '../codex/agent-log.ts';
+import { AgentLog, retryWaitFile } from '../harness/agent-log.ts';
 import { recognizeInitialGroups } from '../part/initial-groups.ts';
 import { runWorkflow as runRaster } from '../../raster-layering/run.ts';
 import { runWorkflow as runClothingRaster } from '../../clothing-raster-layering/run.ts';
