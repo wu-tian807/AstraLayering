@@ -372,6 +372,7 @@ jobs:
           trap - EXIT
           echo "Rebuilt $tag from $GITHUB_SHA"
       - name: Keep the published download clean
+        if: steps.rebuild.outputs.already_published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

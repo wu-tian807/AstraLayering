@@ -107,6 +107,7 @@ function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, neste
   const codexRel = nestedCodex ? join('codex', platform, '0123456789abcdef0123', 'bin', 'codex') : join('codex', platform, 'codex');
   writeFileWithMode(join(dataRoot, codexRel), '#!/bin/sh\necho codex\n', 0o755);
   if (nestedCodex) {
+    writeFileWithMode(join(dataRoot, 'codex', platform, '0123456789abcdef0123', 'bin', 'codex-code-mode-host'), '#!/bin/sh\necho host\n', 0o755);
     writeFileWithMode(join(dataRoot, 'codex', platform, '0123456789abcdef0123', 'ready.json'), '{"version":"0.170.0"}\n', 0o644);
   }
   writeFileWithMode(join(dataRoot, 'python', platform, 'bin', 'python3'), '#!/bin/sh\necho python3\n', 0o755);
@@ -121,12 +122,15 @@ function populatePosixRuntime(dataRoot, platform, { includeUpscayl = true, neste
 }
 
 function populateWindowsRuntime(dataRoot) {
-  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', 'codex.exe'), 'MZ-codex', 0o755);
-  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python.exe'), 'MZ-python', 0o755);
-  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python3.exe'), 'MZ-python3', 0o755);
-  writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'ffmpeg.exe'), 'MZ-ffmpeg', 0o755);
+  // Use 0o644 on disk to simulate Windows lstatSync lacking POSIX execute bits on .exe files.
+  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex.exe'), 'MZ-codex', 0o644);
+  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex-code-mode-host.exe'), 'MZ-host', 0o644);
+  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'build.log'), 'cargo build log\n', 0o644);
+  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python.exe'), 'MZ-python', 0o644);
+  writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python3.exe'), 'MZ-python3', 0o644);
+  writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'ffmpeg.exe'), 'MZ-ffmpeg', 0o644);
   writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
-  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'upscayl-bin.exe'), 'MZ-upscayl', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'upscayl-bin.exe'), 'MZ-upscayl', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'vcomp140.dll'), 'MZ-vcomp140', 0o644);
 }
 
@@ -171,11 +175,12 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   const dataRoot = join(root, '.agents/skills/live2d-maker/data');
   populatePosixRuntime(dataRoot, 'darwin-arm64', { includeUpscayl: true, nestedCodex: true });
 
-  // Add other platforms, .tmp, .lock, __pycache__, .pyc, and .DS_Store that MUST be excluded.
+  // Add other platforms, .tmp, .lock, __pycache__, .pyc, .DS_Store, and build.log that MUST be excluded.
   writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'ffmpeg.exe'), 'other-platform', 0o755);
   writeFileWithMode(join(dataRoot, 'upscayl', 'darwin-x64', 'upscayl-bin'), 'other-arch', 0o755);
   writeFileWithMode(join(dataRoot, 'upscayl', 'darwin-arm64.tmp', 'partial'), 'tmp-sibling', 0o644);
   writeFileWithMode(join(dataRoot, 'codex', 'darwin-arm64.lock', 'pid'), 'lock-sibling', 0o644);
+  writeFileWithMode(join(dataRoot, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'build.log'), 'cargo build log\n', 0o644);
   writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', 'lib', '__pycache__', 'site.cpython-312.pyc'), 'pyc', 0o644);
   writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', 'lib', 'orphan.pyc'), 'pyc', 0o644);
   writeFileWithMode(join(dataRoot, 'python', 'darwin-arm64', '.tmp', 'scratch.txt'), 'tmp-inner', 0o644);
@@ -193,6 +198,7 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   const files = unzipSync(readFileSync(result.output));
   assert.ok(files[prefix + '.run/pink-doll/run.json']);
   assert.ok(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex']);
+  assert.ok(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host']);
   assert.ok(files[dataPrefix + 'python/darwin-arm64/bin/python3']);
   assert.equal(new TextDecoder().decode(files[dataPrefix + 'python/darwin-arm64/bin/python']), 'python3');
   assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/ffmpeg']);
@@ -202,12 +208,13 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   // Verify excluded entries are absent.
   const allNames = Object.keys(files);
   assert.equal(allNames.some(name => name.includes('win32-x64') || name.includes('darwin-x64')), false);
-  assert.equal(allNames.some(name => /(?:^|\/)(?:\.tmp|\.lock|__pycache__|\.DS_Store)(?:\/|$)|\.(?:tmp|lock|pyc)$/.test(name)), false);
+  assert.equal(allNames.some(name => /(?:^|\/)(?:\.tmp|\.lock|__pycache__|\.DS_Store|build\.log)(?:\/|$)|\.(?:tmp|lock|pyc)$/.test(name)), false);
 
   // Verify ZIP central directory modes for executables (0o755) and symlink (0o120000).
   const modes = readCentralDirectoryModes(result.output);
   for (const execRel of [
     'codex/darwin-arm64/0123456789abcdef0123/bin/codex',
+    'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host',
     'python/darwin-arm64/bin/python3',
     'ffmpeg/darwin-arm64/ffmpeg',
     'upscayl/darwin-arm64/upscayl-bin',
@@ -223,7 +230,7 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   assert.deepEqual(looseObjectSet(root), objectsBefore);
 });
 
-test('full release for win32-x64 bundles Windows executables and vcomp140.dll', t => {
+test('full release for win32-x64 bundles Windows executables with 0o755 mode, vcomp140.dll, and excludes build.log', t => {
   const root = fixture(t);
   const objectsBefore = looseObjectSet(root);
   const dataRoot = mkdtempSync(join(tmpdir(), 'astra-win-data-'));
@@ -236,12 +243,27 @@ test('full release for win32-x64 bundles Windows executables and vcomp140.dll', 
   assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-full-win32-x64.zip'));
 
   const files = unzipSync(readFileSync(result.output));
-  assert.ok(files[dataPrefix + 'codex/win32-x64/codex.exe']);
+  assert.ok(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex.exe']);
+  assert.ok(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe']);
+  assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/build.log'], undefined);
   assert.ok(files[dataPrefix + 'python/win32-x64/python.exe']);
   assert.ok(files[dataPrefix + 'python/win32-x64/python3.exe']);
   assert.ok(files[dataPrefix + 'ffmpeg/win32-x64/ffmpeg.exe']);
   assert.ok(files[dataPrefix + 'upscayl/win32-x64/upscayl-bin.exe']);
   assert.ok(files[dataPrefix + 'upscayl/win32-x64/vcomp140.dll']);
+
+  const modes = readCentralDirectoryModes(result.output);
+  for (const exeRel of [
+    'codex/win32-x64/0123456789abcdef0123/bin/codex.exe',
+    'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe',
+    'python/win32-x64/python.exe',
+    'python/win32-x64/python3.exe',
+    'ffmpeg/win32-x64/ffmpeg.exe',
+    'upscayl/win32-x64/upscayl-bin.exe',
+  ]) {
+    assert.equal(modes.get(dataPrefix + exeRel) & 0o777, 0o755, `expected 0o755 for ${exeRel}`);
+  }
+  assert.equal(modes.get(dataPrefix + 'upscayl/win32-x64/vcomp140.dll') & 0o111, 0);
   assert.deepEqual(looseObjectSet(root), objectsBefore);
 });
 
@@ -279,6 +301,16 @@ test('full release refuses when any required runtime binary is missing', t => {
   writeFileWithMode(join(missingCodex, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
   writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
   assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingCodex }), /codex/);
+
+  // Missing codex-code-mode-host in nested codex/<platform>/<key>/bin/ layout
+  const missingHost = mkdtempSync(join(tmpdir(), 'astra-miss-host-'));
+  t.after(() => rmSync(missingHost, { recursive: true, force: true }));
+  writeFileWithMode(join(missingHost, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'bin', 'codex'), 'c', 0o755);
+  writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python3'), 'py', 0o755);
+  writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
+  writeFileWithMode(join(missingHost, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
+  writeFileWithMode(join(missingHost, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingHost }), /codex-code-mode-host/);
 
   // Missing python3.exe on win32-x64
   const missingPy3 = mkdtempSync(join(tmpdir(), 'astra-miss-py3-'));

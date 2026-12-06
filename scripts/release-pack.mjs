@@ -42,24 +42,35 @@ function isExcludedDataName(name) {
   return name === '.tmp' || name.endsWith('.tmp')
     || name === '.lock' || name.endsWith('.lock')
     || name === '__pycache__' || name.endsWith('.pyc')
-    || name === '.DS_Store';
+    || name === '.DS_Store'
+    || name === 'build.log';
 }
 
 function requiredRuntimeSpecs(platform) {
   const isWin = platform.startsWith('win32-');
   const isLinux = platform.startsWith('linux-');
   const codexBinary = isWin ? 'codex.exe' : 'codex';
+  const codexHostBinary = isWin ? 'codex-code-mode-host.exe' : 'codex-code-mode-host';
   return [
     {
       tool: 'codex',
       required: true,
       validate(files) {
-        const found = files.some(rel => {
-          if (rel === codexBinary) return true;
+        const fileSet = new Set(files);
+        const nestedKeys = new Set();
+        for (const rel of files) {
           const parts = rel.split('/');
-          return parts.length === 3 && parts[1] === 'bin' && parts[2] === codexBinary;
-        });
-        return found ? [] : [codexBinary];
+          if (parts.length === 3 && parts[1] === 'bin' && parts[2] === codexBinary) {
+            nestedKeys.add(parts[0]);
+          }
+        }
+        if (nestedKeys.size > 0) {
+          for (const key of nestedKeys) {
+            if (fileSet.has(`${key}/bin/${codexHostBinary}`)) return [];
+          }
+          return [codexHostBinary];
+        }
+        return fileSet.has(codexBinary) ? [] : [codexBinary];
       },
     },
     {
@@ -100,7 +111,7 @@ function collectRuntimeDir(baseDir) {
         files.push({
           relPath,
           absPath,
-          mode: (stat.mode & 0o111) !== 0 ? '100755' : '100644',
+          mode: (stat.mode & 0o111) !== 0 || /\.(exe|cmd|bat)$/i.test(name) ? '100755' : '100644',
         });
       }
     }
