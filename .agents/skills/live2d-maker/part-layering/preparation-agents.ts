@@ -34,12 +34,12 @@ async function saveImage(image: GeneratedImage | undefined, output: string): Pro
 }
 
 async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: ReturnType<typeof stepKnowledge>, task: AgentTask,
-  input: string, output: string, { reuseTool = 'reuse_reference', requireTransparentForReuse = false, processGenerated }: {
-    reuseTool?: 'reuse_reference' | 'mark_no_clothing'; requireTransparentForReuse?: boolean; processGenerated?: ProcessGenerated;
+  input: string, output: string, { requireTransparentForReuse = false, processGenerated }: {
+    requireTransparentForReuse?: boolean; processGenerated?: ProcessGenerated;
   } = {}): Promise<ReferenceChoice> {
   let reusedReason: string | undefined;
   const checked = await checkedTurn({ agents, task: { ...task, tools: knowledge.tools('main', [{
-    ...toolDefinition(reuseTool, fileURLToPath(new URL('./tools/', import.meta.url))),
+    ...toolDefinition('reuse_reference', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(value, signal, context) {
       if (!value || typeof value !== 'object' || Array.isArray(value)
         || Object.keys(value).some(key => key !== 'reason')
@@ -51,8 +51,7 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
         return textResult({ status: 'needs_cutout', instruction: '保持原图人物前景，去除其他背景。' });
       }
       reusedReason = (value as { reason: string }).reason;
-      return textResult({ savedPath: await toAgentPath(context?.root ?? taskRootOf(dirname(output)), output), reason: reusedReason,
-        ...(reuseTool === 'mark_no_clothing' ? { clothing: 'not-needed' } : {}) });
+      return textResult({ savedPath: await toAgentPath(context?.root ?? taskRootOf(dirname(output)), output), reason: reusedReason });
     },
   }]) }, check: result => asCheck('invalid-output', async () => {
     if (reusedReason !== undefined) {
@@ -67,8 +66,7 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
     await saveImage(checked.image, output);
     await processGenerated?.(output);
   }
-  return { generated: checked.image !== undefined, reason: checked.reason,
-    ...(reuseTool === 'mark_no_clothing' && reusedReason !== undefined ? { noClothing: true as const } : {}) };
+  return { generated: checked.image !== undefined, reason: checked.reason };
 }
 
 export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): PreparationSteps {
@@ -95,7 +93,7 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): Pr
     baseSubject: async (image, output, prompt, processGenerated) => {
       return prepareImage(agents, base, {
         step: 'part_base_subject', name: '素体换装', prompt, outputSchema: referenceOutputSchema,
-      }, image, output, { reuseTool: 'mark_no_clothing', processGenerated });
+      }, image, output, { processGenerated });
     },
   };
 }

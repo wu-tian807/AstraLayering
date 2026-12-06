@@ -44,7 +44,7 @@ async function fixture(t: TestContext, needsSimplification: boolean, needsAdjust
     async run(task) {
       calls.push(task);
       if ((task.name === '参考判断与简化' && !needsSimplification) || (task.name === '素体换装' && reuseBase)) {
-        const tool = task.tools!.find(tool => tool.name === (task.step === 'part_base_subject' ? 'mark_no_clothing' : 'reuse_reference'))!;
+        const tool = task.tools!.find(tool => tool.name === 'reuse_reference')!;
         const result = await tool.execute({ reason: task.name === '参考判断与简化' ? '测试画风判断' : '无需替换主体衣装' }, new AbortController().signal);
         const saved = JSON.parse((result.contentItems[0] as { text: string }).text);
         return { text: JSON.stringify({ error: null, reason: saved.reason }), images: [] };
@@ -213,8 +213,7 @@ test('复用工具只接受理由，输入和输出路径固定且单次复制',
   const f = await fixture(t, false);
   const target = join(dirname(f.original), 'reused.png');
   const steps = createPreparationSteps({ async run(task) {
-    const tool = task.tools!.find(tool => tool.name === 'mark_no_clothing')!;
-    assert.ok(!task.tools!.some(candidate => candidate.name === 'reuse_reference'));
+    const tool = task.tools!.find(tool => tool.name === 'reuse_reference')!;
     const signal = new AbortController().signal;
     await assert.rejects(tool.execute({ reason: '复用', output: f.original }, signal), Error);
     const result = await tool.execute({ reason: '已满足要求' }, signal);
@@ -222,7 +221,7 @@ test('复用工具只接受理由，输入和输出路径固定且单次复制',
     await assert.rejects(tool.execute({ reason: '再次复制' }, signal), Error);
     return { text: JSON.stringify({ savedPath: target, error: null, reason: '已满足要求' }), images: [] };
   } });
-  assert.deepEqual(await steps.baseSubject(f.original, target, 'test prompt', async () => assert.fail('复制分支跳过生图后处理')), { generated: false, reason: '已满足要求', noClothing: true });
+  assert.deepEqual(await steps.baseSubject(f.original, target, 'test prompt', async () => assert.fail('复制分支跳过生图后处理')), { generated: false, reason: '已满足要求' });
   assert.deepEqual(await readFile(target), f.bytes);
   assert.deepEqual(await readFile(f.original), f.bytes);
 });

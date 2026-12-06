@@ -17,7 +17,7 @@ import type { DressupDecision } from '../shared/part/dressup.ts';
 export type { PreparationInput, PreparationReferences };
 export type ProcessGenerated = (image: string) => Promise<void>;
 // A reference step either generated its image or copied its input.
-export type ReferenceChoice = { generated: boolean; reason: string; noClothing?: true };
+export type ReferenceChoice = { generated: boolean; reason: string };
 export type PreparationSteps = {
   generateStandardReference(mode: 'standard' | 'cutout', inputImage: string, outputImage: string, prompt: string, outputDirectory: string): Promise<void>;
   simplify(inputImage: string, outputImage: string, prompt: string, processGenerated?: ProcessGenerated): Promise<void>;
@@ -128,7 +128,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         let generated: string | undefined;
         const choice = await generate(temporary, async image => { generated = image; });
         if (stage === 'base' && choice) await writeJson(join(records, 'decision.json'),
-          { version: 1, dressed: choice.generated, reason: choice.reason, ...(choice.noClothing ? { source: 'agent' } : {}) } satisfies DressupDecision);
+          { version: 1, dressed: choice.generated, reason: choice.reason, ...(choice.generated ? {} : { source: 'agent' }) } satisfies DressupDecision);
         if (!generated) return;
         if (generated === temporary) await rename(temporary, pending);
         else await produce(pending, path => copyAsPng(generated!, path));

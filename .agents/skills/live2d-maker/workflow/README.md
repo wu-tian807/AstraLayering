@@ -38,7 +38,7 @@ Agent 启动新任务前确认用户选择的分辨率。下表用于推荐档�
 
 ### 衣服拆分
 
-`--clothing auto` 是默认设置。素体参考阶段的 agent 如果判定当前画幅没有可拆分的衣服，会用 `mark_no_clothing` 沿用简化参考，并在 `part-layering/step06_base/decision.json` 留下理由。衣服分块、衣服绘制和接入组装的连线都会标为「无需执行」；组装直接复制人物线的最终 KRA 和合成图。
+`--clothing auto` 是默认设置。素体参考阶段的 agent 如果判定当前画幅没有可拆分的衣服，会用 `reuse_reference` 沿用简化参考。程序在素体参考交付时将复用理由写入 `part-layering/step06_base/decision.json`。衣服分块、衣服绘制和接入组装的连线都会标为「无需执行」。组装直接复制人物线的最终 KRA 和合成图。
 
 用 `--clothing off` 或在工作台关闭衣服拆分时，照常制作人物素体，流程图隐藏衣服管线。组装直接复制人物线的 KRA 和 PNG，供阴影和后续阶段读取。任务启动前可以调整，启动后切换设置须新建任务。
 

@@ -4,7 +4,7 @@
       "prompts/3-素体参考.md"
     ],
     "tools": [
-      "mark_no_clothing",
+      "reuse_reference",
       "imagegen"
     ]
   }
