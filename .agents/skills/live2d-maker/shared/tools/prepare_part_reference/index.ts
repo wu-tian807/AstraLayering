@@ -170,15 +170,15 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
 
       const border = { left, top, right: referenceCanvas.width - left - placement.width,
         bottom: referenceCanvas.height - top - placement.height };
-      const frame = (pixels: Buffer, channels: 3 | 4, kernel: 'nearest' | 'lanczos2', background: string) => {
+      const frame = (pixels: Buffer, channels: 3 | 4, background: string) => {
         let pipeline = sharp(pixels, { raw: { width, height, channels } }).extract(bounds);
         if (bounds.width !== placement.width || bounds.height !== placement.height) {
-          pipeline = pipeline.resize(placement.width, placement.height, { fit: 'fill', kernel });
+          pipeline = pipeline.resize(placement.width, placement.height, { fit: 'fill', kernel: 'nearest' });
         }
         return pipeline.extend({ ...border, background }).png().toBuffer();
       };
       const [referencePng, controlPng] = await Promise.all([
-        frame(reference, 4, 'lanczos2', '#00000000'), frame(shape, 3, 'nearest', '#00ff00'),
+        frame(reference, 4, '#00000000'), frame(shape, 3, '#00ff00'),
       ]);
       signal.throwIfAborted();
       const referencePath = join(output, 'reference.png'), controlPath = join(output, 'control.png');

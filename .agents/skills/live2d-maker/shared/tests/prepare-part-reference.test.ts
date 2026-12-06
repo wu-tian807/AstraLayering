@@ -108,6 +108,31 @@ test('prepares an aligned pair from the reduced visible SVG and the completed SV
     await sample(seamCheck.referencePath, canvas, [[78, 300], [291, 300], [292, 300], [294, 57], [295, 57]], 4),
     [[60, 90, 180, 255], [60, 90, 180, 255], [128, 128, 128, 255], [60, 90, 180, 255], [128, 128, 128, 255]],
   );
+
+  // When antialiased outer fringe trims bounds (< placement), post-mask framing must keep reference
+  // and control strictly pixel-aligned with zero alpha bleed into green outside or gray ringing into red.
+  const haloFull = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><circle cx="60" cy="50" r="35" fill="#fff"/><rect x="20" y="10" width="80" height="80" fill="#fff" fill-opacity="0.2"/></svg>';
+  const haloVisible = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><defs><clipPath id="h"><rect x="0" y="0" width="60" height="100"/></clipPath></defs><circle cx="60" cy="50" r="35" fill="#fff" clip-path="url(#h)"/></svg>';
+  await Promise.all([
+    writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/aligned' }] }] })),
+    writeAtomic(artifactPath(directory, 'hair/aligned', 'outline'), haloVisible),
+    writeAtomic(artifactPath(directory, 'hair/aligned', 'completion'), haloFull),
+  ]);
+  const aligned = await prepare('hair/aligned', join(root, 'workspace', 'aligned'));
+  const [alignedRef, alignedCtrl] = await Promise.all([
+    sharp(aligned.referencePath).raw().toBuffer({ resolveWithObject: true }),
+    sharp(aligned.controlPath).raw().toBuffer({ resolveWithObject: true }),
+  ]);
+  let outsideBleed = 0, grayRingIntoRed = 0;
+  for (let i = 0; i < alignedRef.info.width * alignedRef.info.height; i++) {
+    const r = alignedCtrl.data[i * 3], g = alignedCtrl.data[i * 3 + 1], b = alignedCtrl.data[i * 3 + 2];
+    const isGreen = r === 0 && g === 255 && b === 0;
+    const isRed = r === 255 && g === 0 && b === 0;
+    if (isGreen && alignedRef.data[i * 4 + 3] > 0) outsideBleed++;
+    if (isRed && Math.abs(alignedRef.data[i * 4] - 60) > 2) grayRingIntoRed++;
+  }
+  assert.equal(outsideBleed, 0, `expected 0 alpha pixels bleeding into green outside, got ${outsideBleed}`);
+  assert.equal(grayRingIntoRed, 0, `expected 0 gray ringing pixels inside red visible region, got ${grayRingIntoRed}`);
   await assert.rejects(tool.execute({ part_id: 'hair', output_dir: custom }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id, output_dir: 'refs/back' }, signal), Error);
