@@ -1,4 +1,4 @@
-import { checkCodexCapabilities, type WorkflowEnvironment } from '../harness/environment.ts';
+import { checkCodexCapabilities, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import type { SectionId } from '../paths.ts';
 import { stepModelSlots, type AgentStep } from './models.ts';
 import { cliExecutable } from './cli.ts';
@@ -22,7 +22,8 @@ export async function checkAgentCli(settings: WorkflowEnvironment, harness: Harn
     // This local version probe never starts a model turn. Its deadline is only
     // for CLI startup, not reasoning, image generation or workflow execution.
     const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-      const child = spawn(launch.command, args, { env: withNodePath(settings.env), stdio: ['ignore', 'pipe', 'pipe'] });
+      const env = withNodePath(harness === 'codex' ? mergeEnvironment(settings.env, settings.codex.env) : settings.env);
+      const child = spawn(launch.command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
       let stdout = '', stderr = '', failure: Error | undefined;
       const stop = () => process.platform === 'win32' ? stopCliProcess(child) : child.kill();
       const timeout = setTimeout(() => { failure = new Error('CLI 版本检查超时'); stop(); }, 15_000);

@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter } from 'node:path';
 import { withNodePath } from '../process-environment.ts';
-import { loadWorkflowEnvironment, workflowCodexOptions } from '../harness/environment.ts';
+import { loadWorkflowEnvironment, mergeEnvironment, workflowCodexOptions } from '../harness/environment.ts';
 import { checkAgentCli, preflightAgentSteps } from '../agents/preflight.ts';
 import { checkKrita } from '../raster/krita.ts';
 
@@ -29,6 +29,23 @@ test('Codex and CLI child environments retain settings and add the current Node 
   assert.equal(codex.env!.LOCAL_OPTION, 'retained');
   assert.equal(codex.env!.CODEX_HOME, source.CODEX_HOME);
   assert.equal(settings.env.PATH, source.PATH);
+});
+
+test('mergeEnvironment and workflowCodexOptions deduplicate Windows Path/PATH case variants', () => {
+  const merged = mergeEnvironment({ Path: '/legacy/win', KEEP: '1' }, { PATH: '/codex/bin' });
+  assert.equal('Path' in merged, false);
+  assert.equal(merged.PATH, '/codex/bin');
+  assert.equal(merged.KEEP, '1');
+
+  const settings = loadWorkflowEnvironment({ Path: '/legacy/win', CODEX_HOME: '/existing/home' }, join(tmpdir(), 'no-layering-env'));
+  settings.codex.env = { PATH: '/codex/bin' };
+  const fromCodex = workflowCodexOptions(settings);
+  assert.equal('Path' in fromCodex.env!, false);
+  assert.deepEqual(fromCodex.env!.PATH!.split(delimiter), [dirname(process.execPath), '/codex/bin']);
+
+  const fromOverrides = workflowCodexOptions(settings, { env: { PATH: '' } });
+  assert.equal('Path' in fromOverrides.env!, false);
+  assert.equal(fromOverrides.env!.PATH, dirname(process.execPath));
 });
 
 test('fresh non-Git install probes Codex, Claude and AGV with env-node and never starts model turns', { skip: process.platform === 'win32' }, async t => {

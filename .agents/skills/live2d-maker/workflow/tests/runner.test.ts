@@ -38,17 +38,22 @@ const upscaleEnvironment = async () => ({ supported: true } as const);
 
 test('startup prepares one catalog before dispatch and shares it with sections', async t => {
   const f = await fixture(t); const order: string[] = [];
-  const environment = loadWorkflowEnvironment({}, join(f.directory, 'no-env'));
+  const environment = loadWorkflowEnvironment({ PATH: '/custom/raw-path', SHARED_VAR: 'shared' }, join(f.directory, 'no-env'));
   environment.codex.codexPathOverride = process.execPath;
+  environment.codex.env = { CODEX_ONLY: 'codex' };
   const shared = { path: join(f.directory, 'agents', 'runtime', 'catalog.json'), signature: 'fixture' };
+  let catalogEnv: Record<string, string> | undefined;
   await runTask({ ...f.options, from: 'part-layering', to: 'clothing-part-layering', image: 'reference.png' }, {
     environment, preflight,
     preflightAgents: async () => { order.push('preflight'); },
-    prepareCatalog: async () => { order.push('catalog'); return shared; },
+    prepareCatalog: async (_executable, options) => { order.push('catalog'); catalogEnv = options.env; return shared; },
     execute: async (id, _run, context) => { order.push(id); assert.deepEqual(context.catalog, shared); context.prepared?.(); return { summary: 'done' }; },
   });
   assert.deepEqual(order.slice(0, 2), ['preflight', 'catalog']);
   assert.equal(order.filter(value => value === 'catalog').length, 1);
+  assert.equal(catalogEnv?.PATH, '/custom/raw-path');
+  assert.equal(catalogEnv?.SHARED_VAR, 'shared');
+  assert.equal(catalogEnv?.CODEX_ONLY, 'codex');
   assert.ok(order.includes('part-layering')); assert.ok(order.includes('clothing-part-layering'));
 });
 

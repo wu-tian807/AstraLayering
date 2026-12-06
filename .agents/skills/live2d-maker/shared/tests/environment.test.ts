@@ -136,6 +136,30 @@ test('图片压缩拒绝旧去图补丁，生图能力缓存不能绕过 v2 检�
   await checkCodexCapabilities(compact);
 });
 
+test('checkCodexCapabilities merges settings.env with partial settings.codex.env without dropping shared vars', async t => {
+  nodeExecutables(t);
+  const root = await fixture(t);
+  const executable = join(root, 'codex-env-probe.mjs'), seen = join(root, 'seen.json');
+  await writeFile(executable, `#!${process.execPath}
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({
+  shared: process.env.SHARED_BASE ?? null,
+  rustup: process.env.RUSTUP_HOME ?? null,
+  override: process.env.CODEX_OVERRIDE ?? null,
+}));
+console.log(JSON.stringify({ version: 1, failed_error_event_version: 1 }));
+`);
+  await chmod(executable, 0o755);
+  const settings = withCodex(loadWorkflowEnvironment({ SHARED_BASE: 'from-shared', RUSTUP_HOME: 'base-rustup' }, root), executable);
+  settings.codex.env = { RUSTUP_HOME: 'codex-rustup' };
+  await checkCodexCapabilities(settings, { ...settings.codex, env: { CODEX_OVERRIDE: 'from-options' } });
+  assert.deepEqual(JSON.parse(await readFile(seen, 'utf8')), {
+    shared: 'from-shared',
+    rustup: 'codex-rustup',
+    override: 'from-options',
+  });
+});
+
 test('独立字节预算保留 env 控制权，Codex 明确拒绝缺少字节保护能力的旧补丁', async t => {
   nodeExecutables(t);
   const root = await fixture(t), executable = join(root, 'codex-budget-fixture.mjs');

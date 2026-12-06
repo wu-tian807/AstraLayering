@@ -261,7 +261,14 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
   const artworkOnly = selectedIds.every(isArtworkOnly);
   const ffmpeg = options.dryRun || artworkOnly ? undefined : await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal });
-  const environment = ffmpeg ? { ...baseEnvironment, env: ffmpegEnvironment(ffmpeg, baseEnvironment.env) } : baseEnvironment;
+  const environment = ffmpeg ? {
+    ...baseEnvironment,
+    env: ffmpegEnvironment(ffmpeg, baseEnvironment.env),
+    codex: {
+      ...baseEnvironment.codex,
+      ...(baseEnvironment.codex.env ? { env: ffmpegEnvironment(ffmpeg, baseEnvironment.codex.env) } : {}),
+    },
+  } : baseEnvironment;
   let turnInput: Promise<{ input: TurnInput; head: HeadInput }> | undefined;
   const getTurnInput = () => turnInput ??= (async () => {
     const input = await (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);

@@ -180,14 +180,33 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   };
 }
 
+export function mergeEnvironment(...layers: Array<Record<string, string | undefined> | undefined>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const [key, value] of Object.entries(layer)) {
+      if (value === undefined) continue;
+      if (/^path$/i.test(key)) {
+        for (const existing of Object.keys(result)) {
+          if (/^path$/i.test(existing) && existing !== key) delete result[existing];
+        }
+      }
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 const checkedCapabilities = new Map<string, Promise<void>>();
 export async function checkCodexCapabilities(settings: WorkflowEnvironment, options = settings.codex,
   needs: { image?: boolean; progress?: (message: string) => void; building?: () => void; report?: ReportPreparation } = {},
-  prepare = async () => (await import('../../patches/codex/build.ts')).ensurePatchedCodex({ env: options.env ?? settings.codex.env ?? settings.env, progress: needs.progress, building: needs.building, report: needs.report })): Promise<void> {
+  prepare?: () => Promise<string>): Promise<void> {
+  const env = mergeEnvironment(settings.env, settings.codex.env, options === settings.codex ? undefined : options.env);
+  const ensure = prepare ?? (async () => (await import('../../patches/codex/build.ts')).ensurePatchedCodex({ env, progress: needs.progress, building: needs.building, report: needs.report }));
   const needsBytes = settings.imageBudgets?.codex.bytes !== undefined;
   // Every Codex run needs the patched build: it reads the failure detail LiteLLM
   // sends after an empty response.failed, so blocked input is reported, not retried.
-  const executable = options.codexPathOverride ?? settings.codex.codexPathOverride ?? await prepare();
+  const executable = options.codexPathOverride ?? settings.codex.codexPathOverride ?? await ensure();
   const needsVisualCompaction = settings.imageCompactThreshold !== undefined || needsBytes;
   const cacheKey = `${executable}\0${needs.image ? 'image-provider-v2' : ''}\0${needsVisualCompaction ? 'visual-compaction-v2' : ''}\0${needsBytes ? 'request-compaction-v1' : ''}`;
   let check = checkedCapabilities.get(cacheKey);
@@ -195,7 +214,7 @@ export async function checkCodexCapabilities(settings: WorkflowEnvironment, opti
     check = (async () => {
       try {
         const { stdout } = await promisify(execFile)(executable, ['debug', 'layering-capabilities'],
-          { env: options.env ?? settings.codex.env ?? settings.env, timeout: 10_000, maxBuffer: 64 * 1024 });
+          { env, timeout: 10_000, maxBuffer: 64 * 1024 });
         const value = JSON.parse(stdout);
         if (value.version !== 1 || value.failed_error_event_version !== 1) throw new Error('unsupported');
         if (needs.image && (value.image_provider !== true || value.image_provider_version !== 2)) throw new Error('native image provider v2 required');
@@ -215,7 +234,7 @@ export async function checkCodexCapabilities(settings: WorkflowEnvironment, opti
 
 export function workflowCodexOptions(settings: WorkflowEnvironment, overrides: CodexOptions = {}): CodexOptions {
   return { ...settings.codex, ...overrides,
-    env: withNodePath({ ...settings.env, ...settings.codex.env, ...overrides.env }),
+    env: withNodePath(mergeEnvironment(settings.env, settings.codex.env, overrides.env)),
     config: { ...settings.codex.config, ...overrides.config },
   };
 }

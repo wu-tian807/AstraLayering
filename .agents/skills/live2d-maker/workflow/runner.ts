@@ -9,7 +9,7 @@ import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
-import { loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../shared/harness/environment.ts';
+import { loadWorkflowEnvironment, mergeEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { sectionAgentSteps, preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { clearTaskStop, watchTaskStop } from './control.ts';
 import { requireKrita } from './krita.ts';
@@ -177,7 +177,11 @@ export async function runTask(options: TaskOptions, dependencies: {
     }
     let catalog: SharedCatalog | undefined;
     if (environment && (!dependencies.execute || dependencies.prepareCatalog) && steps.some(step => environment.stepModels[step].harness === 'codex') && environment.codex.codexPathOverride) {
-      catalog = await (dependencies.prepareCatalog ?? prepareRunCatalog)(appServerCommand(environment.codex.codexPathOverride), workflowCodexOptions(environment), directory);
+      catalog = await (dependencies.prepareCatalog ?? prepareRunCatalog)(
+        appServerCommand(environment.codex.codexPathOverride),
+        { ...environment.codex, env: mergeEnvironment(environment.env, environment.codex.env) },
+        directory,
+      );
     }
     signal.throwIfAborted();
     dependencies.ready?.(run);
