@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { artifactPath } from '../../shared/part/artifact-facts.ts';
+import { artifactPath, svgHash } from '../../shared/part/artifact-facts.ts';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import type { AgentResult, AgentSession, AgentTask } from '../../shared/agents/dispatcher.ts';
+import type { AgentSession, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { GroupStore, normalizeGroups } from '../../shared/part/groups.ts';
 import { createLayeringSteps as createDefaultLayeringSteps } from '../../shared/part/layering-steps.ts';
 import { runLayering } from '../../shared/part/layering.ts';
@@ -177,13 +177,19 @@ test('真实默认适配器接入绘制、自检和独立 review，之后停在�
   await runLayering({ ...f, groups: null, steps: createLayeringSteps({ async run() { assert.fail('已完成的两步不能重复'); } }) });
 });
 
-test('revise 由原绘制会话返修，每次 review 新会话，报告保留各轮意见', async t => {
+test('一次独立 review 给出 revise 后，由原绘制会话返修并推进后续阶段', async t => {
   const f = await fixture(t);
-  const mock = agents(['revise', 'pass']);
-  await runLayering({ ...f, groups: null, steps: createLayeringSteps(mock) });
-  assert.deepEqual(mock.calls.map(call => call.task.name.split('-')[0]), ['组轮廓绘制', '组轮廓review', '组轮廓返修', '组轮廓review']);
+  const mock = agents(['revise']);
+  let completionCalls = 0;
+  await runLayering({ ...f, groups: null, steps: { ...createLayeringSteps(mock), async completeOcclusion(context) {
+    completionCalls++;
+    assert.equal(await readFile(context.reviewed.path, 'utf8'), svg('face', 11));
+    return { status: 'pending', message: '直接遮挡补形：待接入' };
+  } } });
+  assert.equal(completionCalls, 1);
+  assert.deepEqual(mock.calls.map(call => call.task.name.split('-')[0]), ['组轮廓绘制', '组轮廓review', '组轮廓返修']);
   assert.equal(mock.calls[0].session, mock.calls[2].session);
-  assert.notEqual(mock.calls[1].session, mock.calls[3].session);
+  assert.notEqual(mock.calls[0].session, mock.calls[1].session);
   // The repair names the review file and round; the feedback stays in review.json.
   assert.ok(mock.calls[2].task.prompt.includes(join(f.directory, 'step09_outline/face/review.json')));
   assert.doesNotMatch(mock.calls[2].task.prompt, /左侧可见边界 x=10/);
@@ -191,48 +197,21 @@ test('revise 由原绘制会话返修，每次 review 新会话，报告保留�
   assert.equal(await readFile(join(f.directory, 'step09_outline/face/outline.repairs/1/prompt.txt'), 'utf8'), mock.calls[2].task.prompt);
   assert.deepEqual(mock.calls[2].task.tools!.map(tool => tool.name), mock.calls[0].task.tools!.map(tool => tool.name));
   const report = JSON.parse(await readFile(join(f.directory, 'step09_outline/face/review.json'), 'utf8'));
-  assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['revise', 'pass']);
-  assert.notEqual(report.reviews[0].candidateHash, report.reviews[1].candidateHash);
+  assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['revise']);
+  assert.equal(report.reviews[0].candidateHash, svgHash(svg('face', 10)));
+  assert.equal(report.reviews[0].repairedCandidateHash, svgHash(svg('face', 11)));
   assert.equal(runtime(mock.calls[1].task).round, '第 1 轮 review');
-  assert.equal(runtime(mock.calls[3].task).round, '第 2 轮 review');
   const state = (await GroupStore.open(f.directory)).snapshot();
   assert.equal(state.groups[0].steps.review.output!.path, state.groups[0].steps.outline.output!.path);
+  assert.equal(state.groups[0].steps.review.output!.reviewOutcome, 'repaired');
   assert.equal(await readFile(state.groups[0].steps.review.output!.path, 'utf8'), svg('face', 11));
   assert.deepEqual((await readdir(join(f.directory, 'step09_outline/face'))).filter(name => name.endsWith('.svg')), ['outline.svg']);
-});
-
-test('第二轮缺少提交时拒绝旧报告，续跑只复核返修后的候选', async t => {
-  const f = await fixture(t), first = agents(['revise']);
-  let reviews = 0;
-  const intercept = (run: (task: AgentTask) => Promise<AgentResult>) => async (task: AgentTask) => {
-    if (task.name.startsWith('组轮廓review') && (++reviews === 2 || reviews === 3 || reviews === 4)) {
-      return { text: 'review.json 已提交第一轮 revise，只做收尾。', images: [] }; // the second review and both repairs never submit
-    }
-    return run(task);
-  };
-  const interrupted = { ...first, run: intercept(task => first.run(task)), createSession: (id?: string) => {
-    const session = (first.createSession as (id?: string) => AgentSession)(id);
-    return { ...session, run: intercept(task => session.run(task)) };
-  } };
-  await assert.rejects(runLayering({ ...f, groups: null, steps: createLayeringSteps(interrupted) }), Error);
-  const path = join(f.directory, 'step09_outline/face/review.json');
-  const before = JSON.parse(await readFile(path, 'utf8'));
-  assert.equal(before.reviews.length, 1);
-  assert.notEqual(before.reviews[0].candidateHash, before.reviews[0].repairedCandidateHash);
-  const resumed = agents(['pass']);
-  await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
-  assert.deepEqual(resumed.calls.map(call => call.task.name), ['组轮廓review-face']);
-  assert.equal(runtime(resumed.calls[0].task).round, '第 2 轮 review');
-  const after = JSON.parse(await readFile(path, 'utf8'));
-  assert.deepEqual(after.reviews.map((review: { verdict: string }) => review.verdict), ['revise', 'pass']);
-  assert.equal(after.reviews[1].candidateHash, before.reviews[0].repairedCandidateHash);
-  assert.equal((await GroupStore.open(f.directory)).snapshot().groups[0].steps.review.status, 'completed');
 });
 
 test('并发组各自保留绘制会话和独立审查记录，返修不会串到另一组', async t => {
   const f = await fixture(t);
   await seedInitialGroups(f.directory, [{ id: 'face' }, { id: 'hair' }]);
-  const mock = agents(['revise', 'revise', 'pass']);
+  const mock = agents(['revise']);
   await runLayering({ ...f, groups: null, steps: { ...createLayeringSteps(mock),
     async reduceOutlines() { return { status: 'completed', output: { changed: [] } }; },
   } });
@@ -247,68 +226,23 @@ test('并发组各自保留绘制会话和独立审查记录，返修不会串�
     assert.equal(mock.closed.filter(session => session === draws[0].session).length, 1);
     const report = JSON.parse(await readFile(join(f.directory, `step09_outline/${id}/review.json`), 'utf8'));
     assert.equal(report.groupId, id);
-    assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['revise', 'pass']);
+    assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['revise']);
   }
   assert.notEqual(drawingIds[0], drawingIds[1]);
   const reviews = mock.calls.filter(call => call.task.name.startsWith('组轮廓review'));
   assert.equal(new Set(reviews.map(call => call.session)).size, reviews.length);
 });
 
-test('两次 review 都 revise 时落实两次返修并进入下一步，不做第三次 review', async t => {
+test('返修失败后续跑只完成返修，进度丢失时复用已完成返修', async t => {
   const f = await fixture(t);
-  const first = agents(['revise']);
-  let completionCalls = 0;
-  await runLayering({ ...f, groups: null, steps: { ...createLayeringSteps(first),
-    async completeOcclusion(context) {
-      completionCalls++;
-      assert.equal(await readFile(context.reviewed.path, 'utf8'), svg('face', 12));
-      return { status: 'pending', message: '直接遮挡补形：待接入' };
-    },
-  } });
-  assert.equal(completionCalls, 1);
-  assert.deepEqual(first.calls.map(call => call.task.name.split('-')[0]),
-    ['组轮廓绘制', '组轮廓review', '组轮廓返修', '组轮廓review', '组轮廓返修']);
-  const repairs = first.calls.filter(call => call.task.name.startsWith('组轮廓返修'));
-  assert.equal(repairs.length, 2);
-  const reviews = first.calls.filter(call => call.task.name.startsWith('组轮廓review'));
-  assert.equal(reviews.length, 2);
-  assert.ok(repairs.every(call => call.session === first.calls[0].session));
-  assert.equal(new Set(reviews.map(call => call.session)).size, reviews.length);
-  const repairDirectory = join(f.directory, 'step09_outline/face/outline.repairs');
-  assert.deepEqual((await readdir(repairDirectory)).sort(), ['1', '2']);
-  for (const [index, repair] of repairs.entries()) {
-    const directory = join(repairDirectory, String(index + 1));
-    const round = await readFile(join(directory, 'round.txt'), 'utf8');
-    const prompt = await readFile(join(directory, 'prompt.txt'), 'utf8');
-    assert.equal(round, `${index + 1}\n`);
-    assert.equal(prompt, repair.task.prompt);
-  }
-  const state = (await GroupStore.open(f.directory)).snapshot();
-  assert.equal(state.groups[0].steps.outline.status, 'completed');
-  assert.equal(state.groups[0].steps.review.status, 'completed');
-  assert.equal(state.groups[0].steps.review.output!.reviewOutcome, 'repaired');
-  const report = JSON.parse(await readFile(join(f.directory, 'step09_outline/face/review.json'), 'utf8'));
-  assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict),
-    ['revise', 'revise']);
-  assert.ok(report.reviews.every((review: { repairedCandidateHash?: string }) => review.repairedCandidateHash));
-  assert.deepEqual((await readdir(join(f.directory, 'step09_outline/face'))).filter(name => name.endsWith('.svg')), ['outline.svg']);
-  const resumed = agents(['pass']);
-  await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
-  assert.equal(resumed.calls.length, 0);
-  assert.deepEqual((await readdir(repairDirectory)).sort(), ['1', '2']);
-  assert.equal((await GroupStore.open(f.directory)).snapshot().groups[0].steps.review.status, 'completed');
-});
-
-test('第二轮返修失败后续跑只完成返修，不增加 review；进度丢失也复用已完成返修', async t => {
-  const f = await fixture(t);
-  const failed = agents(['revise'], { failDrawingTurn: 3 });
+  const failed = agents(['revise'], { failDrawingTurn: 2 });
   await assert.rejects(runLayering({ ...f, groups: null, steps: createLayeringSteps(failed) }), Error);
-  assert.equal(await readFile(join(f.directory, 'step09_outline/face/outline.svg'), 'utf8'), svg('face', 11));
+  assert.equal(await readFile(join(f.directory, 'step09_outline/face/outline.svg'), 'utf8'), svg('face', 10));
   const resumed = agents(['pass']);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
   assert.deepEqual(resumed.calls.map(call => call.task.name), ['组轮廓返修-face']);
   const report = JSON.parse(await readFile(join(f.directory, 'step09_outline/face/review.json'), 'utf8'));
-  assert.equal(report.reviews.length, 2);
+  assert.equal(report.reviews.length, 1);
   const store = await GroupStore.open(f.directory);
   assert.equal(store.snapshot().groups[0].steps.review.output!.reviewOutcome, 'repaired');
   await store.update(document => { document.groups[0].steps.review = { status: 'running' }; });
@@ -336,7 +270,7 @@ test('轮廓返修有 then 时，同一绘制会话执行多轮，通过最后�
   assert.equal(JSON.parse(await readFile(reportPath, 'utf8')).reviews[0].repairedCandidateHash, undefined);
   const resumed = agents(['pass']);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
-  assert.deepEqual(resumed.calls.map(call => call.task.name), ['组轮廓返修-face', '组轮廓review-face']);
+  assert.deepEqual(resumed.calls.map(call => call.task.name), ['组轮廓返修-face']);
   assert.ok(resumed.calls[0].task.prompt.includes('fixture final outline turn'));
   assert.ok(JSON.parse(await readFile(reportPath, 'utf8')).reviews[0].repairedCandidateHash);
 });
@@ -365,18 +299,18 @@ test('blocked 不返修也不放行；只有最终回复没有提交工具时不
   }
 });
 
-test('续跑保留 blocked 记录，同一轮重新审查且仍可进行两轮有效审查', async t => {
+test('续跑保留 blocked 记录，同一轮重新审查', async t => {
   const f = await fixture(t);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(agents(['blocked'])) });
-  const resumed = agents(['revise', 'pass']);
+  const resumed = agents(['revise']);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
   assert.deepEqual(resumed.calls.map(call => call.task.name), [
-    '组轮廓review-face', '组轮廓返修-face', '组轮廓review-face',
+    '组轮廓review-face', '组轮廓返修-face',
   ]);
   const report = JSON.parse(await readFile(join(f.directory, 'step09_outline/face/review.json'), 'utf8'));
-  assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['blocked', 'revise', 'pass']);
+  assert.deepEqual(report.reviews.map((review: { verdict: string }) => review.verdict), ['blocked', 'revise']);
   const state = (await GroupStore.open(f.directory)).snapshot();
-  assert.equal(state.groups[0].steps.review.output?.reviewOutcome, 'pass');
+  assert.equal(state.groups[0].steps.review.output?.reviewOutcome, 'repaired');
 });
 
 test('缺少自检不能提交轮廓；返修回合失败保留此前已登记 SVG 并关闭会话', async t => {
@@ -392,6 +326,7 @@ test('缺少自检不能提交轮廓；返修回合失败保留此前已登记 S
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
   assert.deepEqual((await readdir(repairDirectory)).sort(), ['1', '2']);
   assert.equal(await readFile(join(repairDirectory, '1/prompt.txt'), 'utf8'), failedPrompt);
+  assert.equal(await readFile(join(repairDirectory, '2/round.txt'), 'utf8'), '1\n');
   assert.equal(await readFile(join(repairDirectory, '2/prompt.txt'), 'utf8'), resumed.calls[0].task.prompt);
 });
 
@@ -443,15 +378,15 @@ test('终端不可用时可读取父 SVG 复用共享曲线，', async t => {
 });
 
 
-test('连续 blocked 保留记录但不消耗正式审核轮次，恢复仍需两轮返修', async t => {
+test('连续 blocked 保留记录且不消耗正式审核轮次，恢复后只返修一次', async t => {
   const f = await fixture(t);
   for (let i = 0; i < 2; i++) {
     await runLayering({ ...f, groups: null, steps: createLayeringSteps(agents(['blocked'])) });
   }
-  const resumed = agents(['revise', 'revise']);
+  const resumed = agents(['revise']);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(resumed) });
   const report = JSON.parse(await readFile(join(f.directory, 'step09_outline/face/review.json'), 'utf8'));
-  assert.deepEqual(report.reviews.map((entry: { verdict: string }) => entry.verdict), ['blocked', 'blocked', 'revise', 'revise']);
+  assert.deepEqual(report.reviews.map((entry: { verdict: string }) => entry.verdict), ['blocked', 'blocked', 'revise']);
   const final = agents(['pass']);
   await runLayering({ ...f, groups: null, steps: createLayeringSteps(final) });
   assert.equal(final.calls.length, 0);

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument,
   type GroupSeed, type GroupStage, type GroupStageOutputs, type StepProgress,
 } from './layering-types.ts';
 import { readStepTree } from './part-steps.ts';
+import { outlineReviewLimit } from './profile.ts';
 
 export async function writeAtomic(path: string, content: string | Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -144,7 +145,7 @@ export class GroupStore {
 
   // The tree comes from the step records (part-steps.ts); groups.json only
   // contributes edited names, notes and metadata.
-  static async open(directory: string): Promise<GroupStore> {
+  static async open(directory: string, maxReviews = outlineReviewLimit(basename(directory))): Promise<GroupStore> {
     const path = join(directory, 'groups.json');
     const input = await readDocument(path) ?? { groups: [] };
     if (input.version !== undefined && input.version !== 1) throw new Error('Unsupported groups document version');
@@ -157,7 +158,7 @@ export class GroupStore {
         collect(groups ?? []);
       }
     })(input.groups);
-    const tree = await readStepTree(directory, saved);
+    const tree = await readStepTree(directory, saved, maxReviews);
     const document: GroupsDocument = {
       version: 1,
       groups: normalizeGroups(tree.groups),

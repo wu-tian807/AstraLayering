@@ -1,9 +1,8 @@
 import { pickServerPath } from './server-picker.js';
 
-// Both software fields share their picker, scan UI, and polling logic.
+// Software fields share their picker, scan UI, and polling logic.
 const software = [
- { name: 'krita', label: 'Krita', note: '绘制、组装与阴影需要', placeholder: '例如 /usr/bin/krita' },
- { name: 'ffmpeg', label: 'FFmpeg', note: '仅头部九轴需要；选择已安装或解压的文件', placeholder: 'ffmpeg 或 ffmpeg.exe 的完整路径' },
+ { name: 'krita', label: 'Krita', note: '绘制、组装、阴影与九轴需要', placeholder: '例如 /usr/bin/krita' },
 ];
 export function createSettings({ get, post, esc, icon, onSaved }) {
  let settings = null;
@@ -27,7 +26,7 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     <div class="path-field"><input id="settings-directory" name="directory" value="${esc(settings?.directory ?? '')}" required><button type="button" class="button" data-pick="directory">浏览</button></div>
     <label class="field-label" for="settings-knowledge">默认先验知识目录 <span>新任务记录它；已有任务沿用创建时的目录</span></label>
     <div class="path-field"><input id="settings-knowledge" name="knowledge" value="${esc(settings?.knowledge ?? '')}" placeholder="${esc(defaults.knowledge ?? '')}"><button type="button" class="button" data-pick="knowledge">浏览</button></div>
-    <p class="dialog-note">运行目录默认是仓库下的 .run/；demos/ 用于导出与展示成果。九轴抽帧工具使用选定的 FFmpeg。先验知识目录留空时使用 skill 自带的 knowledge/。</p>
+    <p class="dialog-note">运行目录默认是仓库下的 .run/；demos/ 用于导出与展示成果。九轴所需 FFmpeg 由管线自动准备。先验知识目录留空时使用 skill 自带的 knowledge/。</p>
     <p class="form-error" role="alert"></p>
     <div class="modal-footer"><span></span><button type="button" class="button" data-close>取消</button><button class="primary">保存设置</button></div></form>`;
    const form = dialog.querySelector('form');
@@ -66,7 +65,7 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     };
     return loadScan;
    });
-   const titles = { krita: '选择 Krita 可执行文件', ffmpeg: '选择 FFmpeg 可执行文件', directory: '选择默认运行目录', knowledge: '选择先验知识目录' };
+   const titles = { krita: '选择 Krita 可执行文件', directory: '选择默认运行目录', knowledge: '选择先验知识目录' };
    dialog.querySelectorAll('[data-pick]').forEach(button => button.onclick = async () => {
     const field = form.elements[button.dataset.pick];
     const path = await pick({ kind: software.some(tool => tool.name === field.name) ? 'file' : 'dir', path: field.value.trim() || (field.name === 'knowledge' ? defaults.knowledge : ''), title: titles[field.name] });
@@ -77,7 +76,7 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
     const fields = new FormData(form), button = form.querySelector('.primary');
     button.disabled = true; form.querySelector('[role="alert"]').textContent = '';
     try {
-     settings = await post('settings', { directory: fields.get('directory').trim(), krita: fields.get('krita').trim(), ffmpeg: fields.get('ffmpeg').trim(), knowledge: fields.get('knowledge').trim() });
+     settings = await post('settings', { directory: fields.get('directory').trim(), krita: fields.get('krita').trim(), knowledge: fields.get('knowledge').trim() });
      saved = true; await onSaved(settings); dialog.close();
     } catch (failure) { form.querySelector('[role="alert"]').textContent = failure.message; }
     finally { button.disabled = false; }
@@ -96,7 +95,7 @@ export function createSettings({ get, post, esc, icon, onSaved }) {
   for (;;) {
    try { return await run(selected); }
    catch (error) {
-    const focus = error.ffmpeg ? 'ffmpeg' : error.krita ? 'krita' : undefined;
+    const focus = error.krita ? 'krita' : undefined;
     if (!focus || !await show({ focus, error: error.message })) throw error;
     selected[focus] = settings[focus];
    }

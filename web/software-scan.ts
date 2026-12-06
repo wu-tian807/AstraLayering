@@ -4,9 +4,8 @@ import { homedir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Both selectors share this walker and child-process lifecycle. Discovery finds
-// executable files; saving settings validates the chosen program.
-export type Software = 'krita' | 'ffmpeg';
+// Discovery finds executable files; saving settings validates the chosen program.
+export type Software = 'krita';
 export type SoftwareScanState = { running: boolean; scanned: number; current: string; found: string[]; startedAt?: string; finishedAt?: string; stopped?: boolean; error?: string };
 export type ScanPlan = { known: string[]; roots: string[]; depth: number };
 export type ScanMessage = { scanned: number; current: string } | { found: string } | { error: string };
@@ -17,7 +16,7 @@ const skipped = new Set(['/proc', '/sys', '/dev', '/run', '/snap', '/System', '/
 const skippedNames = new Set(['node_modules', '$Recycle.Bin', 'System Volume Information']);
 export const softwareName = (software: Software, name: string, platform = process.platform) => platform === 'win32'
   ? name.toLowerCase() === software + '.exe'
-  : name === software || (software === 'krita' && /^krita.*\.appimage$/i.test(name));
+  : name === software || /^krita.*\.appimage$/i.test(name);
 
 export function defaultPlan(software: Software, { platform = process.platform, home = homedir(), env = process.env }: PlanEnvironment = {}): ScanPlan {
   const isWindows = platform === 'win32', path = isWindows ? win32 : posix;
@@ -26,16 +25,12 @@ export function defaultPlan(software: Software, { platform = process.platform, h
   if (isWindows) {
     const drive = env.SystemDrive ?? 'C:', programs = env.ProgramFiles ?? path.join(drive + '\\', 'Program Files');
     const local = env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local');
-    known.push(...(software === 'krita' ? [
+    known.push(
       path.join(programs, 'Krita (x64)', 'bin'), path.join(programs, 'Krita', 'bin'), path.join(local, 'Programs', 'Krita (x64)', 'bin'),
-    ] : [
-      path.join(drive + '\\', 'ffmpeg', 'bin'), path.join(programs, 'ffmpeg', 'bin'), path.join(local, 'Microsoft', 'WinGet', 'Links'),
-      path.join(home, 'scoop', 'shims'), path.join(home, 'scoop', 'apps', 'ffmpeg', 'current', 'bin'),
-      path.join(env.ChocolateyInstall ?? path.join(env.ProgramData ?? path.join(drive + '\\', 'ProgramData'), 'chocolatey'), 'bin'),
-    ]));
+    );
   } else {
-    known.push('/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', '/opt', path.join(home, '.local', 'bin'), path.join(home, 'Applications'));
-    if (software === 'krita') known.push('/opt/krita/bin', '/snap/bin', '/var/lib/flatpak/exports/bin',
+    known.push('/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', '/opt', path.join(home, '.local', 'bin'), path.join(home, 'Applications'),
+      '/opt/krita/bin', '/snap/bin', '/var/lib/flatpak/exports/bin',
       '/Applications/krita.app/Contents/MacOS', path.join(home, 'Applications/krita.app/Contents/MacOS'));
   }
   const roots = isWindows ? 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => letter + ':\\') : ['/'];

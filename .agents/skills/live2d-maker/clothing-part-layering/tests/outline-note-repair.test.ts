@@ -28,7 +28,7 @@ async function noteFixture(t: TestContext, note: string) {
     outputPath: candidate, reportPath: join(f.directory, 'step09_outline/band/review.json') };
 }
 
-test('note-only feedback is persisted and visible to the next reviewer without changing correct geometry', async t => {
+test('the second review sees the corrected note and a pass skips the second repair', async t => {
   const before = '束带随腰运动。前结及长幅根部位于前带之前。保留隐藏搭接。';
   const replacement = '前结在前带之前，长幅根部在前带之后';
   const after = before.replace('前结及长幅根部位于前带之前', replacement);
@@ -40,8 +40,9 @@ test('note-only feedback is persisted and visible to the next reviewer without c
     assert.ok(!task.tools!.some(item => item.name === 'update_group_note'));
     assert.equal(input.group.note, reviews ? after : before);
     await tool(task, 'preview_svg').execute({ path: input.candidate, mode: 'blend' }, signal);
-    await tool(task, 'submit_review').execute({ verdict: reviews++ ? 'pass' : 'revise',
-      feedback: '只修正 note 的长幅根部层序；轮廓正确，保持不变。' }, signal);
+    const verdict = reviews++ ? 'pass' : 'revise';
+    await tool(task, 'submit_review').execute({ verdict, feedback: verdict === 'pass' ? '长幅根部层序正确。'
+      : '只修正 note 的长幅根部层序；轮廓正确，保持不变。' }, signal);
     return { text: 'reviewed', images: [] };
   } }, { async run(task) {
     repairs++;
@@ -50,6 +51,7 @@ test('note-only feedback is persisted and visible to the next reviewer without c
     return { text: 'note repaired', images: [] };
   } });
   assert.equal(result.status, 'completed');
+  assert.equal(result.output.reviewOutcome, 'pass');
   assert.equal(reviews, 2);
   assert.equal(repairs, 1);
   assert.equal(findGroup((await GroupStore.open(f.directory)).snapshot(), 'band').note, after);
