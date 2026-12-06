@@ -11,21 +11,58 @@ import { imagePath } from '../../task-paths.ts';
 
 const referenceEdge = 1024;
 const targetOccupancy = 0.85;
+const maskThreshold = 128;
+const seamInteriorMargin = 2;
+const maxSeamExpand = 3;
 const visibleColor = [255, 0, 0];
 const completionColor = [255, 255, 0];
 const outsideColor = Buffer.from([0, 255, 0]);
 const neutralGray = 128;
 
-function partCrop(mask: Buffer, { width, height }: Canvas, id: string) {
+function partCrop(mask: Buffer, { width, height }: Canvas, id: string, threshold = 1) {
   let left = width, top = height, right = -1, bottom = -1;
   for (let i = 0; i < mask.length; i++) {
-    if (mask[i] === 0) continue;
+    if (mask[i] < threshold) continue;
     const x = i % width, y = Math.floor(i / width);
     left = Math.min(left, x); top = Math.min(top, y);
     right = Math.max(right, x); bottom = Math.max(bottom, y);
   }
+  if (right < left && threshold > 1) return partCrop(mask, { width, height }, id, 1);
   if (right < left) throw new Error(`${id} 的补全轮廓为空`);
   return { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+function boxMorph(mask: Uint8Array, width: number, height: number, radius: number, dilate: boolean): Uint8Array {
+  if (radius <= 0) return mask;
+  const target = dilate ? 1 : 0;
+  const horizontal = new Uint8Array(mask.length);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let count = 0;
+    for (let x = 0; x <= Math.min(radius, width - 1); x++) if (mask[row + x] === target) count++;
+    for (let x = 0; x < width; x++) {
+      horizontal[row + x] = dilate
+        ? (count > 0 ? 1 : 0)
+        : (x >= radius && x < width - radius && count === 0 ? 1 : 0);
+      const add = x + radius + 1, drop = x - radius;
+      if (add < width && mask[row + add] === target) count++;
+      if (drop >= 0 && mask[row + drop] === target) count--;
+    }
+  }
+  const output = new Uint8Array(mask.length);
+  for (let x = 0; x < width; x++) {
+    let count = 0;
+    for (let y = 0; y <= Math.min(radius, height - 1); y++) if (horizontal[y * width + x] === target) count++;
+    for (let y = 0; y < height; y++) {
+      output[y * width + x] = dilate
+        ? (count > 0 ? 1 : 0)
+        : (y >= radius && y < height - radius && count === 0 ? 1 : 0);
+      const add = y + radius + 1, drop = y - radius;
+      if (add < height && horizontal[add * width + x] === target) count++;
+      if (drop >= 0 && horizontal[drop * width + x] === target) count--;
+    }
+  }
+  return output;
 }
 
 function scaleToLongEdge({ width, height }: Canvas, longEdge: number): Canvas {
@@ -68,13 +105,15 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
         renderSvgCropAlpha(completed, canvas, crop, sample),
         outline && renderSvgCropAlpha(outline, canvas, crop, sample),
         outline && source.autoOrient().extract(crop).toColourspace('srgb').ensureAlpha()
-          .resize(width, height, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer(),
+          .resize(width, height, { fit: 'fill', kernel: 'lanczos2' }).raw().toBuffer(),
       ]);
       signal.throwIfAborted();
 
-      // Use the enlarged SVG bounds so a subpixel edge in a tiny part does not
-      // count as a whole source pixel of content when laying out the 1K image.
-      const bounds = partCrop(full, sample, id);
+      // Use the enlarged SVG bounds with the same alpha threshold used for masking,
+      // avoiding 1px antialiased outer halos turning into fake completion fringes.
+      const hasCore = full.some(value => value >= maskThreshold);
+      const fullThreshold = hasCore ? maskThreshold : 1;
+      const bounds = partCrop(full, sample, id, fullThreshold);
       const scaleX = crop.width / width, scaleY = crop.height / height;
       const onSource = { left: crop.left + bounds.left * scaleX, top: crop.top + bounds.top * scaleY,
         width: bounds.width * scaleX, height: bounds.height * scaleY };
@@ -82,27 +121,64 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       const placement = scaleToLongEdge(onSource, referenceEdge * targetOccupancy);
       const left = Math.floor((referenceCanvas.width - placement.width) / 2);
       const top = Math.floor((referenceCanvas.height - placement.height) / 2);
-      const shape = Buffer.alloc(width * height * 3, outsideColor);
-      const reference = Buffer.alloc(shape.length, neutralGray);
+
+      const isFull = new Uint8Array(full.length);
+      const isCompletion = new Uint8Array(full.length);
       for (let pos = 0; pos < full.length; pos++) {
-        if (full[pos] === 0) continue;
-        const target = pos * 3;
-        const pixel = pos * 4;
-        const alpha = pixels && visible && visible[pos] >= 128 ? pixels[pixel + 3] / 255 : 0;
-        shape.set(alpha > 0 ? visibleColor : completionColor, target);
-        if (alpha > 0 && pixels) {
-          for (let c = 0; c < 3; c++) reference[target + c] = Math.round(pixels[pixel + c] * alpha + neutralGray * (1 - alpha));
+        if (full[pos] < fullThreshold) continue;
+        isFull[pos] = 1;
+        const alpha = pixels && visible && visible[pos] >= maskThreshold ? pixels[pos * 4 + 3] : 0;
+        if (alpha === 0) isCompletion[pos] = 1;
+      }
+      // Trim the occluder's dark outline/fringe along interior red-yellow seams without touching the part's own outer edge.
+      const seamExpand = Math.min(maxSeamExpand, Math.floor(Math.min(bounds.width, bounds.height) / 16));
+      if (seamExpand > 0 && pixels) {
+        const interiorFull = boxMorph(isFull, width, height, seamInteriorMargin, false);
+        const seeds = new Uint8Array(full.length);
+        let hasSeeds = false;
+        for (let pos = 0; pos < full.length; pos++) {
+          if (isCompletion[pos] && interiorFull[pos]) { seeds[pos] = 1; hasSeeds = true; }
+        }
+        if (hasSeeds) {
+          const expanded = boxMorph(seeds, width, height, seamExpand, true);
+          for (let pos = 0; pos < full.length; pos++) {
+            if (interiorFull[pos] && expanded[pos]) isCompletion[pos] = 1;
+          }
         }
       }
 
-      const raw = { width, height, channels: 3 as const };
+      const shape = Buffer.alloc(width * height * 3, outsideColor);
+      const reference = Buffer.alloc(width * height * 4);
+      for (let pos = 0; pos < full.length; pos++) {
+        if (!isFull[pos]) continue;
+        const target = pos * 3;
+        const pixel = pos * 4;
+        if (isCompletion[pos] || !pixels) {
+          shape.set(completionColor, target);
+          reference[pixel] = neutralGray;
+          reference[pixel + 1] = neutralGray;
+          reference[pixel + 2] = neutralGray;
+          reference[pixel + 3] = 255;
+        } else {
+          shape.set(visibleColor, target);
+          reference[pixel] = pixels[pixel];
+          reference[pixel + 1] = pixels[pixel + 1];
+          reference[pixel + 2] = pixels[pixel + 2];
+          reference[pixel + 3] = pixels[pixel + 3];
+        }
+      }
+
       const border = { left, top, right: referenceCanvas.width - left - placement.width,
         bottom: referenceCanvas.height - top - placement.height };
-      const frame = (pixels: Buffer, background: string) => sharp(pixels, { raw }).extract(bounds)
-        .resize(placement.width, placement.height, { fit: 'fill', kernel: 'nearest' })
-        .extend({ ...border, background }).png().toBuffer();
+      const frame = (pixels: Buffer, channels: 3 | 4, background: string) => {
+        let pipeline = sharp(pixels, { raw: { width, height, channels } }).extract(bounds);
+        if (bounds.width !== placement.width || bounds.height !== placement.height) {
+          pipeline = pipeline.resize(placement.width, placement.height, { fit: 'fill', kernel: 'nearest' });
+        }
+        return pipeline.extend({ ...border, background }).png().toBuffer();
+      };
       const [referencePng, controlPng] = await Promise.all([
-        frame(reference, '#808080'), frame(shape, '#00ff00'),
+        frame(reference, 4, '#00000000'), frame(shape, 3, '#00ff00'),
       ]);
       signal.throwIfAborted();
       const referencePath = join(output, 'reference.png'), controlPath = join(output, 'control.png');
