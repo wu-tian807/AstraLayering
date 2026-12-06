@@ -539,13 +539,13 @@ export async function scan(
       const spotlight = options.probes?.spotlight ?? queryMacSpotlight;
       nativeTargets.push((async () => {
         const apps = await spotlight().catch(() => []);
-        await Promise.all(apps.map(appPath => reportNow(join(appPath, 'Contents', 'MacOS', 'krita'))));
+        for (const appPath of apps) await reportNow(join(appPath, 'Contents', 'MacOS', 'krita'));
       })());
     } else if (platform === 'win32') {
       const registry = options.probes?.windowsRegistry ?? (() => queryWindowsRegistry(env));
       nativeTargets.push((async () => {
         const paths = await registry().catch(() => []);
-        await Promise.all(paths.map(candidate => reportNow(candidate)));
+        for (const candidate of paths) await reportNow(candidate);
       })());
       // Probe dynamic Krita* subfolders under Program Files, Local Programs, Scoop, WinGet, and drive roots.
       const drive = env.SystemDrive ?? 'C:';
@@ -563,7 +563,8 @@ export async function scan(
           for await (const entry of await opendir(dir)) {
             if (!entry.isDirectory() || !/krita/i.test(entry.name)) continue;
             const child = join(dir, entry.name);
-            await Promise.all([reportNow(join(child, 'bin', 'krita.exe')), reportNow(join(child, 'krita.exe'))]);
+            await reportNow(join(child, 'bin', 'krita.exe'));
+            await reportNow(join(child, 'krita.exe'));
           }
         } catch { /* absent or unreadable */ }
       })).then(() => {}));
@@ -601,7 +602,7 @@ export async function scan(
       const desktop = options.probes?.linuxDesktop ?? (() => queryLinuxDesktop(home));
       nativeTargets.push((async () => {
         const paths = await desktop().catch(() => []);
-        await Promise.all(paths.map(candidate => reportNow(candidate)));
+        for (const candidate of paths) await reportNow(candidate);
       })());
       // Probe /opt/krita* and ~/Applications/krita* shallowly.
       nativeTargets.push(Promise.all(['/opt', posix.join(home, 'Applications')].map(async dir => {
@@ -609,7 +610,8 @@ export async function scan(
           for await (const entry of await opendir(dir)) {
             if (!entry.isDirectory() || !/krita/i.test(entry.name)) continue;
             const child = join(dir, entry.name);
-            await Promise.all([reportNow(join(child, 'bin', 'krita')), reportNow(join(child, 'krita'))]);
+            await reportNow(join(child, 'bin', 'krita'));
+            await reportNow(join(child, 'krita'));
           }
         } catch { /* absent */ }
       })).then(() => {}));
