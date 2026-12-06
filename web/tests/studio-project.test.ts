@@ -528,7 +528,7 @@ test('static projection visibility previews preserve native layer state, undo an
   await f.put(shadowArtifacts.maskDocument, document);
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...provenance, mode: 'mask' }));
   await f.put('shadow/step01_mask/source.json', JSON.stringify({ ...provenance, mode: 'mask' }));
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...provenance, mode: 'normal-depth' }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...provenance, mode: 'normal-depth' }));
   await f.put(shadowArtifacts.bindings, JSON.stringify({ version: 2, shadows: ['a', 'b'].map(id => ({
     id, shadowLayerUuid: id, casterPartId: 'hair', receiverPartIds: ['face'],
   })) }));
@@ -734,7 +734,7 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
   // Loose maps from an old run are never silently mixed into the current mask.
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
   let data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.shadowMode, 'mask'); assert.equal(data.previewMode, 'mixed');
   const unified = await (await f.get()).json() as any;
@@ -751,7 +751,7 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   assert.equal((await f.get({ preview: '../private' })).status, 400);
   // Only the new maps match the updated source. The mask remains stale.
   await f.put(studioArtifacts.color, 'new color');
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
   data = await (await f.get()).json() as any;
   assert.equal(data.maskStale, true); assert.equal(data.mapsStale, false);
@@ -774,7 +774,7 @@ test('Unified studio discovers pending maps and prefers formal delivery', async 
   }
   const maps = '';
   await f.put('character-assembly/step01/.completed', '');
-  await f.put('shadow/run.json', '{}'); await f.put('shadow/step01_normal-depth/.running', maps);
+  await f.put('shadow/run.json', '{}'); await f.put('normal-depth/step01_normal-depth/.running', maps);
   let data = await (await f.get()).json() as any;
   assert.equal(data.previewMode, 'mixed'); assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
   data = await (await f.get({ preview: 'mixed' })).json() as any;
@@ -786,14 +786,14 @@ test('Unified studio discovers pending maps and prefers formal delivery', async 
   await rm(join(f.project, shadowArtifacts.selection));
   data = await (await f.get()).json() as any;
   assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
-  await rm(join(f.project, 'shadow/step01_normal-depth/.running')); await f.put('shadow/step01_normal-depth/.completed', maps);
+  await rm(join(f.project, 'normal-depth/step01_normal-depth/.running')); await f.put('normal-depth/step01_normal-depth/.completed', maps);
   assert.equal((await (await f.get()).json() as any).previewReview, 'awaiting-publication');
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
   await f.put(shadowArtifacts.draftNormal, 'changed');
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
   await f.put(shadowArtifacts.draftNormal, normal);
   for (const path of [studioArtifacts.normal, studioArtifacts.depth]) await f.put(path);
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
   data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.previewDraft, false); assert.equal(data.files.normal.path, studioArtifacts.normal);
 });

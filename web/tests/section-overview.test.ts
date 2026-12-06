@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { displayStatus, sectionSteps, shadowInspectionArtifacts, statusLabel, stepArtifacts } from '../progress.js';
+import { displayStatus, sectionSteps, shadowInspectionArtifacts, statusLabel, stepArtifacts, workflowSectionVisible } from '../progress.js';
 
 const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
 const renderer = source.slice(source.indexOf('function overviewCard('), source.indexOf('function graph('));
@@ -11,6 +11,7 @@ const lanes = source.match(/^const flowLanes = .*$/m)![0];
 const observed = source.slice(source.indexOf('function observedDisplayStatus('), source.indexOf('function rasterItems('));
 function render(statuses: string[], files: string[] = [], running = false, locked = false, sections?: unknown[], kritaInUse?: number) {
   return runInNewContext(lanes + '\n' + observed + renderer + '\nprojectPage();', {
+    visibleStage: (index: number) => index < statuses.length,
     stages: statuses.map((status, i) => ({ name: '管线 ' + i, id: i === 6 ? 'nine-axis' : 'section-' + i, status })),
     state: { name: 'case', stage: 0 }, data: { files, runnerAlive: running, lockHeld: locked, ...(sections ? { sections } : {}), kritaInUse },
     stepArtifacts: {}, available: () => [], pageHeading: () => '', runNotice: () => '',
@@ -126,25 +127,39 @@ test('人物和衣服跳过的 review/repair 共用紧凑节点，明确为无�
   }
 });
 
-test('共用过程文件组件识别阴影方式目录，排除已展示文件和另一种方式，空目录隐藏', () => {
+test('蒙版与贴图的过程文件分别读取各自目录，排除已展示文件', () => {
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
-  const mask = sectionSteps[5][0].children[0], maps = sectionSteps[5][0].children[1].children[0];
+  const mask = sectionSteps[5][0], maps = sectionSteps[8][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
     processFileList, stages: [{ id: section }], step, data: { files, sections: [{ reports: {} }] }, stepArtifacts: [known], shadowInspectionArtifacts,
     reportEvidence: () => '',
     esc: String, artifacts: (items: { path: string; label: string }[]) => JSON.stringify(items),
   }) as string;
   const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/inspection/relation-001-review.png',
-    'shadow/step01_mask/workspace/inspection/native-case/clip-base.png', 'shadow/step01_normal-depth/workspace/draft.png',
+    'shadow/step01_mask/workspace/inspection/native-case/clip-base.png', 'normal-depth/step01_normal-depth/workspace/draft.png',
     'shadow/agents/request/workspace/temporary.png'];
   const maskHtml = render('shadow', mask, files, stepArtifacts[5]);
   assert.match(maskHtml, /<details/);
   assert.match(maskHtml, /inspection\/native-case\/clip-base\.png/);
   assert.doesNotMatch(maskHtml, /character-shadowed|relation-001-review|step01_normal-depth|\/agents\//);
-  const mapsHtml = render('shadow', maps, files, stepArtifacts[5]);
+  const mapsHtml = render('normal-depth', maps, files, stepArtifacts[8]);
   assert.match(mapsHtml, /<details/); assert.match(mapsHtml, /step01_normal-depth\/workspace\/draft\.png/);
   assert.doesNotMatch(mapsHtml, /shadow\/step01_mask/);
   assert.equal(render('shadow', mask, files.slice(0, 2), stepArtifacts[5]), '');
   const raster = render('raster-layering', sectionSteps[1][0], ['raster-layering/step01/workspace/draft.png'], stepArtifacts[1]);
   assert.match(raster, /<details/); assert.match(raster, /raster-layering\/step01\/workspace\/draft\.png/);
+});
+
+test('任务的执行范围与可选贴图决定总览和画布的阶段可见性', () => {
+  const ids = ['shadow', 'normal-depth', 'nine-axis', 'body-nine-axis'];
+  const visible = (run: Parameters<typeof workflowSectionVisible>[1], observed = false) =>
+    ids.filter(id => workflowSectionVisible(id, run, observed));
+  const base = { from: 'part-layering', to: 'shadow' };
+  assert.deepEqual(visible(base, true), ['shadow']);
+  assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);
+  assert.deepEqual(visible({ ...base, live: true }), ['shadow']);
+  assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis', 'body-nine-axis']);
+  assert.deepEqual(visible({ from: 'nine-axis', to: 'nine-axis' }), ['shadow', 'nine-axis']);
+  assert.deepEqual(visible({ from: 'normal-depth', to: 'normal-depth' }), ['shadow', 'normal-depth']);
+  assert.deepEqual(visible(undefined, true), ids);
 });

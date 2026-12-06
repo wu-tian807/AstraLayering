@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { posix, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
-import { shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
+import { normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { safePath, webFilePath } from './files.ts';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
@@ -73,7 +73,7 @@ export async function studioProject(directory: string, name: string, dir: string
     }
   }
   const [selection, maskRecord, mapsRecord] = await Promise.all([
-    record(shadowArtifacts.selection), record('shadow/step01_mask/source.json', 'mask'), record('shadow/step01_normal-depth/source.json', 'normal-depth'),
+    record(shadowArtifacts.selection), record('shadow/step01_mask/source.json', 'mask'), record(normalDepthDirectory + '/source.json', 'normal-depth').then(value => value ?? record('shadow/step01_normal-depth/source.json', 'normal-depth')),
   ]);
   // Each shadow mode keeps its own provenance. A newer route never validates an older one.
   const sourceHashes = await Promise.all([studioArtifacts.document, studioArtifacts.color].map(async path => {

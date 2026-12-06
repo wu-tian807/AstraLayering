@@ -48,3 +48,6 @@ export function replacementGroupDraft(path: string, section: string, groups: Art
 export const sectionSteps: ProgressStep[][];
 export const stepArtifacts: Record<string, Artifact[]>[];
 export function shadowInspectionArtifacts(files: string[]): Artifact[];
+
+export function workflowSectionVisible(id: string,
+  run: { from: string; to: string; live?: boolean; normalDepth?: boolean } | undefined, observed: boolean): boolean;

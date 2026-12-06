@@ -13,6 +13,25 @@ import { stepDeliveries } from '../../shared/step-deliveries.ts';
 import { nineAxisSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
+test('configured simulation publishes its maps alongside the mandatory mask in the export', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'lighting-result');
+  const run = JSON.parse(await readFile(join(f.root, 'run.json'), 'utf8'));
+  run.normalDepth = true;
+  await f.put('run.json', JSON.stringify(run));
+  const maps = 'normal-depth/step01_normal-depth';
+  await f.put(maps + '/.completed', '');
+  await f.put(maps + '/report.md', '验收通过');
+  for (const name of ['normal.png', 'depth.png']) {
+    await f.put(maps + '/' + name, f.png);
+    await f.put('lighting/' + name, f.png);
+  }
+  await exportCompletedRun({ name: f.name, dir: f.dir, output });
+  for (const path of ['shadow/step01_mask/character-shadowed.kra', 'lighting/normal.png', 'lighting/depth.png', maps + '/report.md']) {
+    assert.ok((await readFile(join(output, path))).length, path);
+  }
+  assert.equal(JSON.parse(await readFile(join(output, 'run.json'), 'utf8')).normalDepth, true);
+});
+
 test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {
   const f = await exportFixture(t), destination = join(f.base, 'result');
   const result = await exportCompletedRun({ name: f.name, dir: f.dir, output: destination });

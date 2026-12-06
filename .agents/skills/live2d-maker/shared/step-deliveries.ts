@@ -17,7 +17,7 @@ import { nineAxisGroups } from './nine-axis.ts';
 // some part products live outside the step directory.
 const rasterSteps: Partial<Record<SectionId, readonly { id: string; requiredFiles: readonly string[] }[]>> = {
   'raster-layering': personSteps, 'clothing-raster-layering': clothingSteps,
-  'character-assembly': assemblySteps, shadow: [...maskSteps, ...mapSteps],
+  'character-assembly': assemblySteps, shadow: maskSteps, 'normal-depth': mapSteps,
 };
 const references = (root: string, name: string) => join(root, 'references', name);
 const itemGroup = (item: string) => item.split('/children/').join('/');

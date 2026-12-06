@@ -4,13 +4,14 @@ export function shadowMode(value: unknown = 'mask'): ShadowMode {
   if (!shadowModes.includes(value as ShadowMode)) throw new Error('shadow-mode 必须为 mask 或 normal-depth。');
   return value as ShadowMode;
 }
+export const normalDepthDirectory = 'normal-depth/step01_normal-depth';
 export const shadowArtifacts = {
   selection: 'shadow/selection.json',
   maskDocument: 'shadow/step01_mask/character-shadowed.kra',
   maskColor: 'shadow/step01_mask/character-shadowed.png',
   bindings: 'shadow/step01_mask/shadows.json',
-  draftNormal: 'shadow/step01_normal-depth/normal.png',
-  draftDepth: 'shadow/step01_normal-depth/depth.png',
+  draftNormal: normalDepthDirectory + '/normal.png',
+  draftDepth: normalDepthDirectory + '/depth.png',
 } as const;
 
 export type ShadowDraftPreview = {

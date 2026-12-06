@@ -211,7 +211,8 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .step-children.step-alternatives{grid-template-columns:224px 30px 224px}
 .step-children.step-parallel{display:grid;grid-auto-flow:column;grid-auto-columns:224px;gap:14px}
 .step-parallel>.step-node:before{display:none}
-.flow-merge>[data-section="5"]+[data-section="6"]{margin-left:70px}
+.flow-shadow-branches{display:flex;flex-direction:column;align-items:flex-start;gap:var(--card-gap)}
+.flow-shadow-branches+[data-section="6"]{margin-left:70px}
 .step-content>.group-cycle{padding:0 12px 12px;width:max-content;min-width:538px;height:100%;display:flex;flex-direction:column}
 .group-cycle>.cycle-rule{flex-shrink:0;margin-bottom:6px;padding:6px 10px}
 .group-cycle>.cycle-context{flex-shrink:0;margin:3px 0 10px}

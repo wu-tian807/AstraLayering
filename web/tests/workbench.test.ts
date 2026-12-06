@@ -39,7 +39,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
   await put(task, 'nine-axis/step01_preparation/author-note.txt', '保留已有作者内容');
   const saved = await f.post('task-options', { name: 'test', jobs: 4, live: true });
   assert.equal(saved.status, 200); assert.equal(saved.value.to, 'nine-axis'); assert.equal(saved.value.size, '2K');
-  for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}, {shadowMode:'normal-depth'}]) {
+  for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}]) {
     assert.equal((await f.post('task-options', { name: 'test', ...change })).status, 409);
   }
   assert.equal((await f.post('start', { name: 'test', size: '3K' })).status, 409);
@@ -217,23 +217,26 @@ test('upload retains original/config; same name never overwrites; selection pers
   assert.equal((await (await fetch('http://127.0.0.1:' + (restart.address() as any).port + '/api/settings')).json() as any).directory, next);
   await new Promise<void>(resolve => restart.close(() => resolve()));
 });
-test('web forwards shadow mode to the existing coordinator and shows artifacts of both modes', async t => {
+test('workbench saves the optional maps switch and observes mask and map sections independently', async t => {
   let received: any;
   const f = await fixture(t, async options => { received = await configureRun(options, join(f.dir, options.name)); return 123; });
-  assert.equal((await f.post('tasks', { name: 'shadow-case', upload: await imageUpload(), shadowMode: 'normal-depth', from: 'shadow', to: 'shadow' })).status, 201);
-  assert.equal((await f.post('start', { name: 'shadow-case' })).status, 202);
-  assert.equal(received.shadowMode, 'normal-depth'); assert.equal(received.from, 'shadow');
-  assert.equal((await f.post('start', { name: 'shadow-case', shadowMode: '../mask' })).status, 400);
-  const root = join(f.dir, 'shadow-case');
-  await put(root, 'shadow/step01_mask/character-shadowed.png');
-  assert.equal((await snapshot(root, 'shadow-case', f.dir)).sections.find(stage => stage.id === 'shadow')!.states.mask, 'pending', 'an unmarked step is a leftover');
+  const name = 'shadow-case', root = join(f.dir, name);
+  assert.equal((await f.post('tasks', { name, upload: await imageUpload(), from: 'shadow', to: 'shadow' })).status, 201);
+  assert.equal((await readRun(root))?.normalDepth, false);
+  assert.equal((await f.post('task-options', { name, normalDepth: 'true' })).status, 400);
+  assert.equal((await f.post('task-options', { name, normalDepth: true })).value.normalDepth, true);
+  assert.equal((await f.post('start', { name })).status, 202);
+  assert.equal(received.normalDepth, true);
+  assert.equal(received.from, 'shadow');
   await put(root, 'shadow/step01_mask/.running');
-  const value = await snapshot(root, 'shadow-case', f.dir), stage = value.sections.find(stage => stage.id === 'shadow')!;
-  assert.equal(stage.states.mask, 'unconfirmed'); assert.equal(stage.states['normal-depth'], 'pending');
-  for (const path of ['normal.png', 'depth.png', 'report.md', '.completed']) await put(root, 'shadow/step01_normal-depth/' + path);
-  const finished = (await snapshot(root, 'shadow-case', f.dir)).sections.find(stage => stage.id === 'shadow')!;
-  assert.equal(finished.states['normal-depth'], 'done');
-  assert.equal(Object.hasOwn(finished.states, 'normal-depth-lighting'), false);
+  for (const path of ['normal.png', 'depth.png', 'report.md', '.completed']) await put(root, 'normal-depth/step01_normal-depth/' + path);
+  const value = await snapshot(root, name, f.dir);
+  const stage = (id: string) => value.sections.find(section => section.id === id)!;
+  assert.equal(stage('shadow').states.step01, 'interrupted');
+  assert.equal(stage('normal-depth').states.step01, 'done');
+  assert.equal((await f.post('task-options', { name, normalDepth: false })).value.normalDepth, false);
+  assert.equal((await snapshot(root, name, f.dir)).run?.normalDepth, false);
+  assert.equal(await readFile(join(root, 'normal-depth/step01_normal-depth/depth.png'), 'utf8'), 'content');
 });
 
 test('task assets reject traversal and symlinks; SVG is served sandboxed; version browsing remains read only', async t => {

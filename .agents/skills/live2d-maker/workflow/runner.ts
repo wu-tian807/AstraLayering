@@ -46,6 +46,7 @@ export const sectionDependencies: Record<SectionId, readonly { id: SectionId; pr
   'clothing-raster-layering': [{ id: 'clothing-part-layering' }],
   'character-assembly': [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }],
   'shadow': [{ id: 'character-assembly' }],
+  'normal-depth': [{ id: 'character-assembly' }],
   'nine-axis': [{ id: 'shadow' }],
 };
 
@@ -99,9 +100,14 @@ export const executeChild: SectionExecution = async (id, run, context) => {
 function routeText(selected: SectionId[]) {
   const lanes = [['raster-layering'], ['clothing-part-layering', 'clothing-raster-layering']]
     .map(lane => lane.filter(id => selected.includes(id as SectionId))).filter(lane => lane.length);
-  const before = selected.filter(id => id === 'part-layering'), after = selected.filter(id => sectionIds.indexOf(id) > sectionIds.indexOf('clothing-raster-layering'));
+  const before = selected.filter(id => id === 'part-layering');
+  const after = selected.filter(id => sectionIds.indexOf(id) > sectionIds.indexOf('clothing-raster-layering'));
+  const shadow = after.indexOf('shadow');
+  const tail = shadow >= 0 && after.includes('normal-depth')
+    ? [...after.slice(0, shadow), after.includes('nine-axis') ? '[shadow → nine-axis ∥ normal-depth]' : '[shadow ∥ normal-depth]']
+    : after;
   const middle = lanes.length > 1 ? '[' + lanes.map(lane => lane.join(' → ')).join(' ∥ ') + ']' : lanes.flat().join(' → ');
-  return [...before, middle, ...after].filter(Boolean).join(' → ');
+  return [...before, middle, ...tail].filter(Boolean).join(' → ');
 }
 
 const clothingSkipped = '素体换装沿用了简化参考，没有衣服需要拆分和绘制，跳过';
@@ -162,7 +168,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (!dependencies.execute || dependencies.preparePython) {
       await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const selected = selectedSections(run.from, run.to);
+    const selected = selectedSections(run.from, run.to, run.normalDepth);
 
     if (run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
@@ -170,7 +176,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (selected.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
       await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const steps = selected.flatMap(id => sectionAgentSteps(id, run!.standard, run!.shadowMode));
+    const steps = selected.flatMap(id => sectionAgentSteps(id, run!.standard));
     if (environment) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
         building: () => { progress('准备中：构建补丁版 Codex，完成后自动开始；构建期间的停止请求在构建结束后生效。'); dependencies.preparing?.(run!); } });
@@ -228,7 +234,7 @@ export async function runTask(options: TaskOptions, dependencies: {
         }
         run!.sections[id] = { status: 'completed', updatedAt: now(), summary: result.summary };
         // The delivery is the one of the furthest section completed.
-        if (sectionIds.indexOf(id) > delivered) { delivered = sectionIds.indexOf(id); run!.output = result.output && toTaskPath(directory, result.output); }
+        if ((id !== 'normal-depth' || !selected.includes('shadow')) && sectionIds.indexOf(id) > delivered) { delivered = sectionIds.indexOf(id); run!.output = result.output && toTaskPath(directory, result.output); }
         progress(id + '：已完成');
       } catch (error) {
         stopped.add(id);
