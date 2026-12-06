@@ -1,6 +1,6 @@
 import { readFile, unlink } from 'node:fs/promises';
 import { bodyCapabilities, bodyNodes, createBodyPointDeformer, lattice, refine, type BodyNineAxis } from '../shared/body-nine-axis-model.js';
-import { BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, type BodyYDiagnostic } from '../shared/body-nine-axis-rig.js';
+import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, type BodyYDiagnostic } from '../shared/body-nine-axis-rig.js';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { kraReferences } from '../shared/nine-axis-model.js';
 
@@ -20,27 +20,33 @@ export function validAxisDiagnostic(d: BodyYDiagnostic | undefined): d is BodyYD
     (d.legClearancePx === null || Number.isFinite(d.legClearancePx));
 }
 
-const axes = { x: [BODY_X_KEYS, 'keyforms'], y: [BODY_Y_KEYS, 'keyformsY'], z: [BODY_Z_KEYS, 'keyformsZ'] } as const;
+const axes = {
+  x: [BODY_X_KEYS, 'keyforms', 'ParamBodyAngleX', '身体 X 轴'],
+  y: [BODY_Y_KEYS, 'keyformsY', 'ParamBodyAngleY', '身体 Y 轴'],
+  z: [BODY_Z_KEYS, 'keyformsZ', 'ParamBodyAngleZ', '身体 Z 轴'],
+  lean: [BODY_LEAN_KEYS, 'keyformsLean', 'ParamBodyDistance', '身体前倾'],
+} as const;
 type BodyAxis = keyof typeof axes;
 
 export function requireBodyAxes(doc: BodyNineAxis, requested: readonly BodyAxis[]) {
   const nodes = bodyNodes(doc);
   for (const axis of requested) {
-    const [keys, field] = axes[axis];
-    const letter = axis.toUpperCase(), parameter = doc.parameters?.find(p => p.id === 'ParamBodyAngle' + letter && !p.status);
+    const [keys, field, paramId, label] = axes[axis];
+    const parameter = doc.parameters?.find(p => p.id === paramId && !p.status);
     const authored = axis === 'y' ? bodyCapabilities(doc).y.keys : keys.filter(key =>
       key === 0 || nodes.some(node => Object.hasOwn(node[field] ?? {}, String(key))));
     if (!keys.every(key => parameter?.keys?.includes(key) && authored.includes(key))) {
-      throw Error('身体 ' + letter + ' 轴须完整交付 -10 / -5 / 0 / +5 / +10');
+      throw Error(label + '须完整交付 -10 / -5 / 0 / +5 / +10');
     }
   }
 }
 
-export function checkPreservedBodyAxes(upstream: BodyNineAxis, doc: BodyNineAxis, requested: readonly ('x' | 'y')[]) {
+export function checkPreservedBodyAxes(upstream: BodyNineAxis, doc: BodyNineAxis, requested: readonly ('x' | 'y' | 'z')[]) {
   const delivered = new Map(doc.parts.map(part => [part.id, part]));
-  const presets: [number, number][] = [[0, 0], ...requested.flatMap(axis =>
-    axes[axis][0].filter(key => key !== 0).map((key): [number, number] => axis === 'x' ? [key, 0] : [0, key]))];
-  const poses = presets.map(([x, y]) => [createBodyPointDeformer(upstream, x, y), createBodyPointDeformer(doc, x, y)] as const);
+  const presets: [number, number, number][] = [[0, 0, 0], ...requested.flatMap(axis =>
+    axes[axis][0].filter(key => key !== 0).map((key): [number, number, number] =>
+      axis === 'x' ? [key, 0, 0] : axis === 'y' ? [0, key, 0] : [0, 0, key]))];
+  const poses = presets.map(([x, y, z]) => [createBodyPointDeformer(upstream, x, y, z), createBodyPointDeformer(doc, x, y, z)] as const);
   for (const part of upstream.parts) {
     const current = delivered.get(part.id);
     if (!current) throw Error('累计模型缺少上游部件：' + part.id);

@@ -53,6 +53,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   body_nine_axis_plan: { section: 'body-nine-axis', step: 'step03_body-plan' },
   body_nine_axis_x: { section: 'body-nine-axis', step: 'step04_body-x' },
   body_nine_axis_z: { section: 'body-nine-axis', step: 'step05_body-z' },
+  body_nine_axis_lean: { section: 'body-nine-axis', step: 'step06_body-lean' },
 };
 
 export function agentImageGeneration(step: AgentStep, directory?:string): boolean {

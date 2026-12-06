@@ -436,12 +436,18 @@ vec4 studioShadowCoord() {
       y0: h / 2 - (camera.position.y + camera.top) * scale,
       width: (camera.right - camera.left) * scale, height: (camera.top - camera.bottom) * scale };
   }
-  focusCamera({ x, y, width, height }) {
+  focusCamera({ x, y, width, height, anchorBottom = false, margin = 1.15 }) {
     const bounds = this.viewport, aspect = bounds.width / bounds.height;
     const { w, h } = this.source;
     const fit = Math.max(1.1, 1.1 * w / h / aspect);
-    return { zoom: Math.min(40, fit * h / (1.15 * Math.max(height, width / aspect))),
-      pan: [(x + width / 2 - w / 2) * 2 / h, (h / 2 - y - height / 2) * 2 / h] };
+    const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
+    const visibleH = fit * h / zoom;
+    const cx = x + width / 2;
+    const cy = anchorBottom ? (y + height) - visibleH / 2 : y + height / 2;
+    return {
+      zoom,
+      pan: [(cx - w / 2) * 2 / h, (h / 2 - cy) * 2 / h],
+    };
   }
   screenToWorld(x, y) {
     const b = this.canvas.getBoundingClientRect();

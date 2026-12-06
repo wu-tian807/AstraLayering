@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
@@ -15,7 +15,7 @@ import {
 import { kraReferences } from '../shared/nine-axis-model.js';
 import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
 import { bodyAngleParameter, defaultBodyScale, type BodyScale } from './preparation.ts';
-import { bodyXWriteMarker, bodyZWriteMarker, withBodyModelWrite } from './model-write.ts';
+import { bodyLeanWriteMarker, bodyXWriteMarker, bodyZWriteMarker, withBodyModelWrite } from './model-write.ts';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -25,7 +25,7 @@ function refreshBodyParameters(doc: BodyNineAxis, scale: BodyScale): BodyNineAxi
     id: string,
     name: string,
     range: [number, number],
-    field: 'keyforms' | 'keyformsY' | 'keyformsZ',
+    field: 'keyforms' | 'keyformsY' | 'keyformsZ' | 'keyformsLean',
   ) => {
     const keys = new Set<number>([0]);
     for (const n of all) {
@@ -43,13 +43,16 @@ function refreshBodyParameters(doc: BodyNineAxis, scale: BodyScale): BodyNineAxi
     if (authored) delete next.status;
     return next;
   };
+  const hasLean = doc.parameters?.some(p => p.id === 'ParamBodyDistance') || all.some(n => Object.keys(n.keyformsLean ?? {}).length > 0);
+  const managed = ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', ...(hasLean ? ['ParamBodyDistance'] : [])];
   return {
     ...doc,
     parameters: [
       axisParam('ParamBodyAngleX', '身体旋转 X', scale.x, 'keyforms'),
       axisParam('ParamBodyAngleY', '身体旋转 Y', scale.y, 'keyformsY'),
       axisParam('ParamBodyAngleZ', '身体旋转 Z', scale.z, 'keyformsZ'),
-      ...(doc.parameters ?? []).filter(p => !['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ'].includes(p.id)),
+      ...(hasLean ? [axisParam('ParamBodyDistance', '身体前倾', [-BODY_AXIS_LIMIT, BODY_AXIS_LIMIT], 'keyformsLean')] : []),
+      ...(doc.parameters ?? []).filter(p => !managed.includes(p.id)),
     ],
   };
 }
@@ -59,7 +62,20 @@ export type BodyEditOptions = {
   scale?: BodyScale;
   taskRoot?: string;
   bindKra?: boolean;
+  allowLean?: boolean;
 };
+
+function editDefinition(allowLean: boolean) {
+  const def = toolDefinition('edit_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url)));
+  if (!allowLean) {
+    const opProps = (def.inputSchema.properties as Record<string, any> | undefined)?.operations?.items?.properties;
+    if (opProps) {
+      delete opProps.lean;
+      if (opProps.axis?.enum) opProps.axis.enum = ['x', 'z'];
+    }
+  }
+  return def;
+}
 
 /** Edit tool for body nine-axis authoring:
  * Pure `edit` workflow (no fit tool). Supports hierarchical group Warp deformers
@@ -77,9 +93,10 @@ export function createBodyEditTool(
   const scale = options.scale ?? defaultBodyScale();
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const bindKra = options.bindKra ?? true;
+  const allowLean = options.allowLean ?? basename(directory) === 'step06_body-lean';
 
   return {
-    ...toolDefinition('edit_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url))),
+    ...editDefinition(allowLean),
     async execute(value, signal) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as {
@@ -116,16 +133,21 @@ export function createBodyEditTool(
         const operations = structuredClone(args.operations);
         if (Array.isArray(operations)) {
           for (const op of operations) {
+            if (!allowLean && (op?.lean !== undefined || op?.axis === 'lean')) {
+              throw Error('当前步骤不支持编辑 lean 参数');
+            }
             if (['points', 'drag', 'transform'].includes(op?.action)) {
-              const x = op.x ?? 0, y = op.y ?? 0, z = op.z ?? 0;
+              const x = op.x ?? 0, y = op.y ?? 0, z = op.z ?? 0, lean = op.lean ?? 0;
               if (x < scale.x[0] || x > scale.x[1]) throw Error(`x 须在 ${scale.x[0]} 至 ${scale.x[1]} 之间`);
               if (y < scale.y[0] || y > scale.y[1]) throw Error(`y 须在 ${scale.y[0]} 至 ${scale.y[1]} 之间`);
               if (z < scale.z[0] || z > scale.z[1]) throw Error(`z 须在 ${scale.z[0]} 至 ${scale.z[1]} 之间`);
+              if (lean < -BODY_AXIS_LIMIT || lean > BODY_AXIS_LIMIT) throw Error(`lean 须在 ${-BODY_AXIS_LIMIT} 至 ${BODY_AXIS_LIMIT} 之间`);
             }
           }
         }
-        doc = editBodyNineAxis(doc, operations, (_current, _target, _source, x, y, z) => {
-          if (x < scale.x[0] || x > scale.x[1] || y < scale.y[0] || y > scale.y[1] || z < scale.z[0] || z > scale.z[1]) {
+        doc = editBodyNineAxis(doc, operations, (_current, _target, _source, x, y, z, lean = 0) => {
+          if (x < scale.x[0] || x > scale.x[1] || y < scale.y[0] || y > scale.y[1] || z < scale.z[0] || z > scale.z[1]
+              || lean < -BODY_AXIS_LIMIT || lean > BODY_AXIS_LIMIT) {
             throw Error(`mirror 超出身体九轴可编辑范围 ±${BODY_AXIS_LIMIT}`);
           }
         });
@@ -162,7 +184,9 @@ export function createBodyEditTool(
             if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
             throw error;
           });
-          if (compiledOnly && (await Promise.all([read(bodyXWriteMarker(directory)), read(bodyZWriteMarker(directory))])).some(v => v !== undefined)) {
+          if (compiledOnly && (await Promise.all([
+            read(bodyXWriteMarker(directory)), read(bodyZWriteMarker(directory)), read(bodyLeanWriteMarker(directory)),
+          ])).some(v => v !== undefined)) {
             throw Error('身体模型与轴向记录尚未一起保存，请先重新求解');
           }
           if ((await read(authorPath) ?? '') !== text) throw Error('身体九轴数据在编辑期间变化，请重试');
@@ -201,6 +225,7 @@ export function createBodyEditTool(
             keys: Object.keys(n.keyforms),
             keysY: Object.keys(n.keyformsY ?? {}),
             keysZ: Object.keys(n.keyformsZ ?? {}),
+            ...(allowLean || n.keyformsLean ? { keysLean: Object.keys(n.keyformsLean ?? {}) } : {}),
             keysXY: Object.keys(n.keyformsXY ?? {}),
             keysXZ: Object.keys(n.keyformsXZ ?? {}),
             keysYZ: Object.keys(n.keyformsYZ ?? {}),

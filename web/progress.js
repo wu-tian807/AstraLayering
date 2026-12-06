@@ -143,7 +143,8 @@ export const sectionSteps = [
       rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] },
     step('step03_body-plan', '身体方案', 'pending', [], '确定躯干形变方式和 X、Z 轴的头身正反绑。'),
     step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
-    step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。')],
+    step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。'),
+    step('step06_body-lean', '身体前倾', 'pending', [], '在 X、Y、Z 模型上制作独立前后迫近（前倾为主、轻度后仰惯性回弹）。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
 ];
 
@@ -246,6 +247,11 @@ stepArtifacts.push({
     file('body-nine-axis/step05_body-z/deformers.json', '身体 X、Y、Z 累计模型'),
     file('body-nine-axis/step05_body-z/z.json', 'Z 轴求解记录'),
     file('body-nine-axis/step05_body-z/notes.md', '制作说明'),
+  ],
+  'step06_body-lean': [
+    file('body-nine-axis/step06_body-lean/deformers.json', '身体前倾累计模型'),
+    file('body-nine-axis/step06_body-lean/lean.json', '前倾求解记录'),
+    file('body-nine-axis/step06_body-lean/notes.md', '制作说明'),
   ],
 });
 export function shadowInspectionArtifacts(files) {

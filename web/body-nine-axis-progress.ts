@@ -53,7 +53,8 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
 
     const upstreamModel = id === 'step02_body-y' ? bodyNineAxisArtifacts.preparationDeformers
       : id === 'step04_body-x' ? bodyNineAxisArtifacts.bodyYDeformers
-      : id === 'step05_body-z' ? bodyNineAxisArtifacts.bodyXDeformers : undefined;
+      : id === 'step05_body-z' ? bodyNineAxisArtifacts.bodyXDeformers
+      : id === 'step06_body-lean' ? bodyNineAxisArtifacts.bodyZDeformers : undefined;
     const model = listedFile(prefix + '/deformers.json') ?? (upstreamModel && status !== 'absent' ? listedFile(upstreamModel) : undefined);
     if (model) {
       try {

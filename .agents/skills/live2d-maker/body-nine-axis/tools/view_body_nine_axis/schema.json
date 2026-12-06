@@ -13,6 +13,7 @@
           "x": { "type": "number" },
           "y": { "type": "number" },
           "z": { "type": "number" },
+          "lean": { "type": "number" },
           "head": {
             "type": "object",
             "additionalProperties": false,
@@ -28,6 +29,7 @@
     "x": { "type": "number" },
     "y": { "type": "number" },
     "z": { "type": "number" },
+    "lean": { "type": "number" },
     "head": {
       "type": "object",
       "additionalProperties": false,

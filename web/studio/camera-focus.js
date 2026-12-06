@@ -1,46 +1,70 @@
 const duration = 260;
+const FREE_DEFAULT = { zoom: 1, pan: [0, 0] };
 
 export class CameraFocus {
-  constructor(stage, button, invalidate, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')) {
-    Object.assign(this, { stage, button, invalidate, reducedMotion });
+  constructor(stage, container, fitButton, invalidate, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')) {
+    Object.assign(this, { stage, container, fitButton, invalidate, reducedMotion, mode: 'free', presets: {} });
+    this.syncButtons();
   }
 
-  configure(scene, focusRect) {
+  buttons() {
+    return [...(this.container?.querySelectorAll?.('[data-framing]') ?? [])];
+  }
+
+  configure(scene, presets = {}) {
     if (this.scene !== scene) {
       this.scene = scene;
-      this.home = this.move = undefined;
+      this.move = undefined;
+      this.mode = 'free';
     }
-    this.focusRect = focusRect;
-    if (!focusRect && this.home) this.restore();
-    this.button.textContent = this.home ? '退出聚焦' : focusRect ? '聚焦头部' : '适应';
-    if (focusRect) this.button.setAttribute('aria-pressed', String(!!this.home));
-    else this.button.removeAttribute('aria-pressed');
+    this.presets = presets ?? {};
+    if (this.mode !== 'free' && typeof this.presets[this.mode] !== 'function') {
+      this.mode = 'free';
+    }
+    this.syncButtons();
   }
 
-  get focused() { return !!this.home; }
+  syncButtons() {
+    const hasSource = !!this.stage?.source;
+    for (const button of this.buttons()) {
+      const id = button.dataset?.framing;
+      const available = hasSource && (id === 'free' || typeof this.presets[id] === 'function');
+      button.disabled = !available;
+      const active = this.mode === id;
+      button.classList?.toggle?.('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    if (this.fitButton) {
+      const isFree = this.mode === 'free';
+      this.fitButton.hidden = !isFree;
+      this.fitButton.disabled = !hasSource || !isFree;
+    }
+  }
+
+  get focused() { return this.mode !== 'free'; }
   get moving() { return !!this.move; }
 
   position() { return { zoom: this.stage.zoom, pan: [...this.stage.pan] }; }
 
-  toggle() {
+  select(mode) {
     if (!this.stage.source) return;
-    const rect = this.focusRect?.();
-    if (this.home) this.restore();
-    else if (rect) {
-      this.home = this.move?.to ?? this.position();
-      this.animate(this.stage.focusCamera(rect));
-    } else {
-      this.interrupt();
-      this.setPosition({ zoom: 1, pan: [0, 0] });
-      this.invalidate();
+    if (mode === 'free') {
+      this.mode = 'free';
+      this.animate({ zoom: FREE_DEFAULT.zoom, pan: [...FREE_DEFAULT.pan] });
+      this.syncButtons();
+      return;
     }
-    this.configure(this.scene, rect ? this.focusRect : null);
+    const rect = this.presets[mode]?.();
+    if (!rect) return;
+    this.mode = mode;
+    this.animate(this.stage.focusCamera(rect));
+    this.syncButtons();
   }
 
-  restore() {
-    const home = this.home;
-    this.home = undefined;
-    this.animate(home);
+  fit() {
+    if (!this.stage.source || this.mode !== 'free') return;
+    this.animate({ zoom: FREE_DEFAULT.zoom, pan: [...FREE_DEFAULT.pan] });
+    this.syncButtons();
   }
 
   setPosition({ zoom, pan }) {
@@ -49,13 +73,19 @@ export class CameraFocus {
   }
 
   animate(to) {
-    this.interrupt();
+    this.move = undefined;
     if (this.reducedMotion.matches) this.setPosition(to);
     else this.move = { from: this.position(), to };
     this.invalidate();
   }
 
-  interrupt() { this.move = undefined; }
+  interrupt(toFree = false) {
+    this.move = undefined;
+    if (toFree && this.mode !== 'free') {
+      this.mode = 'free';
+      this.syncButtons();
+    }
+  }
 
   tick(now) {
     const move = this.move;
@@ -64,7 +94,7 @@ export class CameraFocus {
     const t = Math.min(1, (now - move.start) / duration);
     if (t === 1 || this.reducedMotion.matches) {
       this.setPosition(move.to);
-      this.interrupt();
+      this.move = undefined;
     } else {
       const ease = t * t * (3 - 2 * t);
       const lerp = (a, b) => a + (b - a) * ease;

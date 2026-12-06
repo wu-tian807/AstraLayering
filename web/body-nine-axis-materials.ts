@@ -5,6 +5,7 @@ import { BodyKraMaterials, bodyModelDocument, nativeMaterialExport, type BodyBui
 import { readBodyRig } from '../.agents/skills/live2d-maker/body-nine-axis/rig-tool.ts';
 import { readBodyXState } from '../.agents/skills/live2d-maker/body-nine-axis/x-tool.ts';
 import { readBodyZState } from '../.agents/skills/live2d-maker/body-nine-axis/z-tool.ts';
+import { readBodyLeanState } from '../.agents/skills/live2d-maker/body-nine-axis/lean-tool.ts';
 import { readBodyPlan } from '../.agents/skills/live2d-maker/body-nine-axis/plan-tool.ts';
 import { validateBodyNineAxis } from '../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
@@ -59,10 +60,11 @@ export class BodyNineAxisMaterials {
       try { return await read(dirname(await safePath(root, path))); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     };
-    const [rig, xState, zState, plan] = await Promise.all([
+    const [rig, xState, zState, leanState, plan] = await Promise.all([
       readRecord(records.rig, readBodyRig),
       readRecord(records.xState, readBodyXState),
       readRecord(records.zState, readBodyZState),
+      readRecord(records.leanState, readBodyLeanState),
       readRecord(records.plan, readBodyPlan),
     ]);
     const materials = new BodyKraMaterials(root, async (...args) => {
@@ -80,13 +82,13 @@ export class BodyNineAxisMaterials {
       throw Error('KRA、骨架或九轴模型在预览期间变化');
     }
     const key = createHash('sha256').update(JSON.stringify([
-      root, path, text, rig, xState, zState, plan, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
+      root, path, text, rig, xState, zState, leanState, plan, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
     ])).digest('hex');
     this.snapshots.delete(key);
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
     return {
-      doc: built.doc, headDoc: built.headDoc, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], rig, xState, zState, plan, version, key,
+      doc: built.doc, headDoc: built.headDoc, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], rig, xState, zState, leanState, plan, version, key,
       textures: built.doc.parts.map((part, index) => this.textureURL(root, key, 'body', index, built.textures.get(part.texture!))),
       headTextures: (built.headDoc?.parts ?? []).map((part, index) => this.textureURL(root, key, 'head', index, built.headTextures?.get(part.texture!))),
       studioTextures: (built.studioLayers ?? []).map((layer, index) => this.textureURL(root, key, 'studio', index, built.textures.get(layer.texture))),

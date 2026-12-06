@@ -4,13 +4,25 @@ import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './bo
 import { bodyRigPose } from './body-nine-axis-rig.js';
 import { nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
+import { headRollInputBlocked } from '../head-motion.js';
 
-const axes = ['x', 'y', 'z'];
-const stageNames = { bodyZ: '身体 Z 轴', bodyX: '身体 X 轴', bodyY: '身体 Y 轴', preparation: '身体素材准备' };
+const axes = ['x', 'y', 'z', 'lean'];
+const axisNames = { x: 'X', y: 'Y', z: 'Z', lean: '前倾' };
+const stageNames = { bodyLean: '身体前倾', bodyZ: '身体 Z 轴', bodyX: '身体 X 轴', bodyY: '身体 Y 轴', preparation: '身体素材准备' };
 const neutralChannels = () => ({ inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 });
-const zero = () => ({ x: 0, y: 0, z: 0 });
+const zero = () => ({ x: 0, y: 0, z: 0, lean: 0 });
+const zeroHead = () => ({ x: 0, y: 0, z: 0 });
 const available = axis => !!axis && axis.min < axis.max;
 const clamp = (value, axis) => Math.min(axis.max, Math.max(axis.min, value));
+const LEAN_STIFFNESS_HOLD = 105;
+const LEAN_DAMPING_HOLD = 20.5;
+const LEAN_STIFFNESS_RETURN = 120;
+const LEAN_DAMPING_RETURN = 14;
+const LEAN_EPSILON = 0.015;
+const LEAN_VEL_EPSILON = 0.05;
+const leanInputBlocked = target => document.hidden || target?.isContentEditable ||
+  target?.closest?.('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"])') ||
+  document.querySelector('dialog[open]');
 const $ = selector => document.querySelector(selector);
 const el = name => $('#body-nine-axis-' + name);
 const format = value => String(Math.round(value * 10) / 10);
@@ -18,8 +30,8 @@ const uuid = value => value.replace(/[{}]/g, '').toLowerCase();
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export class BodyNineAxisPanel {
-  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged }) {
-    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged });
+  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged, blocked }) {
+    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged, blocked });
     this.view = new BodyNineAxisRenderer(stage.canvas, stage.renderer);
     this.overlay = $('#nine-axis-overlay');
     this.active = this.editor = this.following = false;
@@ -28,8 +40,17 @@ export class BodyNineAxisPanel {
     this.level = 'full';
     this.showHead = this.showShadows = true;
     this.showRig = false;
+    this.leanKeys = new Set();
+    this.leanVelocity = 0;
+    this.leanNod = 0;
+    this.leanNodVelocity = 0;
+    this.leanTime = undefined;
 
     for (const axis of axes) el(axis).oninput = event => this.setAxis(axis, event.target.valueAsNumber);
+    window.addEventListener('keydown', event => this.onKeyDown(event));
+    window.addEventListener('keyup', event => this.onKeyUp(event));
+    window.addEventListener('blur', () => this.clearLeanKeys());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.clearLeanKeys(); });
     for (const button of document.querySelectorAll('[data-body-level]')) {
       button.onclick = () => { this.level = button.dataset.bodyLevel; this.syncControls(); this.draw(); };
     }
@@ -103,15 +124,16 @@ export class BodyNineAxisPanel {
       this.rig = material.rig;
       this.xState = material.xState;
       this.zState = material.zState;
+      this.leanState = material.leanState;
       this.plan = material.plan;
       this.bodyAxes = bodyCapabilities(doc);
       this.headAxes = headDoc && (nineAxisPreviewModes(headDoc).findLast(mode => mode.available)?.axes ?? nineAxisCapabilities(headDoc));
       this.headRanges = bodyCouplingHeadRanges(headDoc);
-      this.basePose = Object.fromEntries(axes.map(axis => [axis, clamp(previousBase[axis], this.bodyAxes[axis])]));
+      this.basePose = Object.fromEntries(axes.map(axis => [axis, clamp(previousBase[axis] ?? 0, this.bodyAxes[axis])]));
       this.pose = { ...this.basePose };
       this.channels.bodyZPrimary = this.basePose.z;
       this.level = doc.levels.some(level => level.id === 'full') ? 'full' : doc.levels[0].id;
-      const authored = axes.filter(axis => available(this.bodyAxes[axis])).map(axis => axis.toUpperCase());
+      const authored = axes.filter(axis => available(this.bodyAxes[axis])).map(axis => axisNames[axis]);
       const stageName = stageNames[entry.stage];
       el('status').textContent = [stageName, authored.length ? '已制作 ' + authored.join('、') : '暂无已制作轴向',
         doc.parts.filter(part => !part.role).length + ' 个部件'].join(' · ');
@@ -141,7 +163,7 @@ export class BodyNineAxisPanel {
     this.view.clear();
     for (const image of this.images ?? []) image.close();
     this.images = this.doc = this.rig = this.headAxes = this.bodyAxes = this.studioLayers = this.styleKey = undefined;
-    this.xState = this.zState = this.plan = this.headRanges = undefined;
+    this.xState = this.zState = this.leanState = this.plan = this.headRanges = undefined;
     this.showHead = true;
     this.showRig = false;
     this.rigOverlay?.remove();
@@ -154,9 +176,127 @@ export class BodyNineAxisPanel {
   resetPose() {
     this.basePose = zero();
     this.pose = zero();
-    this.headPose = zero();
+    this.headPose = zeroHead();
     this.pointerXY = { x: 0, y: 0 };
     this.channels = neutralChannels();
+    this.leanKeys?.clear();
+    this.leanVelocity = 0;
+    this.leanNod = 0;
+    this.leanNodVelocity = 0;
+    this.leanTime = undefined;
+  }
+
+  leanKeyFor(event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return null;
+    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') return 'w';
+    if (event.code === 'KeyS' || event.key === 's' || event.key === 'S') return 's';
+    return null;
+  }
+
+  onKeyDown(event) {
+    if (!this.doc || !available(this.bodyAxes?.lean)) return;
+    const key = this.leanKeyFor(event);
+    if (!key || leanInputBlocked(event.target) || this.blocked?.()) return;
+    event.preventDefault();
+    if (this.leanKeys.has(key)) return;
+    const activating = !this.active;
+    if (activating) {
+      this.pose = zero();
+      this.headPose = zeroHead();
+      this.leanVelocity = 0;
+      this.leanNod = 0;
+      this.leanNodVelocity = 0;
+    }
+    this.leanKeys.add(key);
+    this.leanTime = undefined;
+    if (activating) this.toolbarChanged?.();
+    this.draw();
+  }
+
+  onKeyUp(event) {
+    const key = this.leanKeyFor(event);
+    if (!key || !this.leanKeys.has(key)) return;
+    this.leanKeys.delete(key);
+    if (this.active && available(this.bodyAxes?.lean)) {
+      this.leanTime = undefined;
+      this.draw();
+    }
+  }
+
+  clearLeanKeys() {
+    if (!this.leanKeys.size) return;
+    this.leanKeys.clear();
+    this.leanTime = undefined;
+    if (this.active) this.draw();
+  }
+
+  restLean() {
+    return this.editor || this.following ? this.basePose.lean : 0;
+  }
+
+  leanTarget() {
+    const spec = this.bodyAxes?.lean;
+    if (!available(spec)) return 0;
+    const hasW = this.leanKeys.has('w'), hasS = this.leanKeys.has('s');
+    if (hasW && !hasS) return spec.max;
+    if (hasS && !hasW) return spec.min;
+    return this.restLean();
+  }
+
+  get leanEngaged() {
+    if (!this.doc || !available(this.bodyAxes?.lean)) return false;
+    const rest = this.restLean();
+    return this.leanKeys.size > 0
+      || Math.abs(this.pose.lean - rest) > LEAN_EPSILON
+      || Math.abs(this.leanVelocity) > LEAN_VEL_EPSILON
+      || Math.abs(this.leanNod) > 0.03
+      || Math.abs(this.leanNodVelocity) > 0.08;
+  }
+
+  get animating() {
+    return this.active && this.leanEngaged;
+  }
+
+  tick(now) {
+    if (!this.animating) {
+      this.leanTime = undefined;
+      return false;
+    }
+    const spec = this.bodyAxes.lean;
+    const dt = this.leanTime === undefined ? 0.016 : Math.min(0.05, Math.max(0.001, (now - this.leanTime) / 1000));
+    this.leanTime = now;
+    const target = this.leanTarget();
+    const holding = this.leanKeys.size === 1;
+    const stiffness = holding ? LEAN_STIFFNESS_HOLD : LEAN_STIFFNESS_RETURN;
+    const damping = holding ? LEAN_DAMPING_HOLD : LEAN_DAMPING_RETURN;
+    const accel = (target - this.pose.lean) * stiffness - this.leanVelocity * damping;
+    this.leanVelocity += accel * dt;
+    let next = this.pose.lean + this.leanVelocity * dt;
+    const clamped = clamp(next, spec);
+    if (clamped !== next) {
+      next = clamped;
+      this.leanVelocity = 0;
+    }
+    if (Math.abs(next - target) <= LEAN_EPSILON && Math.abs(this.leanVelocity) <= LEAN_VEL_EPSILON) {
+      next = target;
+      this.leanVelocity = 0;
+    }
+    // Non-conflicting head-pitch impulse driven by lean transition velocity (settles to 0 at rest).
+    const nodImpulse = -this.leanVelocity * 1.15;
+    const nodAccel = nodImpulse - this.leanNod * 72 - this.leanNodVelocity * 10.5;
+    this.leanNodVelocity += nodAccel * dt;
+    this.leanNod = Math.max(-5, Math.min(5, this.leanNod + this.leanNodVelocity * dt));
+    if (Math.abs(this.leanNod) <= 0.03 && Math.abs(this.leanNodVelocity) <= 0.08 && this.leanVelocity === 0) {
+      this.leanNod = 0;
+      this.leanNodVelocity = 0;
+    }
+    const changed = next !== this.pose.lean || Math.abs(this.leanNod) > 0.02 || Math.abs(this.leanNodVelocity) > 0.08;
+    this.pose.lean = next;
+    const stillEngaged = this.leanEngaged;
+    if (!stillEngaged) this.leanTime = undefined;
+    if (this.editor && changed) this.syncPose();
+    if (!stillEngaged && !this.editor && !this.following) this.toolbarChanged?.();
+    return changed;
   }
 
   hasAuthoredAxes() { return axes.some(axis => available(this.bodyAxes?.[axis])); }
@@ -174,7 +314,7 @@ export class BodyNineAxisPanel {
     const bounds = this.headBounds;
     if (!this.doc || !bounds) return;
     const { x, y, width, height } = bounds;
-    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z);
+    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, this.pose.lean);
     if (!mount) return bounds;
     const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
       .map(point => mount.transformPoint(...point));
@@ -182,15 +322,54 @@ export class BodyNineAxisPanel {
     return { x: Math.min(...X), y: Math.min(...Y), width: Math.max(...X) - Math.min(...X), height: Math.max(...Y) - Math.min(...Y) };
   }
 
+  halfBodyRect() {
+    if (!this.doc) return;
+    const [docW, docH] = this.doc.canvas ?? [0, 0];
+    if (!docW || !docH) return;
+    const head = this.headBounds;
+    const rig = this.rig;
+    const span = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : Math.max(40, (head?.height ?? docH * 0.25) * 0.72);
+    // True VTuber bust/half-body framing: anchor just below the waist flush to the
+    // viewport bottom edge, and reserve modest top headroom so forward-lean bloom stays in view.
+    const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
+    const top = Math.min(0, headTop - span * 0.55);
+    const bottom = rig
+      ? Math.min(docH, rig.pelvis[1] + span * 0.32)
+      : Math.min(docH, headTop + (head?.height ?? docH * 0.25) * 2.05);
+    const height = Math.max(1, bottom - top);
+    const cx = rig?.pelvis[0] ?? (head ? head.x + head.width / 2 : docW / 2);
+    const frameW = Math.max((head?.width ?? span * 2.2) * 1.16, span * 2.75);
+    return { x: cx - frameW / 2, y: top, width: frameW, height, anchorBottom: true, margin: 1 };
+  }
+
+  fullBodyRect() {
+    if (!this.doc) return;
+    const [docW, docH] = this.doc.canvas ?? [0, 0];
+    if (!docW || !docH) return;
+    const head = this.headBounds;
+    const rig = this.rig;
+    const span = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : docH * 0.14;
+    const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
+    const top = Math.max(0, headTop - span * 0.32);
+    const legs = rig?.legs ? Object.values(rig.legs) : [];
+    const footBottom = legs.length ? Math.max(...legs.map(leg => leg.contact[1])) : this.doc.guides?.bottomAnchorY ?? docH;
+    const bottom = Math.min(docH, footBottom + Math.max(16, span * 0.12));
+    const bodyBounds = this.doc.guides?.bodyBounds;
+    const bodyW = bodyBounds ? bodyBounds[2] - bodyBounds[0] : (head?.width ?? docW * 0.42);
+    const frameW = Math.max(bodyW * 1.12, (head?.width ?? bodyW) * 1.2);
+    const cx = rig?.pelvis[0] ?? this.doc.axis ?? docW / 2;
+    return { x: cx - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: false, margin: 1.05 };
+  }
+
   resetHeadPose() {
     this.pointerXY = { x: 0, y: 0 };
-    this.receivePose({ ...this.basePose }, zero(), { ...neutralChannels(), bodyZPrimary: this.basePose.z });
+    this.receivePose({ ...this.basePose }, zeroHead(), { ...neutralChannels(), bodyZPrimary: this.basePose.z });
     this.draw();
   }
 
   receivePose(body, head, channels) {
     if (body) {
-      this.pose = body;
+      this.pose = { ...this.pose, ...body };
       if (this.editor) this.syncPose();
     }
     if (head) this.headPose = head;
@@ -265,12 +444,12 @@ export class BodyNineAxisPanel {
 
   syncPose() {
     for (const axis of axes) {
-      const value = this.basePose[axis], spec = this.bodyAxes?.[axis], slider = el(axis);
+      const value = axis === 'lean' ? this.pose.lean : this.basePose[axis], spec = this.bodyAxes?.[axis], slider = el(axis);
       slider.value = value;
       slider.style.setProperty('--fill', (available(spec) ? 100 * (value - spec.min) / (spec.max - spec.min) : 0) + '%');
       el(axis + '-value').textContent = format(value);
       for (const button of el(axis + '-keys').children) {
-        const selected = value === Number(button.dataset.key);
+        const selected = Math.abs(value - Number(button.dataset.key)) < 0.05;
         button.classList.toggle('active', selected);
         button.setAttribute('aria-pressed', selected);
       }
@@ -281,6 +460,13 @@ export class BodyNineAxisPanel {
     if (!available(this.bodyAxes?.[axis]) || !Number.isFinite(value)) return;
     this.manualPoseChanged();
     this.pose[axis] = this.basePose[axis] = clamp(value, this.bodyAxes[axis]);
+    if (axis === 'lean') {
+      this.leanKeys.clear();
+      this.leanVelocity = 0;
+      this.leanNod = 0;
+      this.leanNodVelocity = 0;
+      this.leanTime = undefined;
+    }
     if (axis === 'z') {
       this.channels = { ...this.channels, bodyZPrimary: this.pose.z, bodyZSecondary: 0 };
     }
@@ -288,12 +474,17 @@ export class BodyNineAxisPanel {
     this.draw();
   }
 
-  activate(editor, following) {
-    const active = editor || following;
+  activate(editor, following, leaning = false) {
+    const active = editor || following || leaning;
     if (this.active === active && this.editor === editor && this.following === following) return;
+    const wasActive = this.active;
     this.active = active;
     this.editor = editor;
     this.following = following;
+    if (!active) this.clearLeanKeys();
+    else if ((editor || following) && !wasActive && !this.leanKeys.size) {
+      this.pose = { ...this.basePose };
+    }
     if (!editor) { this.rigOverlay?.remove(); this.rigOverlay = undefined; }
     if (active) this.updateLayers();
   }
@@ -332,8 +523,11 @@ export class BodyNineAxisPanel {
       this.shownParts = shownBodyParts(this.doc, level);
     }
     const physics = this.headPanel?.linked ? this.headPanel.physics : null;
+    const effectiveHead = Math.abs(this.leanNod) > 0.02 && available(this.headAxes?.y)
+      ? { ...this.headPose, y: clamp(this.headPose.y + this.leanNod, this.headAxes.y) }
+      : this.headPose;
     this.view.draw(frame, this.pose.x, this.pose.y, this.pose.z, this.shownParts,
-      { head: this.headPose, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
+      { head: effectiveHead, lean: this.pose.lean, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
     this.drawRig(frame);
     const preview = this.view.previewHead;
     if (this.headPanel?.linked && this.headPanel.physicsMode && preview) {
@@ -352,7 +546,8 @@ export class BodyNineAxisPanel {
       value: this.pose[axis], plan: record.plan ?? this.plan, poses, diagnostics: record.diagnostics,
     };
     const rig = bodyRigPose(this.rig, this.rig.solveY, this.rig.diagnostics, this.pose.y,
-      state('x', this.xState, this.xState?.solveX), state('z', this.zState, this.zState?.solveZ));
+      state('x', this.xState, this.xState?.solveX), state('z', this.zState, this.zState?.solveZ),
+      this.leanState && { value: this.pose.lean, poses: this.leanState.solveLean, diagnostics: this.leanState.diagnostics });
     const mount = this.view.bodyPose.mount;
     const width = this.stage.viewport.width;
     const scale = width / frame.width;

@@ -119,13 +119,14 @@ test('template and code defaults resolve all role efforts and native images with
     part_completion_boundary_review: 'gpt-6.1-terra-medium', part_depth: 'gpt-6.2-sol-high',
     raster_step01: 'gpt-6.2-sol-xhigh', raster_step01_review: 'gpt-6.2-sol-high', raster_step02: 'gpt-6.2-sol-medium',
     raster_step03: 'gpt-6.2-sol-medium', assembly: 'gpt-6.2-sol-high', shadow: 'gpt-6.2-sol-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
-    nine_axis_head_physics: 'gpt-6.2-sol-medium', body_nine_axis_plan: 'gpt-6.2-sol-low', body_nine_axis_z: 'gpt-6.2-sol-medium',
+    nine_axis_head_physics: 'gpt-6.2-sol-medium', body_nine_axis_plan: 'gpt-6.2-sol-low', body_nine_axis: 'gpt-6.2-sol-medium',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);
   }
-  assert.deepEqual(settings.stepModels.body_nine_axis_x, settings.stepModels.body_nine_axis_y);
-  assert.deepEqual(settings.stepModels.body_nine_axis_x, parseAgentModel('gpt-6.2-sol-xhigh', 'fixture'));
+  for (const step of ['body_nine_axis_y', 'body_nine_axis_x', 'body_nine_axis_z', 'body_nine_axis_lean'] as const) {
+    assert.deepEqual(settings.stepModels[step], parseAgentModel('gpt-6.2-sol-medium', 'fixture'), step);
+  }
   assert.deepEqual(settings.codex.config, {});
   assert.deepEqual(settings.imageApis, {});
   assert.deepEqual(settings.cliPaths, {});

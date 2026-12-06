@@ -51,6 +51,7 @@ test('web presents body-nine-axis right after head nine-axis without registering
   for (const [index, id, title, files] of [
     [3, 'step04_body-x', '身体 X 轴', [bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState]],
     [4, 'step05_body-z', '身体 Z 轴', [bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState]],
+    [5, 'step06_body-lean', '身体前倾', [bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyLeanState]],
   ] as const) {
     const card = nineAxisStepCard(steps[index], {
       index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),
@@ -141,6 +142,7 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   for (const [id, model, state] of [
     ['step04_body-x', bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState],
     ['step05_body-z', bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState],
+    ['step06_body-lean', bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyLeanState],
   ] as const) {
     const stepDir = dirname(model);
     await put(stepDir + '/.running');
