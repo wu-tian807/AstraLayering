@@ -75,7 +75,7 @@ for (const section of ['part-layering', 'clothing-part-layering']) test(`${secti
   await f.mark('step09_outline/body');
   assert.equal((await f.get()).part.groups[0].webPhases.review, 'done');
   assert.deepEqual((await f.get()).part.groups[0].webReviewRounds.map((round: any) => [round.review.status, round.repair.status]),
-    [['done', 'skipped'], ['skipped', 'skipped']]);
+    [['done', 'skipped']]);
   await f.put('step09_outline/body/review.json', { groupId: 'body', reviews: [review, { ...review, verdict: 'revise', candidateHash: 'old', repairedCandidateHash: svgHash(svg) }] });
   assert.equal((await f.get()).part.groups[0].webPhases.review, 'done');
   await f.put('step10_reduce/depth01/body.svg', svg);
@@ -138,7 +138,7 @@ for (const section of ['part-layering', 'clothing-part-layering']) test(`${secti
   assert.equal(node.webReviewSkip.skip, true);
   assert.equal(node.webReviewSkip.reason, node.webDetails.review);
   assert.deepEqual(node.webReviewRounds.map((round: any) => [round.review.status, round.repair.status]),
-    [['skipped', 'skipped'], ['skipped', 'skipped']]);
+    [['skipped', 'skipped']]);
   assert.ok(node.webReviewRounds.every((round: any) => round.review.reportIndex === undefined && round.repair.reportIndex === undefined));
   assert.equal(value.files.some(file => file.endsWith('/review.json')), false, 'skipped reviews have no invented report');
   await f.put('step10_reduce/depth01/iris.svg', hiddenSource);
@@ -560,10 +560,10 @@ test('a failed first drawing leaves every review and repair round pending', asyn
   const node = (await f.get()).part.groups[0];
   assert.equal(node.webPhases.outline, 'failed');
   assert.equal(node.webPhases.review, 'pending');
-  assert.deepEqual(node.webReviewRounds.flatMap((round: any) => [round.review.status, round.repair.status]), Array(4).fill('pending'));
+  assert.deepEqual(node.webReviewRounds.flatMap((round: any) => [round.review.status, round.repair.status]), ['pending', 'pending']);
 });
 
-test('a failed second review fails only that round after drawing and the first round finished', async t => {
+test('a failed extra review call does not replace the recorded outline review and repair', async t => {
   const f = await fixture(t); await failedRun(f);
   await f.put('step09_outline/body/outline.svg', svg);
   await f.put('step09_outline/body/review.json', { groupId: 'body', reviews: [
@@ -572,11 +572,8 @@ test('a failed second review fails only that round after drawing and the first r
   await f.put('agents/review2/result.json', { status: 'failed' });
   const node = (await f.get()).part.groups[0];
   assert.notEqual(node.webPhases.outline, 'failed');
-  assert.equal(node.webPhases.review, 'failed');
-  const [first, second] = node.webReviewRounds;
-  assert.notEqual(first.review.status, 'failed');
-  assert.equal(second.review.status, 'failed');
-  assert.equal(second.repair.status, 'pending');
+  assert.equal(node.webPhases.review, 'available');
+  assert.deepEqual(node.webReviewRounds.map((round: any) => [round.review.status, round.repair.status]), [['done', 'done']]);
 });
 
 test('collapsed and expanded groups list the same stage nodes', async t => {
@@ -584,5 +581,6 @@ test('collapsed and expanded groups list the same stage nodes', async t => {
   await f.put('groups.json', { groups: [{ id: 'body', groups: [] }] });
   const node = (await f.get()).part.groups[0];
   const nodes = groupStageNodes(node, 'part-layering', 'body');
-  assert.deepEqual(nodes.map(item => item.id), ['outline', 'review-1', 'repair-1', 'review-2', 'repair-2', 'reduction', 'completion', 'completionCheck', 'children']);
+  assert.deepEqual(nodes.map(item => item.id), ['outline', 'review-1', 'repair-1', 'reduction', 'completion', 'completionCheck', 'children']);
+  assert.deepEqual(nodes.slice(1, 3).map(item => item.title), ['轮廓复核', '返修']);
 });

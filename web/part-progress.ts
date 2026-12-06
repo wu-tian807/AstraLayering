@@ -151,6 +151,10 @@ export async function partProgress(directory: string, section: string, groups: a
       const items = node.webReviewRounds.flatMap((round: any) => [round.review, round.repair]);
       const hit = items.find((item: any) => item.status === 'failed') ?? items.find((item: any) => item.status === stop);
       if (hit) { node.webPhases.review = hit.status; node.webMessages.review = statusLabel(hit.status); }
+      else if (items.every((item: any) => item.status === 'done' || item.status === 'skipped')) {
+        node.webPhases.review = 'available';
+        node.webMessages.review = statusLabel('available');
+      }
     }
   }
   return partStages(section, calls, !!activeSince, step, failed, files, groups);

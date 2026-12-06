@@ -58,7 +58,7 @@ export type Review = {
   updatedAt: string; repairedCandidateHash?: string;
 };
 export type ReviewReport = { groupId: string; reviews: Review[] };
-export const maxOutlineReviews = 2;
+export const maxOutlineReviews = 1;
 export async function readReviewReport(path: string, id: string): Promise<ReviewReport> {
   const value = await readJson(path) ?? { groupId: id, reviews: [] };
   if (value.groupId !== id || !Array.isArray(value.reviews) || value.reviews.some((review: Review) =>
