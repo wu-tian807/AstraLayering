@@ -63,7 +63,6 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 /prompt.txt export-ignore
 /demos export-ignore
 /showcase export-ignore
-/prompt-render-diff export-ignore
 /web/tests export-ignore
 /.agents/skills/live2d-maker/**/tests export-ignore
 /scripts/tests export-ignore

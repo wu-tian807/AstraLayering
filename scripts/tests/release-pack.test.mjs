@@ -79,6 +79,7 @@ function fixture(t, { excludePreviewer = true } = {}) {
     'rigging/old.md': 'research\n',
     'tutorial/old.md': 'tutorial\n',
     'sam_veirfy/old.md': 'experiment\n',
+    'showcase/demo.png': 'readme plate\n',
     'LICENSE': 'license\n',
     'COPYING': 'copying\n',
   };
@@ -163,7 +164,7 @@ test('portable release uses -portable naming, places Pink Doll in .run, excludes
   assert.ok(files[portablePrefix + '.agents/skills/live2d-maker/workflow/run.ts']);
   assert.ok(files[portablePrefix + 'scripts/start-workbench.mjs']);
   assert.equal(Object.keys(files).some(name => /(?:\/tests\/|\.test\.mjs$|\/scripts\/experiments\/)/.test(name)), false);
-  assert.equal(Object.keys(files).some(name => /^AstraLayering-v0\.1\.0-portable\/(svg-previewer|archive|rigging|tutorial|sam_veirfy|showcase|prompt-render-diff)\//.test(name)), false);
+  assert.equal(Object.keys(files).some(name => /^AstraLayering-v0\.1\.0-portable\/(svg-previewer|archive|rigging|tutorial|sam_veirfy|showcase)\//.test(name)), false);
   assert.equal(Object.keys(files).some(name => name.startsWith(portablePrefix + 'demos/')), false);
 
   const modes = readCentralDirectoryModes(result.output);
