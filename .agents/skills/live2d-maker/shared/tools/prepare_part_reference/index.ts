@@ -140,9 +140,9 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
           if (isCompletion[pos] && interiorFull[pos]) { seeds[pos] = 1; hasSeeds = true; }
         }
         if (hasSeeds) {
-          const expanded = boxMorph(seeds, width, height, seamInteriorMargin + seamExpand, true);
+          const expanded = boxMorph(seeds, width, height, seamExpand, true);
           for (let pos = 0; pos < full.length; pos++) {
-            if (isFull[pos] && expanded[pos]) isCompletion[pos] = 1;
+            if (interiorFull[pos] && expanded[pos]) isCompletion[pos] = 1;
           }
         }
       }

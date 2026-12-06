@@ -96,10 +96,18 @@ test('prepares an aligned pair from the reduced visible SVG and the completed SV
   }
   assert.equal(fakeYellow, 0, `unoccluded curved part should have 0 yellow halo pixels, got ${fakeYellow}`);
   // Interior red-yellow boundary on `hair/back` (visible ends at x = 77 + round(20/80 * 870) = 295):
-  // 2px inside the visible side of the seam is trimmed to gray/yellow, while outer left edge (x = 78) stays red.
+  // interior visible pixels within seamExpand (3px: x = 292..294) are trimmed to gray/yellow,
+  // while the outer left edge (x = 78), the intact outer contour next to the seam (y = 57..58, x = 294),
+  // and pixels beyond seamExpand (x = 291) stay red, and originally occluded outer edge (y = 57, x = 295) stays yellow.
   const seamCheck = await prepare(id, join(root, 'workspace', 'seam'));
-  assert.deepEqual(await sample(seamCheck.controlPath, canvas, [[78, 300], [293, 300]], 3), [[255, 0, 0], [255, 255, 0]]);
-  assert.deepEqual(await sample(seamCheck.referencePath, canvas, [[78, 300], [293, 300]], 4), [[60, 90, 180, 255], [128, 128, 128, 255]]);
+  assert.deepEqual(
+    await sample(seamCheck.controlPath, canvas, [[78, 300], [291, 300], [292, 300], [294, 57], [294, 58], [295, 57]], 3),
+    [[255, 0, 0], [255, 0, 0], [255, 255, 0], [255, 0, 0], [255, 0, 0], [255, 255, 0]],
+  );
+  assert.deepEqual(
+    await sample(seamCheck.referencePath, canvas, [[78, 300], [291, 300], [292, 300], [294, 57], [295, 57]], 4),
+    [[60, 90, 180, 255], [60, 90, 180, 255], [128, 128, 128, 255], [60, 90, 180, 255], [128, 128, 128, 255]],
+  );
   await assert.rejects(tool.execute({ part_id: 'hair', output_dir: custom }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id, output_dir: 'refs/back' }, signal), Error);
