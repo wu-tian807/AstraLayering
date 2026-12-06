@@ -404,3 +404,73 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\kri
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test('symlinked Krita binaries probe version via resolved realpath (macOS Info.plist & Windows krita.com) with path fallback', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'software-scan-symlink-')));
+  try {
+    // macOS Homebrew-style symlink: homebrew/bin/krita -> Applications/Krita.app/Contents/MacOS/krita
+    const appsDir = join(base, 'Applications');
+    const brewBin = join(base, 'homebrew', 'bin');
+    const { exe: macTarget } = await macApp(appsDir, 'Krita.app', '5.3.4');
+    const invokedMarker = join(base, 'krita-was-invoked');
+    if (process.platform !== 'win32') {
+      await writeFile(macTarget, `#!/bin/sh\necho invoked > "${invokedMarker}"\necho "krita 9.9.9"\n`);
+      await chmod(macTarget, 0o755);
+    }
+    await mkdir(brewBin, { recursive: true });
+    const brewLink = join(brewBin, 'krita');
+    await symlink(macTarget, brewLink);
+
+    const macFound: ScanCandidate[] = [];
+    await scan(
+      'krita',
+      { known: [brewBin, appsDir], roots: [], depth: 2 },
+      message => { if ('found' in message) macFound.push({ path: message.found, version: message.version }); },
+      { platform: 'darwin' },
+    );
+    assert.deepEqual(macFound, [{ path: brewLink, version: '5.3.4' }]);
+    await assert.rejects(readFile(invokedMarker), 'symlinked macOS .app binary must read Info.plist via realpath without spawning krita --version');
+
+    // Windows WinGet-style symlink: Links/krita.exe -> Packages/KDE.Krita/bin/krita.exe (with sibling krita.com)
+    const wingetLinks = join(base, 'WinGet', 'Links');
+    const wingetPkgBin = join(base, 'WinGet', 'Packages', 'KDE.Krita', 'bin');
+    const winTargetExe = await binary(wingetPkgBin, 'krita.exe', process.platform === 'win32' ? '' : '#!/bin/sh\nexit 0\n');
+    await binary(wingetPkgBin, 'krita.com', process.platform === 'win32' ? '' : '#!/bin/sh\necho "krita 5.3.2"\n');
+    await mkdir(wingetLinks, { recursive: true });
+    const wingetLink = join(wingetLinks, 'krita.exe');
+    await symlink(winTargetExe, wingetLink);
+
+    const winProbedPaths: string[] = [];
+    const winFound: ScanCandidate[] = [];
+    await scan(
+      'krita',
+      { known: [wingetLinks], roots: [], depth: 2 },
+      message => { if ('found' in message) winFound.push({ path: message.found, version: message.version }); },
+      {
+        platform: 'win32',
+        probes: process.platform === 'win32'
+          ? { probeVersion: async (_software, resolved) => { winProbedPaths.push(resolved); return '5.3.2'; } }
+          : undefined,
+      },
+    );
+    assert.deepEqual(winFound, [{ path: wingetLink, version: '5.3.2' }]);
+    if (process.platform === 'win32') assert.deepEqual(winProbedPaths, [winTargetExe]);
+
+    // Fallback to extractVersionFromPath(filePath) when versionProbe returns undefined on a versioned symlink name.
+    const aliasDir = join(base, 'aliases');
+    const plainTarget = await binary(join(base, 'plain'), 'krita');
+    await mkdir(aliasDir, { recursive: true });
+    const versionedAlias = join(aliasDir, 'krita-5.2.9.AppImage');
+    await symlink(plainTarget, versionedAlias);
+    const fallbackFound: ScanCandidate[] = [];
+    await scan(
+      'krita',
+      { known: [aliasDir], roots: [], depth: 2 },
+      message => { if ('found' in message) fallbackFound.push({ path: message.found, version: message.version }); },
+      { platform: 'linux', probes: { probeVersion: async () => undefined } },
+    );
+    assert.deepEqual(fallbackFound, [{ path: versionedAlias, version: '5.2.9' }]);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});

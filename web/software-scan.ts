@@ -495,8 +495,9 @@ export async function scan(
     seen.add(key);
     let version: string | undefined;
     try {
-      version = await versionLimit(() => versionProbe(software, filePath, platform));
-    } catch { version = undefined; }
+      version = (await versionLimit(() => versionProbe(software, real, platform)))
+        ?? (software === 'krita' ? extractVersionFromPath(filePath) : undefined);
+    } catch { version = software === 'krita' ? extractVersionFromPath(filePath) : undefined; }
     send(version ? { found: filePath, version } : { found: filePath });
   };
 
