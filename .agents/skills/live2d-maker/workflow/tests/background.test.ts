@@ -11,7 +11,7 @@ import { test, type TestContext } from 'node:test';
 import { steps } from '../../character-assembly/steps.ts';
 import { startBackground } from '../run.ts';
 import { runTask } from '../runner.ts';
-import { processAlive, taskStatus } from '../state.ts';
+import { configureRun, processAlive, saveRun, taskStatus } from '../state.ts';
 import { fakeModelCatalog, fakePatchedCodex, patchedCodexCapabilities } from '../../shared/tests/fake-codex.ts';
 
 // Real background workers inherit this and pass the Codex startup check without a build.
@@ -156,6 +156,7 @@ test('取消总调度会终止实际管线子进程及其工具进程，保留�
 
 test('real background workers retain both explicit live values without expanding a narrow range', { skip: process.platform === 'win32' }, async t => {
   const f = await fixture(t), previous = process.env.QT_QPA_PLATFORM;
+  await saveRun(f.task, await configureRun({ name: f.name, dir: f.dir, standard: true }, f.task));
   process.env.QT_QPA_PLATFORM = 'offscreen'; t.after(() => { if (previous === undefined) delete process.env.QT_QPA_PLATFORM; else process.env.QT_QPA_PLATFORM = previous; });
   for (const live of [true, false]) {
     await startBackground({ ...f.options, live });

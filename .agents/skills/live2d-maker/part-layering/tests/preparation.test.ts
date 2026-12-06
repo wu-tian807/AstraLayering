@@ -64,9 +64,16 @@ async function fixture(t: TestContext, needsSimplification: boolean, needsAdjust
   return { original, generated, runName, calls, steps, bytes, standardReuse };
 }
 
+test('首次准备要求明确选择姿态，缺少选项时不会保存参考或调用模型', async t => {
+  const f = await fixture(t, false);
+  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original }, f.steps), /--standard.*--no-standard/);
+  assert.equal(f.calls.length, 0);
+  await assert.rejects(readFile(optionsPath(getPreparationDirectory(f.runName))), { code: 'ENOENT' });
+});
+
 test('无需简化仍执行换装，判断和换装各收到正确的两张图片', async t => {
   const f = await fixture(t, false);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['参考判断与简化', '素体换装']);
   assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.standardImage, styleReference]);
   assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject, outfitReference]);
@@ -82,7 +89,7 @@ test('无需简化仍执行换装，判断和换装各收到正确的两张图�
 
 test('需要简化时先转换画风再换装，续跑不依赖外部原图', async t => {
   const f = await fixture(t, true);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['参考判断与简化', '素体换装']);
   assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.standardImage, styleReference]);
   assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject, outfitReference]);
@@ -103,7 +110,7 @@ test('需要简化时先转换画风再换装，续跑不依赖外部原图', as
 
 test('简化和素体各一次 agent 调用，复用分支保持参考字节且正常续跑零调用', async t => {
   const f = await fixture(t, false, false, true);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   assert.deepEqual(f.calls.map(call => call.name), ['参考判断与简化', '素体换装']);
   for (const task of f.calls) {
     assert.ok(!task.prompt.includes('{image_execution_rules}'));
@@ -124,7 +131,7 @@ test('简化和素体各一次 agent 调用，复用分支保持参考字节且�
 test('生图分支在准备函数内完成尺寸处理，两步直接交付 PNG 并保留生图原件', async t => {
   const f = await fixture(t, true);
   await sharp({ create: { width: 24, height: 32, channels: 4, background: '#b0907080' } }).png().toFile(f.generated);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   const standard = (await sharp(refs.standardImage!).metadata()).autoOrient;
   for (const image of [refs.simplifiedSubject, refs.baseSubject]) {
     const metadata = await sharp(image).metadata();
@@ -189,7 +196,7 @@ test('4K 输入在档位边界和越限时等比缩小至对齐画布，恢复�
 test('超分中断时保留已生成的简化图，续跑只补后处理并复用为素体', async t => {
   const f = await fixture(t, true, false, true);
   await sharp(f.original).resize(1536, 2048).png().toFile(join(dirname(f.original), '2k.png'));
-  const input = { runName: f.runName, image: join(dirname(f.original), '2k.png'), size: '2K' as const };
+  const input = { runName: f.runName, image: join(dirname(f.original), '2k.png'), standard: false, size: '2K' as const };
   let attempts = 0;
   const upscale = async (bytes: Buffer) => {
     if (++attempts === 1) throw new Error('测试超分中断');
@@ -236,7 +243,7 @@ test('复制与生图互斥，混合分支保留输入并阻止正式参考发�
     if (!reused) { reused = true; await task.tools![0].execute({ reason: '先复用' }, new AbortController().signal); }
     return { text: JSON.stringify({ error: null, reason: '又生图' }), images: [{ savedPath: f.generated }] };
   } });
-  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original },
+  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original, standard: false },
     { ...f.steps, baseSubject: mixed.baseSubject }), Error);
   const directory = getPreparationDirectory(f.runName);
   await assert.rejects(readFile(join(directory, 'base-subject.png')), { code: 'ENOENT' });
@@ -246,7 +253,7 @@ test('复制与生图互斥，混合分支保留输入并阻止正式参考发�
 
 test('素体准备中断后只恢复素体 agent，复用前面已完成的简化图片', async t => {
   const f = await fixture(t, true, false, true);
-  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original },
+  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original, standard: false },
     { ...f.steps, async baseSubject() { throw new Error('测试中断'); } }), Error);
   const directory = getPreparationDirectory(f.runName);
   const simplified = await readFile(join(directory, 'simplified-subject.png'));
@@ -259,7 +266,7 @@ test('素体准备中断后只恢复素体 agent，复用前面已完成的简�
 
 test('参考准备沿用完成标记，由图像消费者报告缺失', async t => {
   const f = await fixture(t, true);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   f.calls.length = 0;
   assert.deepEqual(await loadPreparedReferences(f.runName), refs);
   await prepareReferences({ runName: f.runName }, f.steps);
@@ -279,7 +286,7 @@ test('简化后处理失败只保留上游，重试重新执行同一个准备 a
   const failing = { ...f.steps, async simplify(...args: Parameters<typeof f.steps.simplify>) {
     await f.steps.simplify(args[0], args[1], args[2], async () => { throw new Error('测试后处理失败'); });
   } };
-  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original }, failing), Error);
+  await assert.rejects(prepareReferences({ runName: f.runName, image: f.original, standard: false }, failing), Error);
   const directory = getPreparationDirectory(f.runName);
   await assert.rejects(readFile(join(directory, 'simplified-subject.png')), { code: 'ENOENT' });
   await assert.rejects(readFile(join(directory, 'judgment.json')), { code: 'ENOENT' });
@@ -292,7 +299,7 @@ test('简化后处理失败只保留上游，重试重新执行同一个准备 a
 
 test('重试该步骤时无效 PNG 明确报错，不留下正式参考', async t => {
   const f = await fixture(t, false);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   await rm(refs.baseSubject);
   await rm(join(section(refs), step('base'), '.completed'));
   await writeFile(f.generated, 'not a PNG');
@@ -304,10 +311,10 @@ test('不透明原图转换为 PNG，单独派发去背景并发布生图工具�
   const f = await fixture(t, false);
   const jpeg = f.original.replace('.png', '.jpg');
   await writeFile(jpeg, await sharp(f.original).flatten({ background: 'white' }).jpeg().toBuffer());
-  const refs = await prepareReferences({ runName: f.runName, image: jpeg }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: jpeg, standard: false }, f.steps);
   assert.deepEqual(await readFile(refs.originalImage!), await pngBytes(jpeg));
   assert.ok(refs.originalImage!.endsWith('original.png'));
-  await prepareReferences({ runName: f.runName, image: jpeg }, f.steps);
+  await prepareReferences({ runName: f.runName, image: jpeg, standard: false }, f.steps);
   for (const path of [refs.standardImage!, refs.simplifiedSubject]) assert.equal((await sharp(path).metadata()).format, 'png');
   assert.deepEqual(f.calls.map(task => task.name), ['原图去背景', '参考判断与简化', '素体换装']);
   assert.equal(f.calls[0].step, 'part_standardize');
@@ -325,7 +332,7 @@ test('只有一个角透明的原图仍派发去背景', async t => {
   pixels[3] = 0;
   await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toFile(f.original);
 
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   assert.equal(f.calls[0].name, '原图去背景');
   assert.deepEqual(await readFile(refs.standardImage!), f.bytes);
   await readFile(join(section(refs), step('standard'), '.completed'));
@@ -363,7 +370,7 @@ test('--standard 在同一回合判断姿态并复用或生图，由标准参考
 
 test('已有透传标记的任务直接复用原标准参考', async t => {
   const f = await fixture(t, false);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   await rename(join(section(refs), step('standard')), join(section(refs), step('passthrough')));
   f.calls.length = 0;
   assert.deepEqual(await loadPreparedReferences(f.runName), refs);
@@ -492,7 +499,7 @@ test('复用原图也补齐标准画布，并给简化和素体同一尺寸', as
 
 test('切换模式时不修改文件、不调用模型，提示使用新的 --name；只读入口同样校验', async t => {
   const f = await fixture(t, false);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   const markers = section(refs), ids = ['original', 'options', 'standard', 'simplified', 'base', 'ready'] as const;
   const before = await Promise.all(ids.map(id => readFile(join(markers, step(id), '.completed'))));
   f.calls.length = 0;
@@ -504,7 +511,7 @@ test('切换模式时不修改文件、不调用模型，提示使用新的 --na
 
 test('显式组的参考入口只读已有产物，缺失时不补图或调用 agent', async t => {
   const f = await fixture(t, false);
-  const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
   f.calls.length = 0;
   assert.deepEqual(await loadPreparedReferences(f.runName), refs);
   await rm(refs.simplifiedSubject);

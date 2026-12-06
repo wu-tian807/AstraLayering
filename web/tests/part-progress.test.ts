@@ -196,7 +196,7 @@ test('parent-copied arms finish without review reports and show the completed tr
 
 test('both skip reasons use the same decision when old failed calls are present', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'failed'; run.activeSections = ['part-layering'];
   run.runner = { id: 'old-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString(), finishedAt: new Date().toISOString() };
   run.sections['part-layering']!.status = 'failed'; await saveRun(f.task, run);
@@ -218,7 +218,7 @@ test('both skip reasons use the same decision when old failed calls are present'
 
 for (const section of ['part-layering', 'clothing-part-layering']) test(`${section}: initial and depth requests show running without outputs, and candidates remain previewable`, async t => {
   const f = await fixture(t, section);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: section as any, to: section as any }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, ...(section === 'part-layering' ? { standard: false } : {}), from: section as any, to: section as any }, f.task);
   run.status = 'running'; run.activeSections = [section as any];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   run.sections[section as 'part-layering']!.status = 'running';
@@ -256,7 +256,7 @@ for (const section of ['part-layering', 'clothing-part-layering']) test(`${secti
 
 test('preparation activity is visible before an image, and matching published references complete independently', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   await saveRun(f.task, run);
@@ -284,7 +284,7 @@ test('preparation activity is visible before an image, and matching published re
 
 test('a saved preparation reference stays available until its own agent call starts', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   await saveRun(f.task, run);
@@ -355,7 +355,7 @@ test('a completed merge step is complete before the whole part section finishes'
 test('only current calls show as running; marked siblings with saved products remain available', async t => {
   const f = await fixture(t);
   await f.put('groups.json', { groups: ['body', 'hair', 'neck', 'arm'].map(id => ({ id, groups: [] })) });
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   run.sections['part-layering']!.status = 'running';
@@ -388,7 +388,7 @@ test('only current calls show as running; marked siblings with saved products re
 test('a call waiting to retry shows 限流等待 with the logged error verbatim until its wait ends', async t => {
   const f = await fixture(t);
   await f.put('groups.json', { groups: ['body', 'hair'].map(id => ({ id, groups: [] })) });
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   run.sections['part-layering']!.status = 'running';
@@ -422,7 +422,7 @@ test('a call waiting to retry shows 限流等待 with the logged error verbatim 
 test('a CLI attempt that failed and scheduled a retry stays 限流等待; a result ends the call', async t => {
   const f = await fixture(t);
   await f.put('groups.json', { groups: [{ id: 'body', groups: [] }] });
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 10_000).toISOString() };
   run.sections['part-layering']!.status = 'running';
@@ -447,7 +447,7 @@ test('a CLI attempt that failed and scheduled a retry stays 限流等待; a resu
 
 test('a failed current group and initial request are marked failed while their drafts remain visible; recovery clears old failures', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'failed'; run.activeSections = ['part-layering'];
   run.runner = { id: 'failed-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString(), finishedAt: new Date().toISOString() };
   run.sections['part-layering']!.status = 'failed'; await saveRun(f.task, run);
@@ -488,7 +488,7 @@ test('unsafe group paths and symlinked drafts cannot expose outside files', asyn
 
 test('lanes skipped because the subject was not dressed show as skipped with their reason, not pending', async t => {
   const f = await fixture(t);
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'shadow' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'shadow' }, f.task);
   const summary = '素体换装沿用了简化参考，没有衣服需要拆分和绘制，跳过';
   for (const id of ['clothing-part-layering', 'clothing-raster-layering'] as const)
     run.sections[id] = { status: 'completed', skipped: true, updatedAt: new Date().toISOString(), summary };
@@ -504,7 +504,7 @@ test('lanes skipped because the subject was not dressed show as skipped with the
 
 test('a lane that failed shows as failed while the other lane runs on', async t => {
   const f = await fixture(t, 'clothing-raster-layering');
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'shadow' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'shadow' }, f.task);
   run.status = 'running'; run.activeSections = ['part-layering', 'clothing-raster-layering'];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   run.sections['part-layering']!.status = 'running';
@@ -527,7 +527,7 @@ test('a lane that failed shows as failed while the other lane runs on', async t 
 
 test('after a run fails, a step another lane left running is not shown as failed', async t => {
   const f = await fixture(t, 'clothing-raster-layering');
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'shadow' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'shadow' }, f.task);
   run.status = 'failed'; run.activeSections = [];
   run.sections['clothing-raster-layering'] = { status: 'failed', updatedAt: new Date().toISOString(), summary: 'ENAMETOOLONG' };
   await saveRun(f.task, run);
@@ -544,7 +544,7 @@ test('after a run fails, a step another lane left running is not shown as failed
 });
 
 async function failedRun(f: Awaited<ReturnType<typeof fixture>>) {
-  const run = await configureRun({ name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' }, f.task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, f.task);
   run.status = 'failed'; run.activeSections = ['part-layering'];
   run.runner = { id: 'failed-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString(), finishedAt: new Date().toISOString() };
   run.sections['part-layering']!.status = 'failed'; await saveRun(f.task, run);

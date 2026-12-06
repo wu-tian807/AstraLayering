@@ -178,7 +178,7 @@ test('HTTP save is same-origin, revision-checked, and the next task start reads 
  assert.equal((await post('config/environment',edit)).status,200);
  assert.equal((await post('config/environment',edit)).status,409);
  const image=await sharp({create:{width:8,height:8,channels:3,background:'#f9cdde'}}).png().toBuffer();
- assert.equal((await post('tasks',{name:'test',upload:image.toString('base64')})).status,201);
+ assert.equal((await post('tasks',{name:'test',standard:false,upload:image.toString('base64')})).status,201);
  assert.equal((await post('start',{name:'test'})).status,202);
  assert.equal(observed,'high');
 });

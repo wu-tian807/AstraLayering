@@ -11,7 +11,7 @@ import { sectionSize, sectionSizeForLongEdge } from '../.agents/skills/live2d-ma
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyTaskAction } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -250,6 +250,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         const opts = options(value, requestDir), directory = directoryFor(opts), followSize = value.size === 'follow';
         if (path === '/api/tasks') {
+          taskPreparationRoute(opts);
           if (followSize || (opts.size !== undefined && opts.size !== sectionSize())) {
             const availability = await upscale();
             if (!availability.supported) { json({ error: availability.reason + ' 当前只能选择 1K。' }, 409); return; }
@@ -330,6 +331,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         if (path === '/api/start' || path === '/api/task-action') {
           const recorded = await readRun(directory);
+          const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
+          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
+          if (actionSection) opts.from = opts.to = actionSection;
+          taskPreparationRoute(opts, recorded);
           if (sectionSize(recorded?.size) !== '1K') {
             const availability = await upscale();
             if (!availability.supported) { json({ error: availability.reason + ' 此任务需要超分，无法启动。' }, 409); return; }
@@ -339,9 +344,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           // The same commands as pnpm start: plain start / continue, or --continue / --resume / --retry
           // for every step still marked .running (task-action). One step is acted on from the CLI.
           if (starts.has(directory)) { json({ error: '该任务正在启动，请等待启动结果' }, 409); return; }
-          const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
-          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
-          if (actionSection) opts.from = opts.to = actionSection;
           starts.add(directory);
           try {
             // Krita is checked before an action changes any step.

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { formatAgentError } from '../shared/codex/diagnostics.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
-import { directoryFor, sectionId, taskStatus, type TaskOptions } from './state.ts';
+import { directoryFor, readRun, sectionId, taskPreparationRoute, taskStatus, type TaskOptions } from './state.ts';
 import { lastLog, runTask } from './runner.ts';
 import { requestTaskStop } from './control.ts';
 import { preflightKrita } from './krita.ts';
@@ -18,7 +18,7 @@ import { preflightTaskInputs } from './preflight-inputs.ts';
 export const help = [
   'live2d-maker — 制作、后台运行与恢复整条管线；与网页工作台的操作一一对应',
   '',
-  '开始制作：pnpm start --name <任务名> --image <参考图> --krita <可执行文件> [--background]',
+  '开始制作：pnpm start --name <任务名> --image <参考图> --krita <可执行文件> (--standard | --no-standard) [--background]',
   '继续：    pnpm start --name <任务名> [--continue] [--background]   保留产物与会话，从中断处继续运行',
   '恢复：    pnpm start --name <任务名> --resume [--background]       清除会话、保留产物，在新会话中继续运行',
   '重试：    pnpm start --name <任务名> --retry [--background]        删除中断 / 失败及已完成但缺少交付的步骤的产物、会话与 agent 尝试记录后重做',
@@ -35,15 +35,16 @@ export const help = [
   '--knowledge <目录> 用该目录完整替换 skill 自带的 knowledge/ 先验知识，不回退；记录在 run.json，续跑省略沿用。',
   '  启动、继续、恢复、重试前先检查其中全部文件，缺失则拒绝运行并写入 workflow.log。',
   '--from / --to <管线> 选择连续范围，默认从人物 part 到阴影制作；只制作一个管线时两者相同。',
-  '--live 开启阴影完成后的头部九轴制作；首次默认关闭，续跑沿用，--no-live 显式关闭。',
+  '--live 在阴影后自动接续头部九轴，需要开启 --standard；--no-live 关闭自动接续。',
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
   '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、nine-axis',
   '--shadow-mode mask|normal-depth 选择阴影路线，首次默认 mask；续跑省略沿用保存值。',
   '--jobs <正整数> 整次运行所有管线（含 raster、组装、阴影）共用的 agent 名额，默认 3；并行管线不增加总并发。',
   '--size <1K|2K|3K|4K> 设置分辨率档位，首次默认 1K，续跑省略则沿用保存值。',
-  '--standard 在人物 preparation 中先判断姿态，必要时生成 standard.png；默认关闭，仅复制原图。',
-  '续跑省略选项则沿用已保存配置；--no-standard 显式关闭。切换选项须通过 preparation 指纹检查。',
+  '首次准备人物参考须指定 --standard 或 --no-standard，续跑省略则沿用已保存的选择。',
+  '--standard 会判断姿态，必要时重绘为正面站姿，眼口开合与手部位置也可能随之调整。',
+  '--no-standard 保留原姿态并按需去背景。切换已保存的姿态选项请新建任务。',
   '省略 --background 则在前台执行；总入口不会自行创建定时任务。',
 ].join('\n');
 
@@ -95,6 +96,7 @@ export function parseArguments(args: string[]) {
 
 export async function startBackground(options: TaskOptions): Promise<number> {
   const directory = directoryFor(options);
+  taskPreparationRoute(options, await readRun(directory));
   await mkdir(directory, { recursive: true });
   const log = await retryLogOpen(() => open(join(directory, taskLogName), 'a', 0o600));
   const args = ['--background-worker', '--name', options.name];

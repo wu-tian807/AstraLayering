@@ -22,6 +22,6 @@ export async function seedPreparedReferences(runName: string, root?: string): Pr
         return { text: JSON.stringify({ savedPath: saved.savedPath, error: null, reason: saved.reason }), images: [] };
       },
     });
-    return await prepareReferences({ runName, image, ...(root ? { dir: root } : {}) }, steps);
+    return await prepareReferences({ runName, image, standard: false, ...(root ? { dir: root } : {}) }, steps);
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }

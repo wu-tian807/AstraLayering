@@ -839,8 +839,14 @@ function executionRangeFields(from,to) {
 }
 function executionFields(run) {
  const size=run?.size??resolutions[0];
- return `<label class="standard-option"><div><b>标准化人物姿态</b><p>关闭时直接沿用输入姿态。</p></div><input type="checkbox" name="standard" ${run?.standard?'checked':''} role="switch" aria-label="标准化人物姿态"></label>
- <label class="standard-option live-option"><div><b>阴影完成后制作头部九轴</b><p>由总调度的 --live 控制，默认关闭。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后制作头部九轴"></label><p class="live-detail"></p>
+ return `<label class="field-label" for="task-standard">人物姿态</label>
+ <select id="task-standard" name="standard" aria-describedby="task-standard-note">
+   <option value="" disabled ${run?.standard===undefined?'selected':''}>${run?'未记录姿态选项':'请选择人物姿态'}</option>
+   <option value="true" ${run?.standard===true?'selected':''}>标准化姿态</option>
+   <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
+ </select>
+ <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。</p>
+ <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>对应 --live，需要开启姿态标准化。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-shadowMode">阴影方式</label><select id="task-shadowMode" name="shadowMode"><option value="mask" ${run?.shadowMode!=='normal-depth'?'selected':''}>Live2D 蒙版</option><option value="normal-depth" ${run?.shadowMode==='normal-depth'?'selected':''}>法线＋深度</option></select>
  <label class="field-label" for="task-size">分辨率</label><select id="task-size" name="size" aria-describedby="task-size-note">${resolutions.map(value=>`<option value="${value}" ${value===size?'selected':''}>${value}</option>`).join('')}<option value="follow">跟随输入图（最大 4K）</option></select><p id="task-size-note" class="dialog-note" role="status" hidden></p>
  <label class="field-label" for="task-jobs">调度并发 jobs</label><input id="task-jobs" name="jobs" type="number" min="1" required value="${run?.jobs||3}">`;
@@ -863,17 +869,27 @@ function bindExecutionFields(form,run) {
  let rangeEdited=false;
  const update=()=>{
   const from=form.elements.from.value;
+  const startupLocked=form.hasAttribute('data-startup-locked');
+  const {standard,live}=form.elements;
+  standard.disabled=startupLocked||from!=='part-layering';
+  standard.required=!standard.disabled;
+  const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
+  const continuingLive=run?.live===true&&live.checked;
+  live.disabled=!standardEnabled&&!continuingLive;
+  if(live.disabled)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
    const savedTo=run?.to||'shadow',changedLive=form.elements.live.checked!==(run?.live===true);
    to=changedLive&&(savedTo==='shadow'||savedTo==='nine-axis'&&from!=='nine-axis')?(form.elements.live.checked?'nine-axis':'shadow'):savedTo;
    form.elements.to.value=to;
   }
-  const startupLocked=form.hasAttribute('data-startup-locked');
-  form.elements.standard.disabled=startupLocked||from!=='part-layering';
   form.elements.shadowMode.disabled=startupLocked||stages.findIndex(stage=>stage.id===from)>5||stages.findIndex(stage=>stage.id===to)<5;
   form.elements.size.disabled=startupLocked;
-  form.querySelector('.live-detail').textContent=nineAxisConnection({from,to,live:form.elements.live.checked}).detail+'。';
+  const connection=nineAxisConnection({from,to,live:live.checked}).detail;
+  const unavailable=standard.value===''&&!standard.disabled
+   ?'选择标准化姿态后可开启自动接续头部九轴。'
+   :'当前姿态选项不能开启 --live 自动接续头部九轴。';
+  form.querySelector('.live-detail').textContent=live.disabled?unavailable+connection+'。':connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
@@ -882,6 +898,7 @@ function bindExecutionFields(form,run) {
   if(stages.findIndex(stage=>stage.id===form.elements.to.value)<from)form.elements.to.value=form.elements.from.value;
   update();
  });
+ form.elements.standard.onchange=update;
  form.elements.live.onchange=update;update();
  return {rangeEdited:()=>rangeEdited,update};
 }
@@ -932,7 +949,8 @@ function showNew() {
    const payload={name:fields.get('name').trim(),displayName:fields.get('displayName').trim(),from:fields.get('from'),to:fields.get('to'),live:fields.get('live')==='on',jobs:Number(fields.get('jobs'))};
    if(!created){
     const initial={...payload,image:fields.get('image'),size:fields.get('size')};
-    if(!form.elements.standard.disabled)initial.standard=fields.get('standard')==='on';
+    const standard=fields.get('standard');
+    if(standard==='true'||standard==='false')initial.standard=standard==='true';
     if(!form.elements.shadowMode.disabled)initial.shadowMode=fields.get('shadowMode');
     if(state.uploaded)initial.upload=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(state.uploaded);});
     await settings.withSoftware(selected=>post('tasks',{...initial,...selected}));
