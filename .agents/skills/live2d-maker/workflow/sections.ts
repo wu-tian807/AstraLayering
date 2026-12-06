@@ -1,8 +1,7 @@
-import { runWorkflow as shadow, help as shadowHelp } from '../shadow/run.ts';
-import { shadowMode } from '../shared/shadow.ts';
+import { runWorkflow as shadow, help as shadowHelp, normalDepthHelp } from '../shadow/run.ts';
+import { shadowArtifacts } from '../shared/shadow.ts';
 import { sectionSize, type SectionSize } from '../shared/section-size.ts';
 import { basename, dirname, join } from 'node:path';
-import { shadowStep } from '../shared/step-paths.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { runPartSection, formatLayeringSummary, type PartSection } from '../shared/part/run.ts';
 import { section as personPart } from '../part-layering/run.ts';
@@ -23,7 +22,7 @@ import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { defaultAgentConcurrency, shareAgentSlots, type AgentSlots } from '../shared/agents/runtime.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 
-const sectionOptionKeys = ['dir', 'krita', 'knowledge', 'standard', 'shadowMode', 'jobs', 'size'] as const;
+const sectionOptionKeys = ['dir', 'krita', 'knowledge', 'standard', 'jobs', 'size'] as const;
 type SectionOptions = Pick<TaskOptions, typeof sectionOptionKeys[number]>;
 
 export function sectionOptionsFrom(source: SectionOptions): SectionOptions {
@@ -100,10 +99,8 @@ export const sections = {
   'raster-layering': kritaSection(characterRasterHelp, characterRaster, 'raster-layering/step03/character-dressup-base.kra'),
   'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, 'clothing-raster-layering/step02/clothing-soft-edges.kra'),
   'character-assembly': kritaSection(assemblyHelp, assemble, 'character-assembly/step01/character-assembled.kra'),
-  shadow: kritaSection(shadowHelp, shadow, options => {
-    const mode = shadowMode(options.shadowMode);
-    return 'shadow/' + shadowStep(mode) + '/' + (mode === 'mask' ? 'character-shadowed.kra' : 'normal.png');
-  }),
+  shadow: kritaSection(shadowHelp, shadow, shadowArtifacts.maskDocument),
+  'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), shadowArtifacts.draftNormal),
   'nine-axis': {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {

@@ -117,12 +117,7 @@ export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
   [step('step01', '人物与衣服 KRA 组装', 'pending', [],
     '同一 agent 调整穿戴关系、必要遮罩与局部笔触，重开验收并导出 KRA、合成 PNG 和报告。')],
-  [{ ...step('step01', '阴影方式 · 二选一', 'pending', [
-    { ...step('mask', 'Live2D 蒙版', 'pending'), processDirectory: 'shadow/step01_mask' },
-    step('normal-depth', '法线＋深度', 'pending', [
-      { ...step('normal-depth-maps', '生成与验收贴图', 'pending'), processDirectory: 'shadow/step01_normal-depth' },
-    ])],
-    '启动时选择其中一种方式执行；另一种方式的已有产物保留。'), childrenMode: 'alternative' }],
+  [{ ...step('step01', 'Live2D 蒙版', 'pending'), processDirectory: 'shadow/step01_mask' }],
   [step('step01_preparation', '头部素材准备', 'pending', [], '确认头部图层与来源工程，供后续制作读取。'),
     step('step02_video', '单轴视频生成', 'pending'),
     step('step03_frames', '单轴参考帧', 'pending'),
@@ -149,6 +144,7 @@ export const sectionSteps = [
     step('step03_body-plan', '身体方案', 'pending', [], '确定躯干形变方式和 X、Z 轴的头身正反绑。'),
     step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
     step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。')],
+  [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
 ];
 
 export function groupLayers(groups) {
@@ -205,10 +201,7 @@ export const stepArtifacts = [
 ];
 
 stepArtifacts.push({
-  step01: [file('shadow/selection.json', '当前预览方式')],
-  mask: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), image('shadow/step01_mask/inspection/overview.png', '去影对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/inspection.json', '裁切检查'), file('shadow/step01_mask/report.md', '绘制报告')],
-  'normal-depth': [],
-  'normal-depth-maps': [image('shadow/step01_normal-depth/normal.png', '法线'), image('shadow/step01_normal-depth/depth.png', '深度'), file('shadow/step01_normal-depth/report.md', '贴图报告')],
+  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), image('shadow/step01_mask/inspection/overview.png', '去影对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/inspection.json', '裁切检查'), file('shadow/step01_mask/report.md', '绘制报告')],
 });
 const nineFrameArtifacts = (stepId, names) => [...names.flatMap(name => [image(`nine-axis/${stepId}/${name}.png`, `${viewName(name)}参考帧`)]), file(`nine-axis/${stepId}/selected-frames.json`, '选帧记录')];
 stepArtifacts.push({
@@ -300,4 +293,21 @@ export function replacementGroupDraft(path, section, groups, files, versions = {
   }
  }
  return undefined;
+}
+
+stepArtifacts.push({
+  step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],
+});
+
+export function workflowSectionVisible(id, run, observed) {
+  if (id === 'normal-depth') {
+    if (!run) return observed;
+    return run.from === id || run.to === id
+      || run.normalDepth === true && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis';
+  }
+  if (id === 'nine-axis') return run ? run.to === id : observed;
+  if (id === 'body-nine-axis') {
+    return run ? run.to === 'nine-axis' && (run.live === true || run.live === undefined && observed) : observed;
+  }
+  return true;
 }
