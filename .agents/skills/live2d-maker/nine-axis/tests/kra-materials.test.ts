@@ -403,42 +403,42 @@ test('nativeMaterialExport restarts Krita once on BridgeError and respects abort
   })('/fake/doc.kra', root, [row], []), /Missing KRA layer/);
   assert.equal(scriptRestarts, 0);
 
-  // 4. Concurrent callers failing on the same dead bridge coalesce onto a single restart.
-  let sharedRestarts = 0, releaseRestart!: () => void;
-  const restartStarted = new Promise<void>(resolve => { releaseRestart = resolve; });
-  let finishRestart!: () => void;
-  const restartGate = new Promise<void>(resolve => { finishRestart = resolve; });
+  // 4. Recovery restart passes `{ ifBridge }` so concurrent callers share a single replacement bridge.
+  const restartIfBridges: Array<string | null | undefined> = [];
+  let sharedRestarts = 0;
   const sharedKrita = {
     bridge: '/fake/shared-1',
-    async restart() {
+    async restart(_signal?: AbortSignal, options?: { ifBridge?: string | null }) {
+      restartIfBridges.push(options?.ifBridge);
+      if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) return;
       sharedRestarts++;
-      releaseRestart();
-      await restartGate;
       this.bridge = `/fake/shared-${sharedRestarts + 1}`;
     },
   } as unknown as SectionKrita;
   const dirA = join(root, 'a'), dirB = join(root, 'b');
   await Promise.all([mkdir(dirA, { recursive: true }), mkdir(dirB, { recursive: true })]);
-  let failOnce = 0;
+  let failOnce = 0, releaseSubmit!: () => void;
+  const bothSubmitted = new Promise<void>(resolve => { releaseSubmit = resolve; });
   const sharedExporter = nativeMaterialExport(async () => sharedKrita, {
     prepare: async () => ({ id: 'p', ok: true }),
     submit: async bridge => {
       if (bridge === '/fake/shared-1') {
         failOnce++;
+        if (failOnce === 2) releaseSubmit();
+        await bothSubmitted;
         throw new BridgeError('shared Krita hung');
       }
       assert.equal(bridge, '/fake/shared-2');
       return { id: 'ok', ok: true, result: [row] };
     },
   });
-  const pendingA = sharedExporter('/fake/doc.kra', dirA, [row], []);
-  const pendingB = sharedExporter('/fake/doc.kra', dirB, [row], []);
-  await restartStarted;
-  await new Promise(resolve => setTimeout(resolve, 15));
-  finishRestart();
-  const [resA, resB] = await Promise.all([pendingA, pendingB]);
+  const [resA, resB] = await Promise.all([
+    sharedExporter('/fake/doc.kra', dirA, [row], []),
+    sharedExporter('/fake/doc.kra', dirB, [row], []),
+  ]);
   assert.deepEqual(resA, [row]);
   assert.deepEqual(resB, [row]);
   assert.equal(failOnce, 2);
   assert.equal(sharedRestarts, 1);
+  assert.deepEqual(restartIfBridges, ['/fake/shared-1', '/fake/shared-1']);
 });

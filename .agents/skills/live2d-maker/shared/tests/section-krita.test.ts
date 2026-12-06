@@ -300,3 +300,34 @@ setInterval(() => {
   await assert.rejects(nanReady.start(), /桥接 .*未就绪/);
   assert.equal(nanReadyTicks, 0);
 });
+
+test('section Krita: concurrent guarded restarts coalesce while unconditional restart still replaces', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'section-krita-coalesce-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const krita = await fixtureKrita(t, root);
+  const section = new SectionKrita({
+    section: root, krita, env: { ...process.env, DISPLAY: ':fixture' }, slotsDirectory: join(root, 'slots'),
+  });
+  t.after(() => section.release());
+  await section.reserve();
+  const initial = await section.start();
+  assert.ok(initial.bridge);
+
+  // Two concurrent recovery restarts referencing the same failed bridge coalesce into one restart.
+  const [first, second] = await Promise.all([
+    section.restart(undefined, { ifBridge: initial.bridge }),
+    section.restart(undefined, { ifBridge: initial.bridge }),
+  ]);
+  assert.equal(first.state, 'running');
+  assert.equal(second.state, 'running');
+  assert.equal(first.bridge, second.bridge);
+  assert.equal(first.pid, second.pid);
+  assert.notEqual(first.bridge, initial.bridge);
+  assert.equal(section.status().restarts, 1);
+
+  // A subsequent explicit restart without `ifBridge` still replaces the running Krita.
+  const explicit = await section.restart();
+  assert.equal(explicit.state, 'running');
+  assert.notEqual(explicit.bridge, first.bridge);
+  assert.equal(section.status().restarts, 2);
+});

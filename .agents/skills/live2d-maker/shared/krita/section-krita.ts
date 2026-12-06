@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pollUntil } from './bridge/client.mjs';
 import { preparePrivateKrita } from './private-environment.ts';
 import { ensureWindowsKritaPlugin, prepareWindowsKritaApplication, windowsKritaConfigDirectory } from './windows-launch.ts';
 import { readDefaultConfiguration, requiredDefault } from '../default-configuration.ts';
@@ -19,9 +20,18 @@ export const bridgeSubmitScript = fileURLToPath(new URL('./bridge/submit.mjs', i
 const bridgePlugin = fileURLToPath(new URL('./bridge/astra_bridge.py', import.meta.url));
 const tempPrefix = 'astra-krita-';
 const readyPollIntervalMs = 150;
-// Cap each ready-poll step so OS sleep/hibernation or NTP jumps during startup
-// do not immediately exhaust the ready timeout on wake.
-const maxReadyTickElapsedMs = 1000;
+
+function awaitAbortable(promise: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      () => { signal.removeEventListener('abort', onAbort); resolve(); },
+      error => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
+}
 
 export type KritaState = 'stopped' | 'starting' | 'running' | 'crashed';
 export type KritaStatus = {
@@ -197,6 +207,7 @@ export class SectionKrita {
   private readonly options: SectionKritaOptions;
   private current?: Running;
   private pending?: Promise<Running>;
+  private restarting?: Promise<void>;
   private restarts = 0;
   private lastExit?: KritaStatus['lastExit'];
   private released = false;
@@ -259,18 +270,38 @@ export class SectionKrita {
     return this.status();
   }
 
-  // Replaces the running (or crashed) Krita with a fresh one.
-  async restart(signal?: AbortSignal): Promise<KritaStatus> {
-    await this.pending?.catch(() => {});
-    if (this.current) { await this.stop(this.current); this.current = undefined; }
-    this.restarts++;
-    return this.start(signal);
+  // Replaces the running (or crashed) Krita with a fresh one. Concurrent
+  // restarts serialize; callers recovering from a specific failed bridge pass
+  // `{ ifBridge }` so a newly started replacement is reused instead of killed.
+  async restart(signal?: AbortSignal, options?: { ifBridge?: string | null }): Promise<KritaStatus> {
+    const combined = signal ? AbortSignal.any([signal, this.ending.signal]) : this.ending.signal;
+    for (;;) {
+      combined.throwIfAborted();
+      if (!this.restarting) break;
+      await awaitAbortable(this.restarting, combined);
+    }
+    if (options && 'ifBridge' in options && this.bridge && this.bridge !== options.ifBridge) {
+      return this.status();
+    }
+    let finish!: () => void;
+    const lock = new Promise<void>(resolve => { finish = resolve; });
+    this.restarting = lock;
+    try {
+      await this.pending?.catch(() => {});
+      if (this.current) { await this.stop(this.current); this.current = undefined; }
+      this.restarts++;
+      return await this.start(signal);
+    } finally {
+      if (this.restarting === lock) this.restarting = undefined;
+      finish();
+    }
   }
 
   // Ends the section's Krita for good; safe to call more than once.
   async release(): Promise<void> {
     this.released = true;
     this.ending.abort(new Error('section 已结束'));
+    await this.restarting;
     await this.pending?.catch(() => {});
     await this.reservation?.catch(() => {});
     if (this.current) await this.stop(this.current);
@@ -349,25 +380,16 @@ export class SectionKrita {
       live.add(this);
       const rawTimeout = this.options.readyTimeoutMs ?? 120_000;
       const timeout = Number.isFinite(rawTimeout) ? Math.max(0, rawTimeout) : 0;
-      const now = this.options.now ?? Date.now;
-      const sleep = this.options.sleep ?? ((ms: number, abort?: AbortSignal) => delay(ms, undefined, abort ? { signal: abort } : undefined));
-      let elapsedMs = 0, last = now();
-      for (;;) {
-        signal?.throwIfAborted();
+      const ready = await pollUntil(async () => {
         if (launchError) throw new Error(`无法启动 Krita：${krita}：${launchError.message}`);
         if (state.exited) throw new Error(`Krita 在桥接就绪前退出：${krita}\n${state.log.slice(-4000)}`);
         // ready.json is written atomically; a partial read cannot happen.
-        try {
-          const ready = JSON.parse(await readFile(join(bridge, 'ready.json'), 'utf8')) as { pid: number; version: string };
-          Object.assign(state, { pid: ready.pid, version: ready.version, startedAt: new Date().toISOString() });
-          break;
-        } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-        if (elapsedMs >= timeout) throw new Error(`Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`);
-        await sleep(Math.min(readyPollIntervalMs, Math.max(1, timeout - elapsedMs)), signal);
-        const current = now();
-        elapsedMs += Math.min(Math.max(0, current - last), maxReadyTickElapsedMs);
-        last = current;
-      }
+        try { return JSON.parse(await readFile(join(bridge, 'ready.json'), 'utf8')) as { pid: number; version: string }; }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+        return undefined;
+      }, { timeoutMs: timeout, intervalMs: readyPollIntervalMs, signal, now: this.options.now, sleep: this.options.sleep });
+      if (!ready) throw new Error(`Krita 桥接 ${Math.round(timeout / 1000)} 秒内未就绪：${krita}\n${state.log.slice(-4000)}`);
+      Object.assign(state, { pid: ready.pid, version: ready.version, startedAt: new Date().toISOString() });
       this.lastExit = undefined;
       await this.record('running', state);
       return state;
