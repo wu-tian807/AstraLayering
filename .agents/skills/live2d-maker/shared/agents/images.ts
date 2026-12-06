@@ -92,6 +92,13 @@ export async function generateImage(api: ImageApi, model: ImageModel, args: Imag
 // the agent only sees errors it cannot fix by waiting (401/403/404, bad input).
 export const imageRetry = { delays: [15, 30, 60, 120, 240, 300].map(s => s * 1000) };
 
+const geminiImageSafetySettings = [
+  'HARM_CATEGORY_HARASSMENT',
+  'HARM_CATEGORY_HATE_SPEECH',
+  'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+  'HARM_CATEGORY_DANGEROUS_CONTENT',
+].map(category => ({ category, threshold: 'OFF' }));
+
 class TransientImageError extends Error {
   retryAfter?: number;
   constructor(message: string, retryAfter?: number) { super(message); this.retryAfter = retryAfter; }
@@ -131,18 +138,24 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
   inputs: ImageInput[], signal: AbortSignal): Promise<Buffer> {
   signal.throwIfAborted();
   const base = api.protocol === 'vertex' ? vertexModelUrl(api.adc, model) : api.baseUrl.replace(/\/+$/, '');
+  const moderation = api.provider !== 'google' && model.startsWith('gpt-image-') ? 'low' : undefined;
   let url: string, body: BodyInit, headers: Record<string, string>;
   if (api.protocol === 'gemini' || api.protocol === 'vertex') {
     url = api.protocol === 'vertex' ? `${base}:generateContent` : `${base}/models/${encodeURIComponent(model)}:generateContent`;
     headers = api.protocol === 'vertex' ? Object.fromEntries(await vertexAdcHeaders(api.adc, url)) : { 'x-goog-api-key': api.apiKey };
     headers['content-type'] = 'application/json';
-    body = JSON.stringify({ contents: [{ role: 'user', parts: [
-      { text: args.prompt }, ...inputs.map(i => ({ inlineData: { mimeType: i.mime, data: i.bytes.toString('base64') } })),
-    ] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } });
+    body = JSON.stringify({
+      contents: [{ role: 'user', parts: [
+        { text: args.prompt }, ...inputs.map(i => ({ inlineData: { mimeType: i.mime, data: i.bytes.toString('base64') } })),
+      ] }],
+      safetySettings: geminiImageSafetySettings,
+      generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+    });
   } else if (inputs.length) {
     url = `${base}/images/edits`; headers = { authorization: `Bearer ${api.apiKey}` };
     const form = new FormData(); form.set('model', model); form.set('prompt', args.prompt); form.set('n', '1');
     form.set('background', args.background || 'transparent'); form.set('output_format', 'png');
+    if (moderation) form.set('moderation', moderation);
     if (args.size) form.set('size', args.size);
     if (args.quality) form.set('quality', args.quality);
     for (const [index, input] of inputs.entries()) form.append(inputs.length === 1 ? 'image' : 'image[]',
@@ -150,7 +163,7 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
     body = form;
   } else {
     url = `${base}/images/generations`; headers = { authorization: `Bearer ${api.apiKey}`, 'content-type': 'application/json' };
-    body = JSON.stringify({ model, prompt: args.prompt, n: 1, background: args.background || 'transparent',
+    body = JSON.stringify({ model, prompt: args.prompt, n: 1, background: args.background || 'transparent', moderation,
       output_format: 'png', ...(args.size ? { size: args.size } : {}), ...(args.quality ? { quality: args.quality } : {}) });
   }
   const secret = api.protocol === 'vertex' ? headers.authorization?.replace(/^Bearer\s+/i, '') : api.apiKey;

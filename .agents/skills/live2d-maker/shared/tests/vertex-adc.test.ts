@@ -67,9 +67,18 @@ test('Nano sends the existing contents and image parts to the Vertex endpoint wi
     assert.equal(headers.get('authorization'), 'Bearer fixture-adc');
     assert.equal(headers.get('x-goog-user-project'), 'credential-quota');
     assert.equal(headers.get('x-goog-api-key'), null);
-    assert.deepEqual(JSON.parse(String(init.body)), { contents: [{ role: 'user', parts: [
-      { text: 'fixture prompt' }, { inlineData: { mimeType: 'image/png', data: pixel.toString('base64') } },
-    ] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } });
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      contents: [{ role: 'user', parts: [
+        { text: 'fixture prompt' }, { inlineData: { mimeType: 'image/png', data: pixel.toString('base64') } },
+      ] }],
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'OFF' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'OFF' },
+        { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'OFF' },
+        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'OFF' },
+      ],
+      generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+    });
     return Response.json({ candidates: [{ content: { parts: [
       { thought: true, inlineData: { data: draft.toString('base64') } },
       { inlineData: { data: pixel.toString('base64') } },
