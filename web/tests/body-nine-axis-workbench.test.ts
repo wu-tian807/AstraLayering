@@ -180,10 +180,11 @@ test('body-nine-axis .running is active only while an independent Krita reservat
   assert.equal(await status(), 'running');
 });
 
-test('web/app.js wires body-nine-axis after nine-axis in flow and excludes it from runnableStages fallback', async () => {
+test('flow and overview list the body stage after the head stage', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(source, /\{name:'头部九轴',id:'nine-axis'\},\s*\{name:'身体九轴',id:'body-nine-axis'\}/);
-  assert.match(source, /mergeStages\s*=\s*\[4,5,6,7\]/);
+  const order = source.match(/mergeStages\s*=\s*\[([\d,]+)\]/)?.[1].split(',').map(Number);
+  assert.ok(order && order.indexOf(6) >= 0 && order.indexOf(7) > order.indexOf(6));
   assert.match(source, /head-body-nine-axis/);
 });
 

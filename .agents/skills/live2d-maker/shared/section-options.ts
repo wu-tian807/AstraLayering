@@ -1,7 +1,6 @@
 import { parseArgs } from 'node:util';
 import { defaultAgentConcurrency } from './agents/runtime.ts';
 import { resolveRunsDirectory } from './paths.ts';
-import { shadowMode } from './shadow.ts';
 import { sectionSize } from './section-size.ts';
 import type { StepSelection } from './step-range.ts';
 
@@ -15,7 +14,7 @@ export function parseSectionArguments(args: string[]) {
   const { values } = parseArgs({ args, options: {
     name: { type: 'string' }, dir: { type: 'string' }, knowledge: { type: 'string' },
     image: { type: 'string' }, krita: { type: 'string' }, size: { type: 'string' },
-    'shadow-mode': { type: 'string' }, standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' },
+    standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' },
     'from-step': { type: 'string' }, 'to-step': { type: 'string' }, 'max-recursive-counts': { type: 'string' },
     jobs: { type: 'string', short: 'j' }, agents: { type: 'string', short: 'a' },
     'dry-run': { type: 'boolean' }, 'check-krita': { type: 'boolean' },
@@ -48,7 +47,7 @@ export function parseSectionArguments(args: string[]) {
   if (values.dir !== undefined) resolveRunsDirectory(values.dir);
   const selection: StepSelection | undefined = fromStep !== undefined || toStep !== undefined || limit !== undefined
     ? { fromStep, toStep, maxRecursiveCounts: limit === undefined ? undefined : Number(limit) } : undefined;
-  return { ...values, selection, action: actions[0], shadowMode: shadowMode(values['shadow-mode']),
+  return { ...values, selection, action: actions[0],
     size: sectionSize(values.size),
     standard: values['no-standard'] ? false : values.standard,
     agentConcurrency: Number(values.jobs ?? values.agents ?? defaultAgentConcurrency) };

@@ -1,32 +1,32 @@
-# 阴影制作
+# Live2D 蒙版与法线／深度
 
 ## 单独运行本 section
 
-先准备同名任务的组装成果及下表所需参考，停止同任务总调度，再从 skill 根目录运行。独立入口只制作所选阴影模式：
+先准备同名任务的组装成果及下表所需参考，停止同任务总调度，再从 skill 根目录运行。
 
 ```sh
 pnpm shadow --name jianma --krita /path/to/krita --knowledge /path/to/knowledge
-pnpm shadow --name jianma --shadow-mode normal-depth --krita /path/to/krita --knowledge /path/to/knowledge
-# 总入口只运行阴影；首次默认 mask
-pnpm start --name jianma --from shadow --to shadow --shadow-mode mask
+pnpm section normal-depth --name jianma --knowledge /path/to/knowledge
+# 总入口可以让蒙版与贴图同时制作
+pnpm start --name jianma --from shadow --to shadow --normal-depth
 ```
 
-`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。独立入口省略模式默认 `mask`，总入口续跑省略则沿用保存的模式。独立入口不保存配置，每次启动都需传 `--krita` 与 `--knowledge`；总入口续跑复用任务根 `run.json` 记录的路径。每次启动都做不启动 Krita 的轻量检查。只有 mask 模式占用 Krita 名额并获得 `krita` 与 `inspect_shadow_mask` 工具；normal-depth 声明 `krita: false`，不占名额也没有 krita 工具。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
+`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，并使用 `krita` 和 `inspect_shadow_mask` 工具。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
 
-| 模式 | 输入 | 交付 |
+| 阶段 | 输入 | 交付 |
 | --- | --- | --- |
-| `mask`（默认） | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character-shadowed.kra`、同名 PNG、`shadows.json`、`face-review.png`、`report.md`；agent 调用检查工具时另写 `inspection.json` 与 `inspection/` 检查图，不作为交付门槛 |
-| `normal-depth` | 组装 KRA / PNG、simplified | 生成 `shadow/step01_normal-depth/normal.png`、`depth.png`、`report.md`；验收后发布贴图至 `lighting/` |
+| `shadow` | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character-shadowed.kra`、同名 PNG、`shadows.json`、`face-review.png`、`report.md`；agent 调用检查工具时另写 `inspection.json` 与 `inspection/` 检查图，不作为交付门槛 |
+| `normal-depth` | 组装 KRA / PNG、simplified | 生成 `normal-depth/step01_normal-depth/normal.png`、`depth.png`、`report.md`；验收后发布贴图至 `lighting/` |
 
 只制作随部件运动的投影，褶皱等固有明暗保留。用 simplified 判断实际投影范围，以组装图的位置和尺寸制作。优先复用分件绘制已经去掉投影的底色；残留旧影时仅局部补画新工程。蒙版直接在 Krita 绘制，完整面积一般远大于静帧可见投影，并包含充分运动延伸，按投影物运动设计形变、由受影面裁切；后续可独立修正阴影形状与相位，不强制同一 deformer；本工作流不制作动作关键形。
 
 Krita 阴影采用隔离组和透明度继承，JSON 保存真实 part ID 与最终图层 UUID、跟随／裁切关系。重叠发束优先正常阴影色层，避免叠底重复压暗。KRA 是可编辑素材，`shadows.json` 是供后续绑定消费的关系，供后续头部九轴等步骤读取。
 
-复用现有 raster runner 的模型调用、日志、thread 与完成标记。两种模式是同一 section 的两个 step01，启动时选其一：各自在 `shadow/step01_<模式>/` 保存 `.running` / `.completed` 与会话。制作或发布时读取已完成的 character-assembly；已完成的阴影步骤直接沿用。需要重做时对所选 step01 重试。
+复用现有 raster runner 的模型调用、日志、thread 与完成标记。两个阶段共享已完成的 character-assembly，各自保存完成标记和会话。需要重做时，按各自的 section 和步骤重试。
 
 检查原尺寸、KRA 合成与 PNG 一致、真实图层与 part 引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。原生检查由 agent 通过 `inspect_shadow_mask` 工具在本 section 的 Krita 中运行；交付不核对检查结果。绘制 agent 同时逐图评估画法与覆盖余量。
 
-交付检查通过后发布所选模式的来源记录、光照贴图和 `shadow/selection.json`，发布成功才写入步骤完成标记。发布中断时，继续使用已验收的产物补发。角色工作台默认载入最近完成的路线。两套产物共存时，可显式选择混合预览：蒙版 KRA 加原组装生成的法线／深度。工作台分别核对两种模式的 `step01_<模式>/source.json` 与当前源工程，不把不匹配的旧结果混合；预览选择不改变制作参数。源输入变化时暂停旧结果，等待对应模式续跑生成。
+交付检查通过后，各阶段发布自己的来源记录。法线和深度阶段同时发布光照贴图。发布成功后写入步骤完成标记。发布中断时，继续使用已验收的产物补发。两套产物都与当前组装匹配时，角色工作台可预览蒙版 KRA 和贴图的混合效果。工作台分别核对两个阶段的 `source.json`，预览设置独立于制作参数。源输入变化时暂停旧结果，等待对应模式续跑生成。
 
 已生成但未完成验收的贴图也在同一个角色工作台查看。前端自动核对原尺寸、灰度深度和单位法线；选择法线／混合预览时显示“待视觉复核”。此操作只读，不写完成标记、正式交付或改变路线选择，不需要额外预览命令。正式交付优先。
 

@@ -9,9 +9,9 @@ import { inspectDraftPreview } from '../preview.ts';
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'astra-shadow-draft-')), task = join(root, 'case');
   t.after(() => rm(root, { recursive: true, force: true }));
-  const source = join(task, 'character-assembly/step01'), output = join(task, 'shadow/step01_normal-depth');
+  const source = join(task, 'character-assembly/step01'), output = join(task, 'normal-depth/step01_normal-depth');
   const refs = join(task, 'part-layering/references');
-  for (const dir of [source, output, refs]) await mkdir(dir, { recursive: true });
+  for (const dir of [source, output, refs, join(task, 'shadow')]) await mkdir(dir, { recursive: true });
   await writeFile(join(source, 'character-assembled.kra'), 'original KRA');
   for (const section of ['part-layering', 'clothing-part-layering']) {
     await mkdir(join(task, section), { recursive: true });

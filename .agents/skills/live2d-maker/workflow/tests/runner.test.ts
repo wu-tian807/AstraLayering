@@ -517,14 +517,18 @@ test('总入口状态读取九轴独立子会话，父步骤无会话时选择�
   ]);
 });
 
-test('--live opts into the native shadow dependency, persists on recovery, and --no-live ends at shadow', async t => {
+test('existing runs inherit the saved nine-axis setting until execution options are saved', async t => {
   const f = await fixture(t), first: SectionId[] = [];
   const execute = async (id: SectionId) => { first.push(id); return { summary: id }; };
   const baseline = await runTask({ ...f.options, standard: true }, { preflight, execute });
   assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false); assert.ok(!first.includes('nine-axis'));
   first.length = 0;
+  await assert.rejects(runTask({ ...f.options, live: true }, { preflight, execute }), /执行参数/);
+  assert.equal(first.length, 0);
+  assert.equal((await readRun(f.directory))?.live, false);
+  await saveRun(f.directory, await configureRun({ ...f.options, live: true }, f.directory));
   let shadowFinished = false;
-  const run = await runTask({ ...f.options, live: true }, { preflight, execute: async id => {
+  const run = await runTask(f.options, { preflight, execute: async id => {
     if (id === 'shadow') shadowFinished = true;
     if (id === 'nine-axis') assert.equal(shadowFinished, true);
     return execute(id);
@@ -534,8 +538,12 @@ test('--live opts into the native shadow dependency, persists on recovery, and -
   const configured = await configureRun({ name: 'case', dir: f.options.dir }, f.directory);
   assert.equal(configured.live, true); assert.equal(configured.to, 'nine-axis');
   first.length = 0;
-  const closed = await runTask({ name: 'case', dir: f.options.dir, live: false }, { preflight, execute });
+  await assert.rejects(runTask({ ...f.options, live: false }, { preflight, execute }), /执行参数/);
+  assert.equal((await readRun(f.directory))?.live, true);
+  await saveRun(f.directory, await configureRun({ ...f.options, live: false }, f.directory));
+  const closed = await runTask(f.options, { preflight, execute });
   assert.equal(closed.to, 'shadow'); assert.ok(!first.includes('nine-axis'));
+  assert.equal(closed.sections['nine-axis']?.status, 'completed');
   const narrow = await configureRun({ ...f.options, live: true, from: 'part-layering', to: 'part-layering' }, f.directory);
   assert.equal(narrow.to, 'part-layering', 'an explicit narrow route remains narrow');
   await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
@@ -545,21 +553,24 @@ test('--live opts into the native shadow dependency, persists on recovery, and -
 
 test('--live never starts nine-axis when the selected shadow section fails', async t => {
   const f = await fixture(t), called: SectionId[] = [];
-  await saveRun(f.directory, await configureRun({ ...f.options, standard: true }, f.directory));
-  await assert.rejects(runTask({ ...f.options, from: 'shadow', live: true }, { preflight, execute: async id => {
+  await assert.rejects(runTask({ ...f.options, standard: true, live: true }, { preflight, execute: async id => {
+    if (id !== 'shadow') return { summary: id };
     called.push(id); throw Error('shadow failed');
   } }), Error);
   assert.deepEqual(called, ['shadow']);
   assert.equal((await readRun(f.directory))?.live, true);
 });
 
-test('CLI --live has an explicit off switch and cannot mutate a status query or stop', () => {
+test('CLI exposes --live at first launch and reads the saved choice for recovery', () => {
   const args = ['--name', 'case'];
-  const on = parseArguments([...args, '--live']); const off = parseArguments([...args, '--no-live']);
+  const on = parseArguments([...args, '--live']);
+  const inherited = parseArguments([...args, '--continue']);
   assert.equal(on.mode !== 'help' && on.options.live, true);
-  assert.equal(off.mode !== 'help' && off.options.live, false);
-  assert.throws(() => parseArguments([...args, '--live', '--no-live']), Error);
-  for (const flag of ['--status', '--stop']) assert.throws(() => parseArguments([...args, flag, '--live']), Error);
+  assert.equal(inherited.mode !== 'help' && inherited.options.live, undefined);
+  assert.throws(() => parseArguments([...args, '--no-live']), { code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION' });
+  for (const flag of ['--continue', '--resume', '--retry', '--status', '--stop']) {
+    assert.throws(() => parseArguments([...args, flag, '--live']), Error);
+  }
 });
 
 test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数，并兼容旧 run.json 中的 ffmpeg 字段', async t => {

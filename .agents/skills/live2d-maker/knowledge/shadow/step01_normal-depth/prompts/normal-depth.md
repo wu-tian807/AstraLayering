@@ -22,4 +22,4 @@
 
 ## 交付
 
-全部保存在 {uri:shadow/step01_normal-depth}/，不修改上游，也不操作另一阴影分支：normal.png、depth.png、report.md。交付齐全并完成以上检查后返回 completed；只有必要输入缺失、损坏或工具故障导致无法继续时返回 blocked，写明具体路径或错误、恢复尝试和已保存进度。
+全部保存在 {uri:normal-depth/step01_normal-depth}/，不修改上游，也不操作另一阴影分支：normal.png、depth.png、report.md。交付齐全并完成以上检查后返回 completed；只有必要输入缺失、损坏或工具故障导致无法继续时返回 blocked，写明具体路径或错误、恢复尝试和已保存进度。

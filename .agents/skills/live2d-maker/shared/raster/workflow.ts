@@ -54,7 +54,7 @@ async function checkFiles(directory: string, files: readonly string[]): Promise<
 
 export type Passthrough = { reason: string; deliver(): Promise<void> };
 export type KritaSection<Input> = {
-  id: Extract<SectionId, 'raster-layering' | 'clothing-raster-layering' | 'character-assembly' | 'shadow'>;
+  id: Extract<SectionId, 'raster-layering' | 'clothing-raster-layering' | 'character-assembly' | 'shadow' | 'normal-depth'>;
   // `krita`: the section's Krita, reserved when the step uses Krita.
   tools?(output: string, input: Input, step: StepDefinition, phase: string, krita?: SectionKrita): NonNullable<AgentRequest['tools']>;
   // The upstream section's final step, which must be completed before this section runs.

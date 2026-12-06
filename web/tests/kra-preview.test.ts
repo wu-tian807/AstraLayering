@@ -11,14 +11,14 @@ import { startWorkbench } from './workbench-server.ts';
 import { snapshot } from '../snapshot.ts';
 import { sectionSteps } from '../progress.js';
 
-test('阴影蒙版显示最新 KRA，首次保存前等待；法线方式不显示蒙版预览', async () => {
+test('蒙版阶段等待并显示最新 KRA，模拟光照阶段没有 KRA 预览', async () => {
   const { latestKraPreview } = await import(new URL('../progress.js', import.meta.url).href);
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   const helpers = source.slice(source.indexOf('const isRasterSection ='), source.indexOf('async function post('));
   const renderer = source.slice(source.indexOf('function kraPreviewPanel('), source.indexOf('function reportEvidence('));
-  const section: { mode: string; previews: Record<string, { path: string; savedAt: string }> } = { mode: 'mask', previews: {} };
+  const section: { previews: Record<string, { path: string; savedAt: string }> } = { previews: {} };
   const context = {
-    stages: [{ id: 'shadow', name: '阴影制作' }], data: { sections: [section] }, sectionSteps: [sectionSteps[5]],
+    stages: [{ id: 'shadow', name: '阴影蒙版' }], data: { sections: [section] }, sectionSteps: [sectionSteps[5]],
     latestKraPreview, esc: String, icon: () => '',
     artifacts: (items: { path: string; kind: string; sharedPreview: boolean }[]) => {
       assert.equal(items[0].kind, 'image'); assert.equal(items[0].sharedPreview, true);
@@ -26,12 +26,13 @@ test('阴影蒙版显示最新 KRA，首次保存前等待；法线方式不显�
     },
   };
   const render = () => runInNewContext(helpers + renderer + '\nkraPreviewPanel(0);', { ...context }) as string;
+  assert.match(render(), /等待首次保存 KRA/);
   section.previews.step01 = { path: 'shadow/step01_mask/working.kra', savedAt: '2026-10-24T00:00:00Z' };
   const saved = render();
   assert.match(saved, /data-kra-preview="0"/);
   assert.match(saved, /shadow\/step01_mask\/working\.kra/);
   assert.doesNotMatch(saved, /selection\.json/);
-  section.mode = 'normal-depth';
+  context.stages[0] = { id: 'normal-depth', name: '模拟光照' };
   assert.equal(render(), '');
 });
 

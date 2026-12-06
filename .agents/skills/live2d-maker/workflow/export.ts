@@ -19,9 +19,9 @@ import { partSteps } from '../shared/step-paths.js';
 import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
-import { mapSteps, maskSteps, stepsFor } from '../shadow/steps.ts';
-import { shadowArtifacts, shadowMode } from '../shared/shadow.ts';
-import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from './state.ts';
+import { mapSteps, maskSteps } from '../shadow/steps.ts';
+import { normalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
+import { acquireTaskLock, directoryFor, readRun, selectedSections, taskStatus, type TaskRun } from './state.ts';
 
 const slash = (path: string) => path.split(sep).join('/');
 // The base static route ends at shadow; optional post-shadow motion sections are included when ready.
@@ -40,20 +40,26 @@ const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])
   : Array.isArray(value) ? value.flatMap(pngReferences)
   : value && typeof value === 'object' ? Object.values(value).flatMap(pngReferences) : [];
+const selectsMaps = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth).includes('normal-depth');
+
 export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed'
   && exportSectionIds.every(id => run.sections[id]?.status === 'completed')
+  && (!selectsMaps(run) || run.sections['normal-depth']?.status === 'completed')
   && (run.to !== 'nine-axis' || run.sections['nine-axis']?.status === 'completed');
 
 // Completion facts are portable. CLI configuration, model selection and thread
 // records stay at the source; an export cannot accidentally resume old sessions.
 function exportedRun(run: TaskRun, optional: ReadonlySet<string>): TaskRun {
   const nineAxis = optional.has('nine-axis') && run.sections['nine-axis']?.status === 'completed';
-  const sections = [...exportSectionIds, ...optional];
+  const sections = Object.fromEntries(Object.entries(run.sections)
+    .filter(([id]) => exportSectionIds.some(section => section === id) || optional.has(id))
+    .map(([id, value]) => [id, { status: value!.status, updatedAt: value!.updatedAt }])) as TaskRun['sections'];
+  const normalDepth = optional.has('normal-depth');
+  if (normalDepth) sections['normal-depth'] = { status: 'completed', updatedAt: run.sections['normal-depth']?.updatedAt ?? run.updatedAt };
   return { version: 1, ...(run.archive ? { archive: true } : {}), from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
-    jobs: run.jobs, standard: run.standard, shadowMode: run.shadowMode, status: run.status,
+    jobs: run.jobs, standard: run.standard, normalDepth, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt,
-    sections: Object.fromEntries(Object.entries(run.sections).filter(([id]) => sections.includes(id)).map(([id, value]) => [id,
-      { status: value!.status, updatedAt: value!.updatedAt }])) };
+    sections };
 }
 
 type Entry = { source?: string; bytes?: Buffer };
@@ -86,7 +92,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       includedOptional.add(section.id);
     }
   }
-  const selectedSections = [...exportSectionIds, ...includedOptional];
+  const requireMaps = !run.archive && selectsMaps(run);
+  if (requireMaps || await sourceFile(root, normalDepthDirectory + '/.completed')) includedOptional.add('normal-depth');
+  const exportedSections = [...exportSectionIds, ...includedOptional];
   const archived = Boolean(run.archive);
   const requireHeadPhysics = run.to === 'nine-axis' && !archived;
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
@@ -103,7 +111,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         || !await sourceFile(root, `${child}/.completed`))) continue;
       if (item.name === '.completed' && item.isFile()) { files.push(child); steps.add(path); }
       else if (!excluded(child) && !item.isSymbolicLink()) {
-        if (item.isDirectory() && (path || ['input', ...selectedSections].includes(item.name))) await walk(child);
+        if (item.isDirectory() && (path || ['input', ...exportedSections].includes(item.name))) await walk(child);
         else if (item.isFile()) files.push(child);
       }
     }
@@ -153,10 +161,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
   }
   await add(shadowArtifacts.selection);
-  const activeShadow = shadowMode(run.shadowMode);
   const definitions = [
     ['raster-layering', personSteps], ['clothing-raster-layering', clothingSteps],
-    ['character-assembly', assemblySteps], ['shadow', stepsFor(activeShadow)],
+    ['character-assembly', assemblySteps], ['shadow', maskSteps],
   ] as const;
   const addStepFiles = async (section: string, step: { id: string; requiredFiles: readonly string[]; previewFiles?: readonly string[] }, requiredFiles: boolean) => {
     const keepRequired = !archived || section === 'character-assembly' || section === 'shadow';
@@ -174,8 +181,14 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   for (const [section, definitionsForSection] of definitions) {
     for (const step of definitionsForSection) await addStepFiles(section, step, true);
   }
-  for (const step of activeShadow === 'mask' ? mapSteps : maskSteps) {
-    if (await sourceFile(root, `shadow/${step.id}/.completed`)) await addStepFiles('shadow', step, false);
+  if (includedOptional.has('normal-depth')) {
+    for (const step of mapSteps) await addStepFiles('normal-depth', step, true);
+    await add('lighting/normal.png', requireMaps);
+    await add('lighting/depth.png', requireMaps);
+  } else {
+    for (const step of mapSteps) {
+      if (await sourceFile(root, `shadow/${step.id}/.completed`)) await addStepFiles('shadow', step, false);
+    }
   }
   // Keep the deliverables: KRA, JSON, Markdown, SVG and video, formal reference frames,
   // each step's character-nine-axis.png preview, and layer textures (layers/*.png, plus
@@ -282,7 +295,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
   if (await lstat(output).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) throw new Error('导出位置已存在：' + output);
   const state = await taskStatus(options);
   if (state.runnerAlive || state.lockHeld) throw new Error('任务仍在运行或被占用，请在任务结束后导出');
-  if (!completeRun(await readRun(root))) throw new Error('导出需要完成阴影。启用头部九轴的任务还须完成头部九轴');
+  if (!completeRun(await readRun(root))) throw new Error('导出需要完成阴影，以及本次路线启用的模拟光照和头部九轴');
   const release = await acquireTaskLock(root);
   let staging: string | undefined;
   try {
