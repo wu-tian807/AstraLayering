@@ -146,12 +146,14 @@ test('extractTarGz handles PAX headers, GNU long names, symlinks, hardlinks, mod
     { name: 'python/bin/hardlinked', type: '1', linkname: 'python/bin/python3.12' },
     { name: 'truncated', pax: { path: `python/${longDir}pax-中文.txt` }, content: 'pax-content' },
     { name: 'truncated-gnu', gnuLongName: `python/${longDir}gnu-long.txt`, content: 'gnu-content' },
+    { name: 'truncated-pax-gnu', pax: { size: '600' }, gnuLongName: `python/${longDir}pax-size-then-gnu-long.txt`, content: 'z'.repeat(600) },
   ]);
   await extractTarGz(archive, dest, { stripTopDirectory: 'python', platform: process.platform });
   assert.equal(await readFile(join(dest, 'bin', 'python3.12'), 'utf8'), '#!/bin/sh\necho ok\n');
   assert.equal(await readFile(join(dest, 'bin', 'hardlinked'), 'utf8'), '#!/bin/sh\necho ok\n');
   assert.equal(await readFile(join(dest, ...longDir.split('/').filter(Boolean), 'pax-中文.txt'), 'utf8'), 'pax-content');
   assert.equal(await readFile(join(dest, ...longDir.split('/').filter(Boolean), 'gnu-long.txt'), 'utf8'), 'gnu-content');
+  assert.equal(await readFile(join(dest, ...longDir.split('/').filter(Boolean), 'pax-size-then-gnu-long.txt'), 'utf8'), 'z'.repeat(600));
   if (process.platform !== 'win32') {
     assert.equal(await readlink(join(dest, 'bin', 'python3')), 'python3.12');
     assert.ok(((await stat(join(dest, 'bin', 'python3.12'))).mode & 0o111) !== 0);

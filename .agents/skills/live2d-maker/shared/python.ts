@@ -390,7 +390,8 @@ export async function extractTarGz(
     const prefix = magic.startsWith('ustar') ? parseTarString(header, 345, 155) : '';
 
     const activePax = nextPax ? { ...globalPax, ...nextPax } : globalPax;
-    const size = activePax.size !== undefined ? Number(activePax.size) : rawSize;
+    const isMeta = typeFlag === 'x' || typeFlag === 'g' || typeFlag === 'L' || typeFlag === 'K';
+    const size = !isMeta && activePax.size !== undefined ? Number(activePax.size) : rawSize;
     if (!Number.isSafeInteger(size) || size < 0 || offset + size > tar.length) {
       throw new Error('tar 归档条目大小越界。');
     }
