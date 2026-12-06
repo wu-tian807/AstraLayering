@@ -9,7 +9,7 @@ const upscaleMarker = '}: InstallServices = {}): Promise<string> {';
 const upscaleEnvironment = new URL('../upscale-environment.ts', import.meta.url).href;
 const environmentMarker = 'export async function probeUpscaleEnvironment(): Promise<UpscaleEnvironment> {';
 const python = new URL('../python.ts', import.meta.url).href;
-const pythonEnsureMarker = '}: PythonInstallServices = {},\n): Promise<string> {';
+const pythonEnsureMarker = '}: PythonInstallServices = {}): Promise<string> {';
 const pythonInstalledMarker = 'export async function installedManagedPython(services: PythonInstallServices = {}): Promise<string | undefined> {';
 registerHooks({
   load(url, context, nextLoad) {

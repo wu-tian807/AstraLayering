@@ -511,8 +511,7 @@ export async function ensurePython(
     probe = defaultProbe,
     run = defaultRunner,
     packages = pythonPackages,
-  }: PythonInstallServices = {},
-): Promise<string> {
+  }: PythonInstallServices = {}): Promise<string> {
   const emit = (state: PreparationProgress['state'], message: string, bytes?: PreparationProgress['bytes']) =>
     report?.({ tool: 'python', state, message, bytes });
   const isWin32 = platform.startsWith('win32');
