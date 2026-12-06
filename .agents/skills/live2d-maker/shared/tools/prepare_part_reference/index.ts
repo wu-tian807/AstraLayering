@@ -132,7 +132,7 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       }
       // Trim the occluder's dark outline/fringe along interior red-yellow seams without touching the part's own outer edge.
       const seamExpand = Math.min(maxSeamExpand, Math.floor(Math.min(bounds.width, bounds.height) / 16));
-      if (seamExpand > 0) {
+      if (seamExpand > 0 && pixels) {
         const interiorFull = boxMorph(isFull, width, height, seamInteriorMargin, false);
         const seeds = new Uint8Array(full.length);
         let hasSeeds = false;
