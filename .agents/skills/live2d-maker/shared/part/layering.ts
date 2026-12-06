@@ -1,7 +1,7 @@
 import { formatAgentError } from '../codex/diagnostics.ts';
-import type { PartProfile } from './profile.ts';
+import { outlineReviewLimit, type PartProfile } from './profile.ts';
 import { lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { findGroup, groupCompleted, GroupStore, nodeSeed, normalizeGroups, setGroupProgress, walkGroups, writeAtomic } from './groups.ts';
 import { artifactPath, draftPath, stepDraftPath, publishSvg, readJson, readReviewReport, readSvg, reportPath, reviewedArtifact } from './artifact-facts.ts';
@@ -66,7 +66,8 @@ export async function runLayering(input: {
   validateLayeringDepth(input.maxDepth);
   const loop = createStepLoop(partSteps.outline, partSteps.children, input.range, input.maxRecursiveCounts);
   const directory = resolve(input.directory);
-  const store = await GroupStore.open(directory);
+  const maxReviews = outlineReviewLimit(input.profile?.id ?? basename(directory));
+  const store = await GroupStore.open(directory, maxReviews);
   const report = input.progress ?? (() => {});
   const dispatcher = createStepDispatcher();
   const initial = { profile: input.profile, directory, references: input.references, store };
@@ -195,7 +196,7 @@ export async function runLayering(input: {
       const result = await input.steps.reviewOutline({ ...context(id), outline, reportPath: path });
       if (result.status === 'pending') return result;
       if (resolve(result.output.path) !== outline.path) throw new Error('review 只能引用当前组的轮廓 SVG，不能产出新 SVG');
-      const verified = reviewedArtifact((await readSvg(outline.path))!, outline.path, await readReviewReport(path, id));
+      const verified = reviewedArtifact((await readSvg(outline.path))!, outline.path, await readReviewReport(path, id), maxReviews);
       if (!verified) throw new Error('review 未保存与当前 SVG 对应的完成事实');
       return { status: 'completed', output: verified };
     })) return;

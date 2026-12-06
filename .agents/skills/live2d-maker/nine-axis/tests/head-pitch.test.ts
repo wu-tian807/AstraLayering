@@ -101,7 +101,7 @@ async function fixture(t: TestContext) {
   };
   const materialize: MaterialLoader = async (_directory, built) => built;
   return { root, task, nine, upstream, output, doc, put, paint, options: { name: 'case', dir: root, step: 'step10_head-pitch' },
-    dependencies: { environment: loadWorkflowEnvironment({}), materialize, ffmpegCheck: async () => assert.fail('existing references need no new video'),
+    dependencies: { environment: loadWorkflowEnvironment({}), materialize, prepareFFmpeg: async () => assert.fail('existing references need no new video'),
       resolveInput: async () => ({ document: join(upstream, 'character-nine-axis.kra'), color: join(upstream, 'character-nine-axis.png'), parts: [], source: { id: 'accessories', directory: upstream } }) } };
 }
 

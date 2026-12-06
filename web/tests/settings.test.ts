@@ -3,27 +3,27 @@ import { test } from 'node:test';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import sharp from 'sharp';
 import { startWorkbench, postTask, imageUpload } from './workbench-server.ts';
 import { createSoftwareScan } from '../software-scan.ts';
 import { defaultKnowledgeDirectory } from '../../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { preflightTaskInputs } from '../../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
 import { preflightKrita } from '../../.agents/skills/live2d-maker/workflow/krita.ts';
-import { preflightFFmpeg } from '../../.agents/skills/live2d-maker/workflow/ffmpeg.ts';
 import { loadWorkflowEnvironment } from '../../.agents/skills/live2d-maker/shared/codex/environment.ts';
 
-async function bench(t: any, started: any[] = [], scans: { kritaScan?: ReturnType<typeof createSoftwareScan>; ffmpegScan?: ReturnType<typeof createSoftwareScan> } = {}) {
+async function bench(t: any, started: any[] = [], extra: { kritaScan?: ReturnType<typeof createSoftwareScan>; preseedSettings?: Record<string, unknown> } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'layering-settings-')));
   const dir = join(base, 'runs');
+  const settingsPath = join(base, 'settings.json');
+  if (extra.preseedSettings) await writeFile(settingsPath, JSON.stringify({ directory: dir, ...extra.preseedSettings }));
   const kritaCheck = async (path: string) => { if (!path.endsWith('good-krita')) throw new Error('不存在或不可执行'); return { executable: path, version: 'test' }; };
-  const ffmpegCheck = async (path: string) => { if (!path.endsWith('good-ffmpeg')) throw new Error('不是 FFmpeg'); return { executable: path, version: 'ffmpeg version test' }; };
-  const { server, url } = await startWorkbench(t, { defaultDir: dir, settingsPath: join(base, 'settings.json'), kritaCheck, ffmpegCheck, ...scans,
+  const { server, url } = await startWorkbench(t, { defaultDir: dir, settingsPath, kritaCheck,
+    ...(extra.kritaScan ? { kritaScan: extra.kritaScan } : {}),
     preflight: async options => {
-      await preflightKrita(options, kritaCheck); await preflightFFmpeg(options, ffmpegCheck);
+      await preflightKrita(options, kritaCheck);
       await preflightTaskInputs(options, loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1', video_api_key: 'fixture' }));
     }, start: async options => { started.push(options); return 1; } });
   t.after(() => rm(base, { recursive: true, force: true }));
-  return { base, dir, url, post: postTask(url, dir), server };
+  return { base, dir, settingsPath, url, post: postTask(url, dir), server };
 }
 
 test('Studio layer editing follows the saved global Krita path', async t => {
@@ -43,64 +43,59 @@ test('Studio layer editing follows the saved global Krita path', async t => {
   assert.deepEqual(await layers(), { available: false, engine: 'Krita' });
 });
 
-test('both scan APIs use the same controls with separate states and stop on service close', async t => {
+test('Krita scan API supports start/stop and closes cleanly; /api/ffmpeg-scan is removed', async t => {
   const stops: string[] = [];
   const scanner = (name: string) => {
     let running = false;
     const state = () => ({ running, scanned: 4, current: running ? '/test' : '', found: ['/test/' + name] });
     return { state, start: () => { running = true; return state(); }, stop: () => { running = false; stops.push(name); return state(); } };
   };
-  const b = await bench(t, [], { kritaScan: scanner('krita'), ffmpegScan: scanner('ffmpeg') });
+  const b = await bench(t, [], { kritaScan: scanner('krita') });
   const state = async (name: string) => (await (await fetch(b.url + '/api/' + name + '-scan')).json()) as any;
-  assert.equal((await state('ffmpeg')).running, false);
-  assert.equal((await b.post('ffmpeg-scan', { action: 'start' })).value.running, true);
   assert.equal((await state('krita')).running, false);
   assert.equal((await b.post('krita-scan', { action: 'start' })).value.running, true);
-  assert.equal((await b.post('ffmpeg-scan', { action: 'stop' })).value.running, false);
   assert.equal((await state('krita')).running, true);
-  assert.deepEqual((await state('ffmpeg')).found, ['/test/ffmpeg']);
-  assert.equal((await b.post('ffmpeg-scan', { action: 'unknown' })).status, 400);
+  assert.deepEqual((await state('krita')).found, ['/test/krita']);
+  assert.equal((await b.post('krita-scan', { action: 'stop' })).value.running, false);
+  assert.equal((await b.post('krita-scan', { action: 'unknown' })).status, 400);
+  assert.equal((await fetch(b.url + '/api/ffmpeg-scan')).status, 404);
+  assert.equal((await b.post('ffmpeg-scan', { action: 'start' })).status, 404);
   await new Promise<void>(resolve => b.server.close(() => resolve()));
-  assert.deepEqual(stops, ['ffmpeg', 'krita', 'ffmpeg']);
+  assert.deepEqual(stops, ['krita', 'krita']);
 });
 
-test('global FFmpeg supplies new task defaults; starts pass the task path without overwriting it', async t => {
-  const started: any[] = [], b = await bench(t, started);
-  await b.post('settings', { directory: b.dir, krita: '/opt/good-krita' });
-  assert.equal((await b.post('tasks', { name: 'static', upload: await imageUpload() })).status, 201);
-  const refused = await b.post('tasks', { name: 'head', from: 'nine-axis', to: 'nine-axis', upload: await imageUpload() });
-  assert.equal(refused.status, 409); assert.ok(refused.value.ffmpeg);
-  await assert.rejects(readFile(join(b.dir, 'head', 'run.json')));
-  assert.equal((await b.post('settings', { directory: b.dir, ffmpeg: '/opt/bad-ffmpeg' })).status, 400);
-  const first = join(b.base, 'one', 'good-ffmpeg'), second = join(b.base, 'two', 'good-ffmpeg');
-  assert.equal((await b.post('settings', { directory: b.dir, ffmpeg: first })).value.ffmpeg, first);
-  assert.equal((await b.post('settings', { directory: b.dir })).value.ffmpeg, first);
+test('legacy settings.json and run.json containing stale ffmpeg load cleanly; nine-axis starts without manual FFmpeg', async t => {
+  const started: any[] = [];
+  const b = await bench(t, started, { preseedSettings: { krita: '/opt/good-krita', ffmpeg: '/opt/legacy-ffmpeg' } });
+  const loaded = await (await fetch(b.url + '/api/settings')).json() as Record<string, unknown>;
+  assert.equal(loaded.krita, '/opt/good-krita');
+  assert.equal('ffmpeg' in loaded, false);
+
+  // Saving settings ignores any obsolete ffmpeg key and omits it from disk.
+  const saved = await b.post('settings', { directory: b.dir, ffmpeg: '/opt/ignored-ffmpeg' });
+  assert.equal(saved.status, 200);
+  assert.equal('ffmpeg' in saved.value, false);
+  assert.equal('ffmpeg' in JSON.parse(await readFile(b.settingsPath, 'utf8')), false);
+
+  // Nine-axis tasks create and start without any manual FFmpeg path.
   assert.equal((await b.post('tasks', { name: 'head', from: 'nine-axis', to: 'nine-axis', upload: await imageUpload() })).status, 201);
-  assert.equal(JSON.parse(await readFile(join(b.dir, 'head', 'run.json'), 'utf8')).ffmpeg, first);
+  const record = join(b.dir, 'head', 'run.json');
+  assert.equal('ffmpeg' in JSON.parse(await readFile(record, 'utf8')), false);
   assert.equal((await b.post('start', { name: 'head' })).status, 202);
-  assert.equal(started[0].ffmpeg, first);
-  await b.post('settings', { directory: b.dir, ffmpeg: second });
-  assert.equal((await b.post('start', { name: 'head' })).status, 202);
-  assert.equal(started[1].ffmpeg, first);
-  assert.equal((await b.post('task-options',{name:'head',ffmpeg:second})).status,200);
-  assert.equal((await b.post('start',{name:'head'})).status,202);
-  assert.equal(started[2].ffmpeg,second);
-  assert.equal((await b.post('settings', { directory: b.dir, ffmpeg: '' })).value.ffmpeg, undefined);
-});
+  assert.equal('ffmpeg' in started[0], false);
 
-test('unavailable FFmpeg refuses resume before changing nine-axis markers', async t => {
-  const b = await bench(t);
-  await b.post('settings', { directory: b.dir, krita: '/opt/good-krita', ffmpeg: '/opt/good-ffmpeg' });
-  await b.post('tasks', { name: 'head', from: 'nine-axis', to: 'nine-axis', upload: await imageUpload() });
-  await b.post('settings', { directory: b.dir, ffmpeg: '' });
-  const record = join(b.dir, 'head', 'run.json'), run = JSON.parse(await readFile(record, 'utf8'));
-  run.ffmpeg = '/opt/removed-ffmpeg'; await writeFile(record, JSON.stringify(run));
+  // A legacy run.json carrying an obsolete ffmpeg field still resumes cleanly.
+  const legacy = { ...JSON.parse(await readFile(record, 'utf8')), ffmpeg: '/opt/removed-ffmpeg' };
+  await writeFile(record, JSON.stringify(legacy));
   const step = join(b.dir, 'head', 'nine-axis', 'step03_frames'); await mkdir(step, { recursive: true });
-  await writeFile(join(step, '.running'), 'unchanged');
-  const result = await b.post('task-action', { name: 'head', action: 'resume', section: 'nine-axis' });
-  assert.equal(result.status, 409); assert.ok(result.value.ffmpeg);
-  assert.equal(await readFile(join(step, '.running'), 'utf8'), 'unchanged');
-  assert.deepEqual(JSON.parse(await readFile(record, 'utf8')), run);
+  await writeFile(join(step, '.running'), 'active');
+  const resumed = await b.post('task-action', { name: 'head', action: 'resume', section: 'nine-axis' });
+  assert.equal(resumed.status, 202);
+  assert.equal('ffmpeg' in started[1], false);
+
+  // Settings dialog UI no longer exposes manual FFmpeg configuration or scan controls.
+  const dialogSource = await (await fetch(b.url + '/settings-dialog.js')).text();
+  assert.equal(/settings-ffmpeg|ffmpeg-scan|name:\s*['"]ffmpeg['"]/.test(dialogSource), false);
 });
 
 test('没有可用的全局 Krita 时创建任务返回 409 且不建目录；保存设置后新任务记录 Krita 与先验知识目录', async t => {

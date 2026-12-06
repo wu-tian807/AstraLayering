@@ -7,9 +7,8 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-// Both selectors share this walker and child-process lifecycle. Discovery finds
-// executable files; saving settings validates the chosen program.
-export type Software = 'krita' | 'ffmpeg';
+// Discovery finds executable files; saving settings validates the chosen program.
+export type Software = 'krita';
 export type ScanCandidate = { path: string; version?: string };
 export type SoftwareScanState = {
   running: boolean;
@@ -62,7 +61,7 @@ const INSTALL_DIR_RE = /krita|bin|app|program|tool|soft|portable|opt|usr|local|c
 
 export const softwareName = (software: Software, name: string, platform = process.platform) => platform === 'win32'
   ? name.toLowerCase() === software + '.exe'
-  : name === software || (software === 'krita' && /^krita.*\.appimage$/i.test(name));
+  : name === software || /^krita.*\.appimage$/i.test(name);
 
 export function defaultPlan(software: Software, { platform = process.platform, home = homedir(), env = process.env }: PlanEnvironment = {}): ScanPlan {
   const isWindows = platform === 'win32', path = isWindows ? win32 : posix;
@@ -74,7 +73,7 @@ export function defaultPlan(software: Software, { platform = process.platform, h
     const programs86 = env['ProgramFiles(x86)'] ?? path.join(drive + '\\', 'Program Files (x86)');
     const local = env.LOCALAPPDATA ?? path.join(home, 'AppData', 'Local');
     const choco = env.ChocolateyInstall ?? path.join(env.ProgramData ?? path.join(drive + '\\', 'ProgramData'), 'chocolatey');
-    known.push(...(software === 'krita' ? [
+    known.push(
       path.join(programs, 'Krita (x64)', 'bin'),
       path.join(programs, 'Krita', 'bin'),
       path.join(programs86, 'Krita', 'bin'),
@@ -86,28 +85,22 @@ export function defaultPlan(software: Software, { platform = process.platform, h
       path.join(choco, 'bin'),
       path.join(programs86, 'Steam', 'steamapps', 'common', 'Krita', 'bin'),
       path.join(programs86, 'Steam', 'steamapps', 'common', 'Krita'),
-    ] : [
-      path.join(drive + '\\', 'ffmpeg', 'bin'), path.join(programs, 'ffmpeg', 'bin'), path.join(local, 'Microsoft', 'WinGet', 'Links'),
-      path.join(home, 'scoop', 'shims'), path.join(home, 'scoop', 'apps', 'ffmpeg', 'current', 'bin'),
-      path.join(choco, 'bin'),
-    ]));
+    );
   } else {
     known.push('/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', '/opt', path.join(home, '.local', 'bin'), path.join(home, 'Applications'));
-    if (software === 'krita') {
-      if (platform === 'darwin') {
-        known.push(
-          '/Applications/krita.app/Contents/MacOS',
-          path.join(home, 'Applications/krita.app/Contents/MacOS'),
-          '/Applications',
-        );
-      } else {
-        known.push(
-          '/opt/krita/bin',
-          '/snap/bin',
-          '/var/lib/flatpak/exports/bin',
-          path.join(home, '.local', 'share', 'flatpak', 'exports', 'bin'),
-        );
-      }
+    if (platform === 'darwin') {
+      known.push(
+        '/Applications/krita.app/Contents/MacOS',
+        path.join(home, 'Applications/krita.app/Contents/MacOS'),
+        '/Applications',
+      );
+    } else {
+      known.push(
+        '/opt/krita/bin',
+        '/snap/bin',
+        '/var/lib/flatpak/exports/bin',
+        path.join(home, '.local', 'share', 'flatpak', 'exports', 'bin'),
+      );
     }
   }
   const roots = isWindows ? 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => letter + ':\\') : ['/'];

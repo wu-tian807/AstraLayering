@@ -177,7 +177,7 @@ test('step13 dispatch uses its tools and prompt inputs, checks upstream and supp
   const f = await fixture(t), progress: string[] = [], sessions: (string | undefined)[] = [], drafts: number[] = [];
   const selection = { name: f.options.name, dir: f.options.dir, selection: { fromStep: headPhysicsStep } };
   const recoveryOptions = { ...f.options, standalone: true, size: '1K' as const, krita: join(f.root, 'unavailable-krita.exe') };
-  const deps = { environment: loadWorkflowEnvironment({}), ffmpegCheck: async () => assert.fail('step13 does not need FFmpeg'),
+  const deps = { environment: loadWorkflowEnvironment({}), prepareFFmpeg: async () => assert.fail('step13 does not need FFmpeg'),
     resolveInput: async () => assert.fail('step13 consumes no video or turn input'),
     physicsAgents: {
       async run() { assert.fail('the step requires its own saved session'); },

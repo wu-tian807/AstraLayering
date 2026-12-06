@@ -44,7 +44,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 常规子轮廓受父完成范围约束。父内可修缺漏返修；贴父边界且需扩大父才能恢复的区域，在反馈记录上游证据，并按当前有效范围验收。`update_group_note` 可精确修正本组职责说明，reviewer 负责反馈，绘制者负责修改。
 
-同组绘制和返修共用会话，每次 reviewer 使用独立只读上下文。最多两轮正式质量审核，提前通过可结束，第二轮反馈修复完成后进入下一步。原 verdict 与 repairedCandidateHash 保留；服务重试和执行受阻单独记录，质量轮数跨启动累计。
+同组绘制和返修共用会话。轮廓进行一次独立只读 review，通过即结束，需要返修时由绘制者修复并自检，校验落盘后进入下一步。原 verdict 与 repairedCandidateHash 保留。服务重试和执行受阻单独记录。
 
 本段的子组描边另有 `copy_parent_region`（schema 在 `part-layering/tools/`，说明与用法在 `knowledge/part-layering/step09_outline/`）：父组完成稿已经完整、本组只是其中分界明确的一部分时，描边 agent 可直接取出作为轮廓草稿；父组缺失、需要重画形状时照常描边。范围由 `maskSvg`（同画布遮罩 SVG，只含封闭形状，父完成稿按其并集用 clipPath 裁剪，分界线可穿过相连形状）给出；`mode=preview`（默认）只叠在原图上预览选中与排除的部分，`mode=crop` 才写入草稿。父稿的补全层标记与旧复制属性不带入，已有 clipPath 可以继续复制。
 

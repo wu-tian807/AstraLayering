@@ -56,15 +56,14 @@ import sharp from 'sharp';
 import { createStepDispatcher, runStepBatch } from '../shared/step-dispatch.ts';
 import { headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
 import { upperBodyBox } from './turn.ts';
-import { ffmpegEnvironment, type FFmpegCheck } from '../shared/ffmpeg.ts';
-import { requireFFmpeg } from '../workflow/ffmpeg.ts';
+import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from './frame-tool.ts';
 import { missingDeliveries } from '../shared/step-deliveries.ts';
 import { requireVideoApi } from '../shared/video.ts';
 export { requireVideoApi } from '../shared/video.ts';
 
 export const help = `nine-axis — 头部九轴
-pnpm nine-axis --name <任务名> --knowledge <先验知识目录> --krita <可执行文件> --ffmpeg <可执行文件> [--dir <绝对运行根目录>] [--dry-run]
+pnpm nine-axis --name <任务名> --knowledge <先验知识目录> --krita <可执行文件> [--dir <绝对运行根目录>] [--dry-run]
 用 --from-step 选择单步，用 --step step04_angles/model/up 等路径选择步内分支或恢复目标。
 独立 section 启动无状态；每次启动及续跑显式传入软件路径与先验知识目录，不从步骤产物恢复配置。
 step01_preparation：从上游工程一次整理完整头部素材与独立投影，保留头发和头饰供后续制作。
@@ -210,9 +209,9 @@ export function createFramesHead(agents: Agents, tools: (directory: string) => P
   };
 }
 
-export type NineAxisOptions = { name: string; dir?: string; krita?: string; ffmpeg?: string; step?: string; selection?: StepSelection;
+export type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: string; selection?: StepSelection;
   dryRun?: boolean; signal?: AbortSignal; progress?: (message: string) => void };
-export type NineAxisDependencies = { environment?: WorkflowEnvironment; ffmpegCheck?: FFmpegCheck; generate?: GenerateVideo; fitHead?: FitHead; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitUp?: FitHead; fitDown?: FitHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
+export type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?: typeof ensureFFmpeg; generate?: GenerateVideo; fitHead?: FitHead; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitUp?: FitHead; fitDown?: FitHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
   materialize?: MaterialLoader;
   prepareNeutral?: (directory: string, input: HeadInput, box: Box, taskRoot: string) => Promise<void>;
   prepareHair?: typeof prepareHair; fitHair?: FitHead;
@@ -222,6 +221,13 @@ export type NineAxisDependencies = { environment?: WorkflowEnvironment; ffmpegCh
   physicsAgents?: Agents;
   resolveInput?: (name: string, root: string) => Promise<TurnInput> };
 export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep].includes(step ?? '');
+export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
+  if (options.dryRun) return false;
+  const target = options.step?.split('/')[0];
+  const range = resolveStepRange(nineAxisSteps, options.selection);
+  const selected = nineAxisSteps.filter(id => target ? id === target : includesStep(range, id));
+  return selected.length > 0 && !selected.every(isArtworkOnly);
+}
 
 const facePreviewScope: PreviewScope = { includes: part => part.level === 'face' && !part.context };
 
@@ -254,11 +260,9 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const cornerFrames = join(directory, 'step05_frames'), xyDirectory = join(directory, 'step06_angle-xy');
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
   const artworkOnly = selectedIds.every(isArtworkOnly);
-  const requestedFFmpeg = options.ffmpeg || baseEnvironment.codex.env?.ASTRA_STUDIO_FFMPEG;
-  const ffmpeg = options.dryRun || artworkOnly ? undefined : await requireFFmpeg({ from: 'nine-axis', to: 'nine-axis',
-    ffmpeg: requestedFFmpeg ? resolveInput(options.name, requestedFFmpeg, root) : undefined }, dependencies.ffmpegCheck);
+  const ffmpeg = options.dryRun || artworkOnly ? undefined : await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal });
   const environment = ffmpeg ? { ...baseEnvironment, codex: { ...baseEnvironment.codex,
-    env: ffmpegEnvironment(ffmpeg.executable, baseEnvironment.codex.env) } } : baseEnvironment;
+    env: ffmpegEnvironment(ffmpeg, baseEnvironment.codex.env) } } : baseEnvironment;
   let turnInput: Promise<{ input: TurnInput; head: HeadInput }> | undefined;
   const getTurnInput = () => turnInput ??= (async () => {
     const input = await (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
@@ -366,7 +370,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   };
   const framesTools = async (output: string): Promise<FunctionTool[]> => [
     createBitmapTool(directory, join(output, 'observations', 'frames')),
-    createFrameTool({ ffmpeg: ffmpeg!.executable, taskRoot: task, directory: output,
+    createFrameTool({ ffmpeg: ffmpeg!, taskRoot: task, directory: output,
       videos: output === frames ? videos : cornerVideos, names: output === frames ? turnViews : corners, size: (await crop()).size }),
   ];
   const preview = (text: string) => { progress(`预览：${text}`); summary = '预览完成，未调用模型'; };

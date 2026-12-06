@@ -231,7 +231,7 @@ video_api_key=
 nine_axis_view_video_model=doubao-seedance-2-5-260628
 ```
 
-原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务与 FFmpeg，见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
+原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务（FFmpeg 由管线自动准备），见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
 
 接口依据：[火山视频生成](https://www.volcengine.com/docs/82379/1520757)、[OpenRouter 视频生成](https://openrouter.ai/docs/guides/overview/multimodal/video-generation)、[MiniMax H3 视频生成](https://platform.minimax.cn/docs/api-reference/video-generation-v2-create)。
 

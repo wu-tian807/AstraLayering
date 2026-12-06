@@ -1,6 +1,6 @@
 import { processFileList } from './process-files.js';
 import { sectionSteps as stepTemplates, groupLayers, groupPhases, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
- groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupReviewSteps, groupStageNodes, reviewReportText, replacementGroupDraft,
+ groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, reviewReportText, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
@@ -67,7 +67,7 @@ const hasKraPreview = index => isRasterSection(index)||stages[index]?.id==='char
  ||stages[index]?.id==='shadow'&&data.sections[index]?.mode==='mask';
 async function post(path, value) {
  const response = await fetch('./api/'+path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:state.directory,...value})});
- const result = await response.json(); if(!response.ok)throw Object.assign(new Error(result.error),{krita:result.krita,ffmpeg:result.ffmpeg}); return result;
+ const result = await response.json(); if(!response.ok)throw Object.assign(new Error(result.error),{krita:result.krita}); return result;
 }
 // Creating a task, start, continue, resume and retry refuse an unusable Krita before changing
 // anything; the global settings open, and the action runs again once they are saved.
@@ -298,8 +298,10 @@ function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview=fal
  return `<section class="cycle-phase ${status==='skipped'?'skipped-node':''} ${closed?'collapsed':''}" data-phase="${key}"><button data-phase-toggle="${key}" aria-expanded="${!closed}" aria-label="${closed?'展开':'收起'}${label}"><span class="cycle-number">${number}</span><b>${esc(label)}</b>${statusMark(status)}${icon(closed?'chevron':'down')}</button>${closed?'':`<p class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</p>${status==='throttled'?waitBox(detail):''}${artifacts(items,index,id,'phase-artifacts')}${status==='skipped'?'':hasPreview?'<span class="phase-explanation">SVG 见左侧预览</span>':!available(items).length?'<span class="phase-explanation">尚无本步骤产物</span>':''}`}</section>`;
 }
 function groupDetailPhases(index,group,phaseFiles) {
- const steps=groupStageNodes(group,stages[index].id,group.id).map(step=>step.id==='review-1'||step.id==='review-2'||step.id==='repair-1'||step.id==='repair-2'?step
-  :{...step,artifacts:['outline','completion'].includes(step.id)?phaseFiles[step.id].filter(item=>item.kind==='file'):phaseFiles[step.id]});
+ const steps=groupStageNodes(group,stages[index].id,group.id).map(step=>{
+  const items=phaseFiles[step.id]??step.artifacts;
+  return {...step,artifacts:['outline','completion'].includes(step.id)?items.filter(item=>item.kind==='file'):items};
+ });
  return steps.map((step,i)=>{
   return (['outline','completion'].includes(step.id)?svgPreviewPanel(index,group,step.id,phaseFiles):'')
    +groupPhaseNode(index,step.id,step.title,step.status,step.detail,step.artifacts,i+1,
@@ -328,6 +330,7 @@ function groupCycle(index) {
  </div></div>`;
 }
 function statusMark(status) {
+ if(status==='skipped')return `<span class="phase-mark" title="无需执行" aria-label="无需执行">${icon('arrow')}</span>`;
  const value=displayStatus(status);
  return `<span class="phase-mark ${value}" title="${statusLabel(status)}" aria-label="${statusLabel(status)}">${value==='done'?icon('check'):value==='running'||value==='throttled'?'<i></i>':value==='failed'?'<b class="failure-exclamation" aria-hidden="true">!</b>':icon(value==='available'?'image':'clock')}</span>`;
 }

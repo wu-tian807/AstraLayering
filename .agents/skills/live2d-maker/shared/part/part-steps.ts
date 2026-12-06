@@ -46,7 +46,8 @@ export async function readInitialGroups(directory: string): Promise<{ groups: Gr
 type LayerCache = Map<number, boolean>;
 // One group and its subtree, as the completed step markers describe it.
 // Notes and names edited in groups.json are kept.
-export async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>, layers: LayerCache = new Map()): Promise<unknown> {
+async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>,
+  layers: LayerCache, maxReviews: number): Promise<unknown> {
   const { readReviewReport, reviewedArtifact, readJson, readSvg, artifactPath, reportPath } = await import('./artifact-facts.ts');
   const id = seed.id, kept = saved.get(id), depth = groupDepth(id);
   const steps: Partial<GroupProgress> = {};
@@ -61,7 +62,7 @@ export async function readGroupTree(directory: string, seed: GroupSeed, saved: M
     const skipped = seed.hiddenInReference ? { note: '原图不可见：跳过描边和轮廓 review' } : {};
     steps.outline = { status: 'completed', output: { path, ...skipped } };
     steps.review = { status: 'completed', output: (bytes && reviewedArtifact(bytes, path,
-      await readReviewReport(reportPath(directory, id, 'review'), id))) || { path, ...skipped } };
+      await readReviewReport(reportPath(directory, id, 'review'), id), maxReviews)) || { path, ...skipped } };
   }
   if (layers.get(depth) && steps.outline) steps.reduction = { status: 'completed', output: { path: artifactPath(directory, id, 'reduction') } };
   const finished = await readPartStep(directory, groupStepId(id, 'completion'));
@@ -71,7 +72,7 @@ export async function readGroupTree(directory: string, seed: GroupSeed, saved: M
     steps.completionCheck = { status: 'completed', output: { passed: true, ...(check?.note ? { note: check.note } : {}) } };
   }
   if ((await readPartStep(directory, groupStepId(id, 'children'))).status === 'completed') {
-    groups = await Promise.all((await readChildren(directory, id)).groups.map(child => readGroupTree(directory, child, saved, layers)));
+    groups = await Promise.all((await readChildren(directory, id)).groups.map(child => readGroupTree(directory, child, saved, layers, maxReviews)));
     steps.children = { status: 'completed', output: { ids: groups.map(child => (child as GroupSeed).id) } };
   }
   const { id: _id, kind: _kind, ...edited } = kept ?? {};
@@ -79,10 +80,11 @@ export async function readGroupTree(directory: string, seed: GroupSeed, saved: M
 }
 
 // Rebuilds the whole tree: the initial seeds, then each completed children split.
-export async function readStepTree(directory: string, saved: Map<string, GroupSeed>): Promise<{ groups: unknown[]; merged: boolean }> {
+export async function readStepTree(directory: string, saved: Map<string, GroupSeed>,
+  maxReviews: number): Promise<{ groups: unknown[]; merged: boolean }> {
   if ((await readPartStep(directory, partSteps.initial)).status !== 'completed') return { groups: [], merged: false };
   const initial = await readInitialGroups(directory), layers: LayerCache = new Map();
-  const groups = await Promise.all(initial.groups.map(seed => readGroupTree(directory, seed, saved, layers)));
+  const groups = await Promise.all(initial.groups.map(seed => readGroupTree(directory, seed, saved, layers, maxReviews)));
   const merged = (await readPartStep(directory, partSteps.merge)).status === 'completed';
   return { groups, merged };
 }

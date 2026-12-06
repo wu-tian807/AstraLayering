@@ -58,7 +58,7 @@ async function fixture(t:TestContext,withAccessory=true){
     await edit().execute({operations},new AbortController().signal);
   };
   const options={name:'case',dir:root,step:'step09_head-accessories'};
-  const dependencies={environment:loadWorkflowEnvironment({}),materialize,ffmpegCheck:async()=>assert.fail('artwork-only step must not require FFmpeg'),resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'hair',directory:upstream}})};
+  const dependencies={environment:loadWorkflowEnvironment({}),materialize,prepareFFmpeg:async()=>assert.fail('artwork-only step must not require FFmpeg'),resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'hair',directory:upstream}})};
   return {root,task,nine,upstream,output,source,doc,colors,makeKra,materialize,edit,build,select,options,dependencies};
 }
 const tools = () => stubStepTools('nine-axis', 'step09_head-accessories');
