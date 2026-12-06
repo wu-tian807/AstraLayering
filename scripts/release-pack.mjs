@@ -401,7 +401,7 @@ export function packRelease({
     if (!fileNames.has(`${name}/${required}`)) throw new Error(`发布包缺少 ${required}`);
   }
   const stray = zipEntries.find(({ name: file }) =>
-    /^[^/]+\/(tutorial|rigging|sam_veirfy|archive|svg-previewer|demos)\//.test(file)
+    /^[^/]+\/(tutorial|rigging|sam_veirfy|archive|svg-previewer|demos|showcase|prompt-render-diff)\//.test(file)
     || /^[^/]+\/\.run\/(?!pink-doll\/)./.test(file));
   if (stray) throw new Error(`发布包含有应排除的文件：${stray.name}`);
 
