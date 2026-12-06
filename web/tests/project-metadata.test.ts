@@ -58,7 +58,7 @@ test('new tasks accept Chinese display names and retain their stable directory n
   const base = 'http://127.0.0.1:' + (server.address() as any).port;
   const png = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#ffffff' } }).png().toBuffer();
   const response = await fetch(base + '/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'character-new', displayName: '新角色', dir: root, from: 'part-layering', to: 'part-layering', upload: png.toString('base64') }) });
+    body: JSON.stringify({ name: 'character-new', displayName: '新角色', dir: root, from: 'part-layering', to: 'part-layering', standard: false, upload: png.toString('base64') }) });
   assert.equal(response.status, 201);
   const listed = await fetch(base + '/api/tasks').then(r => r.json());
   assert.equal(listed.tasks[0].name, 'character-new'); assert.equal(listed.tasks[0].displayName, '新角色');
