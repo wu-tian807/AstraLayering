@@ -26,10 +26,10 @@ import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { hairPreviewScope, hairRounds, readHairProgress, type HairRound } from '../hair.ts';
 import type { MaterialLoader } from '../kra-materials.ts';
 
-// Most tests inject production handlers; startup still receives an explicit
-// executable and checker so missing-dependency failures cannot hide their assertions.
-const runWithFFmpeg: typeof runWorkflow = (options, dependencies = {}) => runWorkflow({ ...options, ffmpeg: process.execPath }, {
-  ...dependencies, ffmpegCheck: async executable => ({ executable, version: 'ffmpeg version fixture' }),
+// Most tests inject production handlers; startup still receives a managed
+// FFmpeg hook so unit tests never hit the network.
+const runWithFFmpeg: typeof runWorkflow = (options, dependencies = {}) => runWorkflow(options, {
+  ...dependencies, prepareFFmpeg: async () => process.execPath,
 });
 
 const rect = (w: number, h: number, x: number, y: number, rw: number, rh: number) =>
@@ -702,11 +702,21 @@ test('没有生视频接口时 step02 报错', async t => {
   await assert.rejects(runWithFFmpeg({ name: 'case', dir: root, step: 'step02_video' }, { environment: loadWorkflowEnvironment({}) }), Error);
 });
 
-test('independent nine-axis startup does not recover software configuration from run.json', async t => {
+test('nine-axis auto-provisions managed FFmpeg without --ffmpeg and ignores legacy run.json ffmpeg', async t => {
   const { root, task } = await fixture(t);
-  await writeFile(join(task, 'run.json'), JSON.stringify({ ffmpeg: process.execPath }));
+  await writeFile(join(task, 'run.json'), JSON.stringify({ ffmpeg: '/legacy/removed-ffmpeg' }));
+  let prepared = 0;
+  await runWorkflow({ name: 'case', dir: root, step: 'step01_preparation' }, {
+    environment: loadWorkflowEnvironment({}),
+    prepareFFmpeg: async () => { prepared++; return process.execPath; },
+    prepareNeutral: prepareNeutralFixture,
+  });
+  assert.equal(prepared, 1);
+
   await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step02_video' }, {
-    environment: loadWorkflowEnvironment({}), generate: async () => { assert.fail('video must not start'); },
-  }), error => error instanceof Error && !(error instanceof assert.AssertionError));
+    environment: loadWorkflowEnvironment({}),
+    prepareFFmpeg: async () => { throw new Error('download failed'); },
+    generate: async () => { assert.fail('video must not start when FFmpeg preparation fails'); },
+  }), /download failed/);
   await assert.rejects(access(join(task, 'nine-axis', 'step02_video')), { code: 'ENOENT' });
 });

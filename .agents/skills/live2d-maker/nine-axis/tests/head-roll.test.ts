@@ -174,7 +174,7 @@ test('the deterministic roll step requires completed corners and can retry using
   const dependencies = {
     environment: loadWorkflowEnvironment({}),
     resolveInput: async () => assert.fail('roll uses the completed model as its source'),
-    ffmpegCheck: async () => assert.fail('roll does not require video'),
+    prepareFFmpeg: async () => assert.fail('roll does not require video'),
     fitHeadCorners: async () => assert.fail('roll does not dispatch a head agent'),
   };
   await assert.rejects(runWorkflow(options, dependencies), Error);

@@ -10,7 +10,8 @@
 | Codex 登录认证或 API 配置 | 默认模型方案；补丁版 CLI 由管线准备 |
 | C/C++ 编译工具 | 构建 Codex 补丁：macOS 用 Xcode Command Line Tools，Windows 用 Visual Studio Build Tools 的 C++ 桌面开发组件，Ubuntu／Debian 用 build-essential |
 | Xvfb | Linux 无桌面环境 |
-| FFmpeg、首帧图生视频服务 | 九轴 |
+| 首帧图生视频服务 | 九轴 |
+| FFmpeg（LGPL） | 九轴启动时自动准备 |
 | Upscayl CLI | `2K` 至 `4K` 任务启动时自动准备 |
 
 Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-presets.md)。按用户选择准备所需软件，复用已有安装和配置。
@@ -36,7 +37,7 @@ pnpm env:check
 
 ## 按执行范围检查
 
-新建任务准备参考图、任务名和运行根目录。绘制、组装、阴影配置 Krita；九轴再配置 FFmpeg 和视频服务。[九轴配置](../nine-axis/README.md#依赖与视频配置)。
+新建任务准备参考图、任务名和运行根目录。绘制、组装、阴影配置 Krita；九轴再配置视频服务，抽帧所需 FFmpeg 由管线自动准备。[九轴配置](../nine-axis/README.md#依赖与视频配置)。
 
 网页全局设置是新任务默认值，已有任务在“执行参数”中修改 Krita、knowledge 和制作选项。总调度保存本任务参数并在启动 section 时传入。
 

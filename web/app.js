@@ -67,7 +67,7 @@ const hasKraPreview = index => isRasterSection(index)||stages[index]?.id==='char
  ||stages[index]?.id==='shadow'&&data.sections[index]?.mode==='mask';
 async function post(path, value) {
  const response = await fetch('./api/'+path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:state.directory,...value})});
- const result = await response.json(); if(!response.ok)throw Object.assign(new Error(result.error),{krita:result.krita,ffmpeg:result.ffmpeg}); return result;
+ const result = await response.json(); if(!response.ok)throw Object.assign(new Error(result.error),{krita:result.krita}); return result;
 }
 // Creating a task, start, continue, resume and retry refuse an unusable Krita before changing
 // anything; the global settings open, and the action runs again once they are saved.
@@ -489,7 +489,7 @@ function preparationPanel() {
  const preparations=data.preparations??[];
  if(!preparations.length)return '';
  if(preparations.every(item=>item.state==='completed')&&(data.status!=='running'||data.run?.activeSections?.length))return '';
- const labels={python:'Python 3.12',upscayl:'Upscayl',rust:'Rust 工具链',codex:'Codex 补丁'};
+ const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',rust:'Rust 工具链',codex:'Codex 补丁'};
  const formatBytes=bytes=>(bytes/1048576).toFixed(1)+' MiB';
  const rows=preparations.map(item=>{
   const active=item.state==='running'&&data.status==='running';

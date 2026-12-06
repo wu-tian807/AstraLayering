@@ -9,12 +9,15 @@ import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
 import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
+import { ensureFFmpeg } from '../shared/ffmpeg.ts';
+import { needsNineAxisFFmpeg } from '../nine-axis/run.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
 
 export async function runSectionCommand(
   argv: string[], registry: Readonly<Record<string, SectionDefinition>> = sections, log = console.log,
   upscaleEnvironment: UpscaleEnvironmentCheck = probeUpscaleEnvironment,
+  prepareFFmpeg: typeof ensureFFmpeg = ensureFFmpeg,
 ): Promise<void> {
   const [id, ...rest] = argv;
   if (id === undefined || id === '--help' || id === '-h') {
@@ -76,6 +79,9 @@ export async function runSectionCommand(
           await ensurePython({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
+          }
+          if (sectionId(id) === 'nine-axis' && needsNineAxisFFmpeg(options)) {
+            await prepareFFmpeg({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }
         }
       } finally { await taskLog.flush(); }

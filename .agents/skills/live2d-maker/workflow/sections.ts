@@ -10,13 +10,12 @@ import { section as clothingPart } from '../clothing-part-layering/run.ts';
 import { runWorkflow as characterRaster, help as characterRasterHelp } from '../raster-layering/run.ts';
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
-import { runWorkflow as nineAxis, isArtworkOnly, help as nineAxisHelp } from '../nine-axis/run.ts';
+import { runWorkflow as nineAxis, help as nineAxisHelp } from '../nine-axis/run.ts';
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
-import { requireFFmpeg } from './ffmpeg.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
@@ -24,7 +23,7 @@ import { loadWorkflowEnvironment } from '../shared/codex/environment.ts';
 import { defaultAgentConcurrency, shareAgentSlots, type AgentSlots } from '../shared/agents/runtime.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 
-const sectionOptionKeys = ['dir', 'krita', 'ffmpeg', 'knowledge', 'standard', 'shadowMode', 'jobs', 'size'] as const;
+const sectionOptionKeys = ['dir', 'krita', 'knowledge', 'standard', 'shadowMode', 'jobs', 'size'] as const;
 type SectionOptions = Pick<TaskOptions, typeof sectionOptionKeys[number]>;
 
 export function sectionOptionsFrom(source: SectionOptions): SectionOptions {
@@ -108,10 +107,7 @@ export const sections = {
   'nine-axis': {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {
-      const artworkOnly = isArtworkOnly(options.step?.split('/')[0]);
       const environment = loadWorkflowEnvironment();
-      if (!artworkOnly) await requireFFmpeg({ from: 'nine-axis', to: 'nine-axis',
-        ffmpeg: options.ffmpeg ? resolveInput(options.name, options.ffmpeg, options.dir) : environment.codex.env?.ASTRA_STUDIO_FFMPEG });
       const retryVideo = action === 'retry' && (!options.step || ['step02_video', 'step04_angles', 'step04_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
       if (options.krita && options.step !== headPhysicsStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.codex.env);

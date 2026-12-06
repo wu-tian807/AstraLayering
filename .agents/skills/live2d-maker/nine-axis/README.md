@@ -6,7 +6,7 @@
 
 ## 依赖与视频配置
 
-九轴需要 **Krita、FFmpeg 和首帧图生视频服务**。在全局设置选择已安装或解压的 FFmpeg 可执行文件；Krita 与 FFmpeg 共用浏览、扫描和点选功能。
+九轴需要 **Krita 和首帧图生视频服务**。抽帧使用的 LGPL 静态 FFmpeg 在九轴启动时自动准备到 skill 目录下的 `data/ffmpeg/`，无需手动安装或配置。
 
 在“管线配置 → 环境与模型”的“视频模型”和“视频服务”中配置，也可以编辑 skill 目录下的 `.env`：
 
@@ -26,12 +26,12 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个制作方向或轮次的输入、先验、制作流程与验收直接写在自己的步骤提示词中，一次加载一份完整正文。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
 
 ```sh
-pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita --ffmpeg /绝对路径/ffmpeg
+pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita
 ```
 
 独立 section 启动无状态，每次传入运行目录、knowledge 和软件路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
-选帧 agent 使用 `extract_video_frame` 工具提取参考帧，工具负责调用指定的 FFmpeg。
+选帧 agent 使用 `extract_video_frame` 工具提取参考帧，工具负责调用管线自动准备的 FFmpeg。
 
 ## 制作流程
 

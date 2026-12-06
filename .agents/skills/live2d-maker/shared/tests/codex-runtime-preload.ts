@@ -6,6 +6,8 @@ const build = new URL('../../patches/codex/build.ts', import.meta.url).href;
 const marker = 'export async function ensurePatchedCodex(options: Options = {}, services: Services = {}): Promise<string> {';
 const upscale = new URL('../upscayl.ts', import.meta.url).href;
 const upscaleMarker = '}: InstallServices = {}): Promise<string> {';
+const ffmpeg = new URL('../ffmpeg.ts', import.meta.url).href;
+const ffmpegMarker = '}: FFmpegInstallServices = {}): Promise<string> {';
 const upscaleEnvironment = new URL('../upscale-environment.ts', import.meta.url).href;
 const environmentMarker = 'export async function probeUpscaleEnvironment(): Promise<UpscaleEnvironment> {';
 const python = new URL('../python.ts', import.meta.url).href;
@@ -14,7 +16,7 @@ const pythonInstalledMarker = 'export async function installedManagedPython(serv
 registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (url !== build && url !== upscale && url !== upscaleEnvironment && url !== python) return result;
+    if (url !== build && url !== upscale && url !== ffmpeg && url !== upscaleEnvironment && url !== python) return result;
     const source = typeof result.source === 'string' ? result.source : Buffer.from(result.source as Uint8Array).toString('utf8');
     if (url === python) {
       if (!source.includes(pythonEnsureMarker) || !source.includes(pythonInstalledMarker)) {
@@ -37,6 +39,11 @@ registerHooks({
       return { ...result, source: source.replace(upscaleMarker, upscaleMarker +
         '\n  if (process.env.ASTRA_TEST_UPSCALE_UNAVAILABLE) throw new Error("unexpected Upscayl download");' +
         '\n  if (process.env.ASTRA_TEST_UPSCAYL) return process.env.ASTRA_TEST_UPSCAYL;') };
+    }
+    if (url === ffmpeg) {
+      if (!source.includes(ffmpegMarker)) throw new Error('FFmpeg test installer signature changed');
+      return { ...result, source: source.replace(ffmpegMarker, ffmpegMarker +
+        '\n  if (process.env.ASTRA_TEST_FFMPEG) return process.env.ASTRA_TEST_FFMPEG;') };
     }
     if (!source.includes(marker)) throw new Error('Codex test runtime builder signature changed');
     return { ...result, source: source.replace(marker, marker + '\n  if (process.env.ASTRA_TEST_CODEX_EXECUTABLE) return process.env.ASTRA_TEST_CODEX_EXECUTABLE;') };

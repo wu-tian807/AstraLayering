@@ -66,7 +66,7 @@ async function fixture(t: TestContext, withShadows = false, withRemaining = true
   const build=async()=>materialize(output,await buildHair(output,upstream,undefined,materialize));
   const options={name:'case',dir:root,step:'step08_hair'};
   const dependencies={environment:loadWorkflowEnvironment({}),materialize,
-    ffmpegCheck:async()=>assert.fail('the front round uses KRA and existing images, not FFmpeg/video generation'),
+    prepareFFmpeg:async()=>assert.fail('the front round uses KRA and existing images, not FFmpeg/video generation'),
     resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'jaw',directory:upstream}}),
   };
   return {root,task,nine,upstream,output,doc,source,colors,makeKra,materialize,materialRequests,edit,build,options,dependencies};
