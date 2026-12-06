@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { CodexOptions } from '@openai/codex-sdk';
-import { checkCodexCapabilities, type WorkflowEnvironment } from '../codex/environment.ts';
+import { checkCodexCapabilities, type WorkflowEnvironment } from '../harness/environment.ts';
 import { generateImage, validateImageSelection, type ImageArguments, type ImageInput } from './images.ts';
 import { imageProvider, type AgentStep } from './models.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
@@ -24,7 +24,7 @@ export async function createCodexImageRoute(settings: WorkflowEnvironment, step:
   await checkCodexCapabilities(settings, options, { image: true });
   const model = settings.stepImages[step]!;
   const api = settings.imageApis[imageProvider(model,settings.imageRules) as 'openai' | 'google']!;
-  const processing = { ...normalization, env: normalization.env ?? options.env, directory: outputDirectory };
+  const processing = { ...normalization, env: normalization.env ?? options.env ?? settings.env, directory: outputDirectory };
   const token = randomBytes(32).toString('hex');
   const closing = new AbortController();
   const server = createServer(async (request, response) => {

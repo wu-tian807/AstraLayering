@@ -16,7 +16,7 @@ import { buildHead, writeBuilt, type FaceLeft, type HeadInput } from '../head.ts
 import { axisGroups, type AxisGroup } from '../axis-groups.ts';
 import { evaluatePoints, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { readStep } from '../../shared/step-chain.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { readUpstream, startContinuation } from '../continuation.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';

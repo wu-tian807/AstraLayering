@@ -1,5 +1,5 @@
 import { stepKnowledge } from '../knowledge.ts';
-import { CheckFailure, asCheck } from '../codex/checked-turn.ts';
+import { CheckFailure, asCheck } from '../harness/checked-turn.ts';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { StepResult } from './agent.ts';

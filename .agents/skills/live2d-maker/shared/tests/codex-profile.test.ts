@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
 

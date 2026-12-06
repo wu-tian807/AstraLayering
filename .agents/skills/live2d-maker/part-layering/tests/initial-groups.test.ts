@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
-import { formatAgentError } from '../../shared/codex/diagnostics.ts';
+import { formatAgentError } from '../../shared/harness/diagnostics.ts';
 import { GroupStore } from '../../shared/part/groups.ts';
 import { createLayeringSteps } from '../../shared/part/layering-steps.ts';
 import { runLayering } from '../../shared/part/layering.ts';

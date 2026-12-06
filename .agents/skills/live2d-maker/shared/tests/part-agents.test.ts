@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { workflowLogPath } from '../codex/agent-log.ts';
+import { workflowLogPath } from '../harness/agent-log.ts';
 import { AgentCallError, AgentRuntime, retryDelays } from '../agents/runtime.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';

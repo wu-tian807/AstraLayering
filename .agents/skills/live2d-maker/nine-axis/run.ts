@@ -1,15 +1,15 @@
 import { join } from 'node:path';
 import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { agentOutcomeError } from '../shared/codex/diagnostics.ts';
+import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { taskDirectory, resolveInput, resolveRunsDirectory } from '../shared/paths.ts';
 import { stepKnowledge, type KnowledgeRole } from '../shared/knowledge.ts';
 import { rangeSummary, requireStepInputs, runSection, stepName } from '../shared/step-section.ts';
 import { includesStep, resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { agentWorkflowStep } from '../shared/agent-knowledge.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
-import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
-import { CheckFailure, asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
+import { CheckFailure, asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { preflightAgentSteps, sectionAgentSteps } from '../shared/agents/preflight.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
@@ -17,7 +17,7 @@ import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts'
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { createBitmapTool } from '../shared/part/bitmap-tool.ts';
 import { createSvgPreviewTool } from '../shared/part/svg-tools.ts';
-import type { FunctionTool } from '../shared/codex/function-tools.ts';
+import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { finishViews, generateVideo, produceLeftVideo, producePitchVideos, produceCornerVideos, resolveTurnInput, runFrameSelection, checkSelectedFrames, turnViews, viewsY, type ViewY, type Box, type GenerateVideo, type TurnInput, type VideoPrompts } from './turn.ts';
 import { buildHead, finishHead, stepDocument, type Built, type HeadInput } from './head.ts';
 import { buildAngleY, finishAngleY } from './angle-y.ts';
@@ -261,8 +261,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
   const artworkOnly = selectedIds.every(isArtworkOnly);
   const ffmpeg = options.dryRun || artworkOnly ? undefined : await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal });
-  const environment = ffmpeg ? { ...baseEnvironment, codex: { ...baseEnvironment.codex,
-    env: ffmpegEnvironment(ffmpeg, baseEnvironment.codex.env) } } : baseEnvironment;
+  const environment = ffmpeg ? { ...baseEnvironment, env: ffmpegEnvironment(ffmpeg, baseEnvironment.env) } : baseEnvironment;
   let turnInput: Promise<{ input: TurnInput; head: HeadInput }> | undefined;
   const getTurnInput = () => turnInput ??= (async () => {
     const input = await (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
@@ -285,7 +284,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const preflight = () => preflightPromise ??= preflightAgentSteps(environment,
     sectionAgentSteps('nine-axis').filter(step => selectedIds.some(id => agentWorkflowStep(step).split('/')[0] === id)
       || selectedIds.includes('step04_angles') && step === 'nine_axis_outline'),
-    { runsRoot: root, progress, env: environment.codex.env });
+    { runsRoot: root, progress, env: environment.env });
   const video = () => {
     const generate: GenerateVideo = dependencies.generate ?? ((prompt, image, o) => generateVideo(requireVideoApi(environment), prompt, image, o));
     return { model: dependencies.generate ? 'injected' : environment.videoApi?.model, generate };
@@ -294,8 +293,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const krita = async () => {
     if (!sectionKrita) {
       if (!options.krita?.trim()) throw Error('从原 KRA 导出需要 --krita <Krita 可执行文件路径>');
-      const checked = await checkKrita(resolveInput(options.name, options.krita, root), environment.codex.env);
-      sectionKrita = new SectionKrita({ section: directory, krita: checked.executable, env: environment.codex.env, record: join(directory, kritaRecordFile) });
+      const checked = await checkKrita(resolveInput(options.name, options.krita, root), environment.env);
+      sectionKrita = new SectionKrita({ section: directory, krita: checked.executable, env: environment.env, record: join(directory, kritaRecordFile) });
     }
     await sectionKrita.reserve(options.signal, progress); return sectionKrita;
   };

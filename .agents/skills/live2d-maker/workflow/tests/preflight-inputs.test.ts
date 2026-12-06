@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { configureRun, saveRun } from '../state.ts';
 import { preflightTaskInputs } from '../preflight-inputs.ts';
 import { main } from '../run.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { createWorkbench } from '../../../../../web/server.ts';
 
 async function fixture(t: any) {

@@ -1,6 +1,6 @@
 import { knowledgeDirectory } from '../knowledge.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
-import { freshPrompt } from '../codex/fresh-prompt.ts';
+import { freshPrompt } from '../harness/fresh-prompt.ts';
 import { access, lstat, mkdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
@@ -16,14 +16,14 @@ import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
 import { AgvTurn } from './agv-turn.ts';
 import { createMcpBridge } from './mcp.ts';
-import type { WorkflowEnvironment } from '../codex/environment.ts';
+import type { WorkflowEnvironment } from '../harness/environment.ts';
 import { validateModelReasoningEffort, type AgentModel, type Harness } from './models.ts';
 import type { AgentTask, AgentResult, AgentOptions } from './dispatcher.ts';
 import { AgentCallError } from './runtime.ts';
-import { agentCallError } from '../codex/diagnostics.ts';
+import { agentCallError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from './errors.ts';
-import { followNativeLog } from '../codex/native-log.ts';
-import { AgentLog } from '../codex/agent-log.ts';
+import { followNativeLog } from '../harness/native-log.ts';
+import { AgentLog } from '../harness/agent-log.ts';
 import { withNodePath } from '../process-environment.ts';
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { claudeProviderSettings, validateProviderModel } from './providers.ts';
@@ -41,10 +41,10 @@ export function signalAgentProcesses(signal: NodeJS.Signals) {
   for (const child of agentGroups.values()) stopCliProcess(child, signal === 'SIGKILL');
 }
 
-export async function cliExecutable(settings: Pick<WorkflowEnvironment, 'cliPaths' | 'codex'>, harness: Harness): Promise<string> {
+export async function cliExecutable(settings: Pick<WorkflowEnvironment, 'cliPaths' | 'env'>, harness: Harness): Promise<string> {
   const explicit = settings.cliPaths[harness];
   const name = harness === 'agv' ? 'agy' : harness;
-  const candidates = explicit ? [explicit] : (settings.codex.env?.PATH ?? process.env.PATH ?? '').split(delimiter).filter(Boolean)
+  const candidates = explicit ? [explicit] : (settings.env.PATH ?? process.env.PATH ?? '').split(delimiter).filter(Boolean)
     .flatMap(directory => process.platform === 'win32' ? [join(directory, name + '.exe'), join(directory, name + '.cmd')] : [join(directory, name)]);
   for (const path of candidates) {
     let executable;
@@ -133,13 +133,13 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
     // Some CLI releases ignore their config-directory overrides for native history.
     // Give only the child a private home; the host environment and user config stay untouched.
     const managedPython = await installedManagedPython();
-    const baseEnv = withNodePath(settings.codex.env);
+    const baseEnv = withNodePath(settings.env);
     const env = { ...(managedPython ? managedPythonEnvironment(managedPython, baseEnv) : baseEnv),
       HOME: join(data, 'home'), USERPROFILE: join(data, 'home'), TMPDIR: join(log.directory, 'tmp'),
       XDG_CONFIG_HOME: join(data, 'config'), XDG_DATA_HOME: join(data, 'data'), XDG_STATE_HOME: join(data, 'state'), XDG_CACHE_HOME: join(data, 'cache'),
       CLAUDE_CONFIG_DIR: join(data, 'claude'), CLAUDE_CODE_TMPDIR: join(log.directory, 'tmp'),
       ANTIGRAVITY_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'), JETSKI_APP_DATA_DIR: join(data, 'home/.gemini/antigravity-cli'),
-      ANTIGRAVITY_GEMINI_DIR: join(data, 'home/.gemini'), GEMINI_DIR: join(data, 'home/.gemini'), AGY_LLM_GATEWAY_MODELS:settings.codex.env?.AGY_LLM_GATEWAY_MODELS||'',
+      ANTIGRAVITY_GEMINI_DIR: join(data, 'home/.gemini'), GEMINI_DIR: join(data, 'home/.gemini'), AGY_LLM_GATEWAY_MODELS:settings.env.AGY_LLM_GATEWAY_MODELS||'',
     };
     const processEnv: NodeJS.ProcessEnv = env;
     if (model.harness === 'agv') {
@@ -149,35 +149,35 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       else {
         env.AGY_LLM_GATEWAY_MODELS = [...new Set([...(env.AGY_LLM_GATEWAY_MODELS || '').split(',').filter(Boolean), model.model])].join(',');
         if (processEnv.AGY_ADC_AUTH?.trim().toLowerCase() === 'true' && !processEnv.GOOGLE_APPLICATION_CREDENTIALS?.trim()) {
-          const adcFile = defaultAdcCredentialsFile(settings.codex.env ?? process.env);
+          const adcFile = defaultAdcCredentialsFile(settings.env ?? process.env);
           if (adcFile) processEnv.GOOGLE_APPLICATION_CREDENTIALS = adcFile;
         }
       }
     }
     for (const path of [env.TMPDIR, env.CLAUDE_CONFIG_DIR, env.ANTIGRAVITY_APP_DATA_DIR, env.ANTIGRAVITY_GEMINI_DIR]) await mkdir(path, { recursive: true, mode: 0o700 });
     if (model.harness === 'claude') {
-      await syncCredential(data, join(settings.codex.env?.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json'), join(env.CLAUDE_CONFIG_DIR, '.credentials.json'));
+      await syncCredential(data, join(settings.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), '.credentials.json'), join(env.CLAUDE_CONFIG_DIR, '.credentials.json'));
     }
     if (model.harness === 'agv') {
       const nativeAdc = processEnv.AGY_ADC_AUTH?.trim().toLowerCase() === 'true';
       const usesGateway = !!(processEnv.AGY_LLM_GATEWAY_API_KEY?.trim() || processEnv.AGY_LLM_GATEWAY_URL?.trim());
-      const hostHome = settings.codex.env?.HOME?.trim() || homedir();
+      const hostHome = settings.env.HOME?.trim() || homedir();
       await syncMacKeychains(env.HOME, !settings.agvAdc && !nativeAdc && !usesGateway ? hostHome : undefined);
       if (!settings.agvAdc) {
-        const sourceGemini = settings.codex.env?.ANTIGRAVITY_GEMINI_DIR || settings.codex.env?.GEMINI_DIR || join(hostHome, '.gemini');
+        const sourceGemini = settings.env.ANTIGRAVITY_GEMINI_DIR || settings.env.GEMINI_DIR || join(hostHome, '.gemini');
         await syncCredential(data, join(sourceGemini, 'oauth_creds.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'oauth_creds.json'));
         await syncCredential(data, join(sourceGemini, 'google_accounts.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'google_accounts.json'));
-        await syncCredential(data, join(settings.codex.env?.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
+        await syncCredential(data, join(settings.env.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
       }
     }
     const authSettings = join(log.directory, 'auth-settings.json');
     let userSettings: any = {};
-    try { if (model.harness === 'claude') userSettings = JSON.parse(await readFile(join(settings.codex.env?.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')); }
+    try { if (model.harness === 'claude') userSettings = JSON.parse(await readFile(join(settings.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const inherited = { ...(userSettings.apiKeyHelper ? { apiKeyHelper: userSettings.apiKeyHelper } : {}),
       ...(model.harness === 'claude' ? claudeProviderSettings(settings.providers?.claude,model.model) : {}),
       env: Object.fromEntries(Object.entries(userSettings.env || {}).filter(([key]) => /^(ANTHROPIC_|CLAUDE_CODE_USE_|AWS_|AZURE_|GOOGLE_|VERTEX_)/.test(key))
-        .map(([key, value]) => [key, settings.codex.env?.[key] ?? value])) };
+        .map(([key, value]) => [key, settings.env[key] ?? value])) };
     if (model.harness === 'claude' && settings.providers?.claude.connection === 'unified') {
       delete inherited.apiKeyHelper;
       delete inherited.env.ANTHROPIC_AUTH_TOKEN;

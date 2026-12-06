@@ -11,7 +11,7 @@ import { section as clothing } from '../../clothing-raster-layering/run.ts';
 import { runWorkflow } from '../raster/workflow.ts';
 import { seedUpstream } from './upstream-fixture.ts';
 import { deliverRasterStep } from './raster-delivery.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';

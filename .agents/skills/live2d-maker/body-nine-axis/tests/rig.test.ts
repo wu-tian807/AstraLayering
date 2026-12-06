@@ -17,7 +17,7 @@ import { readStepSession } from '../../shared/agents/step-session.ts';
 import type { AgentOptions, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { linkFile } from '../../shared/tests/link-fixture.ts';
 import { flatPaintStack } from '../../shared/tests/paint-stack-fixture.ts';
-import type { FunctionTool } from '../../shared/codex/function-tools.ts';
+import type { FunctionTool } from '../../shared/harness/function-tools.ts';
 import { bodyNineAxisArtifacts, bodyStepFiles } from '../../shared/body-nine-axis.ts';
 import { readBodyProgress, saveBodyProgress } from '../body-progress.ts';
 import { createBodyRigTool, verifyBodyYDelivery } from '../rig-tool.ts';

@@ -2,11 +2,11 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import type { WorkflowEnvironment } from '../codex/environment.ts';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { WorkflowEnvironment } from '../harness/environment.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 import { imageProvider, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { recommendBackground, type BackgroundRecommendation } from './background-selection.ts';
@@ -53,7 +53,7 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
         inputs.push({ bytes, mime: meta.format === 'jpeg' ? 'image/jpeg' : meta.format === 'webp' ? 'image/webp' : 'image/png' });
       }
       const png = await generateImage(api, model, step === 'shadow_maps' ? { ...args, background: 'opaque' } as ImageArguments : args as ImageArguments, inputs, signal,
-        { ...normalization, env: normalization.env ?? settings.codex.env, directory: output });
+        { ...normalization, env: normalization.env ?? settings.env, directory: output });
       const meta = await sharp(png).metadata();
       await mkdir(dirname(savedPath), { recursive: true });
       await writeFile(savedPath, png, { mode: 0o600 });

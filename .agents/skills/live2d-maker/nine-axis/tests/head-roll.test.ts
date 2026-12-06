@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { DEFAULT_HEAD_XY_TO_Z, evaluateHeadCoupledPose, evaluatePoints, hasHeadSecondaryCoupling, headRollLimit,
   HEAD_ROLL_LIMIT, kraReferences, nineAxisCapabilities, validateHeadNineAxis, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { headRollStep } from '../../shared/nine-axis.ts';

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { configurationReport } from '../codex/config-report.ts';
+import { configurationReport } from '../harness/config-report.ts';
 
 test('effective configuration reports environment fallbacks and disabled/enabled compaction without exposing credentials or rewriting files', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'layering-config-report-'));

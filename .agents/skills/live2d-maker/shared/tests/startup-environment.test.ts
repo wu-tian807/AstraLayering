@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, delimiter } from 'node:path';
 import { withNodePath } from '../process-environment.ts';
-import { loadWorkflowEnvironment, workflowCodexOptions } from '../codex/environment.ts';
+import { loadWorkflowEnvironment, workflowCodexOptions } from '../harness/environment.ts';
 import { checkAgentCli, preflightAgentSteps } from '../agents/preflight.ts';
 import { checkKrita } from '../raster/krita.ts';
 
@@ -28,7 +28,7 @@ test('Codex and CLI child environments retain settings and add the current Node 
   assert.equal(codex.env!.PATH, dirname(process.execPath));
   assert.equal(codex.env!.LOCAL_OPTION, 'retained');
   assert.equal(codex.env!.CODEX_HOME, source.CODEX_HOME);
-  assert.equal(settings.codex.env!.PATH, source.PATH);
+  assert.equal(settings.env.PATH, source.PATH);
 });
 
 test('fresh non-Git install probes Codex, Claude and AGV with env-node and never starts model turns', { skip: process.platform === 'win32' }, async t => {

@@ -7,8 +7,8 @@ import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadWorkflowEnvironment, checkCodexCapabilities } from '../codex/environment.ts';
-import { formatAgentError } from '../codex/diagnostics.ts';
+import { loadWorkflowEnvironment, checkCodexCapabilities } from '../harness/environment.ts';
+import { formatAgentError } from '../harness/diagnostics.ts';
 import { runAgent } from '../raster/agent.ts';
 import { runWorkflow } from '../raster/workflow.ts';
 import { section as character } from '../../raster-layering/run.ts';
@@ -28,7 +28,7 @@ test('配置解析保留认证来源，.env 模型后缀是力度，.env 优先�
   const root = await fixture(t);
   const baseline = loadWorkflowEnvironment({ CODEX_HOME: '/existing/codex' }, root);
   assert.deepEqual(baseline.codex.config, {});
-  assert.equal(baseline.codex.env!.CODEX_HOME, '/existing/codex');
+  assert.equal(baseline.env.CODEX_HOME, '/existing/codex');
   assert.deepEqual(baseline.models.medium, { model: 'gpt-6.2-astra', effort: 'low' });
   assert.deepEqual(baseline.models.high, { model: 'gpt-6.2-sol', effort: 'xhigh' });
   assert.equal(baseline.imageCompactThreshold, undefined);
@@ -38,7 +38,7 @@ test('配置解析保留认证来源，.env 模型后缀是力度，.env 优先�
   assert.deepEqual(settings.models.high, { model: 'gpt-6-astra', effort: 'high' });
   assert.equal(settings.codex.codexPathOverride, undefined);
   assert.equal(settings.cliPaths.codex, undefined);
-  assert.equal(settings.codex.env!.codex_path, undefined);
+  assert.equal(settings.env.codex_path, undefined);
   assert.equal(process.env.high_model, undefined);
 });
 
@@ -55,13 +55,13 @@ test('removed layering_ configuration aliases cannot override current runtime se
   ].join('\n'));
   const ignored = loadWorkflowEnvironment({layering_codex_image_compact_threshold:'12'}, root);
   assert.equal(ignored.imageCompactThreshold, undefined);
-  assert.equal(ignored.codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD, undefined);
+  assert.equal(ignored.env.LAYERING_IMAGE_COMPACT_THRESHOLD, undefined);
   assert.equal(ignored.providers!.codex.connection, 'inherited');
   assert.equal(ignored.stepModels.part_pose_judgment.model, 'gpt-6.2-sol');
   assert.equal(ignored.stepImages.part_standardize, 'codex-native');
   const configured = loadWorkflowEnvironment({codex_image_compact_threshold:'49', codex_api_key:'new-secret', codex_base_url:'https://new.example/v1',
     preparation_agent_model:'claude-haiku-5-5-low', default_image_model:'gpt-image-2.5-flare'}, root);
-  assert.equal(configured.codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
+  assert.equal(configured.env.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
   assert.equal(configured.providers!.codex.baseUrl, 'https://new.example/v1');
   assert.equal(configured.stepModels.part_pose_judgment.model, 'claude-haiku-5-5');
   assert.equal(configured.stepImages.part_standardize, 'gpt-image-2.5-flare');
@@ -69,10 +69,10 @@ test('removed layering_ configuration aliases cannot override current runtime se
 
 test('本机 Krita 并发上限来自 .env，默认取 example.env，非正整数直接报错', async t => {
   const root = await fixture(t);
-  assert.equal(loadWorkflowEnvironment({}, root).codex.env!.krita_max_instances, '4');
+  assert.equal(loadWorkflowEnvironment({}, root).env.krita_max_instances, '4');
   await writeFile(join(root, '.env'), 'krita_max_instances=2\n');
-  assert.equal(loadWorkflowEnvironment({}, root).codex.env!.krita_max_instances, '2');
-  assert.equal(loadWorkflowEnvironment({ krita_max_instances: '6' }, root).codex.env!.krita_max_instances, '2');
+  assert.equal(loadWorkflowEnvironment({}, root).env.krita_max_instances, '2');
+  assert.equal(loadWorkflowEnvironment({ krita_max_instances: '6' }, root).env.krita_max_instances, '2');
   await writeFile(join(root, '.env'), 'krita_max_instances=0\n');
   assert.throws(() => loadWorkflowEnvironment({}, root), Error);
 });
@@ -83,8 +83,8 @@ test('Codex ignores executable environment fields and selects only the managed p
   const settings = loadWorkflowEnvironment({ codex_path: '/must-not-run', layering_codex_path: '/also-must-not-run' }, root);
   assert.equal(settings.codex.codexPathOverride, undefined);
   assert.equal(settings.cliPaths.codex, undefined);
-  assert.equal(settings.codex.env!.codex_path, undefined);
-  assert.equal(settings.codex.env!.layering_codex_path, undefined);
+  assert.equal(settings.env.codex_path, undefined);
+  assert.equal(settings.env.layering_codex_path, undefined);
   let prepared = 0;
   await checkCodexCapabilities(settings, settings.codex, {}, async () => { prepared++; return executable; });
   assert.equal(prepared, 1); assert.equal(settings.codex.codexPathOverride, executable);
@@ -103,12 +103,12 @@ test('主模型与生图分别鉴权；只填生图模型不启用，按需准�
   const provider = (settings.codex.config!.model_providers as any).custom;
   assert.equal(provider.base_url, 'https://chat.example/v1');
   assert.equal(provider.env_key, 'provider_api_key');
-  assert.equal(settings.codex.env!.LAYERING_IMAGE_BASE_URL, undefined);
-  assert.equal(settings.codex.env!.LAYERING_IMAGE_API_KEY, undefined);
+  assert.equal(settings.env.LAYERING_IMAGE_BASE_URL, undefined);
+  assert.equal(settings.env.LAYERING_IMAGE_API_KEY, undefined);
   assert.equal(settings.stepImages.part_simplify, 'gpt-image-2.5-sunburst');
   assert.equal(settings.imageApis.openai!.baseUrl, 'https://images.example/v1');
   assert.equal(settings.imageApis.openai!.apiKey, 'image-secret');
-  assert.equal(settings.codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
+  assert.equal(settings.env.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
   assert.ok(!JSON.stringify(settings.codex.config).includes('secret'));
   await assert.rejects(checkCodexCapabilities(settings, settings.codex, {}, async () => { throw new Error('fixture build failure'); }), Error);
   assert.throws(() => loadWorkflowEnvironment({ custom_provider: 'true' }, root), Error);
@@ -142,7 +142,7 @@ test('独立字节预算保留 env 控制权，Codex 明确拒绝缺少字节保
   await writeFile(join(root, '.env'), 'image_compact_threshold=49\nagv_request_compact_mib=80\nclaude_image_compact_threshold=90\n');
   const settings = withCodex(loadWorkflowEnvironment({ codex_request_compact_mib: '28' }, root), executable);
   assert.equal(settings.imageCompactThreshold, 49);
-  assert.equal(settings.codex.env!.LAYERING_REQUEST_COMPACT_BYTES, String(28 * 1048576));
+  assert.equal(settings.env.LAYERING_REQUEST_COMPACT_BYTES, String(28 * 1048576));
   assert.deepEqual(settings.imageBudgets!.agv, { bytes: 80 * 1048576 });
   assert.deepEqual(settings.imageBudgets!.claude, { images: 90 });
   const install = async (version?: number) => {
@@ -152,8 +152,8 @@ test('独立字节预算保留 env 控制权，Codex 明确拒绝缺少字节保
   await install(); await assert.rejects(checkCodexCapabilities(settings), Error);
   await install(1); await checkCodexCapabilities(settings);
   const disabled = loadWorkflowEnvironment({ LAYERING_IMAGE_COMPACT_THRESHOLD: '49', LAYERING_REQUEST_COMPACT_BYTES: '100' }, await fixture(t));
-  assert.equal(disabled.codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD, undefined);
-  assert.equal(disabled.codex.env!.LAYERING_REQUEST_COMPACT_BYTES, undefined);
+  assert.equal(disabled.env.LAYERING_IMAGE_COMPACT_THRESHOLD, undefined);
+  assert.equal(disabled.env.LAYERING_REQUEST_COMPACT_BYTES, undefined);
 });
 
 test('两套 raster 缺产物先返修两次，仍失败则保留该会话；继续时接回同一线程并读取当前环境模型，诊断带最后消息', async t => {

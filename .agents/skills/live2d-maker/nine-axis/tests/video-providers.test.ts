@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {generateVideo} from '../turn.ts';
-import {parseWorkflowEnvironment} from '../../shared/codex/environment.ts';
+import {parseWorkflowEnvironment} from '../../shared/harness/environment.ts';
 import {videoProviders} from '../../shared/video.ts';
 for(const provider of videoProviders)test(`${provider} submits first frame, polls and downloads using its own protocol`,async t=>{
  const requests:{url:string;init?:RequestInit}[]=[];let downloads=0;
@@ -115,7 +115,7 @@ test('OpenRouter H3 resumes an existing 720p job without submitting another one'
 test('video defaults are native, arbitrary model IDs work and invalid providers fail before a request',()=>{
  const config=parseWorkflowEnvironment('video_base_url=https://video.test/api\nvideo_api_key=fixture');
  assert.equal(config.videoApi?.provider,'volcengine');assert.equal(config.videoApi?.model,'doubao-seedance-2-5-260628');
- assert.equal(parseWorkflowEnvironment('video_provider=openai\nnine_axis_view_video_model=my-seedance-2').codex.env!.video_provider,'openai');
+ assert.equal(parseWorkflowEnvironment('video_provider=openai\nnine_axis_view_video_model=my-seedance-2').env.video_provider,'openai');
  assert.equal(parseWorkflowEnvironment('video_provider=minimax\nvideo_base_url=https://api.minimax.cn\nvideo_api_key=fixture\nnine_axis_view_video_model=MiniMax-H3').videoApi?.provider,'minimax');
  assert.throws(()=>parseWorkflowEnvironment('video_provider=unsupported'),Error);
  assert.throws(()=>parseWorkflowEnvironment('nine_axis_view_video_model=*'),Error);

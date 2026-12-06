@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { safePath } from './files.ts';
-import { retryWaitFile } from '../.agents/skills/live2d-maker/shared/codex/agent-log.ts';
+import { retryWaitFile } from '../.agents/skills/live2d-maker/shared/harness/agent-log.ts';
 import { fromTaskPath, toTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
 // throttledUntil: the call holds its slot while waiting to retry until then; retryError is the error as logged, verbatim.

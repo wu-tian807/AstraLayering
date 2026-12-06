@@ -1,6 +1,6 @@
 import { readRun, sectionId } from './state.ts';
 import { executeSection } from './sections.ts';
-import { formatAgentError } from '../shared/codex/diagnostics.ts';
+import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { GroupExecutionError } from '../shared/part/layering.ts';
 import { formatLayeringSummary } from '../shared/part/run.ts';
 import { agentSlotsVariable, ipcAgentSlots } from './agent-slots.ts';

@@ -5,7 +5,7 @@ import { relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { clearTimeout, setTimeout } from 'node:timers';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 import { imageBudget, VisualContext, readVisualSummary, visualErrorStatus } from '../../patches/shared/visual-context.ts';
 
 const helper = fileURLToPath(new URL('./agv-tool.ts', import.meta.url));

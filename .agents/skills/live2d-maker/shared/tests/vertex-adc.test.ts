@@ -7,7 +7,7 @@ import { GoogleAuth } from 'google-auth-library';
 import sharp from 'sharp';
 import { applyAgvAdc } from '../agents/google-adc.ts';
 import { generateImage } from '../agents/images.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 test('AGV keeps subscription, gateway and explicit ADC routing distinct', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'astra-vertex-adc-'));
@@ -16,10 +16,10 @@ test('AGV keeps subscription, gateway and explicit ADC routing distinct', async 
   const inherited = loadWorkflowEnvironment(local, directory);
   assert.equal(inherited.providers?.agv.connection, 'inherited');
   assert.equal(inherited.agvAdc, undefined);
-  assert.equal(inherited.codex.env?.AGY_ADC_AUTH, undefined);
+  assert.equal(inherited.env.AGY_ADC_AUTH, undefined);
   const native = loadWorkflowEnvironment({ ...local, AGY_ADC_AUTH: 'true' }, directory);
   assert.equal(native.providers?.agv.connection, 'inherited');
-  assert.equal(native.codex.env?.AGY_ADC_AUTH, 'true');
+  assert.equal(native.env.AGY_ADC_AUTH, 'true');
 
   const gatewayConfig = { agv_api_key: 'fixture', agv_base_url: 'https://gateway.invalid' };
   const selected = loadWorkflowEnvironment({ ...local, ...gatewayConfig, agv_protocol: 'vertex',
@@ -29,7 +29,7 @@ test('AGV keeps subscription, gateway and explicit ADC routing distinct', async 
   assert.equal(selected.providers?.agv.protocol, 'vertex');
   assert.equal(selected.providers?.agv.baseUrl, undefined);
   assert.equal(selected.providers?.agv.apiKey, undefined);
-  const env = { ...selected.codex.env };
+  const env = { ...selected.env };
   applyAgvAdc(env, selected.agvAdc!);
   assert.equal(env.AGY_ADC_AUTH, 'true');
   assert.equal(env.GEMINI_API_KEY, undefined);
@@ -40,7 +40,7 @@ test('AGV keeps subscription, gateway and explicit ADC routing distinct', async 
   const gateway = loadWorkflowEnvironment({ ...local, ...gatewayConfig, AGY_ADC_AUTH: 'true' }, directory);
   assert.equal(gateway.providers?.agv.connection, 'unified');
   assert.equal(gateway.providers?.agv.protocol, 'genai');
-  assert.equal(gateway.codex.env?.AGY_ADC_AUTH, undefined);
+  assert.equal(gateway.env.AGY_ADC_AUTH, undefined);
 });
 
 test('Nano sends the existing contents and image parts to the Vertex endpoint with ADC', async t => {

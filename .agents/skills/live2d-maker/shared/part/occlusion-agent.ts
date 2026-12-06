@@ -1,7 +1,7 @@
 import { partSteps } from '../step-paths.js';
 import { partStep } from '../agents/models.ts';
-import { checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
+import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { partProfile } from './profile.ts';
 import { partKnowledge } from './group-prompts.ts';
 import { readFile, realpath } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { artifactPath } from './artifact-facts.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { nodeSeed } from './groups.ts';
 import type { OcclusionContext, StepResult } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';

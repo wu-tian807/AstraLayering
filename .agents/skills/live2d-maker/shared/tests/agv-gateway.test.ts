@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ServerResponse } from 'node:http';
 import { createMcpBridge } from '../agents/mcp.ts';
 import { gatewayRequestUrl, genaiGateway, prepareGenaiTools, rewriteGenaiTools, type GatewayEvent } from '../agents/agv-gateway.ts';
-import { ToolCatalog, toolDefinition, toolsDirectory } from '../codex/tool-config.ts';
+import { ToolCatalog, toolDefinition, toolsDirectory } from '../harness/tool-config.ts';
 import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
 const shadowTools = fileURLToPath(new URL('../../shadow/tools/', import.meta.url));

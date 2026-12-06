@@ -1,6 +1,6 @@
 import { parseSectionArguments, sectionRangeHelp } from '../shared/section-options.ts';
-import { formatAgentError } from '../shared/codex/diagnostics.ts';
-import { loadWorkflowEnvironment } from '../shared/codex/environment.ts';
+import { formatAgentError } from '../shared/harness/diagnostics.ts';
+import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
 import { GroupExecutionError } from '../shared/part/layering.ts';
 import { formatLayeringSummary } from '../shared/part/run.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
@@ -35,7 +35,7 @@ export async function runSectionCommand(
   }
   if (args['check-krita']) {
     if (!args.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');
-    log(JSON.stringify(await checkKrita(args.krita, loadWorkflowEnvironment().codex.env), null, 2));
+    log(JSON.stringify(await checkKrita(args.krita, loadWorkflowEnvironment().env), null, 2));
     return;
   }
   if (!args.name?.trim()) throw new Error('必须提供 --name <任务名>。');

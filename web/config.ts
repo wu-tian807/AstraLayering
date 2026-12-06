@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { basename, dirname, extname, join, relative } from 'node:path';
-import { sectionToolDirectories, toolsDirectory } from '../.agents/skills/live2d-maker/shared/codex/tool-config.ts';
+import { sectionToolDirectories, toolsDirectory } from '../.agents/skills/live2d-maker/shared/harness/tool-config.ts';
 import { safePath, webFilePath } from './files.ts';
 
 // The prior-knowledge browser: every file under the configured knowledge directory.

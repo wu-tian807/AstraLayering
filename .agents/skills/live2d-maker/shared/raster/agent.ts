@@ -1,7 +1,7 @@
-import { loadWorkflowEnvironment, type WorkflowEnvironment, type ModelSelection } from '../codex/environment.ts';
-import { CheckFailure, checkedTurn } from '../codex/checked-turn.ts';
+import { loadWorkflowEnvironment, type WorkflowEnvironment, type ModelSelection } from '../harness/environment.ts';
+import { CheckFailure, checkedTurn } from '../harness/checked-turn.ts';
 import type { ThreadEvent } from '@openai/codex-sdk';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { parseAgentModel, type AgentStep } from '../agents/models.ts';
 import { join } from 'node:path';

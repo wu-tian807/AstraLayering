@@ -5,7 +5,7 @@ import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { formatAgentError } from '../shared/codex/diagnostics.ts';
+import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { directoryFor, sectionId, taskStatus, type TaskOptions } from './state.ts';
 import { lastLog, runTask } from './runner.ts';

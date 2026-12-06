@@ -8,9 +8,9 @@ import type { PreparationInput, PreparationReferences } from './preparation-type
 import type { PartProfile } from './profile.ts';
 import { sectionDirectory, resolveRunsDirectory, taskDirectory } from '../paths.ts';
 import { requireCurrentLayout } from '../../workflow/layout.ts';
-import { toolCatalog } from '../codex/tool-config.ts';
+import { toolCatalog } from '../harness/tool-config.ts';
 import { sectionAgentSteps, preflightAgentSteps } from '../agents/preflight.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { agentWorkflowStep } from '../agent-knowledge.ts';
 import { partSteps, stepName, stepNumber } from '../step-paths.js';
@@ -50,7 +50,7 @@ export async function runPartSection(
     ? await section.loadPreparedReferences(input.reference.runName, input.reference.dir, input.reference.standard) : undefined;
   toolCatalog(section.profile.toolsDirectory);
   const environment = agentOptions.environment ?? loadWorkflowEnvironment(agentOptions.env);
-  const normalization = { ...agentOptions.imageNormalization, runsRoot: input.reference.dir ?? agentOptions.imageNormalization?.runsRoot, progress: agentOptions.progress, env: agentOptions.imageNormalization?.env ?? environment.codex.env };
+  const normalization = { ...agentOptions.imageNormalization, runsRoot: input.reference.dir ?? agentOptions.imageNormalization?.runsRoot, progress: agentOptions.progress, env: agentOptions.imageNormalization?.env ?? environment.env };
   if (!adapters.steps) {
     await preflightAgentSteps(environment, sectionAgentSteps(section.profile.id, input.reference.standard)
       .filter(step => includesStep(range, agentWorkflowStep(step))), normalization);

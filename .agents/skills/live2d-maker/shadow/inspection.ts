@@ -10,8 +10,8 @@ import { within } from '../shared/raster/run-store.ts';
 import type { InputIndex } from './preparation.ts';
 import { referencesDirectory } from '../shared/agents/inputs.ts';
 import { taskRootOf, toTaskPath } from '../shared/task-paths.ts';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import type { SectionKrita } from '../shared/krita/section-krita.ts';
 
 const toolFiles = ['inspection.ts', 'native.ts', 'native_job.py', 'delivery.ts'];
