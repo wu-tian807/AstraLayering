@@ -32,7 +32,7 @@ test('custom model declarations extend template rules, local declarations win an
  assert.throws(()=>parseWorkflowEnvironment('default_image_model=unknown-image'),Error);
  for(const key of ['codex_models','claude_models','agv_models','openai_image_models','google_image_models'])assert.throws(()=>parseWorkflowEnvironment(`${key}=**`),key);
 });
-test('GPT Image 2.6 variants and custom image IDs use unchanged static generation and edit parameters',async t=>{
+test('GPT Image 2.6 variants use low moderation for generation and editing',async t=>{
  const png=await sharp({create:{width:2,height:2,channels:4,background:'#ff000080'}}).png().toBuffer();
  const requests:{url:string;init:RequestInit}[]=[];
  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{requests.push({url,init});return Response.json({data:[{b64_json:png.toString('base64')}]});});
@@ -44,6 +44,7 @@ test('GPT Image 2.6 variants and custom image IDs use unchanged static generatio
    assert.equal(request.url,api.baseUrl+(inputs.length?'/images/edits':'/images/generations'));
    const body=inputs.length?Object.fromEntries((request.init.body as FormData).entries()):JSON.parse(request.init.body as string);
    assert.equal(body.model,model);assert.equal(body.background,'transparent');assert.equal(body.output_format,'png');assert.equal(body.size,'1024x1024');assert.equal(body.quality,'high');
+   assert.equal(body.moderation,model==='custom-image-v2'?undefined:'low');
    if(inputs.length)assert.ok(body.image instanceof Blob);
   }
  }

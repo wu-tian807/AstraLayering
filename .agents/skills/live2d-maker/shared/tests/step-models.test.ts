@@ -211,6 +211,8 @@ test('custom image edit transports original prompts and images over both protoco
       assert.equal(req.url, '/v1beta/models/gemini-nano-banana-2.1:generateContent');
       assert.equal(req.headers['x-goog-api-key'], 'image-test-secret');
       const body = JSON.parse(bytes.toString());
+      assert.equal(body.safetySettings.length, 4);
+      assert.ok(body.safetySettings.every((setting: { threshold: string }) => setting.threshold === 'OFF'));
       assert.ok(body.contents[0].parts[0].text.replace(/\r\n/g, '\n').startsWith('原样的绘制提示词\n\n'));
       assert.deepEqual(Buffer.from(body.contents[0].parts[1].inlineData.data, 'base64'), png);
       res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: png.toString('base64') } }] } }] }));
@@ -219,6 +221,7 @@ test('custom image edit transports original prompts and images over both protoco
       assert.ok(bytes.includes(Buffer.from('原样的绘制提示词'))); assert.ok(bytes.includes(png));
       const form = await new Request('http://localhost', { method: 'POST', headers: { 'content-type': req.headers['content-type']! }, body: new Uint8Array(bytes) }).formData();
       assert.equal(form.get('background'), expectedBackground);
+      assert.equal(form.get('moderation'), expectedBackground === 'transparent' ? 'low' : null);
       if (expectedBackground === 'transparent') assert.equal(form.get('prompt'), '原样的绘制提示词');
       else assert.ok(String(form.get('prompt')).length > 0);
       res.end(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] }));
