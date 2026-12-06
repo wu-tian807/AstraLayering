@@ -51,14 +51,15 @@ export async function checkAgentCli(settings: WorkflowEnvironment, harness: Harn
   }
 }
 
-export function sectionAgentSteps(section: SectionId, _standard = false, shadowMode: 'mask' | 'normal-depth' = 'mask'): AgentStep[] {
+export function sectionAgentSteps(section: SectionId, _standard = false): AgentStep[] {
   return (Object.keys(stepModelSlots) as AgentStep[]).filter(step => {
     if (section === 'part-layering') return step.startsWith('part_') && step !== 'part_pose_judgment';
     if (section === 'clothing-part-layering') return step.startsWith('clothing_') && !step.startsWith('clothing_raster_');
     if (section === 'raster-layering') return step.startsWith('raster_');
     if (section === 'clothing-raster-layering') return step.startsWith('clothing_raster_');
     if (section === 'nine-axis') return step.startsWith('nine_axis_');
-    if (section === 'shadow') return step === (shadowMode === 'mask' ? 'shadow_mask' : 'shadow_maps');
+    if (section === 'shadow') return step === 'shadow_mask';
+    if (section === 'normal-depth') return step === 'shadow_maps';
     return step === 'assembly';
   });
 }

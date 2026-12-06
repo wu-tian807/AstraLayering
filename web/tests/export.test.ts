@@ -28,7 +28,7 @@ test('exported snapshot preserves section/group states, reports and KRA previews
   await rm(join(destination, 'shadow/step01_mask/.completed'));
   const legacy = await snapshot(destination, f.name, join(f.base, 'archive'));
   assert.equal(legacy.sections[1].states.step01, 'pending');
-  assert.equal(legacy.sections[5].states.mask, 'pending');
+  assert.equal(legacy.sections.find(section => section.id === 'shadow')?.states.step01, 'pending');
   await rm(join(destination, 'raster-layering/step01/character-depth.kra'));
   const missing = await snapshot(destination, f.name, join(f.base, 'archive'));
   assert.equal(missing.sections[1].states.step01, 'pending');

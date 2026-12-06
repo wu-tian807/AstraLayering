@@ -1,4 +1,3 @@
-import { parseSectionArguments as parseRunArguments } from '../../shared/section-options.ts';
 import { withCodex } from '../../shared/tests/fake-codex.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 // First, so a direct `node --test` of this file also keeps its own Krita slots and
@@ -86,28 +85,41 @@ async function fixture(t: TestContext) {
   };
   return { root, task, source, color, kra, options, deps, deliver, inspectNative };
 }
-test('默认蒙版；全局保存、透传并仅预检所选 step01', async t => {
+test('蒙版固定执行；可选法线深度和蒙版并行，续跑沿用开关', { timeout: 5000 }, async t => {
   nodeExecutables(t);
-  assert.equal(parseRunArguments(['--name', 'case', '--knowledge', 'knowledge']).shadowMode, 'mask');
-  assert.throws(() => parseRunArguments(['--name', 'case', '--knowledge', 'knowledge', '--shadow-mode', 'unknown']));
-  const parsed = parseArguments(['--name', 'case', '--shadow-mode', 'normal-depth']);
-  assert.ok(parsed.mode !== 'help'); assert.equal(parsed.options.shadowMode, 'normal-depth');
-  assert.deepEqual(sectionAgentSteps('shadow', false, 'mask'), ['shadow_mask']);
-  assert.deepEqual(sectionAgentSteps('shadow', false, 'normal-depth'), ['shadow_maps']);
+  const parsed = parseArguments(['--name', 'case', '--normal-depth']);
+  assert.ok(parsed.mode !== 'help'); assert.equal(parsed.options.normalDepth, true);
+  assert.throws(() => parseArguments(['--name', 'case', '--normal-depth', '--no-normal-depth']));
+  assert.deepEqual(sectionAgentSteps('shadow'), ['shadow_mask']);
+  assert.deepEqual(sectionAgentSteps('normal-depth'), ['shadow_maps']);
   const f = await fixture(t);
   assert.equal(f.deps.environment.stepImages.shadow_mask, undefined);
-  // Raster image generation follows the step's image model: the mask step has none.
   assert.ok(f.deps.environment.stepImages.shadow_maps);
-  await runTask({ ...f.options, from: 'shadow', to: 'shadow', shadowMode: 'normal-depth' }, {
-    ...f.deps, execute: async (id, run) => {
-      assert.equal(id, 'shadow'); assert.equal(run.shadowMode, 'normal-depth'); return { summary: 'maps' };
-    },
-  });
-  assert.equal((await readRun(f.task))?.shadowMode, 'normal-depth');
-  await runTask({ name: 'case', dir: f.root }, { ...f.deps, execute: async (_id, run) => {
-    assert.equal(run.shadowMode, 'normal-depth'); return { summary: 'resumed' };
+  const route = { ...f.options, from: 'shadow', to: 'shadow' } as const;
+  const ids: string[] = [];
+  const deps = { ...f.deps, execute: async (id: string) => {
+    ids.push(id); return { summary: id, output: id + '/delivery' };
+  } };
+  await runTask(route, deps);
+  assert.deepEqual(ids.splice(0), ['shadow']);
+  const pending = Promise.withResolvers<void>();
+  const joined = await runTask({ ...route, normalDepth: true }, { ...f.deps, execute: async (id, run) => {
+    assert.equal(run.normalDepth, true);
+    if (id === 'shadow') {
+      const timer = setTimeout(() => pending.reject(new Error('法线深度未与蒙版并行')), 1000);
+      try { await pending.promise; } finally { clearTimeout(timer); }
+    } else { assert.equal(id, 'normal-depth'); pending.resolve(); }
+    return deps.execute(id);
   } });
-  assert.equal((await taskStatus(f.options)).sections[0].mode, 'normal-depth');
+  assert.deepEqual(ids.toSorted(), ['normal-depth', 'shadow']);
+  assert.equal(joined.output, 'shadow/delivery');
+  assert.equal((await readRun(f.task))?.normalDepth, true);
+  const sections = await taskStatus(f.options);
+  assert.deepEqual(sections.sections.map(section => section.id), ['shadow', 'normal-depth']);
+  await runTask({ ...route, normalDepth: false }, deps);
+  assert.deepEqual((await taskStatus(f.options)).sections.map(section => section.id), ['shadow']);
+  await runTask({ ...route, from: 'normal-depth', to: 'normal-depth' }, deps);
+  assert.deepEqual((await taskStatus(f.options)).sections.map(section => section.id), ['normal-depth']);
 });
 test('dry-run and missing upstream neither dispatch the agent nor create step state', async t => {
   const f = await fixture(t);
@@ -130,7 +142,7 @@ test('公共步骤范围只接受本次选中的 Shadow 分支', async t => {
   await assert.rejects(runWorkflow({ ...options, selection: { fromStep: 'step01_mask' } }, deps), Error);
   await runWorkflow({ ...options, selection: { fromStep: 'step01' } }, deps);
   assert.equal(calls, 0);
-  await assert.rejects(readFile(join(f.task, 'shadow/step01_normal-depth/.running')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(f.task, 'normal-depth/step01_normal-depth/.running')), { code: 'ENOENT' });
 });
 test('中断保留同模式 thread；两种 step01 产物共存，重跑只检查选择的产物', async t => {
   const f = await fixture(t); let calls = 0;
@@ -159,13 +171,14 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
   // The missing audit report is not needed by any pending step.
   await rm(join(f.task, 'shadow/step01_mask/report.md'));
   await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('completed step must be kept') });
-  assert.equal(JSON.parse(await readFile(join(f.task, 'shadow/selection.json'), 'utf8')).mode, 'normal-depth');
+  assert.equal(JSON.parse(await readFile(join(f.task, 'normal-depth/selection.json'), 'utf8')).mode, 'normal-depth');
+  assert.equal(JSON.parse(await readFile(join(f.task, 'shadow/selection.json'), 'utf8')).mode, 'mask');
   assert.deepEqual(await readFile(join(f.source, 'character-assembled.kra')), Buffer.from(f.kra));
 });
 test('法线深度发布失败保持步骤未完成，继续时只补发布', async t => {
   const f = await fixture(t);
   const options = { ...f.options, shadowMode: 'normal-depth' as const };
-  const output = join(f.task, 'shadow/step01_normal-depth');
+  const output = join(f.task, 'normal-depth/step01_normal-depth');
   const lighting = join(f.task, 'lighting');
   await writeFile(lighting, 'blocks publication');
 
@@ -181,7 +194,7 @@ test('法线深度发布失败保持步骤未完成，继续时只补发布', as
   await assert.rejects(readFile(join(output, '.running')), { code: 'ENOENT' });
   assert.deepEqual(await readFile(join(lighting, 'normal.png')), saved);
   assert.deepEqual(await readFile(join(lighting, 'depth.png')), await readFile(join(output, 'depth.png')));
-  assert.equal(JSON.parse(await readFile(join(f.task, 'shadow/selection.json'), 'utf8')).mode, 'normal-depth');
+  assert.equal(JSON.parse(await readFile(join(f.task, 'normal-depth/selection.json'), 'utf8')).mode, 'normal-depth');
 });
 test('已完成的法线深度步骤不重新生成或发布', async t => {
   const f = await fixture(t);
@@ -191,9 +204,9 @@ test('已完成的法线深度步骤不重新生成或发布', async t => {
     assert.ok(!request.tools?.some(tool => tool.name === 'krita'));
     return f.deliver(request);
   } });
-  const output = join(f.task, 'shadow/step01_normal-depth');
+  const output = join(f.task, 'normal-depth/step01_normal-depth');
   const normal = await readFile(join(output, 'normal.png'));
-  assert.deepEqual((await readdir(join(f.task, 'shadow'))).filter(name => name.startsWith('step')), ['step01_normal-depth']);
+  assert.deepEqual((await readdir(join(f.task, 'normal-depth'))).filter(name => name.startsWith('step')), ['step01_normal-depth']);
   await rm(join(output, 'source.json'));
   await rm(join(f.task, 'lighting'), { recursive: true });
   await runWorkflow(options, { ...f.deps, agent: async () => assert.fail('completed maps must be reused') });

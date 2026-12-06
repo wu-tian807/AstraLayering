@@ -10,17 +10,19 @@ import { prepareMaps, validateDelivery } from './delivery.ts';
 import { prepareMaskReferences } from './preparation.ts';
 import { createInspectionTool } from './inspection.ts';
 
-export const help = `shadow — Live2D 投影阴影或整图法线＋深度
+export const help = `shadow — 制作 Live2D 投影阴影蒙版
 pnpm shadow --name <任务名> --krita <可执行文件> --knowledge <先验知识目录> [--dir <绝对运行根目录>]
---shadow-mode mask|normal-depth 选择本次走哪个 step01，独立入口默认 mask。
---dry-run 只检查输入和 Krita、展示提示词，不调用模型、不写文件。
-读取同名 character-assembly 的 KRA / PNG、simplified 参考和两套 part 的分组与遮挡顺序；产物位于 shadow/step01_<模式>/。
-独立入口不保存配置，每次都须带 --krita 与 --knowledge（完整替换 skill 自带的 knowledge/）；两种模式各自保存 thread 和完成标记，交付前核对原尺寸、配准与绑定。
-总入口：pnpm start --name <任务名> --from shadow --to shadow --shadow-mode <模式>。
+--dry-run 检查输入和 Krita，并展示提示词。
+产物位于 shadow/step01_mask/。总入口用 --from shadow --to shadow 单独执行。
+`;
+export const normalDepthHelp = `normal-depth — 生成整图法线和深度贴图
+pnpm section normal-depth --name <任务名> --knowledge <先验知识目录> [--dir <绝对运行根目录>]
+读取同名 character-assembly 的产物，单独验收并发布贴图到 lighting/。
+总入口用 --normal-depth 随蒙版一起生成，或用 --from normal-depth --to normal-depth 单独执行。
 `;
 export function makeSection(mode: ShadowMode): KritaSection<ShadowInput> {
   const steps = stepsFor(mode);
-  return { id: 'shadow', steps,
+  return { id: mode === 'mask' ? 'shadow' : 'normal-depth', steps,
     resolveInput: resolveShadowInput, validateInput: isShadowInput,
     inputDirectories, buildPrompt,
     upstreamStep: assemblyStep,

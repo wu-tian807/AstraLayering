@@ -1,4 +1,3 @@
-import { shadowMode } from '../shared/shadow.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { fork } from 'node:child_process';
 import { mkdir, open } from 'node:fs/promises';
@@ -7,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
-import { directoryFor, readRun, sectionId, taskPreparationRoute, taskStatus, type TaskOptions } from './state.ts';
+import { directoryFor, liveOptionsMessage, readRun, sectionId, taskExecutionRoute, taskStatus, type TaskOptions } from './state.ts';
 import { lastLog, runTask } from './runner.ts';
 import { requestTaskStop } from './control.ts';
 import { preflightKrita } from './krita.ts';
@@ -35,11 +34,12 @@ export const help = [
   '--knowledge <目录> 用该目录完整替换 skill 自带的 knowledge/ 先验知识，不回退；记录在 run.json，续跑省略沿用。',
   '  启动、继续、恢复、重试前先检查其中全部文件，缺失则拒绝运行并写入 workflow.log。',
   '--from / --to <管线> 选择连续范围，默认从人物 part 到阴影制作；只制作一个管线时两者相同。',
-  '--live 在阴影后自动接续头部九轴，需要开启 --standard；--no-live 关闭自动接续。',
+  '--live 在首次启动时开启阴影后的头部九轴，需要开启 --standard。首次省略时默认关闭。',
+  '  继续、恢复、重试沿用已保存的自动九轴设置。修改设置请用工作台的「执行参数」。',
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
-  '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、nine-axis',
-  '--shadow-mode mask|normal-depth 选择阴影路线，首次默认 mask；续跑省略沿用保存值。',
+  '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、normal-depth、nine-axis',
+  '--normal-depth 在制作 Live2D 蒙版的同时生成法线和深度图，默认关闭。--no-normal-depth 关闭，续跑省略沿用保存值。',
   '--jobs <正整数> 整次运行所有管线（含 raster、组装、阴影）共用的 agent 名额，默认 3；并行管线不增加总并发。',
   '--size <1K|2K|3K|4K> 设置分辨率档位，首次默认 1K，续跑省略则沿用保存值。',
   '首次准备人物参考须指定 --standard 或 --no-standard，续跑省略则沿用已保存的选择。',
@@ -51,8 +51,8 @@ export const help = [
 export function parseArguments(args: string[]) {
   const { values } = parseArgs({ args, options: {
     name: { type: 'string' }, dir: { type: 'string' }, image: { type: 'string' }, krita: { type: 'string' }, knowledge: { type: 'string' },
-    'shadow-mode': { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, jobs: { type: 'string' }, size: { type: 'string' },
-    standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' }, live: { type: 'boolean' }, 'no-live': { type: 'boolean' },
+    'normal-depth': { type: 'boolean' }, 'no-normal-depth': { type: 'boolean' }, from: { type: 'string' }, to: { type: 'string' }, jobs: { type: 'string' }, size: { type: 'string' },
+    standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' }, live: { type: 'boolean' },
     background: { type: 'boolean' }, 'background-worker': { type: 'boolean' },
     status: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     continue: { type: 'boolean' }, resume: { type: 'boolean' }, retry: { type: 'boolean' },
@@ -61,18 +61,19 @@ export function parseArguments(args: string[]) {
   if (values.help) return { mode: 'help' as const };
   if (!values.name) throw new Error('请提供 --name <任务名>。');
   if (values.standard && values['no-standard']) throw new Error('--standard 与 --no-standard 不能同时使用。');
-  if (values.live && values['no-live']) throw new Error('--live 与 --no-live 不能同时使用。');
+  if (values['normal-depth'] && values['no-normal-depth']) throw new Error('--normal-depth 与 --no-normal-depth 不能同时使用。');
   const options: TaskOptions = { name: values.name, dir: values.dir, image: values.image, krita: values.krita, knowledge: values.knowledge,
     size: values.size === undefined ? undefined : sectionSize(values.size),
     standard: values['no-standard'] ? false : values.standard,
-    live: values['no-live'] ? false : values.live,
-    shadowMode: values['shadow-mode'] === undefined ? undefined : shadowMode(values['shadow-mode']),
+    live: values.live,
+    normalDepth: values['no-normal-depth'] ? false : values['normal-depth'],
     from: values.from ? sectionId(values.from) : undefined, to: values.to ? sectionId(values.to) : undefined,
     jobs: values.jobs === undefined ? undefined : Number(values.jobs) };
   directoryFor(options);
   if (options.jobs !== undefined && (!Number.isSafeInteger(options.jobs) || options.jobs < 1)) throw new Error('--jobs 必须为正整数。');
   const actions = (['continue', 'resume', 'retry'] as const).filter(action => values[action]);
   if (actions.length > 1) throw new Error('--continue、--resume 和 --retry 只能选一个。');
+  if (actions.length && options.live) throw new Error(liveOptionsMessage);
   if ((values.section !== undefined || values.step !== undefined) && !actions.length) throw new Error('--section / --step 需与 --continue、--resume 或 --retry 一起使用。');
   if (values.step !== undefined && values.section === undefined) throw new Error('--step 需同时提供 --section。');
   if (values.section !== undefined && values.step === undefined && actions[0] !== 'continue') throw new Error('只给 --section 时仅可 --continue；恢复或重试请用 --step 指定步骤。');
@@ -85,7 +86,7 @@ export function parseArguments(args: string[]) {
   if (values.json && !values.status) throw new Error('--json 只能与 --status 一起使用。');
   if (values.status || values.stop) {
     if (values.image || values.krita || values.knowledge || values.from || values.to || values.jobs || options.size !== undefined
-      || options.standard !== undefined || options.shadowMode !== undefined || options.live !== undefined) throw new Error('查询或停止时不修改启动配置。');
+      || options.standard !== undefined || options.normalDepth !== undefined || options.live !== undefined) throw new Error('查询或停止时不修改启动配置。');
   }
   if (values.stop) return { mode: 'stop' as const, options };
   // Without --section the action applies to the whole task; with it and no --step, to that section.
@@ -96,13 +97,13 @@ export function parseArguments(args: string[]) {
 
 export async function startBackground(options: TaskOptions): Promise<number> {
   const directory = directoryFor(options);
-  taskPreparationRoute(options, await readRun(directory));
+  taskExecutionRoute(options, await readRun(directory));
   await mkdir(directory, { recursive: true });
   const log = await retryLogOpen(() => open(join(directory, taskLogName), 'a', 0o600));
   const args = ['--background-worker', '--name', options.name];
-  if (options.shadowMode !== undefined) args.push('--shadow-mode', options.shadowMode);
+  if (options.normalDepth !== undefined) args.push(options.normalDepth ? '--normal-depth' : '--no-normal-depth');
   if (options.standard !== undefined) args.push(options.standard ? '--standard' : '--no-standard');
-  if (options.live !== undefined) args.push(options.live ? '--live' : '--no-live');
+  if (options.live) args.push('--live');
   for (const key of ['dir', 'image', 'krita', 'knowledge', 'from', 'to', 'jobs', 'size'] as const) {
     if (options[key] !== undefined) args.push('--' + key, String(options[key]));
   }

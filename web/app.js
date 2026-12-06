@@ -1,7 +1,7 @@
 import { processFileList } from './process-files.js';
 import { sectionSteps as stepTemplates, groupLayers, groupPhases, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, reviewReportText, replacementGroupDraft,
- latestKraPreview, statusNames, displayStatus, statusLabel } from './progress.js';
+ latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
 import { morph } from './dom-morph.js';
@@ -55,16 +55,23 @@ const state = {
 const stages = [
  {name:'人物分块',id:'part-layering'}, {name:'人物绘制',id:'raster-layering'},
  {name:'衣服分块',id:'clothing-part-layering'}, {name:'衣服绘制',id:'clothing-raster-layering'},
- {name:'穿戴组装',id:'character-assembly'}, {name:'阴影制作',id:'shadow'},
+ {name:'穿戴组装',id:'character-assembly'}, {name:'阴影蒙版',id:'shadow'},
  {name:'头部九轴',id:'nine-axis'}, {name:'身体九轴',id:'body-nine-axis'},
+ {name:'模拟光照',id:'normal-depth'},
 ];
-const runnableStages=stages.filter(stage=>initial.sections?initial.sections.includes(stage.id):!['nine-axis','body-nine-axis'].includes(stage.id));
+const runnableStages=(initial.sections||stages.slice(0,6).map(stage=>stage.id)).map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
+const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
+const visibleStage=index=>{
+ const section=data.sections[index];
+ const observed=Boolean(section?.steps?.length||Object.keys(section?.previews??{}).length);
+ return workflowSectionVisible(stages[index].id,data.run,observed);
+};
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
-const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,6,7];
+const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,8,6,7];
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));
 const isRasterSection = index => ['raster-layering','clothing-raster-layering'].includes(stages[index]?.id);
 const hasKraPreview = index => isRasterSection(index)||stages[index]?.id==='character-assembly'
- ||stages[index]?.id==='shadow'&&data.sections[index]?.mode==='mask';
+ ||stages[index]?.id==='shadow';
 async function post(path, value) {
  const response = await fetch('./api/'+path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dir:state.directory,...value})});
  const result = await response.json(); if(!response.ok)throw Object.assign(new Error(result.error),{krita:result.krita}); return result;
@@ -137,6 +144,10 @@ const available = items => (items||[]).flatMap(item=> {
 function applySnapshot(next) {
  data=next; archivedFiles=new Set(data.files); assetLookup.clear();
  data.sections=stages.map(stage=>next.sections.find(section=>section.id===stage.id)||{id:stage.id,states:{},messages:{},reports:{},steps:[]});
+ if(!visibleStage(state.stage)) {
+  state.stage=0;state.selectedStep=defaultStep(0);state.asset=null;state.inspect=false;
+  if(state.page==='preview')updateViewURL();
+ }
  if(state.asset?.kind==='image'&&state.asset.path.endsWith('.kra')) {
   const source=state.asset.sharedPreview?latestKraPreview(data.sections[state.stage]?.previews):data.sections[state.stage]?.previews?.[state.selectedStep];
   if(source){state.asset={...state.asset,path:source.path};if(state.asset.sharedPreview)state.selectedStep=source.stepId;}
@@ -209,7 +220,7 @@ async function readTaskSnapshot(version,force) {
  if(version!==refreshVersion)return;
  const fingerprint=JSON.stringify({next,tasks});
  // Interaction may defer artifact redraws, but must never hide a stopped runner.
- const executionState=value=>JSON.stringify([value.status,value.runnerAlive,value.lockHeld,value.run?.live,value.run?.from,value.run?.to,(value.sections||[]).map(section=>[section.id,section.status,section.states,section.krita])]);
+ const executionState=value=>JSON.stringify([value.status,value.runnerAlive,value.lockHeld,value.run?.live,value.run?.normalDepth,value.run?.from,value.run?.to,(value.sections||[]).map(section=>[section.id,section.status,section.states,section.krita])]);
  const executionChanged=executionState(next)!==executionState(data);
  const focused=document.activeElement;
  const treeControl=focused?.dataset?.treeSearch!==undefined?'data-tree-search':focused?.dataset?.treeDepth!==undefined?'data-tree-depth':null;
@@ -387,19 +398,16 @@ function stepNode(index,step,nested=false) {
   collapsed:state.collapsedSteps,selected:state.inspect&&state.stage===index?state.selectedStep:null});
  const selected=state.inspect&&state.stage===index&&state.selectedStep===step.id;
  const key=`${index}:${step.id}`, closed=state.collapsedSteps.has(key);
- const alternative=step.childrenMode==='alternative', parallel=step.childrenMode==='parallel';
- const mode=stages[index].id==='shadow'&&['mask','normal-depth'].includes(step.id);
- const currentMode=mode&&step.id===(data.run?.shadowMode||'mask');
- const context=step.id==='layers'?groupCycle(index):step.children.length?`<div class="step-children ${alternative?'step-alternatives':parallel?'step-parallel':''}" ${alternative?'role="group" aria-label="阴影方式：二选一"':parallel?'role="group" aria-label="并发制作任务"':''}>${isRasterSection(index)&&step.id==='step01'?reviewNodes(index,step.children):step.children.map((child,i)=>`${alternative&&i?'<span class="alternative-or">OR</span>':''}${stepNode(index,child,true)}`).join('')}</div>`:'';
+ const parallel=step.childrenMode==='parallel';
+ const context=step.id==='layers'?groupCycle(index):step.children.length?`<div class="step-children ${parallel?'step-parallel':''}" ${parallel?'role="group" aria-label="并发制作任务"':''}>${isRasterSection(index)&&step.id==='step01'?reviewNodes(index,step.children):step.children.map(child=>stepNode(index,child,true)).join('')}</div>`:'';
  return `<section class="step-node ${nested?'nested':''} ${step.children.length?'step-container':''} ${isRasterSection(index)&&step.id==='step01'?'raster-review':''} ${closed?'node-collapsed':''} ${step.status} ${selected?'selected':''}" data-node="${index}:${step.id}">
- ${mode?`<div class="mode-choice ${currentMode?'current':''}">${currentMode?'当前方式':'备选方式'}</div>`:''}
  ${flowStepHeading(step,{index,status,closed,esc,icon,statusMark,statusLabel})}
  ${closed?'':`<div class="step-content">
  ${step.id!=='layers'&&(step.note||['standard','simplified','base','clothing'].includes(step.id))?`<p class="step-summary" ${step.note?`title="${esc(step.note)}"`:'aria-hidden="true"'}>${esc(step.note)}</p>`:''}
  ${step.id==='standard'&&!available(stepArtifacts[index][step.id]).some(item=>item.kind==='image')?'<p class="archive-gap" title="人物准备阶段执行后展示标准参考图">尚无标准参考图</p>':''}
  ${context}
  ${reportEvidence(index,step.id)}
- ${artifacts(step.id==='mask'&&stages[index].id==='shadow'?[...rasterItems(index,step.id),...shadowInspectionArtifacts(data.files)]:rasterItems(index,step.id),index,step.id)}
+ ${artifacts(stages[index].id==='shadow'?[...rasterItems(index,step.id),...shadowInspectionArtifacts(data.files)]:rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
  ${data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
  ${processArtifacts(index,step)}
@@ -523,12 +531,12 @@ function preparationPanel() {
 function projectPage() {
  if(!state.name)return `${pageHeading()}<section class="empty-workspace"><h2>开始一次角色制作</h2><p>新建任务并提供一张角色图，或选择已有任务所在的运行目录。</p><p>${esc(state.directory)}</p><button class="primary" data-action="new">新建任务</button></section>`;
  // The character preparation is shared; then the character and clothing lanes run in parallel and merge.
- const cards=indexes=>indexes.filter(index=>stages[index]).map(index=>overviewCard(stages[index],index)).join('');
+ const cards=indexes=>indexes.filter(visibleStage).map(index=>overviewCard(stages[index],index)).join('');
  const column=(kind,title,html)=>html?`<div class="overview-column ${kind}"><small class="overview-column-title">${title}</small>${html}</div>`:'';
  const lanes=[{name:'人物线',stages:[1]},{name:'衣服线',stages:[2,3]}].map(lane=>({...lane,html:cards(lane.stages)})).filter(lane=>lane.html);
  return `${pageHeading()}${preparationPanel()}${runNotice()}<section class="section-overview">
  <div class="overview-heading"><div><h2>管线执行</h2><p>人物分块准备完成后，人物线与衣服线并行执行，共用同一组 agent 名额，在穿戴组装合流。选择管线，打开完整进展图。</p></div></div>
- <div class="overview-flow">${column('overview-start','共同准备',cards([0]))}${lanes.length?`<div class="overview-lanes">${lanes.map(lane=>`<div class="overview-lane"><small class="overview-column-title">${lane.name}</small><div class="overview-lane-cards">${lane.html}</div></div>`).join('')}</div>`:''}${column('overview-merge','合流',cards(mergeStages))}</div><p class="route-summary">${data.run?`本次路线：${esc(stages.find(stage=>stage.id===data.run.from)?.name)} → ${esc(stages.find(stage=>stage.id===data.run.to)?.name)}${data.run.to==='nine-axis'?' · 含头部九轴':' · 九轴未加入本次路线'}`:'尚未保存执行路线'}；可在“执行参数”中保存下一次执行的设置。</p></section>`;
+ <div class="overview-flow">${column('overview-start','共同准备',cards([0]))}${lanes.length?`<div class="overview-lanes">${lanes.map(lane=>`<div class="overview-lane"><small class="overview-column-title">${lane.name}</small><div class="overview-lane-cards">${lane.html}</div></div>`).join('')}</div>`:''}${column('overview-merge','合流',cards(mergeStages))}</div><p class="route-summary">${data.run?`本次路线：${esc(stages.find(stage=>stage.id===data.run.from)?.name)} → ${esc(stages.find(stage=>stage.id===data.run.to)?.name)}${visibleStage(8)&&data.run.to!=='normal-depth'?' · 含模拟光照':''}`:'尚未保存执行路线'}；可在“执行参数”中保存下一次执行的设置。</p></section>`;
 }
 // The section's machine-wide Krita slot, beside its own execution state:
 // queued for a slot, or holding one (with Krita running or not yet started).
@@ -544,11 +552,12 @@ function kritaBadge(index) {
 }
 function graph() {
  if(!state.name)return '<section class="empty-workspace"><h2>尚未选择任务</h2><button class="button" data-page="project">选择任务</button></section>';
- const cards=indexes=>indexes.map(flowCard).join('');
- const lanes=flowLanes.map((lane,i)=>({...lane,html:cards(lane.stages),i})).filter(lane=>lane.html),merge=cards(mergeStages);
+ const cards=indexes=>indexes.filter(visibleStage).map(flowCard).join('');
+ const lanes=flowLanes.map((lane,i)=>({...lane,html:cards(lane.stages),i})).filter(lane=>lane.html);
+ const merge=cards([4])+`<div class="flow-shadow-branches">${cards([5,8])}</div>`+cards([6,7]);
  const switcher=lanes.length>1?`<nav class="lane-switch" aria-label="切换关注的管线">${lanes.map(lane=>`<button data-lane="${lane.i}" class="${state.lane===lane.i?'active':''}" aria-label="查看${lane.name}" aria-pressed="${state.lane===lane.i}" title="${lane.name}"><span></span><small>${lane.name}</small></button>`).join('')}</nav>`:'';
  return `<section class="workflow-shell"><div class="flow-area"><div class="flow-toolbar"><button class="button preview-back" data-page="project">${icon('branch')}执行控制</button><span>${esc(state.name)} · ${data.run?esc(stages.find(stage=>stage.id===data.run.from)?.name)+' → '+esc(stages.find(stage=>stage.id===data.run.to)?.name):'已有产物'}</span><div class="flow-legend">${Object.keys(statusNames).map(status=>`<span>${statusMark(status)}${statusNames[status]}</span>`).join('')}</div><div class="canvas-tools"><button data-action="zoom-out" aria-label="缩小画布">−</button><button data-action="zoom-reset" id="zoom-label">100%</button><button data-action="zoom-in" aria-label="放大画布">＋</button><button data-action="zoom-fit">适合高度</button></div>${!data.runnerAlive&&!data.lockHeld?'<button class="button" data-action="run-options">执行参数</button>':''}${stepToolbar()}</div>
- ${preparationPanel()}<div class="flow-scroll" tabindex="0" aria-label="完整流程画布：横向滚动或拖动浏览，上下拖动或 Ctrl/⌘ + 滚轮切换人物线与衣服线"><div class="flow-size" data-flow-layout><div class="flow-world preview-world" data-flow-layout><svg class="flow-connectors" aria-hidden="true"></svg><div class="flow-input">${data.original?`<a href="${artifact(data.original)}" target="_blank" rel="noopener"><img src="${artifact(data.original)}" alt="原始输入图"></a>`:icon('image')}<span><b>输入角色图</b><small>original → standard</small></span></div><div class="flow-grid"><div class="flow-lanes">${lanes.map(lane=>`<div class="flow-lane" data-lane-row="${lane.i}">${lane.html}</div>`).join('')}</div>${merge?`<div class="flow-merge" style="margin-top:${state.mergeShift}px">${merge}</div>`:''}</div></div></div></div>${switcher}
+ ${preparationPanel()}<div class="flow-scroll" tabindex="0" aria-label="完整流程画布：横向滚动或拖动浏览，上下拖动或 Ctrl/⌘ + 滚轮切换人物线与衣服线"><div class="flow-size" data-flow-layout><div class="flow-world preview-world" data-flow-layout><svg class="flow-connectors" aria-hidden="true"></svg><div class="flow-input">${data.original?`<a href="${artifact(data.original)}" target="_blank" rel="noopener"><img src="${artifact(data.original)}" alt="原始输入图"></a>`:icon('image')}<b>输入角色图</b></div><div class="flow-grid"><div class="flow-lanes">${lanes.map(lane=>`<div class="flow-lane" data-lane-row="${lane.i}">${lane.html}</div>`).join('')}</div>${merge?`<div class="flow-merge" style="margin-top:${state.mergeShift}px">${merge}</div>`:''}</div></div></div></div>${switcher}
  <footer class="flow-footnote">人物分块准备完成后，人物线与衣服线并行，在穿戴组装合流 · 滚轮或左右拖动横向浏览 · 上下拖动、上下滑动或 Ctrl/⌘ + 滚轮切换两条线 · 点击产物放大查看</footer></div>${state.inspect?inspector():''}</section>`;
 }
 function runNotice() {
@@ -603,7 +612,7 @@ function connectFlow() {
  document.querySelector('#zoom-label').textContent=Math.round(state.zoom*100)+'%';
  const bounds=world.getBoundingClientRect();
  const box=selector=>{const element=world.querySelector(selector);if(!element)return null;const r=element.getBoundingClientRect();return {x:(r.left-bounds.left)/state.zoom,y:(r.top-bounds.top)/state.zoom,w:r.width/state.zoom,h:r.height/state.zoom};};
- const input=box('.flow-input'),cards=stages.map((_,i)=>box(`[data-section="${i}"] .section-heading`));
+ const input=world.querySelector('.flow-input'),cards=stages.map((_,i)=>box(`[data-section="${i}"] .section-heading`));
  const svg=world.querySelector('.flow-connectors'),paths=[];
  // Labels sit on their line as pills, turned upright on a vertical run that is long enough.
  const status=done=>done?'done':'pending',labels=[];
@@ -621,10 +630,17 @@ function connectFlow() {
  };
  if(input&&cards[0]){
   const entryY=cards[0].y+cards[0].h/2;
-  path(`M${input.x+input.w} ${input.y+input.h/2} H${cards[0].x-20} V${entryY} H${cards[0].x-6}`,'done');
+  const offset=entryY-input.offsetTop-input.offsetHeight/2;
+  input.style.transform=`translateY(${offset}px)`;
+  path(`M${input.offsetLeft+input.offsetWidth} ${entryY} H${cards[0].x-6}`,status(!!data.original),'input-preparation');
  }
  for(const [a,b,text,done] of [[cards[0],cards[1],'parts',finished(stages[0])],[cards[2],cards[3],'parts',finished(stages[2])],[cards[4],cards[5],'组装 KRA',finished(stages[4])]])
   if(a&&b)link(a,b,text,done);
+ if(cards[4]&&cards[8]){
+  const assembly=cards[4],maps=cards[8];
+  link(assembly,maps,'组装 PNG',finished(stages[4]),(assembly.x+assembly.w+maps.x-6)/2,
+   assembly.y+assembly.h*.75,undefined,'assembly-normal-depth');
+ }
  if(cards[5]&&cards[6]){
   const connection=nineAxisConnection(data.run),done=connection.serial&&finished(stages[5]);
   link(cards[5],cards[6],connection.label,done,(cards[5].x+cards[5].w+cards[6].x-6)/2,undefined,undefined,'shadow-nine-axis');
@@ -846,8 +862,8 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>对应 --live，需要开启姿态标准化。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
- <label class="field-label" for="task-shadowMode">阴影方式</label><select id="task-shadowMode" name="shadowMode"><option value="mask" ${run?.shadowMode!=='normal-depth'?'selected':''}>Live2D 蒙版</option><option value="normal-depth" ${run?.shadowMode==='normal-depth'?'selected':''}>法线＋深度</option></select>
+ <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>${run?'保存后用于下次运行，需要开启姿态标准化。':'对应首次启动的 --live，需要开启姿态标准化。'}</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option"><div><b>生成模拟光照贴图</b><p>组装完成后生成法线和深度贴图，与 Live2D 阴影蒙版并行。默认关闭。</p></div><input type="checkbox" name="normalDepth" ${run?.normalDepth?'checked':''} role="switch" aria-label="生成模拟光照贴图"></label>
  <label class="field-label" for="task-size">分辨率</label><select id="task-size" name="size" aria-describedby="task-size-note">${resolutions.map(value=>`<option value="${value}" ${value===size?'selected':''}>${value}</option>`).join('')}<option value="follow">跟随输入图（最大 4K）</option></select><p id="task-size-note" class="dialog-note" role="status" hidden></p>
  <label class="field-label" for="task-jobs">调度并发 jobs</label><input id="task-jobs" name="jobs" type="number" min="1" required value="${run?.jobs||3}">`;
 }
@@ -875,27 +891,29 @@ function bindExecutionFields(form,run) {
   standard.required=!standard.disabled;
   const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
   const continuingLive=run?.live===true&&live.checked;
-  live.disabled=!standardEnabled&&!continuingLive;
-  if(live.disabled)live.checked=false;
+  const created=form.id==='new-task-form'&&startupLocked;
+  live.disabled=created||!standardEnabled&&!continuingLive;
+  if(live.disabled&&!created)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
    const savedTo=run?.to||'shadow',changedLive=form.elements.live.checked!==(run?.live===true);
    to=changedLive&&(savedTo==='shadow'||savedTo==='nine-axis'&&from!=='nine-axis')?(form.elements.live.checked?'nine-axis':'shadow'):savedTo;
    form.elements.to.value=to;
   }
-  form.elements.shadowMode.disabled=startupLocked||stages.findIndex(stage=>stage.id===from)>5||stages.findIndex(stage=>stage.id===to)<5;
+  const includesMask=routeIndex(from)<=routeIndex('shadow')&&routeIndex(to)>=routeIndex('shadow');
+  form.elements.normalDepth.disabled=!includesMask||to==='normal-depth';
   form.elements.size.disabled=startupLocked;
   const connection=nineAxisConnection({from,to,live:live.checked}).detail;
   const unavailable=standard.value===''&&!standard.disabled
    ?'选择标准化姿态后可开启自动接续头部九轴。'
    :'当前姿态选项不能开启 --live 自动接续头部九轴。';
-  form.querySelector('.live-detail').textContent=live.disabled?unavailable+connection+'。':connection+'。';
+  form.querySelector('.live-detail').textContent=created?'已保存自动九轴设置。'+connection+'。':live.disabled?unavailable+connection+'。':connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
-  const from=stages.findIndex(stage=>stage.id===form.elements.from.value);
-  for(const option of form.elements.to.options)option.disabled=stages.findIndex(stage=>stage.id===option.value)<from;
-  if(stages.findIndex(stage=>stage.id===form.elements.to.value)<from)form.elements.to.value=form.elements.from.value;
+  const from=routeIndex(form.elements.from.value);
+  for(const option of form.elements.to.options)option.disabled=routeIndex(option.value)<from;
+  if(routeIndex(form.elements.to.value)<from)form.elements.to.value=form.elements.from.value;
   update();
  });
  form.elements.standard.onchange=update;
@@ -905,7 +923,7 @@ function bindExecutionFields(form,run) {
 function showRunOptions() {
  const dialog=document.querySelector('#new-task'),run=data.run,from=run?.from||'part-layering',to=run?.to||'shadow';
  const displayName=tasks.find(task=>task.name===state.name)?.displayName||'';
- dialog.innerHTML=`<div class="modal-heading"><div><h2>执行参数 · ${esc(state.name)}</h2><p>标准化人物姿态、分辨率和阴影方式在新建任务时确定。</p></div><button class="icon-button" data-close>${icon('close')}</button></div>
+ dialog.innerHTML=`<div class="modal-heading"><div><h2>执行参数 · ${esc(state.name)}</h2><p>标准化人物姿态和分辨率在新建任务时确定。</p></div><button class="icon-button" data-close>${icon('close')}</button></div>
  <form id="task-options-form" data-startup-locked><div class="new-task-columns"><div>${data.original?`<img class="resume-reference" src="${artifact(data.original)}" alt="当前任务原图">`:''}<label class="field-label" for="task-name">任务名</label><input id="task-name" value="${esc(state.name)}" readonly><label class="field-label" for="task-displayName">显示名称</label><input id="task-displayName" name="displayName" value="${esc(displayName)}">${executionRangeFields(from,to)}<p class="dialog-note">保留已有产物，由调度从未完成的步骤接续。明确修改执行范围时，以所选范围为准。</p></div><div>${executionFields(run)}
  <label class="field-label" for="task-krita">本任务 Krita 可执行文件</label><div class="path-field"><input id="task-krita" name="krita" value="${esc(run?.krita||'')}"><button type="button" class="button" data-task-pick="krita">浏览</button></div>
  <label class="field-label" for="task-knowledge">本任务先验知识目录</label><div class="path-field"><input id="task-knowledge" name="knowledge" value="${esc(run?.knowledge||'')}" placeholder="留空使用 skill 自带的 knowledge/"><button type="button" class="button" data-task-pick="knowledge">浏览</button></div>
@@ -927,6 +945,7 @@ function showRunOptions() {
    if(form.elements.displayName.value.trim()!==displayName)payload.displayName=form.elements.displayName.value.trim();
    if(rangeEdited()&&(form.elements.from.value!==from||form.elements.to.value!==to)){payload.from=form.elements.from.value;payload.to=form.elements.to.value;}
    if(form.elements.live.checked!==(run?.live===true))payload.live=form.elements.live.checked;
+   if(!form.elements.normalDepth.disabled&&form.elements.normalDepth.checked!==(run?.normalDepth===true))payload.normalDepth=form.elements.normalDepth.checked;
    if(Number(form.elements.jobs.value)!==(run?.jobs||3))payload.jobs=Number(form.elements.jobs.value);
    await post('task-options',payload);dialog.close();await refreshTask(true);toast('执行参数已保存；下一次继续、恢复或重试时使用。');
   }catch(error){form.querySelector('.form-error').textContent=error.message;}finally{button.disabled=false;}
@@ -946,12 +965,12 @@ function showNew() {
  form.onsubmit=async event=>{
   event.preventDefault();const fields=new FormData(form),button=form.querySelector('[type=submit]');button.disabled=true;form.querySelector('.form-error').textContent='';
   try{
-   const payload={name:fields.get('name').trim(),displayName:fields.get('displayName').trim(),from:fields.get('from'),to:fields.get('to'),live:fields.get('live')==='on',jobs:Number(fields.get('jobs'))};
+   const payload={name:fields.get('name').trim(),displayName:fields.get('displayName').trim(),from:fields.get('from'),to:fields.get('to'),jobs:Number(fields.get('jobs'))};
+   if(!form.elements.normalDepth.disabled)payload.normalDepth=fields.get('normalDepth')==='on';
    if(!created){
-    const initial={...payload,image:fields.get('image'),size:fields.get('size')};
+    const initial={...payload,image:fields.get('image'),size:fields.get('size'),live:fields.get('live')==='on'};
     const standard=fields.get('standard');
     if(standard==='true'||standard==='false')initial.standard=standard==='true';
-    if(!form.elements.shadowMode.disabled)initial.shadowMode=fields.get('shadowMode');
     if(state.uploaded)initial.upload=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(state.uploaded);});
     await settings.withSoftware(selected=>post('tasks',{...initial,...selected}));
     created=true;form.elements.name.readOnly=true;form.elements.image.disabled=true;form.querySelector('#image-input').disabled=true;
