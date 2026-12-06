@@ -11,7 +11,7 @@ import { sectionSize, sectionSizeForLongEdge } from '../.agents/skills/live2d-ma
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, taskFFmpeg, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyTaskAction } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -23,8 +23,6 @@ import { KRAPreviews } from './kra-preview.ts';
 import { launch } from './worker.ts';
 import { requestTaskStop } from '../.agents/skills/live2d-maker/workflow/control.ts';
 import { KritaUnavailable, preflightKrita, workflowKrita, type KritaCheck } from '../.agents/skills/live2d-maker/workflow/krita.ts';
-import { FFmpegUnavailable, preflightFFmpeg } from '../.agents/skills/live2d-maker/workflow/ffmpeg.ts';
-import { checkFFmpeg, type FFmpegCheck } from '../.agents/skills/live2d-maker/shared/ffmpeg.ts';
 import { MissingDependencyError } from '../.agents/skills/live2d-maker/shared/missing-dependency.ts';
 import { checkKnowledge, defaultKnowledgeDirectory } from '../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
@@ -55,7 +53,7 @@ async function body(request: IncomingMessage) {
 function options(value: any, dir: string): TaskOptions {
   const result: TaskOptions = { name: value.name, dir };
   directoryFor(result);
-  for (const key of ['krita', 'ffmpeg', 'image', 'knowledge'] as const) {
+  for (const key of ['krita', 'image', 'knowledge'] as const) {
     if (value[key] !== undefined) {
       if (typeof value[key] !== 'string') throw new Error(key + ' 必须是路径');
       if (value[key].trim() || key === 'knowledge' || key === 'krita') result[key] = value[key].trim();
@@ -87,19 +85,19 @@ function sizeFromImage({ width, height }: { width?: number; height?: number }) {
 }
 
 // Global web settings supply defaults for new tasks.
-type Settings = { directory: string; krita?: string; ffmpeg?: string; knowledge?: string };
+type Settings = { directory: string; krita?: string; knowledge?: string };
 export async function createWorkbench({ settingsPath = join(root, '.web/settings.json'), defaultDir = runsDirectory,
-  start = launch, environment = createEnvironmentConfig(), kritaCheck = workflowKrita, ffmpegCheck = checkFFmpeg,
+  start = launch, environment = createEnvironmentConfig(), kritaCheck = workflowKrita,
   upscale = createUpscaleEnvironmentCheck(),
-  preflight = async (options: TaskOptions, video = true) => { await preflightKrita(options, kritaCheck); await preflightFFmpeg(options, ffmpegCheck); await preflightTaskInputs(options, undefined, { video }); },
-  kritaScan = createSoftwareScan('krita'), ffmpegScan = createSoftwareScan('ffmpeg'),
+  preflight = async (options: TaskOptions, video = true) => { await preflightKrita(options, kritaCheck); await preflightTaskInputs(options, undefined, { video }); },
+  kritaScan = createSoftwareScan('krita'),
   updates = createUpdateCheck({ cachePath: join(dirname(settingsPath), 'update-check.json') }) }: {
   settingsPath?: string; defaultDir?: string; start?: typeof launch; environment?: ReturnType<typeof createEnvironmentConfig>;
-  kritaCheck?: KritaCheck; ffmpegCheck?: FFmpegCheck; preflight?: (options: TaskOptions, video?: boolean) => Promise<unknown>;
-  kritaScan?: ReturnType<typeof createSoftwareScan>; ffmpegScan?: ReturnType<typeof createSoftwareScan>;
+  kritaCheck?: KritaCheck; preflight?: (options: TaskOptions, video?: boolean) => Promise<unknown>;
+  kritaScan?: ReturnType<typeof createSoftwareScan>;
   upscale?: UpscaleEnvironmentCheck;
   updates?: ReturnType<typeof createUpdateCheck> } = {}) {
-  const scans = new Map([['/api/krita-scan', kritaScan], ['/api/ffmpeg-scan', ffmpegScan]]);
+  const scans = new Map([['/api/krita-scan', kritaScan]]);
   async function validateDir(path: string) {
     if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('运行目录必须是绝对路径');
     await mkdir(path, { recursive: true });
@@ -119,14 +117,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
     checkKnowledge(directory);
     return directory;
   }
-  async function validateFFmpeg(path: string) {
-    if (!isAbsolute(path)) throw new Error('FFmpeg 路径必须是绝对路径');
-    return (await ffmpegCheck(path)).executable;
-  }
   // An empty string clears an optional field; an absent one keeps it.
   async function validateSettings(value: any, previous?: Settings): Promise<Settings> {
     const next: Settings = { directory: await validateDir(value.directory) };
-    for (const [key, validate] of [['krita', validateKrita], ['ffmpeg', validateFFmpeg], ['knowledge', validateKnowledge]] as const) {
+    for (const [key, validate] of [['krita', validateKrita], ['knowledge', validateKnowledge]] as const) {
       const given = value[key];
       if (given === undefined) { if (previous?.[key]) next[key] = previous[key]; continue; }
       if (typeof given !== 'string') throw new Error(key + ' 必须是路径');
@@ -137,18 +131,15 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   const defaults = { directory: await validateDir(defaultDir), knowledge: defaultKnowledgeDirectory };
   let settings: Settings = { directory: defaults.directory };
   try {
-    // Recorded Krita and knowledge are checked again when a task starts.
+    // Recorded Krita and knowledge are checked again when a task starts; obsolete keys such as ffmpeg are ignored.
     const saved = JSON.parse(await readFile(settingsPath, 'utf8'));
     settings = { directory: await validateDir(saved.directory),
       ...(typeof saved.krita === 'string' && saved.krita ? { krita: saved.krita } : {}),
-      ...(typeof saved.ffmpeg === 'string' && saved.ffmpeg ? { ffmpeg: saved.ffmpeg } : {}),
       ...(typeof saved.knowledge === 'string' && saved.knowledge ? { knowledge: saved.knowledge } : {}) };
   }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const kritaRefused = (error: KritaUnavailable) =>
     ({ error: error.reason + '\n请在「全局设置」中选择可用的 Krita 可执行文件。', krita: { path: error.path ?? null } });
-  const softwareRefused = (error: KritaUnavailable | FFmpegUnavailable) => error instanceof KritaUnavailable ? kritaRefused(error)
-    : ({ error: error.reason + '\n请在「全局设置」中选择可用的 FFmpeg 可执行文件。', ffmpeg: { path: error.path ?? null } });
   const starts = new Set<string>();
   async function task(name: string, dir = settings.directory) {
     const path = directoryFor({ name, dir });
@@ -254,6 +245,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/studio/review') { json(await saveStudioReview(root, dirname(settingsPath), value), 201); return; }
+        if (!['/api/tasks', '/api/project-name', '/api/task-options', '/api/start', '/api/task-action', '/api/stop'].includes(path)) {
+          json({ error: 'Not found' }, 404); return;
+        }
         const opts = options(value, requestDir), directory = directoryFor(opts), followSize = value.size === 'follow';
         if (path === '/api/tasks') {
           if (followSize || (opts.size !== undefined && opts.size !== sectionSize())) {
@@ -262,12 +256,11 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           }
           // Global settings are defaults for a new task. Existing tasks own their options.
           if (!opts.krita && settings.krita) opts.krita = settings.krita;
-          if (!opts.ffmpeg && settings.ffmpeg) opts.ffmpeg = settings.ffmpeg;
           const displayName = validateDisplayName(value.displayName ?? '');
           if (opts.knowledge === undefined && settings.knowledge) opts.knowledge = settings.knowledge;
           // A route with Krita steps is refused before anything is created.
           try { await preflight(opts); }
-          catch (error) { if (error instanceof KritaUnavailable || error instanceof FFmpegUnavailable) { json(softwareRefused(error), 409); return; } throw error; }
+          catch (error) { if (error instanceof KritaUnavailable) { json(kritaRefused(error), 409); return; } throw error; }
           // Exclusive creation prevents changing the original of an existing named task.
           await mkdir(directory);
           let committed = false;
@@ -321,7 +314,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           if (value.image !== undefined || value.upload !== undefined) throw new Error('执行参数不更换任务原图');
           const displayName = value.displayName === undefined ? undefined : validateDisplayName(value.displayName);
           if (value.krita === undefined) delete opts.krita;
-          if (value.ffmpeg === undefined) delete opts.ffmpeg;
           const release = await acquireTaskLock(directory);
           try {
             const configured = await configureRun(opts, directory);
@@ -343,7 +335,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             if (!availability.supported) { json({ error: availability.reason + ' 此任务需要超分，无法启动。' }, 409); return; }
           }
           opts.krita = taskKrita(opts, recorded);
-          opts.ffmpeg = taskFFmpeg(opts, recorded);
           opts.knowledge ??= recorded?.knowledge;
           // The same commands as pnpm start: plain start / continue, or --continue / --resume / --retry
           // for every step still marked .running (task-action). One step is acted on from the CLI.
@@ -356,8 +347,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
             // Krita is checked before an action changes any step.
             try { await preflight(opts, path === '/api/task-action' && value.action === 'retry'); }
             catch (error) {
-              if (!(error instanceof KritaUnavailable) && !(error instanceof FFmpegUnavailable)) throw error;
-              json(softwareRefused(error), 409); return;
+              if (!(error instanceof KritaUnavailable)) throw error;
+              json(kritaRefused(error), 409); return;
             }
             const message = path === '/api/task-action' ? await applyTaskAction({ name: opts.name, dir: opts.dir, action: value.action, section: actionSection }) : undefined;
             json({ ...(message === undefined ? {} : { message }), pid: await start(opts), name: opts.name }, 202);
