@@ -154,7 +154,9 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(await physics.getAttribute('aria-selected'), 'true');
   assert.ok(await placeholder.isVisible());
   assert.equal(await placeholder.locator('button:visible, input:visible, select:visible').count(), 0);
-  assert.equal(await page.locator('[data-tool="disturb"], #physics-overlay').count(), 0);
+  assert.equal(await page.locator('[data-tool="disturb"], [data-tool="move"], #actual, #physics-overlay').count(), 0);
+  assert.equal(await page.locator('[data-tool="light"]').isVisible(), false);
+  assert.equal(await page.locator('#interaction-divider').isVisible(), false);
   assert.equal(await page.locator('.preview-effects input').count(), 4);
   assert.ok(await page.locator('#effect-shadows').isChecked());
   assert.ok(await page.locator('#effect-shadows').isDisabled());
@@ -189,6 +191,16 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
     assert.equal(await button.getAttribute('aria-selected'), 'true');
     assert.ok(await page.locator(`#${panel}-workspace`).isVisible());
     assert.equal(new URL(page.url()).searchParams.get('workspace'), tab);
+    const lightToggle = page.locator('[data-tool="light"]');
+    assert.equal(await lightToggle.isVisible(), tab === 'lighting');
+    if (tab === 'lighting') {
+      await lightToggle.click();
+      assert.equal((await diagnostics()).tool, 'light');
+      assert.equal(await lightToggle.getAttribute('aria-pressed'), 'true');
+      await lightToggle.click();
+      assert.equal((await diagnostics()).tool, 'move');
+      assert.equal(await lightToggle.getAttribute('aria-pressed'), 'false');
+    }
   }
   const current = await diagnostics();
   assert.equal(current.physics.available, false);
@@ -380,7 +392,6 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.equal((await diag()).physics.config.groups[0].primitives[0].type, 'rigid');
   assert.equal(await page.locator('#physics-pendulum circle').count(), 2);
   assert.equal(await page.locator('#nine-axis-save').isVisible(), false);
-  await page.locator('#actual').click();
   await page.locator('#physics-anchors').check();
   const anchor = page.locator('.physics-anchor circle');
   await anchor.waitFor({ state: 'visible' });
@@ -391,13 +402,14 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
     await page.waitForFunction(z => {
       const circle = document.querySelector('.physics-anchor circle[cx][cy]');
       const canvas = document.querySelector('#stage')?.getBoundingClientRect();
-      if (!circle || !canvas) return false;
+      const scale = (window as any).studioDiagnostics?.().viewScale;
+      if (!circle || !canvas || !scale) return false;
       const cx = Number(circle.getAttribute('cx')), cy = Number(circle.getAttribute('cy'));
       const angle = z * Math.PI / 180;
-      // At 100%, [32, 32] is the canvas center and one model pixel is one CSS pixel.
-      // Roll uses the neck pivot [32, 40], 20 pixels below the anchor [32, 20].
-      return Math.abs(cx - (canvas.width / 2 + 20 * Math.sin(angle))) < 1
-        && Math.abs(cy - (canvas.height / 2 + 8 - 20 * Math.cos(angle))) < 1;
+      // In default centered fit view, [32, 32] is the canvas center and one model pixel is `scale` CSS pixels.
+      // Roll uses the neck pivot [32, 40], 20 model pixels below the anchor [32, 20].
+      return Math.abs(cx - (canvas.width / 2 + 20 * scale * Math.sin(angle))) < Math.max(1, scale * 0.25)
+        && Math.abs(cy - (canvas.height / 2 + (8 - 20 * Math.cos(angle)) * scale)) < Math.max(1, scale * 0.25);
     }, z);
   };
   const referenceAngle = () => page.locator('#physics-pendulum .physics-head-axis').evaluate(line => {
@@ -475,7 +487,8 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.ok(await follow.isEnabled());
   assert.equal(await follow.isChecked(), false);
   assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
-  assert.equal(await page.locator('#fit').textContent(), '聚焦头部');
+  assert.equal(await page.locator('#actual').count(), 0);
+  assert.deepEqual(await page.locator('#framing [data-framing]').allTextContents(), ['自由', '半身', '全身']);
   assert.equal(await page.locator('#nine-axis-follow').count(), 0);
   await follow.check();
   const move = (x: number) => page.evaluate(x =>

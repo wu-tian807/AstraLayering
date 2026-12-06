@@ -18,6 +18,7 @@ export interface BodyWarpGrid {
   keyforms: Record<string, Point[] | number[][]>;
   keyformsY?: Record<string, Point[] | number[][]>;
   keyformsZ?: Record<string, Point[] | number[][]>;
+  keyformsLean?: Record<string, Point[] | number[][]>;
   keyformsXY?: Record<string, Point[] | number[][]>;
   keyformsXZ?: Record<string, Point[] | number[][]>;
   keyformsYZ?: Record<string, Point[] | number[][]>;
@@ -88,22 +89,23 @@ export function bodyCouplingHeadRanges(headDoc?: HeadNineAxis): Record<keyof Bod
 export function hasBodySecondaryCoupling(doc?: BodyNineAxis, headDoc?: HeadNineAxis): boolean;
 export function evaluateBodyCoupledPose(doc: BodyNineAxis, headDoc?: HeadNineAxis, input?: BodyCoupledPoseInput,
   options?: { coupleHead?: boolean; secondaryCoupling?: boolean }): BodyCoupledPose;
-export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): Record<string, Point[] | number[][]>;
-export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z'): number[];
-export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, out?: Float32Array): Float32Array;
-export function bodyParentPoint(doc: BodyNineAxis, node: BodyWarpGrid, x: number, y: number, z: number, px: number, py: number, inverse?: boolean): Point;
-export function createBodyPointDeformer(doc: BodyNineAxis, x?: number, y?: number, z?: number): (node: BodyWarpGrid, samples: Float32Array, out?: Float32Array) => Float32Array;
-export function evaluateBodyPoints(doc: BodyNineAxis, node: BodyWarpGrid, x?: number, y?: number, z?: number, subdivision?: number): Float32Array;
+export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): Record<string, Point[] | number[][]>;
+export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): number[];
+export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, lean?: number | Float32Array, out?: Float32Array): Float32Array;
+export function bodyParentPoint(doc: BodyNineAxis, node: BodyWarpGrid, x: number, y: number, z: number, px: number, py: number, inverse?: boolean, lean?: number): Point;
+export function createBodyPointDeformer(doc: BodyNineAxis, x?: number, y?: number, z?: number, lean?: number): (node: BodyWarpGrid, samples: Float32Array, out?: Float32Array) => Float32Array;
+export function evaluateBodyPoints(doc: BodyNineAxis, node: BodyWarpGrid, x?: number, y?: number, z?: number, subdivision?: number, lean?: number): Float32Array;
 export interface HeadMountPose {
   pivot: Point;
   target: Point;
   offset: Point;
   rotationRad: number;
   rotationDeg: number;
+  scale: number;
   transformPoint(hx: number, hy: number): Point;
   transformPoints(points: Float32Array, target?: Float32Array): Float32Array;
 }
-export function evaluateHeadMountPose(doc: BodyNineAxis | undefined, x?: number, y?: number, z?: number): HeadMountPose | null;
+export function evaluateHeadMountPose(doc: BodyNineAxis | undefined, x?: number, y?: number, z?: number, lean?: number): HeadMountPose | null;
 export function bodyReparent(doc: BodyNineAxis, ids: string[], parent?: string): void;
 export function checkBodyWarpGeometry(node: BodyWarpGrid): void;
 export function bodyLevelParts(doc: BodyNineAxis, levelId: string): BodyDeformer[];
@@ -111,6 +113,7 @@ export function bodyCapabilities(doc: BodyNineAxis): {
   x: { keys: number[]; min: number; max: number };
   y: { keys: number[]; min: number; max: number };
   z: { keys: number[]; min: number; max: number };
+  lean: { keys: number[]; min: number; max: number };
 };
 export function lattice(part: { bbox: number[]; cols: number; rows: number }): Float32Array;
 export { dragKeyform, inversePoint, inverseWarpPoint, meshIndices, refine, warpPoint } from './nine-axis-model.js';

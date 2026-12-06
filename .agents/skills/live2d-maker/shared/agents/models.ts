@@ -85,6 +85,7 @@ export const stepModelSlots = {
   body_nine_axis_plan: 'body_nine_axis_plan',
   body_nine_axis_x: 'nine_axis_head',
   body_nine_axis_z: 'body_nine_axis_z',
+  body_nine_axis_lean: 'body_nine_axis_z',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));

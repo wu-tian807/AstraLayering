@@ -8,48 +8,64 @@ import { evaluateHeadCoupledPose, type HeadPose } from '../../.agents/skills/liv
 const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
-test('shared focus eases for 260 ms, interrupts at the current camera and restores the original home', () => {
-  const home = { zoom: 2, pan: [-.5, 0] }, target = { zoom: 8, pan: [.5, .4] };
-  const rect = { x: 1, y: 2, width: 50, height: 30 }, scene = Symbol();
-  const stage = { ...home, source: {}, focusCamera: (bounds: typeof rect) => {
-    assert.deepEqual(bounds, rect);
-    return target;
-  }};
-  let pressed: string | undefined;
-  const button = { textContent: '', setAttribute(_: string, value: string) { pressed = value; },
-    removeAttribute() { pressed = undefined; } };
+test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {
+  const home = { zoom: 2, pan: [-.5, 0] }, halfTarget = { zoom: 8, pan: [.5, .4] }, fullTarget = { zoom: 4, pan: [0, 0] };
+  const halfRect = { x: 1, y: 2, width: 50, height: 30, anchorBottom: true, margin: 1 };
+  const fullRect = { x: 0, y: 0, width: 100, height: 120, anchorBottom: false, margin: 1.05 };
+  const scene = Symbol();
+  const stage = { ...home, source: {}, focusCamera: (bounds: typeof halfRect | typeof fullRect) => (bounds === halfRect ? halfTarget : fullTarget) };
+  const makeButton = (framing?: string) => {
+    const classes = new Set<string>();
+    const attrs = new Map<string, string>();
+    return {
+      dataset: framing ? { framing } : {},
+      hidden: false,
+      disabled: false,
+      classList: { toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)), has: (name: string) => classes.has(name) },
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      getAttribute: (k: string) => attrs.get(k),
+    };
+  };
+  const buttons = [makeButton('free'), makeButton('half'), makeButton('full')];
+  const container = { querySelectorAll: () => buttons };
+  const fitButton = makeButton();
   const preference = { matches: false };
-  const focus = new CameraFocus(stage, button, () => {}, preference);
-  focus.configure(scene, () => rect);
-  assert.equal(button.textContent, '聚焦头部');
-  assert.equal(pressed, 'false');
-  focus.toggle();
-  assert.equal(pressed, 'true');
-  assert.equal(button.textContent, '退出聚焦');
+  const focus = new CameraFocus(stage, container, fitButton, () => {}, preference);
+  focus.configure(scene, { half: () => halfRect, full: () => fullRect });
+  assert.equal(focus.mode, 'free');
+  assert.equal(fitButton.hidden, false);
+  assert.equal(fitButton.disabled, false);
+  assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
+  focus.select('half');
+  assert.equal(focus.mode, 'half');
+  assert.equal(fitButton.hidden, true);
+  assert.equal(fitButton.disabled, true);
+  assert.equal(buttons[1].getAttribute('aria-pressed'), 'true');
   focus.tick(10);
   assert.deepEqual(focus.position(), home);
   focus.tick(140);
   const interrupted = focus.position();
   assert.ok(Math.abs(interrupted.zoom - 4) < 1e-12);
   assert.deepEqual(interrupted.pan, [0, .2]);
-  focus.interrupt();
+  focus.interrupt(true);
+  assert.equal(focus.mode, 'free');
+  assert.equal(fitButton.hidden, false);
   assert.equal(focus.tick(270), false);
   assert.deepEqual(focus.position(), interrupted);
-  focus.toggle();
+  focus.fit();
   focus.tick(300);
   assert.equal(focus.tick(559), true);
   assert.equal(focus.moving, true);
   focus.tick(560);
-  assert.deepEqual(focus.position(), home);
+  assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
   assert.equal(focus.moving, false);
   preference.matches = true;
-  focus.toggle();
-  assert.deepEqual(focus.position(), target);
-  focus.configure(scene, null);
-  assert.deepEqual(focus.position(), home);
-  assert.equal(button.textContent, '适应');
-  assert.equal(pressed, undefined);
-  focus.toggle();
+  focus.select('full');
+  assert.deepEqual(focus.position(), fullTarget);
+  assert.equal(fitButton.hidden, true);
+  focus.select('free');
+  assert.equal(focus.mode, 'free');
+  assert.equal(fitButton.hidden, false);
   assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
 });
 

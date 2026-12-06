@@ -27,6 +27,7 @@ import { createBodyViewTool } from './view-tool.ts';
 import { createBodyEditTool } from './edit-tool.ts';
 import { createBodyXTool, verifyBodyXDelivery } from './x-tool.ts';
 import { createBodyZTool, verifyBodyZDelivery } from './z-tool.ts';
+import { createBodyLeanTool, verifyBodyLeanDelivery } from './lean-tool.ts';
 import { createBodyPlanTool, verifyBodyPlanDelivery } from './plan-tool.ts';
 import { acquireBodyPlanLock } from './plan-runner-lock.ts';
 
@@ -38,6 +39,7 @@ step02_body-y：在准备好的模型上标定骨架，求解并检验身体 Y �
 step03_body-plan：读取合成图和身体骨架，通过 plan_body_nine_axis 保存形变方式和头身正反绑。单独运行本步无需 Krita。
 step04_body-x：根据身体方案与骨架制作身体 X 轴。
 step05_body-z：在累计身体 X、Y 模型上制作身体 Z 轴。
+step06_body-lean：在累计身体 X、Y、Z 模型上制作独立前后迫近参数（前倾为主、轻度后仰惯性回弹）。
 `;
 
 const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
@@ -107,10 +109,12 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const bodyPlanStep = 'step03_body-plan';
   const bodyXStep = 'step04_body-x';
   const bodyZStep = 'step05_body-z';
+  const bodyLeanStep = 'step06_body-lean';
   const upstream = join(directory, 'step01_preparation');
   const bodyYDirectory = join(directory, bodyYStep);
   const bodyPlanDirectory = join(directory, bodyPlanStep);
   const bodyXDirectory = join(directory, bodyXStep);
+  const bodyZDirectory = join(directory, bodyZStep);
   const know = (step: string) => stepKnowledge('body-nine-axis', step);
   const bodyYPrompt = (round: BodyRoundPlan) =>
     know(bodyYStep).render('main', {}, { taskRoot: task, round }).trim();
@@ -276,6 +280,49 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     }));
     return `${label}：${name}已完成`;
   };
+  const runBodyLean = async (output: string) => {
+    const agentStep = 'body_nine_axis_lean';
+    const name = '身体前倾';
+    const label = `body-nine-axis/${bodyLeanStep}`;
+    const knowledge = know(bodyLeanStep);
+    const prompt = knowledge.render('main', {}, { taskRoot: task }).trim();
+    if (options.dryRun) return `[dry-run] ${label}\n${prompt}`;
+    await requireStepInputs(bodyLeanStep, upstream, bodyStepFiles.step01_preparation);
+    await requireStepInputs(bodyLeanStep, bodyYDirectory, bodyStepFiles[bodyYStep]);
+    await requireStepInputs(bodyLeanStep, bodyZDirectory, bodyStepFiles[bodyZStep]);
+    if (!dependencies.agents) {
+      await preflightAgentSteps(environment, [agentStep], { runsRoot: root, progress, env: environment.codex.env });
+      await krita();
+    }
+    const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
+    const observations = join(output, 'observations');
+    const materials = new BodyKraMaterials(task, nativeMaterialExport(krita));
+    const solve = createBodyLeanTool(output, bodyYDirectory, bodyZDirectory, { taskRoot: task });
+    const edit = createBodyEditTool(output, bodyZDirectory, { authorFileName: 'deformers.json', taskRoot: task, scale, allowLean: true });
+    const view = createBodyViewTool(output, observations, async () => {
+      const built = { doc: await readBodyDraft(output, bodyZDirectory), textures: new Map() };
+      return dependencies.materialize ? dependencies.materialize(output, built, options.signal) : materials.materialize(built, options.signal);
+    }, undefined, 'full', { allowLean: true });
+    const tools = knowledge.tools('main', [solve, edit, view, createBitmapTool(directory, observations)]);
+    await withStepSession(bodyLeanStep, agents => checkedTurn({
+      agents, signal: options.signal, records: join(output, 'checks'),
+      task: { step: agentStep, name, cwd: directory, outputDirectory: output,
+        outputSchema, tools, prompt: workspacePrompt(prompt, paths) },
+      async check(result) {
+        const error = await asCheck('bad-result', () => {
+          const response = JSON.parse(result.text);
+          if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
+              !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
+            throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
+          }
+          return response.error;
+        });
+        if (error !== null) throw agentOutcomeError(`${name}：${error || '返回了空错误原因'}`, result);
+        await asCheck('invalid-output', () => verifyBodyLeanDelivery(output));
+      },
+    }));
+    return `${label}：${name}已完成`;
+  };
   let summary = '';
   try {
     const plan = await runSection({
@@ -301,6 +348,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           if (step.id === bodyPlanStep) await verifyBodyPlanDelivery(step.directory);
           if (step.id === bodyXStep) await verifyBodyXDelivery(step.directory, bodyPlanDirectory);
           if (step.id === bodyZStep) await verifyBodyZDelivery(step.directory, bodyPlanDirectory);
+          if (step.id === bodyLeanStep) await verifyBodyLeanDelivery(step.directory);
         }
       },
       step: async (step, status) => {
@@ -311,6 +359,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           const id = step.id;
           return async () => { summary = [summary, await runBodyRotation(step.directory, id)].filter(Boolean).join('\n'); };
         }
+        if (step.id === bodyLeanStep) return async () => { summary = [summary, await runBodyLean(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === 'step01_preparation') {
           return async () => {
             const resolved = await getInput();

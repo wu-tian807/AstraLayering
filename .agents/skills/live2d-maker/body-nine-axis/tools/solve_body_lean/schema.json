@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "string" },
+    "assignments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["region"],
+        "properties": {
+          "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+          "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
+        }
+      }
+    },
+    "solveLean": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "headScale": { "type": "number", "minimum": 0.85, "maximum": 1.38 },
+        "headDropPx": { "type": "number", "minimum": -30, "maximum": 30 },
+        "chestScale": { "type": "number", "minimum": 0.88, "maximum": 1.3 },
+        "pelvisScale": { "type": "number", "minimum": 0.9, "maximum": 1.2 },
+        "torsoCompress": { "type": "number", "minimum": -0.08, "maximum": 0.08 },
+        "pelvisDrop": { "type": "number", "minimum": -20, "maximum": 40 },
+        "depthParallax": { "type": "number", "minimum": 0, "maximum": 1.5 },
+        "armSpreadDeg": { "type": "number", "minimum": -12, "maximum": 18 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtFlare": { "type": "number", "minimum": -0.15, "maximum": 0.25 },
+        "footLock": { "enum": ["both", "left", "right", "none"] },
+        "neg": { "$ref": "#/$defs/leanSide" },
+        "pos": { "$ref": "#/$defs/leanSide" }
+      }
+    }
+  },
+  "$defs": {
+    "leanSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "headScale": { "type": "number", "minimum": 0.85, "maximum": 1.38 },
+        "headDropPx": { "type": "number", "minimum": -30, "maximum": 30 },
+        "chestScale": { "type": "number", "minimum": 0.88, "maximum": 1.3 },
+        "pelvisScale": { "type": "number", "minimum": 0.9, "maximum": 1.2 },
+        "torsoCompress": { "type": "number", "minimum": -0.08, "maximum": 0.08 },
+        "pelvisDrop": { "type": "number", "minimum": -20, "maximum": 40 },
+        "depthParallax": { "type": "number", "minimum": 0, "maximum": 1.5 },
+        "armSpreadDeg": { "type": "number", "minimum": -12, "maximum": 18 },
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtFlare": { "type": "number", "minimum": -0.15, "maximum": 0.25 },
+        "footLock": { "enum": ["both", "left", "right", "none"] }
+      }
+    }
+  }
+}

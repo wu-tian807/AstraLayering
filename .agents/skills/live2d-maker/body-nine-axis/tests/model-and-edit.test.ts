@@ -174,3 +174,44 @@ test('points and drag invert parent warps and reject folded grids or 3-way simul
     /网格折叠/,
   );
 });
+
+test('keyformsLean composes additively with X/Y/Z, scales head_mount uniformly, and supports mirror and reparent', () => {
+  const base = makeBaseDoc();
+  const edited = editBodyNineAxis(base, [
+    { action: 'create_warp', id: 'upper_body', targets: ['torso', 'head_mount'] },
+    { action: 'transform', id: 'upper_body', z: 10, rotate: 6, origin: [100, 140] },
+    { action: 'transform', id: 'upper_body', lean: 10, scale: [1.12, 1.12], translate: [0, 14], origin: [100, 80] },
+    { action: 'transform', id: 'arm_left', lean: 10, translate: [8, 4] },
+    { action: 'mirror', targets: ['arm_right'], axis: 'lean', lean: 10 },
+  ]);
+
+  const restMount = evaluateHeadMountPose(edited, 0, 0, 0, 0)!;
+  assert.ok(Math.abs(restMount.scale - 1) < 1e-5);
+  const zOnlyMount = evaluateHeadMountPose(edited, 0, 0, 10, 0)!;
+  assert.ok(Math.abs(zOnlyMount.scale - 1) < 1e-3);
+  assert.ok(Math.abs(zOnlyMount.rotationDeg - 6) < 0.2);
+
+  const leanMount = evaluateHeadMountPose(edited, 0, 0, 0, 10)!;
+  assert.ok(Math.abs(leanMount.scale - 1.12) < 1e-3, `expected scale 1.12, got ${leanMount.scale}`);
+  assert.ok(Math.abs(leanMount.offset[1] - 14) < 1e-3);
+  const headPoint = leanMount.transformPoint(110, 60);
+  assert.ok(Math.abs(headPoint[0] - (100 + 10 * 1.12)) < 0.05);
+  assert.ok(Math.abs(headPoint[1] - (94 - 20 * 1.12)) < 0.05);
+
+  const combinedMount = evaluateHeadMountPose(edited, 0, 0, 10, 10)!;
+  assert.ok(combinedMount.scale > 1.08 && combinedMount.rotationDeg > 4);
+
+  const leftArm = evaluateBodyPoints(edited, edited.parts.find(p => p.id === 'arm_left')!, 0, 0, 0, 1, 10);
+  const rightArm = evaluateBodyPoints(edited, edited.parts.find(p => p.id === 'arm_right')!, 0, 0, 0, 1, 10);
+  assert.ok(Math.abs(leftArm[0] + rightArm[2] - 200) < 0.05);
+
+  const torsoBefore = [...evaluateBodyPoints(edited, edited.parts.find(p => p.id === 'torso')!, 0, 0, 0, 1, 10)];
+  const reparented = editBodyNineAxis(edited, [{ action: 'reparent', targets: ['torso'], parent: null }]);
+  const torsoAfter = [...evaluateBodyPoints(reparented, reparented.parts.find(p => p.id === 'torso')!, 0, 0, 0, 1, 10)];
+  for (let i = 0; i < torsoBefore.length; i++) assert.ok(Math.abs(torsoAfter[i] - torsoBefore[i]) < 0.05);
+
+  assert.throws(
+    () => editBodyNineAxis(edited, [{ action: 'transform', id: 'torso', x: 5, lean: 10, translate: [1, 1] }]),
+    /不支持与 X、Y、Z 组合/,
+  );
+});

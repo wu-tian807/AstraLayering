@@ -228,13 +228,14 @@ function requestStudioDraw() {
 function updateStudio(time) {
   studioFrame = undefined;
   const posed = followInput.tick(time);
+  const leaned = bodyNineAxis?.tick(time);
   const moved = cameraFocus.tick(time);
   const simulated = nineAxis.physics.tick(time);
-  if (studioDirty || posed || moved || simulated) stage.render();
+  if (studioDirty || posed || leaned || moved || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || cameraFocus.moving || nineAxis.physics.ticking) wakeStudio();
+  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || nineAxis.physics.ticking) wakeStudio();
 }
-const cameraFocus = new CameraFocus(stage, $('#fit'), requestStudioDraw);
+const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
   read: motionDrivers,
@@ -324,8 +325,12 @@ function sync() {
   $("#depth-status-hint").hidden = hasDepth;
   for (const k of ["normalStrength", "number-normalStrength", "normal-y"])
     $("#" + k).disabled = !hasNormal || state.busy;
-  $('[data-tool="light"]').disabled = !hasNormal || !state.lightingEnabled || state.busy;
-  $('[data-tool="light"]').hidden = !lighting;
+  const lightToggle = $('[data-tool="light"]');
+  lightToggle.disabled = !hasNormal || !state.lightingEnabled || state.busy;
+  lightToggle.hidden = !lighting;
+  lightToggle.classList.toggle("active", state.tool === "light");
+  lightToggle.setAttribute("aria-pressed", String(state.tool === "light"));
+  $("#interaction-divider").hidden = !lighting;
   $('#views').hidden = false;
   $('#show-shading').disabled = !hasNormal || !state.lightingEnabled || state.busy;
   $('#projection-workspace').hidden = state.workspace !== 'mask';
@@ -354,7 +359,7 @@ function sync() {
       (["lit", "split", "shading"].includes(view) && !hasNormal);
     el.classList.toggle("active", view === state.view);
   }
-  $("#actual").disabled = !state.source || state.busy || state.layerBusy;
+  cameraFocus.syncButtons();
   $("#refresh-project").disabled = $("#retry-project").disabled =
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
@@ -446,14 +451,15 @@ function selectTool(tool) {
   if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled)) tool = 'move';
   pointer = null;
   state.tool = tool;
-  for (const el of document.querySelectorAll("[data-tool]"))
-    el.classList.toggle("active", el.dataset.tool === tool);
+  const lightToggle = $('[data-tool="light"]');
+  lightToggle.classList.toggle("active", tool === "light");
+  lightToggle.setAttribute("aria-pressed", String(tool === "light"));
   $("#stage").classList.toggle("light", tool === "light");
   overlay();
 }
-$("#interaction").onclick = (e) => {
-  const el = e.target.closest("[data-tool]");
-  if (el && !el.disabled) selectTool(el.dataset.tool);
+$('[data-tool="light"]').onclick = (e) => {
+  const el = e.currentTarget;
+  if (!el.disabled) selectTool(state.tool === "light" ? "move" : "light");
 };
 let pointer;
 function placeLight(e) {
@@ -466,7 +472,7 @@ function placeLight(e) {
 for (const el of [$("#stage"), $("#light-handle")]) {
   el.onpointerdown = (e) => {
     if (state.busy || !state.source || e.button !== 0) return;
-    cameraFocus.interrupt();
+    if (state.tool !== "light") cameraFocus.interrupt(true);
     pointer = {
       id: e.pointerId,
       x: e.clientX,
@@ -519,8 +525,6 @@ $("#drop-zone").addEventListener(
   (e) => {
     if (!state.source || state.busy) return;
     e.preventDefault();
-    cameraFocus.interrupt();
-    followInput.stop();
     if (state.tool === "light" && e.altKey) {
       state.settings.lightZ = Math.max(
         -4,
@@ -528,6 +532,8 @@ $("#drop-zone").addEventListener(
       );
       schedule();
     } else {
+      cameraFocus.interrupt(true);
+      followInput.stop();
       stage.zoom = Math.max(
         0.25,
         Math.min(40, stage.zoom * Math.exp(-e.deltaY * 0.001)),
@@ -538,14 +544,11 @@ $("#drop-zone").addEventListener(
   },
   { passive: false },
 );
-$("#fit").onclick = () => cameraFocus.toggle();
-$("#actual").onclick = () => {
-  if (stage.source) {
-    cameraFocus.interrupt();
-    stage.actualSize();
-    sync();
-  }
+$("#framing").onclick = (e) => {
+  const button = e.target.closest("[data-framing]");
+  if (button && !button.disabled) cameraFocus.select(button.dataset.framing);
 };
+$("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
   rendered() {
@@ -606,7 +609,8 @@ function syncMotionPreview(physicsPreview) {
   const headReady = !!(folder && nineAxis.doc && nineAxis.project?.folder === folder);
   const follow = state.followHead && !!source;
   const bodyFollows = follow && bodyReady && bodyNineAxis.hasAuthoredAxes();
-  const bodyOwns = bodyReady && (bodyEditor || bodyFollows);
+  const bodyLeaning = bodyReady && bodyNineAxis.leanEngaged;
+  const bodyOwns = bodyReady && (bodyEditor || bodyFollows || bodyLeaning);
   const headFollows = follow && headReady;
   const previous = motionPreview;
   motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows) ? 'head' : null;
@@ -617,16 +621,36 @@ function syncMotionPreview(physicsPreview) {
       bodyNineAxis.receivePose(undefined, nineAxis.pose);
     }
     const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
-    nineAxis.activate(headEditor, following, physicsPreview, following, true);
-    bodyNineAxis.activate(bodyEditor, following);
+    nineAxis.activate(headEditor, following || headEditor || physicsPreview, physicsPreview, following, true);
+    bodyNineAxis.activate(bodyEditor, following, bodyLeaning);
     if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
   } else {
-    bodyNineAxis.activate(false, false);
+    bodyNineAxis.activate(false, false, false);
     nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
   }
   $('#nine-axis-view').hidden = !motionPreview;
-  const panel = bodyOwns ? bodyNineAxis : motionPreview ? nineAxis : null;
-  cameraFocus.configure(source?.layerDocument, panel?.focusRect() ? () => panel.focusRect() : null);
+  const framingPresets = () => {
+    const src = stage.source;
+    if (!src) return {};
+    const bodyRect = bodyReady ? bodyNineAxis.halfBodyRect() : null;
+    const headRect = (bodyReady ? bodyNineAxis.focusRect() : null) ?? (headReady ? nineAxis.focusRect() : null);
+    const half = bodyRect
+      ? () => bodyNineAxis.halfBodyRect()
+      : headRect
+        ? () => {
+            const b = (bodyReady ? bodyNineAxis.focusRect() : nineAxis.focusRect()) ?? headRect;
+            const top = Math.min(0, b.y - b.height * 0.32);
+            const bottom = Math.min(src.h, b.y + b.height * 1.95);
+            const frameW = Math.max(b.width * 1.2, (bottom - top) * 0.72);
+            return { x: b.x + b.width / 2 - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: true, margin: 1 };
+          }
+        : () => ({ x: src.w * 0.12, y: 0, width: src.w * 0.76, height: src.h * 0.52, anchorBottom: true, margin: 1 });
+    const full = bodyReady && bodyNineAxis.fullBodyRect()
+      ? () => bodyNineAxis.fullBodyRect()
+      : () => ({ x: 0, y: 0, width: src.w, height: src.h, anchorBottom: false, margin: 1.04 });
+    return { half, full };
+  };
+  cameraFocus.configure(source?.layerDocument, framingPresets());
   followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
     follow && (bodyOwns ? bodyNineAxis.following : headFollows));
   if (previous !== motionPreview) requestStudioDraw();
@@ -703,7 +727,8 @@ nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPan
   reloadProject: project => cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
 bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
-  toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop() });
+  toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
+  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;
@@ -1110,7 +1135,8 @@ window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
   bodyNineAxis: bodyNineAxis.diagnostics(),
   motionPreview,
-  camera: { focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
+  camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
+  viewScale: stage.viewScale(),
   physics: nineAxis.physics.diagnostics(),
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
