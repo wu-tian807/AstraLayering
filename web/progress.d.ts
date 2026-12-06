@@ -49,5 +49,6 @@ export const sectionSteps: ProgressStep[][];
 export const stepArtifacts: Record<string, Artifact[]>[];
 export function shadowInspectionArtifacts(files: string[]): Artifact[];
 
+export function workflowSectionHasProducts(id: string, files: ReadonlySet<string>, versions?: Record<string, string>): boolean;
 export function workflowSectionVisible(id: string,
-  run: { from: string; to: string; live?: boolean; normalDepth?: boolean } | undefined, observed: boolean): boolean;
+  run: { from: string; to: string; live?: boolean; normalDepth?: boolean; shadowMode?: 'normal-depth'; clothingMode?: 'auto' | 'off' } | undefined, observed: boolean): boolean;

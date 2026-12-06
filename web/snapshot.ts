@@ -2,6 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
 import { shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { currentSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
@@ -77,6 +78,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
     try { return (await lstat(await safePath(directory, path))).isFile(); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(String(error)); return false; }
   };
+  const clothingMode = record.run?.clothingMode ?? 'auto';
+  const clothing = await readClothingDecision(directory, clothingMode, { inferLegacy: false }).catch(error => { errors.push(String(error)); return undefined; });
+  const clothesLocked = await clothingModeLocked(directory, !!record.run?.runner).catch(error => { errors.push(String(error)); return true; });
+  const markedNoClothing = clothingMode === 'auto' && clothing?.dressed === false && clothing.source === 'agent';
   const sections = [];
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
@@ -208,17 +213,19 @@ export async function snapshot(directory: string, name: string, dir: string) {
     let status: Status = summary === 'done' ? 'done' : active ? summary === 'throttled' ? 'throttled' : 'running'
       : failed ? 'failed' : summary;
     // A clothing lane skipped for lack of a dress-up is complete with nothing to make.
-    if (saved?.skipped && !active) {
+    const skipped = !active && (saved?.skipped || markedNoClothing && id.startsWith('clothing-'));
+    if (skipped) {
       status = 'skipped';
       for (const key of Object.keys(states)) if (states[key] === 'pending') states[key] = 'skipped';
     }
     // Every marked step, for the continue / resume / retry actions.
-    const steps = await listSteps(join(directory, id), id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
+    const steps = skipped || clothingMode === 'off' && id.startsWith('clothing-') ? []
+      : await listSteps(join(directory, id), id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
     // The thread of the running step, else of the last step that kept one.
     const threadId = (await currentSession(join(directory, id), steps).catch(() => undefined))?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
     sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, feedback, reports, groups, steps,
-      threadId, summary: saved?.summary, ...(saved?.skipped ? { skipped: true } : {}) });
+      threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];
   sections.push({ ...await nineAxisProgress(directory, fileSet, errors, {
@@ -241,7 +248,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
   // Server-side readers above may use agent records; the page only gets readable artifacts.
   const servedFiles = files.filter(path => !agentRecord(path));
   const servedVersions = Object.fromEntries(servedFiles.flatMap(path => fileVersions[path] ? [[path, fileVersions[path]]] : []));
-  return { ...record, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
+  const savedClothes = record.run?.sections['clothing-raster-layering'];
+  const clothingSkipReason = clothing?.dressed === false && (clothing.source || savedClothes?.skipped) ? clothing.reason
+    : savedClothes?.skipped ? savedClothes.summary : undefined;
+  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),

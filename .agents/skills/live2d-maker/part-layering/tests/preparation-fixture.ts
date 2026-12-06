@@ -15,7 +15,7 @@ export async function seedPreparedReferences(runName: string, root?: string): Pr
     await sharp(subject).png().toFile(image);
     const steps = createPreparationSteps({
       async run(task) {
-        const reuse = task.tools?.find(tool => tool.name === 'reuse_reference');
+        const reuse = task.tools?.find(tool => tool.name === (task.step === 'part_base_subject' ? 'mark_no_clothing' : 'reuse_reference'));
         if (!reuse) return { text: JSON.stringify({ needsSimplification: false, reason: 'fixture' }), images: [] };
         const result = await reuse.execute({ reason: 'fixture' }, new AbortController().signal);
         const saved = JSON.parse((result.contentItems[0] as { text: string }).text);

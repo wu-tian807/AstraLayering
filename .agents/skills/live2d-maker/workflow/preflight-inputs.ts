@@ -15,7 +15,7 @@ export async function preflightTaskInputs(options: TaskOptions, environment?: Wo
   try {
     checkKnowledge(knowledge);
     const configuration=environment??loadWorkflowEnvironment();
-    if (video && selectedSections(route.from, route.to).includes('nine-axis')) requireVideoApi(configuration);
+    if (video && selectedSections(route.from, route.to, route.normalDepth, route.clothingMode).includes('nine-axis')) requireVideoApi(configuration);
   } catch (error) {
     await mkdir(directory,{recursive:true});
     const log = createTaskLog(directory); log.write((error as Error).message); await log.flush();

@@ -306,14 +306,22 @@ stepArtifacts.push({
 });
 
 export function workflowSectionVisible(id, run, observed) {
-  if (id === 'normal-depth') {
-    if (!run) return observed;
-    return run.from === id || run.to === id
-      || run.normalDepth === true && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis';
-  }
-  if (id === 'nine-axis') return run ? run.to === id : observed;
-  if (id === 'body-nine-axis') {
-    return run ? run.to === 'nine-axis' && (run.live === true || run.live === undefined && observed) : observed;
-  }
+  if (id.startsWith('clothing-')) return run?.clothingMode !== 'off';
+  if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
+    || (run.normalDepth ?? (run.shadowMode === 'normal-depth')) && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
+  if (id === 'nine-axis') return observed || run?.to === id;
+  if (id === 'body-nine-axis') return observed;
   return true;
+}
+
+export function workflowSectionHasProducts(id, files, versions = {}) {
+  const has = path => files.has(path) && !versions[path]?.endsWith(':0');
+  if (id === 'normal-depth') {
+    return ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth', 'lighting']
+      .some(directory => ['normal.png', 'depth.png'].some(name => has(directory + '/' + name)));
+  }
+  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : undefined;
+  if (index === undefined) return false;
+  return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
+    !/\/(?:source|head_parts_manifest|body_parts_manifest|body-progress|selected-frames)\.json$|\.md$/.test(path) && has(path));
 }

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { taskRootOf } from '../task-paths.ts';
 import { createReviewAnnotationTool } from './review-annotation.ts';
 import { createStructureTools, validateRasterStructure } from './structure-tools.ts';
-import { readDressup } from '../part/dressup.ts';
+import { readDressupDecision } from '../part/dressup.ts';
 import { copyDelivery } from './passthrough.ts';
 import { partSteps } from '../step-paths.js';
 import { createPartReferenceTool } from '../tools/prepare_part_reference/index.ts';
@@ -41,9 +41,11 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
     // Without a dress-up base body there is no bodysuit to remove: step03
     // delivers the soft-edged character as it is.
     passthrough: async (output, input, step) => {
-      if (definition.id !== 'raster-layering' || step.id !== 'step03' || await readDressup(taskRootOf(input.directory)) !== false) return;
+      if (definition.id !== 'raster-layering' || step.id !== 'step03') return;
+      const decision = await readDressupDecision(taskRootOf(input.directory));
+      if (decision?.dressed !== false) return;
       const previous = join(dirname(output), 'step02');
-      return copyDelivery(output, '素体换装沿用了简化参考，没有连体服需要去除', [
+      return copyDelivery(output, decision.reason || '没有连体服需要去除', [
         [join(previous, 'character-soft-edges.kra'), 'character-dressup-base.kra'],
         [join(previous, 'character-soft-edges.png'), 'character-dressup-base.png'],
       ]);

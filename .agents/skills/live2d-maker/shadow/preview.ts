@@ -1,13 +1,14 @@
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { normalDepthDirectory, type ShadowDraftPreview } from '../shared/shadow.ts';
+import { normalDepthDirectory, legacyNormalDepthDirectory, type ShadowDraftPreview } from '../shared/shadow.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import { fileHash, resolveShadowInput } from './input.ts';
 
 // Read-only discovery for the unified studio. Never complete or publish a workflow.
-export async function inspectDraftPreview(name: string, root: string): Promise<ShadowDraftPreview | undefined> {
-  const task = taskDirectory(name, root), output = join(task, normalDepthDirectory);
+export async function inspectDraftPreview(name: string, root: string,
+  directory: typeof normalDepthDirectory | typeof legacyNormalDepthDirectory = normalDepthDirectory): Promise<ShadowDraftPreview | undefined> {
+  const task = taskDirectory(name, root), output = join(task, directory);
   const input = await resolveShadowInput(name, root);
   const source = await sharp(input.characterColor).metadata();
   const alpha = await sharp(input.characterColor).ensureAlpha().raw().toBuffer();

@@ -103,16 +103,10 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     }
     return step as ResolvedStep;
   });
-  if (!dependencies.agent) for (const step of definitions) {
-    if (!includesStep(range, step.id)) continue;
-    for (const key of [step.modelStep, step.review?.modelStep, step.review?.repairModelStep]) if (key) {
-      validateImageSelection(environment, key);
-      if (environment.stepModels[key].harness !== 'codex') await cliExecutable(environment, environment.stepModels[key].harness);
-    }
-  }
   const taskRoot = taskRootOf(directory);
   const previous: string[] = [];
   const previews: string[] = [];
+  const passthroughs = new Map<string, Passthrough>();
   const byId = new Map(definitions.map(step => [step.id, step]));
   // The section's own Krita. A step whose definition does not opt out with
   // `krita: false` reserves a machine-wide Krita slot before it starts (queueing
@@ -133,6 +127,18 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
             if (within(source, directory) || within(directory, source)) throw new Error('上游与本管线目录必须分开');
           }
           options.progress?.(`任务目录：${directory}；直接读取上游：${sources.join('、')}`);
+          for (const selected of plan.selected) {
+            if (plan.statuses.get(selected.id) === 'completed') continue;
+            const step = byId.get(selected.id)!;
+            const passthrough = await section.passthrough?.(join(directory, step.id), reference, step);
+            if (passthrough) { passthroughs.set(step.id, passthrough); continue; }
+            if (!dependencies.agent) {
+              for (const key of [step.modelStep, step.review?.modelStep, step.review?.repairModelStep]) if (key) {
+                validateImageSelection(environment, key);
+                if (environment.stepModels[key].harness !== 'codex') await cliExecutable(environment, environment.stepModels[key].harness);
+              }
+            }
+          }
         }
         if (!options.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');
         const kritaPath = resolveInput(options.name, options.krita, root);
@@ -202,7 +208,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     }
     if (!options.dryRun) await requireStepInputs(step.id, directory, step.inputFiles ?? []);
     const reviewTask = step.review && drawingReady ? await nextReviewTask(output) : undefined;
-    const passthrough = await section.passthrough?.(output, reference, step);
+    const passthrough = passthroughs.get(step.id);
     if (passthrough) {
       options.progress?.(`${step.id}：${passthrough.reason}，不调用 agent`);
       previous.push(output);

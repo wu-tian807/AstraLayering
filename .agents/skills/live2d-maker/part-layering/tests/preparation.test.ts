@@ -44,7 +44,7 @@ async function fixture(t: TestContext, needsSimplification: boolean, needsAdjust
     async run(task) {
       calls.push(task);
       if ((task.name === '参考判断与简化' && !needsSimplification) || (task.name === '素体换装' && reuseBase)) {
-        const tool = task.tools!.find(tool => tool.name === 'reuse_reference')!;
+        const tool = task.tools!.find(tool => tool.name === (task.step === 'part_base_subject' ? 'mark_no_clothing' : 'reuse_reference'))!;
         const result = await tool.execute({ reason: task.name === '参考判断与简化' ? '测试画风判断' : '无需替换主体衣装' }, new AbortController().signal);
         const saved = JSON.parse((result.contentItems[0] as { text: string }).text);
         return { text: JSON.stringify({ error: null, reason: saved.reason }), images: [] };
@@ -124,7 +124,7 @@ test('简化和素体各一次 agent 调用，复用分支保持参考字节且�
   assert.equal(f.calls.length, 0);
   assert.deepEqual(await loadPreparedReferences(f.runName), refs);
   const decision = JSON.parse(await readFile(join(section(refs), step('base'), 'decision.json'), 'utf8'));
-  assert.deepEqual(decision, { version: 1, dressed: false, reason: '无需替换主体衣装' });
+  assert.deepEqual(decision, { version: 1, dressed: false, reason: '无需替换主体衣装', source: 'agent' });
   assert.equal(await readDressup(taskDirectory(f.runName)), false);
 });
 
@@ -213,7 +213,8 @@ test('复用工具只接受理由，输入和输出路径固定且单次复制',
   const f = await fixture(t, false);
   const target = join(dirname(f.original), 'reused.png');
   const steps = createPreparationSteps({ async run(task) {
-    const tool = task.tools!.find(tool => tool.name === 'reuse_reference')!;
+    const tool = task.tools!.find(tool => tool.name === 'mark_no_clothing')!;
+    assert.ok(!task.tools!.some(candidate => candidate.name === 'reuse_reference'));
     const signal = new AbortController().signal;
     await assert.rejects(tool.execute({ reason: '复用', output: f.original }, signal), Error);
     const result = await tool.execute({ reason: '已满足要求' }, signal);
@@ -221,7 +222,7 @@ test('复用工具只接受理由，输入和输出路径固定且单次复制',
     await assert.rejects(tool.execute({ reason: '再次复制' }, signal), Error);
     return { text: JSON.stringify({ savedPath: target, error: null, reason: '已满足要求' }), images: [] };
   } });
-  assert.deepEqual(await steps.baseSubject(f.original, target, 'test prompt', async () => assert.fail('复制分支跳过生图后处理')), { generated: false, reason: '已满足要求' });
+  assert.deepEqual(await steps.baseSubject(f.original, target, 'test prompt', async () => assert.fail('复制分支跳过生图后处理')), { generated: false, reason: '已满足要求', noClothing: true });
   assert.deepEqual(await readFile(target), f.bytes);
   assert.deepEqual(await readFile(f.original), f.bytes);
 });
@@ -520,4 +521,16 @@ test('显式组的参考入口只读已有产物，缺失时不补图或调用 a
   assert.equal(f.calls.length, 0);
   await assert.rejects(readFile(refs.simplifiedSubject), { code: 'ENOENT' });
   await assert.rejects(readFile(refs.baseSubject), { code: 'ENOENT' });
+});
+
+test('关闭衣服拆分时仍生成独立素体参考', async t => {
+  const f = await fixture(t, false);
+  const task = taskDirectory(f.runName);
+  await mkdir(task, { recursive: true });
+  await writeFile(join(task, 'run.json'), JSON.stringify({ clothingMode: 'off' }));
+  await sharp(f.bytes).tint('#2d8872').png().toFile(f.generated);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
+  assert.deepEqual(f.calls.map(call => call.step), ['part_simplify', 'part_base_subject']);
+  assert.notDeepEqual(await readFile(refs.baseSubject), await readFile(refs.simplifiedSubject));
+  assert.equal(await readDressup(task), true);
 });

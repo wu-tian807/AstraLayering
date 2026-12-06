@@ -7,6 +7,7 @@ import { basename, extname, resolve, join, isAbsolute, dirname } from 'node:path
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { sectionSize, sectionSizeForLongEdge } from '../.agents/skills/live2d-maker/shared/section-size.ts';
+import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
@@ -61,6 +62,7 @@ function options(value: any, dir: string): TaskOptions {
   if (value.from) result.from = sectionId(value.from);
   if (value.to) result.to = sectionId(value.to);
   if (result.from || result.to) selectedSections(result.from ?? sectionIds[0], result.to ?? sectionIds.at(-1)!);
+  if (value.clothingMode !== undefined) result.clothingMode = parseClothingMode(value.clothingMode);
   if (value.normalDepth !== undefined) {
     if (typeof value.normalDepth !== 'boolean') throw new Error('normalDepth 必须是布尔值');
     result.normalDepth = value.normalDepth;
@@ -320,19 +322,20 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           const release = await acquireTaskLock(directory);
           try {
             const configured = await configureRun(opts, directory);
-            if (configured.status === 'completed' && selectedSections(configured.from, configured.to, configured.normalDepth).some(id => configured.sections[id]?.status !== 'completed')) {
+            if (configured.status === 'completed' && selectedSections(configured.from, configured.to, configured.normalDepth, configured.clothingMode).some(id => configured.sections[id]?.status !== 'completed')) {
               configured.status = 'ready';
             }
             await saveRun(directory, configured);
             if (displayName !== undefined) await saveProjectDisplayName(directory, displayName);
             json({ name: opts.name, from: configured.from, to: configured.to, live: configured.live, jobs: configured.jobs,
-              standard: configured.standard, normalDepth: configured.normalDepth, size: configured.size, status: configured.status,
+              standard: configured.standard, normalDepth: configured.normalDepth, clothingMode: configured.clothingMode, size: configured.size, status: configured.status,
               krita: configured.krita, knowledge: configured.knowledge });
           } finally { await release(); }
           return;
         }
         if (path === '/api/start' || path === '/api/task-action') {
           if (opts.live !== undefined) { json({ error: liveOptionsMessage }, 409); return; }
+          if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
           const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
           if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');

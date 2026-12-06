@@ -32,12 +32,49 @@ test('configured simulation publishes its maps alongside the mandatory mask in t
   assert.equal(JSON.parse(await readFile(join(output, 'run.json'), 'utf8')).normalDepth, true);
 });
 
+test('completed legacy map-only routes remain exportable and keep maps selected for future runs', async t => {
+  const f = await exportFixture(t), output = join(f.base, 'legacy-lighting-result');
+  await f.put('run.json', JSON.stringify({ ...f.run, normalDepth: undefined, shadowMode: 'normal-depth' }));
+  await rm(join(f.root, 'shadow', 'step01_mask'), { recursive: true });
+  const maps = 'shadow/step01_normal-depth';
+  await f.put(maps + '/.completed', '');
+  await f.put(maps + '/report.md', '验收通过');
+  for (const name of ['normal.png', 'depth.png']) {
+    await f.put(maps + '/' + name, f.png);
+    await f.put('lighting/' + name, f.png);
+  }
+  await exportCompletedRun({ name: f.name, dir: f.dir, output });
+  assert.deepEqual(await readFile(join(output, maps, 'normal.png')), f.png);
+  assert.deepEqual(await readFile(join(output, 'lighting/depth.png')), f.png);
+  await assert.rejects(readFile(join(output, 'shadow/step01_mask/character-shadowed.kra')), { code: 'ENOENT' });
+  const options = { name: f.name, dir: f.dir };
+  assert.equal(completeRun(await configureRun(options, f.root)), true);
+  assert.equal((await configureRun(options, f.root, { execution: true })).normalDepth, true);
+});
+
 test('a narrow head-only rerun can export without waiting on a lighting stage outside its route', async t => {
   const f = await exportFixture(t);
   const run = { ...f.run, normalDepth: true,
     sections: { ...f.run.sections, 'normal-depth': { status: 'pending' as const, updatedAt: f.run.updatedAt } } };
   assert.equal(completeRun(run), false);
   assert.equal(completeRun({ ...run, from: 'nine-axis', to: 'nine-axis' }), true);
+});
+
+for (const mode of ['off', 'auto'] as const) test(`${mode} exports a finished character without clothing deliverables`, async t => {
+  const f = await exportFixture(t), output = join(f.base, 'character-only');
+  f.run.clothingMode = mode;
+  for (const id of ['clothing-part-layering', 'clothing-raster-layering'] as const) {
+    if (mode === 'off') delete f.run.sections[id];
+    else f.run.sections[id] = { status: 'completed', skipped: true, updatedAt: f.run.updatedAt, summary: '没有独立服装' };
+    await rm(join(f.root, id), { recursive: true });
+  }
+  await f.put('run.json', JSON.stringify(f.run));
+  await exportCompletedRun({ name: f.name, dir: f.dir, output });
+  assert.deepEqual(await readFile(join(output, 'character-assembly/step01/character-assembled.kra')), f.kra);
+  const run = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
+  assert.equal(run.clothingMode, mode);
+  assert.equal(run.sections['clothing-raster-layering']?.skipped, mode === 'auto' ? true : undefined);
+  assert.ok(!(await readdir(output)).some(id => id.startsWith('clothing-')));
 });
 
 test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {

@@ -22,6 +22,24 @@ const text = (path: string) => readFile(path, 'utf8');
 const gone = (path: string) => assert.rejects(readFile(path), { code: 'ENOENT' }, path);
 const completed = (outputs: Record<string, string>) => JSON.stringify({ stamp: 's', inputs: {}, outputs });
 
+test('关闭或自动跳过衣服管线后，步骤重试保留已有文件', async t => {
+  for (const mode of ['off', 'auto']) {
+    const f = await fixture(t), section = 'clothing-raster-layering', step = 'step01';
+    const saved = join(f.task, section, step, 'draft.png');
+    await put(join(f.task, 'run.json'), JSON.stringify({ clothingMode: mode }));
+    await put(join(f.task, section, step, '.running'), '');
+    await put(saved, '留存稿');
+    if (mode === 'auto') {
+      const base = join(f.task, 'part-layering', partSteps.base);
+      await put(join(base, '.completed'), '');
+      await put(join(base, 'decision.json'), JSON.stringify({ version: 1, dressed: false, reason: '当前画幅只有头部', source: 'agent' }));
+    }
+    await assert.rejects(f.act(section, step, 'retry'), /衣服管线无需执行/);
+    await assert.rejects(applyTaskAction({ name: 'case', dir: f.dir, section, action: 'retry' }), /衣服管线无需执行/);
+    assert.equal(await text(saved), '留存稿');
+  }
+});
+
 test('重试姿态判断清除所选参考分支及其交付，保留原图和其他步骤', async t => {
   const f = await fixture(t), section = 'part-layering', root = join(f.task, section);
   const standard = join(root, 'references/standard.png'), input = join(f.task, 'input/original.png');

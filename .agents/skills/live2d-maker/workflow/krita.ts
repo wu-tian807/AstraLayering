@@ -27,8 +27,8 @@ export async function preflightKrita(options: TaskOptions, check: KritaCheck = w
 }
 
 // The same check on a configured run, whose krita is already resolved.
-export async function requireKrita(run: Pick<TaskRun, 'from' | 'to' | 'krita'>, given: boolean, check: KritaCheck): Promise<KritaInstallation | undefined> {
-  if (!usesKrita(selectedSections(run.from, run.to))) return;
+export async function requireKrita(run: Pick<TaskRun, 'from' | 'to' | 'krita' | 'clothingMode'>, given: boolean, check: KritaCheck): Promise<KritaInstallation | undefined> {
+  if (!usesKrita(selectedSections(run.from, run.to, false, run.clothingMode))) return;
   if (!run.krita) throw new KritaUnavailable('本次路线包含 Krita 步骤，但没有记录 Krita 路径。');
   try { return await check(run.krita); }
   catch (error) {

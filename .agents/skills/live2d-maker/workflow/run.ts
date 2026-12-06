@@ -1,3 +1,4 @@
+import { parseClothingMode } from '../shared/part/dressup.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { fork } from 'node:child_process';
 import { mkdir, open } from 'node:fs/promises';
@@ -39,6 +40,7 @@ export const help = [
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
   '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、normal-depth、nine-axis',
+  '--clothing auto|off 设置衣服拆分，默认 auto。off 照常制作人物素体，组装直接交付人物线的 KRA 和 PNG。',
   '--normal-depth 在制作 Live2D 蒙版的同时生成法线和深度图，默认关闭。--no-normal-depth 关闭，续跑省略沿用保存值。',
   '--jobs <正整数> 整次运行所有管线（含 raster、组装、阴影）共用的 agent 名额，默认 3；并行管线不增加总并发。',
   '--size <1K|2K|3K|4K> 设置分辨率档位，首次默认 1K，续跑省略则沿用保存值。',
@@ -51,7 +53,7 @@ export const help = [
 export function parseArguments(args: string[]) {
   const { values } = parseArgs({ args, options: {
     name: { type: 'string' }, dir: { type: 'string' }, image: { type: 'string' }, krita: { type: 'string' }, knowledge: { type: 'string' },
-    'normal-depth': { type: 'boolean' }, 'no-normal-depth': { type: 'boolean' }, from: { type: 'string' }, to: { type: 'string' }, jobs: { type: 'string' }, size: { type: 'string' },
+    clothing: { type: 'string' }, 'normal-depth': { type: 'boolean' }, 'no-normal-depth': { type: 'boolean' }, from: { type: 'string' }, to: { type: 'string' }, jobs: { type: 'string' }, size: { type: 'string' },
     standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' }, live: { type: 'boolean' },
     background: { type: 'boolean' }, 'background-worker': { type: 'boolean' },
     status: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -66,6 +68,7 @@ export function parseArguments(args: string[]) {
     size: values.size === undefined ? undefined : sectionSize(values.size),
     standard: values['no-standard'] ? false : values.standard,
     live: values.live,
+    clothingMode: values.clothing === undefined ? undefined : parseClothingMode(values.clothing),
     normalDepth: values['no-normal-depth'] ? false : values['normal-depth'],
     from: values.from ? sectionId(values.from) : undefined, to: values.to ? sectionId(values.to) : undefined,
     jobs: values.jobs === undefined ? undefined : Number(values.jobs) };
@@ -74,6 +77,7 @@ export function parseArguments(args: string[]) {
   const actions = (['continue', 'resume', 'retry'] as const).filter(action => values[action]);
   if (actions.length > 1) throw new Error('--continue、--resume 和 --retry 只能选一个。');
   if (actions.length && options.live) throw new Error(liveOptionsMessage);
+  if (actions.length && options.clothingMode !== undefined) throw new Error('继续、恢复和重试沿用已保存的衣服拆分设置。');
   if ((values.section !== undefined || values.step !== undefined) && !actions.length) throw new Error('--section / --step 需与 --continue、--resume 或 --retry 一起使用。');
   if (values.step !== undefined && values.section === undefined) throw new Error('--step 需同时提供 --section。');
   if (values.section !== undefined && values.step === undefined && actions[0] !== 'continue') throw new Error('只给 --section 时仅可 --continue；恢复或重试请用 --step 指定步骤。');
@@ -86,7 +90,7 @@ export function parseArguments(args: string[]) {
   if (values.json && !values.status) throw new Error('--json 只能与 --status 一起使用。');
   if (values.status || values.stop) {
     if (values.image || values.krita || values.knowledge || values.from || values.to || values.jobs || options.size !== undefined
-      || options.standard !== undefined || options.normalDepth !== undefined || options.live !== undefined) throw new Error('查询或停止时不修改启动配置。');
+      || options.standard !== undefined || options.clothingMode !== undefined || options.normalDepth !== undefined || options.live !== undefined) throw new Error('查询或停止时不修改启动配置。');
   }
   if (values.stop) return { mode: 'stop' as const, options };
   // Without --section the action applies to the whole task; with it and no --step, to that section.
@@ -101,6 +105,7 @@ export async function startBackground(options: TaskOptions): Promise<number> {
   await mkdir(directory, { recursive: true });
   const log = await retryLogOpen(() => open(join(directory, taskLogName), 'a', 0o600));
   const args = ['--background-worker', '--name', options.name];
+  if (options.clothingMode !== undefined) args.push('--clothing', options.clothingMode);
   if (options.normalDepth !== undefined) args.push(options.normalDepth ? '--normal-depth' : '--no-normal-depth');
   if (options.standard !== undefined) args.push(options.standard ? '--standard' : '--no-standard');
   if (options.live) args.push('--live');

@@ -26,7 +26,7 @@ export const section: KritaSection<AssemblyInput> = {
   id: 'character-assembly', steps,
   // No clothing lane ran: the character KRA is the assembled result.
   passthrough: async (output, input) => input.clothingKra !== null ? undefined
-    : copyDelivery(output, '素体换装沿用了简化参考，没有衣服需要组装', [
+    : copyDelivery(output, input.copyReason || '没有衣服需要组装', [
       [input.characterKra, 'character-assembled.kra'],
       [input.characterKra.replace(/\.kra$/, '.png'), 'character-assembled.png'],
     ]),

@@ -771,7 +771,8 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   assert.equal(data.previewModes.mixed, false); assert.equal(data.files.normal.available, true);
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
 });
-test('Unified studio discovers pending maps and prefers formal delivery', async t => {
+for (const folder of ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth']) test(`Unified studio discovers pending maps in ${folder} and prefers formal delivery`, async t => {
+  const draftNormal = folder + '/normal.png', draftDepth = folder + '/depth.png';
   const f = await fixture(t), hash = (v: string | Uint8Array) => createHash('sha256').update(v).digest('hex');
   const color = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#cbaa99' } }).png().toBuffer();
   const normal = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 128, g: 128, b: 255 } } }).png().toBuffer();
@@ -781,32 +782,32 @@ test('Unified studio discovers pending maps and prefers formal delivery', async 
   for (const path of [shadowArtifacts.maskDocument, shadowArtifacts.maskColor, shadowArtifacts.bindings]) await f.put(path);
   const record = { version: 1, mode: 'mask', sourceKraHash: hash('source'), sourceColorHash: hash(color) };
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
-  await f.put(shadowArtifacts.draftNormal, normal); await f.put(shadowArtifacts.draftDepth, depth);
+  await f.put(draftNormal, normal); await f.put(draftDepth, depth);
   for (const section of ['part-layering', 'clothing-part-layering']) {
     await f.put(section + '/groups.json', '{"groups":[]}'); await f.put(section + '/occlusion.json', '{"layers":[]}');
   }
   const maps = '';
   await f.put('character-assembly/step01/.completed', '');
-  await f.put('shadow/run.json', '{}'); await f.put('normal-depth/step01_normal-depth/.running', maps);
+  await f.put('shadow/run.json', '{}'); await f.put(folder + '/.running', maps);
   let data = await (await f.get()).json() as any;
   assert.equal(data.previewMode, 'mixed'); assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
   data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.previewDraft, true); assert.equal(data.shadowMode, 'mask');
-  assert.equal(data.previewReview, 'draft-awaiting-visual-review'); assert.equal(data.files.normal.path, shadowArtifacts.draftNormal);
+  assert.equal(data.previewReview, 'draft-awaiting-visual-review'); assert.equal(data.files.normal.path, draftNormal);
   assert.equal(Object.hasOwn(data, 'lightSettings'), false);
   assert.equal(Object.hasOwn(data, 'lightStale'), false);
   assert.equal(data.files.document.path, shadowArtifacts.maskDocument);
   await rm(join(f.project, shadowArtifacts.selection));
   data = await (await f.get()).json() as any;
   assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
-  await rm(join(f.project, 'normal-depth/step01_normal-depth/.running')); await f.put('normal-depth/step01_normal-depth/.completed', maps);
+  await rm(join(f.project, folder + '/.running')); await f.put(folder + '/.completed', maps);
   assert.equal((await (await f.get()).json() as any).previewReview, 'awaiting-publication');
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
-  await f.put(shadowArtifacts.draftNormal, 'changed');
+  await f.put(draftNormal, 'changed');
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
-  await f.put(shadowArtifacts.draftNormal, normal);
+  await f.put(draftNormal, normal);
   for (const path of [studioArtifacts.normal, studioArtifacts.depth]) await f.put(path);
-  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
+  await f.put(folder + '/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
   data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.previewDraft, false); assert.equal(data.files.normal.path, studioArtifacts.normal);
 });
