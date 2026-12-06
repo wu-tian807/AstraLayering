@@ -23,7 +23,6 @@ const step = (stage: keyof typeof partSteps) => partSteps[stage];
 const optionsPath = (refs: { directory: string } | string) => join(section(refs), step('options'), 'options.json');
 
 const styleReference = stepKnowledge('part-layering', 'step05_simplified').reference('简化参考图片.png');
-const outfitReference = stepKnowledge('part-layering', 'step06_base').reference('连体服参考.jpg');
 
 async function fixture(t: TestContext, needsSimplification: boolean, needsAdjustment = false, reuseBase = false) {
   const temporary = await mkdtemp(join(tmpdir(), 'part-layering-preparation-'));
@@ -69,7 +68,7 @@ test('无需简化仍执行换装，判断和换装各收到正确的两张图�
   const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['参考判断与简化', '素体换装']);
   assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.standardImage, styleReference]);
-  assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject, outfitReference]);
+  assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject]);
   assert.deepEqual(await readFile(refs.simplifiedSubject), f.bytes);
   assert.deepEqual(await readFile(refs.baseSubject), f.bytes);
   assert.deepEqual(await readFile(refs.standardImage!), f.bytes);
@@ -85,7 +84,7 @@ test('需要简化时先转换画风再换装，续跑不依赖外部原图', as
   const refs = await prepareReferences({ runName: f.runName, image: f.original }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['参考判断与简化', '素体换装']);
   assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.standardImage, styleReference]);
-  assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject, outfitReference]);
+  assert.deepEqual(referencePaths(f.calls[1].prompt), [refs.simplifiedSubject]);
   await rm(f.original);
   f.calls.length = 0;
   const messages: string[] = [];

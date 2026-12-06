@@ -110,7 +110,7 @@ const rasterSteps = clothing => [
   ], '检查轮廓、明显画风差异与补绘衔接；最多两轮反馈，修复结束后 step01 完成。'),
   step('step02', clothing ? '衣服边缘与衔接精修' : '边缘柔化与去锯齿', 'pending', [],
     '沿用已确认结构，精修柔边、线条与细微接缝；完成自检后交付。'),
-  ...(clothing ? [] : [step('step03', '去除连体服、补全身体底层', 'pending')]),
+  ...(clothing ? [] : [step('step03', '优化素体内衬与防穿帮', 'pending')]),
 ];
 
 export const sectionSteps = [

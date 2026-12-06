@@ -25,7 +25,7 @@ pnpm raster-layering --check-krita --krita /绝对路径/krita
 | --- | --- | --- |
 | step01 | [分层与补全](../knowledge/raster-layering/step01/prompts/01-分层与补全.md)，[review](../knowledge/raster-layering/step01/prompts/01-review.md) 与[返修](../knowledge/raster-layering/step01/prompts/01-repair.md) | `character-depth.kra`、`report.md` 与实际执行的 review／repair 报告 |
 | step02 | [边缘精修](../knowledge/raster-layering/step02/prompts/02-边缘柔化与去锯齿.md)，逐层自检 | `character-soft-edges.kra`、同名 PNG、`report.md` |
-| step03 | [去除临时连体服](../knowledge/raster-layering/step03/prompts/03-去除连体服.md)，补全换装身体底层并自检 | `character-dressup-base.kra`、同名 PNG、`report.md` |
+| step03 | [素体内衬优化](../knowledge/raster-layering/step03/prompts/03-素体内衬优化.md)，叠加原服装防穿帮并按内衬参考精修 | `character-dressup-base.kra`、同名 PNG、`report.md` |
 
 三步的 agent 都有 `krita` 工具；此外按环节注册的流程工具如下（仅 agent.json 的 tools 声明 `imagegen` 的角色按 harness 提供生图）：
 
@@ -49,7 +49,7 @@ step01 的优化主要依靠 reviewer 的框选结果：reviewer 看图确认确
 
 单部件验证复用 step01 正式 `agent.json` 中的完整提示词组合与工具配置，包括本步正文、绘画先验和共享职责。制作范围由输入的部件集合限定；验证后发时只提供 `back_hair` 的部件数据和对应素材，原样使用正式 step01 要求进行生成、配准、修整、自检与交付。验证不另写制作提示词，不删减正式流程要求；只改变输入范围，才能检验正式 step01 在该部件上的表现。
 
-step02 沿用已确认结构，先把整图与原图并排看，列出部件瑕疵、接缝不足和画风差异的清单，再逐项在所属部件上用 Krita 修画，保持图层结构；结论靠看图，不做像素差异比对。step03 先标记涉及连体服的 part，再参考已有皮肤，在 Krita 中用画笔手工补构型与肤色，保留身体轮廓与换装需要的覆盖范围。默认 agent.json 不声明 imagegen，因此本步不提供生图能力；Codex 原生 imagegen 在启动和恢复会话时均禁用，旧的 `raster_step03_image_model` 配置不能重新开启工具。
+step02 沿用已确认结构，先把整图与原图并排看，列出部件瑕疵、接缝不足和画风差异的清单，再逐项在所属部件上用 Krita 修画，保持图层结构；结论靠看图，不做像素差异比对。step03 先叠加原服装简化图与当前素体合成图排查穿帮区和可收紧区，再对照男/女内衬参考图（[女款](../knowledge/raster-layering/step03/references/女款内衬参考.png)、[男款](../knowledge/raster-layering/step03/references/男款内衬参考.png)）与已有皮肤，在 Krita 中用画笔手工优化对应部件，按“不穿帮 > 内衬、皮肤完整性和部件连贯性 > 服饰形态贴近参考图”的顺序完成验收交付。默认 agent.json 不声明 imagegen，因此本步不提供生图能力；Codex 原生 imagegen 在启动和恢复会话时均禁用，旧的 `raster_step03_image_model` 配置不能重新开启工具。
 
 每步交付包含保存、重新打开、逐层显隐与合成核对；记录实际修改、检查和剩余问题。程序校验文件，艺术质量由实际观察确认。
 
