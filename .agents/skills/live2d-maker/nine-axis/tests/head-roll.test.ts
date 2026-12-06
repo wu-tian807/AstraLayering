@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { DEFAULT_HEAD_XY_TO_Z, evaluateHeadCoupledPose, evaluatePoints, hasHeadSecondaryCoupling, headRollLimit,
   HEAD_ROLL_LIMIT, kraReferences, nineAxisCapabilities, validateHeadNineAxis, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { headRollStep } from '../../shared/nine-axis.ts';
@@ -174,7 +174,7 @@ test('the deterministic roll step requires completed corners and can retry using
   const dependencies = {
     environment: loadWorkflowEnvironment({}),
     resolveInput: async () => assert.fail('roll uses the completed model as its source'),
-    ffmpegCheck: async () => assert.fail('roll does not require video'),
+    prepareFFmpeg: async () => assert.fail('roll does not require video'),
     fitHeadCorners: async () => assert.fail('roll does not dispatch a head agent'),
   };
   await assert.rejects(runWorkflow(options, dependencies), Error);

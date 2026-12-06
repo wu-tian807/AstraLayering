@@ -1,4 +1,4 @@
-import { asCheck, checkedTurn } from '../shared/codex/checked-turn.ts';
+import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { stepKnowledge } from '../shared/knowledge.ts';
@@ -6,8 +6,8 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { taskRootOf, toAgentPath } from '../shared/task-paths.ts';
 import type { AgentTask, AgentDispatcher, GeneratedImage } from '../shared/agents/dispatcher.ts';
-import { textResult } from '../shared/codex/function-tools.ts';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
+import { textResult } from '../shared/harness/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
 import type { PreparationSteps, ProcessGenerated, ReferenceChoice } from './preparation.ts';
 import { reuseReference } from './preparation-state.ts';
 import { isPng } from '../shared/png.ts';

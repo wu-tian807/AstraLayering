@@ -10,7 +10,7 @@ import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
-import type { VideoApi } from '../shared/codex/environment.ts';
+import type { VideoApi } from '../shared/harness/environment.ts';
 
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.

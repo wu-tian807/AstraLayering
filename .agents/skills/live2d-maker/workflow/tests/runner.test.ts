@@ -13,7 +13,7 @@ import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selected
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { main, parseArguments, startBackground } from '../run.ts';
 import { fakePatchedCodex } from '../../shared/tests/fake-codex.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { defaultKnowledgeDirectory, knowledgeDirectory, selectKnowledge } from '../../shared/knowledge.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import { readTaskLog } from '../log.ts';
@@ -23,8 +23,6 @@ process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
 
 const png = (background: string) => sharp({ create: { width: 2, height: 2, channels: 4, background } }).png().toBuffer();
 const originalImage = await png('#f00');
-
-const ffmpegCheck = async (executable: string) => ({ executable, version: 'ffmpeg version fixture' });
 
 async function fixture(t: TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'live2d-runner-'));
@@ -40,17 +38,22 @@ const upscaleEnvironment = async () => ({ supported: true } as const);
 
 test('startup prepares one catalog before dispatch and shares it with sections', async t => {
   const f = await fixture(t); const order: string[] = [];
-  const environment = loadWorkflowEnvironment({}, join(f.directory, 'no-env'));
+  const environment = loadWorkflowEnvironment({ PATH: '/custom/raw-path', SHARED_VAR: 'shared' }, join(f.directory, 'no-env'));
   environment.codex.codexPathOverride = process.execPath;
+  environment.codex.env = { CODEX_ONLY: 'codex' };
   const shared = { path: join(f.directory, 'agents', 'runtime', 'catalog.json'), signature: 'fixture' };
+  let catalogEnv: Record<string, string> | undefined;
   await runTask({ ...f.options, from: 'part-layering', to: 'clothing-part-layering', image: 'reference.png' }, {
     environment, preflight,
     preflightAgents: async () => { order.push('preflight'); },
-    prepareCatalog: async () => { order.push('catalog'); return shared; },
+    prepareCatalog: async (_executable, options) => { order.push('catalog'); catalogEnv = options.env; return shared; },
     execute: async (id, _run, context) => { order.push(id); assert.deepEqual(context.catalog, shared); context.prepared?.(); return { summary: 'done' }; },
   });
   assert.deepEqual(order.slice(0, 2), ['preflight', 'catalog']);
   assert.equal(order.filter(value => value === 'catalog').length, 1);
+  assert.equal(catalogEnv?.PATH, '/custom/raw-path');
+  assert.equal(catalogEnv?.SHARED_VAR, 'shared');
+  assert.equal(catalogEnv?.CODEX_ONLY, 'codex');
   assert.ok(order.includes('part-layering')); assert.ok(order.includes('clothing-part-layering'));
 });
 
@@ -169,6 +172,21 @@ test('高分辨率先准备 Upscayl，准备进度按本次启动记录，1K 直
   const small = await runTask({ ...options, size: '1K' }, dependencies);
   assert.deepEqual(calls, ['execute']);
   assert.deepEqual((await readTaskLog(f.directory, undefined, small.runner!.id)).preparations, []);
+
+  calls.length = 0;
+  const withPython = await runTask({ ...options, size: '1K' }, {
+    ...dependencies,
+    async preparePython(opts) {
+      opts?.preparing?.();
+      opts?.report?.({ tool: 'python', state: 'running', message: '下载 Python 3.12', bytes: { received: 10, total: 20 } });
+      opts?.report?.({ tool: 'python', state: 'completed', message: 'Python 3.12 已准备' });
+      return 'fixture-python';
+    },
+  });
+  assert.deepEqual(calls, ['preparing', 'execute']);
+  assert.deepEqual((await readTaskLog(f.directory, undefined, withPython.runner!.id)).preparations, [
+    { tool: 'python', state: 'completed', message: 'Python 3.12 已准备' },
+  ]);
 });
 
 test('超分不可用时总调度保存 1K 并继续执行，不下载安装包', async t => {
@@ -458,13 +476,13 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
     assert.equal(context.slots?.limit, 3);
     return { summary: 'nine-axis complete', output: 'nine-axis/step07_jaw-line/deformers.json' };
   };
-  await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis', ffmpeg: process.execPath }, { preflight, ffmpegCheck, execute });
+  await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
   const saved = (await readRun(f.directory))!;
   assert.deepEqual(Object.keys(saved.sections), ['nine-axis']);
   assert.equal(saved.output, 'nine-axis/step07_jaw-line/deformers.json');
   calls.length = 0;
-  await runTask({ name: 'case', dir: f.options.dir }, { preflight, ffmpegCheck, execute });
+  await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
 });
 
@@ -499,7 +517,7 @@ test('--live opts into the native shadow dependency, persists on recovery, and -
   assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false); assert.ok(!first.includes('nine-axis'));
   first.length = 0;
   let shadowFinished = false;
-  const run = await runTask({ ...f.options, live: true, ffmpeg: process.execPath }, { preflight, ffmpegCheck, execute: async id => {
+  const run = await runTask({ ...f.options, live: true }, { preflight, execute: async id => {
     if (id === 'shadow') shadowFinished = true;
     if (id === 'nine-axis') assert.equal(shadowFinished, true);
     return execute(id);
@@ -520,7 +538,7 @@ test('--live opts into the native shadow dependency, persists on recovery, and -
 
 test('--live never starts nine-axis when the selected shadow section fails', async t => {
   const f = await fixture(t), called: SectionId[] = [];
-  await assert.rejects(runTask({ ...f.options, from: 'shadow', live: true, ffmpeg: process.execPath }, { preflight, ffmpegCheck, execute: async id => {
+  await assert.rejects(runTask({ ...f.options, from: 'shadow', live: true }, { preflight, execute: async id => {
     called.push(id); throw Error('shadow failed');
   } }), Error);
   assert.deepEqual(called, ['shadow']);
@@ -536,24 +554,42 @@ test('CLI --live has an explicit off switch and cannot mutate a status query or 
   for (const flag of ['--status', '--stop']) assert.throws(() => parseArguments([...args, flag, '--live']), Error);
 });
 
-test('FFmpeg startup checks only nine-axis and preserves the run after a refused path', async t => {
-  const f = await fixture(t);
-  const execute = async () => ({ summary: 'fixture' });
-  await runTask({ ...f.options, from: 'shadow', to: 'shadow', ffmpeg: 'missing-ffmpeg' }, {
-    preflight, execute, ffmpegCheck: async () => { assert.fail('shadow must not check FFmpeg'); },
+test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 参数，并兼容旧 run.json 中的 ffmpeg 字段', async t => {
+  const f = await fixture(t), calls: string[] = [];
+  const execute = async () => { calls.push('execute'); return { summary: 'fixture' }; };
+  await runTask({ ...f.options, from: 'shadow', to: 'shadow' }, {
+    preflight, execute,
+    prepareFFmpeg: async () => { assert.fail('shadow must not prepare FFmpeg'); },
   });
-  const before = await readFile(join(f.directory, 'run.json'), 'utf8');
-  await assert.rejects(runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, {
-    preflight, execute, ffmpegCheck: async () => { throw Error('missing'); },
-  }), Error);
-  assert.equal(await readFile(join(f.directory, 'run.json'), 'utf8'), before);
-  const chosen = process.execPath;
-  const run = await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis', ffmpeg: chosen }, {
-    preflight, ffmpegCheck, execute: async (_id, configuration) => { assert.equal(configuration.ffmpeg, chosen); return { summary: 'fixture' }; },
+  assert.deepEqual(calls, ['execute']);
+
+  calls.length = 0;
+  const run = await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, {
+    preflight, execute,
+    preparing: () => { calls.push('preparing'); },
+    async prepareFFmpeg(options) {
+      options?.preparing?.();
+      options?.report?.({ tool: 'ffmpeg', state: 'running', message: '下载 FFmpeg', bytes: { received: 10, total: 20 } });
+      options?.report?.({ tool: 'ffmpeg', state: 'completed', message: 'FFmpeg 已准备' });
+      return process.execPath;
+    },
   });
-  assert.equal(run.ffmpeg, chosen);
-  assert.equal((parseArguments(['--name', 'case', '--ffmpeg', chosen]) as any).options.ffmpeg, chosen);
-  for (const action of ['--status', '--stop']) assert.throws(() => parseArguments(['--name', 'case', action, '--ffmpeg', chosen]), Error);
+  assert.deepEqual(calls, ['preparing', 'execute']);
+  assert.deepEqual((await readTaskLog(f.directory, undefined, run.runner!.id)).preparations, [
+    { tool: 'ffmpeg', state: 'completed', message: 'FFmpeg 已准备' },
+  ]);
+
+  // Legacy run.json files containing an obsolete ffmpeg path still load and resume cleanly.
+  const record = join(f.directory, 'run.json');
+  const legacy = { ...JSON.parse(await readFile(record, 'utf8')), ffmpeg: '/opt/obsolete-ffmpeg' };
+  await writeFile(record, JSON.stringify(legacy));
+  const loaded = await readRun(f.directory);
+  assert.equal(loaded?.from, 'nine-axis');
+  assert.equal('ffmpeg' in (loaded as Record<string, unknown>), false);
+  await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
+  assert.equal('ffmpeg' in JSON.parse(await readFile(record, 'utf8')), false);
+
+  assert.throws(() => parseArguments(['--name', 'case', '--ffmpeg', process.execPath]), Error);
 });
 
 test('a saved round with completed=false keeps the section and task unfinished without reporting a failure',async t=>{

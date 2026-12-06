@@ -51,14 +51,19 @@ const groupStepPath = (section, id, step) => `${section}/${groupStepId(id, step)
 const layerPath = (section, depth) => `${section}/${layerStepId(depth)}`;
 
 export function groupReviewSteps(group, section, groupId) {
-  return [1, 2].flatMap(number => ['review', 'repair'].map(mode => {
-    const record = group.webReviewRounds?.[number - 1]?.[mode];
-    const title = `第 ${number} 轮${mode === 'review' ? '轮廓复核' : '返修'}`;
-    return { id: `${mode}-${number}`, title, status: record?.status || 'pending', detail: record?.detail || '',
-      artifacts: record?.reportIndex === undefined ? [] : [{ path: `${groupStepPath(section, groupId, 'outline')}/review.json`,
-        label: mode === 'review' ? `第 ${number} 轮反馈` : `第 ${number} 轮返修记录`, kind: 'file',
-        reviewIndex: record.reportIndex, reviewMode: mode }] };
-  }));
+  const rounds = group.webReviewRounds ?? [];
+  const path = `${groupStepPath(section, groupId, 'outline')}/review.json`;
+  return rounds.flatMap(({ round, review, repair }) => {
+    const suffix = rounds.length > 1 ? ` ${round}` : '';
+    return [
+      { mode: 'review', record: review, title: '轮廓复核', label: '复核反馈' },
+      { mode: 'repair', record: repair, title: '返修', label: '返修记录' },
+    ].map(({ mode, record, title, label }) => ({
+      id: `${mode}-${round}`, title: title + suffix, status: record.status, detail: record.detail,
+      artifacts: record.reportIndex === undefined ? [] : [{ path, label: label + suffix, kind: 'file',
+        reviewIndex: record.reportIndex, reviewMode: mode }],
+    }));
+  });
 }
 
 // One list of real stage nodes for both the collapsed and expanded group views.

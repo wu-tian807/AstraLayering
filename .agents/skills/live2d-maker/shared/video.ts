@@ -1,4 +1,4 @@
-import type { WorkflowEnvironment } from './codex/environment.ts';
+import type { WorkflowEnvironment } from './harness/environment.ts';
 export const videoProviders = ['volcengine','openrouter','minimax','openai'] as const;
 export type VideoProvider = typeof videoProviders[number];
 export type VideoApi = {provider:VideoProvider;baseUrl:string;apiKey:string;model:string};

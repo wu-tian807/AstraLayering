@@ -1,14 +1,14 @@
 import { groupStepId } from './part-steps.ts';
 import { partStep } from '../agents/models.ts';
-import { checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
+import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { partProfile } from './profile.ts';
 import { readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { createBitmapTool } from './bitmap-tool.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { groupValues, partKnowledge } from './group-prompts.ts';
 import { normalizeGroups } from './groups.ts';
 import type { ChildrenAnalysis, GroupContext, GroupSeed, SvgArtifact } from './layering-types.ts';

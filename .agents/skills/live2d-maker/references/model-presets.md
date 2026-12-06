@@ -183,6 +183,8 @@ AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商�
 
 Nano Banana 的 `google_image_protocol` 可选择 Gemini API Key、OpenAI 兼容 API Key 或 Vertex ADC。选择 `vertex` 时，使用 Vertex 的 `generateContent` 路径，本次请求以本机 ADC 鉴权。可沿用 `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（默认 `global`）和 `GOOGLE_APPLICATION_CREDENTIALS`。未明确指定项目时，可使用 ADC 文件中的项目或配额项目。配额设置由本机 Google 客户端处理。
 
+GPT Image API 的生成和编辑请求使用 `moderation: low`。Nano Banana 通过 Gemini 或 Vertex API 请求时，将 Google 四项可调内容过滤设为 `OFF`。通过 OpenAI 兼容协议调用 Nano Banana 时，内容过滤由网关决定。服务端内置保护继续生效。
+
 Codex 的自定义生图请求通过[原生补丁](../patches/README.md)接入；启动会核对补丁的 `image_provider_version: 2`，为本次请求准备本地生图路由。原生 imagegen 负责工具调用、保存图片与事件，路由复用共享 OpenAI／Google 适配器，模型与凭据通过运行配置传递。`codex-native` 直接使用宿主生图能力。
 
 Claude／AGV 注册与 Codex 原生工具同名的共享 `imagegen` 函数工具，其 [description.md](../knowledge/shared/tools/imagegen/description.md) 与 [schema.json](../shared/tools/imagegen/schema.json) 保持统一；Codex 使用原生工具定义。两条路径共用底层接口实现，绘图任务与验收要求由各管线自己的提示词约定。
@@ -229,7 +231,7 @@ video_api_key=
 nine_axis_view_video_model=doubao-seedance-2-5-260628
 ```
 
-原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务与 FFmpeg，见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
+原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务（FFmpeg 由管线自动准备），见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
 
 接口依据：[火山视频生成](https://www.volcengine.com/docs/82379/1520757)、[OpenRouter 视频生成](https://openrouter.ai/docs/guides/overview/multimodal/video-generation)、[MiniMax H3 视频生成](https://platform.minimax.cn/docs/api-reference/video-generation-v2-create)。
 

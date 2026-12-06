@@ -2,8 +2,8 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { toolDefinition } from '../codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { agentPaths, canonicalPath, taskPaths } from './run-store.ts';
 import { fromTaskPath } from '../task-paths.ts';
 

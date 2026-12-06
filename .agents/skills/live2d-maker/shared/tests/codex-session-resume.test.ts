@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { AgentRuntime, AgentCallError, recoverableAgentError, retryableAgentError } from '../agents/runtime.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
 

@@ -1,5 +1,5 @@
 import {requestLogNames} from '../../shared/tests/request-logs.ts';
-import {checkCodexCapabilities, loadWorkflowEnvironment} from '../../shared/codex/environment.ts';
+import {checkCodexCapabilities, loadWorkflowEnvironment} from '../../shared/harness/environment.ts';
 import { profile } from '../profile.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, readFile, readdir, rm } from 'node:fs/promises';
@@ -8,9 +8,9 @@ import { join, sep } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { AgentDispatcher } from '../../shared/agents/dispatcher.ts';
-import { workflowLogPath } from '../../shared/codex/agent-log.ts';
+import { workflowLogPath } from '../../shared/harness/agent-log.ts';
 import { AgentRuntime, interruptedTaskPrompt } from '../../shared/agents/runtime.ts';
-import { textResult, type FunctionTool } from '../../shared/codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../../shared/harness/function-tools.ts';
 import { createLayeringSteps } from '../../shared/part/layering-steps.ts';
 import { runLayering } from '../../shared/part/layering.ts';
 import { fakeAppServer } from './fake-app-server.ts';

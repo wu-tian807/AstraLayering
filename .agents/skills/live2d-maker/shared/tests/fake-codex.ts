@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { WorkflowEnvironment } from '../codex/environment.ts';
+import type { WorkflowEnvironment } from '../harness/environment.ts';
 
 // Every Codex run requires the patched build. Tests that reach the startup check
 // without a fake app server use the test-only runtime preload instead of building it.

@@ -14,7 +14,7 @@ export const sectionRangeHelp = [
 export function parseSectionArguments(args: string[]) {
   const { values } = parseArgs({ args, options: {
     name: { type: 'string' }, dir: { type: 'string' }, knowledge: { type: 'string' },
-    image: { type: 'string' }, krita: { type: 'string' }, ffmpeg: { type: 'string' }, size: { type: 'string' },
+    image: { type: 'string' }, krita: { type: 'string' }, size: { type: 'string' },
     'shadow-mode': { type: 'string' }, standard: { type: 'boolean' }, 'no-standard': { type: 'boolean' },
     'from-step': { type: 'string' }, 'to-step': { type: 'string' }, 'max-recursive-counts': { type: 'string' },
     jobs: { type: 'string', short: 'j' }, agents: { type: 'string', short: 'a' },

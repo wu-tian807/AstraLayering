@@ -19,10 +19,10 @@ const { editNineAxis } = await load('shared/nine-axis-edit.js');
 const { writeBuilt } = await load('nine-axis/head.ts');
 const { createNineAxisViewTool } = await load('nine-axis/view-tool.ts');
 const { createBitmapTool } = await load('shared/part/bitmap-tool.ts');
-const { toolDefinition } = await load('shared/codex/tool-config.ts');
-const { textResult } = await load('shared/codex/function-tools.ts');
+const { toolDefinition } = await load('shared/harness/tool-config.ts');
+const { textResult } = await load('shared/harness/function-tools.ts');
 const { fromTaskPath } = await load('shared/task-paths.ts');
-const { checkedTurn, CheckFailure } = await load('shared/codex/checked-turn.ts');
+const { checkedTurn, CheckFailure } = await load('shared/harness/checked-turn.ts');
 const nine = join(task, 'nine-axis');
 const output = join(nine, 'step08_hair');
 const author = join(output, 'hair-x.json');
@@ -129,7 +129,7 @@ if (mode === 'render') {
 }
 if (mode !== 'run') throw new Error('Unknown mode: ' + mode);
 const { AgentDispatcher } = await load('shared/agents/dispatcher.ts');
-const { loadWorkflowEnvironment } = await load('shared/codex/environment.ts');
+const { loadWorkflowEnvironment } = await load('shared/harness/environment.ts');
 const { readStepSession, writeStepSession } = await load('shared/agents/step-session.ts');
 const environment = loadWorkflowEnvironment(process.env, skill);
 const promptPath = process.argv[6] ?? (leftOnly ? scopedFile('task') : join(task, 'knowledge/nine-axis/step08_hair/prompts/左右头发.md'));

@@ -4,8 +4,8 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import sharp from 'sharp';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
-import type { FunctionTool } from '../shared/codex/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
+import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { fromTaskPath, taskRootOf, toAgentPath } from '../shared/task-paths.ts';
 import {
   BODY_AXIS_LIMIT,

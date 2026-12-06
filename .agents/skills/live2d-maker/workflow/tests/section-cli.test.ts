@@ -86,3 +86,8 @@ test('独立 section 接收默认 1K 和显式档位', async t => {
   assert.deepEqual(sizes, ['1K', '2K', '1K']);
   assert.match(await readFile(join(root, 'case', 'workflow.log'), 'utf8'), /4K.*1K.*GPU fixture/);
 });
+
+test('独立 section 拒绝 --ffmpeg 参数', async () => {
+  const registry: Record<string, SectionDefinition> = { example: { async run() { assert.fail('invalid arguments reached execution'); } } };
+  await assert.rejects(runSectionCommand(['example', '--name', 'case', '--knowledge', defaultKnowledgeDirectory, '--ffmpeg', '/opt/ffmpeg'], registry), Error);
+});

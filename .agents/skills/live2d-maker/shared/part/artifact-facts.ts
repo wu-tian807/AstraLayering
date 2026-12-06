@@ -58,7 +58,6 @@ export type Review = {
   updatedAt: string; repairedCandidateHash?: string;
 };
 export type ReviewReport = { groupId: string; reviews: Review[] };
-export const maxOutlineReviews = 2;
 export async function readReviewReport(path: string, id: string): Promise<ReviewReport> {
   const value = await readJson(path) ?? { groupId: id, reviews: [] };
   if (value.groupId !== id || !Array.isArray(value.reviews) || value.reviews.some((review: Review) =>
@@ -84,9 +83,9 @@ export function outlineReviewProgress(report: ReviewReport, bytes?: Buffer): Rev
   return { completedReviews };
 }
 
-export function reviewedArtifact(bytes: Buffer, path: string, report: ReviewReport): ReviewedSvgArtifact | undefined {
+export function reviewedArtifact(bytes: Buffer, path: string, report: ReviewReport, maxRounds: number): ReviewedSvgArtifact | undefined {
   const progress = outlineReviewProgress(report, bytes);
-  const action = nextReviewAction(progress, maxOutlineReviews);
+  const action = nextReviewAction(progress, maxRounds);
   if (action.kind !== 'done') return;
   if (action.outcome === 'pass') return { path, reviewOutcome: 'pass' };
   return { path, reviewOutcome: 'repaired', note: `已按第 ${progress.completedReviews} 轮意见返修并自检，不再复审` };

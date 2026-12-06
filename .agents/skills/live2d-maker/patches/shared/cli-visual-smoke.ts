@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { runCliTask } from '../../shared/agents/cli.ts';
 import { parseAgentModel } from '../../shared/agents/models.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { imageCount, requestBytes } from './visual-context.ts';
 
 // Real installed CLI, local fake upstream, no external model calls or drawing.

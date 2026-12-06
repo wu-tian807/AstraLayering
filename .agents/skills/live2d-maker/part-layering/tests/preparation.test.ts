@@ -11,7 +11,7 @@ import { publishStandardCanvas } from '../preparation-state.ts';
 import { createPreparationSteps } from '../run.ts';
 import { taskDirectory } from '../../shared/paths.ts';
 import sharp from 'sharp';
-import { formatAgentError } from '../../shared/codex/diagnostics.ts';
+import { formatAgentError } from '../../shared/harness/diagnostics.ts';
 import { readDressup } from '../../shared/part/dressup.ts';
 import { partSteps } from '../../shared/step-paths.js';
 import { referencePaths } from '../../shared/tests/prompt-input.ts';

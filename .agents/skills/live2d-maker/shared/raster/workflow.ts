@@ -1,9 +1,9 @@
 import { prepareWorkspace, workspacePrompt } from '../agents/workspace.ts';
 import { publishReportAssets } from '../report-assets.ts';
 import { runtimePrompt, stepKnowledge } from '../knowledge.ts';
-import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../codex/environment.ts';
-import { formatAgentError, agentOutcomeError } from '../codex/diagnostics.ts';
-import { CheckFailure, maxRepairs } from '../codex/checked-turn.ts';
+import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
+import { formatAgentError, agentOutcomeError } from '../harness/diagnostics.ts';
+import { CheckFailure, maxRepairs } from '../harness/checked-turn.ts';
 import { retryDelays } from '../agents/runtime.ts';
 import { sectionDirectory, resolveInput, resolveRunsDirectory, type SectionId } from '../paths.ts';
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -136,7 +136,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
         }
         if (!options.krita?.trim()) throw new Error('必须提供 --krita <已安装的 Krita 可执行文件路径>。');
         const kritaPath = resolveInput(options.name, options.krita, root);
-        krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.codex.env));
+        krita = await (dependencies.preflight ? dependencies.preflight(kritaPath) : checkKrita(kritaPath, environment.env));
         options.progress?.(`前置检查通过：Krita ${krita.executable}`);
         for (const upstream of plan.chain) if (range && !includesStep(range, upstream.id) && plan.statuses.get(upstream.id) === 'completed') {
           previous.push(upstream.directory);
@@ -163,7 +163,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       previous.push(output);
       return;
     }
-    const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.codex.env,
+    const instance = sectionKrita ??= new SectionKrita({ section: directory, krita: krita.executable, env: environment.env,
       record: join(directory, kritaRecordFile) });
     const kritaTool = createKritaTool(instance, taskRoot);
     const records = join(directory, 'agents', 'steps', step.id);
@@ -267,7 +267,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
           // Drawing, review and repairs run one after another in this section
           // and share its Krita; a fresh reviewer thread is still the same section.
           ...(step.krita === false || !instance.reserved ? [] : [kritaTool])]),
-        imageNormalization: { env: environment.codex.env, runsRoot: root, progress: options.progress },
+        imageNormalization: { env: environment.env, runsRoot: root, progress: options.progress },
         recoveryPrompt: session.threadId && !fresh && phase !== 'draw' ? workspacePrompt(await resumeRepair(repairPrompt), paths) : undefined,
         threadId: fresh ? undefined : session.threadId, signal: options.signal, verify,
         onThreadReplacement: async (oldId, reason) => {

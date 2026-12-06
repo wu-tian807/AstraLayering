@@ -53,7 +53,7 @@ demos/blue-uniform-girl/**/*.svg whitespace=-blank-at-eol
 sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
 # Release ZIP (git archive of a vX.Y.Z tag, see scripts/release-pack.mjs): the workbench, the skill,
-# showcase images and one example task. History, research and the other archives stay on GitHub.
+# and one example task. Showcase images, history, research and the other archives stay on GitHub.
 # scripts/release-pack.mjs maps the tagged Pink Doll tree into .run/pink-doll.
 /archive export-ignore
 /svg-previewer export-ignore
@@ -62,6 +62,7 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 /tutorial export-ignore
 /prompt.txt export-ignore
 /demos export-ignore
+/showcase export-ignore
 /web/tests export-ignore
 /.agents/skills/live2d-maker/**/tests export-ignore
 /scripts/tests export-ignore

@@ -12,7 +12,7 @@ import { imageGenerationTool } from '../agents/images.ts';
 import { createCodexImageRoute } from '../agents/codex-images.ts';
 import { transparentGeneratedImage, providerImageArguments } from '../agents/image-background.ts';
 import { recommendBackground } from '../agents/background-selection.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'image-background-'));

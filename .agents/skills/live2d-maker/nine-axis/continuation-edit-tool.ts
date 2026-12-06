@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { editNineAxis } from '../shared/nine-axis-edit.js';
 import { nodes, kraReferences, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { stepTexture, writeBuilt } from './head.ts';

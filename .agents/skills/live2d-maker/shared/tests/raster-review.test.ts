@@ -1,5 +1,5 @@
 import { readStepSession } from '../agents/step-session.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { splitStructure } from './structure-fixture.ts';
 import { seedUpstream } from './upstream-fixture.ts';
 import { temporaryKnowledge } from './knowledge-fixture.ts';

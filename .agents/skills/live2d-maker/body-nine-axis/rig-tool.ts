@@ -3,8 +3,8 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bodyKraCatalog, bindBodyKraDocument } from './kra-materials.ts';
-import { toolDefinition } from '../shared/codex/tool-config.ts';
-import { textResult, type FunctionTool } from '../shared/codex/function-tools.ts';
+import { toolDefinition } from '../shared/harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { bodyCapabilities, bodyNodes, checkBodyWarpGeometry, validateBodyNineAxis, type BodyNineAxis } from '../shared/body-nine-axis-model.js';
 import {
   BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, guessBodyRig, solveBodyY, validateBodyRig, validateBodyYPose,

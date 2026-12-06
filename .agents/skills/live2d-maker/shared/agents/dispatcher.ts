@@ -1,13 +1,13 @@
-import { checkCodexCapabilities, loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../codex/environment.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
+import { checkCodexCapabilities, loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 import { workflowsDirectory } from '../paths.ts';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { join } from 'node:path';
-import { AgentLog } from '../codex/agent-log.ts';
+import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError, AgentRuntime, withAgentToolScope, retryDelays, interruptedTaskPrompt, recoverableAgentError, retryableAgentError, type AgentRetry, type RecoverableAgentError } from './runtime.ts';
 import { blockedImagesPrompt, readBlockedImages, type BlockedImages } from '../codex/blocked-images.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
-import type { FunctionTool } from '../codex/function-tools.ts';
+import type { FunctionTool } from '../harness/function-tools.ts';
 import { parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { executionPaths } from './workspace.ts';
-import { freshPrompt } from '../codex/fresh-prompt.ts';
+import { freshPrompt } from '../harness/fresh-prompt.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { codexAuthenticationSource } from '../codex/session-data.ts';
 

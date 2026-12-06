@@ -1,22 +1,23 @@
 import { runtimePrompt } from '../knowledge.ts';
-import { loadWorkflowEnvironment, workflowCodexOptions } from './environment.ts';
-import { agentCallError, codexContentFilterInfo, formatAgentError } from './diagnostics.ts';
+import { loadWorkflowEnvironment, workflowCodexOptions } from '../harness/environment.ts';
+import { agentCallError, codexContentFilterInfo, formatAgentError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from '../agents/errors.ts';
 import { workflowsDirectory } from '../paths.ts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { AgentLog } from './agent-log.ts';
+import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError } from '../agents/runtime.ts';
 import { type AgentOptions, type AgentSession, type AgentTask, type GeneratedImage } from '../agents/dispatcher.ts';
-import type { ToolResult } from './function-tools.ts';
+import type { ToolResult } from '../harness/function-tools.ts';
 import { validateProviderModel } from '../agents/providers.ts';
 import { executionPaths, prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
 import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { readSessions, rememberSession, resolveSession, type StoredSession } from '../agents/session-data.ts';
 import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig } from './session-data.ts';
+import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
 // Only the protocol subset used by the managed, pinned Codex build is maintained.
@@ -252,7 +253,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     if (saved?.harness === 'codex') try { previous = await resolveSession(root, paths.root, saved); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const directory = previous?.data ?? join(current!.log.directory, 'cli-data');
-    const env = await codexSessionEnvironment(directory, options.env ?? process.env);
+    const sessionEnv = await codexSessionEnvironment(directory, options.env ?? process.env);
+    const managedPython = await installedManagedPython();
+    const env = managedPython ? managedPythonEnvironment(managedPython, sessionEnv) : sessionEnv;
     if (options.apiKey) env.CODEX_API_KEY = options.apiKey;
     const configArgs = catalogConfigArgs(options);
     const catalog = await resolveCatalog(executable, options, env, paths.root, current!.log.directory);

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AgvTurn } from '../agents/agv-turn.ts';
 import { runCliTask } from '../agents/cli.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { parseAgentModel } from '../agents/models.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { AgentCallError, AgentRuntime, retryableAgentError } from '../agents/runtime.ts';

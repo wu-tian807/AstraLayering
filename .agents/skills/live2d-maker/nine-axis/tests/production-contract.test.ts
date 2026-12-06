@@ -13,7 +13,7 @@ import sharp from 'sharp';
 import { generateVideo, producePitchVideos, produceCornerVideos, runFrameSelection, ffmpegPath } from '../turn.ts';
 import { createFrameTool } from '../frame-tool.ts';
 import { runWorkflow } from '../run.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { missingDeliveries } from '../../shared/step-deliveries.ts';
 import { joint } from './axis-fixtures.ts';
 
@@ -21,15 +21,15 @@ async function fixture(t:any){const root=await mkdtemp(join(tmpdir(),'nine-produ
 
 const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https://video.example/v1', video_api_key: 'fixture' });
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
-const mockFFmpeg = async (executable: string) => ({ executable, version: 'ffmpeg version fixture' });
+const mockFFmpeg = async () => process.execPath;
 
 for (const step of ['step02_video', 'step03_frames', 'step07_jaw-line', 'step08_hair', 'step04_angles/video', 'step04_angles/model']) {
   test(`completed ${step} is kept even when a delivery is missing`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');
     if (step.includes('/')) await writeFile(join(root, 'case/nine-axis/step04_angles/.running'), '');
-    await runWorkflow({ name: 'case', dir: root, ffmpeg: process.execPath, step }, {
-      environment: videoEnvironment(), ffmpegCheck: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
+    await runWorkflow({ name: 'case', dir: root, step }, {
+      environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
     });
     assert.equal(await readFile(join(folder, '.completed'), 'utf8'), '');
   });
@@ -41,8 +41,8 @@ test('saved MP4s are reused without a video service or summary; empty files do n
   for (const file of ['upper-body.png', 'crop.json', 'left.mp4', 'up.mp4', 'down.mp4']) await writeFile(join(folder, file), 'fixture bytes');
   await writeFile(join(folder, '.completed'), '');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step02_video'), []);
-  await runWorkflow({ name: 'case', dir: root, ffmpeg: process.execPath, step: 'step02_video' }, {
-    environment: loadWorkflowEnvironment({}), ffmpegCheck: mockFFmpeg, resolveInput: mockInput,
+  await runWorkflow({ name: 'case', dir: root, step: 'step02_video' }, {
+    environment: loadWorkflowEnvironment({}), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
   });
   await writeFile(join(folder, 'up.mp4'), '');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step02_video'), [join(folder, 'up.mp4')]);
@@ -59,8 +59,8 @@ test('a failed corner outline waits for its successful sibling before returning 
   for (const part of doc.parts) await writeFile(join(model, part.texture), png);
   let entered = 0, siblingFinished = false;
   const both = Promise.withResolvers<void>();
-  await assert.rejects(runWorkflow({ name: 'case', dir: root, ffmpeg: process.execPath, step: 'step06_angle-xy' }, {
-    environment: videoEnvironment(), ffmpegCheck: mockFFmpeg, resolveInput: mockInput,
+  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step06_angle-xy' }, {
+    environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
     fitAngleXY: async () => assert.fail('fit must not start after a failed outline'),
     outlineHead: async directory => {
       if (++entered === 2) both.resolve(); await both.promise;

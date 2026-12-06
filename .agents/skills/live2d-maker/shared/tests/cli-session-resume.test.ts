@@ -7,7 +7,7 @@ import { runCliTask } from '../agents/cli.ts';
 import { parseAgentModel } from '../agents/models.ts';
 import { AgentRuntime, recoverableAgentError } from '../agents/runtime.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 
 for (const harness of ['claude', 'agv'] as const) test(harness + ': resume preserves schema and artifacts and rejects a silently replaced session', { timeout: 10_000 }, async t => {

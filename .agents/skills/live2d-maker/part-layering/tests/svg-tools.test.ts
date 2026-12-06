@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { checkParentBounds, createSvgPreviewTool, createSvgReadTool, taskObservation, validateGroupSvg, type SvgObservation } from '../../shared/part/svg-tools.ts';
 import { createBitmapTool } from '../../shared/part/bitmap-tool.ts';
-import type { ToolResult } from '../../shared/codex/function-tools.ts';
+import type { ToolResult } from '../../shared/harness/function-tools.ts';
 
 const signal = new AbortController().signal;
 const canvas = { width: 100, height: 100 };

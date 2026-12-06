@@ -8,9 +8,9 @@ import type { PreparationInput, PreparationReferences } from './preparation-type
 import type { PartProfile } from './profile.ts';
 import { sectionDirectory, resolveRunsDirectory, taskDirectory } from '../paths.ts';
 import { requireCurrentLayout } from '../../workflow/layout.ts';
-import { toolCatalog } from '../codex/tool-config.ts';
+import { toolCatalog } from '../harness/tool-config.ts';
 import { sectionAgentSteps, preflightAgentSteps } from '../agents/preflight.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { agentWorkflowStep } from '../agent-knowledge.ts';
 import { partSteps, stepName, stepNumber } from '../step-paths.js';
@@ -50,7 +50,7 @@ export async function runPartSection(
     ? await section.loadPreparedReferences(input.reference.runName, input.reference.dir, input.reference.standard) : undefined;
   toolCatalog(section.profile.toolsDirectory);
   const environment = agentOptions.environment ?? loadWorkflowEnvironment(agentOptions.env);
-  const normalization = { ...agentOptions.imageNormalization, runsRoot: input.reference.dir ?? agentOptions.imageNormalization?.runsRoot, progress: agentOptions.progress, env: agentOptions.imageNormalization?.env ?? environment.codex.env };
+  const normalization = { ...agentOptions.imageNormalization, runsRoot: input.reference.dir ?? agentOptions.imageNormalization?.runsRoot, progress: agentOptions.progress, env: agentOptions.imageNormalization?.env ?? environment.env };
   if (!adapters.steps) {
     await preflightAgentSteps(environment, sectionAgentSteps(section.profile.id, input.reference.standard)
       .filter(step => includesStep(range, agentWorkflowStep(step))), normalization);
@@ -77,10 +77,11 @@ export function formatLayeringSummary(groups: GroupNode[]): string[] {
     const stage = groupStages.find(stage => group.steps[stage].status === 'failed')
       ?? groupStages.find(stage => group.steps[stage].status !== 'completed');
     const repaired = review.output?.reviewOutcome === 'repaired';
-    if (!stage) return `[${group.id}] 本组流程已完成（${nodeKind(group)}）${repaired ? `；轮廓：${review.output!.note ?? '两轮返修及自检完成，不再复审'}` : ''}`;
+    const repairNote = review.output?.note ?? '返修及自检完成';
+    if (!stage) return `[${group.id}] 本组流程已完成（${nodeKind(group)}）${repaired ? `；轮廓：${repairNote}` : ''}`;
     const step = group.steps[stage];
     const reviewLabel = review.status === 'completed'
-      ? repaired ? `轮廓：${review.output!.note ?? '两轮返修及自检完成，不再复审'}` : '轮廓 review 已通过'
+      ? repaired ? `轮廓：${repairNote}` : '轮廓 review 已通过'
       : '轮廓 review 尚未通过';
     const detail = step.status === 'failed' ? `失败：${step.message}`
       : step.message?.includes('：待接入') ? '待接入'

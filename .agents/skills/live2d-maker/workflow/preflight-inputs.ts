@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { resolveInput } from '../shared/paths.ts';
 import { checkKnowledge, defaultKnowledgeDirectory } from '../shared/knowledge.ts';
-import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { requireVideoApi } from '../shared/video.ts';
 import { directoryFor, readRun, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 import { createTaskLog } from './log.ts';

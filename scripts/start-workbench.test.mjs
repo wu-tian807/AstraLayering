@@ -120,3 +120,31 @@ test('launcher installs pinned dependencies, opens a ready service, and stops it
   assert.equal((await completion).code, 0);
   await assert.rejects(fetch(url + '/healthz'));
 });
+
+test('macOS launchers clear quarantine attribute on bundled runtime data when present', { skip: process.platform !== 'darwin' }, async t => {
+  const parent = await mkdtemp(join(tmpdir(), 'astra-xattr-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const directory = join(parent, 'Astra 完整版');
+  const binDir = join(parent, 'stub-bin');
+  await mkdir(join(directory, 'scripts'), { recursive: true });
+  await mkdir(join(directory, '.agents/skills/live2d-maker/data'), { recursive: true });
+  await mkdir(binDir, { recursive: true });
+  await writeFile(join(directory, 'scripts/start-workbench.mjs'), 'console.log("ok");\n');
+  const xattrLog = join(parent, 'xattr-calls.txt');
+  await writeFile(join(binDir, 'xattr'), `#!/bin/sh\nprintf "%s\\n" "$@" >> "${xattrLog}"\n`, { mode: 0o755 });
+  for (const file of ['start-workbench.sh', 'start-workbench.command']) {
+    const source = new URL('../' + file, import.meta.url);
+    const target = join(directory, file);
+    await copyFile(source, target);
+    await chmod(target, (await stat(source)).mode & 0o777);
+  }
+  const result = spawnSync(join(directory, 'start-workbench.sh'), [], {
+    cwd: parent,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: binDir + delimiter + process.env.PATH },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = (await readFile(xattrLog, 'utf8')).trim().split('\n');
+  assert.deepEqual(lines.slice(0, 2), ['-dr', 'com.apple.quarantine']);
+  assert.equal(await realpath(lines[2]), await realpath(join(directory, '.agents/skills/live2d-maker/data')));
+});

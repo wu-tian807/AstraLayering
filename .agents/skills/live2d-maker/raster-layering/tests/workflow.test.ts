@@ -19,7 +19,7 @@ import { resolvePartInput } from '../../shared/raster/input.ts';
 import { parseSectionArguments as parseRunArguments } from '../../shared/section-options.ts';
 import { inspectRun } from '../../shared/raster/run-store.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { steps, type StepDefinition } from '../steps.ts';
 import { runWorkflow } from '../run.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';

@@ -3,11 +3,31 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { CheckFailure } from '../codex/checked-turn.ts';
+import { CheckFailure } from '../harness/checked-turn.ts';
 import { runAgent, type AgentRequest } from '../raster/agent.ts';
 import { checkReport } from '../raster/review.ts';
 import { runReviewSchedule, type ReviewProgress } from '../review-schedule.ts';
 import { rasterAppServer } from './raster-app-server.ts';
+
+for (const passingRound of [1, 2]) test(`a pass at round ${passingRound} stops repairs and later reviews`, async () => {
+  let progress: ReviewProgress = { completedReviews: 0 };
+  const calls: string[] = [];
+  const outcome = await runReviewSchedule({
+    maxRounds: 3,
+    progress: () => progress,
+    async review(round) {
+      calls.push(`review-${round}`);
+      progress = round === passingRound ? { completedReviews: round, verdict: 'pass' }
+        : { completedReviews: round, verdict: 'revise', repaired: false };
+    },
+    async repair(round) {
+      calls.push(`repair-${round}`);
+      progress = { completedReviews: round, verdict: 'revise', repaired: true };
+    },
+  });
+  assert.deepEqual(calls, passingRound === 1 ? ['review-1'] : ['review-1', 'repair-1', 'review-2']);
+  assert.deepEqual(outcome, { kind: 'done', outcome: 'pass' });
+});
 
 test('a saved review resumes at its pending repair and the last repair completes the schedule', async () => {
   let progress: ReviewProgress = { completedReviews: 1, verdict: 'revise', repaired: false };

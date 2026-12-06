@@ -2,15 +2,15 @@ import { groupStepId } from './part-steps.ts';
 import { publishObservations, publishReportText } from '../report-assets.ts';
 import { runtimePrompt } from '../knowledge.ts';
 import { partStep } from '../agents/models.ts';
-import { asCheck, checkedTurn, missingSubmit } from '../codex/checked-turn.ts';
-import { toolCatalog, toolDefinition } from '../codex/tool-config.ts';
-import { partProfile } from './profile.ts';
+import { asCheck, checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
+import { toolCatalog, toolDefinition } from '../harness/tool-config.ts';
+import { outlineReviewLimit, partProfile } from './profile.ts';
 import { mkdir, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { createBitmapTool } from './bitmap-tool.ts';
-import { textResult, type FunctionTool } from '../codex/function-tools.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { groupValues, partKnowledge } from './group-prompts.ts';
 import { findGroup, writeAtomic } from './groups.ts';
 import type { DrawingContext, GroupContext, ReviewContext, ReviewedSvgArtifact, StepResult, SvgArtifact } from './layering-types.ts';
@@ -18,7 +18,7 @@ import { createSvgPreviewTool, createSvgReadTool, taskObservation, validateGroup
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 import { createParentRegionTool, withoutCopyAttributes } from './parent-region.ts';
 import { clearCopyDecision } from './parent-copy-decision.ts';
-import { completedReviewCount, draftPath, maxOutlineReviews, outlineReviewProgress, publishSvg, readReviewReport, svgHash as hash, type Review } from './artifact-facts.ts';
+import { completedReviewCount, draftPath, outlineReviewProgress, publishSvg, readReviewReport, svgHash as hash, type Review } from './artifact-facts.ts';
 import { runReviewSchedule } from '../review-schedule.ts';
 import { runRepairContinuation } from '../step-continuation.ts';
 import type { PromptRound } from '../prompt-rounds.ts';
@@ -216,6 +216,8 @@ export async function reviewGroupOutline(
   context: ReviewContext, agents: Pick<AgentDispatcher, 'run'>,
   drawing: Pick<AgentDispatcher, 'run'> = agents,
 ): Promise<StepResult<ReviewedSvgArtifact>> {
+  const profile = partProfile(context);
+  const maxRounds = outlineReviewLimit(profile.id);
   const candidate = await realpath(resolve(context.directory, context.outline.path));
   const reportPath = context.reportPath;
   const report = await readReviewReport(reportPath, context.group.id);
@@ -225,7 +227,7 @@ export async function reviewGroupOutline(
   const bytes = previous && previous.verdict !== 'blocked' ? await readFile(candidate) : undefined;
   let progress = outlineReviewProgress(report, bytes);
   const result = await runReviewSchedule({
-    maxRounds: maxOutlineReviews,
+    maxRounds,
     progress: () => progress,
     async review(round) {
       const review = await reviewOnce(context, candidate, reportPath, round, agents);
@@ -239,7 +241,7 @@ export async function reviewGroupOutline(
       const decision = report.reviews.at(-1)!;
       const checkpoint = repairProgressPath(reportPath, round);
       if (decision.repairedCandidateHash) await rm(checkpoint, { force: true });
-      const prompts = partKnowledge(partProfile(context), 'outline').rounds('repair');
+      const prompts = partKnowledge(profile, 'outline').rounds('repair');
       await runRepairContinuation(checkpoint, prompts, async (promptRound, { last }) => {
         await drawGroupOutline({ ...context, outputPath: candidate }, drawing, { candidate, round, promptRound });
         if (last) {
@@ -259,5 +261,5 @@ export async function reviewGroupOutline(
     return { status: 'pending', message: `轮廓 review blocked：${report.reviews.at(-1)!.feedback}；报告：${reportPath}` };
   }
   return { status: 'pending', message: `轮廓 review blocked：${previous?.verdict === 'blocked'
-    ? previous.feedback : '当前 SVG 与已通过的审查候选不一致'}；已用完 ${maxOutlineReviews} 轮审查；报告：${reportPath}` };
+    ? previous.feedback : '当前 SVG 与已通过的审查候选不一致'}；已用完 ${maxRounds} 轮审查；报告：${reportPath}` };
 }

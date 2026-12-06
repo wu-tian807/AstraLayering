@@ -3,24 +3,24 @@ import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTaskLog, readTaskLog } from './log.ts';
-import { formatAgentError } from '../shared/codex/diagnostics.ts';
+import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
-import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/codex/environment.ts';
+import { loadWorkflowEnvironment, mergeEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { sectionAgentSteps, preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { clearTaskStop, watchTaskStop } from './control.ts';
 import { requireKrita } from './krita.ts';
-import { requireFFmpeg } from './ffmpeg.ts';
-import { type FFmpegCheck } from '../shared/ffmpeg.ts';
+import { ensureFFmpeg } from '../shared/ffmpeg.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 import { MissingDependencyError } from '../shared/missing-dependency.ts';
 import { readDressup } from '../shared/part/dressup.ts';
 import { AgentSlotPool, agentSlotsVariable } from './agent-slots.ts';
 import { prepareRunCatalog, sharedCatalogVariable, type SharedCatalog } from '../shared/codex/catalog.ts';
 import { appServerCommand } from '../shared/codex/tool-agent.ts';
+import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
@@ -114,10 +114,11 @@ export async function runTask(options: TaskOptions, dependencies: {
   environment?: WorkflowEnvironment;
   preflight?: (path: string) => Promise<KritaInstallation>;
   preflightAgents?: typeof preflightAgentSteps;
+  preparePython?: typeof ensurePython;
   prepareUpscale?: typeof ensureUpscayl;
+  prepareFFmpeg?: typeof ensureFFmpeg;
   upscaleEnvironment?: UpscaleEnvironmentCheck;
   prepareCatalog?: typeof prepareRunCatalog;
-  ffmpegCheck?: FFmpegCheck;
   save?: typeof saveRun;
 } = {}): Promise<TaskRun> {
   const directory = directoryFor(options);
@@ -145,9 +146,8 @@ export async function runTask(options: TaskOptions, dependencies: {
     selectKnowledge(configured.knowledge ?? defaultKnowledgeDirectory);
     const environment = !dependencies.execute || dependencies.environment ? dependencies.environment ?? loadWorkflowEnvironment() : undefined;
     // A missing system dependency such as Xvfb is the exception: the run is recorded as failed with its install hint.
-    const missing = await requireKrita(configured, !!options.krita, dependencies.preflight ?? (path => checkKrita(path, environment?.codex.env)))
+    const missing = await requireKrita(configured, !!options.krita, dependencies.preflight ?? (path => checkKrita(path, environment?.env)))
       .then(() => undefined, error => { if (error instanceof MissingDependencyError) return error; throw error; });
-    await requireFFmpeg(configured, dependencies.ffmpegCheck);
     configured.size = await resolveUpscaleSize(sectionSize(configured.size), dependencies.upscaleEnvironment, progress);
     run = configured;
     run.status = 'running'; delete run.error; delete run.output; delete run.activeSections;
@@ -159,10 +159,17 @@ export async function runTask(options: TaskOptions, dependencies: {
       error => log.write('停止请求读取失败：' + formatAgentError(error)));
     const runId = run.runner.id;
     const report: ReportPreparation = event => log.preparation(runId, event);
+    if (!dependencies.execute || dependencies.preparePython) {
+      await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
+    }
+    const selected = selectedSections(run.from, run.to);
+
     if (run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const selected = selectedSections(run.from, run.to);
+    if (selected.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
+      await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
+    }
     const steps = selected.flatMap(id => sectionAgentSteps(id, run!.standard, run!.shadowMode));
     if (environment) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
@@ -170,7 +177,11 @@ export async function runTask(options: TaskOptions, dependencies: {
     }
     let catalog: SharedCatalog | undefined;
     if (environment && (!dependencies.execute || dependencies.prepareCatalog) && steps.some(step => environment.stepModels[step].harness === 'codex') && environment.codex.codexPathOverride) {
-      catalog = await (dependencies.prepareCatalog ?? prepareRunCatalog)(appServerCommand(environment.codex.codexPathOverride), environment.codex, directory);
+      catalog = await (dependencies.prepareCatalog ?? prepareRunCatalog)(
+        appServerCommand(environment.codex.codexPathOverride),
+        { ...environment.codex, env: mergeEnvironment(environment.env, environment.codex.env) },
+        directory,
+      );
     }
     signal.throwIfAborted();
     dependencies.ready?.(run);

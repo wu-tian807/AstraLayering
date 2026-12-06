@@ -26,6 +26,10 @@ const releases: Record<string, Asset> = {
 };
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
+export function supportsUpscayl(platform = `${process.platform}-${process.arch}`): boolean {
+  return Boolean(releases[platform]);
+}
+
 type InstallOptions = {
   signal?: AbortSignal;
   installedOnly?: boolean;

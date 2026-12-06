@@ -17,7 +17,7 @@ import { installedVersion } from '../shared/version.ts';
 import { copyAsPng, pngBytes } from '../shared/png.ts';
 
 export type TaskOptions = {
-  name: string; dir?: string; image?: string; krita?: string; ffmpeg?: string; knowledge?: string;
+  name: string; dir?: string; image?: string; krita?: string; knowledge?: string;
   size?: SectionSize;
   from?: SectionId; to?: SectionId; jobs?: number; standard?: boolean; shadowMode?: ShadowMode; live?: boolean;
 };
@@ -29,7 +29,7 @@ export type SectionProgress = {
 };
 export type TaskRun = {
   version: 1; archive?: boolean; from: SectionId; to: SectionId;
-  krita?: string; ffmpeg?: string; jobs: number; standard?: boolean; shadowMode?: ShadowMode; live?: boolean;
+  krita?: string; jobs: number; standard?: boolean; shadowMode?: ShadowMode; live?: boolean;
   size?: SectionSize; // Older run.json files have no size.
   // The knowledge directory given with --knowledge; absent, the skill's own knowledge/.
   knowledge?: string;
@@ -66,10 +66,11 @@ export async function readRun(directory: string): Promise<TaskRun | undefined> {
   try { contents = await readFile(join(directory, 'run.json'), 'utf8'); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
   const run = JSON.parse(contents) as TaskRun;
+  // Ignore obsolete manual FFmpeg paths stored in older run.json records.
+  delete (run as Record<string, unknown>).ffmpeg;
   if (run.version !== 1 || !run.sections || typeof run.sections !== 'object'
     || !Number.isSafeInteger(run.jobs) || run.jobs < 1 || (run.standard !== undefined && typeof run.standard !== 'boolean')
     || (run.knowledge !== undefined && typeof run.knowledge !== 'string')
-    || (run.ffmpeg !== undefined && typeof run.ffmpeg !== 'string')
     || (run.live !== undefined && typeof run.live !== 'boolean')
     || !['ready', 'running', 'completed', 'failed', 'interrupted'].includes(run.status)) {
     throw new Error('无效的总控记录：' + join(directory, 'run.json'));
@@ -156,12 +157,6 @@ export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live'>, sa
 export function taskKrita(options: Pick<TaskOptions, 'name' | 'dir' | 'krita'>, saved: Pick<TaskRun, 'krita'> | undefined): string | undefined {
   return options.krita !== undefined ? options.krita ? resolveInput(options.name, options.krita, options.dir) : undefined : saved?.krita;
 }
-// The coordinator may retain startup options; independent sections receive the
-// path anew on every invocation and never recover it from their own outputs.
-export function taskFFmpeg(options: Pick<TaskOptions, 'name' | 'dir' | 'ffmpeg'>, saved: Pick<TaskRun, 'ffmpeg'> | undefined): string | undefined {
-  const path = options.ffmpeg || saved?.ffmpeg || process.env.ASTRA_STUDIO_FFMPEG;
-  return path ? resolveInput(options.name, path, options.dir) : undefined;
-}
 export async function configureRun(options: TaskOptions, directory: string): Promise<TaskRun> {
   const saved = await readRun(directory);
   const { from, to, live } = taskRoute(options, saved);
@@ -182,7 +177,6 @@ export async function configureRun(options: TaskOptions, directory: string): Pro
   if (!saved) run.createdWith = label;
   run.lastRunWith = label;
   run.krita = taskKrita(options, run);
-  run.ffmpeg = taskFFmpeg(options, run);
   if (options.knowledge !== undefined) run.knowledge = options.knowledge ? resolveInput(options.name, options.knowledge, options.dir) : undefined;
   for (const id of selected) run.sections[id] ??= { status: 'pending', updatedAt: now() };
   return run;

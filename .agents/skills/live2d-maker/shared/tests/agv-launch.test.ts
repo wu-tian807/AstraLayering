@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { cliExecutable } from '../agents/cli.ts';
-import { loadWorkflowEnvironment } from '../codex/environment.ts';
+import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 const entry = (name: string) => process.platform === 'win32' ? name + '.exe' : name;
 
@@ -21,8 +21,8 @@ test('AGV resolves the explicit path or the installed agy on PATH even with old 
   assert.equal(await cliExecutable(loadWorkflowEnvironment(env, root), 'agv'), await realpath(installed));
   const settings = loadWorkflowEnvironment({ ...env, agv_path: explicit }, root);
   assert.equal(await cliExecutable(settings, 'agv'), await realpath(explicit));
-  assert.equal(settings.codex.env?.agv_unlimited_response_header_timeout, undefined);
-  assert.equal(settings.codex.env?.agv_patch, undefined);
+  assert.equal(settings.env.agv_unlimited_response_header_timeout, undefined);
+  assert.equal(settings.env.agv_patch, undefined);
 });
 
 test('AGV reports a legacy managed copy without launching it or ignoring the configured path', async t => {

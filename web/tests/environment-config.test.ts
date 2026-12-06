@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { parseEnv } from 'node:util';
 import { createEnvironmentConfig, EnvironmentConflict, patchEnvironment, probeEnvironmentCli } from '../environment-config.ts';
 import { startWorkbench } from './workbench-server.ts';
-import { loadWorkflowEnvironment } from '../../.agents/skills/live2d-maker/shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../.agents/skills/live2d-maker/shared/harness/environment.ts';
 import { imageSteps, imageModelKey, modelSlots, modelSlotKey } from '../../.agents/skills/live2d-maker/shared/agents/models.ts';
 import { videoModels } from '../../.agents/skills/live2d-maker/shared/video.ts';
 
@@ -67,7 +67,7 @@ test('the workbench ignores prefixed aliases and saves the visible Codex budget 
  assert.equal(before.connections.codex.mode,'cli');
  const saved=await f.environment.save({revision:before.revision,changes:{codex_image_compact_threshold:'49'}});
  assert.equal(saved.fields.find(field=>field.key==='codex_image_compact_threshold')?.effective,'49');
- assert.equal(loadWorkflowEnvironment({},f.directory).codex.env!.LAYERING_IMAGE_COMPACT_THRESHOLD,'49');
+ assert.equal(loadWorkflowEnvironment({},f.directory).env.LAYERING_IMAGE_COMPACT_THRESHOLD,'49');
  assert.ok((await readFile(join(f.directory,'.env'),'utf8')).startsWith(original));
 });
 test('workbench selects Vertex through both existing protocol fields', async t => {
@@ -232,7 +232,7 @@ test('local values win across field families; clearing falls back to startup and
  for(const [key,value] of Object.entries(local)){const field=data.fields.find(field=>field.key===key)!;assert.equal(field.source,'file',key);assert.equal(field.effective,value,key);}
  const saved=await f.environment.save({revision:data.revision,changes:{preparation_agent_model:'gpt-6.1-sol-high',agv_request_compact_mib:'',krita_max_instances:'3'}});
  assert.equal(saved.fields.find(field=>field.key==='agv_request_compact_mib')?.source,'environment');
- const actual=loadWorkflowEnvironment(startup,f.directory);assert.equal(actual.stepModels.part_pose_judgment.effort,'high');assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);assert.equal(actual.codex.env!.krita_max_instances,'3');assert.equal(actual.codex.env!.DISPLAY,':local');
+ const actual=loadWorkflowEnvironment(startup,f.directory);assert.equal(actual.stepModels.part_pose_judgment.effort,'high');assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);assert.equal(actual.env.krita_max_instances,'3');assert.equal(actual.env.DISPLAY,':local');
 });
 
 test('all three connections report effective key and URL sources including aliases without returning secrets',async t=>{

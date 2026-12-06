@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkKnowledge, defaultKnowledgeDirectory, knowledgeDirectory, useKnowledge, stepKnowledge, runtimePrompt, renderKnowledge } from '../knowledge.ts';
-import { toolDefinition } from '../codex/tool-config.ts';
-import { textResult } from '../codex/function-tools.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
+import { textResult } from '../harness/function-tools.ts';
 import { VisualContext } from '../../patches/shared/visual-context.ts';
 import { temporaryKnowledge } from './knowledge-fixture.ts';
 

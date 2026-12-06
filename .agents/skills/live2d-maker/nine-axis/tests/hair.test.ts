@@ -12,7 +12,7 @@ import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { KraMaterials, type MaterialLoader } from '../kra-materials.ts';
 import { createHairHead, hairPrompt, runWorkflow, type FitHead } from '../run.ts';
 import { withDocument } from '../source.ts';
-import { loadWorkflowEnvironment } from '../../shared/codex/environment.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { readStepSession, sessionPath, writeStepSession } from '../../shared/agents/step-session.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { applyStepAction, applyTaskAction, validStepId } from '../../workflow/step-actions.ts';
@@ -66,7 +66,7 @@ async function fixture(t: TestContext, withShadows = false, withRemaining = true
   const build=async()=>materialize(output,await buildHair(output,upstream,undefined,materialize));
   const options={name:'case',dir:root,step:'step08_hair'};
   const dependencies={environment:loadWorkflowEnvironment({}),materialize,
-    ffmpegCheck:async()=>assert.fail('the front round uses KRA and existing images, not FFmpeg/video generation'),
+    prepareFFmpeg:async()=>assert.fail('the front round uses KRA and existing images, not FFmpeg/video generation'),
     resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'jaw',directory:upstream}}),
   };
   return {root,task,nine,upstream,output,doc,source,colors,makeKra,materialize,materialRequests,edit,build,options,dependencies};

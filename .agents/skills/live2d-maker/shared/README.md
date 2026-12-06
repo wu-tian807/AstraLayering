@@ -4,7 +4,11 @@
 
 日常执行见 [SKILL.md](../SKILL.md)。
 
-跨 CLI 的任务分派和通用重试分别位于 `shared/agents/dispatcher.ts` 与 `shared/agents/runtime.ts`；`shared/codex/` 保存 Codex 专用的 App Server 与会话适配。
+共享 harness 运行时按职责分为三个目录：
+
+- `shared/harness/`：跨 harness 环境配置（`WorkflowEnvironment`）、工具定义、日志、回合校验与错误诊断。
+- `shared/agents/`：跨 harness 任务分派（`dispatcher.ts`）、通用重试（`runtime.ts`）、CLI 执行器（`claude`／`agv`）、模型、provider 与生图。
+- `shared/codex/`：Codex `app-server` 协议适配、模型目录、会话配置与拦截图片历史改写。
 
 ## 注册 section
 

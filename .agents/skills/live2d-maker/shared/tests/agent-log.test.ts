@@ -4,8 +4,8 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AgentLog } from '../codex/agent-log.ts';
-import { followNativeLog } from '../codex/native-log.ts';
+import { AgentLog } from '../harness/agent-log.ts';
+import { followNativeLog } from '../harness/native-log.ts';
 import { createTaskLog, readTaskLog } from '../../workflow/log.ts';
 
 test('concurrent agents and raster steps write the same task log, retaining independent request records', async t => {
