@@ -306,6 +306,8 @@ export function workflowSectionVisible(id, run, observed) {
       || run.normalDepth === true && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis';
   }
   if (id === 'nine-axis') return run ? run.to === id : observed;
-  if (id === 'body-nine-axis') return run ? run.live === true && run.to === 'nine-axis' : observed;
+  if (id === 'body-nine-axis') {
+    return run ? run.to === 'nine-axis' && (run.live === true || run.live === undefined && observed) : observed;
+  }
   return true;
 }

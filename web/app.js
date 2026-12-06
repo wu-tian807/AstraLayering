@@ -61,7 +61,11 @@ const stages = [
 ];
 const runnableStages=(initial.sections||stages.slice(0,6).map(stage=>stage.id)).map(id=>stages.find(stage=>stage.id===id)).filter(Boolean);
 const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
-const visibleStage=index=>workflowSectionVisible(stages[index].id,data.run,Boolean(data.sections[index]?.steps?.length));
+const visibleStage=index=>{
+ const section=data.sections[index];
+ const observed=Boolean(section?.steps?.length||Object.keys(section?.previews??{}).length);
+ return workflowSectionVisible(stages[index].id,data.run,observed);
+};
 // After the character preparation the character and clothing lanes run side by side; both merge into the assembly.
 const flowLanes = [{name:'人物线',stages:[0,1]}, {name:'衣服线',stages:[2,3]}], mergeStages = [4,5,8,6,7];
 const laneOf = index => flowLanes.findIndex(lane=>lane.stages.includes(index));

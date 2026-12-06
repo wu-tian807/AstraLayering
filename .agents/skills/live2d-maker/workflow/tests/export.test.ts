@@ -4,7 +4,7 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { unzipSync } from 'fflate';
-import { exportCompletedRun } from '../export.ts';
+import { completeRun, exportCompletedRun } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
@@ -30,6 +30,14 @@ test('configured simulation publishes its maps alongside the mandatory mask in t
     assert.ok((await readFile(join(output, path))).length, path);
   }
   assert.equal(JSON.parse(await readFile(join(output, 'run.json'), 'utf8')).normalDepth, true);
+});
+
+test('a narrow head-only rerun can export without waiting on a lighting stage outside its route', async t => {
+  const f = await exportFixture(t);
+  const run = { ...f.run, normalDepth: true,
+    sections: { ...f.run.sections, 'normal-depth': { status: 'pending' as const, updatedAt: f.run.updatedAt } } };
+  assert.equal(completeRun(run), false);
+  assert.equal(completeRun({ ...run, from: 'nine-axis', to: 'nine-axis' }), true);
 });
 
 test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {

@@ -160,6 +160,8 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   assert.deepEqual(visible({ ...base, live: true }), ['shadow']);
   assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis', 'body-nine-axis']);
   assert.deepEqual(visible({ from: 'nine-axis', to: 'nine-axis' }), ['shadow', 'nine-axis']);
+  assert.deepEqual(visible({ ...base, to: 'nine-axis' }, true), ['shadow', 'nine-axis', 'body-nine-axis']);
+  assert.deepEqual(visible({ ...base, to: 'nine-axis', live: false }, true), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'normal-depth', to: 'normal-depth' }), ['shadow', 'normal-depth']);
   assert.deepEqual(visible(undefined, true), ids);
 });

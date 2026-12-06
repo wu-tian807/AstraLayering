@@ -21,7 +21,7 @@ import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { mapSteps, maskSteps } from '../shadow/steps.ts';
 import { normalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
-import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from './state.ts';
+import { acquireTaskLock, directoryFor, readRun, selectedSections, taskStatus, type TaskRun } from './state.ts';
 
 const slash = (path: string) => path.split(sep).join('/');
 // The base static route ends at shadow; optional post-shadow motion sections are included when ready.
@@ -40,9 +40,11 @@ const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])
   : Array.isArray(value) ? value.flatMap(pngReferences)
   : value && typeof value === 'object' ? Object.values(value).flatMap(pngReferences) : [];
+const selectsMaps = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth).includes('normal-depth');
+
 export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed'
   && exportSectionIds.every(id => run.sections[id]?.status === 'completed')
-  && (!(run.normalDepth || run.to === 'normal-depth') || run.sections['normal-depth']?.status === 'completed')
+  && (!selectsMaps(run) || run.sections['normal-depth']?.status === 'completed')
   && (run.to !== 'nine-axis' || run.sections['nine-axis']?.status === 'completed');
 
 // Completion facts are portable. CLI configuration, model selection and thread
@@ -90,9 +92,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       includedOptional.add(section.id);
     }
   }
-  const requireMaps = !run.archive && (run.normalDepth || run.to === 'normal-depth');
+  const requireMaps = !run.archive && selectsMaps(run);
   if (requireMaps || await sourceFile(root, normalDepthDirectory + '/.completed')) includedOptional.add('normal-depth');
-  const selectedSections = [...exportSectionIds, ...includedOptional];
+  const exportedSections = [...exportSectionIds, ...includedOptional];
   const archived = Boolean(run.archive);
   const requireHeadPhysics = run.to === 'nine-axis' && !archived;
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
@@ -109,7 +111,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         || !await sourceFile(root, `${child}/.completed`))) continue;
       if (item.name === '.completed' && item.isFile()) { files.push(child); steps.add(path); }
       else if (!excluded(child) && !item.isSymbolicLink()) {
-        if (item.isDirectory() && (path || ['input', ...selectedSections].includes(item.name))) await walk(child);
+        if (item.isDirectory() && (path || ['input', ...exportedSections].includes(item.name))) await walk(child);
         else if (item.isFile()) files.push(child);
       }
     }
@@ -293,7 +295,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
   if (await lstat(output).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) throw new Error('导出位置已存在：' + output);
   const state = await taskStatus(options);
   if (state.runnerAlive || state.lockHeld) throw new Error('任务仍在运行或被占用，请在任务结束后导出');
-  if (!completeRun(await readRun(root))) throw new Error('导出需要完成阴影。启用头部九轴的任务还须完成头部九轴');
+  if (!completeRun(await readRun(root))) throw new Error('导出需要完成阴影，以及本次路线启用的模拟光照和头部九轴');
   const release = await acquireTaskLock(root);
   let staging: string | undefined;
   try {
