@@ -15,6 +15,7 @@ import { readStep } from '../shared/step-chain.ts';
 import { nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { installedVersion } from '../shared/version.ts';
 import { copyAsPng, pngBytes } from '../shared/png.ts';
+import { standardChoiceRequired } from '../shared/part/preparation-cache.ts';
 
 export type TaskOptions = {
   name: string; dir?: string; image?: string; krita?: string; knowledge?: string;
@@ -157,14 +158,28 @@ export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live'>, sa
 export function taskKrita(options: Pick<TaskOptions, 'name' | 'dir' | 'krita'>, saved: Pick<TaskRun, 'krita'> | undefined): string | undefined {
   return options.krita !== undefined ? options.krita ? resolveInput(options.name, options.krita, options.dir) : undefined : saved?.krita;
 }
-export async function configureRun(options: TaskOptions, directory: string): Promise<TaskRun> {
-  const saved = await readRun(directory);
-  const { from, to, live } = taskRoute(options, saved);
-  const selected = selectedSections(from, to);
-  if (options.standard !== undefined && !selected.includes('part-layering')) {
+export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
+  const route = taskRoute(options, saved);
+  const preparesCharacter = route.from === 'part-layering';
+  if (options.standard !== undefined && !preparesCharacter) {
     throw new Error('--standard / --no-standard 需要本次路线包含 part-layering；请用 --from part-layering 运行人物 preparation。');
   }
-  const standard = options.standard ?? saved?.standard ?? false;
+  if (options.standard !== undefined && saved?.standard !== undefined && options.standard !== saved.standard) {
+    throw new Error('任务已保存人物姿态选项。切换姿态标准化请新建任务。');
+  }
+  const standard = options.standard ?? saved?.standard;
+  if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
+  // Previously accepted live runs can resume on their recorded route.
+  if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
+    throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时请用 --no-live；也可单独指定九轴制作范围。');
+  }
+  return { ...route, standard };
+}
+
+export async function configureRun(options: TaskOptions, directory: string): Promise<TaskRun> {
+  const saved = await readRun(directory);
+  const { from, to, live, standard } = taskPreparationRoute(options, saved);
+  const selected = selectedSections(from, to);
   const size = sectionSize(options.size ?? saved?.size);
   const jobs = options.jobs ?? saved?.jobs ?? defaultAgentConcurrency;
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('--jobs 必须为正整数。');

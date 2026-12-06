@@ -17,7 +17,7 @@ test('completion preview waits, follows the saved draft, and survives its public
   const section = 'part-layering', draft = `${section}/step11_completion/body/workspace/completion.draft.svg`;
   const reduced = `${section}/step10_reduce/depth01/body.svg`, final = `${section}/parts/body.svg`;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="80" height="80" fill="blue"/></svg>';
-  const run = await configureRun({ name: 'case', dir: root, from: section, to: section }, task);
+  const run = await configureRun({ name: 'case', dir: root, standard: false, from: section, to: section }, task);
   run.status = 'running'; run.activeSections = [section];
   run.runner = { id: 'test-runner', pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString() };
   run.sections[section]!.status = 'running'; await saveRun(task, run);

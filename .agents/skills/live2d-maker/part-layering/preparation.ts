@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { copyAsPng, pngBytes } from '../shared/png.ts';
 import sharp from 'sharp';
 import { dirname, join, resolve } from 'node:path';
-import { readPreparationOptions } from '../shared/part/preparation-cache.ts';
+import { readPreparationOptions, standardChoiceRequired } from '../shared/part/preparation-cache.ts';
 import { inspectSection, requireStepInputs, runSection, stepName, type SectionPlan } from '../shared/step-section.ts';
 import type { PreparationInput, PreparationReferences } from '../shared/part/preparation-types.ts';
 import { exists, findImage, preparationSteps, produce, publishStandardCanvas, reuseReference,
@@ -83,7 +83,8 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       throw new Error(`任务已有不同的原图：${original}。制作另一张图请使用新的 --name。`);
     }
   }
-  const standard = input.standard ?? await readPreparationOptions(directory) ?? false;
+  const standard = input.standard ?? await readPreparationOptions(directory);
+  if (standard === undefined) throw new Error(standardChoiceRequired);
   const initial = await references(input.runName, input.dir);
   const defined = await preparationSteps(initial, inputs, source), paths = outputs(defined);
   const branchNumber = stageNumber('standard');

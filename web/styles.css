@@ -44,6 +44,7 @@ dialog{border:1px solid #e1e5ec;box-shadow:0 25px 110px #142a4366;border-radius:
 #new-task .standard-option+.standard-option{margin-top:20px;padding-top:16px}
 #new-task .standard-option p{line-height:1.7}
 #new-task .standard-option input:disabled{opacity:.5;cursor:default}
+#new-task .pose-detail{font-size:11px;line-height:1.7;color:#596b78;margin:8px 0 14px}
 #new-task .live-detail{font-size:11px;line-height:1.8;color:#71808d;margin:14px 0}
 #new-task .dialog-note{margin:14px 0 0;line-height:1.8}
 #new-task .modal-footer{flex:none;padding:16px 32px}

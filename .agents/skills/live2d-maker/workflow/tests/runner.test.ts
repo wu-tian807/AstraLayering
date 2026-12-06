@@ -43,7 +43,7 @@ test('startup prepares one catalog before dispatch and shares it with sections',
   environment.codex.env = { CODEX_ONLY: 'codex' };
   const shared = { path: join(f.directory, 'agents', 'runtime', 'catalog.json'), signature: 'fixture' };
   let catalogEnv: Record<string, string> | undefined;
-  await runTask({ ...f.options, from: 'part-layering', to: 'clothing-part-layering', image: 'reference.png' }, {
+  await runTask({ ...f.options, standard: false, from: 'part-layering', to: 'clothing-part-layering', image: 'reference.png' }, {
     environment, preflight,
     preflightAgents: async () => { order.push('preflight'); },
     prepareCatalog: async (_executable, options) => { order.push('catalog'); catalogEnv = options.env; return shared; },
@@ -61,7 +61,7 @@ test('startup prepares one catalog before dispatch and shares it with sections',
 test('agent 进度只写入日志，不改写状态记录', async t => {
   const f = await fixture(t);
   let saves = 0, during = 0;
-  await runTask({ ...f.options, from: 'part-layering', to: 'part-layering' }, {
+  await runTask({ ...f.options, standard: false, from: 'part-layering', to: 'part-layering' }, {
     save: async (directory, run) => { saves++; await saveRun(directory, run); },
     execute: async (_id, _run, context) => {
       const before = saves;
@@ -80,7 +80,7 @@ test('agent 进度只写入日志，不改写状态记录', async t => {
 });
 
 test('状态原子替换对短暂占用重试，永久失败保留旧状态并清理暂存', async t => {
-  const f = await fixture(t), run = await configureRun(f.options, f.directory);
+  const f = await fixture(t), run = await configureRun({ ...f.options, standard: false }, f.directory);
   let attempts = 0;
   await saveRun(f.directory, run, async (source, destination) => {
     if (++attempts < 3) throw Object.assign(new Error('busy'), { code: 'EPERM' });
@@ -139,7 +139,7 @@ test('总控保留输入与配置，按依赖推进；后续仅用 name 和 dir 
 
 test('总调度创建或续跑缺少 size 的旧任务时写入默认 1K', async t => {
   const f = await fixture(t);
-  const options = { ...f.options, image: 'reference.png', to: 'part-layering' as const };
+  const options = { ...f.options, image: 'reference.png', standard: false, to: 'part-layering' as const };
   const dependencies = { preflight, execute: async () => ({ summary: 'fixture' }) };
   const first = await runTask(options, dependencies);
   assert.equal((await readRun(f.directory))!.size, '1K');
@@ -204,7 +204,7 @@ test('超分不可用时总调度保存 1K 并继续执行，不下载安装包'
 
 test('一条线异常只阻断汇合后的管线，另一条线做完；展示模型原因，续跑沿用原始配置', async t => {
   const f = await fixture(t), calls: SectionId[] = [];
-  await assert.rejects(runTask({ ...f.options, image: 'reference.png' }, { preflight, execute: async id => {
+  await assert.rejects(runTask({ ...f.options, image: 'reference.png', standard: false }, { preflight, execute: async id => {
     calls.push(id);
     if (id === 'raster-layering') throw new Error('thread=draw-1\n模型最后消息：没有 image_generation 工具');
     return { summary: 'complete' };
@@ -225,7 +225,7 @@ test('人物准备完成即并发启动衣服线，两条线共用 agent 名额�
   const f = await fixture(t), order: string[] = [];
   let clothingStarted!: () => void;
   const clothing = new Promise<void>(resolve => { clothingStarted = resolve; }), checked = Promise.withResolvers<void>();
-  await runTask({ ...f.options, image: 'reference.png', jobs: 3 }, { preflight, execute: async (id, run, context) => {
+  await runTask({ ...f.options, image: 'reference.png', standard: false, jobs: 3 }, { preflight, execute: async (id, run, context) => {
     order.push('start ' + id);
     assert.equal(context.slots?.limit, 3);
     if (id === 'part-layering') {
@@ -251,7 +251,7 @@ test('人物准备完成即并发启动衣服线，两条线共用 agent 名额�
 test('停止时两条并发管线一起中断，记录各自状态，汇合处不再启动', async t => {
   const f = await fixture(t), controller = new AbortController(), calls: SectionId[] = [];
   let started = 0;
-  await assert.rejects(runTask({ ...f.options, image: 'reference.png' }, { preflight, signal: controller.signal, execute: async (id, _run, context) => {
+  await assert.rejects(runTask({ ...f.options, image: 'reference.png', standard: false }, { preflight, signal: controller.signal, execute: async (id, _run, context) => {
     calls.push(id);
     if (id === 'part-layering') return { summary: id };
     if (++started === 2) controller.abort(new Error('stop test'));
@@ -285,10 +285,10 @@ test('手动上游可从组装开始，不伪造此前进度；更换原图不�
 test('Krita 不可用时拒绝启动且不改动任务记录；用 --krita 重新指定后继续', async t => {
   const f = await fixture(t);
   const refuse = { execute: async () => assert.fail('preflight must stop production') };
-  await assert.rejects(runTask({ name: 'case', dir: f.options.dir, image: 'reference.png' }, refuse), Error);
+  await assert.rejects(runTask({ name: 'case', dir: f.options.dir, image: 'reference.png', standard: false }, refuse), Error);
   await assert.rejects(readFile(join(f.directory, 'run.json')), { code: 'ENOENT' });
   assert.match(await readFile(join(f.directory, 'workflow.log'), 'utf8'), /--krita/);
-  await runTask({ ...f.options, image: 'reference.png', to: 'part-layering' }, { ...refuse, execute: async () => ({ summary: 'ok' }) });
+  await runTask({ ...f.options, image: 'reference.png', standard: false, to: 'part-layering' }, { ...refuse, execute: async () => ({ summary: 'ok' }) });
   const before = await readFile(join(f.directory, 'run.json'), 'utf8');
   const broken = async () => { throw new Error('Krita无法启动'); };
   await assert.rejects(runTask({ name: 'case', dir: f.options.dir, to: 'shadow' }, { ...refuse, preflight: broken }),
@@ -301,7 +301,7 @@ test('Krita 不可用时拒绝启动且不改动任务记录；用 --krita 重�
 
 test('Linux 无桌面且缺 Xvfb：不当成 Krita 路径问题，任务记为失败，workflow.log 首行给安装和继续提示；装好后继续即运行', { skip: process.platform !== 'linux' }, async t => {
   const f = await fixture(t);
-  await runTask({ ...f.options, image: 'reference.png', to: 'part-layering' }, { preflight, execute: async () => ({ summary: 'ok' }) });
+  await runTask({ ...f.options, image: 'reference.png', standard: false, to: 'part-layering' }, { preflight, execute: async () => ({ summary: 'ok' }) });
   const headless = (path: string) => checkKrita(path, { PATH: '' });
   // The workbench and CLI pre-start check let it through, so the run records it.
   assert.equal(await preflightKrita({ name: 'case', dir: f.options.dir, to: 'shadow' }, headless), undefined);
@@ -319,10 +319,10 @@ test('Linux 无桌面且缺 Xvfb：不当成 Krita 路径问题，任务记为�
 test('同名任务锁阻止重复启动，取消保留状态并释放锁', async t => {
   const f = await fixture(t);
   const release = await acquireTaskLock(f.directory);
-  await assert.rejects(runTask(f.options), Error);
+  await assert.rejects(runTask({ ...f.options, standard: false }), Error);
   await release();
   const controller = new AbortController();
-  await assert.rejects(runTask(f.options, { preflight, signal: controller.signal, execute: async () => {
+  await assert.rejects(runTask({ ...f.options, standard: false }, { preflight, signal: controller.signal, execute: async () => {
     controller.abort(new Error('cancelled')); controller.signal.throwIfAborted();
     return { summary: 'unreachable' };
   } }), Error);
@@ -337,7 +337,7 @@ test('--knowledge 记入 run.json，续跑省略沿用；版本或文件不合�
   await cp(defaultKnowledgeDirectory, knowledge, { recursive: true });
   const callerKnowledge = knowledgeDirectory();
   const done = { preflight, execute: async () => { assert.equal(knowledgeDirectory(), knowledge); return { summary: 'ok' }; } };
-  await runTask({ ...f.options, image: 'reference.png', to: 'part-layering', knowledge }, done);
+  await runTask({ ...f.options, image: 'reference.png', standard: false, to: 'part-layering', knowledge }, done);
   assert.equal((await readRun(f.directory))!.knowledge, knowledge);
   assert.equal(knowledgeDirectory(), callerKnowledge);
   const before = await readFile(join(f.directory, 'run.json'), 'utf8');
@@ -402,19 +402,26 @@ test('CLI 恢复与重试先检查 Krita，不可用则拒绝且不改动步骤'
   await assert.rejects(main(['--name', 'case', '--dir', dir, '--stop']), Error);
 });
 
-test('标准化选项保持未指定、开启和关闭的区别，只由总控记录，不读取 part 步骤产物', async t => {
+test('首次显式选择姿态，总控续跑沿用自己的记录', async t => {
   for (const [flags, expected] of [[[], undefined], [['--standard'], true], [['--no-standard'], false]] as const) {
     const parsed = parseArguments(['--name', 'case', ...flags]);
     assert.notEqual(parsed.mode, 'help');
     if (parsed.mode !== 'help') assert.equal(parsed.options.standard, expected);
   }
   const f = await fixture(t);
-  assert.equal((await configureRun(f.options, f.directory)).standard, false);
+  await assert.rejects(configureRun(f.options, f.directory), /--standard.*--no-standard/);
   const options = join(f.directory, 'part-layering/step02_options');
   await mkdir(options, { recursive: true });
   await writeFile(join(options, 'options.json'), JSON.stringify({ standard: true }));
+  await assert.rejects(configureRun(f.options, f.directory), /--standard.*--no-standard/);
+  const originalPose = await configureRun({ ...f.options, standard: false }, f.directory);
+  await saveRun(f.directory, originalPose);
   assert.equal((await configureRun(f.options, f.directory)).standard, false);
-  assert.equal((await configureRun({ ...f.options, standard: false }, f.directory)).standard, false);
+  await assert.rejects(configureRun({ ...f.options, live: true }, f.directory), /--live.*--standard/);
+  await assert.rejects(configureRun({ ...f.options, live: true, standard: true }, f.directory), /新建任务/);
+  assert.equal((await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory)).to, 'nine-axis');
+  await saveRun(f.directory, { ...originalPose, to: 'nine-axis', live: true });
+  assert.equal((await configureRun(f.options, f.directory)).live, true, '已经保存的旧九轴任务仍能续跑');
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: true }, f.directory), Error);
   await assert.rejects(configureRun({ ...f.options, from: 'character-assembly', standard: false }, f.directory), Error);
 });
@@ -423,7 +430,7 @@ test('标准化选项保持未指定、开启和关闭的区别，只由总控�
 test('绘画中断后总控不重进已完成 part 管线，沿用新增结构', async t => {
   for (const [part, raster] of [['part-layering', 'raster-layering'], ['clothing-part-layering', 'clothing-raster-layering']] as const) {
     const f = await fixture(t);
-    const options = { ...f.options, from: part, to: raster };
+    const options = { ...f.options, from: part, to: raster, ...(part === 'part-layering' ? { standard: false } : {}) };
     const file = join(f.directory, part, 'groups.json');
     await assert.rejects(runTask(options, { preflight, execute: async id => {
       if (id === part) { await mkdir(join(f.directory, part)); await writeFile(file, 'original'); return { summary: 'complete' }; }
@@ -447,7 +454,7 @@ test('素体未换装时跳过衣服拆分与衣服绘制，记为已完成后�
     if (id === 'part-layering') await markBaseStep(f.directory, false);
     return { summary: id };
   };
-  const run = await runTask({ ...f.options, image: 'reference.png' }, { preflight, execute });
+  const run = await runTask({ ...f.options, image: 'reference.png', standard: false }, { preflight, execute });
   assert.deepEqual(executed, ['part-layering', 'raster-layering', 'character-assembly', 'shadow']);
   for (const id of ['clothing-part-layering', 'clothing-raster-layering'] as const) {
     assert.equal(run.sections[id]?.status, 'completed'); assert.equal(run.sections[id]?.skipped, true);
@@ -513,7 +520,7 @@ test('总入口状态读取九轴独立子会话，父步骤无会话时选择�
 test('--live opts into the native shadow dependency, persists on recovery, and --no-live ends at shadow', async t => {
   const f = await fixture(t), first: SectionId[] = [];
   const execute = async (id: SectionId) => { first.push(id); return { summary: id }; };
-  const baseline = await runTask(f.options, { preflight, execute });
+  const baseline = await runTask({ ...f.options, standard: true }, { preflight, execute });
   assert.equal(baseline.to, 'shadow'); assert.equal(baseline.live, false); assert.ok(!first.includes('nine-axis'));
   first.length = 0;
   let shadowFinished = false;
@@ -538,6 +545,7 @@ test('--live opts into the native shadow dependency, persists on recovery, and -
 
 test('--live never starts nine-axis when the selected shadow section fails', async t => {
   const f = await fixture(t), called: SectionId[] = [];
+  await saveRun(f.directory, await configureRun({ ...f.options, standard: true }, f.directory));
   await assert.rejects(runTask({ ...f.options, from: 'shadow', live: true }, { preflight, execute: async id => {
     called.push(id); throw Error('shadow failed');
   } }), Error);
@@ -594,7 +602,7 @@ test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 
 
 test('a saved round with completed=false keeps the section and task unfinished without reporting a failure',async t=>{
   const f=await fixture(t);
-  const result=await runTask({...f.options,from:'part-layering',to:'part-layering'},{preflight,
+  const result=await runTask({...f.options,standard:false,from:'part-layering',to:'part-layering'},{preflight,
     execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step08_hair/deformers.json'}),
   });
   assert.equal(result.status,'interrupted');assert.equal(result.sections['part-layering']?.status,'interrupted');

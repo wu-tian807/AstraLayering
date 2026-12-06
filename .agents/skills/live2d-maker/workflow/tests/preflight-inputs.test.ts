@@ -15,7 +15,7 @@ async function fixture(t: any) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const step = join(task, 'part-layering/step13_merge'), output = join(task, 'part-layering/preview.svg');
   await mkdir(step, { recursive: true }); await writeFile(join(step, '.running'), ''); await writeFile(output, 'existing output');
-  const options = { name: 'case', dir, from: 'part-layering' as const, to: 'part-layering' as const };
+  const options = { name: 'case', dir, from: 'part-layering' as const, to: 'part-layering' as const, standard: false };
   await saveRun(task, await configureRun(options, task));
   return { dir, task, step, output, options };
 }
