@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { test } from 'node:test';
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import {
   createSoftwareScan,
   defaultPlan,
@@ -13,12 +15,15 @@ import {
   parseKritaVersionOutput,
   parseSpotlightOutput,
   parseWindowsRegistryOutput,
+  probeKritaVersion,
   scan,
   softwareName,
   type ScanCandidate,
   type ScanPlan,
   type Software,
 } from '../software-scan.ts';
+
+const execFileAsync = promisify(execFile);
 
 async function waitFor(check: () => boolean) {
   const deadline = Date.now() + 5000;
@@ -302,6 +307,99 @@ test('aggressive pruning skips noise directories and deep non-install trees whil
 
     assert.deepEqual(new Set(found), new Set([valid1, valid2, validDeepInstall]));
     assert.equal(found.length, 3);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('probeKritaVersion reads macOS binary Info.plist (bplist00) via plutil before spawning krita --version', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'software-scan-bplist-')));
+  try {
+    const { appDir, exe } = await macApp(base, 'krita.app', '5.3.4');
+    const plistPath = join(appDir, 'Contents', 'Info.plist');
+    let spawned = false;
+
+    if (process.platform === 'darwin') {
+      await execFileAsync('plutil', ['-convert', 'binary1', plistPath]);
+      assert.equal((await readFile(plistPath)).subarray(0, 8).toString('ascii'), 'bplist00');
+      const version = await probeKritaVersion(exe, 'darwin', {
+        runVersionCommand: async () => { spawned = true; return '9.9.9'; },
+      });
+      assert.equal(version, '5.3.4');
+      assert.equal(spawned, false, 'bplist00 should be resolved via plutil without running krita --version');
+
+      // Fallback to CFBundleVersion when CFBundleShortVersionString is absent.
+      await writeFile(plistPath, `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleVersion</key><string>5.2.8</string></dict></plist>`);
+      await execFileAsync('plutil', ['-convert', 'binary1', plistPath]);
+      const fallbackVersion = await probeKritaVersion(exe, 'darwin', {
+        runVersionCommand: async () => { spawned = true; return '9.9.9'; },
+      });
+      assert.equal(fallbackVersion, '5.2.8');
+      assert.equal(spawned, false);
+    } else {
+      await writeFile(plistPath, Buffer.from('bplist00mockdata'));
+      const seenPaths: string[] = [];
+      const version = await probeKritaVersion(exe, 'darwin', {
+        readBinaryPlist: async p => { seenPaths.push(p); return '5.3.4'; },
+        runVersionCommand: async () => { spawned = true; return '9.9.9'; },
+      });
+      assert.deepEqual(seenPaths, [plistPath]);
+      assert.equal(version, '5.3.4');
+      assert.equal(spawned, false);
+    }
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('Windows Registry parsing handles localized (Default) names and probeKritaVersion prefers sibling krita.com', async () => {
+  const localizedReg = `
+HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\krita.exe
+    (既定)    REG_SZ    D:\\JP\\Krita\\bin\\krita.exe
+    (Standard)    REG_SZ    E:\\DE\\Krita
+    (par défaut)    REG_SZ    F:\\FR\\Krita\\bin
+    (默认)    REG_SZ    G:\\CN\\Krita\\bin\\krita.exe
+`;
+  const parsed = parseWindowsRegistryOutput(localizedReg);
+  const lowerSet = new Set(parsed.map(p => p.toLowerCase()));
+  assert.ok(lowerSet.has('d:\\jp\\krita\\bin\\krita.exe'));
+  assert.ok(lowerSet.has('e:\\de\\krita\\bin\\krita.exe'));
+  assert.ok(lowerSet.has('f:\\fr\\krita\\bin\\krita.exe'));
+  assert.ok(lowerSet.has('g:\\cn\\krita\\bin\\krita.exe'));
+
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'software-scan-wincom-')));
+  try {
+    const binDir = join(base, 'Krita', 'bin');
+    const exePath = await binary(binDir, 'krita.exe', process.platform === 'win32' ? '' : '#!/bin/sh\nexit 0\n');
+    const comPath = await binary(binDir, 'krita.com', process.platform === 'win32' ? '' : '#!/bin/sh\necho "krita 5.3.2"\n');
+
+    // Verify probe order [krita.com, krita.exe] and early return on krita.com match.
+    const probed: string[] = [];
+    const fromCom = await probeKritaVersion(exePath, 'win32', {
+      runVersionCommand: async cmd => {
+        probed.push(cmd);
+        return cmd === comPath ? '5.3.2' : '5.0.0';
+      },
+    });
+    assert.equal(fromCom, '5.3.2');
+    assert.deepEqual(probed, [comPath]);
+
+    // Verify fallback to krita.exe when krita.com produces no version.
+    const fallbackProbed: string[] = [];
+    const fromExe = await probeKritaVersion(exePath, 'win32', {
+      runVersionCommand: async cmd => {
+        fallbackProbed.push(cmd);
+        return cmd === exePath ? '5.2.9' : undefined;
+      },
+    });
+    assert.equal(fromExe, '5.2.9');
+    assert.deepEqual(fallbackProbed, [comPath, exePath]);
+
+    // On POSIX, also verify real sibling script execution prefers krita.com over silent krita.exe.
+    if (process.platform !== 'win32') {
+      assert.equal(await probeKritaVersion(exePath, 'win32'), '5.3.2');
+    }
   } finally {
     await rm(base, { recursive: true, force: true });
   }

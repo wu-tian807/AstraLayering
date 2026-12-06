@@ -193,7 +193,7 @@ export function parseWindowsRegistryOutput(output: string, env: NodeJS.ProcessEn
     }
   };
   for (const line of output.split(/\r?\n/)) {
-    const match = line.match(/^\s*(\(Default\)|\(默认\)|InstallLocation|DisplayIcon|UninstallString|Path)\s+(REG_EXPAND_SZ|REG_SZ)\s+(.+)$/i);
+    const match = line.match(/^\s*(\([^)\r\n]+\)|InstallLocation|DisplayIcon|UninstallString|Path)\s+(REG_EXPAND_SZ|REG_SZ)\s+(.+)$/i);
     if (!match) continue;
     const field = match[1]!.toLowerCase();
     const isExpand = match[2]!.toUpperCase() === 'REG_EXPAND_SZ';
@@ -207,7 +207,7 @@ export function parseWindowsRegistryOutput(output: string, env: NodeJS.ProcessEn
         add(win32.join(dir, 'bin', 'krita.exe'));
         add(win32.join(dir, 'krita.exe'));
       }
-    } else if (field === 'installlocation' || field === 'path' || field === '(default)' || field === '(默认)') {
+    } else if (field === 'installlocation' || field === 'path' || field.startsWith('(')) {
       if (!/[\\/]bin$/i.test(value)) add(win32.join(value, 'bin', 'krita.exe'));
       add(win32.join(value, 'krita.exe'));
     }
@@ -365,36 +365,80 @@ async function queryLinuxDesktop(home: string): Promise<string[]> {
   return found;
 }
 
-export async function probeKritaVersion(executablePath: string, platform: NodeJS.Platform = process.platform): Promise<string | undefined> {
+async function readBinaryPlistVersion(plistPath: string): Promise<string | undefined> {
+  for (const key of ['CFBundleShortVersionString', 'CFBundleVersion']) {
+    try {
+      const { stdout } = await execFileAsync('plutil', ['-extract', key, 'raw', plistPath], {
+        timeout: 1500,
+        maxBuffer: 64 * 1024,
+      });
+      const value = stdout.trim();
+      if (value) return value;
+    } catch { /* try next key or fall through */ }
+  }
+  return undefined;
+}
+
+export type ProbeVersionOptions = {
+  readBinaryPlist?: (plistPath: string) => Promise<string | undefined>;
+  runVersionCommand?: (commandPath: string, platform: NodeJS.Platform) => Promise<string | undefined>;
+};
+
+async function runKritaVersionCommand(commandPath: string, platform: NodeJS.Platform): Promise<string | undefined> {
+  try {
+    const info = await stat(commandPath);
+    if (!info.isFile() || info.size === 0) return undefined;
+  } catch { return undefined; }
+
+  try {
+    const env = platform === 'linux'
+      ? { ...process.env, QT_QPA_PLATFORM: 'offscreen', DISPLAY: '' }
+      : process.env;
+    const { stdout, stderr } = await execFileAsync(commandPath, ['--version'], {
+      timeout: 3000,
+      windowsHide: true,
+      maxBuffer: 256 * 1024,
+      env,
+    });
+    return parseKritaVersionOutput(`${stdout}\n${stderr}`);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function probeKritaVersion(
+  executablePath: string,
+  platform: NodeJS.Platform = process.platform,
+  options: ProbeVersionOptions = {},
+): Promise<string | undefined> {
   const normalized = executablePath.replace(/\\/g, '/');
   if (/\/Contents\/MacOS\/[^/]+$/i.test(normalized)) {
     const plistPath = join(dirname(dirname(executablePath)), 'Info.plist');
     try {
-      const xml = await readFile(plistPath, 'utf8');
-      const plistVersion = parseInfoPlistVersion(xml);
-      if (plistVersion) return plistVersion;
+      const raw = await readFile(plistPath);
+      if (raw.subarray(0, 8).toString('ascii') === 'bplist00') {
+        if (platform === 'darwin') {
+          const readBinary = options.readBinaryPlist ?? readBinaryPlistVersion;
+          const binaryVersion = await readBinary(plistPath);
+          if (binaryVersion) return binaryVersion;
+        }
+      } else {
+        const plistVersion = parseInfoPlistVersion(raw.toString('utf8'));
+        if (plistVersion) return plistVersion;
+      }
     } catch { /* fall through */ }
   }
 
-  let fileSize = 0;
-  try {
-    fileSize = (await stat(executablePath)).size;
-  } catch { /* fall through */ }
+  const runVersion = options.runVersionCommand ?? runKritaVersionCommand;
+  const commands: string[] = [];
+  if (platform === 'win32' && /krita\.exe$/i.test(executablePath)) {
+    commands.push(join(dirname(executablePath), 'krita.com'));
+  }
+  commands.push(executablePath);
 
-  if (fileSize > 0) {
-    try {
-      const env = platform === 'linux'
-        ? { ...process.env, QT_QPA_PLATFORM: 'offscreen', DISPLAY: '' }
-        : process.env;
-      const { stdout, stderr } = await execFileAsync(executablePath, ['--version'], {
-        timeout: 3000,
-        windowsHide: true,
-        maxBuffer: 256 * 1024,
-        env,
-      });
-      const parsed = parseKritaVersionOutput(`${stdout}\n${stderr}`);
-      if (parsed) return parsed;
-    } catch { /* fall through to path hint */ }
+  for (const command of commands) {
+    const parsed = await runVersion(command, platform);
+    if (parsed) return parsed;
   }
 
   return extractVersionFromPath(executablePath);
