@@ -330,6 +330,7 @@ function groupCycle(index) {
  </div></div>`;
 }
 function statusMark(status) {
+ if(status==='skipped')return `<span class="phase-mark" title="无需执行" aria-label="无需执行">${icon('arrow')}</span>`;
  const value=displayStatus(status);
  return `<span class="phase-mark ${value}" title="${statusLabel(status)}" aria-label="${statusLabel(status)}">${value==='done'?icon('check'):value==='running'||value==='throttled'?'<i></i>':value==='failed'?'<b class="failure-exclamation" aria-hidden="true">!</b>':icon(value==='available'?'image':'clock')}</span>`;
 }

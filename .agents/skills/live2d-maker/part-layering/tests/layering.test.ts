@@ -261,7 +261,7 @@ test('LF 审查哈希在 CRLF 签出中仍对应同一稿，返修记录无需�
   const verified = reviewedArtifact(Buffer.from(text.replace(/\n/g, '\r\n')), 'outline.svg', { groupId: 'head', reviews: [
     { verdict: 'revise', feedback: 'first', candidateHash: 'old' },
     { verdict: 'revise', feedback: 'second', candidateHash: 'previous', repairedCandidateHash: svgHash(text) },
-  ] } as never);
+  ] } as never, 2);
   assert.equal(verified?.reviewOutcome, 'repaired');
 });
 test('异常后当前批次已派发任务收尾，保留成功事实且不进入后续阶段', { timeout: 5000 }, async t => {
