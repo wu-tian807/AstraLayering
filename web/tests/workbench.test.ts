@@ -562,23 +562,46 @@ test('新建人物任务必须选择姿态，保留原姿态时拒绝自动九�
   await assert.rejects(readFile(join(f.dir, name, 'run.json')), { code: 'ENOENT' });
   assert.equal((await f.post('tasks', { name, upload, standard: false })).status, 201);
   assert.equal((await f.post('task-options', { name, live: true })).status, 400);
-  assert.equal((await f.post('start', { name, live: true })).status, 400);
+  assert.equal((await f.post('start', { name, live: true })).status, 409);
   const recorded = await readRun(join(f.dir, name));
   assert.equal(recorded?.standard, false);
   assert.equal(recorded?.live, false);
 });
 
-test('web creation records opt-in live and start forwards it without extending explicit single-section ranges', async t => {
-  const starts: any[] = [], f = await fixture(t, async options => { starts.push(options); return 456; });
+test('web starts and recovers using the saved live setting; task options can change it', async t => {
+  const starts: { options: any; live?: boolean }[] = [];
+  const f = await fixture(t, async options => {
+    const configured = await configureRun(options, join(f.dir, options.name), { execution: true });
+    starts.push({ options, live: configured.live });
+    return 456;
+  });
   for (const live of [false, true]) {
     const name = live ? 'live-on' : 'live-off';
     assert.equal((await f.post('tasks', { standard: live, name, upload: await imageUpload(), live })).status, 201);
-    const run = await readRun(join(f.dir, name));
+    const directory = join(f.dir, name);
+    const run = await readRun(directory);
     assert.equal(run?.live, live); assert.equal(run?.to, live ? 'nine-axis' : 'shadow');
-    assert.equal((await f.post('start', { name, live })).status, 202);
-    assert.equal(starts.at(-1).live, live);
+    const previous = await readFile(join(directory, 'run.json'), 'utf8');
+    assert.equal((await f.post('start', { name, live: !live })).status, 409);
+    for (const action of ['continue', 'resume', 'retry']) {
+      await put(directory, 'raster-layering/step02/.running', '{}');
+      assert.equal((await f.post('task-action', { name, action, live: !live })).status, 409);
+      const recovery = await f.post('task-action', { name, action });
+      assert.equal(recovery.status, 202, recovery.value.error);
+      assert.equal(starts.at(-1)?.live, live);
+    }
+    assert.equal(await readFile(join(directory, 'run.json'), 'utf8'), previous);
+    assert.equal((await f.post('start', { name })).status, 202);
+    assert.equal(starts.at(-1)?.options.live, undefined);
+    assert.equal(starts.at(-1)?.live, live);
   }
   assert.equal((await f.post('start', { name: 'live-on', live: 'true' })).status, 400);
-  assert.equal((await f.post('start', { name: 'live-on', from: 'shadow', to: 'shadow', live: true })).status, 202);
-  assert.equal(starts.at(-1).to, 'shadow');
+  assert.equal((await f.post('start', { name: 'live-on', from: 'shadow', to: 'shadow' })).status, 202);
+  assert.equal(starts.at(-1)?.options.to, 'shadow');
+  assert.equal(starts.at(-1)?.live, true);
+  const saved = await f.post('task-options', { name: 'live-on', live: false });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.value.to, 'shadow');
+  assert.equal((await f.post('start', { name: 'live-on' })).status, 202);
+  assert.equal(starts.at(-1)?.live, false);
 });

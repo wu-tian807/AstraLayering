@@ -146,8 +146,8 @@ async function keepOriginal(directory: string, input?: string): Promise<void> {
 }
 export const usesKrita = (selected: SectionId[]) => selected.some(id => id.includes('raster') || id === 'character-assembly' || id === 'shadow' || id === 'nine-axis');
 // The route is shared by startup and preflight. Explicit ranges still select
-// their own endpoint; --live changes the default shadow endpoint, including
-// that of an existing whole run. Narrow saved ranges remain narrow.
+// their own endpoint. Changing the saved automatic nine-axis setting moves
+// the default endpoint of a whole run. Narrow saved ranges remain narrow.
 export function taskRoute(options: Pick<TaskOptions, 'from' | 'to' | 'live' | 'normalDepth'>, saved?: Pick<TaskRun, 'from' | 'to' | 'live' | 'normalDepth'>) {
   const live = options.live ?? saved?.live ?? false;
   const from = options.from ?? saved?.from ?? 'part-layering';
@@ -174,14 +174,21 @@ export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
   if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
   // Previously accepted live runs can resume on their recorded route.
   if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
-    throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时请用 --no-live；也可单独指定九轴制作范围。');
+    throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
   }
   return { ...route, standard };
 }
 
-export async function configureRun(options: TaskOptions, directory: string): Promise<TaskRun> {
+export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动九轴设置，续跑沿用保存值。';
+
+export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
+  if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);
+  return taskPreparationRoute(options, saved);
+}
+
+export async function configureRun(options: TaskOptions, directory: string, { execution = false } = {}): Promise<TaskRun> {
   const saved = await readRun(directory);
-  const { from, to, live, standard, normalDepth } = taskPreparationRoute(options, saved);
+  const { from, to, live, standard, normalDepth } = (execution ? taskExecutionRoute : taskPreparationRoute)(options, saved);
   const selected = selectedSections(from, to, normalDepth);
   const size = sectionSize(options.size ?? saved?.size);
   const jobs = options.jobs ?? saved?.jobs ?? defaultAgentConcurrency;

@@ -1,6 +1,6 @@
 # 总流程、工作台与恢复
 
-人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。加 `--live` 继续[头部九轴](../nine-axis/README.md)。所有管线共用 `--jobs` 个 agent 名额，默认 3。
+人物分块准备完成后，人物绘制与衣服分块／绘制并行，随后组装角色、制作 Live2D 阴影蒙版。加 `--normal-depth` 可在组装后并行制作法线和深度，默认关闭。首次启动可加 `--live` 继续[头部九轴](../nine-axis/README.md)。所有管线共用 `--jobs` 个 agent 名额，默认 3。
 
 新建全流程任务时，先确认是否开启姿态标准化。开启后可用 `--live` 自动执行到头部九轴结束。用户明确要求身体九轴时，另用[身体九轴独立入口](../body-nine-axis/README.md)。
 
@@ -9,13 +9,13 @@
 在 skill 目录执行。首次启动按[启动前确认](../SKILL.md#启动前确认)确定任务、范围及制作选项。以下示例采用静态路线、`2K`、原图姿态和 Live2D 蒙版阴影。
 
 ```sh
-pnpm start --name my-character --image /绝对路径/角色.png --krita /绝对路径/krita --no-live --size 2K --no-standard --background
+pnpm start --name my-character --image /绝对路径/角色.png --krita /绝对路径/krita --size 2K --no-standard --background
 pnpm start --name my-character --status --json
 pnpm start --name my-character --continue --background
 pnpm start --name my-character --stop
 ```
 
-`--from`、`--to` 指定制作范围，`--dir` 指定运行根目录。总调度在任务 `run.json` 中保存参数，续跑沿用；网页全局设置用于新任务默认值，已有任务在“执行参数”中修改。
+`--from`、`--to` 指定制作范围，`--dir` 指定运行根目录。总调度在任务 `run.json` 中保存参数，续跑沿用；网页全局设置用于新任务默认值，已有任务在“执行参数”中修改。自动九轴开关也在此处保存，继续、恢复和重试沿用已保存的设置。
 
 启动时校验所选先验知识目录根部的 `version.json`。目录未标版本或版本不兼容时，请从当前发行包复制 `knowledge`，再迁移自定义内容。更改先验知识的目录或配置契约时，同步更新管线和内置目录的兼容版本。
 

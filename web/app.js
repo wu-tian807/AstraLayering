@@ -862,7 +862,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>对应 --live，需要开启姿态标准化。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>${run?'保存后用于下次运行，需要开启姿态标准化。':'对应首次启动的 --live，需要开启姿态标准化。'}</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="standard-option"><div><b>生成模拟光照贴图</b><p>组装完成后生成法线和深度贴图，与 Live2D 阴影蒙版并行。默认关闭。</p></div><input type="checkbox" name="normalDepth" ${run?.normalDepth?'checked':''} role="switch" aria-label="生成模拟光照贴图"></label>
  <label class="field-label" for="task-size">分辨率</label><select id="task-size" name="size" aria-describedby="task-size-note">${resolutions.map(value=>`<option value="${value}" ${value===size?'selected':''}>${value}</option>`).join('')}<option value="follow">跟随输入图（最大 4K）</option></select><p id="task-size-note" class="dialog-note" role="status" hidden></p>
  <label class="field-label" for="task-jobs">调度并发 jobs</label><input id="task-jobs" name="jobs" type="number" min="1" required value="${run?.jobs||3}">`;
@@ -891,8 +891,9 @@ function bindExecutionFields(form,run) {
   standard.required=!standard.disabled;
   const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
   const continuingLive=run?.live===true&&live.checked;
-  live.disabled=!standardEnabled&&!continuingLive;
-  if(live.disabled)live.checked=false;
+  const created=form.id==='new-task-form'&&startupLocked;
+  live.disabled=created||!standardEnabled&&!continuingLive;
+  if(live.disabled&&!created)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
    const savedTo=run?.to||'shadow',changedLive=form.elements.live.checked!==(run?.live===true);
@@ -906,7 +907,7 @@ function bindExecutionFields(form,run) {
   const unavailable=standard.value===''&&!standard.disabled
    ?'选择标准化姿态后可开启自动接续头部九轴。'
    :'当前姿态选项不能开启 --live 自动接续头部九轴。';
-  form.querySelector('.live-detail').textContent=live.disabled?unavailable+connection+'。':connection+'。';
+  form.querySelector('.live-detail').textContent=created?'已保存自动九轴设置。'+connection+'。':live.disabled?unavailable+connection+'。':connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
@@ -964,10 +965,10 @@ function showNew() {
  form.onsubmit=async event=>{
   event.preventDefault();const fields=new FormData(form),button=form.querySelector('[type=submit]');button.disabled=true;form.querySelector('.form-error').textContent='';
   try{
-   const payload={name:fields.get('name').trim(),displayName:fields.get('displayName').trim(),from:fields.get('from'),to:fields.get('to'),live:fields.get('live')==='on',jobs:Number(fields.get('jobs'))};
+   const payload={name:fields.get('name').trim(),displayName:fields.get('displayName').trim(),from:fields.get('from'),to:fields.get('to'),jobs:Number(fields.get('jobs'))};
    if(!form.elements.normalDepth.disabled)payload.normalDepth=fields.get('normalDepth')==='on';
    if(!created){
-    const initial={...payload,image:fields.get('image'),size:fields.get('size')};
+    const initial={...payload,image:fields.get('image'),size:fields.get('size'),live:fields.get('live')==='on'};
     const standard=fields.get('standard');
     if(standard==='true'||standard==='false')initial.standard=standard==='true';
     if(state.uploaded)initial.upload=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(state.uploaded);});

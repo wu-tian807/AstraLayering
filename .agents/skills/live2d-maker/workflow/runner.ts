@@ -146,7 +146,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     // Krita is checked before the run is recorded as running, and before the agent
     // preflight: it is quick, while that may build the patched Codex. A refusal
     // leaves run.json as it was.
-    const configured = await configureRun(options, directory);
+    const configured = await configureRun(options, directory, { execution: true });
     // Like Krita, the knowledge directory is checked before the run is recorded as running;
     // the scheduler's own preflight then reads the same directory as its section workers.
     selectKnowledge(configured.knowledge ?? defaultKnowledgeDirectory);

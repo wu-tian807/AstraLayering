@@ -41,7 +41,7 @@ description: 任何 Live2D 工作流操作前必读，涵盖工作台使用及�
 在本技能目录执行。以下示例使用已确认的静态路线、`2K`、原图姿态和 Live2D 蒙版阴影。
 
 ```sh
-pnpm start --name my-character --image "/绝对路径/角色.png" --krita "/绝对路径/krita" --no-live --size 2K --no-standard --background
+pnpm start --name my-character --image "/绝对路径/角色.png" --krita "/绝对路径/krita" --size 2K --no-standard --background
 pnpm start --name my-character --status --json
 pnpm start --name my-character --continue --background
 pnpm start --name my-character --stop
@@ -52,7 +52,8 @@ pnpm start --name my-character --stop
 | `--name`、`--image`、`--krita` | 任务名、原图、Krita 可执行文件。续跑沿用已保存的原图和 Krita 路径。 |
 | `--dir` | 自定义运行根目录。查询、续跑和停止时传同一个值。 |
 | `--size`、`--background` | 选择 `1K` 至 `4K` 的制作档位并在后台执行。续跑省略 `--size` 时沿用原档位。 |
-| `--from`、`--to`、`--live` | 指定制作范围。默认从人物分块做到阴影，`--live` 在阴影后继续头部九轴，显式指定的范围优先。 |
+| `--from`、`--to` | 显式指定制作范围。默认从人物分块做到阴影。 |
+| `--live` | 首次启动时开启阴影后的头部九轴。续跑沿用已保存的设置，已有任务通过工作台「执行参数」修改。 |
 | `--standard`、`--no-standard` | 首次准备人物参考必须二选一。续跑沿用任务保存的选项。 |
 | `--normal-depth`、`--no-normal-depth` | 开启或关闭并行生成法线和深度贴图，续跑时省略沿用任务设置。 |
 | `--jobs` | 设置总调度共用的 agent 并发名额。 |
