@@ -169,6 +169,21 @@ test('高分辨率先准备 Upscayl，准备进度按本次启动记录，1K 直
   const small = await runTask({ ...options, size: '1K' }, dependencies);
   assert.deepEqual(calls, ['execute']);
   assert.deepEqual((await readTaskLog(f.directory, undefined, small.runner!.id)).preparations, []);
+
+  calls.length = 0;
+  const withPython = await runTask({ ...options, size: '1K' }, {
+    ...dependencies,
+    async preparePython(opts) {
+      opts?.preparing?.();
+      opts?.report?.({ tool: 'python', state: 'running', message: '下载 Python 3.12', bytes: { received: 10, total: 20 } });
+      opts?.report?.({ tool: 'python', state: 'completed', message: 'Python 3.12 已准备' });
+      return 'fixture-python';
+    },
+  });
+  assert.deepEqual(calls, ['preparing', 'execute']);
+  assert.deepEqual((await readTaskLog(f.directory, undefined, withPython.runner!.id)).preparations, [
+    { tool: 'python', state: 'completed', message: 'Python 3.12 已准备' },
+  ]);
 });
 
 test('超分不可用时总调度保存 1K 并继续执行，不下载安装包', async t => {
