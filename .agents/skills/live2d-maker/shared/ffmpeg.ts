@@ -82,6 +82,7 @@ export type FFmpegInstallServices = {
   asset?: FFmpegAsset;
   download?: typeof downloadBytes;
   probe?: FFmpegCheck;
+  replace?: typeof rename;
 };
 
 type ProbedEntry = { mtimeMs: number; size: number; installation: FFmpegInstallation };
@@ -100,7 +101,9 @@ export async function checkFFmpeg(requested: string, env: NodeJS.ProcessEnv = pr
   try {
     if (!(await stat(executable)).isFile()) throw new Error('不是文件');
     await access(executable, process.platform === 'win32' ? constants.F_OK : constants.X_OK);
-    const { stdout } = await promisify(execFile)(executable, ['-version'], { env, timeout: 5_000, maxBuffer: 64 * 1024 });
+    const { stdout } = await promisify(execFile)(executable, ['-version'], {
+      env, timeout: 5_000, maxBuffer: 64 * 1024, windowsHide: true,
+    });
     const version = stdout.split(/\r?\n/)[0];
     if (!/^ffmpeg version\s+\S+/i.test(version)) throw new Error('版本检查未返回 FFmpeg 版本');
     return { executable, version };
@@ -121,12 +124,24 @@ async function probeInstalledFFmpeg(directory: string, binary: string, probe: FF
   return installation.executable;
 }
 
+async function renameDirectory(from: string, to: string, replace: typeof rename = rename): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try { await replace(from, to); return; }
+    catch (error) {
+      // Windows Defender / antivirus can briefly lock a freshly written binary right after probing.
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '') || attempt >= 5) throw error;
+      await delay(200 * attempt);
+    }
+  }
+}
+
 export async function ensureFFmpeg({ signal, installedOnly, preparing, report }: FFmpegInstallOptions = {}, {
   root = join(workflowsDirectory, 'data', 'ffmpeg'),
   platform = `${process.platform}-${process.arch}`,
   asset = ffmpegReleases[platform],
   download = downloadBytes,
   probe = checkFFmpeg,
+  replace = rename,
 }: FFmpegInstallServices = {}): Promise<string> {
   const emit = (state: PreparationProgress['state'], message: string, bytes?: PreparationProgress['bytes']) =>
     report?.({ tool: 'ffmpeg', state, message, bytes });
@@ -183,7 +198,7 @@ export async function ensureFFmpeg({ signal, installedOnly, preparing, report }:
     if (compromised) throw compromised;
     signal?.throwIfAborted();
     await rm(directory, { recursive: true, force: true, maxRetries: 3 });
-    await rename(pending, directory);
+    await renameDirectory(pending, directory, replace);
     const executable = resolve(join(directory, asset.binary));
     const info = await stat(executable).catch(() => undefined);
     if (info?.isFile()) {

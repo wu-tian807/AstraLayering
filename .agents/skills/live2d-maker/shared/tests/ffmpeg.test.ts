@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -148,4 +148,25 @@ test('atomic install verifies SHA-256, cleans up on failure, probes staged binar
   assert.deepEqual(await readdir(root), ['darwin-arm64']);
   assert.ok(events.some(event => event.tool === 'ffmpeg' && event.state === 'completed'));
   assert.equal(await ensureFFmpeg({ installedOnly: true }, { root, platform: 'darwin-arm64', asset: goodAsset }), first);
+});
+
+test('atomic install retries transient EPERM/EBUSY rename failures (Windows AV locks)', { skip: process.platform === 'win32' }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ffmpeg-rename-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const script = Buffer.from('#!/usr/bin/env node\nconsole.log("ffmpeg version 9.0.2-retry");\n');
+  const asset: FFmpegAsset = {
+    file: 'ffmpeg-test', binary: 'ffmpeg',
+    url: 'https://example.invalid/ffmpeg-test', bytes: script.length, digest: sha256(script),
+  };
+  let attempts = 0;
+  const executable = await ensureFFmpeg({}, {
+    root, platform: 'darwin-arm64', asset,
+    download: async () => script,
+    replace: async (from, to) => {
+      if (++attempts < 3) throw Object.assign(new Error('busy'), { code: attempts === 1 ? 'EBUSY' : 'EPERM' });
+      await rename(from, to);
+    },
+  });
+  assert.equal(attempts, 3);
+  assert.equal(await readFile(executable, 'utf8'), script.toString('utf8'));
 });
