@@ -65,10 +65,19 @@ function requiredRuntimeSpecs(platform) {
           }
         }
         if (nestedKeys.size > 0) {
+          let hasHost = false;
+          let hasReady = false;
           for (const key of nestedKeys) {
-            if (fileSet.has(`${key}/bin/${codexHostBinary}`)) return [];
+            const okHost = fileSet.has(`${key}/bin/${codexHostBinary}`);
+            const okReady = fileSet.has(`${key}/ready.json`);
+            if (okHost && okReady) return [];
+            if (okHost) hasHost = true;
+            if (okReady) hasReady = true;
           }
-          return [codexHostBinary];
+          const missing = [];
+          if (!hasHost) missing.push(codexHostBinary);
+          if (!hasReady) missing.push('ready.json');
+          return missing;
         }
         return fileSet.has(codexBinary) ? [] : [codexBinary];
       },
@@ -86,7 +95,7 @@ function requiredRuntimeSpecs(platform) {
     {
       tool: 'upscayl',
       required: !isLinux,
-      requiredPaths: isWin ? ['upscayl-bin.exe', 'vcomp140.dll'] : ['upscayl-bin'],
+      requiredPaths: isWin ? ['upscayl-bin.exe', 'vcomp140.dll', 'ready.json'] : ['upscayl-bin', 'ready.json'],
     },
   ];
 }

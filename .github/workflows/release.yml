@@ -311,6 +311,7 @@ jobs:
           const allowedNames = new Set(['AstraLayering-v' + version + '-portable.zip', 'AstraLayering-v' + version + '.zip']);
           if (release.id !== Number(process.env.RELEASE_ID) || release.tag_name !== 'v' + version || release.draft || !asset || !allowedNames.has(asset.name) || asset.state !== 'uploaded') throw new Error('Release or asset no longer matches the rebuild request');
           writeFileSync('.release/previous-notes.md', release.body ?? '');
+          writeFileSync('.release/previous-name.txt', asset.name);
           writeFileSync('.release/previous-label.txt', asset.label ?? '');
           const text = readFileSync('CHANGELOG.md', 'utf8').replaceAll('\r\n', '\n');
           const heading = '## v' + version + '\n', start = text.indexOf(heading);
@@ -319,6 +320,13 @@ jobs:
           if (!notes) throw new Error('Empty release notes');
           writeFileSync('.release/notes.md', '**同版本补充发布：** 已补入栅格报告与交付检查的遗漏；下载过早先 v' + version + ' 安装包的用户请重新下载本页文件。\n\n' + notes + '\n');
           NODE
+          for platform in darwin-arm64 win32-x64 linux-x64; do
+            full_zip=".release/full/AstraLayering-$tag-full-$platform.zip"
+            if [[ ! -f "$full_zip" ]]; then
+              echo "::error::Missing full release artifact: $full_zip"
+              exit 1
+            fi
+          done
           git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
           git tag --force "$tag" "$GITHUB_SHA"
           pnpm release:pack --variant portable "$tag"
@@ -345,7 +353,7 @@ jobs:
                 gh api --method PATCH "$api/assets/$candidate_id" -f name="$stage" >/dev/null
               fi
               if [[ "$old_renamed" == true ]]; then
-                gh api --method PATCH "$api/assets/$OLD_ASSET_ID" -f name="$canonical" -f label="$(cat .release/previous-label.txt)" >/dev/null
+                gh api --method PATCH "$api/assets/$OLD_ASSET_ID" -f name="$(cat .release/previous-name.txt)" -f label="$(cat .release/previous-label.txt)" >/dev/null
               fi
               if [[ "$tag_moved" == true ]]; then
                 git push --force-with-lease="refs/tags/$tag:$GITHUB_SHA" origin "$EXPECTED_TAG_SHA:refs/tags/$tag"
@@ -363,10 +371,7 @@ jobs:
           gh api --method PATCH "$api/assets/$candidate_id" -f name="$canonical" -f label="" >/dev/null
           candidate_promoted=true
           for platform in darwin-arm64 win32-x64 linux-x64; do
-            full_zip=".release/full/AstraLayering-$tag-full-$platform.zip"
-            if [[ -f "$full_zip" ]]; then
-              gh release upload "$tag" "$full_zip" --repo "$GITHUB_REPOSITORY" --clobber
-            fi
+            gh release upload "$tag" ".release/full/AstraLayering-$tag-full-$platform.zip" --repo "$GITHUB_REPOSITORY" --clobber
           done
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file .release/notes.md --latest
           trap - EXIT

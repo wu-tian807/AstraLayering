@@ -125,6 +125,7 @@ function populateWindowsRuntime(dataRoot) {
   // Use 0o644 on disk to simulate Windows lstatSync lacking POSIX execute bits on .exe files.
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex.exe'), 'MZ-codex', 0o644);
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'bin', 'codex-code-mode-host.exe'), 'MZ-host', 0o644);
+  writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'ready.json'), '{"version":"0.170.0"}\n', 0o644);
   writeFileWithMode(join(dataRoot, 'codex', 'win32-x64', '0123456789abcdef0123', 'build.log'), 'cargo build log\n', 0o644);
   writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python.exe'), 'MZ-python', 0o644);
   writeFileWithMode(join(dataRoot, 'python', 'win32-x64', 'python3.exe'), 'MZ-python3', 0o644);
@@ -132,6 +133,7 @@ function populateWindowsRuntime(dataRoot) {
   writeFileWithMode(join(dataRoot, 'ffmpeg', 'win32-x64', 'LICENSES.txt'), 'FFmpeg license\n', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'upscayl-bin.exe'), 'MZ-upscayl', 0o644);
   writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'vcomp140.dll'), 'MZ-vcomp140', 0o644);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'win32-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
 }
 
 test('portable release uses -portable naming, places Pink Doll in .run, excludes data binaries, and leaves .git/objects clean', t => {
@@ -284,6 +286,7 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
 
   // Adding upscayl/linux-x64 includes it automatically.
   writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'upscayl-bin'), '#!/bin/sh\n', 0o755);
+  writeFileWithMode(join(dataRoot, 'upscayl', 'linux-x64', 'ready.json'), '{"version":"20251207-174704"}\n', 0o644);
   const withUpscayl = packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'linux-x64', dataRoot });
   const files2 = unzipSync(readFileSync(withUpscayl.output));
   assert.ok(files2[dataPrefix + 'upscayl/linux-x64/upscayl-bin']);
@@ -300,17 +303,34 @@ test('full release refuses when any required runtime binary is missing', t => {
   writeFileWithMode(join(missingCodex, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
   writeFileWithMode(join(missingCodex, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
   writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
+  writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'ready.json'), '{}', 0o644);
   assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingCodex }), /codex/);
 
   // Missing codex-code-mode-host in nested codex/<platform>/<key>/bin/ layout
   const missingHost = mkdtempSync(join(tmpdir(), 'astra-miss-host-'));
   t.after(() => rmSync(missingHost, { recursive: true, force: true }));
   writeFileWithMode(join(missingHost, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'bin', 'codex'), 'c', 0o755);
+  writeFileWithMode(join(missingHost, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'ready.json'), '{}', 0o644);
   writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python3'), 'py', 0o755);
   writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
   writeFileWithMode(join(missingHost, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
   writeFileWithMode(join(missingHost, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
+  writeFileWithMode(join(missingHost, 'upscayl', 'darwin-arm64', 'ready.json'), '{}', 0o644);
   assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingHost }), /codex-code-mode-host/);
+
+  // Missing ready.json in nested codex/<platform>/<key>/ layout
+  const missingCodexReady = mkdtempSync(join(tmpdir(), 'astra-miss-codex-ready-'));
+  t.after(() => rmSync(missingCodexReady, { recursive: true, force: true }));
+  populateWindowsRuntime(missingCodexReady);
+  rmSync(join(missingCodexReady, 'codex', 'win32-x64', '0123456789abcdef0123', 'ready.json'));
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingCodexReady }), /codex\/win32-x64.*ready\.json/);
+
+  // Missing ready.json in upscayl/<platform>/
+  const missingUpscaylReady = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-ready-'));
+  t.after(() => rmSync(missingUpscaylReady, { recursive: true, force: true }));
+  populateWindowsRuntime(missingUpscaylReady);
+  rmSync(join(missingUpscaylReady, 'upscayl', 'win32-x64', 'ready.json'));
+  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingUpscaylReady }), /upscayl\/win32-x64.*ready\.json/);
 
   // Missing python3.exe on win32-x64
   const missingPy3 = mkdtempSync(join(tmpdir(), 'astra-miss-py3-'));
