@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SectionKrita, kritaLimit, kritaSlotsInUse, readKritaRecord } from '../krita/section-krita.ts';
+import { BridgeError, submitJob } from '../krita/bridge/client.mjs';
 import { createKritaTool } from '../krita/tool.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 import type { TestContext } from 'node:test';
@@ -178,4 +179,160 @@ test('krita tool: argument errors', async () => {
   await assert.rejects(tool.execute({ action: 'paint' }, signal), Error);
   await assert.rejects(tool.execute({ action: 'run' }, signal), Error);
   await assert.rejects(tool.execute({ action: 'run', script: 'a.py', timeout_seconds: 0 }, signal), Error);
+});
+
+test('bridge submitJob: OS sleep/clock jump does not expire active timeout budget, while sustained hangs still time out', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'krita-bridge-sleep-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bridge = join(root, 'bridge'), jobs = join(bridge, 'jobs'), script = join(root, 'export.py');
+  await mkdir(jobs, { recursive: true });
+  await writeFile(join(bridge, 'ready.json'), JSON.stringify({ protocol: 1, pid: process.pid, jobs }));
+  await writeFile(script, 'result = 42\n');
+
+  // Simulate a 7-hour OS hibernation/safe-sleep jump on tick 1, a backward NTP shift on tick 2,
+  // and Krita completing on tick 3 after waking up.
+  let clock = 1_000_000, ticks = 0;
+  const reply = await submitJob(bridge, script, {
+    timeoutSeconds: 5,
+    now: () => clock,
+    sleep: async ms => {
+      ticks++;
+      if (ticks === 1) clock += 7 * 3600 * 1000;
+      else if (ticks === 2) clock -= 60_000;
+      else {
+        clock += ms;
+        const job = (await readdir(jobs)).find(name => name.endsWith('.py'))!;
+        await writeFile(join(jobs, job.replace(/\.py$/, '.json')), JSON.stringify({ ok: true, result: 'woke-up' }));
+      }
+    },
+  });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.result, 'woke-up');
+  assert.equal(ticks, 3);
+
+  // Sustained awake hang exhausts the active timeout budget and reports timeout.
+  let awakeClock = 2_000_000, awakeTicks = 0;
+  await assert.rejects(submitJob(bridge, script, {
+    timeoutSeconds: 0.3,
+    now: () => awakeClock,
+    sleep: async ms => { awakeTicks++; awakeClock += ms; },
+  }), error => error instanceof BridgeError && /0\.3 秒/.test(error.message));
+  assert.equal(awakeTicks, 3);
+
+  // Non-finite timeout (e.g. NaN) fails immediately without spinning forever.
+  let nanTicks = 0;
+  await assert.rejects(submitJob(bridge, script, {
+    timeoutSeconds: Number.NaN,
+    sleep: async () => { nanTicks++; },
+  }), BridgeError);
+  assert.equal(nanTicks, 0);
+});
+
+test('section Krita: startup ready wait survives OS sleep jump while genuine startup hangs still time out', async t => {
+  nodeExecutables(t);
+  const root = await mkdtemp(join(tmpdir(), 'section-krita-ready-sleep-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const windows = process.platform === 'win32';
+  const krita = join(root, windows ? 'bin/krita.cjs' : 'krita');
+  if (windows) await Promise.all(['bin', 'lib', 'share/krita'].map(path => mkdir(join(root, path), { recursive: true })));
+  const gatedKrita = `#!/usr/bin/env node
+const { mkdirSync, renameSync, writeFileSync, existsSync } = require('node:fs');
+const { join } = require('node:path');
+const root = process.env.ASTRA_KRITA_BRIDGE, jobs = join(root, 'jobs'), gate = process.env.FAKE_KRITA_GATE;
+mkdirSync(jobs, { recursive: true });
+let ready = false;
+setInterval(() => {
+  if (existsSync(join(root, 'quit'))) process.exit(0);
+  if (!ready && gate && existsSync(gate)) {
+    ready = true;
+    writeFileSync(root + '/ready.json.tmp', JSON.stringify({ protocol: 1, pid: process.pid, version: '0.fake', jobs }));
+    renameSync(root + '/ready.json.tmp', root + '/ready.json');
+  }
+}, 10);
+`;
+  await writeFile(krita, gatedKrita);
+  await chmod(krita, 0o755);
+
+  const gate = join(root, 'release-ready');
+  let clock = 1_000_000, ticks = 0;
+  const waking = new SectionKrita({
+    section: root, krita, readyTimeoutMs: 15_000, slotsDirectory: join(root, 'slots-wake'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: gate },
+    now: () => clock,
+    sleep: async ms => {
+      ticks++;
+      if (ticks === 1) clock += 7 * 3600 * 1000;
+      else if (ticks === 2) {
+        await writeFile(gate, 'go');
+        await new Promise(resolve => setTimeout(resolve, 40));
+        clock += ms;
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        clock += ms;
+      }
+    },
+  });
+  t.after(() => waking.release());
+  await waking.reserve();
+  assert.equal((await waking.start()).state, 'running');
+  assert.ok(ticks >= 2);
+
+  let stuckClock = 2_000_000, stuckTicks = 0;
+  const stuck = new SectionKrita({
+    section: root, krita, readyTimeoutMs: 450, slotsDirectory: join(root, 'slots-stuck'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: join(root, 'never-created') },
+    now: () => stuckClock,
+    sleep: async ms => { stuckTicks++; stuckClock += ms; },
+  });
+  t.after(() => stuck.release());
+  await stuck.reserve();
+  await assert.rejects(stuck.start(), /桥接 .*未就绪/);
+  assert.equal(stuckTicks, 3);
+
+  let nanReadyTicks = 0;
+  const nanReady = new SectionKrita({
+    section: root, krita, readyTimeoutMs: Number.NaN, slotsDirectory: join(root, 'slots-nan'),
+    env: { ...process.env, DISPLAY: ':fixture', FAKE_KRITA_GATE: join(root, 'never-created') },
+    sleep: async () => { nanReadyTicks++; },
+  });
+  t.after(() => nanReady.release());
+  await nanReady.reserve();
+  await assert.rejects(nanReady.start(), /桥接 .*未就绪/);
+  assert.equal(nanReadyTicks, 0);
+});
+
+test('section Krita: concurrent guarded restarts coalesce while unconditional restart still replaces', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'section-krita-coalesce-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const krita = await fixtureKrita(t, root);
+  const section = new SectionKrita({
+    section: root, krita, env: { ...process.env, DISPLAY: ':fixture' }, slotsDirectory: join(root, 'slots'),
+  });
+  t.after(() => section.release());
+  await section.reserve();
+  const initial = await section.start();
+  assert.ok(initial.bridge);
+
+  // Two concurrent recovery restarts referencing the same failed bridge coalesce into one restart,
+  // and a concurrent start() waits for the restart instead of receiving the dying bridge.
+  const [first, second, started] = await Promise.all([
+    section.restart(undefined, { ifBridge: initial.bridge }),
+    section.restart(undefined, { ifBridge: initial.bridge }),
+    section.start(),
+  ]);
+  assert.equal(first.state, 'running');
+  assert.equal(second.state, 'running');
+  assert.equal(started.state, 'running');
+  assert.equal(first.bridge, second.bridge);
+  assert.equal(first.pid, second.pid);
+  assert.equal(started.bridge, first.bridge);
+  assert.equal(started.pid, first.pid);
+  assert.notEqual(first.bridge, initial.bridge);
+  assert.equal(section.status().restarts, 1);
+
+  // A subsequent explicit restart without `ifBridge` still replaces the running Krita.
+  const explicit = await section.restart();
+  assert.equal(explicit.state, 'running');
+  assert.notEqual(explicit.bridge, first.bridge);
+  assert.equal(section.status().restarts, 2);
 });
