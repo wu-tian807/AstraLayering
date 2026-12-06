@@ -18,7 +18,7 @@ for(const kind of ['template','pattern'] as const)test(`startup ${kind} failure 
  fs.readFileSync=(path,...args)=>{if(path===${JSON.stringify(installed)}){${kind==='template'?"throw Object.assign(new Error('missing template'),{code:'ENOENT'});":"return original(path,...args).replace(/^codex_models=.*$/m,'codex_models=**');"}}return original(path,...args);};
  syncBuiltinESMExports();
  const {main}=await import(${JSON.stringify(new URL('../run.ts',import.meta.url).href)});
- try{await main(['--name','case','--dir',${JSON.stringify(root)},'--from','part-layering','--to','part-layering']);process.exitCode=3;}catch(error){console.error(error.message);process.exitCode=1;}`;
+ try{await main(['--name','case','--dir',${JSON.stringify(root)},'--from','part-layering','--to','part-layering','--no-standard']);process.exitCode=3;}catch(error){console.error(error.message);process.exitCode=1;}`;
  await assert.rejects(execute(process.execPath,['--input-type=module','--eval',script],{env:{...process.env,ASTRA_TEST_CODEX_EXECUTABLE:''},timeout:20000}),{code:1});
  const log=await readFile(join(task,'workflow.log'),'utf8');assert.match(log,kind==='template'?/example.env/:/codex_models/);
 });

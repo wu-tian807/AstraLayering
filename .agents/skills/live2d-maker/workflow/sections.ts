@@ -95,7 +95,7 @@ function kritaSection(help: string, run: (options: SectionInvocation) => Promise
 // Both standalone commands and worker processes use this registry. The
 // pipeline order and cross-section prerequisites live in the coordinator.
 export const sections = {
-  'part-layering': partSection(personPart, '人物参考准备与分件。首次提供 --image，按需用 --standard 调整姿态。'),
+  'part-layering': partSection(personPart, '人物参考准备与分件。首次提供 --image，并明确选择 --standard 或 --no-standard。'),
   'clothing-part-layering': partSection(clothingPart, '衣服参考准备与分件。按任务名读取人物参考。'),
   'raster-layering': kritaSection(characterRasterHelp, characterRaster, 'raster-layering/step03/character-dressup-base.kra'),
   'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, 'clothing-raster-layering/step02/clothing-soft-edges.kra'),
