@@ -20,7 +20,7 @@ export const steps = [{
   requiredFiles: ['character-soft-edges.kra', 'character-soft-edges.png', 'report.md'],
 }, {
   id: 'step03',
-  title: '去除连体服与补全身体底层',
+  title: '优化素体内衬与防穿帮',
   modelStep: 'raster_step03',
   knowledge: { section: 'raster-layering', step: 'step03' },
   inputFiles: ['step02/character-soft-edges.kra', 'step02/report.md'],

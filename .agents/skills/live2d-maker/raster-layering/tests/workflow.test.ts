@@ -135,6 +135,10 @@ test('step01 绘制和 review 完成后才执行 step02；缺 PNG 保留中断�
     if (request.step === 'raster_step03') {
       calls.push('step03'); assert.equal(request.threadId, undefined); await readFile(join(f.output, 'step02/.completed'));
       assert.ok(request.prompt.startsWith(staticPromptPrefix(await readFile(mainPrompt(steps[2]), 'utf8'))));
+      assert.ok(request.prompt.includes(join(f.input, 'references/simplified-subject.png')));
+      assert.ok(request.prompt.includes(join(f.output, 'step02/character-soft-edges.png')));
+      assert.ok(request.prompt.includes(stepKnowledge('raster-layering', 'step03').reference('女款内衬参考.png')));
+      assert.ok(request.prompt.includes(stepKnowledge('raster-layering', 'step03').reference('男款内衬参考.png')));
       return deliver(request, steps[2]);
     }
     calls.push('resume-step02'); assert.equal(request.threadId, 'thread-step02');
