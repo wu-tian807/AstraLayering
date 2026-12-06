@@ -25,6 +25,7 @@ import { errorDetails, errorMessage } from './errors.ts';
 import { followNativeLog } from '../codex/native-log.ts';
 import { AgentLog } from '../codex/agent-log.ts';
 import { withNodePath } from '../process-environment.ts';
+import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { claudeProviderSettings, validateProviderModel } from './providers.ts';
 import { prepareWorkspace, workspacePrompt, workspaceTools } from './workspace.ts';
 import { toTaskPath } from '../task-paths.ts';
@@ -131,7 +132,9 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
     await mkdir(data, { recursive: true, mode: 0o700 });
     // Some CLI releases ignore their config-directory overrides for native history.
     // Give only the child a private home; the host environment and user config stay untouched.
-    const env = { ...withNodePath(settings.codex.env),
+    const managedPython = await installedManagedPython();
+    const baseEnv = withNodePath(settings.codex.env);
+    const env = { ...(managedPython ? managedPythonEnvironment(managedPython, baseEnv) : baseEnv),
       HOME: join(data, 'home'), USERPROFILE: join(data, 'home'), TMPDIR: join(log.directory, 'tmp'),
       XDG_CONFIG_HOME: join(data, 'config'), XDG_DATA_HOME: join(data, 'data'), XDG_STATE_HOME: join(data, 'state'), XDG_CACHE_HOME: join(data, 'cache'),
       CLAUDE_CONFIG_DIR: join(data, 'claude'), CLAUDE_CODE_TMPDIR: join(log.directory, 'tmp'),

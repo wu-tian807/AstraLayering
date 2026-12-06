@@ -7,6 +7,7 @@ import { checkKrita } from '../shared/raster/krita.ts';
 import { acquireTaskLock, sectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
 import { prepareSectionInvocation, sectionOptionsFrom, sections, type SectionDefinition } from './sections.ts';
+import { ensurePython } from '../shared/python.ts';
 import { ensureUpscayl } from '../shared/upscayl.ts';
 import { probeUpscaleEnvironment, resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import { createTaskLog } from './log.ts';
@@ -72,6 +73,7 @@ export async function runSectionCommand(
       try {
         if (sizeNotice) taskLog.write(sizeNotice);
         if (registry === sections) {
+          await ensurePython({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }

@@ -1,5 +1,5 @@
 export type PreparationProgress = {
-  tool: 'upscayl' | 'rust' | 'codex';
+  tool: 'python' | 'upscayl' | 'rust' | 'codex';
   state: 'running' | 'completed' | 'failed';
   message: string;
   bytes?: { received: number; total?: number };
