@@ -491,18 +491,34 @@ function preparationPanel() {
  if(preparations.every(item=>item.state==='completed')&&(data.status!=='running'||data.run?.activeSections?.length))return '';
  const labels={python:'Python 3.12',upscayl:'Upscayl',ffmpeg:'FFmpeg',rust:'Rust 工具链',codex:'Codex 补丁'};
  const formatBytes=bytes=>(bytes/1048576).toFixed(1)+' MiB';
- const rows=preparations.map(item=>{
+ const doneItems=preparations.filter(item=>item.state==='completed');
+ const activeItems=preparations.filter(item=>item.state!=='completed');
+ const failedCount=activeItems.filter(item=>item.state==='failed').length;
+ const cards=activeItems.map(item=>{
   const active=item.state==='running'&&data.status==='running';
+  const kind=item.state==='failed'?'failed':active?'running':'interrupted';
+  const status=item.state==='failed'?'失败':active?'进行中':'已中断';
+  const name=labels[item.tool]??item.tool;
   const downloaded=item.bytes?.received,total=item.bytes?.total;
   const determinate=Number.isFinite(total)&&total>0&&Number.isFinite(downloaded);
-  const status=item.state==='completed'?'已就绪':item.state==='failed'?'失败':active?'进行中':'已中断';
-  const name=labels[item.tool];
-  return `<li><div class="preparation-row"><strong>${esc(name)}</strong><span>${status}</span></div>
-   <p>${esc(item.message)}</p>
-   ${active?`<progress aria-label="${esc(name)}进度" ${determinate?`value="${Math.max(0,Math.min(downloaded,total))}" max="${total}"`:''}></progress>`:''}
-   ${Number.isFinite(downloaded)?`<small>${formatBytes(downloaded)}${determinate?' / '+formatBytes(total):''}</small>`:''}</li>`;
+  const clamped=determinate?Math.max(0,Math.min(downloaded,total)):0;
+  const metrics=determinate?`${formatBytes(downloaded)} / ${formatBytes(total)} · ${Math.round((clamped/total)*100)}%`:Number.isFinite(downloaded)?formatBytes(downloaded):'';
+  return `<li class="preparation-card is-${kind}" data-prep-tool="${esc(item.tool)}">
+   <div class="preparation-row"><div class="preparation-name"><strong>${esc(name)}</strong><span class="preparation-badge">${status}</span></div>${metrics?`<small class="preparation-metrics">${metrics}</small>`:''}</div>
+   <p class="preparation-message">${esc(item.message)}</p>
+   ${active?`<progress aria-label="${esc(name)}进度" ${determinate?`value="${clamped}" max="${total}"`:''}></progress>`:''}
+  </li>`;
  }).join('');
- return `<section class="preparation-panel" aria-label="运行环境准备"><h2>运行环境准备</h2><ul>${rows}</ul></section>`;
+ const chips=doneItems.map(item=>{
+  const name=labels[item.tool]??item.tool;
+  return `<li class="preparation-chip" data-prep-tool="${esc(item.tool)}" title="${esc(item.message||`${name} 已就绪`)}">${icon('check')}<span>${esc(name)}</span><small>已就绪</small></li>`;
+ }).join('');
+ const summary=`${doneItems.length} / ${preparations.length} 已就绪${failedCount?` · ${failedCount} 项失败`:''}`;
+ return `<section class="preparation-panel" aria-label="运行环境准备">
+  <div class="preparation-head"><div class="preparation-title"><h2>运行环境准备</h2><span class="preparation-summary${failedCount?' has-failed':''}">${summary}</span></div><small class="preparation-log-hint" title="${esc(data.logPath||'workflow.log')}">进度同步写入 workflow.log</small></div>
+  ${cards?`<ul class="preparation-active">${cards}</ul>`:''}
+  ${chips?`<ul class="preparation-done" aria-label="已就绪环境">${chips}</ul>`:''}
+ </section>`;
 }
 function projectPage() {
  if(!state.name)return `${pageHeading()}<section class="empty-workspace"><h2>开始一次角色制作</h2><p>新建任务并提供一张角色图，或选择已有任务所在的运行目录。</p><p>${esc(state.directory)}</p><button class="primary" data-action="new">新建任务</button></section>`;
