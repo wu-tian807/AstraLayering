@@ -5,7 +5,8 @@
     ],
     "tools": [
       "reuse_reference",
-      "select_subject"
+      "select_subject",
+      "imagegen"
     ]
   }
 }

@@ -149,7 +149,14 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
   async function schema() {
     const template=await readFile(join(directory,'example.env'),'utf8'), defaults=envValues(template);
     const modelSlotDefaults=resolveModelDefaults(defaults), imageDefaults=resolveImageDefaults(defaults);
-    return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与完整头部上下、斜角共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageSteps().map(step=>({key:imageModelKey(step),label:images[step]??step,section:'image',type:'image',fallback:defaults[imageModelKey(step)]??'',...(step==='part_standardize'?{hint:'多视图融合、姿态调整和去背景共用；留空继承默认生图模型。'}:{})})),...scalarFields(defaults)] as Field[]};
+    const imageFields = new Map<string, Field>();
+    for (const step of imageSteps()) {
+      const key = imageModelKey(step), standard = key === 'part_standardize_image_model';
+      imageFields.set(key, { key, label: standard ? images.part_standardize : images[step] ?? step, section: 'image',
+        type: 'image', fallback: defaults[key] ?? '',
+        ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}) });
+    }
+    return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与完整头部上下、斜角共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
   }
   async function describe(text:string,exists:boolean,revision:string) {
     const {fields}=await schema(),raw=envValues(text),sources=configurationSources(raw,env),values=sources.file,shell=sources.environment,issues:string[]=[];

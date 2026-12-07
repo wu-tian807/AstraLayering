@@ -136,7 +136,7 @@ export async function preparationSteps(refs: PreparationReferences, inputDirecto
   return steps.map(([stage, output]) => ({
     number: stageNumber(stage), note: stageNote(stage),
     needs: stageNumber(stage) === 4 ? dependencies.standard : dependencies[stage] ?? [],
-    ...(output ? { output, requiredFiles: [output] } : {}),
+    ...(output ? { output, requiredFiles: stage === 'subject' ? [output, join(refs.directory, 'subject.png')] : [output] } : {}),
     ...(stage === 'ready' ? { requiredFiles: [standard, refs.simplifiedSubject, refs.baseSubject] } : {}),
   }));
 }

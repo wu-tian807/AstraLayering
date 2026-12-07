@@ -49,7 +49,7 @@ export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
 export const isModelSlotKey = (key: string) => modelSlots.some(slot => modelSlotKey(slot) === key);
 export const defaultImageModelKey = 'default_image_model';
-export const imageModelKey = (step: string) => `${step}_image_model`;
+export const imageModelKey = (step: string) => `${step === 'part_subject_selection' ? 'part_standardize' : step}_image_model`;
 export function resolveModelDefaults(configuration: DefaultConfiguration): Readonly<Record<ModelSlot, string>> {
   const catalog=Object.fromEntries((['codex','claude','agv'] as const).map(h=>[h,{models:parseModelPatterns(configuration[`${h}_models`]||'',`example.env:${h}_models`)}]));
   return Object.freeze(Object.fromEntries(modelSlots.map(slot => {

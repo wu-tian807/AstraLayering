@@ -13,23 +13,21 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 import { taskRootOf } from '../shared/task-paths.ts';
 import type { StepRange } from '../shared/step-range.ts';
 import type { DressupDecision } from '../shared/part/dressup.ts';
-import { prepareSubject, selectedSubjectImage, type SubjectFusion, type SubjectJudgment } from './subject.ts';
+import { prepareSubject, subjectReference } from './subject.ts';
 
 export type { PreparationInput, PreparationReferences };
 export type ProcessGenerated = (image: string) => Promise<void>;
 // A reference step either generated its image or copied its input.
 export type ReferenceChoice = { generated: boolean; reason: string };
 export type PreparationSteps = {
-  selectSubject?(original: string, directory: string, signal?: AbortSignal): Promise<SubjectJudgment>;
-  fuseSubject?: SubjectFusion;
+  selectSubject?(original: string, directory: string, signal?: AbortSignal): Promise<void>;
   generateStandardReference(mode: 'standard' | 'cutout', inputImage: string, outputImage: string, prompt: string, outputDirectory: string): Promise<void>;
   simplify(inputImage: string, outputImage: string, prompt: string, processGenerated?: ProcessGenerated): Promise<void>;
   // Returns whether a dress-up base body was drawn (false: the reference was copied).
   baseSubject(inputImage: string, outputImage: string, prompt: string, processGenerated?: ProcessGenerated): Promise<ReferenceChoice | void>;
 };
 
-// {input} is the user's original image, whose extension varies; the prepared
-// references sit at fixed task paths.
+// {input} names the original upload. Preparation artifacts use task URIs.
 const readPrompt = (step: string, refs: PreparationReferences): string => stepKnowledge('part-layering', step)
   .render('main', { ...(refs.originalImage ? { input: resolve(refs.originalImage) } : {}) },
     { taskRoot: taskRootOf(dirname(refs.directory)) });
@@ -150,8 +148,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         return;
       case 'subject': {
         if (!refs.originalImage) throw needsOriginal();
-        await prepareSubject(sectionOf(directory), refs.originalImage,
-          steps.selectSubject ?? (async () => ({ mode: 'single', box: null, reason: '调用方已提供单一主体参考' })), steps.fuseSubject, normalization.signal);
+        await (steps.selectSubject ?? prepareSubject)(refs.originalImage, sectionOf(directory), normalization.signal);
         return;
       }
       case 'standard':
@@ -164,11 +161,11 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
           return;
         }
         if (!refs.originalImage) throw needsOriginal();
-        const original = await selectedSubjectImage(sectionOf(directory), refs.originalImage);
+        const reference = await subjectReference(sectionOf(directory), refs.originalImage, normalization.signal);
         const mode = standard && id === 'standard' ? 'standard' : 'cutout';
-        const reused = mode === 'cutout' && await reuseReference(original, pending, true);
+        const reused = mode === 'cutout' && await reuseReference(reference, pending, true);
         if (!reused) {
-          await steps.generateStandardReference(mode, original, pending, readPrompt(stageStep(mode), { ...refs, originalImage: original }), stageStep(id));
+          await steps.generateStandardReference(mode, reference, pending, readPrompt(stageStep(mode), refs), stageStep(id));
         }
         if (!await publishStandardCanvas(pending, output, normalization)) throw new Error('标准参考须交付 PNG。');
         await rm(pending, { force: true });

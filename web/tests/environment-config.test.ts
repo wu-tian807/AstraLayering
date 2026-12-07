@@ -35,7 +35,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  const bodyNineAxis=data.fields.find(f=>f.key==='body_nine_axis_agent_model');
  assert.equal(bodyNineAxis?.label,'身体九轴制作');
  assert.equal(bodyNineAxis?.effective,'gpt-6.2-sol-medium');
- assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...imageSteps().map(imageModelKey)]);
+ assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...new Set(imageSteps().map(imageModelKey))]);
  for (const id of [
   'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image',
   'gemini-3-pro-image', 'gemini-2.5-flash-image',

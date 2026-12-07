@@ -319,7 +319,7 @@ test('不透明原图转换为 PNG，单独派发去背景并发布生图工具�
   assert.deepEqual(f.calls.map(task => task.name), ['原图去背景', '参考判断与简化', '素体换装']);
   assert.equal(f.calls[0].step, 'part_standardize');
   assert.equal(f.calls[0].outputDirectory, step('standard'));
-  assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.originalImage]);
+  assert.deepEqual(referencePaths(f.calls[0].prompt), [join(refs.directory, 'subject.png')]);
   assert.deepEqual(await readFile(refs.standardImage!), f.bytes);
   await readFile(join(section(refs), step('standard'), '.completed'));
   await assert.rejects(readFile(join(section(refs), step('cutout'), '.completed')), { code: 'ENOENT' });
@@ -351,7 +351,7 @@ test('--standard 在同一回合判断姿态并复用或生图，由标准参考
     const standard = f.calls[0];
     assert.equal(standard.step, 'part_standardize');
     assert.equal(standard.outputDirectory, step('standard'));
-    assert.deepEqual(referencePaths(standard.prompt), [refs.originalImage]);
+    assert.deepEqual(referencePaths(standard.prompt), [join(refs.directory, 'subject.png')]);
     assert.equal(standard.outputSchema, undefined);
     if (mode === 'adjust') assert.deepEqual(f.standardReuse, []);
     else if (mode === 'reuse') assert.ok(f.standardReuse[0]?.savedPath);
@@ -550,40 +550,47 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
     </svg>`);
     if (mode !== 'single') await sharp(mode === 'fuse' ? source : multiple).png().toFile(f.original);
     const seen: string[] = [];
+    const references = getPreparationDirectory(f.runName), records = join(section(references), partSteps.subject);
+    const subject = join(references, 'subject.png');
     const steps = createPreparationSteps({ async run(task) {
       seen.push(task.name);
       if (task.step === 'part_subject_selection') {
-        assert.equal(referencePaths(task.prompt).length, 1);
+        const original = join(taskDirectory(f.runName), 'input', 'original.png');
+        assert.deepEqual(referencePaths(task.prompt), [original]);
         const tool = task.tools?.find(tool => tool.name === (mode === 'single' ? 'reuse_reference' : 'select_subject'));
         assert.ok(tool);
-        await tool.execute(mode === 'single' ? { reason: '一个物件' } : {
+        const decision = await tool.execute(mode === 'single' ? { reason: '一个物件' } : {
           mode, reason: mode === 'fuse' ? '同一物件的三个视图' : '多主体不可区分', box: mode === 'fuse' ? box : null,
         }, new AbortController().signal);
-        return { text: '', images: [] };
-      }
-      if (task.name === '多视图融合') {
-        const [image] = referencePaths(task.prompt);
-        const meta = await sharp(image).metadata();
+        if (mode !== 'fuse') return { text: '', images: [] };
+        const item = decision.contentItems[0];
+        assert.ok(item.type === 'inputText');
+        const { reference } = JSON.parse(item.text);
+        assert.equal(reference, join(records, 'selected-views.png'));
+        const meta = await sharp(reference).metadata();
         assert.deepEqual([meta.width, meta.height], [96, 64]);
         return { text: '', images: [{ savedPath: f.generated }] };
+      }
+      if (task.step === 'part_standardize') {
+        assert.deepEqual(referencePaths(task.prompt), [subject]);
       }
       const reuse = task.tools?.find(tool => tool.name === 'reuse_reference');
       assert.ok(reuse);
       await reuse.execute({ reason: '沿用准备结果' }, new AbortController().signal);
       return { text: '', images: [] };
     } }, { subjectSelection: true });
-    const start = () => prepareReferences({ runName: f.runName, image: f.original, standard: false }, steps);
-    const records = join(section(getPreparationDirectory(f.runName)), partSteps.subject);
+    const start = () => prepareReferences({ runName: f.runName, image: f.original, standard: true }, steps);
     if (mode === 'blocked') {
       await assert.rejects(start(), /输入阻断：多主体不可区分/);
       await assert.rejects(start(), /输入阻断：多主体不可区分/);
-      assert.deepEqual(seen, ['选择制作主体']);
+      assert.deepEqual(seen, ['判断输入主体']);
       await assert.rejects(readFile(join(getPreparationDirectory(f.runName), 'standard.png')), { code: 'ENOENT' });
     } else {
       const refs = await start();
+      assert.deepEqual(await readFile(subject), f.bytes);
       assert.deepEqual(await readFile(refs.standardImage!), f.bytes);
       await start();
-      assert.deepEqual(seen, ['选择制作主体', ...(mode === 'fuse' ? ['多视图融合'] : []), '参考判断与简化', '素体换装']);
+      assert.deepEqual(seen, ['判断输入主体', '标准姿态', '参考判断与简化', '素体换装']);
     }
     const saved = JSON.parse(await readFile(join(records, 'selection.json'), 'utf8'));
     assert.equal(saved.mode, mode);

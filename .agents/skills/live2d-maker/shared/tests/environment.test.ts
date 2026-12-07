@@ -60,11 +60,12 @@ test('removed layering_ configuration aliases cannot override current runtime se
   assert.equal(ignored.stepModels.part_subject_selection.model, 'gpt-6.2-sol');
   assert.equal(ignored.stepImages.part_standardize, 'codex-native');
   const configured = loadWorkflowEnvironment({codex_image_compact_threshold:'49', codex_api_key:'new-secret', codex_base_url:'https://new.example/v1',
-    preparation_agent_model:'claude-haiku-5-5-low', default_image_model:'gpt-image-2.5-flare'}, root);
+    preparation_agent_model:'claude-haiku-5-5-low', part_standardize_image_model:'gpt-image-2.5-flare'}, root);
   assert.equal(configured.env.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
   assert.equal(configured.providers!.codex.baseUrl, 'https://new.example/v1');
   assert.equal(configured.stepModels.part_subject_selection.model, 'claude-haiku-5-5');
   assert.equal(configured.stepImages.part_standardize, 'gpt-image-2.5-flare');
+  assert.equal(configured.stepImages.part_subject_selection, configured.stepImages.part_standardize);
 });
 
 test('本机 Krita 并发上限来自 .env，默认取 example.env，非正整数直接报错', async t => {

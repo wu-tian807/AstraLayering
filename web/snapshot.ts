@@ -85,9 +85,9 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const markedNoClothing = clothingMode === 'auto' && clothing?.dressed === false && clothing.source === 'agent';
   const subject = fileSet.has('part-layering/step03_subject/selection.json')
     ? await readSubjectChoice(join(directory, 'part-layering')).catch(error => { errors.push(String(error)); return undefined; }) : undefined;
-  const fusedImage = 'part-layering/step03_subject/subject.png';
+  const fusedImage = 'part-layering/references/subject.png';
   const subjectSelection = subject && { mode: subject.mode, box: subject.box, reason: subject.reason,
-    image: fileSet.has(fusedImage) ? fusedImage : undefined };
+    image: subject.mode === 'fuse' && fileSet.has(fusedImage) ? fusedImage : undefined };
   const sections = [];
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
