@@ -630,7 +630,7 @@ test('3-segment descending whip produces elastic follow-through without pumping 
     const moved = ev.apply('curtain', tipEdges, deform);
     maxWidthBloom = Math.max(maxWidthBloom, (moved[2] - moved[0]) - 100);
   }
-  assert.ok(maxWidthBloom > 15, `expected symmetric width bloom > 15 px, got ${maxWidthBloom}`);
+  assert.ok(maxWidthBloom > 6, `expected gentle symmetric width bloom > 6 px, got ${maxWidthBloom}`);
   assert.equal(checkPhysicsGeometry(doc, config), true);
 });
 

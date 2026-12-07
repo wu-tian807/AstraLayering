@@ -352,8 +352,9 @@ export class PhysicsSimulation {
           v.v = 0;
           state.verticalSignals[j] = 0;
         } else {
-          // Slight progressive gain down the chain gives root -> mid -> tip wave bloom.
-          state.verticalSignals[j] = Math.tanh(lag * (3.1 - Math.min(0.7, j * 0.28)));
+          // Keep lag in tanh's smooth linear-to-soft-knee region (avoid square-wave flat-topping
+          // when head pitch and Body Y combine during continuous up-down motion).
+          state.verticalSignals[j] = Math.tanh(lag * (0.95 - Math.min(0.18, j * 0.08)));
           springMoving = true;
         }
       }
@@ -547,7 +548,22 @@ function posedBinding(rig, deform, binding) {
 function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', outwardV = 0) {
   const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, line, halfWidth } = pose;
   const count = angles.length, n = 24 * count;
-  const maxCurvature = 1.5 * count * Math.max(...angles.map((angle, i) => Math.abs(angle - (angles[i - 1] ?? 0))));
+  // Smooth C-infinity asymmetric bloom gain: fuller outward lift on downward drop (L < 0),
+  // gentler inward gather on rebound (L > 0), with zero derivative kink across L = 0.
+  const smoothBloom = L => -L * (0.78 + 0.22 * Math.tanh(-L * 0.35));
+  // For left/right locks ('outward'), express structural Y-bloom as an arc-length-preserving
+  // outward bend angle rather than shearing the strand sideways.
+  const effectiveAngles = (flare > 0 && bloomMode === 'outward' && outwardV)
+    ? angles.map((angle, idx) => {
+        const segLift = lifts[Math.min(lifts.length - 1, idx)] ?? 0;
+        if (!segLift) return angle;
+        const limit = p.maxAngle * rad;
+        // outwardV (+1 = canvas-left, -1 = canvas-right); positive sway angle bends toward +v (left).
+        const flareAngle = outwardV * smoothBloom(segLift) * flare * 0.0055;
+        return clamp(angle + flareAngle, -limit, limit);
+      })
+    : angles;
+  const maxCurvature = 1.5 * count * Math.max(...effectiveAngles.map((angle, i) => Math.abs(angle - (effectiveAngles[i - 1] ?? 0))));
   // Wide curtains preserve their lateral offset. On narrow point-anchored
   // strands, limit how much of the tangent rotation the cross-section takes.
   const sectionTurn = line ? 0 : Math.min(1, Math.max(1, end) * (1 - p.fixedRatio) / (2 * halfWidth * maxCurvature));
@@ -558,7 +574,7 @@ function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', ou
     const a = i === 0 ? 0 : values[i - 1];
     return a + (values[i] - a) * smooth(t * c - i);
   };
-  const angleAt = t => interp(angles, t);
+  const angleAt = t => interp(effectiveAngles, t);
   const liftAt = t => interp(lifts, t);
   // Arc length in units of the free portion of the strand.
   const along = new Float64Array(n + 1), side = new Float64Array(n + 1);
@@ -585,20 +601,12 @@ function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', ou
     const localLift = liftAt(t);
     let movedU = fixed + free * (along[k] + tangent) - v * Math.sin(sectionAngle);
     let movedV = free * (side[k] + normal) + v * Math.cos(sectionAngle);
-    // Structural Y-bounce (air-drag bloom / gather): upward air lift (localLift < 0)
-    // fans wide curtains symmetrically outward and sweeps side locks away from the head;
-    // downward rebound (localLift > 0) gathers gently inward (capped at 55% so strands
-    // never over-compress or cross).
-    if (flare > 0 && localLift) {
-      const asym = localLift < 0 ? 1 : 0.55;
-      const bloom = -localLift * flare * asym;
-      const belly = 0.42 * Math.sin(Math.PI * Math.min(1, t * 0.92)) + 0.78 * smooth(t);
-      if (bloomMode === 'fan') {
-        const vNorm = clamp((v - vCenter) / vSpan, -1, 1);
-        movedV += vNorm * bloom * belly;
-      } else if (bloomMode === 'outward' && outwardV) {
-        movedV += outwardV * bloom * belly;
-      }
+    // For wide centered curtains ('fan'), apply a subtle, smooth lateral airy puff
+    // without ballooning the inner hair texture.
+    if (flare > 0 && bloomMode === 'fan' && localLift) {
+      const bloom = smoothBloom(localLift) * flare * 0.42;
+      const vNorm = clamp((v - vCenter) / vSpan, -1, 1);
+      movedV += Math.sin(vNorm * Math.PI * 0.5) * bloom * smooth(t);
     }
     out[i] = ox + dx * movedU - dy * movedV;
     out[i + 1] = oy + dy * movedU + dx * movedV + localLift;
