@@ -22,7 +22,7 @@ export function executionPaths(task: WorkspaceTask, fallback: string): Execution
 
 export function stepDirectory(step: string | undefined): string | undefined {
   const raster = step?.match(/(?:^|_)raster_(step\d+)/)?.[1];
-  const preparation = ({ part_pose_judgment: 'pose', part_standardize: 'standard',
+  const preparation = ({ part_subject_selection: 'subject', part_standardize: 'standard',
     part_simplify: 'simplified', part_base_subject: 'base' } as Record<string, PreparationStage>)[step || ''];
   return raster || (preparation ? stageStep(preparation)
     : step === 'clothing_preparation' ? clothingPreparationStep

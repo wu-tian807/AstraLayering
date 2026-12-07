@@ -121,9 +121,22 @@ export async function preparationSteps(refs: PreparationReferences, inputDirecto
   const steps: [PreparationStage, string?][] = [];
   if (original) steps.push(['original', original]);
   steps.push(['options', preparationOptionsPath(refs.directory)]);
-  if (selected || original || refs.standardImage) steps.push([selected ?? 'standard', join(refs.directory, 'standard.png')]);
+  const standard = join(refs.directory, 'standard.png');
+  const subject = join(root, stageStep('subject'));
+  // Older tasks may already have bound the input to the standard-reference turn.
+  const needsSubject = !!original && (await present(subject) || !recorded && !refs.standardImage);
+  if (needsSubject) steps.push(['subject', join(subject, 'selection.json')]);
+  if (selected || original || refs.standardImage) steps.push([selected ?? 'standard', standard]);
   steps.push(['simplified', refs.simplifiedSubject], ['base', refs.baseSubject], ['ready']);
+  const hasStandardStep = steps.some(([stage]) => stageNumber(stage) === 4);
+  const dependencies: Partial<Record<PreparationStage, readonly number[]>> = {
+    subject: [1, 2], standard: needsSubject ? [3] : original ? [1, 2] : [],
+    simplified: hasStandardStep ? [4] : [], base: hasStandardStep ? [4, 5] : [5], ready: hasStandardStep ? [4, 5, 6] : [5, 6],
+  };
   return steps.map(([stage, output]) => ({
-    number: stageNumber(stage), note: stageNote(stage), ...(output ? { output, requiredFiles: [output] } : {}),
+    number: stageNumber(stage), note: stageNote(stage),
+    needs: stageNumber(stage) === 4 ? dependencies.standard : dependencies[stage] ?? [],
+    ...(output ? { output, requiredFiles: [output] } : {}),
+    ...(stage === 'ready' ? { requiredFiles: [standard, refs.simplifiedSubject, refs.baseSubject] } : {}),
   }));
 }

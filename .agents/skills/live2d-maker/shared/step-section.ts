@@ -1,3 +1,4 @@
+import { deliveryTargets, pendingDeliveries } from './artifact-plan.ts';
 import { stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { readStep, runStep, type ChainStep, type StepStatus } from './step-chain.ts';
@@ -9,8 +10,8 @@ import { includesStep, resolveStepRange, type StepRange, type StepSelection } fr
 // Numbers are fixed per step, so a step that a run does not use leaves a gap,
 // and steps sharing a number are alternatives a run picks one of.
 export { stepName };
-export type SectionStep = { number: number; note?: string; requiredFiles?: readonly string[] };
-type PlannedStep = ChainStep & Pick<SectionStep, 'requiredFiles'>;
+export type SectionStep = { number: number; note?: string; requiredFiles?: readonly string[]; needs?: readonly number[] };
+type PlannedStep = ChainStep & Pick<SectionStep, 'requiredFiles' | 'needs'>;
 export type SectionPlan = { statuses: Map<string, StepStatus>; chain: PlannedStep[]; defined: Set<string> };
 export type SectionRunPlan = SectionPlan & { selected: PlannedStep[] };
 
@@ -22,9 +23,9 @@ export function sectionChain(directory: string, steps: readonly SectionStep[]): 
     }
     previous = step.number;
   }
-  return steps.map(({ number, note, requiredFiles }) => {
+  return steps.map(({ number, note, requiredFiles, needs }) => {
     const id = stepName(number, note);
-    return { id, directory: join(directory, id), ...(requiredFiles ? { requiredFiles } : {}) };
+    return { id, directory: join(directory, id), ...(requiredFiles ? { requiredFiles } : {}), ...(needs ? { needs } : {}) };
   });
 }
 
@@ -58,7 +59,7 @@ export type SectionRun = {
   finished?(step: ChainStep): Promise<boolean>;
 };
 
-async function hasFile(path: string): Promise<boolean> {
+export async function hasFile(path: string): Promise<boolean> {
   const info = await stat(path).catch(error => {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   });
@@ -83,8 +84,33 @@ async function requireDeliveries(step: PlannedStep): Promise<void> {
 export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
   const range = run.range ?? resolveStepRange(run.steps.map(step => stepName(step.number, step.note)), run.selection);
   const inspected = await inspectSection(run.directory, run.steps, range?.to);
-  const plan = { ...inspected, selected: inspected.chain.filter(step => includesStep(range, step.id)) };
-  const prefix = range ? plan.chain.filter(step => stepNumber(step.id)! < range.from) : [];
+  const requested = inspected.chain.filter(step => includesStep(range, step.id));
+  const usesDeliveries = requested.length > 0 && requested.every(step => step.needs !== undefined);
+  let selected = requested;
+  if (usesDeliveries) {
+    const byNumber = new Map(inspected.chain.map(step => [stepNumber(step.id)!, step]));
+    const needs = (step: PlannedStep) => step.needs!.map(number => {
+      const source = byNumber.get(number);
+      if (!source) throw new Error(`${step.id} 缺少已声明的输入步骤 ${number}`);
+      return source;
+    });
+    const reusable = new Set<PlannedStep>();
+    for (const step of inspected.chain) {
+      if (inspected.statuses.get(step.id) === 'completed'
+        && (await Promise.all((step.requiredFiles ?? []).map(file => hasFile(resolve(step.directory, file))))).every(Boolean)) reusable.add(step);
+    }
+    const wanted = pendingDeliveries(range ? requested : deliveryTargets(requested, needs), reusable,
+      step => reusable.has(step) ? [] : needs(step), new Set(requested));
+    selected = requested.filter(step => wanted.has(step));
+    for (const step of selected) if (!reusable.has(step)) for (const source of needs(step)) {
+      if (!wanted.has(source) && !reusable.has(source)) {
+        throw new Error(`前置步骤 ${source.id} 缺少有效交付：${source.directory}`);
+      }
+      if (inspected.statuses.get(source.id) === 'completed' && !reusable.has(source)) await requireDeliveries(source);
+    }
+  }
+  const plan = { ...inspected, selected };
+  const prefix = range && !usesDeliveries ? plan.chain.filter(step => stepNumber(step.id)! < range.from) : [];
   for (const step of prefix) {
     if (plan.statuses.get(step.id) !== 'completed') {
       throw new Error(`前置步骤 ${step.id} 尚未完成：${step.directory}`);

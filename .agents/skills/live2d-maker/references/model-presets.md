@@ -10,11 +10,11 @@
 
 ## 默认配置
 
-[example.env](../example.env) 是默认配置的唯一来源，维护在 skill 内。启动器以它创建 `.env`，运行时缺省值与 WebUI 默认展示也读取它；修改默认模型或力度时统一更新此文件。安装目录缺少模板、模板缺字段或必要默认值为空时，启动直接报错。已有 `.env` 继续保留用户配置。人物与衣服共用模型职责，返修沿用对应绘制模型。Preparation 包括姿态与画风判断、标准化、简化、素体和纯衣服参考准备。
+[example.env](../example.env) 是默认配置的唯一来源，维护在 skill 内。启动器以它创建 `.env`，运行时缺省值与 WebUI 默认展示也读取它；修改默认模型或力度时统一更新此文件。安装目录缺少模板、模板缺字段或必要默认值为空时，启动直接报错。已有 `.env` 继续保留用户配置。人物与衣服共用模型职责，返修沿用对应绘制模型。Preparation 包括主体、姿态与画风判断、标准化、简化、素体和纯衣服参考准备。
 
 | 职责 | 模型与力度 | `.env` 配置键 |
 | --- | --- | --- |
-| 全部 preparation | `gpt-6.2-sol-low` | `preparation_agent_model` |
+| 主体判断与参考准备 | `gpt-6.2-sol-low` | `preparation_agent_model` |
 | part 轮廓绘制与返修 | `gpt-6.2-astra-low` | `part_draw_agent_model` |
 | part 轮廓 review | `gpt-6.2-sol-low` | `part_review_agent_model` |
 | 同层去重／重叠分析 | `gpt-6.2-sol-high` | `part_reduce_agent_model` |
@@ -69,7 +69,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 生图用途 | `.env` 配置键 | 默认选择 |
 | --- | --- | --- |
 | 全局默认 | `default_image_model` | `codex-native` |
-| 人物标准参考（姿态调整与去背景共用） | `part_standardize_image_model` | 继承默认 |
+| 主体融合与标准参考（多视图融合、姿态调整与去背景共用） | `part_standardize_image_model` | 继承默认 |
 | 简化穿衣角色参考 | `part_simplify_image_model` | 继承默认 |
 | 人物素体参考 | `part_base_subject_image_model` | 继承默认 |
 | 纯衣服参考 | `clothing_preparation_image_model` | 继承默认 |

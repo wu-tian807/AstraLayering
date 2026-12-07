@@ -5,7 +5,7 @@ import { copyAsPng, pngBytes } from '../shared/png.ts';
 import sharp from 'sharp';
 import { dirname, join, resolve } from 'node:path';
 import { readPreparationOptions, standardChoiceRequired } from '../shared/part/preparation-cache.ts';
-import { inspectSection, requireStepInputs, runSection, stepName, type SectionPlan } from '../shared/step-section.ts';
+import { requireStepInputs, runSection, stepName } from '../shared/step-section.ts';
 import type { PreparationInput, PreparationReferences } from '../shared/part/preparation-types.ts';
 import { exists, findImage, preparationSteps, produce, publishStandardCanvas, reuseReference,
   sectionOf, stageNumber, stageStep, stepStage, writeJson, type PreparationStage, type PreparationStep } from './preparation-state.ts';
@@ -13,12 +13,15 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 import { taskRootOf } from '../shared/task-paths.ts';
 import type { StepRange } from '../shared/step-range.ts';
 import type { DressupDecision } from '../shared/part/dressup.ts';
+import { prepareSubject, selectedSubjectImage, type SubjectFusion, type SubjectJudgment } from './subject.ts';
 
 export type { PreparationInput, PreparationReferences };
 export type ProcessGenerated = (image: string) => Promise<void>;
 // A reference step either generated its image or copied its input.
 export type ReferenceChoice = { generated: boolean; reason: string };
 export type PreparationSteps = {
+  selectSubject?(original: string, directory: string, signal?: AbortSignal): Promise<SubjectJudgment>;
+  fuseSubject?: SubjectFusion;
   generateStandardReference(mode: 'standard' | 'cutout', inputImage: string, outputImage: string, prompt: string, outputDirectory: string): Promise<void>;
   simplify(inputImage: string, outputImage: string, prompt: string, processGenerated?: ProcessGenerated): Promise<void>;
   // Returns whether a dress-up base body was drawn (false: the reference was copied).
@@ -44,7 +47,6 @@ async function references(runName: string, root?: string): Promise<PreparationRe
 }
 const outputs = (steps: readonly PreparationStep[]) =>
   new Map(steps.flatMap(step => step.output ? [[stepName(step.number, step.note), step.output] as const] : []));
-const unfinished = (plan: SectionPlan, id: string) => plan.statuses.get(id) !== 'completed';
 
 function modeError(directory: string, saved: boolean): Error {
   return new Error(`preparation 已按 --${saved ? '' : 'no-'}standard 制作（${join(sectionOf(directory), stageStep('options'))}），不能直接切换；请使用新的 --name。已有文件已保留。`);
@@ -55,11 +57,7 @@ export async function loadPreparedReferences(runName: string, root?: string, sta
   const refs = await references(runName, root), directory = refs.directory;
   const saved = await readPreparationOptions(directory);
   if (standard !== undefined && saved !== undefined && standard !== saved) throw modeError(directory, saved);
-  const steps = await preparationSteps(refs, inputDirectory(runName, root));
-  const plan = await inspectSection(sectionOf(directory), steps);
-  const missing = plan.chain.filter(step => unfinished(plan, step.id)).map(step => `${step.id}：${step.directory}`);
-  if (missing.length) throw new Error(`前置参考未完成：\n${missing.join('\n')}\n请先完成参考准备。`);
-  await requireStepInputs('part-layering 分组制作', directory, [refs.simplifiedSubject, refs.baseSubject]);
+  await requireStepInputs('part-layering 分组制作', directory, ['standard.png', refs.simplifiedSubject, refs.baseSubject]);
   return refs;
 }
 
@@ -150,6 +148,12 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       case 'options':
         if (!await exists(output)) await writeJson(output, { standard });
         return;
+      case 'subject': {
+        if (!refs.originalImage) throw needsOriginal();
+        await prepareSubject(sectionOf(directory), refs.originalImage,
+          steps.selectSubject ?? (async () => ({ mode: 'single', box: null, reason: '调用方已提供单一主体参考' })), steps.fuseSubject, normalization.signal);
+        return;
+      }
       case 'standard':
       case 'cutout':
       case 'passthrough': {
@@ -159,12 +163,12 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
           reuse(id);
           return;
         }
-        const original = refs.originalImage;
-        if (!original) throw needsOriginal();
+        if (!refs.originalImage) throw needsOriginal();
+        const original = await selectedSubjectImage(sectionOf(directory), refs.originalImage);
         const mode = standard && id === 'standard' ? 'standard' : 'cutout';
         const reused = mode === 'cutout' && await reuseReference(original, pending, true);
         if (!reused) {
-          await steps.generateStandardReference(mode, original, pending, readPrompt(stageStep(mode), refs), stageStep(id));
+          await steps.generateStandardReference(mode, original, pending, readPrompt(stageStep(mode), { ...refs, originalImage: original }), stageStep(id));
         }
         if (!await publishStandardCanvas(pending, output, normalization)) throw new Error('标准参考须交付 PNG。');
         await rm(pending, { force: true });

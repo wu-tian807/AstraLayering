@@ -61,7 +61,7 @@ export function resolveModelDefaults(configuration: DefaultConfiguration): Reado
 
 // Keep task identities for prompts, preflight, logs and session recovery.
 export const stepModelSlots = {
-  part_pose_judgment: 'preparation', part_standardize: 'preparation',
+  part_subject_selection: 'preparation', part_standardize: 'preparation',
   part_simplify: 'preparation', part_base_subject: 'preparation',
   part_initial_groups: 'part_groups', part_outline: 'part_draw', part_outline_review: 'part_review',
   part_outline_repair: 'part_draw', part_reduce: 'part_reduce', part_completion: 'part_completion',

@@ -27,7 +27,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   ...prefixed('clothing_', part('clothing-part-layering')),
   ...prefixed('raster_', raster('raster-layering')),
   ...prefixed('clothing_raster_', raster('clothing-raster-layering')),
-  part_pose_judgment: { section: 'part-layering', step: 'step03_pose' },
+  part_subject_selection: { section: 'part-layering', step: 'step03_subject' },
   part_standardize: { section: 'part-layering', step: 'step04_standard' },
   part_simplify: { section: 'part-layering', step: 'step05_simplified' },
   part_base_subject: { section: 'part-layering', step: 'step06_base' },

@@ -1,3 +1,4 @@
+import { readSubjectChoice } from '../.agents/skills/live2d-maker/part-layering/subject.ts';
 import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
@@ -82,6 +83,11 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const clothing = await readClothingDecision(directory, clothingMode, { inferLegacy: false }).catch(error => { errors.push(String(error)); return undefined; });
   const clothesLocked = await clothingModeLocked(directory, !!record.run?.runner).catch(error => { errors.push(String(error)); return true; });
   const markedNoClothing = clothingMode === 'auto' && clothing?.dressed === false && clothing.source === 'agent';
+  const subject = fileSet.has('part-layering/step03_subject/selection.json')
+    ? await readSubjectChoice(join(directory, 'part-layering')).catch(error => { errors.push(String(error)); return undefined; }) : undefined;
+  const fusedImage = 'part-layering/step03_subject/subject.png';
+  const subjectSelection = subject && { mode: subject.mode, box: subject.box, reason: subject.reason,
+    image: fileSet.has(fusedImage) ? fusedImage : undefined };
   const sections = [];
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
@@ -127,6 +133,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
       const progress = await partProgress(directory, id, groups, fileSet, optional, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
+      if (id === 'part-layering' && subject?.mode === 'blocked') {
+        states.subject = states.preparation = 'failed';
+        messages.subject = subject.reason;
+      }
       for (const phase of phases) states[phase] = aggregateStatus(all.map(node => node.webPhases[phase]));
       states.layers = aggregateStatus(phases.map(phase => states[phase]));
     } else {
@@ -251,7 +261,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const savedClothes = record.run?.sections['clothing-raster-layering'];
   const clothingSkipReason = clothing?.dressed === false && (clothing.source || savedClothes?.skipped) ? clothing.reason
     : savedClothes?.skipped ? savedClothes.summary : undefined;
-  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
+  const clothingRequired = clothingMode !== 'off' && (clothing?.dressed ?? (!savedClothes?.skipped
+    && (fileSet.has('clothing-part-layering/references/clothing.png') || fileSet.has('clothing-raster-layering/step02/clothing-soft-edges.kra')
+      || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
+  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),

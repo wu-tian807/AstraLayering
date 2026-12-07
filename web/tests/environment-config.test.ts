@@ -232,7 +232,7 @@ test('local values win across field families; clearing falls back to startup and
  for(const [key,value] of Object.entries(local)){const field=data.fields.find(field=>field.key===key)!;assert.equal(field.source,'file',key);assert.equal(field.effective,value,key);}
  const saved=await f.environment.save({revision:data.revision,changes:{preparation_agent_model:'gpt-6.1-sol-high',agv_request_compact_mib:'',krita_max_instances:'3'}});
  assert.equal(saved.fields.find(field=>field.key==='agv_request_compact_mib')?.source,'environment');
- const actual=loadWorkflowEnvironment(startup,f.directory);assert.equal(actual.stepModels.part_pose_judgment.effort,'high');assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);assert.equal(actual.env.krita_max_instances,'3');assert.equal(actual.env.DISPLAY,':local');
+ const actual=loadWorkflowEnvironment(startup,f.directory);assert.equal(actual.stepModels.part_subject_selection.effort,'high');assert.equal(actual.imageBudgets?.agv.bytes,90*1048576);assert.equal(actual.env.krita_max_instances,'3');assert.equal(actual.env.DISPLAY,':local');
 });
 
 test('all three connections report effective key and URL sources including aliases without returning secrets',async t=>{
@@ -256,11 +256,11 @@ test('custom model IDs are offered and saved through the declared harness; unkno
  const f=await fixture(t,'codex_models=gpt-6.1-sol,gpt-6-astra,custom/router-model\n');
  let data=await f.environment.read();assert.equal(data.models.find(model=>model.id==='custom/router-model')?.harness,'codex');
  const saved=await f.environment.save({revision:data.revision,changes:{preparation_agent_model:'custom/router-model-high'}});
- const model=loadWorkflowEnvironment({},f.directory).stepModels.part_pose_judgment;
+ const model=loadWorkflowEnvironment({},f.directory).stepModels.part_subject_selection;
  assert.deepEqual(model,{model:'custom/router-model',effort:'high',harness:'codex'});
  await assert.rejects(f.environment.save({revision:saved.revision,changes:{preparation_agent_model:'undeclared-model-high'}}),Error);
  await assert.rejects(f.environment.save({revision:saved.revision,changes:{claude_models:'custom/router-model'}}),Error);
- assert.deepEqual(loadWorkflowEnvironment({},f.directory).stepModels.part_pose_judgment,model);
+ assert.deepEqual(loadWorkflowEnvironment({},f.directory).stepModels.part_subject_selection,model);
  data=await f.environment.read();assert.equal(data.fields.find(field=>field.key==='preparation_agent_model')?.effective,'custom/router-model-high');
 });
 

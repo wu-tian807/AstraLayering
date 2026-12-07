@@ -173,10 +173,11 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   assert.deepEqual(visible(undefined, [maps, head, body]), ids);
 });
 
-test('只有手动关闭时隐藏衣服管线，自动模式保留衣服栏目', () => {
+test('衣服栏目仅在自动模式实际需要拆衣时显示', () => {
   const route = { from: 'part-layering', to: 'shadow' };
   for (const id of ['clothing-part-layering', 'clothing-raster-layering']) {
-    assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'auto' }, false), true);
+    assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'auto' }, false), false);
+    assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'auto' }, true), true);
     assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'off' }, true), false);
   }
   assert.equal(workflowSectionVisible('character-assembly', { ...route, clothingMode: 'off' }, false), true);

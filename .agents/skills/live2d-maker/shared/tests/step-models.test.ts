@@ -65,9 +65,9 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.ok(!sectionAgentSteps('clothing-part-layering').some(step => step.startsWith('clothing_raster_')));
   assert.ok(sectionAgentSteps('part-layering').includes('part_standardize'));
-  assert.ok(!sectionAgentSteps('part-layering').includes('part_pose_judgment'));
+  assert.ok(sectionAgentSteps('part-layering').includes('part_subject_selection'));
   assert.ok(sectionAgentSteps('part-layering', true).includes('part_standardize'));
-  assert.ok(!sectionAgentSteps('part-layering', true).includes('part_pose_judgment'));
+  assert.ok(sectionAgentSteps('part-layering', true).includes('part_subject_selection'));
 });
 
 test('unsupported Argon and Carbon effort is rejected before selecting or starting a CLI', async t => {

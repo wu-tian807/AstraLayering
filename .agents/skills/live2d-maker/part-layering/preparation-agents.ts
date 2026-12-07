@@ -11,6 +11,8 @@ import { toolDefinition } from '../shared/harness/tool-config.ts';
 import type { PreparationSteps, ProcessGenerated, ReferenceChoice } from './preparation.ts';
 import { reuseReference } from './preparation-state.ts';
 import { isPng } from '../shared/png.ts';
+import { judgeSubject } from './subject.ts';
+import { partSteps } from '../shared/step-paths.js';
 
 async function readableImage(image: GeneratedImage | undefined): Promise<GeneratedImage> {
   if (!image) throw new Error('imagegen did not produce an image');
@@ -69,7 +71,7 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
   return { generated: checked.image !== undefined, reason: checked.reason };
 }
 
-export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): PreparationSteps {
+export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>, { subjectSelection = false } = {}): PreparationSteps {
   const referenceOutputSchema = {
     type: 'object', properties: { error: { type: ['string', 'null'] }, reason: { type: 'string' } },
     required: ['error', 'reason'], additionalProperties: false,
@@ -77,7 +79,16 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): Pr
   const standard = stepKnowledge('part-layering', 'step04_standard');
   const cutout = stepKnowledge('part-layering', 'step04_cutout');
   const simplified = stepKnowledge('part-layering', 'step05_simplified'), base = stepKnowledge('part-layering', 'step06_base');
+  const fusion = stepKnowledge('part-layering', partSteps.subject + '/fusion');
   return {
+    ...(subjectSelection ? { selectSubject: (image, directory, signal) => judgeSubject(agents, image, directory, signal) } : {}),
+    async fuseSubject(input, output, section, signal) {
+      const prompt = fusion.render('main', { input }, { taskRoot: taskRootOf(section) });
+      const result = await agents.run({ step: 'part_standardize', name: '多视图融合', outputDirectory: partSteps.subject, shell: true, prompt }, signal);
+      signal?.throwIfAborted();
+      if (result.images.length !== 1) throw new Error('多视图融合须交付一张 PNG。');
+      await saveImage(await readableImage(result.images[0]), output);
+    },
     generateStandardReference: async (mode, image, output, prompt, outputDirectory) => {
       await prepareImage(agents, mode === 'standard' ? standard : cutout, {
         step: 'part_standardize', name: mode === 'standard' ? '标准姿态' : '原图去背景', outputDirectory, prompt,

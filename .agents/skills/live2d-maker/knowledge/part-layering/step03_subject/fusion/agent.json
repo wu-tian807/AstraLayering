@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/多视图融合.md"],
+    "tools": ["imagegen"]
+  }
+}
