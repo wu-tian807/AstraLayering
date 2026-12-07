@@ -171,6 +171,7 @@ test('明确重试参考准备时清除本步存于 references 的交付', async
   const standard = join(part, 'references/standard.png');
   await put(standard, 'retained');
   for (const [section, root, id, output] of [
+    ['part-layering', part, partSteps.subject, 'subject.png'],
     ['part-layering', part, partSteps.simplified, 'simplified-subject.png'],
     ['part-layering', part, partSteps.base, 'base-subject.png'],
     ['clothing-part-layering', clothing, clothingPreparationStep, 'clothing.png'],
