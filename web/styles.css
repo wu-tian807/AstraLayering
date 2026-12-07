@@ -444,3 +444,7 @@ summary.nine-task-heading{cursor:pointer}
 .head-preview-levels button{font-size:10px;padding:6px 2px;border:1px solid var(--line);border-radius:5px;white-space:nowrap}
 .head-preview-levels button.active{background:#eaf3f1;border-color:var(--accent);color:var(--accent)}
 .bootstrap-status{padding:24px;color:#657a80;font:14px/1.5 system-ui,sans-serif}
+
+.flow-connectors>path.skipped{stroke:#81919a;stroke-dasharray:2 6}
+.flow-label.skipped rect{fill:#edf1f3;stroke:#c1ccd2}
+.flow-label.skipped text{fill:#61747e}

@@ -39,7 +39,8 @@ export async function runPartSection(
   if (section.profile.id === 'clothing-part-layering' && input.reference.standard !== undefined) {
     throw new Error('--standard / --no-standard 只适用于人物 part 的 preparation；衣服按 --name 读取上游简化角色。');
   }
-  await requireCurrentLayout(taskDirectory(input.reference.runName, resolveRunsDirectory(input.reference.dir)));
+  const task = taskDirectory(input.reference.runName, resolveRunsDirectory(input.reference.dir));
+  await requireCurrentLayout(task);
   const directory = section.getPreparationDirectory(input.reference.runName, input.reference.dir);
   const firstLayering = stepNumber(partSteps.initial)!;
   const range = input.selection && resolveStepRange([

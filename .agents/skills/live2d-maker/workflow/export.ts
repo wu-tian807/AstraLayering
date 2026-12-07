@@ -20,12 +20,14 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { mapSteps, maskSteps } from '../shadow/steps.ts';
-import { normalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
+import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
 import { acquireTaskLock, directoryFor, readRun, selectedSections, taskStatus, type TaskRun } from './state.ts';
 
 const slash = (path: string) => path.split(sep).join('/');
 // The base static route ends at shadow; optional post-shadow motion sections are included when ready.
 const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
+const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
+  !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
 const optionalSections = [
   { id: 'nine-axis', steps: nineAxisSteps as readonly string[], readySteps: nineAxisSteps.slice(6) as readonly string[] },
   { id: 'body-nine-axis', steps: bodyNineAxisSteps as readonly string[], readySteps: bodyNineAxisSteps.slice(1) as readonly string[] },
@@ -40,24 +42,25 @@ const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])
   : Array.isArray(value) ? value.flatMap(pngReferences)
   : value && typeof value === 'object' ? Object.values(value).flatMap(pngReferences) : [];
-const selectsMaps = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth).includes('normal-depth');
+const selectsMaps = (run: TaskRun) => selectedSections(run.from, run.to, run.normalDepth, run.clothingMode).includes('normal-depth');
 
 export const completeRun = (run?: TaskRun) => !!run && run.status === 'completed'
-  && exportSectionIds.every(id => run.sections[id]?.status === 'completed')
+  && deliverySections(run).every(id => run.sections[id]?.status === 'completed')
   && (!selectsMaps(run) || run.sections['normal-depth']?.status === 'completed')
   && (run.to !== 'nine-axis' || run.sections['nine-axis']?.status === 'completed');
 
 // Completion facts are portable. CLI configuration, model selection and thread
 // records stay at the source; an export cannot accidentally resume old sessions.
-function exportedRun(run: TaskRun, optional: ReadonlySet<string>): TaskRun {
+function exportedRun(run: TaskRun, optional: ReadonlySet<string>, legacyMapsOnly: boolean): TaskRun {
   const nineAxis = optional.has('nine-axis') && run.sections['nine-axis']?.status === 'completed';
   const sections = Object.fromEntries(Object.entries(run.sections)
     .filter(([id]) => exportSectionIds.some(section => section === id) || optional.has(id))
-    .map(([id, value]) => [id, { status: value!.status, updatedAt: value!.updatedAt }])) as TaskRun['sections'];
+    .map(([id, value]) => [id, { status: value!.status, updatedAt: value!.updatedAt, ...(value!.skipped ? { skipped: true, summary: value!.summary } : {}) }])) as TaskRun['sections'];
   const normalDepth = optional.has('normal-depth');
   if (normalDepth) sections['normal-depth'] = { status: 'completed', updatedAt: run.sections['normal-depth']?.updatedAt ?? run.updatedAt };
   return { version: 1, ...(run.archive ? { archive: true } : {}), from: 'part-layering', to: nineAxis ? 'nine-axis' : 'shadow',
-    jobs: run.jobs, standard: run.standard, normalDepth, status: run.status,
+    jobs: run.jobs, standard: run.standard, ...(legacyMapsOnly ? { shadowMode: 'normal-depth' as const } : { normalDepth }),
+    clothingMode: run.clothingMode, status: run.status,
     createdAt: run.createdAt, updatedAt: run.updatedAt,
     sections };
 }
@@ -93,8 +96,12 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
   }
   const requireMaps = !run.archive && selectsMaps(run);
+  const legacyMapsOnly = !requireMaps && run.sections.shadow?.status === 'completed'
+    && !await sourceFile(root, 'shadow/step01_mask/.completed')
+    && Boolean(await sourceFile(root, legacyNormalDepthDirectory + '/.completed'));
   if (requireMaps || await sourceFile(root, normalDepthDirectory + '/.completed')) includedOptional.add('normal-depth');
-  const exportedSections = [...exportSectionIds, ...includedOptional];
+  const deliverable = deliverySections(run);
+  const exportedSections = [...deliverable, ...includedOptional];
   const archived = Boolean(run.archive);
   const requireHeadPhysics = run.to === 'nine-axis' && !archived;
   const roots = [...new Set(aliases.map(path => resolve(path)))].filter(path => path !== root);
@@ -148,7 +155,8 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   }
   await add('.web-project.json');
   if (archived) await add('ARCHIVE.md');
-  for (const section of ['part-layering', 'clothing-part-layering']) {
+  for (const section of ['part-layering', 'clothing-part-layering'] as const) {
+    if (!deliverable.includes(section)) continue;
     for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion]) await add(join(section, step, '.completed'), true);
     for (const path of ['groups.json', 'occlusion.json']) await add(join(section, path), true);
     await add(join(section, 'preview.svg'), !archived);
@@ -179,6 +187,13 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
   };
   for (const [section, definitionsForSection] of definitions) {
+    if (!deliverable.includes(section)) continue;
+    if (section === 'shadow' && legacyMapsOnly) {
+      for (const step of mapSteps) await addStepFiles('shadow', step, true);
+      await add('lighting/normal.png');
+      await add('lighting/depth.png');
+      continue;
+    }
     for (const step of definitionsForSection) await addStepFiles(section, step, true);
   }
   if (includedOptional.has('normal-depth')) {
@@ -259,7 +274,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
     if (text !== original) entries.set(path, { bytes: Buffer.from(text) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, includedOptional), null, 2) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, includedOptional, legacyMapsOnly), null, 2) + '\n') });
   return { entries, warnings: [...new Set(warnings)] };
 }
 
@@ -318,7 +333,9 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
         await utimes(target, before.atime, before.mtime);
       }
     }
-    for (const section of ['part-layering', 'clothing-part-layering']) {
+    const deliverable = deliverySections(run!);
+    for (const section of ['part-layering', 'clothing-part-layering'] as const) {
+      if (!deliverable.includes(section)) continue;
       if (run!.archive && !entries.has(`${section}/preview.svg`)) continue;
       const directory = join(content, section);
       const document = JSON.parse(await readFile(join(directory, 'groups.json'), 'utf8'));
@@ -328,6 +345,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
     // Fill the fixed PNG card from Krita's saved projection, without rendering or
     // modifying the document. KRA remains the authoritative saved artwork.
     for (const [section, steps] of [['raster-layering', personSteps], ['clothing-raster-layering', clothingSteps]] as const) {
+      if (!deliverable.includes(section)) continue;
       for (const step of steps) {
         if (step.requiredFiles.some(path => path.endsWith('.png'))) continue;
         const path = section + '/' + step.id + '/composite.png';

@@ -16,7 +16,7 @@ import { requireKrita } from './krita.ts';
 import { ensureFFmpeg } from '../shared/ffmpeg.ts';
 import { defaultKnowledgeDirectory, selectKnowledge } from '../shared/knowledge.ts';
 import { MissingDependencyError } from '../shared/missing-dependency.ts';
-import { readDressup } from '../shared/part/dressup.ts';
+import { readClothingDecision, readDressupDecision } from '../shared/part/dressup.ts';
 import { AgentSlotPool, agentSlotsVariable } from './agent-slots.ts';
 import { prepareRunCatalog, sharedCatalogVariable, type SharedCatalog } from '../shared/codex/catalog.ts';
 import { appServerCommand } from '../shared/codex/tool-agent.ts';
@@ -110,8 +110,6 @@ function routeText(selected: SectionId[]) {
   return [...before, middle, ...tail].filter(Boolean).join(' → ');
 }
 
-const clothingSkipped = '素体换装沿用了简化参考，没有衣服需要拆分和绘制，跳过';
-
 export async function runTask(options: TaskOptions, dependencies: {
   execute?: SectionExecution; signal?: AbortSignal; progress?: (message: string) => void;
   ready?: (run: TaskRun) => void;
@@ -168,7 +166,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (!dependencies.execute || dependencies.preparePython) {
       await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const selected = selectedSections(run.from, run.to, run.normalDepth);
+    const selected = selectedSections(run.from, run.to, run.normalDepth, run.clothingMode);
 
     if (run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
@@ -176,7 +174,14 @@ export async function runTask(options: TaskOptions, dependencies: {
     if (selected.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
       await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const steps = selected.flatMap(id => sectionAgentSteps(id, run!.standard));
+    const dressup = await readDressupDecision(directory);
+    // Downstream sections check their own model when the preparation outcome is still unknown.
+    const pendingBase = !dressup && selected.includes('part-layering');
+    const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
+    const steps = selected
+      .filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'))
+      .flatMap(id => sectionAgentSteps(id, run!.standard))
+      .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
         building: () => { progress('准备中：构建补丁版 Codex，完成后自动开始；构建期间的停止请求在构建结束后生效。'); dependencies.preparing?.(run!); } });
@@ -200,6 +205,17 @@ export async function runTask(options: TaskOptions, dependencies: {
     const active = () => { run!.activeSections = sectionIds.filter(id => run!.sections[id]?.status === 'running' || stopped.has(id)); };
     const lane = async (id: SectionId) => {
       signal.throwIfAborted();
+      if (id.startsWith('clothing-')) {
+        const decision = await readClothingDecision(directory, run!.clothingMode);
+        const saved = run!.sections[id];
+        // Legacy tasks may already have a completed clothing lane.
+        if (decision?.dressed === false && (decision.source || saved?.status !== 'completed' || saved.skipped)) {
+          run!.sections[id] = { status: 'completed', skipped: true, updatedAt: now(), summary: decision.reason };
+          await persist();
+          progress(id + '：无需执行。' + decision.reason);
+          return;
+        }
+      }
       // Once drawing has started, its upstream structural corrections are authoritative.
       const downstream = id === 'part-layering' ? 'raster-layering'
         : id === 'clothing-part-layering' ? 'clothing-raster-layering' : undefined;
@@ -207,15 +223,6 @@ export async function runTask(options: TaskOptions, dependencies: {
         && run!.sections[id]?.status === 'completed' && !run!.sections[id]!.skipped && run!.sections[downstream]
         && run!.sections[downstream]!.status !== 'pending') {
         progress('沿用已完成的分层产物及绘画阶段保存的结构修正：' + id);
-        return;
-      }
-      // Without a dress-up nothing is worn to separate. A clothing lane that
-      // had already completed is kept as it is.
-      if ((id === 'clothing-part-layering' || id === 'clothing-raster-layering') && await readDressup(directory) === false
-        && !(run!.sections[id]?.status === 'completed' && !run!.sections[id]!.skipped)) {
-        run!.sections[id] = { status: 'completed', skipped: true, updatedAt: now(), summary: clothingSkipped };
-        await persist();
-        progress(id + '：' + clothingSkipped);
         return;
       }
       run!.sections[id] = { status: 'running', updatedAt: now() };

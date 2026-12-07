@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { posix, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
-import { normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
+import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { safePath, webFilePath } from './files.ts';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
@@ -22,6 +22,7 @@ export const bodyNineAxisStages = {
   bodyY: bodyNineAxisArtifacts.bodyYDeformers, preparation: bodyNineAxisArtifacts.preparationDeformers,
 } as const;
 export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
+  ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
   ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig, bodyNineAxisArtifacts.bodyXState,
   bodyNineAxisArtifacts.bodyZState, bodyNineAxisArtifacts.bodyLeanState, bodyNineAxisArtifacts.bodyPlan]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
@@ -76,7 +77,7 @@ export async function studioProject(directory: string, name: string, dir: string
     }
   }
   const [selection, maskRecord, mapsRecord] = await Promise.all([
-    record(shadowArtifacts.selection), record('shadow/step01_mask/source.json', 'mask'), record(normalDepthDirectory + '/source.json', 'normal-depth').then(value => value ?? record('shadow/step01_normal-depth/source.json', 'normal-depth')),
+    record(shadowArtifacts.selection), record('shadow/step01_mask/source.json', 'mask'), record(normalDepthDirectory + '/source.json', 'normal-depth').then(value => value ?? record(legacyNormalDepthDirectory + '/source.json', 'normal-depth')),
   ]);
   // Each shadow mode keeps its own provenance. A newer route never validates an older one.
   const sourceHashes = await Promise.all([studioArtifacts.document, studioArtifacts.color].map(async path => {
@@ -93,11 +94,17 @@ export async function studioProject(directory: string, name: string, dir: string
   const maskAvailable = !!maskSource && !maskStale && all.maskDocument.available && all.bindings.available;
   const publishedMaps = !mapsStale && (!!mapsSource || !selection) && all.normal.available && all.depth.available;
   let draftRecord;
-  if (!mapsSource && !publishedMaps && all.draftNormal.available && all.draftDepth.available) {
-    try {
-      await safePath(directory, 'part-layering/references');
-      draftRecord = await inspectDraftPreview(name, dir);
-    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (!mapsSource && !publishedMaps) {
+    const draftDirectory = all.draftNormal.available && all.draftDepth.available ? normalDepthDirectory : legacyNormalDepthDirectory;
+    if (draftDirectory === legacyNormalDepthDirectory) {
+      [all.draftNormal, all.draftDepth] = await Promise.all(['normal.png', 'depth.png'].map(fileName => file(draftDirectory + '/' + fileName)));
+    }
+    if (all.draftNormal.available && all.draftDepth.available) {
+      try {
+        await safePath(directory, 'part-layering/references');
+        draftRecord = await inspectDraftPreview(name, dir, draftDirectory);
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    }
   }
   const draftValid = !!draftRecord && !stale(draftRecord);
   const mapsAvailable = publishedMaps || draftValid;

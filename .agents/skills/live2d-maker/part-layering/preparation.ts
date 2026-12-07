@@ -128,7 +128,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         let generated: string | undefined;
         const choice = await generate(temporary, async image => { generated = image; });
         if (stage === 'base' && choice) await writeJson(join(records, 'decision.json'),
-          { version: 1, dressed: choice.generated, reason: choice.reason } satisfies DressupDecision);
+          { version: 1, dressed: choice.generated, reason: choice.reason, ...(choice.generated ? {} : { source: 'agent' }) } satisfies DressupDecision);
         if (!generated) return;
         if (generated === temporary) await rename(temporary, pending);
         else await produce(pending, path => copyAsPng(generated!, path));
@@ -173,11 +173,11 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       case 'simplified':
         return prepared('simplified', output, async (temporary, processGenerated) =>
           steps.simplify(refs.standardImage!, temporary, readPrompt('step05_simplified', refs), processGenerated));
-      case 'base':
-        return prepared('base', output, async (temporary, processGenerated) => {
-          await requireStepInputs(stageStep(id), directory, [refs.simplifiedSubject]);
-          return steps.baseSubject(refs.simplifiedSubject, temporary, readPrompt('step06_base', refs), processGenerated);
-        });
+      case 'base': {
+        await requireStepInputs(stageStep(id), directory, [refs.simplifiedSubject]);
+        return prepared('base', output, (temporary, processGenerated) =>
+          steps.baseSubject(refs.simplifiedSubject, temporary, readPrompt('step06_base', refs), processGenerated));
+      }
       case 'ready':
     }
   }

@@ -605,3 +605,26 @@ test('web starts and recovers using the saved live setting; task options can cha
   assert.equal((await f.post('start', { name: 'live-on' })).status, 202);
   assert.equal(starts.at(-1)?.live, false);
 });
+
+test('衣服拆分开关保存后生效，自动判断标记在素体参考完成后展示', async t => {
+  const f = await fixture(t);
+  const name = 'clothing-route', root = join(f.dir, name);
+  assert.equal((await f.post('tasks', { name, standard: false, upload: await imageUpload() })).status, 201);
+  assert.equal((await readRun(root))?.clothingMode, 'auto');
+  const off = await f.post('task-options', { name, clothingMode: 'off' });
+  assert.equal(off.status, 200);
+  assert.equal(off.value.clothingMode, 'off');
+  assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, '已关闭衣服拆分');
+  assert.equal((await f.post('start', { name, clothingMode: 'auto' })).status, 409);
+  assert.equal((await f.post('task-options', { name, clothingMode: 'auto' })).status, 200);
+  await put(root, 'part-layering/step06_base/decision.json', JSON.stringify({ version: 1, dressed: false, reason: '当前画幅只有脸部', source: 'agent' }));
+  assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, undefined);
+  await put(root, 'part-layering/step06_base/.completed');
+  const state = await snapshot(root, name, f.dir);
+  assert.equal(state.clothingSkipReason, '当前画幅只有脸部');
+  for (const lane of state.sections.filter(section => section.id.startsWith('clothing-'))) {
+    assert.equal(lane.status, 'skipped');
+    assert.equal(lane.summary, state.clothingSkipReason);
+  }
+  assert.equal((await f.post('task-options', { name, clothingMode: 'off' })).status, 400);
+});

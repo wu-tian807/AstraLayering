@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { displayStatus, sectionSteps, shadowInspectionArtifacts, statusLabel, stepArtifacts, workflowSectionVisible } from '../progress.js';
+import { displayStatus, sectionSteps, shadowInspectionArtifacts, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowSectionVisible } from '../progress.js';
 
 const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
 const renderer = source.slice(source.indexOf('function overviewCard('), source.indexOf('function graph('));
@@ -152,16 +152,32 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
 
 test('任务的执行范围与可选贴图决定总览和画布的阶段可见性', () => {
   const ids = ['shadow', 'normal-depth', 'nine-axis', 'body-nine-axis'];
-  const visible = (run: Parameters<typeof workflowSectionVisible>[1], observed = false) =>
-    ids.filter(id => workflowSectionVisible(id, run, observed));
+  const visible = (run: Parameters<typeof workflowSectionVisible>[1], files: string[] = []) =>
+    ids.filter(id => workflowSectionVisible(id, run, workflowSectionHasProducts(id, new Set(files))));
   const base = { from: 'part-layering', to: 'shadow' };
-  assert.deepEqual(visible(base, true), ['shadow']);
+  const head = 'nine-axis/step07_jaw-line/deformers.json';
+  const body = 'body-nine-axis/step04_body-x/deformers.json';
+  const maps = 'shadow/step01_normal-depth/normal.png';
+  assert.deepEqual(visible(base), ['shadow']);
+  assert.deepEqual(visible({ ...base, live: false }, [head, body, maps]), ids);
+  assert.deepEqual(visible(base, ['nine-axis/step07_jaw-line/.completed', 'nine-axis/step07_jaw-line/report.md',
+    'body-nine-axis/step04_body-x/workspace/draft.png']), ['shadow']);
+  assert.equal(workflowSectionHasProducts('nine-axis', new Set([head]), { [head]: '1:0' }), false);
   assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);
+  assert.deepEqual(visible({ ...base, shadowMode: 'normal-depth' }), ['shadow', 'normal-depth']);
+  assert.deepEqual(visible({ ...base, shadowMode: 'normal-depth', normalDepth: false }), ['shadow']);
   assert.deepEqual(visible({ ...base, live: true }), ['shadow']);
-  assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis', 'body-nine-axis']);
+  assert.deepEqual(visible({ ...base, live: true, to: 'nine-axis' }), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'nine-axis', to: 'nine-axis' }), ['shadow', 'nine-axis']);
-  assert.deepEqual(visible({ ...base, to: 'nine-axis' }, true), ['shadow', 'nine-axis', 'body-nine-axis']);
-  assert.deepEqual(visible({ ...base, to: 'nine-axis', live: false }, true), ['shadow', 'nine-axis']);
   assert.deepEqual(visible({ from: 'normal-depth', to: 'normal-depth' }), ['shadow', 'normal-depth']);
-  assert.deepEqual(visible(undefined, true), ids);
+  assert.deepEqual(visible(undefined, [maps, head, body]), ids);
+});
+
+test('只有手动关闭时隐藏衣服管线，自动模式保留衣服栏目', () => {
+  const route = { from: 'part-layering', to: 'shadow' };
+  for (const id of ['clothing-part-layering', 'clothing-raster-layering']) {
+    assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'auto' }, false), true);
+    assert.equal(workflowSectionVisible(id, { ...route, clothingMode: 'off' }, true), false);
+  }
+  assert.equal(workflowSectionVisible('character-assembly', { ...route, clothingMode: 'off' }, false), true);
 });

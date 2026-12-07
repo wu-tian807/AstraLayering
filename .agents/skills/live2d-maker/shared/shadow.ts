@@ -5,6 +5,7 @@ export function shadowMode(value: unknown = 'mask'): ShadowMode {
   return value as ShadowMode;
 }
 export const normalDepthDirectory = 'normal-depth/step01_normal-depth';
+export const legacyNormalDepthDirectory = 'shadow/step01_normal-depth';
 export const shadowArtifacts = {
   selection: 'shadow/selection.json',
   maskDocument: 'shadow/step01_mask/character-shadowed.kra',

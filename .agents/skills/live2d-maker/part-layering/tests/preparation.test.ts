@@ -124,7 +124,7 @@ test('简化和素体各一次 agent 调用，复用分支保持参考字节且�
   assert.equal(f.calls.length, 0);
   assert.deepEqual(await loadPreparedReferences(f.runName), refs);
   const decision = JSON.parse(await readFile(join(section(refs), step('base'), 'decision.json'), 'utf8'));
-  assert.deepEqual(decision, { version: 1, dressed: false, reason: '无需替换主体衣装' });
+  assert.deepEqual(decision, { version: 1, dressed: false, reason: '无需替换主体衣装', source: 'agent' });
   assert.equal(await readDressup(taskDirectory(f.runName)), false);
 });
 
@@ -520,4 +520,16 @@ test('显式组的参考入口只读已有产物，缺失时不补图或调用 a
   assert.equal(f.calls.length, 0);
   await assert.rejects(readFile(refs.simplifiedSubject), { code: 'ENOENT' });
   await assert.rejects(readFile(refs.baseSubject), { code: 'ENOENT' });
+});
+
+test('关闭衣服拆分时仍生成独立素体参考', async t => {
+  const f = await fixture(t, false);
+  const task = taskDirectory(f.runName);
+  await mkdir(task, { recursive: true });
+  await writeFile(join(task, 'run.json'), JSON.stringify({ clothingMode: 'off' }));
+  await sharp(f.bytes).tint('#2d8872').png().toFile(f.generated);
+  const refs = await prepareReferences({ runName: f.runName, image: f.original, standard: false }, f.steps);
+  assert.deepEqual(f.calls.map(call => call.step), ['part_simplify', 'part_base_subject']);
+  assert.notDeepEqual(await readFile(refs.baseSubject), await readFile(refs.simplifiedSubject));
+  assert.equal(await readDressup(task), true);
 });

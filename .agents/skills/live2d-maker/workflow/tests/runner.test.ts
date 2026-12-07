@@ -382,7 +382,7 @@ test('CLI 与网页操作对应：继续、恢复、重试、停止，可指定�
   assert.equal(parse().action, undefined);
   for (const args of [['--resume', '--retry'], ['--section', 'shadow'], ['--retry', '--step', 'step01'],
     ['--retry', '--section', 'shadow'], ['--retry', '--section', 'unknown', '--step', 'step01'],
-    ['--stop', '--krita', 'x'], ['--stop', '--knowledge', 'x'], ['--status', '--knowledge', 'x'], ['--stop', '--background'], ['--stop', '--retry'], ['--status', '--retry']]) {
+    ['--retry', '--clothing', 'off'], ['--continue', '--clothing', 'auto'], ['--stop', '--krita', 'x'], ['--stop', '--knowledge', 'x'], ['--status', '--knowledge', 'x'], ['--stop', '--background'], ['--stop', '--retry'], ['--status', '--retry']]) {
     assert.throws(() => parse(...args), Error, args.join(' '));
   }
 });
@@ -445,6 +445,21 @@ test('绘画中断后总控不重进已完成 part 管线，沿用新增结构',
     } });
     assert.deepEqual(calls, [raster]);
   }
+});
+
+test('关闭衣服拆分时调度只执行人物线及合流后的阶段', async t => {
+  const f = await fixture(t), executed: SectionId[] = [];
+  const run = await runTask({ ...f.options, standard: false, clothingMode: 'off' }, { preflight, execute: async id => {
+    executed.push(id);
+    return { summary: id };
+  } });
+  assert.deepEqual(executed, ['part-layering', 'raster-layering', 'character-assembly', 'shadow']);
+  assert.equal((await readRun(f.directory))?.clothingMode, 'off');
+  assert.equal(run.sections['clothing-part-layering'], undefined);
+  assert.equal(run.sections['clothing-raster-layering'], undefined);
+  await assert.rejects(configureRun({ ...f.options, clothingMode: 'auto' }, f.directory), /锁定衣服拆分/);
+  assert.equal((await readRun(f.directory))?.clothingMode, 'off');
+  assert.throws(() => selectedSections('clothing-part-layering', 'shadow', false, 'off'), /执行范围/);
 });
 
 test('素体未换装时跳过衣服拆分与衣服绘制，记为已完成后继续组装和阴影', async t => {
