@@ -53,15 +53,20 @@ export type BodyZInputs = Partial<BodyZPose> & Partial<Record<BodyXDirection, Pa
 export type BodyZPoses = Record<BodyXDirection, BodyZPose>;
 export type BodyZDiagnostics = { z: Record<BodyXDirection, BodyYDiagnostic & { headMountTiltDeg: number }> };
 export type BodyLeanPose = {
+  splitY: number | null;
   headScale: number; headDropPx: number; chestScale: number; pelvisScale: number;
-  torsoCompress: number; pelvisDrop: number; depthParallax: number;
+  torsoCompress: number; pelvisDrop: number; drapeDropPx: number; depthParallax: number;
   armSpreadDeg: number; skirtFollow: number; skirtFlare: number; footLock: NonNullable<BodyYPose['footLock']>;
 };
-export type BodyLeanInputs = Partial<BodyLeanPose> & Partial<Record<BodyXDirection, Partial<BodyLeanPose>>>;
+export type BodyLeanInputs = Partial<BodyLeanPose> & {
+  forwardMax?: number; forwardBodyYMax?: number; backwardMax?: number;
+} & Partial<Record<BodyXDirection, Partial<BodyLeanPose>>>;
 export type BodyLeanPoses = Record<BodyXDirection, BodyLeanPose>;
 export type BodyLeanDiagnostics = {
   lean: Record<BodyXDirection, BodyYDiagnostic & {
+    splitY?: number;
     headMountScale: number; headMountDropPx: number;
+    neckDropRatio?: number; coupledNeckDropRatio?: number;
     headToChestScaleRatio?: number; headToPelvisScaleRatio?: number; torsoAspectRatio?: number;
   }>;
 };

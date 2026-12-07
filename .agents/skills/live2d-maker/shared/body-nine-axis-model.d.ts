@@ -48,6 +48,21 @@ export interface BodyGuides {
   bodyBounds: number[];
 }
 
+export interface BodyLeanDynamics {
+  holdStiffness?: number;
+  holdDamping?: number;
+  returnStiffness?: number;
+  returnDamping?: number;
+  nodImpulse?: number;
+  nodStiffness?: number;
+  nodDamping?: number;
+  maxNodDeg?: number;
+  forwardMax?: number;
+  forwardBodyYMax?: number;
+  backwardMax?: number;
+}
+export type ResolvedBodyLeanDynamics = Required<BodyLeanDynamics>;
+
 export interface BodyNineAxis {
   version: 2;
   kind: 'body-nine-axis';
@@ -63,6 +78,7 @@ export interface BodyNineAxis {
   headMount?: { nodeId: string; pivot: Point };
   headCoupling?: BodyHeadCoupling;
   secondaryCoupling?: BodySecondaryCoupling;
+  leanDynamics?: BodyLeanDynamics;
   parameters?: any[];
   levels: { id: string; name?: string; includes: BodyLevel[] }[];
   notes?: string;
@@ -76,8 +92,12 @@ export function bodyNodes(doc: BodyNineAxis): BodyWarpGrid[];
 export function bodyDescendants(doc: BodyNineAxis, id: string): Set<string>;
 export function validateBodyNineAxis(doc: any): BodyNineAxis;
 export function validateBodyHeadCoupling(coupling: unknown): BodyHeadCoupling;
+export const DEFAULT_BODY_LEAN_DYNAMICS: Readonly<ResolvedBodyLeanDynamics>;
 export function resolveBodyHeadCoupling(doc?: Pick<BodyNineAxis, 'headCoupling'>): ResolvedBodyHeadCoupling;
 export function resolveBodySecondaryCoupling(doc?: Pick<BodyNineAxis, 'secondaryCoupling'>): ResolvedBodySecondaryCoupling;
+export function resolveBodyLeanDynamics(doc?: Pick<BodyNineAxis, 'leanDynamics'>): ResolvedBodyLeanDynamics;
+export function evaluateBodyLeanCoupledY(doc: BodyNineAxis, baseY: number, lean?: number,
+  options?: { secondaryCoupling?: boolean; dynamics?: BodyLeanDynamics }): number;
 export type BodyPose = { x: number; y: number; z: number };
 export type BodyCoupledPoseInput = Partial<BodyPose> & { head?: Partial<BodyPose> };
 export type BodyCoupledPose = BodyPose & {

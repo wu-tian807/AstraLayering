@@ -13,10 +13,12 @@ import {
 } from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
+import { taskRootOf, toAgentPath } from '../shared/task-paths.ts';
 import {
   axisEndpoints, checkPreservedBodyAxes, isRecord, optionalText, requireBodyAxes, saveBodyAxisFiles, validAxisDiagnostic,
 } from './axis-delivery.ts';
-import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
+import { bindBodyKraDocument, bodyKraCatalog, type BodyBuilt } from './kra-materials.ts';
+import { renderLeanPreview, validateLeanPreviewRequest, type LeanPreviewRequest } from './lean-preview.ts';
 import { bodyLeanWriteMarker, withBodyModelWrite } from './model-write.ts';
 import { parseRigState, readBodyRig } from './rig-tool.ts';
 import { readBodyZState } from './z-tool.ts';
@@ -39,9 +41,10 @@ function parseState(text: string): BodyLeanState {
     if (!Object.keys(normalized).every(key => Object.hasOwn(pose, key))) {
       throw Error('lean.json 缺少完整的 solveLean.' + side);
     }
+    state.solveLean[side] = normalized;
     const diagnostic = state.diagnostics.lean[side];
     if (!validAxisDiagnostic(diagnostic) ||
-        !Number.isFinite(diagnostic.headMountScale) || diagnostic.headMountScale < 0.85 || diagnostic.headMountScale > 1.28 ||
+        !Number.isFinite(diagnostic.headMountScale) || diagnostic.headMountScale < 0.85 || diagnostic.headMountScale > 1.40 ||
         !Number.isFinite(diagnostic.headMountDropPx)) {
       throw Error('lean.json 的身体前倾诊断无效：' + side);
     }
@@ -70,8 +73,8 @@ function checkLeanMotion(doc: BodyNineAxis, rig: ReturnType<typeof validateBodyR
     }
     if (lean === 10) {
       const mount = evaluateHeadMountPose(doc, 0, 0, 0, lean);
-      if (!mount || mount.scale <= 1.005 || mount.scale > 1.28) {
-        throw Error('身体前倾=+10 的 head_mount 等比缩放须大于 1.005 且不超过 1.28');
+      if (!mount || mount.scale <= 1.005 || mount.scale > 1.40) {
+        throw Error('身体前倾=+10 的 head_mount 等比缩放须大于 1.005 且不超过 1.40');
       }
     }
     if (lean === -10) {
@@ -128,6 +131,7 @@ type WriteArgs = {
   revision?: string;
   assignments?: Record<string, BodyRigBinding>;
   solveLean?: BodyLeanInputs;
+  preview?: LeanPreviewRequest;
 };
 
 async function readHeadMetrics(taskRoot: string, doc: BodyNineAxis): Promise<HeadProportionInput | undefined> {
@@ -155,20 +159,27 @@ export function createBodyLeanTool(
   directory: string,
   upstreamBodyY: string,
   upstreamBodyZ: string,
-  options: { taskRoot?: string; bindKra?: boolean } = {},
+  options: {
+    taskRoot?: string;
+    bindKra?: boolean;
+    observationDirectory?: string;
+    materialize?: (doc: BodyNineAxis, signal: AbortSignal) => Promise<BodyBuilt>;
+  } = {},
 ): FunctionTool {
   const modelFile = join(directory, 'deformers.json'), stateFile = join(directory, 'lean.json');
   const marker = bodyLeanWriteMarker(directory);
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
+  const observationDirectory = options.observationDirectory ?? join(directory, 'observations');
   const paths = [modelFile, stateFile, join(upstreamBodyZ, 'deformers.json'), join(upstreamBodyZ, 'z.json'),
     join(upstreamBodyY, 'rig.json'), marker];
   const load = () => Promise.all(paths.map(optionalText));
   let pending: Promise<unknown> = Promise.resolve();
-  const run: FunctionTool['execute'] = async (args, signal) => {
-    if (!isRecord(args) || Object.keys(args).some(key => !['revision', 'assignments', 'solveLean'].includes(key))) {
-      throw Error('solve_body_lean 参数须为对象，且仅接受 revision、assignments、solveLean');
+  const run: FunctionTool['execute'] = async (args, signal, context) => {
+    if (!isRecord(args) || Object.keys(args).some(key => !['revision', 'assignments', 'solveLean', 'preview'].includes(key))) {
+      throw Error('solve_body_lean 参数须为对象，且仅接受 revision、assignments、solveLean、preview');
     }
-    const { revision: supplied, assignments, solveLean } = args as WriteArgs;
+    const { revision: supplied, assignments, solveLean, preview: rawPreview } = args as WriteArgs;
+    const previewRequest = rawPreview === undefined ? undefined : validateLeanPreviewRequest(rawPreview);
     const before = await load();
     const [model, stateText, upstream, zText, rigText, interruptedWrite] = before;
     if (upstream === undefined || zText === undefined) throw Error('缺少 Step05 的身体模型或 z.json');
@@ -201,14 +212,36 @@ export function createBodyLeanTool(
     const headMetrics = await readHeadMetrics(taskRoot, doc);
     const proportion = bodyProportionMetrics(rig, headMetrics);
     const suggestedLean = suggestBodyLean({ ...rig, solveY: originalRig.solveY }, headMetrics);
+    const landmarks = {
+      crownTopY: headMetrics?.crownTopY ?? Math.round(rig.headPivot[1] - proportion.headHeightPx),
+      headPivotY: rig.headPivot[1],
+      neckBaseY: rig.neckBase[1],
+      chestY: rig.chest[1],
+      pelvisY: rig.pelvis[1],
+      ...(rig.legs ? {
+        hipY: Math.round((rig.legs.left.hip[1] + rig.legs.right.hip[1]) * 5) / 10,
+        kneeY: Math.round((rig.legs.left.knee[1] + rig.legs.right.knee[1]) * 5) / 10,
+        ankleY: Math.round((rig.legs.left.ankle[1] + rig.legs.right.ankle[1]) * 5) / 10,
+        footContactY: Math.round((rig.legs.left.contact[1] + rig.legs.right.contact[1]) * 5) / 10,
+      } : {}),
+    };
     if (writes) {
       if (catalog) doc = await bindBodyKraDocument(taskRoot, doc);
       let poses = saved?.solveLean, diagnostics = saved?.diagnostics;
       if (!poses || !diagnostics || assignments !== undefined || solveLean !== undefined || interruptedWrite !== undefined || !model) {
-        const { neg, pos, ...common } = solveLean ?? {};
+        const { neg, pos, forwardMax, forwardBodyYMax, backwardMax, ...common } = solveLean ?? {};
+        const mergedNeg = { ...poses?.neg, ...common, ...neg };
+        const mergedPos = { ...poses?.pos, ...common, ...pos };
+        if (typeof mergedPos.splitY !== 'number' || !Number.isFinite(mergedPos.splitY) ||
+            typeof mergedNeg.splitY !== 'number' || !Number.isFinite(mergedNeg.splitY)) {
+          throw Error('请先结合角色立绘与骨架坐标明确指定折弯分界线 splitY（腰/臀前后倾分界线的画布 Y 坐标）');
+        }
         ({ doc, rig, poses, diagnostics } = solveBodyLean(doc, { ...rig, solveY: originalRig.solveY }, {
-          neg: { ...poses?.neg, ...common, ...neg },
-          pos: { ...poses?.pos, ...common, ...pos },
+          ...(forwardMax !== undefined ? { forwardMax } : {}),
+          ...(forwardBodyYMax !== undefined ? { forwardBodyYMax } : {}),
+          ...(backwardMax !== undefined ? { backwardMax } : {}),
+          neg: mergedNeg,
+          pos: mergedPos,
         }, { attachments: catalog?.attachments, headMetrics }));
       }
       saved = { version: 1, assignments: rig.assignments ?? {}, solveLean: poses, diagnostics };
@@ -225,11 +258,43 @@ export function createBodyLeanTool(
       revision = revisionFor([modelText, metadata, upstream, zText, rigText, undefined]);
     }
     const bindings = bodyRigBindings(doc, rig, { attachments: catalog?.attachments });
-    return textResult({
-      revision, rig, proportion, suggestedLean,
+    const payload: Record<string, unknown> = {
+      revision, rig, proportion, landmarks, suggestedLean,
+      leanDynamics: doc.leanDynamics,
       solveLean: saved?.solveLean, diagnostics: saved?.diagnostics,
       parts: doc.parts.map(({ id, uuid, partId, bbox, role }) => ({ id, uuid, partId, bbox, role, assignment: bindings[id] })),
-    });
+    };
+    if (options.materialize) {
+      const effectivePreview: LeanPreviewRequest = previewRequest ?? { mode: writes ? 'keyframes' : 'ruler' };
+      if (!saved && effectivePreview.mode !== 'ruler') {
+        throw Error('尚未求解身体前倾，请先提交 solveLean 后再预览关键帧、连续帧或联动效果');
+      }
+      const built = await options.materialize(doc, signal);
+      const root = context?.root ?? taskRootOf(directory);
+      const destination = context ? join(context.workspace, 'bitmaps') : observationDirectory;
+      const rendered = await renderLeanPreview({
+        built,
+        landmarks,
+        framing: rig.framing,
+        splitY: saved?.solveLean.pos.splitY ?? null,
+        request: effectivePreview,
+        destination,
+        signal,
+      });
+      payload.preview = {
+        mode: rendered.mode,
+        savedPath: await toAgentPath(root, rendered.savedPath),
+        labels: rendered.labels,
+      };
+      return {
+        success: true,
+        contentItems: [
+          { type: 'inputText', text: JSON.stringify(payload) },
+          { type: 'inputImage', imageUrl: `data:image/png;base64,${rendered.png.toString('base64')}` },
+        ],
+      };
+    }
+    return textResult(payload);
   };
   return {
     ...toolDefinition('solve_body_lean', fileURLToPath(new URL('./tools/', import.meta.url))),

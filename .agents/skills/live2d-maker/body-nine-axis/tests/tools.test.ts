@@ -393,7 +393,7 @@ test('body and mapped head projections disappear when the receiving neck is hidd
   }
 });
 
-test('solve_body_lean and lean tool parameters stay scoped to step06_body-lean', async () => {
+test('solve_body_lean stays scoped to step06_body-lean and legacy view/edit tools exclude lean', async () => {
   const ownTools = fileURLToPath(new URL('../tools/', import.meta.url));
   const shared = new ToolCatalog();
   const body = new ToolCatalog(toolsDirectory, ownTools);
@@ -403,20 +403,23 @@ test('solve_body_lean and lean tool parameters stay scoped to step06_body-lean',
   await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/tools/solve_body_lean/description.md')), { code: 'ENOENT' });
   const stepDesc = await readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/step06_body-lean/tools/solve_body_lean/description.md'), 'utf8');
   assert.ok(stepDesc.trim().length > 20);
+  await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/step06_body-lean/tools/view_body_nine_axis/description.md')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/step06_body-lean/tools/edit_body_nine_axis/description.md')), { code: 'ENOENT' });
 
   const zKnowledge = stepKnowledge('body-nine-axis', 'step05_body-z');
   const leanKnowledge = stepKnowledge('body-nine-axis', 'step06_body-lean');
   assert.ok(!zKnowledge.toolNames('main').includes('solve_body_lean'));
-  assert.ok(leanKnowledge.toolNames('main').includes('solve_body_lean'));
+  assert.deepEqual(leanKnowledge.toolNames('main'), ['solve_body_lean', 'view_bitmap']);
 
   const noop = async () => ({ success: true, contentItems: [] });
   const zView = createBodyViewTool('/tmp/demo/step05_body-z', '/tmp/obs', async () => ({ doc: sampleBodyDoc(), textures: new Map(), paintStack: [] }));
   const leanView = createBodyViewTool('/tmp/demo/step06_body-lean', '/tmp/obs', async () => ({ doc: sampleBodyDoc(), textures: new Map(), paintStack: [] }));
   assert.equal((zView.inputSchema.properties as Record<string, unknown>).lean, undefined);
   assert.equal((zView.inputSchema.properties as Record<string, any>).frames.items.properties.lean, undefined);
-  assert.ok((leanView.inputSchema.properties as Record<string, unknown>).lean);
-  assert.ok((leanView.inputSchema.properties as Record<string, any>).frames.items.properties.lean);
+  assert.equal((leanView.inputSchema.properties as Record<string, unknown>).lean, undefined);
+  assert.equal((leanView.inputSchema.properties as Record<string, any>).frames.items.properties.lean, undefined);
   await assert.rejects(() => zView.execute({ lean: 5 }, new AbortController().signal), /不支持 lean/);
+  await assert.rejects(() => leanView.execute({ lean: 5 }, new AbortController().signal), /不支持 lean/);
 
   const zEdit = createBodyEditTool('/tmp/demo/step05_body-z', '/tmp/demo/step04_body-x');
   const leanEdit = createBodyEditTool('/tmp/demo/step06_body-lean', '/tmp/demo/step05_body-z');
@@ -424,17 +427,13 @@ test('solve_body_lean and lean tool parameters stay scoped to step06_body-lean',
   const leanOpProps = (leanEdit.inputSchema.properties as Record<string, any>).operations.items.properties;
   assert.equal(zOpProps.lean, undefined);
   assert.deepEqual(zOpProps.axis.enum, ['x', 'z']);
-  assert.ok(leanOpProps.lean);
-  assert.deepEqual(leanOpProps.axis.enum, ['x', 'z', 'lean']);
+  assert.equal(leanOpProps.lean, undefined);
+  assert.deepEqual(leanOpProps.axis.enum, ['x', 'z']);
 
   const resolved = leanKnowledge.tools('main', [
     { ...body.get('solve_body_lean'), execute: noop },
-    leanEdit,
-    leanView,
     { ...shared.get('view_bitmap'), execute: noop },
   ]);
-  assert.deepEqual(resolved.map(t => t.name), ['solve_body_lean', 'edit_body_nine_axis', 'view_body_nine_axis', 'view_bitmap']);
+  assert.deepEqual(resolved.map(t => t.name), ['solve_body_lean', 'view_bitmap']);
   assert.equal(resolved[0].description, stepDesc.trim());
-  const stepViewDesc = (await readFile(join(defaultKnowledgeDirectory, 'body-nine-axis/step06_body-lean/tools/view_body_nine_axis/description.md'), 'utf8')).trim();
-  assert.equal(resolved[2].description, stepViewDesc);
 });
