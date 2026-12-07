@@ -621,7 +621,7 @@ function syncMotionPreview(physicsPreview) {
       bodyNineAxis.receivePose(undefined, nineAxis.pose);
     }
     const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
-    nineAxis.activate(headEditor, following || headEditor || physicsPreview, physicsPreview, following, true);
+    nineAxis.activate(headEditor, true, physicsPreview, following, true);
     bodyNineAxis.activate(bodyEditor, following, bodyLeaning);
     if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
   } else {
@@ -729,6 +729,7 @@ nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPan
 bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
+nineAxis.physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;

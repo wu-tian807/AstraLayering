@@ -679,3 +679,50 @@ test('workflow Body preview renders head and body together and switches clothing
   assert.ok(physicsRequests.length >= 2, 'both cards load declared head physics');
   assert.deepEqual(errors, []);
 });
+
+test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 60_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1300, height: 900 } });
+  if (!page) return;
+  const f = await fixture(t);
+  await f.put(headPath, f.head);
+  await f.addZ(await f.addX(await f.addY()));
+  await f.put(nineAxisArtifacts.headPhysics, {
+    version: 1, kind: 'physics', groups: [{
+      id: 'bow-jelly', name: 'Bow Jelly',
+      inputs: [
+        { param: 'ParamAngleX', type: 'x', weight: 1, scale: 3 },
+        { param: 'ParamAngleY', type: 'y', weight: .7 },
+        { param: 'ParamAngleZ', type: 'angle', weight: .2 },
+      ],
+      pendulum: [{ length: 6, mobility: .86, delay: .7, acceleration: 1.35 }],
+      outputs: [],
+      primitives: [{ type: 'jelly', partId: 'face', anchor: [64, 24], fixedRatio: .2, maxAngle: 12, squash: .12, verticalAmplitude: 6 }],
+    }],
+  });
+  const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
+    json: { doc: f.head, paintStack: flatPaintStack(f.head.parts.map(part => part.id)),
+      studioLayers: [], textures: f.head.parts.map(() => headImage) },
+  }));
+  await page.route(f.url + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'body-nine-axis' }));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.bodyNineAxis?.loaded && d?.physics?.available;
+  }, undefined, { timeout: 15_000 });
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  // Follow is OFF by default, yet physics must remain enabled in body-nine-axis.
+  assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
+  assert.equal((await diag()).physics.enabled, true);
+  // Click Body Y -10 and confirm world head_mount Y motion drives the vertical spring and jelly squash.
+  await page.locator('#body-nine-axis-y-keys button[data-key="-10"]').click();
+  await page.waitForFunction(() => {
+    const g = (window as any).studioDiagnostics?.().physics?.snapshot?.groups?.[0];
+    return g && Math.abs(g.vertical ?? 0) > 0.05 && Math.abs(g.squash ?? 0) > 0.02;
+  }, undefined, { timeout: 5_000 });
+  // Settles back to rest automatically without drift.
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().physics?.snapshot?.settled === true, undefined, { timeout: 10_000 });
+  assert.deepEqual(errors, []);
+});

@@ -513,6 +513,24 @@ export class BodyNineAxisPanel {
 
   draw() { if (this.active) this.requestDraw(); }
 
+  effectiveHeadPose() {
+    return Math.abs(this.leanNod) > 0.02 && available(this.headAxes?.y)
+      ? { ...this.headPose, y: clamp(this.headPose.y + this.leanNod, this.headAxes.y) }
+      : this.headPose;
+  }
+
+  headPhysicsInput() {
+    if (!this.active || !this.doc) return null;
+    const head = this.effectiveHeadPose();
+    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, this.pose.lean);
+    const bounds = this.headBounds;
+    const headSpan = Math.max(60, bounds ? Math.min(bounds.width, bounds.height) : 180);
+    return {
+      params: { ParamAngleX: head.x, ParamAngleY: head.y, ParamAngleZ: head.z },
+      motion: mount ? { x: mount.offset[0] / headSpan, y: mount.offset[1] / headSpan, angle: mount.rotationDeg } : undefined,
+    };
+  }
+
   present() {
     if (!this.active || !this.doc) return false;
     const frame = this.stage.canvasFrame();
@@ -523,9 +541,7 @@ export class BodyNineAxisPanel {
       this.shownParts = shownBodyParts(this.doc, level);
     }
     const physics = this.headPanel?.linked ? this.headPanel.physics : null;
-    const effectiveHead = Math.abs(this.leanNod) > 0.02 && available(this.headAxes?.y)
-      ? { ...this.headPose, y: clamp(this.headPose.y + this.leanNod, this.headAxes.y) }
-      : this.headPose;
+    const effectiveHead = this.effectiveHeadPose();
     this.view.draw(frame, this.pose.x, this.pose.y, this.pose.z, this.shownParts,
       { head: effectiveHead, lean: this.pose.lean, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
     this.drawRig(frame);

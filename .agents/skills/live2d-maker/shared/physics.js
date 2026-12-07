@@ -7,6 +7,14 @@ const smooth = t => t * t * (3 - 2 * t);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const defaults = { ParamAngleX: [-30, 0, 30], ParamAngleY: [-25, 0, 25], ParamAngleZ: [-15, 0, 15] };
 const jointChannel = Symbol('unscaled pendulum angles');
+const verticalChannel = Symbol('built-in vertical spring');
+const squashChannel = Symbol('built-in jelly squash');
+const DEFAULT_JELLY_FIXED_RATIO = 0.18;
+const DEFAULT_SWAY_FLARE = 1.8;
+const ROTATIONAL_INERTIA = 0.45;
+const WORLD_X_GAIN = 2.1;
+const WORLD_Y_LEGACY_GAIN = 1.6;
+const WORLD_Y_SPRING_GAIN = 3.2;
 
 function parameterRanges(doc) {
   const ranges = new Map(Object.entries(defaults).map(([id, [min, center, max]]) => [id, { min, center, max }]));
@@ -51,7 +59,8 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
     require(Array.isArray(g.inputs), `${g.id}.inputs`);
     const inputs = g.inputs.map((input, j) => {
       const label = `${g.id}.inputs[${j}]`;
-      require(object(input) && string(input.param) && ['x', 'y', 'angle'].includes(input.type) && number(input.weight, 0, 1) && bool(input.reflect), label);
+      require(object(input) && string(input.param) && ['x', 'y', 'angle'].includes(input.type) && number(input.weight, 0, 1) && bool(input.reflect) &&
+        optional(input.scale, v => number(v, 0, 1e3)), label);
       const normalization = input.normalization ?? ranges.get(input.param);
       if (input.normalization !== undefined || normalization || nineAxisDoc) {
         require(object(normalization) && input.normalization !== null &&
@@ -87,13 +96,19 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
       const part = parts?.get(p.partId);
       if (parts) require(part && part.material !== 'transparent' && part.role !== 'mask' && !part.shadow, `${label}.partId (${p.partId})`);
       bound.add(p.partId);
-      require(p.type === 'sway' || p.type === 'rigid', `${label}.type`);
+      require(p.type === 'sway' || p.type === 'rigid' || p.type === 'jelly', `${label}.type`);
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       require((p.outputX === undefined || first) && optional(p.outputY, ref => resolvePhysicsOutput(groups, g, ref)) &&
-        optional(p.verticalAmplitude, v => number(v, 0, 1e3)), label);
+        optional(p.verticalAmplitude, v => number(v, 0, 1e3)) &&
+        optional(p.flare, v => number(v, 0, 10)), label);
       if (p.type === 'rigid') {
         require(point(p.anchor), `${label}.anchor`);
         require(Number.isFinite(p.maxAngle) && p.maxAngle > 0 && p.maxAngle <= 180, `${label}.maxAngle`);
+      } else if (p.type === 'jelly') {
+        require(point(p.anchor), `${label}.anchor`);
+        require(optional(p.fixedRatio, v => number(v, 0, .7)), `${label}.fixedRatio`);
+        require(number(p.maxAngle, 0, 45), `${label}.maxAngle`);
+        require(number(p.squash, 0, .35), `${label}.squash`);
       } else {
         const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
         const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];
@@ -107,23 +122,88 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
   return { version: 1, kind: 'physics', fps, gravity: [...gravity], wind: [...wind], groups };
 }
 
-function inputValues(group, params) {
+function inputValues(group, params, motion, firstLength = 1, gravity = [0, 1]) {
   let x = 0, y = 0, angle = 0;
+  let xScaleSum = 0, yScaleSum = 0, rollWeight = 0, hasY = false;
   for (const input of group.inputs) {
     const { min, center, max } = input.normalization;
     const value = clamp(Number.isFinite(params[input.param]) ? params[input.param] : center, min, max);
     const d = value - center, weight = input.weight * (input.reflect ? -1 : 1);
-    if (input.type === 'angle') angle += d * rad * weight;
-    else if (d) {
-      const normalized = d / (d > 0 ? max - center : center - min);
-      if (input.type === 'x') x += normalized * weight;
-      else y += normalized * weight;
+    if (input.type === 'angle') {
+      angle += d * rad * weight;
+      if (input.param === 'ParamAngleZ') rollWeight += weight;
+    } else {
+      const scale = input.scale ?? 1;
+      const normalized = d ? d / (d > 0 ? max - center : center - min) : 0;
+      if (input.type === 'x') {
+        xScaleSum += Math.abs(weight * scale);
+        x += normalized * weight * scale;
+      } else {
+        hasY = true;
+        yScaleSum += Math.abs(weight * scale);
+        y += normalized * weight * scale;
+      }
     }
   }
-  return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), angle: clamp(angle, -Math.PI, Math.PI) };
+  const xLimit = Math.max(1, xScaleSum), yLimit = Math.max(1, yScaleSum);
+  x = clamp(x, -xLimit, xLimit);
+  y = clamp(y, -yLimit, yLimit);
+  // Built-in vertical spring tracks downward root displacement (+Y in canvas):
+  // nodding down (ParamAngleY < 0 -> y < 0) moves root downward (+springY).
+  let springY = -y;
+  if (motion) {
+    const mxWorld = Number.isFinite(motion.x) ? clamp(motion.x, -4, 4) : 0;
+    const myWorld = Number.isFinite(motion.y) ? clamp(motion.y, -4, 4) : 0;
+    const ma = Number.isFinite(motion.angle) ? clamp(motion.angle, -90, 90) : 0;
+    // Rotate world mount translation into head-local axes using combined world roll
+    // (head ParamAngleZ + mount rotation) so vertical Body Y rebounds stay aligned.
+    const headZ = Number.isFinite(params.ParamAngleZ) ? params.ParamAngleZ : 0;
+    const worldRoll = (headZ + ma) * rad;
+    const cos = Math.cos(worldRoll), sin = Math.sin(worldRoll);
+    const mx = cos * mxWorld + sin * myWorld;
+    const my = -sin * mxWorld + cos * myWorld;
+    const verticalGravity = Math.abs(gravity[1]) >= Math.abs(gravity[0]);
+    if (verticalGravity) {
+      x += mx * firstLength * WORLD_X_GAIN;
+      angle += ma * rad * clamp(rollWeight, -1, 1);
+    } else if (hasY) {
+      y += my * firstLength * WORLD_Y_LEGACY_GAIN;
+    }
+    springY += my * WORLD_Y_SPRING_GAIN;
+  }
+  return { x, y, springY, angle: clamp(angle, -Math.PI, Math.PI) };
 }
 
-const sameInput = (a, b) => a.x === b.x && a.y === b.y && a.angle === b.angle;
+const sameInput = (a, b) => a.x === b.x && a.y === b.y && a.springY === b.springY && a.angle === b.angle;
+
+function stepDampedSpring(spring, target, omega, zeta, dt) {
+  const e0 = spring.p - target, v0 = spring.v;
+  let e, v;
+  if (zeta < 1 - 1e-6) {
+    const a = zeta * omega;
+    const wd = omega * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-a * dt);
+    const c = Math.cos(wd * dt), s = Math.sin(wd * dt);
+    const k = (v0 + a * e0) / wd;
+    e = decay * (e0 * c + k * s);
+    v = decay * (v0 * c - ((a * v0 + omega * omega * e0) / wd) * s);
+  } else if (zeta > 1 + 1e-6) {
+    const root = Math.sqrt(zeta * zeta - 1);
+    const r1 = -omega * (zeta - root), r2 = -omega * (zeta + root);
+    const c2 = (v0 - r1 * e0) / (r2 - r1), c1 = e0 - c2;
+    const e1 = Math.exp(r1 * dt), e2 = Math.exp(r2 * dt);
+    e = c1 * e1 + c2 * e2;
+    v = c1 * r1 * e1 + c2 * r2 * e2;
+  } else {
+    const decay = Math.exp(-omega * dt);
+    const c2 = v0 + omega * e0;
+    e = decay * (e0 + c2 * dt);
+    v = decay * (v0 - omega * c2 * dt);
+  }
+  spring.p = target + e;
+  spring.v = v;
+  return e;
+}
 
 function forceAt([gx, gy], [wx, wy], angle) {
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -143,10 +223,23 @@ export class PhysicsSimulation {
       let span = 0;
       const gravity = group.gravity ?? this.document.gravity, wind = group.wind ?? this.document.wind;
       const rest = forceAt(gravity, wind, 0).direction;
+      const p0 = group.pendulum[0];
+      const springSpecs = group.pendulum.map(link => ({
+        omega: 2 * Math.PI * clamp(1.05 * Math.sqrt(link.acceleration / link.delay), 0.75, 1.85),
+        zeta: 0.28 + 0.50 * (1 - link.mobility),
+      }));
+      const hasVertical = group.primitives.some(p => !p.outputY && (p.verticalAmplitude ?? 0) > 0);
+      const hasJelly = group.primitives.some(p => p.type === 'jelly');
       return { group, gravity, wind, rest, restAngle: Math.atan2(-rest[0], rest[1]), used: this.rig?.usedChannels.get(group.id),
-        particles: [{ span: 0 }, ...group.pendulum.map(p => ({
+        firstLength: p0.length, springSpecs, hasVertical: hasVertical || hasJelly, hasJelly, prevAngle: 0,
+        verticals: springSpecs.map(() => ({ p: 0, v: 0 })), jellyShape: { p: 0, v: 0 },
+        verticalSignals: springSpecs.map(() => 0), verticalSignal: 0, squashSignal: 0,
+        particles: [{ span: 0, vx: 0, vy: 0 }, ...group.pendulum.map((p, idx) => ({
         length: p.length, span: span += p.length,
-        drag: Math.exp(-(2 + 12 * (1 - p.mobility)) * this.stepDt),
+        // Balanced air-drag damping: lets high-mobility hair sweep gracefully with clear
+        // velvet air resistance (no twitchy jelly jitter) while preventing 3-link pumping.
+        drag: Math.exp(-(1.35 + 12.65 * (1 - p.mobility)) * this.stepDt),
+        relDamp: idx > 0 ? Math.min(0.35, (3.0 + 5 * (1 - p.mobility)) * this.stepDt) : 0,
         force: 150 * p.acceleration / p.delay,
       }))] };
     });
@@ -157,12 +250,18 @@ export class PhysicsSimulation {
     state.settledDirection = direction;
     for (const p of state.particles) Object.assign(p, { x: input.x + gx * p.span, y: input.y + gy * p.span, vx: 0, vy: 0 });
   }
-  reset(params = {}) {
+  reset(params = {}, motion = undefined) {
     this.elapsed = 0;
     this.active = false;
     for (const state of this.states) {
-      state.input = inputValues(state.group, params);
+      state.input = inputValues(state.group, params, motion, state.firstLength, state.gravity);
+      state.prevAngle = state.input.angle;
       state.peak = Object.create(null);
+      for (const v of state.verticals) { v.p = state.input.springY; v.v = 0; }
+      state.jellyShape = { p: 0, v: 0 };
+      state.verticalSignals.fill(0);
+      state.verticalSignal = 0;
+      state.squashSignal = 0;
       this.placeAtRest(state, forceAt(state.gravity, state.wind, state.input.angle).direction);
     }
     this.updateOutputs();
@@ -172,26 +271,29 @@ export class PhysicsSimulation {
     for (const state of this.states) {
       state.peak = Object.create(null);
       for (const p of state.particles) p.vx = p.vy = 0;
+      for (const v of state.verticals) v.v = 0;
+      state.jellyShape.v = 0;
     }
     this.updateOutputs();
   }
-  needsStep(params) {
-    return this.active || this.states.some(s => s.group.enabled && !sameInput(s.input, inputValues(s.group, params)));
+  needsStep(params, motion = undefined) {
+    return this.active || this.states.some(s => s.group.enabled && !sameInput(s.input, inputValues(s.group, params, motion, s.firstLength, s.gravity)));
   }
-  step(dt, params = {}) {
-    if (!Number.isFinite(dt) || dt <= 0 || !this.needsStep(params)) return false;
+  step(dt, params = {}, motion = undefined) {
+    if (!Number.isFinite(dt) || dt <= 0 || !this.needsStep(params, motion)) return false;
     const maxSteps = 8;
     this.elapsed += Math.min(dt, this.stepDt * maxSteps);
     const count = Math.min(maxSteps, Math.floor(this.elapsed / this.stepDt + 1e-9));
     if (!count) return false;
     this.elapsed = Math.max(0, this.elapsed - count * this.stepDt);
-    const drives = this.states.filter(s => s.group.enabled).map(state => ({ state, from: state.input, to: inputValues(state.group, params) }));
+    const drives = this.states.filter(s => s.group.enabled).map(state => ({ state, from: state.input,
+      to: inputValues(state.group, params, motion, state.firstLength, state.gravity) }));
     for (let i = 0; i < count; i++) {
       const t = (i + 1) / count;
       let moving = false;
       for (const { state, from, to } of drives) {
         const next = (a, b) => t === 1 ? b : a + (b - a) * t;
-        state.input = { x: next(from.x, to.x), y: next(from.y, to.y), angle: next(from.angle, to.angle) };
+        state.input = { x: next(from.x, to.x), y: next(from.y, to.y), springY: next(from.springY, to.springY), angle: next(from.angle, to.angle) };
         if (this.integrate(state)) moving = true;
       }
       this.active = moving;
@@ -204,24 +306,89 @@ export class PhysicsSimulation {
     const [gx, gy] = direction;
     state.settledDirection = null;
     const dt = this.stepDt, chain = state.particles, hasForce = Math.hypot(fx, fy) > 1e-9;
+    const oldX0 = chain[0].x, oldY0 = chain[0].y;
+    const dAngle = wrapAngle(input.angle - state.prevAngle);
+    state.prevAngle = input.angle;
+    // Partial world-space rotational inertia when the head rolls rapidly so strands lag
+    // behind the rotating skull instead of spinning rigidly with it.
+    if (dAngle) {
+      const c = Math.cos(-dAngle * ROTATIONAL_INERTIA), s = Math.sin(-dAngle * ROTATIONAL_INERTIA);
+      for (let j = 1; j < chain.length; j++) {
+        const rx = chain[j].x - oldX0, ry = chain[j].y - oldY0;
+        chain[j].x = oldX0 + c * rx - s * ry;
+        chain[j].y = oldY0 + s * rx + c * ry;
+      }
+    }
     chain[0].x = input.x; chain[0].y = input.y;
-    let moving = false;
+    chain[0].vx = (input.x - oldX0) / dt; chain[0].vy = (input.y - oldY0) / dt;
+    let pendulumMoving = false;
     for (let j = 1; j < chain.length; j++) {
       const p = chain[j], parent = chain[j - 1], { x, y, length } = p;
       // Predict in Cartesian space, then constrain the child to the parent's
       // circle. A separately moving root transmits inertia through the chain.
-      const wx = x - parent.x + (p.vx * p.drag + fx * p.force * dt) * dt;
-      const wy = y - parent.y + (p.vy * p.drag + fy * p.force * dt) * dt;
+      const vx = p.vx * p.drag - (p.relDamp ? (p.vx - parent.vx) * p.relDamp : 0);
+      const vy = p.vy * p.drag - (p.relDamp ? (p.vy - parent.vy) * p.relDamp : 0);
+      const wx = x - parent.x + (vx + fx * p.force * dt) * dt;
+      const wy = y - parent.y + (vy + fy * p.force * dt) * dt;
       const distance = Math.hypot(wx, wy);
       p.x = parent.x + length * (distance > 1e-9 ? wx / distance : gx);
       p.y = parent.y + length * (distance > 1e-9 ? wy / distance : gy);
       p.vx = clamp((p.x - x) / dt, -120 * p.span, 120 * p.span);
       p.vy = clamp((p.y - y) / dt, -120 * p.span, 120 * p.span);
       const error = Math.hypot(p.x - input.x - gx * p.span, p.y - input.y - gy * p.span);
-      if ((hasForce && error > 1e-4 * Math.max(1, length)) || Math.hypot(p.vx, p.vy) > 1e-3 * Math.max(1, length)) moving = true;
+      if ((hasForce && error > 1e-4 * Math.max(1, length)) || Math.hypot(p.vx, p.vy) > 1e-3 * Math.max(1, length)) pendulumMoving = true;
     }
-    if (!moving && hasForce) this.placeAtRest(state, direction);
-    return moving;
+    if (!pendulumMoving && hasForce) this.placeAtRest(state, direction);
+    let springMoving = false;
+    if (state.hasVertical) {
+      let target = input.springY;
+      for (let j = 0; j < state.verticals.length; j++) {
+        const v = state.verticals[j], spec = state.springSpecs[j];
+        stepDampedSpring(v, target, spec.omega, spec.zeta, dt);
+        target = v.p;
+        const lag = v.p - input.springY;
+        if (Math.abs(lag) <= 1e-4 && Math.abs(v.v) <= 1e-3 && !springMoving) {
+          v.p = input.springY;
+          v.v = 0;
+          state.verticalSignals[j] = 0;
+        } else {
+          // Slight progressive gain down the chain gives root -> mid -> tip wave bloom.
+          state.verticalSignals[j] = Math.tanh(lag * (3.1 - Math.min(0.7, j * 0.28)));
+          springMoving = true;
+        }
+      }
+      state.verticalSignal = state.verticalSignals.at(-1) ?? 0;
+    } else {
+      for (let j = 0; j < state.verticals.length; j++) {
+        state.verticals[j].p = input.springY;
+        state.verticals[j].v = 0;
+        state.verticalSignals[j] = 0;
+      }
+      state.verticalSignal = 0;
+    }
+    if (state.hasJelly) {
+      const p1 = chain[1], p0 = chain[0];
+      const gravityAngle = Math.atan2(-gx, gy);
+      const dynamicSwing = state.settledDirection ? 0 : wrapAngle(Math.atan2(p0.x - p1.x, p1.y - p0.y) - gravityAngle);
+      const lateralDrive = Math.tanh(Math.abs(dynamicSwing) * 2.4);
+      const spec0 = state.springSpecs[0];
+      // Secondary shape stage lags primary vertical & lateral motion (05-chest-jelly.md).
+      const shapeTarget = state.verticalSignals[0] * 0.95 + lateralDrive * 0.5;
+      stepDampedSpring(state.jellyShape, shapeTarget, spec0.omega * 0.9, spec0.zeta * 0.72, dt);
+      if (Math.abs(state.jellyShape.p) <= 1e-4 && Math.abs(state.jellyShape.v) <= 1e-3 && Math.abs(shapeTarget) <= 1e-4) {
+        state.jellyShape.p = 0;
+        state.jellyShape.v = 0;
+        state.squashSignal = 0;
+      } else {
+        state.squashSignal = Math.tanh(state.jellyShape.p * 1.3);
+        springMoving = true;
+      }
+    } else {
+      state.jellyShape.p = 0;
+      state.jellyShape.v = 0;
+      state.squashSignal = 0;
+    }
+    return pendulumMoving || springMoving;
   }
   updateOutputs() {
     let changed = false;
@@ -249,16 +416,23 @@ export class PhysicsSimulation {
       }));
       state.outputs = outputs;
       const previous = state.frameOutputs?.[jointChannel];
+      const vertical = state.group.enabled ? state.verticalSignals.slice() : state.verticalSignals.map(() => 0);
+      const prevVertical = state.frameOutputs?.[verticalChannel];
+      const squash = state.group.enabled ? state.squashSignal : 0;
       if (relative.some((value, i) => used?.has(i + 1) && value !== previous?.[i])) changed = true;
-      state.frameOutputs = { ...outputs, [jointChannel]: relative };
+      if (used?.has(verticalChannel) && (!Array.isArray(prevVertical) || vertical.some((value, i) => value !== prevVertical[i]))) changed = true;
+      if (used?.has(squashChannel) && squash !== state.frameOutputs?.[squashChannel]) changed = true;
+      state.frameOutputs = { ...outputs, [jointChannel]: relative, [verticalChannel]: vertical, [squashChannel]: squash };
     }
     if (changed || !this.frame) this.frame = this.rig && createFrame(this.rig, new Map(this.states.map(s => [s.group.id, s.frameOutputs])));
   }
   evaluator() { return this.frame; }
   snapshot() {
-    const groups = this.states.map(({ group, particles, angles, outputs, peak }) => ({
+    const groups = this.states.map(({ group, particles, angles, outputs, peak, verticalSignal, squashSignal, hasVertical, hasJelly }) => ({
       id: group.id, nodes: particles.map(({ x, y }) => [x, y]), angles: angles.map(angle => angle / rad),
       outputs: { ...outputs }, maxOutputPercent: { ...peak },
+      ...(hasVertical ? { vertical: verticalSignal } : {}),
+      ...(hasJelly ? { squash: squashSignal } : {}),
     }));
     return { fps: this.document.fps, settled: !this.active, groups };
   }
@@ -274,6 +448,14 @@ function boundsAlong([x0, y0, x1, y1], [ox, oy], [dx, dy]) {
 function poseBinding(binding, deform) {
   const { part, primitive: p } = binding;
   if (p.type === 'rigid') return { origin: deform(part, new Float32Array(p.anchor)) };
+  if (p.type === 'jelly') {
+    const [ox, oy] = p.anchor, [x0, y0, x1, y1] = part.bbox;
+    const posed = deform(part, new Float32Array([ox, oy, x0, y0, x1, y0, x0, y1, x1, y1]));
+    const px = posed[0], py = posed[1];
+    let radius = 1;
+    for (let i = 2; i < posed.length; i += 2) radius = Math.max(radius, Math.hypot(posed[i] - px, posed[i + 1] - py));
+    return { origin: [px, py], radius };
+  }
   const line = Array.isArray(p.anchor[0]) ? p.anchor : null;
   const origin = line ? line[0] : p.anchor;
   const axis = p.direction;
@@ -304,6 +486,7 @@ function collectChannels(keys, channels) {
 function createRig(doc, physicsDoc) {
   const parts = new Map(doc.parts.map(p => [p.id, p])), direct = new Map(), inherited = new Map();
   const groups = physicsDoc.groups, usedChannels = new Map();
+  const headCenterX = doc.headRoll?.pivot?.[0] ?? (doc.view ? doc.view.x + doc.view.width / 2 : (doc.canvas?.[0] ?? 512) / 2);
   const add = (id, binding) => {
     if (!inherited.has(id)) inherited.set(id, []);
     inherited.get(id).push(binding);
@@ -313,16 +496,40 @@ function createRig(doc, physicsDoc) {
     for (const p of g.primitives) {
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       const source = first?.group ?? g;
-      const channels = Array.from({ length: p.type === 'rigid' ? 1 : p.segments }, (_, i) => {
+      const channels = Array.from({ length: p.type === 'sway' ? p.segments : 1 }, (_, i) => {
         if (!source.enabled) return;
         const vertex = (first?.output.vertex ?? 1) + i;
         const channel = (!i && first?.output) || source.outputs.find(o => o.vertex === vertex && (!o.type || o.type === 'angle'));
         return { group: source.id, id: channel?.id ?? vertex };
       });
       const vertical = resolvePhysicsOutput(groups, g, p.outputY);
-      const lift = vertical?.group.enabled ? { group: vertical.group.id, id: vertical.output.id } : undefined;
-      collectChannels(usedChannels, [...channels, lift]);
-      const binding = { part: parts.get(p.partId), group: g.id, primitive: p, channels, lift };
+      const lift = vertical ? (vertical.group.enabled ? { group: vertical.group.id, id: vertical.output.id } : undefined)
+        : (p.verticalAmplitude ? { group: g.id, id: verticalChannel } : undefined);
+      const squash = p.type === 'jelly' && p.squash ? { group: g.id, id: squashChannel } : undefined;
+      collectChannels(usedChannels, [...channels, lift, squash]);
+      // Infer structural Y-bloom mode for sway primitives: wide centered curtains fan out
+      // symmetrically from their centerline; left/right locks sweep outward away from headCenterX.
+      let bloomMode = 'none', outwardV = 0;
+      const flare = p.type === 'sway' ? (p.flare ?? (lift?.id === verticalChannel ? DEFAULT_SWAY_FLARE : 0)) : 0;
+      if (p.type === 'sway' && flare > 0) {
+        const line = Array.isArray(p.anchor[0]) ? p.anchor : null;
+        if (line) {
+          const minX = Math.min(line[0][0], line[1][0]), maxX = Math.max(line[0][0], line[1][0]);
+          const width = maxX - minX, midX = (minX + maxX) * 0.5;
+          if (width >= 60 && minX < headCenterX && maxX > headCenterX) bloomMode = 'fan';
+          else {
+            bloomMode = 'outward';
+            outwardV = -Math.sign(midX - headCenterX) * Math.sign(p.direction[1] || 1);
+          }
+        } else {
+          const dx = p.anchor[0] - headCenterX;
+          if (Math.abs(dx) >= 12) {
+            bloomMode = 'outward';
+            outwardV = -Math.sign(dx) * Math.sign(p.direction[1] || 1);
+          } else bloomMode = 'fan';
+        }
+      }
+      const binding = { part: parts.get(p.partId), group: g.id, primitive: p, channels, lift, squash, flare, bloomMode, outwardV };
       direct.set(p.partId, binding);
       if (p.followShadows) for (const part of doc.parts) if (part.shadow?.casters.includes(p.partId)) add(part.id, binding);
     }
@@ -337,18 +544,22 @@ function posedBinding(rig, deform, binding) {
   return pose.get(binding);
 }
 
-function swayTransform(p, pose, angles, lift) {
+function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', outwardV = 0) {
   const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, line, halfWidth } = pose;
   const count = angles.length, n = 24 * count;
   const maxCurvature = 1.5 * count * Math.max(...angles.map((angle, i) => Math.abs(angle - (angles[i - 1] ?? 0))));
   // Wide curtains preserve their lateral offset. On narrow point-anchored
   // strands, limit how much of the tangent rotation the cross-section takes.
   const sectionTurn = line ? 0 : Math.min(1, Math.max(1, end) * (1 - p.fixedRatio) / (2 * halfWidth * maxCurvature));
-  const angleAt = t => {
-    const i = Math.min(count - 1, Math.floor(t * count));
-    const a = i === 0 ? 0 : angles[i - 1];
-    return a + (angles[i] - a) * smooth(t * count - i);
+  const interp = (values, t) => {
+    const c = values.length;
+    if (c === 1) return values[0] * smooth(t);
+    const i = Math.min(c - 1, Math.floor(t * c));
+    const a = i === 0 ? 0 : values[i - 1];
+    return a + (values[i] - a) * smooth(t * c - i);
   };
+  const angleAt = t => interp(angles, t);
+  const liftAt = t => interp(lifts, t);
   // Arc length in units of the free portion of the strand.
   const along = new Float64Array(n + 1), side = new Float64Array(n + 1);
   for (let i = 1; i <= n; i++) {
@@ -356,6 +567,8 @@ function swayTransform(p, pose, angles, lift) {
     along[i] = along[i - 1] + Math.cos(a) / n;
     side[i] = side[i - 1] + Math.sin(a) / n;
   }
+  const vCenter = line ? rootWidth * 0.5 : 0;
+  const vSpan = Math.max(1, line ? Math.abs(rootWidth) * 0.5 : halfWidth);
   return (x, y, out, i) => {
     const ax = x - ox, ay = y - oy;
     const u = ax * dx + ay * dy, v = -ax * dy + ay * dx;
@@ -369,10 +582,26 @@ function swayTransform(p, pose, angles, lift) {
     const tangent = fractional * Math.cos(mid) + (progress - t) * cos;
     const normal = fractional * Math.sin(mid) + (progress - t) * sin;
     const sectionAngle = a * sectionTurn;
-    const movedU = fixed + free * (along[k] + tangent) - v * Math.sin(sectionAngle);
-    const movedV = free * (side[k] + normal) + v * Math.cos(sectionAngle);
+    const localLift = liftAt(t);
+    let movedU = fixed + free * (along[k] + tangent) - v * Math.sin(sectionAngle);
+    let movedV = free * (side[k] + normal) + v * Math.cos(sectionAngle);
+    // Structural Y-bounce (air-drag bloom / gather): upward air lift (localLift < 0)
+    // fans wide curtains symmetrically outward and sweeps side locks away from the head;
+    // downward rebound (localLift > 0) gathers gently inward (capped at 55% so strands
+    // never over-compress or cross).
+    if (flare > 0 && localLift) {
+      const asym = localLift < 0 ? 1 : 0.55;
+      const bloom = -localLift * flare * asym;
+      const belly = 0.42 * Math.sin(Math.PI * Math.min(1, t * 0.92)) + 0.78 * smooth(t);
+      if (bloomMode === 'fan') {
+        const vNorm = clamp((v - vCenter) / vSpan, -1, 1);
+        movedV += vNorm * bloom * belly;
+      } else if (bloomMode === 'outward' && outwardV) {
+        movedV += outwardV * bloom * belly;
+      }
+    }
     out[i] = ox + dx * movedU - dy * movedV;
-    out[i + 1] = oy + dy * movedU + dx * movedV + lift * smooth(t);
+    out[i + 1] = oy + dy * movedU + dx * movedV + localLift;
   };
 }
 
@@ -385,29 +614,71 @@ function rigidTransform([px, py], angle, lift) {
   };
 }
 
+function jellyTransform(p, pose, angle, lift, squashAmount) {
+  const [px, py] = pose.origin;
+  const radius = Math.max(1, pose.radius);
+  const fixedR = radius * (p.fixedRatio ?? DEFAULT_JELLY_FIXED_RATIO);
+  const freeR = Math.max(1, radius - fixedR);
+  return (x, y, out, i) => {
+    const dx = x - px, dy = y - py;
+    const r = Math.hypot(dx, dy);
+    if (r <= fixedR) return;
+    const w = smooth(Math.min(1, (r - fixedR) / freeR));
+    const s = squashAmount ? Math.exp(w * squashAmount) : 1;
+    const sx = dx * s, sy = dy / s;
+    const a = w * angle;
+    const c = Math.cos(a), sn = Math.sin(a);
+    out[i] = px + c * sx - sn * sy;
+    out[i + 1] = py + sn * sx + c * sy + w * lift;
+  };
+}
+
 function primitiveState(binding, outputs) {
   const p = binding.primitive;
   const read = channel => {
     if (!channel) return 0;
     const values = outputs.get(channel.group);
-    return Object.hasOwn(values ?? {}, channel.id) ? clamp(values[channel.id], -1, 1) : 0;
+    if (!values) return 0;
+    const raw = typeof channel.id === 'symbol' ? values[channel.id] : (Object.hasOwn(values, channel.id) ? values[channel.id] : 0);
+    if (Array.isArray(raw)) return clamp(raw.at(-1) ?? 0, -1, 1);
+    return Number.isFinite(raw) ? clamp(raw, -1, 1) : 0;
   };
   const limit = p.maxAngle * rad;
   let direction = 0;
   const angles = binding.channels.map(channel => {
-    direction += typeof channel?.id === 'number'
+    const raw = typeof channel?.id === 'number'
       ? outputs.get(channel.group)?.[jointChannel]?.[channel.id - 1] ?? 0 : read(channel) * limit;
+    direction += raw;
+    if (p.type === 'jelly') return limit > 0 ? limit * Math.tanh(direction / limit) : 0;
     return clamp(direction, -limit, limit);
   });
-  const lift = read(binding.lift) * (p.verticalAmplitude ?? 0);
-  return { angles, lift };
+  const amp = p.verticalAmplitude ?? 0;
+  let lifts;
+  if (binding.lift?.id === verticalChannel) {
+    const raw = outputs.get(binding.lift.group)?.[verticalChannel];
+    const segCount = p.type === 'sway' ? p.segments : 1;
+    if (Array.isArray(raw)) {
+      lifts = Array.from({ length: segCount }, (_, idx) => clamp(raw[Math.min(raw.length - 1, idx)] ?? 0, -1, 1) * amp);
+    } else {
+      const v = Number.isFinite(raw) ? clamp(raw, -1, 1) * amp : 0;
+      lifts = Array.from({ length: segCount }, () => v);
+    }
+  } else {
+    const v = read(binding.lift) * amp;
+    lifts = [v];
+  }
+  const lift = lifts.at(-1) ?? 0;
+  const squash = p.type === 'jelly' ? read(binding.squash) * p.squash : 0;
+  return { angles, lifts, lift, squash };
 }
 
 function primitiveTransform(binding, pose, outputs) {
-  const { angles, lift } = primitiveState(binding, outputs);
-  if (lift || angles.some(Boolean)) {
+  const { angles, lifts, lift, squash } = primitiveState(binding, outputs);
+  if (lift || lifts.some(Boolean) || squash || angles.some(Boolean)) {
     const p = binding.primitive;
-    return p.type === 'rigid' ? rigidTransform(pose.origin, angles[0], lift) : swayTransform(p, pose, angles, lift);
+    if (p.type === 'rigid') return rigidTransform(pose.origin, angles[0], lift);
+    if (p.type === 'jelly') return jellyTransform(p, pose, angles[0], lift, squash);
+    return swayTransform(p, pose, angles, lifts, binding.flare, binding.bloomMode, binding.outwardV);
   }
 }
 
@@ -420,13 +691,19 @@ function createFrame(rig, outputs) {
   return {
     affects: (id, casterId) => !!bindings(id, casterId),
     states: () => [...rig.direct.values()].map(b => {
-      const { angles, lift } = primitiveState(b, outputs);
-      return { partId: b.part.id, groupId: b.group, angles: angles.map(angle => angle / rad), lift };
+      const { angles, lift, squash } = primitiveState(b, outputs);
+      return { partId: b.part.id, groupId: b.group, angles: angles.map(angle => angle / rad), lift,
+        ...(b.primitive.type === 'jelly' ? { squash } : {}) };
     }),
     anchors: (deform, guides = false) => [...rig.direct.values()].map(b => {
       const pose = posedBinding(rig, deform, b);
       const result = { partId: b.part.id, groupId: b.group, type: b.primitive.type, points: pose.line ? [...pose.origin, ...pose.line] : [...pose.origin] };
-      if (!guides || b.primitive.type !== 'sway') return result;
+      if (!guides) return result;
+      if (b.primitive.type === 'jelly') {
+        const fixedRadius = pose.radius * (b.primitive.fixedRatio ?? DEFAULT_JELLY_FIXED_RATIO);
+        return { ...result, radius: pose.radius, fixedRadius };
+      }
+      if (b.primitive.type !== 'sway') return result;
       const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, halfWidth, line } = pose;
       const at = (u, v) => [ox + dx * u - dy * v, oy + dy * u + dx * v];
       const boundary = v => {
@@ -462,17 +739,32 @@ export function createPhysicsEvaluator(nineAxisDoc, physicsDoc, channels) {
   return createFrame(createRig(nineAxisDoc, validatePhysics(physicsDoc, nineAxisDoc)), new Map(Object.entries(channels)));
 }
 
-function* extremeValues(ids, signs = [], i = 0) {
+function* extremeValues(ids, verticalSegments = 1, signs = [], i = 0) {
   if (i === ids.length) {
     const out = Object.create(null), angles = [];
+    let hasVertical = false;
     ids.forEach((id, j) => {
       if (typeof id === 'number') angles[id - 1] = signs[j] * Math.PI;
+      else if (id === verticalChannel) hasVertical = true;
       else out[id] = signs[j];
     });
-    yield { ...out, [jointChannel]: angles };
+    if (!hasVertical) {
+      yield { ...out, [jointChannel]: angles };
+      return;
+    }
+    const count = Math.max(1, verticalSegments);
+    for (let mask = 0; mask < (1 << count); mask++) {
+      const lifts = Array.from({ length: count }, (_, bit) => (mask & (1 << bit)) ? 1 : -1);
+      yield { ...out, [jointChannel]: angles, [verticalChannel]: lifts };
+    }
     return;
   }
-  for (const sign of [-1, 1]) { signs[i] = sign; yield* extremeValues(ids, signs, i + 1); }
+  if (ids[i] === verticalChannel) {
+    signs[i] = 1;
+    yield* extremeValues(ids, verticalSegments, signs, i + 1);
+    return;
+  }
+  for (const sign of [-1, 1]) { signs[i] = sign; yield* extremeValues(ids, verticalSegments, signs, i + 1); }
 }
 
 export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 } = {}) {
@@ -487,14 +779,20 @@ export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 }
     for (const { p, rest, cols, rows } of samples) {
       const list = rig.inherited.get(p.id) ?? [rig.direct.get(p.id)];
       const rigid = list.every(b => b.primitive.type === 'rigid');
-      const keys = new Map();
-      for (const b of list) collectChannels(keys, [...b.channels, b.lift]);
+      const keys = new Map(), verticalCounts = new Map();
+      for (const b of list) {
+        collectChannels(keys, [...b.channels, b.lift, b.squash]);
+        if (b.lift?.id === verticalChannel) {
+          const segs = b.primitive.type === 'sway' ? b.primitive.segments : 1;
+          verticalCounts.set(b.lift.group, Math.max(verticalCounts.get(b.lift.group) ?? 1, segs));
+        }
+      }
       const entries = [...keys];
       const values = new Map(), base = deform(p, rest);
       function check(i) {
         if (i < entries.length) {
           const [group, ids] = entries[i];
-          for (const extremes of extremeValues([...ids])) { values.set(group, extremes); check(i + 1); }
+          for (const extremes of extremeValues([...ids], verticalCounts.get(group) ?? 1)) { values.set(group, extremes); check(i + 1); }
           return;
         }
         const pts = createFrame(rig, values).apply(p.id, base, deform);

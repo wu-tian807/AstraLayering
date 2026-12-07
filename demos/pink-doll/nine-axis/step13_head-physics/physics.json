@@ -18,20 +18,26 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.36
+          "weight": 0.85,
+          "scale": 2.2
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.7
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.22
+          "weight": 0.3
         }
       ],
       "pendulum": [
         {
-          "length": 8,
-          "mobility": 0.5,
-          "delay": 0.48,
-          "acceleration": 1.28
+          "length": 7.2,
+          "mobility": 0.76,
+          "delay": 0.68,
+          "acceleration": 1.3
         }
       ],
       "outputs": [],
@@ -53,11 +59,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.32,
+          "fixedRatio": 0.3,
           "segments": 1,
-          "maxAngle": 6,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 1.25,
+          "maxAngle": 14,
+          "verticalAmplitude": 4.5,
+          "flare": 1,
           "followShadows": true
         }
       ]
@@ -69,20 +75,32 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.58
+          "weight": 0.92,
+          "scale": 3
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.75
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.38
+          "weight": 0.6
         }
       ],
       "pendulum": [
         {
-          "length": 10,
-          "mobility": 0.57,
-          "delay": 0.57,
-          "acceleration": 1.13
+          "length": 7.8,
+          "mobility": 0.82,
+          "delay": 0.7,
+          "acceleration": 1.32
+        },
+        {
+          "length": 6.4,
+          "mobility": 0.8,
+          "delay": 0.78,
+          "acceleration": 1.18
         }
       ],
       "outputs": [],
@@ -104,11 +122,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.35,
-          "segments": 1,
-          "maxAngle": 9,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 2.1,
+          "fixedRatio": 0.32,
+          "segments": 2,
+          "maxAngle": 20,
+          "verticalAmplitude": 6,
+          "flare": 1.5,
           "followShadows": true
         },
         {
@@ -128,11 +146,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.35,
-          "segments": 1,
-          "maxAngle": 9,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 2.1,
+          "fixedRatio": 0.32,
+          "segments": 2,
+          "maxAngle": 20,
+          "verticalAmplitude": 6,
+          "flare": 1.5,
           "followShadows": true
         }
       ]
@@ -144,7 +162,13 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.9
+          "weight": 1,
+          "scale": 4.2
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.82
         },
         {
           "param": "ParamAngleZ",
@@ -154,16 +178,22 @@
       ],
       "pendulum": [
         {
-          "length": 10.7,
-          "mobility": 0.615,
-          "delay": 0.8,
-          "acceleration": 1.65
+          "length": 8.2,
+          "mobility": 0.87,
+          "delay": 0.72,
+          "acceleration": 1.35
         },
         {
-          "length": 13.1,
-          "mobility": 0.655,
-          "delay": 0.93,
-          "acceleration": 1.33
+          "length": 7,
+          "mobility": 0.86,
+          "delay": 0.79,
+          "acceleration": 1.22
+        },
+        {
+          "length": 5.9,
+          "mobility": 0.85,
+          "delay": 0.86,
+          "acceleration": 1.1
         }
       ],
       "outputs": [],
@@ -179,11 +209,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.18,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 4.6,
+          "fixedRatio": 0.16,
+          "segments": 3,
+          "maxAngle": 32,
+          "verticalAmplitude": 9.5,
+          "flare": 2.1,
           "followShadows": true
         }
       ]
@@ -195,7 +225,13 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.86
+          "weight": 0.96,
+          "scale": 4.2
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.8
         },
         {
           "param": "ParamAngleZ",
@@ -205,16 +241,22 @@
       ],
       "pendulum": [
         {
-          "length": 11.5,
-          "mobility": 0.605,
-          "delay": 0.82,
-          "acceleration": 1.65
+          "length": 8.6,
+          "mobility": 0.86,
+          "delay": 0.75,
+          "acceleration": 1.32
         },
         {
-          "length": 13.9,
-          "mobility": 0.645,
-          "delay": 0.95,
-          "acceleration": 1.33
+          "length": 7.3,
+          "mobility": 0.85,
+          "delay": 0.82,
+          "acceleration": 1.2
+        },
+        {
+          "length": 6.1,
+          "mobility": 0.84,
+          "delay": 0.89,
+          "acceleration": 1.08
         }
       ],
       "outputs": [],
@@ -230,11 +272,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.18,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 4.4,
+          "fixedRatio": 0.16,
+          "segments": 3,
+          "maxAngle": 32,
+          "verticalAmplitude": 9,
+          "flare": 2.1,
           "followShadows": true
         }
       ]
@@ -246,7 +288,13 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.83
+          "weight": 0.94,
+          "scale": 4.3
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.8
         },
         {
           "param": "ParamAngleZ",
@@ -256,16 +304,22 @@
       ],
       "pendulum": [
         {
-          "length": 13.9,
-          "mobility": 0.625,
-          "delay": 0.88,
-          "acceleration": 1.65
+          "length": 9,
+          "mobility": 0.86,
+          "delay": 0.78,
+          "acceleration": 1.28
         },
         {
-          "length": 15.6,
-          "mobility": 0.665,
-          "delay": 0.98,
-          "acceleration": 1.33
+          "length": 7.6,
+          "mobility": 0.85,
+          "delay": 0.85,
+          "acceleration": 1.16
+        },
+        {
+          "length": 6.4,
+          "mobility": 0.84,
+          "delay": 0.92,
+          "acceleration": 1.05
         }
       ],
       "outputs": [],
@@ -288,10 +342,10 @@
             1
           ],
           "fixedRatio": 0.12,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 3.9,
+          "segments": 3,
+          "maxAngle": 28,
+          "verticalAmplitude": 9.5,
+          "flare": 2.3,
           "followShadows": true
         },
         {
@@ -312,10 +366,10 @@
             1
           ],
           "fixedRatio": 0.145782,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 3.9,
+          "segments": 3,
+          "maxAngle": 28,
+          "verticalAmplitude": 9.5,
+          "flare": 2.3,
           "followShadows": true
         }
       ]
@@ -327,7 +381,13 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 1
+          "weight": 1,
+          "scale": 4.5
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.85
         },
         {
           "param": "ParamAngleZ",
@@ -337,16 +397,22 @@
       ],
       "pendulum": [
         {
-          "length": 12.3,
-          "mobility": 0.605,
-          "delay": 0.81,
-          "acceleration": 1.65
+          "length": 8.4,
+          "mobility": 0.87,
+          "delay": 0.74,
+          "acceleration": 1.32
         },
         {
-          "length": 15.6,
-          "mobility": 0.665,
-          "delay": 0.99,
-          "acceleration": 1.33
+          "length": 7.1,
+          "mobility": 0.86,
+          "delay": 0.81,
+          "acceleration": 1.2
+        },
+        {
+          "length": 6,
+          "mobility": 0.85,
+          "delay": 0.88,
+          "acceleration": 1.08
         }
       ],
       "outputs": [],
@@ -368,11 +434,11 @@
             0,
             1
           ],
-          "fixedRatio": 0.21,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 5.1,
+          "fixedRatio": 0.18,
+          "segments": 3,
+          "maxAngle": 34,
+          "verticalAmplitude": 10.5,
+          "flare": 2.5,
           "followShadows": true
         }
       ]
@@ -384,7 +450,13 @@
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.96
+          "weight": 0.96,
+          "scale": 4.5
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.83
         },
         {
           "param": "ParamAngleZ",
@@ -394,16 +466,22 @@
       ],
       "pendulum": [
         {
-          "length": 13.1,
-          "mobility": 0.605,
-          "delay": 0.84,
-          "acceleration": 1.65
+          "length": 8.8,
+          "mobility": 0.86,
+          "delay": 0.77,
+          "acceleration": 1.3
         },
         {
-          "length": 16.4,
-          "mobility": 0.655,
-          "delay": 1,
-          "acceleration": 1.33
+          "length": 7.4,
+          "mobility": 0.85,
+          "delay": 0.84,
+          "acceleration": 1.18
+        },
+        {
+          "length": 6.2,
+          "mobility": 0.84,
+          "delay": 0.91,
+          "acceleration": 1.06
         }
       ],
       "outputs": [],
@@ -425,99 +503,60 @@
             0,
             1
           ],
-          "fixedRatio": 0.21,
-          "segments": 2,
-          "maxAngle": 21,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 4.9,
+          "fixedRatio": 0.18,
+          "segments": 3,
+          "maxAngle": 34,
+          "verticalAmplitude": 10,
+          "flare": 2.5,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "bow-tail",
-      "name": "黑蝴蝶结下缘",
+      "id": "bow-jelly",
+      "name": "黑蝴蝶结（果冻弹性）",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
-          "weight": 0.42
+          "weight": 0.95,
+          "scale": 3.2
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 0.85
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.31
+          "weight": 0.18
         }
       ],
       "pendulum": [
         {
-          "length": 7,
-          "mobility": 0.48,
-          "delay": 0.41,
-          "acceleration": 1.3
+          "length": 6.2,
+          "mobility": 0.89,
+          "delay": 0.58,
+          "acceleration": 1.5
         }
       ],
       "outputs": [],
       "primitives": [
         {
           "partId": "head_accessories/bow",
-          "type": "sway",
+          "type": "jelly",
           "anchor": [
-            [
-              467,
-              85
-            ],
-            [
-              512,
-              87
-            ]
-          ],
-          "direction": [
-            0,
-            1
+            512,
+            86
           ],
           "fixedRatio": 0.22,
-          "segments": 1,
-          "maxAngle": 5.8,
-          "outputY": "pitch-lift/lift",
-          "verticalAmplitude": 0.48,
+          "maxAngle": 15,
+          "squash": 0.13,
+          "verticalAmplitude": 6.5,
           "followShadows": true
         }
       ]
-    },
-    {
-      "id": "pitch-lift",
-      "name": "俯仰惯性升降",
-      "gravity": [
-        0.9,
-        1
-      ],
-      "inputs": [
-        {
-          "param": "ParamAngleY",
-          "type": "y",
-          "weight": 1
-        }
-      ],
-      "pendulum": [
-        {
-          "length": 5,
-          "mobility": 0.58,
-          "delay": 0.67,
-          "acceleration": 1.05
-        }
-      ],
-      "outputs": [
-        {
-          "id": "lift",
-          "type": "y",
-          "vertex": 1,
-          "scale": 2.55,
-          "weight": 1,
-          "reflect": true
-        }
-      ],
-      "primitives": []
     }
   ]
 }

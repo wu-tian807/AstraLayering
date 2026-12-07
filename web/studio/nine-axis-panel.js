@@ -555,7 +555,7 @@ export class HeadNineAxisPanel {
   }
   previewFullHead() { this.level = this.modes.findLast(mode => mode.available)?.id ?? this.level; }
   activate(authoring, inSharedPreview = authoring, physicsMode = false, following = false, linked = false) {
-    const active = inSharedPreview && (authoring || physicsMode || following);
+    const active = inSharedPreview && (authoring || physicsMode || following || linked);
     if (active === this.active && authoring === this.authoring && physicsMode === this.physicsMode &&
         following === this.following && linked === this.linked) return;
     const workspaceChanged = authoring !== this.authoring || physicsMode !== Boolean(this.physicsMode) || linked !== this.linked;
