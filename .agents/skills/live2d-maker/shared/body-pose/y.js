@@ -1,4 +1,4 @@
-import { SIDES, between, blend, bodyYLegPose, clamp, mix, object, smooth, translated } from './common.js';
+import { SIDES, between, blend, bodyYLegPose, clamp, legPose, mix, object, smooth, translated } from './common.js';
 
 const KNEE_STYLES = ['inward', 'straight', 'outward'];
 
@@ -46,9 +46,14 @@ export function bodyYFrame(rig, pose, amount, shoulders = {}) {
     : 0;
   const upper = y => 1 - smooth(rig.chest[1], rig.pelvis[1], y);
   const depthTaper = y => smooth(rig.neckBase[1], rig.chest[1], y) * upper(y);
-  const legs = rig.framing === 'full-body' ? Object.fromEntries(SIDES.map(side => [side,
-    bodyYLegPose(rig.legs[side], drop, pose.footLock === 'both' || pose.footLock === side,
-      pose.kneeStyle ?? 'inward', pose.kneeBend ?? .55, rig.pelvis[0])])) : undefined;
+  // Preserve legacy 2-bone IK overlay kinematics for pre-upgrade saved poses that omit kneeStyle.
+  const legacyLegs = pose.kneeStyle === undefined;
+  const legs = rig.framing === 'full-body' ? Object.fromEntries(SIDES.map(side => {
+    const locked = pose.footLock === 'both' || pose.footLock === side;
+    return [side, legacyLegs
+      ? legPose(rig.legs[side], [0, drop], locked)
+      : bodyYLegPose(rig.legs[side], drop, locked, pose.kneeStyle, pose.kneeBend ?? .55, rig.pelvis[0])];
+  })) : undefined;
   const shoulderY = drop + shoulderShift;
   const hipStart = legs ? Math.min(...SIDES.map(s => rig.legs[s].hip[1])) : rig.pelvis[1];
   const hipBand = legs ? Math.min(...SIDES.map(s => rig.legs[s].knee[1] - rig.legs[s].hip[1])) * .48 : 1;

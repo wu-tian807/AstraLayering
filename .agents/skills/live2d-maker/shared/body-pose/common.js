@@ -12,7 +12,11 @@ export const REGIONS = ['upper_body', 'pelvis', 'legs', 'leg_left', 'leg_right',
 export const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const blend = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
-export const smooth = (a, b, y) => { const t = clamp((y - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, y) => {
+  if (a === b) return y >= b ? 1 : 0;
+  const t = clamp((y - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
 export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const angle = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 export const deltaAngle = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -106,12 +110,22 @@ export function legPose(rest, [dx, dy], locked) {
     ankle = rest.ankle;
     const span = distance(hip, ankle);
     const maxRigid = thigh + shin;
-    // Straight standing legs (|restKnee| < 0.08 rad) have an infinite-slope acos singularity
-    // in 2-bone IK; track the hip-to-ankle chord smoothly with frontal perspective tolerance.
+    // Straight or near-straight standing legs (|restKnee| < 0.08 rad) have an infinite-slope acos
+    // singularity in 2-bone IK; track the hip-to-ankle chord while carrying the rotated neutral
+    // knee offset so small calibrated bends stay continuous through neutral.
     if (Math.abs(restKnee) < .08 || span >= maxRigid - 1e-8) {
       reachable = span > 1e-8 && span >= maxRigid * .72 && span <= maxRigid * 1.06 + 1e-8;
       const ratio = thigh / Math.max(1e-8, maxRigid);
-      knee = [mix(hip[0], ankle[0], ratio), mix(hip[1], ankle[1], ratio)];
+      const restChord = blend(rest.hip, rest.ankle, ratio);
+      const ox = rest.knee[0] - restChord[0], oy = rest.knee[1] - restChord[1];
+      const chordRot = deltaAngle(angle(hip, ankle), angle(rest.hip, rest.ankle));
+      const cc = Math.cos(chordRot), ss = Math.sin(chordRot);
+      const stretchTaper = span > maxRigid ? clamp(1 - (span - maxRigid) / Math.max(1, maxRigid * .04)) : 1;
+      const chord = blend(hip, ankle, ratio);
+      knee = [
+        chord[0] + (ox * cc - oy * ss) * stretchTaper,
+        chord[1] + (ox * ss + oy * cc) * stretchTaper,
+      ];
     } else {
       reachable = span > 1e-8 && span >= Math.abs(thigh - shin) - 1e-8 && span <= maxRigid + 1e-8;
       const bend = (rest.kneeBendSign ?? (Math.sign(restKnee) || 1))

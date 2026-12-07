@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { bodyKraCatalog, bindBodyKraDocument } from './kra-materials.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
+import { fromTaskPath } from '../shared/task-paths.ts';
 import { bodyCapabilities, bodyNodes, checkBodyWarpGeometry, validateBodyNineAxis, type BodyNineAxis } from '../shared/body-nine-axis-model.js';
 import {
   BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, guessBodyRig, solveBodyY, suggestBodyY, validateBodyRig, validateBodyYPose,
@@ -69,7 +70,7 @@ export async function readBodyDraft(directory: string, upstream: string): Promis
 async function readHeadMetrics(taskRoot: string, doc: BodyNineAxis): Promise<HeadProportionInput | undefined> {
   const rel = doc.source?.upstreamHeadModel;
   if (!rel) return undefined;
-  const text = await optionalText(join(taskRoot, rel));
+  const text = await optionalText(fromTaskPath(taskRoot, rel));
   if (!text) return undefined;
   try {
     const headDoc = JSON.parse(text) as { parts?: { id?: string; bbox?: number[] }[] };
@@ -109,16 +110,21 @@ export function createBodyRigTool(directory: string, upstream: string, options: 
     let rig = args.rig !== undefined ? validateBodyRig(args.rig, doc) : saved ?? guessBodyRig(doc);
     let diagnostics = saved?.diagnostics;
     let poses = saved?.solveY;
+    let solveInputs: BodyYPoses | undefined = args.rig !== undefined ? poses : undefined;
     if (args.solveY !== undefined) {
       if (!args.solveY || typeof args.solveY !== 'object' || !args.solveY.down && !args.solveY.up) throw Error('solveY 需要 down 或 up');
+      solveInputs = args.rig !== undefined ? { ...poses, ...args.solveY } : args.solveY;
       poses = { ...poses, ...args.solveY };
     }
     const bindingOptions = catalog ? { attachments: catalog.attachments } : undefined;
     if (writes) {
       let modelText: string | undefined;
-      if (poses) {
-        const solved = solveBodyY(doc, rig, poses, bindingOptions);
-        ({ doc, rig, diagnostics, poses } = solved);
+      if (solveInputs) {
+        const solved = solveBodyY(doc, rig, solveInputs, bindingOptions);
+        doc = solved.doc;
+        rig = solved.rig;
+        poses = args.rig !== undefined ? solved.poses : { ...saved?.solveY, ...solved.poses };
+        diagnostics = args.rig !== undefined ? solved.diagnostics : { y: { ...saved?.diagnostics?.y, ...solved.diagnostics.y } };
         modelText = serializeCompact(doc);
       }
       signal.throwIfAborted();

@@ -186,6 +186,26 @@ test('Body Y supports inward, straight and outward kneeStyle, suggests proportio
     assert.ok(d.anchorErrorPx < .5);
     assert.ok(d.minJacobian >= MIN_BODY_JACOBIAN);
   }
+
+  // Zero-height neck band (headPivot[1] === neckBase[1]) stays finite with muscleFlow enabled.
+  const zeroNeckRig: BodyRig = { ...rig, headPivot: [100, rig.neckBase[1]] };
+  const zeroNeckSolved = solveBodyY(doc(), zeroNeckRig, suggestBodyY(zeroNeckRig));
+  assert.ok(zeroNeckSolved.diagnostics.y.down!.minJacobian >= MIN_BODY_JACOBIAN);
+
+  // Near-straight knee (< 4.6 deg rest bend) remains continuous through neutral during Body X sway.
+  const slightBendRig = structuredClone(straightRig);
+  slightBendRig.legs!.left.knee[0] -= 1.8;
+  slightBendRig.legs!.right.knee[0] += 1.8;
+  const xSlight = solveBodyX(solveBodyY(doc(), slightBendRig, suggestBodyY(slightBendRig)).doc, slightBendRig, xPlan, {});
+  const tinyPose = bodyRigPose(slightBendRig, undefined, undefined, 0, { value: .01, ...xSlight, plan: xPlan });
+  close(tinyPose.legs!.left.knee, slightBendRig.legs!.left.knee, .15);
+  close(tinyPose.legs!.right.knee, slightBendRig.legs!.right.knee, .15);
+
+  // Legacy saved Body Y pose without kneeStyle preserves 2-bone IK overlay kinematics.
+  const legacyOverlay = bodyRigPose(rig, { down: { pelvisDrop: 8, upperPitch: 2, footLock: 'both' } }, undefined, -10);
+  const length = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  close([length(legacyOverlay.legs!.left.hip, legacyOverlay.legs!.left.knee)],
+    [length(rig.legs!.left.hip, rig.legs!.left.knee)], .05);
 });
 
 test('Body Y limits unreachable extent, supports single-foot lock, and uses rigid motion with depth on a cropped character', () => {
@@ -264,9 +284,15 @@ test('solve_body_rig inspects without writing, persists calibration, rejects sta
   await assert.rejects(() => invoke(tool, { solveY, revision: read.revision }, t.signal), /revision/);
   await invoke(tool, { solveY: { down: solveY.down }, revision: calibration.revision }, t.signal);
   await assert.rejects(() => verifyBodyYDelivery(step), /交付/);
+  const downBaked = JSON.parse(await readFile(join(step, 'deformers.json'), 'utf8'));
   const update = await invoke(tool, {}, t.signal);
   const saved = await invoke(tool, { solveY: { up: solveY.up }, revision: update.revision }, t.signal);
   assert.ok(saved.diagnostics.y.down && saved.diagnostics.y.up);
+  const bothBaked = JSON.parse(await readFile(join(step, 'deformers.json'), 'utf8'));
+  assert.deepEqual(
+    bothBaked.parts.map((p: { keyformsY: Record<string, unknown> }) => p.keyformsY['-10']),
+    downBaked.parts.map((p: { keyformsY: Record<string, unknown> }) => p.keyformsY['-10']),
+  );
   assert.equal((await invoke(tool, {}, t.signal)).revision, saved.revision);
   await verifyBodyYDelivery(step);
   await assert.rejects(access(join(step, 'body.json')), { code: 'ENOENT' });
