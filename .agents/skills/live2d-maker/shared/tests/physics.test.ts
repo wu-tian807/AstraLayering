@@ -679,3 +679,39 @@ test('geometry check tests opposing multi-segment lifts, and world roll/translat
   // Under +30° roll, downward world +Y has a positive head-local +X component (sin(30°) > 0).
   assert.ok(sim.snapshot().groups[0].nodes[0][0] > 0.1, 'expected world +Y to project into head-local X under roll');
 });
+
+test('structural Y-bloom scales identically across 1K and 4K canvas resolutions', () => {
+  const buildScaled = (s: number) => {
+    const lock = part('lock');
+    lock.bbox = [40 * s, 20 * s, 60 * s, 140 * s];
+    lock.textureBounds = [40 * s, 20 * s, 20 * s, 120 * s];
+    const pts = lattice(lock), neutral: Point[] = [];
+    for (let i = 0; i < pts.length; i += 2) neutral.push([pts[i], pts[i + 1]]);
+    lock.keyforms = { 0: neutral };
+    delete lock.keyformsY;
+    const doc = model(lock);
+    doc.canvas = [200 * s, 200 * s];
+    doc.view = { x: 0, y: 0, width: 200 * s, height: 200 * s };
+    doc.headRoll = { pivot: [100 * s, 20 * s], parts: ['lock'] };
+    const config: PhysicsDocument = {
+      version: 1, kind: 'physics', groups: [{
+        id: 'lock', name: 'Lock',
+        inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1 }],
+        pendulum: [{ length: 7, mobility: .85, delay: .7, acceleration: 1.2 }],
+        outputs: [],
+        primitives: [{ type: 'sway', partId: 'lock', anchor: [50 * s, 20 * s], direction: [0, 1],
+          fixedRatio: .2, segments: 1, maxAngle: 30, verticalAmplitude: 6 * s, flare: 2.2 }],
+      }],
+    };
+    const sim = new PhysicsSimulation(config, doc);
+    for (let f = 1; f <= 12; f++) sim.step(1 / 60, { ParamAngleY: -25 * f / 12 });
+    const deform = createPointDeformer(doc, 0, 0);
+    const tip = new Float32Array([50 * s, 140 * s]);
+    const moved = sim.evaluator()!.apply('lock', tip, deform);
+    return { dxNorm: (moved[0] - tip[0]) / s, dyNorm: (moved[1] - tip[1]) / s };
+  };
+  const low = buildScaled(1), high = buildScaled(4);
+  assert.ok(low.dxNorm < -1, `expected outward leftward flare, got ${low.dxNorm}`);
+  near(low.dxNorm, high.dxNorm, 1e-4);
+  near(low.dyNorm, high.dyNorm, 1e-4);
+});

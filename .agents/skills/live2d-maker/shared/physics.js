@@ -487,6 +487,7 @@ function collectChannels(keys, channels) {
 function createRig(doc, physicsDoc) {
   const parts = new Map(doc.parts.map(p => [p.id, p])), direct = new Map(), inherited = new Map();
   const groups = physicsDoc.groups, usedChannels = new Map();
+  const headSpan = Math.max(60, doc.view?.width ?? (doc.canvas?.[0] ? doc.canvas[0] * 0.35 : 300));
   const headCenterX = doc.headRoll?.pivot?.[0] ?? (doc.view ? doc.view.x + doc.view.width / 2 : (doc.canvas?.[0] ?? 512) / 2);
   const add = (id, binding) => {
     if (!inherited.has(id)) inherited.set(id, []);
@@ -508,8 +509,8 @@ function createRig(doc, physicsDoc) {
         : (p.verticalAmplitude ? { group: g.id, id: verticalChannel } : undefined);
       const squash = p.type === 'jelly' && p.squash ? { group: g.id, id: squashChannel } : undefined;
       collectChannels(usedChannels, [...channels, lift, squash]);
-      // Infer structural Y-bloom mode for sway primitives: wide centered curtains fan out
-      // symmetrically from their centerline; left/right locks sweep outward away from headCenterX.
+      // Infer structural Y-bloom mode for sway primitives using headSpan-relative thresholds
+      // so behavior stays identical from 1K to 4K canvases.
       let bloomMode = 'none', outwardV = 0;
       const flare = p.type === 'sway' ? (p.flare ?? (lift?.id === verticalChannel ? DEFAULT_SWAY_FLARE : 0)) : 0;
       if (p.type === 'sway' && flare > 0) {
@@ -517,14 +518,14 @@ function createRig(doc, physicsDoc) {
         if (line) {
           const minX = Math.min(line[0][0], line[1][0]), maxX = Math.max(line[0][0], line[1][0]);
           const width = maxX - minX, midX = (minX + maxX) * 0.5;
-          if (width >= 60 && minX < headCenterX && maxX > headCenterX) bloomMode = 'fan';
+          if (width >= headSpan * 0.18 && minX < headCenterX && maxX > headCenterX) bloomMode = 'fan';
           else {
             bloomMode = 'outward';
             outwardV = -Math.sign(midX - headCenterX) * Math.sign(p.direction[1] || 1);
           }
         } else {
           const dx = p.anchor[0] - headCenterX;
-          if (Math.abs(dx) >= 12) {
+          if (Math.abs(dx) >= headSpan * 0.04) {
             bloomMode = 'outward';
             outwardV = -Math.sign(dx) * Math.sign(p.direction[1] || 1);
           } else bloomMode = 'fan';
@@ -548,18 +549,20 @@ function posedBinding(rig, deform, binding) {
 function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', outwardV = 0) {
   const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, line, halfWidth } = pose;
   const count = angles.length, n = 24 * count;
-  // Smooth C-infinity asymmetric bloom gain: fuller outward lift on downward drop (L < 0),
-  // gentler inward gather on rebound (L > 0), with zero derivative kink across L = 0.
-  const smoothBloom = L => -L * (0.78 + 0.22 * Math.tanh(-L * 0.35));
+  const amp = Math.max(1e-6, p.verticalAmplitude ?? 0);
+  // Dimensionless C-infinity asymmetric bloom gain on normalized lift u in [-1, 1]:
+  // resolution-invariant from 1K to 4K canvases, zero derivative kink across u = 0.
+  const smoothNorm = u => -u * (0.78 + 0.22 * Math.tanh(-u * 2.5));
   // For left/right locks ('outward'), express structural Y-bloom as an arc-length-preserving
   // outward bend angle rather than shearing the strand sideways.
-  const effectiveAngles = (flare > 0 && bloomMode === 'outward' && outwardV)
+  const effectiveAngles = (flare > 0 && bloomMode === 'outward' && outwardV && p.verticalAmplitude > 0)
     ? angles.map((angle, idx) => {
         const segLift = lifts[Math.min(lifts.length - 1, idx)] ?? 0;
         if (!segLift) return angle;
         const limit = p.maxAngle * rad;
+        const u = clamp(segLift / amp, -1, 1);
         // outwardV (+1 = canvas-left, -1 = canvas-right); positive sway angle bends toward +v (left).
-        const flareAngle = outwardV * smoothBloom(segLift) * flare * 0.0055;
+        const flareAngle = outwardV * smoothNorm(u) * flare * 0.05;
         return clamp(angle + flareAngle, -limit, limit);
       })
     : angles;
@@ -602,9 +605,9 @@ function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', ou
     let movedU = fixed + free * (along[k] + tangent) - v * Math.sin(sectionAngle);
     let movedV = free * (side[k] + normal) + v * Math.cos(sectionAngle);
     // For wide centered curtains ('fan'), apply a subtle, smooth lateral airy puff
-    // without ballooning the inner hair texture.
-    if (flare > 0 && bloomMode === 'fan' && localLift) {
-      const bloom = smoothBloom(localLift) * flare * 0.42;
+    // proportional to verticalAmplitude without ballooning the inner hair texture.
+    if (flare > 0 && bloomMode === 'fan' && localLift && p.verticalAmplitude > 0) {
+      const bloom = smoothNorm(clamp(localLift / amp, -1, 1)) * amp * flare * 0.42;
       const vNorm = clamp((v - vCenter) / vSpan, -1, 1);
       movedV += Math.sin(vNorm * Math.PI * 0.5) * bloom * smooth(t);
     }
