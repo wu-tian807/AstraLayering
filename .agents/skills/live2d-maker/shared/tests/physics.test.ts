@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsPrimitive, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
+import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsJellyPrimitive, type PhysicsPrimitive, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
 import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
 import { flatPaintStack } from './paint-stack-fixture.ts';
 
@@ -423,4 +423,295 @@ test('renderer reuses the XY pose and updates only affected geometry before fina
   const previous = [...pos('strand').array];
   renderer.draw(frame, 30, 0, shown, undefined, 0, { physics: physics(.65) });
   assert.notDeepEqual([...pos('strand').array], previous);
+});
+
+test('input.scale amplifies yaw inertia without disturbing 1:1 gravity roll', () => {
+  const doc = model(part('strand'));
+  const make = (scale?: number): PhysicsDocument => ({
+    version: 1, kind: 'physics', groups: [{
+      id: 'hair', name: 'Hair',
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1, ...(scale !== undefined ? { scale } : {}) },
+        { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+      pendulum: [{ length: 10, mobility: .9, delay: .85, acceleration: 1.2 }],
+      outputs: [], primitives: [{ ...sway, segments: 1, outputY: undefined, verticalAmplitude: 0, maxAngle: 25 }],
+    }],
+  });
+  const baseSim = new PhysicsSimulation(make(1), doc);
+  const scaledSim = new PhysicsSimulation(make(4), doc);
+  let basePeak = 0, scaledPeak = 0;
+  for (let i = 1; i <= 20; i++) {
+    const x = 25 * Math.min(1, i / 12);
+    baseSim.step(1 / 60, { ParamAngleX: x });
+    scaledSim.step(1 / 60, { ParamAngleX: x });
+    basePeak = Math.max(basePeak, Math.abs(baseSim.evaluator()!.states()[0].angles[0]));
+    scaledPeak = Math.max(scaledPeak, Math.abs(scaledSim.evaluator()!.states()[0].angles[0]));
+  }
+  assert.ok(scaledPeak > basePeak * 2.5, `scaled yaw (${scaledPeak}) should clearly exceed unscaled (${basePeak})`);
+  // Steady-state roll remains exact 1:1 vertical hang under gravity regardless of input.scale.
+  run(scaledSim, 480, 60, { ParamAngleZ: 15 });
+  near(scaledSim.evaluator()!.states()[0].angles[0], -15);
+  assert.equal(scaledSim.snapshot().settled, true);
+});
+
+test('built-in vertical spring responds to head nod and world Body Y motion without tilted gravity', () => {
+  const strand = part('strand'), doc = model(strand);
+  const config: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'hair', name: 'Hair',
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1, scale: 3 },
+        { param: 'ParamAngleY', type: 'y', weight: .7 },
+        { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+      pendulum: [{ length: 8, mobility: .88, delay: .85, acceleration: 1.1 }],
+      outputs: [],
+      primitives: [{ ...sway, segments: 1, outputY: undefined, verticalAmplitude: 8 }],
+    }],
+  };
+  const sim = new PhysicsSimulation(config, doc);
+  // Nod down (ParamAngleY -> -25): tips initially lag UP (negative lift), then overshoot DOWN (positive lift), then settle to 0.
+  let minLift = 0, maxLift = 0;
+  for (let i = 1; i <= 90; i++) {
+    const y = -25 * Math.min(1, i / 12);
+    sim.step(1 / 60, { ParamAngleY: y });
+    const lift = sim.evaluator()!.states()[0].lift;
+    minLift = Math.min(minLift, lift);
+    maxLift = Math.max(maxLift, lift);
+  }
+  assert.ok(minLift < -1.5, `expected upward inertia lag on nod down, got ${minLift}`);
+  assert.ok(maxLift > 0.5, `expected downward rebound overshoot after nod stop, got ${maxLift}`);
+  run(sim, 360, 60, { ParamAngleY: -25 });
+  assert.equal(sim.evaluator()!.states()[0].lift, 0);
+  assert.equal(sim.snapshot().settled, true);
+
+  // World motion (Body Y crouch down + Body X sway + Body Z tilt) drives hair automatically.
+  sim.reset();
+  let crouchMin = 0, swayPeak = 0;
+  for (let i = 1; i <= 45; i++) {
+    const t = Math.min(1, i / 14);
+    sim.step(1 / 60, {}, { x: 0.2 * t, y: 0.3 * t, angle: 8 * t });
+    const st = sim.evaluator()!.states()[0];
+    crouchMin = Math.min(crouchMin, st.lift);
+    swayPeak = Math.max(swayPeak, Math.abs(st.angles[0]));
+  }
+  assert.ok(crouchMin < -2, `expected Body Y crouch upward lag, got ${crouchMin}`);
+  assert.ok(swayPeak > 5, `expected Body X/Z world swing, got ${swayPeak}`);
+  for (let i = 0; i < 480; i++) sim.step(1 / 60, {}, { x: 0.2, y: 0.3, angle: 8 });
+  // Held world tilt angle = +8° -> steady-state 1:1 vertical hang at -8° with 0 vertical lift.
+  near(sim.evaluator()!.states()[0].angles[0], -8);
+  assert.equal(sim.evaluator()!.states()[0].lift, 0);
+  assert.equal(sim.snapshot().settled, true);
+  assert.equal(checkPhysicsGeometry(doc, config), true);
+});
+
+test('jelly primitive pins the knot core, applies area-preserving squash and tilt on outer wings, and checks geometry', () => {
+  const bow = part('bow');
+  bow.bbox = [100, 50, 200, 130];
+  bow.textureBounds = [100, 50, 100, 80];
+  const basePts = lattice(bow), neutral: Point[] = [];
+  for (let i = 0; i < basePts.length; i += 2) neutral.push([basePts[i], basePts[i + 1]]);
+  bow.keyforms = { 0: neutral };
+  delete bow.keyformsY;
+  const doc = model(bow);
+  const jelly: PhysicsJellyPrimitive = {
+    type: 'jelly', partId: 'bow', anchor: [150, 90], fixedRatio: 0.2,
+    maxAngle: 12, squash: 0.12, verticalAmplitude: 5,
+  };
+  const config: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'bow', name: 'Bow',
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1, scale: 3 },
+        { param: 'ParamAngleY', type: 'y', weight: .7 },
+        { param: 'ParamAngleZ', type: 'angle', weight: .15 }],
+      pendulum: [{ length: 6, mobility: .88, delay: .75, acceleration: 1.3 }],
+      outputs: [], primitives: [jelly],
+    }],
+  };
+  // Validation checks
+  assert.equal(validatePhysics(config, doc).groups[0].primitives[0].type, 'jelly');
+  for (const [invalid, field] of [
+    [{ anchor: [[150, 90], [160, 90]] }, /anchor/],
+    [{ fixedRatio: 0.8 }, /fixedRatio/],
+    [{ maxAngle: 60 }, /maxAngle/],
+    [{ squash: 0.5 }, /squash/],
+  ] as const) {
+    const bad = structuredClone(config);
+    Object.assign(bad.groups[0].primitives[0], invalid);
+    assert.throws(() => validatePhysics(bad, doc), field);
+  }
+  const sim = new PhysicsSimulation(config, doc);
+  const deform = createPointDeformer(doc, 0, 0);
+  const samplePts = new Float32Array([150, 90, 152, 90, 100, 50, 200, 130]);
+  let maxSquash = 0, maxWingMove = 0;
+  for (let i = 1; i <= 60; i++) {
+    const t = Math.min(1, i / 10);
+    sim.step(1 / 60, { ParamAngleX: 25 * t, ParamAngleY: -20 * t });
+    const ev = sim.evaluator()!;
+    const moved = ev.apply('bow', samplePts, deform);
+    // Knot center & inner core (r <= 0.2 * radius) stay strictly pinned.
+    assert.deepEqual([...moved.slice(0, 4)], [150, 90, 152, 90]);
+    maxWingMove = Math.max(maxWingMove, Math.hypot(moved[4] - 100, moved[5] - 50));
+    maxSquash = Math.max(maxSquash, Math.abs(ev.states()[0].squash ?? 0));
+  }
+  assert.ok(maxWingMove > 2, `expected visible outer wing deformation, got ${maxWingMove}`);
+  assert.ok(maxSquash > 0.02, `expected lagged jelly squash, got ${maxSquash}`);
+  // Guides expose knot point, outer radius, and fixed core radius.
+  const [guide] = sim.evaluator()!.anchors(deform, true);
+  assert.equal(guide.type, 'jelly');
+  assert.deepEqual(guide.points, [150, 90]);
+  assert.ok((guide.radius ?? 0) > 60 && (guide.fixedRadius ?? 0) > 10);
+  // Settles cleanly back to 0 squash and small gravity tilt at held pose.
+  run(sim, 360, 60, { ParamAngleX: 25, ParamAngleY: -20 });
+  assert.equal(sim.evaluator()!.states()[0].squash, 0);
+  assert.equal(sim.evaluator()!.states()[0].lift, 0);
+  assert.equal(sim.snapshot().settled, true);
+  assert.equal(checkPhysicsGeometry(doc, config), true);
+  // Absurd vertical amplitude still triggers mesh fold check on jelly.
+  const folding = structuredClone(config);
+  folding.groups[0].primitives[0].verticalAmplitude = 500;
+  assert.throws(() => checkPhysicsGeometry(doc, folding), /网格折叠/);
+});
+
+test('3-segment descending whip produces elastic follow-through without pumping and structural Y-bloom fans curtains outward', () => {
+  const curtain = part('curtain');
+  curtain.bbox = [40, 10, 160, 210];
+  curtain.textureBounds = [40, 10, 120, 200];
+  const basePts = lattice(curtain), neutral: Point[] = [];
+  for (let i = 0; i < basePts.length; i += 2) neutral.push([basePts[i], basePts[i + 1]]);
+  curtain.keyforms = { 0: neutral };
+  delete curtain.keyformsY;
+  const doc = model(curtain);
+  doc.headRoll = { pivot: [100, 10], parts: ['curtain'] };
+  const config: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'back', name: 'Back Hair',
+      inputs: [
+        { param: 'ParamAngleX', type: 'x', weight: 1, scale: 3.5 },
+        { param: 'ParamAngleY', type: 'y', weight: .85 },
+        { param: 'ParamAngleZ', type: 'angle', weight: 1 },
+      ],
+      pendulum: [
+        { length: 6.8, mobility: .9, delay: .5, acceleration: 1.9 },
+        { length: 5.6, mobility: .89, delay: .55, acceleration: 1.75 },
+        { length: 4.6, mobility: .88, delay: .6, acceleration: 1.6 },
+      ],
+      outputs: [],
+      primitives: [{
+        type: 'sway', partId: 'curtain', anchor: [[50, 10], [150, 10]], direction: [0, 1],
+        fixedRatio: .15, segments: 3, maxAngle: 35, verticalAmplitude: 10, flare: 2.2,
+      }],
+    }],
+  };
+  const sim = new PhysicsSimulation(config, doc);
+  const deform = createPointDeformer(doc, 0, 0);
+  // Fast shake with coupled roll: tip should whip past vertical and still settle cleanly to 1:1 roll.
+  let maxTipOvershoot = 0;
+  for (let f = 0; f <= 480; f++) {
+    const hx = f <= 4 ? 30 * (f / 4) : f <= 12 ? 30 - 60 * ((f - 4) / 8) : -30;
+    const hz = -hx * 0.45;
+    sim.step(1 / 60, { ParamAngleX: hx, ParamAngleZ: hz });
+    if (f >= 12 && f <= 90) {
+      const tip = sim.evaluator()!.states()[0].angles[2];
+      maxTipOvershoot = Math.max(maxTipOvershoot, Math.abs(tip + hz));
+    }
+  }
+  assert.ok(maxTipOvershoot > 12, `expected elastic tip whip > 12°, got ${maxTipOvershoot}`);
+  const finalAngles = sim.evaluator()!.states()[0].angles;
+  for (const a of finalAngles) near(a, -13.5);
+  assert.equal(sim.snapshot().settled, true);
+
+  // Structural Y-bloom: crouching down fans the left/right edges outward symmetrically while keeping root fixed.
+  sim.reset();
+  const rootPts = new Float32Array([50, 10, 150, 10]);
+  const tipEdges = new Float32Array([50, 195, 150, 195]);
+  let maxWidthBloom = 0;
+  for (let f = 1; f <= 45; f++) {
+    sim.step(1 / 60, {}, { y: 0.28 * Math.min(1, f / 12) });
+    const ev = sim.evaluator()!;
+    assert.deepEqual([...ev.apply('curtain', rootPts, deform)], [...rootPts]);
+    const moved = ev.apply('curtain', tipEdges, deform);
+    maxWidthBloom = Math.max(maxWidthBloom, (moved[2] - moved[0]) - 100);
+  }
+  assert.ok(maxWidthBloom > 6, `expected gentle symmetric width bloom > 6 px, got ${maxWidthBloom}`);
+  assert.equal(checkPhysicsGeometry(doc, config), true);
+});
+
+test('geometry check tests opposing multi-segment lifts, and world roll/translation stay isolated and frame-aligned', () => {
+  // 1. Opposing per-segment lifts (+1 on seg 0, -1 on seg 1) compress the middle band harder than uniform lift.
+  const strand = part('strand'), doc = model(strand);
+  const opposing: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'hair', name: 'Hair',
+      inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1 }],
+      pendulum: [{ length: 8, mobility: .85, delay: .7, acceleration: 1.2 }, { length: 7, mobility: .85, delay: .75, acceleration: 1.1 }],
+      outputs: [],
+      primitives: [{ type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 0]], direction: [0, 1],
+        fixedRatio: .2, segments: 2, maxAngle: 0, verticalAmplitude: 12, flare: 0 }],
+    }],
+  };
+  assert.throws(() => checkPhysicsGeometry(doc, opposing), /网格折叠/);
+
+  // 2. Pitch-only angle input (ParamAngleY as type:'angle') must NOT respond to body mount roll.
+  const pitchOnly: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'pitch-angle', name: 'Pitch Angle',
+      inputs: [{ param: 'ParamAngleY', type: 'angle', weight: 1 }],
+      pendulum: [{ length: 6, mobility: .85, delay: .7, acceleration: 1.2 }],
+      outputs: [{ id: 'lift', vertex: 1, scale: 2, weight: 1 }],
+      primitives: [],
+    }],
+  };
+  const pitchSim = new PhysicsSimulation(pitchOnly);
+  for (let i = 0; i < 120; i++) pitchSim.step(1 / 60, {}, { angle: 12 });
+  assert.equal(pitchSim.snapshot().groups[0].outputs.lift, 0);
+
+  // 3. World vertical mount translation under held head roll decomposes into head-local X and Y.
+  const rolled: PhysicsDocument = {
+    version: 1, kind: 'physics', groups: [{
+      id: 'hair', name: 'Hair',
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 1 }, { param: 'ParamAngleZ', type: 'angle', weight: 1 }],
+      pendulum: [{ length: 8, mobility: .85, delay: .7, acceleration: 1.2 }],
+      outputs: [],
+      primitives: [{ ...sway, segments: 1, outputY: undefined, verticalAmplitude: 6, flare: 0 }],
+    }],
+  };
+  const sim = new PhysicsSimulation(rolled, doc);
+  sim.reset({ ParamAngleZ: 30 }, { y: 0 });
+  sim.step(1 / 60, { ParamAngleZ: 30 }, { y: 0.5 });
+  // Under +30° roll, downward world +Y has a positive head-local +X component (sin(30°) > 0).
+  assert.ok(sim.snapshot().groups[0].nodes[0][0] > 0.1, 'expected world +Y to project into head-local X under roll');
+});
+
+test('structural Y-bloom scales identically across 1K and 4K canvas resolutions', () => {
+  const buildScaled = (s: number) => {
+    const lock = part('lock');
+    lock.bbox = [40 * s, 20 * s, 60 * s, 140 * s];
+    lock.textureBounds = [40 * s, 20 * s, 20 * s, 120 * s];
+    const pts = lattice(lock), neutral: Point[] = [];
+    for (let i = 0; i < pts.length; i += 2) neutral.push([pts[i], pts[i + 1]]);
+    lock.keyforms = { 0: neutral };
+    delete lock.keyformsY;
+    const doc = model(lock);
+    doc.canvas = [200 * s, 200 * s];
+    doc.view = { x: 0, y: 0, width: 200 * s, height: 200 * s };
+    doc.headRoll = { pivot: [100 * s, 20 * s], parts: ['lock'] };
+    const config: PhysicsDocument = {
+      version: 1, kind: 'physics', groups: [{
+        id: 'lock', name: 'Lock',
+        inputs: [{ param: 'ParamAngleY', type: 'y', weight: 1 }],
+        pendulum: [{ length: 7, mobility: .85, delay: .7, acceleration: 1.2 }],
+        outputs: [],
+        primitives: [{ type: 'sway', partId: 'lock', anchor: [50 * s, 20 * s], direction: [0, 1],
+          fixedRatio: .2, segments: 1, maxAngle: 30, verticalAmplitude: 6 * s, flare: 2.2 }],
+      }],
+    };
+    const sim = new PhysicsSimulation(config, doc);
+    for (let f = 1; f <= 12; f++) sim.step(1 / 60, { ParamAngleY: -25 * f / 12 });
+    const deform = createPointDeformer(doc, 0, 0);
+    const tip = new Float32Array([50 * s, 140 * s]);
+    const moved = sim.evaluator()!.apply('lock', tip, deform);
+    return { dxNorm: (moved[0] - tip[0]) / s, dyNorm: (moved[1] - tip[1]) / s };
+  };
+  const low = buildScaled(1), high = buildScaled(4);
+  assert.ok(low.dxNorm < -1, `expected outward leftward flare, got ${low.dxNorm}`);
+  near(low.dxNorm, high.dxNorm, 1e-4);
+  near(low.dyNorm, high.dyNorm, 1e-4);
 });

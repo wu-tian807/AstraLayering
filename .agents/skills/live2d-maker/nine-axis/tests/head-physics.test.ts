@@ -247,3 +247,42 @@ test('step13 completion checks source provenance and nonempty notes', async t =>
   await writeFile(join(f.output, 'source.json'), '{}');
   await assert.rejects(finishHeadPhysics(f.output, f.upstream, f.task), /source\.json/);
 });
+
+test('step13 tools support jelly primitives and built-in vertical spring motion telemetry', async t => {
+  const f = await fixture(t);
+  const cache = new KraMaterials();
+  const { headRoll: _roll, ...corners } = f.doc;
+  await f.resolve(f.natural, corners);
+  const jellyDoc: PhysicsDocument = {
+    ...emptyHeadPhysics(),
+    groups: [{
+      id: 'bow', name: 'Bow',
+      inputs: [
+        { param: 'ParamAngleX', type: 'x', weight: 1, scale: 3 },
+        { param: 'ParamAngleY', type: 'y', weight: .7 },
+        { param: 'ParamAngleZ', type: 'angle', weight: .15 },
+      ],
+      pendulum: [{ length: 6, mobility: .88, delay: .75, acceleration: 1.3 }],
+      outputs: [],
+      primitives: [{
+        type: 'jelly', partId: pendant, anchor: [54, 36], fixedRatio: .2,
+        maxAngle: 12, squash: .12, verticalAmplitude: 4, followShadows: false,
+      }],
+    }],
+  };
+  const edit = createEditHeadPhysicsTool(f.task, f.output, f.doc);
+  const saved = info(await edit.execute({ action: 'replace', document: jellyDoc }, signal));
+  assert.equal(saved.groups[0].primitives[0].type, 'jelly');
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  t.after(() => browser.close());
+  const view = createViewHeadPhysicsTool(f.task, f.output, () => f.resolve(cache), browser);
+  const anchors = info(await view.execute({ mode: 'anchors', crop: [0, 0, 100, 80], z: 10 }, signal));
+  assert.equal(anchors.anchors[0].type, 'jelly');
+  assert.ok(anchors.anchors[0].radius > 5 && anchors.anchors[0].fixedRadius > 1);
+  const pitch = info(await view.execute({ mode: 'motion', preset: 'pitch', crop: [0, 0, 100, 80] }, signal));
+  const peakPrim = pitch.frames[1].groups[0].primitives[0];
+  assert.ok(Math.abs(peakPrim.lift) > 0.5, `expected pitch lift > 0.5 px, got ${peakPrim.lift}`);
+  assert.ok(Math.abs(peakPrim.squash) > 0.01, `expected pitch jelly squash, got ${peakPrim.squash}`);
+  assert.equal(pitch.frames[3].settled, true);
+  assert.equal(pitch.frames[3].groups[0].primitives[0].squash, 0);
+});

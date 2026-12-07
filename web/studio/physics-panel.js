@@ -19,7 +19,10 @@ export class PhysicsPanel {
     this.anchors = $('#physics-anchors');
     this.enabled.onchange = () => {
       this.time = undefined;
-      if (this.enabled.checked) this.simulation?.reset(this.params());
+      if (this.enabled.checked) {
+        const { params, motion } = this.driver();
+        this.simulation?.reset(params, motion);
+      }
       this.head.queuePose();
     };
     this.anchors.onchange = () => this.head.draw({ reuseXY: true });
@@ -84,11 +87,21 @@ export class PhysicsPanel {
     this.selectGroup();
   }
 
-  params() { return { ParamAngleX: this.head.value, ParamAngleY: this.head.valueY, ParamAngleZ: this.head.valueZ }; }
+  setExternalDriver(driver) { this.externalDriver = driver; }
+
+  driver() {
+    const external = this.head.linked ? this.externalDriver?.() : null;
+    if (external) return external;
+    return { params: { ParamAngleX: this.head.value, ParamAngleY: this.head.valueY, ParamAngleZ: this.head.valueZ }, motion: undefined };
+  }
+
+  params() { return this.driver().params; }
+  motion() { return this.driver().motion; }
 
   rebuildSimulation() {
     this.simulation = new PhysicsSimulation(this.config, this.head.doc);
-    this.simulation.reset(this.params());
+    const { params, motion } = this.driver();
+    this.simulation.reset(params, motion);
     this.time = undefined;
     this.trace = [];
     if (this.active) this.head.queuePose();
@@ -123,13 +136,14 @@ export class PhysicsPanel {
           .map(mesh => mesh.userData.layer.name ?? mesh.userData.layer.uuid),
       ] : [];
       const coupling = linked.includes(binding) ? ' · 跨组驱动' : '';
-      const type = binding.type === 'rigid' ? '刚体摆动' : '柔性摆动';
+      const type = binding.type === 'rigid' ? '刚体摆动' : binding.type === 'jelly' ? '果冻弹性' : '柔性摆动';
       return `${part.name ? part.name + ' · ' : ''}${binding.partId} · ${type}${coupling}${shadows.length ? ' · 随动阴影 ' + shadows.join('、') : ''}`;
     }));
     const labels = { x: '位置 X', y: '位置 Y', angle: '倾角' };
     $('#physics-inputs').textContent = [...group.inputs.map(input => {
       const { min, center, max } = input.normalization;
-      return `${input.param} ${labels[input.type]} ${Math.round(input.weight * 100)}%${input.reflect ? ' 反转' : ''} [${min} / ${center} / ${max}]`;
+      const scale = input.scale !== undefined && input.scale !== 1 ? ` ×${input.scale}` : '';
+      return `${input.param} ${labels[input.type]} ${Math.round(input.weight * 100)}%${scale}${input.reflect ? ' 反转' : ''} [${min} / ${center} / ${max}]`;
     }), ...(!group.enabled ? ['交付设置为停用'] : [])].join(' · ');
     this.polyline = svg('polyline', {});
     this.trail = svg('polyline', { class: 'physics-trail' });
@@ -176,6 +190,7 @@ export class PhysicsPanel {
       ...group.primitives.map(p => {
         const span = `${p.maxAngle}° · 纵向 ${p.verticalAmplitude ?? 0} px`;
         if (p.type === 'rigid') return `${p.partId} · 枢轴 ${JSON.stringify(p.anchor)} · ${span}`;
+        if (p.type === 'jelly') return `${p.partId} · 结心 ${JSON.stringify(p.anchor)} · 固定核 ${fmt((p.fixedRatio ?? .18) * 100)}% · 挤压 ${fmt(p.squash * 100)}% · ${span}`;
         return `${p.partId} · 锚点 ${JSON.stringify(p.anchor)} · 方向 ${p.direction.join(', ')} · 固定区 ${fmt(p.fixedRatio * 100)}% · ${p.segments} 段 · ${span}`;
       }),
       ...group.pendulum.map((p, i) => `第 ${i + 1} 段 · 摆长 ${p.length} · 摇摆度 ${p.mobility} · 延迟 ${p.delay} · 加速度 ${p.acceleration}`),
@@ -189,7 +204,8 @@ export class PhysicsPanel {
     const state = this.simulation.snapshot().groups.find(g => g.id === group.id);
     const scale = 50 / group.pendulum.reduce((n, link) => n + link.length, 0);
     // Display the chain in world axes, just like the rolled character.
-    const z = this.head.valueZ * Math.PI / 180, cos = Math.cos(z), sin = Math.sin(z);
+    const { params, motion } = this.driver();
+    const z = ((params.ParamAngleZ ?? 0) + (motion?.angle ?? 0)) * Math.PI / 180, cos = Math.cos(z), sin = Math.sin(z);
     const points = state.nodes.map(([x, y], i) => {
       const px = 90 + (cos * x - sin * y) * scale, py = 62 + (sin * x + cos * y) * scale;
       if (i === 0) this.axisRoot = [px, py];
@@ -209,7 +225,8 @@ export class PhysicsPanel {
 
   updateReferenceAxis() {
     if (!this.referenceAxis || !this.axisRoot) return;
-    const [x, y] = this.axisRoot, z = this.head.valueZ * Math.PI / 180;
+    const [x, y] = this.axisRoot, { params, motion } = this.driver();
+    const z = ((params.ParamAngleZ ?? 0) + (motion?.angle ?? 0)) * Math.PI / 180;
     const sin = Math.sin(z), cos = Math.cos(z);
     this.referenceAxis.setAttribute('x1', x + 40 * sin);
     this.referenceAxis.setAttribute('y1', y - 40 * cos);
@@ -217,7 +234,11 @@ export class PhysicsPanel {
     this.referenceAxis.setAttribute('y2', y + 56 * cos);
   }
 
-  get ticking() { return !!this.evaluator && this.simulation.needsStep(this.params()); }
+  get ticking() {
+    if (!this.evaluator) return false;
+    const { params, motion } = this.driver();
+    return this.simulation.needsStep(params, motion);
+  }
   get evaluator() {
     return this.active && this.enabled.checked && !this.head.editingKeyform ? this.simulation?.evaluator() : undefined;
   }
@@ -225,7 +246,8 @@ export class PhysicsPanel {
     if (!this.ticking) { this.time = undefined; return false; }
     const previous = this.evaluator, dt = this.time === undefined ? this.simulation.stepDt : (now - this.time) / 1000;
     this.time = now;
-    if (this.simulation.step(dt, this.params()) && this.inspecting) this.updateDiagnostics();
+    const { params, motion } = this.driver();
+    if (this.simulation.step(dt, params, motion) && this.inspecting) this.updateDiagnostics();
     if (!this.ticking) this.time = undefined;
     return previous !== this.evaluator;
   }
