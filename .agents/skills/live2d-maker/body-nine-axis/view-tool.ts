@@ -19,7 +19,7 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import type { BodyBuilt } from './kra-materials.ts';
-import { bodyRigPose } from '../shared/body-nine-axis-rig.js';
+import { bodyRigPose } from '../shared/body-pose/index.js';
 import type { HeadNineAxis, Point } from '../shared/nine-axis-model.js';
 import { readBodyRig } from './rig-tool.ts';
 import { readBodyXState } from './x-tool.ts';

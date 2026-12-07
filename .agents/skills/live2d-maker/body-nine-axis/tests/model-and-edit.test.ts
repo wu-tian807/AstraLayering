@@ -8,7 +8,7 @@ import {
   validateBodyNineAxis,
   type BodyNineAxis,
 } from '../../shared/body-nine-axis-model.js';
-import { editBodyNineAxis } from '../../shared/body-nine-axis-edit.js';
+import { editBodyNineAxis } from '../edit.js';
 
 const rectPoints = (box: number[]): [number, number][] => [
   [box[0], box[1]],

@@ -42,6 +42,6 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
 
 ## 模型与数据约定
 
-- 数据格式：`version: 2, kind: "body-nine-axis"`，校验与求值见 [body-nine-axis-model.js](../shared/body-nine-axis-model.js)，编辑操作见 [body-nine-axis-edit.js](../shared/body-nine-axis-edit.js)，渲染见 [body-nine-axis-render.js](../shared/body-nine-axis-render.js)。
+- 数据格式：`version: 2, kind: "body-nine-axis"`，校验与求值见 [body-nine-axis-model.js](../shared/body-nine-axis-model.js)，编辑操作见 [edit.js](edit.js)，渲染见 [body-nine-axis-render.js](../shared/body-nine-axis-render.js)。
 - 脖子（`neck`）保留在身体九轴中随身体运动；头部九轴内裁切到 `neck` 的下巴阴影在合体预览时自动按 UUID 映射到变形后的身体 `neck`。
 - X、Z 分别沿用身体方案中确定的形变方式和正反绑。各轴烘焙时写入本阶段的 `headCoupling`，Step 05 的累计 `deformers.json` 还保存次级随动参数 `secondaryCoupling`。

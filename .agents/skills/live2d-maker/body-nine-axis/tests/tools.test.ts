@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ToolCatalog, toolsDirectory } from '../../shared/harness/tool-config.ts';
 import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { solveBodyY } from '../../shared/body-nine-axis-rig.js';
+import { solveBodyY } from '../solver/index.js';
 import type { HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { createBodyEditTool } from '../edit-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';

@@ -1,0 +1,138 @@
+import { SIDES, between, blend, bodyYLegPose, clamp, mix, object, smooth, translated } from './common.js';
+
+const KNEE_STYLES = ['inward', 'straight', 'outward'];
+
+export function validateBodyYPose(pose, framing) {
+  if (!object(pose) || !Number.isFinite(pose.pelvisDrop)) throw Error('Body Y 需要有限的 pelvisDrop 像素值');
+  const isDown = pose.pelvisDrop > 0;
+  const {
+    pelvisDrop, upperPitch = 0, shoulderShift = 0, footLock = 'both', skirtFollow = .55,
+    kneeStyle = framing === 'full-body' && isDown ? 'inward' : 'straight',
+    kneeBend = framing === 'full-body' && isDown ? .55 : 0,
+    headDropPx = 0, armLiftDeg = 0, skirtFlare = 0, muscleFlow = 0,
+  } = pose;
+  if (!between(upperPitch, -12, 12) || !Number.isFinite(shoulderShift) || !between(skirtFollow, 0, 1)
+    || !['both', 'left', 'right', 'none'].includes(footLock)
+    || !KNEE_STYLES.includes(kneeStyle) || !between(kneeBend, 0, 1)
+    || !between(headDropPx, -20, 30) || !between(armLiftDeg, -10, 12)
+    || !between(skirtFlare, -.1, .15) || !between(muscleFlow, 0, 1.5)) {
+    throw Error('Body Y 参数超限：俯仰须在 ±12°、kneeBend/skirtFollow 须在 0–1、headDropPx 须在 -20–30、armLiftDeg 须在 -10–12、skirtFlare 须在 -0.1–0.15、muscleFlow 须在 0–1.5，且 kneeStyle/footLock 须有效');
+  }
+  return {
+    pelvisDrop, upperPitch, shoulderShift,
+    footLock: framing === 'full-body' ? footLock : 'none',
+    skirtFollow,
+    kneeStyle: framing === 'full-body' && isDown ? kneeStyle : 'straight',
+    kneeBend: framing === 'full-body' && isDown ? kneeBend : 0,
+    headDropPx, armLiftDeg, skirtFlare, muscleFlow,
+  };
+}
+
+export function bodyYFrame(rig, pose, amount, shoulders = {}) {
+  const drop = pose.pelvisDrop * amount;
+  const span = Math.max(1, rig.pelvis[1] - rig.neckBase[1]);
+  const hipSpan = rig.legs ? Math.abs(rig.legs.left.hip[0] - rig.legs.right.hip[0]) : 1;
+  const shoulderSpan = Math.max(0, ...SIDES.map(side => Math.abs((rig.arms?.[side]?.shoulder[0] ?? rig.chest[0]) - rig.chest[0])));
+  const width = Math.max(1, span * .56, hipSpan * .72, shoulderSpan);
+  const shoulderShift = pose.shoulderShift * amount;
+  const hDrop = (pose.headDropPx ?? 0) * amount;
+  const armLift = (pose.armLiftDeg ?? 0) * amount * Math.PI / 180;
+  const flare = (pose.skirtFlare ?? 0) * amount;
+  const muscle = pose.muscleFlow ?? 0;
+  const tilt = pose.upperPitch * amount * Math.PI / 180;
+  const yDir = Math.sign(pose.pelvisDrop) || Math.sign(pose.upperPitch) || 1;
+  const muscleDrive = muscle > 0
+    ? yDir * amount * muscle * clamp(Math.abs(pose.pelvisDrop) / Math.max(12, span * .16) + Math.abs(pose.upperPitch) / 10, .35, 1.25)
+    : 0;
+  const upper = y => 1 - smooth(rig.chest[1], rig.pelvis[1], y);
+  const depthTaper = y => smooth(rig.neckBase[1], rig.chest[1], y) * upper(y);
+  const legs = rig.framing === 'full-body' ? Object.fromEntries(SIDES.map(side => [side,
+    bodyYLegPose(rig.legs[side], drop, pose.footLock === 'both' || pose.footLock === side,
+      pose.kneeStyle ?? 'inward', pose.kneeBend ?? .55, rig.pelvis[0])])) : undefined;
+  const shoulderY = drop + shoulderShift;
+  const hipStart = legs ? Math.min(...SIDES.map(s => rig.legs[s].hip[1])) : rig.pelvis[1];
+  const hipBand = legs ? Math.min(...SIDES.map(s => rig.legs[s].knee[1] - rig.legs[s].hip[1])) * .48 : 1;
+  const hipWidth = Math.max(1, hipSpan * .55);
+  const legMidX = legs ? (rig.legs.left.hip[0] + rig.legs.right.hip[0]) / 2 : rig.pelvis[0];
+  const legMidBand = Math.max(8, hipSpan * .32);
+  const leftFirst = !legs || rig.legs.left.hip[0] <= rig.legs.right.hip[0];
+  const spineCenterX = y => mix(rig.chest[0], rig.pelvis[0], smooth(rig.chest[1], rig.pelvis[1], y));
+  // Soft-tissue counter-flow for Y- (crouch) and Y+ (lift):
+  // Y-: front chest & collarbone press slightly down, outer side-waist & trapezius arch gently up;
+  // Y+: front chest & collarbone arch up, outer side-waist drops, trapezius tucks.
+  const muscleOffset = (x, y) => {
+    if (!muscleDrive) return [0, 0];
+    const cx = spineCenterX(y);
+    const r = clamp(Math.abs(x - cx) / Math.max(1, width * .85));
+    const chestMidBand = smooth(rig.neckBase[1], rig.chest[1], y)
+      * (1 - smooth(rig.pelvis[1] - span * .08, rig.pelvis[1] + span * .18, y));
+    const chestRollY = span * .028 * muscleDrive * chestMidBand * (.55 - r * r);
+    const upperBand = (1 - smooth(mix(rig.neckBase[1], rig.chest[1], .35), rig.chest[1] + span * .1, y))
+      * smooth(rig.headPivot[1], rig.neckBase[1], y);
+    const collarCenter = 1 - smooth(.12, .45, r);
+    const trapeziusBell = Math.exp(-(((r - .56) / .22) ** 2));
+    const collarTrapY = span * muscleDrive * upperBand * (.018 * collarCenter - .014 * trapeziusBell);
+    const outerShoulder = smooth(.55, .95, r) * (1 - smooth(rig.chest[1], rig.pelvis[1], y));
+    const shoulderDropY = span * .014 * Math.abs(muscleDrive) * outerShoulder;
+    return [0, chestRollY + collarTrapY + shoulderDropY];
+  };
+  const shared = p => {
+    const right = smooth(rig.pelvis[0] - hipWidth, rig.pelvis[0] + hipWidth, p[0]);
+    const legsPoint = blend(legs.left.map(p), legs.right.map(p), leftFirst ? right : 1 - right);
+    return blend(translated(p, drop), legsPoint, smooth(hipStart - hipBand * .35, hipStart + hipBand, p[1]));
+  };
+  const upperPoint = (p, depth = 'mid') => {
+    const radius = span * .48;
+    const section = Math.sqrt(1 - clamp(Math.abs(p[0] - rig.chest[0]) / radius) ** 2);
+    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .18 : depth === 'back' ? -span * .18 : 0;
+    const [mx, my] = muscleOffset(p[0], p[1]);
+    return [p[0] + mx, p[1] + drop + shoulderShift * upper(p[1]) - section * z * Math.sin(tilt) * depthTaper(p[1]) + my];
+  };
+  const arms = armLift ? Object.fromEntries(SIDES.map(side => {
+    const fallbackSide = (side === 'left') === leftFirst ? -1 : 1;
+    const shoulder = shoulders[side] ?? rig.arms?.[side]?.shoulder ?? [rig.chest[0] + fallbackSide * width * .78, rig.chest[1]];
+    const [sx, sy] = shoulder;
+    const canvasSide = Math.sign(sx - rig.chest[0]) || fallbackSide;
+    const angleRad = -canvasSide * armLift;
+    const c = Math.cos(angleRad), s = Math.sin(angleRad);
+    return [side, (p, depth = 'mid') => {
+      const dx = p[0] - sx, dy = p[1] - sy;
+      const target = upperPoint(shoulder, depth);
+      return [target[0] + dx * c - dy * s, target[1] + dx * s + dy * c];
+    }];
+  })) : null;
+  const map = (binding, p) => {
+    const { region, depth = 'mid' } = binding;
+    // Keep neck intact on shoulderY while foreground head_mount shifts by hDrop for gentle chin tuck.
+    if (region === 'head_mount') return translated(p, shoulderY + hDrop);
+    if (region === 'neck') return translated(p, shoulderY);
+    if (legs && region === 'legs') {
+      const right = smooth(legMidX - legMidBand, legMidX + legMidBand, p[0]);
+      const pairPoint = blend(legs.left.map(p), legs.right.map(p), leftFirst ? right : 1 - right);
+      return blend(shared(p), pairPoint, smooth(hipStart, hipStart + hipBand, p[1]));
+    }
+    if (legs && region.startsWith('leg_')) {
+      const seam = smooth(hipStart, hipStart + hipBand, p[1]);
+      return blend(shared(p), legs[region.slice(4)].map(p), seam);
+    }
+    if (region === 'skirt') {
+      const base = legs ? blend(translated(p, drop), shared(p), pose.skirtFollow) : translated(p, drop);
+      if (!flare) return base;
+      const hem = smooth(rig.pelvis[1], rig.pelvis[1] + span * 1.1, p[1]);
+      return [rig.pelvis[0] + (base[0] - rig.pelvis[0]) * (1 + flare * hem), base[1]];
+    }
+    if (legs && region === 'pelvis') return shared(p);
+    if (arms && region.startsWith('arm_')) return arms[region.slice(4)](p, depth);
+    const radius = span * .48;
+    const section = Math.sqrt(1 - clamp(Math.abs(p[0] - rig.chest[0]) / radius) ** 2);
+    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .18 : depth === 'back' ? -span * .18 : 0;
+    const shoulder = region.startsWith('arm_') && rig.arms?.[region.slice(4)]?.shoulder;
+    const shiftWeight = upper(shoulder ? shoulder[1] : p[1]);
+    const [mx, my] = region.startsWith('arm_') ? [0, 0] : muscleOffset(p[0], p[1]);
+    return [p[0] + mx, p[1] + drop + shoulderShift * shiftWeight - section * z * Math.sin(tilt) * depthTaper(p[1]) + my];
+  };
+  return {
+    map, legs, pelvis: translated(rig.pelvis, drop), chest: map({ region: 'upper_body' }, rig.chest),
+    neckBase: translated(rig.neckBase, shoulderY), headPivot: translated(rig.headPivot, shoulderY + hDrop),
+  };
+}

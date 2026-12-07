@@ -1,7 +1,7 @@
 import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateHeadMountPose,
   hasBodySecondaryCoupling, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
-import { bodyRigPose } from './body-nine-axis-rig.js';
+import { bodyRigPose } from './body-pose/index.js';
 import { nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
 import { headRollInputBlocked } from '../head-motion.js';

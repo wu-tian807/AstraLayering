@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { BodyKraMaterials } from '../../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { evaluateBodyCoupledPose, validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
+import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/body-nine-axis/solver/index.js';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';

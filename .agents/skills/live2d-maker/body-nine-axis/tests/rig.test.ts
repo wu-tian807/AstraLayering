@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { bodyKeyformAt, createBodyPointDeformer, evaluateBodyCoupledPose, evaluateBodyPoints, evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodySecondaryCoupling, validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
 import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyLean, solveBodyX, solveBodyY, solveBodyZ,
-  suggestBodyLean, suggestBodyX, suggestBodyY, suggestBodyZ, validateBodyLeanPose, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../../shared/body-nine-axis-rig.js';
+  suggestBodyLean, suggestBodyX, suggestBodyY, suggestBodyZ, validateBodyLeanPose, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../solver/index.js';
 import { evaluateHeadCoupledPose, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import { prepareHeadRoll } from '../../nine-axis/head-roll.ts';
 import { joint } from '../../nine-axis/tests/axis-fixtures.ts';

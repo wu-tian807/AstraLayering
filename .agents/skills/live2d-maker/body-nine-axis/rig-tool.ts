@@ -9,7 +9,7 @@ import { bodyCapabilities, bodyNodes, checkBodyWarpGeometry, validateBodyNineAxi
 import {
   BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, guessBodyRig, solveBodyY, suggestBodyY, validateBodyRig, validateBodyYPose,
   type BodyRig, type BodyRigDiagnostics, type BodyYPoses, type HeadProportionInput,
-} from '../shared/body-nine-axis-rig.js';
+} from './solver/index.js';
 
 type RigState = BodyRig & { version: 1; solveY?: BodyYPoses; diagnostics?: BodyRigDiagnostics; modelHash?: string };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');

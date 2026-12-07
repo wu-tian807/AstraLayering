@@ -1,6 +1,6 @@
 import { readFile, unlink } from 'node:fs/promises';
 import { bodyCapabilities, bodyNodes, createBodyPointDeformer, lattice, refine, type BodyNineAxis } from '../shared/body-nine-axis-model.js';
-import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, type BodyYDiagnostic } from '../shared/body-nine-axis-rig.js';
+import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, type BodyYDiagnostic } from './solver/index.js';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { kraReferences } from '../shared/nine-axis-model.js';
 
