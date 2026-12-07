@@ -1,16 +1,33 @@
-基于 Step 02 已标定的骨架（`rig.json`）与 Step 05 累计模型，确定性求解并烘焙独立的前后迫近参数 `ParamBodyDistance`（`-10 / -5 / 0 / +5 / +10`），完整保留上游已完成的身体 Y、X、Z 轴、`headCoupling` 与 `secondaryCoupling`。工具只写累计模型 `deformers.json` 与前倾求解记录 `lean.json`。
+基于 Step 02 骨架（`rig.json`）与 Step 05 累计模型，以 `splitY` 为分界线确定性求解、烘焙并预览独立前后倾参数 `ParamBodyDistance`（`-10 / -5 / 0 / +5 / +10`），保留上游 X/Y/Z、`headCoupling` 与 `secondaryCoupling`。只写 `deformers.json` 与 `lean.json`。
 
-- **空参读取 `{}`**：返回 `revision`、既有 `rig`、角色体态比例 `proportion`（`torsoToHeadRatio`、`headBodyRatio`、`slenderness`）、图层绑定 `parts`、按体态自适应生成的参考初值 `suggestedLean`（`pos` 前倾与 `neg` 轻度后仰），以及已保存的 `solveLean` 与诊断信息。
-- **写入须带最新 `revision`**：
-  - `assignments`（可选）：在既有骨架归属基础上微调个别图层的 `region` 或 `depth`，不改写上游源文件。
-  - `solveLean`：按 `pos`（`+10` 前倾迫近，主表演）与 `neg`（`-10` 轻度后仰，惯性回弹）分别求解并烘焙 `-10 / -5 / 0 / +5 / +10`。支持参数：
-    - `headScale`（`0.85–1.38`）：`head_mount` 与整头的等比透视缩放（`pos` 须 `>= 1`，`neg` 须 `<= 1`）。
-    - `headDropPx`（`-24..48`）：前景整头（`head_mount`）相对完整颈顶的纵向遮挡偏移（正值让下巴前压并遮挡中上段脖子，不压瘪脖子网格本身；负值用于后仰时略露颈线）。
-    - `chestScale`（`0.88–1.30`）与 `pelvisScale`（`0.90–1.20`）：胸肩与腰胯透视缩放；有效放大集中在腰线以上的胸肩与头部（腰胯默认克制在 `~1.01–1.04` 保持下半身稳固，不整体吹大），后仰时宽度基本不缩窄。
-    - `torsoCompress`（`-0.08..0.08`）：叠加在躯干透视放大上的轻度俯视纵向微压（建议 `0.01–0.04`，保持胸衣纵横比例舒展、不压扁）。
-    - `pelvisDrop`（`-20..40`）：骨盆纵向位移（默认 `0` 保持下半身与双腿稳固不变；非零时双腿按正面透视纵向过渡且双脚锁地）。
-    - `depthParallax`（`0–1.5`）：控制前景衣物前后视差与躯干肌肉/软组织反向流动强度（前倾时前胸/锁骨微下压、腰侧后缘/斜方肌微上拱、肩外缘柔和微沉；后仰时前胸/锁骨上提、腰侧微沉）。
-    - `armSpreadDeg`（`-12..18`）：双臂围绕肩关节的外展微调（整臂与手掌随肩等比放大保形）。
-    - `skirtFollow`（`0–1`）与 `skirtFlare`（`-0.15..0.25`）：裙摆与下肢的纵深跟随及下摆微阔。
-    - `footLock`：全身锁脚策略（`both` / `left` / `right` / `none`，默认继承 Step 02）。
-- **诊断与安全约束**：求解自动检查局部面积比（`MIN_BODY_JACOBIAN`）、全身双脚锁地误差（`< 0.5px`）、双腿间距与 `head_mount` 非剪切等比缩放范围（`0.82–1.42`），超限时自动限幅并在 `diagnostics.lean` 返回限幅原因、实际幅度比例 `factor`、锁地误差、`headMountScale`、`headMountDropPx`，以及头身比例一致性指标 `headToChestScaleRatio`、`headToPelvisScaleRatio`、`torsoAspectRatio`。
+- **空参读取 `{}`**：返回 `revision`、`rig`、`proportion`、`landmarks`（`crownTopY`、`headPivotY`、`neckBaseY`、`chestY`、`pelvisY`、`hipY`、`kneeY`、`ankleY`、`footContactY`）、`parts`、起始参考 `suggestedLean`（`splitY` 为 `null`）、`leanDynamics`、已保存 `solveLean` 与诊断，并**自动附带带画布 Y 坐标标尺线与骨架标注的中性全身图**（`preview.mode = "ruler"`）。
+- **只读预览 `{ preview }`**（不传 `revision`/`solveLean`/`assignments`）：不写文件，按指定模式渲染并返回预览图。
+- **写入求解（须带最新 `revision`）**：保存 `deformers.json` 与 `lean.json`，并**自动返回关键帧对比图**（默认 `preview.mode = "keyframes"`，全身同时给全身行与上身特写行）。
+  - `assignments`（可选）：按部件覆盖 `region` 或 `depth`，不改写上游文件。
+  - `solveLean`：
+    - `splitY`（首次写入必填）：前后倾折弯分界线的画布 Y 坐标，须大于 `chestY + 4`（全身还须小于 `ankleY - 4`）。
+    - 默认上限（顶层可选，写入 `deformers.json` 的 `leanDynamics`；弹簧与回弹阻尼由工具自动落盘）：
+      - `forwardMax`（`0..10`，默认 `10`）：前倾默认最大幅度。
+      - `forwardBodyYMax`（`-10..0`，全身默认 `-5.5`、半身 `0`）：满前倾时联动 `ParamBodyAngleY` 的最大屈膝值（`0` 为不屈膝，越低越深）。
+      - `backwardMax`（`-10..0`，默认 `-10`）：后仰默认最大幅度（后仰不联动 `Body Y`）。
+    - 关键形参数（支持顶层公用或按 `pos` `+10` / `neg` `-10` 分别指定）：
+      - `headScale`（`0.85–1.40`）：`head_mount` 等比缩放倍率（`pos >= 1`、`neg <= 1`）。
+      - `headDropPx`（`-24..36`）：`head_mount` 相对颈顶的纵向位移（px，正值向下）。
+      - `chestScale`（`0.85–1.35`）、`pelvisScale`（`0.85–1.20`）：胸腔与 `splitY` 处的横向倍率。
+      - `torsoCompress`（`-0.20..0.28`）：`splitY` 以上躯干纵向压缩系数（`sy = avgScaleX * (1 - torsoCompress)`）。
+      - `pelvisDrop`（`-28..56`）：`splitY` 处纵向位移（px，正值向下）。
+      - `drapeDropPx`（`-24..48`）：`upper_body` 与低 `skirtFollow` 垂坠衣物在 `splitY` 以下独立于 `Body Y` 的下垂位移（px，正值向下）。
+      - `depthParallax`（`0–1.5`）：前景视差与 `splitY` 以上前胸纵深柔动强度。
+      - `armSpreadDeg`（`-12..18`）：双臂绕肩关节外展/内收角度（度，等比保形）。
+      - `skirtFollow`（`0–1`）、`skirtFlare`（`-0.15..0.25`）：`skirt` 部件随下肢跟随比例与下摆横向微阔/收拢系数。
+      - `footLock`：`both` / `left` / `right` / `none`（默认继承 Step 02）。
+  - `preview`（可选，读写通用）：
+    - `mode`：
+      - `"ruler"`：带画布 Y 标尺与骨架坐标的中性图。
+      - `"keyframes"`（写入默认）：四联控制变量关键帧（后仰 / 中性并标出 `splitY` / 纯站立前倾 `BY=0` / 默认联动前倾 `BY=forwardBodyYMax`），全身默认上下两行同时给全身与上身特写。
+      - `"sequence"`：从 `backwardMax` 经 `0` 到 `forwardMax` 的 6 帧连续过渡序列（默认 `coupleY: true` 联动 `Body Y`，传 `coupleY: false` 看纯单轴连续变化）。
+      - `"coupled"`：6 帧头身联动叠加检查（前倾叠加左右转头、左右歪头、低头及后仰歪头）。
+      - `"custom"`：自定义 1 至 8 个 `{ lean?, y?, x?, z?, head?, coupleHead? }` 帧并排对比（如横向比较不同屈膝深度）。
+    - `coupleY`（可选布尔值，默认 `true`）：控制 `sequence` / `coupled` 是否按 `forwardBodyYMax` 联动 `Body Y`。
+    - `view`（可选 `"both"` / `"full"` / `"upper"`）：控制视框为全身＋上身双行、仅全身或仅上身特写。
+- **诊断与约束**：自动校验 `MIN_BODY_JACOBIAN`、双脚锁地误差（`< 0.5px`）、双腿间距与 `head_mount` 等比缩放（`0.82–1.42`），超限时自动限幅并在 `diagnostics.lean` 返回 `splitY`、`factor`、`limitReason`、锁地误差、头身缩放/位移，以及 `neckDropRatio`（单轴压头占颈长比）与 `coupledNeckDropRatio`（叠加默认 `Body Y` 屈膝后的综合压头占颈长比）。

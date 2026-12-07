@@ -53,15 +53,20 @@ export type BodyZInputs = Partial<BodyZPose> & Partial<Record<BodyXDirection, Pa
 export type BodyZPoses = Record<BodyXDirection, BodyZPose>;
 export type BodyZDiagnostics = { z: Record<BodyXDirection, BodyYDiagnostic & { headMountTiltDeg: number }> };
 export type BodyLeanPose = {
+  splitY: number | null;
   headScale: number; headDropPx: number; chestScale: number; pelvisScale: number;
-  torsoCompress: number; pelvisDrop: number; depthParallax: number;
+  torsoCompress: number; pelvisDrop: number; drapeDropPx: number; depthParallax: number;
   armSpreadDeg: number; skirtFollow: number; skirtFlare: number; footLock: NonNullable<BodyYPose['footLock']>;
 };
-export type BodyLeanInputs = Partial<BodyLeanPose> & Partial<Record<BodyXDirection, Partial<BodyLeanPose>>>;
+export type BodyLeanInputs = Partial<BodyLeanPose> & {
+  forwardMax?: number; forwardBodyYMax?: number; backwardMax?: number;
+} & Partial<Record<BodyXDirection, Partial<BodyLeanPose>>>;
 export type BodyLeanPoses = Record<BodyXDirection, BodyLeanPose>;
 export type BodyLeanDiagnostics = {
   lean: Record<BodyXDirection, BodyYDiagnostic & {
+    splitY?: number;
     headMountScale: number; headMountDropPx: number;
+    neckDropRatio?: number; coupledNeckDropRatio?: number;
     headToChestScaleRatio?: number; headToPelvisScaleRatio?: number; torsoAspectRatio?: number;
   }>;
 };
@@ -75,7 +80,7 @@ export const MIN_BODY_JACOBIAN: number;
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
 export function validateBodyXPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyXPose>): BodyXPose;
 export function validateBodyZPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyZPose>): BodyZPose;
-export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>): BodyLeanPose;
+export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>, options?: { legacy?: boolean }): BodyLeanPose;
 export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number,
   xState?: { value: number; poses: BodyXPoses; plan: BodyXPlan; diagnostics?: BodyXDiagnostics },
   zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics },

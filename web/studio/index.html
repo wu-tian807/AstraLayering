@@ -282,19 +282,29 @@
                 <span id="nine-axis-pad-handle" aria-hidden="true"></span>
               </div>
               <p id="nine-axis-pad-hint" class="muted"></p>
-              <div class="nine-param nine-angle-number"><label for="nine-axis-angle-number">角度 X</label><input id="nine-axis-angle-number" type="number" step="any" value="0"></div>
-              <div class="nine-keys"><span class="muted">关键形</span><div id="nine-axis-keys"></div></div>
-              <div id="nine-axis-y" hidden>
-                <div class="nine-param nine-angle-number"><label for="nine-axis-angle-y-number">角度 Y</label><input id="nine-axis-angle-y-number" type="number" step="any" value="0"></div>
-                <div class="nine-keys"><span class="muted">关键形</span><div id="nine-axis-keys-y"></div></div>
+              <div class="body-axis">
+                <div class="nine-param">
+                  <label for="nine-axis-angle-x">角度 X</label>
+                  <input id="nine-axis-angle-x" type="range" min="0" max="0" step="any" value="0" disabled>
+                  <input id="nine-axis-angle-number" class="axis-value-input" type="number" step="any" value="0" aria-label="角度 X 数值">
+                </div>
+                <div class="nine-keys"><div id="nine-axis-keys"></div></div>
               </div>
-              <div id="nine-axis-z" hidden>
+              <div id="nine-axis-y" class="body-axis" hidden>
+                <div class="nine-param">
+                  <label for="nine-axis-angle-y">角度 Y</label>
+                  <input id="nine-axis-angle-y" type="range" min="0" max="0" step="any" value="0" disabled>
+                  <input id="nine-axis-angle-y-number" class="axis-value-input" type="number" step="any" value="0" aria-label="角度 Y 数值">
+                </div>
+                <div class="nine-keys"><div id="nine-axis-keys-y"></div></div>
+              </div>
+              <div id="nine-axis-z" class="body-axis" hidden>
                 <div class="nine-param">
                   <label for="nine-axis-angle-z">角度 Z</label>
-                  <input id="nine-axis-angle-z" type="range" min="0" max="0" step="1" value="0">
+                  <input id="nine-axis-angle-z" type="range" min="0" max="0" step="any" value="0">
                   <output id="nine-axis-angle-z-value" for="nine-axis-angle-z">0°</output>
                 </div>
-                <div class="nine-keys"><span class="muted">关键形</span><div id="nine-axis-keys-z"></div></div>
+                <div class="nine-keys"><div id="nine-axis-keys-z"></div></div>
                 <label class="toggle"><input id="nine-axis-secondary-coupling" type="checkbox" checked disabled>次级联动 (X/Y→Z)</label>
               </div>
               <p id="nine-axis-other-params" class="muted"></p>
@@ -351,6 +361,18 @@
               <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-lean">前倾 (W/S)</label><input id="body-nine-axis-lean" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-lean" id="body-nine-axis-lean-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-lean-keys"></div></div>
+              </div>
+              <div id="body-nine-axis-lean-limits" class="lean-limits" hidden>
+                <div class="panel-heading"><h4>前倾 / 后仰联动上限</h4><button id="body-nine-axis-lean-limits-reset" class="text-button" type="button">默认</button></div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-forward-max">前倾最大</label><input id="body-nine-axis-forward-max" type="range" min="0" max="10" step="0.5" value="10"><output for="body-nine-axis-forward-max" id="body-nine-axis-forward-max-value">10</output></div>
+                </div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-forward-y-max">前倾屈膝</label><input id="body-nine-axis-forward-y-max" type="range" min="-10" max="0" step="0.5" value="-5.5"><output for="body-nine-axis-forward-y-max" id="body-nine-axis-forward-y-max-value">-5.5</output></div>
+                </div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-backward-max">后仰最大</label><input id="body-nine-axis-backward-max" type="range" min="-10" max="0" step="0.5" value="-10"><output for="body-nine-axis-backward-max" id="body-nine-axis-backward-max-value">-10</output></div>
+                </div>
               </div>
             </section>
           </div>

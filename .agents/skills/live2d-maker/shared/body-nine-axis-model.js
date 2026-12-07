@@ -77,10 +77,59 @@ const formFields = [
   ['keyformsYZ', 'YZ', 2],
 ];
 
+export const DEFAULT_BODY_LEAN_DYNAMICS = Object.freeze({
+  holdStiffness: 105,
+  holdDamping: 20.5,
+  returnStiffness: 120,
+  returnDamping: 10.2,
+  nodImpulse: 1.15,
+  nodStiffness: 72,
+  nodDamping: 10.5,
+  maxNodDeg: 5,
+  forwardMax: 10,
+  forwardBodyYMax: 0,
+  backwardMax: -10,
+});
+
+export function resolveBodyLeanDynamics(doc) {
+  return { ...DEFAULT_BODY_LEAN_DYNAMICS, ...(doc?.leanDynamics ?? {}) };
+}
+
+export function evaluateBodyLeanCoupledY(doc, baseY, lean = 0, options = {}) {
+  const y = Number.isFinite(baseY) ? baseY : 0;
+  if (options.secondaryCoupling === false || !Number.isFinite(lean) || lean <= 0) return y;
+  const range = bodyCapabilities(doc).y;
+  if (!(range.min < range.max)) return y;
+  const dyn = options.dynamics ? { ...resolveBodyLeanDynamics(doc), ...options.dynamics } : resolveBodyLeanDynamics(doc);
+  if (!dyn.forwardBodyYMax) return y;
+  const denom = Math.max(0.5, dyn.forwardMax || BODY_AXIS_LIMIT);
+  const t = Math.min(1, lean / denom);
+  return clampCoupledAxis(y + dyn.forwardBodyYMax * t, range);
+}
+
+function validateBodyLeanDynamics(value) {
+  if (!validObject(value)) throw Error('leanDynamics 须为对象');
+  const limits = {
+    holdStiffness: [10, 400], holdDamping: [1, 80],
+    returnStiffness: [10, 400], returnDamping: [1, 80],
+    nodImpulse: [0, 5], nodStiffness: [10, 400], nodDamping: [1, 80], maxNodDeg: [0, 15],
+    forwardMax: [0, 10], forwardBodyYMax: [-10, 0], backwardMax: [-10, 0],
+  };
+  for (const [key, input] of Object.entries(value)) {
+    const range = limits[key];
+    if (!range) throw Error('leanDynamics 包含未知字段：' + key);
+    if (!Number.isFinite(input) || input < range[0] || input > range[1]) {
+      throw Error(`leanDynamics.${key} 须在 ${range[0]} 至 ${range[1]}`);
+    }
+  }
+  return value;
+}
+
 export function validateBodyNineAxis(doc) {
   if (doc?.version !== 2 || doc.kind !== 'body-nine-axis') throw Error('身体九轴数据须为 version 2');
   if (doc.headCoupling !== undefined) validateBodyHeadCoupling(doc.headCoupling);
   if (doc.secondaryCoupling !== undefined) validateSecondaryCoupling(doc.secondaryCoupling);
+  if (doc.leanDynamics !== undefined) validateBodyLeanDynamics(doc.leanDynamics);
   if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
   if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('身体九轴数据没有预览层级');

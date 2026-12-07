@@ -520,8 +520,9 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   };
   await move(.99, .01);
   await compare(true);
-  assert.equal(await page.locator('#body-nine-axis-x').inputValue(), '3');
-  assert.equal(await page.locator('#body-nine-axis-z').inputValue(), '-5');
+  const liveBody = (await diag()).bodyNineAxis;
+  assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-x').inputValue()) - liveBody.pose.x) < 0.15);
+  assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-z').inputValue()) - liveBody.pose.z) < 0.15);
   await toggle.evaluate((box: HTMLInputElement) => box.click());
   await compare(false);
   await toggle.evaluate((box: HTMLInputElement) => box.click());
@@ -567,6 +568,22 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal(await page.locator('#body-nine-axis-lean').isDisabled(), false);
   await page.locator('#body-nine-axis-lean-keys button', { hasText: '+10' }).click();
   assert.equal((await diag()).bodyNineAxis.pose.lean, 10);
+  assert.equal((await diag()).bodyNineAxis.pose.y, -5.5);
+  assert.equal(await page.locator('#body-nine-axis-y').inputValue(), '-5.5');
+  await page.locator('#body-nine-axis-forward-y-max').fill('0');
+  await page.locator('#body-nine-axis-forward-y-max').dispatchEvent('input');
+  assert.equal((await diag()).bodyNineAxis.pose.y, 0);
+  await page.locator('#body-nine-axis-lean-limits-reset').click();
+  assert.equal((await diag()).bodyNineAxis.pose.y, -5.5);
+  // Nudging Body Y slider while leaned converts back to base Y without double-applying lean crouch.
+  await page.locator('#body-nine-axis-y').fill('-3');
+  await page.locator('#body-nine-axis-y').dispatchEvent('input');
+  assert.equal((await diag()).bodyNineAxis.pose.y, -3);
+  assert.equal((await diag()).bodyNineAxis.basePose.y, 2.5);
+  await page.locator('#body-nine-axis-reset').click();
+  await page.locator('#body-nine-axis-lean-keys button', { hasText: '-10' }).click();
+  assert.equal((await diag()).bodyNineAxis.pose.lean, -10);
+  assert.equal((await diag()).bodyNineAxis.pose.y, 0);
   await page.locator('#body-nine-axis-reset').click();
   assert.equal((await diag()).bodyNineAxis.pose.lean, 0);
   await page.keyboard.down('KeyW');
@@ -578,10 +595,23 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.keyboard.up('KeyS');
   await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().bodyNineAxis.pose.lean) < 0.05);
 
-  // W/S also works globally in other workspaces even when follow is off, then hands control back on rest.
+  // W/S also works globally in other workspaces even when follow is off, without inheriting old editor Body Y.
+  await page.locator('#body-nine-axis-y-keys button', { hasText: '-10' }).click();
+  assert.equal((await diag()).bodyNineAxis.pose.y, -10);
   for (const ws of ['lighting', 'nine-axis'] as const) {
     await tab(ws);
     assert.equal((await diag()).effects.follow, false);
+    await page.keyboard.down('KeyS');
+    await page.waitForFunction(() => {
+      const d = (window as any).studioDiagnostics();
+      return d.motionPreview === 'body' && d.bodyNineAxis.active && d.bodyNineAxis.pose.lean < -4;
+    });
+    assert.equal((await diag()).bodyNineAxis.pose.y, 0);
+    await page.keyboard.up('KeyS');
+    await page.waitForFunction((expected: string | null) => {
+      const d = (window as any).studioDiagnostics();
+      return Math.abs(d.bodyNineAxis.pose.lean) < 0.05 && !d.bodyNineAxis.active && d.motionPreview === expected;
+    }, ws === 'nine-axis' ? 'head' : null);
     await page.keyboard.down('KeyW');
     await page.waitForFunction(() => {
       const d = (window as any).studioDiagnostics();

@@ -36,6 +36,9 @@ export class HeadNineAxisPanel {
     this.canvas = stage.canvas; this.overlay = $('#nine-axis-overlay'); this.view = stage.canvas.parentElement;
     this.view3 = new HeadNineAxisRenderer(this.canvas, stage.renderer);
     this.physics = createPhysicsPanel?.(this);
+    const xSlider = $('#nine-axis-angle-x'), ySlider = $('#nine-axis-angle-y');
+    if (xSlider) xSlider.oninput = e => this.setValue(e.target.valueAsNumber, this.basePose.y, 'x');
+    if (ySlider) ySlider.oninput = e => this.setValue(this.basePose.x, e.target.valueAsNumber, 'y');
     $('#nine-axis-angle-number').onchange = e => this.setValue(e.target.valueAsNumber, this.basePose.y, 'x');
     $('#nine-axis-angle-y-number').onchange = e => this.setValue(this.basePose.x, e.target.valueAsNumber, 'y');
     $('#nine-axis-angle-z').oninput = e => this.setRoll(e.target.valueAsNumber);
@@ -154,7 +157,8 @@ export class HeadNineAxisPanel {
     this.mode = this.modes.find(mode => mode.id === this.level); this.axes = this.mode.axes;
     const ax = this.axes.x, ay = this.axes.y.min || this.axes.y.max ? this.axes.y : null;
     const keyButton = (k, set) => { const b = document.createElement('button'); b.textContent = (k > 0 ? '+' : '') + k; b.dataset.key = k; b.onclick = set; return b; };
-    const configure = (el, axis) => { el.min = axis.min; el.max = axis.max; el.disabled = axis.min === axis.max; };
+    const configure = (el, axis) => { if (!el) return; el.min = axis.min; el.max = axis.max; el.disabled = axis.min === axis.max; };
+    configure($('#nine-axis-angle-x'), ax); configure($('#nine-axis-angle-y'), this.axes.y);
     configure($('#nine-axis-angle-number'), ax); configure($('#nine-axis-angle-y-number'), this.axes.y);
     $('#nine-axis-keys').replaceChildren(...ax.keys.map(k => keyButton(k, () => this.setValue(k, 0))));
     $('#nine-axis-y').hidden = !ay;
@@ -335,19 +339,29 @@ export class HeadNineAxisPanel {
   }
   syncAngles() {
     if (!this.doc) return;
-    const { x, y, z } = this.basePose;
-    $('#nine-axis-angle-number').value = x;
-    $('#nine-axis-angle-y-number').value = y;
-    $('#nine-axis-angle-z').value = z;
-    $('#nine-axis-angle-z-value').value = sign(Number(z.toFixed(1))) + '°';
+    const { x, y, z } = this.pose;
+    const rx = Number(x.toFixed(1)), ry = Number(y.toFixed(1)), rz = Number(z.toFixed(1));
+    const fill = (slider, value, min, max) => {
+      if (!slider) return;
+      slider.value = value;
+      slider.style.setProperty('--fill', (max > min ? 100 * (value - min) / (max - min) : 0) + '%');
+    };
+    const roll = this.rollLimit;
+    fill($('#nine-axis-angle-x'), rx, this.axes.x.min, this.axes.x.max);
+    fill($('#nine-axis-angle-y'), ry, this.axes.y.min, this.axes.y.max);
+    fill($('#nine-axis-angle-z'), rz, -roll, roll);
+    const xInput = $('#nine-axis-angle-number'), yInput = $('#nine-axis-angle-y-number');
+    if (document.activeElement !== xInput) xInput.value = rx;
+    if (document.activeElement !== yInput) yInput.value = ry;
+    $('#nine-axis-angle-z-value').value = sign(rz) + '°';
     if (this.physicsMode) this.physics?.updateReferenceAxis();
     const handle = this.padPosition(x, y);
     $('#nine-axis-pad-handle').style.left = handle.x + '%'; $('#nine-axis-pad-handle').style.top = handle.y + '%';
-    this.pad.setAttribute('aria-label', `头部角度：X ${x}，Y ${y}`);
-    for (const b of $('#nine-axis-keys').children) b.classList.toggle('active', !y && Number(b.dataset.key) === x);
-    for (const b of $('#nine-axis-keys-y').children) b.classList.toggle('active', !x && Number(b.dataset.key) === y);
+    this.pad.setAttribute('aria-label', `头部角度：X ${rx}，Y ${ry}`);
+    for (const b of $('#nine-axis-keys').children) b.classList.toggle('active', Math.abs(y) < 0.05 && Math.abs(Number(b.dataset.key) - x) < 0.05);
+    for (const b of $('#nine-axis-keys-y').children) b.classList.toggle('active', Math.abs(x) < 0.05 && Math.abs(Number(b.dataset.key) - y) < 0.05);
     for (const b of $('#nine-axis-keys-z').children) {
-      const active = Number(b.dataset.key) === z;
+      const active = Math.abs(Number(b.dataset.key) - z) < 0.05;
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', String(active));
     }

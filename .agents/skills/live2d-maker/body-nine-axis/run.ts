@@ -297,13 +297,15 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
     const observations = join(output, 'observations');
     const materials = new BodyKraMaterials(task, nativeMaterialExport(krita));
-    const solve = createBodyLeanTool(output, bodyYDirectory, bodyZDirectory, { taskRoot: task });
-    const edit = createBodyEditTool(output, bodyZDirectory, { authorFileName: 'deformers.json', taskRoot: task, scale, allowLean: true });
-    const view = createBodyViewTool(output, observations, async () => {
-      const built = { doc: await readBodyDraft(output, bodyZDirectory), textures: new Map() };
-      return dependencies.materialize ? dependencies.materialize(output, built, options.signal) : materials.materialize(built, options.signal);
-    }, undefined, 'full', { allowLean: true });
-    const tools = knowledge.tools('main', [solve, edit, view, createBitmapTool(directory, observations)]);
+    const solve = createBodyLeanTool(output, bodyYDirectory, bodyZDirectory, {
+      taskRoot: task,
+      observationDirectory: observations,
+      materialize: async (doc, signal) => {
+        const built = { doc, textures: new Map() };
+        return dependencies.materialize ? dependencies.materialize(output, built, signal) : materials.materialize(built, signal);
+      },
+    });
+    const tools = knowledge.tools('main', [solve, createBitmapTool(directory, observations)]);
     await withStepSession(bodyLeanStep, agents => checkedTurn({
       agents, signal: options.signal, records: join(output, 'checks'),
       task: { step: agentStep, name, cwd: directory, outputDirectory: output,
