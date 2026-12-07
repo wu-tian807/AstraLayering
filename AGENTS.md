@@ -9,6 +9,8 @@
 ## Artwork and workflow state
 
 - Saved KRA files are the source of truth. Author models bind native layer UUIDs. PNG exports and texture caches are derived from the artwork. Preserve cumulative geometry and apply upstream deformation once.
+- Check the producer and consumer together when changing a step boundary. Follow generated output, reused input, and interrupted delivery through the actual entry points.
+- Apply the same resolution policy to copied and generated subject references before publishing `subject.png`. Reusing a prepared reference carries forward its resolution handling.
 - Track step completion, intermediate round progress, and persistent agent sessions independently. Preserve the documented behavior of continue, resume, and retry. Cover dispatch and recovery changes with targeted tests.
 - Fix incorrect grouping, ranges, and other upstream assumptions at their source. Preserve valid work and repair only affected dependencies. Resolve recoverable constraint conflicts within the workflow and mark completion only when the required output is valid. Prefer the smallest evidence-backed fix and avoid blanket retries, extra review stages, and speculative fallbacks.
 

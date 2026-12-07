@@ -20,7 +20,7 @@ export type ProcessGenerated = (image: string) => Promise<void>;
 // A reference step either generated its image or copied its input.
 export type ReferenceChoice = { generated: boolean; reason: string };
 export type PreparationSteps = {
-  selectSubject?(original: string, directory: string, signal?: AbortSignal): Promise<void>;
+  selectSubject?(original: string, directory: string, options?: ReferenceProcessingOptions): Promise<void>;
   generateStandardReference(mode: 'standard' | 'cutout', inputImage: string, outputImage: string, prompt: string, outputDirectory: string): Promise<void>;
   simplify(inputImage: string, outputImage: string, prompt: string, processGenerated?: ProcessGenerated): Promise<void>;
   // Returns whether a dress-up base body was drawn (false: the reference was copied).
@@ -148,7 +148,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
         return;
       case 'subject': {
         if (!refs.originalImage) throw needsOriginal();
-        await (steps.selectSubject ?? prepareSubject)(refs.originalImage, sectionOf(directory), normalization.signal);
+        await (steps.selectSubject ?? prepareSubject)(refs.originalImage, sectionOf(directory), normalization);
         return;
       }
       case 'standard':
@@ -161,7 +161,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
           return;
         }
         if (!refs.originalImage) throw needsOriginal();
-        const reference = await subjectReference(sectionOf(directory), refs.originalImage, normalization.signal);
+        const reference = await subjectReference(sectionOf(directory), refs.originalImage, normalization);
         const mode = standard && id === 'standard' ? 'standard' : 'cutout';
         const reused = mode === 'cutout' && await reuseReference(reference, pending, true);
         if (!reused) {

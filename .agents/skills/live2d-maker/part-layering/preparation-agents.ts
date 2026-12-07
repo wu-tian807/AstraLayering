@@ -79,7 +79,7 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>, { s
   const cutout = stepKnowledge('part-layering', 'step04_cutout');
   const simplified = stepKnowledge('part-layering', 'step05_simplified'), base = stepKnowledge('part-layering', 'step06_base');
   return {
-    ...(subjectSelection ? { selectSubject: (image, directory, signal) => prepareSubject(image, directory, signal, agents) } : {}),
+    ...(subjectSelection ? { selectSubject: (image, directory, options) => prepareSubject(image, directory, options, agents) } : {}),
     generateStandardReference: async (mode, image, output, prompt, outputDirectory) => {
       await prepareImage(agents, mode === 'standard' ? standard : cutout, {
         step: 'part_standardize', name: mode === 'standard' ? '标准姿态' : '原图去背景', outputDirectory, prompt,

@@ -1,7 +1,7 @@
 import { lstat, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { type SectionStep } from '../shared/step-section.ts';
 import { copyAsPng } from '../shared/png.ts';
 import { preparationOptionsPath } from '../shared/part/preparation-cache.ts';
@@ -70,30 +70,32 @@ export async function reuseReference(input: string, output: string, requireTrans
 
 const canvasGrid = 16;
 
+export async function fitReferenceSize(source: Buffer, metadata: Metadata, options: ReferenceProcessingOptions,
+  allowUpscale = true): Promise<{ bytes: Buffer; metadata: Metadata }> {
+  if (!options.size) return { bytes: source, metadata };
+  const nominal = sectionSizePixels(options.size);
+  const upscale = allowUpscale && options.size !== '1K' && Math.max(metadata.width, metadata.height) < nominal;
+  const bytes = upscale ? await (options.upscale ?? upscaleReferenceImage)(source, options) : source;
+  const info = upscale ? await sharp(bytes).metadata() : metadata;
+  const bound = upscale ? nominal : nominal + 1024 - canvasGrid;
+  const longestEdge = Math.max(info.width, info.height);
+  if (upscale ? longestEdge === bound : longestEdge <= bound) return { bytes, metadata: info };
+
+  // A very small input may still fall below the tier after one Upscayl pass.
+  // Finish fitting it here so the next step can reuse it without another pass.
+  const resized = sharp(bytes).resize(bound, bound, { fit: 'inside' });
+  if (info.depth === 'ushort') resized.toColourspace('rgb16');
+  const fitted = await resized.keepIccProfile().png().toBuffer();
+  return { bytes: fitted, metadata: await sharp(fitted).metadata() };
+}
+
 export async function publishStandardCanvas(input: string, output: string, options: ReferenceProcessingOptions = {}): Promise<boolean> {
   if (!await exists(input)) return false;
   const source = await readFile(input);
-  let bytes: Buffer = source;
-  let metadata = await sharp(bytes).metadata().catch(() => undefined);
-  if (metadata?.format !== 'png') return false;
+  const info = await sharp(source).metadata().catch(() => undefined);
+  if (info?.format !== 'png') return false;
 
-  if (options.size) {
-    const nominal = sectionSizePixels(options.size);
-    // The largest aligned size before the next tier starts.
-    let bound = nominal + 1024 - canvasGrid;
-    // An already published reference is being recovered, so do not upscale it again.
-    if (input !== output && options.size !== '1K' && Math.max(metadata.width, metadata.height) < nominal) {
-      bytes = await (options.upscale ?? upscaleReferenceImage)(bytes, options);
-      metadata = await sharp(bytes).metadata();
-      bound = nominal;
-    }
-    if (Math.max(metadata.width, metadata.height) > bound) {
-      const resized = sharp(bytes).resize(bound, bound, { fit: 'inside' });
-      if (metadata.depth === 'ushort') resized.toColourspace('rgb16');
-      bytes = await resized.keepIccProfile().png().toBuffer();
-      metadata = await sharp(bytes).metadata();
-    }
-  }
+  const { bytes, metadata } = await fitReferenceSize(source, info, options, input !== output);
 
   const right = (canvasGrid - metadata.width % canvasGrid) % canvasGrid;
   const bottom = (canvasGrid - metadata.height % canvasGrid) % canvasGrid;

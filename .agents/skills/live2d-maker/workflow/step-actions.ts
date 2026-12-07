@@ -213,6 +213,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
         const marker = (await readStep(join(root, id))).status;
         if (marker === 'completed' || marker === 'running') throw new Error('标准参考已开始制作。改选主体请使用新任务。');
       }
+      outputs.push(...await stepDeliveries(root, section, step));
     }
     // Historical step IDs still accept explicit recovery for their saved files.
     if (step === 'step03_pose') for (const id of standardReferenceSteps) {

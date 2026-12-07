@@ -102,7 +102,7 @@ test('需要简化时先转换画风再换装，续跑不依赖外部原图', as
 
   // A completed step keeps its delivery; a missing one is refused until the step is retried.
   await rm(refs.baseSubject);
-  await prepareReferences({ runName: f.runName }, f.steps);
+  await assert.rejects(prepareReferences({ runName: f.runName }, f.steps), /step06_base 缺少有效交付/);
   await rm(join(section(refs), step('base'), '.completed'));
   await prepareReferences({ runName: f.runName }, f.steps);
   assert.deepEqual(f.calls.map(task => task.name), ['素体换装']);
@@ -148,7 +148,7 @@ test('生图分支在准备函数内完成尺寸处理，两步直接交付 PNG 
   await assert.rejects(readFile(join(refs.directory, 'judgment.json')), { code: 'ENOENT' });
 });
 
-test('2K 的标准图、简化和素体在交付时各最多超分一次并共用同一画布', async t => {
+test('2K 的主体、标准图、简化和素体在各自交付时最多超分一次', async t => {
   const f = await fixture(t, true, true);
   const generated = Buffer.from('<svg width="641" height="933"><rect x="75" y="100" width="450" height="700" fill="#a16b89"/></svg>');
   await sharp(generated).png().toFile(f.generated);
@@ -160,14 +160,14 @@ test('2K 的标准图、简化和素体在交付时各最多超分一次并共�
   };
   const input = { runName: f.runName, image: f.original, standard: true, size: '2K' as const };
   const refs = await prepareReferences(input, f.steps, undefined, { upscale });
-  assert.deepEqual(inputs, [[641, 933], [641, 933], [641, 933]]);
+  assert.deepEqual(inputs, [[48, 64], [641, 933], [641, 933], [641, 933]]);
   for (const path of [refs.standardImage!, refs.simplifiedSubject, refs.baseSubject]) {
     const { width, height, hasAlpha } = await sharp(path).metadata();
     assert.deepEqual([width, height, hasAlpha], [1408, 2048, true]);
   }
   assert.deepEqual(await readFile(refs.originalImage!), f.bytes);
   assert.deepEqual(await prepareReferences(input, f.steps, undefined, { upscale }), refs);
-  assert.equal(inputs.length, 3);
+  assert.equal(inputs.length, 4);
   assert.equal(f.calls.length, 3);
 });
 
@@ -535,7 +535,7 @@ test('关闭衣服拆分时仍生成独立素体参考', async t => {
 });
 
 
-test('主体判断复用单一物件，融合多角度参考，阻断无法明确主次的多个主体', async t => {
+test('主体透传与融合均在交付时超分，融合超分中断后复用草稿，阻断不超分', async t => {
   for (const mode of ['single', 'fuse', 'blocked'] as const) await t.test(mode, async t => {
     const f = await fixture(t, false);
     const source = Buffer.from(`<svg width="120" height="80">
@@ -549,6 +549,12 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
     </svg>`);
     if (mode !== 'single') await sharp(mode === 'fuse' ? source : multiple).png().toFile(f.original);
     const seen: string[] = [];
+    const upscaleInputs: Buffer[] = [];
+    const upscale = async (bytes: Buffer) => {
+      upscaleInputs.push(bytes);
+      if (mode === 'fuse' && upscaleInputs.length === 1) throw new Error('测试超分中断');
+      return sharp(bytes).resize(192, 256).png().toBuffer();
+    };
     const references = getPreparationDirectory(f.runName), records = join(section(references), partSteps.subject);
     const subject = join(references, 'subject.png');
     const steps = createPreparationSteps({ async run(task) {
@@ -568,23 +574,36 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
       }
       if (task.step === 'part_standardize') {
         assert.deepEqual(referencePaths(task.prompt), [subject]);
+        const { width, height } = await sharp(subject).metadata();
+        assert.deepEqual([width, height], [1536, 2048]);
       }
       const reuse = task.tools?.find(tool => tool.name === 'reuse_reference');
       assert.ok(reuse);
       await reuse.execute({ reason: '沿用准备结果' }, new AbortController().signal);
       return { text: '', images: [] };
     } }, { subjectSelection: true });
-    const start = () => prepareReferences({ runName: f.runName, image: f.original, standard: true }, steps);
+    const input = { runName: f.runName, image: f.original, standard: true, size: '2K' as const };
+    const start = () => prepareReferences(input, steps, undefined, { upscale });
     if (mode === 'blocked') {
       await assert.rejects(start(), /输入阻断：多主体不可区分/);
       await assert.rejects(start(), /输入阻断：多主体不可区分/);
       assert.deepEqual(seen, ['判断输入主体']);
-      await assert.rejects(readFile(join(getPreparationDirectory(f.runName), 'standard.png')), { code: 'ENOENT' });
+      assert.equal(upscaleInputs.length, 0);
+      await assert.rejects(readFile(join(references, 'standard.png')), { code: 'ENOENT' });
     } else {
+      const pending = join(records, 'subject-input.png');
+      if (mode === 'fuse') {
+        await assert.rejects(start(), /测试超分中断/);
+        assert.deepEqual(seen, ['判断输入主体']);
+        assert.deepEqual(await readFile(pending), f.bytes);
+        await assert.rejects(readFile(subject), { code: 'ENOENT' });
+      }
       const refs = await start();
-      assert.deepEqual(await readFile(subject), f.bytes);
-      assert.deepEqual(await readFile(refs.standardImage!), f.bytes);
+      assert.deepEqual(await readFile(refs.originalImage!), await readFile(f.original));
+      assert.deepEqual(await readFile(refs.standardImage!), await readFile(subject));
+      await assert.rejects(readFile(pending), { code: 'ENOENT' });
       await start();
+      assert.deepEqual(upscaleInputs, mode === 'fuse' ? [f.bytes, f.bytes] : [f.bytes]);
       assert.deepEqual(seen, ['判断输入主体', '标准姿态', '参考判断与简化', '素体换装']);
     }
     const saved = JSON.parse(await readFile(join(records, 'selection.json'), 'utf8'));
