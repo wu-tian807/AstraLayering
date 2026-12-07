@@ -1254,7 +1254,7 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
   const upstream = validateBodyNineAxis(JSON.parse(await readFile(join(f.zOutput, 'deformers.json'), 'utf8')));
   const calibration = JSON.parse(await readFile(join(f.step, 'rig.json'), 'utf8'));
   const suggested = suggestBodyLean({ ...calibration, solveY: calibration.solveY });
-  assert.ok(suggested.pos.headScale > 1.2 && suggested.pos.chestScale > 1.12 && suggested.pos.pelvisScale > 1.04);
+  assert.ok(suggested.pos.headScale >= 1.18 && suggested.pos.chestScale >= 1.12 && suggested.pos.pelvisScale >= 1.01 && suggested.pos.pelvisScale <= 1.04);
   assert.equal(suggested.pos.pelvisDrop, 0);
   assert.ok(suggested.pos.headDropPx >= 10 && suggested.neg.headDropPx <= -2);
   // Proportion adaptation: short-torso chibi rig gets a tighter head/chest ratio than a tall slender rig.
@@ -1272,8 +1272,8 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
       right: { hip: [115, 560], knee: [120, 880], ankle: [115, 1185], contact: [115, 1245] },
     },
   });
-  assert.ok((chibiSuggested.pos.headScale / chibiSuggested.pos.chestScale) < (tallSuggested.pos.headScale / tallSuggested.pos.chestScale) - 0.02);
-  assert.ok(chibiSuggested.pos.pelvisScale > tallSuggested.pos.pelvisScale + 0.02);
+  assert.ok((chibiSuggested.pos.headScale / chibiSuggested.pos.chestScale) < (tallSuggested.pos.headScale / tallSuggested.pos.chestScale) - 0.015);
+  assert.ok(chibiSuggested.pos.pelvisScale <= 1.03 && tallSuggested.pos.pelvisScale <= 1.03);
   // Real head metrics remain invariant to arbitrary top canvas padding.
   const paddedTall = suggestBodyLean({
     framing: 'full-body', headPivot: [100, 575], neckBase: [100, 625], chest: [100, 740], pelvis: [100, 895],
@@ -1285,7 +1285,7 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
   assert.equal(paddedTall.pos.headScale, tallSuggested.pos.headScale);
   assert.equal(paddedTall.pos.chestScale, tallSuggested.pos.chestScale);
   assert.equal(paddedTall.pos.pelvisScale, tallSuggested.pos.pelvisScale);
-  assert.ok(suggested.neg.headScale < 1 && Math.abs(1 - suggested.neg.headScale) < Math.abs(suggested.pos.headScale - 1));
+  assert.ok(suggested.neg.headScale < 1 && suggested.neg.chestScale >= 0.96 && suggested.neg.pelvisScale >= 0.985);
   assert.ok(validateBodyLeanPose({ headScale: 1.1 }, 'bust').footLock === 'none');
 
   const solved = solveBodyLean(upstream, calibration, { footLock: 'both' });
@@ -1299,26 +1299,29 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
 
   const posMount = evaluateHeadMountPose(model, 0, 0, 0, 10)!;
   const negMount = evaluateHeadMountPose(model, 0, 0, 0, -10)!;
-  assert.ok(posMount.scale > 1.2);
-  assert.ok(negMount.scale < 1 && negMount.scale > 0.88);
+  assert.ok(posMount.scale >= 1.18);
+  assert.ok(negMount.scale < 1 && negMount.scale > 0.92);
   assert.ok(Math.abs(posMount.rotationDeg) < 0.01);
   // Foreground head_mount drops down relative to the un-crushed neck top so the chin occludes the neck.
   const noDrop = solveBodyLean(upstream, calibration, { footLock: 'both', pos: { headDropPx: 0 } }).doc;
   const noDropMount = evaluateHeadMountPose(noDrop, 0, 0, 0, 10)!;
   assert.ok(posMount.offset[1] > noDropMount.offset[1] + 8, `expected headDropPx to shift head_mount lower (${posMount.offset[1]} vs ${noDropMount.offset[1]})`);
 
-  // Cohesive pelvis-pivoted perspective bloom: pelvis, chest, and torso height all enlarge in forward lean,
-  // with chest enlarging more than pelvis and a subtle cylindrical pitch arch at center chest.
+  // Upper-body concentrated bloom with soft-tissue counter-flow: waist stays compact (~1.02),
+  // chest blooms clearly larger than waist, and front chest center rolls lower than outer edges on lean+.
   const torso = model.parts.find(part => part.id === 'torso')!;
   const restTorso = createBodyPointDeformer(model)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
   const leanTorso = createBodyPointDeformer(model, 0, 0, 0, 10)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
+  const backTorso = createBodyPointDeformer(model, 0, 0, 0, -10)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
   const chestRatio = (leanTorso[2] - leanTorso[0]) / (restTorso[2] - restTorso[0]);
   const pelvisRatio = (leanTorso[6] - leanTorso[4]) / (restTorso[6] - restTorso[4]);
   const torsoHeightRatio = (leanTorso[5] - leanTorso[1]) / (restTorso[5] - restTorso[1]);
-  assert.ok(pelvisRatio > 1.04, `expected pelvisRatio ${pelvisRatio} > 1.04`);
-  assert.ok(chestRatio > pelvisRatio + 0.06, `expected chestRatio ${chestRatio} > pelvisRatio ${pelvisRatio}`);
-  assert.ok(torsoHeightRatio > 1.05, `expected torsoHeightRatio ${torsoHeightRatio} > 1.05`);
-  assert.ok(leanTorso[9] > (leanTorso[1] + leanTorso[3]) / 2 + 0.5, 'expected center chest pitch arch');
+  assert.ok(pelvisRatio >= 0.995 && pelvisRatio <= 1.05, `expected compact pelvisRatio ${pelvisRatio} in [0.995, 1.05]`);
+  assert.ok(chestRatio > pelvisRatio + 0.08, `expected upper-body chestRatio ${chestRatio} > pelvisRatio ${pelvisRatio}`);
+  assert.ok(torsoHeightRatio > 1.03, `expected torsoHeightRatio ${torsoHeightRatio} > 1.03`);
+  // Forward lean presses center chest downward relative to outer edges; backward lean arches center chest upward.
+  assert.ok(leanTorso[9] > (leanTorso[1] + leanTorso[3]) / 2 + 0.5, 'expected center chest downward roll on forward lean');
+  assert.ok(backTorso[9] < (backTorso[1] + backTorso[3]) / 2 - 0.3, 'expected center chest upward arch on backward lean');
   // Legs stay straight without sideways O-leg bowing.
   assert.equal(solved.diagnostics.lean.pos.legs!.left.kneeDeg, 0);
   assert.equal(solved.diagnostics.lean.pos.legs!.right.kneeDeg, 0);

@@ -938,12 +938,12 @@ export function suggestBodyLean(rig, headMetrics) {
   const footLock = full ? 'both' : 'none';
   const { neckSpanPx, slenderness } = bodyProportionMetrics(rig, headMetrics);
   const round3 = value => Math.round(value * 1000) / 1000;
-  // Adapt perspective pyramid to the character's torso-to-head proportion:
-  // short-torso / chibi characters keep a tighter head-to-chest ratio (~1.03-1.04) with
-  // cohesive upper-body bloom, while taller characters carry a steeper lever (~1.06-1.07).
-  const pelvisScale = round3(mix(1.11, 1.06, slenderness) + (full ? 0 : .02));
-  const chestScale = round3(mix(1.18, 1.16, slenderness));
-  const headScale = round3(mix(1.22, 1.24, slenderness));
+  // Concentrate effective perspective bloom on the upper body (chest/shoulders/head) while
+  // keeping waist, skirt, and lower body nearly stationary (pelvisScale ~1.015-1.025).
+  // Adapt head-to-chest ratio to the character's torso-to-head proportion (~1.04 chibi, ~1.065 tall).
+  const pelvisScale = round3(mix(1.025, 1.015, slenderness) + (full ? 0 : .015));
+  const chestScale = round3(mix(1.145, 1.135, slenderness));
+  const headScale = round3(mix(1.19, 1.21, slenderness));
   return {
     pos: {
       ...LEAN_DEFAULTS,
@@ -951,26 +951,28 @@ export function suggestBodyLean(rig, headMetrics) {
       headDropPx: Math.round(clamp(neckSpanPx * .45, 10, 36)),
       chestScale,
       pelvisScale,
-      torsoCompress: .02,
+      torsoCompress: .015,
       pelvisDrop: 0,
       depthParallax: .65,
       armSpreadDeg: 0,
-      skirtFollow: .25,
-      skirtFlare: .02,
+      skirtFollow: .2,
+      skirtFlare: .005,
       footLock,
     },
     neg: {
       ...LEAN_DEFAULTS,
-      headScale: round3(1 - (headScale - 1) * .33),
-      headDropPx: -Math.round(clamp(neckSpanPx * .08, 2, 8)),
-      chestScale: round3(1 - (chestScale - 1) * .31),
-      pelvisScale: round3(1 - (pelvisScale - 1) * .25),
-      torsoCompress: -.01,
+      // Backward rebound keeps body width nearly unchanged, relying on upward chest arch,
+      // soft-tissue counter-flow, and restrained head pull-back.
+      headScale: round3(1 - (headScale - 1) * .28),
+      headDropPx: -Math.round(clamp(neckSpanPx * .09, 2, 8)),
+      chestScale: round3(1 - (chestScale - 1) * .18),
+      pelvisScale: round3(1 - (pelvisScale - 1) * .20),
+      torsoCompress: -.015,
       pelvisDrop: 0,
-      depthParallax: .4,
+      depthParallax: .55,
       armSpreadDeg: 0,
-      skirtFollow: .25,
-      skirtFlare: -.005,
+      skirtFollow: .2,
+      skirtFlare: 0,
       footLock,
     },
   };
@@ -1006,44 +1008,64 @@ function bodyLeanFrame(rig, pose, amount, shoulders = {}) {
   const leanSign = Math.sign(pose.headScale - 1) || Math.sign(pose.headDropPx) || 1;
 
   const pelvisTargetY = rig.pelvis[1] + pDrop;
-  // Perspective bloom pivoted at pelvis: torso expands cohesively in both X and Y along
-  // the same perspective gradient so torso height keeps pace with chest width and head scale.
+  // Upper-body concentrated perspective bloom pivoted at the waist/pelvis, combined with
+  // anatomical soft-tissue counter-flow (front chest vs back/side waist cylindrical roll,
+  // collarbone vs trapezius slope, and gentle outer-shoulder relaxation).
   const depthFactor = depth => depth === 'front' ? 1 : depth === 'back' ? -1
     : typeof depth === 'number' ? clamp(depth / Math.max(1, span * .25), -1.5, 1.5) : 0;
   const spineCenterX = y => mix(rig.chest[0], rig.pelvis[0], smooth(rig.chest[1], rig.pelvis[1], y));
-  // Subtle cylindrical top-down pitch arc: center of chest/collar/waist bows slightly lower
-  // than outer edges during forward lean (and gently upward during backward rebound).
-  const pitchArch = (x, y, weight = 1) => {
-    const cx = spineCenterX(y);
-    const radial = clamp(Math.abs(x - cx) / Math.max(1, width * .95));
-    return (1 - radial * radial) * span * .018 * leanSign * amount * weight;
-  };
+  const softGain = clamp(pose.depthParallax / .65, 0, 1.6);
+  const leanDrive = clamp((Math.abs(pose.chestScale - 1) + Math.abs(pose.headScale - 1)) * 3.1, .25, 1.2) * amount * leanSign * softGain;
   const torsoScaleX = y => {
     const chestToPelvis = mix(cScale, pScale, smooth(rig.chest[1], rig.pelvis[1], y));
     if (y >= rig.chest[1]) return chestToPelvis;
-    return mix(mix(cScale, hScale, .4), cScale, smooth(rig.neckBase[1], rig.chest[1], y));
+    return mix(mix(cScale, hScale, .35), cScale, smooth(rig.neckBase[1], rig.chest[1], y));
   };
   const torsoY = y => {
     if (y > rig.pelvis[1]) return pelvisTargetY + (y - rig.pelvis[1]) * mix(pScale, 1, .5);
     const avgScale = .5 * (pScale + torsoScaleX(y));
     return pelvisTargetY + (y - rig.pelvis[1]) * Math.max(.55, avgScale * (1 - compress));
   };
+  // Soft-tissue counter-flow across chest/waist and collarbone/trapezius:
+  // - Forward lean (+): front chest & collarbone press slightly down, outer side-waist & trapezius
+  //   arch gently up; backward lean (-): front chest & collarbone lift up, side-waist drops down.
+  // - Outer shoulders relax softly downward in both forward lean and backward rebound.
+  const muscleOffset = (x, y) => {
+    const cx = spineCenterX(y);
+    const r = clamp(Math.abs(x - cx) / Math.max(1, width * .85));
+    const chestMidBand = smooth(rig.neckBase[1], rig.chest[1], y)
+      * (1 - smooth(rig.pelvis[1] - span * .08, rig.pelvis[1] + span * .18, y));
+    const chestRollY = span * .034 * leanDrive * chestMidBand * (.55 - r * r);
+    const upperBand = (1 - smooth(mix(rig.neckBase[1], rig.chest[1], .35), rig.chest[1] + span * .1, y))
+      * smooth(rig.headPivot[1], rig.neckBase[1], y);
+    const collarCenter = 1 - smooth(.12, .45, r);
+    const trapeziusBell = Math.exp(-(((r - .56) / .22) ** 2));
+    const collarTrapY = span * leanDrive * upperBand * (.022 * collarCenter - .016 * trapeziusBell);
+    const outerShoulder = smooth(.55, .95, r) * (1 - smooth(rig.chest[1], rig.pelvis[1], y));
+    const shoulderDropY = span * .018 * Math.abs(leanDrive) * outerShoulder;
+    const waistSideTuck = -Math.sign(x - cx) * width * .018 * leanDrive * chestMidBand * smooth(.55, 1, r);
+    return [waistSideTuck, chestRollY + collarTrapY + shoulderDropY];
+  };
   const torso = (p, depth = 'mid') => {
     const d = depthFactor(depth);
     const upperWeight = 1 - smooth(rig.chest[1], rig.pelvis[1] + span * .15, p[1]);
     const extraScale = d * parallax * .022 * leanSign * (.4 + .6 * upperWeight);
-    const extraDrop = d * parallax * span * .015 * leanSign * upperWeight;
+    const extraDrop = d * parallax * span * .018 * leanSign * upperWeight;
     const cx = spineCenterX(p[1]);
     const sx = Math.max(.5, torsoScaleX(p[1]) + extraScale);
-    return [cx + (p[0] - cx) * sx, torsoY(p[1]) + extraDrop + pitchArch(p[0], p[1], .65 + .35 * upperWeight)];
+    const [mx, my] = muscleOffset(p[0], p[1]);
+    return [cx + (p[0] - cx) * sx + mx, torsoY(p[1]) + extraDrop + my];
   };
   const pelvisScaleY = mix(1, pScale, .5);
   const pelvisMap = (p, depth = 'mid') => {
     const d = depthFactor(depth);
-    const sx = Math.max(.5, pScale + d * parallax * .014 * leanSign);
-    const extraDrop = d * parallax * span * .008 * leanSign;
-    const archWeight = .4 * (1 - smooth(rig.pelvis[1], rig.pelvis[1] + span * 1.1, p[1]));
-    return [rig.pelvis[0] + (p[0] - rig.pelvis[0]) * sx, pelvisTargetY + (p[1] - rig.pelvis[1]) * pelvisScaleY + extraDrop + pitchArch(p[0], p[1], archWeight)];
+    const sx = Math.max(.5, pScale + d * parallax * .01 * leanSign);
+    const extraDrop = d * parallax * span * .006 * leanSign;
+    const cx = rig.pelvis[0];
+    const r = clamp(Math.abs(p[0] - cx) / Math.max(1, width * .9));
+    const waistBand = 1 - smooth(rig.pelvis[1], rig.pelvis[1] + span * .7, p[1]);
+    const waistRollY = span * .012 * leanDrive * waistBand * (.45 - r * r);
+    return [cx + (p[0] - cx) * sx, pelvisTargetY + (p[1] - rig.pelvis[1]) * pelvisScaleY + extraDrop + waistRollY];
   };
   const neckBaseTarget = torso(rig.neckBase, 'mid');
   const neckScale = mix(pScale, cScale, .6);
