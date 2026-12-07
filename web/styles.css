@@ -451,10 +451,7 @@ summary.nine-task-heading{cursor:pointer}
 
 .subject-selection{padding:14px 18px;background:var(--surface);border:1px solid #ccdddf;border-radius:10px;margin:0 0 12px}
 .subject-selection strong{display:block;margin-bottom:5px}
-.subject-selection p{color:var(--muted);margin:0 0 10px}
-.subject-images{display:flex;flex-wrap:wrap;gap:14px}
-.subject-images figure{margin:0;min-width:0}
-.subject-images img{display:block;max-width:100%;max-height:192px;border-radius:4px}
-.subject-images figcaption{font-size:12px;color:var(--muted)}
+.subject-selection p{color:var(--muted);margin:0}
+.subject-image{display:block;max-width:100%;max-height:192px;border-radius:4px}
 .subject-selection.subject-blocked{border-color:#d7a9a9;background:#fff9f8}
 .subject-selection.subject-blocked strong{color:#9f4444}
