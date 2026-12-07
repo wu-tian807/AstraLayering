@@ -16,7 +16,13 @@ export type BodyRig = {
   arms?: Partial<Record<BodyRigSide, { shoulder: Point; elbow: Point; wrist: Point }>>;
   assignments?: Record<string, BodyRigBinding>;
 };
-export type BodyYPose = { pelvisDrop: number; upperPitch?: number; shoulderShift?: number; footLock?: 'both' | BodyRigSide | 'none'; skirtFollow?: number };
+export type BodyKneeStyle = 'inward' | 'straight' | 'outward';
+export type BodyYPose = {
+  pelvisDrop: number; upperPitch?: number; shoulderShift?: number;
+  footLock?: 'both' | BodyRigSide | 'none'; skirtFollow?: number;
+  kneeStyle?: BodyKneeStyle; kneeBend?: number;
+  headDropPx?: number; armLiftDeg?: number; skirtFlare?: number; muscleFlow?: number;
+};
 export type BodyYPoses = Partial<Record<'down' | 'up', BodyYPose>>;
 export type BodyYDiagnostic = {
   clamped: boolean;
@@ -73,6 +79,7 @@ export const MIN_BODY_JACOBIAN: number;
 export function validateBodyRig(input: unknown, doc?: BodyNineAxis): BodyRig;
 export function guessBodyRig(doc: BodyNineAxis): BodyRig;
 export function bodyRigBindings(doc: BodyNineAxis, rig?: BodyRig, options?: BodyRigBindingOptions): Record<string, BodyRigBinding | null>;
+export function suggestBodyY(rig: BodyRig, headMetrics?: HeadProportionInput): { down: Required<BodyYPose>; up: Required<BodyYPose> };
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
 export function persistBodyHeadCoupling(doc: BodyNineAxis, axis: 'x' | 'y' | 'z', requested?: BodyHeadCoupling): void;
 export function solveBodyY(source: BodyNineAxis, rig: BodyRig, poses: BodyYPoses, options?: BodyRigBindingOptions): {

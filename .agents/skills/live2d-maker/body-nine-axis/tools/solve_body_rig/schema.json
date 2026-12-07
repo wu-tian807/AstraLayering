@@ -88,7 +88,13 @@
         "upperPitch": { "type": "number", "minimum": -12, "maximum": 12 },
         "shoulderShift": { "type": "number" },
         "footLock": { "enum": ["both", "left", "right", "none"] },
-        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 }
+        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "kneeStyle": { "enum": ["inward", "straight", "outward"] },
+        "kneeBend": { "type": "number", "minimum": 0, "maximum": 1 },
+        "headDropPx": { "type": "number", "minimum": -20, "maximum": 30 },
+        "armLiftDeg": { "type": "number", "minimum": -10, "maximum": 12 },
+        "skirtFlare": { "type": "number", "minimum": -0.1, "maximum": 0.15 },
+        "muscleFlow": { "type": "number", "minimum": 0, "maximum": 1.5 }
       }
     }
   }

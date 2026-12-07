@@ -1,0 +1,38 @@
+[
+  {
+    "bvid": "BV12q7863Ey2",
+    "url": "https://www.bilibili.com/video/BV12q7863Ey2/",
+    "title": "【Live2D】给大家行个公主礼吧",
+    "owner": "海幻Umi",
+    "duration": 33,
+    "desc": "没有不当公主的义务❤️ 建模：我 委托人：柚子suii 画师：花崎奈子w",
+    "file": "bv12q7863ey2.mp4",
+    "bytes": 1891660,
+    "sha256": "9aaaca5daac8a5b7d67c4ccaa4795fcae8a66ee77456ae0514b06b241c2fcee3",
+    "framesDir": "bv12q7863ey2-frames"
+  },
+  {
+    "bvid": "BV1ZzCuzUETt",
+    "url": "https://www.bilibili.com/video/BV1ZzCuzUETt/",
+    "title": "游戏少女【live2d模型展示】",
+    "owner": "软声熊次元梦工厂",
+    "duration": 99,
+    "desc": "-",
+    "file": "bv1zzcuzuett.mp4",
+    "bytes": 9953493,
+    "sha256": "60e230edcd539593f4031f101929e23c53bbc5e8537c573c55974c7d2fe101db",
+    "framesDir": "bv1zzcuzuett-frames"
+  },
+  {
+    "bvid": "BV1Ec4Q6mEZc",
+    "url": "https://www.bilibili.com/video/BV1Ec4Q6mEZc/",
+    "title": "【live2D量贩模型】走路动画来了！恋爱电波biubiu~♥♥",
+    "owner": "白开水响响",
+    "duration": 76,
+    "desc": "历时半年完成的作品终于和大家见面啦！披上头纱就是美美花嫁，取下头纱就是可爱少女，走路动画和更丰富的动幅让她显得更加灵动鲜活~~",
+    "file": "bv1ec4q6mezc.mp4",
+    "bytes": 18313953,
+    "sha256": "20ce8215ef50e09283025730032b6cfaa5942e9ac573e7ead66eb44213414d45",
+    "framesDir": "bv1ec4q6mezc-frames"
+  }
+]

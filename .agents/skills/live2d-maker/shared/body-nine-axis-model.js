@@ -41,13 +41,14 @@ export function validateBodyHeadCoupling(coupling) {
 }
 
 export function resolveBodyHeadCoupling(doc) {
-  return { gain: { x: 1, y: .45, z: 1, ...doc?.headCoupling?.gain }, lagMs: doc?.headCoupling?.lagMs ?? 110 };
+  return { gain: { x: 1, y: .68, z: 1, ...doc?.headCoupling?.gain }, lagMs: doc?.headCoupling?.lagMs ?? 110 };
 }
 
 export function resolveBodySecondaryCoupling(doc) {
   const value = doc?.secondaryCoupling;
   return { headXYToZ: value?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z,
-    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 } };
+    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 },
+    bodyXToY: value?.bodyXToY ?? .16 };
 }
 
 function validateSecondaryCoupling(value) {
@@ -56,6 +57,7 @@ function validateSecondaryCoupling(value) {
   }
   for (const [key, input, maximum] of [
     ['headXYToZ', value.headXYToZ, 1], ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
+    ['bodyXToY', value.bodyXToY, .5],
   ]) {
     if (input !== undefined && (!Number.isFinite(input) || input < 0 || input > maximum)) {
       throw Error(`secondaryCoupling.${key} 须在 0 至 ${maximum}`);
@@ -481,12 +483,13 @@ function declaredSecondaryCoupling(doc, headDoc) {
   return {
     headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0,
     bodyXToZ: { gain: doc?.secondaryCoupling?.bodyXToZ?.gain ?? 0, lagMs: doc?.secondaryCoupling?.bodyXToZ?.lagMs ?? 0 },
+    bodyXToY: doc?.secondaryCoupling?.bodyXToY ?? 0,
   };
 }
 
 export function hasBodySecondaryCoupling(doc, headDoc) {
-  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
-  return headXYToZ > 0 || bodyXToZ.gain > 0;
+  const { headXYToZ, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc);
+  return headXYToZ > 0 || bodyXToZ.gain > 0 || bodyXToY > 0;
 }
 
 export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
@@ -499,7 +502,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
 
   const ranges = bodyCouplingHeadRanges(headDoc);
   const { gain, lagMs } = resolveBodyHeadCoupling(doc);
-  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
+  const { headXYToZ, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc);
   const secondary = options.secondaryCoupling !== false;
   const headInput = Object.fromEntries(couplingAxes.map(axis => {
     const explicit = input[axis];
@@ -515,6 +518,12 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
     if (input[axis] === undefined && range.min < range.max) {
       body[axis] = clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
     }
+  }
+  if (secondary && bodyXToY > 0 && input.y === undefined && available.y.min < available.y.max) {
+    const xNorm = Math.min(1, Math.abs(body.x) / BODY_AXIS_LIMIT);
+    const yNorm = Math.min(1, Math.abs(normalize(head.y, ranges.y)));
+    const dip = -BODY_AXIS_LIMIT * bodyXToY * xNorm * xNorm * (1 - .5 * yNorm);
+    body.y = clampCoupledAxis(body.y + dip, available.y);
   }
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;

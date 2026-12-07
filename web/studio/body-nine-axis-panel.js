@@ -379,7 +379,7 @@ export class BodyNineAxisPanel {
   followDriver() {
     const headAxes = this.headAxes ?? { ...this.headRanges, plane: true };
     return {
-      id: 'body', pose: this.pose, channels: this.channels, bodyZ: this.bodyAxes.z, axes: headAxes,
+      id: 'body', pose: this.pose, channels: this.channels, bodyY: this.bodyAxes.y, bodyZ: this.bodyAxes.z, axes: headAxes,
       evaluate: xy => {
         if (xy) this.pointerXY = xy;
         const headBase = this.headPanel?.basePose ?? zero();
