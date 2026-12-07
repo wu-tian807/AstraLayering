@@ -564,7 +564,7 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
           await tool.execute({ reason }, new AbortController().signal);
         }
         return { text: JSON.stringify({ block: mode === 'blocked', reason }),
-          images: mode === 'fuse' ? [{ savedPath: f.generated }] : [] };
+          images: mode === 'fuse' ? [{ savedPath: original }, { savedPath: f.generated }] : [] };
       }
       if (task.step === 'part_standardize') {
         assert.deepEqual(referencePaths(task.prompt), [subject]);

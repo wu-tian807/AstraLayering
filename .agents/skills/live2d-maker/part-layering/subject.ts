@@ -83,9 +83,10 @@ export async function prepareSubject(original: string, section: string, signal?:
     await save('single', reason);
     return;
   }
-  if (result.images.length !== 1) throw new Error('多视图融合须交付一张 PNG。');
-  const bytes = await readFile(result.images[0].savedPath);
-  if (!isPng(bytes)) throw new Error('多视图融合须交付一张 PNG。');
+  const image = result.images.at(-1);
+  if (!image) throw new Error('多视图融合未交付 PNG。');
+  const bytes = await readFile(image.savedPath);
+  if (!isPng(bytes)) throw new Error('多视图融合的交付文件须为 PNG。');
   signal?.throwIfAborted();
   await produce(output, temporary => writeFile(temporary, bytes));
   await save('fuse', reason);
