@@ -8,8 +8,8 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import {
-  BODY_LEAN_KEYS, bodyRigBindings, solveBodyLean, suggestBodyLean, validateBodyLeanPose, validateBodyRig,
-  type BodyLeanDiagnostics, type BodyLeanInputs, type BodyLeanPoses, type BodyRigBinding,
+  BODY_LEAN_KEYS, bodyProportionMetrics, bodyRigBindings, solveBodyLean, suggestBodyLean, validateBodyLeanPose, validateBodyRig,
+  type BodyLeanDiagnostics, type BodyLeanInputs, type BodyLeanPoses, type BodyRigBinding, type HeadProportionInput,
 } from '../shared/body-nine-axis-rig.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
@@ -130,6 +130,27 @@ type WriteArgs = {
   solveLean?: BodyLeanInputs;
 };
 
+async function readHeadMetrics(taskRoot: string, doc: BodyNineAxis): Promise<HeadProportionInput | undefined> {
+  const rel = doc.source?.upstreamHeadModel;
+  if (!rel) return undefined;
+  const text = await optionalText(join(taskRoot, rel));
+  if (!text) return undefined;
+  try {
+    const headDoc = JSON.parse(text) as { parts?: { id?: string; bbox?: number[] }[] };
+    const parts = Array.isArray(headDoc.parts) ? headDoc.parts : [];
+    const face = parts.find(p => p.id === 'face/face_base' || p.id === 'face_base')
+      ?? parts.find(p => typeof p.id === 'string' && /(?:^|\/)face_base$/.test(p.id));
+    if (!face?.bbox || face.bbox.length < 4) return undefined;
+    const bangs = parts.find(p => p.id === 'hair/bangs' || p.id === 'bangs');
+    const crownTopY = bangs?.bbox && bangs.bbox.length >= 4 ? Math.min(face.bbox[1], bangs.bbox[1]) : face.bbox[1];
+    const chinY = face.bbox[3];
+    const headHeightPx = chinY - crownTopY;
+    return headHeightPx > 8 ? { headHeightPx, crownTopY } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createBodyLeanTool(
   directory: string,
   upstreamBodyY: string,
@@ -177,7 +198,9 @@ export function createBodyLeanTool(
     let rig = validateBodyRig({
       ...originalRig, assignments: { ...originalRig.assignments, ...zState.assignments, ...saved?.assignments, ...assignments },
     }, doc);
-    const suggestedLean = suggestBodyLean({ ...rig, solveY: originalRig.solveY });
+    const headMetrics = await readHeadMetrics(taskRoot, doc);
+    const proportion = bodyProportionMetrics(rig, headMetrics);
+    const suggestedLean = suggestBodyLean({ ...rig, solveY: originalRig.solveY }, headMetrics);
     if (writes) {
       if (catalog) doc = await bindBodyKraDocument(taskRoot, doc);
       let poses = saved?.solveLean, diagnostics = saved?.diagnostics;
@@ -186,7 +209,7 @@ export function createBodyLeanTool(
         ({ doc, rig, poses, diagnostics } = solveBodyLean(doc, { ...rig, solveY: originalRig.solveY }, {
           neg: { ...poses?.neg, ...common, ...neg },
           pos: { ...poses?.pos, ...common, ...pos },
-        }, { attachments: catalog?.attachments }));
+        }, { attachments: catalog?.attachments, headMetrics }));
       }
       saved = { version: 1, assignments: rig.assignments ?? {}, solveLean: poses, diagnostics };
       signal.throwIfAborted();
@@ -203,7 +226,7 @@ export function createBodyLeanTool(
     }
     const bindings = bodyRigBindings(doc, rig, { attachments: catalog?.attachments });
     return textResult({
-      revision, rig, suggestedLean,
+      revision, rig, proportion, suggestedLean,
       solveLean: saved?.solveLean, diagnostics: saved?.diagnostics,
       parts: doc.parts.map(({ id, uuid, partId, bbox, role }) => ({ id, uuid, partId, bbox, role, assignment: bindings[id] })),
     });

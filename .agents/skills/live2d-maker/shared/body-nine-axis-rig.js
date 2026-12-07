@@ -893,7 +893,7 @@ export function solveBodyZ(source, calibration, plan, inputs, options = {}) {
 }
 
 const LEAN_LIMITS = {
-  headScale: [0.85, 1.38], headDropPx: [-30, 30], chestScale: [0.88, 1.30], pelvisScale: [0.90, 1.20],
+  headScale: [0.85, 1.38], headDropPx: [-24, 48], chestScale: [0.88, 1.30], pelvisScale: [0.90, 1.20],
   torsoCompress: [-0.08, 0.08], pelvisDrop: [-20, 40], depthParallax: [0, 1.5],
   armSpreadDeg: [-12, 18], skirtFollow: [0, 1], skirtFlare: [-0.15, 0.25],
 };
@@ -905,19 +905,52 @@ const LEAN_DEFAULTS = {
 const LEAN_DIRECTIONS = ['neg', 'pos'];
 const HEAD_MOUNT_SCALE_RANGE = [0.82, 1.42];
 
-export function suggestBodyLean(rig) {
+export function bodyProportionMetrics(rig, headMetrics) {
+  const torsoSpanPx = Math.max(1, rig.pelvis[1] - rig.neckBase[1]);
+  const neckSpanPx = Math.max(1, rig.neckBase[1] - rig.headPivot[1]);
+  const footY = rig.legs ? Math.max(rig.legs.left.contact[1], rig.legs.right.contact[1]) : null;
+  const measuredHead = Number.isFinite(headMetrics?.headHeightPx) && headMetrics.headHeightPx > 8 ? headMetrics.headHeightPx : null;
+  const headHeightPx = measuredHead ?? Math.max(
+    neckSpanPx * 2,
+    rig.headPivot[1] * .88,
+    footY ? (footY - rig.pelvis[1]) * .22 : torsoSpanPx * .75,
+  );
+  const crownTopY = Number.isFinite(headMetrics?.crownTopY) ? headMetrics.crownTopY : 0;
+  const totalHeightPx = footY === null ? null : Math.max(headHeightPx, footY - crownTopY);
+  const headBodyRatio = totalHeightPx === null ? null : totalHeightPx / Math.max(1, headHeightPx);
+  const torsoToHeadRatio = torsoSpanPx / Math.max(1, headHeightPx);
+  const slenderness = clamp((torsoToHeadRatio - .55) / (1.30 - .55));
+  const round2 = value => Math.round(value * 100) / 100;
+  return {
+    framing: rig.framing,
+    torsoSpanPx: Math.round(torsoSpanPx * 10) / 10,
+    neckSpanPx: Math.round(neckSpanPx * 10) / 10,
+    headHeightPx: Math.round(headHeightPx * 10) / 10,
+    headHeightSource: measuredHead ? 'head_model' : 'rig_estimate',
+    headBodyRatio: headBodyRatio === null ? null : round2(headBodyRatio),
+    torsoToHeadRatio: round2(torsoToHeadRatio),
+    slenderness: round2(slenderness),
+  };
+}
+
+export function suggestBodyLean(rig, headMetrics) {
   const full = rig.framing === 'full-body';
   const footLock = full ? 'both' : 'none';
-  // Pelvis-pivoted perspective bloom: lower body stays nearly stationary (pelvisDrop = 0),
-  // upper body expands cohesively outward/upward from the waist (pelvis -> chest/arms ->
-  // proportionally scaled intact neck -> head) with zero neck crushing.
+  const { neckSpanPx, slenderness } = bodyProportionMetrics(rig, headMetrics);
+  const round3 = value => Math.round(value * 1000) / 1000;
+  // Adapt perspective pyramid to the character's torso-to-head proportion:
+  // short-torso / chibi characters keep a tighter head-to-chest ratio (~1.03-1.04) with
+  // cohesive upper-body bloom, while taller characters carry a steeper lever (~1.06-1.07).
+  const pelvisScale = round3(mix(1.11, 1.06, slenderness) + (full ? 0 : .02));
+  const chestScale = round3(mix(1.18, 1.16, slenderness));
+  const headScale = round3(mix(1.22, 1.24, slenderness));
   return {
     pos: {
       ...LEAN_DEFAULTS,
-      headScale: 1.26,
-      headDropPx: 0,
-      chestScale: 1.18,
-      pelvisScale: 1.07,
+      headScale,
+      headDropPx: Math.round(clamp(neckSpanPx * .45, 10, 36)),
+      chestScale,
+      pelvisScale,
       torsoCompress: .02,
       pelvisDrop: 0,
       depthParallax: .65,
@@ -928,10 +961,10 @@ export function suggestBodyLean(rig) {
     },
     neg: {
       ...LEAN_DEFAULTS,
-      headScale: .92,
-      headDropPx: 0,
-      chestScale: .945,
-      pelvisScale: .98,
+      headScale: round3(1 - (headScale - 1) * .33),
+      headDropPx: -Math.round(clamp(neckSpanPx * .08, 2, 8)),
+      chestScale: round3(1 - (chestScale - 1) * .31),
+      pelvisScale: round3(1 - (pelvisScale - 1) * .25),
       torsoCompress: -.01,
       pelvisDrop: 0,
       depthParallax: .4,
@@ -973,10 +1006,8 @@ function bodyLeanFrame(rig, pose, amount, shoulders = {}) {
   const leanSign = Math.sign(pose.headScale - 1) || Math.sign(pose.headDropPx) || 1;
 
   const pelvisTargetY = rig.pelvis[1] + pDrop;
-  // Perspective bloom pivoted at pelvis: torso expands cohesively outward & upward,
-  // torso carries neckBase, and neck carries headPivot with proportionally scaled neck
-  // length so the neck never crushes or detaches. headDropPx is a subtle relative tuck.
-  const torsoScaleY = Math.max(.55, mix(cScale, pScale, .4) * (1 - compress));
+  // Perspective bloom pivoted at pelvis: torso expands cohesively in both X and Y along
+  // the same perspective gradient so torso height keeps pace with chest width and head scale.
   const depthFactor = depth => depth === 'front' ? 1 : depth === 'back' ? -1
     : typeof depth === 'number' ? clamp(depth / Math.max(1, span * .25), -1.5, 1.5) : 0;
   const spineCenterX = y => mix(rig.chest[0], rig.pelvis[0], smooth(rig.chest[1], rig.pelvis[1], y));
@@ -985,15 +1016,17 @@ function bodyLeanFrame(rig, pose, amount, shoulders = {}) {
   const pitchArch = (x, y, weight = 1) => {
     const cx = spineCenterX(y);
     const radial = clamp(Math.abs(x - cx) / Math.max(1, width * .95));
-    return (1 - radial * radial) * span * .025 * leanSign * amount * weight;
+    return (1 - radial * radial) * span * .018 * leanSign * amount * weight;
   };
-  const torsoY = y => y <= rig.pelvis[1]
-    ? pelvisTargetY + (y - rig.pelvis[1]) * torsoScaleY
-    : pelvisTargetY + (y - rig.pelvis[1]) * mix(pScale, 1, .5);
   const torsoScaleX = y => {
     const chestToPelvis = mix(cScale, pScale, smooth(rig.chest[1], rig.pelvis[1], y));
     if (y >= rig.chest[1]) return chestToPelvis;
     return mix(mix(cScale, hScale, .4), cScale, smooth(rig.neckBase[1], rig.chest[1], y));
+  };
+  const torsoY = y => {
+    if (y > rig.pelvis[1]) return pelvisTargetY + (y - rig.pelvis[1]) * mix(pScale, 1, .5);
+    const avgScale = .5 * (pScale + torsoScaleX(y));
+    return pelvisTargetY + (y - rig.pelvis[1]) * Math.max(.55, avgScale * (1 - compress));
   };
   const torso = (p, depth = 'mid') => {
     const d = depthFactor(depth);
@@ -1014,15 +1047,22 @@ function bodyLeanFrame(rig, pose, amount, shoulders = {}) {
   };
   const neckBaseTarget = torso(rig.neckBase, 'mid');
   const neckScale = mix(pScale, cScale, .6);
-  const headPivotTarget = [
+  const neckTopTarget = [
     neckBaseTarget[0] + (rig.headPivot[0] - rig.neckBase[0]) * neckScale,
-    neckBaseTarget[1] + (rig.headPivot[1] - rig.neckBase[1]) * neckScale + hDrop,
+    neckBaseTarget[1] + (rig.headPivot[1] - rig.neckBase[1]) * neckScale,
   ];
+  const neckUpper = p => [
+    neckTopTarget[0] + (p[0] - rig.headPivot[0]) * mix(cScale, hScale, .5),
+    neckTopTarget[1] + (p[1] - rig.headPivot[1]) * neckScale,
+  ];
+  // Decouple foreground head occlusion from the neck mesh: the neck stays intact on the
+  // torso while head_mount shifts down by hDrop in front of it so the chin covers the neck.
+  const headPivotTarget = [neckTopTarget[0], neckTopTarget[1] + hDrop];
   const headMount = p => [
     headPivotTarget[0] + (p[0] - rig.headPivot[0]) * hScale,
     headPivotTarget[1] + (p[1] - rig.headPivot[1]) * hScale,
   ];
-  const neckMap = (p, depth = 'mid') => blend(headMount(p), torso(p, depth), smooth(rig.headPivot[1], rig.neckBase[1], p[1]));
+  const neckMap = (p, depth = 'mid') => blend(neckUpper(p), torso(p, depth), smooth(rig.headPivot[1], rig.neckBase[1], p[1]));
 
   // Frontal perspective leg foreshortening (decoupled from Body Y sideways 2-bone IK):
   // keeps full-body legs straight and slender with zero O-leg bowing while anchoring
@@ -1140,7 +1180,7 @@ export function solveBodyLean(source, calibration, inputs, options = {}) {
   if (!object(inputs)) throw Error('solveLean 须为对象');
   const { neg = {}, pos = {}, ...common } = inputs;
   if (!object(neg) || !object(pos)) throw Error('solveLean.neg / pos 须为对象');
-  const defaults = suggestBodyLean({ ...rig, solveY: calibration.solveY });
+  const defaults = suggestBodyLean({ ...rig, solveY: calibration.solveY }, options.headMetrics);
   const poses = Object.fromEntries(LEAN_DIRECTIONS.map((side, index) => {
     const inherited = calibration.solveY?.[index === 0 ? 'up' : 'down']?.footLock;
     const pose = validateBodyLeanPose({ ...common, ...{ neg, pos }[side] }, rig.framing,
@@ -1178,10 +1218,24 @@ export function solveBodyLean(source, calibration, inputs, options = {}) {
       node.keyformsLean[sign * 10] = result.samples[1][i];
     }
     const mountPose = evaluateHeadMountPose(doc, 0, 0, 0, sign * BODY_AXIS_LIMIT);
+    const finalFrame = bodyLeanFrame(rig, pose, result.diagnostic.factor, shoulders);
+    const probeW = Math.max(12, (rig.pelvis[1] - rig.neckBase[1]) * .3);
+    const chestLeft = finalFrame.map({ region: 'upper_body', depth: 'mid' }, [rig.chest[0] - probeW, rig.chest[1]]);
+    const chestRight = finalFrame.map({ region: 'upper_body', depth: 'mid' }, [rig.chest[0] + probeW, rig.chest[1]]);
+    const pelvisLeft = finalFrame.map({ region: 'pelvis', depth: 'mid' }, [rig.pelvis[0] - probeW, rig.pelvis[1]]);
+    const pelvisRight = finalFrame.map({ region: 'pelvis', depth: 'mid' }, [rig.pelvis[0] + probeW, rig.pelvis[1]]);
+    const chestScaleActual = Math.max(1e-4, (chestRight[0] - chestLeft[0]) / (2 * probeW));
+    const pelvisScaleActual = Math.max(1e-4, (pelvisRight[0] - pelvisLeft[0]) / (2 * probeW));
+    const torsoWidthScaleAvg = .5 * (chestScaleActual + pelvisScaleActual);
+    const torsoSpanRest = Math.max(1, rig.pelvis[1] - rig.chest[1]);
+    const torsoHeightScaleActual = Math.max(1e-4, (finalFrame.pelvis[1] - finalFrame.chest[1]) / torsoSpanRest);
     diagnostics.lean[side] = {
       ...result.diagnostic,
       headMountScale: mountPose.scale,
       headMountDropPx: mountPose.offset[1],
+      headToChestScaleRatio: Math.round((mountPose.scale / chestScaleActual) * 1000) / 1000,
+      headToPelvisScaleRatio: Math.round((mountPose.scale / pelvisScaleActual) * 1000) / 1000,
+      torsoAspectRatio: Math.round((torsoWidthScaleAvg / torsoHeightScaleActual) * 1000) / 1000,
     };
   }
   const parameters = doc.parameters ?? [];

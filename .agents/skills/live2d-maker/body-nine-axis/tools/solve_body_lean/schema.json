@@ -21,7 +21,7 @@
       "minProperties": 1,
       "properties": {
         "headScale": { "type": "number", "minimum": 0.85, "maximum": 1.38 },
-        "headDropPx": { "type": "number", "minimum": -30, "maximum": 30 },
+        "headDropPx": { "type": "number", "minimum": -24, "maximum": 48 },
         "chestScale": { "type": "number", "minimum": 0.88, "maximum": 1.3 },
         "pelvisScale": { "type": "number", "minimum": 0.9, "maximum": 1.2 },
         "torsoCompress": { "type": "number", "minimum": -0.08, "maximum": 0.08 },
@@ -43,7 +43,7 @@
       "minProperties": 1,
       "properties": {
         "headScale": { "type": "number", "minimum": 0.85, "maximum": 1.38 },
-        "headDropPx": { "type": "number", "minimum": -30, "maximum": 30 },
+        "headDropPx": { "type": "number", "minimum": -24, "maximum": 48 },
         "chestScale": { "type": "number", "minimum": 0.88, "maximum": 1.3 },
         "pelvisScale": { "type": "number", "minimum": 0.9, "maximum": 1.2 },
         "torsoCompress": { "type": "number", "minimum": -0.08, "maximum": 0.08 },

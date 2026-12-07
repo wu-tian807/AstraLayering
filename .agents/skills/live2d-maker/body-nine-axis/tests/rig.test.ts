@@ -1256,7 +1256,35 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
   const suggested = suggestBodyLean({ ...calibration, solveY: calibration.solveY });
   assert.ok(suggested.pos.headScale > 1.2 && suggested.pos.chestScale > 1.12 && suggested.pos.pelvisScale > 1.04);
   assert.equal(suggested.pos.pelvisDrop, 0);
-  assert.equal(suggested.pos.headDropPx, 0);
+  assert.ok(suggested.pos.headDropPx >= 10 && suggested.neg.headDropPx <= -2);
+  // Proportion adaptation: short-torso chibi rig gets a tighter head/chest ratio than a tall slender rig.
+  const chibiSuggested = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 280], neckBase: [100, 335], chest: [100, 400], pelvis: [100, 500],
+    legs: {
+      left: { hip: [85, 610], knee: [80, 900], ankle: [85, 1185], contact: [85, 1245] },
+      right: { hip: [115, 610], knee: [120, 900], ankle: [115, 1185], contact: [115, 1245] },
+    },
+  });
+  const tallSuggested = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 175], neckBase: [100, 225], chest: [100, 340], pelvis: [100, 495],
+    legs: {
+      left: { hip: [85, 560], knee: [80, 880], ankle: [85, 1185], contact: [85, 1245] },
+      right: { hip: [115, 560], knee: [120, 880], ankle: [115, 1185], contact: [115, 1245] },
+    },
+  });
+  assert.ok((chibiSuggested.pos.headScale / chibiSuggested.pos.chestScale) < (tallSuggested.pos.headScale / tallSuggested.pos.chestScale) - 0.02);
+  assert.ok(chibiSuggested.pos.pelvisScale > tallSuggested.pos.pelvisScale + 0.02);
+  // Real head metrics remain invariant to arbitrary top canvas padding.
+  const paddedTall = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 575], neckBase: [100, 625], chest: [100, 740], pelvis: [100, 895],
+    legs: {
+      left: { hip: [85, 960], knee: [80, 1280], ankle: [85, 1585], contact: [85, 1645] },
+      right: { hip: [115, 960], knee: [120, 1280], ankle: [115, 1585], contact: [115, 1645] },
+    },
+  }, { headHeightPx: 165, crownTopY: 410 });
+  assert.equal(paddedTall.pos.headScale, tallSuggested.pos.headScale);
+  assert.equal(paddedTall.pos.chestScale, tallSuggested.pos.chestScale);
+  assert.equal(paddedTall.pos.pelvisScale, tallSuggested.pos.pelvisScale);
   assert.ok(suggested.neg.headScale < 1 && Math.abs(1 - suggested.neg.headScale) < Math.abs(suggested.pos.headScale - 1));
   assert.ok(validateBodyLeanPose({ headScale: 1.1 }, 'bust').footLock === 'none');
 
@@ -1264,14 +1292,20 @@ test('Body Lean bakes primary forward approach and restrained backward rebound w
   const model = solved.doc;
   assert.equal(solved.diagnostics.lean.pos.clamped, false);
   assert.equal(solved.diagnostics.lean.neg.clamped, false);
-  assert.ok(solved.diagnostics.lean.pos.minJacobian >= MIN_BODY_JACOBIAN);
+  assert.ok(solved.diagnostics.lean.pos.minJacobian >= 0.85, `expected un-crushed neck/body Jacobian >= 0.85, got ${solved.diagnostics.lean.pos.minJacobian}`);
   assert.ok(solved.diagnostics.lean.neg.minJacobian >= MIN_BODY_JACOBIAN);
+  assert.ok(solved.diagnostics.lean.pos.headToChestScaleRatio! > 1.01 && solved.diagnostics.lean.pos.headToChestScaleRatio! < 1.09);
+  assert.ok(solved.diagnostics.lean.pos.torsoAspectRatio! > 0.94 && solved.diagnostics.lean.pos.torsoAspectRatio! < 1.07);
 
   const posMount = evaluateHeadMountPose(model, 0, 0, 0, 10)!;
   const negMount = evaluateHeadMountPose(model, 0, 0, 0, -10)!;
-  assert.ok(posMount.scale > 1.2 && posMount.offset[1] < 0);
-  assert.ok(negMount.scale < 1 && negMount.scale > 0.88 && Math.abs(negMount.offset[1]) < Math.abs(posMount.offset[1]));
+  assert.ok(posMount.scale > 1.2);
+  assert.ok(negMount.scale < 1 && negMount.scale > 0.88);
   assert.ok(Math.abs(posMount.rotationDeg) < 0.01);
+  // Foreground head_mount drops down relative to the un-crushed neck top so the chin occludes the neck.
+  const noDrop = solveBodyLean(upstream, calibration, { footLock: 'both', pos: { headDropPx: 0 } }).doc;
+  const noDropMount = evaluateHeadMountPose(noDrop, 0, 0, 0, 10)!;
+  assert.ok(posMount.offset[1] > noDropMount.offset[1] + 8, `expected headDropPx to shift head_mount lower (${posMount.offset[1]} vs ${noDropMount.offset[1]})`);
 
   // Cohesive pelvis-pivoted perspective bloom: pelvis, chest, and torso height all enlarge in forward lean,
   // with chest enlarging more than pelvis and a subtle cylindrical pitch arch at center chest.
@@ -1407,6 +1441,7 @@ test('Step06 requires completed Z, dry-runs without writes, resumes its session,
     frames: [{ lean: -10 }, { lean: 0 }, { lean: 10 }],
   }, t.signal);
   assert.deepEqual(rendered.frames.map((item: any) => item.lean), [-10, 0, 10]);
-  assert.ok(rendered.frames[2].rig.headPivot[1] < rendered.frames[1].rig.headPivot[1] - 3);
+  assert.ok(rendered.frames[2].rig.neckBase[1] < rendered.frames[1].rig.neckBase[1] - 2);
+  assert.ok((rendered.frames[2].rig.neckBase[1] - rendered.frames[2].rig.headPivot[1]) < (rendered.frames[1].rig.neckBase[1] - rendered.frames[1].rig.headPivot[1]) - 5);
   assert.deepEqual(rendered.frames[2].rig.legs.left.contact, rig.legs!.left.contact);
 });
