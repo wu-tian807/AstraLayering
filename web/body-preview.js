@@ -150,6 +150,7 @@ export class BodyPreview {
     const { x, y, z, channels } = this.target;
     this.pose = { x, y, z };
     this.channels = channels;
+    this.spring = undefined;
     this.settled = true;
   }
 
@@ -231,9 +232,11 @@ export class BodyPreview {
       if (this.pointerPending) this.retarget();
       const moving = !this.settled;
       if (moving) {
-        const { body, channels, settled } = smoothBodyFollow(this.pose, this.channels, this.target, dt, this.bodyAxes.z);
+        const { body, channels, spring, settled } = smoothBodyFollow(
+          this.pose, this.channels, this.target, dt, this.bodyAxes.z, this.bodyAxes.y, this.spring);
         this.pose = body;
         this.channels = channels;
+        this.spring = settled ? undefined : spring;
         this.settled = settled;
       }
       const simulated = this.physics?.step(dt / 1000, this.parameters());

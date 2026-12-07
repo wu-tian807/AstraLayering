@@ -7,7 +7,7 @@ import { bodyNodes, checkBodyWarpGeometry, createBodyPointDeformer, lattice,
 } from '../shared/body-nine-axis-model.js';
 import { BODY_X_KEYS, bodyRigBindings, persistBodyHeadCoupling, solveBodyX, suggestBodyX, validateBodyRig, validateBodyXPose,
   type BodyRig, type BodyRigBinding, type BodyXDiagnostics, type BodyXInputs, type BodyXPoses, type BodyXPose,
-} from '../shared/body-nine-axis-rig.js';
+} from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';

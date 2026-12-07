@@ -1,7 +1,7 @@
 import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateHeadMountPose,
   hasBodySecondaryCoupling, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
-import { bodyRigPose } from './body-nine-axis-rig.js';
+import { bodyRigPose } from './body-pose/index.js';
 import { nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
 import { headRollInputBlocked } from '../head-motion.js';
@@ -379,7 +379,7 @@ export class BodyNineAxisPanel {
   followDriver() {
     const headAxes = this.headAxes ?? { ...this.headRanges, plane: true };
     return {
-      id: 'body', pose: this.pose, channels: this.channels, bodyZ: this.bodyAxes.z, axes: headAxes,
+      id: 'body', pose: this.pose, channels: this.channels, bodyY: this.bodyAxes.y, bodyZ: this.bodyAxes.z, axes: headAxes,
       evaluate: xy => {
         if (xy) this.pointerXY = xy;
         const headBase = this.headPanel?.basePose ?? zero();

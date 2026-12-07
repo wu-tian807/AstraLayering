@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
-import { editBodyNineAxis } from '../shared/body-nine-axis-edit.js';
+import { editBodyNineAxis } from './edit.js';
 import { writeAtomic } from '../shared/part/groups.ts';
 import {
   BODY_AXIS_LIMIT,

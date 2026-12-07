@@ -10,7 +10,7 @@ import {
 import {
   BODY_LEAN_KEYS, bodyProportionMetrics, bodyRigBindings, solveBodyLean, suggestBodyLean, validateBodyLeanPose, validateBodyRig,
   type BodyLeanDiagnostics, type BodyLeanInputs, type BodyLeanPoses, type BodyRigBinding, type HeadProportionInput,
-} from '../shared/body-nine-axis-rig.js';
+} from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import {

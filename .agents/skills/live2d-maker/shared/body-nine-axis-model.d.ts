@@ -3,8 +3,8 @@ import type { CastShadow, HeadNineAxis, Point } from './nine-axis-model.js';
 export type BodyLevel = 'body' | 'clothing';
 export type BodyHeadCoupling = { gain?: Partial<Record<'x' | 'y' | 'z', number>>; lagMs?: number };
 export type ResolvedBodyHeadCoupling = { gain: Record<'x' | 'y' | 'z', number>; lagMs: number };
-export type BodySecondaryCoupling = { headXYToZ?: number; bodyXToZ?: { gain?: number; lagMs?: number } };
-export type ResolvedBodySecondaryCoupling = { headXYToZ: number; bodyXToZ: { gain: number; lagMs: number } };
+export type BodySecondaryCoupling = { headXYToZ?: number; bodyXToZ?: { gain?: number; lagMs?: number }; bodyXToY?: number };
+export type ResolvedBodySecondaryCoupling = { headXYToZ: number; bodyXToZ: { gain: number; lagMs: number }; bodyXToY: number };
 
 export interface BodyWarpGrid {
   id: string;

@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { BodyKraMaterials } from '../../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { evaluateBodyCoupledPose, validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
+import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/body-nine-axis/solver/index.js';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
@@ -403,7 +403,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await move(.81, .1);
   await page.waitForFunction(() => {
     const { bodyNineAxis: d } = (window as any).studioDiagnostics();
-    return d.following && d.pose.y > 2.5 && d.pose.y < 5 && d.headPose.x > 5 && d.headPose.y > 12;
+    return d.following && d.pose.y > 2.5 && d.pose.y < 7.5 && d.headPose.x > 5 && d.headPose.y > 12;
   });
   assert.equal(await density(), 2);
   assert.deepEqual([(await diag()).bodyNineAxis.pose.x, (await diag()).bodyNineAxis.pose.z], [0, 0]);
@@ -424,7 +424,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await move(.50, .01);
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics().bodyNineAxis;
-    return d.pose.y === 4.5 && d.headPose.y === 30;
+    return Math.abs(d.pose.y - 6.8) < 1e-9 && d.headPose.y === 30;
   });
   const beforeManual = (await diag()).bodyNineAxis.pose.y;
   const headY = page.locator('#nine-axis-angle-y-number');

@@ -10,7 +10,7 @@ import {
 import {
   BODY_Z_KEYS, bodyRigBindings, persistBodyHeadCoupling, solveBodyZ, suggestBodyZ, validateBodyRig, validateBodyZPose,
   type BodyRigBinding, type BodyZDiagnostics, type BodyZInputs, type BodyZPoses,
-} from '../shared/body-nine-axis-rig.js';
+} from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import {

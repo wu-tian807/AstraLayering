@@ -217,15 +217,21 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   assert.deepEqual(values.head, target.head);
   const primaryStep = 1 - Math.exp(-16 / 40), secondaryStep = 1 - Math.exp(-16 / 200);
   close(values.body.x, target.x * primaryStep);
-  close(values.body.y, target.y * primaryStep);
+  assert.ok(values.body.y > 0 && values.body.y < target.y * primaryStep, 'body Y starts smoothly via 2nd-order spring');
   close(values.channels.bodyZPrimary, target.channels.bodyZPrimary * primaryStep);
   close(values.channels.bodyZSecondary, target.channels.bodyZSecondary * secondaryStep);
   close(values.body.z, values.channels.bodyZPrimary + values.channels.bodyZSecondary);
 
-  let now = 100;
-  const finish = () => { for (let i = 0; i < 120 && input.pending; i++) input.tick(now += 16); };
+  let now = 100, peakY = values.body.y;
+  const finish = () => {
+    for (let i = 0; i < 120 && input.pending; i++) {
+      input.tick(now += 16);
+      peakY = Math.max(peakY, values.body.y);
+    }
+  };
   finish();
   assert.equal(input.pending, false);
+  assert.ok(peakY > target.y + .05, `body Y spring overshoots gently before settling (peak ${peakY} vs target ${target.y})`);
   assert.deepEqual(values.body, { x: target.x, y: target.y, z: target.z });
   assert.deepEqual(values.channels, target.channels);
   options.secondaryCoupling = false;
