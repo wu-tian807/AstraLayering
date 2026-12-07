@@ -13,16 +13,4 @@
 
 后台读取的文档可在当前脚本中用 `doc.close()` 关闭。通过 addView 打开的文档保存完成后，另一次调用 `krita`，通过 `Krita.instance().activeDocument()` 重新取得并确认要关闭的文档，再调用 `close()`。关闭后丢弃它的文档、图层和视图引用。重新打开后先调用 `doc.waitForDone()`，确认 `doc.rootNode()` 不是 None 再继续，视图另行 addView。
 
-局部恢复原始笔触可用 Krita 原生选区复制与粘贴，在同画布坐标将本件的指定局部取样到目标绘画层：
-
-```python
-from krita import Selection
-patch = Selection()
-patch.select(x, y, width, height, 255)
-patch.copy(source_node)
-patch.paste(target_node, x, y)
-```
-
-来源和选区由当前修画问题确定；选区涵盖本件自身的笔触，边缘与周围绘画接顺。copy/paste 使用系统剪贴板，脚本保留并恢复原有剪贴板内容。每次局部操作后导出并查看对应位置的独显与合成，确认效果后继续。
-
 也可在 shell 中提交同样的脚本：node <status 返回的 submit> <script.py> --bridge <status 返回的 bridge>。
