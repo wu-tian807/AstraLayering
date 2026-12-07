@@ -452,8 +452,6 @@ summary.nine-task-heading{cursor:pointer}
 .subject-selection{padding:14px 18px;background:var(--surface);border:1px solid #ccdddf;border-radius:10px;margin:0 0 12px}
 .subject-selection strong{display:block;margin-bottom:5px}
 .subject-selection p{color:var(--muted);margin:0 0 10px}
-.subject-candidates{position:relative;display:inline-block;margin-bottom:5px;max-width:100%}
-.subject-candidates span{position:absolute;box-sizing:border-box;border:2px solid #208577;background:#20857718;pointer-events:none}
 .subject-images{display:flex;flex-wrap:wrap;gap:14px}
 .subject-images figure{margin:0;min-width:0}
 .subject-images img{display:block;max-width:100%;max-height:192px;border-radius:4px}

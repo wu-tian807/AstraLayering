@@ -20,7 +20,7 @@ pnpm section part-layering --name my-character --knowledge /绝对路径/knowled
 
 输出 `references/standard.png`、`simplified-subject.png`、`base-subject.png`。原图保留在任务 `input/`。标准参考由 `step04_standard` 交付。姿态判断与调整在这一步完成。
 
-新任务在 `step03_subject` 判断输入。单一视图用 `reuse_reference` 复制原图。多视图由同一 agent 用 `select_subject` 框选并调用一次生图生成正面。成功时统一交付 `references/subject.png`，供标准参考步骤读取。主体无法唯一确认时，保存 `selection.json` 中的原因并阻断后续。已绑定标准参考的旧任务继续使用现有输入或交付。判断共用 `preparation_agent_model`，多视图融合共用 `part_standardize_image_model`。
+新任务在 `step03_subject` 判断输入。单一视图用 `reuse_reference` 复制原图。同一主体的多视图由同一个 agent 直接使用原图，调用一次生图生成正面。成功时统一交付 `references/subject.png`，供标准参考步骤读取。主体无法唯一确认时，agent 返回 `block: true`，程序将原因写入 `selection.json` 并阻断后续。已绑定标准参考的旧任务继续使用现有输入或交付。判断共用 `preparation_agent_model`，多视图融合共用 `part_standardize_image_model`。
 
 - `--standard` 开启时，agent 判断是否需要调整为标准姿态。需要调整时开启透明背景生图，姿态合适时调用 `reuse_reference`。原图外圈透明时工具直接复制，否则返回去背景提示词，由同一个 agent 调用生图工具。
 - `--no-standard` 保留原图姿态。程序直接检查透明背景，能复用就复制，否则调用生图工具去背景。

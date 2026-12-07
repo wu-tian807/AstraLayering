@@ -404,12 +404,10 @@ function subjectPanel() {
  const selection=data.subjectSelection;
  if(!selection)return '';
  const title={single:'沿用原图',fuse:'多视图融合',blocked:'输入阻断'}[selection.mode];
- const box=selection.box;
- const region=box?`<span style="left:${box.left/10}%;top:${box.top/10}%;width:${(box.right-box.left)/10}%;height:${(box.bottom-box.top)/10}%"></span>`:'';
  return `<div class="subject-selection ${selection.mode==='blocked'?'subject-blocked':''}">
  <strong>${title}</strong><p>${esc(selection.reason)}</p>
  <div class="subject-images">
- ${data.original?`<figure><div class="subject-candidates"><img src="${artifact(data.original)}" alt="原始输入图">${region}</div><figcaption>${box?'原图与多视图选区':'原始输入图'}</figcaption></figure>`:''}
+ ${data.original?`<figure><img src="${artifact(data.original)}" alt="原始输入图"><figcaption>原始输入图</figcaption></figure>`:''}
  ${selection.image?`<figure><img src="${artifact(selection.image)}" alt="融合后的正面主体"><figcaption>融合后的正面主体</figcaption></figure>`:''}
  </div></div>`;
 }

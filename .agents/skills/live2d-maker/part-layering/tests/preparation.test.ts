@@ -538,7 +538,6 @@ test('关闭衣服拆分时仍生成独立素体参考', async t => {
 test('主体判断复用单一物件，融合多角度参考，阻断无法明确主次的多个主体', async t => {
   for (const mode of ['single', 'fuse', 'blocked'] as const) await t.test(mode, async t => {
     const f = await fixture(t, false);
-    const box = { left: 100, top: 100, right: 900, bottom: 900 };
     const source = Buffer.from(`<svg width="120" height="80">
       <rect x="14" y="12" width="24" height="56" fill="#e1a513"/>
       <rect x="48" y="12" width="24" height="56" fill="#aa6711"/>
@@ -557,19 +556,15 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
       if (task.step === 'part_subject_selection') {
         const original = join(taskDirectory(f.runName), 'input', 'original.png');
         assert.deepEqual(referencePaths(task.prompt), [original]);
-        const tool = task.tools?.find(tool => tool.name === (mode === 'single' ? 'reuse_reference' : 'select_subject'));
-        assert.ok(tool);
-        const decision = await tool.execute(mode === 'single' ? { reason: '一个物件' } : {
-          mode, reason: mode === 'fuse' ? '同一物件的三个视图' : '多主体不可区分', box: mode === 'fuse' ? box : null,
-        }, new AbortController().signal);
-        if (mode !== 'fuse') return { text: '', images: [] };
-        const item = decision.contentItems[0];
-        assert.ok(item.type === 'inputText');
-        const { reference } = JSON.parse(item.text);
-        assert.equal(reference, join(records, 'selected-views.png'));
-        const meta = await sharp(reference).metadata();
-        assert.deepEqual([meta.width, meta.height], [96, 64]);
-        return { text: '', images: [{ savedPath: f.generated }] };
+        assert.ok(task.outputSchema);
+        const reason = { single: '一个物件', fuse: '同一物件的三个视图', blocked: '多主体不可区分' }[mode];
+        if (mode === 'single') {
+          const tool = task.tools?.find(tool => tool.name === 'reuse_reference');
+          assert.ok(tool);
+          await tool.execute({ reason }, new AbortController().signal);
+        }
+        return { text: JSON.stringify({ block: mode === 'blocked', reason }),
+          images: mode === 'fuse' ? [{ savedPath: f.generated }] : [] };
       }
       if (task.step === 'part_standardize') {
         assert.deepEqual(referencePaths(task.prompt), [subject]);
@@ -594,6 +589,6 @@ test('主体判断复用单一物件，融合多角度参考，阻断无法明�
     }
     const saved = JSON.parse(await readFile(join(records, 'selection.json'), 'utf8'));
     assert.equal(saved.mode, mode);
-    assert.deepEqual(saved.box, mode === 'fuse' ? box : null);
+    assert.equal(saved.reason, { single: '一个物件', fuse: '同一物件的三个视图', blocked: '多主体不可区分' }[mode]);
   });
 });
