@@ -448,3 +448,10 @@ summary.nine-task-heading{cursor:pointer}
 .flow-connectors>path.skipped{stroke:#81919a;stroke-dasharray:2 6}
 .flow-label.skipped rect{fill:#edf1f3;stroke:#c1ccd2}
 .flow-label.skipped text{fill:#61747e}
+
+.subject-selection{padding:14px 18px;background:var(--surface);border:1px solid #ccdddf;border-radius:10px;margin:0 0 12px}
+.subject-selection strong{display:block;margin-bottom:5px}
+.subject-selection p{color:var(--muted);margin:0}
+.subject-image{display:block;max-width:100%;max-height:192px;border-radius:4px}
+.subject-selection.subject-blocked{border-color:#d7a9a9;background:#fff9f8}
+.subject-selection.subject-blocked strong{color:#9f4444}

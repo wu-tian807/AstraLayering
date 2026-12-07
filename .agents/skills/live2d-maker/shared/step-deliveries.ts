@@ -70,6 +70,7 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (section === 'clothing-part-layering' && step === clothingPreparationStep) return [references(root, 'clothing.png')];
   if (section === 'part-layering') {
+    if (step === partSteps.subject) return [join(root, step, 'selection.json'), references(root, 'subject.png')];
     if (step === partSteps.options) return [preparationOptionsPath(join(root, 'references'))];
     if (standardReferenceSteps.some(id => id === step)) return [references(root, 'standard.png')];
     if (step === partSteps.simplified) return [references(root, 'simplified-subject.png')];

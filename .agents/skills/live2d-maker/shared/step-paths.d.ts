@@ -3,7 +3,7 @@ export function stepNumber(name: string): number | undefined;
 export function stepName(number: number, note?: string): string;
 export function stepPath(name: string, ...items: string[]): string;
 export const partSteps: {
-  readonly original: 'step01_original'; readonly options: 'step02_options'; readonly pose: 'step03_pose';
+  readonly original: 'step01_original'; readonly options: 'step02_options'; readonly subject: 'step03_subject';
   readonly standard: 'step04_standard'; readonly simplified: 'step05_simplified'; readonly base: 'step06_base';
   readonly cutout: 'step04_cutout'; readonly passthrough: 'step04_passthrough';
   readonly ready: 'step07_ready'; readonly initial: 'step08_initial'; readonly outline: 'step09_outline';

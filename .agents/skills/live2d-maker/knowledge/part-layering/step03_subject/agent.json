@@ -1,0 +1,11 @@
+{
+  "main": {
+    "initial": [
+      "prompts/主体选择.md"
+    ],
+    "tools": [
+      "reuse_reference",
+      "imagegen"
+    ]
+  }
+}

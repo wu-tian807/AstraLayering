@@ -91,7 +91,7 @@ const step = (id, title, status, children = [], note = '') => ({ id, title, stat
 const partSteps = clothing => [
   step('preparation', '准备参考', 'pending', clothing
     ? [step('clothing', '提取纯衣服参考', 'pending')]
-    : [step('standard', '标准参考', 'pending'),
+    : [step('subject', '判断输入主体', 'pending'), step('standard', '标准参考', 'pending'),
       step('simplified', '判断并简化角色', 'pending'), step('base', '生成素体参考', 'pending')]),
   step('initial', '首次分组', 'pending'),
   step('layers', '逐层拆分', 'pending', groupPhases.map(([id, title]) => step(id, title, 'pending')),
@@ -306,7 +306,7 @@ stepArtifacts.push({
 });
 
 export function workflowSectionVisible(id, run, observed) {
-  if (id.startsWith('clothing-')) return run?.clothingMode !== 'off';
+  if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
   if (id === 'normal-depth') return observed || !!run && (run.from === id || run.to === id
     || (run.normalDepth ?? (run.shadowMode === 'normal-depth')) && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
   if (id === 'nine-axis') return observed || run?.to === id;

@@ -3,7 +3,7 @@ import { readStep } from '../step-chain.ts';
 import { partSteps, standardReferenceSteps, stepNumber, stepPattern } from '../step-paths.js';
 
 // The preparation stages are the first steps of the part section.
-export const preparationStages = ['original', 'options', 'pose', 'standard', 'cutout', 'passthrough', 'simplified', 'base', 'ready'] as const;
+export const preparationStages = ['original', 'options', 'subject', 'standard', 'cutout', 'passthrough', 'simplified', 'base', 'ready'] as const;
 export type PreparationStage = typeof preparationStages[number];
 export const stageStep = (stage: PreparationStage) => partSteps[stage];
 export const stageNumber = (stage: PreparationStage) => stepNumber(partSteps[stage])!;

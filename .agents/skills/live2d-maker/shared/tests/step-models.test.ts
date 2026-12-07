@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { parseEnv } from 'node:util';
 import sharp from 'sharp';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
-import { modelHarnesses, resolveModelDefaults, modelSlotKey, type ModelSlot, stepModelSlots, imageSteps, parseAgentModel } from '../agents/models.ts';
+import { modelHarnesses, resolveModelDefaults, modelSlotKey, imageModelKey, type ModelSlot, stepModelSlots, imageSteps, parseAgentModel } from '../agents/models.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { cliExecutable, runCliTask } from '../agents/cli.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
@@ -65,9 +65,9 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.ok(!sectionAgentSteps('clothing-part-layering').some(step => step.startsWith('clothing_raster_')));
   assert.ok(sectionAgentSteps('part-layering').includes('part_standardize'));
-  assert.ok(!sectionAgentSteps('part-layering').includes('part_pose_judgment'));
+  assert.ok(sectionAgentSteps('part-layering').includes('part_subject_selection'));
   assert.ok(sectionAgentSteps('part-layering', true).includes('part_standardize'));
-  assert.ok(!sectionAgentSteps('part-layering', true).includes('part_pose_judgment'));
+  assert.ok(sectionAgentSteps('part-layering', true).includes('part_subject_selection'));
 });
 
 test('unsupported Argon and Carbon effort is rejected before selecting or starting a CLI', async t => {
@@ -106,8 +106,10 @@ test('template and code defaults resolve all role efforts and native images with
   const variables = parseEnv(contents);
   assert.equal(Object.keys(modelSlotDefaults).length, Object.keys(modelSlotDefaults).length);
   for (const role of Object.keys(modelSlotDefaults)) assert.ok(Object.hasOwn(variables, modelSlotKey(role as ModelSlot)));
-  for (const step of imageSteps()) assert.ok(Object.hasOwn(variables, `${step}_image_model`));
-  assert.equal(Object.keys(variables).filter(key => key.endsWith('_image_model') && !['default_image_model', 'image_model'].includes(key)).length, imageSteps().length);
+  const imageKeys = new Set(imageSteps().map(imageModelKey));
+  for (const key of imageKeys) assert.ok(Object.hasOwn(variables, key));
+  assert.deepEqual(new Set(Object.keys(variables).filter(key => key.endsWith('_image_model') && key !== 'default_image_model')), imageKeys);
+  assert.equal(imageModelKey('part_subject_selection'), imageModelKey('part_standardize'));
   const root = await fixture(t);
   await writeFile(join(root, '.env'), contents);
   const settings = loadWorkflowEnvironment({}, root);

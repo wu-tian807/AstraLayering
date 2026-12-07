@@ -208,7 +208,14 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     if (standardReferenceSteps.some(id => id === step) || step === partSteps.simplified || step === partSteps.base) {
       outputs.push(...await stepDeliveries(root, section, step));
     }
-    if (step === partSteps.pose) for (const id of standardReferenceSteps) {
+    if (step === partSteps.subject) {
+      for (const id of standardReferenceSteps) {
+        const marker = (await readStep(join(root, id))).status;
+        if (marker === 'completed' || marker === 'running') throw new Error('标准参考已开始制作。改选主体请使用新任务。');
+      }
+    }
+    // Historical step IDs still accept explicit recovery for their saved files.
+    if (step === 'step03_pose') for (const id of standardReferenceSteps) {
       if ((await readStep(join(root, id))).status !== 'absent') await actOnStep(root, section, id, 'retry');
     }
   }
@@ -234,6 +241,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   if (section === 'nine-axis' && nineAxisPitchSteps.includes(step)) await reopenHeadPitch(root);
   else if (section === 'nine-axis' && axisChild(step)) await reopenAngles(root);
   else if (section === 'nine-axis' && nineAxisBranchSteps.includes(step)) await reopenStage(root);
+  if (section === 'part-layering' && step === 'step03_pose') return `${step}：已清除旧姿态记录，下次沿当前参考准备路线执行。`;
   return `${step}：已删除步骤产物、会话${attempts ? `和 ${attempts} 次 agent 尝试记录` : ''}；下次运行重做该步骤。`;
 }
 

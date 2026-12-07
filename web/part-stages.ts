@@ -5,7 +5,7 @@ import { throttled, type AgentCall } from './agent-progress.ts';
 
 type Status = ExecutionStatus;
 const stepPhases: Record<string, string> = {
-  part_pose_judgment: 'standard', part_standardize: 'standard', part_reference_judgment: 'simplified',
+  part_subject_selection: 'subject', part_pose_judgment: 'standard', part_standardize: 'standard', part_reference_judgment: 'simplified',
   part_simplify: 'simplified', part_base_subject: 'base', clothing_preparation: 'clothing',
   part_initial_groups: 'initial', clothing_initial_groups: 'initial',
   part_occlusion: 'occlusion', clothing_occlusion: 'occlusion',
@@ -23,7 +23,7 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
   const present = (path: string) => files.has(`${section}/${path}`);
   const latest = new Map<string, AgentCall>();
   for (const call of calls) {
-    const phase = stepPhases[call.step] ?? namePhases[call.name];
+    const phase = call.name === '多视图融合' ? 'subject' : stepPhases[call.step] ?? namePhases[call.name];
     if (phase) latest.set(phase, call);
   }
   const stage = async (phase: string, id: string, hasProducts: boolean) => {
@@ -43,10 +43,13 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
       const marker = await step(id);
       if (marker === 'running' || marker === 'completed') { standardBranch = id; break; }
     }
+    const subjectStatus = await step(partSteps.subject);
+    if (subjectStatus !== 'absent' || !present('references/standard.png') && await step(standardBranch) === 'absent') {
+      states.subject = await stage('subject', partSteps.subject, present(partSteps.subject + '/selection.json'));
+    }
     states.standard = await stage('standard', standardBranch, present('references/standard.png'));
     states.simplified = await stage('simplified', partSteps.simplified, present('references/simplified-subject.png'));
     states.base = await stage('base', partSteps.base, present('references/base-subject.png'));
-    states.preparation = aggregateStatus(['standard', 'simplified', 'base'].map(phase => states[phase]));
   } else {
     states.clothing = await stage('clothing', clothingPreparationStep, present('references/clothing.png'));
     states.preparation = states.clothing;
@@ -58,7 +61,7 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
     if (states[phase] === 'done') continue;
     if (call.failed) {
       states[phase] = 'failed'; messages[phase] = '调用失败，请查看运行记录：' + call.name;
-      if (['standard', 'simplified', 'base', 'clothing'].includes(phase)) states.preparation = 'failed';
+      if (['subject', 'standard', 'simplified', 'base', 'clothing'].includes(phase)) states.preparation = 'failed';
       continue;
     }
     if (!active) continue;
@@ -66,11 +69,11 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
     const status = throttled(call) ? 'throttled' : 'running';
     const message = status === 'throttled' ? call.retryError! : call.name;
     states[phase] = status; messages[phase] = message;
-    if (['standard', 'simplified', 'base', 'clothing'].includes(phase)) {
+    if (['subject', 'standard', 'simplified', 'base', 'clothing'].includes(phase)) {
       states.preparation = status; messages.preparation = message;
     }
   }
   states.preparation = section === 'part-layering'
-    ? aggregateStatus(['standard', 'simplified', 'base'].map(phase => states[phase])) : states.clothing;
+    ? aggregateStatus(['subject', 'standard', 'simplified', 'base'].flatMap(phase => states[phase] ? [states[phase]] : [])) : states.clothing;
   return { states, messages };
 }
