@@ -33,13 +33,13 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
     starts.push(await readRun(join(f.dir, options.name)));
     return 4242;
   }, async () => { preflights++; });
-  assert.equal((await f.post('tasks', { name: 'test', upload: await imageUpload(), jobs: 2, size: '2K' })).status, 201);
+  assert.equal((await f.post('tasks', { standard: true, name: 'test', upload: await imageUpload(), jobs: 2, size: '2K' })).status, 201);
   const task = join(f.dir, 'test');
   assert.equal((await readRun(task))!.size, '2K');
   await put(task, 'nine-axis/step01_preparation/author-note.txt', '保留已有作者内容');
   const saved = await f.post('task-options', { name: 'test', jobs: 4, live: true });
   assert.equal(saved.status, 200); assert.equal(saved.value.to, 'nine-axis'); assert.equal(saved.value.size, '2K');
-  for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}, {shadowMode:'normal-depth'}]) {
+  for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}]) {
     assert.equal((await f.post('task-options', { name: 'test', ...change })).status, 409);
   }
   assert.equal((await f.post('start', { name: 'test', size: '3K' })).status, 409);
@@ -62,16 +62,16 @@ test('跟随输入图换算长边档位，保存具体档位并限制为最高 4
   });
   const png = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#cbbbaa' } }).png().toBuffer();
   const portrait = (await png(64, 1025)).toString('base64');
-  assert.equal((await f.post('tasks', { name: 'portrait', upload: portrait, size: 'follow' })).status, 201);
+  assert.equal((await f.post('tasks', { standard: false, name: 'portrait', upload: portrait, size: 'follow' })).status, 201);
   const task = join(f.dir, 'portrait');
   assert.equal((await readRun(task))!.size, '1K');
   assert.equal((await f.post('start', { name: 'portrait' })).status, 202);
   const atTwoK = (await png(64, 2048)).toString('base64');
-  assert.equal((await f.post('tasks', { name: 'at-two-k', upload: atTwoK, size: 'follow' })).status, 201);
+  assert.equal((await f.post('tasks', { standard: false, name: 'at-two-k', upload: atTwoK, size: 'follow' })).status, 201);
   assert.equal((await readRun(join(f.dir, 'at-two-k')))!.size, '2K');
   const image = join(f.base, 'wide.png');
   await writeFile(image, await png(8192, 64));
-  assert.equal((await f.post('tasks', { name: 'wide', image, size: 'follow' })).status, 201);
+  assert.equal((await f.post('tasks', { standard: false, name: 'wide', image, size: 'follow' })).status, 201);
   assert.equal((await readRun(join(f.dir, 'wide')))!.size, '4K');
 });
 
@@ -84,10 +84,10 @@ test('超分环境检查不通过时拒绝高分辨率和跟随输入图，仍�
 
   const original = await imageUpload();
   for (const size of ['2K', '3K', '4K', 'follow']) {
-    assert.equal((await f.post('tasks', { name: 'blocked', upload: original, size })).status, 409);
+    assert.equal((await f.post('tasks', { standard: false, name: 'blocked', upload: original, size })).status, 409);
   }
   await assert.rejects(readFile(join(f.dir, 'blocked', 'run.json')), { code: 'ENOENT' });
-  assert.equal((await f.post('tasks', { name: 'allowed', upload: original, size: '1K' })).status, 201);
+  assert.equal((await f.post('tasks', { standard: false, name: 'allowed', upload: original, size: '1K' })).status, 201);
   const directory = join(f.dir, 'allowed');
   const run = (await readRun(directory))!;
   assert.equal(run.size, '1K');
@@ -100,7 +100,8 @@ test('超分环境检查不通过时拒绝高分辨率和跟随输入图，仍�
 test('参数保存沿用现有范围，字段未提交时保留原值，明确范围仍优先', async t => {
   const f = await fixture(t, async () => assert.fail('保存参数不能启动制作'));
   const task = join(f.dir, 'test'); await mkdir(task, { recursive: true });
-  await saveRun(task, await configureRun({ name: 'test', dir: f.dir, from: 'shadow', to: 'nine-axis', live: false, jobs: 2 }, task));
+  const priorRun = await configureRun({ name: 'test', dir: f.dir, standard: true, jobs: 2 }, task);
+  await saveRun(task, { ...priorRun, from: 'shadow', to: 'nine-axis' });
   const saved = await f.post('task-options', { name: 'test', jobs: 3 });
   assert.equal(saved.status, 200); assert.equal(saved.value.from, 'shadow'); assert.equal(saved.value.to, 'nine-axis');
   assert.equal(saved.value.live, false);
@@ -115,7 +116,7 @@ test('保存参数不要求当前 Krita 在线，仅在运行期间拒绝修改'
   const f = await fixture(t, async () => assert.fail('不能启动制作'), async () => assert.fail('保存参数不执行启动检查'), '/global/krita');
   const task = join(f.dir, 'test'); await mkdir(task, { recursive: true });
   const krita = join(f.dir, 'task-krita'), knowledge = join(f.dir, 'task-knowledge');
-  await saveRun(task, await configureRun({ name: 'test', dir: f.dir, krita, knowledge }, task));
+  await saveRun(task, await configureRun({ name: 'test', dir: f.dir, standard: false, krita, knowledge }, task));
   assert.equal((await f.post('task-options', { name: 'test', jobs: 4 })).status, 200);
   assert.equal((await readRun(task))!.krita, krita, '仅改并发不把任务 Krita 替换为全局设置');
   assert.equal((await readRun(task))!.knowledge, knowledge);
@@ -139,7 +140,7 @@ test('保存参数不要求当前 Krita 在线，仅在运行期间拒绝修改'
 
 test('调整完成路线后只登记待启动步骤，不删除或倒退已完成 section', async t => {
   const f = await fixture(t), task = join(f.dir, 'test'); await mkdir(task, { recursive: true });
-  const run = await configureRun({ name: 'test', dir: f.dir }, task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: true }, task);
   run.status = 'completed'; for (const section of Object.values(run.sections)) section!.status = 'completed';
   await saveRun(task, run); await put(task, 'shadow/step01_mask/.completed', '已确认');
   const saved = await f.post('task-options', { name: 'test', live: true });
@@ -160,7 +161,7 @@ test('workspace text artifacts can be viewed and shared path/report modules load
 test('页面与状态查询读取同一份最新日志，不被旧 run.json 摘要遮盖', async t => {
   const f = await fixture(t), task = join(f.dir, 'test');
   await mkdir(task);
-  const run = await configureRun({ name: 'test', dir: f.dir }, task);
+  const run = await configureRun({ name: 'test', dir: f.dir, standard: false }, task);
   await saveRun(task, run);
   await put(task, 'workflow.log', '[2026-10-20T14:40:00.000Z] [review-hair] 旧消息\n');
   // A stray service.log from an old background worker is not read.
@@ -200,9 +201,9 @@ test('upload retains original/config; same name never overwrites; selection pers
   const task = join(f.dir, '角色-01');
   assert.equal((await readFile(join(task, 'input/original.png'))).toString('base64'), bytes);
   assert.equal((await readRun(task))?.standard, true);
-  assert.equal((await f.post('tasks', { name: '角色-01', upload: bytes })).status, 400);
-  assert.equal((await f.post('tasks', { name: 'bad', upload: Buffer.from('not an image').toString('base64') })).status, 400);
-  assert.equal((await f.post('tasks', { name: '../escape', upload: bytes })).status, 400);
+  assert.equal((await f.post('tasks', { standard: false, name: '角色-01', upload: bytes })).status, 400);
+  assert.equal((await f.post('tasks', { standard: false, name: 'bad', upload: Buffer.from('not an image').toString('base64') })).status, 400);
+  assert.equal((await f.post('tasks', { standard: false, name: '../escape', upload: bytes })).status, 400);
   assert.equal((await f.post('start', { name: '角色-01' }, { Origin: 'https://unrelated.example' })).status, 403);
   const next = join(f.base, 'next');
   const saved = await f.post('settings', { directory: next });
@@ -216,28 +217,31 @@ test('upload retains original/config; same name never overwrites; selection pers
   assert.equal((await (await fetch('http://127.0.0.1:' + (restart.address() as any).port + '/api/settings')).json() as any).directory, next);
   await new Promise<void>(resolve => restart.close(() => resolve()));
 });
-test('web forwards shadow mode to the existing coordinator and shows artifacts of both modes', async t => {
+test('workbench saves the optional maps switch and observes mask and map sections independently', async t => {
   let received: any;
   const f = await fixture(t, async options => { received = await configureRun(options, join(f.dir, options.name)); return 123; });
-  assert.equal((await f.post('tasks', { name: 'shadow-case', upload: await imageUpload(), shadowMode: 'normal-depth', from: 'shadow', to: 'shadow' })).status, 201);
-  assert.equal((await f.post('start', { name: 'shadow-case' })).status, 202);
-  assert.equal(received.shadowMode, 'normal-depth'); assert.equal(received.from, 'shadow');
-  assert.equal((await f.post('start', { name: 'shadow-case', shadowMode: '../mask' })).status, 400);
-  const root = join(f.dir, 'shadow-case');
-  await put(root, 'shadow/step01_mask/character-shadowed.png');
-  assert.equal((await snapshot(root, 'shadow-case', f.dir)).sections.find(stage => stage.id === 'shadow')!.states.mask, 'pending', 'an unmarked step is a leftover');
+  const name = 'shadow-case', root = join(f.dir, name);
+  assert.equal((await f.post('tasks', { name, upload: await imageUpload(), from: 'shadow', to: 'shadow' })).status, 201);
+  assert.equal((await readRun(root))?.normalDepth, false);
+  assert.equal((await f.post('task-options', { name, normalDepth: 'true' })).status, 400);
+  assert.equal((await f.post('task-options', { name, normalDepth: true })).value.normalDepth, true);
+  assert.equal((await f.post('start', { name })).status, 202);
+  assert.equal(received.normalDepth, true);
+  assert.equal(received.from, 'shadow');
   await put(root, 'shadow/step01_mask/.running');
-  const value = await snapshot(root, 'shadow-case', f.dir), stage = value.sections.find(stage => stage.id === 'shadow')!;
-  assert.equal(stage.states.mask, 'unconfirmed'); assert.equal(stage.states['normal-depth'], 'pending');
-  for (const path of ['normal.png', 'depth.png', 'report.md', '.completed']) await put(root, 'shadow/step01_normal-depth/' + path);
-  const finished = (await snapshot(root, 'shadow-case', f.dir)).sections.find(stage => stage.id === 'shadow')!;
-  assert.equal(finished.states['normal-depth'], 'done');
-  assert.equal(Object.hasOwn(finished.states, 'normal-depth-lighting'), false);
+  for (const path of ['normal.png', 'depth.png', 'report.md', '.completed']) await put(root, 'normal-depth/step01_normal-depth/' + path);
+  const value = await snapshot(root, name, f.dir);
+  const stage = (id: string) => value.sections.find(section => section.id === id)!;
+  assert.equal(stage('shadow').states.step01, 'interrupted');
+  assert.equal(stage('normal-depth').states.step01, 'done');
+  assert.equal((await f.post('task-options', { name, normalDepth: false })).value.normalDepth, false);
+  assert.equal((await snapshot(root, name, f.dir)).run?.normalDepth, false);
+  assert.equal(await readFile(join(root, 'normal-depth/step01_normal-depth/depth.png'), 'utf8'), 'content');
 });
 
 test('task assets reject traversal and symlinks; SVG is served sandboxed; version browsing remains read only', async t => {
   const f = await fixture(t);
-  await f.post('tasks', { name: 'test', upload: await imageUpload() });
+  await f.post('tasks', { standard: false, name: 'test', upload: await imageUpload() });
   await put(f.dir, 'test/out.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
   await put(f.base, 'private/private.json', '{"private":true}');
   await symlink(join(f.base, 'private'), join(f.dir, 'test/leak'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -325,7 +329,7 @@ test('snapshots distinguish artifacts, real group states, missing outputs, revie
 
 test('real coordinator owns web execution: locking, failure diagnostics, resume, cancellation, thread preservation', async t => {
   const f = await fixture(t), task = join(f.dir, 'test');
-  await f.post('tasks', { name: 'test', upload: await imageUpload(), from: 'part-layering', to: 'part-layering' });
+  await f.post('tasks', { standard: false, name: 'test', upload: await imageUpload(), from: 'part-layering', to: 'part-layering' });
   await put(task, 'raster-layering/agents/steps/step01/session.json', JSON.stringify({ threadId: 'keep-me' }));
   const options = { name: 'test', dir: f.dir, from: 'part-layering', to: 'part-layering' } as const;
   await assert.rejects(runWebTask(options, { execute: async (_id, _run, context) => {
@@ -354,7 +358,7 @@ test('real coordinator owns web execution: locking, failure diagnostics, resume,
 
 test('终端总调度没有 web worker 记录仍可在网页停止；旧请求不停止新会话，产物保留且可续跑', async t => {
   const f = await fixture(t), task = join(f.dir, 'test');
-  await f.post('tasks', { name: 'test', upload: await imageUpload(), from: 'part-layering', to: 'part-layering' });
+  await f.post('tasks', { standard: false, name: 'test', upload: await imageUpload(), from: 'part-layering', to: 'part-layering' });
   await put(task, 'raster-layering/agents/steps/step01/session.json', JSON.stringify({ threadId: 'keep-cli-thread' }));
   await atomicJSON(stopRequestPath(task), { runnerId: 'previous-runner' });
   const ready = Promise.withResolvers<void>(), entered = Promise.withResolvers<AbortSignal>();
@@ -475,7 +479,7 @@ test('开始、继续、恢复、重试先检查 Krita：不可用则 409 且不
   const f = await fixture(t, async options => { started.push(options); return 456; }, options => preflightKrita(options, check)), task = join(f.dir, 'case');
   const oldKrita = join(f.base, 'old-krita'), newKrita = join(f.base, 'good-krita');
   await mkdir(task);
-  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, krita: oldKrita }, task));
+  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, krita: oldKrita }, task));
   await put(task, 'part-layering/step11_completion/head/.running', JSON.stringify({ inputs: {} }));
   await put(task, 'part-layering/agents/steps/step11_completion/head/session.json', JSON.stringify({ threadId: 'thread-1' }));
   for (const [path, value] of [['start', {}], ['task-action', { action: 'retry' }], ['task-action', { action: 'resume' }]] as const) {
@@ -494,7 +498,7 @@ test('任务操作接口：恢复、重试人物与衣服分块的未完成步�
   const started: any[] = [];
   const f = await fixture(t, async options => { started.push(options); return 456; }), task = join(f.dir, 'case');
   await mkdir(task);
-  await saveRun(task, await configureRun({ name: 'case', dir: f.dir }, task));
+  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
   for (const section of ['part-layering', 'clothing-part-layering']) {
     await put(task, `${section}/step11_completion/head/.running`, JSON.stringify({ inputs: {} }));
     await put(task, `${section}/agents/steps/step11_completion/head/session.json`, JSON.stringify({ threadId: 'thread-' + section }));
@@ -526,7 +530,7 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   const started: any[] = [];
   const f = await fixture(t, async options => { started.push(options); return 456; }), task = join(f.dir, 'case');
   await mkdir(task);
-  await saveRun(task, await configureRun({ name: 'case', dir: f.dir }, task));
+  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
   await put(task, 'nine-axis/step04_angles/model/.running', '');
   await put(task, 'nine-axis/step04_angles/model/up/.running', '');
   await put(task, 'nine-axis/step04_angles/model/up/deformers.json', 'up author');
@@ -546,17 +550,81 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   assert.equal(started.length, 1);
 });
 
-test('web creation records opt-in live and start forwards it without extending explicit single-section ranges', async t => {
-  const starts: any[] = [], f = await fixture(t, async options => { starts.push(options); return 456; });
+test('新建人物任务必须选择姿态，保留原姿态时拒绝自动九轴', async t => {
+  const f = await fixture(t, async () => assert.fail('无效路线不能启动'));
+  const name = 'pose-choice', upload = await imageUpload();
+  const missing = await f.post('tasks', { name, upload });
+  assert.equal(missing.status, 400);
+  assert.match(missing.value.error, /--standard.*--no-standard/);
+  const incompatible = await f.post('tasks', { name, upload, standard: false, live: true });
+  assert.equal(incompatible.status, 400);
+  assert.match(incompatible.value.error, /--live.*--standard/);
+  await assert.rejects(readFile(join(f.dir, name, 'run.json')), { code: 'ENOENT' });
+  assert.equal((await f.post('tasks', { name, upload, standard: false })).status, 201);
+  assert.equal((await f.post('task-options', { name, live: true })).status, 400);
+  assert.equal((await f.post('start', { name, live: true })).status, 409);
+  const recorded = await readRun(join(f.dir, name));
+  assert.equal(recorded?.standard, false);
+  assert.equal(recorded?.live, false);
+});
+
+test('web starts and recovers using the saved live setting; task options can change it', async t => {
+  const starts: { options: any; live?: boolean }[] = [];
+  const f = await fixture(t, async options => {
+    const configured = await configureRun(options, join(f.dir, options.name), { execution: true });
+    starts.push({ options, live: configured.live });
+    return 456;
+  });
   for (const live of [false, true]) {
     const name = live ? 'live-on' : 'live-off';
-    assert.equal((await f.post('tasks', { name, upload: await imageUpload(), live })).status, 201);
-    const run = await readRun(join(f.dir, name));
+    assert.equal((await f.post('tasks', { standard: live, name, upload: await imageUpload(), live })).status, 201);
+    const directory = join(f.dir, name);
+    const run = await readRun(directory);
     assert.equal(run?.live, live); assert.equal(run?.to, live ? 'nine-axis' : 'shadow');
-    assert.equal((await f.post('start', { name, live })).status, 202);
-    assert.equal(starts.at(-1).live, live);
+    const previous = await readFile(join(directory, 'run.json'), 'utf8');
+    assert.equal((await f.post('start', { name, live: !live })).status, 409);
+    for (const action of ['continue', 'resume', 'retry']) {
+      await put(directory, 'raster-layering/step02/.running', '{}');
+      assert.equal((await f.post('task-action', { name, action, live: !live })).status, 409);
+      const recovery = await f.post('task-action', { name, action });
+      assert.equal(recovery.status, 202, recovery.value.error);
+      assert.equal(starts.at(-1)?.live, live);
+    }
+    assert.equal(await readFile(join(directory, 'run.json'), 'utf8'), previous);
+    assert.equal((await f.post('start', { name })).status, 202);
+    assert.equal(starts.at(-1)?.options.live, undefined);
+    assert.equal(starts.at(-1)?.live, live);
   }
   assert.equal((await f.post('start', { name: 'live-on', live: 'true' })).status, 400);
-  assert.equal((await f.post('start', { name: 'live-on', from: 'shadow', to: 'shadow', live: true })).status, 202);
-  assert.equal(starts.at(-1).to, 'shadow');
+  assert.equal((await f.post('start', { name: 'live-on', from: 'shadow', to: 'shadow' })).status, 202);
+  assert.equal(starts.at(-1)?.options.to, 'shadow');
+  assert.equal(starts.at(-1)?.live, true);
+  const saved = await f.post('task-options', { name: 'live-on', live: false });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.value.to, 'shadow');
+  assert.equal((await f.post('start', { name: 'live-on' })).status, 202);
+  assert.equal(starts.at(-1)?.live, false);
+});
+
+test('衣服拆分开关保存后生效，自动判断标记在素体参考完成后展示', async t => {
+  const f = await fixture(t);
+  const name = 'clothing-route', root = join(f.dir, name);
+  assert.equal((await f.post('tasks', { name, standard: false, upload: await imageUpload() })).status, 201);
+  assert.equal((await readRun(root))?.clothingMode, 'auto');
+  const off = await f.post('task-options', { name, clothingMode: 'off' });
+  assert.equal(off.status, 200);
+  assert.equal(off.value.clothingMode, 'off');
+  assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, '已关闭衣服拆分');
+  assert.equal((await f.post('start', { name, clothingMode: 'auto' })).status, 409);
+  assert.equal((await f.post('task-options', { name, clothingMode: 'auto' })).status, 200);
+  await put(root, 'part-layering/step06_base/decision.json', JSON.stringify({ version: 1, dressed: false, reason: '当前画幅只有脸部', source: 'agent' }));
+  assert.equal((await snapshot(root, name, f.dir)).clothingSkipReason, undefined);
+  await put(root, 'part-layering/step06_base/.completed');
+  const state = await snapshot(root, name, f.dir);
+  assert.equal(state.clothingSkipReason, '当前画幅只有脸部');
+  for (const lane of state.sections.filter(section => section.id.startsWith('clothing-'))) {
+    assert.equal(lane.status, 'skipped');
+    assert.equal(lane.summary, state.clothingSkipReason);
+  }
+  assert.equal((await f.post('task-options', { name, clothingMode: 'off' })).status, 400);
 });

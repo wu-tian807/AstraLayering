@@ -22,7 +22,7 @@ export const partSteps = {
 };
 export const standardReferenceSteps = [partSteps.standard, partSteps.cutout, partSteps.passthrough];
 export const clothingPreparationStep = 'step01_preparation';
-// The shadow section runs one of these, as --shadow-mode chooses.
+// The mask and map sections use separate step directories.
 export const shadowStep = mode => stepName(1, mode);
 
 // Group items: a child group nests as <parent>/children/<name>.

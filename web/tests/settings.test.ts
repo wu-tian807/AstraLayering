@@ -100,7 +100,7 @@ test('legacy settings.json and run.json containing stale ffmpeg load cleanly; ni
 
 test('没有可用的全局 Krita 时创建任务返回 409 且不建目录；保存设置后新任务记录 Krita 与先验知识目录', async t => {
   const started: any[] = [], b = await bench(t, started);
-  const refused = await b.post('tasks', { name: 'case', upload: await imageUpload() });
+  const refused = await b.post('tasks', { name: 'case', standard: false, upload: await imageUpload() });
   assert.equal(refused.status, 409); assert.ok(refused.value.krita);
   await assert.rejects(readFile(join(b.dir, 'case', 'run.json')));
   assert.equal((await b.post('settings', { directory: b.dir, krita: '/opt/bad-krita' })).status, 400);
@@ -111,7 +111,7 @@ test('没有可用的全局 Krita 时创建任务返回 409 且不建目录；�
   assert.equal(saved.status, 200); assert.equal(saved.value.krita, krita); assert.equal(saved.value.knowledge, knowledge);
   // An absent key keeps the saved value; an empty one clears it.
   assert.equal((await b.post('settings', { directory: b.dir })).value.krita, krita);
-  const created = await b.post('tasks', { name: 'case', upload: await imageUpload() });
+  const created = await b.post('tasks', { name: 'case', standard: false, upload: await imageUpload() });
   assert.equal(created.status, 201, JSON.stringify(created.value));
   const run = JSON.parse(await readFile(join(b.dir, 'case', 'run.json'), 'utf8'));
   assert.equal(run.krita, krita); assert.equal(run.knowledge, knowledge);

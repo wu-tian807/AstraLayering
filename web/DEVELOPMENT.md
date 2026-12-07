@@ -57,7 +57,8 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | --- | --- |
 | 组装工程与原画 | `character-assembly/step01/character-assembled.kra`、`.png` |
 | 法线与深度 | `lighting/normal.png`、`lighting/depth.png` |
-| 阴影 | `shadow/step01_mask` 或 `shadow/step01_normal-depth` |
+| 阴影蒙版 | `shadow/step01_mask` |
+| 法线和深度贴图 | `normal-depth/step01_normal-depth` |
 | 九轴素材准备 | `nine-axis/step01_preparation/deformers.json` |
 | 九轴单轴模型 | `nine-axis/step04_angles/model/{left,up,down}/deformers.json` 及父合并 |
 | 九轴斜角 | `nine-axis/step06_angle-xy/deformers.json` |

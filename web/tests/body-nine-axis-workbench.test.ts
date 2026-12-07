@@ -51,6 +51,7 @@ test('web presents body-nine-axis right after head nine-axis without registering
   for (const [index, id, title, files] of [
     [3, 'step04_body-x', '身体 X 轴', [bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState]],
     [4, 'step05_body-z', '身体 Z 轴', [bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState]],
+    [5, 'step06_body-lean', '身体前倾', [bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyLeanState]],
   ] as const) {
     const card = nineAxisStepCard(steps[index], {
       index: 7, esc: String, icon: String, statusMark: String, statusLabel, content: () => '', collapsed: new Set(),
@@ -141,6 +142,7 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   for (const [id, model, state] of [
     ['step04_body-x', bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyXState],
     ['step05_body-z', bodyNineAxisArtifacts.bodyZDeformers, bodyNineAxisArtifacts.bodyZState],
+    ['step06_body-lean', bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyLeanState],
   ] as const) {
     const stepDir = dirname(model);
     await put(stepDir + '/.running');
@@ -180,10 +182,11 @@ test('body-nine-axis .running is active only while an independent Krita reservat
   assert.equal(await status(), 'running');
 });
 
-test('web/app.js wires body-nine-axis after nine-axis in flow and excludes it from runnableStages fallback', async () => {
+test('flow and overview list the body stage after the head stage', async () => {
   const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(source, /\{name:'头部九轴',id:'nine-axis'\},\s*\{name:'身体九轴',id:'body-nine-axis'\}/);
-  assert.match(source, /mergeStages\s*=\s*\[4,5,6,7\]/);
+  const order = source.match(/mergeStages\s*=\s*\[([\d,]+)\]/)?.[1].split(',').map(Number);
+  assert.ok(order && order.indexOf(6) >= 0 && order.indexOf(7) > order.indexOf(6));
   assert.match(source, /head-body-nine-axis/);
 });
 

@@ -152,15 +152,22 @@
       </aside>
       <section class="preview">
         <div class="toolbar">
-          <div class="segmented" id="interaction">
-            <button data-tool="move" class="active" title="拖动平移，滚轮缩放">
-              ↔ 移动</button
-            ><button data-tool="light" title="拖动灯位，Alt + 滚轮调整前后">
-              ☼ 移动光源
-            </button>
+          <div class="segmented" id="framing" role="group" aria-label="视角模式">
+            <button data-framing="free" class="active" aria-pressed="true" title="自由拖拽与滚轮缩放">自由</button
+            ><button data-framing="half" aria-pressed="false" title="VTuber 半身视角">半身</button
+            ><button data-framing="full" aria-pressed="false" title="全身撑满视角">全身</button>
           </div>
-          <span class="divider"></span><button id="fit">适应</button
-          ><button id="actual">100%</button><span id="zoom">100%</span>
+          <button id="fit" title="恢复自由视角默认构图">适应</button>
+          <span class="divider" id="interaction-divider" hidden></span>
+          <button
+            data-tool="light"
+            aria-pressed="false"
+            title="开启后在画布上拖动灯位（Alt + 滚轮调整前后），关闭后恢复拖动画布"
+            hidden
+          >
+            ☼ 移动光源
+          </button>
+          <span id="zoom">100%</span>
         </div>
         <div class="viewport" id="drop-zone">
           <canvas id="stage" aria-label="角色光照预览"></canvas>
@@ -340,6 +347,10 @@
               <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-z">Body Z</label><input id="body-nine-axis-z" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-z" id="body-nine-axis-z-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-z-keys"></div></div>
+              </div>
+              <div class="body-axis">
+                <div class="nine-param"><label for="body-nine-axis-lean">前倾 (W/S)</label><input id="body-nine-axis-lean" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-lean" id="body-nine-axis-lean-value">0</output></div>
+                <div class="nine-keys"><div id="body-nine-axis-lean-keys"></div></div>
               </div>
             </section>
           </div>

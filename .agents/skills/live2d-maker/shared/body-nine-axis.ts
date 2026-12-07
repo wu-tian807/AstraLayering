@@ -1,6 +1,6 @@
 // Task-relative paths for the body nine-axis pipeline.
 // Saved KRA files remain the source of truth; PNG exports are derived caches.
-export const bodyNineAxisSteps = ['step01_preparation', 'step02_body-y', 'step03_body-plan', 'step04_body-x', 'step05_body-z'] as const;
+export const bodyNineAxisSteps = ['step01_preparation', 'step02_body-y', 'step03_body-plan', 'step04_body-x', 'step05_body-z', 'step06_body-lean'] as const;
 export type BodyNineAxisStep = typeof bodyNineAxisSteps[number];
 export const bodyNineAxisRounds = ['body_y'] as const;
 export const bodyStepFiles = {
@@ -9,6 +9,7 @@ export const bodyStepFiles = {
   'step03_body-plan': ['plan.json'],
   'step04_body-x': ['deformers.json', 'x.json'],
   'step05_body-z': ['deformers.json', 'z.json'],
+  'step06_body-lean': ['deformers.json', 'lean.json'],
 } as const satisfies Record<BodyNineAxisStep, readonly string[]>;
 
 export const bodyNineAxisArtifacts = {
@@ -24,4 +25,6 @@ export const bodyNineAxisArtifacts = {
   bodyXState: 'body-nine-axis/step04_body-x/x.json',
   bodyZDeformers: 'body-nine-axis/step05_body-z/deformers.json',
   bodyZState: 'body-nine-axis/step05_body-z/z.json',
+  bodyLeanDeformers: 'body-nine-axis/step06_body-lean/deformers.json',
+  bodyLeanState: 'body-nine-axis/step06_body-lean/lean.json',
 } as const;

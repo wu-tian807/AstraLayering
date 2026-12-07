@@ -51,6 +51,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'body-nine-axis', step: 'step03_body-plan', required: ['plan_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step04_body-x', required: ['solve_body_x', 'view_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step05_body-z', required: ['solve_body_z', 'view_body_nine_axis'] },
+  { section: 'body-nine-axis', step: 'step06_body-lean', required: ['solve_body_lean', 'view_body_nine_axis'] },
   { section: 'part-layering', step: 'step03_pose' },
   { section: 'part-layering', step: 'step04_standard' },
   { section: 'part-layering', step: 'step04_cutout' },

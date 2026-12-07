@@ -153,11 +153,15 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     y = 0,
     z = 0,
     shown = new Set(),
-    { head = { x: 0, y: 0, z: 0 }, showHead = true, showShadows = true, physics } = {},
+    { head = { x: 0, y: 0, z: 0 }, lean = 0, showHead = true, showShadows = true, physics } = {},
   ) {
     if (!this.doc) return;
-    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z) {
-      this.bodyPose = { x, y, z, deform: createBodyPointDeformer(this.doc, x, y, z), mount: evaluateHeadMountPose(this.doc, x, y, z) };
+    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z || this.bodyPose.lean !== lean) {
+      this.bodyPose = {
+        x, y, z, lean,
+        deform: createBodyPointDeformer(this.doc, x, y, z, lean),
+        mount: evaluateHeadMountPose(this.doc, x, y, z, lean),
+      };
     }
     const { mount, deform: bodyDeform } = this.bodyPose;
     const { x: headX = 0, y: headY = 0, z: headZ = 0 } = head;

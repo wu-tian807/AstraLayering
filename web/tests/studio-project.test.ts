@@ -154,7 +154,9 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(await physics.getAttribute('aria-selected'), 'true');
   assert.ok(await placeholder.isVisible());
   assert.equal(await placeholder.locator('button:visible, input:visible, select:visible').count(), 0);
-  assert.equal(await page.locator('[data-tool="disturb"], #physics-overlay').count(), 0);
+  assert.equal(await page.locator('[data-tool="disturb"], [data-tool="move"], #actual, #physics-overlay').count(), 0);
+  assert.equal(await page.locator('[data-tool="light"]').isVisible(), false);
+  assert.equal(await page.locator('#interaction-divider').isVisible(), false);
   assert.equal(await page.locator('.preview-effects input').count(), 4);
   assert.ok(await page.locator('#effect-shadows').isChecked());
   assert.ok(await page.locator('#effect-shadows').isDisabled());
@@ -189,6 +191,16 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
     assert.equal(await button.getAttribute('aria-selected'), 'true');
     assert.ok(await page.locator(`#${panel}-workspace`).isVisible());
     assert.equal(new URL(page.url()).searchParams.get('workspace'), tab);
+    const lightToggle = page.locator('[data-tool="light"]');
+    assert.equal(await lightToggle.isVisible(), tab === 'lighting');
+    if (tab === 'lighting') {
+      await lightToggle.click();
+      assert.equal((await diagnostics()).tool, 'light');
+      assert.equal(await lightToggle.getAttribute('aria-pressed'), 'true');
+      await lightToggle.click();
+      assert.equal((await diagnostics()).tool, 'move');
+      assert.equal(await lightToggle.getAttribute('aria-pressed'), 'false');
+    }
   }
   const current = await diagnostics();
   assert.equal(current.physics.available, false);
@@ -380,7 +392,6 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.equal((await diag()).physics.config.groups[0].primitives[0].type, 'rigid');
   assert.equal(await page.locator('#physics-pendulum circle').count(), 2);
   assert.equal(await page.locator('#nine-axis-save').isVisible(), false);
-  await page.locator('#actual').click();
   await page.locator('#physics-anchors').check();
   const anchor = page.locator('.physics-anchor circle');
   await anchor.waitFor({ state: 'visible' });
@@ -391,13 +402,14 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
     await page.waitForFunction(z => {
       const circle = document.querySelector('.physics-anchor circle[cx][cy]');
       const canvas = document.querySelector('#stage')?.getBoundingClientRect();
-      if (!circle || !canvas) return false;
+      const scale = (window as any).studioDiagnostics?.().viewScale;
+      if (!circle || !canvas || !scale) return false;
       const cx = Number(circle.getAttribute('cx')), cy = Number(circle.getAttribute('cy'));
       const angle = z * Math.PI / 180;
-      // At 100%, [32, 32] is the canvas center and one model pixel is one CSS pixel.
-      // Roll uses the neck pivot [32, 40], 20 pixels below the anchor [32, 20].
-      return Math.abs(cx - (canvas.width / 2 + 20 * Math.sin(angle))) < 1
-        && Math.abs(cy - (canvas.height / 2 + 8 - 20 * Math.cos(angle))) < 1;
+      // In default centered fit view, [32, 32] is the canvas center and one model pixel is `scale` CSS pixels.
+      // Roll uses the neck pivot [32, 40], 20 model pixels below the anchor [32, 20].
+      return Math.abs(cx - (canvas.width / 2 + 20 * scale * Math.sin(angle))) < Math.max(1, scale * 0.25)
+        && Math.abs(cy - (canvas.height / 2 + (8 - 20 * Math.cos(angle)) * scale)) < Math.max(1, scale * 0.25);
     }, z);
   };
   const referenceAngle = () => page.locator('#physics-pendulum .physics-head-axis').evaluate(line => {
@@ -475,7 +487,8 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.ok(await follow.isEnabled());
   assert.equal(await follow.isChecked(), false);
   assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
-  assert.equal(await page.locator('#fit').textContent(), '聚焦头部');
+  assert.equal(await page.locator('#actual').count(), 0);
+  assert.deepEqual(await page.locator('#framing [data-framing]').allTextContents(), ['自由', '半身', '全身']);
   assert.equal(await page.locator('#nine-axis-follow').count(), 0);
   await follow.check();
   const move = (x: number) => page.evaluate(x =>
@@ -528,7 +541,7 @@ test('static projection visibility previews preserve native layer state, undo an
   await f.put(shadowArtifacts.maskDocument, document);
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...provenance, mode: 'mask' }));
   await f.put('shadow/step01_mask/source.json', JSON.stringify({ ...provenance, mode: 'mask' }));
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...provenance, mode: 'normal-depth' }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...provenance, mode: 'normal-depth' }));
   await f.put(shadowArtifacts.bindings, JSON.stringify({ version: 2, shadows: ['a', 'b'].map(id => ({
     id, shadowLayerUuid: id, casterPartId: 'hair', receiverPartIds: ['face'],
   })) }));
@@ -734,7 +747,7 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
   // Loose maps from an old run are never silently mixed into the current mask.
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
   let data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.shadowMode, 'mask'); assert.equal(data.previewMode, 'mixed');
   const unified = await (await f.get()).json() as any;
@@ -751,14 +764,15 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   assert.equal((await f.get({ preview: '../private' })).status, 400);
   // Only the new maps match the updated source. The mask remains stale.
   await f.put(studioArtifacts.color, 'new color');
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
+  await f.put('normal-depth/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
   data = await (await f.get()).json() as any;
   assert.equal(data.maskStale, true); assert.equal(data.mapsStale, false);
   assert.equal(data.previewModes.mixed, false); assert.equal(data.files.normal.available, true);
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
 });
-test('Unified studio discovers pending maps and prefers formal delivery', async t => {
+for (const folder of ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth']) test(`Unified studio discovers pending maps in ${folder} and prefers formal delivery`, async t => {
+  const draftNormal = folder + '/normal.png', draftDepth = folder + '/depth.png';
   const f = await fixture(t), hash = (v: string | Uint8Array) => createHash('sha256').update(v).digest('hex');
   const color = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#cbaa99' } }).png().toBuffer();
   const normal = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 128, g: 128, b: 255 } } }).png().toBuffer();
@@ -768,32 +782,32 @@ test('Unified studio discovers pending maps and prefers formal delivery', async 
   for (const path of [shadowArtifacts.maskDocument, shadowArtifacts.maskColor, shadowArtifacts.bindings]) await f.put(path);
   const record = { version: 1, mode: 'mask', sourceKraHash: hash('source'), sourceColorHash: hash(color) };
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
-  await f.put(shadowArtifacts.draftNormal, normal); await f.put(shadowArtifacts.draftDepth, depth);
+  await f.put(draftNormal, normal); await f.put(draftDepth, depth);
   for (const section of ['part-layering', 'clothing-part-layering']) {
     await f.put(section + '/groups.json', '{"groups":[]}'); await f.put(section + '/occlusion.json', '{"layers":[]}');
   }
   const maps = '';
   await f.put('character-assembly/step01/.completed', '');
-  await f.put('shadow/run.json', '{}'); await f.put('shadow/step01_normal-depth/.running', maps);
+  await f.put('shadow/run.json', '{}'); await f.put(folder + '/.running', maps);
   let data = await (await f.get()).json() as any;
   assert.equal(data.previewMode, 'mixed'); assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
   data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.previewDraft, true); assert.equal(data.shadowMode, 'mask');
-  assert.equal(data.previewReview, 'draft-awaiting-visual-review'); assert.equal(data.files.normal.path, shadowArtifacts.draftNormal);
+  assert.equal(data.previewReview, 'draft-awaiting-visual-review'); assert.equal(data.files.normal.path, draftNormal);
   assert.equal(Object.hasOwn(data, 'lightSettings'), false);
   assert.equal(Object.hasOwn(data, 'lightStale'), false);
   assert.equal(data.files.document.path, shadowArtifacts.maskDocument);
   await rm(join(f.project, shadowArtifacts.selection));
   data = await (await f.get()).json() as any;
   assert.equal(data.previewDraft, true); assert.equal(data.files.normal.available, true);
-  await rm(join(f.project, 'shadow/step01_normal-depth/.running')); await f.put('shadow/step01_normal-depth/.completed', maps);
+  await rm(join(f.project, folder + '/.running')); await f.put(folder + '/.completed', maps);
   assert.equal((await (await f.get()).json() as any).previewReview, 'awaiting-publication');
   await f.put(shadowArtifacts.selection, JSON.stringify(record));
-  await f.put(shadowArtifacts.draftNormal, 'changed');
+  await f.put(draftNormal, 'changed');
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
-  await f.put(shadowArtifacts.draftNormal, normal);
+  await f.put(draftNormal, normal);
   for (const path of [studioArtifacts.normal, studioArtifacts.depth]) await f.put(path);
-  await f.put('shadow/step01_normal-depth/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
+  await f.put(folder + '/source.json', JSON.stringify({ ...record, mode: 'normal-depth' }));
   data = await (await f.get({ preview: 'mixed' })).json() as any;
   assert.equal(data.previewDraft, false); assert.equal(data.files.normal.path, studioArtifacts.normal);
 });

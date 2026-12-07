@@ -4,6 +4,7 @@ import lockfile from 'proper-lockfile';
 
 export const bodyXWriteMarker = (directory: string) => join(directory, '.x-writing');
 export const bodyZWriteMarker = (directory: string) => join(directory, '.z-writing');
+export const bodyLeanWriteMarker = (directory: string) => join(directory, '.lean-writing');
 
 // The parametric solver and the editor both replace the cumulative model.
 // Hold the same lock while checking the revision and publishing either write.

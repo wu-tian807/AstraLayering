@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
-import { readDressup } from '../shared/part/dressup.ts';
+import { readClothingDecision } from '../shared/part/dressup.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import type { ChainStep } from '../shared/step-chain.ts';
 
@@ -24,8 +24,8 @@ export async function resolveShadowInput(name: string, root: string): Promise<Sh
   const structureFiles: string[] = [];
   // Without a dress-up the clothing lane is skipped and only the character has
   // structure; older runs that made clothing parts anyway keep them.
-  const clothing = await readDressup(taskDirectory(name, root)) !== false
-    || await present(name, 'clothing-part-layering', root);
+  const decision = await readClothingDecision(taskDirectory(name, root));
+  const clothing = decision?.dressed !== false || !decision.source && await present(name, 'clothing-part-layering', root);
   for (const id of clothing ? ['part-layering', 'clothing-part-layering'] as const : ['part-layering'] as const) {
     const directory = await requireUpstream(name, id, [{ path: 'groups.json' }, { path: 'occlusion.json' }], root);
     structureFiles.push(join(directory, 'groups.json'), join(directory, 'occlusion.json'));

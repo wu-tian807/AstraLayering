@@ -59,7 +59,7 @@ test('Nano-only preparation starts without Krita/Python; missing image credentia
     part_simplify_image_model: 'gemini-nano-banana-2.1', google_image_api_key: 'fixture',
     google_image_base_url: 'https://example.invalid' }, f.directory), f.krita);
   let started = false, ready = false;
-  await runTask(options, { environment, ready() { ready = true; }, execute: async () => { started = true; return { summary: 'prepared' }; } });
+  await runTask({ ...options, standard: false }, { environment, ready() { ready = true; }, execute: async () => { started = true; return { summary: 'prepared' }; } });
   assert.equal(started, true); assert.equal(ready, true);
   assert.equal((await taskStatus(options)).status, 'completed');
   const missingCredentials = withCodex(loadWorkflowEnvironment({

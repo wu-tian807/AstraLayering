@@ -32,9 +32,9 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  const bodyPlan=data.fields.find(f=>f.key==='body_nine_axis_plan_agent_model');
  assert.equal(bodyPlan?.label,'身体九轴方案判断');
  assert.equal(bodyPlan?.effective,'gpt-6.2-sol-low');
- const bodyZ=data.fields.find(f=>f.key==='body_nine_axis_z_agent_model');
- assert.equal(bodyZ?.label,'身体 Z 轴制作');
- assert.equal(bodyZ?.effective,'gpt-6.2-sol-medium');
+ const bodyNineAxis=data.fields.find(f=>f.key==='body_nine_axis_agent_model');
+ assert.equal(bodyNineAxis?.label,'身体九轴制作');
+ assert.equal(bodyNineAxis?.effective,'gpt-6.2-sol-medium');
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...imageSteps().map(imageModelKey)]);
  for (const id of [
   'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image',
@@ -178,7 +178,7 @@ test('HTTP save is same-origin, revision-checked, and the next task start reads 
  assert.equal((await post('config/environment',edit)).status,200);
  assert.equal((await post('config/environment',edit)).status,409);
  const image=await sharp({create:{width:8,height:8,channels:3,background:'#f9cdde'}}).png().toBuffer();
- assert.equal((await post('tasks',{name:'test',upload:image.toString('base64')})).status,201);
+ assert.equal((await post('tasks',{name:'test',standard:false,upload:image.toString('base64')})).status,201);
  assert.equal((await post('start',{name:'test'})).status,202);
  assert.equal(observed,'high');
 });

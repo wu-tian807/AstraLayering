@@ -46,9 +46,29 @@ export type BodyZPose = {
 export type BodyZInputs = Partial<BodyZPose> & Partial<Record<BodyXDirection, Partial<BodyZPose>>>;
 export type BodyZPoses = Record<BodyXDirection, BodyZPose>;
 export type BodyZDiagnostics = { z: Record<BodyXDirection, BodyYDiagnostic & { headMountTiltDeg: number }> };
+export type BodyLeanPose = {
+  headScale: number; headDropPx: number; chestScale: number; pelvisScale: number;
+  torsoCompress: number; pelvisDrop: number; depthParallax: number;
+  armSpreadDeg: number; skirtFollow: number; skirtFlare: number; footLock: NonNullable<BodyYPose['footLock']>;
+};
+export type BodyLeanInputs = Partial<BodyLeanPose> & Partial<Record<BodyXDirection, Partial<BodyLeanPose>>>;
+export type BodyLeanPoses = Record<BodyXDirection, BodyLeanPose>;
+export type HeadProportionInput = { headHeightPx?: number; crownTopY?: number };
+export type BodyProportionMetrics = {
+  framing: BodyRig['framing']; torsoSpanPx: number; neckSpanPx: number;
+  headHeightPx: number; headHeightSource: 'head_model' | 'rig_estimate';
+  headBodyRatio: number | null; torsoToHeadRatio: number; slenderness: number;
+};
+export type BodyLeanDiagnostics = {
+  lean: Record<BodyXDirection, BodyYDiagnostic & {
+    headMountScale: number; headMountDropPx: number;
+    headToChestScaleRatio?: number; headToPelvisScaleRatio?: number; torsoAspectRatio?: number;
+  }>;
+};
 export const BODY_X_KEYS: readonly number[];
 export const BODY_Y_KEYS: readonly number[];
 export const BODY_Z_KEYS: readonly number[];
+export const BODY_LEAN_KEYS: readonly number[];
 export const MIN_BODY_JACOBIAN: number;
 export function validateBodyRig(input: unknown, doc?: BodyNineAxis): BodyRig;
 export function guessBodyRig(doc: BodyNineAxis): BodyRig;
@@ -70,9 +90,17 @@ export function solveBodyZ(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyY
   options?: BodyRigBindingOptions & { headCoupling?: BodyHeadCoupling }): {
   doc: BodyNineAxis; rig: BodyRig; poses: BodyZPoses; diagnostics: BodyZDiagnostics;
 };
+export function bodyProportionMetrics(rig: BodyRig, headMetrics?: HeadProportionInput): BodyProportionMetrics;
+export function suggestBodyLean(rig: BodyRig & { solveY?: BodyYPoses }, headMetrics?: HeadProportionInput): BodyLeanPoses;
+export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>): BodyLeanPose;
+export function solveBodyLean(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyYPoses }, inputs: BodyLeanInputs,
+  options?: BodyRigBindingOptions & { headMetrics?: HeadProportionInput }): {
+  doc: BodyNineAxis; rig: BodyRig; poses: BodyLeanPoses; diagnostics: BodyLeanDiagnostics;
+};
 export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number,
   xState?: { value: number; poses: BodyXPoses; plan: BodyXPlan; diagnostics?: BodyXDiagnostics },
-  zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics }): {
+  zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics },
+  leanState?: { value: number; poses: BodyLeanPoses; diagnostics?: BodyLeanDiagnostics }): {
   pelvis: Point; chest: Point; neckBase: Point; headPivot: Point;
   legs?: Record<BodyRigSide, Pick<BodyRigLeg, 'hip' | 'knee' | 'ankle' | 'contact'> & { locked: boolean }>;
 };

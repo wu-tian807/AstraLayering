@@ -69,6 +69,7 @@ const formFields = [
   ['keyforms', 'X', 1],
   ['keyformsY', 'Y', 1],
   ['keyformsZ', 'Z', 1],
+  ['keyformsLean', 'Lean', 1],
   ['keyformsXY', 'XY', 2],
   ['keyformsXZ', 'XZ', 2],
   ['keyformsYZ', 'YZ', 2],
@@ -167,6 +168,7 @@ export function validateBodyNineAxis(doc) {
 export function bodyAxisForms(part, axis = 'x') {
   if (axis === 'x') return part.keyforms;
   if (axis === 'y') return { '0': part.keyforms['0'], ...part.keyformsY };
+  if (axis === 'lean') return { '0': part.keyforms['0'], ...part.keyformsLean };
   return { '0': part.keyforms['0'], ...part.keyformsZ };
 }
 
@@ -209,8 +211,12 @@ function bodyGridForm(part, x, y, z) {
   });
 }
 
-// Trilinear blend over X, Y, Z keyforms.
-export function bodyKeyformAt(part, x = 0, y = 0, z = 0, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2)) {
+// Trilinear blend over X, Y, Z keyforms, plus additive independent lean/distance offset.
+export function bodyKeyformAt(part, x = 0, y = 0, z = 0, lean = 0, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2)) {
+  if (lean instanceof Float32Array) {
+    out = lean;
+    lean = 0;
+  }
   const [x0, x1, sx] = span(bodyKeyValues(part, 'x'), x);
   const [y0, y1, sy] = part.keyformsY ? span(bodyKeyValues(part, 'y'), y) : [0, 0, 0];
   const [z0, z1, sz] = part.keyformsZ ? span(bodyKeyValues(part, 'z'), z) : [0, 0, 0];
@@ -225,31 +231,42 @@ export function bodyKeyformAt(part, x = 0, y = 0, z = 0, out = new Float32Array(
           + (c010[i][k] * (1 - sx) + c110[i][k] * sx) * sy;
       }
     }
-    return out;
+  } else {
+    const c001 = bodyGridForm(part, x0, y0, z1);
+    const c101 = x1 === x0 ? c001 : bodyGridForm(part, x1, y0, z1);
+    const c011 = y1 === y0 ? c001 : bodyGridForm(part, x0, y1, z1);
+    const c111 = x1 === x0 ? c011 : y1 === y0 ? c101 : bodyGridForm(part, x1, y1, z1);
+    for (let i = 0; i < c000.length; i++) {
+      for (const k of [0, 1]) {
+        const front = (c000[i][k] * (1 - sx) + c100[i][k] * sx) * (1 - sy)
+          + (c010[i][k] * (1 - sx) + c110[i][k] * sx) * sy;
+        const back = (c001[i][k] * (1 - sx) + c101[i][k] * sx) * (1 - sy)
+          + (c011[i][k] * (1 - sx) + c111[i][k] * sx) * sy;
+        out[i * 2 + k] = front * (1 - sz) + back * sz;
+      }
+    }
   }
-  const c001 = bodyGridForm(part, x0, y0, z1);
-  const c101 = x1 === x0 ? c001 : bodyGridForm(part, x1, y0, z1);
-  const c011 = y1 === y0 ? c001 : bodyGridForm(part, x0, y1, z1);
-  const c111 = x1 === x0 ? c011 : y1 === y0 ? c101 : bodyGridForm(part, x1, y1, z1);
-  for (let i = 0; i < c000.length; i++) {
-    for (const k of [0, 1]) {
-      const front = (c000[i][k] * (1 - sx) + c100[i][k] * sx) * (1 - sy)
-        + (c010[i][k] * (1 - sx) + c110[i][k] * sx) * sy;
-      const back = (c001[i][k] * (1 - sx) + c101[i][k] * sx) * (1 - sy)
-        + (c011[i][k] * (1 - sx) + c111[i][k] * sx) * sy;
-      out[i * 2 + k] = front * (1 - sz) + back * sz;
+  if (lean && part.keyformsLean) {
+    const [l0, l1, sl] = span(bodyKeyValues(part, 'lean'), lean);
+    const R = part.keyforms['0'];
+    const L0 = l0 ? part.keyformsLean[String(l0)] ?? R : R;
+    const L1 = l1 === l0 ? L0 : l1 ? part.keyformsLean[String(l1)] ?? R : R;
+    for (let i = 0; i < R.length; i++) {
+      for (const k of [0, 1]) {
+        out[i * 2 + k] += (L0[i][k] * (1 - sl) + L1[i][k] * sl) - R[i][k];
+      }
     }
   }
   return out;
 }
 
-function parentChain(doc, node, x, y, z, byId = new Map(doc.deformers.map(n => [n.id, n])), cache) {
+function parentChain(doc, node, x, y, z, lean = 0, byId = new Map(doc.deformers.map(n => [n.id, n])), cache) {
   const chain = [];
   for (let id = node.parent; id; id = byId.get(id).parent) {
     const p = byId.get(id);
     let pts = cache?.get(p);
     if (!pts) {
-      pts = bodyKeyformAt(p, x, y, z);
+      pts = bodyKeyformAt(p, x, y, z, lean);
       cache?.set(p, pts);
     }
     chain.push([p, pts]);
@@ -257,8 +274,8 @@ function parentChain(doc, node, x, y, z, byId = new Map(doc.deformers.map(n => [
   return chain;
 }
 
-export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false) {
-  const chain = parentChain(doc, node, x, y, z);
+export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false, lean = 0) {
+  const chain = parentChain(doc, node, x, y, z, lean);
   let cx = px, cy = py;
   if (inverse) {
     for (let i = chain.length - 1; i >= 0; i--) {
@@ -272,47 +289,53 @@ export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false) {
   return [cx, cy];
 }
 
-export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0) {
+export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0, lean = 0) {
   // Match the original body evaluator even when the rest lattice cannot be
   // represented exactly by the Float32 keyform.
-  return createGridDeformer(doc, node => bodyKeyformAt(node, x, y, z), { roundRest: value => value });
+  return createGridDeformer(doc, node => bodyKeyformAt(node, x, y, z, lean), { roundRest: value => value });
 }
 
-export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1) {
+export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1, lean = 0) {
   const samples = refine(lattice(node), node.cols, node.rows, subdivision);
-  return createBodyPointDeformer(doc, x, y, z)(node, samples);
+  return createBodyPointDeformer(doc, x, y, z, lean)(node, samples);
 }
 
-// Compute the rigid translation + rotation carrying the whole completed head
-// from the deformed head_mount node at body pose (x, y, z). Measuring the pivot
-// and local vertical tangent avoids squishing facial features while preserving
-// exact neck contact and subtle upper-body tilt.
-export function evaluateHeadMountPose(doc, x = 0, y = 0, z = 0) {
+// Compute the similarity transform (translation + rotation + uniform scale) carrying
+// the whole completed head from the deformed head_mount node at body pose (x, y, z, lean).
+// Using a single uniform scale preserves facial proportions while letting forward/backward
+// lean scale the head cleanly with the neck and shoulders.
+export function evaluateHeadMountPose(doc, x = 0, y = 0, z = 0, lean = 0) {
   if (!doc?.headMount) return null;
   const node = bodyNodes(doc).find(n => n.id === doc.headMount.nodeId);
   if (!node) return null;
   const [px, py] = doc.headMount.pivot;
   const spanY = Math.max(8, (node.bbox[3] - node.bbox[1]) * 0.25);
-  const deform = createBodyPointDeformer(doc, x, y, z);
-  const out = deform(node, new Float32Array([px, py, px, py - spanY]));
-  const nx = out[0], ny = out[1], tx = out[2] - nx, ty = out[3] - ny;
+  const spanX = Math.max(8, (node.bbox[2] - node.bbox[0]) * 0.25);
+  const deform = createBodyPointDeformer(doc, x, y, z, lean);
+  const out = deform(node, new Float32Array([px, py, px, py - spanY, px + spanX, py]));
+  const nx = out[0], ny = out[1], tx = out[2] - nx, ty = out[3] - ny, rx = out[4] - nx, ry = out[5] - ny;
   const angleRad = Math.atan2(tx, -ty);
+  const scaleY = Math.hypot(tx, ty) / spanY;
+  const scaleX = Math.hypot(rx, ry) / spanX;
+  const scale = (scaleX + scaleY) / 2;
   const cos = Math.cos(angleRad), sin = Math.sin(angleRad);
+  const sc = scale * cos, ss = scale * sin;
   return {
     pivot: [px, py],
     target: [nx, ny],
     offset: [nx - px, ny - py],
     rotationRad: angleRad,
     rotationDeg: angleRad * 180 / Math.PI,
+    scale,
     transformPoint(hx, hy) {
       const dx = hx - px, dy = hy - py;
-      return [nx + cos * dx - sin * dy, ny + sin * dx + cos * dy];
+      return [nx + sc * dx - ss * dy, ny + ss * dx + sc * dy];
     },
     transformPoints(points, target = new Float32Array(points.length)) {
       for (let i = 0; i < points.length; i += 2) {
         const dx = points[i] - px, dy = points[i + 1] - py;
-        target[i] = nx + cos * dx - sin * dy;
-        target[i + 1] = ny + sin * dx + cos * dy;
+        target[i] = nx + sc * dx - ss * dy;
+        target[i + 1] = ny + ss * dx + sc * dy;
       }
       return target;
     },
@@ -328,13 +351,14 @@ export function bodyReparent(doc, ids, parent) {
     throw Error('一次改挂不能同时选中祖先和它的子级');
   }
   const keyCoords = (field, key) => {
-    if (field === 'keyforms') return [Number(key), 0, 0];
-    if (field === 'keyformsY') return [0, Number(key), 0];
-    if (field === 'keyformsZ') return [0, 0, Number(key)];
+    if (field === 'keyforms') return [Number(key), 0, 0, 0];
+    if (field === 'keyformsY') return [0, Number(key), 0, 0];
+    if (field === 'keyformsZ') return [0, 0, Number(key), 0];
+    if (field === 'keyformsLean') return [0, 0, 0, Number(key)];
     const [a, b] = key.split(',').map(Number);
-    if (field === 'keyformsXY') return [a, b, 0];
-    if (field === 'keyformsXZ') return [a, 0, b];
-    return [0, a, b];
+    if (field === 'keyformsXY') return [a, b, 0, 0];
+    if (field === 'keyformsXZ') return [a, 0, b, 0];
+    return [0, a, b, 0];
   };
   const collectKeys = node => {
     const found = new Map();
@@ -350,18 +374,18 @@ export function bodyReparent(doc, ids, parent) {
   };
   const before = ids.map(id => {
     const n = byId.get(id), snapshots = [];
-    for (const [field, key, x, y, z] of collectKeys(n)) {
-      const evaluated = evaluateBodyPoints(doc, n, x, y, z);
+    for (const [field, key, x, y, z, lean] of collectKeys(n)) {
+      const evaluated = evaluateBodyPoints(doc, n, x, y, z, 1, lean);
       const pts = Array.from({ length: evaluated.length / 2 }, (_, i) => [evaluated[i * 2], evaluated[i * 2 + 1]]);
-      snapshots.push({ field, key, x, y, z, owned: Object.hasOwn(n[field] ?? {}, key), points: pts });
+      snapshots.push({ field, key, x, y, z, lean, owned: Object.hasOwn(n[field] ?? {}, key), points: pts });
     }
     return { n, snapshots };
   });
   for (const { n, snapshots } of before) {
     if (parent) n.parent = parent; else delete n.parent;
     const rest = n.keyforms['0'];
-    for (const { field, key, x, y, z, owned, points } of snapshots) {
-      const local = points.map(([px, py]) => bodyParentPoint(doc, n, x, y, z, px, py, true));
+    for (const { field, key, x, y, z, lean, owned, points } of snapshots) {
+      const local = points.map(([px, py]) => bodyParentPoint(doc, n, x, y, z, px, py, true, lean));
       const changed = local.some((q, i) => Math.abs(q[0] - rest[i][0]) > 1e-5 || Math.abs(q[1] - rest[i][1]) > 1e-5);
       if (owned || changed) {
         n[field] ??= {};
@@ -427,6 +451,7 @@ export function bodyCapabilities(doc) {
     x: axis('ParamBodyAngleX', 'keyforms'),
     y: axis('ParamBodyAngleY', 'keyformsY'),
     z: axis('ParamBodyAngleZ', 'keyformsZ'),
+    lean: axis('ParamBodyDistance', 'keyformsLean'),
   };
 }
 

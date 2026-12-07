@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { basename, extname, resolve, join, isAbsolute, dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
-import { shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { sectionSize, sectionSizeForLongEdge } from '../.agents/skills/live2d-maker/shared/section-size.ts';
+import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
-import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyTaskAction } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -62,7 +62,11 @@ function options(value: any, dir: string): TaskOptions {
   if (value.from) result.from = sectionId(value.from);
   if (value.to) result.to = sectionId(value.to);
   if (result.from || result.to) selectedSections(result.from ?? sectionIds[0], result.to ?? sectionIds.at(-1)!);
-  if (value.shadowMode !== undefined) result.shadowMode = shadowMode(value.shadowMode);
+  if (value.clothingMode !== undefined) result.clothingMode = parseClothingMode(value.clothingMode);
+  if (value.normalDepth !== undefined) {
+    if (typeof value.normalDepth !== 'boolean') throw new Error('normalDepth 必须是布尔值');
+    result.normalDepth = value.normalDepth;
+  }
   if (value.size !== undefined && value.size !== 'follow') result.size = sectionSize(value.size);
   if (value.standard !== undefined) {
     if (typeof value.standard !== 'boolean') throw new Error('standard 必须是布尔值');
@@ -250,6 +254,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         const opts = options(value, requestDir), directory = directoryFor(opts), followSize = value.size === 'follow';
         if (path === '/api/tasks') {
+          taskPreparationRoute(opts);
           if (followSize || (opts.size !== undefined && opts.size !== sectionSize())) {
             const availability = await upscale();
             if (!availability.supported) { json({ error: availability.reason + ' 当前只能选择 1K。' }, 409); return; }
@@ -297,8 +302,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         await task(opts.name, requestDir);
         if (['/api/start', '/api/task-action', '/api/task-options'].includes(path)
-          && (value.standard !== undefined || value.size !== undefined || value.shadowMode !== undefined)) {
-          json({ error: '标准化人物姿态、分辨率和阴影方式仅在新建任务时设置。' }, 409); return;
+          && (value.standard !== undefined || value.size !== undefined)) {
+          json({ error: '标准化人物姿态和分辨率仅在新建任务时设置。' }, 409); return;
         }
         if (path === '/api/project-name') {
           await saveProjectDisplayName(directory, value.displayName);
@@ -317,19 +322,25 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           const release = await acquireTaskLock(directory);
           try {
             const configured = await configureRun(opts, directory);
-            if (configured.status === 'completed' && selectedSections(configured.from, configured.to).some(id => configured.sections[id]?.status !== 'completed')) {
+            if (configured.status === 'completed' && selectedSections(configured.from, configured.to, configured.normalDepth, configured.clothingMode).some(id => configured.sections[id]?.status !== 'completed')) {
               configured.status = 'ready';
             }
             await saveRun(directory, configured);
             if (displayName !== undefined) await saveProjectDisplayName(directory, displayName);
             json({ name: opts.name, from: configured.from, to: configured.to, live: configured.live, jobs: configured.jobs,
-              standard: configured.standard, shadowMode: configured.shadowMode, size: configured.size, status: configured.status,
+              standard: configured.standard, normalDepth: configured.normalDepth, clothingMode: configured.clothingMode, size: configured.size, status: configured.status,
               krita: configured.krita, knowledge: configured.knowledge });
           } finally { await release(); }
           return;
         }
         if (path === '/api/start' || path === '/api/task-action') {
+          if (opts.live !== undefined) { json({ error: liveOptionsMessage }, 409); return; }
+          if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
+          const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
+          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
+          if (actionSection) opts.from = opts.to = actionSection;
+          taskPreparationRoute(opts, recorded);
           if (sectionSize(recorded?.size) !== '1K') {
             const availability = await upscale();
             if (!availability.supported) { json({ error: availability.reason + ' 此任务需要超分，无法启动。' }, 409); return; }
@@ -339,9 +350,6 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           // The same commands as pnpm start: plain start / continue, or --continue / --resume / --retry
           // for every step still marked .running (task-action). One step is acted on from the CLI.
           if (starts.has(directory)) { json({ error: '该任务正在启动，请等待启动结果' }, 409); return; }
-          const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
-          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
-          if (actionSection) opts.from = opts.to = actionSection;
           starts.add(directory);
           try {
             // Krita is checked before an action changes any step.
@@ -350,7 +358,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
               if (!(error instanceof KritaUnavailable)) throw error;
               json(kritaRefused(error), 409); return;
             }
-            const message = path === '/api/task-action' ? await applyTaskAction({ name: opts.name, dir: opts.dir, action: value.action, section: actionSection }) : undefined;
+            const message = path === '/api/task-action' ? await applyTaskAction({ ...opts, action: value.action, section: actionSection }) : undefined;
             json({ ...(message === undefined ? {} : { message }), pid: await start(opts), name: opts.name }, 202);
           } finally { starts.delete(directory); }
           return;

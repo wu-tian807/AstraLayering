@@ -8,9 +8,10 @@ import { clearStepSession, readStepSession } from '../shared/agents/step-session
 import { occlusionPath } from '../shared/part/occlusion-plan.ts';
 import { artifactPath, draftPath } from '../shared/part/artifact-facts.ts';
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
+import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
-import { acquireTaskLock, directoryFor, sectionId, type TaskOptions } from './state.ts';
+import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
 // interrupted (web toolbar and CLI, applyTaskAction). Resume includes unmarked
@@ -99,6 +100,10 @@ export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'>
   // The task lock keeps a running coordinator and a second recovery out.
   const release = await acquireTaskLock(directory);
   try {
+    if (section.startsWith('clothing-')) {
+      const decision = await readClothingDecision(directory, undefined, { inferLegacy: false });
+      if (decision?.dressed === false && decision.source) throw new Error('此任务的衣服管线无需执行。');
+    }
     const root = sectionRoot(directory, section);
     if (whole) return `${section}：保留全部产物，下次运行续跑。`;
     return await actOnStep(root, section, options.step, options.action as StepAction);
@@ -109,13 +114,24 @@ export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'>
 // still marked .running in every section; interrupted and failed steps both
 // keep that marker. Retry also redoes completed steps that lost a delivery.
 // Continue with no such step just runs the task on from where it stopped.
-export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir'> & { action: string; section?: SectionId }): Promise<string> {
+export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' | 'from' | 'to' | 'live' | 'normalDepth' | 'clothingMode'> & { action: string; section?: SectionId }): Promise<string> {
   if (!(stepActions as readonly string[]).includes(options.action)) throw new Error('未知操作：' + options.action + '；可选：' + stepActions.join(', '));
   const action = options.action as StepAction, directory = directoryFor(options);
   const release = await acquireTaskLock(directory);
   try {
     const messages: string[] = [];
+    const saved = options.section ? undefined : await readRun(directory);
+    const route = taskRoute(options, saved);
+    const mapsSelected = selectedSections(route.from, route.to, route.normalDepth, route.clothingMode).includes('normal-depth');
+    const clothing = !options.section || options.section.startsWith('clothing-')
+      ? await readClothingDecision(directory, options.section ? undefined : route.clothingMode, { inferLegacy: false })
+      : undefined;
     for (const section of options.section ? [sectionId(options.section)] : sectionIds) {
+      if (section === 'normal-depth' && !options.section && !mapsSelected) continue;
+      if (clothing?.dressed === false && clothing.source && section.startsWith('clothing-')) {
+        if (options.section) throw new Error('此任务的衣服管线无需执行。');
+        continue;
+      }
       const root = sectionRoot(directory, section);
       const steps = await listSteps(root, section);
       const parentRunning = section === 'nine-axis' && steps.some(step => step.id === anglesStep && step.status === 'running');

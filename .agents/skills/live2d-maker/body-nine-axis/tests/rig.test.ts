@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { bodyKeyformAt, createBodyPointDeformer, evaluateBodyCoupledPose, evaluateBodyPoints, evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodySecondaryCoupling, validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyX, solveBodyY, solveBodyZ,
-  suggestBodyX, suggestBodyZ, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../../shared/body-nine-axis-rig.js';
+import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyLean, solveBodyX, solveBodyY, solveBodyZ,
+  suggestBodyLean, suggestBodyX, suggestBodyZ, validateBodyLeanPose, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../../shared/body-nine-axis-rig.js';
 import { evaluateHeadCoupledPose, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import { prepareHeadRoll } from '../../nine-axis/head-roll.ts';
 import { joint } from '../../nine-axis/tests/axis-fixtures.ts';
@@ -25,6 +25,7 @@ import { runWorkflow } from '../run.ts';
 import { createBodyPlanTool, readBodyPlan, verifyBodyPlanDelivery } from '../plan-tool.ts';
 import { createBodyXTool, readBodyXState, verifyBodyXDelivery } from '../x-tool.ts';
 import { createBodyZTool, readBodyZState, verifyBodyZDelivery } from '../z-tool.ts';
+import { createBodyLeanTool, readBodyLeanState, verifyBodyLeanDelivery } from '../lean-tool.ts';
 import { createBodyEditTool } from '../edit-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';
 
@@ -1236,4 +1237,214 @@ test('view_body_nine_axis couples Z in both directions and overlays cumulative X
   assert.equal(switchedOff.frames[0].channels.bodyZSecondary, 0);
   assert.equal(switchedOff.frames[1].z, 5);
   await assert.rejects(() => invoke(view, { ...args, secondaryCoupling: 'false' }, t.signal), /secondaryCoupling/);
+});
+
+const leanStep = 'step06_body-lean';
+
+async function leanFixture(t: TestContext) {
+  const f = await zFixture(t);
+  await invoke(f.zTool, { revision: (await invoke(f.zTool, {}, t.signal)).revision, solveZ: { chestTiltDeg: 9 } }, t.signal);
+  const leanOutput = join(f.section, leanStep);
+  const leanTool = createBodyLeanTool(leanOutput, f.step, f.zOutput, { taskRoot: f.task, bindKra: false });
+  return { ...f, leanOutput, leanTool };
+}
+
+test('Body Lean bakes primary forward approach and restrained backward rebound while preserving X/Y/Z and foot lock', async t => {
+  const f = await leanFixture(t);
+  const upstream = validateBodyNineAxis(JSON.parse(await readFile(join(f.zOutput, 'deformers.json'), 'utf8')));
+  const calibration = JSON.parse(await readFile(join(f.step, 'rig.json'), 'utf8'));
+  const suggested = suggestBodyLean({ ...calibration, solveY: calibration.solveY });
+  assert.ok(suggested.pos.headScale >= 1.18 && suggested.pos.chestScale >= 1.12 && suggested.pos.pelvisScale >= 1.01 && suggested.pos.pelvisScale <= 1.04);
+  assert.equal(suggested.pos.pelvisDrop, 0);
+  assert.ok(suggested.pos.headDropPx >= 10 && suggested.neg.headDropPx <= -2);
+  // Proportion adaptation: short-torso chibi rig gets a tighter head/chest ratio than a tall slender rig.
+  const chibiSuggested = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 280], neckBase: [100, 335], chest: [100, 400], pelvis: [100, 500],
+    legs: {
+      left: { hip: [85, 610], knee: [80, 900], ankle: [85, 1185], contact: [85, 1245] },
+      right: { hip: [115, 610], knee: [120, 900], ankle: [115, 1185], contact: [115, 1245] },
+    },
+  });
+  const tallSuggested = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 175], neckBase: [100, 225], chest: [100, 340], pelvis: [100, 495],
+    legs: {
+      left: { hip: [85, 560], knee: [80, 880], ankle: [85, 1185], contact: [85, 1245] },
+      right: { hip: [115, 560], knee: [120, 880], ankle: [115, 1185], contact: [115, 1245] },
+    },
+  });
+  assert.ok((chibiSuggested.pos.headScale / chibiSuggested.pos.chestScale) < (tallSuggested.pos.headScale / tallSuggested.pos.chestScale) - 0.015);
+  assert.ok(chibiSuggested.pos.pelvisScale <= 1.03 && tallSuggested.pos.pelvisScale <= 1.03);
+  // Real head metrics remain invariant to arbitrary top canvas padding.
+  const paddedTall = suggestBodyLean({
+    framing: 'full-body', headPivot: [100, 575], neckBase: [100, 625], chest: [100, 740], pelvis: [100, 895],
+    legs: {
+      left: { hip: [85, 960], knee: [80, 1280], ankle: [85, 1585], contact: [85, 1645] },
+      right: { hip: [115, 960], knee: [120, 1280], ankle: [115, 1585], contact: [115, 1645] },
+    },
+  }, { headHeightPx: 165, crownTopY: 410 });
+  assert.equal(paddedTall.pos.headScale, tallSuggested.pos.headScale);
+  assert.equal(paddedTall.pos.chestScale, tallSuggested.pos.chestScale);
+  assert.equal(paddedTall.pos.pelvisScale, tallSuggested.pos.pelvisScale);
+  assert.ok(suggested.neg.headScale < 1 && suggested.neg.chestScale >= 0.96 && suggested.neg.pelvisScale >= 0.985);
+  assert.ok(validateBodyLeanPose({ headScale: 1.1 }, 'bust').footLock === 'none');
+
+  const solved = solveBodyLean(upstream, calibration, { footLock: 'both' });
+  const model = solved.doc;
+  assert.equal(solved.diagnostics.lean.pos.clamped, false);
+  assert.equal(solved.diagnostics.lean.neg.clamped, false);
+  assert.ok(solved.diagnostics.lean.pos.minJacobian >= 0.85, `expected un-crushed neck/body Jacobian >= 0.85, got ${solved.diagnostics.lean.pos.minJacobian}`);
+  assert.ok(solved.diagnostics.lean.neg.minJacobian >= MIN_BODY_JACOBIAN);
+  assert.ok(solved.diagnostics.lean.pos.headToChestScaleRatio! > 1.01 && solved.diagnostics.lean.pos.headToChestScaleRatio! < 1.09);
+  assert.ok(solved.diagnostics.lean.pos.torsoAspectRatio! > 0.94 && solved.diagnostics.lean.pos.torsoAspectRatio! < 1.07);
+
+  const posMount = evaluateHeadMountPose(model, 0, 0, 0, 10)!;
+  const negMount = evaluateHeadMountPose(model, 0, 0, 0, -10)!;
+  assert.ok(posMount.scale >= 1.18);
+  assert.ok(negMount.scale < 1 && negMount.scale > 0.92);
+  assert.ok(Math.abs(posMount.rotationDeg) < 0.01);
+  // Foreground head_mount drops down relative to the un-crushed neck top so the chin occludes the neck.
+  const noDrop = solveBodyLean(upstream, calibration, { footLock: 'both', pos: { headDropPx: 0 } }).doc;
+  const noDropMount = evaluateHeadMountPose(noDrop, 0, 0, 0, 10)!;
+  assert.ok(posMount.offset[1] > noDropMount.offset[1] + 8, `expected headDropPx to shift head_mount lower (${posMount.offset[1]} vs ${noDropMount.offset[1]})`);
+
+  // Upper-body concentrated bloom with soft-tissue counter-flow: waist stays compact (~1.02),
+  // chest blooms clearly larger than waist, and front chest center rolls lower than outer edges on lean+.
+  const torso = model.parts.find(part => part.id === 'torso')!;
+  const restTorso = createBodyPointDeformer(model)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
+  const leanTorso = createBodyPointDeformer(model, 0, 0, 0, 10)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
+  const backTorso = createBodyPointDeformer(model, 0, 0, 0, -10)(torso, Float32Array.of(72, 65, 128, 65, 76, 120, 124, 120, 100, 65));
+  const chestRatio = (leanTorso[2] - leanTorso[0]) / (restTorso[2] - restTorso[0]);
+  const pelvisRatio = (leanTorso[6] - leanTorso[4]) / (restTorso[6] - restTorso[4]);
+  const torsoHeightRatio = (leanTorso[5] - leanTorso[1]) / (restTorso[5] - restTorso[1]);
+  assert.ok(pelvisRatio >= 0.995 && pelvisRatio <= 1.05, `expected compact pelvisRatio ${pelvisRatio} in [0.995, 1.05]`);
+  assert.ok(chestRatio > pelvisRatio + 0.08, `expected upper-body chestRatio ${chestRatio} > pelvisRatio ${pelvisRatio}`);
+  assert.ok(torsoHeightRatio > 1.03, `expected torsoHeightRatio ${torsoHeightRatio} > 1.03`);
+  // Forward lean presses center chest downward relative to outer edges; backward lean arches center chest upward.
+  assert.ok(leanTorso[9] > (leanTorso[1] + leanTorso[3]) / 2 + 0.5, 'expected center chest downward roll on forward lean');
+  assert.ok(backTorso[9] < (backTorso[1] + backTorso[3]) / 2 - 0.3, 'expected center chest upward arch on backward lean');
+  // Legs stay straight without sideways O-leg bowing.
+  assert.equal(solved.diagnostics.lean.pos.legs!.left.kneeDeg, 0);
+  assert.equal(solved.diagnostics.lean.pos.legs!.right.kneeDeg, 0);
+
+  // Arms spread outward symmetrically while preserving forearm/palm proportions.
+  const armedFixture = xGeometryFixture();
+  const armed = solveBodyLean(armedFixture.solve({}), armedFixture.calibrated, {}).doc;
+  const leftArm = armed.parts.find(part => part.id === 'arm_left')!;
+  const rightArm = armed.parts.find(part => part.id === 'arm_right')!;
+  const armSample = (part: typeof leftArm, x: number, y: number, lean: number) =>
+    createBodyPointDeformer(armed, 0, 0, 0, lean)(part, Float32Array.of(x, y));
+  const leftRestWrist = armSample(leftArm, 56, 130, 0);
+  const leftLeanWrist = armSample(leftArm, 56, 130, 10);
+  const rightRestWrist = armSample(rightArm, 144, 130, 0);
+  const rightLeanWrist = armSample(rightArm, 144, 130, 10);
+  assert.ok(leftLeanWrist[0] < leftRestWrist[0] - 2 && rightLeanWrist[0] > rightRestWrist[0] + 2);
+  const palm = armed.parts.find(part => part.id === 'palm_left')!;
+  const pRest = createBodyPointDeformer(armed)(palm, Float32Array.of(50, 128, 66, 128, 50, 156));
+  const pLean = createBodyPointDeformer(armed, 0, 0, 0, 10)(palm, Float32Array.of(50, 128, 66, 128, 50, 156));
+  const palmScaleX = Math.hypot(pLean[2] - pLean[0], pLean[3] - pLean[1]) / Math.hypot(pRest[2] - pRest[0], pRest[3] - pRest[1]);
+  const palmScaleY = Math.hypot(pLean[4] - pLean[0], pLean[5] - pLean[1]) / Math.hypot(pRest[4] - pRest[0], pRest[5] - pRest[1]);
+  assert.ok(Math.abs(palmScaleX - palmScaleY) < 0.005, `palm aspect distorted: ${palmScaleX} vs ${palmScaleY}`);
+
+  // Both feet remain planted across all lean keys.
+  for (const lean of BODY_LEAN_KEYS) {
+    for (const [id, side] of [['leg_left', 'left'], ['leg_right', 'right']] as const) {
+      const part = model.parts.find(p => p.id === id)!;
+      const contact = rig.legs![side].contact;
+      close(createBodyPointDeformer(model, 0, 0, 0, lean)(part, Float32Array.from(contact)), contact, 0.5);
+    }
+  }
+
+  // Upstream neutral and X/Y/Z poses remain intact.
+  for (const [x, y, z] of [[0, 0, 0], [10, 0, 0], [0, -10, 0], [0, 0, 10]] as const) {
+    close(
+      evaluateBodyPoints(model, model.parts[0], x, y, z),
+      evaluateBodyPoints(upstream, upstream.parts[0], x, y, z),
+    );
+  }
+  assert.deepEqual(resolveBodyHeadCoupling(model), resolveBodyHeadCoupling(upstream));
+  assert.deepEqual(resolveBodySecondaryCoupling(model), resolveBodySecondaryCoupling(upstream));
+});
+
+test('solve_body_lean persists cumulative model, verifies delivery, and rejects corrupted scale or altered upstream axes', async t => {
+  const f = await leanFixture(t);
+  const initial = await invoke(f.leanTool, {}, t.signal);
+  assert.ok(initial.suggestedLean.pos.headScale > 1.05);
+  await assert.rejects(() => invoke(f.leanTool, { revision: 'stale', solveLean: { pos: { headScale: 1.12 } } }, t.signal), /最新 revision/);
+
+  const saved = await invoke(f.leanTool, {
+    revision: initial.revision,
+    solveLean: { pos: { headScale: 1.11, headDropPx: 20 }, neg: { headScale: 0.96, headDropPx: -4 } },
+  }, t.signal);
+  assert.equal(saved.solveLean.pos.headScale, 1.11);
+  assert.equal(saved.solveLean.neg.headScale, 0.96);
+  assert.ok(await readBodyLeanState(f.leanOutput));
+  await verifyBodyLeanDelivery(f.leanOutput);
+
+  const file = join(f.leanOutput, 'deformers.json');
+  const model = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));
+  const brokenScale = structuredClone(model);
+  const mount = brokenScale.parts.find(part => part.id === 'head_mount')!;
+  mount.keyformsLean!['10'] = mount.keyforms['0'];
+  await writeFile(file, JSON.stringify(brokenScale));
+  await assert.rejects(() => verifyBodyLeanDelivery(f.leanOutput), /head_mount 等比缩放/);
+
+  const brokenZ = structuredClone(model);
+  brokenZ.parts[0].keyformsZ!['10'] = brokenZ.parts[0].keyforms['0'];
+  await writeFile(file, JSON.stringify(brokenZ));
+  await assert.rejects(() => verifyBodyLeanDelivery(f.leanOutput), /保留上游中性姿态/);
+});
+
+test('Step06 requires completed Z, dry-runs without writes, resumes its session, and renders lean in view_body_nine_axis', async t => {
+  const f = await leanFixture(t);
+  const options = { name: 'demo', dir: f.root, step: leanStep };
+  for (const directory of [f.upstream, f.step, f.planDirectory, f.output]) await writeFile(join(directory, '.completed'), '');
+  await assert.rejects(() => runWorkflow({ ...options, dryRun: true }), /前置步骤 step05_body-z/);
+  await writeFile(join(f.zOutput, '.completed'), '');
+  assert.match(await runWorkflow({ ...options, dryRun: true }), /\[dry-run\] body-nine-axis\/step06_body-lean/);
+  await assert.rejects(access(f.leanOutput), { code: 'ENOENT' });
+
+  const sessions: (string | null | undefined)[] = [];
+  let allowDelivery = false, turns = 0;
+  const agents = {
+    async run() { throw Error('use persistent session'); },
+    createSession(thread?: string | null) {
+      sessions.push(thread);
+      return {
+        async run(task: AgentTask) {
+          turns++;
+          assert.equal(task.step, 'body_nine_axis_lean');
+          assert.deepEqual(task.tools?.map(tool => tool.name), ['solve_body_lean', 'edit_body_nine_axis', 'view_body_nine_axis', 'view_bitmap']);
+          assert.deepEqual(task.outputSchema?.required, ['error']);
+          if (allowDelivery) {
+            const tool = task.tools![0];
+            await invoke(tool, { revision: (await invoke(tool, {}, t.signal)).revision, solveLean: { pos: { headScale: 1.1 } } }, t.signal);
+          }
+          return { text: '{"error":null}', images: [], threadId: 'body-lean-session', harness: 'codex' as const };
+        },
+        async close() {},
+      };
+    },
+  };
+  await assert.rejects(() => runWorkflow(options, { agents }), /缺少 deformers.json 或 lean.json/);
+  await access(join(f.leanOutput, '.running'));
+  assert.equal((await readStepSession(f.section, leanStep))?.threadId, 'body-lean-session');
+  allowDelivery = true;
+  await runWorkflow(options, { agents });
+  await access(join(f.leanOutput, '.completed'));
+  assert.deepEqual(sessions, [undefined, 'body-lean-session']);
+  await runWorkflow(options, { agents });
+  assert.equal(turns, 4);
+
+  const model = validateBodyNineAxis(JSON.parse(await readFile(join(f.leanOutput, 'deformers.json'), 'utf8')));
+  const view = createBodyViewTool(f.leanOutput, join(f.leanOutput, 'observations'), async () => ({
+    doc: model, textures: new Map(), paintStack: flatPaintStack(model.parts.map(part => part.id)),
+  }));
+  const rendered = await invoke(view, {
+    scale: .25, level: 'body', showHead: false, showRig: true,
+    frames: [{ lean: -10 }, { lean: 0 }, { lean: 10 }],
+  }, t.signal);
+  assert.deepEqual(rendered.frames.map((item: any) => item.lean), [-10, 0, 10]);
+  assert.ok(rendered.frames[2].rig.neckBase[1] < rendered.frames[1].rig.neckBase[1] - 2);
+  assert.ok((rendered.frames[2].rig.neckBase[1] - rendered.frames[2].rig.headPivot[1]) < (rendered.frames[1].rig.neckBase[1] - rendered.frames[1].rig.headPivot[1]) - 5);
+  assert.deepEqual(rendered.frames[2].rig.legs.left.contact, rig.legs!.left.contact);
 });

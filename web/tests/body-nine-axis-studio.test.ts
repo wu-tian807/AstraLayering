@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { BodyKraMaterials } from '../../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { evaluateBodyCoupledPose, validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
+import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
@@ -16,7 +16,7 @@ import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/p
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-const { preparationDeformers, bodyYDeformers, bodyYRig, bodyXDeformers, bodyXState, bodyZDeformers, bodyZState, bodyPlan } = bodyNineAxisArtifacts;
+const { preparationDeformers, bodyYDeformers, bodyYRig, bodyXDeformers, bodyXState, bodyZDeformers, bodyZState, bodyLeanDeformers, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
 const plan = { version: 1, deformationStyle: 'c_sway', binding: { x: 'forward', z: 'reverse' }, reason: '示例方案' } as const;
 const headPath = nineAxisArtifacts.headRollDeformers;
 const documentPath = studioArtifacts.document;
@@ -133,9 +133,17 @@ async function fixture(t: TestContext) {
     await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
     return solved;
   };
+  const addLean = async (z: Awaited<ReturnType<typeof addZ>>) => {
+    const solved = solveBodyLean(z.doc, rig, { footLock: 'both' });
+    await put(bodyLeanDeformers, solved.doc);
+    await put(bodyLeanState, { version: 1, assignments: solved.rig.assignments,
+      solveLean: solved.poses, diagnostics: solved.diagnostics });
+    await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
+    return solved;
+  };
   const { url } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
   const materialsURL = (path: string) => '/api/studio/body-nine-axis/materials?' + new URLSearchParams({ folder: directory, path });
-  return { directory, url, materialsURL, addY, addX, addZ, put, head: linkedHead, headImage, merged, kra };
+  return { directory, url, materialsURL, addY, addX, addZ, addLean, put, head: linkedHead, headImage, merged, kra };
 }
 
 test('body materials API serves prepared and baked KRA snapshots, rig, attached head and categorized textures', async t => {
@@ -202,6 +210,13 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   await f.put(bodyXState, { ...xMaterials.xState, solveX: { ...x.poses, neg: { ...x.poses.neg, chestTurnDeg: 10 } } });
   assert.notEqual((await project()).version, newest.version);
   assert.equal((await (await get(bodyZDeformers)).json()).xState.solveX.neg.chestTurnDeg, 10);
+  const lean = await f.addLean(z);
+  const leanProject = await project();
+  assert.equal(leanProject.stage, 'bodyLean');
+  const leanMaterials = await (await get(bodyLeanDeformers)).json();
+  assert.deepEqual(leanMaterials.leanState?.solveLean, lean.poses);
+  assert.deepEqual(leanMaterials.zState?.solveZ, z.poses);
+  assert.equal(leanProject.version, leanMaterials.version);
   assert.deepEqual(await readFile(join(f.directory, documentPath)), Buffer.from(f.kra));
 });
 
@@ -284,45 +299,57 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.locator('#body-nine-axis-y-keys [data-key="10"]').click();
   await page.waitForFunction(low => Number(document.querySelector('.body-rig-overlay circle[r="6"]')?.getAttribute('cy')) < low, low);
   await page.locator('#body-nine-axis-reset').click();
-  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 0, y: 0, z: 0 });
-  const focus = page.locator('#fit');
+  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 0, y: 0, z: 0, lean: 0 });
+  const fit = page.locator('#fit');
+  const framing = (mode: string) => page.locator(`#framing [data-framing="${mode}"]`);
   const camera = async () => (await diag()).camera;
   const waitCamera = () => page.waitForFunction(() => !(window as any).studioDiagnostics().camera.moving);
+  assert.equal(await page.locator('#actual').count(), 0);
+  assert.deepEqual(await page.locator('#framing [data-framing]').allTextContents(), ['自由', '半身', '全身']);
   for (const workspace of ['body-nine-axis', 'nine-axis', 'physics']) {
     await tab(workspace);
     const home = await camera();
-    assert.equal(await focus.innerText(), '聚焦头部');
+    assert.equal(home.mode, 'free');
+    assert.equal(await fit.isVisible(), true);
     assert.equal(await page.locator('#nine-axis-hud, #nine-axis-focus-layers').count(), 0);
-    assert.equal(await focus.evaluate((button: HTMLButtonElement) => {
+    assert.equal(await framing('half').evaluate((button: HTMLButtonElement) => {
       button.click();
       return (window as any).studioDiagnostics().camera.moving;
     }), true);
-    assert.equal(await focus.innerText(), '退出聚焦');
-    assert.equal(await focus.getAttribute('aria-pressed'), 'true');
+    assert.equal(await framing('half').getAttribute('aria-pressed'), 'true');
+    assert.equal(await fit.isVisible(), false);
     await waitCamera();
-    assert.notDeepEqual(await camera(), { ...home, focused: true });
-    await focus.click();
-    assert.equal(await focus.getAttribute('aria-pressed'), 'false');
+    const halfCam = await camera();
+    assert.ok(halfCam.zoom > home.zoom * 1.4, `expected half zoom ${halfCam.zoom} > ${home.zoom * 1.4}`);
+    await framing('full').click();
+    await waitCamera();
+    const fullCam = await camera();
+    assert.ok(fullCam.zoom > home.zoom && fullCam.zoom < halfCam.zoom, `expected full zoom ${fullCam.zoom} between ${home.zoom} and ${halfCam.zoom}`);
+    await framing('free').click();
+    assert.equal(await fit.isVisible(), true);
     await waitCamera();
     assert.deepEqual(await camera(), home);
   }
   await tab('body-nine-axis');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const home = await camera();
-  await focus.click();
+  await framing('half').click();
   assert.equal((await camera()).moving, false);
   assert.notEqual((await camera()).zoom, home.zoom);
-  await focus.click();
+  await framing('free').click();
+  assert.equal((await camera()).moving, false);
   assert.deepEqual(await camera(), home);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  // A wheel event interrupts the same animation on every workspace.
-  await focus.evaluate((button: HTMLButtonElement) => {
+  // A wheel event interrupts the framing animation and returns to free mode.
+  await framing('half').evaluate((button: HTMLButtonElement) => {
     button.click();
     document.querySelector('#stage')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
   });
   assert.equal((await camera()).moving, false);
+  assert.equal((await camera()).mode, 'free');
+  assert.equal(await fit.isVisible(), true);
   assert.notEqual((await camera()).zoom, home.zoom);
-  await focus.click();
+  await fit.click();
   await waitCamera();
   assert.deepEqual(await camera(), home);
 
@@ -330,14 +357,15 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.ok(canvas);
   const center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
   await page.mouse.move(center.x, center.y);
-  await focus.evaluate((button: HTMLButtonElement) => button.click());
+  await framing('half').evaluate((button: HTMLButtonElement) => button.click());
   await page.mouse.down();
   const dragStart = await camera();
   assert.equal(dragStart.moving, false);
+  assert.equal(dragStart.mode, 'free');
   await page.mouse.move(center.x + 20, center.y);
   await page.mouse.up();
   assert.notDeepEqual((await camera()).pan, dragStart.pan);
-  await focus.click();
+  await fit.click();
   await waitCamera();
   assert.deepEqual(await camera(), home);
 
@@ -406,7 +434,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal((await diag()).bodyNineAxis.pose.y, beforeManual);
   await tab('physics');
   assert.equal((await diag()).motionPreview, 'body');
-  assert.equal(await focus.innerText(), '聚焦头部');
+  assert.equal(await framing('free').isVisible(), true);
   await move(.50, .99);
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics().bodyNineAxis;
@@ -446,13 +474,13 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.locator('#body-nine-axis-x').fill('3');
   await page.waitForFunction(neutral => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== neutral, neutralSpine);
   const manualX = (await diag()).bodyNineAxis;
-  assert.deepEqual(manualX.pose, { x: 3, y: 0, z: 0 });
+  assert.deepEqual(manualX.pose, { x: 3, y: 0, z: 0, lean: 0 });
   assert.deepEqual(manualX.headPose, { x: 0, y: 0, z: 0 });
   await page.locator('#body-nine-axis-y').fill('-2');
   const turnedSpine = await spine.getAttribute('points');
   await page.locator('#body-nine-axis-z').fill('-5');
   await page.waitForFunction(turned => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== turned, turnedSpine);
-  const offsets = { x: 3, y: -2, z: -5 };
+  const offsets = { x: 3, y: -2, z: -5, lean: 0 };
   assert.deepEqual((await diag()).bodyNineAxis.pose, offsets);
   assert.deepEqual((await diag()).bodyNineAxis.basePose, offsets);
 
@@ -503,6 +531,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await compare(true);
 
   const neutral = { x: 0, y: 0, z: 0 };
+  const neutralBody = { x: 0, y: 0, z: 0, lean: 0 };
   await tab('nine-axis');
   await page.locator('#nine-axis-pose-reset').evaluate((button: HTMLButtonElement) => button.click());
   const centeredHead = await diag();
@@ -513,8 +542,8 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await tab('body-nine-axis');
   await page.locator('#body-nine-axis-reset').evaluate((button: HTMLButtonElement) => button.click());
   const centeredBody = await diag();
-  assert.deepEqual(centeredBody.bodyNineAxis.basePose, neutral);
-  assert.deepEqual(centeredBody.bodyNineAxis.pose, neutral);
+  assert.deepEqual(centeredBody.bodyNineAxis.basePose, neutralBody);
+  assert.deepEqual(centeredBody.bodyNineAxis.pose, neutralBody);
   assert.deepEqual(centeredBody.bodyNineAxis.headPose, neutral);
   assert.deepEqual(centeredBody.nineAxis.basePose, neutral);
   assert.equal(centeredBody.nineAxis.valueZ, 0);
@@ -526,6 +555,43 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
       const { pose, headPose, channels } = (window as any).studioDiagnostics().bodyNineAxis;
       return headPose.z === headZ && Math.abs(pose.z - bodyZ) < 1e-8 && channels.bodyZSecondary === 0;
     }, { headZ, bodyZ });
+  }
+
+  // Add step06_body-lean, reload project, and verify slider + W/S keyboard control with return.
+  await f.addLean(bakedZ);
+  await page.goto(f.url + '/studio?project=case&workspace=body-nine-axis');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().bodyNineAxis;
+    return d.loaded && d.stage === 'bodyLean';
+  });
+  assert.equal(await page.locator('#body-nine-axis-lean').isDisabled(), false);
+  await page.locator('#body-nine-axis-lean-keys button', { hasText: '+10' }).click();
+  assert.equal((await diag()).bodyNineAxis.pose.lean, 10);
+  await page.locator('#body-nine-axis-reset').click();
+  assert.equal((await diag()).bodyNineAxis.pose.lean, 0);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.lean > 4);
+  await page.keyboard.up('KeyW');
+  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().bodyNineAxis.pose.lean) < 0.05);
+  await page.keyboard.down('KeyS');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.lean < -4);
+  await page.keyboard.up('KeyS');
+  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().bodyNineAxis.pose.lean) < 0.05);
+
+  // W/S also works globally in other workspaces even when follow is off, then hands control back on rest.
+  for (const ws of ['lighting', 'nine-axis'] as const) {
+    await tab(ws);
+    assert.equal((await diag()).effects.follow, false);
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => {
+      const d = (window as any).studioDiagnostics();
+      return d.motionPreview === 'body' && d.bodyNineAxis.active && d.bodyNineAxis.pose.lean > 4;
+    });
+    await page.keyboard.up('KeyW');
+    await page.waitForFunction((expected: string | null) => {
+      const d = (window as any).studioDiagnostics();
+      return Math.abs(d.bodyNineAxis.pose.lean) < 0.05 && !d.bodyNineAxis.active && d.motionPreview === expected;
+    }, ws === 'nine-axis' ? 'head' : null);
   }
   assert.deepEqual(errors, []);
 });

@@ -1,8 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { shadowMode, shadowModes } from '../.agents/skills/live2d-maker/shared/shadow.ts';
-import { stepsFor } from '../.agents/skills/live2d-maker/shadow/steps.ts';
+import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
 import { shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { currentSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
@@ -35,6 +35,7 @@ export { phases } from './part-progress.ts';
 export const rasterDefinitions = { 'raster-layering': personSteps, 'clothing-raster-layering': clothingSteps, 'character-assembly': assemblySteps };
 export type Status = ExecutionStatus;
 export const statusOf = (value?: string): Status => value === 'completed' ? 'done' : value === 'ready' ? 'pending' : ['running', 'failed', 'interrupted'].includes(value ?? '') ? value as Status : 'pending';
+const workflowDefinitions = { ...rasterDefinitions, shadow: maskSteps, 'normal-depth': mapSteps };
 const flatten = (nodes: any[]): any[] => nodes.flatMap(node => [node, ...flatten(node.groups ?? [])]);
 // A raster step uses the same output directory for draw, review and repair.
 // Match the live call to the last phase started before its request was written.
@@ -77,6 +78,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
     try { return (await lstat(await safePath(directory, path))).isFile(); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(String(error)); return false; }
   };
+  const clothingMode = record.run?.clothingMode ?? 'auto';
+  const clothing = await readClothingDecision(directory, clothingMode, { inferLegacy: false }).catch(error => { errors.push(String(error)); return undefined; });
+  const clothesLocked = await clothingModeLocked(directory, !!record.run?.runner).catch(error => { errors.push(String(error)); return true; });
+  const markedNoClothing = clothingMode === 'auto' && clothing?.dressed === false && clothing.source === 'agent';
   const sections = [];
   // Slots held machine-wide, read once a section of this task holds or awaits one.
   let kritaInUse: number | undefined;
@@ -90,9 +95,9 @@ export async function snapshot(directory: string, name: string, dir: string) {
     // Only the lane that failed marks its unfinished step failed; a step another lane
     // left marked .running was stopped or interrupted, and continues on the next run.
     const failed = saved?.status === 'failed';
-    const mode = shadowMode(record.run?.shadowMode);
+    const shadowMode = id === 'shadow' ? 'mask' : id === 'normal-depth' ? 'normal-depth' : undefined;
     // The section's inputs, resolved from its upstream as a run would; none while the upstream is unfinished.
-    const section: { resolveInput(name: string, root: string): Promise<unknown> } | undefined = id === 'shadow' ? shadowSection(mode)
+    const section: { resolveInput(name: string, root: string): Promise<unknown> } | undefined = shadowMode ? shadowSection(shadowMode)
       : ({ 'raster-layering': characterRaster, 'clothing-raster-layering': clothingRaster, 'character-assembly': assembly } as Record<string, KritaSection<any>>)[id];
     const sourceInput = await section?.resolveInput(name, dir).catch(() => undefined);
     const states: Record<string, Status> = {};
@@ -126,7 +131,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
       states.layers = aggregateStatus(phases.map(phase => states[phase]));
     } else {
       stepCalls = active ? await currentAgentCalls(directory, id, fileSet, errors, record.run?.runner?.startedAt) : [];
-      for (const step of id === 'shadow' ? stepsFor(mode) : rasterDefinitions[id]) {
+      for (const step of workflowDefinitions[id]) {
         const prefix = id + '/' + step.id;
         await loadReport(step.id, prefix + '/report.md');
         const previewInputs = [...inputKras(sourceInput, directory), ...files
@@ -191,60 +196,36 @@ export async function snapshot(directory: string, name: string, dir: string) {
         }
       }
     }
-    if (id === 'shadow') {
-      // The run's step01 is the chosen mode's; the other mode's step01 is shown as it was left.
-      for (const variant of shadowModes) {
-        const modeStates: Status[] = [];
-        for (const step of stepsFor(variant)) {
-          const prefix = id + '/' + step.id;
-          const complete = await exists(prefix + '/.completed');
-          const running = await exists(prefix + '/.running');
-          const hasProducts = running && !complete && (step.requiredFiles.some(path => fileSet.has(prefix + '/' + path))
-            || files.some(path => path.startsWith(prefix + '/') && !path.includes('/agents/')));
-          const call = stepCalls.filter(call => call.outputDirectory === prefix || call.outputDirectory?.startsWith(prefix + '/')
-            || call.step === step.id || call.request.startsWith(`${id}/agents/steps/${step.id}/`)).at(-1);
-          const settling = active && variant === mode && running && !complete && call?.finished && call === stepCalls.at(-1);
-          if (settling) messages[step.id] = '模型回合已结束，正在收尾和校验产物。';
-          const state = complete ? 'done' : variant !== mode && running ? 'unconfirmed' : call?.failed ? 'failed'
-            : active && variant === mode && call && !call.finished ? throttled(call) ? 'throttled' : 'running'
-              : settling ? 'running' : running && variant === mode && active ? hasProducts ? 'available' : 'pending'
-                : executionStatus(complete ? 'completed' : running ? 'running' : 'unmarked', { failed: variant === mode && !active && failed });
-          products[variant] = hasProducts;
-          modeStates.push(state);
-          if (variant === 'normal-depth') states['normal-depth-maps'] = state;
-        }
-        states[variant] = aggregateStatus(modeStates);
-      }
-      // The workbench shows the chosen step01 under one step01 node.
-      const chosen = shadowStep(mode);
-      states.step01 = states[mode];
-      delete states[chosen];
-      for (const entries of [messages, previews, reports] as Record<string, unknown>[]) {
-        if (chosen in entries) { entries.step01 = entries[chosen]; delete entries[chosen]; }
+    if (shadowMode) {
+      const step = shadowStep(shadowMode);
+      for (const entries of [states, products, messages, previews, reports] as Record<string, unknown>[]) {
+        if (step in entries) { entries.step01 = entries[step]; delete entries[step]; }
       }
     }
     // One agent runs a raster or shadow section at a time: while it waits out a 429, its running steps wait too.
     const waiting = active && id !== 'part-layering' && id !== 'clothing-part-layering'
       ? stepCalls.find(call => throttled(call)) : undefined;
     if (waiting) for (const key of Object.keys(states)) if (states[key] === 'running') { states[key] = 'throttled'; messages[key] = waiting.retryError!; }
-    const sectionSteps = id === 'shadow' ? [states.step01] : id in rasterDefinitions
+    const sectionSteps = shadowMode ? [states.step01] : id in rasterDefinitions
       ? rasterDefinitions[id as keyof typeof rasterDefinitions].map(step => states[step.id])
       : ['preparation', 'initial', 'layers', 'merge', 'occlusion'].map(key => states[key]);
     const summary = aggregateStatus(sectionSteps);
     let status: Status = summary === 'done' ? 'done' : active ? summary === 'throttled' ? 'throttled' : 'running'
       : failed ? 'failed' : summary;
     // A clothing lane skipped for lack of a dress-up is complete with nothing to make.
-    if (saved?.skipped && !active) {
+    const skipped = !active && (saved?.skipped || markedNoClothing && id.startsWith('clothing-'));
+    if (skipped) {
       status = 'skipped';
       for (const key of Object.keys(states)) if (states[key] === 'pending') states[key] = 'skipped';
     }
     // Every marked step, for the continue / resume / retry actions.
-    const steps = await listSteps(join(directory, id), id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
+    const steps = skipped || clothingMode === 'off' && id.startsWith('clothing-') ? []
+      : await listSteps(join(directory, id), id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
     // The thread of the running step, else of the last step that kept one.
     const threadId = (await currentSession(join(directory, id), steps).catch(() => undefined))?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
-    sections.push({ id, ...(id === 'shadow' ? { mode } : {}), status, states, messages, products, previews, feedback, reports, groups, steps,
-      threadId, summary: saved?.summary, ...(saved?.skipped ? { skipped: true } : {}) });
+    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, feedback, reports, groups, steps,
+      threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];
   sections.push({ ...await nineAxisProgress(directory, fileSet, errors, {
@@ -267,7 +248,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
   // Server-side readers above may use agent records; the page only gets readable artifacts.
   const servedFiles = files.filter(path => !agentRecord(path));
   const servedVersions = Object.fromEntries(servedFiles.flatMap(path => fileVersions[path] ? [[path, fileVersions[path]]] : []));
-  return { ...record, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
+  const savedClothes = record.run?.sections['clothing-raster-layering'];
+  const clothingSkipReason = clothing?.dressed === false && (clothing.source || savedClothes?.skipped) ? clothing.reason
+    : savedClothes?.skipped ? savedClothes.summary : undefined;
+  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),

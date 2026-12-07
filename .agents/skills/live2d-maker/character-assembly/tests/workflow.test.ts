@@ -11,6 +11,7 @@ import { steps } from '../steps.ts';
 import { formatAgentError } from '../../shared/harness/diagnostics.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { type AgentRequest } from '../../shared/raster/agent.ts';
+import { dressupDecisionPath } from '../../shared/part/dressup.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import sharp from 'sharp';
 
@@ -171,4 +172,19 @@ test('旧任务未换装但已画出衣服 KRA 时继续按原输入组装，不
   await markBaseStep(f.task, true);
   await rm(f.inputs.clothingKra);
   await assert.rejects(resolveAssemblyInput('case', f.root), Error);
+});
+
+for (const mode of ['off', 'auto'] as const) test(`${mode} skips assembly generation and copies the character with an older clothing KRA present`, async t => {
+  const f = await fixture(t);
+  await writeFile(join(f.task, 'run.json'), JSON.stringify({ clothingMode: mode }));
+  await markBaseStep(f.task, true);
+  if (mode === 'auto') {
+    await writeFile(dressupDecisionPath(f.task), JSON.stringify({ version: 1, dressed: false, reason: '仅露出脸和头发', source: 'agent' }));
+  }
+  const color = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#8040c0' } }).png().toBuffer();
+  await writeFile(f.inputs.characterKra.replace(/\.kra$/, '.png'), color);
+  await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('must copy both character deliverables') });
+  assert.equal(await readFile(join(f.output, 'step01/character-assembled.kra'), 'utf8'), 'characterKra');
+  assert.deepEqual(await readFile(join(f.output, 'step01/character-assembled.png')), color);
+  assert.equal(await readFile(f.inputs.clothingKra, 'utf8'), 'clothingKra');
 });
