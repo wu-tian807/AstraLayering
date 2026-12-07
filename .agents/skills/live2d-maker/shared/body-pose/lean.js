@@ -12,7 +12,7 @@ export const LEAN_DEFAULTS = {
   armSpreadDeg: 0, skirtFollow: 0.25, skirtFlare: 0, footLock: 'both',
 };
 
-export function validateBodyLeanPose(pose, framing, defaults, options = {}) {
+export function validateBodyLeanPose(pose, framing, defaults) {
   if (!object(pose) || Object.keys(pose).some(key => key !== 'footLock' && key !== 'splitY' && !Object.hasOwn(LEAN_LIMITS, key))) {
     throw Error('solveLean 姿态须为受支持的参数对象');
   }
@@ -22,8 +22,7 @@ export function validateBodyLeanPose(pose, framing, defaults, options = {}) {
     throw Error('Body Lean splitY 须为有限数字或 null');
   }
   for (const [key, [min, max]] of Object.entries(LEAN_LIMITS)) {
-    const upper = options.legacy && key === 'headDropPx' ? Math.max(max, 48) : max;
-    if (!between(normalized[key], min, upper)) throw Error('Body Lean ' + key + ' 须在 ' + min + ' 至 ' + upper + ' 之间');
+    if (!between(normalized[key], min, max)) throw Error('Body Lean ' + key + ' 须在 ' + min + ' 至 ' + max + ' 之间');
   }
   if (!['both', 'left', 'right', 'none'].includes(normalized.footLock)) throw Error('Body Lean 的 footLock 无效');
   if (framing !== 'full-body') normalized.footLock = 'none';

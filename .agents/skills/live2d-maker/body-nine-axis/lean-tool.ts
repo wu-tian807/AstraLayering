@@ -30,12 +30,6 @@ type BodyLeanState = {
   diagnostics: BodyLeanDiagnostics;
 };
 
-const LEGACY_REQUIRED_LEAN_KEYS = [
-  'headScale', 'headDropPx', 'chestScale', 'pelvisScale',
-  'torsoCompress', 'pelvisDrop', 'depthParallax',
-  'armSpreadDeg', 'skirtFollow', 'skirtFlare', 'footLock',
-] as const;
-
 function parseState(text: string): BodyLeanState {
   const state = JSON.parse(text) as BodyLeanState;
   if (state?.version !== 1 || !isRecord(state.assignments) || !isRecord(state.solveLean) || !isRecord(state.diagnostics?.lean)) {
@@ -43,8 +37,8 @@ function parseState(text: string): BodyLeanState {
   }
   for (const side of axisEndpoints) {
     const pose = state.solveLean[side];
-    const normalized = validateBodyLeanPose(pose, 'full-body', undefined, { legacy: true });
-    if (!LEGACY_REQUIRED_LEAN_KEYS.every(key => Object.hasOwn(pose, key))) {
+    const normalized = validateBodyLeanPose(pose, 'full-body');
+    if (!Object.keys(normalized).every(key => Object.hasOwn(pose, key))) {
       throw Error('lean.json 缺少完整的 solveLean.' + side);
     }
     state.solveLean[side] = normalized;

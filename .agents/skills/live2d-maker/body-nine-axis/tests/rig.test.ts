@@ -1523,7 +1523,7 @@ test('Body Lean bakes split-line double-trapezoid forward approach and restraine
   assert.throws(() => validateBodyNineAxis({ ...structuredClone(model), leanDynamics: { bogus: 1 } }), /未知字段/);
 });
 
-test('solve_body_lean requires explicit splitY, persists cumulative model, supports legacy lean.json, and rejects corrupted scale or altered upstream axes', async t => {
+test('solve_body_lean requires explicit splitY, persists cumulative model, and rejects corrupted scale or altered upstream axes', async t => {
   const f = await leanFixture(t);
   const initial = await invoke(f.leanTool, {}, t.signal);
   assert.ok(initial.suggestedLean.pos.headScale > 1.05);
@@ -1549,22 +1549,6 @@ test('solve_body_lean requires explicit splitY, persists cumulative model, suppo
   assert.equal(saved.leanDynamics.backwardMax, -10);
   assert.ok(await readBodyLeanState(f.leanOutput));
   await verifyBodyLeanDelivery(f.leanOutput);
-
-  // Legacy lean.json without splitY / drapeDropPx and with old headDropPx up to 48 still loads cleanly.
-  const statePath = join(f.leanOutput, 'lean.json');
-  const rawState = JSON.parse(await readFile(statePath, 'utf8'));
-  const legacyState = structuredClone(rawState);
-  for (const side of ['neg', 'pos']) {
-    delete legacyState.solveLean[side].splitY;
-    delete legacyState.solveLean[side].drapeDropPx;
-  }
-  legacyState.solveLean.pos.headDropPx = 42;
-  await writeFile(statePath, JSON.stringify(legacyState));
-  const loadedLegacy = await readBodyLeanState(f.leanOutput);
-  assert.equal(loadedLegacy?.solveLean.pos.splitY, null);
-  assert.equal(loadedLegacy?.solveLean.pos.drapeDropPx, 0);
-  assert.equal(loadedLegacy?.solveLean.pos.headDropPx, 42);
-  await writeFile(statePath, JSON.stringify(rawState));
 
   const file = join(f.leanOutput, 'deformers.json');
   const model = validateBodyNineAxis(JSON.parse(await readFile(file, 'utf8')));

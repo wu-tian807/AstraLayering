@@ -80,7 +80,7 @@ export const MIN_BODY_JACOBIAN: number;
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
 export function validateBodyXPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyXPose>): BodyXPose;
 export function validateBodyZPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyZPose>): BodyZPose;
-export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>, options?: { legacy?: boolean }): BodyLeanPose;
+export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>): BodyLeanPose;
 export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number,
   xState?: { value: number; poses: BodyXPoses; plan: BodyXPlan; diagnostics?: BodyXDiagnostics },
   zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics },
