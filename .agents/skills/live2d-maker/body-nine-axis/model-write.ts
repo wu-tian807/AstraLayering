@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
 
+export const bodyYWriteMarker = (directory: string) => join(directory, '.y-writing');
 export const bodyXWriteMarker = (directory: string) => join(directory, '.x-writing');
 export const bodyZWriteMarker = (directory: string) => join(directory, '.z-writing');
 export const bodyLeanWriteMarker = (directory: string) => join(directory, '.lean-writing');

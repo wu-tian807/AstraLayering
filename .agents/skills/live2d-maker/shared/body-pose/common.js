@@ -2,6 +2,7 @@ import { BODY_AXIS_LIMIT } from '../body-nine-axis-model.js';
 
 export { BODY_AXIS_LIMIT };
 export const BODY_Y_KEYS = [-10, -5, 0, 5, 10];
+export const BODY_KNEE_INWARD_KEYS = [0, 5, 10];
 export const BODY_X_KEYS = [-10, -5, 0, 5, 10];
 export const BODY_Z_KEYS = [-10, -5, 0, 5, 10];
 export const BODY_LEAN_KEYS = [-10, -5, 0, 5, 10];
@@ -43,9 +44,10 @@ export function zPolarity(plan) {
   return binding === 'forward' ? 1 : -1;
 }
 
-// Frontal perspective leg compression/extension with controllable inward / straight / outward
-// knee articulation on crouch (dy > 0) and clean straight stretch on lift (dy < 0).
-export function bodyYLegPose(rest, dy, locked, kneeStyle, kneeBend, pelvisX) {
+// Frontal perspective leg compression/extension for pure straight-leg Body Y.
+// On crouch (dy > 0), thigh foreshortening absorbs `thighRatio` of vertical drop while
+// shin absorbs `1 - thighRatio`, keeping knees vertically straight and ankles locked.
+export function bodyYLegPose(rest, dy, locked, thighRatio = 0.68, legacyKnee) {
   if (!locked || dy === 0) {
     const move = ([x, y]) => [x, y + dy];
     return {
@@ -57,12 +59,12 @@ export function bodyYLegPose(rest, dy, locked, kneeStyle, kneeBend, pelvisX) {
   const kneeToAnkleY = Math.max(1, rest.ankle[1] - rest.knee[1]);
   const hipToAnkleY = Math.max(1, rest.ankle[1] - rest.hip[1]);
   const reachable = dy <= hipToAnkleY * .28 && dy >= -hipToAnkleY * .14;
-  const sideSign = Math.sign(rest.contact[0] - pelvisX) || Math.sign(rest.hip[0] - pelvisX) || 1;
-  // inward moves knee toward pelvis centerline (-sideSign); outward moves away (+sideSign).
-  const bendDir = kneeStyle === 'straight' || dy < 0 ? 0 : kneeStyle === 'inward' ? -sideSign : sideSign;
-  const compress = Math.max(0, dy) / hipToAnkleY;
-  // Progressive crouch curve: tiny nods keep knees nearly straight while deeper crouch tucks smoothly.
-  const kneeShiftX = bendDir * kneeBend * Math.min(Math.pow(compress, 1.32) * hipToAnkleY * .95, hipToAnkleY * .085);
+  const uKnee = clamp(kneeToAnkleY / hipToAnkleY, .18, .82);
+  // On crouch, thigh absorbs `thighRatio`; on lift, keep extension gentler and nearly uniform.
+  const kneeDropShare = dy > 0
+    ? clamp(1 - thighRatio, .16, .60)
+    : clamp(1 - mix(.5, thighRatio, .35), .30, .55);
+  const power = clamp(Math.log(kneeDropShare) / Math.log(uKnee), 1.0, 3.2);
   const restCenterX = y => y <= rest.knee[1]
     ? mix(rest.hip[0], rest.knee[0], clamp((y - rest.hip[1]) / hipToKneeY))
     : mix(rest.knee[0], rest.ankle[0], clamp((y - rest.knee[1]) / kneeToAnkleY));
@@ -70,31 +72,74 @@ export function bodyYLegPose(rest, dy, locked, kneeStyle, kneeBend, pelvisX) {
     if (y <= rest.hip[1]) return y + dy;
     if (y >= rest.ankle[1]) return y;
     const u = clamp((rest.ankle[1] - y) / hipToAnkleY);
-    return y + dy * mix(u, u * u, .14);
+    return y + dy * Math.pow(u, power);
   };
+  const legacyStyle = legacyKnee?.style;
+  const legacyBend = legacyKnee?.bend ?? 0;
+  let kneeShiftX = 0;
+  if (dy > 0 && (legacyStyle === 'inward' || legacyStyle === 'outward') && legacyBend > 0) {
+    const sideSign = Math.sign(rest.knee[0] - legacyKnee.pelvisX) || Math.sign(rest.hip[0] - legacyKnee.pelvisX) || 1;
+    kneeShiftX = (legacyStyle === 'inward' ? -sideSign : sideSign) * Math.min(hipToAnkleY * .14, dy * .42 * legacyBend);
+  }
   const kneeWeight = y => {
-    if (y <= rest.hip[1] || y >= rest.ankle[1]) return 0;
-    const up = smooth(rest.hip[1], rest.knee[1], y);
-    const down = 1 - smooth(rest.knee[1], rest.ankle[1], y);
-    return y <= rest.knee[1] ? up : down;
+    if (!kneeShiftX || y <= rest.hip[1] || y >= rest.ankle[1]) return 0;
+    return y <= rest.knee[1] ? smooth(rest.hip[1], rest.knee[1], y) : 1 - smooth(rest.knee[1], rest.ankle[1], y);
   };
   const hipTarget = [rest.hip[0], rest.hip[1] + dy];
   const kneeTarget = [rest.knee[0] + kneeShiftX, mapY(rest.knee[1])];
   const ankleTarget = [...rest.ankle];
   const a = deltaAngle(angle(hipTarget, kneeTarget), angle(rest.hip, rest.knee));
   const b = deltaAngle(angle(kneeTarget, ankleTarget), angle(rest.knee, rest.ankle));
+  const compress = Math.max(0, dy) / hipToAnkleY;
   const map = p => {
     const py = mapY(p[1]);
     if (p[1] >= rest.ankle[1]) return [p[0], p[1]];
-    const w = kneeWeight(p[1]);
     const cxRest = restCenterX(p[1]);
-    // Gentle hip-to-knee perspective fullness on crouch while preserving calf width.
-    const thighFull = dy > 0 ? 1 + Math.min(.022, (dy / hipToAnkleY) * .12) * (1 - smooth(rest.hip[1], rest.knee[1], p[1])) : 1;
-    return [cxRest + kneeShiftX * w + (p[0] - cxRest) * thighFull, py];
+    // Gentle perspective fullness across foreshortened thigh and forward-projecting knee on crouch.
+    const upperFull = 1 - smooth(rest.hip[1], rest.ankle[1], p[1]);
+    const kneeBell = Math.exp(-(((p[1] - rest.knee[1]) / Math.max(1, hipToKneeY * .45)) ** 2));
+    const fullness = dy > 0 ? 1 + Math.min(.032, compress * .16) * (upperFull * .7 + kneeBell * .35) : 1;
+    return [cxRest + kneeShiftX * kneeWeight(p[1]) + (p[0] - cxRest) * fullness, py];
   };
   return {
     hip: hipTarget, knee: kneeTarget, ankle: ankleTarget, contact: [...rest.contact],
     locked: true, reachable, map,
+    hipDeg: a * 180 / Math.PI, kneeDeg: deltaAngle(b, a) * 180 / Math.PI, ankleDeg: -b * 180 / Math.PI,
+  };
+}
+
+// Orthogonal inward-knee articulation for ParamBodyKneeInward (0..+10).
+// Shifts knees inward toward pelvis centerline while strictly locking hips and feet.
+export function bodyKneeInwardLegPose(rest, inwardPx, locked, pelvisX) {
+  if (!inwardPx) {
+    const keep = ([x, y]) => [x, y];
+    return {
+      hip: [...rest.hip], knee: [...rest.knee], ankle: [...rest.ankle], contact: [...rest.contact],
+      locked, reachable: true, map: keep, hipDeg: 0, kneeDeg: 0, ankleDeg: 0,
+    };
+  }
+  const hipToAnkleY = Math.max(1, rest.ankle[1] - rest.hip[1]);
+  const sideSign = Math.sign(rest.knee[0] - pelvisX) || Math.sign(rest.hip[0] - pelvisX) || Math.sign(rest.contact[0] - pelvisX) || 1;
+  const shiftX = -sideSign * inwardPx;
+  const reachable = Math.abs(inwardPx) <= hipToAnkleY * .22;
+  const kneeWeight = y => {
+    if (y <= rest.hip[1] || y >= rest.ankle[1]) return 0;
+    const up = smooth(rest.hip[1], rest.knee[1], y);
+    const down = 1 - smooth(rest.knee[1], rest.ankle[1], y);
+    return y <= rest.knee[1] ? up : down;
+  };
+  const hipTarget = [...rest.hip];
+  const kneeTarget = [rest.knee[0] + shiftX, rest.knee[1]];
+  const ankleTarget = [...rest.ankle];
+  const a = deltaAngle(angle(hipTarget, kneeTarget), angle(rest.hip, rest.knee));
+  const b = deltaAngle(angle(kneeTarget, ankleTarget), angle(rest.knee, rest.ankle));
+  const map = p => {
+    if (p[1] <= rest.hip[1] || p[1] >= rest.ankle[1]) return [p[0], p[1]];
+    return [p[0] + shiftX * kneeWeight(p[1]), p[1]];
+  };
+  return {
+    hip: hipTarget, knee: kneeTarget, ankle: ankleTarget, contact: [...rest.contact],
+    locked, reachable, map,
     hipDeg: a * 180 / Math.PI, kneeDeg: deltaAngle(b, a) * 180 / Math.PI, ankleDeg: -b * 180 / Math.PI,
   };
 }

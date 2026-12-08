@@ -12,7 +12,8 @@ import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BodyKraMaterials, nativeMaterialExport } from '../kra-materials.ts';
 import { resolveBodyInput } from '../materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
-import { createBodyRigTool, readBodyDraft, verifyBodyYDelivery } from '../rig-tool.ts';
+import { createBodyRigTool, readBodyDraft } from '../rig-tool.ts';
+import { createBodyYTool, verifyBodyYDelivery } from '../y-tool.ts';
 import { createBodyViewTool } from '../view-tool.ts';
 
 const demos = fileURLToPath(new URL('../../../../../demos/', import.meta.url));
@@ -47,13 +48,14 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
       const source = await resolveBodyInput(task);
       assert.ok(source.upstreamHeadModel);
       const neutral = await prepareBodyNeutral(upstream, source, krita, undefined, t.signal, task);
-      const tool = createBodyRigTool(step, upstream, { taskRoot: task });
-      const execute = async (args: object) => {
+      const rigTool = createBodyRigTool(step, upstream, { taskRoot: task });
+      const yTool = createBodyYTool(step, upstream, { taskRoot: task });
+      const execute = async (tool: { execute: Function }, args: object) => {
         const item = (await tool.execute(args, t.signal)).contentItems[0];
         assert.equal(item.type, 'inputText');
         return JSON.parse(item.text) as { revision: string; rig: BodyRig; diagnostics: BodyRigDiagnostics; unassigned: string[]; parts: { id: string; assignment: { region: string } | null }[] };
       };
-      const initial = await execute({});
+      const initial = await execute(rigTool, {});
       if (name === 'pink-doll') {
         assert.equal(initial.parts.find(p => p.id === '底色校正｜裙下大腿残影')?.assignment?.region, 'legs');
       }
@@ -64,9 +66,16 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
           : { region: 'upper_body' as const },
       ]));
       const span = initial.rig.pelvis[1] - initial.rig.neckBase[1];
-      const solved = await execute({ revision: initial.revision, rig: { ...initial.rig, assignments }, solveY: {
-        down: { pelvisDrop: span * .035, upperPitch: 2 }, up: { pelvisDrop: -span * .012, upperPitch: -1 },
-      } });
+      await execute(rigTool, { revision: initial.revision, rig: { ...initial.rig, assignments } });
+      const yInit = await execute(yTool, {});
+      const solved = await execute(yTool, {
+        revision: yInit.revision,
+        solveY: {
+          down: { pelvisDrop: span * .035, upperPitch: 2 },
+          up: { pelvisDrop: -span * .012, upperPitch: -1 },
+          kneeInward: { kneeInwardPx: Math.round(span * .045) },
+        },
+      });
       await verifyBodyYDelivery(step);
       const doc = await readBodyDraft(step, upstream);
       assert.deepEqual(doc.parts.map(p => p.uuid), neutral.doc.parts.map(p => p.uuid));

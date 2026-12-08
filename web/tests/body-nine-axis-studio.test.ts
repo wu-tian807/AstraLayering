@@ -16,7 +16,7 @@ import { flatPaintStack } from '../../.agents/skills/live2d-maker/shared/tests/p
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-const { preparationDeformers, bodyYDeformers, bodyYRig, bodyXDeformers, bodyXState, bodyZDeformers, bodyZState, bodyLeanDeformers, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
+const { preparationDeformers, bodyYDeformers, bodyYRig, bodyYState, bodyXDeformers, bodyXState, bodyZDeformers, bodyZState, bodyLeanDeformers, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
 const plan = { version: 1, deformationStyle: 'c_sway', binding: { x: 'forward', z: 'reverse' }, reason: '示例方案' } as const;
 const headPath = nineAxisArtifacts.headRollDeformers;
 const documentPath = studioArtifacts.document;
@@ -110,10 +110,15 @@ async function fixture(t: TestContext) {
     }));
   });
   await materials.materialize({ doc, textures: new Map() }, undefined, { includeHidden: true });
-  const addY = async () => {
-    const solved = solveBodyY(doc, rig, { down: { pelvisDrop: 5 }, up: { pelvisDrop: -2 } });
+  const addY = async (extra: Parameters<typeof solveBodyY>[2] = {}) => {
+    const solved = solveBodyY(doc, rig, { down: { pelvisDrop: 5 }, up: { pelvisDrop: -2 }, ...extra });
     await put(bodyYDeformers, solved.doc);
-    await put(bodyYRig, { ...rig, version: 1, solveY: solved.poses, diagnostics: solved.diagnostics });
+    await put(bodyYRig, { ...rig, version: 1 });
+    await put(bodyYState, {
+      version: 1, assignments: solved.rig.assignments ?? {}, solveY: solved.poses,
+      ...(solved.kneeInward ? { kneeInward: solved.kneeInward } : {}),
+      yDynamics: solved.yDynamics, diagnostics: solved.diagnostics,
+    });
     await materials.materialize({ doc: solved.doc, textures: new Map() }, undefined, { includeHidden: true });
     return solved;
   };
@@ -171,7 +176,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   assert.equal(body.headTextures[neckIndex], null);
   assert.ok(body.headTextures[maskIndex], 'attached head mask part must export its texture for inverted clipping');
   assert.equal(body.rig.framing, 'full-body');
-  assert.deepEqual(body.rig.diagnostics, diagnostics);
+  assert.deepEqual(body.yState.diagnostics, diagnostics);
   assert.ok(body.paintStack.length);
   assert.equal(body.paintStack.find((entry: { name: string }) => entry.name === 'face').maskAnchor, '__head__/face');
   assert.ok(body.studioLayers.some((layer: { uuid: string; headMounted?: boolean }) => layer.uuid === uuid('head-highlight') && layer.headMounted));
@@ -206,7 +211,7 @@ test('body materials API serves prepared and baked KRA snapshots, rig, attached 
   const zMaterials = await (await get(bodyZDeformers)).json();
   assert.deepEqual(zMaterials.xState?.solveX, x.poses);
   assert.deepEqual(zMaterials.zState?.solveZ, z.poses);
-  assert.deepEqual(zMaterials.rig.diagnostics, y.diagnostics);
+  assert.deepEqual(zMaterials.yState.diagnostics, y.diagnostics);
   assert.equal(newest.version, zMaterials.version);
   await f.put(bodyXState, { ...xMaterials.xState, solveX: { ...x.poses, neg: { ...x.poses.neg, chestTurnDeg: 10 } } });
   assert.notEqual((await project()).version, newest.version);
@@ -300,7 +305,16 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.locator('#body-nine-axis-y-keys [data-key="10"]').click();
   await page.waitForFunction(low => Number(document.querySelector('.body-rig-overlay circle[r="6"]')?.getAttribute('cy')) < low, low);
   await page.locator('#body-nine-axis-reset').click();
-  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 0, y: 0, z: 0, lean: 0 });
+  assert.deepEqual((await diag()).bodyNineAxis.pose, { x: 0, y: 0, kneeInward: 0, z: 0, lean: 0 });
+  // Body Y dynamics sliders are live preview-only and reset cleanly to defaults.
+  assert.equal(await page.locator('#body-nine-axis-y-limits').isVisible(), true);
+  await page.locator('#body-nine-axis-y-damping').fill('0.6');
+  await page.locator('#body-nine-axis-y-down-max').fill('-4.5');
+  assert.equal((await diag()).bodyNineAxis.yDynamics.yDamping, 0.6);
+  assert.equal((await diag()).bodyNineAxis.yDynamics.downMax, -4.5);
+  await page.locator('#body-nine-axis-y-limits-reset').click();
+  assert.equal((await diag()).bodyNineAxis.yDynamics.yDamping, 0.85);
+  assert.equal((await diag()).bodyNineAxis.yDynamics.downMax, -6.8);
   const fit = page.locator('#fit');
   const framing = (mode: string) => page.locator(`#framing [data-framing="${mode}"]`);
   const camera = async () => (await diag()).camera;
@@ -485,13 +499,13 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.locator('#body-nine-axis-x').fill('3');
   await page.waitForFunction(neutral => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== neutral, neutralSpine);
   const manualX = (await diag()).bodyNineAxis;
-  assert.deepEqual(manualX.pose, { x: 3, y: 0, z: 0, lean: 0 });
+  assert.deepEqual(manualX.pose, { x: 3, y: 0, kneeInward: 0, z: 0, lean: 0 });
   assert.deepEqual(manualX.headPose, { x: 0, y: 0, z: 0 });
   await page.locator('#body-nine-axis-y').fill('-2');
   const turnedSpine = await spine.getAttribute('points');
   await page.locator('#body-nine-axis-z').fill('-5');
   await page.waitForFunction(turned => document.querySelector('.body-rig-overlay polyline')?.getAttribute('points') !== turned, turnedSpine);
-  const offsets = { x: 3, y: -2, z: -5, lean: 0 };
+  const offsets = { x: 3, y: -2, kneeInward: 0, z: -5, lean: 0 };
   assert.deepEqual((await diag()).bodyNineAxis.pose, offsets);
   assert.deepEqual((await diag()).bodyNineAxis.basePose, offsets);
 
@@ -557,7 +571,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await compare(true, true);
 
   const neutral = { x: 0, y: 0, z: 0 };
-  const neutralBody = { x: 0, y: 0, z: 0, lean: 0 };
+  const neutralBody = { x: 0, y: 0, kneeInward: 0, z: 0, lean: 0 };
   await tab('nine-axis');
   await page.locator('#nine-axis-pose-reset').evaluate((button: HTMLButtonElement) => button.click());
   const centeredHead = await diag();
@@ -919,5 +933,57 @@ test('live GPU layer visibility works without Krita and Head preview levels sync
   assert.equal((await diag()).nineAxis.level, 'hair');
   assert.equal((await diag()).layerStates.find((layer: any) => layer.id === bangsUuid)?.visible, true);
   assert.equal(kritaEditCalls, 0);
+  assert.deepEqual(errors, []);
+});
+
+test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics coupling', async t => {
+  const f = await fixture(t);
+  await f.addY({
+    kneeInward: { kneeInwardPx: 6 },
+    yDynamics: { downMax: -10, upMax: 10, squatKneeInward: 6, yDamping: 0.65 },
+  });
+  const page = await openPage(t);
+  if (!page) return;
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'body-nine-axis' }));
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().bodyNineAxis?.loaded);
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics().bodyNineAxis);
+  assert.equal(await page.locator('#body-nine-axis-kneeInward-row').isVisible(), true);
+  assert.equal(await page.locator('#body-nine-axis-y-squat-knee-row').isVisible(), true);
+  assert.equal((await diag()).yDynamics.squatKneeInward, 6);
+  assert.equal((await diag()).pose.kneeInward, 0);
+
+  // Squatting Body Y=-10 automatically drives kneeInward to squatKneeInward (6).
+  await page.locator('#body-nine-axis-y-keys [data-key="-10"]').click();
+  assert.equal((await diag()).pose.y, -10);
+  assert.equal((await diag()).pose.kneeInward, 6);
+
+  // Manual knee offset (8 = 6 coupled + 2 manual) survives switching workspaces away and back without double-adding.
+  await page.locator('#body-nine-axis-kneeInward').fill('8');
+  assert.equal((await diag()).pose.kneeInward, 8);
+  await page.locator('[data-workspace="lighting"]').click();
+  await page.locator('[data-workspace="body-nine-axis"]').click();
+  assert.equal((await diag()).pose.kneeInward, 8);
+  await page.locator('#body-nine-axis-kneeInward').fill('6');
+
+  // Live preview tuning: setting squatKneeInward=0 switches smoothly to straight-leg squat.
+  await page.locator('#body-nine-axis-y-squat-knee').fill('0');
+  assert.equal((await diag()).pose.kneeInward, 0);
+
+  // Direct kneeInward axis slider stays independently controllable even when squatKneeInward=0.
+  await page.locator('#body-nine-axis-kneeInward-keys [data-key="10"]').click();
+  assert.equal((await diag()).pose.kneeInward, 10);
+
+  // Resetting yDynamics restores the character's authored squatKneeInward default.
+  await page.locator('#body-nine-axis-reset').click();
+  await page.locator('#body-nine-axis-y-limits-reset').click();
+  assert.equal((await diag()).yDynamics.squatKneeInward, 6);
+  await page.locator('#body-nine-axis-y-keys [data-key="-10"]').click();
+  assert.equal((await diag()).pose.kneeInward, 6);
+
+  // Turning secondary coupling OFF decouples squatKneeInward immediately.
+  await page.locator('#body-nine-axis-secondary-coupling').uncheck();
+  assert.equal((await diag()).pose.kneeInward, 0);
   assert.deepEqual(errors, []);
 });

@@ -1,5 +1,6 @@
 import {
-  bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateHeadMountPose, validateBodyNineAxis,
+  bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyYSquatKneeInward,
+  evaluateHeadMountPose, settleBodyYSpring, validateBodyNineAxis,
 } from './studio/body-nine-axis-model.js';
 import { BodyNineAxisRenderer, shownBodyParts } from './studio/body-nine-axis-render.js';
 import { validateHeadNineAxis } from './studio/nine-axis-model.js';
@@ -242,7 +243,7 @@ export class BodyPreview {
       const moving = !this.settled;
       if (moving) {
         const { body, channels, spring, settled } = smoothBodyFollow(
-          this.pose, this.channels, this.target, dt, this.bodyAxes.z, this.bodyAxes.y, this.spring);
+          this.pose, this.channels, this.target, dt, this.bodyAxes.z, this.bodyAxes.y, this.spring, settleBodyYSpring);
         this.pose = body;
         this.channels = channels;
         this.spring = settled ? undefined : spring;
@@ -266,9 +267,10 @@ export class BodyPreview {
     }
     const scale = 1.16 * Math.max(view.width / width, view.height / height);
     const { x, y, z } = this.pose, { head } = this.target;
+    const kneeInward = evaluateBodyYSquatKneeInward(this.doc, y);
     this.renderer.draw({ x0: view.x + (view.width - width * scale) / 2, y0: view.y + (view.height - height * scale) / 2,
       width: width * scale, height: height * scale }, x, y, z, this.shown,
-      { head, showHead: true, physics: this.physics?.evaluator() });
+      { head, kneeInward, showHead: true, physics: this.physics?.evaluator() });
     Object.assign(this.element.dataset, { angleX: x, angleY: y, angleZ: z, headX: head.x, headY: head.y, headZ: head.z });
     this.updateStatus();
   }

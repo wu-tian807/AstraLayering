@@ -1,6 +1,6 @@
-import type { BodyHeadCoupling, BodyNineAxis } from '../../shared/body-nine-axis-model.js';
+import type { BodyHeadCoupling, BodyNineAxis, BodyYDynamics, ResolvedBodyYDynamics } from '../../shared/body-nine-axis-model.js';
 import type {
-  BodyKneeStyle, BodyLeanDiagnostics, BodyLeanInputs, BodyLeanPose, BodyLeanPoses,
+  BodyKneeInwardPose, BodyLeanDiagnostics, BodyLeanInputs, BodyLeanPose, BodyLeanPoses,
   BodyRig, BodyRigBinding, BodyRigBindingOptions, BodyRigDiagnostics, BodyRigLeg, BodyRigRegion, BodyRigSide,
   BodyXDiagnostics, BodyXDirection, BodyXInputs, BodyXPlan, BodyXPose, BodyXPoses,
   BodyYDiagnostic, BodyYPose, BodyYPoses,
@@ -8,7 +8,7 @@ import type {
 } from '../../shared/body-pose/index.js';
 
 export type {
-  BodyKneeStyle, BodyLeanDiagnostics, BodyLeanInputs, BodyLeanPose, BodyLeanPoses,
+  BodyKneeInwardPose, BodyLeanDiagnostics, BodyLeanInputs, BodyLeanPose, BodyLeanPoses,
   BodyRig, BodyRigBinding, BodyRigBindingOptions, BodyRigDiagnostics, BodyRigLeg, BodyRigRegion, BodyRigSide,
   BodyXDiagnostics, BodyXDirection, BodyXInputs, BodyXPlan, BodyXPose, BodyXPoses,
   BodyYDiagnostic, BodyYPose, BodyYPoses,
@@ -16,8 +16,8 @@ export type {
 };
 
 export {
-  BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN,
-  bodyRigPose, validateBodyLeanPose, validateBodyXPose, validateBodyYPose, validateBodyZPose,
+  BODY_KNEE_INWARD_KEYS, BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN,
+  bodyRigPose, validateBodyKneeInwardPose, validateBodyLeanPose, validateBodyXPose, validateBodyYPose, validateBodyZPose,
 } from '../../shared/body-pose/index.js';
 
 export type HeadProportionInput = { headHeightPx?: number; crownTopY?: number };
@@ -33,9 +33,23 @@ export function bodyRigBindings(doc: BodyNineAxis, rig?: BodyRig, options?: Body
 export function bodyProportionMetrics(rig: BodyRig, headMetrics?: HeadProportionInput): BodyProportionMetrics;
 export function persistBodyHeadCoupling(doc: BodyNineAxis, axis: 'x' | 'y' | 'z', requested?: BodyHeadCoupling): void;
 
-export function suggestBodyY(rig: BodyRig, headMetrics?: HeadProportionInput): { down: Required<BodyYPose>; up: Required<BodyYPose> };
-export function solveBodyY(source: BodyNineAxis, rig: BodyRig, poses: BodyYPoses, options?: BodyRigBindingOptions): {
-  doc: BodyNineAxis; rig: BodyRig; poses: BodyYPoses; diagnostics: BodyRigDiagnostics;
+export type BodyYSolveInputs = BodyYPoses & {
+  kneeInward?: BodyKneeInwardPose;
+  yDynamics?: BodyYDynamics;
+};
+export function suggestBodyY(rig: BodyRig, headMetrics?: HeadProportionInput): {
+  down: Required<BodyYPose>;
+  up: Required<BodyYPose>;
+  kneeInward?: Required<BodyKneeInwardPose>;
+  yDynamics: ResolvedBodyYDynamics;
+};
+export function solveBodyY(source: BodyNineAxis, rig: BodyRig, inputs: BodyYSolveInputs, options?: BodyRigBindingOptions): {
+  doc: BodyNineAxis;
+  rig: BodyRig;
+  poses: BodyYPoses;
+  kneeInward?: Required<BodyKneeInwardPose>;
+  yDynamics: ResolvedBodyYDynamics;
+  diagnostics: BodyRigDiagnostics;
 };
 
 export function suggestBodyX(rig: BodyRig, plan: BodyXPlan): BodyXPose;
@@ -51,7 +65,7 @@ export function solveBodyZ(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyY
 };
 
 export function suggestBodyLean(rig: BodyRig & { solveY?: BodyYPoses }, headMetrics?: HeadProportionInput): BodyLeanPoses;
-export function solveBodyLean(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyYPoses }, inputs: BodyLeanInputs,
+export function solveBodyLean(source: BodyNineAxis, rig: BodyRig & { solveY?: BodyYPoses; diagnostics?: BodyRigDiagnostics }, inputs: BodyLeanInputs,
   options?: BodyRigBindingOptions & { headMetrics?: HeadProportionInput }): {
   doc: BodyNineAxis; rig: BodyRig; poses: BodyLeanPoses; diagnostics: BodyLeanDiagnostics;
 };

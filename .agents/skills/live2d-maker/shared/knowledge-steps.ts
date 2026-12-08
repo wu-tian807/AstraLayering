@@ -48,7 +48,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'nine-axis', step: 'step11_head-angle-xy', required: ['edit_nine_axis', 'view_nine_axis'] },
   { section: 'nine-axis', step: 'step13_head-physics', required: ['edit_head_physics', 'view_head_physics'] },
   { section: 'nine-axis', step: 'step14_head-coupling', required: ['edit_head_coupling'] },
-  { section: 'body-nine-axis', step: 'step02_body-y', mainContinuation: bodyNineAxisRounds.slice(1), required: ['solve_body_rig', 'view_body_nine_axis'] },
+  { section: 'body-nine-axis', step: 'step02_body-y', mainContinuation: bodyNineAxisRounds.slice(1), required: ['solve_body_rig', 'solve_body_y'] },
   { section: 'body-nine-axis', step: 'step03_body-plan', required: ['plan_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step04_body-x', required: ['solve_body_x', 'view_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step05_body-z', required: ['solve_body_z', 'view_body_nine_axis'] },

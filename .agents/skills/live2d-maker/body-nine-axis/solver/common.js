@@ -227,7 +227,7 @@ export function legClearance(frame, radii) {
   return minimum - radii.left - radii.right;
 }
 
-const FIELDS = ['keyforms', 'keyformsY', 'keyformsZ', 'keyformsLean', 'keyformsXY', 'keyformsXZ', 'keyformsYZ'];
+const FIELDS = ['keyforms', 'keyformsY', 'keyformsZ', 'keyformsLean', 'keyformsKneeInward', 'keyformsXY', 'keyformsXZ', 'keyformsYZ'];
 
 export function subdivide(node, replacedSides, minCols = 0) {
   const rowFactor = node.rows >= 8 ? 1 : Math.ceil(8 / node.rows);
@@ -293,7 +293,8 @@ export function prepareBodyMotion(doc, rig, bindings, { pairedFeet = false, axis
       node, binding, sampled, probes, feet, world: tuple(neutral(node, latticePoints)),
       base: tuple(neutral(node, Float32Array.from(probes.flat()))),
       parentPoint: (p, key, inverse = false) => node.parent
-        ? bodyParentPoint(doc, node, axis === 'x' ? key : 0, 0, axis === 'z' ? key : 0, ...p, inverse, axis === 'lean' ? key : 0) : p,
+        ? bodyParentPoint(doc, node, axis === 'x' ? key : 0, 0, axis === 'z' ? key : 0, ...p, inverse,
+          axis === 'lean' ? key : 0, axis === 'kneeInward' ? key : 0) : p,
     };
   });
   const radiusFor = side => {
@@ -389,7 +390,7 @@ export function persistBodyHeadCoupling(doc, axis, requested = {}) {
   const coupling = validateBodyHeadCoupling(requested);
   const gain = { ...doc.headCoupling?.gain };
   const defaults = resolveBodyHeadCoupling(doc);
-  gain.y = defaults.gain.y;
+  gain.y = axis === 'y' ? coupling.gain?.y ?? defaults.gain.y : defaults.gain.y;
   if (axis !== 'y') gain.x = axis === 'x' ? coupling.gain?.x ?? defaults.gain.x : defaults.gain.x;
   if (axis === 'z') gain.z = coupling.gain?.z ?? defaults.gain.z;
   doc.headCoupling = { gain, lagMs: coupling.lagMs ?? defaults.lagMs };

@@ -14,6 +14,7 @@ import { bindBodyKraDocument, bodyKraCatalog } from './kra-materials.ts';
 import { bodyXWriteMarker, withBodyModelWrite } from './model-write.ts';
 import { readBodyPlan, validateBodyPlan } from './plan-tool.ts';
 import { parseRigState, readBodyRig } from './rig-tool.ts';
+import { parseBodyYState } from './y-tool.ts';
 
 import { axisEndpoints as endpoints, isRecord as object, optionalText, validAxisDiagnostic,
   requireBodyAxes, checkPreservedBodyAxes, saveBodyAxisFiles } from './axis-delivery.ts';
@@ -154,7 +155,7 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
   const marker = bodyXWriteMarker(directory);
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const paths = [modelFile, stateFile, join(upstreamBodyY, 'deformers.json'), join(upstreamBodyY, 'rig.json'),
-    join(upstreamPlan, 'plan.json'), marker];
+    join(upstreamBodyY, 'y.json'), join(upstreamPlan, 'plan.json'), marker];
   const load = () => Promise.all(paths.map(optionalText));
   let pending: Promise<unknown> = Promise.resolve();
   const run: FunctionTool['execute'] = async (args, signal) => {
@@ -164,7 +165,7 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
     const { revision: supplied, assignments, headCoupling, solveX } = args as WriteArgs;
     const coupling = requestedCoupling(headCoupling);
     const before = await load();
-    const [model, stateText, upstream, rigText, planText, interruptedWrite] = before;
+    const [model, stateText, upstream, rigText, yText, planText, interruptedWrite] = before;
     if (upstream === undefined || rigText === undefined) throw Error('缺少 Step02 的身体模型或 rig.json');
     if (planText === undefined) throw Error('缺少 Step03 的 plan.json');
     const plan = validateBodyPlan(JSON.parse(planText));
@@ -174,6 +175,8 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
     }
     let doc = validateBodyNineAxis(JSON.parse(model ?? upstream));
     const originalRig = parseRigState(rigText);
+    const yState = yText === undefined ? undefined : parseBodyYState(yText);
+    const bodyYSolve = yState?.solveY ?? originalRig.solveY;
     const catalog = options.bindKra !== false && doc.source?.document ? await bodyKraCatalog(taskRoot, doc) : undefined;
     const revisionFor = (texts: (string | undefined)[]) => createHash('sha256').update(JSON.stringify([catalog?.revision, ...texts])).digest('hex');
     let revision = revisionFor(before);
@@ -186,10 +189,10 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
         throw Error('solveX.' + side + ' 须为非空参数对象');
       }
     }
-    let rig = validateBodyRig({ ...originalRig, assignments: { ...originalRig.assignments, ...saved?.assignments, ...assignments } }, doc);
+    let rig = validateBodyRig({ ...originalRig, assignments: { ...originalRig.assignments, ...yState?.assignments, ...saved?.assignments, ...assignments } }, doc);
     const suggested = suggestBodyX(rig, plan);
     const suggestedX = Object.fromEntries(endpoints.map((side, i) => [side, {
-      ...suggested, footLock: originalRig.solveY?.[i === 0 ? 'down' : 'up']?.footLock ?? suggested.footLock,
+      ...suggested, footLock: bodyYSolve?.[i === 0 ? 'down' : 'up']?.footLock ?? suggested.footLock,
     }]));
     if (writes) {
       if (catalog) doc = await bindBodyKraDocument(taskRoot, doc);
@@ -200,7 +203,7 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
           neg: { ...poses?.neg, ...common, ...neg },
           pos: { ...poses?.pos, ...common, ...pos },
         };
-        ({ doc, rig, poses, diagnostics } = solveBodyX(doc, { ...rig, solveY: originalRig.solveY }, plan, input, { attachments: catalog?.attachments, headCoupling: coupling }));
+        ({ doc, rig, poses, diagnostics } = solveBodyX(doc, { ...rig, solveY: bodyYSolve }, plan, input, { attachments: catalog?.attachments, headCoupling: coupling }));
       } else if (coupling) {
         persistBodyHeadCoupling(doc, 'x', coupling);
       }
@@ -215,7 +218,7 @@ export function createBodyXTool(directory: string, upstreamBodyY: string, upstre
         signal.throwIfAborted();
         return saveBodyAxisFiles(marker, modelFile, stateFile, doc, saved);
       });
-      revision = revisionFor([modelText, metadata, upstream, rigText, planText, undefined]);
+      revision = revisionFor([modelText, metadata, upstream, rigText, yText, planText, undefined]);
     }
     const bindings = bodyRigBindings(doc, rig, { attachments: catalog?.attachments });
     return textResult({ revision, plan, rig, headCoupling: resolveBodyHeadCoupling(doc), suggestedX,

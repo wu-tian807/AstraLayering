@@ -5,9 +5,18 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { DEFAULT_BODY_LEAN_DYNAMICS, bodyKeyformAt, createBodyPointDeformer, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyPoints, evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodyLeanDynamics, resolveBodySecondaryCoupling, validateBodyNineAxis, type BodyNineAxis } from '../../shared/body-nine-axis-model.js';
-import { BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyLean, solveBodyX, solveBodyY, solveBodyZ,
-  suggestBodyLean, suggestBodyX, suggestBodyY, suggestBodyZ, validateBodyLeanPose, validateBodyXPose, validateBodyZPose, type BodyRig, type BodyXInputs } from '../solver/index.js';
+import {
+  DEFAULT_BODY_LEAN_DYNAMICS, DEFAULT_BODY_Y_DYNAMICS, bodyCapabilities, bodyKeyformAt, createBodyPointDeformer,
+  evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyPoints, evaluateBodyYSquatKneeInward,
+  evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodyLeanDynamics,
+  resolveBodySecondaryCoupling, resolveBodyYDynamics, settleBodyYSpring, validateBodyNineAxis, type BodyNineAxis,
+} from '../../shared/body-nine-axis-model.js';
+import {
+  BODY_KNEE_INWARD_KEYS, BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN,
+  bodyRigBindings, bodyRigPose, guessBodyRig, solveBodyLean, solveBodyX, solveBodyY, solveBodyZ,
+  suggestBodyLean, suggestBodyX, suggestBodyY, suggestBodyZ, validateBodyLeanPose, validateBodyXPose,
+  validateBodyZPose, type BodyRig, type BodyXInputs,
+} from '../solver/index.js';
 import { evaluateHeadCoupledPose, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import { prepareHeadRoll } from '../../nine-axis/head-roll.ts';
 import { joint } from '../../nine-axis/tests/axis-fixtures.ts';
@@ -20,7 +29,8 @@ import { flatPaintStack } from '../../shared/tests/paint-stack-fixture.ts';
 import type { FunctionTool } from '../../shared/harness/function-tools.ts';
 import { bodyNineAxisArtifacts, bodyStepFiles } from '../../shared/body-nine-axis.ts';
 import { readBodyProgress, saveBodyProgress } from '../body-progress.ts';
-import { createBodyRigTool, verifyBodyYDelivery } from '../rig-tool.ts';
+import { createBodyRigTool } from '../rig-tool.ts';
+import { createBodyYTool, verifyBodyYDelivery } from '../y-tool.ts';
 import { runWorkflow } from '../run.ts';
 import { createBodyPlanTool, readBodyPlan, verifyBodyPlanDelivery } from '../plan-tool.ts';
 import { createBodyXTool, readBodyXState, verifyBodyXDelivery } from '../x-tool.ts';
@@ -68,7 +78,11 @@ const rig: BodyRig = {
     skirt: { region: 'skirt' },
   },
 };
-const solveY = { down: { pelvisDrop: 8, upperPitch: 5, shoulderShift: 1 }, up: { pelvisDrop: -2, upperPitch: -3 } };
+const solveY = {
+  down: { pelvisDrop: 8, upperPitch: 5, shoulderShift: 1 },
+  up: { pelvisDrop: -2, upperPitch: -3 },
+  kneeInward: { kneeInwardPx: 6 },
+};
 
 test('Body Y bakes both full-body endpoints and midpoints, preserves rest and other axes, and plants the mesh of both feet', () => {
   const source = doc();
@@ -118,32 +132,88 @@ test('Body Y bakes both full-body endpoints and midpoints, preserves rest and ot
     }
   }
   const downPose = bodyRigPose(rig, poses, diagnostics, -10);
-  assert.ok(downPose.legs!.left.knee[0] > rig.legs!.left.knee[0], 'default inward kneeStyle tucks left knee inward');
-  assert.ok(downPose.legs!.right.knee[0] < rig.legs!.right.knee[0], 'default inward kneeStyle tucks right knee inward');
-  const kneeAt = (y: number) => bodyRigPose(rig, poses, diagnostics, y).legs!.left.knee[0];
-  assert.ok(Math.abs(kneeAt(-5) - (kneeAt(-10) + kneeAt(0)) / 2) > .05);
+  // Pure Body Y keeps knees vertically straight (no involuntary inward/outward X bend).
+  close([downPose.legs!.left.knee[0], downPose.legs!.right.knee[0]], [rig.legs!.left.knee[0], rig.legs!.right.knee[0]]);
+  // Thigh absorbs more vertical compression than shin (thighRatio default 0.68 > 0.5).
+  const hipDrop = downPose.legs!.left.hip[1] - rig.legs!.left.hip[1];
+  const kneeDrop = downPose.legs!.left.knee[1] - rig.legs!.left.knee[1];
+  assert.ok(kneeDrop > 0 && kneeDrop < hipDrop * 0.45, 'thigh-dominant compression drops knee less than half of hip drop');
+  // Skirt hem drops with pelvis gravity (skirtDrop=1.0) instead of being vertically squashed by compressed legs.
+  const skirtPart = out.parts.find(p => p.id === 'skirt')!;
+  const skirtDeform = createBodyPointDeformer(out, 0, -10);
+  const skirtWaistY = skirtDeform(skirtPart, Float32Array.from([100, 110]))[1] - 110;
+  const skirtHemY = skirtDeform(skirtPart, Float32Array.from([100, 158]))[1] - 158;
+  close([skirtWaistY, skirtHemY], [8, 8], 0.35);
+  // Independent ParamBodyKneeInward moves knees inward while strictly locking hips and feet.
+  assert.deepEqual(out.parameters?.find(p => p.id === 'ParamBodyKneeInward')?.keys, BODY_KNEE_INWARD_KEYS);
+  const inwardPose = bodyRigPose(rig, poses, diagnostics, -10, undefined, undefined, undefined,
+    { value: 10, pose: result.kneeInward, diagnostics });
+  assert.ok(inwardPose.legs!.left.knee[0] > rig.legs!.left.knee[0] + 4);
+  assert.ok(inwardPose.legs!.right.knee[0] < rig.legs!.right.knee[0] - 4);
+  close(inwardPose.legs!.left.contact, rig.legs!.left.contact);
+  close(inwardPose.legs!.right.contact, rig.legs!.right.contact);
+  const inwardDeform = createBodyPointDeformer(out, 0, 0, 0, 0, 10);
+  close(inwardDeform(out.parts.find(p => p.id === 'torso')!, Float32Array.from([100, 70])), [100, 70], .01);
 });
 
-test('Body Y supports inward, straight and outward kneeStyle, suggests proportional parameters, decouples headDropPx from neck, and applies soft-tissue muscleFlow', () => {
+test('Body Y supports explicit thighRatio, skirtDrop, independent kneeInward, yDynamics & damped spring settling, and soft-tissue muscleFlow', () => {
   const suggested = suggestBodyY(rig);
-  assert.equal(suggested.down.kneeStyle, 'inward');
   assert.ok(suggested.down.pelvisDrop > 0 && suggested.up.pelvisDrop < 0);
+  assert.equal(suggested.down.thighRatio, .68);
+  assert.equal(suggested.down.skirtDrop, 1);
+  assert.ok(suggested.kneeInward && suggested.kneeInward.kneeInwardPx > 0);
+  assert.deepEqual(suggested.yDynamics, DEFAULT_BODY_Y_DYNAMICS);
   assert.ok(suggested.down.muscleFlow! > 0 && suggested.down.headDropPx! > 0);
   const solvedSuggested = solveBodyY(doc(), rig, suggested);
   for (const direction of ['down', 'up'] as const) {
     assert.ok(solvedSuggested.diagnostics.y[direction]!.minJacobian >= MIN_BODY_JACOBIAN);
     assert.ok(solvedSuggested.diagnostics.y[direction]!.anchorErrorPx < .5);
   }
+  assert.ok(solvedSuggested.diagnostics.kneeInward!.minJacobian >= MIN_BODY_JACOBIAN);
+  assert.ok(solvedSuggested.diagnostics.kneeInward!.anchorErrorPx < .5);
 
-  const byStyle = Object.fromEntries((['inward', 'straight', 'outward'] as const).map(kneeStyle => {
-    const res = solveBodyY(doc(), rig, { down: { pelvisDrop: 12, kneeStyle, kneeBend: .8 }, up: { pelvisDrop: -4 } });
-    return [kneeStyle, bodyRigPose(rig, res.poses, res.diagnostics, -10).legs!];
-  }));
-  assert.ok(byStyle.inward.left.knee[0] > byStyle.straight.left.knee[0]);
-  assert.ok(byStyle.straight.left.knee[0] > byStyle.outward.left.knee[0]);
-  assert.ok(byStyle.inward.right.knee[0] < byStyle.straight.right.knee[0]);
-  assert.ok(byStyle.straight.right.knee[0] < byStyle.outward.right.knee[0]);
-  close([byStyle.straight.left.knee[0], byStyle.straight.right.knee[0]], [rig.legs!.left.knee[0], rig.legs!.right.knee[0]]);
+  // Explicit thighRatio controls how much vertical squat is absorbed by the foreshortened thigh vs shin.
+  const lowThigh = solveBodyY(doc(), rig, { down: { pelvisDrop: 12, thighRatio: .52 }, up: { pelvisDrop: -4 } });
+  const highThigh = solveBodyY(doc(), rig, { down: { pelvisDrop: 12, thighRatio: .78 }, up: { pelvisDrop: -4 } });
+  const lowKneeDrop = bodyRigPose(rig, lowThigh.poses, lowThigh.diagnostics, -10).legs!.left.knee[1] - rig.legs!.left.knee[1];
+  const highKneeDrop = bodyRigPose(rig, highThigh.poses, highThigh.diagnostics, -10).legs!.left.knee[1] - rig.legs!.left.knee[1];
+  assert.ok(highKneeDrop < lowKneeDrop - 2, 'higher thighRatio keeps knee higher while thigh foreshortens more');
+
+  // yDynamics: downMax/upMax directly set applied look-down/look-up reach, squatKneeInward defaults to 0 for upright/male models.
+  const maleDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -4.5, upMax: 4, squatKneeInward: 0, yDamping: .98 } }).doc;
+  const girlDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -8, upMax: 8, squatKneeInward: 6, yDamping: .60 } }).doc;
+  assert.equal(resolveBodyYDynamics(maleDoc).squatKneeInward, 0);
+  assert.equal(resolveBodyYDynamics(maleDoc).downMax, -4.5);
+  assert.equal(evaluateBodyYSquatKneeInward(maleDoc, -4.5), 0);
+  assert.equal(evaluateBodyYSquatKneeInward(girlDoc, 0), 0);
+  assert.equal(evaluateBodyYSquatKneeInward(girlDoc, 5), 0);
+  close([evaluateBodyYSquatKneeInward(girlDoc, -8)], [6], .01);
+  assert.ok(evaluateBodyYSquatKneeInward(girlDoc, -4) > 0 && evaluateBodyYSquatKneeInward(girlDoc, -4) < 3);
+  close([evaluateBodyYSquatKneeInward(girlDoc, -0.5, { dynamics: { downMax: -0.5, squatKneeInward: 8 } })], [8], .01);
+
+  // Coupled head.y maps linearly to yDynamics downMax/upMax and applies squatKneeInward & yDamping.
+  const maleCoupled = evaluateBodyCoupledPose(maleDoc, undefined, { head: { y: -25 } }, { coupleHead: true });
+  close([maleCoupled.y], [-4.5], .01);
+  assert.equal(maleCoupled.kneeInward, 0);
+  assert.equal(maleCoupled.timing.yDamping, .98);
+  const girlCoupled = evaluateBodyCoupledPose(girlDoc, undefined, { head: { y: -25 } }, { coupleHead: true });
+  close([girlCoupled.y], [-8], .01);
+  close([girlCoupled.kneeInward], [6], .01);
+  assert.equal(girlCoupled.timing.yDamping, .60);
+
+  // Shared 2nd-order spring: underdamped overshoots target while critically damped & overdamped settle monotonically.
+  const simulate = (damping: number) => {
+    let val = 0, vel = 0, minVal = 0;
+    for (let i = 0; i < 60; i++) {
+      const step = settleBodyYSpring(val, vel, -6, 16, 110, { min: -10, max: 10 }, damping);
+      val = step.value; vel = step.velocity; minVal = Math.min(minVal, val);
+    }
+    return { val, minVal };
+  };
+  const bouncy = simulate(.58), critical = simulate(1.0), heavy = simulate(1.15);
+  assert.ok(bouncy.minVal < -6.3, 'underdamped spring produces elastic overshoot');
+  assert.ok(critical.minVal >= -6.01 && Math.abs(critical.val + 6) < .05, 'critically damped spring settles cleanly without overshoot');
+  assert.ok(heavy.minVal >= -6.01 && Math.abs(heavy.val + 6) < .1, 'overdamped spring settles without overshoot');
 
   // Decoupled headDropPx lets the head tuck cleanly over the neck without crushing the neck mesh.
   const tucked = solveBodyY(doc(), rig, {
@@ -186,6 +256,7 @@ test('Body Y supports inward, straight and outward kneeStyle, suggests proportio
     assert.ok(d.anchorErrorPx < .5);
     assert.ok(d.minJacobian >= MIN_BODY_JACOBIAN);
   }
+  assert.deepEqual(bodyCapabilities(zStraight.doc).kneeInward.keys, BODY_KNEE_INWARD_KEYS);
 
   // Zero-height neck band (headPivot[1] === neckBase[1]) stays finite with muscleFlow enabled.
   const zeroNeckRig: BodyRig = { ...rig, headPivot: [100, rig.neckBase[1]] };
@@ -200,12 +271,6 @@ test('Body Y supports inward, straight and outward kneeStyle, suggests proportio
   const tinyPose = bodyRigPose(slightBendRig, undefined, undefined, 0, { value: .01, ...xSlight, plan: xPlan });
   close(tinyPose.legs!.left.knee, slightBendRig.legs!.left.knee, .15);
   close(tinyPose.legs!.right.knee, slightBendRig.legs!.right.knee, .15);
-
-  // Legacy saved Body Y pose without kneeStyle preserves 2-bone IK overlay kinematics.
-  const legacyOverlay = bodyRigPose(rig, { down: { pelvisDrop: 8, upperPitch: 2, footLock: 'both' } }, undefined, -10);
-  const length = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-  close([length(legacyOverlay.legs!.left.hip, legacyOverlay.legs!.left.knee)],
-    [length(rig.legs!.left.hip, rig.legs!.left.knee)], .05);
 });
 
 test('Body Y limits unreachable extent, supports single-foot lock, and uses rigid motion with depth on a cropped character', () => {
@@ -216,9 +281,9 @@ test('Body Y limits unreachable extent, supports single-foot lock, and uses rigi
   const narrow = structuredClone(rig);
   narrow.legs!.left.knee[0] = 95;
   narrow.legs!.right.knee[0] = 105;
-  const collision = solveBodyY(doc(), narrow, { down: { pelvisDrop: 22, kneeStyle: 'inward', kneeBend: 1 } });
-  assert.equal(collision.diagnostics.y.down!.limitReason, 'leg-clearance');
-  assert.ok(collision.diagnostics.y.down!.factor > 0 && collision.diagnostics.y.down!.factor < 1);
+  const collision = solveBodyY(doc(), narrow, { kneeInward: { kneeInwardPx: 25 } });
+  assert.equal(collision.diagnostics.kneeInward!.limitReason, 'leg-clearance');
+  assert.ok(collision.diagnostics.kneeInward!.factor > 0 && collision.diagnostics.kneeInward!.factor < 1);
   const half = solveBodyY(doc(), rig, { down: { pelvisDrop: 8, footLock: 'left' } });
   const frame = bodyRigPose(rig, half.poses, half.diagnostics, -10);
   assert.deepEqual(frame.legs!.left.contact, rig.legs!.left.contact);
@@ -231,16 +296,21 @@ test('Body Y limits unreachable extent, supports single-foot lock, and uses rigi
       skirt: { region: 'skirt' },
     } } as const;
     const source = doc();
-    const solved = solveBodyY(source, cropped, { down: { pelvisDrop: 8, upperPitch: 10 } });
+    const solved = solveBodyY(source, cropped, { down: { pelvisDrop: 8, upperPitch: 10 }, yDynamics: { squatKneeInward: 5 } });
     const { doc: baked, poses, diagnostics } = solved;
     assert.equal(poses.down!.footLock, 'none');
     assert.equal(diagnostics.y.down!.legClearancePx, null);
+    assert.equal(solved.yDynamics.squatKneeInward, 0);
+    assert.equal(bodyCapabilities(baked).kneeInward.max, 0);
     assert.equal(bodyRigPose(cropped, poses, diagnostics, -10).legs, undefined);
     const apply = createBodyPointDeformer(baked, 0, -10);
     const sample = Float32Array.from([100, 75]);
-    assert.ok(apply(baked.parts[1], sample)[1] < 83);
-    assert.ok(apply(baked.parts[2], sample)[1] > 83);
-    close(evaluateBodyPoints(baked, baked.parts[0], 0, -10),
+    // Forward pitch (+10 deg) moves front layer downward (> 83) and back layer upward (< 83).
+    assert.ok(apply(baked.parts[1], sample)[1] > 83);
+    assert.ok(apply(baked.parts[2], sample)[1] < 83);
+    // Mid torso without pitch moves rigidly by pelvisDrop.
+    const flat = solveBodyY(source, cropped, { down: { pelvisDrop: 8, upperPitch: 0 } }).doc;
+    close(evaluateBodyPoints(flat, flat.parts[0], 0, -10),
       Float32Array.from(lattice(source.parts[0]), (n, i) => n + (i % 2 ? 8 : 0)));
   }
   const swapped = doc();
@@ -271,33 +341,61 @@ async function invoke(tool: FunctionTool, args: object, signal: AbortSignal) {
   return JSON.parse(item.text);
 }
 
-test('solve_body_rig inspects without writing, persists calibration, rejects stale revisions and verifies consistent artifacts', async t => {
+test('solve_body_rig and solve_body_y separate rig calibration from Body Y + kneeInward solving, reject stale revisions, and verify delivery', async t => {
   const { step, upstream } = await taskFixture(t);
-  const tool = createBodyRigTool(step, upstream, { bindKra: false });
-  const read = await invoke(tool, {}, t.signal);
+  const rigTool = createBodyRigTool(step, upstream, { bindKra: false });
+  const yTool = createBodyYTool(step, upstream, { bindKra: false });
+  const read = await invoke(rigTool, {}, t.signal);
   assert.equal(read.suggested, true);
   assert.equal(read.parts.find((part: { id: string }) => part.id === 'leg_left').assignment.region, 'leg_left');
   assert.deepEqual(read.unassigned, ['front_panel', 'back_panel', 'skirt']);
-  await assert.rejects(() => invoke(tool, { rig: read.rig, solveY, revision: read.revision }, t.signal), /尚未指定身体归属.*skirt/);
+  await assert.rejects(() => invoke(rigTool, { rig: read.rig, solveY, revision: read.revision }, t.signal), /solve_body_y/);
+  await assert.rejects(() => invoke(yTool, {}, t.signal), /solve_body_rig/);
   await assert.rejects(access(step), { code: 'ENOENT' });
-  const calibration = await invoke(tool, { rig, revision: read.revision }, t.signal);
-  await assert.rejects(() => invoke(tool, { solveY, revision: read.revision }, t.signal), /revision/);
-  await invoke(tool, { solveY: { down: solveY.down }, revision: calibration.revision }, t.signal);
-  await assert.rejects(() => verifyBodyYDelivery(step), /交付/);
+
+  await invoke(rigTool, { rig: read.rig, revision: read.revision }, t.signal);
+  const yReadUnassigned = await invoke(yTool, {}, t.signal);
+  await assert.rejects(() => invoke(yTool, { solveY, revision: yReadUnassigned.revision }, t.signal), /尚未指定身体归属.*skirt/);
+
+  const rigRead2 = await invoke(rigTool, {}, t.signal);
+  await invoke(rigTool, { rig, revision: rigRead2.revision }, t.signal);
+  const yRead = await invoke(yTool, {}, t.signal);
+  await assert.rejects(() => invoke(yTool, { solveY, revision: yReadUnassigned.revision }, t.signal), /revision/);
+
+  await invoke(yTool, { solveY: { down: solveY.down }, revision: yRead.revision }, t.signal);
+  await assert.rejects(() => verifyBodyYDelivery(step), /完整交付/);
   const downBaked = JSON.parse(await readFile(join(step, 'deformers.json'), 'utf8'));
-  const update = await invoke(tool, {}, t.signal);
-  const saved = await invoke(tool, { solveY: { up: solveY.up }, revision: update.revision }, t.signal);
-  assert.ok(saved.diagnostics.y.down && saved.diagnostics.y.up);
+  const update = await invoke(yTool, {}, t.signal);
+  const upOnly = await invoke(yTool, { solveY: { up: solveY.up }, revision: update.revision }, t.signal);
+  assert.ok(upOnly.diagnostics.y.down && upOnly.diagnostics.y.up);
+  // Full-body delivery requires kneeInward limit to be authored before passing verification.
+  await assert.rejects(() => verifyBodyYDelivery(step), /腿部内扣/);
+  const saved = await invoke(yTool, {
+    solveY: { kneeInward: solveY.kneeInward, yDynamics: { downMax: -7.5, upMax: 7, squatKneeInward: 4, yDamping: .65 } },
+    revision: upOnly.revision,
+  }, t.signal);
+  assert.ok(saved.diagnostics.kneeInward && saved.yDynamics.squatKneeInward === 4);
   const bothBaked = JSON.parse(await readFile(join(step, 'deformers.json'), 'utf8'));
   assert.deepEqual(
     bothBaked.parts.map((p: { keyformsY: Record<string, unknown> }) => p.keyformsY['-10']),
     downBaked.parts.map((p: { keyformsY: Record<string, unknown> }) => p.keyformsY['-10']),
   );
-  assert.equal((await invoke(tool, {}, t.signal)).revision, saved.revision);
+  assert.equal((await invoke(yTool, {}, t.signal)).revision, saved.revision);
+  await verifyBodyYDelivery(step);
+  // Recalibrating rig.json (including assignment-only updates) invalidates stale Body Y until solve_body_y rebakes.
+  const latestRig = await invoke(rigTool, {}, t.signal);
+  await invoke(rigTool, {
+    revision: latestRig.revision,
+    rig: { ...rig, headPivot: [100, 31], assignments: { ...rig.assignments, front_panel: { region: 'upper_body', depth: 'mid' } } },
+  }, t.signal);
+  await assert.rejects(() => verifyBodyYDelivery(step), /rig\.json 已更新/);
+  const afterRigRead = await invoke(yTool, {}, t.signal);
+  assert.equal(afterRigRead.rig.assignments.front_panel.depth, 'mid');
+  await invoke(yTool, { revision: afterRigRead.revision, solveY: { yDynamics: { squatKneeInward: 4 } } }, t.signal);
   await verifyBodyYDelivery(step);
   await assert.rejects(access(join(step, 'body.json')), { code: 'ENOENT' });
   await writeFile(join(step, 'deformers.json'), JSON.stringify(doc()) + '\n');
-  await assert.rejects(() => verifyBodyYDelivery(step), /一起保存/);
+  await assert.rejects(() => verifyBodyYDelivery(step), /完整交付/);
 });
 
 test('Step02 requires preparation, dry-runs without writes, and resumes the persisted agent session after an invalid delivery', async t => {
@@ -308,21 +406,50 @@ test('Step02 requires preparation, dry-runs without writes, and resumes the pers
   const dry = await runWorkflow({ ...options, dryRun: true });
   assert.match(dry, /\[dry-run\].*step02_body-y/);
   assert.match(dry, /solve_body_rig/);
+  assert.match(dry, /solve_body_y/);
   await assert.rejects(access(step), { code: 'ENOENT' });
 
+  const materialize = async (_output: string, built: { doc: ReturnType<typeof validateBodyNineAxis>; textures: Map<string, string> }) => ({
+    ...built,
+    paintStack: flatPaintStack(built.doc.parts.map(part => part.id)),
+  });
   const sessions: (string | null | undefined)[] = [];
   let allowDelivery = false;
+  let sawRuler = false, sawKeyframes = false, sawKneeInward = false, sawCoupled = false;
   const agents = {
     async run() { throw Error('use persistent session'); },
     createSession(thread?: string | null) {
       sessions.push(thread);
       return {
         async run(task: AgentTask) {
-          assert.deepEqual(task.tools?.map(tool => tool.name), ['view_bitmap', 'solve_body_rig', 'view_body_nine_axis']);
+          assert.deepEqual(task.tools?.map(tool => tool.name), ['view_bitmap', 'solve_body_rig', 'solve_body_y', 'view_body_nine_axis']);
           if (allowDelivery) {
-            const solver = task.tools![1];
-            const input = await invoke(solver, {}, t.signal);
-            await invoke(solver, { revision: input.revision, rig, solveY }, t.signal);
+            const rigSolver = task.tools![1];
+            const ySolver = task.tools![2];
+            const rigRead = await invoke(rigSolver, {}, t.signal);
+            await invoke(rigSolver, { revision: rigRead.revision, rig }, t.signal);
+            const yReadRes = await ySolver.execute({}, t.signal);
+            assert.equal(yReadRes.contentItems[1]?.type, 'inputImage');
+            const yRead = JSON.parse((yReadRes.contentItems[0] as { text: string }).text);
+            assert.equal(yRead.preview.mode, 'ruler');
+            sawRuler = true;
+
+            const writeRes = await ySolver.execute({ revision: yRead.revision, solveY }, t.signal);
+            assert.equal(writeRes.contentItems[1]?.type, 'inputImage');
+            const written = JSON.parse((writeRes.contentItems[0] as { text: string }).text);
+            assert.equal(written.preview.mode, 'keyframes');
+            assert.equal(written.preview.labels.length, 8);
+            sawKeyframes = true;
+
+            const kiRes = await ySolver.execute({ preview: { mode: 'knee_inward' } }, t.signal);
+            assert.equal(kiRes.contentItems[1]?.type, 'inputImage');
+            assert.equal(JSON.parse((kiRes.contentItems[0] as { text: string }).text).preview.mode, 'knee_inward');
+            sawKneeInward = true;
+
+            const coupledRes = await ySolver.execute({ preview: { mode: 'coupled' } }, t.signal);
+            assert.equal(coupledRes.contentItems[1]?.type, 'inputImage');
+            assert.equal(JSON.parse((coupledRes.contentItems[0] as { text: string }).text).preview.mode, 'coupled');
+            sawCoupled = true;
           }
           return { text: '{"error":null}', images: [], threadId: 'body-y-session' };
         },
@@ -330,20 +457,22 @@ test('Step02 requires preparation, dry-runs without writes, and resumes the pers
       };
     },
   };
-  await assert.rejects(() => runWorkflow(options, { agents }));
+  await assert.rejects(() => runWorkflow(options, { agents, materialize }));
   await access(join(step, '.running'));
   await assert.rejects(access(join(step, '.completed')), { code: 'ENOENT' });
   assert.equal((await readBodyProgress(step))?.next, 'body_y');
   assert.equal((await readStepSession(section, options.step))?.threadId, 'body-y-session');
   allowDelivery = true;
-  await runWorkflow(options, { agents });
+  await runWorkflow(options, { agents, materialize });
   await access(join(step, '.completed'));
+  assert.ok(sawRuler && sawKeyframes && sawKneeInward && sawCoupled);
   assert.deepEqual((await readBodyProgress(step))?.completed, ['body_y']);
   assert.equal((await readBodyProgress(step))?.next, 'done');
   assert.deepEqual(sessions, [undefined, 'body-y-session']);
-  await runWorkflow(options, { agents });
+  await runWorkflow(options, { agents, materialize });
   assert.equal(sessions.length, 2);
   assert.equal(JSON.parse(await readFile(join(step, 'rig.json'), 'utf8')).version, 1);
+  assert.equal(JSON.parse(await readFile(join(step, 'y.json'), 'utf8')).version, 1);
 });
 
 const planStep = 'step03_body-plan';
@@ -362,9 +491,12 @@ async function planFixture(t: TestContext) {
   ]);
   await sharp(rgba, { raw: { width: 2, height: 2, channels: 4 } }).png().toFile(image);
   await writeFile(source, JSON.stringify({ version: 1, sourceColor }));
-  const solver = createBodyRigTool(f.step, f.upstream, { bindKra: false });
-  const { revision } = await invoke(solver, {}, t.signal);
-  await invoke(solver, { revision, rig, solveY: { ...solveY, down: { ...solveY.down, footLock: 'left' } } }, t.signal);
+  const rigSolver = createBodyRigTool(f.step, f.upstream, { bindKra: false });
+  const { revision: rigRev } = await invoke(rigSolver, {}, t.signal);
+  await invoke(rigSolver, { revision: rigRev, rig }, t.signal);
+  const ySolver = createBodyYTool(f.step, f.upstream, { bindKra: false });
+  const { revision: yRev } = await invoke(ySolver, {}, t.signal);
+  await invoke(ySolver, { revision: yRev, solveY: { ...solveY, down: { ...solveY.down, footLock: 'left' } } }, t.signal);
   await saveBodyProgress(f.step, [{ id: 'body_y', prompts: ['prompts/body-y.md'] }], ['body_y']);
   return { ...f, task, source, image, rgba, plan: join(task, bodyNineAxisArtifacts.bodyPlan), tool: createBodyPlanTool(task) };
 }
@@ -980,6 +1112,7 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   const x = solveBodyX(y, rig, xPlan, {}).doc;
   const model = solveBodyZ(x, rig, zPlan, {}).doc;
   model.headCoupling = { gain: { x: .7, y: .3, z: .6 }, lagMs: 80 };
+  delete model.yDynamics;
   model.secondaryCoupling = { bodyXToZ: { gain: .25, lagMs: 170 } };
   const head: HeadNineAxis = { version: 2, kind: 'head-nine-axis', parts: [], deformers: [], levels: [],
     secondaryCoupling: { headXYToZ: .4 },
@@ -991,7 +1124,7 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   const input = { head: { x: 20, y: 15, z: 4 } };
   const options = { coupleHead: true } as const;
   const pose = evaluateBodyCoupledPose(model, head, input, options);
-  assert.deepEqual(pose.timing, { primaryLagMs: 80, secondaryLagMs: 170 });
+  assert.deepEqual(pose.timing, { primaryLagMs: 80, secondaryLagMs: 170, yDamping: 0.85 });
   const midDiagonal = .406126198178;
   const headZ = 4 - 4.8 * midDiagonal;
   const secondaryZ = .21875;
@@ -1360,7 +1493,8 @@ test('Body Lean bakes split-line double-trapezoid forward approach and restraine
   const f = await leanFixture(t);
   const upstream = validateBodyNineAxis(JSON.parse(await readFile(join(f.zOutput, 'deformers.json'), 'utf8')));
   const calibration = JSON.parse(await readFile(join(f.step, 'rig.json'), 'utf8'));
-  const suggested = suggestBodyLean({ ...calibration, solveY: calibration.solveY });
+  const yState = JSON.parse(await readFile(join(f.step, 'y.json'), 'utf8'));
+  const suggested = suggestBodyLean({ ...calibration, solveY: yState.solveY });
   assert.equal(suggested.pos.splitY, null);
   assert.equal(suggested.neg.splitY, null);
   assert.ok(suggested.pos.headScale >= 1.18 && suggested.pos.chestScale >= 1.14 && suggested.pos.pelvisScale >= 0.99 && suggested.pos.pelvisScale <= 1.03);
@@ -1410,16 +1544,16 @@ test('Body Lean bakes split-line double-trapezoid forward approach and restraine
   assert.ok(solved.diagnostics.lean.pos.torsoAspectRatio! > 1.01, `expected gentle perspective foreshortening torsoAspectRatio > 1.01, got ${solved.diagnostics.lean.pos.torsoAspectRatio}`);
   const coupledDiag = solveBodyLean(upstream, {
     ...calibration,
-    solveY: { ...calibration.solveY, down: { ...calibration.solveY.down, headDropPx: 10 } },
-    diagnostics: { y: { down: { ...calibration.diagnostics.y.down, factor: 0.5 } } },
+    solveY: { ...yState.solveY, down: { ...yState.solveY.down, headDropPx: 10 } },
+    diagnostics: { y: { down: { ...yState.diagnostics.y.down, factor: 0.5 } } },
   }, { splitY, footLock: 'both', forwardMax: 8, forwardBodyYMax: -6 }).diagnostics.lean.pos;
   const fullDiag = solveBodyLean(upstream, {
     ...calibration,
-    solveY: { ...calibration.solveY, down: { ...calibration.solveY.down, headDropPx: 10 } },
-    diagnostics: { y: { down: { ...calibration.diagnostics.y.down, factor: 1 } } },
+    solveY: { ...yState.solveY, down: { ...yState.solveY.down, headDropPx: 10 } },
+    diagnostics: { y: { down: { ...yState.diagnostics.y.down, factor: 1 } } },
   }, { splitY, footLock: 'both', forwardMax: 10, forwardBodyYMax: -6 }).diagnostics.lean.pos;
   assert.ok(fullDiag.coupledNeckDropRatio! > coupledDiag.coupledNeckDropRatio!);
-  const standingDiag = solveBodyLean(upstream, { ...calibration, solveY: { ...calibration.solveY, down: { ...calibration.solveY.down, headDropPx: 10 } } }, { splitY, footLock: 'both', forwardBodyYMax: 0 }).diagnostics.lean.pos;
+  const standingDiag = solveBodyLean(upstream, { ...calibration, solveY: { ...yState.solveY, down: { ...yState.solveY.down, headDropPx: 10 } } }, { splitY, footLock: 'both', forwardBodyYMax: 0 }).diagnostics.lean.pos;
   assert.equal(standingDiag.coupledNeckDropRatio, standingDiag.neckDropRatio);
 
   const posMount = evaluateHeadMountPose(model, 0, 0, 0, 10)!;
@@ -1460,8 +1594,8 @@ test('Body Lean bakes split-line double-trapezoid forward approach and restraine
   const rightKneePt = Float32Array.from(calibration.legs.right.knee);
   const crouchedRightKnee = createBodyPointDeformer(crouchedLean, 0, 0, 0, 10)(crouchedLean.parts.find(p => p.id === 'leg_right')!, rightKneePt);
   assert.ok(crouchedLeftKnee[1] > restKnee[1] + 2);
-  assert.ok(Math.abs(crouchedLeftKnee[0] - calibration.pelvis[0]) < Math.abs(kneePt[0] - calibration.pelvis[0]), 'expected left knee inward tuck on crouch');
-  assert.ok(Math.abs(crouchedRightKnee[0] - calibration.pelvis[0]) < Math.abs(rightKneePt[0] - calibration.pelvis[0]), 'expected right knee inward tuck on crouch');
+  assert.ok(Math.abs(crouchedLeftKnee[0] - kneePt[0]) < 1.5, 'crouched lean keeps left knee vertically straight (orthogonal to ParamBodyKneeInward)');
+  assert.ok(Math.abs(crouchedRightKnee[0] - rightKneePt[0]) < 1.5, 'crouched lean keeps right knee vertically straight (orthogonal to ParamBodyKneeInward)');
 
   // Arms spread outward symmetrically while preserving forearm/palm proportions.
   const armedFixture = xGeometryFixture();

@@ -10,6 +10,7 @@ import { bitmapPreview } from '../shared/part/bitmap-tool.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { readBodyRig } from './rig-tool.ts';
+import { readBodyYState } from './y-tool.ts';
 
 export const BODY_DEFORMATION_STYLES = ['c_sway', 's_curve', 'upright'] as const;
 export const BODY_BINDING_MODES = ['forward', 'reverse'] as const;
@@ -72,13 +73,16 @@ async function sourceImage(taskRoot: string) {
 }
 
 async function rigSummary(taskRoot: string) {
-  const rig = await readBodyRig(dirname(fromTaskPath(taskRoot, bodyNineAxisArtifacts.bodyYRig)));
+  const bodyYDir = dirname(fromTaskPath(taskRoot, bodyNineAxisArtifacts.bodyYRig));
+  const [rig, yState] = await Promise.all([readBodyRig(bodyYDir), readBodyYState(bodyYDir)]);
   if (!rig) throw Error('缺少 Step02 的 rig.json，无法读取身体骨架');
+  const mergedRig = yState ? { ...rig, assignments: { ...rig.assignments, ...yState.assignments } } : rig;
   const model = await optionalText(fromTaskPath(taskRoot, bodyNineAxisArtifacts.bodyYDeformers));
-  const bindings = model === undefined ? rig.assignments ?? {} : bodyRigBindings(validateBodyNineAxis(JSON.parse(model)), rig);
+  const bindings = model === undefined ? mergedRig.assignments ?? {} : bodyRigBindings(validateBodyNineAxis(JSON.parse(model)), mergedRig);
   const regions = [...new Set(Object.values(bindings).flatMap(binding => binding ? [binding.region] : []))].sort();
+  const solveY = yState?.solveY ?? rig.solveY;
   const footLock = (direction: 'down' | 'up') => {
-    const pose = rig.solveY?.[direction];
+    const pose = solveY?.[direction];
     return pose ? validateBodyYPose(pose, rig.framing).footLock : null;
   };
   return { framing: rig.framing, footLock: { down: footLock('down'), up: footLock('up') }, regions };

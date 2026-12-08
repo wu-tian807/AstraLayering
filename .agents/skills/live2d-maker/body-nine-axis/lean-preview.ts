@@ -6,6 +6,7 @@ import {
   BODY_AXIS_LIMIT,
   evaluateBodyCoupledPose,
   evaluateBodyLeanCoupledY,
+  evaluateBodyYSquatKneeInward,
   evaluateHeadMountPose,
   resolveBodyLeanDynamics,
   validateBodyNineAxis,
@@ -397,12 +398,13 @@ export async function renderLeanPreview(options: {
       const finalY = spec.applyLeanY
         ? evaluateBodyLeanCoupledY(doc, evaluated.y, spec.lean ?? 0, { secondaryCoupling: true })
         : evaluated.y;
+      const finalKneeInward = evaluateBodyYSquatKneeInward(doc, finalY, { secondaryCoupling: true });
       const width = Math.round(spec.crop[2] * spec.scale);
       const height = Math.round(spec.crop[3] * spec.scale);
       const overlay = spec.showSplitLine ? drawSplitLineOverlay(width, height, spec.crop, spec.scale, splitY) : '';
       const frame = await renderBodyFrame({
         doc, built,
-        x: evaluated.x, y: finalY, z: evaluated.z, lean: spec.lean ?? 0,
+        x: evaluated.x, y: finalY, z: evaluated.z, lean: spec.lean ?? 0, kneeInward: finalKneeInward,
         head: evaluated.head, showHead,
         crop: spec.crop, scale: spec.scale, overlay,
         session: browser, signal,

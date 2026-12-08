@@ -21,6 +21,7 @@ import { bodyZWriteMarker, withBodyModelWrite } from './model-write.ts';
 import { readBodyPlan, validateBodyPlan } from './plan-tool.ts';
 import { parseRigState, readBodyRig } from './rig-tool.ts';
 import { parseBodyXState } from './x-tool.ts';
+import { parseBodyYState } from './y-tool.ts';
 
 type BodyPlan = ReturnType<typeof validateBodyPlan>;
 type BodyZState = {
@@ -138,7 +139,7 @@ export function createBodyZTool(directory: string, upstreamBodyY: string, upstre
   const marker = bodyZWriteMarker(directory);
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const paths = [modelFile, stateFile, join(upstreamBodyX, 'deformers.json'), join(upstreamBodyX, 'x.json'),
-    join(upstreamBodyY, 'rig.json'), join(upstreamPlan, 'plan.json'), marker];
+    join(upstreamBodyY, 'rig.json'), join(upstreamBodyY, 'y.json'), join(upstreamPlan, 'plan.json'), marker];
   const load = () => Promise.all(paths.map(optionalText));
   let pending: Promise<unknown> = Promise.resolve();
   const run: FunctionTool['execute'] = async (args, signal) => {
@@ -148,7 +149,7 @@ export function createBodyZTool(directory: string, upstreamBodyY: string, upstre
     const { revision: supplied, assignments, headCoupling, solveZ } = args as WriteArgs;
     const coupling = requestedCoupling(headCoupling);
     const before = await load();
-    const [model, stateText, upstream, xText, rigText, planText, interruptedWrite] = before;
+    const [model, stateText, upstream, xText, rigText, yText, planText, interruptedWrite] = before;
     if (upstream === undefined || xText === undefined) throw Error('缺少 Step04 的身体模型或 x.json');
     if (rigText === undefined) throw Error('缺少 Step02 的 rig.json');
     if (planText === undefined) throw Error('缺少 Step03 的 plan.json');
@@ -161,6 +162,8 @@ export function createBodyZTool(directory: string, upstreamBodyY: string, upstre
     }
     let doc = validateBodyNineAxis(JSON.parse(model ?? upstream));
     const originalRig = parseRigState(rigText);
+    const yState = yText === undefined ? undefined : parseBodyYState(yText);
+    const bodyYSolve = yState?.solveY ?? originalRig.solveY;
     const catalog = options.bindKra !== false && doc.source?.document ? await bodyKraCatalog(taskRoot, doc) : undefined;
     const revisionFor = (texts: (string | undefined)[]) =>
       createHash('sha256').update(JSON.stringify([catalog?.revision, ...texts])).digest('hex');
@@ -175,18 +178,18 @@ export function createBodyZTool(directory: string, upstreamBodyY: string, upstre
       }
     }
     let rig = validateBodyRig({
-      ...originalRig, assignments: { ...originalRig.assignments, ...xState.assignments, ...saved?.assignments, ...assignments },
+      ...originalRig, assignments: { ...originalRig.assignments, ...yState?.assignments, ...xState.assignments, ...saved?.assignments, ...assignments },
     }, doc);
     const suggested = suggestBodyZ(rig, plan);
     const suggestedZ = Object.fromEntries(axisEndpoints.map((side, i) => [side, {
-      ...suggested, footLock: originalRig.solveY?.[i === 0 ? 'down' : 'up']?.footLock ?? suggested.footLock,
+      ...suggested, footLock: bodyYSolve?.[i === 0 ? 'down' : 'up']?.footLock ?? suggested.footLock,
     }]));
     if (writes) {
       if (catalog) doc = await bindBodyKraDocument(taskRoot, doc);
       let poses = saved?.solveZ, diagnostics = saved?.diagnostics;
       if (!poses || !diagnostics || assignments !== undefined || solveZ !== undefined || interruptedWrite !== undefined || !model) {
         const { neg, pos, ...common } = solveZ ?? {};
-        ({ doc, rig, poses, diagnostics } = solveBodyZ(doc, { ...rig, solveY: originalRig.solveY }, plan, {
+        ({ doc, rig, poses, diagnostics } = solveBodyZ(doc, { ...rig, solveY: bodyYSolve }, plan, {
           neg: { ...poses?.neg, ...common, ...neg }, pos: { ...poses?.pos, ...common, ...pos },
         }, { attachments: catalog?.attachments, headCoupling: coupling }));
       } else if (coupling) {
@@ -204,7 +207,7 @@ export function createBodyZTool(directory: string, upstreamBodyY: string, upstre
         signal.throwIfAborted();
         return saveBodyAxisFiles(marker, modelFile, stateFile, doc, saved);
       });
-      revision = revisionFor([modelText, metadata, upstream, xText, rigText, planText, undefined]);
+      revision = revisionFor([modelText, metadata, upstream, xText, rigText, yText, planText, undefined]);
     }
     const bindings = bodyRigBindings(doc, rig, { attachments: catalog?.attachments });
     return textResult({ revision, plan, rig, headCoupling: resolveBodyHeadCoupling(doc), suggestedZ,

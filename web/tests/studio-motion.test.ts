@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { headSideLimit } from '../head-motion.js';
-import { evaluateBodyCoupledPose, validateBodyNineAxis, type BodyCoupledPose, type BodyPose } from
+import { evaluateBodyCoupledPose, settleBodyYSpring, validateBodyNineAxis, type BodyCoupledPose, type BodyPose } from
   '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { evaluateHeadCoupledPose, settleHeadZ, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 
@@ -238,6 +238,7 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
       keyforms: { 0: rest, ...forms }, keyformsY: forms, keyformsZ: forms }],
     parameters: ['X', 'Y', 'Z'].map(axis => ({ id: 'ParamBodyAngle' + axis, min: -10, max: 10, keys: [-10, 0, 10] })),
     headCoupling: { gain: { x: .8, y: .3, z: .6 }, lagMs: 40 },
+    yDynamics: { downMax: -3, upMax: 3, yDamping: .62 },
     secondaryCoupling: { bodyXToZ: { gain: .25, lagMs: 200 } },
   });
   const stop = { x: 0, y: 0, z: 0 };
@@ -247,6 +248,7 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   const pose = () => evaluateBodyCoupledPose(model, headDoc, { head: headInput }, options);
   const input = new NineAxisFollow({ wake() {}, blocked: () => false,
     read: () => [{ id: 'body', pose: values.body, channels: values.channels, bodyZ: { min: -10, max: 10 },
+      stepBodyY: settleBodyYSpring,
       axes: { x: { min: -30, max: 30 }, y: { min: -25, max: 25 }, plane: true },
       evaluate(xy?: Partial<BodyPose>): BodyCoupledPose {
         Object.assign(headInput, xy);

@@ -23,19 +23,21 @@ export const bodyNineAxisStages = {
 } as const;
 export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
-  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig, bodyNineAxisArtifacts.bodyXState,
+  ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig, bodyNineAxisArtifacts.bodyYState, bodyNineAxisArtifacts.bodyXState,
   bodyNineAxisArtifacts.bodyZState, bodyNineAxisArtifacts.bodyLeanState, bodyNineAxisArtifacts.bodyPlan]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
 export const isStudioPath = (path: string) => studioPaths.has(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
 
 export function studioBodyRecords(modelPath: string) {
-  const { bodyYRig, bodyXState, bodyZState, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
+  const { bodyYRig, bodyYState, bodyXState, bodyZState, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
   const lean = modelPath === bodyNineAxisStages.bodyLean;
   const z = lean || modelPath === bodyNineAxisStages.bodyZ;
   const x = z || modelPath === bodyNineAxisStages.bodyX;
+  const y = x || modelPath === bodyNineAxisStages.bodyY;
   return {
     rig: modelPath === bodyNineAxisStages.preparation ? posix.join(posix.dirname(modelPath), 'rig.json') : bodyYRig,
+    ...(y ? { yState: bodyYState } : {}),
     ...(x ? { xState: bodyXState, plan: bodyPlan } : {}),
     ...(z ? { zState: bodyZState } : {}),
     ...(lean ? { leanState: bodyLeanState } : {}),

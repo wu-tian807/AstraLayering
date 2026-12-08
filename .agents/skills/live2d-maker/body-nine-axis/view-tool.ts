@@ -23,6 +23,7 @@ import { bodyRigPose } from '../shared/body-pose/index.js';
 import type { HeadNineAxis, Point } from '../shared/nine-axis-model.js';
 import { readBodyRig } from './rig-tool.ts';
 import { readBodyXState } from './x-tool.ts';
+import { readBodyYState } from './y-tool.ts';
 import { readBodyZState } from './z-tool.ts';
 
 const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared');
@@ -46,7 +47,7 @@ canvas,svg{position:absolute;inset:0}
 <script type="module">
 import { BodyNineAxisRenderer, shownBodyParts, createNineAxisBitmap } from '/body-nine-axis-render.js';
 try {
-  const { doc, headDoc, paintStack, studioLayers, x, y, z, lean, head, showHead, level, masks, only, hidden, frame, bodyTextureIndices, headTextureIndices, studioTextureIndices } = await (await fetch('/args.json')).json();
+  const { doc, headDoc, paintStack, studioLayers, x, y, z, lean, kneeInward, head, showHead, level, masks, only, hidden, frame, bodyTextureIndices, headTextureIndices, studioTextureIndices } = await (await fetch('/args.json')).json();
   const loadImage = async idx => idx < 0 ? null : createNineAxisBitmap(await (await fetch('/texture/' + idx)).blob());
   const bodyImages = await Promise.all(bodyTextureIndices.map(loadImage));
   const headImages = await Promise.all(headTextureIndices.map(loadImage));
@@ -58,7 +59,7 @@ try {
   view.setStaticLayers(staticLayers.filter(l => l.image));
   const shown = shownBodyParts(doc, level, { masks: new Set(masks), hidden: new Set(hidden) });
   const visible = only.length ? new Set([...shown].filter(id => only.includes(id))) : shown;
-  view.draw(frame, x, y, z, visible, { head, lean, showHead });
+  view.draw(frame, x, y, z, visible, { head, lean, kneeInward, showHead });
   await new Promise(requestAnimationFrame);
   window.rendered = 'ok';
 } catch (error) {
@@ -211,7 +212,7 @@ export function createBodyViewTool(
 
       const built = await build();
       const doc = validateBodyNineAxis(structuredClone(built.doc));
-      const { x, y, z, head, channels } = framePose(args, doc, built.headDoc);
+      const { x, y, z, kneeInward, head, channels } = framePose(args, doc, built.headDoc);
       const staticHead = built.studioLayers?.filter(layer => layer.headMounted && !layer.groupMask) ?? [];
       const showHead = args.showHead ?? (!!built.headDoc || !!staticHead.length);
       if (args.showRig !== undefined && typeof args.showRig !== 'boolean') throw Error('showRig 须为布尔值');
@@ -268,13 +269,13 @@ export function createBodyViewTool(
       const curves = new Map<string, Float32Array>();
       const grids = gridIds.map(id => {
         const node = allNodes.find(n => n.id === id)!;
-        const pts = evaluateBodyPoints(doc, node, x, y, z, 1);
+        const pts = evaluateBodyPoints(doc, node, x, y, z, 1, 0, kneeInward);
         const points: number[][] = [];
         for (let i = 0; i < pts.length; i += 2) {
           points.push([Math.round(pts[i] * 10) / 10, Math.round(pts[i + 1] * 10) / 10]);
         }
-        curves.set(id, evaluateBodyPoints(doc, node, x, y, z, 5));
-        const local = bodyKeyformAt(node, x, y, z);
+        curves.set(id, evaluateBodyPoints(doc, node, x, y, z, 5, 0, kneeInward));
+        const local = bodyKeyformAt(node, x, y, z, 0, kneeInward);
         const localPoints = points.map((_, i) => [Math.round(local[i * 2] * 10) / 10, Math.round(local[i * 2 + 1] * 10) / 10]);
         return { id, cols: node.cols, rows: node.rows, points, ...(node.parent ? { parent: node.parent, localPoints } : {}) };
       });
@@ -282,13 +283,19 @@ export function createBodyViewTool(
       const sx = (val: number) => ((val - x0) * scale).toFixed(1);
       const sy = (val: number) => ((val - y0) * scale).toFixed(1);
       const rigRecord = args.showRig ? await readBodyRig(directory) ?? await readBodyRig(join(dirname(directory), 'step02_body-y')) : undefined;
+      const bodyYDirectory = basename(directory) === 'step02_body-y' ? directory : join(dirname(directory), 'step02_body-y');
+      const bodyY = rigRecord ? await readBodyYState(bodyYDirectory) : undefined;
       const stepName = basename(directory);
       const xDirectory = stepName === 'step05_body-z' ? join(dirname(directory), 'step04_body-x') : directory;
       const bodyX = rigRecord ? await readBodyXState(xDirectory) : undefined;
       const bodyZ = rigRecord ? await readBodyZState(directory) : undefined;
-      const rig = rigRecord && bodyRigPose(rigRecord, rigRecord.solveY, rigRecord.diagnostics, y,
+      const rig = rigRecord && bodyRigPose(
+        rigRecord, bodyY?.solveY ?? rigRecord.solveY, bodyY?.diagnostics ?? rigRecord.diagnostics, y,
         bodyX && { value: x, poses: bodyX.solveX, diagnostics: bodyX.diagnostics, plan: bodyX.plan },
-        bodyZ && { value: z, poses: bodyZ.solveZ, diagnostics: bodyZ.diagnostics, plan: bodyZ.plan });
+        bodyZ && { value: z, poses: bodyZ.solveZ, diagnostics: bodyZ.diagnostics, plan: bodyZ.plan },
+        undefined,
+        bodyY?.kneeInward && { value: kneeInward, pose: bodyY.kneeInward, diagnostics: bodyY.diagnostics },
+      );
       const rigOverlay = rig ? drawRig(rig, sx, sy, width) : '';
       const overlay = grids.length || rigOverlay
         ? `<svg width="${width}" height="${height}">${grids.map(({ id, cols, rows, points }) => {
@@ -336,6 +343,7 @@ export function createBodyViewTool(
                 y,
                 z,
                 lean: 0,
+                kneeInward,
                 head,
                 showHead,
                 level,

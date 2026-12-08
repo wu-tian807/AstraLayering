@@ -43,15 +43,6 @@
           }
         }
       }
-    },
-    "solveY": {
-      "type": "object",
-      "minProperties": 1,
-      "additionalProperties": false,
-      "properties": {
-        "down": { "$ref": "#/$defs/pose" },
-        "up": { "$ref": "#/$defs/pose" }
-      }
     }
   },
   "$defs": {
@@ -77,24 +68,6 @@
         "shoulder": { "$ref": "#/$defs/point" },
         "elbow": { "$ref": "#/$defs/point" },
         "wrist": { "$ref": "#/$defs/point" }
-      }
-    },
-    "pose": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["pelvisDrop"],
-      "properties": {
-        "pelvisDrop": { "type": "number" },
-        "upperPitch": { "type": "number", "minimum": -12, "maximum": 12 },
-        "shoulderShift": { "type": "number" },
-        "footLock": { "enum": ["both", "left", "right", "none"] },
-        "skirtFollow": { "type": "number", "minimum": 0, "maximum": 1 },
-        "kneeStyle": { "enum": ["inward", "straight", "outward"] },
-        "kneeBend": { "type": "number", "minimum": 0, "maximum": 1 },
-        "headDropPx": { "type": "number", "minimum": -20, "maximum": 30 },
-        "armLiftDeg": { "type": "number", "minimum": -10, "maximum": 12 },
-        "skirtFlare": { "type": "number", "minimum": -0.1, "maximum": 0.15 },
-        "muscleFlow": { "type": "number", "minimum": 0, "maximum": 1.5 }
       }
     }
   }

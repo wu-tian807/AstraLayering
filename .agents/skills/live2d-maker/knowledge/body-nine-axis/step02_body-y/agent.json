@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/01-身体Y轴.md"],
-    "tools": ["view_bitmap", "solve_body_rig", "view_body_nine_axis"]
+    "tools": ["view_bitmap", "solve_body_rig", "solve_body_y", "view_body_nine_axis"]
   }
 }
