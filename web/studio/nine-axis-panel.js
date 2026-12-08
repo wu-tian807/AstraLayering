@@ -1,4 +1,5 @@
 import { validateHeadNineAxis, nineAxisCapabilities, headRollLimit, hasHeadSecondaryCoupling, evaluateHeadCoupledPose,
+  resolveHeadSecondaryCoupling, settleHeadZ, HEAD_COUPLING_LIMITS,
   keyformAt, keyValues, levelParts, nodes, descendants, evaluatePoints, parentPoint, dragKeyform, rollEvaluatedPoints } from './nine-axis-model.js';
 import { HeadNineAxisRenderer, createNineAxisBitmap } from './nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './nine-axis-preview.js';
@@ -28,25 +29,47 @@ export function projectNineAxisAngles(axes, x, y, preferredAxis) {
   }
   return { x, y };
 }
+const couplingFields = [
+  ['xy', 'headXYToZ'],
+  ['curve', 'curve'],
+  ['x', 'headXToZ'],
+  ['lag', 'lagMs'],
+];
 export class HeadNineAxisPanel {
   constructor({ error, stage, layers, reloadProject, createPhysicsPanel, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }) {
     Object.assign(this, { error, stage, layers, reloadProject, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }); this.epoch = 0; this.level = 'face'; this.selected = null; this.shownMasks = new Set();
     this.resetPose(); this.secondaryCoupling = true;
+    this.couplingDoc = null;
+    this.couplingDefaults = resolveHeadSecondaryCoupling(null);
+    this.coupling = { ...this.couplingDefaults };
+    this.couplingVersion = null;
     this.radius = 40; this.showGrid = true; this.dirty = new Set(); this.active = false;
     this.canvas = stage.canvas; this.overlay = $('#nine-axis-overlay'); this.view = stage.canvas.parentElement;
     this.view3 = new HeadNineAxisRenderer(this.canvas, stage.renderer);
     this.physics = createPhysicsPanel?.(this);
+    const xSlider = $('#nine-axis-angle-x'), ySlider = $('#nine-axis-angle-y');
+    if (xSlider) xSlider.oninput = e => this.setValue(e.target.valueAsNumber, this.basePose.y, 'x');
+    if (ySlider) ySlider.oninput = e => this.setValue(this.basePose.x, e.target.valueAsNumber, 'y');
     $('#nine-axis-angle-number').onchange = e => this.setValue(e.target.valueAsNumber, this.basePose.y, 'x');
     $('#nine-axis-angle-y-number').onchange = e => this.setValue(this.basePose.x, e.target.valueAsNumber, 'y');
     $('#nine-axis-angle-z').oninput = e => this.setRoll(e.target.valueAsNumber);
     $('#nine-axis-pose-reset').onclick = () => this.centerPose();
     $('#nine-axis-secondary-coupling').onchange = e => {
       this.secondaryCoupling = e.target.checked;
-      if (!this.linked) {
-        this.couplingChanged?.();
-        this.draw({ reuseXY: true });
+      if (!this.following && !this.secondaryCoupling && this.valueZ !== this.basePose.z) {
+        this.valueZ = this.basePose.z;
+        this.syncAngles();
+        this.syncSelection();
       }
+      this.couplingChanged?.({ headOnly: true });
+      this.draw({ reuseXY: true });
     };
+    for (const [id, key] of couplingFields) {
+      const input = $(`#nine-axis-coupling-${id}`);
+      if (input) input.oninput = e => this.setCouplingField(key, e.target.valueAsNumber);
+    }
+    const resetCoupling = $('#nine-axis-coupling-reset');
+    if (resetCoupling) resetCoupling.onclick = () => this.resetCoupling();
     this.pad = $('#nine-axis-pad');
     this.pad.addEventListener('pointerdown', e => this.padPointerDown(e));
     this.pad.addEventListener('pointermove', e => this.padPointerMove(e));
@@ -63,20 +86,22 @@ export class HeadNineAxisPanel {
     this.view.addEventListener('pointerdown', e => this.pointerDown(e));
   }
   diagnostics() { return { loaded: !!this.doc, value: this.value, valueY: this.valueY, valueZ: this.valueZ, level: this.level, selected: this.selected, edited: [...this.dirty],
-    secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasHeadSecondaryCoupling(this.doc), basePose: { ...this.basePose },
+    secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasHeadSecondaryCoupling(this.doc, this.coupling),
+    coupling: { ...this.coupling }, couplingReason: this.couplingDoc?.reason ?? null, basePose: { ...this.basePose },
     modes: this.modes?.map(({id, available, axes}) => ({id, available, ...axes})),
     matrix: this.doc ? { region: this.axes.region, x: this.axes.x, y: this.axes.y, completeCorners: this.axes.plane, dragging: !!this.padDrag } : null }; }
   async load(project, force = false) {
     const entry = project?.nineAxis;
+    const couplingVersion = project?.headCoupling?.version ?? null;
     if (!force && entry?.available && (this.doc || this.loading) && this.project?.folder === project?.folder &&
-        this.project?.nineAxis?.path === entry.path && this.version === entry.version) {
+        this.project?.nineAxis?.path === entry.path && this.version === entry.version && this.couplingVersion === couplingVersion) {
       if (this.doc) void this.physics?.load(project, this.doc);
       return;
     }
     const epoch = ++this.epoch;
     if (this.project?.folder !== project?.folder) this.levelSelection = null;
     const pitchUnlocked=entry?.stage==='headPitch'&&this.project?.nineAxis?.stage!==entry.stage;
-    this.project = project; this.version = entry?.version; this.clear();
+    this.project = project; this.version = entry?.version; this.couplingVersion = couplingVersion; this.clear();
     this.toolbarChanged?.();
     this.loading = !!entry?.available;
     if (!entry?.available) {
@@ -105,6 +130,9 @@ export class HeadNineAxisPanel {
         return;
       }
       // Preview availability follows each composition's delivered axes.
+      this.couplingDoc = material.coupling ?? null;
+      this.couplingDefaults = resolveHeadSecondaryCoupling(this.couplingDoc ?? doc);
+      this.coupling = { ...this.couplingDefaults };
       this.install(doc, images, true, staticLayers, material.paintStack);
       this.toolbarChanged?.();
       if(pitchUnlocked&&!this.physicsMode&&!new URLSearchParams(location.search).has('nineLevel'))this.selectLevel('accessory');
@@ -115,12 +143,17 @@ export class HeadNineAxisPanel {
   }
   clear() {
     this.author = null;
+    this.couplingDoc = null;
+    this.couplingDefaults = resolveHeadSecondaryCoupling(null);
+    this.coupling = { ...this.couplingDefaults };
     this.physics?.clear();
     this.viewDrag?.();
     this.endPadDrag();
     this.view3?.clear(); this.doc = null; this.original = new Map(); this.dirty.clear(); this.selected = null; this.shownMasks.clear();
     this.resetPose();
     $('#nine-axis-pose-reset').disabled = $('#nine-axis-secondary-coupling').disabled = true;
+    const tuning = $('#nine-axis-coupling-tuning');
+    if (tuning) tuning.hidden = true;
     $('#nine-axis-tree').replaceChildren(); $('#nine-axis-controls').hidden = true; this.overlay.replaceChildren();
     this.draw();
   }
@@ -154,7 +187,8 @@ export class HeadNineAxisPanel {
     this.mode = this.modes.find(mode => mode.id === this.level); this.axes = this.mode.axes;
     const ax = this.axes.x, ay = this.axes.y.min || this.axes.y.max ? this.axes.y : null;
     const keyButton = (k, set) => { const b = document.createElement('button'); b.textContent = (k > 0 ? '+' : '') + k; b.dataset.key = k; b.onclick = set; return b; };
-    const configure = (el, axis) => { el.min = axis.min; el.max = axis.max; el.disabled = axis.min === axis.max; };
+    const configure = (el, axis) => { if (!el) return; el.min = axis.min; el.max = axis.max; el.disabled = axis.min === axis.max; };
+    configure($('#nine-axis-angle-x'), ax); configure($('#nine-axis-angle-y'), this.axes.y);
     configure($('#nine-axis-angle-number'), ax); configure($('#nine-axis-angle-y-number'), this.axes.y);
     $('#nine-axis-keys').replaceChildren(...ax.keys.map(k => keyButton(k, () => this.setValue(k, 0))));
     $('#nine-axis-y').hidden = !ay;
@@ -165,9 +199,7 @@ export class HeadNineAxisPanel {
     const roll = headRollLimit(this.doc);
     $('#nine-axis-z').hidden = !roll;
     configure($('#nine-axis-angle-z'), { min: -roll, max: roll });
-    const secondary = $('#nine-axis-secondary-coupling');
-    secondary.disabled = !hasHeadSecondaryCoupling(this.doc);
-    secondary.checked = this.secondaryCoupling;
+    this.syncCouplingControls();
     const rollValues = roll ? [-roll, 0, roll] : [];
     $('#nine-axis-keys-z').replaceChildren(...rollValues.map(k => keyButton(k, () => this.setRoll(k))));
     const shown = new Set(['ParamAngleX', ...(ay ? ['ParamAngleY'] : []), ...(roll ? ['ParamAngleZ'] : [])]);
@@ -209,15 +241,71 @@ export class HeadNineAxisPanel {
     this.resetPose();
     this.syncPose(true);
   }
+  syncCouplingControls() {
+    const roll = headRollLimit(this.doc);
+    const coupling = this.coupling ?? resolveHeadSecondaryCoupling(this.doc);
+    const defaults = this.couplingDefaults ?? coupling;
+    const secondary = $('#nine-axis-secondary-coupling');
+    const available = hasHeadSecondaryCoupling(this.doc, coupling);
+    secondary.disabled = !available;
+    secondary.checked = this.secondaryCoupling;
+    const block = $('#nine-axis-coupling-tuning');
+    if (!block) return;
+    block.hidden = !roll;
+    if (!roll) return;
+    const fill = (slider, value, [min, max]) => {
+      slider.value = value;
+      slider.style?.setProperty('--fill', (max > min ? 100 * (value - min) / (max - min) : 0) + '%');
+    };
+    for (const [id, key] of couplingFields) {
+      const slider = $(`#nine-axis-coupling-${id}`), out = $(`#nine-axis-coupling-${id}-value`);
+      const value = coupling[key];
+      if (slider) fill(slider, value, HEAD_COUPLING_LIMITS[key]);
+      if (out) {
+        if (key === 'headXYToZ') out.value = `${value.toFixed(2)} (±${(value * roll).toFixed(1)}°)`;
+        else if (key === 'curve') out.value = value.toFixed(2);
+        else if (key === 'headXToZ') out.value = value > 0 ? `+${value.toFixed(2)}` : value < 0 ? value.toFixed(2) : '0';
+        else out.value = `${Math.round(value)} ms`;
+      }
+    }
+    const reason = $('#nine-axis-coupling-reason');
+    if (reason) {
+      const text = this.couplingDoc?.reason || '';
+      reason.hidden = !text;
+      reason.textContent = text;
+    }
+    const unchanged = couplingFields.every(([, key]) => Math.abs(coupling[key] - defaults[key]) < 1e-9);
+    const resetBtn = $('#nine-axis-coupling-reset');
+    if (resetBtn) resetBtn.disabled = unchanged;
+  }
+  setCouplingField(key, value) {
+    if (!this.doc || !Number.isFinite(value)) return;
+    const [min, max] = HEAD_COUPLING_LIMITS[key];
+    const clamped = Math.max(min, Math.min(max, value));
+    if (Math.abs(this.coupling[key] - clamped) < 1e-9) return;
+    this.coupling = { ...this.coupling, [key]: clamped };
+    this.syncCouplingControls();
+    this.couplingChanged?.({ headOnly: true });
+    this.draw({ reuseXY: true });
+  }
+  resetCoupling() {
+    if (!this.doc) return;
+    this.coupling = { ...this.couplingDefaults };
+    this.syncCouplingControls();
+    this.couplingChanged?.({ headOnly: true });
+    this.draw({ reuseXY: true });
+  }
   followDriver() {
     const limit = this.rollLimit;
     const ranges = { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } };
+    const headLagMs = this.secondaryCoupling ? this.coupling.lagMs : 0;
     return { id: 'head', pose: this.pose, axes: this.axes,
+      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, headLagMs),
       evaluate: xy => {
         if (xy) this.pointerXY = xy;
         const { x, y, z } = this.basePose;
         return evaluateHeadCoupledPose(this.doc, { x: x + this.pointerXY.x, y: y + this.pointerXY.y, z },
-          { ranges, secondaryCoupling: this.secondaryCoupling });
+          { ranges, coupling: this.coupling, secondaryCoupling: this.secondaryCoupling });
       } };
   }
   setRoll(value) {
@@ -233,6 +321,7 @@ export class HeadNineAxisPanel {
     const point = projectNineAxisAngles(this.axes, x, y, preferredAxis);
     if (!point) return;
     this.manualPoseChanged?.();
+    this.pointerXY = { x: 0, y: 0 };
     Object.assign(this.basePose, point);
     this.value = point.x; this.valueY = point.y;
     this.syncPose();
@@ -335,19 +424,29 @@ export class HeadNineAxisPanel {
   }
   syncAngles() {
     if (!this.doc) return;
-    const { x, y, z } = this.basePose;
-    $('#nine-axis-angle-number').value = x;
-    $('#nine-axis-angle-y-number').value = y;
-    $('#nine-axis-angle-z').value = z;
-    $('#nine-axis-angle-z-value').value = sign(Number(z.toFixed(1))) + '°';
+    const { x, y, z } = this.pose;
+    const rx = Number(x.toFixed(1)), ry = Number(y.toFixed(1)), rz = Number(z.toFixed(1));
+    const fill = (slider, value, min, max) => {
+      if (!slider) return;
+      slider.value = value;
+      slider.style.setProperty('--fill', (max > min ? 100 * (value - min) / (max - min) : 0) + '%');
+    };
+    const roll = this.rollLimit;
+    fill($('#nine-axis-angle-x'), rx, this.axes.x.min, this.axes.x.max);
+    fill($('#nine-axis-angle-y'), ry, this.axes.y.min, this.axes.y.max);
+    fill($('#nine-axis-angle-z'), rz, -roll, roll);
+    const xInput = $('#nine-axis-angle-number'), yInput = $('#nine-axis-angle-y-number');
+    if (document.activeElement !== xInput) xInput.value = rx;
+    if (document.activeElement !== yInput) yInput.value = ry;
+    $('#nine-axis-angle-z-value').value = sign(rz) + '°';
     if (this.physicsMode) this.physics?.updateReferenceAxis();
     const handle = this.padPosition(x, y);
     $('#nine-axis-pad-handle').style.left = handle.x + '%'; $('#nine-axis-pad-handle').style.top = handle.y + '%';
-    this.pad.setAttribute('aria-label', `头部角度：X ${x}，Y ${y}`);
-    for (const b of $('#nine-axis-keys').children) b.classList.toggle('active', !y && Number(b.dataset.key) === x);
-    for (const b of $('#nine-axis-keys-y').children) b.classList.toggle('active', !x && Number(b.dataset.key) === y);
+    this.pad.setAttribute('aria-label', `头部角度：X ${rx}，Y ${ry}`);
+    for (const b of $('#nine-axis-keys').children) b.classList.toggle('active', Math.abs(y) < 0.05 && Math.abs(Number(b.dataset.key) - x) < 0.05);
+    for (const b of $('#nine-axis-keys-y').children) b.classList.toggle('active', Math.abs(x) < 0.05 && Math.abs(Number(b.dataset.key) - y) < 0.05);
     for (const b of $('#nine-axis-keys-z').children) {
-      const active = Number(b.dataset.key) === z;
+      const active = Math.abs(Number(b.dataset.key) - z) < 0.05;
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', String(active));
     }
@@ -534,7 +633,8 @@ export class HeadNineAxisPanel {
         }
         return;
       }
-      if (this.doc && next.nineAxis?.path === project.nineAxis?.path && next.nineAxis?.version === project.nineAxis?.version) {
+      if (this.doc && next.nineAxis?.path === project.nineAxis?.path && next.nineAxis?.version === project.nineAxis?.version
+          && next.headCoupling?.version === project.headCoupling?.version) {
         if (next.physics?.version !== project.physics?.version) {
           this.project = next;
           void this.physics?.load(next, this.doc);
@@ -555,7 +655,7 @@ export class HeadNineAxisPanel {
   }
   previewFullHead() { this.level = this.modes.findLast(mode => mode.available)?.id ?? this.level; }
   activate(authoring, inSharedPreview = authoring, physicsMode = false, following = false, linked = false) {
-    const active = inSharedPreview && (authoring || physicsMode || following);
+    const active = inSharedPreview && (authoring || physicsMode || following || linked);
     if (active === this.active && authoring === this.authoring && physicsMode === this.physicsMode &&
         following === this.following && linked === this.linked) return;
     const workspaceChanged = authoring !== this.authoring || physicsMode !== Boolean(this.physicsMode) || linked !== this.linked;

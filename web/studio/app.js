@@ -621,7 +621,7 @@ function syncMotionPreview(physicsPreview) {
       bodyNineAxis.receivePose(undefined, nineAxis.pose);
     }
     const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
-    nineAxis.activate(headEditor, following || headEditor || physicsPreview, physicsPreview, following, true);
+    nineAxis.activate(headEditor, true, physicsPreview, following, true);
     bodyNineAxis.activate(bodyEditor, following, bodyLeaning);
     if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
   } else {
@@ -718,17 +718,21 @@ const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
-  couplingChanged: () => followInput.refreshCoupling(),
+  couplingChanged: options => followInput.refreshCoupling(options),
   manualPoseChanged: () => followInput.stop(),
   linkedPose: (pose, reset) => {
     if (reset) bodyNineAxis.resetHeadPose();
-    else bodyNineAxis.receivePose(undefined, pose);
+    else {
+      bodyNineAxis.pointerXY = { x: 0, y: 0 };
+      bodyNineAxis.receivePose(undefined, pose);
+    }
   },
   reloadProject: project => cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
 bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
+nineAxis.physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;

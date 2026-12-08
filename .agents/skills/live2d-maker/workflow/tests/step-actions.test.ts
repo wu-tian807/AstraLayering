@@ -40,15 +40,15 @@ test('关闭或自动跳过衣服管线后，步骤重试保留已有文件', as
   }
 });
 
-test('重试姿态判断清除所选参考分支及其交付，保留原图和其他步骤', async t => {
+test('重试历史姿态判断仍可清除所选参考分支及其交付', async t => {
   const f = await fixture(t), section = 'part-layering', root = join(f.task, section);
   const standard = join(root, 'references/standard.png'), input = join(f.task, 'input/original.png');
-  for (const step of [partSteps.original, partSteps.pose, partSteps.cutout, partSteps.simplified]) await put(join(root, step, '.completed'), '');
+  for (const step of [partSteps.original, 'step03_pose', partSteps.cutout, partSteps.simplified]) await put(join(root, step, '.completed'), '');
   await put(input, 'original');
   await put(standard, 'standard');
-  await f.act(section, partSteps.pose, 'retry');
+  await f.act(section, 'step03_pose', 'retry');
   await gone(standard);
-  assert.equal((await readStep(join(root, partSteps.pose))).status, 'absent');
+  assert.equal((await readStep(join(root, 'step03_pose'))).status, 'absent');
   assert.equal((await readStep(join(root, partSteps.cutout))).status, 'absent');
   assert.equal((await readStep(join(root, partSteps.simplified))).status, 'completed');
   assert.equal(await text(input), 'original');
@@ -171,6 +171,7 @@ test('明确重试参考准备时清除本步存于 references 的交付', async
   const standard = join(part, 'references/standard.png');
   await put(standard, 'retained');
   for (const [section, root, id, output] of [
+    ['part-layering', part, partSteps.subject, 'subject.png'],
     ['part-layering', part, partSteps.simplified, 'simplified-subject.png'],
     ['part-layering', part, partSteps.base, 'base-subject.png'],
     ['clothing-part-layering', clothing, clothingPreparationStep, 'clothing.png'],

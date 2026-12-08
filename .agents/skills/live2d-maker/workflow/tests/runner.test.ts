@@ -17,6 +17,8 @@ import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { defaultKnowledgeDirectory, knowledgeDirectory, selectKnowledge } from '../../shared/knowledge.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import { readTaskLog } from '../log.ts';
+import { partSteps, shadowStep } from '../../shared/step-paths.js';
+import { stepDeliveries } from '../../shared/step-deliveries.ts';
 
 // Real background workers inherit this and pass the Codex startup check without a build.
 process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
@@ -35,6 +37,16 @@ async function fixture(t: TestContext) {
 }
 const preflight = async (executable: string) => ({ executable, version: 'test' });
 const upscaleEnvironment = async () => ({ supported: true } as const);
+
+async function finishStep(root: string, section: SectionId, step: string) {
+  const directory = join(root, section);
+  await mkdir(join(directory, step), { recursive: true });
+  await writeFile(join(directory, step, '.completed'), '');
+  for (const file of await stepDeliveries(directory, section, step)) {
+    await mkdir(join(file, '..'), { recursive: true });
+    await writeFile(file, 'fixture');
+  }
+}
 
 test('startup prepares one catalog before dispatch and shares it with sections', async t => {
   const f = await fixture(t); const order: string[] = [];
@@ -129,8 +141,8 @@ test('总控保留输入与配置，按依赖推进；后续仅用 name 和 dir 
     assert.equal(run.standard, true);
     return { summary: '管线自身检查并跳过', output: 'retained' };
   } });
-  // Re-enter the section's own authoritative checks, never trust a stale top-level completion alone.
-  assert.deepEqual([...second].sort(), selectedSections('raster-layering', 'shadow').filter(id => id !== 'clothing-part-layering').sort());
+  // This fake executor recorded status but wrote no formal deliveries.
+  assert.deepEqual([...second].sort(), selectedSections('part-layering', 'shadow').sort());
   const status = await taskStatus(f.options);
   assert.equal(status.status, 'completed'); assert.equal(status.runnerAlive, false); assert.equal(status.lockHeld, false);
   assert.equal(status.output, 'retained');
@@ -433,7 +445,7 @@ test('绘画中断后总控不重进已完成 part 管线，沿用新增结构',
     const options = { ...f.options, from: part, to: raster, ...(part === 'part-layering' ? { standard: false } : {}) };
     const file = join(f.directory, part, 'groups.json');
     await assert.rejects(runTask(options, { preflight, execute: async id => {
-      if (id === part) { await mkdir(join(f.directory, part)); await writeFile(file, 'original'); return { summary: 'complete' }; }
+      if (id === part) { await finishStep(f.directory, part, partSteps.occlusion); await writeFile(file, 'original'); return { summary: 'complete' }; }
       await writeFile(file, 'drawing corrected structure');
       throw new Error('drawing interrupted');
     } }), Error);
@@ -466,7 +478,11 @@ test('素体未换装时跳过衣服拆分与衣服绘制，记为已完成后�
   const f = await fixture(t), executed: SectionId[] = [];
   const execute = async (id: SectionId) => {
     executed.push(id);
-    if (id === 'part-layering') await markBaseStep(f.directory, false);
+    if (id === 'part-layering') {
+      await markBaseStep(f.directory, false);
+      await finishStep(f.directory, id, partSteps.occlusion);
+      await writeFile(join(f.directory, id, 'groups.json'), 'fixture');
+    }
     return { summary: id };
   };
   const run = await runTask({ ...f.options, image: 'reference.png', standard: false }, { preflight, execute });
@@ -635,4 +651,21 @@ test('a saved round with completed=false keeps the section and task unfinished w
   assert.match(result.sections['part-layering']!.summary!,/前发已保存/);assert.equal(result.error,undefined);
   assert.equal((await readRun(f.directory))?.status,'interrupted');
   await readFile(join(f.directory,'workflow.log'),'utf8');
+});
+
+
+test('总调度从多个未交付末端续跑，直接使用已有组装交付', async t => {
+  const f = await fixture(t);
+  await finishStep(f.directory, 'character-assembly', 'step01');
+  const calls: SectionId[] = [];
+  const execute = async (id: SectionId) => {
+    calls.push(id);
+    if (id === 'shadow') await finishStep(f.directory, id, shadowStep('mask'));
+    return { summary: id };
+  };
+  await runTask({ ...f.options, standard: false, normalDepth: true }, { preflight, execute });
+  assert.deepEqual(calls.sort(), ['normal-depth', 'shadow']);
+  calls.length = 0;
+  await runTask({ name: f.options.name, dir: f.options.dir }, { preflight, execute });
+  assert.deepEqual(calls, ['normal-depth']);
 });

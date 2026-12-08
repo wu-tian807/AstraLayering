@@ -1,5 +1,5 @@
 import {
-  bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, validateBodyNineAxis,
+  bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateHeadMountPose, validateBodyNineAxis,
 } from './studio/body-nine-axis-model.js';
 import { BodyNineAxisRenderer, shownBodyParts } from './studio/body-nine-axis-render.js';
 import { validateHeadNineAxis } from './studio/nine-axis-model.js';
@@ -150,6 +150,7 @@ export class BodyPreview {
     const { x, y, z, channels } = this.target;
     this.pose = { x, y, z };
     this.channels = channels;
+    this.spring = undefined;
     this.settled = true;
   }
 
@@ -182,6 +183,15 @@ export class BodyPreview {
   parameters() {
     const { x, y, z } = this.target.head;
     return { ParamAngleX: x, ParamAngleY: y, ParamAngleZ: z };
+  }
+
+  physicsMotion() {
+    if (!this.doc) return undefined;
+    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, 0);
+    if (!mount) return undefined;
+    const headView = this.headDoc?.view;
+    const headSpan = Math.max(60, headView ? Math.min(headView.width, headView.height) : 180);
+    return { x: mount.offset[0] / headSpan, y: mount.offset[1] / headSpan, angle: mount.rotationDeg };
   }
 
   selectLevel(level) {
@@ -220,7 +230,7 @@ export class BodyPreview {
   animate() {
     if (this.frame != null || !this.visible) return;
     const pending = () => this.pointerPending || !this.settled ||
-      this.physics?.needsStep(this.parameters());
+      this.physics?.needsStep(this.parameters(), this.physicsMotion());
     if (!pending()) return;
     let last;
     const tick = time => {
@@ -231,12 +241,14 @@ export class BodyPreview {
       if (this.pointerPending) this.retarget();
       const moving = !this.settled;
       if (moving) {
-        const { body, channels, settled } = smoothBodyFollow(this.pose, this.channels, this.target, dt, this.bodyAxes.z);
+        const { body, channels, spring, settled } = smoothBodyFollow(
+          this.pose, this.channels, this.target, dt, this.bodyAxes.z, this.bodyAxes.y, this.spring);
         this.pose = body;
         this.channels = channels;
+        this.spring = settled ? undefined : spring;
         this.settled = settled;
       }
-      const simulated = this.physics?.step(dt / 1000, this.parameters());
+      const simulated = this.physics?.step(dt / 1000, this.parameters(), this.physicsMotion());
       if (moving || simulated) this.draw();
       if (pending()) this.frame = requestAnimationFrame(tick);
     };

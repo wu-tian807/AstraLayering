@@ -16,24 +16,83 @@ import { warpBatch } from './nine-axis-warp.js';
 // covers it; a part with role "mask" is never drawn itself, only clips others.
 export const HEAD_ROLL_LIMIT = 15;
 export const DEFAULT_HEAD_XY_TO_Z = 0.9;
+export const DEFAULT_HEAD_COUPLING_CURVE = 0.65;
+export const HEAD_SETTLE_EPSILON = 0.01;
+export const HEAD_COUPLING_LIMITS = Object.freeze({
+  headXYToZ: [0, 1],
+  curve: [0.5, 2],
+  headXToZ: [-0.3, 0.3],
+  lagMs: [0, 150],
+});
+
+export function settleHeadZ(current, target, elapsedMs, lagMs) {
+  return lagMs <= 0 || Math.abs(target - current) <= HEAD_SETTLE_EPSILON
+    ? target
+    : current + (target - current) * -Math.expm1(-elapsedMs / lagMs);
+}
 export const levelNames = { face: '脖子＋脸＋五官', hair: '头发', accessory: '头饰' };
+
+export function validateHeadSecondaryCoupling(coupling) {
+  if (!coupling || typeof coupling !== 'object' || Array.isArray(coupling)) {
+    throw Error('头部 secondaryCoupling 须为对象');
+  }
+  const allowed = Object.keys(HEAD_COUPLING_LIMITS);
+  if (Object.keys(coupling).some(key => !allowed.includes(key))) {
+    throw Error(`头部 secondaryCoupling 仅支持 ${allowed.join('、')}`);
+  }
+  for (const [key, [min, max]] of Object.entries(HEAD_COUPLING_LIMITS)) {
+    const value = coupling[key];
+    if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)) {
+      throw Error(`secondaryCoupling.${key} 须在 ${min} 至 ${max}`);
+    }
+  }
+  return coupling;
+}
+
+export function validateHeadCouplingDocument(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || input.version !== 1 || input.kind !== 'head-coupling') {
+    throw Error('coupling.json 须为 version 1 且 kind 为 head-coupling');
+  }
+  const allowed = ['version', 'kind', 'secondaryCoupling', 'reason'];
+  if (Object.keys(input).some(key => !allowed.includes(key))) {
+    throw Error('coupling.json 包含未知字段');
+  }
+  const coupling = validateHeadSecondaryCoupling(input.secondaryCoupling);
+  for (const key of Object.keys(HEAD_COUPLING_LIMITS)) {
+    if (coupling[key] === undefined) throw Error(`coupling.json 的 secondaryCoupling 缺少 ${key}`);
+  }
+  if (typeof input.reason !== 'string' || !input.reason.trim()) {
+    throw Error('coupling.json 须包含非空 reason 说明');
+  }
+  return {
+    version: 1,
+    kind: 'head-coupling',
+    secondaryCoupling: {
+      headXYToZ: coupling.headXYToZ,
+      curve: coupling.curve,
+      headXToZ: coupling.headXToZ,
+      lagMs: coupling.lagMs,
+    },
+    reason: input.reason.trim(),
+  };
+}
+
+export function resolveHeadSecondaryCoupling(source) {
+  const coupling = source && typeof source === 'object' && 'secondaryCoupling' in source ? source.secondaryCoupling : source;
+  return {
+    headXYToZ: coupling?.headXYToZ ?? 0,
+    curve: coupling?.curve ?? DEFAULT_HEAD_COUPLING_CURVE,
+    headXToZ: coupling?.headXToZ ?? 0,
+    lagMs: coupling?.lagMs ?? 0,
+  };
+}
 
 export function validateHeadNineAxis(doc) {
   if (doc?.version !== 2 || doc.kind !== 'head-nine-axis') throw Error('头部九轴数据须为 version 2');
   if (!Array.isArray(doc.deformers)) throw Error('头部九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('头部九轴数据没有部件');
   if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('头部九轴数据没有预览层级');
-  if (doc.secondaryCoupling !== undefined) {
-    const coupling = doc.secondaryCoupling;
-    if (!coupling || typeof coupling !== 'object' || Array.isArray(coupling) ||
-        Object.keys(coupling).some(key => key !== 'headXYToZ')) {
-      throw Error('头部 secondaryCoupling 须为只包含 headXYToZ 的对象');
-    }
-    const gain = coupling.headXYToZ;
-    if (gain !== undefined && (!Number.isFinite(gain) || gain < 0 || gain > 1)) {
-      throw Error('secondaryCoupling.headXYToZ 须在 0 至 1');
-    }
-  }
+  if (doc.secondaryCoupling !== undefined) validateHeadSecondaryCoupling(doc.secondaryCoupling);
   const ids = new Set();
   const partIds = new Set(doc.parts.map(p => p.id));
   if (doc.headRoll !== undefined) {
@@ -437,8 +496,9 @@ export function headRollLimit(doc) {
   return doc?.headRoll ? doc.parameters?.find(p => p.id === 'ParamAngleZ')?.max ?? 0 : 0;
 }
 
-export function hasHeadSecondaryCoupling(doc) {
-  return (doc?.secondaryCoupling?.headXYToZ ?? 0) > 0 && headRollLimit(doc) > 0;
+export function hasHeadSecondaryCoupling(doc, coupling) {
+  const { headXYToZ, headXToZ } = resolveHeadSecondaryCoupling(coupling ?? doc);
+  return (headXYToZ > 0 || Math.abs(headXToZ) > 0) && headRollLimit(doc) > 0;
 }
 
 function headPoseRanges(doc) {
@@ -457,13 +517,20 @@ function headPoseRanges(doc) {
 
 export function evaluateHeadCoupledPose(doc, input = {}, options = {}) {
   const { x: rangeX, y: rangeY, z: rangeZ } = options.ranges ?? headPoseRanges(doc);
-  const gain = options.secondaryCoupling === false ? 0 : (options.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0);
+  const resolved = resolveHeadSecondaryCoupling(options.coupling ?? doc);
+  const enabled = options.secondaryCoupling !== false;
+  const gain = enabled ? (options.headXYToZ ?? resolved.headXYToZ) : 0;
+  const curve = options.curve ?? resolved.curve;
+  const xGain = enabled ? (options.headXToZ ?? resolved.headXToZ) : 0;
   const clamp = (value, { min, max }) => Math.max(min, Math.min(max, value));
   const reach = (value, range) => value < 0 ? -range.min : range.max;
   const norm = (value, range) => reach(value, range) > 0 ? value / reach(value, range) : 0;
   const x = clamp(input.x ?? 0, rangeX), y = clamp(input.y ?? 0, rangeY);
-  const product = -norm(x, rangeX) * norm(y, rangeY);
-  const contribution = (product ? Math.sign(product) * Math.abs(product) ** .65 : 0) * gain;
+  const nx = norm(x, rangeX), ny = norm(y, rangeY);
+  const product = -nx * ny;
+  const xyContribution = (product ? Math.sign(product) * Math.abs(product) ** curve : 0) * gain;
+  const xContribution = nx * xGain;
+  const contribution = Math.max(-1, Math.min(1, xyContribution + xContribution));
   const inducedZ = rangeZ.min < rangeZ.max ? contribution * reach(contribution, rangeZ) || 0 : 0;
   return { x, y, z: clamp((input.z ?? 0) + inducedZ, rangeZ), inducedZ };
 }

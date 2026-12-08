@@ -10,7 +10,7 @@ import {
 import {
   BODY_Z_KEYS, bodyRigBindings, persistBodyHeadCoupling, solveBodyZ, suggestBodyZ, validateBodyRig, validateBodyZPose,
   type BodyRigBinding, type BodyZDiagnostics, type BodyZInputs, type BodyZPoses,
-} from '../shared/body-nine-axis-rig.js';
+} from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import {
@@ -109,7 +109,7 @@ export async function verifyBodyZDelivery(directory: string, planDirectory: stri
   if (JSON.stringify(resolveBodyHeadCoupling(doc)) !== JSON.stringify(resolveBodyHeadCoupling({ headCoupling: state.headCoupling }))) {
     throw Error('z.json 的 headCoupling 与模型不一致');
   }
-  if (doc.secondaryCoupling?.headXYToZ === undefined || doc.secondaryCoupling.bodyXToZ?.gain === undefined ||
+  if (doc.secondaryCoupling?.bodyXToZ?.gain === undefined ||
       doc.secondaryCoupling.bodyXToZ.lagMs === undefined) throw Error('身体 Z 轴模型缺少完整的 secondaryCoupling');
   for (const side of axisEndpoints) if (state.diagnostics.z[side].factor <= 0) throw Error('身体 Z 轴限幅后没有有效行程：' + side);
   requireBodyAxes(doc, ['y', 'x', 'z']);

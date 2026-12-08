@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/01-身体前倾.md"],
-    "tools": ["solve_body_lean", "edit_body_nine_axis", "view_body_nine_axis", "view_bitmap"]
+    "tools": ["solve_body_lean", "view_bitmap"]
   }
 }

@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { BodyKraMaterials } from '../../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { bodyNineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { evaluateBodyCoupledPose, validateBodyNineAxis } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/shared/body-nine-axis-rig.js';
+import { solveBodyLean, solveBodyX, solveBodyY, solveBodyZ, type BodyRig } from '../../.agents/skills/live2d-maker/body-nine-axis/solver/index.js';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { validateHeadNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { studioArtifacts } from '../../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
@@ -69,6 +69,7 @@ async function fixture(t: TestContext) {
   const head = { version: 2, kind: 'head-nine-axis', canvas: [128, 160], view: { x: 32, y: 0, width: 64, height: 38 },
     source: { document: documentPath }, axis: 64, deformers: [], levels: [{ id: 'face', includes: ['face'] }],
     headRoll: { pivot: [64, 29], parts: ['face'] },
+    secondaryCoupling: { headXYToZ: .9 },
     parameters: [
       { id: 'ParamAngleX', keys: [-30, 0, 30], min: -30, max: 30, default: 0 },
       { id: 'ParamAngleY', keys: [-30, 0, 30], min: -30, max: 30, default: 0 },
@@ -403,7 +404,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await move(.81, .1);
   await page.waitForFunction(() => {
     const { bodyNineAxis: d } = (window as any).studioDiagnostics();
-    return d.following && d.pose.y > 2.5 && d.pose.y < 5 && d.headPose.x > 5 && d.headPose.y > 12;
+    return d.following && d.pose.y > 2.5 && d.pose.y < 7.5 && d.headPose.x > 5 && d.headPose.y > 12;
   });
   assert.equal(await density(), 2);
   assert.deepEqual([(await diag()).bodyNineAxis.pose.x, (await diag()).bodyNineAxis.pose.z], [0, 0]);
@@ -412,9 +413,10 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal(await page.locator('.body-rig-overlay').count(), 0);
   await move(.30, .92);
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -2.5);
+  const headZBeforeKey = (await diag()).bodyNineAxis.headPose.z;
   await page.keyboard.press('d');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-  assert.equal((await diag()).bodyNineAxis.headPose.z, 0);
+  assert.equal((await diag()).bodyNineAxis.headPose.z, headZBeforeKey);
   assert.equal((await diag()).bodyNineAxis.pose.z, 0);
   await tab('mask');
   assert.equal((await diag()).motionPreview, 'body');
@@ -424,7 +426,7 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await move(.50, .01);
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics().bodyNineAxis;
-    return d.pose.y === 4.5 && d.headPose.y === 30;
+    return Math.abs(d.pose.y - 6.8) < 1e-9 && d.headPose.y === 30;
   });
   const beforeManual = (await diag()).bodyNineAxis.pose.y;
   const headY = page.locator('#nine-axis-angle-y-number');
@@ -499,10 +501,11 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await tab('body-nine-axis');
   await follow.focus();
 
-  const compare = async (secondaryCoupling: boolean) => {
+  const headToggle = page.locator('#nine-axis-secondary-coupling');
+  const compare = async (secondaryCoupling: boolean, headSecondaryCoupling = true) => {
     const coupled = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
       head: { x: 30 + headOffsets.x, y: 30 + headOffsets.y, z: headOffsets.z },
-    }, { coupleHead: true, secondaryCoupling });
+    }, { coupleHead: true, secondaryCoupling, headSecondaryCoupling });
     const clamp = (value: number) => Math.max(-10, Math.min(10, value));
     const channels = { ...coupled.channels, bodyZPrimary: offsets.z + coupled.channels.bodyZPrimary };
     const target = { x: clamp(coupled.x + offsets.x), y: clamp(coupled.y + offsets.y),
@@ -516,19 +519,33 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
     assert.deepEqual(sample.channels, channels);
     assert.deepEqual(sample.basePose, offsets);
     assert.equal(sample.secondaryCoupling, secondaryCoupling);
-    assert.deepEqual((await diag()).nineAxis.basePose, headOffsets);
+    const headDiag = (await diag()).nineAxis;
+    assert.equal(headDiag.secondaryCoupling, headSecondaryCoupling);
+    assert.equal(headDiag.valueZ, coupled.head.z);
+    assert.deepEqual(headDiag.basePose, headOffsets);
   };
   await move(.99, .01);
-  await compare(true);
-  assert.equal(await page.locator('#body-nine-axis-x').inputValue(), '3');
-  assert.equal(await page.locator('#body-nine-axis-z').inputValue(), '-5');
+  await compare(true, true);
+  const liveBody = (await diag()).bodyNineAxis;
+  assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-x').inputValue()) - liveBody.pose.x) < 0.15);
+  assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-z').inputValue()) - liveBody.pose.z) < 0.15);
   await toggle.evaluate((box: HTMLInputElement) => box.click());
-  await compare(false);
+  await compare(false, true);
+  await tab('nine-axis');
+  assert.ok(await headToggle.isEnabled());
+  assert.ok(await headToggle.isChecked());
+  await headToggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(false, false);
+  await tab('body-nine-axis');
   await toggle.evaluate((box: HTMLInputElement) => box.click());
-  await compare(true);
+  await compare(true, false);
+  await tab('nine-axis');
+  await headToggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(true, true);
+  await tab('body-nine-axis');
   for (const key of ['a', 'd']) await page.keyboard.press(key);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-  await compare(true);
+  await compare(true, true);
 
   const neutral = { x: 0, y: 0, z: 0 };
   const neutralBody = { x: 0, y: 0, z: 0, lean: 0 };
@@ -557,6 +574,25 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
     }, { headZ, bodyZ });
   }
 
+  // Live-tuning head coupling sliders updates full-body follow immediately and resets cleanly to defaults.
+  await tab('nine-axis');
+  assert.equal(await page.locator('#nine-axis-coupling-tuning').isVisible(), true);
+  assert.equal(await page.locator('#nine-axis-coupling-save').count(), 0);
+  await page.locator('#nine-axis-coupling-xy').fill('0.5');
+  await page.locator('#nine-axis-coupling-curve').fill('1.3');
+  await page.locator('#nine-axis-coupling-x').fill('0.1');
+  await page.locator('#nine-axis-coupling-lag').fill('40');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().nineAxis;
+    return d.coupling.headXYToZ === 0.5 && d.coupling.curve === 1.3 && d.coupling.headXToZ === 0.1 && d.coupling.lagMs === 40;
+  });
+  // At bottom-right (x=+30, y=-30): xy=+0.5, x=+0.1 => contribution=+0.6 => headZ=+9.0°
+  assert.ok(Math.abs((await diag()).nineAxis.valueZ - 9) < 1e-6);
+  await page.locator('#nine-axis-coupling-reset').click();
+  assert.equal((await diag()).nineAxis.coupling.headXYToZ, .9);
+  assert.equal((await diag()).nineAxis.coupling.headXToZ, 0);
+  await tab('body-nine-axis');
+
   // Add step06_body-lean, reload project, and verify slider + W/S keyboard control with return.
   await f.addLean(bakedZ);
   await page.goto(f.url + '/studio?project=case&workspace=body-nine-axis');
@@ -567,6 +603,22 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal(await page.locator('#body-nine-axis-lean').isDisabled(), false);
   await page.locator('#body-nine-axis-lean-keys button', { hasText: '+10' }).click();
   assert.equal((await diag()).bodyNineAxis.pose.lean, 10);
+  assert.equal((await diag()).bodyNineAxis.pose.y, -5.5);
+  assert.equal(await page.locator('#body-nine-axis-y').inputValue(), '-5.5');
+  await page.locator('#body-nine-axis-forward-y-max').fill('0');
+  await page.locator('#body-nine-axis-forward-y-max').dispatchEvent('input');
+  assert.equal((await diag()).bodyNineAxis.pose.y, 0);
+  await page.locator('#body-nine-axis-lean-limits-reset').click();
+  assert.equal((await diag()).bodyNineAxis.pose.y, -5.5);
+  // Nudging Body Y slider while leaned converts back to base Y without double-applying lean crouch.
+  await page.locator('#body-nine-axis-y').fill('-3');
+  await page.locator('#body-nine-axis-y').dispatchEvent('input');
+  assert.equal((await diag()).bodyNineAxis.pose.y, -3);
+  assert.equal((await diag()).bodyNineAxis.basePose.y, 2.5);
+  await page.locator('#body-nine-axis-reset').click();
+  await page.locator('#body-nine-axis-lean-keys button', { hasText: '-10' }).click();
+  assert.equal((await diag()).bodyNineAxis.pose.lean, -10);
+  assert.equal((await diag()).bodyNineAxis.pose.y, 0);
   await page.locator('#body-nine-axis-reset').click();
   assert.equal((await diag()).bodyNineAxis.pose.lean, 0);
   await page.keyboard.down('KeyW');
@@ -578,10 +630,23 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await page.keyboard.up('KeyS');
   await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().bodyNineAxis.pose.lean) < 0.05);
 
-  // W/S also works globally in other workspaces even when follow is off, then hands control back on rest.
+  // W/S also works globally in other workspaces even when follow is off, without inheriting old editor Body Y.
+  await page.locator('#body-nine-axis-y-keys button', { hasText: '-10' }).click();
+  assert.equal((await diag()).bodyNineAxis.pose.y, -10);
   for (const ws of ['lighting', 'nine-axis'] as const) {
     await tab(ws);
     assert.equal((await diag()).effects.follow, false);
+    await page.keyboard.down('KeyS');
+    await page.waitForFunction(() => {
+      const d = (window as any).studioDiagnostics();
+      return d.motionPreview === 'body' && d.bodyNineAxis.active && d.bodyNineAxis.pose.lean < -4;
+    });
+    assert.equal((await diag()).bodyNineAxis.pose.y, 0);
+    await page.keyboard.up('KeyS');
+    await page.waitForFunction((expected: string | null) => {
+      const d = (window as any).studioDiagnostics();
+      return Math.abs(d.bodyNineAxis.pose.lean) < 0.05 && !d.bodyNineAxis.active && d.motionPreview === expected;
+    }, ws === 'nine-axis' ? 'head' : null);
     await page.keyboard.down('KeyW');
     await page.waitForFunction(() => {
       const d = (window as any).studioDiagnostics();
@@ -677,5 +742,52 @@ test('workflow Body preview renders head and body together and switches clothing
   assert.ok(headOnly.head > 50);
   assert.equal(headOnly.torso + headOnly.clothing, 0);
   assert.ok(physicsRequests.length >= 2, 'both cards load declared head physics');
+  assert.deepEqual(errors, []);
+});
+
+test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 60_000 }, async t => {
+  const page = await openPage(t, { viewport: { width: 1300, height: 900 } });
+  if (!page) return;
+  const f = await fixture(t);
+  await f.put(headPath, f.head);
+  await f.addZ(await f.addX(await f.addY()));
+  await f.put(nineAxisArtifacts.headPhysics, {
+    version: 1, kind: 'physics', groups: [{
+      id: 'bow-jelly', name: 'Bow Jelly',
+      inputs: [
+        { param: 'ParamAngleX', type: 'x', weight: 1, scale: 3 },
+        { param: 'ParamAngleY', type: 'y', weight: .7 },
+        { param: 'ParamAngleZ', type: 'angle', weight: .2 },
+      ],
+      pendulum: [{ length: 6, mobility: .86, delay: .7, acceleration: 1.35 }],
+      outputs: [],
+      primitives: [{ type: 'jelly', partId: 'face', anchor: [64, 24], fixedRatio: .2, maxAngle: 12, squash: .12, verticalAmplitude: 6 }],
+    }],
+  });
+  const headImage = 'data:image/png;base64,' + f.headImage.toString('base64');
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
+    json: { doc: f.head, paintStack: flatPaintStack(f.head.parts.map(part => part.id)),
+      studioLayers: [], textures: f.head.parts.map(() => headImage) },
+  }));
+  await page.route(f.url + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'body-nine-axis' }));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.bodyNineAxis?.loaded && d?.physics?.available;
+  }, undefined, { timeout: 15_000 });
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  // Follow is OFF by default, yet physics must remain enabled in body-nine-axis.
+  assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
+  assert.equal((await diag()).physics.enabled, true);
+  // Click Body Y -10 and confirm world head_mount Y motion drives the vertical spring and jelly squash.
+  await page.locator('#body-nine-axis-y-keys button[data-key="-10"]').click();
+  await page.waitForFunction(() => {
+    const g = (window as any).studioDiagnostics?.().physics?.snapshot?.groups?.[0];
+    return g && Math.abs(g.vertical ?? 0) > 0.05 && Math.abs(g.squash ?? 0) > 0.02;
+  }, undefined, { timeout: 5_000 });
+  // Settles back to rest automatically without drift.
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().physics?.snapshot?.settled === true, undefined, { timeout: 10_000 });
   assert.deepEqual(errors, []);
 });

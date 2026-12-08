@@ -32,9 +32,12 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
       : step.id === 'step01' && (phase === 'draw' || phase.startsWith('repair-'))
         ? [...createStructureTools(input), createPartReferenceTool(input,
           join(input.directory, partReferenceFile(definition.inputSection))),
-          createUpscaleImageTool()] : [],
+          createUpscaleImageTool()]
+        : step.id === 'step02' && (phase === 'draw' || phase.startsWith('repair-'))
+          ? createStructureTools(input).filter(tool => tool.name === 'edit_occlusion')
+          : [],
     deliveryWarnings: async (input, step) => {
-      if (step.id !== 'step01') return [];
+      if (step.id !== 'step01' && step.id !== 'step02') return [];
       try { await validateRasterStructure(input); return []; }
       catch (error) { return [error instanceof Error ? error.message : String(error)]; }
     },

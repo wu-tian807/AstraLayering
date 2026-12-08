@@ -395,3 +395,20 @@ test('素体未换装时 step03 不调用 agent，直接沿用 step02 交付并�
   await readFile(join(f.output, 'step03/.completed'));
   await runWorkflow(f.resume, { ...deps, agent: forbidden });
 });
+
+test('step02 拥有 edit_occlusion 与 krita，不持有生图或分件重划工具', async t => {
+  const f = await fixture(t), stepTools = new Map<string, string[]>();
+  await runWorkflow({ ...f.options, selection: { fromStep: 'step01', toStep: 'step02' } }, {
+    ...f.deps,
+    steps: f.definitions,
+    agent: async request => {
+      stepTools.set(request.step ?? '', (request.tools ?? []).map(tool => tool.name).sort());
+      if (request.step === 'raster_step01_review') {
+        await writeFile(join(request.directory, 'step01/review-01.md.tmp'), '结论：通过\n');
+        return complete;
+      }
+      return deliver(request, f.definitions.find(step => request.step === 'raster_' + step.id)!);
+    },
+  });
+  assert.deepEqual(stepTools.get('raster_step02'), ['edit_occlusion', 'krita']);
+});

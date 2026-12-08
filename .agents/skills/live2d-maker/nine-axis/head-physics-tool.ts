@@ -71,13 +71,17 @@ function anchorOverlay(guides: AnchorGuide[], crop: number[], scale: number) {
   const at = (points: number[], i: number) => [((points[i] - crop[0]) * scale).toFixed(1), ((points[i + 1] - crop[1]) * scale).toFixed(1)];
   const line = (points: number[], color: string, style = '') =>
     `<path d="M${at(points, 0)} L${at(points, 2)}" stroke="${color}" ${style}/>`;
-  return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="direction" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#ffe183"/></marker></defs>${guides.map(({ partId, type, points, fixed, direction }) => {
+  return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="direction" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#ffe183"/></marker></defs>${guides.map(({ partId, type, points, fixed, direction, radius, fixedRadius }) => {
     const [x, y] = at(points, 0);
-    return `${fixed ? line(fixed, '#83e5ff', 'stroke-dasharray="4 3"') : ''}${direction ? line(direction, '#ffe183', 'marker-end="url(#direction)"') : ''}`
+    const jellyCircles = type === 'jelly'
+      ? `${radius ? `<circle cx="${x}" cy="${y}" r="${(radius * scale).toFixed(1)}" fill="none" stroke="#ffe183" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ''}`
+        + `${fixedRadius ? `<circle cx="${x}" cy="${y}" r="${(fixedRadius * scale).toFixed(1)}" fill="none" stroke="#83e5ff" stroke-dasharray="4 3"/>` : ''}`
+      : '';
+    return `${fixed ? line(fixed, '#83e5ff', 'stroke-dasharray="4 3"') : ''}${direction ? line(direction, '#ffe183', 'marker-end="url(#direction)"') : ''}${jellyCircles}`
       + (points.length === 4 ? line(points, '#ffad66') : '')
       + Array.from({ length: points.length / 2 }, (_, i) => {
         const [cx, cy] = at(points, 2 * i);
-        return `<circle cx="${cx}" cy="${cy}" r="${type === 'rigid' ? 5 : 3}" fill="#26242b" stroke="#ffad66" stroke-width="2"/>`;
+        return `<circle cx="${cx}" cy="${cy}" r="${type === 'rigid' || type === 'jelly' ? 5 : 3}" fill="#26242b" stroke="${type === 'jelly' ? '#83e5ff' : '#ffad66'}" stroke-width="2"/>`;
       }).join('')
       + `<text x="${+x + 7}" y="${+y - 7}" fill="white" stroke="#25252b" stroke-width="3" paint-order="stroke" font-family="sans-serif" font-size="12">${escapeXml(partId)}</text>`;
   }).join('')}</svg>`;
@@ -100,7 +104,8 @@ function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Pres
   const measure = (state: PhysicsSnapshot) => Math.max(0, ...state.groups.filter(group => picked.has(group.id))
     .flatMap(group => {
       const outputs = Object.values(group.outputs).map(Math.abs);
-      return outputs.length ? outputs : group.angles.map(angle => Math.abs(angle) / 90);
+      const springs = [Math.abs(group.vertical ?? 0), Math.abs(group.squash ?? 0)];
+      return [...(outputs.length ? outputs : group.angles.map(angle => Math.abs(angle) / 90)), ...springs];
     }));
   let pose = neutral;
   const save = () => ({ tick: ticks.length - 1, pose, state: snapshot(), primitives: primitiveStates() });
@@ -142,8 +147,8 @@ function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Pres
         label: labels[i], timeSeconds: tick / state.fps, ...pose, settled: state.settled,
         groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({
           id, angles, outputs, maxOutputPercent,
-          primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift }) => ({
-            partId, angles: angles.map(round), lift: round(lift),
+          primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift, squash }) => ({
+            partId, angles: angles.map(round), lift: round(lift), ...(squash !== undefined ? { squash: round(squash) } : {}),
           })),
         })),
       };

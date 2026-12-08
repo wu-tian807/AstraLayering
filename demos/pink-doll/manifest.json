@@ -6,8 +6,8 @@
   "exportedAt": "2026-12-04T16:49:55.282Z",
   "files": {
     "ARCHIVE.md": {
-      "bytes": 932,
-      "sha256": "3cac580091626653467fc8ce5b2658bf77074356a982da6c0365955ecd4b0529"
+      "bytes": 950,
+      "sha256": "0510df98338ee1fcae17ee054dde7a22d539df508f313b808ac0a8b5745d99b4"
     },
     "body-nine-axis/step01_preparation/.completed": {
       "bytes": 0,
@@ -90,8 +90,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "character-assembly/step01/character-assembled.kra": {
-      "bytes": 3018111,
-      "sha256": "7703efcddc73158553b3b777608b682dc131132c4fdada0fef13dec9a279e1da"
+      "bytes": 3675962,
+      "sha256": "31dcae7c1486d369547939c3ffa441f6e906c510481267bad8cecd6c4a6108fd"
     },
     "character-assembly/step01/character-assembled.png": {
       "bytes": 634186,
@@ -358,8 +358,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step09_head-accessories/character-nine-axis.kra": {
-      "bytes": 3487832,
-      "sha256": "3e30e250776d2c7e6e05f3ec00525a65c0bf0d2f047affd2e4de27f8cd60a903"
+      "bytes": 4319608,
+      "sha256": "17ee85fd5680cbd5690d095f4f5b881c5ada6f939163881a6c22ffe69d7490d3"
     },
     "nine-axis/step09_head-accessories/character-nine-axis.png": {
       "bytes": 636911,
@@ -394,12 +394,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step13_head-physics/notes.md": {
-      "bytes": 1372,
-      "sha256": "dc611a3208f68653cd02a23f0c0e0b9ed8c56090f32dfc7ed21f62d220ba1684"
+      "bytes": 1492,
+      "sha256": "3a20f9f383ee55698979a87b78059eb43bcc3901a9a21f54cb529545741edcbc"
     },
     "nine-axis/step13_head-physics/physics.json": {
-      "bytes": 10544,
-      "sha256": "5a83b89dd13a56e386fd969da29de36bdc98b92189edfa3d432cdefde8375bd5"
+      "bytes": 11343,
+      "sha256": "51809ad87cdf5a5143fda663338b2848bbc5d2fcd97f898f95cff064827f6adb"
     },
     "nine-axis/step13_head-physics/source.json": {
       "bytes": 164,
@@ -1402,8 +1402,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "shadow/step01_mask/character-shadowed.kra": {
-      "bytes": 3431139,
-      "sha256": "54ca8dfc1512294ea46667c110fe5701b0ce7957a03888a4e2d747134207f7e1"
+      "bytes": 4209496,
+      "sha256": "3c91df251e3769db745000aed993825d6b25616bbffb7687dfbac37e2e05136a"
     },
     "shadow/step01_mask/character-shadowed.png": {
       "bytes": 637679,

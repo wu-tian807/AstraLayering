@@ -292,7 +292,13 @@ test('a live route needs a completed nine-axis section and its final deliveries'
   await f.put('nine-axis/step01_preparation/.completed', '');
   await assert.rejects(tryExport(), /step13_head-physics\/\.completed/);
   await f.put('nine-axis/step13_head-physics/.completed', '');
+  await assert.rejects(tryExport(), /step14_head-coupling\/\.completed/);
+  await f.put('nine-axis/step14_head-coupling/.completed', '');
   await assert.rejects(tryExport(), /step13_head-physics\/physics\.json/);
+  await f.put('nine-axis/step13_head-physics/physics.json', '{}');
+  await f.put('nine-axis/step13_head-physics/notes.md', 'physics');
+  await f.put('nine-axis/step13_head-physics/source.json', '{}');
+  await assert.rejects(tryExport(), /step14_head-coupling\/coupling\.json/);
   assert.equal((await readdir(f.base)).includes('live-result'), false);
 });
 

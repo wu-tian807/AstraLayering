@@ -11,6 +11,7 @@ import { toolDefinition } from '../shared/harness/tool-config.ts';
 import type { PreparationSteps, ProcessGenerated, ReferenceChoice } from './preparation.ts';
 import { reuseReference } from './preparation-state.ts';
 import { isPng } from '../shared/png.ts';
+import { prepareSubject } from './subject.ts';
 
 async function readableImage(image: GeneratedImage | undefined): Promise<GeneratedImage> {
   if (!image) throw new Error('imagegen did not produce an image');
@@ -69,7 +70,7 @@ async function prepareImage(agents: Pick<AgentDispatcher, 'run'>, knowledge: Ret
   return { generated: checked.image !== undefined, reason: checked.reason };
 }
 
-export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): PreparationSteps {
+export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>, { subjectSelection = false } = {}): PreparationSteps {
   const referenceOutputSchema = {
     type: 'object', properties: { error: { type: ['string', 'null'] }, reason: { type: 'string' } },
     required: ['error', 'reason'], additionalProperties: false,
@@ -78,6 +79,7 @@ export function createPreparationSteps(agents: Pick<AgentDispatcher, 'run'>): Pr
   const cutout = stepKnowledge('part-layering', 'step04_cutout');
   const simplified = stepKnowledge('part-layering', 'step05_simplified'), base = stepKnowledge('part-layering', 'step06_base');
   return {
+    ...(subjectSelection ? { selectSubject: (image, directory, options) => prepareSubject(image, directory, options, agents) } : {}),
     generateStandardReference: async (mode, image, output, prompt, outputDirectory) => {
       await prepareImage(agents, mode === 'standard' ? standard : cutout, {
         step: 'part_standardize', name: mode === 'standard' ? '标准姿态' : '原图去背景', outputDirectory, prompt,

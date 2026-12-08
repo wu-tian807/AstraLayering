@@ -43,13 +43,13 @@ export function modelHarness(model:string,catalog:ModelCatalog={},key='模型'):
 export const modelSlots = [
   'preparation', 'part_draw', 'part_review', 'part_reduce', 'part_completion', 'part_completion_boundary_review',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
-  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis_plan', 'body_nine_axis',
+  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'nine_axis_head_coupling', 'body_nine_axis_plan', 'body_nine_axis',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
 export const isModelSlotKey = (key: string) => modelSlots.some(slot => modelSlotKey(slot) === key);
 export const defaultImageModelKey = 'default_image_model';
-export const imageModelKey = (step: string) => `${step}_image_model`;
+export const imageModelKey = (step: string) => `${step === 'part_subject_selection' ? 'part_standardize' : step}_image_model`;
 export function resolveModelDefaults(configuration: DefaultConfiguration): Readonly<Record<ModelSlot, string>> {
   const catalog=Object.fromEntries((['codex','claude','agv'] as const).map(h=>[h,{models:parseModelPatterns(configuration[`${h}_models`]||'',`example.env:${h}_models`)}]));
   return Object.freeze(Object.fromEntries(modelSlots.map(slot => {
@@ -61,7 +61,7 @@ export function resolveModelDefaults(configuration: DefaultConfiguration): Reado
 
 // Keep task identities for prompts, preflight, logs and session recovery.
 export const stepModelSlots = {
-  part_pose_judgment: 'preparation', part_standardize: 'preparation',
+  part_subject_selection: 'preparation', part_standardize: 'preparation',
   part_simplify: 'preparation', part_base_subject: 'preparation',
   part_initial_groups: 'part_groups', part_outline: 'part_draw', part_outline_review: 'part_review',
   part_outline_repair: 'part_draw', part_reduce: 'part_reduce', part_completion: 'part_completion',
@@ -81,6 +81,7 @@ export const stepModelSlots = {
   nine_axis_head_pitch: 'nine_axis_head',
   nine_axis_head_corners: 'nine_axis_head',
   nine_axis_head_physics: 'nine_axis_head_physics',
+  nine_axis_head_coupling: 'nine_axis_head_coupling',
   body_nine_axis_y: 'body_nine_axis',
   body_nine_axis_plan: 'body_nine_axis_plan',
   body_nine_axis_x: 'body_nine_axis',

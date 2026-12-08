@@ -57,6 +57,7 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (id === 'step10_head-pitch/up' || id === 'step10_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
     ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];
+  if (id === 'step14_head-coupling') return files(['coupling.json', 'source.json']);
   if (id === 'step13_head-physics') return files(['physics.json', 'notes.md', 'source.json']);
   if (id === 'step12_head-roll') return [...files(['deformers.json']), ...await textureDeliveries(directory)];
   if (id === 'step11_head-angle-xy') return [...files(['head-xy.json', 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
@@ -70,6 +71,7 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (section === 'clothing-part-layering' && step === clothingPreparationStep) return [references(root, 'clothing.png')];
   if (section === 'part-layering') {
+    if (step === partSteps.subject) return [join(root, step, 'selection.json'), references(root, 'subject.png')];
     if (step === partSteps.options) return [preparationOptionsPath(join(root, 'references'))];
     if (standardReferenceSteps.some(id => id === step)) return [references(root, 'standard.png')];
     if (step === partSteps.simplified) return [references(root, 'simplified-subject.png')];

@@ -29,7 +29,7 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
 - **`plan_body_nine_axis`**（[plan-tool.ts](plan-tool.ts) / [schema.json](tools/plan_body_nine_axis/schema.json)）读取真实合成图、骨架摘要和已保存方案，支持局部裁剪与缩放，提交时原子写入形变方式、头身正反绑和判断理由。
 - **`solve_body_x`**（[x-tool.ts](x-tool.ts) / [schema.json](tools/solve_body_x/schema.json)）按已保存的方案和骨架烘焙身体 X 轴，通过检验网格、锁脚精度和腿间距确定可用幅度。Step 04 的局部精修直接编辑累计 `deformers.json`。
 - **`solve_body_z`**（[z-tool.ts](z-tool.ts) / [schema.json](tools/solve_body_z/schema.json)）保留上游 X、Y 关键形，按方案烘焙身体侧倾，用网格、锁脚和头部挂接倾角约束行程。模型会保存 `secondaryCoupling` 的随动参数。
-- **`solve_body_lean`**（[lean-tool.ts](lean-tool.ts) / [schema.json](tools/solve_body_lean/schema.json)，仅注册在 `step06_body-lean`）保留上游 X、Y、Z、`headCoupling` 与 `secondaryCoupling`，求解并烘焙独立前后迫近参数 `ParamBodyDistance`（前倾为主、轻度后仰回弹），并校验网格、锁脚与 `head_mount` 等比缩放。
+- **`solve_body_lean`**（[lean-tool.ts](lean-tool.ts) / [schema.json](tools/solve_body_lean/schema.json)，仅注册在 `step06_body-lean`）保留上游 X、Y、Z、`headCoupling` 与 `secondaryCoupling`，一体化提供带 Y 标尺的中性图读取、独立前后迫近参数 `ParamBodyDistance` 求解烘焙、默认上限落盘（`leanDynamics`）及关键帧/连续帧/头身联动预览，并校验网格、锁脚与 `head_mount` 等比缩放。
 - **`edit_body_nine_axis`**（[edit-tool.ts](edit-tool.ts) / [schema.json](tools/edit_body_nine_axis/schema.json)）：
   - 支持多层嵌套组级 Warp（`create_warp` / `reparent` / `remove_warp`），改挂自动保持各轴画布形态。
   - 支持单轴（`x` / `y` / `z`）及两轴组合关键形编辑：`transform`（`translate`、`scale`、`shear`、`rotate`、`origin`）、软选择 `drag`、精确 `points`、`clip`、`bindings`、`interpolation`。
@@ -42,6 +42,6 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
 
 ## 模型与数据约定
 
-- 数据格式：`version: 2, kind: "body-nine-axis"`，校验与求值见 [body-nine-axis-model.js](../shared/body-nine-axis-model.js)，编辑操作见 [body-nine-axis-edit.js](../shared/body-nine-axis-edit.js)，渲染见 [body-nine-axis-render.js](../shared/body-nine-axis-render.js)。
+- 数据格式：`version: 2, kind: "body-nine-axis"`，校验与求值见 [body-nine-axis-model.js](../shared/body-nine-axis-model.js)，编辑操作见 [edit.js](edit.js)，渲染见 [body-nine-axis-render.js](../shared/body-nine-axis-render.js)。
 - 脖子（`neck`）保留在身体九轴中随身体运动；头部九轴内裁切到 `neck` 的下巴阴影在合体预览时自动按 UUID 映射到变形后的身体 `neck`。
 - X、Z 分别沿用身体方案中确定的形变方式和正反绑。各轴烘焙时写入本阶段的 `headCoupling`，Step 05 的累计 `deformers.json` 还保存次级随动参数 `secondaryCoupling`。

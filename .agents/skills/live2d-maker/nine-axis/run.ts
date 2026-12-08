@@ -30,6 +30,7 @@ import { headPitchDirections, headPitchStage, headPitchScope, headPitchPreviewSc
 import { finishHeadRoll } from './head-roll.ts';
 import { seedHeadPhysics, finishHeadPhysics } from './head-physics.ts';
 import { createEditHeadPhysicsTool, createViewHeadPhysicsTool } from './head-physics-tool.ts';
+import { createEditHeadCouplingTool, finishHeadCoupling, seedHeadCoupling } from './head-coupling.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headCornerScope, seedHeadCorners, buildHeadCorners, finishHeadCorners } from './head-corners.ts';
 import { createNineAxisViewTool, type PreviewScope } from './view-tool.ts';
@@ -54,7 +55,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { checkOutlineFiles, runOutline } from './outline.ts';
 import sharp from 'sharp';
 import { createStepDispatcher, runStepBatch } from '../shared/step-dispatch.ts';
-import { headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
 import { upperBodyBox } from './turn.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from './frame-tool.ts';
@@ -79,6 +80,7 @@ step10_head-pitch：从完整左右结果并发制作整个头部的 up/down；�
 step11_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
 step12_head-roll：从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
 step13_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
+step14_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数与平滑曲线。
 部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step02_video/references/angles.json。
 `;
 
@@ -219,8 +221,9 @@ export type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareF
   fitHeadPitch?:Partial<Record<HeadPitchDirection,FitHead>>;
   fitHeadCorners?: FitHead;
   physicsAgents?: Agents;
+  couplingAgents?: Agents;
   resolveInput?: (name: string, root: string) => Promise<TurnInput> };
-export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep].includes(step ?? '');
+export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep, headCouplingStep].includes(step ?? '');
 export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
   if (options.dryRun) return false;
   const target = options.step?.split('/')[0];
@@ -250,7 +253,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   if (branch && !(requested==='step10_head-pitch'&&!group&&(headPitchDirections as readonly string[]).includes(branch))
     && (requested !== 'step04_angles' || !nineAxisBranches.includes(branch as 'model' | 'video') || group && (branch !== 'model' || !axisGroups.includes(group))))
     throw Error('--step 子项支持 step04_angles/model、video、model/left|up|down，或 step10_head-pitch/up|down');
-  const singleStep = target ?? (requested === headPhysicsStep ? requested : undefined);
+  const singleStep = target ?? (requested === headPhysicsStep || requested === headCouplingStep ? requested : undefined);
   const steps = nineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7) }))
     .filter(step => !singleStep || stepName(step.number, step.note) === singleStep);
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
@@ -391,6 +394,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     'step11_head-angle-xy': 'step10_head-pitch',
     [headRollStep]: rollUpstream,
     [headPhysicsStep]: headRollStep,
+    [headCouplingStep]: headPhysicsStep,
   };
   try {
     const plan = await runSection({ directory, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
@@ -409,6 +413,22 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       },
       async step(step, status) {
         if (status === 'completed') return;
+        if (step.id === headCouplingStep) return async () => {
+          const prompt = stepKnowledge('nine-axis', step.id).render('main', {}, { taskRoot: task }).trim();
+          if (options.dryRun) return preview(prompt);
+          const rollDirectory = join(directory, headRollStep), physicsDirectory = join(directory, headPhysicsStep);
+          await checkDelivery(headRollStep);
+          await checkDelivery(headPhysicsStep);
+          const doc = await seedHeadCoupling(step.directory, rollDirectory, physicsDirectory, task);
+          const build = (signal: AbortSignal) => materialize(rollDirectory, { doc, textures: new Map() }, signal, 'studio');
+          const couplingAgents = dependencies.couplingAgents ?? (await preflight(), agents());
+          const verify = () => finishHeadCoupling(step.directory, rollDirectory, physicsDirectory, task);
+          await runAgentTurn(couplingAgents, directory, step.directory, {
+            step: 'nine_axis_head_coupling', knowledge: step.id, role: 'main', session: step.id, name: '头部联动配置', prompt,
+            tools: [createEditHeadCouplingTool(task, step.directory, physicsDirectory, doc, build)], verify,
+          }, options.signal);
+          summary = `nine-axis/${headCouplingStep}：头部联动配置已完成`;
+        };
         if (step.id === headPhysicsStep) return async () => {
           const prompt = stepKnowledge('nine-axis', step.id).render('main', {}, { taskRoot: task }).trim();
           if (options.dryRun) return preview(prompt);

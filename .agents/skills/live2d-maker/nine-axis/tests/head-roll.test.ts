@@ -109,33 +109,34 @@ test('roll keeps the authored head lift and all nested XY geometry at Z=0', () =
   }
 });
 
-test('Step12 authors a default head secondary gain and preserves explicitly authored values including zero', () => {
+test('Step12 generates pure geometry roll without hardcoding secondaryCoupling', () => {
   const upstream = corners();
-  assert.deepEqual(prepareHeadRoll(upstream).secondaryCoupling, { headXYToZ: DEFAULT_HEAD_XY_TO_Z });
-  assert.equal(upstream.secondaryCoupling, undefined);
-  for (const headXYToZ of [0, .8]) {
-    const authored = { ...upstream, secondaryCoupling: { headXYToZ } };
-    assert.equal(hasHeadSecondaryCoupling(authored), false);
-    const rolled = prepareHeadRoll(authored);
-    assert.deepEqual(rolled.secondaryCoupling, { headXYToZ });
-    assert.equal(hasHeadSecondaryCoupling(rolled), headXYToZ > 0);
-  }
+  const rolled = prepareHeadRoll(upstream);
+  assert.equal(rolled.secondaryCoupling, undefined);
+  assert.equal(hasHeadSecondaryCoupling(rolled), false);
+  const authored = { ...upstream, secondaryCoupling: { headXYToZ: .8 } };
+  assert.equal(prepareHeadRoll(authored).secondaryCoupling, undefined);
 });
 
-test('head secondary coupling accepts only a finite declared gain from zero to one', () => {
+test('head secondary coupling validates headXYToZ, curve, headXToZ and lagMs ranges', () => {
   const model = prepareHeadRoll(corners());
   for (const secondaryCoupling of [null, [], 1, 'on', { gain: .45 }, { headXYToZ: .45, gain: 1 },
-    ...[-.01, 1.01, NaN, Infinity, '0.45', null].map(headXYToZ => ({ headXYToZ }))]) {
+    ...[-.01, 1.01, NaN, Infinity, '0.45', null].map(headXYToZ => ({ headXYToZ })),
+    ...[.49, 2.01, NaN, '1'].map(curve => ({ curve })),
+    ...[-.31, .31, NaN].map(headXToZ => ({ headXToZ })),
+    ...[-1, 151, NaN].map(lagMs => ({ lagMs }))]) {
     assert.throws(() => validateHeadNineAxis({ ...model, secondaryCoupling }), /secondaryCoupling/);
   }
-  for (const secondaryCoupling of [{}, { headXYToZ: 0 }, { headXYToZ: 1 }]) {
+  for (const secondaryCoupling of [{}, { headXYToZ: 0 }, { headXYToZ: 1, curve: 1.4, headXToZ: .12, lagMs: 60 }]) {
     assert.deepEqual(validateHeadNineAxis({ ...model, secondaryCoupling }).secondaryCoupling, secondaryCoupling);
   }
 });
 
-test('head roll follows diagonal X/Y once and never feeds back into X/Y or into its base roll', () => {
-  const upstream = withHeadLift(18), model = prepareHeadRoll(upstream);
+test('head roll follows diagonal X/Y and optional horizontal X->Z with configurable curve and never feeds back into X/Y', () => {
+  const upstream = withHeadLift(18), bare = prepareHeadRoll(upstream);
+  const model = { ...bare, secondaryCoupling: { headXYToZ: DEFAULT_HEAD_XY_TO_Z } };
   const input = { x: 30, y: 25, z: 4 };
+  assert.equal(hasHeadSecondaryCoupling(bare), false);
   assert.equal(hasHeadSecondaryCoupling(model), true);
   const roll = 13.5;
   assert.deepEqual(evaluateHeadCoupledPose(model, input), { ...input, z: 4 - roll, inducedZ: -roll });
@@ -148,13 +149,17 @@ test('head roll follows diagonal X/Y once and never feeds back into X/Y or into 
   const mid = evaluateHeadCoupledPose(model, { x: 15, y: 12.5, z: 4 });
   assert.ok(Math.abs(mid.inducedZ + 5.482704) < 1e-6);
   assert.ok(Math.abs(mid.inducedZ) > .25 * roll);
+  // Higher curve (> 1) softens mid-range tilt for dignified/composed characters.
+  const smoothMid = evaluateHeadCoupledPose(model, { x: 15, y: 12.5, z: 4 }, { curve: 1.4 });
+  assert.ok(Math.abs(smoothMid.inducedZ) < .25 * roll);
+  // Horizontal X->Z micro-tilt activates even at y = 0.
+  const horizontalTilt = evaluateHeadCoupledPose(bare, { x: 30, y: 0, z: 0 }, { headXToZ: .2 });
+  assert.deepEqual(horizontalTilt, { x: 30, y: 0, z: 3, inducedZ: 3 });
   assert.deepEqual(evaluateHeadCoupledPose(model, { x: 15, y: -12.5 }),
     { x: 15, y: -12.5, z: -mid.inducedZ, inducedZ: -mid.inducedZ });
   assert.deepEqual(evaluateHeadCoupledPose(model, input, { secondaryCoupling: false }), { ...input, inducedZ: 0 });
   assert.deepEqual(evaluateHeadCoupledPose(model, input, { headXYToZ: 0 }), { ...input, inducedZ: 0 });
-  const legacy = { ...model, secondaryCoupling: undefined };
-  assert.equal(hasHeadSecondaryCoupling(legacy), false);
-  assert.deepEqual(evaluateHeadCoupledPose(legacy, input), { ...input, inducedZ: 0 });
+  assert.deepEqual(evaluateHeadCoupledPose(bare, input), { ...input, inducedZ: 0 });
   assert.deepEqual(evaluateHeadCoupledPose(upstream, input, { headXYToZ: 1 }), { ...input, z: 0, inducedZ: 0 });
   assert.deepEqual(input, { x: 30, y: 25, z: 4 });
 });
@@ -184,7 +189,7 @@ test('the deterministic roll step requires completed corners and can retry using
   assert.deepEqual((await readdir(output)).sort(), ['.completed', 'deformers.json']);
   const modelPath = join(output, 'deformers.json'), saved = await readFile(modelPath, 'utf8');
   assert.deepEqual(JSON.parse(saved), kraReferences(prepareHeadRoll(original)));
-  assert.deepEqual(JSON.parse(saved).secondaryCoupling, { headXYToZ: DEFAULT_HEAD_XY_TO_Z });
+  assert.equal(JSON.parse(saved).secondaryCoupling, undefined);
   await rename(marker, join(nine, upstream, '.running'));
   await runWorkflow(options, dependencies);
   assert.equal(await readFile(modelPath, 'utf8'), saved);

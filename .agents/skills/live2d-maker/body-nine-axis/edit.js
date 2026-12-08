@@ -10,7 +10,7 @@ import {
   lattice,
   validateBodyNineAxis,
   warpPoint,
-} from './body-nine-axis-model.js';
+} from '../shared/body-nine-axis-model.js';
 
 const pairs = a => Array.from({ length: a.length / 2 }, (_, i) => [a[i * 2], a[i * 2 + 1]]);
 const number = (v, name) => {

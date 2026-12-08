@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
-import { editBodyNineAxis } from '../shared/body-nine-axis-edit.js';
+import { editBodyNineAxis } from './edit.js';
 import { writeAtomic } from '../shared/part/groups.ts';
 import {
   BODY_AXIS_LIMIT,
@@ -62,20 +62,7 @@ export type BodyEditOptions = {
   scale?: BodyScale;
   taskRoot?: string;
   bindKra?: boolean;
-  allowLean?: boolean;
 };
-
-function editDefinition(allowLean: boolean) {
-  const def = toolDefinition('edit_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url)));
-  if (!allowLean) {
-    const opProps = (def.inputSchema.properties as Record<string, any> | undefined)?.operations?.items?.properties;
-    if (opProps) {
-      delete opProps.lean;
-      if (opProps.axis?.enum) opProps.axis.enum = ['x', 'z'];
-    }
-  }
-  return def;
-}
 
 /** Edit tool for body nine-axis authoring:
  * Pure `edit` workflow (no fit tool). Supports hierarchical group Warp deformers
@@ -93,10 +80,9 @@ export function createBodyEditTool(
   const scale = options.scale ?? defaultBodyScale();
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const bindKra = options.bindKra ?? true;
-  const allowLean = options.allowLean ?? basename(directory) === 'step06_body-lean';
 
   return {
-    ...editDefinition(allowLean),
+    ...toolDefinition('edit_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(value, signal) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as {
@@ -133,15 +119,14 @@ export function createBodyEditTool(
         const operations = structuredClone(args.operations);
         if (Array.isArray(operations)) {
           for (const op of operations) {
-            if (!allowLean && (op?.lean !== undefined || op?.axis === 'lean')) {
-              throw Error('当前步骤不支持编辑 lean 参数');
+            if (op?.lean !== undefined || op?.axis === 'lean') {
+              throw Error('edit_body_nine_axis 不支持编辑 lean 参数，请使用 solve_body_lean');
             }
             if (['points', 'drag', 'transform'].includes(op?.action)) {
-              const x = op.x ?? 0, y = op.y ?? 0, z = op.z ?? 0, lean = op.lean ?? 0;
+              const x = op.x ?? 0, y = op.y ?? 0, z = op.z ?? 0;
               if (x < scale.x[0] || x > scale.x[1]) throw Error(`x 须在 ${scale.x[0]} 至 ${scale.x[1]} 之间`);
               if (y < scale.y[0] || y > scale.y[1]) throw Error(`y 须在 ${scale.y[0]} 至 ${scale.y[1]} 之间`);
               if (z < scale.z[0] || z > scale.z[1]) throw Error(`z 须在 ${scale.z[0]} 至 ${scale.z[1]} 之间`);
-              if (lean < -BODY_AXIS_LIMIT || lean > BODY_AXIS_LIMIT) throw Error(`lean 须在 ${-BODY_AXIS_LIMIT} 至 ${BODY_AXIS_LIMIT} 之间`);
             }
           }
         }
@@ -225,7 +210,6 @@ export function createBodyEditTool(
             keys: Object.keys(n.keyforms),
             keysY: Object.keys(n.keyformsY ?? {}),
             keysZ: Object.keys(n.keyformsZ ?? {}),
-            ...(allowLean || n.keyformsLean ? { keysLean: Object.keys(n.keyformsLean ?? {}) } : {}),
             keysXY: Object.keys(n.keyformsXY ?? {}),
             keysXZ: Object.keys(n.keyformsXZ ?? {}),
             keysYZ: Object.keys(n.keyformsYZ ?? {}),

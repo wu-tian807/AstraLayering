@@ -64,6 +64,7 @@ const routeIndex=id=>runnableStages.findIndex(stage=>stage.id===id);
 const visibleStage=index=>{
  const section=data.sections[index];
  const id=stages[index].id;
+ if(id.startsWith('clothing-'))return workflowSectionVisible(id,data.run,data.clothingRequired===true);
  const observed=section?.status==='running'||section?.status==='throttled'
   ||Object.keys(section?.previews??{}).length>0||workflowSectionHasProducts(id,archivedFiles,data.fileVersions);
  return workflowSectionVisible(id,data.run,observed);
@@ -230,7 +231,7 @@ async function readTaskSnapshot(version,force) {
  if(version!==refreshVersion)return;
  const fingerprint=JSON.stringify({next,tasks});
  // Interaction may defer artifact redraws, but must never hide a stopped runner.
- const executionState=value=>JSON.stringify([value.status,value.runnerAlive,value.lockHeld,value.run?.live,value.run?.normalDepth,value.run?.clothingMode,value.clothingSkipReason,value.run?.from,value.run?.to,(value.sections||[]).map(section=>[section.id,section.status,section.states,section.krita])]);
+ const executionState=value=>JSON.stringify([value.status,value.runnerAlive,value.lockHeld,value.run?.live,value.run?.normalDepth,value.run?.clothingMode,value.clothingSkipReason,value.clothingRequired,value.subjectSelection,value.run?.from,value.run?.to,(value.sections||[]).map(section=>[section.id,section.status,section.states,section.krita])]);
  const executionChanged=executionState(next)!==executionState(data);
  const focused=document.activeElement;
  const treeControl=focused?.dataset?.treeSearch!==undefined?'data-tree-search':focused?.dataset?.treeDepth!==undefined?'data-tree-depth':null;
@@ -399,7 +400,18 @@ function reviewNodes(index,children) {
  }
  return html+(skipping?'</div>':'');
 }
+function subjectPanel() {
+ const selection=data.subjectSelection;
+ if(!selection)return '';
+ const title={single:'沿用原图',fuse:'多视图融合',blocked:'输入阻断'}[selection.mode];
+ return `<div class="subject-selection ${selection.mode==='blocked'?'subject-blocked':''}">
+ <strong>${title}</strong>
+ ${selection.mode==='blocked'?`<p>${esc(selection.reason)}</p>`:''}
+ ${selection.image?`<img class="subject-image" src="${artifact(selection.image)}" alt="融合后的正面主体">`:''}
+ </div>`;
+}
 function stepNode(index,step,nested=false) {
+ if(index===0&&step.id==='subject'&&data.sections[0]&&data.sections[0].states?.subject===undefined)return '';
  const status=observedDisplayStatus(index,step.status,step.id);
  if(step.status==='skipped')return `<section class="step-node nested skipped-node" data-node="${index}:${step.id}"><div class="skipped-heading"><span class="phase-mark">${icon('arrow')}</span><h3>${esc(step.title)}</h3><small>无需执行</small></div></section>`;
  if(stages[index].id==='nine-axis')return nineAxisStepCard(step,{index,esc,icon,statusMark,statusLabel,content:nineAxisContent,
@@ -416,10 +428,11 @@ function stepNode(index,step,nested=false) {
  ${step.id!=='layers'&&(step.note||['standard','simplified','base','clothing'].includes(step.id))?`<p class="step-summary" ${step.note?`title="${esc(step.note)}"`:'aria-hidden="true"'}>${esc(step.note)}</p>`:''}
  ${step.id==='standard'&&!available(stepArtifacts[index][step.id]).some(item=>item.kind==='image')?'<p class="archive-gap" title="人物准备阶段执行后展示标准参考图">尚无标准参考图</p>':''}
  ${context}
+ ${index===0&&step.id==='subject'?subjectPanel():''}
  ${reportEvidence(index,step.id)}
  ${artifacts(stages[index].id==='shadow'?[...rasterItems(index,step.id),...shadowInspectionArtifacts(data.files)]:rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
- ${data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
+ ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
  ${processArtifacts(index,step)}
  </div>
  `}
@@ -545,7 +558,7 @@ function projectPage() {
  const column=(kind,title,html)=>html?`<div class="overview-column ${kind}"><small class="overview-column-title">${title}</small>${html}</div>`:'';
  const lanes=[{name:'人物线',stages:[1]},{name:'衣服线',stages:[2,3]}].map(lane=>({...lane,html:cards(lane.stages)})).filter(lane=>lane.html);
  return `${pageHeading()}${preparationPanel()}${runNotice()}<section class="section-overview">
- <div class="overview-heading"><div><h2>管线执行</h2><p>${data.clothingSkipReason?'组装直接沿用人物线的分层稿。':'人物分块准备完成后，人物线与衣服线并行，在穿戴组装合流。'}</p></div></div>
+ <div class="overview-heading"><div><h2>管线执行</h2><p>${data.clothingSkipReason?'组装直接沿用人物线的分层稿。':data.clothingRequired?'人物分块准备完成后，人物线与衣服线并行，在穿戴组装合流。':'衣服管线会在素体步骤确认需要拆衣后显示。'}</p></div></div>
  <div class="overview-flow">${column('overview-start','共同准备',cards([0]))}${lanes.length?`<div class="overview-lanes">${lanes.map(lane=>`<div class="overview-lane"><small class="overview-column-title">${lane.name}</small><div class="overview-lane-cards">${lane.html}</div></div>`).join('')}</div>`:''}${column('overview-merge','合流',cards(mergeStages))}</div><p class="route-summary">${data.run?`本次路线：${esc(stages.find(stage=>stage.id===data.run.from)?.name)} → ${esc(stages.find(stage=>stage.id===data.run.to)?.name)}${workflowSectionVisible('normal-depth',data.run,false)&&data.run.to!=='normal-depth'?' · 含模拟光照':''}`:'尚未保存执行路线'}；可在“执行参数”中保存下一次执行的设置。</p></section>`;
 }
 // The section's machine-wide Krita slot, beside its own execution state:
@@ -875,7 +888,7 @@ function executionFields(run) {
    <option value="true" ${run?.standard===true?'selected':''}>标准化姿态</option>
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
- <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。</p>
+ <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
  <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>${run?'保存后用于下次运行，需要开启姿态标准化。':'对应首次启动的 --live，需要开启姿态标准化。'}</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>

@@ -74,12 +74,11 @@
             "maximum": 32
           },
           "axis": {
-            "enum": ["x", "z", "lean"]
+            "enum": ["x", "z"]
           },
           "x": { "type": "number" },
           "y": { "type": "number" },
           "z": { "type": "number" },
-          "lean": { "type": "number" },
           "spatial": {
             "enum": ["linear", "smooth"]
           },

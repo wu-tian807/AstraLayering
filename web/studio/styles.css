@@ -1002,13 +1002,22 @@ dialog select {
 #body-nine-axis-notes { white-space: pre-line; overflow-wrap: anywhere; }
 #body-nine-axis-controls .toggle { margin-top: 10px; }
 .body-axis + .body-axis { margin-top: 13px; }
-.body-axis .nine-param { grid-template-columns: 53px minmax(0,1fr) 36px; }
+.body-axis .nine-param { grid-template-columns: 53px minmax(0,1fr) 42px; }
 .body-axis input[type="range"] { --fill: 0%; }
 .body-axis input[type="range"]:disabled { opacity: .45; cursor: default; }
 .body-axis output { text-align: right; font-variant-numeric: tabular-nums; }
+.body-axis .axis-value-input { width: 100%; min-width: 0; padding: 1px 2px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; text-align: right; font: inherit; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.body-axis .axis-value-input::-webkit-inner-spin-button,
+.body-axis .axis-value-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.body-axis .axis-value-input:hover { border-color: var(--line); }
+.body-axis .axis-value-input:focus { border-color: var(--accent); background: #1d212b; outline: none; }
 .body-axis .nine-keys { margin-left: 53px; }
 .body-axis .nine-keys > div { display: grid; width: 100%; grid-template-columns: repeat(auto-fit,minmax(32px,1fr)); }
 .body-axis .nine-keys button { min-width: 32px; padding-inline: 4px; }
+.lean-limits { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.lean-limits h4 { margin: 0; font-size: 11px; font-weight: 500; color: var(--muted); }
+.body-axis.compact + .body-axis.compact { margin-top: 6px; }
+.body-axis.compact .nine-param { margin: 3px 0; }
 .body-rig-overlay polyline, .body-rig-overlay circle { stroke: #ffcf72; stroke-width: 2; }
 .body-rig-overlay polyline { fill: none; }
 .body-rig-overlay circle { fill: #343021; }
@@ -1069,6 +1078,7 @@ dialog select {
 .nine-part em { margin-left: auto; font-style: normal; font-size: 10px; color: #c49a52; }
 .nine-dirty { color: #ffcf5a; }
 #nine-axis-reset { margin-top: 4px; }
+#nine-axis-coupling-reason { margin: 2px 0 4px; font-size: 11px; line-height: 1.4; }
 /* The base folder the project list reads, above the list. */
 .project-base { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0 12px; font-size: 12px; }
 #project-directory { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }

@@ -1,10 +1,10 @@
-import type { CastShadow, HeadNineAxis, Point } from './nine-axis-model.js';
+import type { CastShadow, HeadNineAxis, HeadSecondaryCoupling, Point } from './nine-axis-model.js';
 
 export type BodyLevel = 'body' | 'clothing';
 export type BodyHeadCoupling = { gain?: Partial<Record<'x' | 'y' | 'z', number>>; lagMs?: number };
 export type ResolvedBodyHeadCoupling = { gain: Record<'x' | 'y' | 'z', number>; lagMs: number };
-export type BodySecondaryCoupling = { headXYToZ?: number; bodyXToZ?: { gain?: number; lagMs?: number } };
-export type ResolvedBodySecondaryCoupling = { headXYToZ: number; bodyXToZ: { gain: number; lagMs: number } };
+export type BodySecondaryCoupling = { bodyXToZ?: { gain?: number; lagMs?: number }; bodyXToY?: number };
+export type ResolvedBodySecondaryCoupling = { bodyXToZ: { gain: number; lagMs: number }; bodyXToY: number };
 
 export interface BodyWarpGrid {
   id: string;
@@ -48,6 +48,21 @@ export interface BodyGuides {
   bodyBounds: number[];
 }
 
+export interface BodyLeanDynamics {
+  holdStiffness?: number;
+  holdDamping?: number;
+  returnStiffness?: number;
+  returnDamping?: number;
+  nodImpulse?: number;
+  nodStiffness?: number;
+  nodDamping?: number;
+  maxNodDeg?: number;
+  forwardMax?: number;
+  forwardBodyYMax?: number;
+  backwardMax?: number;
+}
+export type ResolvedBodyLeanDynamics = Required<BodyLeanDynamics>;
+
 export interface BodyNineAxis {
   version: 2;
   kind: 'body-nine-axis';
@@ -63,6 +78,7 @@ export interface BodyNineAxis {
   headMount?: { nodeId: string; pivot: Point };
   headCoupling?: BodyHeadCoupling;
   secondaryCoupling?: BodySecondaryCoupling;
+  leanDynamics?: BodyLeanDynamics;
   parameters?: any[];
   levels: { id: string; name?: string; includes: BodyLevel[] }[];
   notes?: string;
@@ -76,8 +92,12 @@ export function bodyNodes(doc: BodyNineAxis): BodyWarpGrid[];
 export function bodyDescendants(doc: BodyNineAxis, id: string): Set<string>;
 export function validateBodyNineAxis(doc: any): BodyNineAxis;
 export function validateBodyHeadCoupling(coupling: unknown): BodyHeadCoupling;
+export const DEFAULT_BODY_LEAN_DYNAMICS: Readonly<ResolvedBodyLeanDynamics>;
 export function resolveBodyHeadCoupling(doc?: Pick<BodyNineAxis, 'headCoupling'>): ResolvedBodyHeadCoupling;
 export function resolveBodySecondaryCoupling(doc?: Pick<BodyNineAxis, 'secondaryCoupling'>): ResolvedBodySecondaryCoupling;
+export function resolveBodyLeanDynamics(doc?: Pick<BodyNineAxis, 'leanDynamics'>): ResolvedBodyLeanDynamics;
+export function evaluateBodyLeanCoupledY(doc: BodyNineAxis, baseY: number, lean?: number,
+  options?: { secondaryCoupling?: boolean; dynamics?: BodyLeanDynamics }): number;
 export type BodyPose = { x: number; y: number; z: number };
 export type BodyCoupledPoseInput = Partial<BodyPose> & { head?: Partial<BodyPose> };
 export type BodyCoupledPose = BodyPose & {
@@ -86,9 +106,10 @@ export type BodyCoupledPose = BodyPose & {
   timing: { primaryLagMs: number; secondaryLagMs: number };
 };
 export function bodyCouplingHeadRanges(headDoc?: HeadNineAxis): Record<keyof BodyPose, { min: number; max: number }>;
-export function hasBodySecondaryCoupling(doc?: BodyNineAxis, headDoc?: HeadNineAxis): boolean;
+export function hasBodySecondaryCoupling(doc?: BodyNineAxis): boolean;
+export function evaluateBodyZPrimary(doc: BodyNineAxis, headDoc: HeadNineAxis | null | undefined, headZ: number): number;
 export function evaluateBodyCoupledPose(doc: BodyNineAxis, headDoc?: HeadNineAxis, input?: BodyCoupledPoseInput,
-  options?: { coupleHead?: boolean; secondaryCoupling?: boolean }): BodyCoupledPose;
+  options?: { coupleHead?: boolean; secondaryCoupling?: boolean; headSecondaryCoupling?: boolean; headCoupling?: HeadSecondaryCoupling | null }): BodyCoupledPose;
 export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): Record<string, Point[] | number[][]>;
 export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): number[];
 export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, lean?: number | Float32Array, out?: Float32Array): Float32Array;

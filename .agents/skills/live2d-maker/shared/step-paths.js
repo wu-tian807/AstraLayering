@@ -14,7 +14,7 @@ export const stepPath = (name, ...items) => [name, ...items].join('/');
 // The part sections' steps. Clothing parts use the same numbers; their single
 // preparation step leaves 02–07 unused.
 export const partSteps = {
-  original: 'step01_original', options: 'step02_options', pose: 'step03_pose', standard: 'step04_standard',
+  original: 'step01_original', options: 'step02_options', subject: 'step03_subject', standard: 'step04_standard',
   cutout: 'step04_cutout', passthrough: 'step04_passthrough',
   simplified: 'step05_simplified', base: 'step06_base', ready: 'step07_ready',
   initial: 'step08_initial', outline: 'step09_outline', reduce: 'step10_reduce', completion: 'step11_completion',

@@ -19,12 +19,11 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import type { BodyBuilt } from './kra-materials.ts';
-import { bodyRigPose } from '../shared/body-nine-axis-rig.js';
+import { bodyRigPose } from '../shared/body-pose/index.js';
 import type { HeadNineAxis, Point } from '../shared/nine-axis-model.js';
 import { readBodyRig } from './rig-tool.ts';
 import { readBodyXState } from './x-tool.ts';
 import { readBodyZState } from './z-tool.ts';
-import { readBodyLeanState } from './lean-tool.ts';
 
 const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'shared');
 const three = dirname(fileURLToPath(import.meta.resolve('three')));
@@ -68,7 +67,7 @@ try {
 </script></body></html>`;
 
 type HeadPose = { x?: number; y?: number; z?: number };
-type FrameArgs = { x?: number; y?: number; z?: number; lean?: number; head?: HeadPose };
+type FrameArgs = { x?: number; y?: number; z?: number; head?: HeadPose };
 type ViewArgs = FrameArgs & {
   frames?: FrameArgs[];
   showHead?: boolean;
@@ -101,23 +100,12 @@ function checkHeadPose(head: unknown) {
   if (![x, y, z].every(v => typeof v === 'number' && Number.isFinite(v))) throw Error('head.x/y/z 须为有限数字');
 }
 
-function framePose(args: ViewArgs, doc: BodyNineAxis, headDoc?: HeadNineAxis, allowLean = false) {
+function framePose(args: ViewArgs, doc: BodyNineAxis, headDoc?: HeadNineAxis) {
   checkHeadPose(args.head);
   for (const axis of ['x', 'y', 'z'] as const) {
     if (args[axis] !== undefined) checkAxis(args[axis], axis, doc, 'ParamBodyAngle' + axis.toUpperCase());
   }
-  if (!allowLean && args.lean !== undefined) throw Error('当前步骤不支持 lean 参数');
-  const lean = args.lean === undefined ? 0 : checkAxis(args.lean, 'lean', doc, 'ParamBodyDistance');
-  return { ...evaluateBodyCoupledPose(doc, headDoc, args, { coupleHead: args.coupleHead, secondaryCoupling: args.secondaryCoupling }), lean };
-}
-
-function viewDefinition(allowLean: boolean) {
-  const def = toolDefinition('view_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url)), allowLean ? [] : ['lean']);
-  if (!allowLean) {
-    const frames = (def.inputSchema.properties as Record<string, any> | undefined)?.frames;
-    if (frames?.items?.properties) delete frames.items.properties.lean;
-  }
-  return def;
+  return evaluateBodyCoupledPose(doc, headDoc, args, { coupleHead: args.coupleHead, secondaryCoupling: args.secondaryCoupling });
 }
 
 export function createBodyViewTool(
@@ -126,36 +114,35 @@ export function createBodyViewTool(
   build: () => Promise<BodyBuilt>,
   session?: Browser,
   defaultLevel: 'body' | 'full' = 'full',
-  options: { allowLean?: boolean } = {},
 ): FunctionTool {
-  const allowLean = options.allowLean ?? basename(directory) === 'step06_body-lean';
   return {
-    ...viewDefinition(allowLean),
+    ...toolDefinition('view_body_nine_axis', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(value, signal, context) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
       const args = value as ViewArgs;
+      if ('lean' in (args as Record<string, unknown>)) throw Error('view_body_nine_axis 不支持 lean 参数，请使用 solve_body_lean');
       for (const option of ['coupleHead', 'secondaryCoupling'] as const) {
         if (args[option] !== undefined && typeof args[option] !== 'boolean') throw Error(option + ' 须为布尔值');
       }
 
       if (args.frames !== undefined) {
-        const { frames, x, y, z, lean, head, ...common } = args;
-        if (x !== undefined || y !== undefined || z !== undefined || lean !== undefined || head !== undefined) {
-          throw Error(allowLean ? 'frames 和顶层 x/y/z/lean/head 不能同时使用' : 'frames 和顶层 x/y/z/head 不能同时使用');
+        const { frames, x, y, z, head, ...common } = args;
+        if (x !== undefined || y !== undefined || z !== undefined || head !== undefined) {
+          throw Error('frames 和顶层 x/y/z/head 不能同时使用');
         }
         if (!Array.isArray(frames) || !frames.length || frames.length > 16 || frames.some(f => !f || typeof f !== 'object' || Array.isArray(f))) {
-          throw Error(allowLean ? 'frames 须为 1 至 16 个 {x?,y?,z?,lean?,head?}' : 'frames 须为 1 至 16 个 {x?,y?,z?,head?}');
+          throw Error('frames 须为 1 至 16 个 {x?,y?,z?,head?}');
         }
         const snapshot = await build();
         const results: any[] = [];
         const browser = session ?? await chromium.launch({ args: browserArgs });
         try {
-          const single = createBodyViewTool(directory, observationDirectory, async () => snapshot, browser, defaultLevel, { allowLean });
-          const allowedKeys = allowLean ? ['x', 'y', 'z', 'lean', 'head'] : ['x', 'y', 'z', 'head'];
+          const single = createBodyViewTool(directory, observationDirectory, async () => snapshot, browser, defaultLevel);
+          const allowedKeys = ['x', 'y', 'z', 'head'];
           for (const frame of frames) {
             signal.throwIfAborted();
             if (Object.keys(frame).some(key => !allowedKeys.includes(key))) {
-              throw Error(allowLean ? 'frame 只接受 x、y、z、lean、head' : 'frame 只接受 x、y、z、head');
+              throw Error('frame 只接受 x、y、z、head');
             }
             const rendered = await single.execute({ ...common, ...frame }, signal, context);
             const info = rendered.contentItems[0];
@@ -168,10 +155,9 @@ export function createBodyViewTool(
         const root = context?.root ?? taskRootOf(directory);
         const labelFor = (r: any) => {
           const label = (value: number) => Math.round(value * 100) / 100;
-          const d = allowLean && (r.lean || results.some(item => item.lean)) ? ` BD=${label(r.lean ?? 0)}` : '';
           const h = r.head && (args.coupleHead || r.head.x || r.head.y || r.head.z)
             ? ` H(${[r.head.x, r.head.y, r.head.z].map(label).join(',')})` : '';
-          return `BX=${label(r.x)} BY=${label(r.y)} BZ=${label(r.z)}${d}${h}`;
+          return `BX=${label(r.x)} BY=${label(r.y)} BZ=${label(r.z)}${h}`;
         };
         const labels = results.map(labelFor);
         const columns = Math.min(4, results.length);
@@ -225,7 +211,7 @@ export function createBodyViewTool(
 
       const built = await build();
       const doc = validateBodyNineAxis(structuredClone(built.doc));
-      const { x, y, z, lean, head, channels } = framePose(args, doc, built.headDoc, allowLean);
+      const { x, y, z, head, channels } = framePose(args, doc, built.headDoc);
       const staticHead = built.studioLayers?.filter(layer => layer.headMounted && !layer.groupMask) ?? [];
       const showHead = args.showHead ?? (!!built.headDoc || !!staticHead.length);
       if (args.showRig !== undefined && typeof args.showRig !== 'boolean') throw Error('showRig 须为布尔值');
@@ -282,13 +268,13 @@ export function createBodyViewTool(
       const curves = new Map<string, Float32Array>();
       const grids = gridIds.map(id => {
         const node = allNodes.find(n => n.id === id)!;
-        const pts = evaluateBodyPoints(doc, node, x, y, z, 1, lean);
+        const pts = evaluateBodyPoints(doc, node, x, y, z, 1);
         const points: number[][] = [];
         for (let i = 0; i < pts.length; i += 2) {
           points.push([Math.round(pts[i] * 10) / 10, Math.round(pts[i + 1] * 10) / 10]);
         }
-        curves.set(id, evaluateBodyPoints(doc, node, x, y, z, 5, lean));
-        const local = bodyKeyformAt(node, x, y, z, lean);
+        curves.set(id, evaluateBodyPoints(doc, node, x, y, z, 5));
+        const local = bodyKeyformAt(node, x, y, z);
         const localPoints = points.map((_, i) => [Math.round(local[i * 2] * 10) / 10, Math.round(local[i * 2 + 1] * 10) / 10]);
         return { id, cols: node.cols, rows: node.rows, points, ...(node.parent ? { parent: node.parent, localPoints } : {}) };
       });
@@ -297,15 +283,12 @@ export function createBodyViewTool(
       const sy = (val: number) => ((val - y0) * scale).toFixed(1);
       const rigRecord = args.showRig ? await readBodyRig(directory) ?? await readBodyRig(join(dirname(directory), 'step02_body-y')) : undefined;
       const stepName = basename(directory);
-      const xDirectory = stepName === 'step05_body-z' || stepName === 'step06_body-lean' ? join(dirname(directory), 'step04_body-x') : directory;
-      const zDirectory = stepName === 'step06_body-lean' ? join(dirname(directory), 'step05_body-z') : directory;
+      const xDirectory = stepName === 'step05_body-z' ? join(dirname(directory), 'step04_body-x') : directory;
       const bodyX = rigRecord ? await readBodyXState(xDirectory) : undefined;
-      const bodyZ = rigRecord ? await readBodyZState(zDirectory) : undefined;
-      const bodyLean = rigRecord && allowLean ? await readBodyLeanState(directory) : undefined;
+      const bodyZ = rigRecord ? await readBodyZState(directory) : undefined;
       const rig = rigRecord && bodyRigPose(rigRecord, rigRecord.solveY, rigRecord.diagnostics, y,
         bodyX && { value: x, poses: bodyX.solveX, diagnostics: bodyX.diagnostics, plan: bodyX.plan },
-        bodyZ && { value: z, poses: bodyZ.solveZ, diagnostics: bodyZ.diagnostics, plan: bodyZ.plan },
-        bodyLean && { value: lean, poses: bodyLean.solveLean, diagnostics: bodyLean.diagnostics });
+        bodyZ && { value: z, poses: bodyZ.solveZ, diagnostics: bodyZ.diagnostics, plan: bodyZ.plan });
       const rigOverlay = rig ? drawRig(rig, sx, sy, width) : '';
       const overlay = grids.length || rigOverlay
         ? `<svg width="${width}" height="${height}">${grids.map(({ id, cols, rows, points }) => {
@@ -352,7 +335,7 @@ export function createBodyViewTool(
                 x,
                 y,
                 z,
-                lean,
+                lean: 0,
                 head,
                 showHead,
                 level,
@@ -404,7 +387,6 @@ export function createBodyViewTool(
               x,
               y,
               z,
-              ...(allowLean ? { lean } : {}),
               head,
               channels,
               showHead,

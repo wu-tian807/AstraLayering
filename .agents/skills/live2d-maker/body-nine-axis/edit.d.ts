@@ -1,4 +1,4 @@
-import type { BodyNineAxis, BodyWarpGrid } from './body-nine-axis-model.js';
+import type { BodyNineAxis, BodyWarpGrid } from '../shared/body-nine-axis-model.js';
 
 export type BodyFormField = 'keyforms' | 'keyformsY' | 'keyformsZ' | 'keyformsLean' | 'keyformsXY' | 'keyformsXZ' | 'keyformsYZ';
 export function bodyFormKey(x?: number, y?: number, z?: number, lean?: number): [BodyFormField, string];

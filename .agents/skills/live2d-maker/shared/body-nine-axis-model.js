@@ -1,5 +1,4 @@
 import {
-  DEFAULT_HEAD_XY_TO_Z,
   HEAD_ROLL_LIMIT,
   checkWarpGeometry,
   createGridDeformer,
@@ -13,6 +12,7 @@ import {
   meshIndices,
   nodes as bodyNodes,
   refine,
+  resolveHeadSecondaryCoupling,
   span,
   warpPoint,
 } from './nine-axis-model.js';
@@ -41,13 +41,13 @@ export function validateBodyHeadCoupling(coupling) {
 }
 
 export function resolveBodyHeadCoupling(doc) {
-  return { gain: { x: 1, y: .45, z: 1, ...doc?.headCoupling?.gain }, lagMs: doc?.headCoupling?.lagMs ?? 110 };
+  return { gain: { x: 1, y: .68, z: 1, ...doc?.headCoupling?.gain }, lagMs: doc?.headCoupling?.lagMs ?? 110 };
 }
 
 export function resolveBodySecondaryCoupling(doc) {
   const value = doc?.secondaryCoupling;
-  return { headXYToZ: value?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z,
-    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 } };
+  return { bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 },
+    bodyXToY: value?.bodyXToY ?? .16 };
 }
 
 function validateSecondaryCoupling(value) {
@@ -55,7 +55,8 @@ function validateSecondaryCoupling(value) {
     throw Error('secondaryCoupling 与 bodyXToZ 须为对象');
   }
   for (const [key, input, maximum] of [
-    ['headXYToZ', value.headXYToZ, 1], ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
+    ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
+    ['bodyXToY', value.bodyXToY, .5],
   ]) {
     if (input !== undefined && (!Number.isFinite(input) || input < 0 || input > maximum)) {
       throw Error(`secondaryCoupling.${key} 须在 0 至 ${maximum}`);
@@ -75,10 +76,59 @@ const formFields = [
   ['keyformsYZ', 'YZ', 2],
 ];
 
+export const DEFAULT_BODY_LEAN_DYNAMICS = Object.freeze({
+  holdStiffness: 105,
+  holdDamping: 20.5,
+  returnStiffness: 120,
+  returnDamping: 10.2,
+  nodImpulse: 1.15,
+  nodStiffness: 72,
+  nodDamping: 10.5,
+  maxNodDeg: 5,
+  forwardMax: 10,
+  forwardBodyYMax: 0,
+  backwardMax: -10,
+});
+
+export function resolveBodyLeanDynamics(doc) {
+  return { ...DEFAULT_BODY_LEAN_DYNAMICS, ...(doc?.leanDynamics ?? {}) };
+}
+
+export function evaluateBodyLeanCoupledY(doc, baseY, lean = 0, options = {}) {
+  const y = Number.isFinite(baseY) ? baseY : 0;
+  if (options.secondaryCoupling === false || !Number.isFinite(lean) || lean <= 0) return y;
+  const range = bodyCapabilities(doc).y;
+  if (!(range.min < range.max)) return y;
+  const dyn = options.dynamics ? { ...resolveBodyLeanDynamics(doc), ...options.dynamics } : resolveBodyLeanDynamics(doc);
+  if (!dyn.forwardBodyYMax) return y;
+  const denom = Math.max(0.5, dyn.forwardMax || BODY_AXIS_LIMIT);
+  const t = Math.min(1, lean / denom);
+  return clampCoupledAxis(y + dyn.forwardBodyYMax * t, range);
+}
+
+function validateBodyLeanDynamics(value) {
+  if (!validObject(value)) throw Error('leanDynamics 须为对象');
+  const limits = {
+    holdStiffness: [10, 400], holdDamping: [1, 80],
+    returnStiffness: [10, 400], returnDamping: [1, 80],
+    nodImpulse: [0, 5], nodStiffness: [10, 400], nodDamping: [1, 80], maxNodDeg: [0, 15],
+    forwardMax: [0, 10], forwardBodyYMax: [-10, 0], backwardMax: [-10, 0],
+  };
+  for (const [key, input] of Object.entries(value)) {
+    const range = limits[key];
+    if (!range) throw Error('leanDynamics 包含未知字段：' + key);
+    if (!Number.isFinite(input) || input < range[0] || input > range[1]) {
+      throw Error(`leanDynamics.${key} 须在 ${range[0]} 至 ${range[1]}`);
+    }
+  }
+  return value;
+}
+
 export function validateBodyNineAxis(doc) {
   if (doc?.version !== 2 || doc.kind !== 'body-nine-axis') throw Error('身体九轴数据须为 version 2');
   if (doc.headCoupling !== undefined) validateBodyHeadCoupling(doc.headCoupling);
   if (doc.secondaryCoupling !== undefined) validateSecondaryCoupling(doc.secondaryCoupling);
+  if (doc.leanDynamics !== undefined) validateBodyLeanDynamics(doc.leanDynamics);
   if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
   if (!Array.isArray(doc.levels) || !doc.levels.length) throw Error('身体九轴数据没有预览层级');
@@ -477,16 +527,25 @@ export function bodyCouplingHeadRanges(headDoc) {
 
 // Baking Step05 fills defaults. Preview reads only declared secondary channels
 // so older body models do not acquire motion just by opening them.
-function declaredSecondaryCoupling(doc, headDoc) {
+function declaredSecondaryCoupling(doc, headDoc, headCoupling) {
   return {
-    headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0,
+    headCoupling: resolveHeadSecondaryCoupling(headCoupling ?? headDoc),
     bodyXToZ: { gain: doc?.secondaryCoupling?.bodyXToZ?.gain ?? 0, lagMs: doc?.secondaryCoupling?.bodyXToZ?.lagMs ?? 0 },
+    bodyXToY: doc?.secondaryCoupling?.bodyXToY ?? 0,
   };
 }
 
-export function hasBodySecondaryCoupling(doc, headDoc) {
-  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
-  return headXYToZ > 0 || bodyXToZ.gain > 0;
+export function hasBodySecondaryCoupling(doc) {
+  const { bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc);
+  return bodyXToZ.gain > 0 || bodyXToY > 0;
+}
+
+export function evaluateBodyZPrimary(doc, headDoc, headZ) {
+  const available = bodyCapabilities(doc);
+  if (available.z.min >= available.z.max) return 0;
+  const ranges = bodyCouplingHeadRanges(headDoc);
+  const { gain } = resolveBodyHeadCoupling(doc);
+  return clampCoupledAxis(normalize(headZ, ranges.z) * BODY_AXIS_LIMIT * gain.z, available.z);
 }
 
 export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
@@ -499,27 +558,36 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
 
   const ranges = bodyCouplingHeadRanges(headDoc);
   const { gain, lagMs } = resolveBodyHeadCoupling(doc);
-  const { headXYToZ, bodyXToZ } = declaredSecondaryCoupling(doc, headDoc);
+  const { headCoupling, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc, options.headCoupling);
   const secondary = options.secondaryCoupling !== false;
+  const headSecondary = options.headSecondaryCoupling ?? secondary;
   const headInput = Object.fromEntries(couplingAxes.map(axis => {
     const explicit = input[axis];
     return [axis, input.head?.[axis] ?? (explicit === undefined ? 0 : explicit / BODY_AXIS_LIMIT * reach(explicit, ranges[axis]))];
   }));
   const { inducedZ: inducedHeadZ, ...head } = evaluateHeadCoupledPose(headDoc, headInput, {
-    ranges, headXYToZ, secondaryCoupling: secondary,
+    ranges, coupling: headCoupling, secondaryCoupling: headSecondary,
   });
 
   const available = bodyCapabilities(doc);
   for (const axis of couplingAxes) {
     const range = available[axis];
     if (input[axis] === undefined && range.min < range.max) {
-      body[axis] = clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
+      body[axis] = axis === 'z'
+        ? evaluateBodyZPrimary(doc, headDoc, head.z)
+        : clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
     }
+  }
+  if (secondary && bodyXToY > 0 && input.y === undefined && available.y.min < available.y.max) {
+    const xNorm = Math.min(1, Math.abs(body.x) / BODY_AXIS_LIMIT);
+    const yNorm = Math.min(1, Math.abs(normalize(head.y, ranges.y)));
+    const dip = -BODY_AXIS_LIMIT * bodyXToY * xNorm * xNorm * (1 - .5 * yNorm);
+    body.y = clampCoupledAxis(body.y + dip, available.y);
   }
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;
   if (secondary && bodyXToZ.gain > 0 && input.z === undefined && available.z.min < available.z.max) {
-    const vertical = headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
+    const vertical = headSecondary && headCoupling.headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
     const weight = (1 - Math.min(1, vertical)) ** 2;
     bodyZSecondary = body.x * bodyXToZ.gain * weight;
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);

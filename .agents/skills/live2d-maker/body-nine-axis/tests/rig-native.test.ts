@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, type BodyRig, type BodyRigDiagnostics } from '../../shared/body-nine-axis-rig.js';
+import { BODY_Y_KEYS, MIN_BODY_JACOBIAN, bodyRigBindings, type BodyRig, type BodyRigDiagnostics } from '../solver/index.js';
 import { createBodyPointDeformer, evaluateHeadMountPose } from '../../shared/body-nine-axis-model.js';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BodyKraMaterials, nativeMaterialExport } from '../kra-materials.ts';

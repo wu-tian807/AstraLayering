@@ -6,6 +6,8 @@ import { createTaskLog, readTaskLog } from './log.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
+import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
+import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
 import type { SectionResult } from './sections.ts';
 import { acquireTaskLock, configureRun, directoryFor, now, saveRun, selectedSections, type TaskOptions, type TaskRun } from './state.ts';
@@ -36,10 +38,9 @@ export type SectionExecution = (id: SectionId, run: TaskRun, context: {
   prepared?(): void;
 }) => Promise<SectionResult>;
 
-// What each section waits for. The clothing lane needs only the character's
-// prepared references, so it runs beside the character lane from then on; both
-// lanes meet again at the assembly. A section outside the route counts as done.
-export const sectionDependencies: Record<SectionId, readonly { id: SectionId; prepared?: true }[]> = {
+type SectionDependency = { id: SectionId; prepared?: true };
+// The character and clothing lanes consume the same prepared character.
+export const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
   'part-layering': [],
   'raster-layering': [{ id: 'part-layering' }],
   'clothing-part-layering': [{ id: 'part-layering', prepared: true }],
@@ -154,6 +155,7 @@ export async function runTask(options: TaskOptions, dependencies: {
       .then(() => undefined, error => { if (error instanceof MissingDependencyError) return error; throw error; });
     configured.size = await resolveUpscaleSize(sectionSize(configured.size), dependencies.upscaleEnvironment, progress);
     run = configured;
+    const previousOutput = run.output;
     run.status = 'running'; delete run.error; delete run.output; delete run.activeSections;
     run.runner = { id: randomUUID(), pid: process.pid, startedAt: now() };
     const slots = new AgentSlotPool(run.jobs);
@@ -163,26 +165,46 @@ export async function runTask(options: TaskOptions, dependencies: {
       error => log.write('停止请求读取失败：' + formatAgentError(error)));
     const runId = run.runner.id;
     const report: ReportPreparation = event => log.preparation(runId, event);
-    if (!dependencies.execute || dependencies.preparePython) {
+    const selected = selectedSections(run.from, run.to, run.normalDepth, run.clothingMode);
+    const declared = new Set(selected);
+    const available = new Set<SectionId>();
+    await Promise.all(selected.map(async id => {
+      if (await sectionDeliveryAvailable(directory, id)) available.add(id);
+    }));
+    const referencesReady = await characterReferencesAvailable(directory);
+    const dressup = await readDressupDecision(directory);
+    if (dressup?.dressed === false && dressup.source === 'agent') {
+      for (const id of ['clothing-part-layering', 'clothing-raster-layering'] as const) {
+        if (run.sections[id]?.skipped) available.add(id);
+      }
+    }
+    const edges = (id: SectionId): readonly SectionDependency[] =>
+      id === 'clothing-part-layering' && referencesReady ? [] : sectionDependencies[id];
+    const inputs = (id: SectionId) => edges(id).map(edge => edge.id);
+    const targets = deliveryTargets(selected, inputs);
+    // Explicit sections still reach their runner so a targeted step can be
+    // redone even if the section's final delivery is already present.
+    const demanded = pendingDeliveries(targets.filter(id => options.from === id && options.to === id || !available.has(id)),
+      available, inputs, declared);
+    const planned = selected.filter(id => demanded.has(id));
+
+    if (planned.length && (!dependencies.execute || dependencies.preparePython)) {
       await (dependencies.preparePython ?? ensurePython)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const selected = selectedSections(run.from, run.to, run.normalDepth, run.clothingMode);
-
-    if (run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
+    if (planned.length && run.size !== '1K' && (!dependencies.execute || dependencies.prepareUpscale)) {
       await (dependencies.prepareUpscale ?? ensureUpscayl)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    if (selected.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
+    if (planned.includes('nine-axis') && (!dependencies.execute || dependencies.prepareFFmpeg)) {
       await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal, report, preparing: () => dependencies.preparing?.(run!) });
     }
-    const dressup = await readDressupDecision(directory);
     // Downstream sections check their own model when the preparation outcome is still unknown.
-    const pendingBase = !dressup && selected.includes('part-layering');
+    const pendingBase = !dressup && planned.includes('part-layering');
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
-    const steps = selected
+    const steps = planned
       .filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'))
       .flatMap(id => sectionAgentSteps(id, run!.standard))
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
-    if (environment) {
+    if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
         building: () => { progress('准备中：构建补丁版 Codex，完成后自动开始；构建期间的停止请求在构建结束后生效。'); dependencies.preparing?.(run!); } });
     }
@@ -196,11 +218,12 @@ export async function runTask(options: TaskOptions, dependencies: {
     }
     signal.throwIfAborted();
     dependencies.ready?.(run);
-    progress('总调度启动：' + directory + '；路线：' + routeText(selected));
+    progress('总调度启动：' + directory + '；路线：' + (routeText(planned) || '已有交付可用'));
+    if (!planned.length || planned.every(id => id === 'normal-depth') && selected.includes('shadow')) run.output = previousOutput;
     const done = new Set<SectionId>(), prepared = new Set<SectionId>(), stopped = new Set<SectionId>(), unfinished = new Set<SectionId>();
     const errors: unknown[] = [];
     let delivered = -1;
-    const reached = (dependency: { id: SectionId; prepared?: true }) => !selected.includes(dependency.id)
+    const reached = (dependency: SectionDependency) => !demanded.has(dependency.id)
       || done.has(dependency.id) || (!!dependency.prepared && prepared.has(dependency.id));
     const active = () => { run!.activeSections = sectionIds.filter(id => run!.sections[id]?.status === 'running' || stopped.has(id)); };
     const lane = async (id: SectionId) => {
@@ -215,15 +238,6 @@ export async function runTask(options: TaskOptions, dependencies: {
           progress(id + '：无需执行。' + decision.reason);
           return;
         }
-      }
-      // Once drawing has started, its upstream structural corrections are authoritative.
-      const downstream = id === 'part-layering' ? 'raster-layering'
-        : id === 'clothing-part-layering' ? 'clothing-raster-layering' : undefined;
-      if (downstream && selected.includes(downstream)
-        && run!.sections[id]?.status === 'completed' && !run!.sections[id]!.skipped && run!.sections[downstream]
-        && run!.sections[downstream]!.status !== 'pending') {
-        progress('沿用已完成的分层产物及绘画阶段保存的结构修正：' + id);
-        return;
       }
       run!.sections[id] = { status: 'running', updatedAt: now() };
       active(); await persist();
@@ -256,15 +270,15 @@ export async function runTask(options: TaskOptions, dependencies: {
     // what depends on it, while the other lane runs on to its own end.
     let schedule: () => void = () => {};
     await new Promise<void>(resolve => {
-      const waiting = new Set(selected), blocked = new Set<SectionId>();
+      const waiting = new Set(planned), blocked = new Set<SectionId>();
       let running = 0;
       schedule = () => {
-        for (const id of selected) {
+        for (const id of planned) {
           if (!waiting.has(id)) continue;
-          if (signal.aborted || sectionDependencies[id].some(dependency => blocked.has(dependency.id))) {
+          if (signal.aborted || edges(id).some(dependency => blocked.has(dependency.id))) {
             waiting.delete(id); blocked.add(id); continue;
           }
-          if (!sectionDependencies[id].every(reached)) continue;
+          if (!edges(id).every(reached)) continue;
           waiting.delete(id); running++;
           void lane(id).then(() => { if(!unfinished.has(id)) done.add(id); }, error => { blocked.add(id); errors.push(error); })
             .finally(() => { running--; schedule(); });
