@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
 import sharp from 'sharp';
 import { headPhysicsStep, headRollStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
@@ -665,7 +666,7 @@ export function createEditHeadCouplingTool(
 ): FunctionTool {
   const outputPath = headCouplingFile(directory);
   return {
-    ...toolDefinition('edit_head_coupling'),
+    ...toolDefinition('edit_head_coupling', fileURLToPath(new URL('./tools/', import.meta.url))),
     async execute(args, signal, context) {
       if (!isRecord(args)) throw Error('参数须为对象');
       const viewFields = ['crop', 'scale'];

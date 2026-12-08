@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
@@ -108,7 +109,7 @@ async function fixture(t: TestContext) {
 
 test('step14 dispatch inspects character portrait, validates coupling.json, renders overview, resumes and retries cleanly', async t => {
   const f = await fixture(t);
-  assert.equal(toolDefinition('edit_head_coupling').name, 'edit_head_coupling');
+  assert.equal(toolDefinition('edit_head_coupling', fileURLToPath(new URL('../tools/', import.meta.url))).name, 'edit_head_coupling');
   const progress: string[] = [], sessions: (string | undefined)[] = [];
   const selection = { name: f.options.name, dir: f.options.dir, selection: { fromStep: headCouplingStep } };
   const recoveryOptions = { ...f.options, standalone: true, size: '1K' as const, krita: join(f.root, 'missing-krita') };
