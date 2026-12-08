@@ -927,12 +927,12 @@ const zStep = 'step05_body-z';
 const zPlan = { deformationStyle: 'c_sway', binding: { z: 'forward' } } as const;
 
 test('secondaryCoupling validates each component and fills missing model values independently', () => {
-  const defaults = { headXYToZ: .9, bodyXToZ: { gain: .50, lagMs: 140 }, bodyXToY: .16 };
+  const defaults = { bodyXToZ: { gain: .50, lagMs: 140 }, bodyXToY: .16 };
   assert.deepEqual(resolveBodySecondaryCoupling(doc()), defaults);
   assert.deepEqual(resolveBodySecondaryCoupling(validateBodyNineAxis({
-    ...doc(), secondaryCoupling: { headXYToZ: 0, bodyXToZ: { lagMs: 500 } },
-  })), { headXYToZ: 0, bodyXToZ: { gain: .50, lagMs: 500 }, bodyXToY: .16 });
-  for (const secondaryCoupling of [null, [], { headXYToZ: Infinity }, { headXYToZ: 1.01 }, { bodyXToZ: null },
+    ...doc(), secondaryCoupling: { bodyXToZ: { lagMs: 500 } },
+  })), { bodyXToZ: { gain: .50, lagMs: 500 }, bodyXToY: .16 });
+  for (const secondaryCoupling of [null, [], { bodyXToZ: null },
     { bodyXToZ: [] }, { bodyXToZ: { gain: -.01 } }, { bodyXToZ: { gain: '0.2' } }, { bodyXToZ: { lagMs: 501 } },
     { bodyXToY: -.01 }, { bodyXToY: .51 }, { bodyXToY: '0.1' }]) {
     assert.throws(() => validateBodyNineAxis({ ...doc(), secondaryCoupling }), /secondaryCoupling/);
@@ -957,9 +957,13 @@ test('Y, X and Z bakes progressively declare primary bindings and timing, includ
   close([horizontal.y], [-10 * .16 * (.72 ** 2)]);
   assert.equal(evaluateBodyCoupledPose(z, undefined, { head: { x: 30 } }, { coupleHead: true, secondaryCoupling: false }).y, 0);
   close([horizontal.channels.bodyZSecondary], [3.6]);
-  const mid = evaluateBodyCoupledPose(z, undefined, { head: { x: 15, y: 12.5 } }, { coupleHead: true });
+  const rolled = prepareHeadRoll({ ...joint(), parameters: [
+    { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
+    { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
+  ] });
+  const mid = evaluateBodyCoupledPose(z, rolled, { head: { x: 15, y: 12.5 } }, { coupleHead: true });
   close([mid.channels.bodyZSecondary], [.45]);
-  const [upper, lower] = [25, -25].map(y => evaluateBodyCoupledPose(z, undefined,
+  const [upper, lower] = [25, -25].map(y => evaluateBodyCoupledPose(z, rolled,
     { head: { x: 30, y } }, { coupleHead: true }));
   close([upper.head.z, lower.head.z, upper.z, lower.z], [-13.5, 13.5, -7.2, 7.2]);
   assert.equal(upper.channels.bodyZSecondary, 0);
@@ -976,8 +980,9 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   const x = solveBodyX(y, rig, xPlan, {}).doc;
   const model = solveBodyZ(x, rig, zPlan, {}).doc;
   model.headCoupling = { gain: { x: .7, y: .3, z: .6 }, lagMs: 80 };
-  model.secondaryCoupling = { headXYToZ: .4, bodyXToZ: { gain: .25, lagMs: 170 } };
+  model.secondaryCoupling = { bodyXToZ: { gain: .25, lagMs: 170 } };
   const head: HeadNineAxis = { version: 2, kind: 'head-nine-axis', parts: [], deformers: [], levels: [],
+    secondaryCoupling: { headXYToZ: .4 },
     parameters: [
       { id: 'ParamAngleX', min: -20, max: 40 },
       { id: 'ParamAngleY', min: -10, max: 30 },
@@ -994,12 +999,10 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   close(Object.values(pose.channels), [headZ - 4, headZ * .3, secondaryZ]);
   assert.deepEqual(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).head, input.head);
   assert.equal(evaluateBodyCoupledPose(model, head, { ...input, z: 6 }).z, 6);
-  assert.deepEqual(evaluateBodyCoupledPose(y, head, input, options).channels,
-    { inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 });
+  close(Object.values(evaluateBodyCoupledPose(y, head, input, options).channels), [headZ - 4, 0, 0]);
   assert.deepEqual([evaluateBodyCoupledPose(y, head, input, options).x, evaluateBodyCoupledPose(x, head, input, options).z], [0, 0]);
-  assert.equal(hasBodySecondaryCoupling(x, head), false);
-  assert.equal(hasBodySecondaryCoupling(model, head), true);
-  assert.equal(hasBodySecondaryCoupling(x, { ...head, secondaryCoupling: { headXYToZ: .8 } }), true);
+  assert.equal(hasBodySecondaryCoupling(x), false);
+  assert.equal(hasBodySecondaryCoupling(model), true);
   const declaredHead = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: .8 } }, input, options);
   const declaredInducedZ = -9.6 * midDiagonal;
   close(Object.values(declaredHead.channels), [declaredInducedZ, (4 + declaredInducedZ) * .3, secondaryZ]);
@@ -1012,9 +1015,16 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   assert.deepEqual(withRoll.head, headPose);
   assert.equal(withRoll.channels.inducedHeadZ, inducedZ);
   assert.equal(withRoll.channels.bodyZPrimary, headPose.z / 15 * 10 * .6);
-  const noHeadSecondary = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: 0 } }, input, options);
+  const noHeadSecondary = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: undefined }, input, options);
   assert.equal(noHeadSecondary.channels.inducedHeadZ, 0);
   assert.equal(noHeadSecondary.channels.bodyZSecondary, .875);
+  const headOffBodyOn = evaluateBodyCoupledPose(model, head, input, { ...options, secondaryCoupling: true, headSecondaryCoupling: false });
+  assert.deepEqual(headOffBodyOn.head, input.head);
+  assert.equal(headOffBodyOn.channels.inducedHeadZ, 0);
+  close([headOffBodyOn.channels.bodyZPrimary, headOffBodyOn.channels.bodyZSecondary, headOffBodyOn.z], [1.2, .875, 2.075]);
+  const headOnBodyOff = evaluateBodyCoupledPose(model, head, input, { ...options, secondaryCoupling: false, headSecondaryCoupling: true });
+  close([headOnBodyOff.head.z, headOnBodyOff.channels.inducedHeadZ, headOnBodyOff.channels.bodyZPrimary, headOnBodyOff.channels.bodyZSecondary, headOnBodyOff.z],
+    [headZ, headZ - 4, headZ * .3, 0, headZ * .3]);
   const disabled = evaluateBodyCoupledPose(model, head, input, { ...options, secondaryCoupling: false });
   close([disabled.x, disabled.y, disabled.z], [pose.x, pose.y, 1.2]);
   assert.deepEqual(disabled.head, input.head);
@@ -1073,7 +1083,7 @@ test('Body Z follows the C, S and upright profiles without shortening the spine 
     assert.deepEqual(model.parameters?.find(parameter => parameter.id === 'ParamBodyAngleZ')?.keys, BODY_Z_KEYS);
     assert.deepEqual(model.parameters?.filter(parameter => parameter.id !== 'ParamBodyAngleZ'), upstream.parameters);
     assert.deepEqual(resolveBodyHeadCoupling(model), { gain: { x: 1, y: .68, z: .6 }, lagMs: 90 });
-    assert.deepEqual(model.secondaryCoupling, { headXYToZ: .9, bodyXToZ: { gain: .50, lagMs: 140 }, bodyXToY: .16 });
+    assert.deepEqual(model.secondaryCoupling, { bodyXToZ: { gain: .50, lagMs: 140 }, bodyXToY: .16 });
     for (const [i, part] of model.parts.entries()) {
       assert.deepEqual(part.keyforms, upstream.parts[i].keyforms);
       assert.deepEqual(part.keyformsY, upstream.parts[i].keyformsY);
@@ -1307,6 +1317,7 @@ test('view_body_nine_axis couples Z in both directions and overlays cumulative X
   const headDoc: HeadNineAxis = {
     version: 2, kind: 'head-nine-axis', canvas: model.canvas, parts: [], deformers: [],
     levels: [{ id: 'face', includes: ['face'] }], parameters: [{ id: 'ParamAngleZ', min: -12, max: 20 }],
+    secondaryCoupling: { headXYToZ: .9 },
   };
   const view = createBodyViewTool(f.zOutput, join(f.zOutput, 'observations'), async () => ({
     doc: model, textures: new Map(), headDoc, paintStack: flatPaintStack(model.parts.map(part => part.id)),

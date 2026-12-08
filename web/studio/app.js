@@ -718,11 +718,14 @@ const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
-  couplingChanged: () => followInput.refreshCoupling(),
+  couplingChanged: options => followInput.refreshCoupling(options),
   manualPoseChanged: () => followInput.stop(),
   linkedPose: (pose, reset) => {
     if (reset) bodyNineAxis.resetHeadPose();
-    else bodyNineAxis.receivePose(undefined, pose);
+    else {
+      bodyNineAxis.pointerXY = { x: 0, y: 0 };
+      bodyNineAxis.receivePose(undefined, pose);
+    }
   },
   reloadProject: project => cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });

@@ -45,10 +45,13 @@ export class HeadNineAxisPanel {
     $('#nine-axis-pose-reset').onclick = () => this.centerPose();
     $('#nine-axis-secondary-coupling').onchange = e => {
       this.secondaryCoupling = e.target.checked;
-      if (!this.linked) {
-        this.couplingChanged?.();
-        this.draw({ reuseXY: true });
+      if (!this.following && !this.secondaryCoupling && this.valueZ !== this.basePose.z) {
+        this.valueZ = this.basePose.z;
+        this.syncAngles();
+        this.syncSelection();
       }
+      this.couplingChanged?.({ headOnly: true });
+      this.draw({ reuseXY: true });
     };
     this.pad = $('#nine-axis-pad');
     this.pad.addEventListener('pointerdown', e => this.padPointerDown(e));
@@ -237,6 +240,7 @@ export class HeadNineAxisPanel {
     const point = projectNineAxisAngles(this.axes, x, y, preferredAxis);
     if (!point) return;
     this.manualPoseChanged?.();
+    this.pointerXY = { x: 0, y: 0 };
     Object.assign(this.basePose, point);
     this.value = point.x; this.valueY = point.y;
     this.syncPose();
