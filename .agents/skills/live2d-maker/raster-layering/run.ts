@@ -19,7 +19,7 @@ export const help = `raster-layering — 按顺序执行 Krita 栅格分层流�
 step01 依赖上游 part 的最后一步 occlusion：该步未完成时拒绝运行；part 重做后本管线已完成步骤沿用，不自动重跑，需要时对相应步骤重试。
 各步模型读取 .env 的 raster_step01_agent_model、raster_step02_agent_model、raster_step03_agent_model 与 raster_step01_review_agent_model，默认值见 example.env。
 第一步 reviewer 每次新会话；反馈由原绘制 thread 全部修完。最多检查两次，无问题即结束，第二次修完不再检查。
-每步新建自己的绘制 thread，本步绘制与返修共用；第三步去除连体服，交付 character-dressup-base.kra、同名 PNG 和 report.md，不设 reviewer；素体未换装时直接复制第二步成果。
+每步新建自己的绘制 thread，本步绘制与返修共用；第三步优化素体内衬与防穿帮，交付 character-dressup-base.kra、同名 PNG 和 report.md，不设 reviewer；素体未换装时直接复制第二步成果。
 `;
 
 export const section = partRasterSection({ id: 'raster-layering', inputSection: 'part-layering', steps });

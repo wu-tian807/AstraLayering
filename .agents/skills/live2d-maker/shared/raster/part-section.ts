@@ -41,14 +41,14 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
       try { await validateRasterStructure(input); return []; }
       catch (error) { return [error instanceof Error ? error.message : String(error)]; }
     },
-    // Without a dress-up base body there is no bodysuit to remove: step03
+    // Without a dress-up base body there is no base innerwear to trim: step03
     // delivers the soft-edged character as it is.
     passthrough: async (output, input, step) => {
       if (definition.id !== 'raster-layering' || step.id !== 'step03') return;
       const decision = await readDressupDecision(taskRootOf(input.directory));
       if (decision?.dressed !== false) return;
       const previous = join(dirname(output), 'step02');
-      return copyDelivery(output, decision.reason || '没有连体服需要去除', [
+      return copyDelivery(output, decision.reason || '素体换装沿用了简化参考，无需优化素体内衬', [
         [join(previous, 'character-soft-edges.kra'), 'character-dressup-base.kra'],
         [join(previous, 'character-soft-edges.png'), 'character-dressup-base.png'],
       ]);

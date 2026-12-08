@@ -1,7 +1,7 @@
 {
   "main": {
     "initial": [
-      "prompts/03-去除连体服.md"
+      "prompts/03-素体内衬优化.md"
     ],
     "tools": [
       "krita"
