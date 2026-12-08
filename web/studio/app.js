@@ -551,6 +551,7 @@ $("#framing").onclick = (e) => {
 $("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
+  livePreview: () => !!motionPreview,
   rendered() {
     projections?.render();
     nineAxis?.updateLayers();
@@ -653,7 +654,10 @@ function syncMotionPreview(physicsPreview) {
   cameraFocus.configure(source?.layerDocument, framingPresets());
   followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
     follow && (bodyOwns ? bodyNineAxis.following : headFollows));
-  if (previous !== motionPreview) requestStudioDraw();
+  if (previous !== motionPreview) {
+    layers.onPreviewModeChanged();
+    requestStudioDraw();
+  }
 }
 function syncPreviewEffects() {
   const source = state.source;

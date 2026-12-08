@@ -4,6 +4,7 @@ import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './bo
 import { bodyRigPose } from './body-pose/index.js';
 import { headRollLimit, nineAxisCapabilities, resolveHeadSecondaryCoupling, settleHeadZ, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
+import { layerStyleOverrides } from './layer-model.js';
 import { headRollInputBlocked } from '../head-motion.js';
 
 const axes = ['x', 'y', 'z', 'lean'];
@@ -27,7 +28,6 @@ const leanInputBlocked = target => document.hidden || target?.isContentEditable 
 const $ = selector => document.querySelector(selector);
 const el = name => $('#body-nine-axis-' + name);
 const format = value => String(Math.round(value * 10) / 10);
-const uuid = value => value.replace(/[{}]/g, '').toLowerCase();
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export class BodyNineAxisPanel {
@@ -447,7 +447,7 @@ export class BodyNineAxisPanel {
   }
 
   followDriver() {
-    const headAxes = this.headAxes ?? { ...this.headRanges, plane: true };
+    const headAxes = (this.headPanel?.authoring && this.headPanel.axes) || this.headAxes || { ...this.headRanges, plane: true };
     const headRollSynced = !!this.headPanel && headRollLimit(this.headPanel.doc) > 0 && headRollLimit(this.view.headDoc) > 0;
     const headCoupling = headRollSynced ? this.headPanel.coupling : resolveHeadSecondaryCoupling(this.view.headDoc);
     const headSecondary = headRollSynced ? this.headPanel.secondaryCoupling : true;
@@ -588,18 +588,7 @@ export class BodyNineAxisPanel {
 
   updateLayers() {
     if (!this.active || !this.doc) return;
-    const baseline = new Map((this.layers.original ?? []).map(layer => [layer.id, layer]));
-    const sameSource = this.project.files?.document?.path === this.doc.source?.document;
-    const overrides = (this.layers.session ? this.layers.layers : []).flatMap(layer => {
-      const before = baseline.get(layer.id);
-      const styles = {};
-      for (const field of ['visible', 'opacity', 'blend', 'inheritAlpha', 'passThrough']) {
-        if (layer[field] !== undefined && (sameSource || before && before[field] !== layer[field])) {
-          styles[field] = field === 'opacity' ? layer[field] / 255 : layer[field];
-        }
-      }
-      return Object.keys(styles).length ? [[uuid(layer.uuid ?? layer.id), styles]] : [];
-    });
+    const overrides = layerStyleOverrides(this.layers, this.project, this.doc);
     const key = JSON.stringify(overrides);
     if (key !== this.styleKey) {
       this.styleKey = key;

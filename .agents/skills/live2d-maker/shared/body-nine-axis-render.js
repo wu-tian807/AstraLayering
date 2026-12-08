@@ -93,8 +93,10 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
 
   setLayerStyles(styles) {
     if (!this.doc) return;
+    const norm = value => value ? String(value).replace(/[{}]/g, '').toLowerCase() : value;
+    const styleFor = id => styles.get(id) ?? styles.get(norm(id));
     const update = stack => stack.map(layer => ({
-      ...layer, ...styles.get(layer.id),
+      ...layer, ...styleFor(layer.id),
       ...(layer.children ? { children: update(layer.children) } : {}),
     }));
     this.layerStyles = styles;

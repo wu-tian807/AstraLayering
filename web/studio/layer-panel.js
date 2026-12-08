@@ -4,6 +4,7 @@ import {
   layerTree,
   layerTypes,
   blends,
+  normalizeLayerUuid,
 } from "./layer-model.js";
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
@@ -27,10 +28,12 @@ async function api(operation, data) {
   return value;
 }
 export class LayerPanel {
-  constructor({ composite, changed, busy, error, rendered }) {
-    this.callbacks = { composite, changed, busy, error, rendered };
+  constructor({ composite, changed, busy, error, rendered, livePreview }) {
+    this.callbacks = { composite, changed, busy, error, rendered, livePreview };
     this.epoch = 0;
     this.layers = [];
+    this.original = [];
+    this.ack = [];
     this.collapsed = new Set();
     this.undo = [];
     this.redo = [];
@@ -43,7 +46,7 @@ export class LayerPanel {
         this.collapsed.has(l.id)
           ? this.collapsed.delete(l.id)
           : this.collapsed.add(l.id);
-      } else if (e.target.closest("[data-eye]") && this.session) {
+      } else if (e.target.closest("[data-eye]") && this.editable) {
         this.setVisible(l.id, !l.visible);
       } else this.selected = l.id;
       this.render();
@@ -63,7 +66,7 @@ export class LayerPanel {
       if (id === "layer-opacity")
         el.onchange = () => {
           this.gesture = false;
-          void this.flush();
+          if (!this.isLivePreview) void this.flush();
         };
     }
     $("#layer-blend").onchange = (e) =>
@@ -75,7 +78,7 @@ export class LayerPanel {
     $("#layer-undo").onclick = () => this.history(this.undo, this.redo);
     $("#layer-redo").onclick = () => this.history(this.redo, this.undo);
     $("#layer-restore").onclick = () => {
-      if (!this.session) return;
+      if (!this.editable) return;
       this.undo.push(layerState(this.layers));
       this.redo = [];
       this.assign(this.original);
@@ -85,6 +88,12 @@ export class LayerPanel {
       if (this.owner) void this.open({ ...this.owner, layerKey: "reopen" });
     };
     this.render();
+  }
+  get isLivePreview() {
+    return !!this.callbacks.livePreview?.();
+  }
+  get editable() {
+    return this.layers.length > 0 && (!!this.session || this.isLivePreview);
   }
   release(session) {
     if (session) void api("close", { session }).catch(() => {});
@@ -106,6 +115,7 @@ export class LayerPanel {
     this.owner = null;
     this.layers = [];
     this.original = [];
+    this.ack = [];
     this.undo = [];
     this.redo = [];
     this.selected = null;
@@ -119,20 +129,32 @@ export class LayerPanel {
     this.clear();
     this.owner = owner;
     if (!/\.(kra|psd)$/i.test(owner.name)) return;
-    // Read-only metadata is temporary until the native graph (including masks) is ready.
+    // Populate local layer graph from saved metadata immediately so live GPU
+    // preview can toggle layer visibility and styles without waiting on Krita.
     const parents = [];
     this.layers = (owner.savedLayers || owner.layers || []).map((l, i) => {
-      const id = "saved" + i;
+      const id = l.uuid || "saved" + i;
       const parentId = l.depth ? parents[l.depth - 1] : null;
       parents[l.depth] = id;
+      const type = l.type || (l.group ? "grouplayer" : "paintlayer");
+      const group = l.group ?? type === "grouplayer";
       return {
         ...l,
         id,
+        uuid: l.uuid ?? null,
         parentId,
-        type: l.type || (l.group ? "grouplayer" : "paintlayer"),
-        opacity: Math.round(l.opacity * 255),
+        type,
+        mask: l.mask ?? type.endsWith("mask"),
+        group,
+        opacity: Math.round((l.opacity ?? 1) * 255),
+        blend: l.blend || "normal",
+        inheritAlpha: !!l.inheritAlpha,
+        passThrough: group ? !!l.passThrough : null,
       };
     });
+    this.original = layerState(this.layers);
+    this.ack = this.original;
+    this.selected = this.layers.find((l) => !l.mask)?.id ?? null;
     const epoch = this.epoch;
     this.loading = true;
     this.message = "正在读取图层与蒙版…";
@@ -159,14 +181,55 @@ export class LayerPanel {
         this.release(data.session);
         return;
       }
+      // Preserve any local live-preview edits and undo/redo history made before Krita session opened.
+      const localById = new Map(this.layers.map((l) => [l.id, l]));
+      const localBaseline = new Map(this.original.map((l) => [l.id, l]));
+      const localDiffs = new Map();
+      for (const layer of this.layers) {
+        const before = localBaseline.get(layer.id);
+        const key = normalizeLayerUuid(layer.uuid ?? layer.id);
+        if (!before || !key) continue;
+        const patch = {};
+        for (const field of ["visible", "opacity", "blend", "inheritAlpha", "passThrough"]) {
+          if (layer[field] !== before[field]) patch[field] = layer[field];
+        }
+        if (Object.keys(patch).length) localDiffs.set(key, patch);
+      }
+      const prevSelectedUuid = normalizeLayerUuid(
+        this.layers.find((l) => l.id === this.selected)?.uuid ?? this.selected,
+      );
+      const remapHistory = (stack) =>
+        stack.map((snapshot) => {
+          const byUuid = new Map();
+          for (const row of snapshot) {
+            const local = localById.get(row.id);
+            const key = normalizeLayerUuid(local?.uuid ?? row.id);
+            if (key) byUuid.set(key, row);
+          }
+          return data.layers.map((layer) => {
+            const key = normalizeLayerUuid(layer.uuid ?? layer.id);
+            const matched = key ? byUuid.get(key) : null;
+            return matched ? { ...matched, id: layer.id } : layerState([layer])[0];
+          });
+        });
       this.session = data.session;
       this.revision = data.revision;
-      this.layers = data.layers;
       this.original = layerState(data.layers);
       this.ack = this.original;
-      this.selected = this.layers.find((l) => !l.mask)?.id;
+      this.layers = data.layers.map((layer) => {
+        const key = normalizeLayerUuid(layer.uuid ?? layer.id);
+        const patch = key ? localDiffs.get(key) : null;
+        return patch ? { ...layer, ...patch } : layer;
+      });
+      this.undo = remapHistory(this.undo);
+      this.redo = remapHistory(this.redo);
+      this.selected =
+        this.layers.find((l) => normalizeLayerUuid(l.uuid ?? l.id) === prevSelectedUuid)?.id ??
+        this.layers.find((l) => !l.mask)?.id ??
+        null;
       this.callbacks.changed(owner, data.layers);
-      if (this.owner.layerKey !== "baseline")
+      if (localDiffs.size && !this.isLivePreview) this.queue();
+      else if (this.owner.layerKey !== "baseline")
         await this.callbacks.composite(owner, data, null);
       this.message = "Krita 合成 · 原尺寸";
     } catch (e) {
@@ -182,17 +245,45 @@ export class LayerPanel {
     const map = new Map(values.map((v) => [v.id, v]));
     this.layers = this.layers.map((l) => ({ ...l, ...map.get(l.id) }));
   }
+  canToggleEye(layer) {
+    if (!this.editable || !layer || layer.type === "selectionmask") return false;
+    if (this.isLivePreview && layer.mask) {
+      const parent = this.layers.find((row) => row.id === layer.parentId);
+      const original = this.original.find((row) => row.id === layer.id);
+      if (!parent?.group || original?.visible === false) return false;
+    }
+    return true;
+  }
   setVisible(id, visible) {
-    if (!this.session) return;
-    const row = this.layers.find(layer => layer.id === id);
-    if (!row || row.type === 'selectionmask') return;
+    const row = this.layers.find((layer) => layer.id === id);
+    if (!this.canToggleEye(row)) return;
     if (row.visible === visible) this.render();
-    else this.change(id, 'visible', visible);
+    else this.change(id, "visible", visible);
+  }
+  setVisibleByUuids(targets) {
+    if (!this.layers.length || !targets?.size) return false;
+    const baseline = new Map(this.original.map((l) => [l.id, l]));
+    const changes = [];
+    for (const layer of this.layers) {
+      if (layer.type === "selectionmask") continue;
+      const key = normalizeLayerUuid(layer.uuid ?? layer.id);
+      if (!key || !targets.has(key)) continue;
+      const desired = targets.get(key);
+      const next = desired === "original" ? (baseline.get(layer.id)?.visible ?? true) : !!desired;
+      if (layer.visible !== next) changes.push([layer, next]);
+    }
+    if (!changes.length) return false;
+    this.undo.push(layerState(this.layers));
+    if (this.undo.length > 50) this.undo.shift();
+    this.redo = [];
+    for (const [layer, next] of changes) layer.visible = next;
+    this.queue();
+    return true;
   }
   change(id, key, value, gesture = false) {
     const l = this.layers.find((l) => l.id === id);
     if (
-      !this.session ||
+      !this.editable ||
       !l ||
       l[key] === value ||
       l.type === "selectionmask"
@@ -208,25 +299,50 @@ export class LayerPanel {
     this.queue();
   }
   select(id) {
-    const row = this.layers.find(l => l.id === id);
+    const row = this.layers.find((l) => l.id === id);
     if (!row) return;
     this.selected = id;
-    $('#layer-filter').value = '';
+    $("#layer-filter").value = "";
     let parent = row.parentId;
     while (parent) {
       this.collapsed.delete(parent);
-      parent = this.layers.find(l => l.id === parent)?.parentId;
+      parent = this.layers.find((l) => l.id === parent)?.parentId;
     }
     this.render();
-    [...document.querySelectorAll('[data-layer]')].find(el => el.dataset.layer === id)?.scrollIntoView({ block: 'nearest' });
+    [...document.querySelectorAll("[data-layer]")]
+      .find((el) => el.dataset.layer === id)
+      ?.scrollIntoView({ block: "nearest" });
   }
   history(from, to) {
-    if (!from.length || !this.session) return;
+    if (!from.length || !this.editable) return;
     to.push(layerState(this.layers));
     this.assign(from.pop());
     this.queue();
   }
+  onPreviewModeChanged() {
+    if (this.isLivePreview) {
+      clearTimeout(this.timer);
+      if (!this.working) this.callbacks.busy(false);
+    }
+    this.render();
+    if (!this.isLivePreview) this.syncStaticComposite();
+  }
+  syncStaticComposite() {
+    if (
+      this.session &&
+      !this.isLivePreview &&
+      stateKey(this.layers) !== stateKey(this.ack)
+    ) {
+      this.queue();
+    }
+  }
   queue() {
+    if (this.isLivePreview || !this.session) {
+      clearTimeout(this.timer);
+      if (!this.working) this.callbacks.busy(false);
+      this.render();
+      return;
+    }
     this.message = "正在合成…";
     this.callbacks.busy(true);
     this.render();
@@ -236,11 +352,16 @@ export class LayerPanel {
   async flush() {
     clearTimeout(this.timer);
     if (this.working || !this.session) return;
+    if (this.isLivePreview) {
+      this.callbacks.busy(false);
+      return;
+    }
     const epoch = this.epoch;
     this.working = true;
     try {
       while (
         epoch === this.epoch &&
+        !this.isLivePreview &&
         stateKey(this.layers) !== stateKey(this.ack)
       ) {
         const desired = layerState(this.layers);
@@ -296,11 +417,15 @@ export class LayerPanel {
     return (
       this.loading ||
       this.working ||
-      (!!this.session && stateKey(this.layers) !== stateKey(this.ack))
+      (!!this.session &&
+        !this.isLivePreview &&
+        stateKey(this.layers) !== stateKey(this.ack))
     );
   }
   render() {
     this.callbacks.rendered?.();
+    const editable = this.editable;
+    const live = this.isLivePreview;
     const rows = layerTree(
         this.layers,
         this.collapsed,
@@ -330,16 +455,18 @@ export class LayerPanel {
                   ? "已启用"
                   : "可见";
         return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}" title="${esc(l.name)} · ${type} · ${status}">
-        <button class="layer-eye" data-eye aria-label="${esc((l.mask ? "启用蒙版 " : "显示图层 ") + l.name)}" aria-pressed="${l.visible}" ${!this.session || l.type === "selectionmask" ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
+        <button class="layer-eye" data-eye aria-label="${esc((l.mask ? "启用蒙版 " : "显示图层 ") + l.name)}" aria-pressed="${l.visible}" ${!this.canToggleEye(l) ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
         <button class="layer-fold" data-fold aria-label="${this.collapsed.has(l.id) ? "展开" : "收起"} ${esc(l.name)}" ${l.hasChildren ? "" : "disabled"}>${l.hasChildren ? (this.collapsed.has(l.id) ? "▸" : "▾") : ""}</button>
         <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge">${l.mask ? "M" : l.group ? "组" : l.inheritAlpha ? "α" : ""}</span></button></div>`;
       })
       .join("");
     list.scrollTop = scroll;
-    $("#layer-note").textContent =
-      this.message ||
-      (this.owner ? "合成图，无图层" : "打开项目以编辑图层");
+    $("#layer-note").textContent = live && this.layers.length
+      ? "实时图层预览 · GPU 合成"
+      : this.message ||
+        (this.owner ? "合成图，无图层" : "打开项目以编辑图层");
     $("#layer-retry").hidden =
+      live ||
       !this.owner ||
       !/\.(kra|psd)$/i.test(this.owner.name) ||
       this.loading ||
@@ -347,14 +474,14 @@ export class LayerPanel {
         !this.message.includes("失败") &&
         !this.message.includes("重新"));
     $("#layer-undo").disabled =
-      !this.session || !this.undo.length;
+      !editable || !this.undo.length;
     $("#layer-redo").disabled =
-      !this.session || !this.redo.length;
+      !editable || !this.redo.length;
     $("#layer-restore").disabled =
-      !this.session ||
+      !editable ||
       stateKey(this.layers) === stateKey(this.original);
-    $("#layer-properties").hidden = !selected || !this.session;
-    if (!selected || !this.session) return;
+    $("#layer-properties").hidden = !selected || !editable;
+    if (!selected || !editable) return;
     $("#layer-selected").textContent = selected.name;
     $("#layer-kind").textContent = layerTypes[selected.type] || selected.type;
     $("#layer-mask-hint").hidden = !selected.mask;
@@ -368,7 +495,9 @@ export class LayerPanel {
     );
     $("#layer-opacity").disabled = $("#layer-opacity-number").disabled =
       !!selected.passThrough;
-    const modes = { ...blends };
+    const modes = live
+      ? { normal: blends.normal, multiply: blends.multiply, add: "线性减淡（加）" }
+      : { ...blends };
     if (!modes[selected.blend])
       modes[selected.blend] = "原模式 · " + selected.blend;
     $("#layer-blend").innerHTML = Object.entries(modes)
