@@ -391,8 +391,17 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.notDeepEqual(await pixels(), full);
   await shadow.check();
   await page.locator(`[data-layer="${uuid('torso')}"] [data-eye]`).click();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRevision === 1);
+  await page.waitForFunction((id: string) => {
+    const row = (window as any).studioDiagnostics().layerStates.find((layer: any) => layer.id === id);
+    return row?.visible === false;
+  }, uuid('torso'));
+  assert.equal((await diag()).layerRevision, 0, 'live WebGL visibility toggle must not trigger Krita edit');
   assert.notDeepEqual(await pixels(), full);
+  await page.locator(`[data-layer="${uuid('torso')}"] [data-eye]`).click();
+  await page.waitForFunction((id: string) => {
+    const row = (window as any).studioDiagnostics().layerStates.find((layer: any) => layer.id === id);
+    return row?.visible === true;
+  }, uuid('torso'));
 
   await page.locator('#body-nine-axis-show-rig').check();
   await setFollow();
@@ -789,5 +798,126 @@ test('body-nine-axis workspace keeps head physics always active and drives hair/
   }, undefined, { timeout: 5_000 });
   // Settles back to rest automatically without drift.
   await page.waitForFunction(() => (window as any).studioDiagnostics?.().physics?.snapshot?.settled === true, undefined, { timeout: 10_000 });
+  assert.deepEqual(errors, []);
+});
+
+test('live GPU layer visibility works without Krita and Head preview levels sync LayerPanel eyes whether follow is ON or OFF', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await fixture(t);
+  await f.addY();
+  const bangsUuid = uuid('bangs');
+  const faceUuid = uuid('face');
+  const bangsImg = 'data:image/png;base64,' + (await sharp({ create: { width: 48, height: 26, channels: 4, background: '#ff3366' } }).png().toBuffer()).toString('base64');
+  const faceImg = 'data:image/png;base64,' + f.headImage.toString('base64');
+  const headWithHair = {
+    ...structuredClone(f.head),
+    levels: [
+      { id: 'face', includes: ['face'] },
+      { id: 'hair', includes: ['face', 'hair'] },
+    ],
+    parts: [
+      ...structuredClone(f.head.parts),
+      {
+        ...structuredClone(f.head.parts[0]),
+        id: 'bangs',
+        level: 'hair',
+        uuid: bangsUuid,
+        texture: 'layers/bangs.png',
+      },
+    ],
+  };
+  const headPaintStack = [
+    ...flatPaintStack(f.head.parts.map(part => part.id)),
+    { id: bangsUuid, name: 'bangs', parent: '', visible: true, opacity: 1, blend: 'normal', inheritAlpha: false, parts: ['bangs'] },
+  ];
+  const bodyHeadPaintStack = [
+    ...flatPaintStack(['leg_left', 'leg_right', 'torso', 'skirt', 'neck']),
+    { id: faceUuid, name: 'face', parent: '', visible: true, opacity: 1, blend: 'normal', inheritAlpha: false, parts: ['__head__/face'] },
+    { id: bangsUuid, name: 'bangs', parent: '', visible: true, opacity: 1, blend: 'normal', inheritAlpha: false, parts: ['__head__/bangs'] },
+  ];
+  // Intercept the KRA file served to Studio's browser document-loader to include the bangs layer without breaking server cache.
+  const kraWithBangs = Buffer.from(zipSync({
+    'maindoc.xml': strToU8(`<DOC><IMAGE width="128" height="160"><layers>` +
+      `<layer uuid="${bangsUuid}" name="bangs" nodetype="paintlayer" compositeop="normal" visible="1" opacity="255"/>` +
+      `<layer uuid="${faceUuid}" name="face" nodetype="paintlayer" compositeop="normal" visible="1" opacity="255"/>` +
+      `<layer uuid="${uuid('torso')}" name="torso" nodetype="paintlayer" compositeop="normal" visible="1" opacity="255"/>` +
+      `</layers></IMAGE></DOC>`),
+    'mergedimage.png': await sharp({ create: { width: 128, height: 160, channels: 4, background: '#9988aa' } }).png().toBuffer(),
+  }));
+  await page.route(url => Boolean(url.searchParams.get('path')?.endsWith('.kra')), route =>
+    route.fulfill({ contentType: 'application/octet-stream', body: kraWithBangs }));
+
+  await page.route(url => url.pathname === '/api/studio/nine-axis/materials', route => route.fulfill({
+    json: {
+      doc: headWithHair,
+      paintStack: headPaintStack,
+      studioLayers: [],
+      textures: [faceImg, faceImg, faceImg, faceImg, bangsImg],
+    },
+  }));
+  await page.route(url => url.pathname === '/api/studio/body-nine-axis/materials', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.headDoc = headWithHair;
+    json.paintStack = bodyHeadPaintStack;
+    json.headTextures = [faceImg, faceImg, faceImg, faceImg, bangsImg];
+    await route.fulfill({ json });
+  });
+  let kritaEditCalls = 0;
+  await page.route(f.url + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
+  await page.route(f.url + '/api/studio/layers/edit', route => { kritaEditCalls++; return route.abort(); });
+
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  const pixels = async () => {
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    return page.locator('#stage').screenshot();
+  };
+
+  await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'nine-axis' }));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.nineAxis?.loaded && d?.bodyNineAxis?.loaded && d?.layers >= 3;
+  }, undefined, { timeout: 15_000 });
+
+  // Even without Krita, LayerPanel eye buttons must be enabled in live GPU preview!
+  const bangsEye = page.locator(`[data-layer="${bangsUuid}"] [data-eye]`);
+  assert.ok(await bangsEye.isEnabled(), 'layer eye must work without Krita in live GPU preview');
+  assert.equal((await diag()).nineAxis.level, 'hair');
+
+  // Turn ON Follow (bodyOwns becomes true) while staying in Head Nine-Axis workspace.
+  await page.locator('#effect-nine-axis').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().motionPreview === 'body');
+  const fullWithFollow = await pixels();
+
+  // Clicking Head level "face" while Follow is ON must keep level='face', hide bangs in LayerPanel, and change pixels!
+  await page.locator('[data-nine-level="face"]').click();
+  assert.equal((await diag()).nineAxis.level, 'face');
+  const bangsAfterFace = (await diag()).layerStates.find((layer: any) => layer.id === bangsUuid);
+  assert.equal(bangsAfterFace?.visible, false, 'face level must turn off bangs eye in LayerPanel');
+  assert.notDeepEqual(await pixels(), fullWithFollow);
+
+  // Toggling Follow OFF must keep level='face' and keep bangs hidden!
+  await page.locator('#effect-nine-axis').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().motionPreview === 'head');
+  assert.equal((await diag()).nineAxis.level, 'face');
+  assert.equal((await diag()).layerStates.find((layer: any) => layer.id === bangsUuid)?.visible, false);
+  const faceWithoutFollow = await pixels();
+
+  // Manually clicking bangs eye back ON in LayerPanel must immediately show bangs on HeadNineAxisRenderer!
+  await bangsEye.click();
+  assert.equal((await diag()).layerStates.find((layer: any) => layer.id === bangsUuid)?.visible, true);
+  assert.notDeepEqual(await pixels(), faceWithoutFollow);
+
+  // Clicking Head level "hair" with Follow back ON restores full head, with zero Krita edit calls!
+  await page.locator('#effect-nine-axis').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().motionPreview === 'body');
+  await page.locator('[data-nine-level="face"]').click();
+  await page.locator('[data-nine-level="hair"]').click();
+  assert.equal((await diag()).nineAxis.level, 'hair');
+  assert.equal((await diag()).layerStates.find((layer: any) => layer.id === bangsUuid)?.visible, true);
+  assert.equal(kritaEditCalls, 0);
   assert.deepEqual(errors, []);
 });

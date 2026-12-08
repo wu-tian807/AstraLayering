@@ -65,3 +65,23 @@ export const blends = {
   darken: "变暗",
   lighten: "变亮",
 };
+
+export const normalizeLayerUuid = (value) =>
+  value ? String(value).replace(/[{}]/g, "").toLowerCase() : value;
+
+export function layerStyleOverrides(layerPanel, project, doc) {
+  if (!layerPanel?.layers?.length || !doc) return [];
+  const baseline = new Map((layerPanel.original ?? []).map((layer) => [layer.id, layer]));
+  const sameSource = project?.files?.document?.path === doc.source?.document;
+  return layerPanel.layers.flatMap((layer) => {
+    const before = baseline.get(layer.id);
+    const styles = {};
+    for (const field of layerFields) {
+      if (layer[field] !== undefined && (sameSource || (before && before[field] !== layer[field]))) {
+        styles[field] = field === "opacity" ? layer[field] / 255 : layer[field];
+      }
+    }
+    const key = normalizeLayerUuid(layer.uuid ?? layer.id);
+    return key && Object.keys(styles).length ? [[key, styles]] : [];
+  });
+}

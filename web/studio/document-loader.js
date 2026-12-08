@@ -11,18 +11,30 @@ export function parseKraLayers(xml, width, height) {
   const result = [];
   function walk(parent, depth = 0, parentVisible = true) {
     for (const layer of parent?.children || []) {
-      if (layer.localName !== "layer") continue;
+      if (layer.localName !== "layer" && layer.localName !== "mask") continue;
       const visible = layer.getAttribute("visible") !== "0";
+      const type = layer.getAttribute("nodetype") || (layer.localName === "mask" ? "transparencymask" : "paintlayer");
+      const group = type === "grouplayer";
       result.push({
+        uuid: layer.getAttribute("uuid") || null,
         name: layer.getAttribute("name") || "未命名",
         depth,
         visible,
         effectiveVisible: parentVisible && visible,
-        type: layer.getAttribute("nodetype"),
-        mask: (layer.getAttribute("nodetype") || "").endsWith("mask"),
-        group: layer.getAttribute("nodetype") === "grouplayer",
+        type,
+        mask: type.endsWith("mask"),
+        group,
         opacity: Number(layer.getAttribute("opacity") ?? 255) / 255,
+        blend: layer.getAttribute("compositeop") || "normal",
+        inheritAlpha: layer.getAttribute("alphainherit") === "1" ||
+          (layer.getAttribute("colorspacename") === "RGBA" && layer.getAttribute("channelflags") === "1110"),
+        passThrough: group ? layer.getAttribute("passthrough") === "1" : null,
       });
+      walk(
+        [...layer.children].find((n) => n.localName === "masks"),
+        depth + 1,
+        parentVisible && visible,
+      );
       walk(
         [...layer.children].find((n) => n.localName === "layers"),
         depth + 1,

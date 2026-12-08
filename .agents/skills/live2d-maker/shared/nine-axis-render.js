@@ -649,7 +649,12 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
     this.clearComposition();
     for (const pair of this.paintPairs) pair.texture?.dispose();
     this.paintPairs = [];
-    this.meshes = new Map(); this.scene = null; this.doc = null; this.renderer.clear();
+    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
+    this.nativeSources = new Map();
+    this.partImages = null;
+    this.meshes = new Map(); this.scene = null; this.doc = null;
+    this.paintStack = null; this.native = null; this.layerStyles = undefined;
+    this.renderer.clear();
   }
   setStaticLayers(layers) {
     this.clearMasks();
@@ -699,13 +704,22 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
     const native = nativeStack(paintStack);
     this.doc = doc; this.invalidatePose(); this.scene = new THREE.Scene();
     this.nativePlan = null;
+    this.paintStack = paintStack;
+    this.layerStyles = undefined;
     this.native = native;
+    this.partImages = new Map(doc.parts.map((part, i) => [part.id, { part, image: images[i] }]));
     doc.parts.forEach((p, index) => {
       const m = makePartMesh(p, images[index]);
       this.scene.add(m); this.meshes.set(p.id, m);
     });
     this.fixed = new Set(doc.parts.filter(p => /^neck(?:\/|$)/.test(p.id) || p.material === 'transparent' && !p.role).map(p => p.id));
-    const byId = new Map(doc.parts.map((part, i) => [part.id, { part, image: images[i] }]));
+    this.paintPairs = this.computePaintPairs();
+    this.assignNativeOrder();
+  }
+
+  computePaintPairs() {
+    const byId = this.partImages;
+    if (!byId || !this.native) return [];
     const pair = (baseId, overlayId) => {
       const a = byId.get(baseId), b = byId.get(overlayId);
       if (!a || !b) return [];
@@ -722,7 +736,30 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
       const next = stack[i + 1];
       return opaque(layer) && opaque(next) && layer.parent === next.parent ? pair(layer.parts[0], next.parts[0]) : [];
     });
-    this.paintPairs = pairs(this.native);
+    return pairs(this.native);
+  }
+
+  setLayerStyles(styles) {
+    if (!this.doc || !this.paintStack) return;
+    const norm = value => value ? String(value).replace(/[{}]/g, '').toLowerCase() : value;
+    const styleFor = id => styles.get(id) ?? styles.get(norm(id));
+    const maskVisible = id => {
+      const uuid = id.startsWith('__studio__/') ? id.slice(11) : id;
+      return styleFor(uuid)?.visible ?? true;
+    };
+    const update = stack => stack.map(layer => ({
+      ...layer,
+      ...styleFor(layer.id),
+      ...(layer.masks ? { masks: layer.masks.filter(maskVisible) } : {}),
+      ...(layer.children ? { children: update(layer.children) } : {}),
+    }));
+    this.layerStyles = styles;
+    this.native = nativeStack(update(this.paintStack), false);
+    this.nativePlan = null;
+    for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
+    this.nativeSources = new Map();
+    for (const pair of this.paintPairs) pair.texture?.dispose();
+    this.paintPairs = this.computePaintPairs();
     this.assignNativeOrder();
   }
 
@@ -757,8 +794,11 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
       }
     };
     Object.assign(this.camera, { left: x0, right: x0 + width, top: y0, bottom: y0 + height }); this.camera.updateProjectionMatrix();
-    const visible = new Set([...shown].filter(id => this.nativeOpacity.has(id) &&
-      (showShadows || !this.meshes.get(id)?.userData.part?.shadow)));
+    const visible = new Set([...shown].filter(id => {
+      const part = this.meshes.get(id)?.userData.part;
+      if (part?.role === 'mask') return true;
+      return this.nativeOpacity.has(id) && (showShadows || !part?.shadow);
+    }));
     const clips = new Map(this.doc.parts.filter(p => p.role !== 'mask' && p.clip && visible.has(p.id)).map(p => [p.id, p.clip]));
     for (const m of this.staticLayers) {
       const { id, layer, caster, samples } = m.userData;
@@ -823,8 +863,11 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
     try {
       this.nativePlan ??= nativePaintPlan(this.native, this.meshes);
       const { stack, shadows } = this.nativePlan;
-      if (stack.every(layer => layer.direct)) this.renderer.render(this.scene, this.camera);
-      else this.composeNative(stack, shadows, new Set([...this.meshes].filter(([, mesh]) => mesh.visible).map(([id]) => id)), size);
+      if (stack.every(layer => layer.direct)) {
+        this.renderer.setClearColor(0, 0);
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.camera);
+      } else this.composeNative(stack, shadows, new Set([...this.meshes].filter(([, mesh]) => mesh.visible).map(([id]) => id)), size);
     } finally {
       for (const { uniform, original, overlay } of combined) { uniform.value = original; overlay.visible = true; }
     }

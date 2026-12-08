@@ -3,6 +3,7 @@ import { validateHeadNineAxis, nineAxisCapabilities, headRollLimit, hasHeadSecon
   keyformAt, keyValues, levelParts, nodes, descendants, evaluatePoints, parentPoint, dragKeyform, rollEvaluatedPoints } from './nine-axis-model.js';
 import { HeadNineAxisRenderer, createNineAxisBitmap } from './nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './nine-axis-preview.js';
+import { layerStyleOverrides, normalizeLayerUuid } from './layer-model.js';
 import { constrainHeadPoint, followHeadPointer, headPreviewAngles, headSideLimit } from '../head-motion.js';
 const $ = s => document.querySelector(s);
 const NS = 'http://www.w3.org/2000/svg';
@@ -150,6 +151,7 @@ export class HeadNineAxisPanel {
     this.viewDrag?.();
     this.endPadDrag();
     this.view3?.clear(); this.doc = null; this.original = new Map(); this.dirty.clear(); this.selected = null; this.shownMasks.clear();
+    this.styleKey = null;
     this.resetPose();
     $('#nine-axis-pose-reset').disabled = $('#nine-axis-secondary-coupling').disabled = true;
     const tuning = $('#nine-axis-coupling-tuning');
@@ -162,14 +164,18 @@ export class HeadNineAxisPanel {
     this.view3.install(doc, images, paintStack);
     this.view3.setStaticLayers(staticLayers);
     this.doc = doc;
+    this.styleKey = null;
     this.projections = staticLayers.filter(layer => layer.projection);
     this.allowPlane = allowPlane;
     this.modes = nineAxisPreviewModes(doc, allowPlane);
+    this.maxAuthoredScope = this.modes.findLast(mode => mode.available)?.scope ?? new Set();
     const selection = nextPreviewSelection(this.levelSelection, this.modes);
     const requested = new URLSearchParams(location.search).get('nineLevel');
     if (!this.levelSelection && this.modes.some(mode => mode.id === requested && mode.available)) selection.level = requested;
     this.levelSelection = selection; this.level = selection.level;
     if (this.fullHead) this.previewFullHead();
+    const maxLevel = this.modes.findLast(mode => mode.available)?.id;
+    if (maxLevel && this.level !== maxLevel) this.applyLevelToLayers(this.level);
     this.resetPose();
     this.configureLevel();
     $('#nine-axis-pose-reset').disabled = false;
@@ -177,11 +183,26 @@ export class HeadNineAxisPanel {
     $('#nine-axis-controls').hidden = false; this.status(`${doc.deformers.length} 个组变形器 · ${doc.parts.length} 个部件`);
     this.buildTree(); this.sync(); this.updateLayers();
   }
+  applyLevelToLayers(level) {
+    if (!this.doc || !this.layers?.layers?.length) return;
+    const included = new Set(levelParts(this.doc, level).map(part => part.id));
+    const targets = new Map();
+    for (const part of this.doc.parts) {
+      if (!part.uuid || part.context || part.role === 'mask' || /^neck(?:\/|$)/.test(part.id)) continue;
+      const key = normalizeLayerUuid(part.uuid);
+      const want = included.has(part.id) ? 'original' : false;
+      if (targets.get(key) !== 'original') targets.set(key, want);
+    }
+    this.layers.setVisibleByUuids(targets);
+  }
   selectLevel(level) {
     if (!this.modes?.some(mode => mode.id === level && mode.available)) return;
     this.endPadDrag();
     this.levelSelection = { ...this.levelSelection, level }; this.level = level;
-    this.configureLevel(); this.sync(); this.updateLayers();
+    this.configureLevel();
+    this.applyLevelToLayers(level);
+    this.sync();
+    this.updateLayers();
   }
   configureLevel(preservePose = false) {
     this.mode = this.modes.find(mode => mode.id === this.level); this.axes = this.mode.axes;
@@ -483,6 +504,12 @@ export class HeadNineAxisPanel {
   }
   updateLayers() {
     if (!this.inSharedPreview || !this.doc) return;
+    const overrides = layerStyleOverrides(this.layers, this.project, this.doc);
+    const key = JSON.stringify(overrides);
+    if (key !== this.styleKey) {
+      this.styleKey = key;
+      this.view3.setLayerStyles(new Map(overrides));
+    }
     this.draw({ reuseXY: true });
   }
   focusRect() {
@@ -504,11 +531,19 @@ export class HeadNineAxisPanel {
       const { width } = this.stage.viewport;
       if (width) this.drawOverlay(frame.x0, frame.y0, frame.width / width);
     }
-    const shown = new Set(this.doc.parts.filter(part => part.role === 'mask'
-      ? this.authoring !== false && !this.physicsMode && (part.id === this.selected || this.shownMasks.has(part.id))
-      : this.mode.scope.has(part.id) && this.layerVisible(part)).map(part => part.id));
+    const managedUuids = new Set((this.layers?.layers ?? []).map(layer => normalizeLayerUuid(layer.uuid ?? layer.id)).filter(Boolean));
+    const shown = new Set(this.doc.parts.filter(part => {
+      if (part.role === 'mask') {
+        return this.authoring !== false && !this.physicsMode && (part.id === this.selected || this.shownMasks.has(part.id));
+      }
+      if (part.uuid && managedUuids.has(normalizeLayerUuid(part.uuid))) {
+        return this.layerVisible(part);
+      }
+      return this.mode.scope.has(part.id) && this.layerVisible(part);
+    }).map(part => part.id));
+    const deformScope = this.maxAuthoredScope?.size ? this.maxAuthoredScope : this.mode.scope;
     this.view3.draw(frame, this.value, this.valueY, shown, undefined, this.valueZ, { reuseXY: true, physics, showShadows: this.showShadows,
-      deform: part => this.mode.scope.has(part.id) && authoredPreviewPart(part) });
+      deform: part => deformScope.has(part.id) && authoredPreviewPart(part) });
     if (this.physicsMode) this.drawPhysicsAnchors(frame, shown);
     return true;
   }
@@ -659,7 +694,7 @@ export class HeadNineAxisPanel {
     if (active === this.active && authoring === this.authoring && physicsMode === this.physicsMode &&
         following === this.following && linked === this.linked) return;
     const workspaceChanged = authoring !== this.authoring || physicsMode !== Boolean(this.physicsMode) || linked !== this.linked;
-    const fullHead = linked || physicsMode || !authoring;
+    const fullHead = !authoring && (linked || physicsMode);
     const levelChanged = active && (fullHead !== this.fullHead || !this.active);
     this.linked = linked;
     this.physicsMode = physicsMode; this.authoring = authoring; this.following = following;
