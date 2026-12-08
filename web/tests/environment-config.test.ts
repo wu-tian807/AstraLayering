@@ -28,7 +28,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.match(data.preview, /CUSTOM_TOKEN=/);
  assert.deepEqual(data.fields.filter(f=>f.section==='llm').map(f=>f.key), modelSlots.map(modelSlotKey));
  assert.equal(data.fields.find(f=>f.key==='part_completion_boundary_review_agent_model')?.effective,'gpt-6.1-terra-medium');
- assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model']);
+ assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model','nine_axis_head_coupling_agent_model']);
  const bodyPlan=data.fields.find(f=>f.key==='body_nine_axis_plan_agent_model');
  assert.equal(bodyPlan?.label,'身体九轴方案判断');
  assert.equal(bodyPlan?.effective,'gpt-6.2-sol-low');

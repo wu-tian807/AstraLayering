@@ -175,7 +175,7 @@ test('step13 anchor overlays and 60 Hz motion contact sheets use the shared read
 
 test('step13 dispatch uses its tools and prompt inputs, checks upstream and supports continue, resume and retry', async t => {
   const f = await fixture(t), progress: string[] = [], sessions: (string | undefined)[] = [], drafts: number[] = [];
-  const selection = { name: f.options.name, dir: f.options.dir, selection: { fromStep: headPhysicsStep } };
+  const selection = { name: f.options.name, dir: f.options.dir, selection: { fromStep: headPhysicsStep, toStep: headPhysicsStep } };
   const recoveryOptions = { ...f.options, standalone: true, size: '1K' as const, krita: join(f.root, 'unavailable-krita.exe') };
   const deps = { environment: loadWorkflowEnvironment({}), prepareFFmpeg: async () => assert.fail('step13 does not need FFmpeg'),
     resolveInput: async () => assert.fail('step13 consumes no video or turn input'),

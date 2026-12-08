@@ -63,7 +63,8 @@ async function bytes(directory: string, file: Awaited<ReturnType<typeof selected
 async function toolSchema(path: string): Promise<string> {
   const tool = path.match(/^([^/]+)\/(?:.*\/)?tools\/([^/]+)\/description\.md$/);
   if (!tool) return '';
-  const own = sectionToolDirectories.find(directory => basename(dirname(directory)) === tool[1]);
+  const section = tool[1] === 'head-nine-axis' ? 'nine-axis' : tool[1];
+  const own = sectionToolDirectories.find(directory => basename(dirname(directory)) === section);
   for (const candidate of [...own ? [join(own, tool[2]!, 'schema.json')] : [], join(toolsDirectory, tool[2]!, 'schema.json')]) {
     try { return await readFile(candidate, 'utf8'); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

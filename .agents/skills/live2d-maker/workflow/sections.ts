@@ -12,8 +12,9 @@ import { runWorkflow as assemble, help as assemblyHelp } from '../character-asse
 import { runWorkflow as nineAxis, help as nineAxisHelp } from '../nine-axis/run.ts';
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
+import { missingDeliveries } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -107,13 +108,19 @@ export const sections = {
       const environment = loadWorkflowEnvironment();
       const retryVideo = action === 'retry' && (!options.step || ['step02_video', 'step04_angles', 'step04_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      if (options.krita && options.step !== headPhysicsStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
+      if (options.krita && options.step !== headPhysicsStep && options.step !== headCouplingStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },
     async run(options) {
       const summary = await nineAxis(options);
       if (options.dryRun || options.selection || options.step) return { summary };
-      const folder = join(taskDirectory(options.name, options.dir), 'nine-axis', headPhysicsStep);
-      return { summary, output: nineAxisArtifacts.headPhysics, completed: (await readStep(folder)).status === 'completed' };
+      const nineDir = join(taskDirectory(options.name, options.dir), 'nine-axis');
+      const folder = join(nineDir, headCouplingStep);
+      const done = (await readStep(folder)).status === 'completed';
+      if (done) {
+        const missing = await missingDeliveries(nineDir, 'nine-axis', headCouplingStep, { includeChildren: false });
+        if (missing.length) throw new Error(`九轴步骤 ${headCouplingStep} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
+      }
+      return { summary, output: nineAxisArtifacts.headCoupling, completed: done };
     },
   },
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;

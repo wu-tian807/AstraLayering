@@ -1,4 +1,4 @@
-import type { CastShadow, HeadNineAxis, Point } from './nine-axis-model.js';
+import type { CastShadow, HeadNineAxis, HeadSecondaryCoupling, Point } from './nine-axis-model.js';
 
 export type BodyLevel = 'body' | 'clothing';
 export type BodyHeadCoupling = { gain?: Partial<Record<'x' | 'y' | 'z', number>>; lagMs?: number };
@@ -107,8 +107,9 @@ export type BodyCoupledPose = BodyPose & {
 };
 export function bodyCouplingHeadRanges(headDoc?: HeadNineAxis): Record<keyof BodyPose, { min: number; max: number }>;
 export function hasBodySecondaryCoupling(doc?: BodyNineAxis): boolean;
+export function evaluateBodyZPrimary(doc: BodyNineAxis, headDoc: HeadNineAxis | null | undefined, headZ: number): number;
 export function evaluateBodyCoupledPose(doc: BodyNineAxis, headDoc?: HeadNineAxis, input?: BodyCoupledPoseInput,
-  options?: { coupleHead?: boolean; secondaryCoupling?: boolean; headSecondaryCoupling?: boolean }): BodyCoupledPose;
+  options?: { coupleHead?: boolean; secondaryCoupling?: boolean; headSecondaryCoupling?: boolean; headCoupling?: HeadSecondaryCoupling | null }): BodyCoupledPose;
 export function bodyAxisForms(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): Record<string, Point[] | number[][]>;
 export function bodyKeyValues(part: BodyWarpGrid, axis?: 'x' | 'y' | 'z' | 'lean'): number[];
 export function bodyKeyformAt(part: BodyWarpGrid, x?: number, y?: number, z?: number, lean?: number | Float32Array, out?: Float32Array): Float32Array;

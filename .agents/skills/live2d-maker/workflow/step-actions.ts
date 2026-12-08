@@ -10,7 +10,7 @@ import { artifactPath, draftPath } from '../shared/part/artifact-facts.ts';
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
-import { headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -146,6 +146,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         if (hasChild && step.id === anglesStep) continue;
         if (section === 'nine-axis' && step.id === 'step04_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
         if (section === 'nine-axis' && step.id === headPitchStep && selected.some(child => nineAxisPitchSteps.includes(child.id))) continue;
+        if (action === 'retry' && (await readStep(join(root, step.id))).status === 'absent') continue;
         messages.push(`${section}/` + await actOnStep(root, section, step.id, action));
       }
     }
@@ -230,11 +231,16 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
-  if (section === 'nine-axis' && (step === 'step11_head-angle-xy' || step === headRollStep)) {
-    if (step !== headRollStep) await rm(join(root, headRollStep), { recursive: true, force: true });
-    await rm(join(root, headPhysicsStep), { recursive: true, force: true });
-    await rm(join(root, 'agents', 'steps', headPhysicsStep), { recursive: true, force: true });
-    await clearAgentAttempts(root, join(root, headPhysicsStep));
+  if (section === 'nine-axis' && (step === 'step11_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
+    if (step === 'step11_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
+    if (step !== headPhysicsStep) {
+      await rm(join(root, headPhysicsStep), { recursive: true, force: true });
+      await rm(join(root, 'agents', 'steps', headPhysicsStep), { recursive: true, force: true });
+      await clearAgentAttempts(root, join(root, headPhysicsStep));
+    }
+    await rm(join(root, headCouplingStep), { recursive: true, force: true });
+    await rm(join(root, 'agents', 'steps', headCouplingStep), { recursive: true, force: true });
+    await clearAgentAttempts(root, join(root, headCouplingStep));
   }
   await rm(stepDirectory, { recursive: true, force: true });
   await rm(join(root, 'agents', 'steps', step), { recursive: true, force: true });

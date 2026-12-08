@@ -6,7 +6,8 @@ import { KraMaterials, nativeMaterialExport } from '../.agents/skills/live2d-mak
 import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
 import type { MaterialBuilt } from '../.agents/skills/live2d-maker/nine-axis/kra-materials.ts';
 import { validateHeadNineAxis } from '../.agents/skills/live2d-maker/shared/nine-axis-model.js';
-import { nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { nineAxisArtifacts, nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { readHeadCoupling } from '../.agents/skills/live2d-maker/nine-axis/head-coupling.ts';
 import { isStudioPath } from './studio-project.ts';
 import { safePath, webFilePath } from './files.ts';
 
@@ -47,13 +48,23 @@ export class NineAxisMaterials {
       this.queue = operation; return operation;
     }); this.resolvers.set(root,exporter); }
     const built = await exporter.resolve(root, directory, { doc, textures: new Map() }, undefined, studio ? 'studio' : true);
+    let coupling = null;
+    if (doc.headRoll) {
+      try {
+        const couplingFile = await safePath(root, nineAxisArtifacts.headCoupling);
+        coupling = (await readHeadCoupling(dirname(couplingFile))) ?? null;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    const previewDoc = coupling ? { ...built.doc, secondaryCoupling: coupling.secondaryCoupling } : built.doc;
     if (await readFile(modelPath, 'utf8') !== text) throw Error('九轴模型在读取期间变化');
     const after = await stat(modelPath);
     if (await modelVersion(root, doc, `${after.mtimeMs}:${after.size}`) !== version) throw Error('KRA 或模型在预览期间变化');
-    const key = createHash('sha256').update(JSON.stringify([root, path, text, built.sourceRevision, studio])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([root, path, text, coupling, built.sourceRevision, studio])).digest('hex');
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
-    return { ...built, key, author: doc, version };
+    return { ...built, doc: previewDoc, coupling, key, author: doc, version };
   }
   texture(root: string, key: string, index: number) {
     const snapshot = this.snapshots.get(key);

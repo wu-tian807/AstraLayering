@@ -43,7 +43,7 @@ export function studioBodyRecords(modelPath: string) {
 }
 
 export async function bodyStudioVersion(root: string, path: string, source?: { document?: string; upstreamHeadModel?: string }) {
-  const inputs = [path, ...Object.values(studioBodyRecords(path)), ...[source?.document, source?.upstreamHeadModel]
+  const inputs = [path, ...Object.values(studioBodyRecords(path)), nineAxisArtifacts.headCoupling, ...[source?.document, source?.upstreamHeadModel]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .map(value => webFilePath(relative(root, fromTaskPath(root, value)))).filter(isStudioPath)];
   return (await Promise.all(inputs.map(async input => {
@@ -160,6 +160,7 @@ export async function studioProject(directory: string, name: string, dir: string
   }
   const physicsFiles = await Promise.all(physicsPaths.map(file));
   const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
+  const headCoupling = await file(nineAxisArtifacts.headCoupling);
   let bodyNineAxis = { path: bodyNineAxisStages.preparation as string, available: false, version: null as string | null,
     stage: 'preparation' as keyof typeof bodyNineAxisStages };
   for (const stage of ['bodyLean', 'bodyZ', 'bodyX', 'bodyY', 'preparation'] as const) {
@@ -171,7 +172,7 @@ export async function studioProject(directory: string, name: string, dir: string
     bodyNineAxis = { ...entry, stage, version: await bodyStudioVersion(directory, path, source).catch(() => entry.version) };
     break;
   }
-  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, bodyNineAxis, physics, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
+  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, bodyNineAxis, physics, headCoupling, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };
 }

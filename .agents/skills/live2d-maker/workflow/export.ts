@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
@@ -211,13 +211,14 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   if (requireHeadPhysics) {
     await add(`nine-axis/${nineAxisSteps[0]}/.completed`, true);
     await add(`nine-axis/${headPhysicsStep}/.completed`, true);
+    await add(`nine-axis/${headCouplingStep}/.completed`, true);
   }
   if (includedOptional.has('nine-axis')) {
     await add(nineAxisArtifacts.preparationPreview);
     for (const id of nineAxisSteps) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
-        await add(relative(root, delivery), requireHeadPhysics && id === headPhysicsStep);
+        await add(relative(root, delivery), requireHeadPhysics && (id === headPhysicsStep || id === headCouplingStep));
       }
     }
     for (const path of files) {

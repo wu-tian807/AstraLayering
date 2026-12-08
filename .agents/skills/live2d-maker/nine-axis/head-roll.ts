@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DEFAULT_HEAD_XY_TO_Z, HEAD_ROLL_LIMIT, validateHeadNineAxis, type HeadNineAxis } from '../shared/nine-axis-model.js';
+import { HEAD_ROLL_LIMIT, validateHeadNineAxis, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { angleParameter } from './angles.ts';
 import { readUpstream } from './continuation.ts';
 import { writeBuilt } from './head.ts';
@@ -14,11 +14,11 @@ export function prepareHeadRoll(upstream: HeadNineAxis): HeadNineAxis {
   if (!neck) throw Error('头部 Z 轴缺少颈部接点，请检查下颌步骤的颈部图层');
   const [x, y, width, height] = neck.textureBounds;
   const parts = upstream.parts.filter(part => !part.context && !withinPart(part.id, 'neck') && ownsNode(upstream, part, wholeHeadScope)).map(part => part.id);
+  const { secondaryCoupling: _ignored, ...rest } = upstream;
   return validateHeadNineAxis({
-    ...upstream,
+    ...rest,
     parameters: [...(upstream.parameters ?? []), angleParameter('ParamAngleZ', '角度 Z', [-HEAD_ROLL_LIMIT, HEAD_ROLL_LIMIT])],
     headRoll: { pivot: [x + width / 2, upperNeck ? y + height : y], parts },
-    secondaryCoupling: { headXYToZ: upstream.secondaryCoupling?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z },
   });
 }
 

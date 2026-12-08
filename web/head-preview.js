@@ -1,4 +1,4 @@
-import { validateHeadNineAxis, evaluateHeadCoupledPose, evaluatePoints, headRollLimit } from './studio/nine-axis-model.js';
+import { validateHeadNineAxis, evaluateHeadCoupledPose, evaluatePoints, headRollLimit, resolveHeadSecondaryCoupling, settleHeadZ } from './studio/nine-axis-model.js';
 import { HeadNineAxisRenderer, shownParts } from './studio/nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './studio/nine-axis-preview.js';
 import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
@@ -8,7 +8,7 @@ import { constrainHeadPoint, headPreviewAngles, headPointerPosition } from './he
 // Studio. The workflow's existing refresh supplies new intermediate products.
 export class HeadPreview {
   constructor() {
-    this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 }; this.epoch = 0;
+    this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 }; this.currentZ = 0; this.epoch = 0;
     document.addEventListener('pointermove', event => {
       if (!this.visible || event.buttons || event.pointerType === 'touch') return;
       const pointer = headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight);
@@ -40,7 +40,8 @@ export class HeadPreview {
       const project = await response.json(), entry = project.nineAxis;
       if (epoch !== this.epoch) return;
       if (!entry?.available) { this.available = false; element.dataset.model = 'pending'; this.selection = nextPreviewSelection(this.selection, []); this.modes = []; this.syncButtons(); this.label.textContent = '等待素材准备生成九轴模型'; return; }
-      const version = `${entry.path}:${entry.version}`;
+      const couplingVersion = project.headCoupling?.version ?? '';
+      const version = `${entry.path}:${entry.version}:${couplingVersion}`;
       if (this.version === version) {
         await this.loadPhysics(project.physics, controller.signal);
         if (epoch !== this.epoch) return;
@@ -59,10 +60,11 @@ export class HeadPreview {
       this.renderer.clear(); this.images?.forEach(image => image.close()); this.images = images;
       this.renderer.install(doc, images, material.paintStack); this.renderer.setStaticLayers(staticLayers);
       this.physics = null;
-      this.doc = doc; this.version = `${entry.path}:${material.version}`;
+      this.doc = doc; this.version = `${entry.path}:${material.version}:${couplingVersion}`;
       const pitchUnlocked=entry.stage==='headPitch'&&this.stage!==entry.stage;
       this.available = true; element.dataset.model = 'available';
       this.stage = entry.stage; this.loadError = false; this.configureMode();
+      this.currentZ = this.targetPose().z;
       await this.loadPhysics(project.physics, controller.signal);
       if (epoch !== this.epoch) return;
       if(pitchUnlocked)this.selectLevel('accessory');
@@ -144,12 +146,15 @@ export class HeadPreview {
       cancelAnimationFrame(this.frame); this.frame = null;
     }
   }
-  parameters() {
+  targetPose() {
     const { x, y } = headPreviewAngles(this.current, this.axes);
     const limit = headRollLimit(this.doc);
-    const pose = evaluateHeadCoupledPose(this.doc, { x, y },
+    return evaluateHeadCoupledPose(this.doc, { x, y },
       { ranges: { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } } });
-    return { ParamAngleX: pose.x, ParamAngleY: pose.y, ParamAngleZ: pose.z };
+  }
+  parameters() {
+    const pose = this.targetPose();
+    return { ParamAngleX: pose.x, ParamAngleY: pose.y, ParamAngleZ: this.currentZ };
   }
   draw() {
     if (!this.visible) return;
@@ -170,7 +175,8 @@ export class HeadPreview {
   animate() {
     if (this.frame !== null && this.frame !== undefined || !this.visible) return;
     const moving = () => this.current.x !== this.target.x || this.current.y !== this.target.y;
-    const pending = () => moving() || this.physics?.needsStep(this.parameters());
+    const zPending = () => this.currentZ !== this.targetPose().z;
+    const pending = () => moving() || zPending() || this.physics?.needsStep(this.parameters());
     if (!pending()) return;
     let last;
     const tick = time => {
@@ -178,14 +184,20 @@ export class HeadPreview {
       if (!this.visible) return;
       const dt = Math.min(time - (last ?? time - 1000 / 60), 50);
       last = time;
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const motion = moving(), previous = this.physics?.evaluator();
       if (motion) {
-        const amount = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp(-dt / 85);
+        const amount = reduced ? 1 : 1 - Math.exp(-dt / 85);
         this.current = constrainHeadPoint({ x: this.current.x + (this.target.x - this.current.x) * amount, y: this.current.y + (this.target.y - this.current.y) * amount });
         if (Math.hypot(this.target.x - this.current.x, this.target.y - this.current.y) <= .001) this.current = this.target;
       }
+      const targetZ = this.targetPose().z;
+      const lagMs = reduced ? 0 : resolveHeadSecondaryCoupling(this.doc).lagMs;
+      const nextZ = settleHeadZ(this.currentZ, targetZ, dt, lagMs);
+      const zMoved = nextZ !== this.currentZ;
+      this.currentZ = nextZ;
       this.physics?.step(dt / 1000, this.parameters());
-      if (motion || previous !== this.physics?.evaluator()) this.draw();
+      if (motion || zMoved || previous !== this.physics?.evaluator()) this.draw();
       if (pending()) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);
@@ -195,7 +207,7 @@ export class HeadPreview {
     cancelAnimationFrame(this.frame); this.frame = null; this.observer?.disconnect(); this.intersection?.disconnect();
     this.renderer?.clear(); this.renderer?.renderer.dispose(); this.renderer = null;
     this.images?.forEach(image => image.close()); this.images = null; this.doc = null; this.version = null; this.canvasSize = this.size = this.view = null;
-    this.available = false; this.loadError = false; this.modes = []; this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 };
+    this.available = false; this.loadError = false; this.modes = []; this.current = { x: 0, y: 0 }; this.target = { x: 0, y: 0 }; this.currentZ = 0;
     this.intersecting = false;
     this.physics = this.physicsVersion = this.physicsDoc = null; this.physicsError = false;
   }

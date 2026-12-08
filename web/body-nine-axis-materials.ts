@@ -9,7 +9,8 @@ import { readBodyLeanState } from '../.agents/skills/live2d-maker/body-nine-axis
 import { readBodyPlan } from '../.agents/skills/live2d-maker/body-nine-axis/plan-tool.ts';
 import { validateBodyNineAxis } from '../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { nineAxisArtifacts, nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { readHeadCoupling } from '../.agents/skills/live2d-maker/nine-axis/head-coupling.ts';
 import { validateHeadNineAxis } from '../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 import { safePath, webFilePath } from './files.ts';
@@ -53,6 +54,13 @@ export class BodyNineAxisMaterials {
       if (!nineAxisDeformerPaths.has(head)) throw Error('身体九轴引用了未知的头部模型');
       try { headDoc = validateHeadNineAxis(JSON.parse(await readFile(await safePath(root, head), 'utf8'))); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    }
+    if (headDoc?.headRoll) {
+      try {
+        const couplingFile = await safePath(root, nineAxisArtifacts.headCoupling);
+        const coupling = await readHeadCoupling(dirname(couplingFile));
+        if (coupling) headDoc = { ...headDoc, secondaryCoupling: coupling.secondaryCoupling };
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
     const records = studioBodyRecords(path);
     const readRecord = async <T>(path: string | undefined, read: (directory: string) => Promise<T>) => {

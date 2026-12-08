@@ -118,6 +118,7 @@ export class NineAxisFollow {
       }
       this.apply({ head: desired.head, body: { ...driver.pose, z: desired.z }, channels: desired.channels });
     } else {
+      this.targets.delete(driver.id);
       const { x, y, z } = desired;
       this.apply({ [driver.id]: { x, y, z } });
     }
@@ -130,16 +131,23 @@ export class NineAxisFollow {
     const headXY = pointer && headPreviewAngles(axes.plane ? constrained : pointer, axes);
     const target = headXY ? driver.evaluate(headXY) : previous;
     if (!target) return;
+    const headZ = driver.stepHeadZ && driver.headPose
+      ? driver.stepHeadZ(driver.headPose.z, target.head.z, elapsed)
+      : target.head.z;
+    const headSettled = headZ === target.head.z;
+    const bodyTarget = !headSettled && driver.bodyZPrimary
+      ? { ...target, channels: { ...target.channels, bodyZPrimary: driver.bodyZPrimary(headZ) } }
+      : target;
     const { body, channels: nextChannels, spring, settled } = smoothBodyFollow(
-      pose, channels, target, elapsed, driver.bodyZ, driver.bodyY, this.springs.get(id));
-    if (settled) {
+      pose, channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, this.springs.get(id));
+    if (settled && headSettled) {
       this.targets.delete(id);
       this.springs.delete(id);
     } else {
       this.targets.set(id, target);
       this.springs.set(id, spring);
     }
-    return { head: target.head, body, channels: nextChannels };
+    return { head: { ...target.head, z: headZ }, body, channels: nextChannels };
   }
 
   tick(now) {
@@ -167,10 +175,18 @@ export class NineAxisFollow {
         continue;
       }
       const { id, pose, axes } = driver;
-      if (!pointer || !axes) continue;
-      const xy = headPreviewAngles(axes.plane ? constrained : pointer, axes);
-      const { x, y, z } = driver.evaluate ? driver.evaluate(xy) : { ...xy, z: pose.z };
-      if (x !== pose.x || y !== pose.y || z !== pose.z) updates[id] = { x, y, z };
+      if (!axes) continue;
+      const previous = this.targets.get(id);
+      if (!pointer && !previous) continue;
+      const xy = pointer && headPreviewAngles(axes.plane ? constrained : pointer, axes);
+      const target = xy
+        ? (driver.evaluate ? driver.evaluate(xy) : { ...xy, z: pose.z })
+        : previous;
+      if (!target) continue;
+      const z = driver.stepHeadZ ? driver.stepHeadZ(pose.z, target.z, smoothMs) : target.z;
+      if (z === target.z) this.targets.delete(id);
+      else this.targets.set(id, target);
+      if (target.x !== pose.x || target.y !== pose.y || z !== pose.z) updates[id] = { x: target.x, y: target.y, z };
     }
     this.smoothTime = this.targets.size ? now : undefined;
     if (!Object.keys(updates).length) return false;
