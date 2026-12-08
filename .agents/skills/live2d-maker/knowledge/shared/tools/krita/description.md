@@ -9,20 +9,10 @@
 
 对话框会让无人操作的 Krita 卡住。桥接让新建、打开的文档以及 exportImage / saveAs / save 始终处于批处理模式，其他仍弹出的对话框会被自动取消，该次 ok 为 false，dialogs 列出标题。导出参数用 InfoObject 传入，导出后核对文件。失败时先读 hints。
 
-绘制前用 `Krita.instance().activeWindow().addView(doc)` 打开视图，笔刷、颜色、尺寸从 activeView() 设置。Krita 5.3 的 paintLine 使用两个整数 QPoint，第 3、4 个参数是两端压感。paintRectangle 和 paintEllipse 使用一个 QRectF。需要看结果时导出 PNG 再查看。
+绘制前用 `Krita.instance().activeWindow().addView(doc)` 打开视图，笔刷、颜色、尺寸从 activeView() 设置。Krita 5.3 的 paintLine 使用两个整数 QPoint，第 3、4 个参数是两端压感，每次调用在两点间画直线段；画弧线、发梢、眼线与有机轮廓时，先用贝塞尔或样条按 2–4 px 步长密采样成平滑点列并随首尾渐变设置压感，需要锐利收尖或干净边界时可用抗锯齿 `QPainterPath` 构建 `Selection`（`doc.setSelection(...)`）约束笔触，修完及时取消选区。paintRectangle 和 paintEllipse 使用一个 QRectF。
+
+在部件内部调色、融色时开启 `node.setAlphaLocked(True)`；修外轮廓、去锯齿、修发梢尖端或清理白边与溢出时先 `node.setAlphaLocked(False)`。擦除时同时切到橡皮笔刷（或 `view.setCurrentBlendingMode('erase')`）并开启 `view.setEraserMode(True)`，擦完恢复 `'normal'` 与 `False`。高分辨率画布下做精细修画前，可先在临时预览副本上绘制浅色坐标网格确认像素坐标，再按单个区域绘制并导出 PNG 核对。需要微调部件位置时可直接移动该图层，调整前后层序时同步更新深度表。
 
 后台读取的文档可在当前脚本中用 `doc.close()` 关闭。通过 addView 打开的文档保存完成后，另一次调用 `krita`，通过 `Krita.instance().activeDocument()` 重新取得并确认要关闭的文档，再调用 `close()`。关闭后丢弃它的文档、图层和视图引用。重新打开后先调用 `doc.waitForDone()`，确认 `doc.rootNode()` 不是 None 再继续，视图另行 addView。
-
-局部恢复原始笔触可用 Krita 原生选区复制与粘贴，在同画布坐标将本件的指定局部取样到目标绘画层：
-
-```python
-from krita import Selection
-patch = Selection()
-patch.select(x, y, width, height, 255)
-patch.copy(source_node)
-patch.paste(target_node, x, y)
-```
-
-来源和选区由当前修画问题确定；选区涵盖本件自身的笔触，边缘与周围绘画接顺。copy/paste 使用系统剪贴板，脚本保留并恢复原有剪贴板内容。每次局部操作后导出并查看对应位置的独显与合成，确认效果后继续。
 
 也可在 shell 中提交同样的脚本：node <status 返回的 submit> <script.py> --bridge <status 返回的 bridge>。
