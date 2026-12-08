@@ -264,6 +264,21 @@ test('edit_head_coupling previews custom X-Y trajectories and keyframes via Stud
   assert.equal(kfPayload.preview.frames[1].z, 0);
   assert.ok(kfPayload.preview.frames[2].z < 0, 'looking top-right induces negative Z');
 
+  // Requested 8000ms trajectory (4 x 2000ms) is accepted without frame-quantization overshoot error.
+  const fullBudget = await tool.execute({
+    preview: {
+      trajectory: [
+        { x: -24, y: 20, durationMs: 2000 },
+        { x: 24, y: -20, durationMs: 2000 },
+        { x: -24, y: -20, durationMs: 2000 },
+        { x: 0, y: 0, durationMs: 2000 },
+      ],
+      sampleCount: 4,
+      scale: 1,
+    },
+  }, signal);
+  assert.equal(JSON.parse(fullBudget.contentItems[0].text!).preview.frames.length, 4);
+
   // Single zero-duration waypoint still applies its requested pose instead of staying at neutral.
   const singleInstant = await tool.execute({
     preview: {

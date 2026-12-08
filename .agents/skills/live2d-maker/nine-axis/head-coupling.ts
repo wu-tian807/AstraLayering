@@ -249,6 +249,7 @@ function simulateTrajectory(
     label: startsFromNeutral ? '起点' : first.label,
   }];
   let totalMs = 0;
+  let requestedMs = 0;
 
   const pushTick = (x: number, y: number, label?: string) => {
     signal.throwIfAborted();
@@ -268,7 +269,8 @@ function simulateTrajectory(
     const durationMs = wp.durationMs ?? defaultDuration;
     const defaultHold = waypoints.length === 1 && wp.holdMs === undefined ? 150 : 0;
     const holdMs = wp.holdMs ?? defaultHold;
-    if (totalMs + durationMs + holdMs > 8000) throw Error('轨迹总时长不能超过 8000ms');
+    requestedMs += durationMs + holdMs;
+    if (requestedMs > 8000) throw Error('轨迹总时长不能超过 8000ms');
 
     if (durationMs > 0) {
       const startX = currentX, startY = currentY;
@@ -399,7 +401,7 @@ function simulateOverview(
   const preCross = Math.max(1, Math.round(sweepSteps * 0.4));
   const postCross = Math.min(sweepSteps - 1, Math.round(sweepSteps * 0.6));
   const row1Indices = [0, preCross, postCross, timeline.length - 1];
-  const row1Labels = ['连续·左上', '连续·过中线前', '连续·过中线后', '连续·左下稳态'];
+  const row1Labels = ['连续·左上', '连续·过中线前', '连续·过中线后', '连续·左下收尾'];
 
   const frames: PhysicsPreviewFrame[] = [];
   const telemetry: SampleTelemetry[] = [];
@@ -451,6 +453,27 @@ function simulateOverview(
   }
 
   return { frames, telemetry };
+}
+
+function defaultPreviewCrop(doc: HeadNineAxis, view: { x: number; y: number; width: number; height: number }): number[] {
+  let minX = view.x, minY = view.y, maxX = view.x + view.width, maxY = view.y + view.height;
+  for (const part of doc.parts) {
+    if (part.context || part.role === 'mask' || part.material === 'transparent') continue;
+    const [bx0, by0, bx1, by1] = part.bbox;
+    if (bx0 < minX) minX = bx0;
+    if (by0 < minY) minY = by0;
+    if (bx1 > maxX) maxX = bx1;
+    if (by1 > maxY) maxY = by1;
+  }
+  const padX = Math.round((maxX - minX) * 0.04);
+  const padY = Math.round((maxY - minY) * 0.04);
+  const canvasW = doc.canvas?.[0] ?? Math.ceil(maxX + padX);
+  const canvasH = doc.canvas?.[1] ?? Math.ceil(maxY + padY);
+  const x0 = Math.max(0, Math.floor(minX - padX));
+  const y0 = Math.max(0, Math.floor(minY - padY));
+  const x1 = Math.min(canvasW, Math.ceil(maxX + padX));
+  const y1 = Math.min(canvasH, Math.ceil(maxY + padY));
+  return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
 }
 
 function parsePreviewArgs(raw: unknown, doc: HeadNineAxis): {
@@ -537,7 +560,7 @@ function parsePreviewArgs(raw: unknown, doc: HeadNineAxis): {
   }
 
   const view = doc.view ?? { x: 0, y: 0, width: doc.canvas?.[0] ?? 512, height: doc.canvas?.[1] ?? 512 };
-  const crop = (raw.crop as number[] | undefined) ?? [view.x, view.y, view.width, view.height];
+  const crop = (raw.crop as number[] | undefined) ?? defaultPreviewCrop(doc, view);
   if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(n => typeof n === 'number' && Number.isFinite(n)) || crop[2] <= 0 || crop[3] <= 0) {
     throw Error('preview.crop 须为 [x,y,width,height]，宽高须为正');
   }
@@ -760,15 +783,26 @@ export function createEditHeadCouplingTool(
         throw Error('提交保存 coupling.json 须同时提供 reason；若仅试看效果请提供 preview');
       }
 
-      const scale = args.scale === undefined ? 1 : args.scale;
-      if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 0.25 || scale > 8) {
-        throw Error('scale 须为 0.25 至 8');
-      }
       const [bytes, physics, coupling] = await Promise.all([
         previewImage(taskRoot, doc),
         physicsSummary(physicsDirectory),
         readHeadCoupling(directory),
       ]);
+      const requestedScale = args.scale;
+      let scale: number;
+      if (requestedScale === undefined) {
+        const meta = await sharp(bytes).metadata();
+        const region = Array.isArray(args.crop) && args.crop.length === 4 ? args.crop as number[] : undefined;
+        const rw = region ? Math.max(1, region[2]) : (meta.width ?? 1);
+        const rh = region ? Math.max(1, region[3]) : (meta.height ?? 1);
+        const area = rw * rh;
+        scale = area > 12_000_000 ? Math.max(0.25, Math.min(1, Math.floor(Math.sqrt(12_000_000 / area) * 100) / 100)) : 1;
+      } else {
+        if (typeof requestedScale !== 'number' || !Number.isFinite(requestedScale) || requestedScale < 0.25 || requestedScale > 8) {
+          throw Error('scale 须为 0.25 至 8');
+        }
+        scale = requestedScale;
+      }
       const { data, width, height, crop } = await bitmapPreview(bytes, args.crop as number[] | undefined, scale, signal, 'png');
       return {
         success: true,
