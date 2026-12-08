@@ -102,12 +102,15 @@ export class NineAxisFollow {
     this.wake();
   }
 
-  refreshCoupling() {
+  refreshCoupling({ headOnly = false } = {}) {
+    if (!this.following) return;
     const driver = this.read().find(driver => driver.evaluate);
     if (!driver) return;
     const desired = driver.evaluate();
     if (driver.id === 'body') {
-      if (this.following && (driver.pose.x !== desired.x || driver.pose.y !== desired.y)) {
+      if (headOnly) {
+        if (this.targets.has(driver.id)) this.targets.set(driver.id, desired);
+      } else if (driver.pose.x !== desired.x || driver.pose.y !== desired.y) {
         this.targets.set(driver.id, desired);
       } else {
         this.targets.delete(driver.id);

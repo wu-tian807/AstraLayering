@@ -1,5 +1,4 @@
 import {
-  DEFAULT_HEAD_XY_TO_Z,
   HEAD_ROLL_LIMIT,
   checkWarpGeometry,
   createGridDeformer,
@@ -46,8 +45,7 @@ export function resolveBodyHeadCoupling(doc) {
 
 export function resolveBodySecondaryCoupling(doc) {
   const value = doc?.secondaryCoupling;
-  return { headXYToZ: value?.headXYToZ ?? DEFAULT_HEAD_XY_TO_Z,
-    bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 },
+  return { bodyXToZ: { gain: value?.bodyXToZ?.gain ?? .50, lagMs: value?.bodyXToZ?.lagMs ?? 140 },
     bodyXToY: value?.bodyXToY ?? .16 };
 }
 
@@ -56,7 +54,7 @@ function validateSecondaryCoupling(value) {
     throw Error('secondaryCoupling 与 bodyXToZ 须为对象');
   }
   for (const [key, input, maximum] of [
-    ['headXYToZ', value.headXYToZ, 1], ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
+    ['bodyXToZ.gain', value.bodyXToZ?.gain, 1], ['bodyXToZ.lagMs', value.bodyXToZ?.lagMs, 500],
     ['bodyXToY', value.bodyXToY, .5],
   ]) {
     if (input !== undefined && (!Number.isFinite(input) || input < 0 || input > maximum)) {
@@ -530,15 +528,15 @@ export function bodyCouplingHeadRanges(headDoc) {
 // so older body models do not acquire motion just by opening them.
 function declaredSecondaryCoupling(doc, headDoc) {
   return {
-    headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? doc?.secondaryCoupling?.headXYToZ ?? 0,
+    headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? 0,
     bodyXToZ: { gain: doc?.secondaryCoupling?.bodyXToZ?.gain ?? 0, lagMs: doc?.secondaryCoupling?.bodyXToZ?.lagMs ?? 0 },
     bodyXToY: doc?.secondaryCoupling?.bodyXToY ?? 0,
   };
 }
 
-export function hasBodySecondaryCoupling(doc, headDoc) {
-  const { headXYToZ, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc);
-  return headXYToZ > 0 || bodyXToZ.gain > 0 || bodyXToY > 0;
+export function hasBodySecondaryCoupling(doc) {
+  const { bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc);
+  return bodyXToZ.gain > 0 || bodyXToY > 0;
 }
 
 export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
@@ -553,12 +551,13 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   const { gain, lagMs } = resolveBodyHeadCoupling(doc);
   const { headXYToZ, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc);
   const secondary = options.secondaryCoupling !== false;
+  const headSecondary = options.headSecondaryCoupling ?? secondary;
   const headInput = Object.fromEntries(couplingAxes.map(axis => {
     const explicit = input[axis];
     return [axis, input.head?.[axis] ?? (explicit === undefined ? 0 : explicit / BODY_AXIS_LIMIT * reach(explicit, ranges[axis]))];
   }));
   const { inducedZ: inducedHeadZ, ...head } = evaluateHeadCoupledPose(headDoc, headInput, {
-    ranges, headXYToZ, secondaryCoupling: secondary,
+    ranges, headXYToZ, secondaryCoupling: headSecondary,
   });
 
   const available = bodyCapabilities(doc);
@@ -577,7 +576,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;
   if (secondary && bodyXToZ.gain > 0 && input.z === undefined && available.z.min < available.z.max) {
-    const vertical = headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
+    const vertical = headSecondary && headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
     const weight = (1 - Math.min(1, vertical)) ** 2;
     bodyZSecondary = body.x * bodyXToZ.gain * weight;
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);

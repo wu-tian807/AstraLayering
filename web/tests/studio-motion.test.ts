@@ -153,7 +153,7 @@ test('head follow evaluates around its persistent offset and refreshes the same 
   const options = { ranges, headXYToZ: .5, secondaryCoupling: true };
   const base = { x: -3, y: 0, z: 2 };
   let pointer = { x: 0, y: 0 };
-  const { input, values, move } = followFixture(t, false, xy => {
+  const { input, values, move, owner } = followFixture(t, false, xy => {
     if (xy) pointer = { x: xy.x ?? 0, y: xy.y ?? 0 };
     return evaluateHeadCoupledPose(undefined, { x: base.x + pointer.x, y: base.y + pointer.y, z: base.z }, options);
   });
@@ -170,6 +170,11 @@ test('head follow evaluates around its persistent offset and refreshes the same 
   input.refreshCoupling();
   assert.deepEqual(values.head, diagonal);
   assert.deepEqual(base, { x: -3, y: 0, z: 2 });
+  input.configure('nine-axis', owner, false);
+  values.head = { ...base };
+  options.secondaryCoupling = false;
+  input.refreshCoupling();
+  assert.deepEqual(values.head, base, 'toggling coupling while follow is off preserves the manual pose');
 });
 
 test('coupled follow uses separate declared lags, settles to the shared pose and freezes on interruption', t => {
@@ -183,19 +188,28 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   }
   const rest = [[0, 0], [20, 0], [0, 20], [20, 20]];
   const forms = { '-10': rest, 10: rest };
+  const headDoc = {
+    version: 2 as const, kind: 'head-nine-axis' as const, levels: [], deformers: [], parts: [],
+    secondaryCoupling: { headXYToZ: .9 },
+    parameters: [
+      { id: 'ParamAngleX', min: -30, max: 30 },
+      { id: 'ParamAngleY', min: -25, max: 25 },
+      { id: 'ParamAngleZ', min: -15, max: 15 },
+    ],
+  };
   const model = validateBodyNineAxis({
     version: 2, kind: 'body-nine-axis', levels: [{ id: 'body', includes: ['body'] }], deformers: [],
     parts: [{ id: 'torso', texture: 'layers/torso.png', level: 'body', bbox: [0, 0, 20, 20], textureBounds: [0, 0, 20, 20], cols: 1, rows: 1,
       keyforms: { 0: rest, ...forms }, keyformsY: forms, keyformsZ: forms }],
     parameters: ['X', 'Y', 'Z'].map(axis => ({ id: 'ParamBodyAngle' + axis, min: -10, max: 10, keys: [-10, 0, 10] })),
     headCoupling: { gain: { x: .8, y: .3, z: .6 }, lagMs: 40 },
-    secondaryCoupling: { headXYToZ: .9, bodyXToZ: { gain: .25, lagMs: 200 } },
+    secondaryCoupling: { bodyXToZ: { gain: .25, lagMs: 200 } },
   });
   const stop = { x: 0, y: 0, z: 0 };
   const values = { head: stop, body: stop, channels: { inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 } };
   const options = { coupleHead: true, secondaryCoupling: true };
   const headInput = { ...stop, z: 1 };
-  const pose = () => evaluateBodyCoupledPose(model, undefined, { head: headInput }, options);
+  const pose = () => evaluateBodyCoupledPose(model, headDoc, { head: headInput }, options);
   const input = new NineAxisFollow({ wake() {}, blocked: () => false,
     read: () => [{ id: 'body', pose: values.body, channels: values.channels, bodyZ: { min: -10, max: 10 },
       axes: { x: { min: -30, max: 30 }, y: { min: -25, max: 25 }, plane: true },
@@ -241,6 +255,10 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   assert.equal(values.channels.bodyZSecondary, 0);
   options.secondaryCoupling = true;
   input.refreshCoupling();
+  values.body = { ...values.body, x: 0 };
+  input.refreshCoupling({ headOnly: true });
+  assert.equal(input.pending, false, 'head-only coupling refresh does not restart body X/Y tracking');
+  assert.equal(values.body.x, 0);
 
   move(5, 780);
   assert.equal(input.tick(now + 16), true);

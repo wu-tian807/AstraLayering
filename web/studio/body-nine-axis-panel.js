@@ -82,6 +82,10 @@ export class BodyNineAxisPanel {
     el('show-rig').onchange = event => { this.showRig = event.target.checked; this.draw(); };
     el('secondary-coupling').onchange = event => {
       this.secondaryCoupling = event.target.checked;
+      if (!this.following && !this.secondaryCoupling && this.channels.bodyZSecondary) {
+        this.channels = { ...this.channels, bodyZSecondary: 0 };
+        this.pose = { ...this.pose, z: clamp(this.channels.bodyZPrimary, this.bodyAxes.z) };
+      }
       this.applyLeanCoupling();
       if (this.editor && this.doc) this.syncPose();
       this.couplingChanged();
@@ -454,8 +458,11 @@ export class BodyNineAxisPanel {
           y: clamp(headBase.y + this.pointerXY.y, headAxes.y),
           z: clamp(headBase.z, this.headRanges.z),
         };
-        const coupled = evaluateBodyCoupledPose(this.doc, this.view.headDoc, { head },
-          { coupleHead: true, secondaryCoupling: this.secondaryCoupling });
+        const coupled = evaluateBodyCoupledPose(this.doc, this.view.headDoc, { head }, {
+          coupleHead: true,
+          secondaryCoupling: this.secondaryCoupling,
+          headSecondaryCoupling: this.headPanel ? this.headPanel.secondaryCoupling : true,
+        });
         const channels = { ...coupled.channels, bodyZPrimary: this.basePose.z + coupled.channels.bodyZPrimary };
         return {
           ...coupled,
@@ -494,7 +501,7 @@ export class BodyNineAxisPanel {
     el('show-rig').checked = this.showRig;
     el('secondary-coupling').checked = this.secondaryCoupling;
     const hasLeanY = available(this.bodyAxes.lean) && available(this.bodyAxes.y);
-    el('secondary-coupling').disabled = !(hasBodySecondaryCoupling(this.doc, this.view.headDoc) || hasLeanY);
+    el('secondary-coupling').disabled = !(hasBodySecondaryCoupling(this.doc) || hasLeanY);
     el('controls').hidden = false;
     this.syncControls();
     this.syncLeanLimits();
@@ -676,7 +683,7 @@ export class BodyNineAxisPanel {
     return { loaded: !!this.doc, stage: this.project?.bodyNineAxis?.stage ?? null, axes: this.bodyAxes ?? null,
       pose: { ...this.pose }, headPose: { ...this.headPose }, level: this.level, active: this.active,
       following: this.following, showRig: this.showRig, showHead: this.showHead,
-      secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasBodySecondaryCoupling(this.doc, this.view.headDoc),
+      secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasBodySecondaryCoupling(this.doc),
       basePose: { ...this.basePose }, channels: { ...this.channels } };
   }
 }

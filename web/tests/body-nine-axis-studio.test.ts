@@ -69,6 +69,7 @@ async function fixture(t: TestContext) {
   const head = { version: 2, kind: 'head-nine-axis', canvas: [128, 160], view: { x: 32, y: 0, width: 64, height: 38 },
     source: { document: documentPath }, axis: 64, deformers: [], levels: [{ id: 'face', includes: ['face'] }],
     headRoll: { pivot: [64, 29], parts: ['face'] },
+    secondaryCoupling: { headXYToZ: .9 },
     parameters: [
       { id: 'ParamAngleX', keys: [-30, 0, 30], min: -30, max: 30, default: 0 },
       { id: 'ParamAngleY', keys: [-30, 0, 30], min: -30, max: 30, default: 0 },
@@ -412,9 +413,10 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   assert.equal(await page.locator('.body-rig-overlay').count(), 0);
   await move(.30, .92);
   await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.pose.y < -2.5);
+  const headZBeforeKey = (await diag()).bodyNineAxis.headPose.z;
   await page.keyboard.press('d');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-  assert.equal((await diag()).bodyNineAxis.headPose.z, 0);
+  assert.equal((await diag()).bodyNineAxis.headPose.z, headZBeforeKey);
   assert.equal((await diag()).bodyNineAxis.pose.z, 0);
   await tab('mask');
   assert.equal((await diag()).motionPreview, 'body');
@@ -499,10 +501,11 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
   await tab('body-nine-axis');
   await follow.focus();
 
-  const compare = async (secondaryCoupling: boolean) => {
+  const headToggle = page.locator('#nine-axis-secondary-coupling');
+  const compare = async (secondaryCoupling: boolean, headSecondaryCoupling = true) => {
     const coupled = evaluateBodyCoupledPose(bakedZ.doc, validateHeadNineAxis(f.head), {
       head: { x: 30 + headOffsets.x, y: 30 + headOffsets.y, z: headOffsets.z },
-    }, { coupleHead: true, secondaryCoupling });
+    }, { coupleHead: true, secondaryCoupling, headSecondaryCoupling });
     const clamp = (value: number) => Math.max(-10, Math.min(10, value));
     const channels = { ...coupled.channels, bodyZPrimary: offsets.z + coupled.channels.bodyZPrimary };
     const target = { x: clamp(coupled.x + offsets.x), y: clamp(coupled.y + offsets.y),
@@ -516,20 +519,33 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
     assert.deepEqual(sample.channels, channels);
     assert.deepEqual(sample.basePose, offsets);
     assert.equal(sample.secondaryCoupling, secondaryCoupling);
-    assert.deepEqual((await diag()).nineAxis.basePose, headOffsets);
+    const headDiag = (await diag()).nineAxis;
+    assert.equal(headDiag.secondaryCoupling, headSecondaryCoupling);
+    assert.equal(headDiag.valueZ, coupled.head.z);
+    assert.deepEqual(headDiag.basePose, headOffsets);
   };
   await move(.99, .01);
-  await compare(true);
+  await compare(true, true);
   const liveBody = (await diag()).bodyNineAxis;
   assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-x').inputValue()) - liveBody.pose.x) < 0.15);
   assert.ok(Math.abs(Number(await page.locator('#body-nine-axis-z').inputValue()) - liveBody.pose.z) < 0.15);
   await toggle.evaluate((box: HTMLInputElement) => box.click());
-  await compare(false);
+  await compare(false, true);
+  await tab('nine-axis');
+  assert.ok(await headToggle.isEnabled());
+  assert.ok(await headToggle.isChecked());
+  await headToggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(false, false);
+  await tab('body-nine-axis');
   await toggle.evaluate((box: HTMLInputElement) => box.click());
-  await compare(true);
+  await compare(true, false);
+  await tab('nine-axis');
+  await headToggle.evaluate((box: HTMLInputElement) => box.click());
+  await compare(true, true);
+  await tab('body-nine-axis');
   for (const key of ['a', 'd']) await page.keyboard.press(key);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-  await compare(true);
+  await compare(true, true);
 
   const neutral = { x: 0, y: 0, z: 0 };
   const neutralBody = { x: 0, y: 0, z: 0, lean: 0 };
