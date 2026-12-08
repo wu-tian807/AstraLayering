@@ -306,6 +306,22 @@
                 </div>
                 <div class="nine-keys"><div id="nine-axis-keys-z"></div></div>
                 <label class="toggle"><input id="nine-axis-secondary-coupling" type="checkbox" checked disabled>次级联动 (X/Y→Z)</label>
+                <div id="nine-axis-coupling-tuning" class="lean-limits" hidden>
+                  <div class="panel-heading"><h4>头部联动参数</h4><button id="nine-axis-coupling-reset" class="text-button" type="button">默认</button></div>
+                  <p id="nine-axis-coupling-reason" class="muted" hidden></p>
+                  <div class="body-axis compact">
+                    <div class="nine-param"><label for="nine-axis-coupling-xy">斜向幅度</label><input id="nine-axis-coupling-xy" type="range" min="0" max="1" step="0.05" value="0"><output for="nine-axis-coupling-xy" id="nine-axis-coupling-xy-value">0</output></div>
+                  </div>
+                  <div class="body-axis compact">
+                    <div class="nine-param"><label for="nine-axis-coupling-curve" title="<1 起势更快（活泼）· 1 线性球面 · >1 中心缓入（端庄）">曲线平滑</label><input id="nine-axis-coupling-curve" type="range" min="0.5" max="2" step="0.05" value="0.65"><output for="nine-axis-coupling-curve" id="nine-axis-coupling-curve-value">0.65</output></div>
+                  </div>
+                  <div class="body-axis compact">
+                    <div class="nine-param"><label for="nine-axis-coupling-x" title="纯左右转头时的微歪头增益">水平微歪</label><input id="nine-axis-coupling-x" type="range" min="-0.3" max="0.3" step="0.02" value="0"><output for="nine-axis-coupling-x" id="nine-axis-coupling-x-value">0</output></div>
+                  </div>
+                  <div class="body-axis compact">
+                    <div class="nine-param"><label for="nine-axis-coupling-lag" title="诱导 Z 轴随动平滑时间（端庄角色可适当调高）">Z 轴平滑</label><input id="nine-axis-coupling-lag" type="range" min="0" max="150" step="5" value="0"><output for="nine-axis-coupling-lag" id="nine-axis-coupling-lag-value">0 ms</output></div>
+                  </div>
+                </div>
               </div>
               <p id="nine-axis-other-params" class="muted"></p>
             </section>

@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { headSideLimit } from '../head-motion.js';
 import { evaluateBodyCoupledPose, validateBodyNineAxis, type BodyCoupledPose, type BodyPose } from
   '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
-import { evaluateHeadCoupledPose, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
+import { evaluateHeadCoupledPose, settleHeadZ, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 
 const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
@@ -175,6 +175,41 @@ test('head follow evaluates around its persistent offset and refreshes the same 
   options.secondaryCoupling = false;
   input.refreshCoupling();
   assert.deepEqual(values.head, base, 'toggling coupling while follow is off preserves the manual pose');
+});
+
+test('head follow smoothly eases induced head Z when headLagMs is configured', t => {
+  const root = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { documentElement: root, querySelector: () => null, hidden: false, activeElement: null });
+  const win = Object.assign(new EventTarget(), { innerWidth: 1000, innerHeight: 800 });
+  for (const [name, value] of Object.entries({ document: doc, window: win })) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : Reflect.deleteProperty(globalThis, name));
+  }
+  const axis = { min: -30, max: 30 }, ranges = { x: axis, y: axis, z: { min: -15, max: 15 } };
+  const values = { head: { x: 0, y: 0, z: 0 } };
+  const input = new NineAxisFollow({
+    wake() {},
+    blocked: () => false,
+    read: () => [{
+      id: 'head', pose: values.head, axes: { x: axis, y: axis, plane: true },
+      stepHeadZ: (current: number, target: number, elapsed: number) => settleHeadZ(current, target, elapsed, 80),
+      evaluate: (xy?: Partial<HeadPose>) => evaluateHeadCoupledPose(undefined, { x: xy?.x ?? 0, y: xy?.y ?? 0, z: 0 },
+        { ranges, headXYToZ: .8, curve: 1.2, secondaryCoupling: true }),
+    }],
+    apply: (patch: Partial<typeof values>) => Object.assign(values, patch),
+  });
+  input.configure('nine-axis', {}, true);
+  input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: 995, clientY: 20 });
+  assert.equal(input.tick(100), true);
+  assert.equal(values.head.x, 30);
+  assert.equal(values.head.y, 30);
+  assert.ok(values.head.z < 0 && values.head.z > -12, `head Z eases gradually toward -12 (got ${values.head.z})`);
+  assert.equal(input.pending, true);
+  let now = 100;
+  for (let i = 0; i < 80 && input.pending; i++) input.tick(now += 16);
+  assert.equal(input.pending, false);
+  assert.equal(values.head.z, -12);
 });
 
 test('coupled follow uses separate declared lags, settles to the shared pose and freezes on interruption', t => {

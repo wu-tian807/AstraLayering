@@ -1,8 +1,8 @@
-import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateHeadMountPose,
-  hasBodySecondaryCoupling, resolveBodyLeanDynamics, validateBodyNineAxis } from './body-nine-axis-model.js';
+import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyZPrimary, evaluateHeadMountPose,
+  hasBodySecondaryCoupling, resolveBodyHeadCoupling, resolveBodyLeanDynamics, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
 import { bodyRigPose } from './body-pose/index.js';
-import { nineAxisCapabilities, validateHeadNineAxis } from './nine-axis-model.js';
+import { headRollLimit, nineAxisCapabilities, resolveHeadSecondaryCoupling, settleHeadZ, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
 import { headRollInputBlocked } from '../head-motion.js';
 
@@ -448,8 +448,15 @@ export class BodyNineAxisPanel {
 
   followDriver() {
     const headAxes = this.headAxes ?? { ...this.headRanges, plane: true };
+    const headRollSynced = !!this.headPanel && headRollLimit(this.headPanel.doc) > 0 && headRollLimit(this.view.headDoc) > 0;
+    const headCoupling = headRollSynced ? this.headPanel.coupling : resolveHeadSecondaryCoupling(this.view.headDoc);
+    const headSecondary = headRollSynced ? this.headPanel.secondaryCoupling : true;
+    const headLagMs = headSecondary ? headCoupling.lagMs : 0;
     return {
-      id: 'body', pose: { ...this.pose, y: this.yWithoutLean }, channels: this.channels, bodyY: this.bodyAxes.y, bodyZ: this.bodyAxes.z, axes: headAxes,
+      id: 'body', pose: { ...this.pose, y: this.yWithoutLean }, headPose: this.headPose, channels: this.channels,
+      bodyY: this.bodyAxes.y, bodyZ: this.bodyAxes.z, axes: headAxes,
+      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, headLagMs),
+      bodyZPrimary: headZ => this.basePose.z + evaluateBodyZPrimary(this.doc, this.view.headDoc, headZ),
       evaluate: xy => {
         if (xy) this.pointerXY = xy;
         const headBase = this.headPanel?.basePose ?? zero();
@@ -461,7 +468,8 @@ export class BodyNineAxisPanel {
         const coupled = evaluateBodyCoupledPose(this.doc, this.view.headDoc, { head }, {
           coupleHead: true,
           secondaryCoupling: this.secondaryCoupling,
-          headSecondaryCoupling: this.headPanel ? this.headPanel.secondaryCoupling : true,
+          headSecondaryCoupling: headSecondary,
+          headCoupling,
         });
         const channels = { ...coupled.channels, bodyZPrimary: this.basePose.z + coupled.channels.bodyZPrimary };
         return {

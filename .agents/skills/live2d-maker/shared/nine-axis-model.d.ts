@@ -5,7 +5,10 @@ export type CastShadow = { casters: string[]; receivers: string[]; blendMode?: '
 export interface HeadDeformer extends WarpGrid { group?: string; texture?: string; textureBounds: number[]; uuid?: string; /** Semantic source part resolved from the native UUID, independently of node ID. */ partId?: string; context?: boolean; material?: 'transparent'; role?: 'mask'; clip?: { by: string[]; invert?: boolean }; shadow?: CastShadow }
 export type IndependentAxis = 'x' | 'up' | 'down';
 export interface AxisSource { axis: IndependentAxis; doc: HeadNineAxis }
-export interface HeadNineAxis { version: 2; kind: 'head-nine-axis'; canvas?: number[]; axis?: number; source?: {document:string; geometryDocument?:string}; view?: { x: number; y: number; width: number; height: number }; parameters?: any[]; levels: { id: string; name?: string; includes: HeadLevel[] }[]; notes?: string; deformers: WarpGrid[]; parts: HeadDeformer[]; /** Complete protected nonrecursive sources; only root parts are drawn. */ axisSources?: AxisSource[]; headRoll?: { pivot: Point; parts: string[] }; secondaryCoupling?: { headXYToZ?: number } }
+export interface HeadSecondaryCoupling { headXYToZ?: number; curve?: number; headXToZ?: number; lagMs?: number }
+export interface ResolvedHeadSecondaryCoupling { headXYToZ: number; curve: number; headXToZ: number; lagMs: number }
+export interface HeadCouplingDocument { version: 1; kind: 'head-coupling'; secondaryCoupling: ResolvedHeadSecondaryCoupling; reason: string }
+export interface HeadNineAxis { version: 2; kind: 'head-nine-axis'; canvas?: number[]; axis?: number; source?: {document:string; geometryDocument?:string}; view?: { x: number; y: number; width: number; height: number }; parameters?: any[]; levels: { id: string; name?: string; includes: HeadLevel[] }[]; notes?: string; deformers: WarpGrid[]; parts: HeadDeformer[]; /** Complete protected nonrecursive sources; only root parts are drawn. */ axisSources?: AxisSource[]; headRoll?: { pivot: Point; parts: string[] }; secondaryCoupling?: HeadSecondaryCoupling }
 export const levelNames: Record<HeadLevel, string>;
 export function validateHeadNineAxis(doc: any): HeadNineAxis;
 export type NineAxisCapabilities = { x: { keys: number[]; min: number; max: number }; y: { keys: number[]; min: number; max: number }; plane: boolean; region: string; cornerKeys: string[] };
@@ -23,12 +26,19 @@ export function descendants(doc: HeadNineAxis, id: string): Set<string>;
 export function kraReferences<T>(doc: T): T;
 export const HEAD_ROLL_LIMIT: number;
 export const DEFAULT_HEAD_XY_TO_Z: number;
+export const DEFAULT_HEAD_COUPLING_CURVE: number;
+export const HEAD_SETTLE_EPSILON: number;
+export const HEAD_COUPLING_LIMITS: Readonly<{ headXYToZ: readonly [number, number]; curve: readonly [number, number]; headXToZ: readonly [number, number]; lagMs: readonly [number, number] }>;
+export function settleHeadZ(current: number, target: number, elapsedMs: number, lagMs: number): number;
+export function validateHeadSecondaryCoupling(coupling: unknown): HeadSecondaryCoupling;
+export function validateHeadCouplingDocument(input: unknown): HeadCouplingDocument;
+export function resolveHeadSecondaryCoupling(source?: HeadNineAxis | HeadSecondaryCoupling | null): ResolvedHeadSecondaryCoupling;
 export function headRollLimit(doc?: HeadNineAxis): number;
 export type HeadPose = { x: number; y: number; z: number };
 export type HeadPoseRanges = Record<keyof HeadPose, { min: number; max: number }>;
-export function hasHeadSecondaryCoupling(doc?: HeadNineAxis | null): boolean;
+export function hasHeadSecondaryCoupling(doc?: HeadNineAxis | null, coupling?: HeadSecondaryCoupling | null): boolean;
 export function evaluateHeadCoupledPose(doc?: HeadNineAxis | null, input?: Partial<HeadPose>,
-  options?: { secondaryCoupling?: boolean; headXYToZ?: number;
+  options?: { secondaryCoupling?: boolean; coupling?: HeadSecondaryCoupling | null; headXYToZ?: number; curve?: number; headXToZ?: number;
     /** Ranges of the selected preview, including nominal head ranges used by Body preview. */
     ranges?: HeadPoseRanges }): HeadPose & { inducedZ: number };
 export function evaluatePoints(doc: HeadNineAxis, node: WarpGrid, x: number, y?: number, subdivision?: number, z?: number): Float32Array;

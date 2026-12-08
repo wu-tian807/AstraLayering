@@ -12,6 +12,7 @@ import {
   meshIndices,
   nodes as bodyNodes,
   refine,
+  resolveHeadSecondaryCoupling,
   span,
   warpPoint,
 } from './nine-axis-model.js';
@@ -526,9 +527,9 @@ export function bodyCouplingHeadRanges(headDoc) {
 
 // Baking Step05 fills defaults. Preview reads only declared secondary channels
 // so older body models do not acquire motion just by opening them.
-function declaredSecondaryCoupling(doc, headDoc) {
+function declaredSecondaryCoupling(doc, headDoc, headCoupling) {
   return {
-    headXYToZ: headDoc?.secondaryCoupling?.headXYToZ ?? 0,
+    headCoupling: resolveHeadSecondaryCoupling(headCoupling ?? headDoc),
     bodyXToZ: { gain: doc?.secondaryCoupling?.bodyXToZ?.gain ?? 0, lagMs: doc?.secondaryCoupling?.bodyXToZ?.lagMs ?? 0 },
     bodyXToY: doc?.secondaryCoupling?.bodyXToY ?? 0,
   };
@@ -537,6 +538,14 @@ function declaredSecondaryCoupling(doc, headDoc) {
 export function hasBodySecondaryCoupling(doc) {
   const { bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc);
   return bodyXToZ.gain > 0 || bodyXToY > 0;
+}
+
+export function evaluateBodyZPrimary(doc, headDoc, headZ) {
+  const available = bodyCapabilities(doc);
+  if (available.z.min >= available.z.max) return 0;
+  const ranges = bodyCouplingHeadRanges(headDoc);
+  const { gain } = resolveBodyHeadCoupling(doc);
+  return clampCoupledAxis(normalize(headZ, ranges.z) * BODY_AXIS_LIMIT * gain.z, available.z);
 }
 
 export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
@@ -549,7 +558,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
 
   const ranges = bodyCouplingHeadRanges(headDoc);
   const { gain, lagMs } = resolveBodyHeadCoupling(doc);
-  const { headXYToZ, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc);
+  const { headCoupling, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc, options.headCoupling);
   const secondary = options.secondaryCoupling !== false;
   const headSecondary = options.headSecondaryCoupling ?? secondary;
   const headInput = Object.fromEntries(couplingAxes.map(axis => {
@@ -557,14 +566,16 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
     return [axis, input.head?.[axis] ?? (explicit === undefined ? 0 : explicit / BODY_AXIS_LIMIT * reach(explicit, ranges[axis]))];
   }));
   const { inducedZ: inducedHeadZ, ...head } = evaluateHeadCoupledPose(headDoc, headInput, {
-    ranges, headXYToZ, secondaryCoupling: headSecondary,
+    ranges, coupling: headCoupling, secondaryCoupling: headSecondary,
   });
 
   const available = bodyCapabilities(doc);
   for (const axis of couplingAxes) {
     const range = available[axis];
     if (input[axis] === undefined && range.min < range.max) {
-      body[axis] = clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
+      body[axis] = axis === 'z'
+        ? evaluateBodyZPrimary(doc, headDoc, head.z)
+        : clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
     }
   }
   if (secondary && bodyXToY > 0 && input.y === undefined && available.y.min < available.y.max) {
@@ -576,7 +587,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;
   if (secondary && bodyXToZ.gain > 0 && input.z === undefined && available.z.min < available.z.max) {
-    const vertical = headSecondary && headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
+    const vertical = headSecondary && headCoupling.headXYToZ > 0 ? Math.abs(normalize(head.y, ranges.y)) : 0;
     const weight = (1 - Math.min(1, vertical)) ** 2;
     bodyZSecondary = body.x * bodyXToZ.gain * weight;
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);

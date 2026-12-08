@@ -1078,6 +1078,7 @@ dialog select {
 .nine-part em { margin-left: auto; font-style: normal; font-size: 10px; color: #c49a52; }
 .nine-dirty { color: #ffcf5a; }
 #nine-axis-reset { margin-top: 4px; }
+#nine-axis-coupling-reason { margin: 2px 0 4px; font-size: 11px; line-height: 1.4; }
 /* The base folder the project list reads, above the list. */
 .project-base { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0 12px; font-size: 12px; }
 #project-directory { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }

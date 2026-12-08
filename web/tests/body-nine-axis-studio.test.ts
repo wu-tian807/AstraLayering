@@ -574,6 +574,25 @@ test('studio keeps legacy follow and uses declarative coupling in cumulative bod
     }, { headZ, bodyZ });
   }
 
+  // Live-tuning head coupling sliders updates full-body follow immediately and resets cleanly to defaults.
+  await tab('nine-axis');
+  assert.equal(await page.locator('#nine-axis-coupling-tuning').isVisible(), true);
+  assert.equal(await page.locator('#nine-axis-coupling-save').count(), 0);
+  await page.locator('#nine-axis-coupling-xy').fill('0.5');
+  await page.locator('#nine-axis-coupling-curve').fill('1.3');
+  await page.locator('#nine-axis-coupling-x').fill('0.1');
+  await page.locator('#nine-axis-coupling-lag').fill('40');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics().nineAxis;
+    return d.coupling.headXYToZ === 0.5 && d.coupling.curve === 1.3 && d.coupling.headXToZ === 0.1 && d.coupling.lagMs === 40;
+  });
+  // At bottom-right (x=+30, y=-30): xy=+0.5, x=+0.1 => contribution=+0.6 => headZ=+9.0°
+  assert.ok(Math.abs((await diag()).nineAxis.valueZ - 9) < 1e-6);
+  await page.locator('#nine-axis-coupling-reset').click();
+  assert.equal((await diag()).nineAxis.coupling.headXYToZ, .9);
+  assert.equal((await diag()).nineAxis.coupling.headXToZ, 0);
+  await tab('body-nine-axis');
+
   // Add step06_body-lean, reload project, and verify slider + W/S keyboard control with return.
   await f.addLean(bakedZ);
   await page.goto(f.url + '/studio?project=case&workspace=body-nine-axis');

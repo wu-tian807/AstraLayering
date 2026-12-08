@@ -957,10 +957,10 @@ test('Y, X and Z bakes progressively declare primary bindings and timing, includ
   close([horizontal.y], [-10 * .16 * (.72 ** 2)]);
   assert.equal(evaluateBodyCoupledPose(z, undefined, { head: { x: 30 } }, { coupleHead: true, secondaryCoupling: false }).y, 0);
   close([horizontal.channels.bodyZSecondary], [3.6]);
-  const rolled = prepareHeadRoll({ ...joint(), parameters: [
+  const rolled = { ...prepareHeadRoll({ ...joint(), parameters: [
     { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
     { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
-  ] });
+  ] }), secondaryCoupling: { headXYToZ: .9 } };
   const mid = evaluateBodyCoupledPose(z, rolled, { head: { x: 15, y: 12.5 } }, { coupleHead: true });
   close([mid.channels.bodyZSecondary], [.45]);
   const [upper, lower] = [25, -25].map(y => evaluateBodyCoupledPose(z, rolled,
@@ -1006,10 +1006,10 @@ test('shared coupling keeps declarations, explicit controls and both unidirectio
   const declaredHead = evaluateBodyCoupledPose(model, { ...head, secondaryCoupling: { headXYToZ: .8 } }, input, options);
   const declaredInducedZ = -9.6 * midDiagonal;
   close(Object.values(declaredHead.channels), [declaredInducedZ, (4 + declaredInducedZ) * .3, secondaryZ]);
-  const rolledHead = prepareHeadRoll({ ...joint(), parameters: [
+  const rolledHead = { ...prepareHeadRoll({ ...joint(), parameters: [
     { id: 'ParamAngleX', min: -30, max: 30, keys: [-30, 0, 30] },
     { id: 'ParamAngleY', min: -25, max: 25, keys: [-25, 0, 25] },
-  ] });
+  ] }), secondaryCoupling: { headXYToZ: .9 } };
   const { inducedZ, ...headPose } = evaluateHeadCoupledPose(rolledHead, input.head);
   const withRoll = evaluateBodyCoupledPose(model, rolledHead, input, options);
   assert.deepEqual(withRoll.head, headPose);

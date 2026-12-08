@@ -30,6 +30,7 @@
 | 阴影 | `gpt-6.2-sol-medium` | `shadow_agent_model` |
 | 头部九轴（脸部、头发、头饰、上下与斜角共用） | `gpt-6.2-sol-xhigh` | `nine_axis_head_agent_model` |
 | 头部物理 | `gpt-6.2-sol-medium` | `nine_axis_head_physics_agent_model` |
+| 头部联动配置 | `gpt-6.2-sol-low` | `nine_axis_head_coupling_agent_model` |
 | 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
 | 身体九轴（Y、X、Z 与前倾后仰共用） | `gpt-6.2-sol-medium` | `body_nine_axis_agent_model` |
 
