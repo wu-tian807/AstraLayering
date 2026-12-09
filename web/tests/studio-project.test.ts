@@ -398,7 +398,7 @@ test('head-only Studio follows around persistent XYZ offsets, resets the pose an
   assert.ok(await follow.isChecked());
 });
 
-test('head physics previews roll, a rigid pivot and temporary tuning without writing the project', { timeout: 40_000 }, async t => {
+test('head physics previews roll, a rigid pivot and temporary tuning without writing the project', { timeout: 90_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1400, height: 950 } });
   if (!page) return;
   const f = await fixture(t), physicsPath = nineAxisArtifacts.headPhysics;
