@@ -1,35 +1,31 @@
-import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { editNineAxis } from '../shared/nine-axis-edit.js';
-import { writeAtomic } from '../shared/part/groups.ts';
-import { nodes, kraReferences, type HeadNineAxis } from '../shared/nine-axis-model.js';
-import { stepTexture, writeBuilt } from './head.ts';
+import { kraReferences } from '../shared/nine-axis-model.js';
+import { stepTexture } from './head.ts';
 import { angleScale, type AngleScale } from './angles.ts';
-import { readUpstream, startContinuation, compileContinuation, authorFile, type AuthoredHead, type Stage } from './continuation.ts';
-import { normalizeUuid, sha256 } from './internal.ts';
+import { readUpstream, startContinuation, compileContinuation, authorFile, syncAuthorBindings,
+  editNodeSummaries, readEditAuthor, type AuthoredHead, type Stage } from './continuation.ts';
+import { normalizeUuid } from './internal.ts';
 import { checkAxisSource } from './axis-groups.ts';
 import { bindKraDocument, kraCatalog, type MaterialLoader } from './kra-materials.ts';
 import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability, type OwnershipScope } from './ownership.ts';
 import { isHeadPitchStage, headPitchScope } from './head-pitch.ts';
 import { checkHeadCorners, headCornerControlIds, headCornerPoses, headCornerScope } from './head-corners.ts';
 
-type EditScope = OwnershipScope;
-export function createContinuationEditTool(directory: string, upstreamDirectory: string, stage: Stage, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory)), materialize?: MaterialLoader, scope?: EditScope): FunctionTool {
+export function createContinuationEditTool(directory: string, upstreamDirectory: string, stage: Stage, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory)), materialize?: MaterialLoader, scope?: OwnershipScope): FunctionTool {
   scope = stage === 'head-xy' ? headCornerScope : isHeadPitchStage(stage) ? headPitchScope : scope;
   return { ...toolDefinition('edit_nine_axis'), async execute(value, signal) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('参数须为对象');
     const args = value as { operations?: any[]; revision?: string; notes?: string; axis?: unknown; importParts?: unknown; bindings?: { id: string; uuid?: string; material?: 'transparent' }[] };
     if (args.axis !== undefined || args.importParts !== undefined) throw Error('后续阶段从上游导入；不能重导入图层或更换中轴');
-    const upstream = await readUpstream(upstreamDirectory), path = join(directory, authorFile(stage));
-    let text = '', doc: AuthoredHead;
-    try { text = await readFile(path, 'utf8'); doc = JSON.parse(text); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; doc = startContinuation(upstream.doc, stage, scale); }
+    const upstream = await readUpstream(upstreamDirectory);
+    const edit = await readEditAuthor(directory, authorFile(stage), () => startContinuation(upstream.doc, stage, scale));
+    let doc = edit.author;
     if (args.bindings !== undefined && stage !== 'jaw' && stage !== 'hair' && stage !== 'accessories') throw Error('本阶段使用固定 KRA 导出素材，不能更换图层绑定');
     const catalog=materialize?await kraCatalog(taskRoot, doc):undefined;
-    const revisionFor = (author: string) => sha256(catalog ? JSON.stringify([author, catalog.revision]) : author);
-    if (args.revision !== undefined && args.revision !== revisionFor(text)) throw Error('九轴数据或 KRA 已变化，请读取最新 revision');
+    edit.check(args.revision, '九轴数据或 KRA 已变化，请读取最新 revision', catalog?.revision);
     if (materialize) doc = kraReferences(await bindKraDocument(taskRoot, doc)) as AuthoredHead;
     if (stage === 'head-xy') doc = checkHeadCorners(doc, upstream.doc, scale);
     const before = structuredClone(doc);
@@ -75,32 +71,23 @@ export function createContinuationEditTool(directory: string, upstreamDirectory:
     if(materialize)doc=kraReferences(await bindKraDocument(taskRoot, doc)) as AuthoredHead;
     if(scope && (args.operations || args.bindings)) checkOwnedEdit(before,doc,scope);
     const built = await compileContinuation(directory, upstreamDirectory, doc, stage, scale, undefined, signal);
-    doc.source = built.doc.source;
-    for (const part of doc.parts) {
-      const bound = built.doc.parts.find(p => p.id === part.id)!;
-      if (bound.uuid) part.uuid = bound.uuid;
-      if (bound.material) part.material = bound.material;
-      if (bound.shadow) part.shadow = bound.shadow;
-    }
+    syncAuthorBindings(doc, built);
     if (stage === 'up' || stage === 'down') await checkAxisSource(upstreamDirectory, built);
     signal.throwIfAborted();
-    if (catalog && (args.operations || args.bindings || args.notes !== undefined) &&
-        (await kraCatalog(taskRoot, doc)).revision !== catalog.revision) throw Error('KRA 在编辑期间变化，请重试');
-    if (!text || args.operations || args.bindings || args.notes !== undefined || JSON.stringify(JSON.parse(text).source) !== JSON.stringify(doc.source)) {
-      const current = await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
-      if (current !== text) throw Error('九轴数据在编辑期间变化，请重试');
-      await mkdir(directory, { recursive: true });
-      text = JSON.stringify(kraReferences(doc)) + '\n';
-      await writeAtomic(path, text, { createParent: false, cleanupTemporary: false });
-    }
-    await writeBuilt(directory, built);
-    return textResult({ revision: revisionFor(text), source: path, document: built.doc.source?.document, stage,
+    const edited = args.operations || args.bindings || args.notes !== undefined;
+    if (catalog && edited && (await kraCatalog(taskRoot, doc)).revision !== catalog.revision) throw Error('KRA 在编辑期间变化，请重试');
+    const save = edited || !edit.original || JSON.stringify(JSON.parse(edit.original).source) !== JSON.stringify(doc.source);
+    await edit.save(built, save ? doc : undefined);
+    return textResult({ revision: edit.revision(catalog?.revision), source: edit.source, document: built.doc.source?.document, stage,
       ...(isHeadPitchStage(stage)?{operations:['points','drag','transform'],editableAxis:'Y',editableRange:stage==='head-up'?[0,scale.y[1]]:[scale.y[0],0]}:{}),
       ...(cornerControls?{operations:[...pointActions,'mirror'],editableAxis:'XY',corners:headCornerPoses(scale)}:{}),
-      ...(catalog&&!args.operations&&!args.bindings?{materials:catalog}:{}), nodes: nodes(built.doc as unknown as HeadNineAxis).map(n => ({
-      id:n.id, kind:doc.deformers.some(p=>p.id===n.id)?'warp':'part', parent:n.parent??null, mirror:n.mirror??null,
-      bbox:n.bbox, cols:n.cols, rows:n.rows, ...(scope?{owners:[...nodeOwners(built.doc,n)],editable:(!cornerControls||cornerControls.has(n.id))&&ownsNode(built.doc,n,scope),...(scope.includes?{preview:previewAvailability(built.doc,n,scope.includes)}:{})}:{}), ...('textureBounds' in n?{textureBounds:n.textureBounds}:{}), keys:Object.keys(n.keyforms), keysY:Object.keys(n.keyformsY??{}), keysXY:Object.keys(n.keyformsXY??{}),
-      ...built.doc.parts.filter(p => p.id === n.id).map(p => ({ uuid: p.uuid, partId: p.partId, material: p.material, ...(p.shadow?{shadow:p.shadow}:{}) }))[0],
-    })) });
+      ...(catalog&&!args.operations&&!args.bindings?{materials:catalog}:{}), nodes: editNodeSummaries(doc, built, (n, { identity, grid, keys }) => {
+        const part = built.doc.parts.find(p => p.id === n.id);
+        return { id: n.id, ...identity, mirror: n.mirror ?? null, ...grid,
+          ...(scope && { owners: [...nodeOwners(built.doc, n)], editable: (!cornerControls || cornerControls.has(n.id)) && ownsNode(built.doc, n, scope),
+            ...(scope.includes && { preview: previewAvailability(built.doc, n, scope.includes) }) }),
+          ...('textureBounds' in n && { textureBounds: n.textureBounds }), keys, keysY: Object.keys(n.keyformsY ?? {}), keysXY: Object.keys(n.keyformsXY ?? {}),
+          ...(part && { uuid: part.uuid, partId: part.partId, material: part.material, ...(part.shadow && { shadow: part.shadow }) }) };
+      }) });
   } };
 }
