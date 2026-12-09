@@ -66,7 +66,7 @@
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
             <label class="toggle"><input id="effect-lighting" type="checkbox" checked>实时光照</label>
-            <label class="toggle"><input id="effect-physics" type="checkbox" checked disabled>物理效果</label>
+            <label class="toggle"><input id="effect-physics" type="checkbox" disabled>物理效果</label>
             <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled>九轴随动</label>
           </div>
         </section>
@@ -147,6 +147,7 @@
           <button id="layer-retry" class="text-button" hidden>
             重新读取图层
           </button>
+          <p class="muted" id="gpu-blends" role="status"></p>
           <p class="muted layer-note" id="layer-note">
             打开项目以编辑图层
           </p>
@@ -215,7 +216,7 @@
           </div>
         </div>
         <div class="viewbar" id="views">
-          <button data-view="lit" class="active">效果</button
+          <button data-view="auto" class="active" title="有姿态时显示网格，其余显示当前画稿">自动</button><button data-view="lit">光照</button
           ><button data-view="split">对照</button
           ><button data-view="color">原画</button
           ><button data-view="normal">法线</button

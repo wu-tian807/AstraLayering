@@ -92,22 +92,25 @@ const compositeFragment = `
   }`;
 const screenVertex = 'varying vec2 vScreen;void main(){vScreen=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 
-export function nativeStack(stack, strict = true, opacity = 1, inheritAlpha = false) {
+export function nativeStack(stack, options = {}, opacity = 1, inheritAlpha = false) {
+  const { styles, warnings } = options;
   if (!Array.isArray(stack)) throw Error('九轴预览缺少图层栈');
-  return stack.flatMap(layer => {
+  return stack.flatMap(original => {
+    const uuid = String(original.id).replace(/[{}]/g, '').toLowerCase();
+    const layer = { ...original, ...(styles?.get(original.id) ?? styles?.get(uuid)) };
     if (!layer.visible || !layer.opacity) return [];
     const mergedOpacity = Math.round(layer.opacity * opacity * 255) / 255;
     const mergedInheritAlpha = inheritAlpha || layer.inheritAlpha;
     if (layer.children && layer.passThrough) {
       // Krita projects pass-through children directly and drops group masks.
-      return nativeStack(layer.children, strict, mergedOpacity, mergedInheritAlpha);
+      return nativeStack(layer.children, options, mergedOpacity, mergedInheritAlpha);
     }
     if (!Object.hasOwn(blendModes, layer.blend)) {
-      if (strict) throw Error(`${layer.name}：九轴暂不支持 KRA 混合模式 ${layer.blend}`);
-      return [];
+      warnings?.push(`${layer.name}（${layer.blend}）`);
+      layer.blend = 'normal';
     }
     return [{ ...layer, opacity: mergedOpacity, inheritAlpha: mergedInheritAlpha,
-      ...(layer.children ? { children: nativeStack(layer.children, strict) } : {}) }];
+      ...(layer.children ? { children: nativeStack(layer.children, options) } : {}) }];
   });
 }
 
@@ -267,6 +270,68 @@ export class NineAxisRenderBase {
     this.doc = null;
   }
 
+  get supportedBlends() { return Object.keys(blendModes); }
+
+  installPaintStack(stack) {
+    this.paintStack = stack;
+    this.supportedLayers = new Set();
+    const collect = entries => {
+      for (const layer of entries) {
+        this.supportedLayers.add(layer.id);
+        if (layer.children) {
+          for (const mask of layer.masks) this.supportedLayers.add(mask.slice('__studio__/'.length));
+          collect(layer.children);
+        }
+      }
+    };
+    this.setPaintStyles();
+    collect(stack);
+  }
+
+  setPaintStyles(styles) {
+    this.blendWarnings = [];
+    this.layerStyles = styles;
+    this.native = nativeStack(this.paintStack, { styles, warnings: this.blendWarnings });
+    this.assignNativeOrder();
+  }
+
+  maskEnabled(id) {
+    const layer = this.meshes.get(id)?.userData.layer;
+    return !!layer && (this.layerStyles?.get(layer.uuid)?.visible ?? layer.visible ?? true);
+  }
+
+  // Resolve visibility from every bound source, independently of the unique
+  // carrier (if any) used to deform the projection geometry.
+  clipProjections(visible, clips) {
+    for (const id of visible) {
+      const data = this.meshes.get(id).userData;
+      if (!data.part?.shadow?.casters.length) continue;
+      const prefix = data.kind === 'head' ? '__head__/' : '';
+      if (!data.part.shadow.casters.some(caster => visible.has(prefix + caster) || visible.has(caster))) {
+        visible.delete(id);
+        clips.delete(id);
+      }
+    }
+    const byUuid = new Map();
+    for (const id of visible) {
+      const { part, layer } = this.meshes.get(id).userData;
+      const uuid = part?.uuid ?? layer?.uuid;
+      if (!uuid || part?.role || layer?.groupMask) continue;
+      if (!byUuid.has(uuid)) byUuid.set(uuid, []);
+      byUuid.get(uuid).push(id);
+    }
+    for (const mesh of this.staticLayers) {
+      const { id, layer: { projection, caster } } = mesh.userData;
+      if (!projection || !visible.has(id)) continue;
+      const receivers = projection.receivers.flatMap(uuid => byUuid.get(uuid) ?? []);
+      // Older paints can carry a single part id instead of native caster UUIDs.
+      const casterVisible = projection.casters.length ? projection.casters.some(uuid => byUuid.has(uuid)) :
+        !caster || visible.has(caster);
+      if (!receivers.length || !casterVisible) visible.delete(id);
+      else clips.set(id, { by: receivers });
+    }
+  }
+
   assignNativeOrder() {
     this.nativeOpacity = new Map(); this.nativeOrder = new Map();
     const order = stack => { for (const layer of stack) {
@@ -343,7 +408,7 @@ export class NineAxisRenderBase {
     return this.meshesScissor(meshes, size);
   }
 
-  composePaintStack(stack, shadows, visible, size, { replaceSlices = true, visibleMaskUnion = false } = {}) {
+  composeNative(stack, shadows, visible, size) {
     const renderer = this.renderer, savedAutoClear = renderer.autoClear;
     const clearColor = renderer.getClearColor(new THREE.Color()), clearAlpha = renderer.getClearAlpha();
     renderer.autoClear = false;
@@ -518,13 +583,11 @@ export class NineAxisRenderBase {
           for (const id of ids) this.meshes.get(id).material.uniforms.paintOpacity.value = 1;
           // For replacement slices, the later stable id owns samples at overlap.
           // The layer's opacity and blend are applied to the combined source.
-          paint(ids, source, replaceSlices && ids.length > 1, srcScissor);
+          paint(ids, source, ids.length > 1, srcScissor);
         }
         let mask;
-        if (visibleMaskUnion) {
-          const masks = layer.masks?.filter(id => visible.has(id));
-          if (masks?.length) { mask = target(depth + ':mask'); clear(mask, srcScissor); paint(masks, mask, false, srcScissor); }
-        } else for (const id of layer.masks ?? []) {
+        for (const id of layer.masks ?? []) {
+          if (!this.maskEnabled(id)) continue;
           if (mask) {
             const empty = target(depth + ':empty'), masked = target(depth + ':masked' + +(source === target(depth + ':masked0')));
             clear(empty, srcScissor); apply(masked, empty, source, 1, 0, false, mask, srcScissor); source = masked;
@@ -687,7 +750,7 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
       for (const mask of layer.masks) maskAnchors.set(mask, layer.maskAnchor);
       groups(layer.children);
     } };
-    if (this.native) groups(this.native);
+    if (this.paintStack) groups(this.paintStack);
     this.staticLayers = layers.map(layer => {
       const { image, bounds: [x, y, width, height], projection } = layer;
       const id = '__studio__/' + layer.uuid;
@@ -704,21 +767,11 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
       this.meshes.set(m.userData.id, m);
       this.scene.add(m); return m;
     });
-    this.meshesByUuid = new Map();
-    for (const [id, mesh] of this.meshes) {
-      const uuid = mesh.userData.part?.uuid ?? mesh.userData.layer?.uuid;
-      if (!uuid || mesh.userData.part?.role === 'mask' || mesh.userData.layer?.groupMask) continue;
-      if (!this.meshesByUuid.has(uuid)) this.meshesByUuid.set(uuid, []);
-      this.meshesByUuid.get(uuid).push(id);
-    }
   }
   install(doc, images, paintStack) {
-    const native = nativeStack(paintStack);
     this.doc = doc; this.invalidatePose(); this.scene = new THREE.Scene();
     this.nativePlan = null;
-    this.paintStack = paintStack;
-    this.layerStyles = undefined;
-    this.native = native;
+    this.installPaintStack(paintStack);
     this.partImages = new Map(doc.parts.map((part, i) => [part.id, { part, image: images[i] }]));
     doc.parts.forEach((p, index) => {
       const m = makePartMesh(p, images[index]);
@@ -753,31 +806,14 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
 
   setLayerStyles(styles) {
     if (!this.doc || !this.paintStack) return;
-    const norm = value => value ? String(value).replace(/[{}]/g, '').toLowerCase() : value;
-    const styleFor = id => styles.get(id) ?? styles.get(norm(id));
-    const maskVisible = id => {
-      const uuid = id.startsWith('__studio__/') ? id.slice(11) : id;
-      return styleFor(uuid)?.visible ?? true;
-    };
-    const update = stack => stack.map(layer => ({
-      ...layer,
-      ...styleFor(layer.id),
-      ...(layer.masks ? { masks: layer.masks.filter(maskVisible) } : {}),
-      ...(layer.children ? { children: update(layer.children) } : {}),
-    }));
-    this.layerStyles = styles;
-    this.native = nativeStack(update(this.paintStack), false);
+    this.setPaintStyles(styles);
     this.nativePlan = null;
     for (const { target } of this.nativeSources?.values() ?? []) target?.dispose();
     this.nativeSources = new Map();
     for (const pair of this.paintPairs) pair.texture?.dispose();
     this.paintPairs = this.computePaintPairs();
-    this.assignNativeOrder();
   }
 
-  composeNative(stack, shadows, visible, size) {
-    this.composePaintStack(stack, shadows, visible, size);
-  }
   invalidatePose() {
     this.xyPose = this.neutralPose = null;
   }
@@ -826,13 +862,10 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
       if (this.nativeOpacity.has(id)) visible.add(id);
     }
     // Unauthored projections follow their caster and clip to posed receivers.
+    this.clipProjections(visible, clips);
     for (const m of this.staticLayers) {
       const { id, layer, caster, samples } = m.userData;
       if (!layer.projection || !visible.has(id)) continue;
-      if (caster && !visible.has(caster.id)) { visible.delete(id); continue; }
-      const by = layer.projection.receivers.flatMap(uuid => this.meshesByUuid.get(uuid) ?? []).filter(id => visible.has(id));
-      if (!by.length) { visible.delete(id); continue; }
-      clips.set(id, { by });
       if (!caster) continue;
       if (!deform(caster)) { m.userData.base = null; writePoints(m, samples); continue; }
       pointsAt(m, caster, samples, true, caster.id);

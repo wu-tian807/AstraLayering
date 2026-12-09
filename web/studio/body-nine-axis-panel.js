@@ -100,7 +100,7 @@ export class BodyNineAxisPanel {
       this.syncPose();
       this.draw();
     };
-    el('show-head').onchange = event => { this.showHead = event.target.checked; this.draw(); };
+    el('show-head').onchange = event => { this.showHead = event.target.checked; this.toolbarChanged?.(); this.draw(); };
     el('show-rig').onchange = event => { this.showRig = event.target.checked; this.draw(); };
     el('secondary-coupling').onchange = event => {
       this.secondaryCoupling = event.target.checked;

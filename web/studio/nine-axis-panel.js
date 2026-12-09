@@ -190,7 +190,6 @@ export class HeadNineAxisPanel {
     const requested = this.selectionIntent?.nineLevel;
     if (this.modes.some(mode => mode.id === requested && mode.available)) selection.level = requested;
     this.levelSelection = selection; this.level = selection.level;
-    if (this.fullHead) this.previewFullHead();
     this.applyLevelToLayers();
     this.configureLevel();
     $('#nine-axis-pose-reset').disabled = false;
@@ -453,7 +452,7 @@ export class HeadNineAxisPanel {
   }
   // The keyform being edited: an X key while Y is 0, a Y key while X is 0, or a corner both are on.
   editableKeyform() {
-    if (!this.authoring || this.linked || !this.showGrid || this.physicsMode || this.following || this.valueZ) return undefined;
+    if (!this.active || !this.authoring || this.linked || !this.showGrid || this.physicsMode || this.following || this.valueZ) return undefined;
     const p = this.part(); if (!p) return undefined;
     if (!this.mode.scope.has(p.id) || !this.editLayerVisible(p)) return undefined;
     if (p.id.startsWith('__kra__/')) return undefined;
@@ -517,7 +516,7 @@ export class HeadNineAxisPanel {
       const hint = $('#nine-axis-edit-hint');
       if (key) {
         hint.textContent = `正在编辑关键形 ${key.label}：拖动控制点，软选择半径内的点随之移动`;
-        if (this.physics?.simulation && this.physics.enabled.checked) hint.textContent += ' · 编辑时暂停物理效果';
+        if (this.physics?.simulation && this.physics.requested) hint.textContent += ' · 编辑时暂停物理效果';
       } else if (this.following) hint.textContent = '关闭九轴随动后可编辑网格';
       else if (this.valueZ) hint.textContent = '将角度 Z 归零后可编辑变形网格';
       else if (!this.showGrid) hint.textContent = '开启网格后可临时调整关键形';
@@ -695,26 +694,17 @@ export class HeadNineAxisPanel {
     this.syncCouplingControls();
     this.couplingChanged?.({ headOnly: true });
   }
-  previewFullHead() { this.level = this.modes.findLast(mode => mode.available)?.id ?? this.level; }
   activate(authoring, inSharedPreview = authoring, physicsMode = false, following = false, linked = false) {
     const active = inSharedPreview;
     if (active === this.active && authoring === this.authoring && physicsMode === this.physicsMode &&
         following === this.following && linked === this.linked) return;
     const workspaceChanged = authoring !== this.authoring || physicsMode !== Boolean(this.physicsMode) || linked !== this.linked;
-    const fullHead = !authoring && (linked || physicsMode);
-    const levelChanged = active && (fullHead !== this.fullHead || !this.active);
     this.linked = linked;
     this.physicsMode = physicsMode; this.authoring = authoring; this.following = following;
-    this.active = active; this.inSharedPreview = inSharedPreview; this.fullHead = fullHead;
-    this.physics?.setActive(active, physicsMode);
+    this.active = active; this.inSharedPreview = inSharedPreview;
     if (workspaceChanged) {
       this.viewDrag?.(); this.endPadDrag(); this.overlay.replaceChildren();
       if (physicsMode && this.anchorGroup) this.overlay.append(this.anchorGroup);
-    }
-    if (levelChanged && this.doc) {
-      if (fullHead) this.previewFullHead();
-      else this.level = this.levelSelection.level;
-      this.configureLevel();
     }
     if (!active) { this.viewDrag?.(); this.endPadDrag(); }
     this.syncAngles(); this.syncSelection();

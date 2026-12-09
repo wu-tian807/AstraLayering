@@ -17,12 +17,12 @@ function project(name: string) {
   }, nineAxis: { available: true, path: 'head.json', version: name + '-1' } };
 }
 
-async function fixture(t: TestContext, page: Page) {
+async function fixture(t: TestContext, page: Page, extraLayers = '') {
   const { url } = await startWorkbench(t, {});
   const projects = [project('A'), project('B')];
   const image = await png('#dd795a');
   const doc = Buffer.from(zipSync({
-    'maindoc.xml': strToU8('<DOC><IMAGE width="64" height="64"><layers><layer name="Paint" nodetype="paintlayer" visible="1" uuid="face"/></layers></IMAGE></DOC>'),
+    'maindoc.xml': strToU8(`<DOC><IMAGE width="64" height="64"><layers>${extraLayers}<layer name="Paint" nodetype="paintlayer" visible="1" uuid="face"/></layers></IMAGE></DOC>`),
     'mergedimage.png': image,
   }));
   await page.route('**/api/studio/projects?*', r => r.fulfill({ json: { projects } }));
@@ -286,7 +286,7 @@ test('same-document refresh preserves the layer session, both histories, lightin
   await input.fill('36'); await input.press('Enter');
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
   const before = await diag();
-  assert.deepEqual([before.view, before.tool], ['color', 'light']);
+  assert.deepEqual([before.view, before.tool], ['lit', 'light']);
   a.previewMode = 'normal-depth';
   await page.route('**/api/studio/project?*', r => new URL(r.request().url()).searchParams.has('preview')
     ? r.fulfill({ status: 400, json: { error: 'mixed is stale' } }) : r.fulfill({ json: a }));
@@ -397,4 +397,156 @@ test('a persistent base revision conflict stops after one rediscovery', async t 
   await page.locator('#toast').filter({ hasText: '409' }).waitFor();
   assert.equal(reads, 2);
   assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().document), undefined);
+});
+
+async function withMapsAndShadows(t: TestContext, page: Page) {
+  const f = await fixture(t, page, '<layer name="Shadow" nodetype="paintlayer" visible="1" uuid="shade"/>');
+  const [project] = f.projects;
+  project.previewMode = 'mixed';
+  const normal = await png('#8080ff'), depth = await png('#707070');
+  const bindings = { version: 2, shadows: [{ id: 'shade', shadowLayerUuid: 'shade', casterLayerUuids: ['face'], receiverLayerUuids: ['face'],
+    casterPartId: 'face', receiverPartIds: ['face'] }] };
+  for (const [name, ext] of [['normal', 'png'], ['depth', 'png'], ['bindings', 'json']]) {
+    Object.assign(project.files, { [name]: { available: true, path: name + '.' + ext, version: '1' } });
+  }
+  await page.route('**/studio-artifact?*path=normal.png*', r => r.fulfill({ body: normal }));
+  await page.route('**/studio-artifact?*path=depth.png*', r => r.fulfill({ body: depth }));
+  await page.route('**/studio-artifact?*path=bindings.json*', r => r.fulfill({ json: bindings }));
+  await page.route('**/api/studio/nine-axis/materials?*', async r => {
+    const stack = flatPaintStack(['face', 'shade']);
+    Object.assign(stack[0], { blend: 'screen', name: 'Paint' });
+    stack[1].parts = ['__studio__/shade'];
+    const image = 'data:image/png;base64,' + f.image.toString('base64');
+    await r.fulfill({ json: { doc: f.head, paintStack: stack, version: project.nineAxis.version, textures: [image, image],
+      studioLayers: [{ uuid: 'shade', bounds: [16, 16, 12, 12], projection: { casters: ['face'], receivers: ['face'] } }] } });
+  });
+  return f;
+}
+
+async function afterDraw(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+test('explicit diagnostic views keep a held pose and static eyes reflect the installed frame without Krita', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await withMapsAndShadows(t, page);
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  await f.open();
+  await selectKey(page, -30);
+  await page.locator('[data-workspace="mask"]').click();
+  const eye = page.locator('[data-layer="shade"] [data-eye]'), projection = page.locator('[data-shadow="shade"] input');
+  await afterDraw(page);
+  assert.equal((await diag()).presentation, 'head');
+  assert.match(await page.locator('#gpu-blends').innerText(), /Paint.*screen/);
+  assert.ok(await projection.isEnabled());
+  await projection.uncheck();
+  assert.equal(await eye.getAttribute('aria-pressed'), 'false');
+  const held = (await diag()).nineAxis.basePose;
+  await page.locator('[data-view="lit"]').click();
+  await afterDraw(page);
+  assert.equal((await diag()).presentation, 'static');
+  assert.ok(await eye.isDisabled());
+  assert.equal(await eye.getAttribute('aria-pressed'), 'true');
+  assert.ok(await projection.isChecked());
+  assert.ok(await projection.isDisabled());
+  assert.ok(await page.locator('#effect-shadows').isDisabled());
+  assert.match(await page.locator('#layer-note').innerText(), /待同步/);
+  await page.locator('[data-workspace="nine-axis"]').click();
+  const channels = new Set<string>();
+  for (const channel of ['lit', 'normal', 'depth', 'split']) {
+    await page.locator(`[data-view="${channel}"]`).click();
+    await afterDraw(page);
+    const d = await diag();
+    assert.deepEqual([d.presentation, d.view, d.effects.posed], ['static', channel, false]);
+    assert.deepEqual(d.nineAxis.basePose, held);
+    channels.add(await pixels(page));
+  }
+  assert.equal(channels.size, 4);
+  await page.locator('[data-workspace="lighting"]').click();
+  await page.locator('[data-tool="light"]').click();
+  await afterDraw(page);
+  const lit = await pixels(page);
+  await page.locator('[data-position="left"]').click();
+  await afterDraw(page);
+  assert.notEqual(await pixels(page), lit);
+  await page.getByText('诊断', { exact: true }).click();
+  await page.locator('#show-shading').check();
+  assert.equal((await diag()).view, 'shading');
+  await page.locator('[data-view="color"]').click();
+  await afterDraw(page);
+  assert.deepEqual([(await diag()).presentation, (await diag()).tool], ['head', 'move']);
+  assert.deepEqual((await diag()).nineAxis.basePose, held);
+  assert.equal(await eye.getAttribute('aria-pressed'), 'false');
+  assert.ok(await eye.isEnabled());
+  assert.ok(await page.locator('#layer-undo').isEnabled());
+
+  // A newly connected Krita session consumes the same visibility intent.
+  const native = ['face', 'shade'].map(id => ({ id, uuid: id, name: id, type: 'paintlayer',
+    visible: true, opacity: 255, depth: 0, blend: 'normal', inheritAlpha: false, passThrough: null }));
+  const edits: { id: string; visible: boolean }[][] = [];
+  await page.route('**/api/studio/layers', r => r.fulfill({ json: { available: true } }));
+  await page.route('**/api/studio/layers/open?*', r => r.fulfill({ json: { session: 'native', revision: 0, baseline: true, layers: native } }));
+  await page.route('**/api/studio/layers/edit', r => {
+    const { state } = r.request().postDataJSON();
+    edits.push(state);
+    return r.fulfill({ json: { revision: 1, baseline: false, layers: native.map((l, i) => ({ ...l, ...state[i] })) } });
+  });
+  await page.route('**/studio-layer-asset?*', r => r.fulfill({ body: f.image }));
+  await page.locator('[data-view="lit"]').click();
+  await page.locator('#layer-retry').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 1);
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].find(l => l.id === 'shade')?.visible, false);
+  assert.equal(await eye.getAttribute('aria-pressed'), 'false');
+  assert.ok(await page.locator('#layer-undo').isEnabled());
+});
+
+test('surface preview owns its shadow-filtered snapshot and hands the canvas back on workspace exit', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await withMapsAndShadows(t, page);
+  const filtered = await png('#449933');
+  const layers = ['face', 'shade'].map(id => ({ id, uuid: id, name: id, depth: 0, visible: true, opacity: 255, type: 'paintlayer',
+    blend: 'normal', inheritAlpha: false, passThrough: null }));
+  await page.route('**/api/studio/layers', r => r.fulfill({ json: { available: true } }));
+  await page.route('**/api/studio/layers/open?*', r => r.fulfill({ json: { session: 'surface', revision: 0, baseline: true, layers } }));
+  await page.route('**/api/studio/layers/preview', r => r.fulfill({ body: filtered }));
+  const requests: string[][] = [];
+  await page.route('**/api/studio/layers/surfaces', r => {
+    requests.push(r.request().postDataJSON().hidden);
+    return r.fulfill({ json: { width: 64, height: 64, color: 'composite.png', variant: 'filtered', layers: [{
+      id: 'face', partId: 'face', name: 'face', visible: true, opacity: 255, bounds: { x: 0, y: 0, width: 64, height: 64 },
+      original: 'part-0-original.png', masked: 'part-0-masked.png' }] } });
+  });
+  await page.route('**/studio-surface-asset?*', r => {
+    assert.equal(new URL(r.request().url()).searchParams.get('variant'), 'filtered');
+    return r.fulfill({ body: filtered, contentType: 'image/png' });
+  });
+  await f.open();
+  await selectKey(page, -30);
+  await page.locator('[data-workspace="lighting"]').click();
+  await page.locator('[data-view="color"]').click();
+  await page.locator('#effect-shadows').uncheck();
+  await afterDraw(page);
+  const original = await pixels(page);
+  await page.locator('#surface-panel summary').click();
+  await page.locator('#surface-prepare').click();
+  await page.locator('#surface-close').waitFor({ state: 'visible' });
+  await afterDraw(page);
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  assert.deepEqual(requests, [['shade']]);
+  assert.deepEqual([(await diag()).presentation, (await diag()).effects.posed], ['surface', false]);
+  assert.ok(await page.locator('.layer-panel').evaluate((el: HTMLElement) => el.inert));
+  const rest = await pixels(page);
+  assert.notEqual(rest, original);
+  await page.locator('#surface-visible').uncheck();
+  await page.waitForFunction(rest => (document.querySelector('#stage') as HTMLCanvasElement).toDataURL() !== rest, rest);
+  await page.locator('[data-workspace="mask"]').click();
+  await afterDraw(page);
+  assert.equal((await diag()).presentation, 'head');
+  assert.equal((await diag()).surface.active, false);
+  assert.equal(await page.locator('.layer-panel').evaluate((el: HTMLElement) => el.inert), false);
+  assert.equal((await diag()).nineAxis.value, -30);
+  assert.equal(await pixels(page), original);
 });

@@ -59,6 +59,7 @@ export const layerTypes = {
 };
 export const blends = {
   normal: "正常",
+  add: "线性减淡（加）",
   multiply: "正片叠底",
   screen: "滤色",
   overlay: "叠加",

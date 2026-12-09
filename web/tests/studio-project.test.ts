@@ -160,9 +160,9 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(await page.locator('[data-tool="light"]').isVisible(), false);
   assert.equal(await page.locator('#interaction-divider').isVisible(), false);
   assert.equal(await page.locator('.preview-effects input').count(), 4);
-  assert.ok(await page.locator('#effect-shadows').isChecked());
+  assert.equal(await page.locator('#effect-shadows').isChecked(), false);
   assert.ok(await page.locator('#effect-shadows').isDisabled());
-  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.equal(await page.locator('#effect-physics').isChecked(), false);
   assert.ok(await page.locator('#effect-physics').isDisabled());
   assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
   assert.ok(await page.locator('#effect-nine-axis').isDisabled());
@@ -485,7 +485,8 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   for (const tab of ['mask', 'lighting', 'nine-axis', 'physics']) {
     await page.locator(`[data-workspace="${tab}"]`).click();
     assert.equal((await diag()).workspace, tab);
-    assert.equal((await diag()).physics.enabled, tab === 'physics' || tab === 'nine-axis');
+    assert.equal((await diag()).physics.enabled, true);
+    assert.ok(await page.locator('#effect-physics').isChecked());
   }
   const follow = page.locator('#effect-nine-axis');
   assert.ok(await follow.isEnabled());
@@ -522,12 +523,20 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   assert.equal((await diag()).nineAxis.value, beforeStatic.value);
   await switchTo('lighting');
   await page.locator('[data-tool="light"]').click();
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
   const staticPreview = await diag();
   assert.equal(staticPreview.effects.posed, false);
   assert.equal(staticPreview.maps.normal, true);
   assert.equal(staticPreview.lightingEnabled, true);
   assert.equal(staticPreview.view, 'lit');
+  assert.equal(staticPreview.physics.enabled, false);
+  assert.equal(await page.locator('#effect-physics').isChecked(), false);
+  assert.ok(await page.locator('#effect-physics').isDisabled());
   await switchTo('physics');
+  assert.equal((await diag()).physics.enabled, false, 'opening diagnostics preserves explicit lighting ownership');
+  await page.locator('[data-view="color"]').click();
+  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.equal((await diag()).physics.enabled, true);
   const afterStatic = (await diag()).nineAxis;
   assert.deepEqual([afterStatic.value, afterStatic.valueY, afterStatic.valueZ], [beforeStatic.value, beforeStatic.valueY, beforeStatic.valueZ]);
   assert.equal(await readFile(join(f.project, physicsPath), 'utf8'), physics);
@@ -585,10 +594,17 @@ test('static projection visibility previews preserve native layer state, undo an
   assert.deepEqual(overrides, [{ session: 'test', revision: 0, hidden: ['a'] }]);
   assert.deepEqual((await diag()).maps, { normal: true, depth: true });
   await page.locator('[data-workspace="mask"]').click();
-  assert.ok(await page.locator('[data-shadow="a"] input').isChecked());
+  assert.equal(await page.locator('[data-shadow="a"] input').isChecked(), false);
+  assert.ok(await page.locator('[data-shadow="a"] input').isDisabled());
   assert.equal(await page.locator('[data-shadow="b"] input').isChecked(), false);
   assert.ok(await page.locator('#layer-undo').isDisabled());
+  await toggle.check();
+  await page.locator('[data-view="color"]').click();
+  const colorPixels = await pixels();
   await page.locator('[data-shadow="b"] input').check();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 1);
+  assert.equal((await diag()).view, 'color');
+  await toggle.uncheck();
   await page.waitForFunction(() => {
     const current = (window as any).studioDiagnostics();
     return current.layerRevision === 1 && current.effects.shadowOverlay;
@@ -596,7 +612,7 @@ test('static projection visibility previews preserve native layer state, undo an
   assert.deepEqual(overrides.at(-1), { session: 'test', revision: 1, hidden: ['a', 'b'] });
   await toggle.check();
   await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.shadowOverlay);
-  assert.equal(await pixels(), originalPixels);
+  assert.equal(await pixels(), colorPixels);
   assert.equal(layerEdits.length, 1);
   assert.ok(await page.locator('[data-shadow="b"] input').isChecked());
   assert.ok(await page.locator('#layer-undo').isEnabled());

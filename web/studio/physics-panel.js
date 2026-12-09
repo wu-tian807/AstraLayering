@@ -12,15 +12,19 @@ const svg = (tag, attributes) => {
 };
 
 export class PhysicsPanel {
-  constructor(head) {
+  constructor(head, changed) {
+    this.changed = changed;
+    this.requested = true;
     this.head = head;
     this.epoch = 0;
     this.groupSelect = $('#physics-group');
     this.enabled = $('#effect-physics');
     this.anchors = $('#physics-anchors');
     this.enabled.onchange = () => {
+      this.requested = this.enabled.checked;
+      this.changed();
       this.time = undefined;
-      if (this.enabled.checked) {
+      if (this.requested) {
         const { params, motion } = this.driver();
         this.simulation?.reset(params, motion);
       }
@@ -32,16 +36,26 @@ export class PhysicsPanel {
     this.groupSelect.onchange = () => this.selectGroup();
   }
 
-  setActive(active, inspecting) {
+  get runnable() { return !!this.simulation && this.config.groups.some(group => group.enabled && group.primitives.length); }
+  get wantsMesh() { return this.requested && this.runnable; }
+
+  setPresentation(active, inspecting, canStart) {
     if (this.active !== active) this.time = undefined;
-    this.active = active;
-    this.inspecting = inspecting;
-    if (inspecting && this.simulation) this.updateDiagnostics();
+    const opened = inspecting && !this.inspecting;
+    Object.assign(this, { active, inspecting, canStart });
+    this.syncEnabled();
+    if (opened && this.simulation) this.updateDiagnostics();
+  }
+
+  syncEnabled() {
+    this.enabled.disabled = !this.runnable || !(this.active || this.canStart) || this.head.editingKeyform;
+    this.enabled.checked = !!this.evaluator;
   }
 
   clear() {
     this.epoch++;
     this.loaded = this.delivered = this.simulation = this.config = null;
+    this.enabled.checked = false;
     this.enabled.disabled = true;
     this.head.configurePhysicsAnchors([]);
     this.time = undefined;
@@ -54,7 +68,7 @@ export class PhysicsPanel {
     if (entry?.available && doc && this.loaded?.version === entry.version && this.loaded?.folder === project.folder && this.loaded?.doc === doc) return;
     if (this.folder !== project?.folder) {
       this.folder = project?.folder;
-      this.enabled.checked = true;
+      this.requested = true;
     }
     this.clear();
     if (!entry?.available) return;
@@ -80,7 +94,6 @@ export class PhysicsPanel {
   install(config) {
     const selected = this.groupSelect.value;
     this.config = config;
-    this.enabled.disabled = !config.groups.length;
     this.rebuildSimulation();
     this.groupSelect.replaceChildren(...config.groups.map(g => new Option(g.name, g.id)));
     if (config.groups.some(g => g.id === selected)) this.groupSelect.value = selected;
@@ -88,6 +101,7 @@ export class PhysicsPanel {
     $('#physics-fps').textContent = `${config.fps} FPS`;
     $('#physics-status').textContent = config.groups.length ? '只读预览' : '物理文件尚未配置分组。';
     this.selectGroup();
+    this.changed();
   }
 
   setExternalDriver(driver) { this.externalDriver = driver; }
@@ -243,7 +257,7 @@ export class PhysicsPanel {
     return this.simulation.needsStep(params, motion);
   }
   get evaluator() {
-    return this.active && this.enabled.checked && !this.head.editingKeyform ? this.simulation?.evaluator() : undefined;
+    return this.active && this.wantsMesh && !this.head.editingKeyform ? this.simulation.evaluator() : undefined;
   }
   tick(now) {
     if (!this.ticking) { this.time = undefined; return false; }

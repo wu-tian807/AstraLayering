@@ -347,7 +347,7 @@ vec4 studioShadowCoord() {
       this.renderer.shadowMap.needsUpdate = true;
     this.render();
   }
-  setMode(mode) {
+  setMode(mode, draw = true) {
     this.mode = mode;
     if (!this.color) return;
     if (this.lightingEnabled && (mode === "lit" || mode === "split" || mode === "shading")) {
@@ -363,11 +363,7 @@ vec4 studioShadowCoord() {
       this.basic.needsUpdate = true;
       this.mesh.material = this.basic;
     }
-    this.render();
-  }
-  setLightingEnabled(enabled) {
-    this.lightingEnabled = enabled;
-    this.setMode(this.mode);
+    if (draw) this.render();
   }
   configureCamera(width, height, exporting = false) {
     const aspect = width / height,
@@ -424,9 +420,12 @@ vec4 studioShadowCoord() {
       h = Math.max(1, Math.round(box.height * ratio));
     if (this.canvas.width !== w || this.canvas.height !== h)
       this.renderer.setSize(w, h, false);
-    if (this.layerPreview) this.configureCamera(w, h);
-    this.posed = !!this.layerPreview?.();
-    if (!this.posed) this.frame(w, h);
+    const plan = this.presentation;
+    this.posed = plan?.backend === 'head' || plan?.backend === 'body';
+    if (this.posed) {
+      this.configureCamera(w, h);
+      plan.draw();
+    } else this.frame(w, h);
     if (this.lastBackground !== this.settings.background) {
       this.lastBackground = this.settings.background;
       this.canvas.style.backgroundColor = this.lastBackground;

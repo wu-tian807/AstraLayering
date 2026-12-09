@@ -2,9 +2,10 @@ import { LightingStage, loadImage } from "./renderer.js";
 import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
 import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
 import { validateHeadCouplingDocument } from './nine-axis-model.js';
+import { presentationPlan } from './presentation.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
-import { stateKey } from "./layer-model.js";
+import { normalizeLayerUuid, stateKey } from "./layer-model.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
@@ -37,12 +38,11 @@ const requestedWorkspace = requested.get('workspace');
 const state = {
   settings: { ...presets.rightSoft.values },
   tool: "move",
-  view: "lit",
+  view: "auto",
   source: null,
   inputs: null,
   busy: false,
   layerBusy: false,
-  surfaceActive: false,
   projectOpening: false,
   waitingProject: null,
   generation: 0,
@@ -51,8 +51,10 @@ const state = {
   shadowsEnabled: true,
   followHead: false,
 };
-let projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
+let surfaces, projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
 let motionScene = {};
+let projectionEditing = false;
+let plan = presentationPlan({});
 function toast(message) {
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
@@ -235,7 +237,8 @@ function updateStudio(time) {
   studioFrame = undefined;
   const posed = followInput.tick(time);
   const leaned = bodyNineAxis?.tick(time);
-  if (presentedMotion() !== motionPreview) syncMotionPreview();
+  if (resolvePresentation().backend !== plan.backend) sync();
+  physics.syncEnabled();
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
   if (studioDirty || posed || leaned || moved || simulated) stage.render();
@@ -251,11 +254,11 @@ const followInput = new NineAxisFollow({
     if (body) bodyNineAxis.receivePose(body, channels, bodyXToY);
     if (head) nineAxis.receivePose(head);
   },
-  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
+  blocked: () => !!(state.busy || state.layerBusy || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
 });
 function overlay() {
   const active =
-    state.workspace === 'lighting' && state.lightingEnabled && state.tool === "light" && !!state.source?.normal && !state.busy;
+    plan.lightTool && plan.lit && state.tool === 'light' && !state.busy;
   $("#light-overlay").hidden = !active;
   if (!active) return;
   const b = $("#stage").getBoundingClientRect();
@@ -288,6 +291,7 @@ stage.onRender = () => {
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
 };
 function sync() {
+  syncMotionPreview();
   for (const [k, spec] of Object.entries(sliders)) {
     const value = spec[7](state.settings[k]);
     $("#" + k).value = value;
@@ -302,13 +306,13 @@ function sync() {
   $("#background").value = state.settings.background;
   $("#normal-y").value = state.settings.normalY;
   $("#shadow").checked = state.settings.shadow;
-  $('#show-shading').checked = state.view === 'shading';
+  $('#show-shading').checked = plan.channel === 'shading';
   const lighting = state.workspace === 'lighting';
   const hasNormal = !!state.source?.normal,
     hasDepth = !!state.source?.depth;
-  $('#effect-lighting').checked = state.lightingEnabled;
+  $('#effect-lighting').checked = plan.lit;
   $('#effect-lighting').disabled = !hasNormal || state.busy || state.layerBusy;
-  $("#lighting-controls").disabled = !hasNormal || !state.lightingEnabled || state.busy;
+  $("#lighting-controls").disabled = !plan.lit || state.busy;
   const project = state.source?.project || state.waitingProject;
   $("#lighting-status").hidden = hasNormal && !project?.previewDraft;
   $("#lighting-status").textContent = hasNormal && project?.previewDraft
@@ -327,12 +331,12 @@ function sync() {
   $("#shadow").disabled = !hasDepth;
   $("#shadow-controls").disabled = !hasDepth || !state.settings.shadow;
   $("#depthScale").disabled = $("#number-depthScale").disabled =
-    !hasDepth || state.busy;
+    !hasDepth || !plan.lit || state.busy;
   $("#depth-status-hint").hidden = hasDepth;
   for (const k of ["normalStrength", "number-normalStrength", "normal-y"])
-    $("#" + k).disabled = !hasNormal || state.busy;
+    $("#" + k).disabled = !hasNormal || !(plan.lit || plan.channel === "normal") || state.busy;
   const lightToggle = $('[data-tool="light"]');
-  lightToggle.disabled = !hasNormal || !state.lightingEnabled || state.busy;
+  lightToggle.disabled = !plan.lightTool || state.busy;
   lightToggle.hidden = !lighting;
   lightToggle.classList.toggle("active", state.tool === "light");
   lightToggle.setAttribute("aria-pressed", String(state.tool === "light"));
@@ -344,9 +348,9 @@ function sync() {
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
   $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
-  syncMotionPreview();
   syncPreviewEffects();
-  $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
+  const backendLabel = { head: '头部网格', body: '身体网格', static: '原生合成', surface: '部件试验' };
+  $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
     button.classList.toggle('active', selected);
@@ -357,19 +361,18 @@ function sync() {
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
   for (const el of document.querySelectorAll("[data-view]")) {
     const view = el.dataset.view;
-    el.disabled =
-      !state.source ||
-      (view === "normal" && !hasNormal) ||
-      (view === "depth" && !hasDepth) ||
-      (["lit", "split", "shading"].includes(view) && !hasNormal);
+    el.disabled = !state.source || (view !== 'auto' && !plan.channels[view]);
     el.classList.toggle("active", view === state.view);
+    el.setAttribute('aria-pressed', String(view === state.view));
   }
   cameraFocus.syncButtons();
   $("#refresh-project").disabled = $("#retry-project").disabled =
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
-  $(".layer-panel").inert = state.projectOpening || state.surfaceActive || state.workspace === 'physics';
+  $(".layer-panel").inert = state.projectOpening || !!(surfaces?.fetchController || surfaces?.active);
+  $('#surface-prepare').disabled = !!(surfaces?.fetchController || surfaces?.active || state.busy || state.layerBusy ||
+    !hasNormal || !hasDepth || !layers.session || layers.framePending || layers.hasLayerChanges);
 
   overlay();
 }
@@ -443,9 +446,9 @@ for (const el of document.querySelectorAll("[data-position]"))
   };
 function selectView(view) {
   state.view = view;
-  stage.setMode(view);
-  $("#split-line").hidden = view !== "split";
+  if (state.tool === "light" && !["lit", "split", "shading"].includes(view)) selectTool("move");
   sync();
+  stage.render();
 }
 $("#views").onclick = (e) => {
   const el = e.target.closest("[data-view]");
@@ -456,6 +459,7 @@ function selectTool(tool) {
   if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled)) tool = 'move';
   pointer = null;
   state.tool = tool;
+  if (tool === 'light' && !['lit', 'split', 'shading'].includes(state.view)) state.view = 'lit';
   const lightToggle = $('[data-tool="light"]');
   lightToggle.classList.toggle("active", tool === "light");
   lightToggle.setAttribute("aria-pressed", String(tool === "light"));
@@ -464,7 +468,7 @@ function selectTool(tool) {
 }
 $('[data-tool="light"]').onclick = (e) => {
   const el = e.currentTarget;
-  if (!el.disabled) { selectTool(state.tool === "light" ? "move" : "light"); sync(); requestStudioDraw(); }
+  if (!el.disabled) { selectTool(state.tool === "light" ? "move" : "light"); sync(); stage.render(); }
 };
 let pointer;
 function placeLight(e) {
@@ -556,13 +560,14 @@ $("#framing").onclick = (e) => {
 $("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
-  livePreview: () => !!motionPreview,
+  gpu: () => plan.backend === 'body' ? bodyNineAxis?.view : plan.backend === 'head' ? nineAxis?.view3 : null,
+  canEdit: () => plan.colorLayers && !surfaces?.active,
   graphReady: () => nineAxis?.applyLevelToLayers(),
   rendered() {
-    projections?.render();
     nineAxis?.updateLayers();
     bodyNineAxis?.updateLayers();
     if (nineAxis) syncPreviewEffects();
+    projections?.render();
   },
   busy(value) {
     state.layerBusy = value;
@@ -579,7 +584,7 @@ const layers = new LayerPanel({
     if (source?.docId !== owner.docId) return false;
     const frameColor = data.baseline ? source.originalColor : color;
     const colorImage = await imageFromBlob(frameColor);
-    if (state.source !== source || layers.owner !== owner) return false;
+    if (state.source !== source || layers.owner !== owner || layers.isLivePreview || layers.hasLayerChanges) return false;
     const key = data.baseline ? 'baseline' : stateKey(data.layers);
     const valid = data.baseline || projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers);
     const maps = source.mapBindings.get(key) ?? (valid && source.mapBindings.get('baseline')) ?? {};
@@ -593,16 +598,15 @@ const layers = new LayerPanel({
     return true;
   },
 });
-let baseImages, shadowPreview, shadowRequest;
+let baseImages, shadowPreview, shadowRequest, shadowFailure;
 function motionDrivers() {
   return motionInput ? [motionInput.followDriver()] : [];
 }
 
 // Select the pixels from installed geometry, the visible pose and explicit view intent.
 // The pointer transport may be stopped at any pose, including a neutral frame.
-function presentedMotion() {
-  const { staticView, headReady, bodyReady } = motionScene;
-  if (staticView) return null;
+function meshCandidate() {
+  const { headReady, bodyReady } = motionScene;
   const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
   const headPosed = Object.values(headMotion.pose).some(Boolean);
   if (bodyReady) {
@@ -612,7 +616,12 @@ function presentedMotion() {
     if (!inspectingHead && (bodyPosed || (headPosed && motionInput === bodyNineAxis) ||
         (!headReady && state.workspace === 'physics'))) return 'body';
   }
-  return headReady && (headEditor || bodyEditor || state.workspace === 'physics' || headPosed) ? 'head' : null;
+  return headReady && (headEditor || bodyEditor || state.workspace === 'physics' || headPosed || physics.wantsMesh) ? 'head' : null;
+}
+
+function resolvePresentation() {
+  return presentationPlan({ view: state.view, workspace: state.workspace, lighting: state.lightingEnabled,
+    normal: !!state.source?.normal, depth: !!state.source?.depth, surface: surfaces?.active, motion: meshCandidate() });
 }
 
 function syncMotionPreview() {
@@ -629,9 +638,7 @@ function syncMotionPreview() {
   const blockedMount = bodyLoaded && !compatible;
   $('#mount-status').hidden = !blockedMount;
   $('#mount-status').textContent = blockedMount ? '身体挂接的头部版本与当前头部不同，保留当前头部预览。' : '';
-  const staticView = (state.workspace === 'lighting' || state.workspace === 'mask') &&
-    (state.tool === 'light' || ['normal', 'depth', 'shading', 'split'].includes(state.view));
-  motionScene = { staticView, headReady, bodyReady };
+  motionScene = { headReady, bodyReady };
   const bodyAxes = bodyReady && bodyNineAxis.hasAuthoredAxes();
   const mountedAxes = bodyReady && bodyNineAxis.headAxes;
   const headAxes = headReady && nineAxis.axes;
@@ -640,14 +647,23 @@ function syncMotionPreview() {
   const previousInput = motionInput;
   motionInput = bodyCapable && (bodyAxes || !canTurn(headAxes) || bodyEditor) ? bodyNineAxis :
     canTurn(headAxes) ? nineAxis : null;
-  const previous = motionPreview;
-  motionPreview = presentedMotion();
+  const previous = plan;
+  plan = resolvePresentation();
+  motionPreview = plan.mesh ? plan.backend : null;
   const bodyOwns = motionPreview === 'body';
   nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
-  stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
-  const following = !!(state.followHead && motionInput && !staticView);
+  stage.presentation = { backend: plan.backend, draw: bodyOwns ? presentBody : presentHead };
+  if (stage.mode !== plan.channel || stage.lightingEnabled !== plan.lit) {
+    stage.lightingEnabled = plan.lit;
+    stage.setMode(plan.channel, false);
+    requestStudioDraw();
+  }
+  $('#split-line').hidden = plan.channel !== 'split';
+  const following = !!(state.followHead && motionInput);
   nineAxis.activate(headEditor, !!motionPreview, state.workspace === 'physics', following, bodyOwns);
   bodyNineAxis.activate(bodyEditor && bodyOwns, following && motionInput === bodyNineAxis, bodyOwns);
+  physics.setPresentation(plan.backend === 'head' || (bodyOwns && !!bodyNineAxis.view?.headDoc && (!bodyEditor || bodyNineAxis.showHead)), state.workspace === 'physics',
+    headReady && plan.backend === 'static' && ['auto', 'color'].includes(state.view));
   $('#nine-axis-view').hidden = !motionPreview;
 
   cameraFocus.configure(source?.docId, stage.source ? {
@@ -659,7 +675,7 @@ function syncMotionPreview() {
   $('#effect-nine-axis').disabled = !motionInput;
   if (following && previousInput && previousInput !== motionInput && Object.values(headMotion.pointerXY).some(Boolean))
     followInput.refreshCoupling();
-  if (previous !== motionPreview) {
+  if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
   }
@@ -667,12 +683,37 @@ function syncMotionPreview() {
 function syncPreviewEffects() {
   const source = state.source;
   const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
-  shadows.checked = state.shadowsEnabled;
-  shadows.disabled = !(source?.shadowBindings?.shadows?.length ||
-    (motionScene.headReady && (nineAxis.doc.parts.some(part => part.shadow) || nineAxis.projections.length)) ||
-    (motionScene.bodyReady && bodyNineAxis.hasShadows()));
+  const bound = projectionLayers(source?.shadowBindings, layers.frameLayers).filter(item => item.layer);
+  const baked = bound.some(item => item.layer.visible);
+  const native = !!layers.session && layers.owner?.docId === source?.docId && !!bound.length;
+  const gpuShadows = plan.backend === 'head' ? nineAxis.doc.parts.some(part => part.shadow) || nineAxis.projections.length :
+    plan.backend === 'body' && bodyNineAxis.hasShadows();
+  const available = plan.colorLayers && (gpuShadows || (plan.backend === 'static' && native));
+  const checked = plan.colorLayers && (available ? state.shadowsEnabled :
+    plan.backend === 'surface' ? state.shadowsEnabled && baked : plan.backend === 'static' && baked);
+  const failed = plan.backend === 'static' && shadowFailure && shadowFailure.source === source &&
+    shadowFailure.revision === layers.ackRevision && shadowFailure.session === layers.session;
+  const pending = !!(available && plan.backend === 'static' && !state.shadowsEnabled && !shadowPreview && !failed && baked);
+  projectionEditing = plan.colorLayers && (state.shadowsEnabled || !available || failed);
+  shadows.disabled = !available || state.busy || state.layerBusy || !!surfaces?.fetchController;
+  shadows.checked = failed ? !shadowPreview && baked : checked;
+  shadows.indeterminate = pending;
+  shadows.title = failed ? '无投影合成失败，点击重试' : pending ? '正在等待无投影合成图' :
+    !available && baked && plan.backend === 'static' ? '当前显示原生投影，连接 Krita 后可切换' : '';
+  const hidden = new Set(plan.backend === 'static' ? shadowPreview?.hidden : []);
+  if (!state.shadowsEnabled && (plan.mesh || plan.backend === 'surface')) {
+    for (const item of bound) hidden.add(normalizeLayerUuid(item.layer.uuid));
+    if (plan.mesh) {
+      for (const { userData: { part, layer } } of layers.gpu.meshes.values()) {
+        if (part?.shadow || layer?.projection) hidden.add(part?.uuid ?? layer?.uuid);
+      }
+    }
+  }
+  layers.hiddenByEffect = hidden;
+  const gpu = layers.gpu;
+  $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
   follow.checked = state.followHead;
-  if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
+  if (nineAxis && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview();
 }
 function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
@@ -683,26 +724,33 @@ function redrawStatic(images) {
 }
 async function updateShadowPreview() {
   const source = state.source;
-  const posed = () => nineAxis.active || (bodyNineAxis?.active && bodyNineAxis.doc);
+  const posed = () => plan.backend !== 'static';
   if (!source || !baseImages || posed()) return;
   const { session, ackRevision: revision } = layers;
   if (layers.framePending) return;
-  const projections = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
-  const hidden = new Set(projections.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
+  const boundLayers = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
+  const hidden = new Set(boundLayers.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
   if (!hidden.size) {
-    shadowRequest = null;
+    shadowRequest = shadowFailure = null;
     if (shadowPreview) {
       shadowPreview = null;
       redrawStatic(baseImages);
+      layers.render();
     }
     return;
   }
-  if ([shadowRequest, shadowPreview].some(item => item?.source === source && item.session === session && item.revision === revision)) return;
+  const key = JSON.stringify([...hidden].sort());
+  if ([shadowRequest, shadowFailure].some(item => item?.source === source && item.session === session && item.revision === revision && item.key === key)) return;
+  if (shadowPreview?.source === source && shadowPreview.session === session && shadowPreview.revision === revision && shadowPreview.key === key) {
+    shadowRequest = shadowFailure = null;
+    return;
+  }
+  shadowFailure = null;
   const rows = layers.layers.map(layer => hidden.has(layer.id) ? { ...layer, visible: false } : layer);
   if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
-  const request = shadowRequest = { source, session, revision };
+  const request = shadowRequest = { source, session, revision, key, hidden };
   const current = () => shadowRequest === request && state.source === source && layers.session === session &&
-    layers.ackRevision === revision && !state.shadowsEnabled && !posed() && !state.surfaceActive;
+    layers.ackRevision === revision && !state.shadowsEnabled && !posed() && !surfaces?.active;
   try {
     const response = await fetch('./api/studio/layers/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -715,18 +763,28 @@ async function updateShadowPreview() {
       const color = await loadImage(url);
       if (!current()) return;
       redrawStatic({ ...baseImages, color });
-      shadowPreview = request;
+      shadowPreview = { ...request, color };
+      layers.render();
     } finally { URL.revokeObjectURL(url); }
   } catch (error) {
-    if (current()) toast(error.message);
+    if (current()) {
+      shadowFailure = request;
+      toast(error.message);
+      layers.render();
+    }
   } finally {
     if (shadowRequest === request) shadowRequest = null;
   }
 }
-projections = new ProjectionPanel(layers, () => state.source);
-const surfaces = new SurfacePreview({stage, source:()=>state.source,
-  session: () => layers.session && !layers.framePending ? { session: layers.session, revision: layers.renderedRevision } : null, error:toast,
-  changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
+projections = new ProjectionPanel(layers, () => state.source, () => projectionEditing);
+surfaces = new SurfacePreview({ stage, source: () => state.source,
+  session: () => layers.session && !layers.framePending && !layers.hasLayerChanges ? {
+    session: layers.session, revision: layers.renderedRevision,
+    hidden: state.shadowsEnabled ? [] : projectionLayers(state.source?.shadowBindings, layers.layers)
+      .filter(item => item.layer?.visible).map(item => item.layer.id),
+  } : null,
+  restore() { if (baseImages) redrawStatic(shadowPreview ? { ...baseImages, color: shadowPreview.color } : baseImages); },
+  error: toast, changed: () => sync() });
 nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
@@ -740,18 +798,19 @@ nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
   } });
 bodyNineAxis = new BodyNineAxisPanel({ headMotion, stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
-  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
-const physics = new PhysicsPanel(nineAxis);
+  blocked: () => !!(state.busy || state.layerBusy || surfaces?.active) });
+const physics = new PhysicsPanel(nineAxis, () => { sync(); requestStudioDraw(); });
 nineAxis.physics = physics;
 physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
+  shadowFailure = null;
   state.shadowsEnabled = e.target.checked;
   nineAxis.showShadows = state.shadowsEnabled;
   bodyNineAxis.showShadows = state.shadowsEnabled;
   if (nineAxis.active) nineAxis.draw({ reuseXY: true });
   if (bodyNineAxis.active) bodyNineAxis.draw();
-  syncPreviewEffects();
+  layers.render();
 };
 $('#effect-nine-axis').onchange = e => {
   state.followHead = e.target.checked;
@@ -759,8 +818,8 @@ $('#effect-nine-axis').onchange = e => {
 };
 $('#effect-lighting').onchange = e => {
   state.lightingEnabled = e.target.checked;
-  if (!state.lightingEnabled) { if (state.tool === 'light') selectTool('move'); if (state.view === 'shading') selectView('lit'); }
-  stage.setLightingEnabled(state.lightingEnabled); sync();
+  if (!state.lightingEnabled) selectTool('move');
+  selectView(state.lightingEnabled ? 'lit' : 'color');
 };
 function showSource() {
   const source = state.source;
@@ -829,7 +888,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
   // The stage validates dimensions and reads pixels before replacing the active frame.
   stage.load(images);
   baseImages = images;
-  shadowPreview = shadowRequest = null;
+  shadowPreview = shadowRequest = shadowFailure = null;
   if (source.docId && source.docId === state.source?.docId) {
     stage.zoom = priorZoom;
     stage.pan = priorPan;
@@ -862,16 +921,8 @@ function install(source, images, { reset = true, workspace = state.workspace } =
   }
   if (reset) selectTool("move");
   apply();
-  stage.setLightingEnabled(state.lightingEnabled);
-  selectView(
-    source.normal
-      ? reset
-        ? "lit"
-        : state.view === "depth" && !source.depth
-          ? "lit"
-          : state.view
-      : "color",
-  );
+  if (reset) selectView('auto');
+  else if (state.view !== 'auto' && !plan.channels[state.view]) selectView('color');
   showSource();
   if (source.project) projectURL(source.project, source.selection);
   else {
@@ -898,7 +949,7 @@ $("#close-document").onclick = () => {
   state.source = null;
   state.shadowsEnabled = true;
   state.followHead = false;
-  baseImages = shadowPreview = shadowRequest = null;
+  baseImages = shadowPreview = shadowRequest = shadowFailure = null;
   state.waitingProject = null;
   $("#loading").hidden = true;
   stage.clear();
@@ -1077,7 +1128,8 @@ async function reconcile(session, project, retry) {
     if (source.normal !== normal?.blob || source.depth !== depth?.blob) {
       source.normal = normal?.blob; source.depth = depth?.blob;
       baseImages = { color: baseImages.color, normal: normal?.image, depth: depth?.image };
-      shadowPreview = shadowRequest = null;
+      shadowPreview = shadowRequest = shadowFailure = null;
+      if (surfaces.active || surfaces.fetchController) surfaces.clear();
       redrawStatic(baseImages);
       if ((!normal && ['lit', 'normal', 'split', 'shading'].includes(state.view)) || (!depth && state.view === 'depth')) selectView('color');
       if (!normal && state.tool === 'light') selectTool('move');
@@ -1237,7 +1289,7 @@ for (const button of document.querySelectorAll('[data-workspace]')) button.oncli
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
   selectTool('move');
   state.workspace = workspace;
-  if (workspace !== 'lighting' && state.view === 'shading') selectView(state.source?.normal ? 'lit' : 'color');
+  if (workspace !== 'lighting' && (surfaces.active || surfaces.fetchController)) surfaces.close();
   const u = new URL(location.href); u.searchParams.set('workspace', workspace); history.replaceState(null, '', u);
   sync();
 };
@@ -1265,6 +1317,7 @@ window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
   bodyNineAxis: bodyNineAxis.diagnostics(),
   motionPreview,
+  presentation: plan.backend,
   artifacts: discovery.session?.statuses(),
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
@@ -1309,7 +1362,7 @@ window.studioDiagnostics = () => ({
   settings: { ...state.settings },
   lightingEnabled: state.lightingEnabled,
   effects: { shadows: state.shadowsEnabled, follow: state.followHead, shadowOverlay: !!shadowPreview, posed: stage.posed },
-  view: state.view,
+  view: plan.channel,
   tool: state.tool,
   busy: state.busy,
   source: stage.source

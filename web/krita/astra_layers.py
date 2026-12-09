@@ -16,7 +16,7 @@ import hashlib
 
 ROOT = Path(os.environ['ASTRA_KRITA_BRIDGE']).resolve()
 faulthandler.enable()
-BLENDS = {'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten'}
+BLENDS = {'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'add'}
 FIELDS = ('visible', 'opacity', 'blend', 'inheritAlpha', 'passThrough')
 
 
@@ -321,8 +321,6 @@ class Layers(Extension):
         if key not in self.docs:
             raise ValueError('图层会话已结束，请重新打开文件')
         session = self.docs[key]
-        if job['op'] == 'surfaces':
-            return self.surfaces(session, Path(job['output']))
         if job['op'] == 'close':
             session['doc'].setModified(False)
             session['doc'].close()
@@ -334,15 +332,22 @@ class Layers(Extension):
                 raise ValueError('无法保存图层工程')
             session['doc'].waitForDone()
             return {'saved': True}
-        if job['op'] == 'preview':
-            hidden = set(job['hidden'])
+        if job['op'] in ('preview', 'surfaces'):
+            output = Path(job['output'])
+            hidden = set(job.get('hidden', []))
+            if job['op'] == 'surfaces' and not hidden:
+                return self.surfaces(session, output)
             if not hidden.issubset(session['nodes']):
                 raise ValueError('无效预览图层')
             visible = [{'id': key, **state(session['nodes'][key])}
                        for key in hidden if session['nodes'][key].visible()]
             try:
                 self.apply(session, [{**row, 'visible': False} for row in visible])
-                self.render(session, Path(job['output']))
+                if job['op'] == 'surfaces':
+                    packet = self.surfaces(session, output)
+                    self.render(session, output / 'composite.png')
+                    return {**packet, 'color': 'composite.png'}
+                self.render(session, output)
             finally:
                 self.apply(session, visible)
             return {'preview': True}
