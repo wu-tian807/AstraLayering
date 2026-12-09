@@ -49,7 +49,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
         const isPassthrough = layer.passthrough === '1';
         const id = randomUUID(), drawOrder = order * 2;
         const part: Part = { id, parent_id: parentPart, runtime_id: runtimeId('Part_', id), name, enabled: true, draw_order: drawOrder };
-        const partIndex = parts.length;
+        const partIndex = parts.length, paintIndex = paints.length, groupIndex = groupCandidates.length, orderStart = order;
         parts.push(part);
         const children = walk(
           uuid,
@@ -57,7 +57,17 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
           isPassthrough ? enclosingGroupId : id,
           isPassthrough ? (inheritedAlpha || inheritsAlpha(layer)) : false,
         );
-        if (!children.some(child => !child.groupMask)) { parts.splice(partIndex, 1); continue; }
+        if (!children.some(child => !child.groupMask)) {
+          parts.length = partIndex;
+          const dropped = paints.splice(paintIndex);
+          groupCandidates.length = groupIndex;
+          order = orderStart;
+          for (const row of dropped) {
+            paintByLayer.delete(row.uuid);
+            if (row.motion) paintByNode.delete(row.motion.kind + '/' + row.motion.node.id);
+          }
+          continue;
+        }
         members.push(...children);
         paintByLayer.set(uuid, children.filter(child => !child.mask));
         if (!isPassthrough) {
@@ -95,23 +105,45 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
     return members;
   }
   walk('', '', '');
-  function clip(paint: Paint) {
+  function clip(paint: Paint): { by: string[]; declared: boolean; hidden: boolean } {
     const authored = paint.motion?.node.clip, shadow = shadowByLayer.get(paint.uuid);
+    const casters = paint.motion?.node.shadow?.casters;
+    if (casters?.length && paint.motion) {
+      const { kind } = paint.motion;
+      const casterVisible = casters.some(id => {
+        const target = paintByNode.get(kind + '/' + id);
+        if (target && !target.mask) return true;
+        const uuid = byNode[kind].get(id)?.node.uuid;
+        return (paintByLayer.get(uuid ?? '') ?? []).some(item => !item.mask);
+      });
+      if (!casterVisible) return { by: [], declared: true, hidden: true };
+    }
     if (authored && paint.motion) {
       const { kind } = paint.motion;
-      return authored.by.flatMap(id => {
+      const by = authored.by.flatMap(id => {
         const target = paintByNode.get(kind + '/' + id);
         if (target) return [target.id];
         const uuid = byNode[kind].get(id)?.node.uuid;
         return (paintByLayer.get(uuid ?? '') ?? []).map(item => item.id);
       });
+      const hidden = authored.by.length > 0 && by.length === 0 && !authored.invert;
+      return { by: hidden ? [] : by, declared: authored.by.length > 0, hidden };
     }
-    if (shadow) return shadow.receiverLayerUuids.flatMap(id => (paintByLayer.get(uuidKey(id)) ?? []).map(item => item.id));
-    return [];
+    if (shadow) {
+      const by = shadow.receiverLayerUuids.flatMap(id =>
+        (paintByLayer.get(uuidKey(id)) ?? []).filter(item => !item.mask).map(item => item.id));
+      const casterVisible = !shadow.casterLayerUuids.length
+        || shadow.casterLayerUuids.some(id => (paintByLayer.get(uuidKey(id)) ?? []).some(item => !item.mask));
+      const hidden = !by.length || !casterVisible;
+      return { by: hidden ? [] : by, declared: true, hidden };
+    }
+    return { by: [], declared: false, hidden: false };
   }
+  const clippingByPaint = new Map(paints.map(paint => [paint.id, clip(paint)]));
   const isolatedGroups = new Set<string>();
   for (const paint of paints) {
-    if (!paint.mask && paint.groupScope && paint.inheritAlpha && clip(paint).length === 0) {
+    const clipping = clippingByPaint.get(paint.id)!;
+    if (!paint.mask && paint.groupScope && paint.inheritAlpha && !clipping.declared && !clipping.hidden && clipping.by.length === 0) {
       isolatedGroups.add(paint.groupScope);
     }
   }
@@ -136,7 +168,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
     if (masks.length > 1) diagnostics.push({ severity: 'loss', code: 'KRA_MULTIPLE_GROUP_MASKS', objectId: uuid,
       message: `组 ${name} 只使用最底层原生蒙版` });
   }
-  return { paints, parts, offscreens, clip };
+  return { paints, parts, offscreens, clip: (paint: Paint) => clippingByPaint.get(paint.id) ?? clip(paint) };
 }
 
 function materialRows(paints: Paint[], sources: Sources): MaterialRow[] {
@@ -216,13 +248,20 @@ export async function buildCubismIR(sources: Sources, mode: Mode, keepRanges: bo
       const motion = material ? guide : undefined;
       const neutral = motion?.kind === 'head' ? poses.evaluate(motion, mesh.samples, [0, 0, 0, 0, 0]) : undefined;
       const morphs = neutral && motion ? physics?.morphs(own?.node.id ?? paint.id, neutral, paint.caster?.node.id) ?? [] : [];
-      const opacity = paint.mask ? 0 : layerOpacity(layer);
+      const clipping = clip(paint), hidden = clipping.hidden;
+      const opacity = paint.mask || hidden ? 0 : layerOpacity(layer);
       const geometry = poses.geometry(motion, mesh.samples, paint.partId, morphs.length > 0, paint.name);
+      if (hidden) {
+        for (const form of geometry.forms) form.opacity = 0;
+        diagnostics.push({ severity: 'info', code: 'EMPTY_CLIPPING_SOURCE', objectId: paint.id,
+          message: `${paint.name} 的裁切来源或投影源不可见，已按预览规则隐藏` });
+      }
       const blend = colorMode(layer.compositeop);
-      const clipBy = [...new Set(clip(paint))];
+      const clipBy = [...new Set(clipping.by)];
       meshes.push({ ...geometry, id: paint.id, runtimeId: runtimeId('ArtMesh_', paint.id), name: paint.name,
         partId: paint.partId, assetId: asset.id, drawOrder: paints.indexOf(paint) * 2, opacity,
-        blend: ['normal', 'additive', 'multiplicative'][blend], rawBlend: paint.inheritAlpha && !clipBy.length ? blend | 256 : undefined,
+        blend: ['normal', 'additive', 'multiplicative'][blend],
+        rawBlend: !hidden && paint.inheritAlpha && !clipping.declared && !clipBy.length ? blend | 256 : undefined,
         clipBy, invertMask: Boolean(own?.node.clip?.invert), uvs: mesh.uvs, triangles: mesh.triangles, morphs,
       });
       const squat = sources.body?.squatShadow;

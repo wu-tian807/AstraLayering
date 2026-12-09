@@ -28,22 +28,78 @@ function triangleHasPaint(points: Float32Array, indices: Triangle, pixels: Uint8
   return false;
 }
 
+type ClipPlane = { axis: 0 | 1; sign: 1 | -1; bound: number };
+
+function intersectEdge(p1: Point, p2: Point, plane: ClipPlane): Point {
+  const [a, b] = p1[0] < p2[0] || (p1[0] === p2[0] && p1[1] <= p2[1]) ? [p1, p2] : [p2, p1];
+  const axis = plane.axis, other = axis === 0 ? 1 : 0;
+  const denom = b[axis] - a[axis];
+  const t = Math.abs(denom) < 1e-12 ? 0 : (plane.bound - a[axis]) / denom;
+  const out: Point = [0, 0];
+  out[axis] = plane.bound;
+  out[other] = a[other] + t * (b[other] - a[other]);
+  return out;
+}
+
+function clipTriangleToBounds(tri: Point[], bounds: Bounds): Point[] {
+  const [x, y, width, height] = bounds, xMax = x + width, yMax = y + height;
+  if (tri.every(([px, py]) => px >= x && px <= xMax && py >= y && py <= yMax)) return tri;
+  const planes: ClipPlane[] = [
+    { axis: 0, sign: 1, bound: x },
+    { axis: 0, sign: -1, bound: xMax },
+    { axis: 1, sign: 1, bound: y },
+    { axis: 1, sign: -1, bound: yMax },
+  ];
+  let poly = tri;
+  for (const plane of planes) {
+    if (poly.length < 3) return [];
+    const next: Point[] = [];
+    const inside = (p: Point) => (plane.sign > 0 ? p[plane.axis] >= plane.bound : p[plane.axis] <= plane.bound);
+    for (let i = 0; i < poly.length; i++) {
+      const curr = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      const currIn = inside(curr), prevIn = inside(prev);
+      if (currIn !== prevIn) next.push(intersectEdge(prev, curr, plane));
+      if (currIn) next.push(curr);
+    }
+    poly = next;
+  }
+  const deduped: Point[] = [];
+  for (const p of poly) {
+    const prev = deduped.at(-1);
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-5) deduped.push(p);
+  }
+  if (deduped.length > 1 && Math.hypot(deduped[0][0] - deduped.at(-1)![0], deduped[0][1] - deduped.at(-1)![1]) <= 1e-5) {
+    deduped.pop();
+  }
+  return deduped.length >= 3 ? deduped : [];
+}
+
 export function trimMesh(points: Float32Array, indices: Uint32Array, bounds: Bounds, rgba?: Uint8Array): MeshGeometry {
   const [x, y, width, height] = bounds;
-  const remap = new Map<number, number>(), coordinates: number[] = [], uvs: Point[] = [], triangles: Triangle[] = [];
+  const clamp = (value: number) => Math.max(0, Math.min(1, value));
+  const remap = new Map<string, number>(), coordinates: number[] = [], uvs: Point[] = [], triangles: Triangle[] = [];
+  const addVertex = (px: number, py: number) => {
+    const key = `${Math.round(px * 1e4)},${Math.round(py * 1e4)}`;
+    const existing = remap.get(key);
+    if (existing !== undefined) return existing;
+    const next = uvs.length;
+    coordinates.push(px, py);
+    uvs.push([clamp((px - x) / width), clamp(1 - (py - y) / height)]);
+    remap.set(key, next);
+    return next;
+  };
   for (let i = 0; i < indices.length; i += 3) {
     const face: Triangle = [indices[i], indices[i + 1], indices[i + 2]];
     if (rgba && !triangleHasPaint(points, face, rgba, bounds, 3)) continue;
-    const mapped = face.map(index => {
-      const existing = remap.get(index);
-      if (existing !== undefined) return existing;
-      const px = points[index * 2], py = points[index * 2 + 1], next = remap.size;
-      coordinates.push(px, py);
-      uvs.push([(px - x) / width, 1 - (py - y) / height]);
-      remap.set(index, next);
-      return next;
-    }) as Triangle;
-    triangles.push(mapped);
+    const poly = clipTriangleToBounds(
+      face.map(idx => [points[idx * 2], points[idx * 2 + 1]] as Point),
+      bounds,
+    );
+    for (let k = 1; k + 1 < poly.length; k++) {
+      const [a, b, c] = [poly[0], poly[k], poly[k + 1]];
+      if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) <= 1e-6) continue;
+      triangles.push([addVertex(a[0], a[1]), addVertex(b[0], b[1]), addVertex(c[0], c[1])]);
+    }
   }
   return { samples: Float32Array.from(coordinates), uvs, triangles };
 }

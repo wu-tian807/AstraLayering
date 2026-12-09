@@ -428,3 +428,116 @@ test('4K atlas with 60 2-axis meshes and BlendShape morphs encodes cleanly in WA
     if (format === 'cmo3') assert.equal(stats.blendShapes, 60);
   }
 });
+
+test('shadows with hidden receivers or casters are hidden without spurious Offscreen isolation', async () => {
+  const [groupId, receiverId, casterId, shadowHiddenRecId, shadowHiddenCastId] = Array.from({ length: 5 }, () => randomUUID());
+  const row = (name: string, nodetype: string, visible: string, parent = '', extra: Record<string, string> = {}) => ({
+    name, nodetype, visible, opacity: '255', compositeop: 'normal', parent, ...extra,
+  });
+  const sources = {
+    document: '',
+    width: 64,
+    height: 64,
+    diagnostics: [],
+    head: undefined,
+    body: undefined,
+    physics: undefined,
+    shadows: [
+      { id: 's-hidden-rec', shadowLayerUuid: shadowHiddenRecId, casterLayerUuids: [casterId], receiverLayerUuids: [receiverId] },
+      { id: 's-hidden-cast', shadowLayerUuid: shadowHiddenCastId, casterLayerUuids: [receiverId], receiverLayerUuids: [casterId] },
+    ],
+    layers: new Map([
+      [receiverId, row('hiddenReceiver', 'paintlayer', '0')],
+      [casterId, row('visibleCaster', 'paintlayer', '1')],
+      [groupId, row('group', 'grouplayer', '1', '', { passthrough: '0' })],
+      [shadowHiddenRecId, row('shadowHiddenRec', 'paintlayer', '1', groupId, { alphainherit: '1', compositeop: 'multiply' })],
+      [shadowHiddenCastId, row('shadowHiddenCast', 'paintlayer', '1', '', { alphainherit: '1', compositeop: 'multiply' })],
+    ]),
+  };
+  const ir = await buildCubismIR(sources, 'bake', false);
+  const meshRec = ir.model.meshes.find(m => m.name === 'shadowHiddenRec')!;
+  const meshCast = ir.model.meshes.find(m => m.name === 'shadowHiddenCast')!;
+  assert.equal(meshRec.opacity, 0);
+  assert.deepEqual(meshRec.clipBy, []);
+  assert.equal(meshRec.rawBlend, undefined);
+  assert.equal(meshCast.opacity, 0);
+  assert.deepEqual(meshCast.clipBy, []);
+  assert.equal(ir.model.offscreens.length, 0);
+  assert.equal(ir.diagnostics.filter(d => d.code === 'EMPTY_CLIPPING_SOURCE').length, 2);
+});
+
+test('mask-only groups drop both their Part and orphan group mask without blocking inspection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'astra-cubism-mask-only-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const [outerId, emptyGroupId, hiddenPaintId, maskId] = Array.from({ length: 4 }, () => randomUUID());
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${outerId}}" name="OuterPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+    <layer uuid="{${emptyGroupId}}" name="MaskOnlyGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${hiddenPaintId}}" name="HiddenPaint" nodetype="paintlayer" visible="0" opacity="255" compositeop="normal"/>
+      <layer uuid="{${maskId}}" name="OrphanMask" nodetype="transparencymask" visible="1" opacity="255"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
+  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
+  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
+  const run = { version: 1, from: 'part-layering', to: 'shadow', jobs: 1, standard: false, normalDepth: false, clothingMode: 'auto',
+    status: 'completed', createdAt: '', updatedAt: '', sections: { shadow: { status: 'completed', updatedAt: '' } } } as any;
+  const sources = await readCubismSources(root, run);
+  assert.equal(sources.diagnostics.some(d => d.code === 'KRA_GROUP_MASK_SAMPLED'), false);
+  const ir = await buildCubismIR(sources, 'bake', false);
+  assert.equal(ir.model.parts.length, 0);
+  assert.equal(ir.model.offscreens.length, 0);
+  assert.deepEqual(ir.model.meshes.map(m => m.name), ['OuterPaint']);
+  const inspected = await runCubismWasm({
+    operation: 'inspect', format: 'cmo3', name: 'mask-only-check', allowLoss: true, model: ir.model,
+  });
+  assert.equal(inspected.diagnostics?.some(d => d.severity === 'blocker'), false);
+});
+
+test('boundary-crossing triangles clip exactly in trimMesh and preserve UVs/morphs in packCubismTextures', async () => {
+  const trimmed = trimMesh(
+    Float32Array.of(-16, 16, 48, -16, 48, 48),
+    Uint32Array.of(0, 1, 2),
+    [0, 0, 32, 32],
+  );
+  assert.ok(trimmed.triangles.length >= 1);
+  for (let i = 0; i < trimmed.uvs.length; i++) {
+    const px = trimmed.samples[i * 2], py = trimmed.samples[i * 2 + 1];
+    const [u, v] = trimmed.uvs[i];
+    assert.ok(px >= 0 && px <= 32 && py >= 0 && py <= 32);
+    assert.ok(Math.abs(u - px / 32) < 1e-12 && Math.abs(v - (1 - py / 32)) < 1e-12);
+  }
+
+  const a1 = randomUUID();
+  const png1 = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#1188aaff' } }).png().toBuffer();
+  const ir = {
+    model: {
+      id: randomUUID(), width: 256, height: 256, parameters: [], parts: [], offscreens: [], deformers: [],
+      assets: [{ id: a1, name: 'Box', width: 100, height: 100, bytes: png1.length }],
+      meshes: [{
+        id: randomUUID(), runtimeId: 'ArtMeshClip', name: 'Clip', partId: '', parentId: '', assetId: a1,
+        vertices: [[0, 0], [100, 0], [100, 100]] as Point[],
+        uvs: [[-0.5, 0.5], [0.5, 0.5], [0.5, 1]] as Point[],
+        triangles: [[0, 1, 2]] as [number, number, number][],
+        drawOrder: 0, opacity: 1, blend: 'normal', clipBy: [], invertMask: false,
+        axes: [],
+        forms: [{ keys: [0], positions: [[0, 10], [100, 10], [100, 110]] as Point[] }],
+        morphs: [{ parameter: 'm1', negative: [[0, -2], [0, -2], [0, -2]] as Point[], positive: [[0, 2], [4, 2], [4, 6]] as Point[] }],
+      }],
+    },
+    pngs: new Map<string, Uint8Array>([[a1, png1]]),
+    diagnostics: [],
+    physics: undefined,
+  } as any;
+  await packCubismTextures(ir);
+  const mesh = ir.model.meshes[0];
+  const page = ir.model.assets[0];
+  assert.equal(page.width, 128);
+  assert.equal(mesh.forms[0].positions.length, mesh.vertices.length);
+  assert.equal(mesh.morphs[0].positive.length, mesh.vertices.length);
+  const edgeIndex = mesh.vertices.findIndex(([px, py]: Point) => Math.abs(px - 50) < 1e-5 && Math.abs(py) < 1e-5);
+  assert.ok(edgeIndex >= 0);
+  assert.ok(Math.abs(mesh.uvs[edgeIndex][0] - 4 / page.width) < 1e-9);
+  assert.ok(Math.abs(mesh.morphs[0].positive[edgeIndex][0] - 2) < 1e-9);
+});

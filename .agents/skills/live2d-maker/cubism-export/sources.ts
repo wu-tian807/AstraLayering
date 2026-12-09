@@ -110,11 +110,25 @@ export async function readCubismSources(root: string, run: TaskRun) {
     || group.gravity || group.wind || group.primitives.some(p => p.type === 'jelly' && p.squash)))) {
     add('PHYSICS_ENGINE_APPROXIMATED', '物理输入归一化、分组环境力与果冻响应由 Cubism 摆锤近似');
   }
+  const childrenByParent = Map.groupBy([...layers.keys()], id => layers.get(id)!.parent);
+  const visiblePaintCache = new Map<string, boolean>();
+  function hasVisiblePaint(groupId: string): boolean {
+    const cached = visiblePaintCache.get(groupId);
+    if (cached !== undefined) return cached;
+    visiblePaintCache.set(groupId, false);
+    const result = (childrenByParent.get(groupId) ?? []).some(childId => {
+      const child = layers.get(childId);
+      if (!child || child.visible === '0') return false;
+      return child.nodetype === 'grouplayer' ? hasVisiblePaint(childId) : supportedPaint.has(child.nodetype);
+    });
+    visiblePaintCache.set(groupId, result);
+    return result;
+  }
   for (const [id, layer] of layers) {
     if (!savedLayerVisible(layers, id)) continue;
     if (!supportedBlend(layer.compositeop)) add('KRA_BLEND_UNSUPPORTED', `图层 ${layer.name} 的混合模式 ${layer.compositeop} 会改用普通混合`, id);
     const parentLayer = layers.get(layer.parent);
-    const parentGroup = parentLayer?.nodetype === 'grouplayer' && parentLayer.passthrough !== '1';
+    const parentGroup = parentLayer?.nodetype === 'grouplayer' && parentLayer.passthrough !== '1' && hasVisiblePaint(layer.parent);
     if (parentGroup && layer.nodetype.endsWith('mask') && !['transparencymask', 'selectionmask'].includes(layer.nodetype)) {
       add('KRA_GROUP_MASK_UNSUPPORTED', `组蒙版 ${layer.name} 的类型 ${layer.nodetype} 会省略`, id);
     }
