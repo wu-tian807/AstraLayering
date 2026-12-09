@@ -12,6 +12,7 @@ import type { Built } from './head.ts';
 import type { MaterialBuilt } from './kra-materials.ts';
 import type { PhysicsDocument } from '../shared/physics.js';
 import { previewAvailability } from './ownership.ts';
+import { contactSheet, contactSheetLayout, escapeXml } from './preview-layout.ts';
 
 // view_nine_axis: the step's current delivery, built as the program will build
 // it, drawn by the workbench's own renderer (shared/nine-axis-render.js) in a
@@ -152,13 +153,15 @@ export function createNineAxisViewTool(directory: string, observationDirectory: 
             results.push(JSON.parse(info.text));
           }
         } finally { if (!session) await browser.close(); }
-        const root = context?.root ?? taskRootOf(directory), columns = Math.min(3, results.length);
-        const cellWidth = Math.max(...results.map(r => r.width)), cellHeight = Math.max(...results.map(r => r.height)) + 28;
-        if (cellWidth * columns * cellHeight * Math.ceil(results.length / columns) > 32_000_000) throw Error('多帧预览过大，请降低 scale 或减少帧数');
-        const sheet = await sharp({ create: { width: cellWidth * columns, height: cellHeight * Math.ceil(results.length / columns), channels: 4, background: '#20242b' } }).composite([
-          ...results.map((result, i) => ({ input: fromTaskPath(root, result.savedPath), left: i % columns * cellWidth, top: Math.floor(i / columns) * cellHeight + 28 })),
-          { input: Buffer.from(`<svg width="${cellWidth * columns}" height="${cellHeight * Math.ceil(results.length / columns)}"><g fill="white" font-family="sans-serif" font-size="14">${results.map((r,i) => `<text x="${i % columns * cellWidth + 8}" y="${Math.floor(i / columns) * cellHeight + 19}">X=${r.x} Y=${r.y}</text>`).join('')}</g></svg>`), left: 0, top: 0 },
-        ]).png().toBuffer();
+        const root = context?.root ?? taskRootOf(directory);
+        const cellWidth = Math.max(...results.map(r => r.width)), cellHeight = Math.max(...results.map(r => r.height));
+        const layout = contactSheetLayout(cellWidth, cellHeight, results.length, Math.min(3, results.length), 28);
+        if (layout.width * layout.height > 32_000_000) throw Error('多帧预览过大，请降低 scale 或减少帧数');
+        const sheet = await contactSheet(results.map(result => fromTaskPath(root, result.savedPath)), layout, ({ width, height, position }) =>
+          `<svg width="${width}" height="${height}"><g fill="white" font-family="sans-serif" font-size="14">${results.map(({ x, y }, i) => {
+            const { left, top } = position(i);
+            return `<text x="${left + 8}" y="${top + 19}">${escapeXml(`X=${x} Y=${y}`)}</text>`;
+          }).join('')}</g></svg>`);
         const destination = context ? join(context.workspace, 'bitmaps') : observationDirectory;
         await mkdir(destination, { recursive: true });
         const path = join(destination, `${randomUUID()}-frames.png`); await writeFile(path, sheet);

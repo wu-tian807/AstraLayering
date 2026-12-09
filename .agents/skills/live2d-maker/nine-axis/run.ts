@@ -30,7 +30,8 @@ import { headPitchDirections, headPitchStage, headPitchScope, headPitchPreviewSc
 import { finishHeadRoll } from './head-roll.ts';
 import { seedHeadPhysics, finishHeadPhysics } from './head-physics.ts';
 import { createEditHeadPhysicsTool, createViewHeadPhysicsTool } from './head-physics-tool.ts';
-import { createEditHeadCouplingTool, finishHeadCoupling, seedHeadCoupling } from './head-coupling.ts';
+import { finishHeadCoupling, seedHeadCoupling } from './head-coupling.ts';
+import { createEditHeadCouplingTool } from './head-coupling-tool.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headCornerScope, seedHeadCorners, buildHeadCorners, finishHeadCorners } from './head-corners.ts';
 import { createNineAxisViewTool, type PreviewScope } from './view-tool.ts';
