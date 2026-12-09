@@ -336,17 +336,20 @@ test('opaque artwork bounds drive full and waist-up framing, including portrait 
   const stage = Object.assign(Object.create(LightingStage.prototype), { source, viewport: { width: 800, height: 500 }, zoom: 1, pan: [0, 0] });
   const camera = new CameraFocus(stage, null, null, () => {}, { matches: true });
   let waist = 165;
-  const headBounds = { x: 80, y: 90, width: 40, height: (waist - 90) / 1.95 };
-  const headOnly = artworkHalfBodyRect(source, { headBounds });
-  const half = () => artworkHalfBodyRect(source, { headBounds, rig: { pelvis: [100, waist] } });
-  assert.deepEqual(half(), headOnly);
-  assert.deepEqual(artworkHalfBodyRect(source, {}), artworkHalfBodyRect(source));
-  const presets = { half, full: () => artworkFullBodyRect(source) };
+  const noRigHalf = artworkHalfBodyRect(source, {});
+  assert.deepEqual(noRigHalf, artworkHalfBodyRect(source));
+  assert.ok(noRigHalf.y < source.contentBounds.y, 'half-body framing reserves headroom above the artwork top');
+  assert.ok(noRigHalf.y + noRigHalf.height < source.contentBounds.y + source.contentBounds.height * 0.55,
+    'half-body framing without body rig stays waist-up instead of extending to thighs/knees');
+  const half = () => artworkHalfBodyRect(source, { rig: { pelvis: [100, waist] } });
+  const full = () => artworkFullBodyRect(source);
+  assert.ok(full().y < source.contentBounds.y, 'full-body framing reserves top headroom above the artwork top');
+  const presets = { half, full };
   camera.configure('A', presets);
   camera.select('full');
   assert.ok(stage.zoom > 1);
   camera.select('half');
-  assert.ok(Math.abs(half().y - (85 - 80 * .18)) < 1e-8);
+  assert.ok(Math.abs(half().y - (85 - 80 * .30)) < 1e-8);
   const assertCrop = () => {
     const fit = Math.max(1.1, 1.1 * w / h * stage.viewport.height / stage.viewport.width);
     const visible = h * fit / stage.zoom;

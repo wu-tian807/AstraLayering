@@ -14,21 +14,42 @@ export function computeAlphaBounds(rgba, width, height) {
 }
 
 export function artworkFullBodyRect(source) {
-  return { ...source.contentBounds, margin: 1.04 };
+  const art = source.contentBounds;
+  const topPad = art.height * 0.065;
+  const bottomPad = art.height * 0.015;
+  const sidePad = art.width * 0.04;
+  return {
+    x: art.x - sidePad,
+    y: art.y - topPad,
+    width: art.width + sidePad * 2,
+    height: art.height + topPad + bottomPad,
+    anchorBottom: false,
+    margin: 1,
+  };
 }
 
-export function artworkHalfBodyRect(source, { headBounds, rig, guides } = {}) {
+export function artworkHalfBodyRect(source, { rig, guides } = {}) {
   const art = source.contentBounds;
-  // Some head stages declare the entire KRA as their view. Only a localized
-  // head gives a useful waist estimate.
-  const head = headBounds?.height > 0 && headBounds.height < art.height / 2 ? headBounds : null;
-  const center = rig?.pelvis?.[0] ?? guides?.axis ?? (head ? head.x + head.width / 2 : art.x + art.width / 2);
-  const waist = rig?.pelvis?.[1] ?? guides?.waistY ??
-    (head ? head.y + head.height * 1.95 : art.y + art.height * .52);
-  const span = Math.max(1, Math.min(art.height, waist - art.y));
-  const top = art.y - span * .18;
-  const width = Math.min(art.width, span * .55);
-  return { x: center - width / 2, y: top, width, height: art.y + span - top, anchorBottom: true, margin: 1 };
+  const artBottom = art.y + art.height;
+  const center = rig?.pelvis?.[0] ?? guides?.axis ?? art.x + art.width / 2;
+  let bottom;
+  if (rig?.pelvis && rig?.neckBase) {
+    const torso = Math.max(40, rig.pelvis[1] - rig.neckBase[1]);
+    bottom = Math.min(artBottom, rig.pelvis[1] + torso * 0.25);
+  } else if (rig?.pelvis) {
+    bottom = Math.min(artBottom, rig.pelvis[1]);
+  } else if (guides?.waistY) {
+    bottom = Math.min(artBottom, guides.waistY + Math.max(20, (guides.waistY - art.y) * 0.16));
+  } else {
+    const isBustPortrait = art.height / Math.max(1, art.width) < 1.55;
+    bottom = Math.min(artBottom, art.y + art.height * (isBustPortrait ? 0.85 : 0.45));
+  }
+  const span = Math.max(1, bottom - art.y);
+  // Reserve generous headroom above the top of the head/accessories while
+  // anchoring the waist cleanly to the bottom edge of the viewport.
+  const top = art.y - span * 0.30;
+  const width = Math.min(art.width, span * 0.62);
+  return { x: center - width / 2, y: top, width, height: bottom - top, anchorBottom: true, margin: 1 };
 }
 
 const duration = 260;
