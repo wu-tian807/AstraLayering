@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MToonMaterial } from "@pixiv/three-vrm-materials-mtoon";
 import { defaults, reliefGrid, projectionDepth } from "./lighting-model.js";
+import { computeCameraFocus } from "./camera-focus.js";
 
 function pixels(image) {
   const c = document.createElement("canvas");
@@ -436,18 +437,8 @@ vec4 studioShadowCoord() {
       y0: h / 2 - (camera.position.y + camera.top) * scale,
       width: (camera.right - camera.left) * scale, height: (camera.top - camera.bottom) * scale };
   }
-  focusCamera({ x, y, width, height, anchorBottom = false, margin = 1.15 }) {
-    const bounds = this.viewport, aspect = bounds.width / bounds.height;
-    const { w, h } = this.source;
-    const fit = Math.max(1.1, 1.1 * w / h / aspect);
-    const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
-    const visibleH = fit * h / zoom;
-    const cx = x + width / 2;
-    const cy = anchorBottom ? (y + height) - visibleH / 2 : y + height / 2;
-    return {
-      zoom,
-      pan: [(cx - w / 2) * 2 / h, (h / 2 - cy) * 2 / h],
-    };
+  focusCamera(rect) {
+    return computeCameraFocus(this.viewport, this.source, rect);
   }
   screenToWorld(x, y) {
     const b = this.canvas.getBoundingClientRect();

@@ -5,7 +5,7 @@ import { evaluateBodyCoupledPose, settleBodyYSpring, validateBodyNineAxis, type 
   '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { evaluateHeadCoupledPose, settleHeadZ, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 
-const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+const { CameraFocus, computeCameraFocus, headHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {
@@ -67,6 +67,35 @@ test('shared framing eases for 260 ms across free, half and full presets, switch
   assert.equal(focus.mode, 'free');
   assert.equal(fitButton.hidden, false);
   assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
+});
+
+test('half-body framing clamps top inside canvas and prevents empty sky above head in narrow viewports', () => {
+  const source = { w: 1254, h: 1254 };
+  const head = { x: 394, y: -22, width: 471, height: 471 };
+  const rect = headHalfBodyRect(head, source.h);
+  assert.equal(rect.y, 0);
+  assert.ok(rect.height > 600 && rect.height < 720, `expected waist-level half-body height, got ${rect.height}`);
+
+  // Positive head y with headroom above head must NOT collapse top down to 0 via Math.min.
+  const lowered = headHalfBodyRect({ x: 400, y: 360, width: 400, height: 400 }, 1600);
+  assert.ok(lowered.y > 250 && lowered.y < 360, `expected tight headroom above lowered head, got ${lowered.y}`);
+
+  // Wide viewport: anchorBottom puts rect bottom flush with viewport bottom.
+  const wide = { width: 1200, height: 800 };
+  const wideCam = computeCameraFocus(wide, source, rect);
+  const wideFit = Math.max(1.1, 1.1 * source.w / source.h / (wide.width / wide.height));
+  const wideVisH = wideFit * source.h / wideCam.zoom;
+  const wideCy = source.h / 2 - wideCam.pan[1] * source.h / 2;
+  assert.ok(Math.abs((wideCy + wideVisH / 2) - (rect.y + rect.height)) < 1e-6);
+
+  // Narrow portrait viewport: viewport top must not rise above rect.y into blank negative canvas space.
+  const narrow = { width: 440, height: 800 };
+  const narrowCam = computeCameraFocus(narrow, source, rect);
+  const narrowFit = Math.max(1.1, 1.1 * source.w / source.h / (narrow.width / narrow.height));
+  const narrowVisH = narrowFit * source.h / narrowCam.zoom;
+  const narrowCy = source.h / 2 - narrowCam.pan[1] * source.h / 2;
+  assert.ok(narrowCy - narrowVisH / 2 >= rect.y - 1e-6, `expected viewport top >= ${rect.y}, got ${narrowCy - narrowVisH / 2}`);
+  assert.ok(narrowCam.zoom > 1.5, `expected clear half-body zoom in portrait viewport, got ${narrowCam.zoom}`);
 });
 
 function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (xy?: Partial<HeadPose>) => HeadPose) {

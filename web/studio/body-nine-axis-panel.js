@@ -484,13 +484,15 @@ export class BodyNineAxisPanel {
     // True VTuber bust/half-body framing: anchor just below the waist flush to the
     // viewport bottom edge, and reserve modest top headroom so forward-lean bloom stays in view.
     const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
-    const top = Math.min(0, headTop - span * 0.55);
+    const top = Math.max(0, headTop - span * 0.45);
     const bottom = rig
-      ? Math.min(docH, rig.pelvis[1] + span * 0.32)
-      : Math.min(docH, headTop + (head?.height ?? docH * 0.25) * 2.05);
+      ? Math.min(docH, rig.pelvis[1] + span * 0.28)
+      : this.doc.guides?.waistY
+        ? Math.min(docH, this.doc.guides.waistY + span * 0.45)
+        : Math.min(docH, Math.max(0, headTop) + (head?.height ?? docH * 0.25) * 1.45);
     const height = Math.max(1, bottom - top);
-    const cx = rig?.pelvis[0] ?? (head ? head.x + head.width / 2 : docW / 2);
-    const frameW = Math.max((head?.width ?? span * 2.2) * 1.16, span * 2.75);
+    const cx = rig?.pelvis[0] ?? this.doc.guides?.axis ?? (head ? head.x + head.width / 2 : docW / 2);
+    const frameW = Math.max((head?.width ?? span * 2.0) * 1.08, span * 2.4);
     return { x: cx - frameW / 2, y: top, width: frameW, height, anchorBottom: true, margin: 1 };
   }
 

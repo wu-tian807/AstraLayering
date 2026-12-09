@@ -1,6 +1,30 @@
 const duration = 260;
 const FREE_DEFAULT = { zoom: 1, pan: [0, 0] };
 
+export function computeCameraFocus(viewport, source, { x, y, width, height, anchorBottom = false, margin = 1.15 }) {
+  const aspect = viewport.width / viewport.height;
+  const { w, h } = source;
+  const fit = Math.max(1.1, 1.1 * w / h / aspect);
+  const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
+  const visibleH = fit * h / zoom;
+  const cx = x + width / 2;
+  const minTop = Math.min(y, Math.max(0, h - visibleH));
+  const cy = anchorBottom
+    ? Math.max(minTop + visibleH / 2, (y + height) - visibleH / 2)
+    : y + height / 2;
+  return {
+    zoom,
+    pan: [(cx - w / 2) * 2 / h, (h / 2 - cy) * 2 / h],
+  };
+}
+
+export function headHalfBodyRect(bounds, sourceHeight) {
+  const top = Math.max(0, bounds.y - bounds.height * 0.12);
+  const bottom = Math.min(sourceHeight, Math.max(0, bounds.y) + bounds.height * 1.42);
+  const frameW = Math.max(bounds.width * 1.05, (bottom - top) * 0.56);
+  return { x: bounds.x + bounds.width / 2 - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: true, margin: 1 };
+}
+
 export class CameraFocus {
   constructor(stage, container, fitButton, invalidate, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')) {
     Object.assign(this, { stage, container, fitButton, invalidate, reducedMotion, mode: 'free', presets: {} });
