@@ -1,11 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, lstat, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { editNineAxis } from '../../.agents/skills/live2d-maker/shared/nine-axis-edit.js';
 import { evaluatePoints, keyformAt, validateHeadNineAxis, inverseWarpPoint, warpPoint } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
-import { saveNineAxis } from '../nine-axis-save.ts';
 
 const rest = [[0, 0], [10, 0], [0, 10], [10, 10]];
 const part = (id: string): any => ({ id, level: 'face', group: 'test', texture: 'layers/a.png', textureBounds: [0, 0, 10, 10], bbox: [0, 0, 10, 10], cols: 1, rows: 1,
@@ -95,20 +91,6 @@ test('ellipse passes through all three keyed poses and intermediate edits preser
   assert.deepEqual([...keyformAt(keyed.parts[0], -15)], halfway);
   assert.throws(() => validateHeadNineAxis({ ...fixture(), version: 1 }), Error);
 });
-
-test('workbench saves keyforms; stale revisions and changed texture identities cannot overwrite source', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'nine-save-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const path = 'nine-axis/step04_angles/model/deformers.json'; await mkdir(join(root, 'nine-axis/step04_angles/model'), { recursive: true });
-  const doc = fixture(); await writeFile(join(root, path), JSON.stringify(doc));
-  const stat = await lstat(join(root, path)), version = `${stat.mtimeMs}:${stat.size}`;
-  const edited = editNineAxis(doc, [{ action: 'transform', id: 'a', x: -30, translate: [2, 0] }]);
-  const saved = await saveNineAxis(root, { path, version, document: edited });
-  assert.deepEqual(JSON.parse(await readFile(join(root, path), 'utf8')).parts[0].keyforms['-30'][0], [2, 0]);
-  await assert.rejects(saveNineAxis(root, { path, version, document: doc }), Error);
-  const changed = structuredClone(edited); changed.parts[0].texture = 'layers/other.png';
-  await assert.rejects(saveNineAxis(root, { path, version: saved.version, document: changed }), Error);
-});
-
 
 test('Validation accepts mask parts and clips that name other parts', () => {
   const doc = (...parts: any[]) => ({ ...fixture(), parts });

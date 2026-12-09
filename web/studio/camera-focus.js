@@ -1,9 +1,43 @@
+export function computeAlphaBounds(rgba, width, height) {
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let y = 0, i = 3; y < height; y++) {
+    for (let x = 0; x < width; x++, i += 4) {
+      if (!rgba[i]) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      bottom = y;
+    }
+  }
+  return right < left ? { x: 0, y: 0, width, height }
+    : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+export function artworkFullBodyRect(source) {
+  return { ...source.contentBounds, margin: 1.04 };
+}
+
+export function artworkHalfBodyRect(source, { headBounds, rig, guides } = {}) {
+  const art = source.contentBounds;
+  // Some head stages declare the entire KRA as their view. Only a localized
+  // head gives a useful waist estimate.
+  const head = headBounds?.height > 0 && headBounds.height < art.height / 2 ? headBounds : null;
+  const center = rig?.pelvis?.[0] ?? guides?.axis ?? (head ? head.x + head.width / 2 : art.x + art.width / 2);
+  const waist = rig?.pelvis?.[1] ?? guides?.waistY ??
+    (head ? head.y + head.height * 1.95 : art.y + art.height * .52);
+  const span = Math.max(1, Math.min(art.height, waist - art.y));
+  const top = art.y - span * .18;
+  const width = Math.min(art.width, span * .55);
+  return { x: center - width / 2, y: top, width, height: art.y + span - top, anchorBottom: true, margin: 1 };
+}
+
 const duration = 260;
 const FREE_DEFAULT = { zoom: 1, pan: [0, 0] };
 
 export class CameraFocus {
   constructor(stage, container, fitButton, invalidate, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')) {
     Object.assign(this, { stage, container, fitButton, invalidate, reducedMotion, mode: 'free', presets: {} });
+    stage.viewportChanged = () => this.refit();
     this.syncButtons();
   }
 
@@ -21,7 +55,17 @@ export class CameraFocus {
     if (this.mode !== 'free' && typeof this.presets[this.mode] !== 'function') {
       this.mode = 'free';
     }
+    this.refit();
     this.syncButtons();
+  }
+
+  refit() {
+    if (!this.focused || !this.stage.source || this.stage.viewport?.width === 0 || this.stage.viewport?.height === 0) return;
+    const rect = this.presets[this.mode]?.();
+    if (!rect) return;
+    const to = this.stage.focusCamera(rect);
+    const target = this.move?.to ?? this.position();
+    if (to.zoom !== target.zoom || to.pan.some((n, i) => n !== target.pan[i])) this.animate(to);
   }
 
   syncButtons() {

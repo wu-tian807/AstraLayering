@@ -39,3 +39,53 @@ export function headPreviewAngles(point, axes) {
   }
   return { x: x || 0, y: y || 0 };
 }
+
+export const normalizedAngles = (axes, x, y) => ({
+  x: x ? x / (x < 0 ? -axes.x.min : axes.x.max) : 0,
+  y: y ? y / (y < 0 ? -axes.y.min : axes.y.max) : 0,
+});
+export function projectNineAxisAngles(axes, x, y, preferredAxis) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const clamp = (v, a) => Math.max(a.min, Math.min(a.max, v)) || 0;
+  x = clamp(x, axes.x); y = clamp(y, axes.y);
+  if (axes.plane) return headPreviewAngles(constrainHeadPoint(normalizedAngles(axes, x, y)), axes);
+  if (!axes.plane && x && y) {
+    const normalized = (v, a) => Math.abs(v / (v < 0 ? a.min : a.max));
+    const keep = preferredAxis ?? (normalized(x, axes.x) >= normalized(y, axes.y) ? 'x' : 'y');
+    if (keep === 'x') y = 0; else x = 0;
+  }
+  return { x, y };
+}
+
+export function followElapsedMs(now, previous) {
+  return previous === undefined ? 1000 / 60 : Math.min(50, Math.max(0, now - previous));
+}
+
+export function followLagMs(lagMs) {
+  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : lagMs;
+}
+
+export function pointerAngles(pointer, axes) {
+  return headPreviewAngles(axes.plane ? constrainHeadPoint(pointer) : pointer, axes);
+}
+
+// The document session owns this state across renderer and workspace changes.
+export class HeadPoseState {
+  constructor() { this.reset(); }
+  reset() {
+    this.basePose = { x: 0, y: 0, z: 0 };
+    this.pointerXY = { x: 0, y: 0 };
+    this.pose = { ...this.basePose };
+  }
+  combined(axes, pointer = this.pointerXY) {
+    this.pointerXY = pointer;
+    return projectNineAxisAngles(axes, this.basePose.x + pointer.x, this.basePose.y + pointer.y);
+  }
+  constrain(axes, roll) {
+    Object.assign(this.basePose, projectNineAxisAngles(axes, this.basePose.x, this.basePose.y));
+    this.basePose.z = Math.max(-roll, Math.min(roll, this.basePose.z)) || 0;
+    this.pointerXY = projectNineAxisAngles(axes, this.pointerXY.x, this.pointerXY.y);
+    Object.assign(this.pose, this.combined(axes));
+    this.pose.z = Math.max(-roll, Math.min(roll, this.pose.z)) || 0;
+  }
+}

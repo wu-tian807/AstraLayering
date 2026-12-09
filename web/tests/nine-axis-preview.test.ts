@@ -26,7 +26,7 @@ async function previewModule() {
 test('an unchanged workflow preview refresh redraws without refitting all endpoint poses', async t => {
   const { HeadPreview } = await previewModule();
   const preview = Object.create(HeadPreview.prototype), element = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: () => null };
-  Object.assign(preview, { element, folder: 'fixture', epoch: 1, version: 'model:1', loadError: true });
+  Object.assign(preview, { element, folder: 'fixture', epoch: 1, version: 'model:1:', loadError: true });
   let draws = 0;
   preview.draw = () => draws++;
   preview.configureMode = () => { throw Error('unexpected endpoint refit'); };
@@ -184,14 +184,18 @@ test('workflow Head preview adds declared diagonal roll and stays neutral for ol
   const preview = Object.assign(Object.create(HeadPreview.prototype), {
     doc, current: { x: 1, y: 1 }, axes: nineAxisPreviewModes(doc)[0].axes,
   });
-  const neutralRoll = { ParamAngleX: 30, ParamAngleY: 25, ParamAngleZ: 0 };
-  assert.deepEqual(preview.parameters(), neutralRoll);
+  const pose = () => { const { x, y, z } = preview.targetPose(); return { x, y, z }; };
+  const neutralRoll = { x: 30, y: 25, z: 0 };
+  assert.deepEqual(pose(), neutralRoll);
   doc.secondaryCoupling = { headXYToZ: .9 };
-  for (let i = 0; i < 5; i++) assert.deepEqual(preview.parameters(), { ...neutralRoll, ParamAngleZ: -13.5 });
+  for (let i = 0; i < 5; i++) assert.deepEqual(pose(), { ...neutralRoll, z: -13.5 });
   preview.current = { x: -1, y: 1 };
-  assert.deepEqual(preview.parameters(), { ...neutralRoll, ParamAngleX: -30, ParamAngleZ: 13.5 });
+  assert.deepEqual(pose(), { ...neutralRoll, x: -30, z: 13.5 });
   preview.current = { x: .5, y: .5 };
-  assert.ok(Math.abs(preview.parameters().ParamAngleZ + 5.482704) < 1e-6);
+  assert.ok(Math.abs(preview.targetPose().z + 5.482704) < 1e-6);
+  preview.axes = { ...preview.axes, plane: false };
+  preview.current = { x: .9, y: .65 };
+  assert.deepEqual(pose(), { x: 27, y: 0, z: 0 });
 });
 
 test('workflow preview keeps its off-page pose, drives coupled roll and physics, and ignores A and D', async t => {
@@ -220,7 +224,7 @@ test('workflow preview keeps its off-page pose, drives coupled roll and physics,
   }
   const preview = new HeadPreview(), draws: any[] = [];
   const element = { dataset: {} as Record<string, string>, isConnected: true, querySelectorAll: () => [], querySelector: () => null };
-  Object.assign(preview, { doc, element, label: { textContent: '' }, folder: 'fixture', epoch: 1, version: 'model:1',
+  Object.assign(preview, { doc, element, label: { textContent: '' }, folder: 'fixture', epoch: 1, version: 'model:1:',
     canvasSize: { width: 400, height: 400 }, intersecting: true, available: true, view: { x: 0, y: 0, width: 10, height: 10 },
     renderer: { renderer: { setPixelRatio() {}, setSize() {} }, draw(...args: unknown[]) { draws.push(args); } } });
   preview.configureMode();

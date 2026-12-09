@@ -12,7 +12,8 @@ import { HeadNineAxisPanel } from './nine-axis-panel.js';
 import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
 import { refreshModelProjections } from './model-projections.js';
 import { PhysicsPanel } from './physics-panel.js';
-import { CameraFocus } from './camera-focus.js';
+import { HeadPoseState } from '../head-motion.js';
+import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -50,7 +51,8 @@ const state = {
   shadowsEnabled: true,
   followHead: false,
 };
-let projections, nineAxis, bodyNineAxis, motionPreview;
+let projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
+let motionScene = {};
 function toast(message) {
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
@@ -233,6 +235,7 @@ function updateStudio(time) {
   studioFrame = undefined;
   const posed = followInput.tick(time);
   const leaned = bodyNineAxis?.tick(time);
+  if (presentedMotion() !== motionPreview) syncMotionPreview();
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
   if (studioDirty || posed || leaned || moved || simulated) stage.render();
@@ -240,14 +243,13 @@ function updateStudio(time) {
   if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || physics.ticking) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
+const headMotion = new HeadPoseState();
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
   read: motionDrivers,
-  apply: ({ head, body, channels }) => {
-    if (motionPreview === 'body') bodyNineAxis.receivePose(body, head, channels);
-    if (head && (motionPreview !== 'body' || bodyNineAxis.headAxes)) {
-      nineAxis.receivePose(head);
-    }
+  apply: ({ head, body, channels, bodyXToY }) => {
+    if (body) bodyNineAxis.receivePose(body, channels, bodyXToY);
+    if (head) nineAxis.receivePose(head);
   },
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
 });
@@ -342,8 +344,7 @@ function sync() {
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
   $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
-  const physicsPreview = state.workspace === 'physics';
-  syncMotionPreview(physicsPreview);
+  syncMotionPreview();
   syncPreviewEffects();
   $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
   for (const button of document.querySelectorAll('[data-workspace]')) {
@@ -368,7 +369,7 @@ function sync() {
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
-  $(".layer-panel").inert = state.projectOpening || state.surfaceActive || physicsPreview;
+  $(".layer-panel").inert = state.projectOpening || state.surfaceActive || state.workspace === 'physics';
 
   overlay();
 }
@@ -463,7 +464,7 @@ function selectTool(tool) {
 }
 $('[data-tool="light"]').onclick = (e) => {
   const el = e.currentTarget;
-  if (!el.disabled) selectTool(state.tool === "light" ? "move" : "light");
+  if (!el.disabled) { selectTool(state.tool === "light" ? "move" : "light"); sync(); requestStudioDraw(); }
 };
 let pointer;
 function placeLight(e) {
@@ -594,71 +595,70 @@ const layers = new LayerPanel({
 });
 let baseImages, shadowPreview, shadowRequest;
 function motionDrivers() {
-  if (motionPreview === 'body' && bodyNineAxis.doc) return [bodyNineAxis.followDriver()];
-  if (motionPreview === 'head' && nineAxis.doc) return [nineAxis.followDriver()];
-  return [];
+  return motionInput ? [motionInput.followDriver()] : [];
 }
 
-function syncMotionPreview(physicsPreview) {
+// Select the pixels from installed geometry, the visible pose and explicit view intent.
+// The pointer transport may be stopped at any pose, including a neutral frame.
+function presentedMotion() {
+  const { staticView, headReady, bodyReady } = motionScene;
+  if (staticView) return null;
+  const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
+  const headPosed = Object.values(headMotion.pose).some(Boolean);
+  if (bodyReady) {
+    if (bodyEditor || bodyNineAxis.leanEngaged) return 'body';
+    const inspectingHead = headEditor && nineAxis.selected;
+    const bodyPosed = Object.values(bodyNineAxis.pose).some(Boolean);
+    if (!inspectingHead && (bodyPosed || (headPosed && motionInput === bodyNineAxis) ||
+        (!headReady && state.workspace === 'physics'))) return 'body';
+  }
+  return headReady && (headEditor || bodyEditor || state.workspace === 'physics' || headPosed) ? 'head' : null;
+}
+
+function syncMotionPreview() {
   if (!nineAxis || !bodyNineAxis) return;
   const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
   const source = state.source, folder = source?.project?.folder;
   const headReady = !!(folder && nineAxis.doc && nineAxis.docId === source.docId);
   const bodyLoaded = !!(folder && bodyNineAxis.doc && bodyNineAxis.docId === source.docId);
   const attachment = bodyNineAxis.headIdentity;
-  const wantsHead = source?.project?.nineAxis?.available || source?.selection?.nineStage || attachment;
+  const wantsHead = source?.project?.nineAxis?.available || source?.selection?.nineStage;
   const compatible = !wantsHead || (headReady && attachment?.path === nineAxis.project.nineAxis.path &&
-    attachment.version === nineAxis.version && !nineAxis.edits.changes.size && !nineAxis.edits.saving);
+    attachment.version === nineAxis.version && !nineAxis.edits.changes.size);
   const bodyReady = bodyLoaded && compatible;
   const blockedMount = bodyLoaded && !compatible;
   $('#mount-status').hidden = !blockedMount;
   $('#mount-status').textContent = blockedMount ? '身体挂接的头部版本与当前头部不同，保留当前头部预览。' : '';
-  const follow = state.followHead && !!source;
-  const bodyFollows = follow && bodyReady && bodyNineAxis.hasAuthoredAxes();
-  const bodyLeaning = bodyReady && bodyNineAxis.leanEngaged;
-  const bodyOwns = bodyReady && (bodyEditor || bodyFollows || bodyLeaning);
-  const headFollows = follow && headReady;
+  const staticView = (state.workspace === 'lighting' || state.workspace === 'mask') &&
+    (state.tool === 'light' || ['normal', 'depth', 'shading', 'split'].includes(state.view));
+  motionScene = { staticView, headReady, bodyReady };
+  const bodyAxes = bodyReady && bodyNineAxis.hasAuthoredAxes();
+  const mountedAxes = bodyReady && bodyNineAxis.headAxes;
+  const headAxes = headReady && nineAxis.axes;
+  const canTurn = axes => axes && (axes.x.min < axes.x.max || axes.y.min < axes.y.max);
+  const bodyCapable = bodyAxes || canTurn(mountedAxes);
+  const previousInput = motionInput;
+  motionInput = bodyCapable && (bodyAxes || !canTurn(headAxes) || bodyEditor) ? bodyNineAxis :
+    canTurn(headAxes) ? nineAxis : null;
   const previous = motionPreview;
-  motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows || (bodyEditor && blockedMount)) ? 'head' : null;
+  motionPreview = presentedMotion();
+  const bodyOwns = motionPreview === 'body';
   nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
   stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
-  if (bodyOwns) {
-    if (previous === 'head' && headReady && bodyNineAxis.headAxes) {
-      bodyNineAxis.receivePose(undefined, nineAxis.pose);
-    }
-    const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
-    nineAxis.activate(headEditor, true, physicsPreview, following, true);
-    bodyNineAxis.activate(bodyEditor, following, bodyLeaning);
-    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
-  } else {
-    bodyNineAxis.activate(false, false, false);
-    nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
-  }
+  const following = !!(state.followHead && motionInput && !staticView);
+  nineAxis.activate(headEditor, !!motionPreview, state.workspace === 'physics', following, bodyOwns);
+  bodyNineAxis.activate(bodyEditor && bodyOwns, following && motionInput === bodyNineAxis, bodyOwns);
   $('#nine-axis-view').hidden = !motionPreview;
-  const framingPresets = () => {
-    const src = stage.source;
-    if (!src) return {};
-    const bodyRect = bodyReady ? bodyNineAxis.halfBodyRect() : null;
-    const headRect = (bodyReady ? bodyNineAxis.focusRect() : null) ?? (headReady ? nineAxis.focusRect() : null);
-    const half = bodyRect
-      ? () => bodyNineAxis.halfBodyRect()
-      : headRect
-        ? () => {
-            const b = (bodyReady ? bodyNineAxis.focusRect() : nineAxis.focusRect()) ?? headRect;
-            const top = Math.min(0, b.y - b.height * 0.32);
-            const bottom = Math.min(src.h, b.y + b.height * 1.95);
-            const frameW = Math.max(b.width * 1.2, (bottom - top) * 0.72);
-            return { x: b.x + b.width / 2 - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: true, margin: 1 };
-          }
-        : () => ({ x: src.w * 0.12, y: 0, width: src.w * 0.76, height: src.h * 0.52, anchorBottom: true, margin: 1 });
-    const full = bodyReady && bodyNineAxis.fullBodyRect()
-      ? () => bodyNineAxis.fullBodyRect()
-      : () => ({ x: 0, y: 0, width: src.w, height: src.h, anchorBottom: false, margin: 1.04 });
-    return { half, full };
-  };
-  cameraFocus.configure(source?.docId, framingPresets());
-  followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
-    follow && (bodyOwns ? bodyNineAxis.following : headFollows));
+
+  cameraFocus.configure(source?.docId, stage.source ? {
+    half: () => artworkHalfBodyRect(stage.source, bodyReady ? bodyNineAxis.framingHints() :
+      { headBounds: headReady ? nineAxis.doc?.view : undefined }),
+    full: () => artworkFullBodyRect(stage.source),
+  } : {});
+  followInput.configure(motionInput?.doc, following);
+  $('#effect-nine-axis').disabled = !motionInput;
+  if (following && previousInput && previousInput !== motionInput && Object.values(headMotion.pointerXY).some(Boolean))
+    followInput.refreshCoupling();
   if (previous !== motionPreview) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
@@ -669,15 +669,16 @@ function syncPreviewEffects() {
   const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
   shadows.checked = state.shadowsEnabled;
   shadows.disabled = !(source?.shadowBindings?.shadows?.length ||
-    (source && (nineAxis?.doc?.parts.some(part => part.shadow) || nineAxis?.projections?.length || bodyNineAxis?.hasShadows())));
+    (motionScene.headReady && (nineAxis.doc.parts.some(part => part.shadow) || nineAxis.projections.length)) ||
+    (motionScene.bodyReady && bodyNineAxis.hasShadows()));
   follow.checked = state.followHead;
-  follow.disabled = !source || (!nineAxis?.doc && !bodyNineAxis?.hasAuthoredAxes());
   if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
 }
 function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
   stage.load(images);
   stage.zoom = zoom; stage.pan = pan;
+  cameraFocus.refit();
   stage.render();
 }
 async function updateShadowPreview() {
@@ -726,25 +727,18 @@ projections = new ProjectionPanel(layers, () => state.source);
 const surfaces = new SurfacePreview({stage, source:()=>state.source,
   session: () => layers.session && !layers.framePending ? { session: layers.session, revision: layers.renderedRevision } : null, error:toast,
   changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
-nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers,
+nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   couplingChanged: options => followInput.refreshCoupling(options),
   manualPoseChanged: () => followInput.stop(),
-  linkedPose: (pose, reset) => {
-    if (reset) bodyNineAxis.resetHeadPose();
-    else {
-      bodyNineAxis.pointerXY = { x: 0, y: 0 };
-      bodyNineAxis.receivePose(undefined, pose);
-    }
-  },
   levelChanged: level => {
     const session = discovery.session;
     if (session?.docId !== nineAxis.docId) return;
     session.selection.nineLevel = level;
     projectURL(session.project, session.selection);
   } });
-bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
+bodyNineAxis = new BodyNineAxisPanel({ headMotion, stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
 const physics = new PhysicsPanel(nineAxis);
@@ -847,6 +841,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     }
     state.waitingProject = null;
     source.docId ??= Symbol("document");
+    if (source.docId !== state.source?.docId) { headMotion.reset(); followInput.stop(); }
     source.layerKey = "baseline";
     source.originalColor = source.color;
     source.savedLayers = source.layers;
@@ -1004,6 +999,7 @@ async function deliverModels(session, project, force = false) {
       await geometry;
       if (session.active && bodyNineAxis.doc && bodyNineAxis[name] !== result.value) {
         bodyNineAxis.installRecord(name, result.value);
+        if (name === 'rig') cameraFocus.refit();
       }
     };
     await deliveries([geometry, ...Object.entries(records).map(loadRecord)]);

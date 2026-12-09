@@ -1,35 +1,18 @@
 import { validateHeadNineAxis, nineAxisCapabilities, headRollLimit, hasHeadSecondaryCoupling, evaluateHeadCoupledPose,
   resolveHeadSecondaryCoupling, settleHeadZ, HEAD_COUPLING_LIMITS,
-  keyformAt, keyValues, levelParts, nodes, descendants, evaluatePoints, parentPoint, dragKeyform, rollEvaluatedPoints } from './nine-axis-model.js';
+  keyValues, levelParts, nodes, descendants, evaluatePoints, parentPoint, dragKeyform, rollEvaluatedPoints } from './nine-axis-model.js';
 import { HeadNineAxisRenderer, createNineAxisBitmap } from './nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './nine-axis-preview.js';
 import { layerStyleOverrides, normalizeLayerUuid } from './layer-model.js';
-import { constrainHeadPoint, followHeadPointer, headPreviewAngles, headSideLimit } from '../head-motion.js';
+import { followLagMs, projectNineAxisAngles, normalizedAngles, followHeadPointer, headPreviewAngles, headSideLimit } from '../head-motion.js';
 const $ = s => document.querySelector(s);
 const NS = 'http://www.w3.org/2000/svg';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sign = k => (k > 0 ? '+' : '') + k;
 const clampRoll = (value, limit) => Math.max(-limit, Math.min(limit, value)) || 0;
-const zeroPose = () => ({ x: 0, y: 0, z: 0 });
 const clipLabel = p => p.clip ? `${p.clip.invert ? '反向裁切' : '裁切'} ← ${p.clip.by.map(id => short(id)).join('、')}` : '';
 const short = id => id.replace(/^(face|hair)\//, '').replace(/^features\//, '');
-export { nineAxisCapabilities };
-const normalizedAngles = (axes, x, y) => ({
-  x: x ? x / (x < 0 ? -axes.x.min : axes.x.max) : 0,
-  y: y ? y / (y < 0 ? -axes.y.min : axes.y.max) : 0,
-});
-export function projectNineAxisAngles(axes, x, y, preferredAxis) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  const clamp = (v, a) => Math.max(a.min, Math.min(a.max, v)) || 0;
-  x = clamp(x, axes.x); y = clamp(y, axes.y);
-  if (axes.plane) return headPreviewAngles(constrainHeadPoint(normalizedAngles(axes, x, y)), axes);
-  if (!axes.plane && x && y) {
-    const normalized = (v, a) => Math.abs(v / (v < 0 ? a.min : a.max));
-    const keep = preferredAxis ?? (normalized(x, axes.x) >= normalized(y, axes.y) ? 'x' : 'y');
-    if (keep === 'x') y = 0; else x = 0;
-  }
-  return { x, y };
-}
+export { nineAxisCapabilities, projectNineAxisAngles };
 const couplingFields = [
   ['xy', 'headXYToZ'],
   ['curve', 'curve'],
@@ -37,19 +20,17 @@ const couplingFields = [
   ['lag', 'lagMs'],
 ];
 
-// Geometry arrays are replaced on each edit. A submitted array therefore stays
-// the exact reset point even if the same key is dragged or reset during a save.
 class KeyformEdits {
   changes = new Map();
   editSeq = 0;
-  saving = null;
 
   get parts() { return new Set(Array.from(this.changes.values(), edit => edit.partId)); }
 
   write(partId, key, points) {
     const id = partId + '@' + key.label;
     const original = this.changes.get(id)?.original ?? key.forms[key.key];
-    this.changes.set(id, { partId, key, original, seq: ++this.editSeq });
+    this.editSeq++;
+    this.changes.set(id, { partId, original });
     key.forms[key.key] = points;
   }
 
@@ -60,33 +41,12 @@ class KeyformEdits {
     this.editSeq++;
     this.changes.delete(id);
   }
-
-  snapshot(docId) {
-    const savedForms = new Map();
-    for (const [id, edit] of this.changes) {
-      savedForms.set(id, { ...edit, points: edit.key.forms[edit.key.key] });
-    }
-    this.saving = { docId, saveSeq: this.editSeq, savedForms };
-    return this.saving;
-  }
-
-  acknowledge({ saveSeq, savedForms }) {
-    for (const [id, { partId, key, points }] of savedForms) {
-      const current = this.changes.get(id);
-      if (current?.seq <= saveSeq || key.forms[key.key] === points) {
-        this.changes.delete(id);
-      } else {
-        // Includes a reset to the old baseline while the request was pending.
-        this.changes.set(id, { partId, key, original: points, seq: current?.seq ?? this.editSeq });
-      }
-    }
-  }
 }
 
 export class HeadNineAxisPanel {
-  constructor({ error, stage, layers, levelChanged, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }) {
-    Object.assign(this, { error, stage, layers, levelChanged, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }); this.epoch = 0; this.level = 'face'; this.selected = null; this.shownMasks = new Set();
-    this.resetPose(); this.secondaryCoupling = true;
+  constructor({ stage, layers, levelChanged, toolbarChanged, headMotion, requestDraw, couplingChanged, manualPoseChanged }) {
+    Object.assign(this, { stage, layers, levelChanged, toolbarChanged, headMotion, requestDraw, couplingChanged, manualPoseChanged }); this.epoch = 0; this.level = 'face'; this.selected = null; this.shownMasks = new Set();
+    this.secondaryCoupling = true;
     this.couplingDoc = null;
     this.couplingDefaults = resolveHeadSecondaryCoupling(null);
     this.coupling = { ...this.couplingDefaults };
@@ -103,7 +63,7 @@ export class HeadNineAxisPanel {
     $('#nine-axis-secondary-coupling').onchange = e => {
       this.secondaryCoupling = e.target.checked;
       if (!this.following && !this.secondaryCoupling && this.valueZ !== this.basePose.z) {
-        this.valueZ = this.basePose.z;
+        this.pose.z = this.basePose.z;
         this.syncAngles();
         this.syncSelection();
       }
@@ -124,14 +84,13 @@ export class HeadNineAxisPanel {
     });
     this.pad.addEventListener('keydown', e => this.padKeyDown(e));
     for (const b of document.querySelectorAll('[data-nine-level]')) b.onclick = () => this.selectLevel(b.dataset.nineLevel);
-    $('#nine-axis-grid').onchange = e => { this.showGrid = e.target.checked; this.draw(); };
+    $('#nine-axis-grid').onchange = e => { this.showGrid = e.target.checked; this.sync(); };
     $('#nine-axis-radius').oninput = e => { this.radius = e.target.valueAsNumber; $('#nine-axis-radius-value').textContent = this.radius + ' px'; };
     $('#nine-axis-reset').onclick = () => this.resetKeyform();
     $('#nine-axis-restore').onclick = () => this.restoreModel?.();
-    $('#nine-axis-save').onclick = () => void this.save();
     this.view.addEventListener('pointerdown', e => this.pointerDown(e));
   }
-  diagnostics() { return { loaded: !!this.doc, value: this.value, valueY: this.valueY, valueZ: this.valueZ, level: this.level, selected: this.selected, edited: [...this.edits.parts],
+  diagnostics() { return { loaded: !!this.doc, value: this.value, valueY: this.valueY, valueZ: this.valueZ, level: this.level, selected: this.selected, editingKeyform: this.editingKeyform, edited: [...this.edits.parts],
     secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasHeadSecondaryCoupling(this.doc, this.coupling),
     coupling: { ...this.coupling }, couplingReason: this.couplingDoc?.reason ?? null, basePose: { ...this.basePose },
     modes: this.modes?.map(({id, available, axes}) => ({id, available, ...axes})),
@@ -190,7 +149,7 @@ export class HeadNineAxisPanel {
       this.project = project;
       this.couplingDefaults = resolveHeadSecondaryCoupling(doc);
       this.coupling = { ...this.couplingDefaults };
-      this.author = material.author; this.version = material.version ?? entry.version;
+      this.version = material.version ?? entry.version;
       this.install(doc, images, true, staticLayers, material.paintStack);
       this.bindingsVersion = bindings;
       this.toolbarChanged?.();
@@ -202,7 +161,6 @@ export class HeadNineAxisPanel {
     finally { if (epoch === this.epoch) { this.loading = false; this.loadingEntry = null; } }
   }
   clear() {
-    this.author = null;
     this.couplingDoc = null;
     this.couplingDefaults = resolveHeadSecondaryCoupling(null);
     this.coupling = { ...this.couplingDefaults };
@@ -211,7 +169,7 @@ export class HeadNineAxisPanel {
     this.endPadDrag();
     this.view3?.clear(); this.doc = null; this.edits = new KeyformEdits(); this.selected = null; this.shownMasks.clear();
     this.styleKey = null;
-    this.resetPose();
+    this.projections = [];
     $('#nine-axis-pose-reset').disabled = $('#nine-axis-secondary-coupling').disabled = true;
     const tuning = $('#nine-axis-coupling-tuning');
     if (tuning) tuning.hidden = true;
@@ -234,7 +192,6 @@ export class HeadNineAxisPanel {
     this.levelSelection = selection; this.level = selection.level;
     if (this.fullHead) this.previewFullHead();
     this.applyLevelToLayers();
-    this.resetPose();
     this.configureLevel();
     $('#nine-axis-pose-reset').disabled = false;
     $('#nine-axis-notes').textContent = doc.notes ?? '';
@@ -280,8 +237,10 @@ export class HeadNineAxisPanel {
     this.sync();
     this.updateLayers();
   }
-  configureLevel(preservePose = false) {
-    this.mode = this.modes.find(mode => mode.id === this.level); this.axes = this.mode.axes;
+  configureLevel() {
+    this.mode = this.modes.find(mode => mode.id === this.level);
+    if (this.axes !== this.mode.axes) this.manualPoseChanged?.();
+    this.axes = this.mode.axes;
     const ax = this.axes.x, ay = this.axes.y.min || this.axes.y.max ? this.axes.y : null;
     const keyButton = (k, set) => { const b = document.createElement('button'); b.textContent = (k > 0 ? '+' : '') + k; b.dataset.key = k; b.onclick = set; return b; };
     const configure = (el, axis) => { if (!el) return; el.min = axis.min; el.max = axis.max; el.disabled = axis.min === axis.max; };
@@ -301,10 +260,7 @@ export class HeadNineAxisPanel {
     $('#nine-axis-keys-z').replaceChildren(...rollValues.map(k => keyButton(k, () => this.setRoll(k))));
     const shown = new Set(['ParamAngleX', ...(ay ? ['ParamAngleY'] : []), ...(roll ? ['ParamAngleZ'] : [])]);
     $('#nine-axis-other-params').textContent = (this.doc.parameters ?? []).filter(q => !shown.has(q.id)).map(q => `${q.name}（${q.id}）${q.status ?? ''}`).join(' · ');
-    if (!preservePose) {
-      const point = projectNineAxisAngles(this.axes, this.value, this.valueY);
-      this.value = point.x; this.valueY = point.y;
-    }
+    this.headMotion.constrain(this.axes, roll);
   }
   buildTree() {
     const all = nodes(this.doc), warps = new Set(this.doc.deformers.map(n => n.id));
@@ -325,18 +281,21 @@ export class HeadNineAxisPanel {
     };
     $('#nine-axis-tree').replaceChildren(...all.filter(n => !n.parent).map(make));
   }
-  select(id) { this.selected = this.selected === id ? null : id; this.sync(); }
-  get pose() { return { x: this.value, y: this.valueY, z: this.valueZ }; }
-  get rollLimit() { return headRollLimit(this.doc); }
-  resetPose() {
-    this.basePose = zeroPose();
-    this.pointerXY = { x: 0, y: 0 };
-    this.value = this.valueY = this.valueZ = 0;
+  select(id) {
+    this.selected = this.selected === id ? null : id;
+    this.toolbarChanged?.();
+    this.sync();
   }
+  get pose() { return this.headMotion.pose; }
+  get basePose() { return this.headMotion.basePose; }
+  get value() { return this.pose.x; }
+  get valueY() { return this.pose.y; }
+  get valueZ() { return this.pose.z; }
+  get rollLimit() { return headRollLimit(this.doc); }
   centerPose() {
     this.manualPoseChanged?.();
-    this.resetPose();
-    this.syncPose(true);
+    this.headMotion.reset();
+    this.syncPose();
   }
   syncCouplingControls() {
     const roll = headRollLimit(this.doc);
@@ -397,11 +356,10 @@ export class HeadNineAxisPanel {
     const ranges = { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } };
     const headLagMs = this.secondaryCoupling ? this.coupling.lagMs : 0;
     return { id: 'head', pose: this.pose, axes: this.axes,
-      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, headLagMs),
+      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, followLagMs(headLagMs)),
       evaluate: xy => {
-        if (xy) this.pointerXY = xy;
-        const { x, y, z } = this.basePose;
-        return evaluateHeadCoupledPose(this.doc, { x: x + this.pointerXY.x, y: y + this.pointerXY.y, z },
+        const point = this.headMotion.combined(this.axes, xy);
+        return evaluateHeadCoupledPose(this.doc, { ...point, z: this.basePose.z },
           { ranges, coupling: this.coupling, secondaryCoupling: this.secondaryCoupling });
       } };
   }
@@ -410,7 +368,7 @@ export class HeadNineAxisPanel {
     const next = clampRoll(value, this.rollLimit);
     if (next === this.valueZ && next === this.basePose.z) return;
     this.manualPoseChanged?.();
-    this.valueZ = this.basePose.z = next;
+    this.pose.z = this.basePose.z = next;
     this.syncPose();
   }
   setValue(x, y = this.basePose.y, preferredAxis) {
@@ -418,9 +376,9 @@ export class HeadNineAxisPanel {
     const point = projectNineAxisAngles(this.axes, x, y, preferredAxis);
     if (!point) return;
     this.manualPoseChanged?.();
-    this.pointerXY = { x: 0, y: 0 };
+    this.headMotion.pointerXY = { x: 0, y: 0 };
     Object.assign(this.basePose, point);
-    this.value = point.x; this.valueY = point.y;
+    Object.assign(this.pose, point);
     this.syncPose();
   }
   queuePose() { this.draw({ reuseXY: true }); }
@@ -494,10 +452,10 @@ export class HeadNineAxisPanel {
     e.preventDefault(); e.stopPropagation();
   }
   // The keyform being edited: an X key while Y is 0, a Y key while X is 0, or a corner both are on.
-  onKey() {
-    if (this.authoring === false || this.physicsMode || this.following || this.valueZ) return undefined;
+  editableKeyform() {
+    if (!this.authoring || this.linked || !this.showGrid || this.physicsMode || this.following || this.valueZ) return undefined;
     const p = this.part(); if (!p) return undefined;
-    if (this.mode && !this.mode.scope.has(p.id)) return undefined;
+    if (!this.mode.scope.has(p.id) || !this.editLayerVisible(p)) return undefined;
     if (p.id.startsWith('__kra__/')) return undefined;
     if (/^neck(?:\/|$)/.test(p.id)) return undefined;
     const on = (axis, v) => keyValues(p, axis).find(k => Math.abs(k - v) < 1e-6);
@@ -507,21 +465,19 @@ export class HeadNineAxisPanel {
     return p.keyformsXY?.[key] ? { forms: p.keyformsXY, key, label: `XY ${sign(x)} ${sign(y)}` } : undefined;
   }
   part() { return this.doc && nodes(this.doc).find(p => p.id === this.selected); }
-  get editingKeyform() { return !!this.viewDrag || !!(this.showGrid && this.selected && this.onKey()); }
-  syncPose(reset = false) {
+  get editingKeyform() { return !!this.editableKeyform(); }
+  syncPose() {
     if (!this.doc) return;
-    if (this.linked) this.linkedPose?.(this.pose, reset);
     this.syncAngles(); this.syncSelection(); this.draw({ reuseXY: true });
   }
   receivePose({ x, y, z }) {
-    if (!this.doc) return;
     if (x === this.value && y === this.valueY && z === this.valueZ) return;
-    this.value = x; this.valueY = y; this.valueZ = z;
+    Object.assign(this.pose, { x, y, z });
     if (this.authoring || this.physicsMode) this.syncAngles();
   }
   syncAngles() {
     if (!this.doc) return;
-    const { x, y, z } = this.pose;
+    const { x, y, z } = this.basePose;
     const rx = Number(x.toFixed(1)), ry = Number(y.toFixed(1)), rz = Number(z.toFixed(1));
     const fill = (slider, value, min, max) => {
       if (!slider) return;
@@ -536,6 +492,8 @@ export class HeadNineAxisPanel {
     if (document.activeElement !== xInput) xInput.value = rx;
     if (document.activeElement !== yInput) yInput.value = ry;
     $('#nine-axis-angle-z-value').value = sign(rz) + '°';
+    $('#nine-axis-evaluated').textContent = '当前姿态 ' + ['x', 'y', 'z'].map(axis =>
+      axis.toUpperCase() + ' ' + Number(this.pose[axis].toFixed(1)) + '°').join(' / ');
     if (this.physicsMode) this.physics?.updateReferenceAxis();
     const handle = this.padPosition(x, y);
     $('#nine-axis-pad-handle').style.left = handle.x + '%'; $('#nine-axis-pad-handle').style.top = handle.y + '%';
@@ -549,16 +507,23 @@ export class HeadNineAxisPanel {
     }
   }
   syncSelection() {
-    const p = this.part(), key = this.onKey();
+    const p = this.part(), key = this.editableKeyform();
     $('#nine-axis-selection').hidden = !p;
     if (p) {
       $('#nine-axis-selected-name').textContent = p.id;
       const ys = (p.keyformsY ? ` · Y ${keyValues(p, 'y').map(sign).join(' / ')}` : '') + (p.keyformsXY ? ` · 斜向 ${Object.keys(p.keyformsXY).length} 角` : '');
       const extra = [p.role === 'mask' ? '蒙版（不绘制，只裁切其他部件）' : '', clipLabel(p), p.status ?? ''].filter(Boolean).map(t => ' · ' + t).join('');
       $('#nine-axis-selected-info').textContent = `变形器 ${p.cols}×${p.rows} · 关键形 X ${keyValues(p).map(sign).join(' / ')}${ys}${extra}`;
-      $('#nine-axis-edit-hint').textContent = this.following ? '关闭九轴随动后可编辑网格' : this.valueZ ? '将角度 Z 归零后可编辑变形网格' : key === undefined ? /^neck(?:\/|$)/.test(p.id) ? '脖子保持固定；调整脸与它的覆盖衔接' : '停在关键形上（点上方的度数按钮，另一角度为 0；或两个角度都在关键形上的斜向角）才能拖动控制点' : `正在编辑关键形 ${key.label}：拖动控制点，软选择半径内的点随之移动`;
-      if (key && this.showGrid && this.physics?.simulation && this.physics.enabled.checked)
-        $('#nine-axis-edit-hint').textContent += ' · 编辑时暂停物理效果';
+      const hint = $('#nine-axis-edit-hint');
+      if (key) {
+        hint.textContent = `正在编辑关键形 ${key.label}：拖动控制点，软选择半径内的点随之移动`;
+        if (this.physics?.simulation && this.physics.enabled.checked) hint.textContent += ' · 编辑时暂停物理效果';
+      } else if (this.following) hint.textContent = '关闭九轴随动后可编辑网格';
+      else if (this.valueZ) hint.textContent = '将角度 Z 归零后可编辑变形网格';
+      else if (!this.showGrid) hint.textContent = '开启网格后可临时调整关键形';
+      else if (!this.editLayerVisible(p)) hint.textContent = '当前组合中没有可见的绘画部件';
+      else if (/^neck(?:\/|$)/.test(p.id)) hint.textContent = '脖子保持固定；调整脸与它的覆盖衔接';
+      else hint.textContent = '停在 X、Y 或斜向关键形上才能拖动控制点';
       $('#nine-axis-reset').disabled = key === undefined || !this.edits.changes.has(p.id + '@' + key.label);
     }
   }
@@ -575,8 +540,7 @@ export class HeadNineAxisPanel {
     const visible = new Set(levelParts(this.doc, this.level).map(p => p.id));
     const dirty = this.edits.parts;
     for (const row of document.querySelectorAll('.nine-part')) { row.classList.toggle('selected', row.dataset.part === this.selected); row.classList.toggle('outside', ![...descendants(this.doc, row.dataset.part)].some(id => visible.has(id))); row.classList.toggle('edited', dirty.has(row.dataset.part)); }
-    $('#nine-axis-dirty').hidden = !dirty.size; $('#nine-axis-dirty').textContent = `已修改 ${dirty.size} 个变形器，尚未保存`;
-    $('#nine-axis-save').disabled = !dirty.size || !!this.edits.saving;
+    $('#nine-axis-dirty').hidden = !dirty.size; $('#nine-axis-dirty').textContent = `临时调整了 ${dirty.size} 个变形器`;
     this.draw();
   }
   updateLayers() {
@@ -586,14 +550,9 @@ export class HeadNineAxisPanel {
     if (key !== this.styleKey) {
       this.styleKey = key;
       this.view3.setLayerStyles(new Map(overrides));
+      this.syncSelection();
     }
     this.draw({ reuseXY: true });
-  }
-  focusRect() {
-    if (!this.doc) return;
-    if (this.doc.view) return this.doc.view;
-    const [width, height] = this.doc.canvas ?? [this.stage.source?.w, this.stage.source?.h];
-    if (width > 0 && height > 0) return { x: 0, y: 0, width, height };
   }
   draw({ reuseXY = false } = {}) {
     if (!this.inSharedPreview && !this.linked) return;
@@ -667,9 +626,14 @@ export class HeadNineAxisPanel {
   layerVisible(part) {
     return part.role === 'mask' || !this.view3.native || this.view3.nativeOpacity.has(part.id);
   }
+  editLayerVisible(node) {
+    const ids = descendants(this.doc, node.id);
+    return this.doc.parts.some(part => ids.has(part.id) && this.mode.scope.has(part.id) &&
+      (part.role === 'mask' ? part.id === this.selected || this.shownMasks.has(part.id) : this.layerVisible(part)));
+  }
   drawOverlay(x0, y0, s) {
     const p = this.part();
-    if (!p || this.following || this.valueZ || !this.showGrid || !this.layerVisible(p) || !this.mode.scope.has(p.id)) {
+    if (!this.editableKeyform()) {
       if (this.overlay.firstChild) this.overlay.replaceChildren();
       return;
     }
@@ -677,21 +641,24 @@ export class HeadNineAxisPanel {
     let d = '';
     for (let j = 0; j <= p.rows; j++) { d += 'M'; for (let i = 0; i < c; i++) d += at(j * 5 * c + i); }
     for (let i = 0; i <= p.cols; i++) { d += 'M'; for (let j = 0; j <= p.rows * 5; j++) d += at(j * c + i * 5); }
-    const editable = this.onKey() !== undefined, path = document.createElementNS(NS, 'path'); path.setAttribute('d', d); path.setAttribute('class', 'nine-grid');
-    const dots = document.createElementNS(NS, 'g'); dots.setAttribute('class', editable ? 'nine-points editable' : 'nine-points');
+    const path = document.createElementNS(NS, 'path'); path.setAttribute('d', d); path.setAttribute('class', 'nine-grid');
+    const dots = document.createElementNS(NS, 'g'); dots.setAttribute('class', 'nine-points editable');
     for (let i = 0; i < pts.length / 2; i++) { const e = document.createElementNS(NS, 'circle'); e.setAttribute('cx', X(i)); e.setAttribute('cy', Y(i)); e.setAttribute('r', 3); e.dataset.index = i; dots.append(e); }
     this.overlay.replaceChildren(path, dots);
   }
   pointerDown(e) {
     if (!this.doc || !this.active || e.button !== 0 || this.viewDrag || e.target.dataset?.index === undefined) return;
-    const index = e.target.dataset?.index, key = this.onKey(), p = this.part();
+    const index = e.target.dataset?.index, key = this.editableKeyform(), p = this.part();
     if (!p || key === undefined) return;
     e.preventDefault();
     const s = this.stage.canvasFrame().width / this.view.getBoundingClientRect().width, start = [e.clientX, e.clientY];
     this.view.setPointerCapture(e.pointerId);
     const from = key.forms[key.key];
     const world = from.map(([px, py]) => parentPoint(this.doc, p, this.value, this.valueY, px, py));
-    const move = ev => { const moved = dragKeyform(world, Number(index), (ev.clientX - start[0]) * s, (ev.clientY - start[1]) * s, this.radius);
+    const move = ev => {
+      const active = this.editableKeyform();
+      if (!active || active.forms !== key.forms || active.key !== key.key) return up();
+      const moved = dragKeyform(world, Number(index), (ev.clientX - start[0]) * s, (ev.clientY - start[1]) * s, this.radius);
       const wasDirty = this.edits.changes.size;
       this.edits.write(p.id, key, moved.map(([px, py]) => parentPoint(this.doc, p, this.value, this.valueY, px, py, true))); if (!wasDirty) this.toolbarChanged?.(); this.draw(); };
     const endEvents = ['pointerup', 'pointercancel', 'lostpointercapture'];
@@ -707,49 +674,17 @@ export class HeadNineAxisPanel {
     for (const event of endEvents) this.view.addEventListener(event, up);
   }
   resetKeyform() {
-    const p = this.part(), key = this.onKey(); if (!p || key === undefined) return;
+    const p = this.part(), key = this.editableKeyform(); if (!p || key === undefined) return;
     this.edits.reset(p.id, key); this.toolbarChanged?.();
     this.sync();
   }
-  async save() {
-    const edits = this.edits;
-    if (this.physicsMode || !this.project || !edits.changes.size || edits.saving) return;
-    const snapshot = edits.snapshot(this.docId);
-    const current = () => this.docId === snapshot.docId && this.edits === edits;
-    this.sync();
-    try {
-      validateHeadNineAxis(this.doc);
-      const geometry = new Map(nodes(this.doc).map(node => [node.id, node]));
-      const apply = node => { const rendered = geometry.get(node.id); return { ...node, keyforms: rendered.keyforms, ...(rendered.keyformsY ? { keyformsY: rendered.keyformsY } : {}), ...(rendered.keyformsXY ? { keyformsXY: rendered.keyformsXY } : {}) }; };
-      const document = this.author ? { ...this.author, parts: this.author.parts.map(apply), deformers: this.author.deformers.map(apply) } : this.doc;
-      const response = await fetch('./api/studio/nine-axis/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        folder: this.project.folder, dir: this.project.dir, path: this.project.nineAxis.path, version: this.version, document,
-      }) });
-      const saved = await response.json();
-      if (!current()) return;
-      if (!response.ok || typeof saved.version !== 'string' || !saved.version) throw Error(saved.error ?? '九轴保存失败');
-      this.version = this.project.nineAxis.version = saved.version;
-      edits.acknowledge(snapshot);
-      this.status(edits.changes.size ? '已保存提交的变形，仍有未保存的修改' : '九轴变形已保存');
-    } catch (error) { if (current()) this.error(error.message); }
-    finally { edits.saving = null; if (current()) { this.sync(); this.toolbarChanged?.(); } }
-  }
-  get editing() { return !!(this.edits.changes.size || this.edits.saving || this.padDrag || this.viewDrag); }
+  get editing() { return !!(this.edits.changes.size || this.padDrag || this.viewDrag); }
 
   async refresh(next, docId, force = false, bindings) {
     const preserve = this.docId === docId && !!this.doc;
     if (preserve && this.editing && !force) return false;
-    const pose = this.pose, { basePose, pointerXY } = this;
     const committed = await this.load(next, force, docId, bindings);
     if (!committed || !this.doc || this.docId !== docId || this.project !== next) return false;
-    if (preserve) {
-      const baseXY = projectNineAxisAngles(this.axes, basePose.x, basePose.y);
-      const poseXY = projectNineAxisAngles(this.axes, pose.x, pose.y);
-      this.basePose = { ...baseXY, z: clampRoll(basePose.z, this.rollLimit) };
-      this.pointerXY = pointerXY;
-      this.receivePose({ ...poseXY, z: clampRoll(pose.z, this.rollLimit) });
-      this.syncPose();
-    }
     return true;
   }
 
@@ -779,7 +714,7 @@ export class HeadNineAxisPanel {
     if (levelChanged && this.doc) {
       if (fullHead) this.previewFullHead();
       else this.level = this.levelSelection.level;
-      this.configureLevel(true);
+      this.configureLevel();
     }
     if (!active) { this.viewDrag?.(); this.endPadDrag(); }
     this.syncAngles(); this.syncSelection();

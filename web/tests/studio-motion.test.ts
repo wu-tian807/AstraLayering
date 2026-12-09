@@ -93,7 +93,7 @@ function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (xy?: Pa
     ],
     apply: (pose: Partial<typeof values>) => { applied++; Object.assign(values, pose); },
   });
-  input.configure('physics', owner, true);
+  input.configure(owner, true);
   const move = (x: number, y: number, extra = {}) => input.pointerMove({ target: root,
     pointerType: 'mouse', buttons: 0, clientX: x, clientY: y, ...extra });
   return { doc, root, win, values, input, move, owner, count: () => applied, block: () => { blocked = true; } };
@@ -129,13 +129,13 @@ for (const coupled of [false, true]) {
       () => { doc.querySelector = () => ({}); move(500, 400); },
       () => { win.dispatchEvent(new Event('blur')); move(500, 400); },
       () => { doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange')); },
-      () => input.configure('nine-axis', owner, true),
-      () => input.configure('physics', owner, false),
+      () => input.configure({}, true),
+      () => input.configure(owner, false),
     ]) {
       doc.hidden = false;
       doc.querySelector = () => null;
       win.dispatchEvent(new Event('focus'));
-      input.configure('physics', owner, true);
+      input.configure(owner, true);
       move(500, 400);
       interrupt();
       assert.equal(input.pending, false);
@@ -170,7 +170,7 @@ test('head follow evaluates around its persistent offset and refreshes the same 
   input.refreshCoupling();
   assert.deepEqual(values.head, diagonal);
   assert.deepEqual(base, { x: -3, y: 0, z: 2 });
-  input.configure('nine-axis', owner, false);
+  input.configure(owner, false);
   values.head = { ...base };
   options.secondaryCoupling = false;
   input.refreshCoupling();
@@ -199,7 +199,7 @@ test('head follow smoothly eases induced head Z when headLagMs is configured', t
     }],
     apply: (patch: Partial<typeof values>) => Object.assign(values, patch),
   });
-  input.configure('nine-axis', {}, true);
+  input.configure({}, true);
   input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: 995, clientY: 20 });
   assert.equal(input.tick(100), true);
   assert.equal(values.head.x, 30);
@@ -257,7 +257,7 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
     }],
     apply: (patch: Partial<typeof values>) => Object.assign(values, patch),
   });
-  input.configure('body-nine-axis', {}, true);
+  input.configure({}, true);
   const move = (x: number, y: number) => input.pointerMove({ target: root, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y });
   const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, actual + ' vs ' + expected);
 
@@ -266,7 +266,7 @@ test('coupled follow uses separate declared lags, settles to the shared pose and
   const target = pose();
   close(target.channels.bodyZSecondary, .25);
   assert.deepEqual(values.head, target.head);
-  const primaryStep = 1 - Math.exp(-16 / 40), secondaryStep = 1 - Math.exp(-16 / 200);
+  const primaryStep = 1 - Math.exp(-(1000 / 60) / 40), secondaryStep = 1 - Math.exp(-(1000 / 60) / 200);
   close(values.body.x, target.x * primaryStep);
   assert.ok(values.body.y > 0 && values.body.y < target.y * primaryStep, 'body Y starts smoothly via 2nd-order spring');
   close(values.channels.bodyZPrimary, target.channels.bodyZPrimary * primaryStep);
@@ -324,4 +324,62 @@ test('follow ignores A and D and still stops when inputs are blocked', t => {
   assert.equal(input.tick(32), false);
   assert.equal(input.pending, false);
   assert.deepEqual(values, pose);
+});
+
+test('opaque artwork bounds drive full and waist-up framing, including portrait resize and late rig data', async () => {
+  const { computeAlphaBounds, artworkHalfBodyRect, artworkFullBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+  const { LightingStage } = await import(new URL('../studio/renderer.js', import.meta.url).href);
+  const w = 200, h = 300, rgba = new Uint8Array(w * h * 4);
+  for (const [x, y] of [[61, 85], [140, 248]]) rgba[4 * (y * w + x) + 3] = 1;
+  const source = { w, h, contentBounds: computeAlphaBounds(rgba, w, h) };
+  assert.deepEqual(source.contentBounds, { x: 61, y: 85, width: 80, height: 164 });
+  const stage = Object.assign(Object.create(LightingStage.prototype), { source, viewport: { width: 800, height: 500 }, zoom: 1, pan: [0, 0] });
+  const camera = new CameraFocus(stage, null, null, () => {}, { matches: true });
+  let waist = 165;
+  const headBounds = { x: 80, y: 90, width: 40, height: (waist - 90) / 1.95 };
+  const headOnly = artworkHalfBodyRect(source, { headBounds });
+  const half = () => artworkHalfBodyRect(source, { headBounds, rig: { pelvis: [100, waist] } });
+  assert.deepEqual(half(), headOnly);
+  assert.deepEqual(artworkHalfBodyRect(source, {}), artworkHalfBodyRect(source));
+  const presets = { half, full: () => artworkFullBodyRect(source) };
+  camera.configure('A', presets);
+  camera.select('full');
+  assert.ok(stage.zoom > 1);
+  camera.select('half');
+  assert.ok(Math.abs(half().y - (85 - 80 * .18)) < 1e-8);
+  const assertCrop = () => {
+    const fit = Math.max(1.1, 1.1 * w / h * stage.viewport.height / stage.viewport.width);
+    const visible = h * fit / stage.zoom;
+    const center = h / 2 - stage.pan[1] * h / 2;
+    assert.ok(Math.abs(center - visible / 2 - half().y) < 1e-8);
+    assert.ok(Math.abs(center + visible / 2 - waist) < 1e-8);
+  };
+  assertCrop();
+  const wideZoom = stage.zoom;
+  stage.viewport = { width: 140, height: 720 };
+  stage.viewportChanged();
+  assert.notEqual(stage.zoom, wideZoom);
+  assertCrop();
+  waist = 173;
+  camera.configure('A', presets);
+  assertCrop();
+  camera.interrupt(true);
+  const free = camera.position();
+  waist = 155;
+  stage.viewportChanged();
+  assert.deepEqual(camera.position(), free);
+});
+
+test('head base and pointer combine inside the authored cross or curved plane and reproject on level changes', async () => {
+  const { HeadPoseState, pointerAngles } = await import('../head-motion.js');
+  const axis = { min: -30, max: 30 }, plane = { x: axis, y: axis, plane: true }, cross = { ...plane, plane: false };
+  const motion = new HeadPoseState();
+  motion.basePose = { x: 24, y: 0, z: 8 };
+  assert.deepEqual(motion.combined(cross, { x: 0, y: 30 }), { x: 0, y: 30 });
+  assert.deepEqual(motion.combined(plane, { x: 6, y: 15 }), { x: 15, y: 15 });
+  motion.constrain({ ...cross, x: { min: 0, max: 0 } }, 0);
+  assert.deepEqual(motion.basePose, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(motion.pointerXY, { x: 0, y: 15 });
+  assert.deepEqual(motion.pose, { x: 0, y: 15, z: 0 });
+  assert.deepEqual(pointerAngles({ x: .9, y: .65 }, cross), { x: 27, y: 0 });
 });

@@ -303,13 +303,15 @@ test('head-only Studio follows around persistent XYZ offsets, resets the pose an
   await page.locator('#nine-axis-angle-z').fill(String(offsets.z));
   await waitPose(offsets, offsets);
   await follow.focus();
-  const followed = { x: corner.x + offsets.x, y: corner.y + offsets.y, z: offsets.z };
+  // At Y=20/25 the curved side boundary is 68% of the X range.
+  const edge = 30 * (1 - 2 * .8 * (1 - .8));
+  const followed = { x: edge, y: corner.y + offsets.y, z: offsets.z };
   const induced = evaluateHeadCoupledPose(model, followed);
   await move();
   await waitPose(induced, offsets);
   await assertKeysIgnored(induced);
   await move(false);
-  await waitPose(evaluateHeadCoupledPose(model, { ...followed, x: -30 }), offsets);
+  await waitPose(evaluateHeadCoupledPose(model, { ...followed, x: -edge }), offsets);
   await move();
   await waitPose(induced, offsets);
   assert.equal(await page.locator('#nine-axis-angle-number').inputValue(), String(offsets.x));
@@ -513,7 +515,13 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await switchTo('lighting');
   const beforeStatic = (await diag()).nineAxis;
   await follow.evaluate((toggle: HTMLInputElement) => toggle.click());
-  await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
+  assert.equal((await diag()).motionPreview, 'head');
+  assert.equal((await diag()).nineAxis.value, beforeStatic.value);
+  await switchTo('body-nine-axis');
+  assert.equal((await diag()).motionPreview, 'head');
+  assert.equal((await diag()).nineAxis.value, beforeStatic.value);
+  await switchTo('lighting');
+  await page.locator('[data-tool="light"]').click();
   const staticPreview = await diag();
   assert.equal(staticPreview.effects.posed, false);
   assert.equal(staticPreview.maps.normal, true);
@@ -993,45 +1001,16 @@ test('Studio reads textures only from the explicit X, up, down, corners and jaw 
   assert.equal((await read('nine-axis/step04_angle-up/layers/../source.json')).status, 400);
 });
 
-test('Studio saves up and down keyforms independently while retaining X, earlier Y poses and save guards', async t => {
-  const f = await fixture(t), a = nineAxisArtifacts;
-  const rest = [[0, 0], [10, 0], [0, 10], [10, 10]];
-  const save = (value: any) => fetch(f.base + '/api/studio/nine-axis/save', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder: f.project, ...value }),
+test('Studio rejects mesh writes and preserves the project file', async t => {
+  const f = await fixture(t), path = nineAxisArtifacts.headDeformers;
+  const original = JSON.stringify({ version: 2 });
+  await f.put(path, original);
+  const response = await fetch(f.base + '/api/studio/nine-axis/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: f.project, path, document: {} }),
   });
-  for (const [nineStage, path, yKeys, y] of [
-    ['up', a.angleUpDeformers, [0, 25], 25], ['down', a.angleDownDeformers, [-25, 0, 25], -25],
-  ] as const) {
-    const doc = { version: 2, kind: 'head-nine-axis', levels: [{ id: 'face', includes: ['face'] }], deformers: [],
-      parameters: [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [...yKeys] }],
-      parts: [{ id: 'face', level: 'face', texture: 'layers/005.png', textureBounds: [0, 0, 10, 10], bbox: [0, 0, 10, 10], cols: 1, rows: 1,
-        keyforms: { '-30': rest.map(([x, y]) => [x - 2, y]), '0': rest, '30': rest.map(([x, y]) => [x + 2, y]) },
-        keyformsY: Object.fromEntries(yKeys.map(key => [String(key), rest.map(([x, y]) => [x, y - key / 5])])) }] };
-    await f.put(path, JSON.stringify(doc));
-    const before = await (await f.get({ nineStage })).json() as any;
-    const edited = structuredClone(doc);
-    edited.parts[0].keyformsY[String(y)] = rest.map(([x, py]) => [x + 1, py - y / 5]);
-    const response = await save({ path, version: before.nineAxis.version, document: edited });
-    assert.equal(response.status, 200);
-    const saved = await response.json() as any;
-    assert.equal(saved.path, path);
-    assert.deepEqual(JSON.parse(await readFile(join(f.project, path), 'utf8')), edited);
-    assert.deepEqual(edited.parts[0].keyforms, doc.parts[0].keyforms, 'Y edits retain every X endpoint');
-    if (nineStage === 'down') assert.deepEqual(edited.parts[0].keyformsY['25'], doc.parts[0].keyformsY['25'], 'Down edits retain up');
-    const stale = await save({ path, version: before.nineAxis.version, document: doc });
-    assert.equal(stale.status, 400);
-    const changed = structuredClone(edited); changed.parts[0].texture = 'layers/other.png';
-    const rejected = await save({ path, version: saved.version, document: changed });
-    assert.equal(rejected.status, 400);
-    assert.deepEqual(JSON.parse(await readFile(join(f.project, path), 'utf8')), edited);
-  }
-  for (const path of ['nine-axis/step05_angle-y/deformers.json', 'nine-axis/step04_angle-up/source.json',
-    'nine-axis/step05_angle-down/other.json', 'nine-axis/step09_private/deformers.json', 'run.json']) {
-    await f.put(path, 'private');
-    const response = await save({ path, version: 'anything', document: {} });
-    assert.equal(response.status, 400);
-    assert.equal(await readFile(join(f.project, path), 'utf8'), 'private');
-  }
+  assert.equal(response.status, 404);
+  assert.equal(await readFile(join(f.project, path), 'utf8'), original);
 });
 
 test('revision-checked Studio reads reject replaced and removed bytes and honor video ranges', async t => {

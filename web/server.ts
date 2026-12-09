@@ -29,7 +29,6 @@ import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/pre
 import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { LayerCompositor } from './layer-compositor.ts';
 import { artifactVersion, isStudioPath, studioProject } from './studio-project.ts';
-import { saveNineAxis } from './nine-axis-save.ts';
 import { NineAxisMaterials } from './nine-axis-materials.ts';
 import { BodyNineAxisMaterials, bodyStudioRecord } from './body-nine-axis-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
@@ -226,11 +225,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           else json({ error: 'Not found' }, 404);
           return;
         }
+        if (path.startsWith('/api/studio/nine-axis/')) { json({ error: 'Not found' }, 404); return; }
         const value = await body(request);
-        if (path === '/api/studio/nine-axis/save') {
-          const { directory } = await studioFolder(value.folder ?? '');
-          json(await saveNineAxis(directory, value)); return;
-        }
         if (value.dir !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         if (path === '/api/config/environment' || path === '/api/config/environment/preview') {
           try { json(await (path.endsWith('/preview') ? environment.preview(value) : environment.save(value))); }
@@ -450,7 +446,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
         if (path.endsWith('/materials')) {
           const built = await nineMaterials.get(directory, url.searchParams.get('path') ?? '', url.searchParams.get('scene') === 'studio', url.searchParams.get('bindings'));
-          json({ doc: built.doc, author: built.author, coupling: built.coupling, version: built.version, document: built.doc.source?.document, revision: built.sourceRevision,
+          json({ doc: built.doc, coupling: built.coupling, version: built.version, document: built.doc.source?.document, revision: built.sourceRevision,
             studioLayers: built.studioLayers,
             paintStack: built.paintStack,
             textures: [...built.doc.parts, ...(built.studioLayers ?? [])].map((_, index) => './api/studio/nine-axis/texture?' + new URLSearchParams({ folder: directory, key: built.key, index: String(index) })) });

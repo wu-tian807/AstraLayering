@@ -1,7 +1,6 @@
-import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInputBlocked } from '../head-motion.js';
+import { followElapsedMs, headPointerPosition, pointerAngles, headRollInputBlocked } from '../head-motion.js';
 
 const SETTLE_EPSILON = 0.01;
-const INITIAL_STEP_MS = 16;
 const clamp = (value, range) => range ? Math.max(range.min, Math.min(range.max, value)) : value;
 const settle = (current, target, ms, lagMs) => lagMs <= 0 || Math.abs(target - current) <= SETTLE_EPSILON
   ? target : current + (target - current) * -Math.expm1(-ms / lagMs);
@@ -26,6 +25,19 @@ export function smoothBodyFollow(pose, channels, target, elapsed, zRange, yRange
   };
 }
 
+export function stepCoupledFollow(driver, target, elapsed, previousSpring) {
+  const headZ = driver.stepHeadZ && driver.headPose
+    ? driver.stepHeadZ(driver.headPose.z, target.head.z, elapsed)
+    : target.head.z;
+  const headSettled = headZ === target.head.z;
+  const bodyTarget = !headSettled && driver.bodyZPrimary
+    ? { ...target, channels: { ...target.channels, bodyZPrimary: driver.bodyZPrimary(headZ) } }
+    : target;
+  const { body, channels: nextChannels, spring, settled } = smoothBodyFollow(
+    driver.pose, driver.channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, previousSpring, driver.stepBodyY);
+  return { head: { ...target.head, z: headZ }, body, channels: nextChannels, spring, settled: settled && headSettled };
+}
+
 export class NineAxisFollow {
   constructor({ wake, read, apply, blocked }) {
     Object.assign(this, { wake, read, apply, blocked });
@@ -45,9 +57,9 @@ export class NineAxisFollow {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); });
   }
 
-  configure(workspace, owner, following) {
-    if (workspace !== this.workspace || owner !== this.owner || following !== this.following) this.stop();
-    Object.assign(this, { workspace, owner, following });
+  configure(owner, following) {
+    if (owner !== this.owner || following !== this.following) this.stop();
+    Object.assign(this, { owner, following });
   }
 
   stop() {
@@ -87,7 +99,7 @@ export class NineAxisFollow {
         this.targets.delete(driver.id);
         this.springs.delete(driver.id);
       }
-      this.apply({ head: desired.head, body: { ...driver.pose, z: desired.z }, channels: desired.channels });
+      this.apply({ head: desired.head, body: { ...driver.pose, z: desired.z }, channels: desired.channels, bodyXToY: desired.bodyXToY });
     } else {
       this.targets.delete(driver.id);
       const { x, y, z } = desired;
@@ -96,29 +108,21 @@ export class NineAxisFollow {
     this.wake();
   }
 
-  followBody(driver, pointer, constrained, elapsed) {
-    const { id, pose, axes, channels } = driver;
+  followBody(driver, pointer, elapsed) {
+    const { id, axes } = driver;
     const previous = this.targets.get(id);
-    const headXY = pointer && headPreviewAngles(axes.plane ? constrained : pointer, axes);
+    const headXY = pointer && pointerAngles(pointer, axes);
     const target = headXY ? driver.evaluate(headXY) : previous;
     if (!target) return;
-    const headZ = driver.stepHeadZ && driver.headPose
-      ? driver.stepHeadZ(driver.headPose.z, target.head.z, elapsed)
-      : target.head.z;
-    const headSettled = headZ === target.head.z;
-    const bodyTarget = !headSettled && driver.bodyZPrimary
-      ? { ...target, channels: { ...target.channels, bodyZPrimary: driver.bodyZPrimary(headZ) } }
-      : target;
-    const { body, channels: nextChannels, spring, settled } = smoothBodyFollow(
-      pose, channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, this.springs.get(id), driver.stepBodyY);
-    if (settled && headSettled) {
+    const step = stepCoupledFollow(driver, target, elapsed, this.springs.get(id));
+    if (step.settled) {
       this.targets.delete(id);
       this.springs.delete(id);
     } else {
       this.targets.set(id, target);
-      this.springs.set(id, spring);
+      this.springs.set(id, step.spring);
     }
-    return { head: { ...target.head, z: headZ }, body, channels: nextChannels };
+    return { head: step.head, body: step.body, channels: step.channels, bodyXToY: target.bodyXToY };
   }
 
   tick(now) {
@@ -129,8 +133,7 @@ export class NineAxisFollow {
     }
     const pointer = this.pointer;
     this.pointer = undefined;
-    const constrained = pointer && constrainHeadPoint(pointer);
-    const smoothMs = this.smoothTime === undefined ? INITIAL_STEP_MS : Math.min(50, Math.max(0, now - this.smoothTime));
+    const smoothMs = followElapsedMs(now, this.smoothTime);
     const drivers = this.read();
     const activeIds = new Set(drivers.map(driver => driver.id));
     for (const id of this.targets.keys()) if (!activeIds.has(id)) {
@@ -141,7 +144,7 @@ export class NineAxisFollow {
     const updates = {};
     for (const driver of drivers) {
       if (driver.id === 'body' && driver.evaluate) {
-        const coupled = this.followBody(driver, pointer, constrained, smoothMs);
+        const coupled = this.followBody(driver, pointer, smoothMs);
         if (coupled) Object.assign(updates, coupled);
         continue;
       }
@@ -149,7 +152,7 @@ export class NineAxisFollow {
       if (!axes) continue;
       const previous = this.targets.get(id);
       if (!pointer && !previous) continue;
-      const xy = pointer && headPreviewAngles(axes.plane ? constrained : pointer, axes);
+      const xy = pointer && pointerAngles(pointer, axes);
       const target = xy
         ? (driver.evaluate ? driver.evaluate(xy) : { ...xy, z: pose.z })
         : previous;

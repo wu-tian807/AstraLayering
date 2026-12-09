@@ -72,86 +72,55 @@ async function drag(page: Page, dx: number) {
   await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.edited.length > 0);
 }
 
-test('a save acknowledges its submitted keyforms and ignores a late response after switching projects', async t => {
+test('mesh drags, reset and restore are preview-only', async t => {
   const page = await openPage(t);
   if (!page) return;
-  const { open, projects } = await fixture(t, page);
+  const { open } = await fixture(t, page);
   await open();
-  // Observe completion of the actual button handler, including discarded responses.
-  await page.evaluate(async () => {
-    const module = '/studio/nine-axis-panel.js';
-    const { prototype } = (await import(module)).HeadNineAxisPanel;
-    const save = prototype.save;
-    prototype.save = function () { return (window as any).lastSave = save.call(this); };
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET' && request.url().includes('nine-axis')) writes.push(request.url());
   });
-  let submitted = Promise.withResolvers<Route>();
-  await page.route('**/api/studio/nine-axis/save', route => submitted.resolve(route));
-  const save = page.locator('#nine-axis-save'), reset = page.locator('#nine-axis-reset');
-  const submit = async () => {
-    submitted = Promise.withResolvers<Route>();
-    await save.click();
-    return submitted.promise;
-  };
-  const acknowledge = async (route: Route, version: string) => {
-    await route.fulfill({ json: { version } });
-    await page.evaluate(() => (window as any).lastSave);
-  };
+  assert.equal(await page.locator('#nine-axis-save').count(), 0);
   await selectFace(page);
   await selectKey(page, -30);
+  const original = await grid(page);
   await drag(page, 12);
-  const persisted = await grid(page);
-  const first = await submit();
-  assert.equal(first.request().postDataJSON().version, 'A-1');
-  await selectKey(page, 30);
-  const originalB = await grid(page);
-  await drag(page, -10);
-  assert.notEqual(await grid(page), originalB);
-  assert.ok(await reset.isEnabled());
-  projects[0].nineAxis.version = 'A-2';
-  await acknowledge(first, 'A-2');
-  assert.ok(await save.isEnabled());
-  assert.ok(await reset.isEnabled());
-  assert.match(await page.locator('#nine-axis-status').innerText(), /未保存/);
-  await selectKey(page, -30);
-  assert.ok(await reset.isDisabled());
-  assert.equal(await grid(page), persisted);
-  await selectKey(page, 30);
-  await reset.click();
-  assert.equal(await grid(page), originalB);
-  assert.ok(await save.isDisabled());
-
-  await drag(page, 9);
-  const submittedGrid = await grid(page);
-  const second = await submit();
-  assert.equal(second.request().postDataJSON().version, 'A-2');
-  await reset.click();
-  assert.equal(await grid(page), originalB);
-  projects[0].nineAxis.version = 'A-3';
-  await acknowledge(second, 'A-3');
-  assert.ok(await save.isEnabled());
-  await reset.click();
-  assert.equal(await grid(page), submittedGrid);
-  assert.ok(await save.isDisabled());
-
-  await drag(page, 6);
-  const late = await submit();
-  await page.locator('#open-task').click();
-  await page.locator('[data-project="B"]').click();
-  await page.waitForFunction(() => {
-    const d = (window as any).studioDiagnostics();
-    return d.project === 'B' && d.nineAxis.loaded;
-  });
+  assert.notEqual(await grid(page), original);
+  await page.locator('#nine-axis-reset').click();
+  assert.equal(await grid(page), original);
+  await drag(page, -8);
+  await page.locator('#nine-axis-restore').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.edited.length === 0);
   await selectFace(page);
-  await drag(page, 7);
-  const statusB = await page.locator('#nine-axis-status').innerText();
-  await acknowledge(late, 'A-4');
-  assert.equal(await page.locator('#nine-axis-status').innerText(), statusB);
-  assert.ok(await reset.isEnabled());
-  const b = await submit();
-  assert.equal(b.request().postDataJSON().version, 'B-1');
-  assert.equal(b.request().postDataJSON().folder, '/B');
-  await acknowledge(b, 'B-2');
-  assert.ok(await save.isDisabled());
+  assert.equal(await grid(page), original);
+  assert.deepEqual(writes, []);
+});
+
+test('a parent grid, edit hint, hit target and physics pause follow its visible descendants', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { open, head } = await fixture(t, page);
+  const face = head.parts[0];
+  Object.assign(face, { parent: 'warp' });
+  Object.assign(head, { deformers: [{ id: 'warp', level: 'face', bbox: face.bbox, cols: 1, rows: 1, keyforms: face.keyforms }] });
+  await open();
+  await page.locator('[data-part="warp"]').click();
+  const eye = page.locator('[data-layer="face"] [data-eye]');
+  const editable = () => page.evaluate(() => (window as any).studioDiagnostics().nineAxis.editingKeyform);
+  assert.equal(await editable(), true);
+  await drag(page, 8);
+  assert.deepEqual(await page.evaluate(() => (window as any).studioDiagnostics().nineAxis.edited), ['warp']);
+  await eye.click();
+  await page.locator('#nine-axis-overlay circle').first().waitFor({ state: 'detached' });
+  assert.equal(await editable(), false);
+  assert.equal(await page.locator('#nine-axis-reset').isDisabled(), true);
+  await eye.click();
+  await page.locator('#nine-axis-overlay circle').first().waitFor({ state: 'attached' });
+  assert.equal(await editable(), true);
+  await page.locator('#nine-axis-grid').uncheck();
+  assert.equal(await editable(), false);
+  await page.locator('#nine-axis-overlay circle').first().waitFor({ state: 'detached' });
 });
 
 test('invalid base documents preserve the installed edits and an invalid optional map permits the new base to open', async t => {
@@ -190,7 +159,7 @@ test('invalid base documents preserve the installed edits and an invalid optiona
   assert.ok(!materialRequests.includes('/B'));
   await page.locator('#nine-axis-reset').click();
   assert.equal(await grid(page), original);
-  assert.ok(await page.locator('#nine-axis-save').isDisabled());
+  assert.ok(await page.locator('#nine-axis-reset').isDisabled());
   await page.locator('#open-task').click();
   Object.assign(candidate.files.normal, { available: true, path: 'normal.png', version: '2' });
   const small = await png('#8080ff', 8);
@@ -415,7 +384,7 @@ test('repaired bindings reach a dirty head while malformed coupling remains isol
   await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts['nine-axis.projections']?.status === 'ready');
   assert.equal((await diag()).projections, 1);
   assert.equal(await grid(page), edited);
-  assert.ok(await page.locator('#nine-axis-save').isEnabled());
+  assert.ok(await page.locator('#nine-axis-reset').isEnabled());
 });
 
 test('a persistent base revision conflict stops after one rediscovery', async t => {

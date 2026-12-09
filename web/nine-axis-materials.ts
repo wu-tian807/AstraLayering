@@ -65,7 +65,7 @@ export class NineAxisMaterials {
     const key = createHash('sha256').update(JSON.stringify([root, path, text, coupling, built.sourceRevision, built.studioLayers, studio])).digest('hex');
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
-    return { ...built, doc: previewDoc, coupling, key, author: doc, version };
+    return { ...built, doc: previewDoc, coupling, key, version };
   }
   texture(root: string, key: string, index: number) {
     const snapshot = this.snapshots.get(key);

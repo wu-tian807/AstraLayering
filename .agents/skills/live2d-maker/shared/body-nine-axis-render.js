@@ -158,6 +158,18 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.composePaintStack(stack, shadows, visible, size, { replaceSlices: false, visibleMaskUnion: true });
   }
 
+  poseAt(x, y, z, lean = 0, kneeInward = 0) {
+    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z ||
+        this.bodyPose.lean !== lean || this.bodyPose.kneeInward !== kneeInward) {
+      this.bodyPose = {
+        x, y, z, lean, kneeInward,
+        deform: createBodyPointDeformer(this.doc, x, y, z, lean, kneeInward),
+        mount: evaluateHeadMountPose(this.doc, x, y, z, lean, kneeInward),
+      };
+    }
+    return this.bodyPose;
+  }
+
   draw(
     { x0, y0, width, height },
     x = 0,
@@ -167,15 +179,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     { head = { x: 0, y: 0, z: 0 }, lean = 0, kneeInward = 0, squatShadow, showHead = true, showShadows = true, physics } = {},
   ) {
     if (!this.doc) return;
-    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z ||
-        this.bodyPose.lean !== lean || this.bodyPose.kneeInward !== kneeInward) {
-      this.bodyPose = {
-        x, y, z, lean, kneeInward,
-        deform: createBodyPointDeformer(this.doc, x, y, z, lean, kneeInward),
-        mount: evaluateHeadMountPose(this.doc, x, y, z, lean, kneeInward),
-      };
-    }
-    const { mount, deform: bodyDeform } = this.bodyPose;
+    const { mount, deform: bodyDeform } = this.poseAt(x, y, z, lean, kneeInward);
     const { x: headX = 0, y: headY = 0, z: headZ = 0 } = head;
     if (this.headDoc && (this.headXY?.x !== headX || this.headXY.y !== headY)) {
       this.headXY = { x: headX, y: headY, deform: createPointDeformer(this.headDoc, headX, headY) };

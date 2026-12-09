@@ -283,6 +283,7 @@
                 <span class="nine-pad-label nine-pad-up" aria-hidden="true">抬头</span><span class="nine-pad-label nine-pad-down" aria-hidden="true">低头</span>
                 <span id="nine-axis-pad-handle" aria-hidden="true"></span>
               </div>
+              <output id="nine-axis-evaluated"></output>
               <p id="nine-axis-pad-hint" class="muted"></p>
               <div class="body-axis">
                 <div class="nine-param">
@@ -341,7 +342,7 @@
             </section>
             <section class="panel">
               <p id="nine-axis-dirty" class="nine-dirty" hidden></p>
-              <div class="file-actions"><button id="nine-axis-save">保存九轴变形</button><button id="nine-axis-restore">恢复项目数据</button></div>
+              <div class="file-actions"><button id="nine-axis-restore">恢复项目数据</button></div>
             </section>
           </div>
         </div>
@@ -364,6 +365,7 @@
             </section>
             <section class="panel">
               <h3>参数</h3>
+              <p class="muted">滑杆设置手动基准，右侧数值显示当前姿态。</p>
               <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-x">Body X</label><input id="body-nine-axis-x" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-x" id="body-nine-axis-x-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-x-keys"></div></div>

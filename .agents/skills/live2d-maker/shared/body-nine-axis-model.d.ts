@@ -145,6 +145,8 @@ export function evaluateBodyLeanCoupledY(doc: BodyNineAxis, baseY: number, lean?
 export type BodyPose = { x: number; y: number; z: number };
 export type BodyCoupledPoseInput = Partial<BodyPose> & { kneeInward?: number; head?: Partial<BodyPose> };
 export type BodyCoupledPose = BodyPose & {
+  yBase: number;
+  bodyXToY: number;
   kneeInward: number;
   squatShadow: number;
   head: BodyPose;

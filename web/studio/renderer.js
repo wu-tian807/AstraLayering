@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { MToonMaterial } from "@pixiv/three-vrm-materials-mtoon";
 import { defaults, reliefGrid, projectionDepth } from "./lighting-model.js";
 
+import { computeAlphaBounds } from './camera-focus.js';
+
 function pixels(image) {
   const c = document.createElement("canvas");
   c.width = image.width;
@@ -165,6 +167,7 @@ vec4 studioShadowCoord() {
     this.resizeViewport = () => {
       this.viewport = canvas.parentElement.getBoundingClientRect();
       this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      this.viewportChanged?.();
     };
     this.resizeViewport();
     this.observer = new ResizeObserver(() => { this.resizeViewport(); this.render(); });
@@ -209,7 +212,7 @@ vec4 studioShadowCoord() {
     this.textures = [];
     this.hasNormal = !!normal;
     this.hasDepth = !!depth;
-    this.source = { a, n, d, w, h };
+    this.source = { a, n, d, w, h, contentBounds: computeAlphaBounds(a, w, h) };
     const dn = new Uint8Array(d);
     for (let i = 0; i < a.length; i += 4) dn[i + 3] = a[i + 3];
     this.color = texture(new Uint8Array(a), w, h, true);
@@ -440,7 +443,7 @@ vec4 studioShadowCoord() {
     const bounds = this.viewport, aspect = bounds.width / bounds.height;
     const { w, h } = this.source;
     const fit = Math.max(1.1, 1.1 * w / h / aspect);
-    const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
+    const zoom = Math.min(40, fit * h / (margin * (anchorBottom ? height : Math.max(height, width / aspect))));
     const visibleH = fit * h / zoom;
     const cx = x + width / 2;
     const cy = anchorBottom ? (y + height) - visibleH / 2 : y + height / 2;
