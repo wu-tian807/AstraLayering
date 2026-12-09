@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { isPromptRounds, type PromptRound } from '../shared/prompt-rounds.ts';
 import { continuationPrefix } from '../shared/step-continuation.ts';
 import { nineAxisHairRounds } from '../shared/nine-axis.ts';
+import { readOptionalJson } from './internal.ts';
 
 export const hairRounds = nineAxisHairRounds;
 export type HairRound = typeof hairRounds[number];
@@ -30,8 +30,8 @@ function parseProgress(value:any) {
 }
 
 export async function readHairState(directory: string) {
-  try { return parseProgress(JSON.parse(await readFile(progressPath(directory), 'utf8'))); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  const value = await readOptionalJson(progressPath(directory));
+  if (value !== undefined) return parseProgress(value);
 }
 
 export async function readHairProgress(directory: string): Promise<HairProgress> {
@@ -39,8 +39,8 @@ export async function readHairProgress(directory: string): Promise<HairProgress>
 }
 
 async function saveProgress(directory:string,value:HairProgress, plan?: readonly HairPromptRound[]) {
-  const path=progressPath(directory),temporary=path+'.'+randomUUID()+'.tmp';
-  await writeFile(temporary,JSON.stringify({ ...value, ...(plan ? { rounds: plan } : {}) },null,2)+'\n');await rename(temporary,path);
+  await writeAtomic(progressPath(directory), JSON.stringify({ ...value, ...(plan ? { rounds: plan } : {}) },null,2)+'\n',
+    { createParent: false, cleanupTemporary: false });
 }
 
 export async function saveHairPlan(directory: string, plan: readonly HairPromptRound[], completed: HairRound[]) {

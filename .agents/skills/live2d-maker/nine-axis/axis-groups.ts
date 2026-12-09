@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createStepDispatcher, type StepInstance } from '../shared/step-dispatch.ts';
 import { beginStep, completeStep, readStep } from '../shared/step-chain.ts';
@@ -7,22 +7,16 @@ import { angleScale, type AngleScale } from './angles.ts';
 import { nineAxisGroups } from '../shared/nine-axis.ts';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
 import { wrapSplitParts, type FaceLeft, type Built } from './head.ts';
+import { exists } from './source.ts';
 
 export const axisGroups = nineAxisGroups;
 export type AxisGroup = typeof axisGroups[number];
-
-async function alreadySeeded(directory: string, name: string) {
-  return stat(join(directory, name)).then(() => true, error => {
-    if (error.code !== 'ENOENT') throw error;
-    return false;
-  });
-}
 
 // Each group owns its author, session, workspace and markers. It starts from
 // the same neutral document, never from another group's fitted result.
 export async function seedAxis(directory: string, neutral: string, group: AxisGroup, scale: AngleScale = angleScale()) {
   const name = `face-${group}.json`;
-  if (await alreadySeeded(directory, name)) return;
+  if (await exists(join(directory, name), { probe: 'stat' })) return;
   const upstream = await readUpstream(neutral);
   await mkdir(directory, { recursive: true });
   if (upstream.doc.parts.some(p => p.texture && !p.uuid)) await mkdir(join(directory, 'layers'), { recursive: true });

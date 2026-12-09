@@ -8,7 +8,7 @@ import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
-import { cropUpperBody, extractTurnFrame, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, takeFrame, upperBodyBox, type Box } from '../turn.ts';
+import { cropUpperBody, extractVideoFrame, ffmpegPath, generateVideo, normalizeView, produceCornerVideos, producePitchVideos, resolveTurnInput, upperBodyBox, type Box } from '../turn.ts';
 import { createFrameTool } from '../frame-tool.ts';
 import { angleXYPrompt, axisPrompt, viewFramesPrompt, cornerFramesPrompt, cornerVideoPrompts, createFitHead, hairPrompt, headCornersPrompt, headPitchPrompt, jawLinePrompt, outlinePrompt, runWorkflow, videoPrompt } from '../run.ts';
 import { writeFaceLeft } from './head.test.ts';
@@ -221,25 +221,23 @@ async function testVideo(t: TestContext, path: string) {
   return ffmpeg;
 }
 
-// Stands in for the frame-selection agent: one frame per view at its target angle of a uniform turn.
+async function writeSelectedFrame(directory: string, name: string, video: string, frameIndex: number, size: number, ffmpeg: string) {
+  const path = `${name}.png`, raw = join(directory, 'frames', path);
+  await extractVideoFrame(ffmpeg, join(directory, video), raw, { frameIndex });
+  await writeFile(join(directory, path), await normalizeView(raw, size));
+  return { video, path, frameIndex };
+}
+
+// Stands in for the frame-selection agent with explicit frame indices.
 const pickViews = (ffmpeg: string) => async (directory: string) => {
   const videos = join(directory, '../step02_video');
   const size = (await sharp(join(videos, 'upper-body.png')).metadata()).width!, frames: Record<string, unknown> = {};
-  for (const [view, angle] of [['left', 30], ['up', 25], ['down', 25]] as const) {
-    const chosen = await takeFrame(directory, `${view}.png`, join(videos, `${view}.mp4`), angle, size, { ffmpeg });
-    frames[view] = { video: `../step02_video/${view}.mp4`, path: chosen.path, frameIndex: chosen.frame.frameIndex, reason: 'Fixture agent; no visual acceptance claimed' };
+  for (const [view, frameIndex] of [['left', 20], ['up', 17], ['down', 17]] as const) {
+    const chosen = await writeSelectedFrame(directory, view, `../step02_video/${view}.mp4`, frameIndex, size, ffmpeg);
+    frames[view] = { ...chosen, reason: 'Fixture agent; no visual acceptance claimed' };
   }
   await writeFile(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }));
 };
-
-test('按帧序取出转到 30° 的帧（整段匀速转到 90°）', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'astra-turn-frame-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const video = join(root, 'turn.mp4'), ffmpeg = await testVideo(t, video);
-  if (!ffmpeg) return;
-  assert.deepEqual(await extractTurnFrame(ffmpeg, video, join(root, 'frame.png'), 30), { frameCount: 61, frameIndex: 20, angle: 30 });
-  assert.equal((await sharp(join(root, 'frame.png')).metadata()).width, 32);
-});
 
 test('frame tool applies only explicit offsets, preserves raw video pixels and generates the registered overlay', async t => {
   const ffmpeg = await ffmpegPath().catch(() => undefined);
@@ -407,12 +405,10 @@ test('完整脸部流程后持续制作四轮头发，完成才派发头饰', { 
   };
   const pickCorners = async (directory: string) => {
     const size = (await sharp(join(viewFrames, 'up.png')).metadata()).width!, frames: Record<string, unknown> = {};
-    for (const [corner, angle] of [['left-up', 15], ['left-down', 45]] as const) {
-      const chosen = await takeFrame(directory, `${corner}.png`, join(cornerVideos, `${corner}.mp4`), angle, size, { ffmpeg });
-
-      frames[corner] = { video: `../step04_angles/video/${corner}.mp4`, path: chosen.path, frameIndex: chosen.frame.frameIndex,
+    for (const [corner, frameIndex] of [['left-up', 10], ['left-down', 30]] as const) {
+      const chosen = await writeSelectedFrame(directory, corner, `../step04_angles/video/${corner}.mp4`, frameIndex, size, ffmpeg);
+      frames[corner] = { ...chosen,
         reason: 'Different frame choices by the injected test agent; no visual acceptance claimed' };
-
     }
     await writeFile(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }));
   };

@@ -1,8 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 export { ffmpegPath } from '../shared/ffmpeg.ts';
 import { requireUpstream } from '../shared/upstream.ts';
@@ -10,13 +9,17 @@ import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
 import type { VideoApi } from '../shared/harness/environment.ts';
+import { sha256 } from './internal.ts';
+import { exists } from './source.ts';
 
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
-export const profileAngle = 90, turnSeconds = '5';
+const profileAngle = 90, turnSeconds = '5';
 const background = 128, margin = 0.06, neckFaces = 0.5;
 const terminal = new Set(['completed','succeeded','failed','cancelled','expired']);
+const atomicWriteOptions = { cleanupTemporary: false };
 
 export type TurnInput = { color: string; document?: string; source: ChainStep; parts: string[] };
 export type Box = { x: number; y: number; size: number };
@@ -27,7 +30,7 @@ export async function resolveTurnInput(name: string, root: string): Promise<Turn
   const task = taskDirectory(name, root), shadow = join(task, 'shadow/step01_mask');
   const color = join(shadow, 'character-shadowed.png');
   let source: ChainStep;
-  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, 'character-shadowed.kra'))) {
+  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, 'character-shadowed.kra'), { ignoreErrors: true })) {
     source = { id: 'shadow/step01_mask', directory: shadow };
   } else {
     const assembly = join(await requireUpstream(name, 'character-assembly', [{ path: 'step01/character-assembled.kra' }], root), 'step01');
@@ -37,7 +40,7 @@ export async function resolveTurnInput(name: string, root: string): Promise<Turn
   const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(parts, 'parts', file));
   return { document: join(source.directory, source.id.startsWith('shadow') ? 'character-shadowed.kra' : 'character-assembled.kra'),
     color: source.id.startsWith('shadow') ? color : join(source.directory, 'character-assembled.png'), source,
-    parts: [join(parts, 'parts/face.svg'), ...(await Promise.all(optional.map(async path => await exists(path) ? path : ''))).filter(Boolean)] };
+    parts: [join(parts, 'parts/face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
 }
 
 async function alphaBounds(svg: string, width: number, height: number) {
@@ -114,10 +117,10 @@ async function call(api: VideoApi, method: string, path: string, signal: AbortSi
   return response;
 }
 
-export type VideoResult = { id: string; status: Record<string, unknown>; bytes: Buffer };
+type VideoResult = { id: string; status: Record<string, unknown>; bytes: Buffer };
 export type VideoJob = { version: 1; id: string; requestHash: string };
 export type VideoJobStore = { read: () => Promise<VideoJob | undefined>; write: (job: VideoJob) => Promise<void> };
-export type VideoGenerationOptions = { signal?: AbortSignal; progress?: (message: string) => void;
+type VideoGenerationOptions = { signal?: AbortSignal; progress?: (message: string) => void;
   poll?: number; timeout?: number; retryDelay?: number; checkpoint?: VideoJobStore };
 function checkVideoJob(value: unknown): VideoJob | undefined {
   const job = value as Partial<VideoJob> | undefined;
@@ -144,8 +147,7 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
       frame_images:[{type:'image_url',image_url:{url:dataUrl},frame_type:'first_frame'}]};
     return {model:api.model,prompt,seconds:turnSeconds,input_reference:dataUrl};
   };
-  const hashRequest=(body:ReturnType<typeof requestBody>)=>createHash('sha256')
-    .update(JSON.stringify({provider:api.provider??'openai',baseUrl:api.baseUrl.replace(/\/+$/,''),body})).digest('hex');
+  const hashRequest=(body:ReturnType<typeof requestBody>)=>sha256(JSON.stringify({provider:api.provider??'openai',baseUrl:api.baseUrl.replace(/\/+$/,''),body}));
   const body=requestBody(), requestHash=hashRequest(body);
   const job=checkVideoJob(await checkpoint?.read());
   const reuse = job && (job.requestHash === requestHash
@@ -204,17 +206,6 @@ function run(ffmpeg: string, args: string[], signal?: AbortSignal): Promise<stri
     child.on('close', code => code === 0 ? resolve(log) : reject(new Error(`ffmpeg 退出码 ${code}：${log.slice(-1500)}`)));
   });
 }
-// The turn is uniform from the first frame to the last, so frame k of N is at
-// k/(N-1) of the way to profile. Frames are counted by decoding, not from container metadata.
-export async function extractTurnFrame(ffmpeg: string, video: string, output: string, angle: number, signal?: AbortSignal) {
-  const log = await run(ffmpeg, ['-i', video, '-map', '0:v:0', '-f', 'null', '-'], signal);
-  const count = Number([...log.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1]);
-  if (!(count > 3)) throw new Error(`转头视频帧数无效：${video}`);
-  const index = Math.round((count - 1) * angle / profileAngle);
-  await run(ffmpeg, ['-y', '-i', video, '-vf', `select=eq(n\\,${index})`, '-frames:v', '1', '-update', '1', output], signal);
-  return { frameCount: count, frameIndex: index, angle: index / (count - 1) * profileAngle };
-}
-
 // The agent chooses an actual frame or time after viewing candidates.
 export async function extractVideoFrame(ffmpeg: string, video: string, output: string,
   position: { frameIndex?: number; timeSeconds?: number }, signal?: AbortSignal) {
@@ -222,13 +213,6 @@ export async function extractVideoFrame(ffmpeg: string, video: string, output: s
   await mkdir(dirname(output), { recursive: true });
   await rm(output, { force: true });
   await run(ffmpeg, ['-y', '-i', video, ...filter, '-frames:v', '1', '-update', '1', output], signal);
-}
-
-async function exists(path: string) { return access(path).then(() => true, () => false); }
-async function atomic(path: string, bytes: Buffer | string) {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, bytes); await rename(tmp, path);
 }
 
 export type GenerateVideo = (prompt: string, image: Buffer, options: VideoGenerationOptions) => Promise<VideoResult>;
@@ -298,7 +282,7 @@ async function takeVideo(directory: string, video: string, prompt: string, image
       try { return checkVideoJob(JSON.parse(await readFile(checkpointFile, 'utf8'))); }
       catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     },
-    write: job => atomic(checkpointFile, JSON.stringify(job, null, 2) + '\n'),
+    write: job => writeAtomic(checkpointFile, JSON.stringify(job, null, 2) + '\n', atomicWriteOptions),
   };
   const existing = await stat(mp4).catch(error => { if (error.code !== 'ENOENT') throw error; });
   if (existing?.isFile() && existing.size > 0) {
@@ -310,7 +294,7 @@ async function takeVideo(directory: string, video: string, prompt: string, image
   await rm(mp4, { force: true });
   const result = await generate(prompt, await image(), { signal, checkpoint, progress: message => progress?.(`${video}：${message}`) });
   if (!result.bytes.length) throw new Error(`${video} 没有产出视频内容`);
-  await atomic(mp4, result.bytes);
+  await writeAtomic(mp4, result.bytes, atomicWriteOptions);
   const { url: _url, ...status } = result.status;
   progress?.(`${video} 视频已完成`);
   return { path: `${video}.mp4`, bytes: result.bytes.length, first, prompt, videoId: result.id, status };
@@ -322,19 +306,8 @@ async function clearVideoJobs(directory: string, names: readonly string[]) {
   await Promise.all(names.map(name => rm(join(directory, `${name}.job.json`), { force: true })));
 }
 
-// The frame of a video at a view's angle, brought to the upper body's square
-// and saved as <output>; the raw frame goes under frames/.
-export async function takeFrame(directory: string, output: string, video: string, angle: number, size: number, { signal, ffmpeg }: { signal?: AbortSignal; ffmpeg: string }) {
-  const frame = join(directory, 'frames', basename(output));
-  await rm(join(directory, output), { force: true }); await mkdir(dirname(frame), { recursive: true });
-  const taken = await extractTurnFrame(ffmpeg, video, frame, angle, signal);
-  const bytes = await normalizeView(frame, size);
-  await atomic(join(directory, output), bytes);
-  return { path: output, angle, frame: taken };
-}
-
-export const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
-export type VideoName = typeof videoNames[number];
+const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
+type VideoName = typeof videoNames[number];
 export const viewsY = ['up', 'down'] as const;
 export type ViewY = typeof viewsY[number];
 export type VideoPrompts = { turn: string } & Record<ViewY, string>;
@@ -344,22 +317,22 @@ export type VideoPrompts = { turn: string } & Record<ViewY, string>;
 export async function produceLeftVideo(directory: string, loadInput: () => Promise<TurnInput>, generate: GenerateVideo, prompt: string,
   { signal, progress, model }: Run & { model?: string }) {
   const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
-  if (!await exists(crop) || !await exists(upperBody)) {
+  if (!await exists(crop, { ignoreErrors: true }) || !await exists(upperBody, { ignoreErrors: true })) {
     const input = await loadInput(), task = dirname(dirname(directory));
     const { width = 0, height = 0 } = await sharp(input.color).metadata();
     const box = await upperBodyBox(input, width, height);
-    await atomic(upperBody, await cropUpperBody(input.color, box));
-    await atomic(crop, JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
-      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n');
+    await writeAtomic(upperBody, await cropUpperBody(input.color, box), atomicWriteOptions);
+    await writeAtomic(crop, JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
+      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n', atomicWriteOptions);
   }
   const { box } = JSON.parse(await readFile(crop, 'utf8')) as { box: Box };
   const run = { signal, progress }, started = Date.now();
   progress?.(`头部裁切 ${box.size}×${box.size}，处理向左转头视频`);
   const cached = await videoRecords(directory);
   const left = await takeVideo(directory, 'left', prompt, () => readFile(upperBody), 'upper-body.png', generate, run, cached?.left);
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
+  await writeAtomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     input: { path: 'upper-body.png' }, ...(cached ? { up: cached.up, down: cached.down } : {}), left,
-    elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
+    elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n', atomicWriteOptions);
   await clearVideoJobs(directory, ['left']);
   return box;
 }
@@ -377,9 +350,9 @@ export async function producePitchVideos(directory: string, front: string, gener
       return [view, record] as const;
     },
   })));
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
+  await writeAtomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     input: { path: first }, ...(directory === front && cached?.left ? { left: cached.left } : {}), ...Object.fromEntries(records),
-    elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
+    elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n', atomicWriteOptions);
   await clearVideoJobs(directory, viewsY);
 }
 
@@ -399,16 +372,15 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
       },
     };
   }));
-  await atomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
-    ...Object.fromEntries(records), elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n');
+  await writeAtomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
+    ...Object.fromEntries(records), elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n', atomicWriteOptions);
   await clearVideoJobs(directory, viewsY.map(view => `left-${view}`));
 }
 
 // The reference frames are chosen by an agent from the left, up and down
 // videos and recorded in selected-frames.json; views.json is written from it.
 export const turnViews = ['left', ...viewsY] as const;
-export type TurnView = typeof turnViews[number];
-export const viewOutputs = (views: readonly string[]) => [...views.map(view => `${view}.png`), 'views.json'];
+type TurnView = typeof turnViews[number];
 // An agent picks each frame once; frames already delivered are kept as is.
 export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory) {
   try { await checkSelectedFrames(directory, names, undefined, videoDirectory); return; }
@@ -440,11 +412,11 @@ export async function finishViews(directory: string, angles: Record<TurnView, nu
   const task = dirname(dirname(directory)), upperBody = join(videoDirectory, 'upper-body.png');
   const { width = 0 } = await sharp(upperBody).metadata();
   const frames = await checkSelectedFrames(directory, turnViews, width, videoDirectory);
-  await atomic(join(directory, 'views.json'), JSON.stringify({ version: 1, input: { path: toTaskPath(task, upperBody) },
+  await writeAtomic(join(directory, 'views.json'), JSON.stringify({ version: 1, input: { path: toTaskPath(task, upperBody) },
     ...Object.fromEntries(turnViews.map(view => {
       const { frameIndex, timeSeconds, offsetX, offsetY, overlay, reason } = frames[view];
       return [view, { path: `${view}.png`, angle: angles[view], frame: { frameIndex, timeSeconds, offsetX, offsetY },
         ...(overlay ? { overlay: toTaskPath(task, resolve(directory, overlay)) } : {}), reason,
         video: { path: toTaskPath(task, join(videoDirectory, `${view}.mp4`)) } }];
-    })) }, null, 2) + '\n');
+    })) }, null, 2) + '\n', atomicWriteOptions);
 }

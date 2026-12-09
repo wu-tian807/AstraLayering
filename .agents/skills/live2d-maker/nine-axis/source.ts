@@ -4,7 +4,11 @@ import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import type { HeadNineAxis } from '../shared/nine-axis-model.js';
 
 export const editableKra = (directory: string) => join(directory, 'character-nine-axis.kra');
-export const exists = (file: string) => access(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
+export const exists = (file: string, { probe = 'access', ignoreErrors = false }: { probe?: 'access' | 'stat'; ignoreErrors?: boolean } = {}) =>
+  (probe === 'stat' ? stat(file) : access(file)).then(() => true, error => {
+    if (ignoreErrors || error.code === 'ENOENT') return false;
+    throw error;
+  });
 
 /** Sources follow the author model's saved KRA reference. */
 export function modelDocument(root: string, doc: HeadNineAxis): string | undefined {

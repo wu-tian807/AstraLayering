@@ -73,9 +73,6 @@ const fragmentShader = paintUniforms + samplePaint
   + 'void main(){vec2 dx=dFdx(vUv),dy=dFdy(vUv);' + paintBounds
   + 'if(maskPass>0.5){float a=textureGrad(map,vUv,dx,dy).a;if(a<0.002)discard;gl_FragColor=vec4(a*paintOpacity);return;}vec4 c=samplePaint(vUv,dx,dy);if(c.a<0.002)discard;'
   + applyPaint;
-export const linearPaintFragment = paintUniforms + 'void main(){' + paintBounds
-  + 'vec4 c=texture2D(map,vUv);if(c.a<0.002)discard;if(maskPass>0.5){gl_FragColor=vec4(c.a*paintOpacity);return;}'
-  + applyPaint;
 const clipKey = clip => clip.by.join('|');
 const blendModes = { normal: 0, multiply: 1, add: 2 };
 const compositeFragment = `
