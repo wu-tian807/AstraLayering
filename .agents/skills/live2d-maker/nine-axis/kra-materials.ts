@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -10,6 +10,7 @@ import { lattice, validateHeadNineAxis, type HeadDeformer } from '../shared/nine
 import { headMaterialSelection, savedLayerVisible, type MaterialSelection, type ProjectionBinding } from './materials.ts';
 import { modelDocument, withDocument } from './source.ts';
 import { prepareNeutralBridge } from './neutral.ts';
+import { normalizeUuid, readOptionalJson, sha256 } from './internal.ts';
 import type { Built } from './head.ts';
 
 type Bounds = [number, number, number, number];
@@ -27,18 +28,12 @@ export type MaterialBuilt = Built & { sourceDocument?: string; sourceRevision?: 
 type MaterialContext = boolean | 'shadows' | 'face' | 'studio';
 export type MaterialLoader = (directory: string, built: Built, signal?: AbortSignal, context?: MaterialContext, protect?: boolean) => Promise<MaterialBuilt>;
 export const KRA_MATERIAL_CACHE_VERSION = 3;
-const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
-const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
-const optional = async (path: string) => {
-  try { return JSON.parse(await readFile(path, 'utf8')); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-};
 
 async function readKraSnapshot(root: string, input: Built['doc']) {
   const document = modelDocument(root, input);
   if (!document) throw Error('九轴模型缺少 source.document');
   const bytes = await readFile(document), layers = kraLayers(kraContents(bytes).xml);
-  return { document, layers, revision: hash(bytes), selection: await headMaterialSelection(document, root, { layers, includeHidden: true }) };
+  return { document, layers, revision: sha256(bytes), selection: await headMaterialSelection(document, root, { layers, includeHidden: true }) };
 }
 
 /** Resolve native layer identities without reading or exporting any pixels. */
@@ -54,8 +49,8 @@ export async function bindKraDocument(root: string, input: Built['doc'], snapsho
     }
     if(part.material==='transparent'){part.material='transparent';delete part.uuid;}
     else{
-      if(!id||!layers.has(uuid(id)))throw Error(`${part.id}：没有有效的 KRA 图层 UUID；请绑定保存后的图层`);
-      part.uuid=uuid(id);
+      if(!id||!layers.has(normalizeUuid(id)))throw Error(`${part.id}：没有有效的 KRA 图层 UUID；请绑定保存后的图层`);
+      part.uuid=normalizeUuid(id);
       const native = selection.selections.find(row => row.uuid === part.uuid);
       if (native) { part.partId = native.partId; part.level = native.scope; }
       else if (part.level !== 'face' && !part.partId) throw Error(`${part.id}：新画层须指定原部件 partId`);
@@ -267,7 +262,7 @@ export class KraMaterials {
       const binding = transparent ? 'transparent' : JSON.stringify([part.uuid, bounds]);
       if (textureBindings.has(part.texture!) && textureBindings.get(part.texture!) !== binding) throw Error(`${part.id}：不同 KRA 图层或导出范围须使用不同 texture 路径`);
       textureBindings.set(part.texture!,binding);
-      rows.push({ id: part.id, ...(id ? { uuid: uuid(id) } : {}), bounds, transparent,
+      rows.push({ id: part.id, ...(id ? { uuid: normalizeUuid(id) } : {}), bounds, transparent,
         ...(part.shadow ? {raw:true}:{}), texture: `${rows.length}.png` });
     }
     if (context === 'studio' || context === 'face') {
@@ -308,23 +303,23 @@ export class KraMaterials {
         rows.push({ id: '__fingerprint__/' + id, uuid: id, fingerprint: true, texture: '' });
       }
     }
-    if(hash(await readFile(document))!==revision)throw Error('KRA 在解析期间已变化，请重试');
-    const key = hash(JSON.stringify({ version: KRA_MATERIAL_CACHE_VERSION, revision, rows, shadows: selection.shadowLayerUuids }));
+    if(sha256(await readFile(document))!==revision)throw Error('KRA 在解析期间已变化，请重试');
+    const key = sha256(JSON.stringify({ version: KRA_MATERIAL_CACHE_VERSION, revision, rows, shadows: selection.shadowLayerUuids }));
     const cache = join(root, '.cache/nine-axis-materials', key);
     let request = this.pending.get(cache);
     if (!request) {
       request = (async () => {
-        const cached = await optional(join(cache, 'materials.json'));
+        const cached: Exported[] | undefined = await readOptionalJson(join(cache, 'materials.json'));
         if (cached) {
-          const complete = await Promise.all((cached as Exported[]).map(row => row.fingerprint ? !!row.paintDigest : readFile(join(cache, row.texture)).then(() => true, () => false)));
-          if (complete.every(Boolean)) return cached as Exported[];
+          const complete = await Promise.all(cached.map(row => row.fingerprint ? !!row.paintDigest : readFile(join(cache, row.texture)).then(() => true, () => false)));
+          if (complete.every(Boolean)) return cached;
           if (this.exportLayers) await rm(cache, { recursive: true, force: true });
         }
         if (!this.exportLayers) throw Error('缺少当前 KRA 版本的原生预览材质。请先在角色工作台打开该九轴模型，完成材质导出后再预览头部物理。');
         const temporary = cache + '.' + randomUUID(); await mkdir(temporary, { recursive: true });
         try {
           const exported = await this.exportLayers(document, temporary, rows, selection.shadowLayerUuids, signal);
-          if (hash(await readFile(document)) !== revision) throw Error('KRA 在导出期间已变化，请重新预览');
+          if (sha256(await readFile(document)) !== revision) throw Error('KRA 在导出期间已变化，请重新预览');
           for (const row of rows.filter(row => row.bounds || row.groupMask || row.fingerprint)) {
             if (!exported.some(result => result.id === row.id)) throw Error('KRA 导出缺少部件：' + row.id);
           }

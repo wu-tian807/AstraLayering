@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
@@ -7,6 +7,7 @@ import { toolDefinition } from '../shared/harness/tool-config.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { fromTaskPath, toAgentPath } from '../shared/task-paths.ts';
 import { fitWarpToTraces, type FitFeature } from '../shared/nine-axis-fit.js';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { initializeEditKeyform } from '../shared/nine-axis-edit.js';
 import { nodes, descendants, evaluatePoints, keyValues, kraReferences } from '../shared/nine-axis-model.js';
 import { compileHead, writeBuilt, type HeadInput, type FaceLeft, type Part } from './head.ts';
@@ -18,6 +19,7 @@ import { editableKra, modelDocument } from './source.ts';
 import { ownsNode, partPath, type OwnershipScope } from './ownership.ts';
 import type { MaterialLoader } from './kra-materials.ts';
 import { headCornerControlIds, headCornerScope } from './head-corners.ts';
+import { sha256 } from './internal.ts';
 
 import { headPitchScope, isHeadPitchStage } from './head-pitch.ts';
 
@@ -28,7 +30,6 @@ export type HeadFitStage = 'hair' | 'accessories' | 'head-up' | 'head-down' | 'h
 type FitContinuation = { stage: PitchStage | 'xy' | HeadFitStage; upstreamDirectory: string; ownership?: OwnershipScope; materialize?: MaterialLoader };
 type FitArgs = { action?: string; trace?: string; id?: string; features?: string[]; revision?: string; smoothness?: number;
   corner?: string; side?: 'left' | 'right'; x?: number; y?: number; reference?: string };
-const hash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const corners = ['left-up', 'left-down', 'right-up', 'right-down'];
 
@@ -112,13 +113,13 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
     const readSource = () => readFile(sourceDocument).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
-    const sourceBytes = await readSource(), kraRevision = sourceBytes && hash(sourceBytes);
+    const sourceBytes = await readSource(), kraRevision = sourceBytes && sha256(sourceBytes);
     const targetImage = headStage ? undefined : await readFile(reference).catch(error => {
       if (xy && (error as NodeJS.ErrnoException).code === 'ENOENT') throw Error(`xy 阶段缺少 ${args.corner} 的所选参考帧：${reference}；先从对应视频选帧并保存为 ${args.corner}.png`);
       throw error;
     });
-    const revisionFor = (authorText: string) => hash(JSON.stringify({ authorSha256: hash(authorText), kraRevision,
-      ...(xy && targetImage ? { corner: args.corner, referenceSha256: hash(targetImage), traceSha256: hash(text) } : {}) }));
+    const revisionFor = (authorText: string) => sha256(JSON.stringify({ authorSha256: sha256(authorText), kraRevision,
+      ...(xy && targetImage ? { corner: args.corner, referenceSha256: sha256(targetImage), traceSha256: sha256(text) } : {}) }));
     if (args.revision !== undefined && args.revision !== revisionFor(original)) throw Error(xy ? 'corner、所选参考帧、描线、作者数据或 KRA 已变化，请重新 inspect 读取最新 revision' : '作者数据或 KRA 已变化，请读取最新 revision');
     const doc = continuation ? raw as AuthoredHead : { version: 2 as const, kind: 'head-nine-axis' as const, levels: [{ id: 'face', includes: ['face' as const] }], deformers: raw.deformers, parts: raw.parts.toReversed().map(p => ({ level: 'face' as const, ...p })) };
     for (const id of partIds) if (!doc.parts.some(p => p.id === id)) throw Error('描线 part 不存在：' + id);
@@ -319,17 +320,19 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
       signal.throwIfAborted();
       if (await readFile(author, 'utf8') !== original || await readFile(tracePath, 'utf8') !== text) throw Error('拟合期间作者数据或描线改变，未保存，请重试');
       const latestSource = await readSource();
-      if ((latestSource && hash(latestSource)) !== kraRevision) throw Error('拟合期间 KRA 已变化，未保存，请重新 inspect');
+      if ((latestSource && sha256(latestSource)) !== kraRevision) throw Error('拟合期间 KRA 已变化，未保存，请重新 inspect');
       if (xy && targetImage && !(await readFile(reference).catch(error => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw Error('拟合期间所选参考帧被删除，未保存，请重新选帧并 inspect');
         throw error;
       })).equals(targetImage)) throw Error('拟合期间所选参考帧改变，未保存，请重新 inspect');
-      const next = JSON.stringify(kraReferences(edited)) + '\n', tmp = author + '.' + randomUUID() + '.tmp'; await writeFile(tmp, next); await rename(tmp, author); revision = revisionFor(next);
+      const next = JSON.stringify(kraReferences(edited)) + '\n';
+      await writeAtomic(author, next, { createParent: false, cleanupTemporary: false });
+      revision = revisionFor(next);
       await writeBuilt(directory, built);
       report = { ...fitted.report, ...((xy || stage === 'head-xy') && args.corner ? { corner: args.corner } : {}), ...(side ? { side } : {}),
         trace: args.trace, visibility: curves.map(f => ({ id: f.id, visibility: f.visibility ?? 'visible' })) };
-      const reportPrefix = headStage ? `x${x}-y${y}-${hash(args.id).slice(0, 16)}-`
-        : (xy ? `${args.corner}-` : '') + (fitsFaceBase ? '' : `${hash(args.id).slice(0, 12)}-`);
+      const reportPrefix = headStage ? `x${x}-y${y}-${sha256(args.id).slice(0, 16)}-`
+        : (xy ? `${args.corner}-` : '') + (fitsFaceBase ? '' : `${sha256(args.id).slice(0, 12)}-`);
       reportPath = join(directory, reportPrefix + 'fit-report.json');
       await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
     }

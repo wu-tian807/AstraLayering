@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { angleKey, angleParameter, angleScale, type AngleScale } from './angles.ts';
@@ -9,7 +8,7 @@ import { modelDocument, withDocument } from './source.ts';
 import { taskRootOf } from '../shared/task-paths.ts';
 import { dirname } from 'node:path';
 import { bindKraDocument, type MaterialLoader } from './kra-materials.ts';
-import sharp from 'sharp';
+import { sameImagePixels } from './internal.ts';
 import { ownsNode, withinPart, partVisible, type OwnershipScope } from './ownership.ts';
 import { isHeadPitchStage, initializeHeadPitch, checkHeadPitch } from './head-pitch.ts';
 import { initializeHeadCorners, checkHeadCorners } from './head-corners.ts';
@@ -31,7 +30,7 @@ const horizontalScope = (stage:Stage):OwnershipScope => ({label:stage==='hair'?'
   includes:(part,doc)=>partVisible(part,doc,partId=>['face','neck','hair',...(stage==='accessories'?['head_accessories']:[])].some(root=>withinPart(partId,root)))});
 const horizontalNode = (stage:Stage,node: Parameters<typeof ownsNode>[1],doc:HeadNineAxis) => ownsNode(doc,node,horizontalScope(stage));
 const pitchKeys = (stage: PitchStage, scale: AngleScale) => [stage === 'up' ? scale.y[1] : scale.y[0]];
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export { sha256 } from './internal.ts';
 
 export async function readUpstream(directory: string) {
   const text = await readFile(join(directory, 'deformers.json'), 'utf8');
@@ -167,9 +166,9 @@ export async function compileContinuation(directory: string, upstreamDirectory: 
       const baseline = await materialize(upstreamDirectory, { doc: upstream.doc, textures: new Map() }, signal, false);
       await Promise.all(upstream.doc.parts.filter(part => !horizontalNode(stage,part,upstream.doc)).map(async part => {
         const current = built.doc.parts.find(p => p.id === part.id)!;
-        const rgba = (file: string) => sharp(file).ensureAlpha().raw().toBuffer();
-        const [a,b] = await Promise.all([rgba(baseline.textures.get(baseline.doc.parts.find(p => p.id === part.id)!.texture!)!),rgba(built.textures.get(current.texture!)!)]);
-        if (!a.equals(b)) throw Error(`${part.id}：${stage==='hair'?'头发':'头部饰品'} KRA 修改了已有脸部画稿或其他上游画稿，请恢复该图层后继续`);
+        const previous = baseline.doc.parts.find(p => p.id === part.id)!;
+        if (!await sameImagePixels(baseline.textures.get(previous.texture!)!, built.textures.get(current.texture!)!))
+          throw Error(`${part.id}：${stage==='hair'?'头发':'头部饰品'} KRA 修改了已有脸部画稿或其他上游画稿，请恢复该图层后继续`);
       }));
     }
     return built;

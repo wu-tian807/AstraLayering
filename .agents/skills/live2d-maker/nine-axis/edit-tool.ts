@@ -1,17 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { editNineAxis } from '../shared/nine-axis-edit.js';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { nodes, lattice, kraReferences, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { artworkCanvas, compileHead, stepTexture, writeBuilt, type HeadInput, type FaceLeft, type Part } from './head.ts';
 import { angleParameter, angleScale, type AngleScale } from './angles.ts';
 import type { Box } from './turn.ts';
 import { kraCatalog } from './kra-materials.ts';
 import { checkAxisSource } from './axis-groups.ts';
+import { sha256 } from './internal.ts';
 
-const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 // Artist-facing editing of the left/right step's actual authoring document.
 // Importing layers creates identity meshes, never a prescribed anatomical rig.
 export function createHeadEditTool(directory: string, input: HeadInput, box: Box, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory)), neutralDirectory?: string): FunctionTool {
@@ -22,7 +22,7 @@ export function createHeadEditTool(directory: string, input: HeadInput, box: Box
     const path = join(directory, 'face-left.json'); let text = '', raw: FaceLeft;
     try { text = await readFile(path, 'utf8'); raw = JSON.parse(text); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; raw = { version: 2, axis: box.x + box.size / 2, deformers: [], parts: [] }; }
-    if (args.revision !== undefined && args.revision !== hash(text)) throw Error('九轴数据已变化，请先读取最新 revision 再编辑');
+    if (args.revision !== undefined && args.revision !== sha256(text)) throw Error('九轴数据已变化，请先读取最新 revision 再编辑');
     const { width = 0, height = 0 } = await artworkCanvas(input);
     let doc = { version: 2, kind: 'head-nine-axis', canvas: [width, height], axis: args.axis ?? raw.axis,
       parameters: [angleParameter('ParamAngleX', '角度 X', scale.x)], levels: [{ id: 'face', includes: ['face'] }],
@@ -53,11 +53,11 @@ export function createHeadEditTool(directory: string, input: HeadInput, box: Box
       // Validate and mirror in memory before replacing the author source.
       if (await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; }) !== text) throw Error('九轴数据在编辑期间变化，请重试');
       await mkdir(directory, { recursive: true });
-      const temporary = `${path}.${randomUUID()}.tmp`;
-      await writeFile(temporary, JSON.stringify(kraReferences(edited)) + '\n'); await rename(temporary, path); text = await readFile(path, 'utf8');
+      await writeAtomic(path, JSON.stringify(kraReferences(edited)) + '\n', { createParent: false, cleanupTemporary: false });
+      text = await readFile(path, 'utf8');
     }
     if (built.doc.parts.length) await writeBuilt(directory, built);
-    return textResult({ revision: hash(text), source: path, axis: doc.axis, ...(neutralDirectory&&built.doc.source?{materials:await kraCatalog(taskRoot, built.doc)}:{}), nodes: nodes(built.doc as unknown as HeadNineAxis).map(n => ({
+    return textResult({ revision: sha256(text), source: path, axis: doc.axis, ...(neutralDirectory&&built.doc.source?{materials:await kraCatalog(taskRoot, built.doc)}:{}), nodes: nodes(built.doc as unknown as HeadNineAxis).map(n => ({
       id: n.id, name: n.name, kind: doc.deformers.some(p => p.id === n.id) ? 'warp' : 'part', parent: n.parent ?? null,
       bbox: n.bbox, cols: n.cols, rows: n.rows, keys: Object.keys(n.keyforms), interpolation: n.interpolation ?? 'linear', parameterInterpolation: n.parameterInterpolation,
     })) });

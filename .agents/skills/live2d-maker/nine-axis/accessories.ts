@@ -1,17 +1,17 @@
 import { constants } from 'node:fs';
-import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import sharp from 'sharp';
 import { kraReferences, nodes, validateHeadNineAxis } from '../shared/nine-axis-model.js';
 import { toTaskPath } from '../shared/task-paths.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { angleScale, type AngleScale } from './angles.ts';
 import { buildContinuation, isAccessoryNode, readUpstream, startContinuation, type AuthoredHead } from './continuation.ts';
 import { writeBuilt, type Built } from './head.ts';
 import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
-import { editableKra, modelDocument, withDocument } from './source.ts';
+import { editableKra, exists, modelDocument, withDocument } from './source.ts';
 import { withinPart, ownsNode, partVisible } from './ownership.ts';
+import { normalizeUuid, readOptionalJson, sameImagePixels } from './internal.ts';
 import type { HeadNineAxis } from '../shared/nine-axis-model.js';
 
 export const isAccessoryId = (partId:string) => withinPart(partId,'head_accessories');
@@ -28,20 +28,20 @@ export const accessoryPreviewScope = {
 export async function prepareAccessories(directory:string,upstreamDirectory:string,root:string,materialize:MaterialLoader,
   scale:AngleScale=angleScale(),signal?:AbortSignal) {
   const document=editableKra(directory),author=join(directory,'accessories.json');
-  if(await access(author).then(()=>true,()=>false)) {
+  if(await exists(author, { ignoreErrors: true })) {
     await access(document).catch(error=>{throw Error('饰品作者文件已存在，但本步 KRA 缺失；不能覆盖已修改画稿',{cause:error});});return;
   }
   const upstream=await readUpstream(upstreamDirectory),source=modelDocument(root, upstream.doc);
   if(!source)throw Error('头部饰品阶段缺少上游 KRA 来源');
   await mkdir(directory,{recursive:true});
-  if(!await access(document).then(()=>true,()=>false))await copyFile(source,document,constants.COPYFILE_EXCL).catch(error=>{if(error.code!=='EEXIST')throw error;});
+  if(!await exists(document, { ignoreErrors: true }))await copyFile(source,document,constants.COPYFILE_EXCL).catch(error=>{if(error.code!=='EEXIST')throw error;});
   signal?.throwIfAborted();
   const inherited=await bindKraDocument(root, upstream.doc);
   const doc=kraReferences(startContinuation(withDocument(inherited,root,document) as AuthoredHead,'accessories',scale));
   validateHeadNineAxis(doc);
   await writeFile(join(directory,'character-nine-axis.png'),kraContents(await readFile(document)).merged);
   await writeFile(join(directory,'source.json'),JSON.stringify({version:1,sourceDocument:toTaskPath(root,document),upstreamDocument:toTaskPath(root,source),upstreamModel:toTaskPath(root,join(upstreamDirectory,'deformers.json'))},null,2)+'\n');
-  const temporary=author+'.'+randomUUID()+'.tmp';await writeFile(temporary,JSON.stringify(doc)+'\n');await rename(temporary,author);
+  await writeAtomic(author, JSON.stringify(doc)+'\n', { createParent: false, cleanupTemporary: false });
   await writeBuilt(directory,{doc,textures:new Map()});
 }
 
@@ -61,25 +61,24 @@ export async function checkAccessories(before:MaterialBuilt,after:MaterialBuilt)
   }
   for(const node of nodes(after.doc))if(!nodes(before.doc).some(p=>p.id===node.id)&&!ownsNode(after.doc,node,accessoryPreviewScope))throw Error('头部饰品阶段新增节点须属于头饰部件');
   await Promise.all(before.doc.parts.filter(p=>!current(p)).map(async p=>{
-    const next=find(after.doc.parts,p),rgba=(file:string)=>sharp(file).ensureAlpha().raw().toBuffer();
-    const [a,b]=await Promise.all([rgba(before.textures.get(p.texture!)!),rgba(after.textures.get(next.texture!)!)]);
-    if(!a.equals(b))throw Error(`${p.id}：头部饰品阶段修改了其他图层画稿`);
+    const next=find(after.doc.parts,p);
+    if (!await sameImagePixels(before.textures.get(p.texture!)!, after.textures.get(next.texture!)!))
+      throw Error(`${p.id}：头部饰品阶段修改了其他图层画稿`);
   }));
 }
 
 /** Ready native shadow dependencies must not be silently left behind. Other
  * body/clothing dependencies stay deferred until their real parts exist. */
 export async function checkAccessoryShadows(root:string,doc:Built['doc']) {
-  let value:any;
-  try{value=JSON.parse(await readFile(join(root,'shadow/step01_mask/shadows.json'),'utf8'));}
-  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
-  const uuid=(v:string)=>v.replace(/[{}]/g,'').toLowerCase(),parts=doc.parts.filter(p=>p.uuid&&!p.shadow);
+  const value = await readOptionalJson(join(root,'shadow/step01_mask/shadows.json'));
+  if (value === undefined) return;
+  const parts=doc.parts.filter(p=>p.uuid&&!p.shadow);
   for(const shadow of value.shadows??[]) {
-    const casters=(shadow.casterLayerUuids??[]).map(uuid),receivers=(shadow.receiverLayerUuids??[]).map(uuid);
+    const casters=(shadow.casterLayerUuids??[]).map(normalizeUuid),receivers=(shadow.receiverLayerUuids??[]).map(normalizeUuid);
     if(!casters.length||!receivers.length)continue;
     const dependencies=[...casters,...receivers];
     if(!dependencies.every(id=>parts.some(p=>p.uuid===id))||!parts.some(p=>isAccessoryNode(p)&&dependencies.includes(p.uuid!)))continue;
-    if(!doc.parts.some(p=>p.shadow&&p.uuid===uuid(shadow.shadowLayerUuid)))throw Error(`头部饰品投影 ${shadow.id} 的依赖已齐全，但尚未注册独立阴影`);
+    if(!doc.parts.some(p=>p.shadow&&p.uuid===normalizeUuid(shadow.shadowLayerUuid)))throw Error(`头部饰品投影 ${shadow.id} 的依赖已齐全，但尚未注册独立阴影`);
   }
 }
 

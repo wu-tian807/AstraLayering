@@ -8,14 +8,16 @@ import {
 import { readStepTree } from './part-steps.ts';
 import { outlineReviewLimit } from './profile.ts';
 
-export async function writeAtomic(path: string, content: string | Buffer): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
+export async function writeAtomic(path: string, content: string | Buffer,
+  { createParent = true, cleanupTemporary = true }: { createParent?: boolean; cleanupTemporary?: boolean } = {},
+): Promise<void> {
+  if (createParent) await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, content);
     await rename(temporary, path);
   } finally {
-    await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (cleanupTemporary) await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
   }
 }
 

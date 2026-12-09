@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import sharp from 'sharp';
 import { kraContents } from '../shadow/delivery.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
 export async function artworkCanvas(input: HeadInput) {
   const image = await readFile(input.document).then(bytes => kraContents(bytes).merged, error => { if (error.code === 'ENOENT') return readFile(input.color); throw error; });
   return sharp(image).metadata();
@@ -140,12 +140,6 @@ export function mirrorHierarchy(face: FaceLeft): { deformers: WarpGrid[]; parts:
   return { deformers: doc.deformers, parts: doc.parts as (Part & { level: HeadLevel })[] };
 }
 
-async function atomic(path: string, text: string) {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, text); await rename(tmp, path);
-}
-
 // A step's workbench document built from the delivery, and the file each texture
 // comes from: view_nine_axis renders it as it is, finish writes it into the step.
 export type Built = { doc: HeadNineAxis; textures: Map<string, string> };
@@ -154,7 +148,7 @@ export async function writeBuilt(directory: string, { doc, textures }: Built) {
   const referencedTextures = new Set(references.parts.flatMap(p => p.texture ? [p.texture] : []));
   if (referencedTextures.size) await mkdir(join(directory, 'layers'), { recursive: true });
   for (const [texture, source] of textures) if (referencedTextures.has(texture) && source !== join(directory, texture)) await copyFile(source, join(directory, texture));
-  await atomic(join(directory, 'deformers.json'), JSON.stringify(references) + '\n');
+  await writeAtomic(join(directory, 'deformers.json'), JSON.stringify(references) + '\n', { cleanupTemporary: false });
 }
 
 // Check the agent's delivery and mirror it into the workbench document.
@@ -191,7 +185,7 @@ export async function compileHead(directory: string, input: HeadInput, box: Box,
 export async function finishHead(directory: string, input: HeadInput, box: Box, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory))): Promise<number> {
   const built = await buildHead(directory, input, box, scale, taskRoot);
   await writeBuilt(directory, built);
-  await atomic(join(directory, 'source.json'), JSON.stringify({ version: 1, ...built.source, updatedAt: new Date().toISOString() }, null, 2) + '\n');
+  await writeAtomic(join(directory, 'source.json'), JSON.stringify({ version: 1, ...built.source, updatedAt: new Date().toISOString() }, null, 2) + '\n', { cleanupTemporary: false });
   return built.doc.parts.length;
 }
 
