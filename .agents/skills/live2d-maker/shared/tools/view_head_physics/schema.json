@@ -12,14 +12,6 @@
         "motion"
       ]
     },
-    "preset": {
-      "type": "string",
-      "enum": [
-        "yaw",
-        "pitch",
-        "roll"
-      ]
-    },
     "path": {
       "type": "array",
       "minItems": 2,

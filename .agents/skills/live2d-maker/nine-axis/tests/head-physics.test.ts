@@ -153,26 +153,27 @@ test('step13 anchor overlays and 60 Hz motion contact sheets use the shared read
   const index = 3 * (Math.round(guide.points[1] * 2) * img.width + Math.round(guide.points[0] * 2));
   assert.deepEqual([...data.subarray(index, index + 3)], [38, 36, 43]);
   assert.deepEqual((await render({ mode: 'anchors', groups: ['accessory'], partIds: [pendant] })).anchors.map((p: { partId: string }) => p.partId), [pendant]);
-  for (const [preset, axis, channel] of [['yaw', 'x', 'hair'], ['pitch', 'y', 'bounce'], ['roll', 'z', 'hair']] as const) {
-    const result = await render({ mode: 'motion', preset });
+  for (const [axis, amp, channel] of [['x', 25, 'hair'], ['y', 20, 'bounce'], ['z', 15, 'hair']] as const) {
+    const result = await render({ mode: 'motion', frames: 4, path: [
+      { x: 0, y: 0, z: 0 }, { [axis]: -amp, durationMs: 250 }, { [axis]: amp, durationMs: 400 },
+    ] });
     assert.equal(result.fps, 60);
     assert.equal(result.headHeight, 45);
     assert.equal(result.frames.length, 4);
-    assert.ok(result.frames[1][axis] < 0 && result.frames[2][axis] >= 0);
-    assert.equal(result.frames[3][axis], preset === 'roll' ? 15 : 0);
-    assert.ok(result.frames[3].settled);
+    assert.ok(result.frames[0][axis] < 0 && result.frames[3][axis] === amp);
     assert.ok(Object.values(result.maxOutputPercent.find((g: {id: string}) => g.id === channel).outputs).some(n => Number(n) > 0));
-    const settledGroup = result.frames[3].groups.find((g: {id: string}) => g.id === 'hair');
-    if (preset === 'roll') {
-      assert.equal(settledGroup.primitives[0].partId, strand);
-      assert.ok(settledGroup.primitives[0].angles[0] < 0);
-    }
     const png = result.savedPath;
     const { width, height } = await sharp(png).metadata();
     assert.deepEqual([width, height], [200, 216]);
     const pixels = (left: number, top: number) => sharp(png).extract({ left, top, width: 100, height: 80 }).raw().toBuffer();
-    assert.notDeepEqual(await pixels(0, 28), await pixels(0, 136));
+    assert.notDeepEqual(await pixels(0, 28), await pixels(100, 136));
   }
+  const rollSettled = await render({ mode: 'motion', frames: 2, path: [{ z: 0 }, { z: 15, durationMs: 250 }, { z: 15, durationMs: 4000 }] });
+  assert.equal(rollSettled.frames[1].z, 15);
+  assert.ok(rollSettled.frames[1].settled);
+  const settledGroup = rollSettled.frames[1].groups.find((g: {id: string}) => g.id === 'hair');
+  assert.equal(settledGroup.primitives[0].partId, strand);
+  assert.ok(settledGroup.primitives[0].angles[0] < 0);
   const seq = await render({ mode: 'motion', path: [{ x: 0, y: 0 }, { x: 25, y: -15, durationMs: 250 }, { x: 25, y: -15, durationMs: 500 }], frames: 6 });
   assert.equal(seq.frames.length, 6);
   assert.equal(seq.frames[5].x, 25);
@@ -287,10 +288,13 @@ test('step13 tools support jelly primitives and built-in vertical spring motion 
   const anchors = info(await view.execute({ mode: 'anchors', crop: [0, 0, 100, 80], z: 10 }, signal));
   assert.equal(anchors.anchors[0].type, 'jelly');
   assert.ok(anchors.anchors[0].radius > 5 && anchors.anchors[0].fixedRadius > 1);
-  const pitch = info(await view.execute({ mode: 'motion', preset: 'pitch', crop: [0, 0, 100, 80] }, signal));
-  const peakPrim = pitch.frames[1].groups[0].primitives[0];
-  assert.ok(Math.abs(peakPrim.lift) > 0.5, `expected pitch lift > 0.5 px, got ${peakPrim.lift}`);
-  assert.ok(Math.abs(peakPrim.squash) > 0.01, `expected pitch jelly squash, got ${peakPrim.squash}`);
-  assert.equal(pitch.frames[3].settled, true);
-  assert.equal(pitch.frames[3].groups[0].primitives[0].squash, 0);
+  const pitch = info(await view.execute({ mode: 'motion', crop: [0, 0, 100, 80], frames: 4,
+    path: [{ y: 0 }, { y: -20, durationMs: 250 }, { y: 0, durationMs: 250 }] }, signal));
+  const prims = pitch.frames.map((frame: { groups: { primitives: { lift: number; squash: number }[] }[] }) => frame.groups[0].primitives[0]);
+  assert.ok(Math.max(...prims.map((p: { lift: number }) => Math.abs(p.lift))) > 0.5, 'expected active pitch lift > 0.5 px');
+  assert.ok(Math.max(...prims.map((p: { squash: number }) => Math.abs(p.squash))) > 0.01, 'expected active pitch jelly squash > 0.01');
+  const settled = info(await view.execute({ mode: 'motion', crop: [0, 0, 100, 80], frames: 2,
+    path: [{ y: 0 }, { y: -20, durationMs: 250 }, { y: 0, durationMs: 250 }, { y: 0, durationMs: 4000 }, { y: 0, durationMs: 3000 }] }, signal));
+  assert.equal(settled.frames.at(-1).settled, true);
+  assert.equal(settled.frames.at(-1).groups[0].primitives[0].squash, 0);
 });
