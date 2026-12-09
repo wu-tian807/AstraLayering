@@ -62,6 +62,7 @@ export function suggestBodyY(rig, headMetrics) {
       downMax: -6.8,
       upMax: 6.8,
       squatKneeInward: 0,
+      squatShadow: full ? .4 : 0,
       yDamping: .85,
     },
   };
@@ -171,11 +172,42 @@ export function solveBodyY(source, calibration, inputs, options = {}) {
     }
   }
 
+  if (rig.framing === 'full-body' && rig.legs) {
+    const legParts = doc.parts
+      .filter(part => !part.role && !part.shadow && (bindings[part.id]?.region === 'legs' || bindings[part.id]?.region?.startsWith('leg_')))
+      .map(part => part.id);
+    const round1 = v => Math.round(v * 10) / 10;
+    const hipY = round1((rig.legs.left.hip[1] + rig.legs.right.hip[1]) / 2);
+    const kneeY = round1((rig.legs.left.knee[1] + rig.legs.right.knee[1]) / 2);
+    const ankleY = round1((rig.legs.left.ankle[1] + rig.legs.right.ankle[1]) / 2);
+    const partBands = {};
+    for (const id of legParts) {
+      const region = bindings[id]?.region;
+      const side = region === 'leg_left' ? 'left' : region === 'leg_right' ? 'right' : null;
+      const leg = side && rig.legs[side];
+      if (leg && leg.knee[1] > leg.hip[1] && leg.ankle[1] > leg.knee[1]) {
+        partBands[id] = [round1(leg.hip[1]), round1(leg.knee[1]), round1(leg.ankle[1])];
+      }
+    }
+    if (legParts.length && kneeY > hipY && ankleY > kneeY) {
+      doc.squatShadow = {
+        parts: legParts, hipY, kneeY, ankleY,
+        ...(Object.keys(partBands).length ? { partBands } : {}),
+      };
+    } else {
+      delete doc.squatShadow;
+    }
+  } else {
+    delete doc.squatShadow;
+  }
   const baseDynamics = resolveBodyYDynamics(doc);
   const nextDynamics = inputs.yDynamics !== undefined
     ? { ...baseDynamics, ...validateBodyYDynamics(inputs.yDynamics) }
     : baseDynamics;
-  if (rig.framing !== 'full-body') nextDynamics.squatKneeInward = 0;
+  if (rig.framing !== 'full-body') {
+    nextDynamics.squatKneeInward = 0;
+    nextDynamics.squatShadow = 0;
+  }
   doc.yDynamics = nextDynamics;
   const effectiveGainY = Math.max(Math.abs(nextDynamics.downMax), nextDynamics.upMax) / BODY_AXIS_LIMIT;
   persistBodyHeadCoupling(doc, 'y', { gain: { y: Math.round(effectiveGainY * 100) / 100 } });

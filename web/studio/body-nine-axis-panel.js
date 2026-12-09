@@ -1,4 +1,4 @@
-import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyYSquatKneeInward, evaluateBodyZPrimary, evaluateHeadMountPose,
+import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyYSquatKneeInward, evaluateBodyYSquatShadow, evaluateBodyZPrimary, evaluateHeadMountPose,
   hasBodySecondaryCoupling, resolveBodyHeadCoupling, resolveBodyLeanDynamics, resolveBodyYDynamics, settleBodyYSpring, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
 import { bodyRigPose } from './body-pose/index.js';
@@ -12,6 +12,7 @@ const yLimitFields = [
   ['y-down-max', 'downMax', -10, 0, 1],
   ['y-up-max', 'upMax', 0, 10, 1],
   ['y-squat-knee', 'squatKneeInward', 0, 10, 1],
+  ['y-squat-shadow', 'squatShadow', 0, 1, 2],
   ['y-damping', 'yDamping', 0.45, 1.2, 2],
 ];
 const leanLimitFields = [
@@ -346,14 +347,17 @@ export class BodyNineAxisPanel {
     if (!hasY) return;
     const dyn = this.yDynamics ?? resolveBodyYDynamics(this.doc);
     const hasKnee = available(this.bodyAxes?.kneeInward);
+    const hasShadow = !!this.doc?.squatShadow?.parts?.length;
     const squatKneeRow = el('y-squat-knee-row');
     if (squatKneeRow) squatKneeRow.hidden = !hasKnee;
+    const squatShadowRow = el('y-squat-shadow-row');
+    if (squatShadowRow) squatShadowRow.hidden = !hasShadow;
     for (const [id, key, min, max, decimals] of yLimitFields) {
       const slider = el(id), out = el(id + '-value');
       if (!slider) continue;
       const val = dyn[key];
       slider.value = val;
-      slider.disabled = key === 'squatKneeInward' && !hasKnee;
+      slider.disabled = (key === 'squatKneeInward' && !hasKnee) || (key === 'squatShadow' && !hasShadow);
       slider.style.setProperty('--fill', (max > min ? 100 * (val - min) / (max - min) : 0) + '%');
       if (out) out.textContent = format(val, decimals);
     }
@@ -725,8 +729,9 @@ export class BodyNineAxisPanel {
     }
     const physics = this.headPanel?.linked ? this.headPanel.physics : null;
     const effectiveHead = this.effectiveHeadPose();
+    const squatShadow = evaluateBodyYSquatShadow(this.doc, this.pose.y, { dynamics: this.yDynamics });
     this.view.draw(frame, this.pose.x, this.pose.y, this.pose.z, this.shownParts,
-      { head: effectiveHead, lean: this.pose.lean, kneeInward: this.pose.kneeInward, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
+      { head: effectiveHead, lean: this.pose.lean, kneeInward: this.pose.kneeInward, squatShadow, showHead: !this.editor || this.showHead, showShadows: this.showShadows, physics: physics?.evaluator });
     this.drawRig(frame);
     const preview = this.view.previewHead;
     if (this.headPanel?.linked && this.headPanel.physicsMode && preview) {

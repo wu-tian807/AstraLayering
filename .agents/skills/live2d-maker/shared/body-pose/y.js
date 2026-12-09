@@ -58,7 +58,18 @@ export function bodyYFrame(rig, pose, amount, shoulders = {}) {
     ? yDir * amount * muscle * clamp(Math.abs(pose.pelvisDrop) / Math.max(12, span * .16) + Math.abs(pose.upperPitch) / 10, .35, 1.25)
     : 0;
   const upper = y => 1 - smooth(rig.chest[1], rig.pelvis[1], y);
+  const torsoUpper = y => 1 - smooth(rig.neckBase[1], rig.pelvis[1], y);
   const depthTaper = y => smooth(rig.neckBase[1], rig.chest[1], y) * upper(y);
+  // 3D pitch foreshortening for v2 Body Y poses (preserve legacy pitch alignment on old rig.json records).
+  const hasPitchPerspective = pose.skirtDrop !== undefined;
+  const pitchDrop = hasPitchPerspective ? span * .24 * sinTilt : 0;
+  const pitchScaleX = y => {
+    if (!hasPitchPerspective || !sinTilt) return 1;
+    const upperFlare = smooth(rig.neckBase[1], mix(rig.neckBase[1], rig.chest[1], .75), y);
+    const lever = mix(1, -.32, smooth(rig.chest[1], rig.pelvis[1], y));
+    const lowerFade = 1 - smooth(rig.pelvis[1], rig.pelvis[1] + span * .35, y);
+    return 1 + clamp(.32 * sinTilt * upperFlare * lever * lowerFade, -.06, .06);
+  };
   const thighRatio = pose.thighRatio ?? 0.68;
   const skirtDrop = pose.skirtDrop ?? 1.0;
   const legacyKnee = pose.kneeStyle === 'inward' || pose.kneeStyle === 'outward'
@@ -68,7 +79,7 @@ export function bodyYFrame(rig, pose, amount, shoulders = {}) {
     const locked = pose.footLock === 'both' || pose.footLock === side;
     return [side, bodyYLegPose(rig.legs[side], drop, locked, thighRatio, legacyKnee)];
   })) : undefined;
-  const shoulderY = drop + shoulderShift;
+  const shoulderY = drop + shoulderShift + pitchDrop;
   const hipStart = legs ? Math.min(...SIDES.map(s => rig.legs[s].hip[1])) : rig.pelvis[1];
   const hipBand = legs ? Math.min(...SIDES.map(s => rig.legs[s].knee[1] - rig.legs[s].hip[1])) * .48 : 1;
   const hipWidth = Math.max(1, hipSpan * .55);
@@ -113,11 +124,13 @@ export function bodyYFrame(rig, pose, amount, shoulders = {}) {
   const upperPoint = (p, depth = 'mid') => {
     const radius = span * .48;
     const section = Math.sqrt(1 - clamp(Math.abs(p[0] - rig.chest[0]) / radius) ** 2);
-    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .18 : depth === 'back' ? -span * .18 : 0;
+    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .26 : depth === 'back' ? -span * .26 : 0;
     const [mx, my] = muscleOffset(p[0], p[1]);
+    const cx = spineCenterX(p[1]);
+    const sx = pitchScaleX(p[1]);
     // Forward pitch (+tilt) moves front layers (+z) downward (+Y) and back layers (-z) upward (-Y).
     const zShift = section * z * sinTilt * depthTaper(p[1]);
-    return [p[0] + mx, p[1] + drop + shoulderShift * upper(p[1]) + zShift + pitchArcY(p[0], p[1]) + my];
+    return [cx + (p[0] - cx) * sx + mx, p[1] + drop + shoulderShift * upper(p[1]) + pitchDrop * torsoUpper(p[1]) + zShift + pitchArcY(p[0], p[1]) + my];
   };
   const arms = armLift ? Object.fromEntries(SIDES.map(side => {
     const fallbackSide = (side === 'left') === leftFirst ? -1 : 1;
@@ -161,13 +174,18 @@ export function bodyYFrame(rig, pose, amount, shoulders = {}) {
     if (arms && region.startsWith('arm_')) return arms[region.slice(4)](p, depth);
     const radius = span * .48;
     const section = Math.sqrt(1 - clamp(Math.abs(p[0] - rig.chest[0]) / radius) ** 2);
-    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .18 : depth === 'back' ? -span * .18 : 0;
-    const shoulder = region.startsWith('arm_') && rig.arms?.[region.slice(4)]?.shoulder;
+    const z = typeof depth === 'number' ? clamp(depth, -radius, radius) : depth === 'front' ? span * .26 : depth === 'back' ? -span * .26 : 0;
+    const armSide = region.startsWith('arm_') ? region.slice(4) : null;
+    const shoulder = armSide ? (shoulders[armSide] ?? rig.arms?.[armSide]?.shoulder) : null;
     const shiftWeight = upper(shoulder ? shoulder[1] : p[1]);
-    const isArm = region.startsWith('arm_');
+    const pitchWeight = torsoUpper(shoulder ? shoulder[1] : p[1]);
+    const isArm = !!armSide;
     const [mx, my] = isArm ? [0, 0] : muscleOffset(p[0], p[1]);
     const arc = isArm ? 0 : pitchArcY(p[0], p[1]);
-    return [p[0] + mx, p[1] + drop + shoulderShift * shiftWeight + section * z * sinTilt * depthTaper(p[1]) + arc + my];
+    const cx = spineCenterX(shoulder ? shoulder[1] : p[1]);
+    const sx = isArm ? 1 : pitchScaleX(p[1]);
+    const armShiftX = shoulder ? (cx + (shoulder[0] - cx) * pitchScaleX(shoulder[1]) - shoulder[0]) : 0;
+    return [cx + (p[0] - cx) * sx + armShiftX + mx, p[1] + drop + shoulderShift * shiftWeight + pitchDrop * pitchWeight + section * z * sinTilt * depthTaper(p[1]) + arc + my];
   };
   return {
     map, legs, pelvis: translated(rig.pelvis, drop), chest: map({ region: 'upper_body' }, rig.chest),

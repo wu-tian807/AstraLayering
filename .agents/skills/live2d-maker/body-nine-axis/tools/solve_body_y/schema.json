@@ -96,6 +96,7 @@
         "downMax": { "type": "number", "minimum": -10, "maximum": 0 },
         "upMax": { "type": "number", "minimum": 0, "maximum": 10 },
         "squatKneeInward": { "type": "number", "minimum": 0, "maximum": 10 },
+        "squatShadow": { "type": "number", "minimum": 0, "maximum": 1 },
         "yDamping": { "type": "number", "minimum": 0.45, "maximum": 1.2 }
       }
     }

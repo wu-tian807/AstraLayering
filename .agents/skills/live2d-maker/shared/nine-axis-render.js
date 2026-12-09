@@ -18,7 +18,7 @@ export const createNineAxisBitmap = blob => createImageBitmap(blob, { premultipl
 // Premultiplied texel output without colour conversion keeps the source paint.
 // The grid (bbox) is larger than the texture; outside it clamp-to-edge would
 // smear the border texels into blocks, so those fragments are dropped.
-const vertexShader = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
+const vertexShader = 'attribute float restY;varying vec2 vUv;varying float vRestY;void main(){vUv=uv;vRestY=restY;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
 // Clipping (Cubism clip masks): the sources' alpha is first drawn into an
 // offscreen target of the canvas size; a clipped part multiplies its alpha by
 // that coverage, or by 1 − coverage when inverted. In the mask pass a part writes
@@ -61,10 +61,14 @@ vec4 samplePaint(vec2 uv, vec2 dx, vec2 dy) {
   return mix(paint, textureGrad(map, uv, dx, dy), reduce);
 }
 `;
-const paintUniforms = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;varying vec2 vUv;';
+const paintUniforms = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;uniform float squatShadow;uniform vec3 squatShadowBands;varying vec2 vUv;varying float vRestY;';
 const paintBounds = 'if(any(lessThan(vUv,vec2(0.0)))||any(greaterThan(vUv,vec2(1.0))))discard;';
 const applyPaint = 'float opacity=dim*paintOpacity;if(clipMode>0.5){float m=texture2D(clip,gl_FragCoord.xy/res).a;opacity*=clipMode>1.5?1.0-m:m;}'
-  + 'gl_FragColor=vec4(mix(c.rgb,vec3(0.25,0.85,1.0)*c.a,tint)*opacity,c.a*opacity);}';
+  + 'vec3 shaded=c.rgb;if(squatShadow>0.001){float ts=max(1.0,squatShadowBands.y-squatShadowBands.x);float ss=max(1.0,squatShadowBands.z-squatShadowBands.y);'
+  + 'float ub=smoothstep(squatShadowBands.x-ts*0.10,squatShadowBands.x+ts*0.12,vRestY)*(1.0-smoothstep(squatShadowBands.x+ts*0.25,squatShadowBands.x+ts*0.72,vRestY));'
+  + 'float kb=smoothstep(squatShadowBands.y-ts*0.14,squatShadowBands.y+ss*0.04,vRestY)*(1.0-smoothstep(squatShadowBands.y+ss*0.06,squatShadowBands.y+ss*0.38,vRestY));'
+  + 'float sh=clamp(ub*0.48+kb*0.38,0.0,0.62)*squatShadow;shaded*=mix(vec3(1.0),vec3(0.58,0.52,0.70),sh);}'
+  + 'gl_FragColor=vec4(mix(shaded,vec3(0.25,0.85,1.0)*c.a,tint)*opacity,c.a*opacity);}';
 const fragmentShader = paintUniforms + samplePaint
   + 'void main(){vec2 dx=dFdx(vUv),dy=dFdy(vUv);' + paintBounds
   + 'if(maskPass>0.5){float a=textureGrad(map,vUv,dx,dy).a;if(a<0.002)discard;gl_FragColor=vec4(a*paintOpacity);return;}vec4 c=samplePaint(vUv,dx,dy);if(c.a<0.002)discard;'
@@ -136,7 +140,8 @@ export function nativePaintPlan(native, meshes) {
 
 export function paintMesh(geometry, texture, fragment = fragmentShader) {
   const uniforms = { map: { value: texture }, dim: { value: 1 }, paintOpacity: { value: 1 }, clip: { value: null },
-    clipMode: { value: 0 }, maskPass: { value: 0 }, tint: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } };
+    clipMode: { value: 0 }, maskPass: { value: 0 }, tint: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
+    squatShadow: { value: 0 }, squatShadowBands: { value: new THREE.Vector3(0, 1, 2) } };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, premultipliedAlpha: true,
@@ -163,13 +168,16 @@ export function makePartMesh(part, image) {
   const grid = renderMeshSamples(part);
   const uvSource = grid.points;
   const uv = new Float32Array(uvSource.length);
+  const restY = new Float32Array(uvSource.length / 2);
   for (let i = 0; i < uv.length; i += 2) {
     uv[i] = (uvSource[i] - tx) / tw;
     uv[i + 1] = (uvSource[i + 1] - ty) / th;
+    restY[i / 2] = uvSource[i + 1];
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(uv.length / 2 * 3), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('restY', new THREE.BufferAttribute(restY, 1));
   g.setIndex(new THREE.BufferAttribute(meshIndices(grid.cols, grid.rows), 1));
   const t = paintTexture(new THREE.Texture(image), false);
   const m = paintMesh(g, t);
@@ -414,8 +422,10 @@ export class NineAxisRenderBase {
         if (!mesh) return [false];
         const u = mesh.material.uniforms;
         stamps.set(id, [visible.has(id), mesh.geometry.attributes.position.version,
-          mesh.position.x, mesh.position.y, u.map.value, u.map.value.version, u.paintOpacity.value, u.dim.value,
-          u.tint.value, u.clipMode.value, u.clip.value, maskRevisions.get(u.clip.value)]);
+          mesh.position.x, mesh.position.y, u.map.value, u.map.value.version, u.paintOpacity.value,
+          mesh.userData.opacityBoost ?? 1, u.dim.value, u.tint.value, u.clipMode.value, u.clip.value,
+          maskRevisions.get(u.clip.value), u.squatShadow.value,
+          u.squatShadowBands.value.x, u.squatShadowBands.value.y, u.squatShadowBands.value.z]);
       }
       return stamps.get(id);
     });
@@ -485,10 +495,11 @@ export class NineAxisRenderBase {
         const ids = layer.parts?.filter(id => visible.has(id));
         if (ids && !ids.length) continue;
         const inheritAlpha = layer.inheritAlpha || !!ids?.some(id => shadows?.has(id));
+        const effectiveOpacity = Math.min(1, layer.opacity * (ids?.length === 1 ? (this.meshes.get(ids[0])?.userData.opacityBoost ?? 1) : 1));
         // Multiply + inheritAlpha is algebraically exact via hardware
         // (DstColor, OneMinusSrcAlpha; Zero, One) blending straight into dst.
         if (ids?.length === 1 && !layer.masks?.length && layer.blend === 'multiply' && inheritAlpha) {
-          direct.push({ id: ids[0], multiply: true, opacity: layer.opacity });
+          direct.push({ id: ids[0], multiply: true, opacity: effectiveOpacity });
           continue;
         }
         paint(direct, dst, false, scissor); direct = [];
@@ -520,10 +531,10 @@ export class NineAxisRenderBase {
           mask = target(depth + ':mask'); clear(mask, srcScissor); paint([id], mask, false, srcScissor);
         }
         if (!needsApply) {
-          blendOver(dst, source, layer.opacity, mask, srcScissor);
+          blendOver(dst, source, effectiveOpacity, mask, srcScissor);
         } else {
           out ??= target(depth + ':b');
-          apply(out, dst, source, layer.opacity, blendModes[layer.blend], inheritAlpha, mask, scissor);
+          apply(out, dst, source, effectiveOpacity, blendModes[layer.blend], inheritAlpha, mask, scissor);
           [dst, out] = [out, dst];
         }
       }

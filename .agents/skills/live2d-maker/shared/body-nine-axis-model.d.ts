@@ -53,9 +53,18 @@ export interface BodyYDynamics {
   downMax?: number;
   upMax?: number;
   squatKneeInward?: number;
+  squatShadow?: number;
   yDamping?: number;
 }
 export type ResolvedBodyYDynamics = Required<BodyYDynamics>;
+
+export interface BodySquatShadowSpec {
+  parts: string[];
+  hipY: number;
+  kneeY: number;
+  ankleY: number;
+  partBands?: Record<string, [number, number, number]>;
+}
 
 export interface BodyLeanDynamics {
   holdStiffness?: number;
@@ -88,6 +97,7 @@ export interface BodyNineAxis {
   headCoupling?: BodyHeadCoupling;
   secondaryCoupling?: BodySecondaryCoupling;
   yDynamics?: BodyYDynamics;
+  squatShadow?: BodySquatShadowSpec;
   leanDynamics?: BodyLeanDynamics;
   parameters?: any[];
   levels: { id: string; name?: string; includes: BodyLevel[] }[];
@@ -110,6 +120,8 @@ export function resolveBodyYDynamics(doc?: Pick<BodyNineAxis, 'yDynamics' | 'hea
 export function validateBodyYDynamics(value: unknown): BodyYDynamics;
 export function evaluateBodyYSquatKneeInward(doc: BodyNineAxis, y?: number,
   options?: { secondaryCoupling?: boolean; dynamics?: BodyYDynamics }): number;
+export function evaluateBodyYSquatShadow(doc: BodyNineAxis, y?: number,
+  options?: { dynamics?: BodyYDynamics }): number;
 export function settleBodyYSpring(current: number, velocity: number, target: number, ms: number, lagMs: number,
   range?: { min: number; max: number }, damping?: number): { value: number; velocity: number; settled: boolean };
 export function resolveBodyLeanDynamics(doc?: Pick<BodyNineAxis, 'leanDynamics'>): ResolvedBodyLeanDynamics;
@@ -119,6 +131,7 @@ export type BodyPose = { x: number; y: number; z: number };
 export type BodyCoupledPoseInput = Partial<BodyPose> & { kneeInward?: number; head?: Partial<BodyPose> };
 export type BodyCoupledPose = BodyPose & {
   kneeInward: number;
+  squatShadow: number;
   head: BodyPose;
   channels: { inducedHeadZ: number; bodyZPrimary: number; bodyZSecondary: number };
   timing: { primaryLagMs: number; secondaryLagMs: number; yDamping: number };

@@ -940,7 +940,7 @@ test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics
   const f = await fixture(t);
   await f.addY({
     kneeInward: { kneeInwardPx: 6 },
-    yDynamics: { downMax: -10, upMax: 10, squatKneeInward: 6, yDamping: 0.65 },
+    yDynamics: { downMax: -10, upMax: 10, squatKneeInward: 6, squatShadow: 0.55, yDamping: 0.65 },
   });
   const page = await openPage(t);
   if (!page) return;
@@ -951,7 +951,9 @@ test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics().bodyNineAxis);
   assert.equal(await page.locator('#body-nine-axis-kneeInward-row').isVisible(), true);
   assert.equal(await page.locator('#body-nine-axis-y-squat-knee-row').isVisible(), true);
+  assert.equal(await page.locator('#body-nine-axis-y-squat-shadow-row').isVisible(), true);
   assert.equal((await diag()).yDynamics.squatKneeInward, 6);
+  assert.equal((await diag()).yDynamics.squatShadow, 0.55);
   assert.equal((await diag()).pose.kneeInward, 0);
 
   // Squatting Body Y=-10 automatically drives kneeInward to squatKneeInward (6).
@@ -967,9 +969,11 @@ test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics
   assert.equal((await diag()).pose.kneeInward, 8);
   await page.locator('#body-nine-axis-kneeInward').fill('6');
 
-  // Live preview tuning: setting squatKneeInward=0 switches smoothly to straight-leg squat.
+  // Live preview tuning: setting squatKneeInward=0 switches smoothly to straight-leg squat, and squatShadow updates live.
   await page.locator('#body-nine-axis-y-squat-knee').fill('0');
   assert.equal((await diag()).pose.kneeInward, 0);
+  await page.locator('#body-nine-axis-y-squat-shadow').fill('0.85');
+  assert.equal((await diag()).yDynamics.squatShadow, 0.85);
 
   // Direct kneeInward axis slider stays independently controllable even when squatKneeInward=0.
   await page.locator('#body-nine-axis-kneeInward-keys [data-key="10"]').click();
@@ -979,6 +983,7 @@ test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics
   await page.locator('#body-nine-axis-reset').click();
   await page.locator('#body-nine-axis-y-limits-reset').click();
   assert.equal((await diag()).yDynamics.squatKneeInward, 6);
+  assert.equal((await diag()).yDynamics.squatShadow, 0.55);
   await page.locator('#body-nine-axis-y-keys [data-key="-10"]').click();
   assert.equal((await diag()).pose.kneeInward, 6);
 

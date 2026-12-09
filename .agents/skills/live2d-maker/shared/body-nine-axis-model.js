@@ -81,6 +81,7 @@ export const DEFAULT_BODY_Y_DYNAMICS = Object.freeze({
   downMax: -6.8,
   upMax: 6.8,
   squatKneeInward: 0,
+  squatShadow: 0.4,
   yDamping: 0.85,
 });
 
@@ -101,6 +102,7 @@ export function validateBodyYDynamics(value) {
     downMax: [-10, 0],
     upMax: [0, 10],
     squatKneeInward: [0, 10],
+    squatShadow: [0, 1],
     yDamping: [0.45, 1.2],
   };
   for (const [key, input] of Object.entries(value)) {
@@ -123,6 +125,16 @@ export function evaluateBodyYSquatKneeInward(doc, y = 0, options = {}) {
   const t = Math.min(1, Math.abs(y) / denom);
   // Progressive curve: tiny head nods keep knees nearly straight while deeper squats tuck smoothly.
   return clampCoupledAxis(dyn.squatKneeInward * Math.pow(t, 1.2), range);
+}
+
+export function evaluateBodyYSquatShadow(doc, y = 0, options = {}) {
+  if (!Number.isFinite(y) || y >= 0) return 0;
+  if (!doc?.squatShadow?.parts?.length) return 0;
+  const dyn = options.dynamics ? { ...resolveBodyYDynamics(doc), ...options.dynamics } : resolveBodyYDynamics(doc);
+  if (!(dyn.squatShadow > 0)) return 0;
+  const denom = Math.abs(dyn.downMax) > 0 ? Math.abs(dyn.downMax) : BODY_AXIS_LIMIT;
+  const t = Math.min(1, Math.abs(y) / denom);
+  return Math.max(0, Math.min(1, dyn.squatShadow * Math.pow(t, 1.15)));
 }
 
 const BODY_Y_SPRING_OMEGA_SCALE = 1.45;
@@ -232,6 +244,16 @@ export function validateBodyNineAxis(doc) {
   if (doc.headCoupling !== undefined) validateBodyHeadCoupling(doc.headCoupling);
   if (doc.secondaryCoupling !== undefined) validateSecondaryCoupling(doc.secondaryCoupling);
   if (doc.yDynamics !== undefined) validateBodyYDynamics(doc.yDynamics);
+  if (doc.squatShadow !== undefined) {
+    const ss = doc.squatShadow;
+    const validBand = b => Array.isArray(b) && b.length === 3 && b.every(Number.isFinite) && b[1] > b[0] && b[2] > b[1];
+    if (!validObject(ss) || !Array.isArray(ss.parts) || ss.parts.some(id => typeof id !== 'string' || !id)
+      || !Number.isFinite(ss.hipY) || !Number.isFinite(ss.kneeY) || !Number.isFinite(ss.ankleY)
+      || !(ss.kneeY > ss.hipY && ss.ankleY > ss.kneeY)
+      || (ss.partBands !== undefined && (!validObject(ss.partBands) || Object.values(ss.partBands).some(b => !validBand(b))))) {
+      throw Error('身体九轴 squatShadow 须包含有效的 leg parts 与递增的 hipY / kneeY / ankleY');
+    }
+  }
   if (doc.leanDynamics !== undefined) validateBodyLeanDynamics(doc.leanDynamics);
   if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
@@ -676,7 +698,8 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   const secondary = options.secondaryCoupling !== false;
   if (options.coupleHead !== true) {
     const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
-    return { ...body, kneeInward, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
+    const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+    return { ...body, kneeInward, squatShadow, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
       channels: { inducedHeadZ: 0, bodyZPrimary: body.z, bodyZSecondary: 0 },
       timing: { primaryLagMs: 0, secondaryLagMs: 0, yDamping: yDyn.yDamping } };
   }
@@ -727,7 +750,8 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);
   }
   const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
-  return { ...body, kneeInward, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
+  const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+  return { ...body, kneeInward, squatShadow, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
     timing: { primaryLagMs: lagMs, secondaryLagMs: bodyXToZ.lagMs, yDamping: yDyn.yDamping } };
 }
 

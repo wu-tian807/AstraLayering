@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import {
   DEFAULT_BODY_LEAN_DYNAMICS, DEFAULT_BODY_Y_DYNAMICS, bodyCapabilities, bodyKeyformAt, createBodyPointDeformer,
-  evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyPoints, evaluateBodyYSquatKneeInward,
+  evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyPoints, evaluateBodyYSquatKneeInward, evaluateBodyYSquatShadow,
   evaluateHeadMountPose, hasBodySecondaryCoupling, lattice, resolveBodyHeadCoupling, resolveBodyLeanDynamics,
   resolveBodySecondaryCoupling, resolveBodyYDynamics, settleBodyYSpring, validateBodyNineAxis, type BodyNineAxis,
 } from '../../shared/body-nine-axis-model.js';
@@ -180,8 +180,8 @@ test('Body Y supports explicit thighRatio, skirtDrop, independent kneeInward, yD
   assert.ok(highKneeDrop < lowKneeDrop - 2, 'higher thighRatio keeps knee higher while thigh foreshortens more');
 
   // yDynamics: downMax/upMax directly set applied look-down/look-up reach, squatKneeInward defaults to 0 for upright/male models.
-  const maleDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -4.5, upMax: 4, squatKneeInward: 0, yDamping: .98 } }).doc;
-  const girlDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -8, upMax: 8, squatKneeInward: 6, yDamping: .60 } }).doc;
+  const maleDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -4.5, upMax: 4, squatKneeInward: 0, squatShadow: .6, yDamping: .98 } }).doc;
+  const girlDoc = solveBodyY(doc(), rig, { ...solveY, yDynamics: { downMax: -8, upMax: 8, squatKneeInward: 6, squatShadow: .4, yDamping: .60 } }).doc;
   assert.equal(resolveBodyYDynamics(maleDoc).squatKneeInward, 0);
   assert.equal(resolveBodyYDynamics(maleDoc).downMax, -4.5);
   assert.equal(evaluateBodyYSquatKneeInward(maleDoc, -4.5), 0);
@@ -190,6 +190,30 @@ test('Body Y supports explicit thighRatio, skirtDrop, independent kneeInward, yD
   close([evaluateBodyYSquatKneeInward(girlDoc, -8)], [6], .01);
   assert.ok(evaluateBodyYSquatKneeInward(girlDoc, -4) > 0 && evaluateBodyYSquatKneeInward(girlDoc, -4) < 3);
   close([evaluateBodyYSquatKneeInward(girlDoc, -0.5, { dynamics: { downMax: -0.5, squatKneeInward: 8 } })], [8], .01);
+  // Squat shadow spec is populated on full-body solves and scales smoothly only when Y < 0.
+  assert.deepEqual(maleDoc.squatShadow?.parts, ['leg_left', 'leg_right']);
+  assert.equal(evaluateBodyYSquatShadow(maleDoc, 0), 0);
+  assert.equal(evaluateBodyYSquatShadow(maleDoc, 4), 0);
+  close([evaluateBodyYSquatShadow(maleDoc, -4.5)], [.6], .01);
+  assert.ok(evaluateBodyYSquatShadow(maleDoc, -2.25) > .2 && evaluateBodyYSquatShadow(maleDoc, -2.25) < .4);
+
+  // Upper-body pitch perspective compresses chest-to-pelvis vertically and widens shoulders slightly on +upperPitch.
+  const pitchDoc = solveBodyY(doc(), rig, {
+    down: { pelvisDrop: 8, upperPitch: 8, shoulderShift: 0 },
+    up: { pelvisDrop: -2, upperPitch: -6, shoulderShift: 0 },
+  }).doc;
+  const torsoPart = pitchDoc.parts.find(p => p.id === 'torso')!;
+  const deformPitchDown = createBodyPointDeformer(pitchDoc, 0, -10);
+  const deformPitchUp = createBodyPointDeformer(pitchDoc, 0, 10);
+  const shoulderDownL = deformPitchDown(torsoPart, Float32Array.from([70, 66]));
+  const shoulderDownR = deformPitchDown(torsoPart, Float32Array.from([130, 66]));
+  const shoulderUpL = deformPitchUp(torsoPart, Float32Array.from([70, 66]));
+  const shoulderUpR = deformPitchUp(torsoPart, Float32Array.from([130, 66]));
+  assert.ok((shoulderDownR[0] - shoulderDownL[0]) > 60.5, 'forward pitch widens upper-chest trapezoid slightly');
+  assert.ok((shoulderUpR[0] - shoulderUpL[0]) < 59.5, 'upward pitch narrows upper-chest trapezoid slightly');
+  const chestDownY = deformPitchDown(torsoPart, Float32Array.from([100, 66]))[1];
+  const pelvisDownY = deformPitchDown(torsoPart, Float32Array.from([100, 110]))[1];
+  assert.ok((pelvisDownY - chestDownY) < (110 - 66) - 1, 'forward pitch compresses chest-to-pelvis vertical span');
 
   // Coupled head.y maps linearly to yDynamics downMax/upMax and applies squatKneeInward & yDamping.
   const maleCoupled = evaluateBodyCoupledPose(maleDoc, undefined, { head: { y: -25 } }, { coupleHead: true });
