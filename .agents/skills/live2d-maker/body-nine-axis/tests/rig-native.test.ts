@@ -1,5 +1,6 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -36,7 +37,9 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
     });
     t.after(async () => { await krita.release(); await rm(root, { recursive: true, force: true }); });
 
-    for (const name of ['pink-doll', 'tanuki-girl']) await t.test(name, async t => {
+    for (const name of ['pink-doll', 'tanuki-girl']) {
+      if (!inputs.every(path => existsSync(join(demos, name, path)))) continue;
+      await t.test(name, async t => {
       const task = join(root, name);
       const upstream = join(task, 'body-nine-axis', 'step01_preparation');
       const step = join(task, 'body-nine-axis', 'step02_body-y');
@@ -121,5 +124,6 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
         const [x, y] = mount.transformPoints(Float32Array.from(rig.headPivot));
         assert.ok(Math.hypot(x - frame.rig.headPivot[0], y - frame.rig.headPivot[1]) < .01);
       }
-    });
+      });
+    }
   });

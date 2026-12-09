@@ -1,0 +1,24 @@
+{
+  "changed": [
+    "tail · 0",
+    "hair/back_hair · 14",
+    "face/ears/ear_right/ear_fur · 19",
+    "neck · 22",
+    "body/torso · 24.75",
+    "arms/arm_left/upper_arm · 25",
+    "arms/arm_right/upper_arm · 26",
+    "arms/arm_left/forearm · 31",
+    "arms/arm_right/forearm · 32",
+    "body/torso · 32.5",
+    "body/torso · 34",
+    "body/breast · 35",
+    "arms/arm_left/hand/thumb · 42",
+    "arms/arm_right/hand/thumb · 43",
+    "arms/arm_left/hand/index_finger · 44",
+    "arms/arm_right/hand/index_finger · 45",
+    "arms/arm_left/hand/palm · 46",
+    "arms/arm_right/hand/palm · 47",
+    "headphones/earcups/earcup_right · 59"
+  ],
+  "opening_mask_pixels_match_prior": true
+}

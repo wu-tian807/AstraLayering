@@ -1,0 +1,50 @@
+{
+  "canvas": [
+    2752,
+    4096
+  ],
+  "same_tree_names_uuids_order_visibility_clip": true,
+  "same_raw_paint_and_mask_pixels": true,
+  "same_default_composite_pixels": true,
+  "paint_layers": 88,
+  "groups": 1,
+  "native_mask_toggles": [
+    {
+      "owner": "face/mouth · 口内 · 61–64",
+      "mask": "闭口 · 上下唇开口",
+      "changes": 1850
+    },
+    {
+      "owner": "face/eyes/eye_left/sclera · 65",
+      "mask": "eye_left · 眼睛开口",
+      "changes": 192
+    },
+    {
+      "owner": "face/eyes/eye_right/sclera · 66",
+      "mask": "eye_right · 眼睛开口",
+      "changes": 216
+    },
+    {
+      "owner": "face/eyes/eye_left/iris · 67",
+      "mask": "eye_left · 眼睛开口",
+      "changes": 544
+    },
+    {
+      "owner": "face/eyes/eye_right/iris · 68",
+      "mask": "eye_right · 眼睛开口",
+      "changes": 279
+    },
+    {
+      "owner": "face/eyes/eye_left/highlight · 69",
+      "mask": "eye_left · 眼睛开口",
+      "changes": 0
+    },
+    {
+      "owner": "face/eyes/eye_right/highlight · 70",
+      "mask": "eye_right · 眼睛开口",
+      "changes": 0
+    }
+  ],
+  "projection_sha256": "01b82c6446e0187d63654496f09bc6c86ad2679161a98e13cb2c031b8178f4d3",
+  "export": "raster-layering/step02/character-soft-edges.png"
+}

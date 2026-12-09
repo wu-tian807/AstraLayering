@@ -1,0 +1,39 @@
+{
+  "image": "raster-layering/step01/review-evidence/review-02/torso/projection.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-02/torso/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-02/torso/regions.json",
+  "regions": [
+    {
+      "id": "R01",
+      "bounds": [
+        1152,
+        1744,
+        507,
+        133
+      ],
+      "layers": [
+        "body/torso · 34",
+        "body/torso · 32.5",
+        "pelvis · 33"
+      ],
+      "description": "躯干 34 在 y1759 断开整行，单独合并躯干时横向透底，复装骨盆后两侧仍漏底，且入裤口前腰缘有几处截面台阶。",
+      "crop": [
+        1136,
+        1728,
+        539,
+        165
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/torso/R01-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/torso/R01-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/torso/R01-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

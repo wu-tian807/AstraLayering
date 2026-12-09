@@ -1,0 +1,37 @@
+{
+  "image": "raster-layering/step01/review-evidence/review-02/earcup/projection.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-02/earcup/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-02/earcup/regions.json",
+  "regions": [
+    {
+      "id": "R13",
+      "bounds": [
+        1193,
+        1039,
+        162,
+        221
+      ],
+      "layers": [
+        "headphones/earcup_right · 59"
+      ],
+      "description": "画面左耳罩独显时，深色壳后缘带玫粉色弧条，底缘带肉粉色短边和斑点，随耳罩一起移动。",
+      "crop": [
+        1181,
+        1027,
+        186,
+        245
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/earcup/R13-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/earcup/R13-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/earcup/R13-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

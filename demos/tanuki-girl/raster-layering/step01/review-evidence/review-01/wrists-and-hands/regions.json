@@ -1,0 +1,115 @@
+{
+  "image": "raster-layering/step01/workspace/independent-review/hands-and-wrists-canvas.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/regions.json",
+  "regions": [
+    {
+      "id": "R08",
+      "bounds": [
+        727,
+        1948,
+        119,
+        96
+      ],
+      "layers": [
+        "arms/arm_right/forearm · 32",
+        "arms/arm_right/hand/palm · 47"
+      ],
+      "description": "摘掉腕饰后，画面左手腕掌根的圆帽沿和两侧台阶可见。",
+      "crop": [
+        704,
+        1925,
+        165,
+        142
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R08-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R08-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R08-comparison.png"
+      }
+    },
+    {
+      "id": "R09",
+      "bounds": [
+        1961,
+        1940,
+        113,
+        113
+      ],
+      "layers": [
+        "arms/arm_left/forearm · 31",
+        "arms/arm_left/hand/palm · 46"
+      ],
+      "description": "画面右手掌根覆盖端的圆弧边露出，掌根与前臂外弧在交点转折。",
+      "crop": [
+        1938,
+        1917,
+        159,
+        159
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R09-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R09-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R09-comparison.png"
+      }
+    },
+    {
+      "id": "R10",
+      "bounds": [
+        634,
+        2033,
+        195,
+        107
+      ],
+      "layers": [
+        "arms/arm_right/hand/palm · 47",
+        "arms/arm_right/hand/index_finger · 45",
+        "arms/arm_right/hand/thumb · 43"
+      ],
+      "description": "画面左手掌在食指和拇指交界露出几何直边和横向压边。",
+      "crop": [
+        611,
+        2010,
+        241,
+        153
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R10-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R10-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R10-comparison.png"
+      }
+    },
+    {
+      "id": "R11",
+      "bounds": [
+        2019,
+        2028,
+        162,
+        123
+      ],
+      "layers": [
+        "arms/arm_left/hand/palm · 46",
+        "arms/arm_left/hand/index_finger · 44",
+        "arms/arm_left/hand/thumb · 42"
+      ],
+      "description": "画面右手掌在食指和拇指根露出各自圆帽及虎口压边。",
+      "crop": [
+        1996,
+        2005,
+        208,
+        169
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R11-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R11-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/wrists-and-hands/R11-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

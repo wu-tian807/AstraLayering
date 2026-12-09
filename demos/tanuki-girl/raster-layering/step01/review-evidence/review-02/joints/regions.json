@@ -1,0 +1,216 @@
+{
+  "image": "raster-layering/step01/review-evidence/review-02/joints/projection.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-02/joints/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-02/joints/regions.json",
+  "regions": [
+    {
+      "id": "R04",
+      "bounds": [
+        1060,
+        1170,
+        220,
+        220
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm · 26",
+        "body/torso · 34"
+      ],
+      "description": "画面左肩拿掉辫子和耳罩后，躯干插接片在上臂前从肩顶切至胸口，留下一条 S 形遮挡边。",
+      "crop": [
+        1040,
+        1150,
+        260,
+        260
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R04-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R04-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R04-comparison.png"
+      }
+    },
+    {
+      "id": "R05",
+      "bounds": [
+        1542,
+        1171,
+        178,
+        220
+      ],
+      "layers": [
+        "body/torso · 24.75",
+        "body/torso · 34",
+        "arms/arm_left/upper_arm · 25"
+      ],
+      "description": "画面右肩外弧有搭接凸阶，肩内用同件分片合并仍能读出两个补片界线。",
+      "crop": [
+        1522,
+        1151,
+        218,
+        260
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R05-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R05-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R05-comparison.png"
+      }
+    },
+    {
+      "id": "R06",
+      "bounds": [
+        970,
+        1560,
+        139,
+        104
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm · 26",
+        "arms/arm_right/forearm · 32"
+      ],
+      "description": "画面左肘的前臂近端呈斜切平帽，叠放后两侧轮廓折点和近端盖边可见。",
+      "crop": [
+        950,
+        1540,
+        179,
+        144
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R06-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R06-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R06-comparison.png"
+      }
+    },
+    {
+      "id": "R07",
+      "bounds": [
+        1725,
+        1558,
+        145,
+        121
+      ],
+      "layers": [
+        "arms/arm_left/upper_arm · 25",
+        "arms/arm_left/forearm · 31"
+      ],
+      "description": "画面右肘两条外轮廓在接头折断，露出近端斜向边界；上臂独显肘端可见贴补色块。",
+      "crop": [
+        1705,
+        1538,
+        185,
+        161
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R07-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R07-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R07-comparison.png"
+      }
+    },
+    {
+      "id": "R08",
+      "bounds": [
+        741,
+        1938,
+        112,
+        102
+      ],
+      "layers": [
+        "arms/arm_right/forearm · 32",
+        "arms/arm_right/hand/palm · 47"
+      ],
+      "description": "画面左腕摘环后，掌根形成外凸台阶和跨腕的弧形帽边。",
+      "crop": [
+        721,
+        1918,
+        152,
+        142
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R08-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R08-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R08-comparison.png"
+      }
+    },
+    {
+      "id": "R09",
+      "bounds": [
+        1975,
+        1939,
+        106,
+        111
+      ],
+      "layers": [
+        "arms/arm_left/forearm · 31",
+        "arms/arm_left/hand/palm · 46"
+      ],
+      "description": "画面右腕摘环后，内侧的腕线被掌根切成尖凸折点。",
+      "crop": [
+        1955,
+        1919,
+        146,
+        151
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R09-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R09-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R09-comparison.png"
+      }
+    },
+    {
+      "id": "R10",
+      "bounds": [
+        651,
+        2044,
+        143,
+        82
+      ],
+      "layers": [
+        "arms/arm_right/hand/palm · 47",
+        "arms/arm_right/hand/index_finger · 45",
+        "arms/arm_right/hand/thumb · 43"
+      ],
+      "description": "画面左掌的直切线横过食指根，虎口转至拇指处仍有尖脚与横贴边。",
+      "crop": [
+        631,
+        2024,
+        183,
+        122
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R10-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R10-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R10-comparison.png"
+      }
+    },
+    {
+      "id": "R11",
+      "bounds": [
+        2012,
+        2048,
+        152,
+        96
+      ],
+      "layers": [
+        "arms/arm_left/hand/palm · 46",
+        "arms/arm_left/hand/index_finger · 44",
+        "arms/arm_left/hand/thumb · 42"
+      ],
+      "description": "画面右掌掌根沿虎口露出数段小台阶，拇指根有一段横向接边。",
+      "crop": [
+        1992,
+        2028,
+        192,
+        136
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/joints/R11-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/joints/R11-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/joints/R11-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}
