@@ -85,6 +85,24 @@ export const DEFAULT_BODY_Y_DYNAMICS = Object.freeze({
   yDamping: 0.85,
 });
 
+export const DEFAULT_BODY_SQUAT_SHADOW_STYLE = Object.freeze({
+  tint: Object.freeze([0.58, 0.52, 0.70]),
+  upperWeight: 0.48,
+  kneeWeight: 0.38,
+  maxShade: 0.62,
+  castBoost: 0.35,
+});
+
+export function resolveBodySquatShadowStyle(spec) {
+  return {
+    tint: spec?.tint ? [...spec.tint] : [...DEFAULT_BODY_SQUAT_SHADOW_STYLE.tint],
+    upperWeight: spec?.upperWeight ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.upperWeight,
+    kneeWeight: spec?.kneeWeight ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.kneeWeight,
+    maxShade: spec?.maxShade ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.maxShade,
+    castBoost: spec?.castBoost ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.castBoost,
+  };
+}
+
 export function resolveBodyYDynamics(doc) {
   const saved = doc?.yDynamics;
   if (saved) return { ...DEFAULT_BODY_Y_DYNAMICS, ...saved };
@@ -247,11 +265,18 @@ export function validateBodyNineAxis(doc) {
   if (doc.squatShadow !== undefined) {
     const ss = doc.squatShadow;
     const validBand = b => Array.isArray(b) && b.length === 3 && b.every(Number.isFinite) && b[1] > b[0] && b[2] > b[1];
+    const validTint = t => Array.isArray(t) && t.length === 3 && t.every(v => Number.isFinite(v) && v >= 0 && v <= 1);
+    const validUnit = v => Number.isFinite(v) && v >= 0 && v <= 1;
     if (!validObject(ss) || !Array.isArray(ss.parts) || ss.parts.some(id => typeof id !== 'string' || !id)
       || !Number.isFinite(ss.hipY) || !Number.isFinite(ss.kneeY) || !Number.isFinite(ss.ankleY)
       || !(ss.kneeY > ss.hipY && ss.ankleY > ss.kneeY)
-      || (ss.partBands !== undefined && (!validObject(ss.partBands) || Object.values(ss.partBands).some(b => !validBand(b))))) {
-      throw Error('身体九轴 squatShadow 须包含有效的 leg parts 与递增的 hipY / kneeY / ankleY');
+      || (ss.partBands !== undefined && (!validObject(ss.partBands) || Object.values(ss.partBands).some(b => !validBand(b))))
+      || (ss.tint !== undefined && !validTint(ss.tint))
+      || (ss.upperWeight !== undefined && !validUnit(ss.upperWeight))
+      || (ss.kneeWeight !== undefined && !validUnit(ss.kneeWeight))
+      || (ss.maxShade !== undefined && !validUnit(ss.maxShade))
+      || (ss.castBoost !== undefined && !validUnit(ss.castBoost))) {
+      throw Error('身体九轴 squatShadow 须包含有效的 leg parts、递增的 hipY / kneeY / ankleY 与合法明暗参数');
     }
   }
   if (doc.leanDynamics !== undefined) validateBodyLeanDynamics(doc.leanDynamics);

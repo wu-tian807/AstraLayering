@@ -190,8 +190,13 @@ test('Body Y supports explicit thighRatio, skirtDrop, independent kneeInward, yD
   close([evaluateBodyYSquatKneeInward(girlDoc, -8)], [6], .01);
   assert.ok(evaluateBodyYSquatKneeInward(girlDoc, -4) > 0 && evaluateBodyYSquatKneeInward(girlDoc, -4) < 3);
   close([evaluateBodyYSquatKneeInward(girlDoc, -0.5, { dynamics: { downMax: -0.5, squatKneeInward: 8 } })], [8], .01);
-  // Squat shadow spec is populated on full-body solves and scales smoothly only when Y < 0.
+  // Squat shadow spec (including shading tint and weights) is populated on full-body solves and scales smoothly only when Y < 0.
   assert.deepEqual(maleDoc.squatShadow?.parts, ['leg_left', 'leg_right']);
+  assert.deepEqual(maleDoc.squatShadow?.tint, [0.58, 0.52, 0.70]);
+  assert.equal(maleDoc.squatShadow?.upperWeight, 0.48);
+  assert.equal(maleDoc.squatShadow?.kneeWeight, 0.38);
+  assert.equal(maleDoc.squatShadow?.maxShade, 0.62);
+  assert.equal(maleDoc.squatShadow?.castBoost, 0.35);
   assert.equal(evaluateBodyYSquatShadow(maleDoc, 0), 0);
   assert.equal(evaluateBodyYSquatShadow(maleDoc, 4), 0);
   close([evaluateBodyYSquatShadow(maleDoc, -4.5)], [.6], .01);

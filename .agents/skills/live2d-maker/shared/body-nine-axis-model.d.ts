@@ -58,12 +58,25 @@ export interface BodyYDynamics {
 }
 export type ResolvedBodyYDynamics = Required<BodyYDynamics>;
 
+export interface BodySquatShadowStyle {
+  tint: [number, number, number];
+  upperWeight: number;
+  kneeWeight: number;
+  maxShade: number;
+  castBoost: number;
+}
+
 export interface BodySquatShadowSpec {
   parts: string[];
   hipY: number;
   kneeY: number;
   ankleY: number;
   partBands?: Record<string, [number, number, number]>;
+  tint?: [number, number, number];
+  upperWeight?: number;
+  kneeWeight?: number;
+  maxShade?: number;
+  castBoost?: number;
 }
 
 export interface BodyLeanDynamics {
@@ -113,7 +126,9 @@ export function bodyDescendants(doc: BodyNineAxis, id: string): Set<string>;
 export function validateBodyNineAxis(doc: any): BodyNineAxis;
 export function validateBodyHeadCoupling(coupling: unknown): BodyHeadCoupling;
 export const DEFAULT_BODY_Y_DYNAMICS: Readonly<ResolvedBodyYDynamics>;
+export const DEFAULT_BODY_SQUAT_SHADOW_STYLE: Readonly<BodySquatShadowStyle>;
 export const DEFAULT_BODY_LEAN_DYNAMICS: Readonly<ResolvedBodyLeanDynamics>;
+export function resolveBodySquatShadowStyle(spec?: Partial<BodySquatShadowStyle>): BodySquatShadowStyle;
 export function resolveBodyHeadCoupling(doc?: Pick<BodyNineAxis, 'headCoupling'>): ResolvedBodyHeadCoupling;
 export function resolveBodySecondaryCoupling(doc?: Pick<BodyNineAxis, 'secondaryCoupling'>): ResolvedBodySecondaryCoupling;
 export function resolveBodyYDynamics(doc?: Pick<BodyNineAxis, 'yDynamics' | 'headCoupling'>): ResolvedBodyYDynamics;

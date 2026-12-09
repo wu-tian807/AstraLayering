@@ -1,6 +1,6 @@
 import {
-  BODY_AXIS_LIMIT, bodyKeyformAt, bodyNodes, checkBodyWarpGeometry, resolveBodyYDynamics,
-  validateBodyNineAxis, validateBodyYDynamics,
+  BODY_AXIS_LIMIT, bodyKeyformAt, bodyNodes, checkBodyWarpGeometry, resolveBodySquatShadowStyle,
+  resolveBodyYDynamics, validateBodyNineAxis, validateBodyYDynamics,
 } from '../../shared/body-nine-axis-model.js';
 import { BODY_KNEE_INWARD_KEYS, clamp, object } from '../../shared/body-pose/common.js';
 import { bodyKneeInwardFrame, bodyYFrame, validateBodyKneeInwardPose, validateBodyYPose } from '../../shared/body-pose/y.js';
@@ -193,6 +193,7 @@ export function solveBodyY(source, calibration, inputs, options = {}) {
       doc.squatShadow = {
         parts: legParts, hipY, kneeY, ankleY,
         ...(Object.keys(partBands).length ? { partBands } : {}),
+        ...resolveBodySquatShadowStyle(doc.squatShadow),
       };
     } else {
       delete doc.squatShadow;

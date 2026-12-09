@@ -61,13 +61,13 @@ vec4 samplePaint(vec2 uv, vec2 dx, vec2 dy) {
   return mix(paint, textureGrad(map, uv, dx, dy), reduce);
 }
 `;
-const paintUniforms = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;uniform float squatShadow;uniform vec3 squatShadowBands;varying vec2 vUv;varying float vRestY;';
+const paintUniforms = 'uniform sampler2D map;uniform sampler2D clip;uniform float dim;uniform float paintOpacity;uniform float clipMode;uniform float maskPass;uniform float tint;uniform vec2 res;uniform float squatShadow;uniform vec3 squatShadowBands;uniform vec3 squatShadowTint;uniform vec3 squatShadowWeights;varying vec2 vUv;varying float vRestY;';
 const paintBounds = 'if(any(lessThan(vUv,vec2(0.0)))||any(greaterThan(vUv,vec2(1.0))))discard;';
 const applyPaint = 'float opacity=dim*paintOpacity;if(clipMode>0.5){float m=texture2D(clip,gl_FragCoord.xy/res).a;opacity*=clipMode>1.5?1.0-m:m;}'
   + 'vec3 shaded=c.rgb;if(squatShadow>0.001){float ts=max(1.0,squatShadowBands.y-squatShadowBands.x);float ss=max(1.0,squatShadowBands.z-squatShadowBands.y);'
   + 'float ub=smoothstep(squatShadowBands.x-ts*0.10,squatShadowBands.x+ts*0.12,vRestY)*(1.0-smoothstep(squatShadowBands.x+ts*0.25,squatShadowBands.x+ts*0.72,vRestY));'
   + 'float kb=smoothstep(squatShadowBands.y-ts*0.14,squatShadowBands.y+ss*0.04,vRestY)*(1.0-smoothstep(squatShadowBands.y+ss*0.06,squatShadowBands.y+ss*0.38,vRestY));'
-  + 'float sh=clamp(ub*0.48+kb*0.38,0.0,0.62)*squatShadow;shaded*=mix(vec3(1.0),vec3(0.58,0.52,0.70),sh);}'
+  + 'float sh=clamp(ub*squatShadowWeights.x+kb*squatShadowWeights.y,0.0,squatShadowWeights.z)*squatShadow;shaded*=mix(vec3(1.0),squatShadowTint,sh);}'
   + 'gl_FragColor=vec4(mix(shaded,vec3(0.25,0.85,1.0)*c.a,tint)*opacity,c.a*opacity);}';
 const fragmentShader = paintUniforms + samplePaint
   + 'void main(){vec2 dx=dFdx(vUv),dy=dFdy(vUv);' + paintBounds
@@ -141,7 +141,8 @@ export function nativePaintPlan(native, meshes) {
 export function paintMesh(geometry, texture, fragment = fragmentShader) {
   const uniforms = { map: { value: texture }, dim: { value: 1 }, paintOpacity: { value: 1 }, clip: { value: null },
     clipMode: { value: 0 }, maskPass: { value: 0 }, tint: { value: 0 }, res: { value: new THREE.Vector2(1, 1) },
-    squatShadow: { value: 0 }, squatShadowBands: { value: new THREE.Vector3(0, 1, 2) } };
+    squatShadow: { value: 0 }, squatShadowBands: { value: new THREE.Vector3(0, 1, 2) },
+    squatShadowTint: { value: new THREE.Vector3(1, 1, 1) }, squatShadowWeights: { value: new THREE.Vector3(0, 0, 0) } };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, premultipliedAlpha: true,
@@ -425,7 +426,9 @@ export class NineAxisRenderBase {
           mesh.position.x, mesh.position.y, u.map.value, u.map.value.version, u.paintOpacity.value,
           mesh.userData.opacityBoost ?? 1, u.dim.value, u.tint.value, u.clipMode.value, u.clip.value,
           maskRevisions.get(u.clip.value), u.squatShadow.value,
-          u.squatShadowBands.value.x, u.squatShadowBands.value.y, u.squatShadowBands.value.z]);
+          u.squatShadowBands.value.x, u.squatShadowBands.value.y, u.squatShadowBands.value.z,
+          u.squatShadowTint.value.x, u.squatShadowTint.value.y, u.squatShadowTint.value.z,
+          u.squatShadowWeights.value.x, u.squatShadowWeights.value.y, u.squatShadowWeights.value.z]);
       }
       return stamps.get(id);
     });

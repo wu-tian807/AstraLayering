@@ -7,6 +7,7 @@ import {
   lattice,
   meshIndices,
   refine,
+  resolveBodySquatShadowStyle,
 } from './body-nine-axis-model.js';
 import { createPointDeformer, rollEvaluatedPoints } from './nine-axis-model.js';
 import {
@@ -270,7 +271,8 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     const squatShadowAmount = squatShadowSpec
       ? Math.max(0, Math.min(1, squatShadow ?? evaluateBodyYSquatShadow(this.doc, y)))
       : 0;
-    const squatLegParts = squatShadowSpec && squatShadowAmount > 0 ? new Set(squatShadowSpec.parts) : null;
+    const squatShadowStyle = squatShadowSpec && squatShadowAmount > 0 ? resolveBodySquatShadowStyle(squatShadowSpec) : null;
+    const squatLegParts = squatShadowStyle ? new Set(squatShadowSpec.parts) : null;
     const needed = new Set([...visible, ...[...clips.values()].flatMap(c => c.by)]);
     for (const [id, m] of this.meshes) {
       if (!needed.has(id)) continue;
@@ -289,11 +291,17 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
             bands ? bands[1] : squatShadowSpec.kneeY,
             bands ? bands[2] : squatShadowSpec.ankleY,
           );
+          m.material.uniforms.squatShadowTint.value.set(
+            squatShadowStyle.tint[0], squatShadowStyle.tint[1], squatShadowStyle.tint[2],
+          );
+          m.material.uniforms.squatShadowWeights.value.set(
+            squatShadowStyle.upperWeight, squatShadowStyle.kneeWeight, squatShadowStyle.maxShade,
+          );
         } else {
           m.material.uniforms.squatShadow.value = 0;
         }
         if (squatLegParts && m.userData.part.shadow?.receivers?.some(r => squatLegParts.has(r))) {
-          opacityBoost = 1 + 0.35 * squatShadowAmount;
+          opacityBoost = 1 + squatShadowStyle.castBoost * squatShadowAmount;
           opacity = Math.min(1, opacity * opacityBoost);
         }
       } else if (m.userData.kind === 'head') {
