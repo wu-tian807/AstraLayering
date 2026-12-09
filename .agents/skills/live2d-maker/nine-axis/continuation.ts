@@ -30,7 +30,7 @@ const horizontalScope = (stage:Stage):OwnershipScope => ({label:stage==='hair'?'
   allows:partId=>withinPart(partId,stage==='hair'?'hair':'head_accessories'),
   includes:(part,doc)=>partVisible(part,doc,partId=>['face','neck','hair',...(stage==='accessories'?['head_accessories']:[])].some(root=>withinPart(partId,root)))});
 const horizontalNode = (stage:Stage,node: Parameters<typeof ownsNode>[1],doc:HeadNineAxis) => ownsNode(doc,node,horizontalScope(stage));
-export const pitchKeys = (stage: PitchStage, scale: AngleScale) => [stage === 'up' ? scale.y[1] : scale.y[0]];
+const pitchKeys = (stage: PitchStage, scale: AngleScale) => [stage === 'up' ? scale.y[1] : scale.y[0]];
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export async function readUpstream(directory: string) {

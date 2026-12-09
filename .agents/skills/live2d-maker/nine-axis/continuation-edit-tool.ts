@@ -14,7 +14,7 @@ import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability, type Ownersh
 import { isHeadPitchStage, headPitchScope } from './head-pitch.ts';
 import { checkHeadCorners, headCornerControlIds, headCornerPoses, headCornerScope } from './head-corners.ts';
 
-export type EditScope = OwnershipScope;
+type EditScope = OwnershipScope;
 export function createContinuationEditTool(directory: string, upstreamDirectory: string, stage: Stage, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory)), materialize?: MaterialLoader, scope?: EditScope): FunctionTool {
   scope = stage === 'head-xy' ? headCornerScope : isHeadPitchStage(stage) ? headPitchScope : scope;
   return { ...toolDefinition('edit_nine_axis'), async execute(value, signal) {

@@ -2,25 +2,24 @@ import { constants } from 'node:fs';
 import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { lattice, validateHeadNineAxis, kraReferences, type HeadDeformer, type HeadNineAxis } from '../shared/nine-axis-model.js';
+import { validateHeadNineAxis, kraReferences, type HeadDeformer, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { angleScale, type AngleScale } from './angles.ts';
 import { buildContinuation, isHairNode, readUpstream, startContinuation, type AuthoredHead } from './continuation.ts';
 import { writeBuilt, type Built } from './head.ts';
-import { headMaterialSelection } from './materials.ts';
 import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
 import { editableKra, modelDocument, withDocument } from './source.ts';
-import { kraContents, kraLayers } from '../shadow/delivery.ts';
+import { kraContents } from '../shadow/delivery.ts';
 import { nodes } from '../shared/nine-axis-model.js';
 import sharp from 'sharp';
-import { completeHairRound, hairRoundLabel, type HairRound } from './hair-progress.ts';
+import { hairRoundLabel, type HairRound } from './hair-progress.ts';
 import { ownsNode, withinPart, partVisible } from './ownership.ts';
 export { hairRounds, hairRoundLabel, readHairProgress, completeHairRound, type HairRound, type HairProgress } from './hair-progress.ts';
 
 export const isFrontHair = (partId: string) => withinPart(partId,'hair/bangs') || withinPart(partId,'hair/front_hair');
-export const isSideHair = (partId: string) => withinPart(partId,'hair/side_hair');
+const isSideHair = (partId: string) => withinPart(partId,'hair/side_hair');
 export const isBackHair = (partId: string) => withinPart(partId,'hair/back_hair');
-export const isHeadHair = (id: string) => isFrontHair(id) || isSideHair(id) || isBackHair(id);
+const isHeadHair = (id: string) => isFrontHair(id) || isSideHair(id) || isBackHair(id);
 export const isHairId = (partId:string) => withinPart(partId,'hair');
 // Remaining hair is selected from the actual document, not a fixed list of styles.
 export const hairRoundAllows = (round: HairRound) => round === 'front' ? isFrontHair : round === 'side' ? isSideHair : round === 'back' ? isHeadHair : isHairId;
@@ -35,7 +34,6 @@ export const hairPreviewScope = (round: HairRound) => ({
   label: `${hairRoundLabel(round)}轮次 left/right 预览只允许 Y=0`,
 });
 export const frontPreviewScope = hairPreviewScope('front');
-export const completeFrontRound = (directory: string) => completeHairRound(directory,'front');
 
 /** Front/side preserve earlier rounds. Back coordinates the three head-hair
  * regions; remaining may coordinate all hair while protecting non-hair nodes. */

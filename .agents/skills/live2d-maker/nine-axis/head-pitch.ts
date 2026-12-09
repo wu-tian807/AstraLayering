@@ -14,7 +14,7 @@ import type { MaterialLoader } from './kra-materials.ts';
 
 export const headPitchDirections = ['up', 'down'] as const;
 export type HeadPitchDirection = typeof headPitchDirections[number];
-export type HeadPitchStage = 'head-up' | 'head-down';
+type HeadPitchStage = 'head-up' | 'head-down';
 export const isHeadPitchStage = (stage: string): stage is HeadPitchStage => stage === 'head-up' || stage === 'head-down';
 export const headPitchStage = (direction: HeadPitchDirection): HeadPitchStage => direction === 'up' ? 'head-up' : 'head-down';
 export const headPitchAngle = (direction: HeadPitchDirection, scale: AngleScale) => scale.y[direction === 'up' ? 1 : 0];

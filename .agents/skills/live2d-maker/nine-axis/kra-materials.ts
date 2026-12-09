@@ -14,12 +14,12 @@ import type { Built } from './head.ts';
 
 type Bounds = [number, number, number, number];
 export type MaterialRow = { id: string; uuid?: string; partId?: string; bounds?: Bounds; transparent?: boolean; raw?: boolean; texture: string; scope?: 'face' | 'hair' | 'accessory'; shadowSource?: MaterialSelection; studio?: boolean; groupMask?: boolean; fingerprint?: boolean };
-export type ShadowContextPart = HeadDeformer & { shadowSource?: MaterialSelection };
+type ShadowContextPart = HeadDeformer & { shadowSource?: MaterialSelection };
 type Exported = MaterialRow & { bounds: Bounds; paintDigest?: string };
 export type MaterialExport = (document: string, directory: string, rows: MaterialRow[], shadows: string[], signal?: AbortSignal) => Promise<Exported[]>;
 type PaintStyle = { id: string; name: string; parent: string; visible: boolean; opacity: number; blend: string; inheritAlpha: boolean };
 export type PaintLayer = PaintStyle & { parts: string[]; masked?: boolean };
-export type PaintGroup = PaintStyle & { children: PaintStack; passThrough: boolean; masks: string[]; maskAnchor?: string };
+type PaintGroup = PaintStyle & { children: PaintStack; passThrough: boolean; masks: string[]; maskAnchor?: string };
 export type PaintStack = (PaintLayer | PaintGroup)[];
 export type StudioPaintLayer = { uuid: string; texture: string; bounds: Bounds; projection?: ProjectionBinding; groupMask?: boolean };
 type NativeProtection = { order: string[]; digests: Record<string, string>; parents?: Record<string, string> };
