@@ -32,18 +32,18 @@ async function fixture(t: TestContext, section: typeof character | typeof clothi
   return { root, directory, input, tool, tools, json, snapshot };
 }
 
-test('人物与衣服只在第一步绘制和返修时提供结构编辑能力', async t => {
+test('人物与衣服的栅格绘制和返修按步骤提供分组与遮挡编辑', async t => {
   for (const section of [character, clothing]) {
     const f = await fixture(t, section);
     for (const step of section.steps) {
       const output = join(f.root, 'case', section.id, step.id);
-      for (const phase of step.id === 'step01' ? ['draw', 'repair-01', 'repair-02', 'review-01', 'review-02'] : ['draw']) {
+      for (const phase of ['draw', 'repair-01', 'review-01']) {
         const tools = section.tools!(output, f.input, step, phase);
         const review = phase.startsWith('review-');
         const canEdit = step.id === 'step01' && !review;
         assert.equal(tools.some(tool => tool.name === 'edit_groups'), canEdit);
-        assert.equal(tools.some(tool => tool.name === 'edit_occlusion'), canEdit);
-        assert.equal(tools.some(tool => tool.name === 'annotate_review_regions'), review);
+        assert.equal(tools.some(tool => tool.name === 'edit_occlusion'), canEdit || step.id === 'step02' && !review);
+        assert.equal(tools.some(tool => tool.name === 'annotate_review_regions'), step.id === 'step01' && review);
       }
     }
   }

@@ -255,16 +255,18 @@ process.exit(ok ? 0 : 1);
   assert.ok(allCalls.length >= 3);
 });
 
-test('atomic staging install handles hash/pip failure cleanup, concurrent locking, and POSIX aliases', async t => {
+test('atomic staging install handles hash/pip failure cleanup, concurrent locking, and command aliases', async t => {
   const root = await tempRoot(t, 'python-install-');
-  const archive = buildTarGz([
-    { name: 'python/bin/python3.12', content: 'fake-python-binary', mode: 0o755 },
-    { name: 'python/bin/python3', type: '2', linkname: 'python3.12' },
-  ]);
+  const platform = process.platform === 'win32' ? 'win32-x64' : 'darwin-arm64';
+  const release = pythonReleases[platform]!;
+  const archive = buildTarGz(platform === 'win32-x64'
+    ? [{ name: 'python/python.exe', content: 'fake-python-binary' }]
+    : [
+      { name: 'python/bin/python3.12', content: 'fake-python-binary', mode: 0o755 },
+      { name: 'python/bin/python3', type: '2', linkname: 'python3.12' },
+    ]);
   const asset = {
-    target: 'aarch64-apple-darwin',
-    binary: 'bin/python3',
-    alias: 'bin/python',
+    ...release,
     bytes: archive.length,
     digest: createHash('sha256').update(archive).digest('hex'),
     url: 'https://example.invalid/python.tar.gz',
@@ -278,7 +280,7 @@ test('atomic staging install handles hash/pip failure cleanup, concurrent lockin
   const installedMarkers = new Set<string>();
   const services = {
     root,
-    platform: 'darwin-arm64',
+    platform,
     asset,
     download: async () => {
       downloads++;
@@ -324,11 +326,12 @@ test('atomic staging install handles hash/pip failure cleanup, concurrent lockin
   assert.equal(first, second);
   assert.equal(downloads, 1);
   assert.equal(pipRuns, 1);
-  assert.deepEqual(await readdir(root), ['darwin-arm64']);
-  // Both bin/python and bin/python3 exist, with no ready.json.
-  assert.ok((await lstat(join(root, 'darwin-arm64', 'bin', 'python3'))).isSymbolicLink() || (await stat(join(root, 'darwin-arm64', 'bin', 'python3'))).isFile());
-  assert.ok(await lstat(join(root, 'darwin-arm64', 'bin', 'python')));
-  await assert.rejects(stat(join(root, 'darwin-arm64', 'ready.json')), { code: 'ENOENT' });
+  assert.deepEqual(await readdir(root), [platform]);
+  assert.equal(first, join(root, platform, asset.binary));
+  assert.equal(await readFile(first, 'utf8'), 'fake-python-binary');
+  assert.equal(await readFile(join(root, platform, asset.alias), 'utf8'), 'fake-python-binary');
+  if (platform !== 'win32-x64') assert.ok((await lstat(first)).isSymbolicLink());
+  await assert.rejects(stat(join(root, platform, 'ready.json')), { code: 'ENOENT' });
   assert.equal(await ensurePython({ installedOnly: true }, services), first);
 
   // 4. Post-rename probe failure rejects rather than silently succeeding.
@@ -336,7 +339,7 @@ test('atomic staging install handles hash/pip failure cleanup, concurrent lockin
   const postEvents: PreparationProgress[] = [];
   await assert.rejects(ensurePython({ report: event => postEvents.push(event) }, {
     root: brokenRoot,
-    platform: 'darwin-arm64',
+    platform,
     asset,
     download: async () => archive,
     run: async () => {},

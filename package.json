@@ -10,7 +10,7 @@
   "scripts": {
     "web": "node web/server.ts",
     "test:web": "node --test web/tests/*.test.ts",
-    "test:release": "node --test scripts/tests/*.test.mjs",
+    "test:release": "node --test scripts/tests/*.test.mjs scripts/tests/heavy/*.test.mjs",
     "check:web": "tsc -p web/tsconfig.json",
     "release:pack": "node scripts/release-pack.mjs",
     "release:prepare-full": "node scripts/prepare-full-runtime.mjs"

@@ -18,7 +18,7 @@ jobs:
     name: Quick (${{ matrix.platform }})
     if: github.event.action != 'labeled' || github.event.label.name == 'release'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -65,19 +65,23 @@ jobs:
         run: pnpm --dir .agents/skills/live2d-maker check
       - name: Check workbench types
         run: pnpm check:web
-      - name: Test paths, filesystem and workflow launch
-        working-directory: .agents/skills/live2d-maker
+      - name: Resolve Python for workflow fixtures
         shell: bash
-        run: >-
-          node --test --test-timeout=30000 --import ./shared/tests/ignore-local-env.ts
-          shared/tests/task-paths.test.ts shared/tests/windows-cli.test.ts
-          shared/tests/windows-krita-launch.test.ts body-nine-axis/tests/input-paths.test.ts
-      - name: Test workbench paths, software discovery and launch
-        shell: bash
-        run: >-
-          node --test --test-timeout=30000 scripts/start-workbench.test.mjs
-          web/tests/file-paths.test.ts web/tests/software-scan.test.ts
-          web/tests/project-metadata.test.ts
+        run: |
+          python=python3
+          if [[ "$RUNNER_OS" == 'Windows' ]]; then python=python; fi
+          executable=$("$python" -c 'import sys; print(sys.executable, end="")')
+          printf 'ASTRA_TEST_PYTHON=%s\n' "$executable" >> "$GITHUB_ENV"
+      - name: Test workflows
+        timeout-minutes: 10
+        env:
+          ASTRA_TEST_KRITA: ''
+        run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
+      - name: Test workbench
+        timeout-minutes: 10
+        run: node .github/ci-tests.mjs . test:web
+      - name: Test launcher and packaging fixtures
+        run: node --test scripts/start-workbench.test.mjs scripts/tests/*.test.mjs
       - uses: ./.github/actions/record-verified-tree
         if: >-
           github.event_name == 'pull_request' &&

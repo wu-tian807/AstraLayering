@@ -10,6 +10,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { submitJob, type BridgeResult } from '../../shared/krita/bridge/client.mjs';
 import { evaluatePoints, lattice } from '../../shared/nine-axis-model.js';
+import { resolveTestPython } from '../../shared/tests/python-fixture.ts';
 import { compileContinuation, startContinuation } from '../continuation.ts';
 import { checkFaceLeft, compileHead, writeBuilt, type HeadInput } from '../head.ts';
 import { prepareNeutral, prepareNeutralBridge } from '../neutral.ts';
@@ -17,7 +18,6 @@ import { prepareNeutral, prepareNeutralBridge } from '../neutral.ts';
 const scale = { x: [-30, 30] as [number, number], y: [-25, 25] as [number, number] };
 const box = { x: 4, y: 4, size: 8 };
 const sourceDocument = 'character-assembly/step01/original (doll).kra';
-const pythonExecutable = process.env.ASTRA_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 type Layer = { name: string; bounds?: number[]; color?: string; children?: Layer[]; visible?: boolean };
 const layers: Layer[] = [
   { name: 'neck', bounds: [6, 10, 4, 4], color: '#ff0000' },
@@ -33,6 +33,7 @@ const layers: Layer[] = [
 // rather than merely returning a precomputed manifest from a mocked TS API.
 async function fixture(t: TestContext, nodes = layers, options: { failExport?: boolean; depth?: string;
   startupReplies?: Partial<BridgeResult>[]; exportReply?: Partial<BridgeResult>; python?: string } = {}) {
+  const pythonExecutable = options.python ?? await resolveTestPython(t.signal);
   const root = await mkdtemp(join(tmpdir(), 'neutral-原图-'));
   let stop = async () => {};
   t.after(async () => { await stop(); await rm(root, { recursive: true, force: true }); });
@@ -145,13 +146,12 @@ print(json.dumps(reply))
       for (const name of await readdir(jobs)) {
         if (!name.endsWith('.py') || handled.has(name)) continue;
         handled.add(name); calls.jobs++;
-        const executable = options.python ?? pythonExecutable;
-        const python = spawnSync(executable, ['-c', bootstrap], {
+        const python = spawnSync(pythonExecutable, ['-c', bootstrap], {
           input: await readFile(join(jobs, name), 'utf8'), encoding: 'utf8', timeout: 15_000,
           env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
         });
         const reply = python.status === 0 ? JSON.parse(python.stdout) : {
-          ok: false, error: 'Python fixture failed: ' + (python.error?.message || python.stderr || executable),
+          ok: false, error: 'Python fixture failed: ' + (python.error?.message || python.stderr || pythonExecutable),
         };
         const startup = name.includes('-startup-');
         if (startup && options.startupReplies?.length) Object.assign(reply, options.startupReplies.shift());

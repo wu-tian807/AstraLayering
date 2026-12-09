@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {join,sep} from 'node:path';
+import {join,resolve,sep} from 'node:path';
 import {test} from 'node:test';
 import {renderPrompt,renderPromptFile} from '../prompts/render.ts';
 import {checkKnowledge,defaultKnowledgeDirectory,renderKnowledge,runtimePrompt,stepKnowledge} from '../knowledge.ts';
@@ -12,14 +12,15 @@ test('模板明确要求变量和必要插入位置，填入的数据不进行�
   assert.equal(renderPrompt('{task_prompt} / {runtime_context}',{task_prompt:'原文 {runtime_context}',runtime_context:'本次数据'}),'原文 {runtime_context} / 本次数据');
 });
 test('姿态与衣服提示词展开输入图片路径',()=>{
+  const root = resolve(sep, 'task');
   for(const [section,step,inputs] of [
-    ['part-layering','step04_standard',['/task/input.png']],
+    ['part-layering','step04_standard',[join(root,'part-layering','references','subject.png')]],
     ['clothing-part-layering','step01_preparation',[
-      join('/task','part-layering','references','simplified-subject.png'),
-      join('/task','part-layering','references','base-subject.png'),
+      join(root,'part-layering','references','simplified-subject.png'),
+      join(root,'part-layering','references','base-subject.png'),
     ]],
   ] as const){
-    const prompt=stepKnowledge(section,step).render('main',{width:'24',height:'32',input:'/task/input.png'},{taskRoot:'/task'});
+    const prompt=stepKnowledge(section,step).render('main',{width:'24',height:'32',input:join(root,'input.png')},{taskRoot:root});
     assert.doesNotMatch(prompt,/\{[a-z_]+\}/);
     for(const input of inputs) assert.ok(prompt.includes(input), input);
   }

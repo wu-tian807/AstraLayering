@@ -355,7 +355,8 @@ test('body and mapped head projections disappear when the receiving neck is hidd
   };
   doc.parts = [backdrop, neck, bodyShadow, doc.parts.find(p => p.role === 'head_mount')!];
   const headNeck = { ...paint('neck/source', neck.bbox), uuid: neck.uuid, level: 'face' as const };
-  const chin = {
+  const chin = { ...paint('chin', [60, 50, 70, 60]), level: 'face' as const };
+  const chinShadow = {
     ...paint('chin-shadow', [60, 60, 70, 70]),
     level: 'face' as const,
     shadow: { casters: ['chin'], receivers: [headNeck.id] },
@@ -364,9 +365,7 @@ test('body and mapped head projections disappear when the receiving neck is hidd
   const headDoc: HeadNineAxis = {
     version: 2, kind: 'head-nine-axis', canvas: doc.canvas, deformers: [],
     levels: [{ id: 'face', includes: ['face'] }],
-    parts: [
-      headNeck, { ...paint('chin', [60, 50, 70, 60]), level: 'face', material: 'transparent' }, chin,
-    ],
+    parts: [headNeck, chin, chinShadow],
   };
   const makeTexture = async (name: string, color: string) => {
     const file = join(root, name);
@@ -377,23 +376,24 @@ test('body and mapped head projections disappear when the receiving neck is hidd
     [backdrop.texture!, await makeTexture('neck.png', '#cccccc')],
     [bodyShadow.texture, await makeTexture('body-shadow.png', '#ff3300')],
   ]);
-  const headTextures = new Map([[chin.texture, await makeTexture('chin-shadow.png', '#0033ff')]]);
-  const paintStack = flatPaintStack([backdrop.id, neck.id, bodyShadow.id, '__head__/chin-shadow']);
+  const headTextures = new Map([
+    [chin.texture, await makeTexture('chin.png', '#dddddd')],
+    [chinShadow.texture, await makeTexture('chin-shadow.png', '#0033ff')],
+  ]);
+  const paintStack = flatPaintStack([backdrop.id, neck.id, bodyShadow.id, '__head__/chin', '__head__/chin-shadow']);
   const view = createBodyViewTool(root, join(root, 'observations'), async () => ({ doc, textures, headDoc, headTextures, paintStack }));
-  const render = async (hidden: string[], showShadows: boolean) => {
-    const result = await view.execute({ hidden, showShadows }, new AbortController().signal);
+  const render = async (hidden: string[]) => {
+    const result = await view.execute({ hidden }, new AbortController().signal);
     const image = result.contentItems[1];
     assert.equal(image.type, 'inputImage');
     return Buffer.from(image.imageUrl.split(',')[1], 'base64');
   };
-  const active = await render([], true);
-  const hidden = await render([neck.id], true);
-  const baseline = await render([neck.id], false);
-  for (const left of [45, 65]) {
+  const active = await render([]);
+  const hidden = await render([neck.id]);
+  for (const [left, shadow] of [[45, [255, 51, 0]], [65, [0, 51, 255]]] as const) {
     const pixel = (image: Buffer) => sharp(image).extract({ left, top: 65, width: 1, height: 1 }).raw().toBuffer();
-    const unshadowed = await pixel(baseline);
-    assert.notDeepEqual(await pixel(active), unshadowed, `projection at x=${left} is present when the neck is visible`);
-    assert.deepEqual(await pixel(hidden), unshadowed, `projection at x=${left} must disappear without the neck`);
+    assert.deepEqual([...await pixel(active)], shadow, `projection at x=${left} is present when the neck is visible`);
+    assert.deepEqual([...await pixel(hidden)], [204, 204, 204], `projection at x=${left} must disappear without the neck`);
   }
 });
 
