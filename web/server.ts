@@ -1,3 +1,4 @@
+import { projectStepKra } from './kra-inputs.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { open, readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,7 +29,7 @@ import { checkKnowledge, defaultKnowledgeDirectory } from '../.agents/skills/liv
 import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
 import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { LayerCompositor } from './layer-compositor.ts';
-import { artifactVersion, isStudioPath, studioProject } from './studio-project.ts';
+import { artifactVersion, isStudioArtifact, studioProject } from './studio-project.ts';
 import { NineAxisMaterials } from './nine-axis-materials.ts';
 import { BodyNineAxisMaterials, bodyStudioRecord } from './body-nine-axis-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
@@ -486,7 +487,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         // Only the studio's fixed outputs are readable, wherever the folder is.
         const selected = url.searchParams.get('path') ?? '';
-        if (!isStudioPath(selected)) throw new Error('工作台只读取角色组装、光照、投影与九轴产物');
+        if (!await isStudioArtifact(directory, selected)) throw new Error('工作台只读取角色组装、光照、投影与九轴产物');
         const expected = url.searchParams.get('version');
         let file: string, bytes: Buffer | undefined;
         try {
@@ -522,7 +523,10 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       if (path === '/api/studio/samples') { json(await studioCatalog(root)); return; }
       if (path === '/studio-document') {
         if (url.searchParams.get('id') !== 'jianma') throw new Error('未登记的角色文件');
-        const file = await safePath(root, 'demos/jianma/shadow/step01_mask/character-shadowed.kra');
+        const demo = await safePath(root, 'demos/jianma');
+        const document = await projectStepKra(demo, 'shadow/step01_mask');
+        if (!document) throw Error('Jianma demo 缺少阴影 KRA');
+        const file = await safePath(demo, document);
         response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
         createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
       }

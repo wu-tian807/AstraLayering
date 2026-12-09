@@ -1,3 +1,4 @@
+import { STEP_KRA_NAME } from '../shared/kra/document.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
 import { dirname } from 'node:path';
 import type { StepDefinition } from '../shared/raster/steps.ts';
@@ -7,7 +8,7 @@ import { taskRootOf } from '../shared/task-paths.ts';
 export const steps = [{
   id: 'step01', title: '人物与衣服 KRA 组装', modelStep: 'assembly',
   knowledge: { section: 'character-assembly', step: 'step01' },
-  requiredFiles: ['character-assembled.kra', 'character-assembled.png', 'report.md'],
+  requiredFiles: [STEP_KRA_NAME, 'character-assembled.png', 'report.md'],
   previewFiles: ['final-overall-comparison.jpg'],
 }] as const satisfies readonly StepDefinition[];
 

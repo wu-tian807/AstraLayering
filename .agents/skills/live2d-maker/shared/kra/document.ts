@@ -1,6 +1,7 @@
+import { readdirSync, type Dirent } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Element } from '@xmldom/xmldom';
 import { strFromU8, Unzip, UnzipInflate, unzipSync } from 'fflate';
 import lockfile from 'proper-lockfile';
@@ -16,6 +17,10 @@ export async function resolveStepKra(stepDir: string): Promise<string | null> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
+  return selectStepKra(stepDir, entries);
+}
+
+function selectStepKra(stepDir: string, entries: Dirent[]) {
   const names = entries
     .filter(entry => entry.isFile() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name))
     .map(entry => entry.name);
@@ -24,10 +29,29 @@ export async function resolveStepKra(stepDir: string): Promise<string | null> {
   return names.length ? resolve(stepDir, names[0]) : null;
 }
 
-export async function resolveLatestKra(taskRoot: string, stepDirs: readonly string[]) {
+// Resolve a declared delivery at the point of use. A missing output retains its
+// intended path for first saves, dry runs and missing-file diagnostics.
+export async function stepFilePath(directory: string, file: string) {
+  const path = resolve(directory, file);
+  return basename(path) === STEP_KRA_NAME ? await resolveStepKra(dirname(path)) ?? path : path;
+}
+
+// Knowledge templates render synchronously, including paths for old tasks.
+export function promptFilePath(directory: string, file: string) {
+  const path = join(directory, file);
+  if (basename(path) !== STEP_KRA_NAME) return path;
+  try {
+    return selectStepKra(dirname(path), readdirSync(dirname(path), { withFileTypes: true })) ?? path;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return path;
+    throw error;
+  }
+}
+
+export async function resolveLatestKra(taskRoot: string, stepDirs: readonly string[], lookup = resolveStepKra) {
   for (let i = stepDirs.length - 1; i >= 0; i--) {
     const stepDir = resolve(taskRoot, stepDirs[i]);
-    const path = await resolveStepKra(stepDir);
+    const path = await lookup(stepDir);
     if (path) return { stepDir, path };
   }
   return null;
@@ -219,7 +243,18 @@ function readArtwork(bytes: Uint8Array, path: string) {
   return { xml, xmlHash: sha256(xml), contentHash };
 }
 
-async function readSnapshot(path: string) {
+// Decompress the document directory and saved composite only, never every paint tile.
+export function kraContents(bytes: Uint8Array) {
+  const files = unzipSync(bytes, { filter: file => {
+    if (!['maindoc.xml', 'mergedimage.png'].includes(file.name)) return false;
+    if (file.originalSize > (file.name.endsWith('.xml') ? 4_000_000 : 280_000_000)) throw new Error('KRA 元数据或合成图过大');
+    return true;
+  } });
+  if (!files['maindoc.xml'] || !files['mergedimage.png']) throw new Error('KRA 缺少 maindoc.xml 或 mergedimage.png');
+  return { xml: strFromU8(files['maindoc.xml']), merged: files['mergedimage.png'] };
+}
+
+async function readArchive(path: string) {
   // Stat and read the same open file even if Krita atomically replaces the path mid-read.
   const file = await open(path, 'r');
   try {
@@ -230,12 +265,16 @@ async function readSnapshot(path: string) {
     if (size !== bytes.length || size !== before.size || mtimeMs !== before.mtimeMs || ctimeMs !== before.ctimeMs) {
       throw new Error('读取期间 KRA 已改变：' + path);
     }
-    const { xml, xmlHash, contentHash } = readArtwork(bytes, path);
-    const fingerprint = { path, size, mtimeMs, xmlHash, contentHash, revision: sha256(xmlHash + contentHash) };
-    return { fingerprint, xml };
+    return { bytes, size, mtimeMs };
   } finally {
     await file.close();
   }
+}
+
+async function readSnapshot(path: string) {
+  const { bytes, size, mtimeMs } = await readArchive(path);
+  const { xml, xmlHash, contentHash } = readArtwork(bytes, path);
+  return { fingerprint: { path, size, mtimeMs, xmlHash, contentHash, revision: sha256(xmlHash + contentHash) }, xml };
 }
 
 const properties = [
@@ -311,7 +350,14 @@ export function openKra(kraPath: string) {
     return { fingerprint, ...kraLayerCatalogFromXml(strFromU8(xml)) };
   }
   return {
-    path, fingerprint: async () => (await readSnapshot(path)).fingerprint, catalog,
+    path,
+    // Material caches and saved edit revisions use the full archive SHA-256.
+    // Read their native XML attributes and digest from the same saved bytes.
+    nativeSnapshot: async () => {
+      const { bytes } = await readArchive(path);
+      return { ...kraContents(bytes), revision: sha256(bytes) };
+    },
+    fingerprint: async () => (await readSnapshot(path)).fingerprint, catalog,
     diff: async (previous: KraCatalog) => diffCatalog(previous, await catalog()),
   };
 }

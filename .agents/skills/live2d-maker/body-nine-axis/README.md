@@ -16,7 +16,7 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
 
 | 步骤 | 内容 |
 | --- | --- |
-| `step01_preparation` | 纯程序确定性准备：读取上游最新 KRA（优先已完成头部九轴引用的工程，缺省 `shadow` / `character-assembly`），只查询身体、脖子（`neck`）、衣物与身体投影的图层 UUID、边界与层序，不导出 PNG、不复制 KRA；自动生成解剖参考线 `guides` 与虚拟整头承载锚点 `head_mount`，交付 `deformers.json`、`body_parts_manifest.json`、`export-record.json`、`source.json`。 |
+| `step01_preparation` | 纯程序确定性准备：按工作流步骤顺序读取上游最新 KRA，兼容旧步骤目录中的唯一工程；已完成头部模型提供几何与挂接信息，只查询身体、脖子（`neck`）、衣物与身体投影的图层 UUID、边界与层序，不导出 PNG、不复制 KRA；自动生成解剖参考线 `guides` 与虚拟整头承载锚点 `head_mount`，交付 `deformers.json`、`body_parts_manifest.json`、`export-record.json`、`source.json`。 |
 | `step02_body-y` | 标定骨架并求解 Y 轴，分别烘焙 `-10/-5/0/5/10`。全身默认双脚锁地，半身和胸像使用整体起伏。交付 `rig.json`、`deformers.json` 和 `body-progress.json`。 |
 | `step03_body-plan` | 根据完整角色合成图和已标定骨架，选择躯干形变方式和 X、Z 轴各自的头身正反绑，交付 `plan.json`。 |
 | `step04_body-x` | 根据方案求解身体 X 轴的五个关键形，通过头身联动预览核对肩颈、腰胯和脚底。交付累计 `deformers.json` 和 `x.json`，制作说明保存到 `notes.md`。 |

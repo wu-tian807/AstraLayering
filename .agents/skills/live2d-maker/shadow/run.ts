@@ -29,6 +29,7 @@ export function makeSection(mode: ShadowMode): KritaSection<ShadowInput> {
     ...(mode === 'normal-depth' ? { prepareDelivery: async (output, input, step) => { if (step.id === shadowStep(mode)) await prepareMaps(output, input); } } : { prepareStep: prepareMaskReferences }),
     // The mask agent inspects its own work in the section's Krita whenever it chooses.
     ...(mode === 'mask' ? { tools: (output, _input, _step, _phase, krita) => krita?.reserved ? [createInspectionTool(output, krita)] : [] } : {}),
+    upstreamKra: input => input.characterKra,
     validateDelivery: (output, input) => validateDelivery(output, input, mode),
     publishDelivery: (output, input) => publishDelivery(output, input, mode) };
 }

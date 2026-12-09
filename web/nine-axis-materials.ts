@@ -29,7 +29,7 @@ export class NineAxisMaterials {
     const document = modelDocument(root, doc);
     if (!document) throw Error('九轴模型缺少 KRA 来源');
     const sourcePath = webFilePath(relative(root, document));
-    if (!isStudioPath(sourcePath) || !sourcePath.endsWith('.kra')) throw Error('九轴来源必须是任务内已知的 KRA 工程');
+    if (!isStudioPath(sourcePath) || !/\.kra$/i.test(sourcePath)) throw Error('九轴来源必须是任务内已知的 KRA 工程');
     await safePath(root, sourcePath);
     const info = await stat(modelPath), version = await modelVersion(root, doc, `${info.mtimeMs}:${info.size}`);
     let exporter = this.resolvers.get(root);

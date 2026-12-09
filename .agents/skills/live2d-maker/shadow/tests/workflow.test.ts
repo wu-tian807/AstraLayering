@@ -66,7 +66,7 @@ async function fixture(t: TestContext) {
     await request.onEvent({ type: 'thread.started', thread_id: request.threadId ?? (request.step + '-thread') });
     const path = request.outputDirectory!;
     if (request.step === 'shadow_mask') {
-      await writeFile(join(path, 'character-shadowed.kra'), kra);
+      await writeFile(join(path, 'character.kra'), kra);
       await writeFile(join(path, 'character-shadowed.png'), color);
       await writeFile(join(path, 'face-review.png'), color);
       await writeFile(join(path, 'shadows.json'), JSON.stringify({ version: 2, shadows: [{
@@ -156,7 +156,7 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
     assert.ok(request.tools?.some(tool => tool.name === 'krita')); assert.equal((await kritaSlots()).length, 1);
     calls++; return f.deliver(request);
   } });
-  const mask = await readFile(join(f.task, 'shadow/step01_mask/character-shadowed.kra'));
+  const mask = await readFile(join(f.task, 'shadow/step01_mask/character.kra'));
   await runWorkflow({ ...f.options, shadowMode: 'normal-depth' }, { ...f.deps, agent: async request => {
     assert.equal(request.threadId, undefined); assert.equal(request.step, 'shadow_maps');
     // The maps step does not use Krita: no slot, no tool.
@@ -165,7 +165,7 @@ test('中断保留同模式 thread；两种 step01 产物共存，重跑只检�
   } });
   assert.equal(calls, 2);
   assert.deepEqual(await kritaSlots(), []);
-  assert.deepEqual(await readFile(join(f.task, 'shadow/step01_mask/character-shadowed.kra')), mask);
+  assert.deepEqual(await readFile(join(f.task, 'shadow/step01_mask/character.kra')), mask);
   const normal = await sharp(join(f.task, 'lighting/normal.png')).raw().toBuffer();
   assert.deepEqual([...normal.filter((_value, i) => i % 4 === 3)], [255, 128, 0, 255]);
   // The missing audit report is not needed by any pending step.

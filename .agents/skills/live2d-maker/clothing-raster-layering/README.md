@@ -2,7 +2,7 @@
 
 运行根目录默认是 `<仓库>/.run`，独立安装时为 `<skill上一级>/.run`；`--dir <绝对路径>` 可更换根目录，显式路径不再额外套 `.run`。下文 `<运行根目录>/<name>/` 为任务目录。后续管线和续跑使用同一 `--name` 与运行根目录；相对输入从该任务目录解析。模型在 skill 根目录的 `.env` 配置，默认值见 [example.env](../example.env) 与[模型方案](../references/model-presets.md)。
 
-读取 [clothing-part-layering](../clothing-part-layering/README.md) 已完成的衣服 part，顺序生成衣服分层 KRA，完成最多两轮轮廓 review／修复，再精修柔边。最终美术交付为 `step02/clothing-soft-edges.kra`；报告、控制图和检查截图留作内部过程证据。
+读取 [clothing-part-layering](../clothing-part-layering/README.md) 已完成的衣服 part，顺序生成衣服分层 KRA，完成最多两轮轮廓 review／修复，再精修柔边。最终美术交付为 `step02/character.kra`；报告、控制图和检查截图留作内部过程证据。
 
 顺序调度、上游产物读取、会话及标记恢复使用 `../shared/raster/` 的公共实现；本目录保留衣服步骤定义和提示词。仅有两步，模型按职责读取 `.env`，默认值见 [模型方案](../references/model-presets.md)。
 
@@ -27,8 +27,8 @@ pnpm clothing-raster-layering --name jianma --krita /path/to/krita --knowledge /
 
 ## 两步制作
 
-- **step01：分件生图、补全与拼装。** 调用 `prepare_part_reference` 取得衣片的颜色参考和三色控制图，再用 `imagegen` 绘制。逐张检查，在 Krita 中配准、收边和修画，保存 `clothing-depth.kra` 与 `report.md`，再由独立 reviewer 检查轮廓、画风与补绘衔接，反馈交回绘制会话。
-- **step02：边缘精修。** 将第一步工程另存为 `clothing-soft-edges.kra`，逐层处理锯齿、残色、过硬线条和补全接缝；保持画布、结构、名称、深度、薄纱透明度与开口。完成自检后交付，不另跑 reviewer。
+- **step01：分件生图、补全与拼装。** 调用 `prepare_part_reference` 取得衣片的颜色参考和三色控制图，再用 `imagegen` 绘制。逐张检查，在 Krita 中配准、收边和修画，保存 `character.kra` 与 `report.md`，再由独立 reviewer 检查轮廓、画风与补绘衔接，反馈交回绘制会话。
+- **step02：边缘精修。** 打开本步已准备的 `character.kra`，逐层处理锯齿、残色、过硬线条和补全接缝；保持画布、结构、名称、深度、薄纱透明度与开口。完成自检后交付，不另跑 reviewer。
 
 纯衣服参考 `../clothing-part-layering/references/clothing.png` 是绘画标准，原穿衣角色用于理解穿插关系。单深度衣片对应一个完整绘画层，多深度 part 对应多个保持共同归属与连续性的绘画分片层，按深度排列，无蒙版、无子节点。已经拆开的前后衣片保留独立图层，即使共同运动也不合并。交付衣服分层，不制作身体装配或身体插层说明。
 
@@ -44,7 +44,7 @@ reviewer 每次新建上下文，读取当前 KRA、参考及已有正式 Markdo
 <运行根目录>/jianma/clothing-raster-layering/
   step01/
     .completed                # 完成轮廓 review / 修复后写入
-    clothing-depth.kra
+    character.kra
     report.md
     review-01.md
     repair-01.md              # 有问题时才产生
@@ -52,7 +52,7 @@ reviewer 每次新建上下文，读取当前 KRA、参考及已有正式 Markdo
     repair-02.md              # 第二轮有问题时才产生
   step02/
     .completed                # 边缘精修与自检完成
-    clothing-soft-edges.kra
+    character.kra
     report.md
 ```
 

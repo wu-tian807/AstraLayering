@@ -84,7 +84,7 @@ export function reviewReportText(text, item) {
 
 export function latestKraPreview(previews = {}) {
   return Object.entries(previews).map(([stepId, preview]) => ({ ...preview, stepId }))
-    .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt) || b.stepId.localeCompare(a.stepId))[0];
+    .at(-1);
 }
 
 const step = (id, title, status, children = [], note = '') => ({ id, title, status, children, note });
@@ -166,9 +166,9 @@ const image = (path, label) => ({ path, label, kind: 'image' });
 const file = (path, label) => ({ path, label, kind: 'file' });
 const video = (path, label) => ({ path, label, kind: 'video' });
 const viewName = name => ({ left: '左右转头', up: '抬头', down: '低头', 'left-up': '左上', 'left-down': '左下' })[name] || name;
-const rasterDelivery = (section, stepId, png, kra) => [
+const rasterDelivery = (section, stepId, png) => [
   image(`${section}/${stepId}/${png}`, '合成 PNG'),
-  file(`${section}/${stepId}/${kra}`, '分层 KRA'),
+  file(`${section}/${stepId}/character.kra`, '分层 KRA'),
   file(`${section}/${stepId}/report.md`, '绘制报告'),
 ];
 export const stepArtifacts = [
@@ -182,9 +182,9 @@ export const stepArtifacts = [
     occlusion: [image('part-layering/step14_occlusion/preview.svg', '遮挡深度预览'), file('part-layering/occlusion.json', '遮挡深度表')],
   },
   {
-    step01: rasterDelivery('raster-layering', 'step01', 'composite.png', 'character-depth.kra'),
-    step02: rasterDelivery('raster-layering', 'step02', 'character-soft-edges.png', 'character-soft-edges.kra'),
-    step03: rasterDelivery('raster-layering', 'step03', 'character-dressup-base.png', 'character-dressup-base.kra'),
+    step01: rasterDelivery('raster-layering', 'step01', 'composite.png'),
+    step02: rasterDelivery('raster-layering', 'step02', 'character-soft-edges.png'),
+    step03: rasterDelivery('raster-layering', 'step03', 'character-dressup-base.png'),
   },
   {
     clothing: [image('clothing-part-layering/references/clothing.png', '纯衣服参考')],
@@ -193,17 +193,17 @@ export const stepArtifacts = [
     occlusion: [image('clothing-part-layering/step14_occlusion/preview.svg', '遮挡深度预览'), file('clothing-part-layering/occlusion.json', '遮挡深度表')],
   },
   {
-    step01: rasterDelivery('clothing-raster-layering', 'step01', 'composite.png', 'clothing-depth.kra'),
-    step02: rasterDelivery('clothing-raster-layering', 'step02', 'composite.png', 'clothing-soft-edges.kra'),
+    step01: rasterDelivery('clothing-raster-layering', 'step01', 'composite.png'),
+    step02: rasterDelivery('clothing-raster-layering', 'step02', 'composite.png'),
   },
   {
-    step01: [...rasterDelivery('character-assembly', 'step01', 'character-assembled.png', 'character-assembled.kra'),
+    step01: [...rasterDelivery('character-assembly', 'step01', 'character-assembled.png'),
       image('character-assembly/step01/final-overall-comparison.jpg', '最终参考对照')],
   },
 ];
 
 stepArtifacts.push({
-  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), image('shadow/step01_mask/inspection/overview.png', '去影对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/inspection.json', '裁切检查'), file('shadow/step01_mask/report.md', '绘制报告')],
+  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), image('shadow/step01_mask/inspection/overview.png', '去影对照'), file('shadow/step01_mask/character.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/inspection.json', '裁切检查'), file('shadow/step01_mask/report.md', '绘制报告')],
 });
 const nineFrameArtifacts = (stepId, names) => [...names.flatMap(name => [image(`nine-axis/${stepId}/${name}.png`, `${viewName(name)}参考帧`)]), file(`nine-axis/${stepId}/selected-frames.json`, '选帧记录')];
 stepArtifacts.push({
@@ -216,9 +216,9 @@ stepArtifacts.push({
   'step04_angles/video': ['left-up', 'left-down'].map(name => video(`nine-axis/step04_angles/video/${name}.mp4`, `${viewName(name)}视频`)),
   step05_frames: nineFrameArtifacts('step05_frames', ['left-up', 'left-down']),
   'step06_angle-xy': [file('nine-axis/step06_angle-xy/deformers.json', '斜角模型')],
-  'step07_jaw-line': [file('nine-axis/step07_jaw-line/deformers.json', '脸部九轴模型'), image('nine-axis/step07_jaw-line/character-nine-axis.png', '合成图'), file('nine-axis/step07_jaw-line/character-nine-axis.kra', '分层 KRA'), file('nine-axis/step07_jaw-line/notes.md', '制作说明')],
-  'step08_hair': [file('nine-axis/step08_hair/deformers.json','头发累计模型'),file('nine-axis/step08_hair/character-nine-axis.kra','分层 KRA'),file('nine-axis/step08_hair/notes.md','制作说明')],
-  'step09_head-accessories': [file('nine-axis/step09_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step09_head-accessories/character-nine-axis.kra','分层 KRA'),file('nine-axis/step09_head-accessories/notes.md','制作说明')],
+  'step07_jaw-line': [file('nine-axis/step07_jaw-line/deformers.json', '脸部九轴模型'), image('nine-axis/step07_jaw-line/character-nine-axis.png', '合成图'), file('nine-axis/step07_jaw-line/character.kra', '分层 KRA'), file('nine-axis/step07_jaw-line/notes.md', '制作说明')],
+  'step08_hair': [file('nine-axis/step08_hair/deformers.json','头发累计模型'),file('nine-axis/step08_hair/character.kra','分层 KRA'),file('nine-axis/step08_hair/notes.md','制作说明')],
+  'step09_head-accessories': [file('nine-axis/step09_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step09_head-accessories/character.kra','分层 KRA'),file('nine-axis/step09_head-accessories/notes.md','制作说明')],
   'step10_head-pitch': [file('nine-axis/step10_head-pitch/deformers.json','完整头部上下模型'),file('nine-axis/step10_head-pitch/notes.md','制作说明')],
   'step12_head-roll': [file('nine-axis/step12_head-roll/deformers.json','头部 Z 轴模型')],
   'step13_head-physics': [file('nine-axis/step13_head-physics/physics.json','头部物理配置'), file('nine-axis/step13_head-physics/notes.md','制作说明')],

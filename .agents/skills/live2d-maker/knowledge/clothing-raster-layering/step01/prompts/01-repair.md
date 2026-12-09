@@ -1,4 +1,4 @@
-根据 clothing-raster-layering/step01/review-0{review_round}.md 修复当前的 clothing-raster-layering/step01/clothing-depth.kra。
+根据 clothing-raster-layering/step01/review-0{review_round}.md 修复当前的 {uri:clothing-raster-layering/step01/character.kra}。
 
 ## 目标
 

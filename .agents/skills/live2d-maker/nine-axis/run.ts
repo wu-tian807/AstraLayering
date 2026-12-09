@@ -1,3 +1,4 @@
+import { ensureStepKra, STEP_KRA_NAME, stepFilePath } from '../shared/kra/document.ts';
 import { join } from 'node:path';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
@@ -47,7 +48,7 @@ import { prepareNeutral } from './neutral.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { KraMaterials, nativeMaterialExport, type MaterialLoader } from './kra-materials.ts';
 import { readHeadShadowRelations } from './materials.ts';
-import { exists, modelDocument, withDocument } from './source.ts';
+import { exists, modelDocument, upstreamArtwork, withDocument } from './source.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { mergeAxes, type AxisMergeManifest } from './axis-merge.ts';
 import { axisGroups, checkAxisSource, runAxisGroups, seedAxis, type AxisGroup } from './axis-groups.ts';
@@ -249,9 +250,10 @@ type StepHandler = (step: ChainStep) => Promise<void>;
 
 async function syncSourceComposite(input: TurnInput, head: HeadInput, preparation: string): Promise<void> {
   if (!input.document) return;
+  const { path } = await ensureStepKra({ stepDir: preparation, upstreamKra: head.document, hasKritaTool: false });
   head.color = join(preparation, 'source-composite.png');
   await mkdir(preparation, { recursive: true });
-  await writeFile(head.color, kraContents(await readFile(head.document)).merged);
+  await writeFile(head.color, kraContents(await readFile(path)).merged);
 }
 
 async function runAndVerify(fit: FitHead, directory: string, prompt: string, verify: () => Promise<void>): Promise<void> {
@@ -304,7 +306,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   let turnInput: Promise<{ input: TurnInput; head: HeadInput }> | undefined;
   const getTurnInput = () => turnInput ??= (async () => {
     const input = await (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
-    const head: HeadInput = { ...input, document: input.document ?? input.color.replace(/\.png$/, '.kra') };
+    const head: HeadInput = { ...input, document: input.document ?? await stepFilePath(input.source.directory, STEP_KRA_NAME) };
     // A resumed child uses the same saved KRA source as its siblings.
     const neutralPath = join(preparation, 'deformers.json');
     if (await exists(neutralPath, { ignoreErrors: true })) {
@@ -543,14 +545,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
     async 'step07_jaw-line'(step) {
       const { input } = await getTurnInput();
-      const jaw = stepDocument(input, step.directory);
       if (options.dryRun) return preview(jawLinePrompt(task));
       const { doc: upstream } = await readUpstream(xyDirectory);
-      if (!await exists(jaw.document, { ignoreErrors: true })) {
-        const document = modelDocument(task, upstream);
-        if (!document) throw Error('斜向九轴模型缺少 KRA 来源');
-        await copyFile(document, jaw.document);
-      }
+      const source = await upstreamArtwork(task, step.id, upstream);
+      if (!source) throw Error('斜向九轴模型缺少 KRA 来源');
+      const { path: document } = await ensureStepKra({ stepDir: step.directory, upstreamKra: source, hasKritaTool: true });
+      const jaw = { ...input, document, color: join(step.directory, 'character-nine-axis.png') };
       const authorPath = join(step.directory, 'jaw.json');
       if (!await exists(authorPath, { ignoreErrors: true })) {
         const author = withDocument(startContinuation(upstream, 'jaw', scale), task, jaw.document);
@@ -570,11 +570,12 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       if (!pending.length) { summary='nine-axis/step08_hair：全部头发左右制作已完成'; return; }
       if (options.dryRun) return preview(pending.map(({ id }) => hairPrompt(task, id, plan)).join('\n\n'));
       const { input } = await getTurnInput();
-      const hair=stepDocument(input,step.directory), upstream=join(directory,'step07_jaw-line');
+      const upstream=join(directory,'step07_jaw-line');
       const round = pending[0].id;
-      if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', 'character-nine-axis.kra']);
+      if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', STEP_KRA_NAME]);
       if (!saved?.plan) await saveHairPlan(step.directory, plan, completed);
       await (dependencies.prepareHair ?? prepareHair)(step.directory,upstream,task,materialize,scale,options.signal);
+      const hair = await stepDocument(input, step.directory);
       builds[step.id]=()=>buildHair(step.directory,upstream,scale,materialize);
       const fit=dependencies.fitHair ?? (await preflight(),createHairHead(agents(),faceTools,options.signal,directory));
       await runContinuation({
@@ -597,9 +598,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
     async 'step09_head-accessories'(step) {
       const { input } = await getTurnInput();
-      const accessories=stepDocument(input,step.directory),upstream=join(directory,'step08_hair');
+      const upstream=join(directory,'step08_hair');
       if(options.dryRun)return preview(accessoriesPrompt(task));
       await (dependencies.prepareAccessories??prepareAccessories)(step.directory,upstream,task,materialize,scale,options.signal);
+      const accessories = await stepDocument(input, step.directory);
       builds[step.id]=()=>buildAccessories(step.directory,upstream,scale,materialize);
       const before=await materialize(step.directory,await builds[step.id](),options.signal,true,true);
       const fit=dependencies.fitAccessories??(await preflight(),createFitHead(agents(),faceTools,step.id,'头部饰品左右制作',options.signal,directory));

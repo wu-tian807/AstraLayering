@@ -1,19 +1,24 @@
-import { copyFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { ensureStepKra, openKra, stepFilePath } from '../kra/document.ts';
+import { rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { taskRootOf, toTaskPath } from '../task-paths.ts';
 import { randomUUID } from 'node:crypto';
 import type { Passthrough } from './workflow.ts';
 import { copyAsPng } from '../png.ts';
 
-// Copies upstream files into the step under their delivery names, then writes
-// the report; each file is replaced atomically.
-export function copyDelivery(output: string, reason: string, copies: readonly (readonly [source: string, name: string])[]): Passthrough {
+// Resolve the upstream lazily: earlier steps may still be running when planned.
+export function copyDelivery(output: string, reason: string, document: string, preview: string, previewName: string): Passthrough {
   return { reason, async deliver() {
-    for (const [source, name] of copies) await atomically(join(output, name), temporary => (/\.png$/i.test(name) ? copyAsPng : copyFile)(source, temporary));
     const root = taskRootOf(dirname(output));
-    const lines = copies.map(([source, name]) => `- \`${name}\` ← \`${toTaskPath(root, source)}\``);
-    await atomically(join(output, 'report.md'), temporary => writeFile(temporary,
-      `# 直接沿用上游结果\n\n${reason}，本步不调用 agent，按原样复制：\n\n${lines.join('\n')}\n`));
+    const upstream = await stepFilePath(dirname(document), basename(document));
+    const kra = await ensureStepKra({ stepDir: output, upstreamKra: upstream, hasKritaTool: true });
+    await atomically(join(output, previewName), async temporary => {
+      if (kra.copied) await copyAsPng(preview, temporary);
+      else await writeFile(temporary, (await openKra(kra.path).nativeSnapshot()).merged);
+    });
+    const lines = [reason, basename(kra.path) + ' ← ' + toTaskPath(root, kra.copied ? upstream : kra.path),
+      previewName + ' ← ' + toTaskPath(root, kra.copied ? preview : kra.path)];
+    await atomically(join(output, 'report.md'), temporary => writeFile(temporary, '# 直接沿用上游结果\n\n' + lines.join('\n') + '\n'));
   } };
 }
 

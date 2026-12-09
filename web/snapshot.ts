@@ -1,7 +1,8 @@
+import { artworkSections, kraStepDirs, rasterDefinitions, rasterWorkflowSteps as workflowDefinitions } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
+import { resolveLatestKra } from '../.agents/skills/live2d-maker/shared/kra/document.ts';
 import { readSubjectChoice } from '../.agents/skills/live2d-maker/part-layering/subject.ts';
 import { lstat, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
+import { join, posix, relative, sep } from 'node:path';
 import { shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/paths.ts';
@@ -9,9 +10,6 @@ import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.
 import { currentSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
 import { observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
-import { steps as personSteps } from '../.agents/skills/live2d-maker/raster-layering/steps.ts';
-import { steps as clothingSteps } from '../.agents/skills/live2d-maker/clothing-raster-layering/steps.ts';
-import { steps as assemblySteps } from '../.agents/skills/live2d-maker/character-assembly/steps.ts';
 import { nextReviewTask } from '../.agents/skills/live2d-maker/shared/raster/review.ts';
 import { agentRecord, inventory, jsonFile, safePath } from './files.ts';
 import { partProgress, phases } from './part-progress.ts';
@@ -26,17 +24,16 @@ import { section as assembly } from '../.agents/skills/live2d-maker/character-as
 import { makeSection as shadowSection } from '../.agents/skills/live2d-maker/shadow/run.ts';
 import type { KritaSection } from '../.agents/skills/live2d-maker/shared/raster/workflow.ts';
 import { completeRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
-import { copiedInput, inputKras } from './kra-inputs.ts';
+import { copiedInput, inputKras, isWorkflowKra, projectStepKra } from './kra-inputs.ts';
 import { kritaRecordFile, kritaSlotsInUse, readKritaRecord } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
 import { nineAxisProgress } from './nine-axis-progress.ts';
 import { bodyNineAxisProgress } from './body-nine-axis-progress.ts';
 import { executionStatus, aggregateStatus, type ExecutionStatus } from './execution-state.js';
 
 export { phases } from './part-progress.ts';
-export const rasterDefinitions = { 'raster-layering': personSteps, 'clothing-raster-layering': clothingSteps, 'character-assembly': assemblySteps };
+export { rasterDefinitions };
 export type Status = ExecutionStatus;
 export const statusOf = (value?: string): Status => value === 'completed' ? 'done' : value === 'ready' ? 'pending' : ['running', 'failed', 'interrupted'].includes(value ?? '') ? value as Status : 'pending';
-const workflowDefinitions = { ...rasterDefinitions, shadow: maskSteps, 'normal-depth': mapSteps };
 const flatten = (nodes: any[]): any[] => nodes.flatMap(node => [node, ...flatten(node.groups ?? [])]);
 // A raster step uses the same output directory for draw, review and repair.
 // Match the live call to the last phase started before its request was written.
@@ -74,6 +71,13 @@ export async function snapshot(directory: string, name: string, dir: string) {
   });
   const fileVersions: Record<string, string> = {};
   const files = await inventory(directory, fileVersions), fileSet = new Set(files);
+  const stepKras: Record<string, string> = {};
+  for (const prefix of new Set(files.filter(isWorkflowKra).map(path => posix.dirname(path)))) {
+    try {
+      const path = await projectStepKra(directory, prefix);
+      if (path) stepKras[prefix] = path;
+    } catch (error) { errors.push(prefix + ': ' + String(error)); }
+  }
   const optional = async (path: string) => jsonFile(directory, path).catch(error => { errors.push(String(error)); return undefined; });
   const exists = async (path: string) => {
     try { return (await lstat(await safePath(directory, path))).isFile(); }
@@ -144,18 +148,21 @@ export async function snapshot(directory: string, name: string, dir: string) {
       for (const step of workflowDefinitions[id]) {
         const prefix = id + '/' + step.id;
         await loadReport(step.id, prefix + '/report.md');
-        const previewInputs = [...inputKras(sourceInput, directory), ...files
-          .filter(path => path.startsWith(prefix + '/') && !path.includes('/workspace/') && /\.kra$/i.test(path))
-          .map(path => resolve(directory, path))];
-        const candidates = await Promise.all(files.filter(path => /\.kra$/i.test(path) &&
-          path.startsWith(prefix + '/')
-          && !path.split('/').some(segment => segment.startsWith('.') || ['recovery', 'archive'].includes(segment))
-          && !/-autosave\.kra$/i.test(path))
-          .map(async path => ({ path, info: await lstat(await safePath(directory, path)),
-            inputCopy: await copiedInput(await safePath(directory, path), previewInputs) })));
-        for (let index = candidates.length - 1; index >= 0; index--) if (candidates[index].inputCopy) candidates.splice(index, 1);
-        candidates.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs || a.path.localeCompare(b.path));
-        if (candidates[0]) previews[step.id] = { path: candidates[0].path, savedAt: candidates[0].info.mtime.toISOString() };
+        const own = stepKras[prefix];
+        if (own) {
+          previews[step.id] = { path: own, savedAt: (await lstat(await safePath(directory, own))).mtime.toISOString() };
+        } else {
+          // Old in-progress tasks sometimes kept only a workspace draft.
+          const drafts = files.filter(path => path.startsWith(prefix + '/workspace/') && /\.kra$/i.test(path)
+            && !/-autosave\.kra$/i.test(path) && !path.split('/').some(name => ['recovery', 'archive'].includes(name)));
+          const inputs = inputKras(sourceInput, directory);
+          for (const path of drafts) {
+            const absolute = await safePath(directory, path);
+            if (await copiedInput(absolute, inputs)) continue;
+            const savedAt = (await lstat(absolute)).mtime.toISOString();
+            if (!previews[step.id] || savedAt > previews[step.id].savedAt) previews[step.id] = { path, savedAt };
+          }
+        }
         const completed = await exists(prefix + '/.completed');
         const running = await exists(prefix + '/.running');
         const marker = completed ? 'completed' : running ? 'running' : 'unmarked';
@@ -242,16 +249,20 @@ export async function snapshot(directory: string, name: string, dir: string) {
     active: record.runnerAlive && record.lockHeld && record.run?.activeSections?.includes('nine-axis') && nineSaved?.status !== 'failed',
     failed: nineSaved?.status === 'failed',
     since: record.run?.runner?.startedAt, reason: nineSaved?.status === 'failed' ? nineSaved.summary : undefined,
-  }), summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
+  }, stepKras), summary: nineSaved?.summary, ...(nineSaved?.skipped ? { skipped: true } : {}) });
   const bodyKrita = await readKritaRecord(join(directory, 'body-nine-axis', kritaRecordFile));
-  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, !!bodyKrita));
+  sections.push(await bodyNineAxisProgress(directory, fileSet, errors, !!bodyKrita, stepKras));
   // Every section, including nine-axis, reads the existing machine-wide slot
   // record. Artifacts and runner history cannot establish a Krita reservation.
   const observedSections = await Promise.all(sections.map(async section => {
     const record = section.id === 'body-nine-axis' ? bodyKrita : await readKritaRecord(join(directory, section.id, kritaRecordFile));
     const krita = !record ? null : { state: record.state, since: record.since, limit: record.limit,
       ...(record.state === 'running' ? { pid: record.pid, version: record.version, startedAt: record.startedAt } : {}) };
-    return { ...section, krita };
+    const id = artworkSections.find(id => id === section.id)!;
+    const latest = await resolveLatestKra(directory, kraStepDirs(id).filter(dir => stepKras[dir]));
+    const latestPreview = latest && { path: relative(directory, latest.path).split(sep).join('/'),
+      stepId: id === 'shadow' || id === 'normal-depth' ? 'step01' : relative(join(directory, id), latest.stepDir).split(sep).join('/') };
+    return { ...section, krita, latestPreview };
   }));
   if (observedSections.some(section => section.krita)) kritaInUse = await kritaSlotsInUse();
   const log = await readTaskLog(directory, undefined, record.run?.runner?.id);
@@ -262,9 +273,10 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const clothingSkipReason = clothing?.dressed === false && (clothing.source || savedClothes?.skipped) ? clothing.reason
     : savedClothes?.skipped ? savedClothes.summary : undefined;
   const clothingRequired = clothingMode !== 'off' && (clothing?.dressed ?? (!savedClothes?.skipped
-    && (fileSet.has('clothing-part-layering/references/clothing.png') || fileSet.has('clothing-raster-layering/step02/clothing-soft-edges.kra')
+    && (fileSet.has('clothing-part-layering/references/clothing.png') || !!stepKras[kraStepDirs('clothing-raster-layering').at(-1)!]
       || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
-  return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
+  const latest = await resolveLatestKra(directory, artworkSections.flatMap(kraStepDirs).filter(dir => stepKras[dir]));
+  return { ...record, stepKras, latestKra: latest && relative(directory, latest.path).split(sep).join('/'), clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,
     canStop: canStopTask(record.run?.runner, record.runnerAlive, record.lockHeld),

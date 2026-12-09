@@ -109,7 +109,7 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
     for (const f of landmarks) { check(f); if (![f.source, f.target].every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) throw Error(f.id + '：参考点须为 [x,y]'); }
     const original = await readFile(author, 'utf8'), raw = JSON.parse(original) as FaceLeft | AuthoredHead;
     const sourceDocument = (continuation && modelDocument(task, raw as AuthoredHead)) ||
-      (headStage ? editableKra(directory) : input.document);
+      (headStage ? await editableKra(directory) : input.document);
     const readSource = () => readFile(sourceDocument).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });

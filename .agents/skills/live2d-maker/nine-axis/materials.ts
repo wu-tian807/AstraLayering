@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { kraContents, kraLayers } from '../shadow/delivery.ts';
+import { dirname, join, resolve } from 'node:path';
+import { openKra } from '../shared/kra/document.ts';
+import { kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { partPath } from './ownership.ts';
@@ -71,7 +72,7 @@ export async function readHeadShadowRelations(document: string, taskRoot: string
   const directory = resolve(taskRoot, 'shadow/step01_mask'), path = join(directory, 'shadows.json');
   const text = await readFile(path, 'utf8').catch(async error => {
     if (error.code !== 'ENOENT') throw error;
-    if (resolve(document) === join(directory, 'character-shadowed.kra') && (await readStep(directory)).status === 'completed') {
+    if (dirname(resolve(document)) === directory && (await readStep(directory)).status === 'completed') {
       throw new Error(`九轴准备缺少上游投影关系：${path}`, { cause: error });
     }
   });
@@ -83,7 +84,7 @@ export async function readHeadShadowRelations(document: string, taskRoot: string
 
 export async function headMaterialSelection(document: string, taskRoot: string,
   options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; shadows?: any[] } = {}) {
-  const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml), partIds: string[] = [];
+  const layers = options.layers ?? kraLayers((await openKra(document).nativeSnapshot()).xml), partIds: string[] = [];
   const walk = (groups: any[]) => { for (const group of groups) { partIds.push('character:' + group.id); walk(group.groups ?? []); } };
   walk((await readOptionalJson(join(taskRoot, 'part-layering/groups.json')))?.groups ?? []);
   // Old materials still have semantic layer names, even without a groups file.

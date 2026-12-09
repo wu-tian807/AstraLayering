@@ -53,7 +53,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step02_video/references/angles.json)。
 
-KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_preparation` 只读取上游 shadow（缺省为 assembly）KRA，记录实际来源和 UUID，记录 neutral 几何与原生图层绑定，不预导出像素，不复制未修改的 KRA。left／up／down 各自从 neutral 独立制作，程序合并后供 xy、jaw 继续；每步 JSON 已含上游效果，渲染时只应用一次。
+KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_preparation` 按步骤链读取上游 KRA，阴影蒙版交付完成后才可作为输入，记录实际来源和 UUID，记录 neutral 几何与原生图层绑定，不预导出像素，不复制未修改的 KRA。left／up／down 各自从 neutral 独立制作，程序合并后供 xy、jaw 继续；每步 JSON 已含上游效果，渲染时只应用一次。
 
 新增部件或 Warp 默认只有静止形；工具自动建立网格、计算默认范围、处理父级坐标反解，编辑某个方向时自动准备目标节点的插值关键形。agent 选择部件、承载关系和具体形变。静态子部件通过父级随动，不必重复九轴数据。阶段和编辑工具共用初始化：从当前形态取样、只补缺失键，保留继承的主关键形和局部修正；辅助修正只补当前交点。预览按实际部件和承载 Warp 判断可用方向，仅登记头发或头饰 UUID 不会解锁对应组合。
 
@@ -65,7 +65,7 @@ KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_prepa
 
 阶段权限、来源链、图层绑定和多帧预览的实现约定见 [KRA 引用与预览](kra-source.md)。
 
-`step08_hair` 只制作 left＋right（X 轴），编辑和预览固定 Y=0；上游已有的上下、四角几何保留。本步不新增 Y/XY 关键形，交付暴露的 Y 范围为 0。首次复制上游实际 KRA，同一个 agent 先用 Krita 确认发片及对应投影并显式绑定 UUID，再描边、用 edit 做左右形变，不提供 fit。
+`step08_hair` 只制作 left＋right（X 轴），编辑和预览固定 Y=0；上游已有的上下、四角几何保留。本步不新增 Y/XY 关键形，交付暴露的 Y 范围为 0。首次自动准备本步 `character.kra`，续跑沿用已保存的工程，同一个 agent 先用 Krita 确认发片及对应投影并显式绑定 UUID，再描边、用 edit 做左右形变，不提供 fit。
 
 `agent.json` 的 `initial` 只用于前发首轮。每轮验收通过后，程序更新 `hair-progress.json` 并在同一 `step08_hair` thread 自动派发下一轮。失败或手动停止后，继续从首个未完成的轮次开始。侧发轮使用 `prompts/侧发制作.md`，编辑自己的发片及本轮就绪的投影关系，预览包含已完成前发与脸部。投影在 caster 与 receiver 均已就绪、且至少一端属于当前轮次时接入；例如前发投侧发在侧发轮制作，可挂到前发只读 Warp 下，前发本体和已完成投脸阴影仍受保护。未就绪关系记录在 notes.md，交给接收部件轮次。
 

@@ -1,3 +1,4 @@
+import { editableKra } from './source.ts';
 import { access, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import sharp from 'sharp';
@@ -22,8 +23,8 @@ import { validateHeadNineAxis, keyformAt, parentPoint, nodes, checkWarpGeometry,
 export type HeadInput = TurnInput & { document: string };
 
 // Only stages that actually edit artwork receive an owned document path.
-export const stepDocument = (turn: TurnInput, directory: string): HeadInput =>
-  ({ ...turn, document: join(directory, 'character-nine-axis.kra'), color: join(directory, 'character-nine-axis.png') });
+export const stepDocument = async (turn: TurnInput, directory: string): Promise<HeadInput> =>
+  ({ ...turn, document: await editableKra(directory), color: join(directory, 'character-nine-axis.png') });
 
 type Point = [number, number];
 export type Part = { level?: HeadLevel; mirror?: string; id: string; group: string; uuid?: string; partId?: string; material?: 'transparent'; texture?: string; textureBounds: number[]; bbox: number[];

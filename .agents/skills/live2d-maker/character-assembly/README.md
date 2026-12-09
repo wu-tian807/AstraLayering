@@ -17,15 +17,15 @@ pnpm character-assembly --name jianma --krita /绝对路径/krita --knowledge /�
 pnpm character-assembly --name jianma --dir /绝对路径/运行根目录 --krita /绝对路径/krita --knowledge /绝对路径/knowledge
 ```
 
-默认任务目录是 `<仓库>/.run/<name>/`，独立安装时为 `<skill上一级>/.run/<name>/`；显式 `--dir` 则使用 `<dir>/<name>/`。本入口只读取同名任务的这三个输入，不复制文件，不自动运行上游：
+默认任务目录是 `<仓库>/.run/<name>/`，独立安装时为 `<skill上一级>/.run/<name>/`；显式 `--dir` 则使用 `<dir>/<name>/`。本入口只读取同名任务的这三个输入，程序准备本步人物工程，不自动运行上游：
 
 | 输入 | 任务目录内的位置 |
 | --- | --- |
-| 人物素体 | `raster-layering/step03/character-dressup-base.kra` |
-| 衣服终稿 | `clothing-raster-layering/step02/clothing-soft-edges.kra` |
+| 人物素体 | `raster-layering/step03/character.kra` |
+| 衣服终稿 | `clothing-raster-layering/step02/character.kra` |
 | 简化穿衣参考 | `part-layering/references/simplified-subject.png` |
 
-素体未换装时不需要衣服终稿：step01 不调用 agent，直接复制人物 KRA 与 PNG 为 `character-assembled.*`；旧任务若已画出衣服，仍按原输入组装。
+素体未换装时不需要衣服终稿：step01 不调用 agent，直接复制人物 KRA 与 PNG 为 `character.kra` 与 `character-assembled.png`；旧任务若已画出衣服，仍按原输入组装。
 
 缺少文件时，终端给出对应上游命令与手动放置的具体路径。可用完整成果归档作为输入，不要求搬入上游的 agent 会话或状态标记。
 
@@ -36,7 +36,7 @@ CLI 在 `character-assembly/step01/workspace/` 中运行，提示词给出两份
 ```text
 character-assembly/
 └── step01/
-    ├── character-assembled.kra
+    ├── character.kra
     ├── character-assembled.png
     ├── report.md
     └── .completed

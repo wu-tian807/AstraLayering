@@ -1,3 +1,4 @@
+import { ensureStepKra } from '../shared/kra/document.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
@@ -23,10 +24,10 @@ export async function readHeadCoupling(directory: string): Promise<HeadCouplingD
   return validateHeadCouplingDocument(parsed);
 }
 
-async function headCouplingSource(root: string, doc: HeadNineAxis, physicsDirectory: string) {
+async function headCouplingSource(root: string, doc: HeadNineAxis, physicsDirectory: string, directory: string) {
   const document = modelDocument(root, doc);
   if (!doc.headRoll || !document) throw Error('头部联动需要已完成的头部 Z 轴模型及其 KRA 来源');
-  if (!(await stat(document)).isFile()) throw Error('头部联动的上游 KRA 来源须为文件');
+  await ensureStepKra({ stepDir: directory, upstreamKra: document, hasKritaTool: false });
   const physicsPath = headPhysicsFile(physicsDirectory);
   if (!(await stat(physicsPath).then(info => info.isFile(), () => false))) {
     throw Error(`头部联动需要先完成 ${headPhysicsStep} 的 physics.json`);
@@ -41,14 +42,14 @@ async function headCouplingSource(root: string, doc: HeadNineAxis, physicsDirect
 
 export async function seedHeadCoupling(directory: string, rollDirectory: string, physicsDirectory: string, root: string) {
   const { doc } = await readUpstream(rollDirectory);
-  const source = await headCouplingSource(root, doc, physicsDirectory);
+  const source = await headCouplingSource(root, doc, physicsDirectory, directory);
   await writeAtomic(join(directory, 'source.json'), JSON.stringify(source, null, 2) + '\n');
   return doc;
 }
 
 export async function finishHeadCoupling(directory: string, rollDirectory: string, physicsDirectory: string, root: string) {
   const { doc } = await readUpstream(rollDirectory);
-  const expected = await headCouplingSource(root, doc, physicsDirectory);
+  const expected = await headCouplingSource(root, doc, physicsDirectory, directory);
   const source = JSON.parse(await readFile(join(directory, 'source.json'), 'utf8'));
   if (!source || source.version !== expected.version || source.upstreamModel !== expected.upstreamModel ||
       source.upstreamPhysics !== expected.upstreamPhysics || source.sourceDocument !== expected.sourceDocument) {

@@ -123,7 +123,7 @@ flowchart LR
   N --> W
 ```
 
-主要输入：固定位置的 `character-assembly/step01/character-assembled.kra` 和 PNG；人物／衣服两套 `groups.json`、`occlusion.json`；现有原图及 simplified 参考。参考图的来源通过现有上游解析器取得，不让用户重新挑目录。PSD 外部导入先规范化成可持久保存 UUID 的 KRA。
+主要输入：固定位置的 `character-assembly/step01/character.kra` 和 `character-assembled.png`；人物／衣服两套 `groups.json`、`occlusion.json`；现有原图及 simplified 参考。参考图的来源通过现有上游解析器取得，不让用户重新挑目录。PSD 外部导入先规范化成可持久保存 UUID 的 KRA。
 
 法线、深度、`shadows.json` 和阴影 KRA 是可选预览输入；缺它们时仍能制作、加载并验证物理。后续加入阴影，只更新关系映射与光照复核，不使未变组件重做。已有组装任务缺少历史 assembly 报告时，不因此要求重绘；映射存在疑点的部件单独列为待确认。
 

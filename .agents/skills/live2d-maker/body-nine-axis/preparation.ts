@@ -1,3 +1,4 @@
+import { ensureStepKra } from '../shared/kra/document.ts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -259,7 +260,9 @@ export async function prepareBodyNeutral(
   signal?.throwIfAborted();
   const root = resolve(taskRoot ?? directory);
   const output = taskRoot ? fromTaskPath(root, directory) : resolve(directory);
-  const document = fromTaskPath(root, input.document);
+  const { path: document } = await ensureStepKra({
+    stepDir: output, upstreamKra: fromTaskPath(root, input.document), hasKritaTool: false,
+  });
   for (const range of [scale.x, scale.y, scale.z]) {
     if (range.length !== 2 || !range.every(Number.isFinite) || !(range[0] < 0 && range[1] > 0)) {
       throw Error('body-neutral：角度范围须包含负值与正值');

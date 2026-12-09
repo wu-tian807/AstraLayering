@@ -55,6 +55,7 @@ for (const [section, upstream, depth, reviewStep, steps, runWorkflow] of [
     } });
     // The drawing is delivered but not yet reviewed: the step is still running.
     const output = join(runsDirectory, 'test', section);
+    await rename(join(output, 'step01/character.kra'), join(output, 'step01', depth));
     await rename(join(output, 'step01/.completed'), join(output, 'step01/.running'));
     return { directory, output, options, resume: { name: 'test', krita: process.execPath }, deps };
   }
@@ -233,7 +234,7 @@ for (const [section, upstream, depth, reviewStep, steps, runWorkflow] of [
       assert.equal(request.threadId, 'drawing-thread');
       if (request.prompt.includes('程序核对没有通过')) {
         programRepairs++;
-        assert.ok(request.prompt.includes(depth));
+        assert.ok(request.prompt.includes('character.kra'));
         await absent(join(f.output, 'step01/repair-01.md'));
         return completed; // Leave the file missing to exhaust the bounded repair budget.
       }

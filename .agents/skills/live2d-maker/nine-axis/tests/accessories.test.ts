@@ -75,7 +75,7 @@ test('accessories bind only UUIDs, preserve the owned KRA on continue, and inher
   assert.ok(author.parts.every((p:any)=>p.uuid&&!p.texture));
   assert.deepEqual(author.parts.find((p:any)=>p.id==='hair/bangs').keyformsY,undefined);
   assert.deepEqual(author.parts.find((p:any)=>p.id==='face/face_base').keyformsXY,f.doc.parts[0].keyformsXY);
-  const own=join(f.output,'character-nine-axis.kra'),modified=await f.makeKra({...f.colors,'head_accessories/object':'#ffaacc'});
+  const own=join(f.output,'character.kra'),modified=await f.makeKra({...f.colors,'head_accessories/object':'#ffaacc'});
   await writeFile(own,modified);await prepareAccessories(f.output,f.upstream,f.task,f.materialize);
   assert.deepEqual(await readFile(own),Buffer.from(modified));assert.notDeepEqual(await readFile(f.source),Buffer.from(modified));
   await rm(own);await assert.rejects(prepareAccessories(f.output,f.upstream,f.task,f.materialize),Error);
@@ -87,7 +87,7 @@ test('accessories reject unbound static ornaments, nonzero Y, and edits to compl
   const signal=new AbortController().signal;
   await assert.rejects(f.edit().execute({operations:[{action:'transform',id:'head_accessories/object',x:-30,y:5,translate:[1,0]}]},signal),Error);
   await assert.rejects(f.edit().execute({operations:[{action:'transform',id:'hair/bangs',x:-30,translate:[1,0]}]},signal),Error);
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/bangs':'#ff0000'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'hair/bangs':'#ff0000'}));
   await assert.rejects(f.build(),Error);
 });
 
@@ -97,12 +97,12 @@ test('accessories continue with legacy fingerprints and upstream metadata change
   assert.deepEqual(author.authoring,{stage:'accessories'});
   author.authoring.upstreamSha256='legacy-fingerprint';
   await writeFile(path,JSON.stringify(author));
-  const own=await readFile(join(f.output,'character-nine-axis.kra'));
+  const own=await readFile(join(f.output,'character.kra'));
   await writeFile(join(f.upstream,'deformers.json'),JSON.stringify({...f.doc,notes:'updated explanation'},null,2));
   await prepareAccessories(f.output,f.upstream,f.task,f.materialize);
   await f.select();
   assert.ok((await f.build()).doc.parts.some(p=>p.id==='head_accessories/object'));
-  assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),own);
+  assert.deepEqual(await readFile(join(f.output,'character.kra')),own);
 });
 
 test('native accessory shadows are required when their actual dependencies exist',async t=>{
@@ -116,7 +116,7 @@ test('preview includes completed face/hair and registered accessories, with no s
   const tool=createNineAxisViewTool('/task/nine-axis','/task/out',async()=>assert.fail('pose rejected before KRA load'),undefined,accessoryPreviewScope);
   await assert.rejects(tool.execute({x:0,y:5},new AbortController().signal),Error);
   const prompt = accessoriesPrompt('/task');
-  assert.ok(prompt.includes(join('/task','nine-axis','step09_head-accessories','character-nine-axis.kra')));
+  assert.ok(prompt.includes(join('/task','nine-axis','step09_head-accessories','character.kra')));
 });
 
 test('missing and empty accessory deliveries consume at most two repairs in one persistent step session',async t=>{

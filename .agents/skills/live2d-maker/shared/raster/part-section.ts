@@ -1,3 +1,4 @@
+import { STEP_KRA_NAME } from '../kra/document.ts';
 import type { SectionId } from '../paths.ts';
 import { isPartLayeringInput, partReferenceFile, resolvePartInput, type PartLayeringInput } from './input.ts';
 import { buildPrompt, type StepDefinition } from './steps.ts';
@@ -48,10 +49,8 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
       const decision = await readDressupDecision(taskRootOf(input.directory));
       if (decision?.dressed !== false) return;
       const previous = join(dirname(output), 'step02');
-      return copyDelivery(output, decision.reason || '素体换装沿用了简化参考，无需优化素体内衬', [
-        [join(previous, 'character-soft-edges.kra'), 'character-dressup-base.kra'],
-        [join(previous, 'character-soft-edges.png'), 'character-dressup-base.png'],
-      ]);
+      return copyDelivery(output, decision.reason || '素体换装沿用了简化参考，无需优化素体内衬',
+        join(previous, STEP_KRA_NAME), join(previous, 'character-soft-edges.png'), 'character-dressup-base.png');
     },
     buildPrompt,
   };

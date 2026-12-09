@@ -85,7 +85,7 @@ test('dry-run 按 name 定位上游，保留完整提示词，不写文件、不
   const prompt = await runWorkflow({ ...f.options, dryRun: true }, { ...f.deps, agent: forbidden });
   assert.ok(prompt.startsWith(staticPromptPrefix(await readFile(mainPrompt(steps[0]), 'utf8'))));
   assert.ok(prompt.includes(join(f.input, 'parts')));
-  assert.ok(prompt.includes(join(f.output, 'step01/character-depth.kra')));
+  assert.ok(prompt.includes(join(f.output, 'step01/character.kra')));
   await assert.rejects(readdir(f.output), { code: 'ENOENT' });
 });
 
@@ -112,19 +112,23 @@ test('step01 绘制和 review 完成后才执行 step02；缺 PNG 保留中断�
     if (calls.length === 0) {
       assert.equal(request.step, 'raster_step01');
       calls.push('step01');
+      await absent(join(f.output, 'step01/character.kra'));
       return deliver(request, steps[0]);
     }
     const first = step02Calls++ === 0;
     if (first) assert.equal(request.step, 'raster_step02');
     calls.push(first ? 'step02' : 'repair-step02');
     assert.equal(request.threadId, first ? undefined : 'thread-step02');
-    if (first) await request.onEvent({ type: 'thread.started', thread_id: 'thread-step02' });
+    if (first) {
+      assert.equal(await readFile(join(f.output, 'step02/character.kra'), 'utf8'), 'fixture step01/character.kra');
+      await request.onEvent({ type: 'thread.started', thread_id: 'thread-step02' });
+    }
     else {
       assert.match(request.prompt, /character-soft-edges\.png/);
-      assert.equal(await readFile(join(f.output, 'step02/character-soft-edges.kra'), 'utf8'), 'partially softened artwork');
+      assert.equal(await readFile(join(f.output, 'step02/character.kra'), 'utf8'), 'partially softened artwork');
     }
     await readFile(join(f.output, 'step01/.completed'));
-    await writeFile(join(f.output, 'step02/character-soft-edges.kra'), 'partially softened artwork');
+    await writeFile(join(f.output, 'step02/character.kra'), 'partially softened artwork');
     await writeFile(join(f.output, 'step02/report.md'), 'PNG missing'); return complete;
   } }), Error);
   assert.deepEqual(calls, ['step01', 'review', 'step02', 'repair-step02', 'repair-step02']);
@@ -133,7 +137,9 @@ test('step01 绘制和 review 完成后才执行 step02；缺 PNG 保留中断�
   await readFile(join(f.output, 'step02/.running'));
   await runWorkflow(f.resume, { ...deps, agent: async request => {
     if (request.step === 'raster_step03') {
-      calls.push('step03'); assert.equal(request.threadId, undefined); await readFile(join(f.output, 'step02/.completed'));
+      calls.push('step03');
+      assert.equal(await readFile(join(f.output, 'step03/character.kra'), 'utf8'), 'fixture step02/character.kra');
+      assert.equal(request.threadId, undefined); await readFile(join(f.output, 'step02/.completed'));
       assert.ok(request.prompt.startsWith(staticPromptPrefix(await readFile(mainPrompt(steps[2]), 'utf8'))));
       assert.ok(request.prompt.includes(join(f.input, 'references/simplified-subject.png')));
       assert.ok(request.prompt.includes(join(f.output, 'step02/character-soft-edges.png')));
@@ -142,7 +148,7 @@ test('step01 绘制和 review 完成后才执行 step02；缺 PNG 保留中断�
       return deliver(request, steps[2]);
     }
     calls.push('resume-step02'); assert.equal(request.threadId, 'thread-step02');
-    assert.equal(await readFile(join(f.output, 'step02/character-soft-edges.kra'), 'utf8'), 'partially softened artwork');
+    assert.equal(await readFile(join(f.output, 'step02/character.kra'), 'utf8'), 'partially softened artwork');
     return deliver(request, steps[1]);
   } });
   assert.deepEqual(calls, ['step01', 'review', 'step02', 'repair-step02', 'repair-step02', 'resume-step02', 'step03']);
@@ -158,9 +164,9 @@ test('已完成第一步的任务可按 name 预览第二步，显示实际输�
   const prompt = await runWorkflow({ ...f.resume, dryRun: true }, { ...deps, agent: forbidden });
   assert.ok(prompt.startsWith(staticPromptPrefix(await readFile(mainPrompt(steps[1]), 'utf8'))));
   assert.ok(prompt.includes(join(f.input, 'references')));
-  assert.ok(prompt.includes(join(f.output, 'step01/character-depth.kra')));
+  assert.ok(prompt.includes(join(f.output, 'step01/character.kra')));
   assert.ok(prompt.includes(join(f.output, 'step02')));
-  assert.ok(prompt.includes('character-soft-edges.kra') && prompt.includes('character-soft-edges.png'));
+  assert.ok(prompt.includes('character.kra') && prompt.includes('character-soft-edges.png'));
   assert.ok(!prompt.includes(process.execPath));
   assert.ok(!prompt.includes('demos/soft-edge-krita'));
   await assert.rejects(readdir(join(f.output, 'step02')), { code: 'ENOENT' });
@@ -174,7 +180,7 @@ test('步骤范围沿用前置交付生成提示词，停在所选步骤', async
     ...f.deps, steps: f.definitions,
     async agent(request) {
       calls.push(request.step ?? '');
-      assert.ok(request.prompt.includes(join(f.output, 'step01/character-depth.kra')));
+      assert.ok(request.prompt.includes(join(f.output, 'step01/character.kra')));
       return deliver(request, f.definitions[1]);
     },
   });
@@ -318,7 +324,7 @@ test('完成步骤直接沿用，缺失的交付由实际依赖它的步骤报�
   await rm(join(f.output, 'step01/report.md'));
   await runWorkflow(f.resume, { ...f.deps, agent: forbidden });
   await rm(join(f.output, 'step02/.completed'));
-  await rm(join(f.output, 'step02/character-soft-edges.kra'));
+  await rm(join(f.output, 'step02/character.kra'));
   await assert.rejects(runWorkflow({ ...f.resume, selection: { fromStep: 'step02', toStep: 'step02' } }, { ...deps, agent: forbidden }),
     error => error instanceof Error && error.message.includes('step02') && error.message.includes(join(f.output, 'step01/report.md')));
   await readFile(join(f.output, 'step01/.completed'));
@@ -389,9 +395,9 @@ test('素体未换装时 step03 不调用 agent，直接沿用 step02 交付并�
     return result;
   } });
   assert.deepEqual(calls, ['step01', 'step02']);
-  assert.equal(await readFile(join(f.output, 'step03/character-dressup-base.kra'), 'utf8'), 'fixture step02/character-soft-edges.kra');
+  assert.equal(await readFile(join(f.output, 'step03/character.kra'), 'utf8'), 'fixture step02/character.kra');
   assert.deepEqual(await readFile(join(f.output, 'step03/character-dressup-base.png')), image);
-  assert.match(await readFile(join(f.output, 'step03/report.md'), 'utf8'), /raster-layering\/step02\/character-soft-edges\.kra/);
+  assert.match(await readFile(join(f.output, 'step03/report.md'), 'utf8'), /raster-layering\/step02\/character\.kra/);
   await readFile(join(f.output, 'step03/.completed'));
   await runWorkflow(f.resume, { ...deps, agent: forbidden });
 });

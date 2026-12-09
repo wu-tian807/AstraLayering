@@ -1,6 +1,7 @@
+import { stepFilePath } from './kra/document.ts';
 import { deliveryTargets, pendingDeliveries } from './artifact-plan.ts';
 import { stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { readStep, runStep, type ChainStep, type StepStatus } from './step-chain.ts';
 import { stepName, stepNumber } from './step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from './step-range.ts';
@@ -68,14 +69,14 @@ export async function hasFile(path: string): Promise<boolean> {
 
 export async function requireStepInputs(consumer: string, directory: string, files: readonly string[]): Promise<void> {
   for (const file of files) {
-    const path = resolve(directory, file);
+    const path = await stepFilePath(directory, file);
     if (!await hasFile(path)) throw new Error(`${consumer} 缺少输入：${path}`);
   }
 }
 
 async function requireDeliveries(step: PlannedStep): Promise<void> {
   for (const file of step.requiredFiles ?? []) {
-    const path = resolve(step.directory, file);
+    const path = await stepFilePath(step.directory, file);
     if (!await hasFile(path)) throw new Error(`${step.id} 缺少有效交付：${path}。请恢复文件，或重试该步骤。`);
   }
 }
@@ -97,7 +98,7 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
     const reusable = new Set<PlannedStep>();
     for (const step of inspected.chain) {
       if (inspected.statuses.get(step.id) === 'completed'
-        && (await Promise.all((step.requiredFiles ?? []).map(file => hasFile(resolve(step.directory, file))))).every(Boolean)) reusable.add(step);
+        && (await Promise.all((step.requiredFiles ?? []).map(async file => hasFile(await stepFilePath(step.directory, file))))).every(Boolean)) reusable.add(step);
     }
     const wanted = pendingDeliveries(range ? requested : deliveryTargets(requested, needs), reusable,
       step => reusable.has(step) ? [] : needs(step), new Set(requested));

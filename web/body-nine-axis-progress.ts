@@ -14,7 +14,7 @@ import { isStudioPath } from './studio-project.ts';
 
 // Read-only observation for body-nine-axis artifacts. The section is rendered in
 // the workbench after head nine-axis, independently of the orchestrator.
-export async function bodyNineAxisProgress(directory: string, files: Set<string>, errors: string[], active = false) {
+export async function bodyNineAxisProgress(directory: string, files: Set<string>, errors: string[], active = false, stepKras: Record<string, string> = {}) {
   const root = join(directory, 'body-nine-axis');
   const states: Record<string, Status> = {};
   const messages: Record<string, string> = {};
@@ -72,6 +72,8 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
         }
       }
     }
+    const own = stepKras[prefix];
+    if (own) previews[id] = { path: own, savedAt: (await lstat(await safePath(directory, own))).mtime.toISOString() };
   }
 
   const yStep = 'step02_body-y';

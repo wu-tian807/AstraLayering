@@ -138,7 +138,7 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
     }
     await f.put(`nine-axis/${id}/.completed`, '');
   }
-  for (const file of ['character-nine-axis.kra', 'character-nine-axis.png', 'notes.md', 'jaw-check.png', 'review/left-up.png']) await f.put(`nine-axis/${jaw}/` + file, file.endsWith('.kra') ? f.kra : file.endsWith('.png') ? f.png : 'artwork note');
+  for (const file of ['character.kra', 'character-nine-axis.png', 'notes.md', 'jaw-check.png', 'review/left-up.png']) await f.put(`nine-axis/${jaw}/` + file, file.endsWith('.kra') ? f.kra : file.endsWith('.png') ? f.png : 'artwork note');
   const old = 'nine-axis/step02_angles/deformers.json';
   await f.put(old, 'retired delivery');
   const output = join(f.base, 'nine-result');
@@ -150,7 +150,7 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
   await f.put('shadow/step01_normal-depth/report.md', '法线深度已完成\n');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
-  for (const file of ['deformers.json', 'layers/face.png', 'character-nine-axis.kra', 'character-nine-axis.png']) assert.ok(manifest.files[`nine-axis/${jaw}/${file}`], file);
+  for (const file of ['deformers.json', 'layers/face.png', 'character.kra', 'character-nine-axis.png']) assert.ok(manifest.files[`nine-axis/${jaw}/${file}`], file);
   for (const file of [
     'nine-axis/step01_preparation/original-full-face.png',
     'nine-axis/step02_video/upper-body.png',

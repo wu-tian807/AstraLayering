@@ -15,7 +15,14 @@ import { steps as assemblySteps } from '../../character-assembly/steps.ts';
 import { maskSteps } from '../../shadow/steps.ts';
 import type { TaskRun } from '../state.ts';
 
-export async function exportFixture(t: TestContext) {
+const legacyDocuments: Record<string, string> = {
+  'raster-layering/step01': 'character-depth.kra', 'raster-layering/step02': 'character-soft-edges.kra',
+  'raster-layering/step03': 'character-dressup-base.kra', 'clothing-raster-layering/step01': 'clothing-depth.kra',
+  'clothing-raster-layering/step02': 'clothing-soft-edges.kra', 'character-assembly/step01': 'character-assembled.kra',
+  'shadow/step01_mask': 'character-shadowed.kra',
+};
+
+export async function exportFixture(t: TestContext, { legacy = true } = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'live2d-export-test-'))), dir = join(base, 'runs'), name = 'case', root = join(dir, name);
   t.after(() => rm(base, { recursive: true, force: true }));
   const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: '#bcaeff' } }).png().toBuffer();
@@ -51,7 +58,8 @@ export async function exportFixture(t: TestContext) {
   }
   for (const [section, steps] of [['raster-layering', personSteps], ['clothing-raster-layering', clothingSteps], ['character-assembly', assemblySteps], ['shadow', maskSteps]] as const) {
     for (const step of steps) {
-      for (const file of step.requiredFiles) await put(section + '/' + step.id + '/' + file,
+      for (const file of step.requiredFiles) await put(section + '/' + step.id + '/' +
+        (legacy && file === 'character.kra' ? legacyDocuments[section + '/' + step.id] : file),
         file.endsWith('.kra') ? kra : file.endsWith('.png') ? png : file.endsWith('.json') ? '{}' : '结论：已完成\n绘制通过。\n');
       await mark(section + '/' + step.id);
       if ('review' in step) await put(section + '/' + step.id + '/review-01.md', '结论：通过\n已检查轮廓与接缝。\n');

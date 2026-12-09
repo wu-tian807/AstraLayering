@@ -1,4 +1,4 @@
-根据 raster-layering/step01/review-0{review_round}.md 修复当前的 raster-layering/step01/character-depth.kra。
+根据 raster-layering/step01/review-0{review_round}.md 修复当前的 {uri:raster-layering/step01/character.kra}。
 
 ## 目标
 

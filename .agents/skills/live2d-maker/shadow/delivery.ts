@@ -1,21 +1,12 @@
+import { kraContents, STEP_KRA_NAME, stepFilePath } from '../shared/kra/document.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { unzipSync, strFromU8 } from 'fflate';
 import sharp from 'sharp';
 import type { ShadowMode } from '../shared/shadow.ts';
 import type { ShadowInput } from './input.ts';
 import { parseXml, xmlAttributes } from '../shared/xml.ts';
 
-// Decompress the document directory and saved composite only, never every paint tile.
-export function kraContents(bytes: Uint8Array) {
-  const files = unzipSync(bytes, { filter: file => {
-    if (!['maindoc.xml', 'mergedimage.png'].includes(file.name)) return false;
-    if (file.originalSize > (file.name.endsWith('.xml') ? 4_000_000 : 280_000_000)) throw new Error('KRA 元数据或合成图过大');
-    return true;
-  } });
-  if (!files['maindoc.xml'] || !files['mergedimage.png']) throw new Error('KRA 缺少 maindoc.xml 或 mergedimage.png');
-  return { xml: strFromU8(files['maindoc.xml']), merged: files['mergedimage.png'] };
-}
+export { kraContents } from '../shared/kra/document.ts';
 const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
 export function kraLayers(xml: string) {
   const layers = new Map<string, Record<string, string>>(), ids = new Map<object, string>();
@@ -65,7 +56,7 @@ export async function validateDelivery(output: string, input: ShadowInput, mode:
     }
     return;
   }
-  const kra = kraContents(await readFile(join(output, 'character-shadowed.kra')));
+  const kra = kraContents(await readFile(await stepFilePath(output, STEP_KRA_NAME)));
   const merged = await rgba(kra.merged), exported = await matchedPng(join(output, 'character-shadowed.png'), width, height);
   if (merged.info.width !== width || merged.info.height !== height || !merged.data.equals(exported.data)) {
     throw new Error('阴影 KRA 保存合成图与原尺寸 PNG 不一致，请重开工程并重新导出');

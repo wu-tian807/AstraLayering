@@ -1,3 +1,4 @@
+import { companionPng } from '../shared/kra/workflow.ts';
 import { runWorkflow as runSharedWorkflow, type KritaSection, type WorkflowOptions, type Dependencies } from '../shared/raster/workflow.ts';
 import { inputDirectories, isAssemblyInput, resolveAssemblyInput, type AssemblyInput } from './input.ts';
 import { buildPrompt, steps } from './steps.ts';
@@ -12,11 +13,11 @@ export const help = `character-assembly — 单 agent 组装人物与衣服 KRA
 --check-krita --krita <可执行文件路径> 只检查指定的 Krita。
 
 从同名任务读取：
-  raster-layering/step03/character-dressup-base.kra
-  clothing-raster-layering/step02/clothing-soft-edges.kra
+  raster-layering/step03/character.kra
+  clothing-raster-layering/step02/character.kra
   part-layering/references/simplified-subject.png
 交付到 <运行根目录>/<name>/character-assembly/step01/：
-  character-assembled.kra、character-assembled.png、report.md
+  character.kra、character-assembled.png、report.md
 使用 assembly_agent_model 配置，默认 gpt-6.2-sol / high；只有一个绘制 agent，不设 reviewer。
 .run 不参与路径拼接；各步 thread 记在 agents/steps/<stepNN>/session.json，.running 续原 thread，.completed 跳过。
 用总入口 pnpm start --name <任务名> --retry --section character-assembly --step step01（或网页「重试」）重置本步和 thread，不修改上游产物。
@@ -26,10 +27,9 @@ export const section: KritaSection<AssemblyInput> = {
   id: 'character-assembly', steps,
   // No clothing lane ran: the character KRA is the assembled result.
   passthrough: async (output, input) => input.clothingKra !== null ? undefined
-    : copyDelivery(output, input.copyReason || '没有衣服需要组装', [
-      [input.characterKra, 'character-assembled.kra'],
-      [input.characterKra.replace(/\.kra$/, '.png'), 'character-assembled.png'],
-    ]),
+    : copyDelivery(output, input.copyReason || '没有衣服需要组装',
+      input.characterKra, companionPng(input.characterKra), 'character-assembled.png'),
+  upstreamKra: input => input.characterKra,
   resolveInput: resolveAssemblyInput, validateInput: isAssemblyInput, inputDirectories, buildPrompt,
 };
 

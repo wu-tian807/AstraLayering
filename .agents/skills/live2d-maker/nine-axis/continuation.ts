@@ -1,12 +1,12 @@
-import { constants } from 'node:fs';
-import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { ensureStepKra } from '../shared/kra/document.ts';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { angleKey, angleParameter, angleScale, type AngleScale } from './angles.ts';
 import { mirrorDocument, writeBuilt, type Built } from './head.ts';
 import { nodes, kraReferences, validateHeadNineAxis, checkWarpGeometry, evaluatePoints, type HeadDeformer, type HeadNineAxis, type WarpGrid } from '../shared/nine-axis-model.js';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
 import { writeAtomic } from '../shared/part/groups.ts';
-import { editableKra, exists, modelDocument, withDocument } from './source.ts';
+import { editableKra, exists, modelDocument, upstreamArtwork, withDocument } from './source.ts';
 import { taskRootOf, toTaskPath } from '../shared/task-paths.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
@@ -200,17 +200,14 @@ type StagePreparation = { stage: 'hair' | 'accessories'; missingOwnedKra: string
 
 export async function prepareEditableStage(directory: string, upstreamDirectory: string, root: string, scale: AngleScale,
   signal: AbortSignal | undefined, { stage, missingOwnedKra, missingUpstreamKra }: StagePreparation) {
-  const document = editableKra(directory), author = join(directory, authorFile(stage));
+  const author = join(directory, authorFile(stage));
   if (await exists(author, { ignoreErrors: true })) {
-    await access(document).catch(error => { throw Error(missingOwnedKra, { cause: error }); });
+    await access(await editableKra(directory)).catch(error => { throw Error(missingOwnedKra, { cause: error }); });
     return;
   }
-  const upstream = await readUpstream(upstreamDirectory), source = modelDocument(root, upstream.doc);
+  const upstream = await readUpstream(upstreamDirectory), source = await upstreamArtwork(root, basename(directory), upstream.doc);
   if (!source) throw Error(missingUpstreamKra);
-  await mkdir(directory, { recursive: true });
-  if (!await exists(document, { ignoreErrors: true })) {
-    await copyFile(source, document, constants.COPYFILE_EXCL).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  }
+  const { path: document } = await ensureStepKra({ stepDir: directory, upstreamKra: source, hasKritaTool: true });
   signal?.throwIfAborted();
   // Prepare inherited geometry and native bindings for the maker's explicit registration.
   const inherited = await bindKraDocument(root, upstream.doc);

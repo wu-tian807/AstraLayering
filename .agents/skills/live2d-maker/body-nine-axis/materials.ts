@@ -1,8 +1,11 @@
+import { resolveLatestKra } from '../shared/kra/document.ts';
+import { companionPng, upstreamKraDirs } from '../shared/kra/workflow.ts';
 import { access, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { kraContents, kraLayers } from '../shadow/delivery.ts';
+import { openKra } from '../shared/kra/document.ts';
+import { kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
-import { nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { nineAxisArtifacts, nineAxisStages, nineAxisSteps } from '../shared/nine-axis.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
 import { partPath, withinPart } from '../nine-axis/ownership.ts';
@@ -49,17 +52,13 @@ function headOwnership(layers: ReturnType<typeof kraLayers>, id: string, bound: 
   return head && !neck;
 }
 
-const headModelCandidates = [
-  nineAxisArtifacts.headRollDeformers,
-  nineAxisArtifacts.headCornersDeformers,
-  nineAxisArtifacts.headPitchDeformers,
-  nineAxisArtifacts.accessoriesDeformers,
-  nineAxisArtifacts.hairDeformers,
-  nineAxisArtifacts.jawLineDeformers,
-];
-
 async function* completedHeadModels(root: string) {
-  for (const relative of headModelCandidates) {
+  const models = new Set<string>(Object.values(nineAxisStages));
+  // Body attachment consumes a head rig from the jaw stage onward.
+  const start = nineAxisSteps.indexOf('step07_jaw-line');
+  for (const step of nineAxisSteps.slice(start).toReversed()) {
+    const relative = 'nine-axis/' + step + '/deformers.json';
+    if (!models.has(relative)) continue;
     const path = fromTaskPath(root, relative);
     if ((await readStep(dirname(path))).status === 'completed' && await exists(path)) yield path;
   }
@@ -93,31 +92,10 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
     }
   }
 
-  let sourceColor: string | undefined;
-  if (!document) {
-    for (const [kra, png] of [
-      ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/character-shadowed.png'],
-      ['character-assembly/step01/character-assembled.kra', 'character-assembly/step01/character-assembled.png'],
-    ]) {
-      const candidate = fromTaskPath(root, kra);
-      if (await exists(candidate)) {
-        document = candidate;
-        const color = fromTaskPath(root, png);
-        if (await exists(color)) sourceColor = color;
-        break;
-      }
-    }
-  } else {
-    for (const png of [
-      'nine-axis/step09_head-accessories/character-nine-axis.png',
-      'shadow/step01_mask/character-shadowed.png',
-      'character-assembly/step01/character-assembled.png',
-    ]) {
-      const color = fromTaskPath(root, png);
-      if (await exists(color)) { sourceColor = color; break; }
-    }
-  }
-
+  const latest = await resolveLatestKra(root, upstreamKraDirs('body-nine-axis'));
+  document = latest?.path ?? document;
+  const png = document && companionPng(document);
+  const sourceColor = png && await exists(png) ? png : undefined;
   if (!document) throw Error('身体九轴准备缺少上游 KRA（需要头部九轴、阴影或穿戴组装的已保存工程）');
   const physicsPath = fromTaskPath(root, nineAxisArtifacts.headPhysics);
   const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : undefined;
@@ -207,7 +185,7 @@ export async function bodyMaterialSelection(
   options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; upstreamHeadModel?: string; shadows?: any[] } = {},
 ) {
   const root = resolve(taskRoot);
-  const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml);
+  const layers = options.layers ?? kraLayers((await openKra(document).nativeSnapshot()).xml);
   const partIds: string[] = [];
   const walk = (prefix: string, groups: any[]) => {
     for (const group of groups) {

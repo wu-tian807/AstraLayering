@@ -1,3 +1,5 @@
+import { resolveLatestKra } from '../shared/kra/document.ts';
+import { companionPng, upstreamKraDirs } from '../shared/kra/workflow.ts';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -24,22 +26,20 @@ const atomicWriteOptions = { cleanupTemporary: false };
 export type TurnInput = { color: string; document?: string; source: ChainStep; parts: string[] };
 export type Box = { x: number; y: number; size: number };
 
-// The same colour the workbench shows: the delivered shadow mask when it is
-// complete, otherwise the assembled character.
+// Upstream artwork follows the pipeline order and its step's composite contract.
 export async function resolveTurnInput(name: string, root: string): Promise<TurnInput> {
-  const task = taskDirectory(name, root), shadow = join(task, 'shadow/step01_mask');
-  const color = join(shadow, 'character-shadowed.png');
-  let source: ChainStep;
-  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, 'character-shadowed.kra'), { ignoreErrors: true })) {
-    source = { id: 'shadow/step01_mask', directory: shadow };
-  } else {
-    const assembly = join(await requireUpstream(name, 'character-assembly', [{ path: 'step01/character-assembled.kra' }], root), 'step01');
-    source = { id: 'character-assembly/step01', directory: assembly };
-  }
+  const task = taskDirectory(name, root);
+  // Shadow is publishable only after its mask step completes. Assembly is
+  // also usable for archived tasks that predate completion markers.
+  const dirs = upstreamKraDirs('nine-axis');
+  const eligible = await Promise.all(dirs.map(async dir =>
+    !dir.startsWith('shadow/') || (await readStep(join(task, dir))).status === 'completed' ? dir : null));
+  const latest = await resolveLatestKra(task, eligible.filter(dir => dir !== null));
+  if (!latest) throw Error('九轴准备缺少上游 KRA：' + task);
+  const source = { id: relative(task, latest.stepDir).split(sep).join('/'), directory: latest.stepDir };
   const parts = await requireUpstream(name, 'part-layering', [{ path: 'parts/face.svg' }], root);
   const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(parts, 'parts', file));
-  return { document: join(source.directory, source.id.startsWith('shadow') ? 'character-shadowed.kra' : 'character-assembled.kra'),
-    color: source.id.startsWith('shadow') ? color : join(source.directory, 'character-assembled.png'), source,
+  return { document: latest.path, color: companionPng(latest.path), source,
     parts: [join(parts, 'parts/face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
 }
 

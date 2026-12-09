@@ -26,7 +26,7 @@ const tools = () => stubStepTools('nine-axis', 'step10_head-pitch');
 function source(): HeadNineAxis & { axis: number } {
   const doc = joint() as HeadNineAxis & { axis: number };
   doc.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [0], min: 0, max: 0 }];
-  doc.source = { document: 'nine-axis/step09_head-accessories/character-nine-axis.kra', geometryDocument: 'original.kra' };
+  doc.source = { document: 'nine-axis/step09_head-accessories/character.kra', geometryDocument: 'original.kra' };
   doc.levels.push({ id: 'hair', includes: ['face', 'hair'] }, { id: 'accessory', includes: ['face', 'hair', 'accessory'] });
   const carrier = { ...grid('shared-braid-tie'), level: 'hair' as const };
   carrier.keyforms = Object.fromEntries([-30, -15, 0, 15, 30].map(x => [String(x), pts(carrier, (px, py) => [px + x / 15, py + x * py / 6000])]));
@@ -102,7 +102,7 @@ async function fixture(t: TestContext) {
   const materialize: MaterialLoader = async (_directory, built) => built;
   return { root, task, nine, upstream, output, doc, put, paint, options: { name: 'case', dir: root, step: 'step10_head-pitch' },
     dependencies: { environment: loadWorkflowEnvironment({}), materialize, prepareFFmpeg: async () => assert.fail('existing references need no new video'),
-      resolveInput: async () => ({ document: join(upstream, 'character-nine-axis.kra'), color: join(upstream, 'character-nine-axis.png'), parts: [], source: { id: 'accessories', directory: upstream } }) } };
+      resolveInput: async () => ({ document: join(upstream, 'character.kra'), color: join(upstream, 'character-nine-axis.png'), parts: [], source: { id: 'accessories', directory: upstream } }) } };
 }
 
 test('up/down reuse the KRA and merge exact half-axis functions without changing X or copying artwork', async t => {
@@ -176,12 +176,12 @@ test('official head-pitch uses concurrent independent branches, keeps a complete
   }])) });
   assert.deepEqual(seen.sort(), ['down', 'up']); assert.equal((await readStep(f.output)).status, 'completed');
   for (const direction of headPitchDirections) assert.equal((await readStep(join(f.output, direction))).status, 'completed');
-  const up = await readFile(join(f.output, 'up/head-up.json')), sourceKra = await readFile(join(f.upstream, 'character-nine-axis.kra'));
+  const up = await readFile(join(f.output, 'up/head-up.json')), sourceKra = await readFile(join(f.upstream, 'character.kra'));
   await applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step10_head-pitch/down', action: 'retry' });
   assert.deepEqual(await readFile(join(f.output, 'up/head-up.json')), up); assert.equal((await readStep(f.output)).status, 'running');
   await assert.rejects(readFile(join(f.output, 'deformers.json')));
   await runWorkflow(f.options, { ...f.dependencies, fitHeadPitch: { up: async () => assert.fail('completed up is kept'), down: async (folder, _prompt, verify) => { await f.paint('down', folder); await verify!(); } } });
-  assert.deepEqual(await readFile(join(f.upstream, 'character-nine-axis.kra')), sourceKra); assert.equal((await readStep(f.output)).status, 'completed');
+  assert.deepEqual(await readFile(join(f.upstream, 'character.kra')), sourceKra); assert.equal((await readStep(f.output)).status, 'completed');
 });
 
 test('parent resume replaces only unfinished direction sessions and a failed branch keeps its completed sibling', async t => {

@@ -14,7 +14,7 @@
 ## 输入
 
 以下路径均相对本次任务根目录：
-- 当前工程：raster-layering/step01/character-depth.kra。
+- 当前工程：{uri:raster-layering/step01/character.kra}。
 - 原图：part-layering/references/ 中第一步实际采用的参考图，依据 raster-layering/step01/report.md 确认。
 - 分层结构：part-layering/parts/、part-layering/groups.json、part-layering/occlusion.json。
 - raster-layering/step01/ 中已有的正式 review 和 repair 报告，用来了解已知问题；暂存文件不代表完成。

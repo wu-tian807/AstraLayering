@@ -12,7 +12,7 @@
 ## 输入
 
 以下路径均相对本次任务根目录：
-- 当前工程：clothing-raster-layering/step01/clothing-depth.kra。
+- 当前工程：{uri:clothing-raster-layering/step01/character.kra}。
 - 参考：clothing-part-layering/references/clothing.png，以及原穿衣角色 part-layering/references/simplified-subject.png。
 - 分层结构：clothing-part-layering/parts/、clothing-part-layering/groups.json、clothing-part-layering/occlusion.json。
 - clothing-raster-layering/step01/ 中已有的正式 review 和 repair 报告，用来了解已知问题；暂存文件不代表完成。

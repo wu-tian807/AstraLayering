@@ -812,7 +812,7 @@ test("Project preview rejects relative and symlinked folders, non-tasks outside 
   assert.equal(data.files.normal.status, 'error');
   assert.equal((await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path: studioArtifacts.normal }))).status, 400);
 });
-test('Two shadow routes coexist: last complete selection chooses its document and pauses stale maps', async t => {
+test('Two shadow routes coexist: overview follows step order and the selected base retains its matching maps', async t => {
   const f = await fixture(t), hash = (value: string) => createHash('sha256').update(value).digest('hex');
   await f.put(studioArtifacts.document, 'source'); await f.put(studioArtifacts.color, 'color');
   await f.put(studioArtifacts.normal); await f.put(studioArtifacts.depth);
@@ -825,7 +825,10 @@ test('Two shadow routes coexist: last complete selection chooses its document an
   assert.equal(data.files.normal.available, false); assert.equal(data.files.depth.available, false);
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...selection, mode: 'normal-depth' }));
   data = await (await f.get()).json() as any;
-  assert.equal(data.files.document.path, studioArtifacts.document); assert.equal(data.files.normal.available, true);
+  assert.equal(data.files.document.path, shadowArtifacts.maskDocument); assert.equal(data.files.normal.available, false);
+  assert.equal(data.baseFiles.document.path, studioArtifacts.document); assert.equal(data.baseFiles.normal.available, true);
+  const maps = await (await f.get({ preview: 'normal-depth' })).json() as any;
+  assert.equal(maps.files.document.path, studioArtifacts.document); assert.equal(maps.files.normal.available, true);
   await f.put(studioArtifacts.document, 'changed');
   data = await (await f.get()).json() as any;
   assert.equal(data.shadowStale, true); assert.equal(data.files.normal.available, false);
@@ -860,7 +863,8 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   await f.put(shadowArtifacts.selection, JSON.stringify({ ...record, mode: 'normal-depth', sourceColorHash: hash('new color') }));
   data = await (await f.get()).json() as any;
   assert.equal(data.maskStale, true); assert.equal(data.mapsStale, false);
-  assert.equal(data.previewModes.mixed, false); assert.equal(data.files.normal.available, true);
+  assert.equal(data.previewModes.mixed, false); assert.equal(data.baseFiles.normal.available, true);
+  assert.equal(data.files.document.path, shadowArtifacts.maskDocument); assert.equal(data.files.normal.available, false);
   assert.equal((await f.get({ preview: 'mixed' })).status, 400);
 });
 for (const folder of ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth']) test(`Unified studio discovers pending maps in ${folder} and prefers formal delivery`, async t => {

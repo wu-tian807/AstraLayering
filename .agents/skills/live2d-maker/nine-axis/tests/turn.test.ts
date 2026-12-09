@@ -330,7 +330,7 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
     `step10_head-pitch/${pitch}/head-${pitch}.json`, `step03_frames/${pitch}.png`, `step02_video/${pitch}.mp4`,
   ]);
   hasPaths(headCornersPrompt(root), ['step11_head-angle-xy/head-xy.json', 'step10_head-pitch/notes.md']);
-  hasPaths(jawLinePrompt(root), ['step06_angle-xy/deformers.json', 'step07_jaw-line/character-nine-axis.kra']);
+  hasPaths(jawLinePrompt(root), ['step06_angle-xy/deformers.json', 'step07_jaw-line/character.kra']);
   hasPaths(angleXYPrompt(root), ['step04_angles/model/deformers.json', 'step06_angle-xy/linear.json']);
   hasPaths(viewFramesPrompt(root), ['step02_video/left.mp4', 'step02_video/up.mp4', 'step02_video/down.mp4']);
   hasPaths(cornerFramesPrompt(root), ['step04_angles/video/left-up.mp4', 'step04_angles/video/left-down.mp4']);
@@ -414,11 +414,11 @@ test('完整脸部流程后持续制作四轮头发，完成才派发头饰', { 
   };
   const originalDocument = await readFile(join(task, 'character-assembly/step01/character-assembled.kra'));
   const fitJawLine = async (directory: string) => {
-    const document = join(directory, 'character-nine-axis.kra');
+    const document = join(directory, 'character.kra');
     assert.deepEqual(await readFile(document), originalDocument);
     await writeFixtureKra(document, kraContents(originalDocument).merged, [...originalLayers, ...jawLayers]);
     const doc = JSON.parse(await readFile(join(directory, 'jaw.json'), 'utf8')) as ReturnType<typeof startContinuation>;
-    assert.equal(doc.source?.document, 'nine-axis/step07_jaw-line/character-nine-axis.kra');
+    assert.equal(doc.source?.document, 'nine-axis/step07_jaw-line/character.kra');
     const base = doc.parts.find(p => p.id === 'face/face_base')!;
     const fresh = (id: string, extra: object) => ({ ...structuredClone(base), id, uuid: layerUuid(id), group:'jaw', ...extra });
     doc.parts.push(fresh('face/jaw_mask', { role: 'mask' }), fresh('face/jaw_line', { clip: { by: ['face/jaw_mask'], invert: true } }));
@@ -502,10 +502,10 @@ test('完整脸部流程后持续制作四轮头发，完成才派发头饰', { 
   assert.equal((await readStep(hair)).status, 'completed');
   const source = JSON.parse(await readFile(join(axes, 'source.json'), 'utf8'));
   assert.equal(source.sourceDocument, 'character-assembly/step01/character-assembled.kra');
-  await assert.rejects(access(join(preparation, 'character-nine-axis.kra')), { code: 'ENOENT' });
+  await assert.rejects(access(join(preparation, 'character.kra')), { code: 'ENOENT' });
   await assert.rejects(access(join(preparation, 'character-nine-axis.png')), { code: 'ENOENT' });
   assert.deepEqual(await readFile(join(task, source.sourceDocument)), originalDocument);
-  const jawDocument = join(nine, 'step07_jaw-line/character-nine-axis.kra');
+  const jawDocument = join(nine, 'step07_jaw-line/character.kra');
   const savedLayers = kraLayers(kraContents(await readFile(jawDocument)).xml);
   for (const name of [...originalLayers, ...jawLayers]) assert.equal(savedLayers.get(layerUuid(name))?.name, name);
   const neutral = await readUpstream(preparation), merged = await readUpstream(axes);

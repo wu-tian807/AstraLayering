@@ -1,7 +1,8 @@
+import { latestWorkflowKra } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
@@ -23,8 +24,9 @@ const exportLayers = nativeMaterialExport(async () => krita);
 try {
   const results = [];
   for (const name of values.case ? [values.case] : supportedCases) {
-    const relativeKra = `demos/${name}/character-assembly/step01/character-assembled.kra`;
-    const kra = join(root, relativeKra), source = await readFile(kra);
+    const latest = await latestWorkflowKra(join(root, 'demos', name), ['character-assembly']);
+    if (!latest) throw Error('Missing assembly KRA: ' + name);
+    const kra = latest.path, relativeKra = relative(root, kra).split(sep).join('/'), source = await readFile(kra);
     const { xml } = kraContents(source), layers = kraLayers(xml);
     const image = parseXml(xml).getElementsByTagName('IMAGE')[0];
     const canvas = [Number(image?.getAttribute('width')), Number(image?.getAttribute('height'))];

@@ -1,3 +1,6 @@
+import { STEP_KRA_NAME } from '../.agents/skills/live2d-maker/shared/kra/document.ts';
+import { companionPng } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
+import { isWorkflowKra, latestProjectKra, projectStepKra, workflowKraDirs } from './kra-inputs.ts';
 import { createReadStream } from 'node:fs';
 import { lstat, open, readFile } from 'node:fs/promises';
 import { posix, relative } from 'node:path';
@@ -7,7 +10,7 @@ import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shad
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { safePath, webFilePath } from './files.ts';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
-import { nineAxisArtifacts, nineAxisStages, type NineAxisStage } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { nineAxisArtifacts, nineAxisDeformerPaths, nineAxisStages, type NineAxisStage } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
 import { bodyNineAxisArtifacts } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
@@ -21,13 +24,31 @@ export const bodyNineAxisStages = {
   bodyZ: bodyNineAxisArtifacts.bodyZDeformers, bodyX: bodyNineAxisArtifacts.bodyXDeformers,
   bodyY: bodyNineAxisArtifacts.bodyYDeformers, preparation: bodyNineAxisArtifacts.preparationDeformers,
 } as const;
-export const studioPaths = new Set<string>([...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
+export const studioPaths = new Set<string>([...workflowKraDirs.map(dir => webFilePath(companionPng(dir + '/' + STEP_KRA_NAME))), ...Object.values(studioArtifacts), ...Object.values(shadowOutputs), ...Object.values(nineAxisArtifacts),
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
   ...Object.values(bodyNineAxisStages), bodyNineAxisArtifacts.bodyYRig, bodyNineAxisArtifacts.bodyYState, bodyNineAxisArtifacts.bodyXState,
   bodyNineAxisArtifacts.bodyZState, bodyNineAxisArtifacts.bodyLeanState, bodyNineAxisArtifacts.bodyPlan]);
 // Nine-axis layer textures: numbered by draw order, or named by the jaw step's new parts.
-export const isStudioPath = (path: string) => studioPaths.has(path)
+export const isStudioPath = (path: string) => studioPaths.has(path) || isWorkflowKra(path)
   || /^nine-axis\/(?:step01_preparation|step04_angles\/model(?:\/(?:left|up|down|merged))?|step06_angle-xy|step07_jaw-line|step08_hair|step09_head-accessories|step10_head-pitch(?:\/(?:up|down))?|step11_head-angle-xy|step12_head-roll)\/layers\/[\w-]+\.png$/.test(path);
+
+// A legacy author may pin an older KRA next to the canonical step document.
+export async function isStudioArtifact(root: string, path: string) {
+  if (!isWorkflowKra(path)) return isStudioPath(path);
+  const owned = await projectStepKra(root, posix.dirname(path));
+  if (!owned || owned === path) return true;
+  for (const model of [...nineAxisDeformerPaths, ...Object.values(bodyNineAxisStages)]) {
+    try {
+      const value = JSON.parse(await readFile(await safePath(root, model), 'utf8'));
+      const document = modelDocument(root, value);
+      if (document && webFilePath(relative(root, document)) === path) return true;
+    } catch (error) {
+      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+  }
+  return false;
+}
 
 export function studioBodyRecords(modelPath: string) {
   const { bodyYRig, bodyYState, bodyXState, bodyZState, bodyLeanState, bodyPlan } = bodyNineAxisArtifacts;
@@ -84,7 +105,9 @@ export async function studioMaterialShadows(root: string, document: string, expe
   if (!expected) return [];
   const file = await safePath(root, shadowArtifacts.bindings);
   if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
-  const mask = await safePath(root, shadowArtifacts.maskDocument);
+  const maskPath = await projectStepKra(root, posix.dirname(shadowArtifacts.maskDocument));
+  if (!maskPath) return [];
+  const mask = await safePath(root, maskPath);
   if (document !== mask && !await sameArtwork(mask, document)) return [];
   const bytes = await readFile(file);
   if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
@@ -149,12 +172,14 @@ export async function studioProject(directory: string, name: string, dir: string
   }
   const maskSource = maskRecord ?? (selection?.mode === 'mask' ? selection : undefined);
   const mapsSource = mapsRecord ?? (selection?.mode === 'normal-depth' ? selection : undefined);
-  const sourceHashes = maskSource || mapsSource ? await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)) : [];
+  const assembly = await projectStepKra(directory, posix.dirname(studioArtifacts.document)) ?? studioArtifacts.document;
+  const mask = await projectStepKra(directory, posix.dirname(shadowArtifacts.maskDocument)) ?? shadowArtifacts.maskDocument;
+  const sourceHashes = maskSource || mapsSource ? await Promise.all([assembly, studioArtifacts.color].map(hash)) : [];
   const stale = (r: Selection | undefined) => !!r && (sourceHashes[0] !== r.sourceKraHash || sourceHashes[1] !== r.sourceColorHash);
   const maskStale = stale(maskSource), mapsStale = stale(mapsSource);
   let mapError = errors[normalDepthDirectory + '/source.json'] ?? errors[legacyNormalDepthDirectory + '/source.json'] ?? (!mapsRecord && errors[shadowArtifacts.selection]);
   const maskError = errors['shadow/step01_mask/source.json'] ?? (!maskRecord && errors[shadowArtifacts.selection]);
-  const paths = { ...studioArtifacts, maskDocument: shadowArtifacts.maskDocument, maskColor: shadowArtifacts.maskColor, bindings: shadowArtifacts.bindings,
+  const paths = { ...studioArtifacts, document: assembly, maskDocument: mask, maskColor: shadowArtifacts.maskColor, bindings: shadowArtifacts.bindings,
     draftNormal: shadowArtifacts.draftNormal, draftDepth: shadowArtifacts.draftDepth };
   const all = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, path]) => [key, await file(path)])));
   const maskAvailable = !!maskSource && !maskError && !maskStale && all.maskDocument.available && all.bindings.available;
@@ -172,7 +197,7 @@ export async function studioProject(directory: string, name: string, dir: string
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') mapError = (error as Error).message; }
     }
   }
-  if (draftRecord && !sourceHashes.length) sourceHashes.push(...await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)));
+  if (draftRecord && !sourceHashes.length) sourceHashes.push(...await Promise.all([assembly, studioArtifacts.color].map(hash)));
   const draftValid = !mapError && !!draftRecord && !stale(draftRecord);
   const mapsAvailable = (publishedMaps && all.normal.available && all.depth.available) || draftValid;
   const availableModes = { mask: maskAvailable, 'normal-depth': mapsAvailable, mixed: maskAvailable && mapsAvailable };
@@ -214,42 +239,58 @@ export async function studioProject(directory: string, name: string, dir: string
   }
   // Models name their own KRA. A matching PNG is only a display asset.
   let nineAxisDocument = false;
+  let headDocument = files.document.path;
   if (nineAxis.available) {
     try {
       const model = JSON.parse(await readFile(await safePath(directory, nineAxis.path), 'utf8'));
       const source = modelDocument(directory, model);
       if (source) {
         const sourcePath = webFilePath(relative(directory, source));
-        if (!isStudioPath(sourcePath) || !sourcePath.endsWith('.kra')) throw Error('九轴来源必须是任务内已知的 KRA 工程');
+        if (!isStudioPath(sourcePath) || !/\.kra$/i.test(sourcePath)) throw Error('九轴来源必须是任务内已知的 KRA 工程');
         const document = await file(sourcePath);
         if (!document.available) throw Error('九轴引用的 KRA 不可用：' + sourcePath);
         nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
         files.document = document;
-        files.color = await file(sourcePath.replace(/\.kra$/, '.png'));
+        files.color = await file(webFilePath(companionPng(sourcePath)));
+        headDocument = sourcePath;
         nineAxisDocument = true;
-        const attachments = ['normal', 'depth', 'bindings'] as const;
-        if (sourcePath !== baseFiles.document.path && attachments.some(key => files[key].available)) {
-          const presented = await safePath(directory, sourcePath);
-          const matches = async (path: string) => {
-            try { return await sameArtwork(presented, await safePath(directory, path)); }
-            catch { return false; }
-          };
-          const matchesBase = await matches(baseFiles.document.path);
-          // Bindings belong to the native mask document. Maps may also match
-          // an exact copy of the assembly from which they were generated.
-          if (!matchesBase) {
-            const matchesAssembly = baseFiles.document.path !== studioArtifacts.document &&
-              (files.normal.available || files.depth.available) && await matches(studioArtifacts.document);
-            for (const key of attachments) {
-              if (files[key].available && (key === 'bindings' || !matchesAssembly)) {
-                files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前九轴画稿版本不匹配' };
-              }
-            }
-          }
-        }
       }
     } catch (error) {
       nineAxis = { ...nineAxis, available: false, status: 'error', error: (error as Error).message };
+    }
+  }
+  // Explicit previews keep their bound source. The default presents the latest
+  // step artwork even before a new author model is ready. Map and binding
+  // eligibility stays attached to the source version selected above.
+  const latest = !preview && !nineStage ? await latestProjectKra(directory) : null;
+  const latestKra = latest && webFilePath(relative(directory, latest.path));
+  if (latestKra && latestKra !== files.document.path && !(useDraft && latestKra === mask && !maskAvailable)) {
+    const entry = await file(latestKra);
+    if (entry.available) {
+      files.document = entry;
+      files.color = await file(webFilePath(companionPng(latestKra)));
+      nineAxisDocument = false;
+    }
+  }
+  const sourcePath = files.document.path;
+  const attachments = ['normal', 'depth', 'bindings'] as const;
+  if (sourcePath !== baseFiles.document.path && attachments.some(key => files[key].available)) {
+    const presented = await safePath(directory, sourcePath);
+    const matches = async (path: string) => {
+      try { return await sameArtwork(presented, await safePath(directory, path)); }
+      catch { return false; }
+    };
+    const matchesBase = await matches(baseFiles.document.path);
+    // Bindings belong to the native mask document. Maps may also match
+    // an exact copy of the assembly from which they were generated.
+    if (!matchesBase) {
+      const matchesAssembly = baseFiles.document.path !== assembly &&
+        (files.normal.available || files.depth.available) && await matches(assembly);
+      for (const key of attachments) {
+        if (files[key].available && (key === 'bindings' || !matchesAssembly)) {
+          files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前九轴画稿版本不匹配' };
+        }
+      }
     }
   }
   async function headAttachment(path: string, sourcePath: string): Promise<Artifact> {
@@ -260,7 +301,7 @@ export async function studioProject(directory: string, name: string, dir: string
       if (record.status === 'error') throw Error(record.error);
       const source = record.available ? JSON.parse(await readFile(await safePath(directory, sourcePath), 'utf8')) : null;
       if (record.available && (source?.version !== 1 || typeof source.upstreamModel !== 'string' || typeof source.sourceDocument !== 'string')) throw Error('头部产物来源记录无效');
-      if ((source && (source.upstreamModel !== nineAxis.path || webFilePath(relative(directory, fromTaskPath(directory, source.sourceDocument))) !== files.document.path)) ||
+      if ((source && (source.upstreamModel !== nineAxis.path || webFilePath(relative(directory, fromTaskPath(directory, source.sourceDocument))) !== headDocument)) ||
           (!source && nineStage && nineAxis.path !== nineAxisArtifacts.headRollDeformers)) {
         return { ...entry, available: false, status: 'stale', error: '产物与所选头部模型不匹配' };
       }
@@ -295,7 +336,7 @@ export async function studioProject(directory: string, name: string, dir: string
     break;
   }
   const describeFiles = (files: Record<string, Artifact>) => Object.fromEntries(Object.entries(files).map(([key, file]) => [key, describe(file)]));
-  return { name, dir, files: describeFiles(files), baseFiles: describeFiles(baseFiles), nineAxis: describe({ ...nineAxis, stage: selectedStage }), nineAxisDocument,
+  return { name, dir, latestKra, files: describeFiles(files), baseFiles: describeFiles(baseFiles), nineAxis: describe({ ...nineAxis, stage: selectedStage }), nineAxisDocument,
     bodyNineAxis: describe(bodyNineAxis), bodyGeometryVersion, bodyRecords: describeFiles(bodyRecords), physics: describe(physics), headCoupling: describe(headCoupling), previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };

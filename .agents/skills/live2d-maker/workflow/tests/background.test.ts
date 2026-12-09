@@ -54,7 +54,7 @@ async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' =
   await writeStepSession(output, 'step01', { threadId: 'completed-fixture', harness: 'codex' });
   await mkdir(step);
   if (state === 'completed') {
-    for (const file of [...steps[0].requiredFiles, '.completed']) await writeFile(join(step, file), 'retained');
+    for (const file of [...steps[0].requiredFiles, '.completed']) await writeFile(join(step, file === 'character.kra' ? 'character-assembled.kra' : file), 'retained');
   } else {
     await writeFile(draft, 'retained draft');
   }
@@ -99,7 +99,7 @@ test('后台前置错误不假报启动；子管线错误完整进入总控', { 
   await until(async () => !(await taskStatus(f.options)).lockHeld);
   const status = await taskStatus(f.options);
   assert.equal(status.status, 'failed');
-  assert.ok(status.error?.includes(f.inputs.clothingKra));
+  assert.ok(status.error?.includes(join(dirname(f.inputs.clothingKra), 'character.kra')));
 });
 
 test('后台 CLI 超分不可用时实际写入 1K，跳过下载并保留已有产物', { skip: process.platform === 'win32' }, async t => {

@@ -18,7 +18,7 @@ pnpm start --name jianma --from shadow --to shadow --shadow-mode normal-depth
 
 直接在 Krita 用画笔、路径／选区绘制并修整阴影，不调用生图模型。阴影完整面积一般远大于静帧可见投影，包含充分延伸与运动余量。按投影物的运动设计阴影形变，再由受影面的当前轮廓裁切。后续允许共用运动域或独立阴影 deformer 修正，不强制复制投影物的变换。例如完整裙摆阴影跟随裙摆，以大腿轮廓裁切；不是将静帧露出的一条暗色预先裁死。动作形变由后续 deformer 处理，这一步不制作动作关键形。
 
-交付 `shadow/mask/step01/character-shadowed.kra`、同名 PNG、`shadows.json` 和报告。Krita 中有真实隔离组与透明度继承；关系表使用真实 part ID 和最终图层 UUID，记录投影物、接收面、完整阴影、裁切底层与跟随目标。重叠发束优先正常阴影颜色层，其他适用关系可用正片叠底，逐处检查重复压暗与五官可读性。
+交付 `shadow/step01_mask/character.kra`、`character-shadowed.png`、`shadows.json` 和报告。Krita 中有真实隔离组与透明度继承；关系表使用真实 part ID 和最终图层 UUID，记录投影物、接收面、完整阴影、裁切底层与跟随目标。重叠发束优先正常阴影颜色层，其他适用关系可用正片叠底，逐处检查重复压暗与五官可读性。
 
 完整形状、联合裁切、混合与运动关系的方法与真实模型证据见[09 蒙版投影](../formal/09-clipped-cast-shadows.md)。关系表允许 receiverPartIds 列出多个受影部件，follow="caster" 表示投影运动来源，不表示已经绑定同一 deformer。
 
@@ -26,7 +26,7 @@ pnpm start --name jianma --from shadow --to shadow --shadow-mode normal-depth
 
 从组装合成图生成两张原尺寸、逐像素配准的整图 PNG：法线为 RGB 方向，X 向右、Y 向上、Z 朝镜头；深度为白近黑远的相对灰度。数据贴图走不透明 RGB 生图传输，避免自动背景抠图污染法线或深度，交付时恢复原画 alpha。不强制重新平涂原角色。
 
-交付位于 `shadow/normal-depth/step01/`，检查完成后发布 `lighting/normal.png`、`lighting/depth.png`。生成两张图不意味着已经完成动画绑定；后续工作台沿用[按部件分配、隐藏表面补全与形变](../formal/08-part-surface-completion.md)的方法。坐标、光照和方向修正依据[正式光照指导](../formal/01-lighting-and-depth.md)。
+交付位于 `normal-depth/step01_normal-depth/`，检查完成后发布 `lighting/normal.png`、`lighting/depth.png`。生成两张图不意味着已经完成动画绑定；后续工作台沿用[按部件分配、隐藏表面补全与形变](../formal/08-part-surface-completion.md)的方法。坐标、光照和方向修正依据[正式光照指导](../formal/01-lighting-and-depth.md)。
 
 ## 配置、恢复与预览
 

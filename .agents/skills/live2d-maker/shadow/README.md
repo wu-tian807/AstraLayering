@@ -15,7 +15,7 @@ pnpm start --name jianma --from shadow --to shadow --normal-depth
 
 | 阶段 | 输入 | 交付 |
 | --- | --- | --- |
-| `shadow` | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character-shadowed.kra`、同名 PNG、`shadows.json`、`face-review.png`、`report.md`；agent 调用检查工具时另写 `inspection.json` 与 `inspection/` 检查图，不作为交付门槛 |
+| `shadow` | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character.kra`、character-shadowed.png、`shadows.json`、`face-review.png`、`report.md`；agent 调用检查工具时另写 `inspection.json` 与 `inspection/` 检查图，不作为交付门槛 |
 | `normal-depth` | 组装 KRA / PNG、simplified | 生成 `normal-depth/step01_normal-depth/normal.png`、`depth.png`、`report.md`；验收后发布贴图至 `lighting/` |
 
 只制作随部件运动的投影，褶皱等固有明暗保留。用 simplified 判断实际投影范围，以组装图的位置和尺寸制作。优先复用分件绘制已经去掉投影的底色；残留旧影时仅局部补画新工程。蒙版直接在 Krita 绘制，完整面积一般远大于静帧可见投影，并包含充分运动延伸，按投影物运动设计形变、由受影面裁切；后续可独立修正阴影形状与相位，不强制同一 deformer；本工作流不制作动作关键形。

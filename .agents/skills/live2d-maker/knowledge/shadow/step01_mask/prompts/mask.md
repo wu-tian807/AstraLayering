@@ -4,7 +4,7 @@
 
 均只读：
 - 制作参考：工作区 references/ 中的 inputs.json、production.md、skirt.png、hair.png。
-- 已组装、分层的角色 KRA：{uri:character-assembly/step01/character-assembled.kra}。
+- 已组装、分层的角色 KRA：{uri:character-assembly/step01/character.kra}。
 - 对应原尺寸合成 PNG（几何配准基准）：{uri:character-assembly/step01/character-assembled.png}。
 - simplified 参考（投影的样子以它为准）：{uri:part-layering/references/simplified-subject.png}。
 - part 分组与遮挡顺序：{uri:part-layering/groups.json}、{uri:part-layering/occlusion.json}；穿衣时另有 {uri:clothing-part-layering/groups.json}、{uri:clothing-part-layering/occlusion.json}。人物 ID 记为 character:<原 part ID>，衣服 ID 记为 clothing:<原 part ID>。
@@ -31,7 +31,7 @@
 ## 流程
 
 1. 看参考：整图和 simplified 参考并排，再放大逐区看，列出每处投影的投影部件、接收面、形状、深浅和边缘。
-2. 建影层：在原组装 KRA 的新工程里，为每处投影在接收面的隔离组中新建影层，用原生透明度继承裁到接收面，混合方式让底层透出（例如正片叠底）；base 下方不混入其他实色层。
+2. 建影层：打开本步已准备的工程 {uri:shadow/step01_mask/character.kra}，为每处投影在接收面的隔离组中新建影层，用原生透明度继承裁到接收面，混合方式让底层透出（例如正片叠底）；base 下方不混入其他实色层。
 3. 画：在影层上用 Krita 画笔画出投影，柔和的地方用软笔刷画出过渡。
 4. 对照：合成后和参考并排看，再放大看每处投影的形状、深浅、边缘，以及线稿是否透出；不对就回到第 3 步改。
 5. 检查：保存 KRA、导出一致 PNG，按真实 part／UUID、裁切 base、颜色与相对偏移写 shadows.json v2（follow 只表示运动来源，本步骤不制作 deformer／光向关键形），调用 inspect_shadow_mask。它返回的 problems 全部修好后再调用，直到没有 problems；结果在 {uri:shadow/step01_mask/inspection.json} 与 {uri:shadow/step01_mask/inspection}/。
@@ -39,7 +39,7 @@
 ## 交付
 
 全部保存在 {uri:shadow/step01_mask}/，不修改上游，也不操作另一阴影分支：
-- character-shadowed.kra、character-shadowed.png、shadows.json。
+- {uri:shadow/step01_mask/character.kra}、character-shadowed.png、shadows.json。
 - face-review.png：并排展示原组装、去影和最终结果的头脸原尺寸裁切及细发偏移，不缩小裁切。
 - report.md：每处投影的投影部件、接收面、颜色与深浅依据和余量；参考里有而没有做的投影写明原因。
 

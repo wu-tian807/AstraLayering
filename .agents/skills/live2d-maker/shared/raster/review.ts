@@ -1,7 +1,8 @@
+import { taskRootOf } from '../task-paths.ts';
 import { stepKnowledge } from '../knowledge.ts';
 import { CheckFailure, asCheck } from '../harness/checked-turn.ts';
 import { readFile, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { StepResult } from './agent.ts';
 import { fileInfo } from './run-store.ts';
 import type { StepDefinition } from './steps.ts';
@@ -72,9 +73,9 @@ function reviewKnowledge(step: StepDefinition) {
   return stepKnowledge(step.knowledge.section, step.knowledge.step);
 }
 
-export async function buildReviewPrompt(step: StepDefinition, task: ReviewTask, round?: PromptRound): Promise<string> {
+export async function buildReviewPrompt(step: StepDefinition, task: ReviewTask, round?: PromptRound, directory?: string): Promise<string> {
   // review-NN.md and repair-NN.md share their round; the prompts name the files.
-  return reviewKnowledge(step).render(task.kind, { review_round: String(Math.floor(task.index / 2) + 1) }, { round });
+  return reviewKnowledge(step).render(task.kind, { review_round: String(Math.floor(task.index / 2) + 1) }, { round, taskRoot: directory ? taskRootOf(dirname(directory)) : '.' });
 }
 
 const repairProgressPath = (directory: string, filename: string) => join(directory, filename.replace(/\.md$/, '.continuation.json'));
@@ -83,7 +84,7 @@ export async function previewReviewPrompt(step: StepDefinition, directory: strin
   const round = task.kind === 'repair'
     ? await pendingRepairRound(repairProgressPath(directory, task.filename), reviewKnowledge(step).rounds('repair'))
     : undefined;
-  return buildReviewPrompt(step, task, round);
+  return buildReviewPrompt(step, task, round, directory);
 }
 
 export async function discardReviewReports(directory: string, from = 0): Promise<void> {
@@ -108,12 +109,12 @@ export async function runReviews(options: ReviewOptions): Promise<void> {
     // Deleting an earlier report invalidates later reports, retaining the artwork.
     await discardReviewReports(options.directory, task.index + 1);
     if (task.kind === 'review') {
-      await runReport(task, await buildReviewPrompt(options.step, task));
+      await runReport(task, await buildReviewPrompt(options.step, task, undefined, options.directory));
       return;
     }
     await runRepairContinuation(repairProgressPath(options.directory, task.filename), reviewKnowledge(options.step).rounds('repair'),
       async (round, { first, last }) => {
-        const prompt = await buildReviewPrompt(options.step, task, round);
+        const prompt = await buildReviewPrompt(options.step, task, round, options.directory);
         const continuation = first ? undefined : round.id;
         if (last) await runReport(task, prompt, continuation);
         else {

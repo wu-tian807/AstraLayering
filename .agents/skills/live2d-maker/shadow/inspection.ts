@@ -1,3 +1,4 @@
+import { STEP_KRA_NAME, stepFilePath } from '../shared/kra/document.ts';
 import sharp from 'sharp';
 import { readFile, writeFile, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -41,7 +42,7 @@ async function sheet(panels: {path:string;label:string}[], path: string, columns
 }
 
 async function inspectionFiles(output: string) {
-  const document = join(output,'character-shadowed.kra'), bindingsPath = join(output,'shadows.json');
+  const document = await stepFilePath(output, STEP_KRA_NAME), bindingsPath = join(output,'shadows.json');
   const currentIndex = join(referencesDirectory(output), 'inputs.json');
   const indexPath = await readFile(currentIndex).then(
     () => currentIndex, error => {

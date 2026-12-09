@@ -1,3 +1,5 @@
+import { companionPng } from '../shared/kra/workflow.ts';
+import { resolveStepKra, stepFilePath } from '../shared/kra/document.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
@@ -6,7 +8,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headCouplingStep, headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, nineAxisArtifacts, nineAxisProgressSteps, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
@@ -178,7 +180,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     await add(join(section, step.id, '.completed'), requiredFiles);
     for (const path of step.requiredFiles) {
       const required = requiredFiles && (!archived || keepRequired && (path.endsWith('.kra') || path.endsWith('shadows.json')));
-      await add(join(section, step.id, path), required);
+      await add(relative(root, await stepFilePath(join(root, section, step.id), path)), required);
     }
     for (const pattern of ('previewFiles' in step ? step.previewFiles ?? [] : []) as readonly string[]) {
       const full = slash(join(section, step.id, pattern));
@@ -213,6 +215,15 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     await add(`nine-axis/${headPhysicsStep}/.completed`, true);
     await add(`nine-axis/${headCouplingStep}/.completed`, true);
   }
+  // A saved author model may still name a previous document beside the preferred one.
+  const knownKras = new Set(files.filter(path => /\.kra$/i.test(path) && !/-autosave\.kra$/i.test(path)));
+  async function addBoundKras(model: any) {
+    for (const path of [model?.source?.document, model?.source?.geometryDocument]) {
+      if (typeof path !== 'string') continue;
+      const local = slash(taskPath(path));
+      if (knownKras.has(local)) await add(local);
+    }
+  }
   if (includedOptional.has('nine-axis')) {
     await add(nineAxisArtifacts.preparationPreview);
     for (const id of nineAxisSteps) {
@@ -221,19 +232,37 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         await add(relative(root, delivery), requireHeadPhysics && (id === headPhysicsStep || id === headCouplingStep));
       }
     }
+    for (const step of nineAxisProgressSteps) {
+      if (!steps.has('nine-axis/' + step)) continue;
+      const kra = await resolveStepKra(join(root, 'nine-axis', step));
+      if (kra) await add(relative(root, kra), true);
+    }
     for (const path of files) {
       if (!path.startsWith('nine-axis/')) continue;
-      if (/\.(?:json|md|kra|svg|mp4)$/i.test(path) || /^nine-axis\/[^/]+\/character-nine-axis\.png$/i.test(path) || /\/layers\/[^/]+\.png$/i.test(path)) await add(path);
+      if (/\.(?:json|md|svg|mp4)$/i.test(path) || /^nine-axis\/[^/]+\/character-nine-axis\.png$/i.test(path) || /\/layers\/[^/]+\.png$/i.test(path)) await add(path);
       if (/(^|\/)deformers\.json$/i.test(path)) {
-        for (const texture of pngReferences(JSON.parse(await readFile(join(root, path), 'utf8')))) {
+        const model = JSON.parse(await readFile(join(root, path), 'utf8'));
+        await addBoundKras(model);
+        for (const texture of pngReferences(model)) {
           await add(slash(join(dirname(path), texture)));
         }
       }
     }
   }
-  if (includedOptional.has('body-nine-axis')) for (const path of files) {
-    if (!path.startsWith('body-nine-axis/')) continue;
-    if (/\.(?:json|md)$/i.test(path)) await add(path);
+  if (includedOptional.has('body-nine-axis')) {
+    for (const step of bodyNineAxisSteps) {
+      if (!steps.has('body-nine-axis/' + step)) continue;
+      const kra = await resolveStepKra(join(root, 'body-nine-axis', step));
+      if (kra) {
+        await add(relative(root, kra), true);
+        await add(relative(root, companionPng(kra)));
+      }
+    }
+    for (const path of files) {
+      if (!path.startsWith('body-nine-axis/') || !/\.(?:json|md)$/i.test(path)) continue;
+      await add(path);
+      if (path.endsWith('/deformers.json')) await addBoundKras(JSON.parse(await readFile(join(root, path), 'utf8')));
+    }
   }
   // Report images are review views, not deliverables: their image syntax is
   // dropped and the prose stays. Other path mentions remain as plain text.
@@ -351,9 +380,10 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
         if (step.requiredFiles.some(path => path.endsWith('.png'))) continue;
         const path = section + '/' + step.id + '/composite.png';
         if (entries.has(path)) continue;
-        const kra = step.requiredFiles.find(path => path.endsWith('.kra'))!;
-        if (run!.archive && !entries.has(section + '/' + step.id + '/' + kra)) continue;
-        const png = unzipSync(await readFile(join(content, section, step.id, kra)), { filter: entry => entry.name === 'mergedimage.png' })['mergedimage.png'];
+        const kra = await resolveStepKra(join(content, section, step.id));
+        if (!kra && run!.archive) continue;
+        if (!kra) throw Error('步骤缺少 KRA：' + section + '/' + step.id);
+        const png = unzipSync(await readFile(kra), { filter: entry => entry.name === 'mergedimage.png' })['mergedimage.png'];
         if (!png) throw new Error('KRA 缺少已保存的合成预览：' + section + '/' + step.id);
         await writeFile(join(content, path), png); entries.set(path, {});
       }

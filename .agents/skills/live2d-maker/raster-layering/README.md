@@ -23,9 +23,9 @@ pnpm raster-layering --check-krita --krita /绝对路径/krita
 
 | 步骤 | 职责与提示词 | 必需成果 |
 | --- | --- | --- |
-| step01 | [分层与补全](../knowledge/raster-layering/step01/prompts/01-分层与补全.md)，[review](../knowledge/raster-layering/step01/prompts/01-review.md) 与[返修](../knowledge/raster-layering/step01/prompts/01-repair.md) | `character-depth.kra`、`report.md` 与实际执行的 review／repair 报告 |
-| step02 | [边缘精修](../knowledge/raster-layering/step02/prompts/02-边缘柔化与去锯齿.md)，逐层自检 | `character-soft-edges.kra`、同名 PNG、`report.md` |
-| step03 | [素体内衬优化](../knowledge/raster-layering/step03/prompts/03-素体内衬优化.md)，叠加原服装防穿帮并按内衬参考精修 | `character-dressup-base.kra`、同名 PNG、`report.md` |
+| step01 | [分层与补全](../knowledge/raster-layering/step01/prompts/01-分层与补全.md)，[review](../knowledge/raster-layering/step01/prompts/01-review.md) 与[返修](../knowledge/raster-layering/step01/prompts/01-repair.md) | `character.kra`、`report.md` 与实际执行的 review／repair 报告 |
+| step02 | [边缘精修](../knowledge/raster-layering/step02/prompts/02-边缘柔化与去锯齿.md)，逐层自检 | `character.kra`、character-soft-edges.png、`report.md` |
+| step03 | [素体内衬优化](../knowledge/raster-layering/step03/prompts/03-素体内衬优化.md)，叠加原服装防穿帮并按内衬参考精修 | `character.kra`、character-dressup-base.png、`report.md` |
 
 三步的 agent 都有 `krita` 工具；此外按环节注册的流程工具如下（仅 agent.json 的 tools 声明 `imagegen` 的角色按 harness 提供生图）：
 
@@ -41,7 +41,7 @@ step01 交付时的结构诊断失败只记为“结构检查提示”，不阻�
 
 素体未换装（见 [总控](../workflow/README.md#姿态与参考)）时，step03 不调用 agent，直接把 step02 的 KRA 与 PNG 复制为 step03 成果，并标记为已完成。
 
-每步从上一步成果另存到自己的 stepNN 目录，保留原尺寸、各阶段工程和报告。step01 按完整轮廓逐件生图、配准、补全和修画，对可见形体、画风、隐藏结构及接缝负责；通过 `edit_groups`、`edit_occlusion` 校验并保存分组、归属与深度修正，同步对应上游和当前工程。一个逻辑 part 可有多个绘画深度，实际拆层与指纹同步见 [shared](../shared/README.md#多深度与上游修正)。
+首步直接保存本步工程。后续步骤由程序将上游工程复制到本步，续跑时直接编辑已有工程，保留原尺寸、各阶段工程和报告。step01 按完整轮廓逐件生图、配准、补全和修画，对可见形体、画风、隐藏结构及接缝负责；通过 `edit_groups`、`edit_occlusion` 校验并保存分组、归属与深度修正，同步对应上游和当前工程。一个逻辑 part 可有多个绘画深度，实际拆层与指纹同步见 [shared](../shared/README.md#多深度与上游修正)。
 
 step01 的优化主要依靠 reviewer 的框选结果：reviewer 看图确认确定问题，通过 `annotate_review_regions` 生成带编号框、图层说明与同坐标局部对照，返修按这些框逐项修复。可使用本部件自己的原图可见像素覆盖，补绘与覆盖区靠画笔修自然，其他部件的像素各自保留归属。
 

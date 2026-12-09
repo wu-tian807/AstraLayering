@@ -1,3 +1,4 @@
+import { latestWorkflowKra } from '../shared/kra/workflow.ts';
 import { runWorkflow as shadow, help as shadowHelp, normalDepthHelp } from '../shadow/run.ts';
 import { shadowArtifacts } from '../shared/shadow.ts';
 import { sectionSize, type SectionSize } from '../shared/section-size.ts';
@@ -84,11 +85,15 @@ function partSection(section: PartSection, help: string): SectionDefinition {
 }
 
 function kritaSection(help: string, run: (options: SectionInvocation) => Promise<string>,
-  output: string | ((options: SectionInvocation) => string)): SectionDefinition {
+  section: SectionId): SectionDefinition {
   return { help, dryRun: true, async run(options) {
     const summary = await run(options);
-    return options.dryRun || options.selection ? { summary }
-      : { summary, output: typeof output === 'string' ? output : output(options) };
+    if (options.dryRun || options.selection) return { summary };
+    if (section === 'normal-depth') return { summary, output: shadowArtifacts.draftNormal };
+    const root = taskDirectory(options.name, options.dir);
+    const kra = await latestWorkflowKra(root, [section]);
+    if (!kra) throw Error(section + ' 缺少 KRA 交付');
+    return { summary, output: toTaskPath(root, kra.path) };
   } };
 }
 
@@ -97,11 +102,11 @@ function kritaSection(help: string, run: (options: SectionInvocation) => Promise
 export const sections = {
   'part-layering': partSection(personPart, '人物参考准备与分件。首次提供 --image，并明确选择 --standard 或 --no-standard。'),
   'clothing-part-layering': partSection(clothingPart, '衣服参考准备与分件。按任务名读取人物参考。'),
-  'raster-layering': kritaSection(characterRasterHelp, characterRaster, 'raster-layering/step03/character-dressup-base.kra'),
-  'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, 'clothing-raster-layering/step02/clothing-soft-edges.kra'),
-  'character-assembly': kritaSection(assemblyHelp, assemble, 'character-assembly/step01/character-assembled.kra'),
-  shadow: kritaSection(shadowHelp, shadow, shadowArtifacts.maskDocument),
-  'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), shadowArtifacts.draftNormal),
+  'raster-layering': kritaSection(characterRasterHelp, characterRaster, 'raster-layering'),
+  'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, 'clothing-raster-layering'),
+  'character-assembly': kritaSection(assemblyHelp, assemble, 'character-assembly'),
+  shadow: kritaSection(shadowHelp, shadow, 'shadow'),
+  'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), 'normal-depth'),
   'nine-axis': {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {

@@ -1,3 +1,5 @@
+import { STEP_KRA_NAME, stepFilePath } from './kra/document.ts';
+import { rasterWorkflowSteps } from './kra/workflow.ts';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readStep } from './step-chain.ts';
@@ -6,19 +8,11 @@ import { artifactPath, reportPath } from './part/artifact-facts.ts';
 import { occlusionPath } from './part/occlusion-plan.ts';
 import { preparationOptionsPath } from './part/preparation-cache.ts';
 import type { SectionId } from './paths.ts';
-import { steps as personSteps } from '../raster-layering/steps.ts';
-import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
-import { steps as assemblySteps } from '../character-assembly/steps.ts';
-import { maskSteps, mapSteps } from '../shadow/steps.ts';
 import { nineAxisGroups } from './nine-axis.ts';
 
 // The files a completed step must still hold. A run refuses to keep a completed
 // step that lost one; retry is how such a step is redone. Paths are absolute;
 // some part products live outside the step directory.
-const rasterSteps: Partial<Record<SectionId, readonly { id: string; requiredFiles: readonly string[] }[]>> = {
-  'raster-layering': personSteps, 'clothing-raster-layering': clothingSteps,
-  'character-assembly': assemblySteps, shadow: maskSteps, 'normal-depth': mapSteps,
-};
 const references = (root: string, name: string) => join(root, 'references', name);
 const itemGroup = (item: string) => item.split('/children/').join('/');
 const present = (path: string) => lstat(path).then(info => info.isFile() && info.size > 0, () => false);
@@ -51,9 +45,9 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (id === 'step04_angles') return includeChildren
     ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
   if (id === 'step06_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
-  if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'export-record.json']), ...await textureDeliveries(directory)];
-  if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', STEP_KRA_NAME, 'character-nine-axis.png', 'export-record.json']), ...await textureDeliveries(directory)];
+  if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', STEP_KRA_NAME, 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', STEP_KRA_NAME, 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch/up' || id === 'step10_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
     ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];
@@ -65,9 +59,14 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
 }
 
 export async function stepDeliveries(root: string, section: SectionId, id: string, { includeChildren = true } = {}): Promise<string[]> {
-  if (section === 'nine-axis') return nineAxisDeliveries(root, id, includeChildren);
-  const raster = rasterSteps[section];
-  if (raster) return raster.find(step => step.id === id)?.requiredFiles.map(file => join(root, id, file)) ?? [];
+  if (section === 'nine-axis') {
+    const paths = await nineAxisDeliveries(root, id, includeChildren);
+    return Promise.all(paths.map(path => stepFilePath(root, path)));
+  }
+  if (section in rasterWorkflowSteps) {
+    const step = rasterWorkflowSteps[section as keyof typeof rasterWorkflowSteps].find(row => row.id === id);
+    return Promise.all((step?.requiredFiles ?? []).map(file => stepFilePath(join(root, id), file)));
+  }
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (section === 'clothing-part-layering' && step === clothingPreparationStep) return [references(root, 'clothing.png')];
   if (section === 'part-layering') {

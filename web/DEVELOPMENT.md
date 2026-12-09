@@ -55,19 +55,21 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 
 | 用途 | 路径 |
 | --- | --- |
-| 组装工程与原画 | `character-assembly/step01/character-assembled.kra`、`.png` |
+| 组装工程与原画 | `character-assembly/step01/character.kra`、`character-assembled.png` |
 | 法线与深度 | `lighting/normal.png`、`lighting/depth.png` |
 | 阴影蒙版 | `shadow/step01_mask` |
 | 法线和深度贴图 | `normal-depth/step01_normal-depth` |
 | 九轴素材准备 | `nine-axis/step01_preparation/deformers.json` |
 | 九轴单轴模型 | `nine-axis/step04_angles/model/{left,up,down}/deformers.json` 及父合并 |
 | 九轴斜角 | `nine-axis/step06_angle-xy/deformers.json` |
-| 九轴下颌交付 | `nine-axis/step07_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
-| 九轴头发交付及分轮进度 | `nine-axis/step08_hair/deformers.json`、`character-nine-axis.kra`、`notes.md`、`hair-progress.json` |
-| 九轴头部饰品交付 | `nine-axis/step09_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
+| 九轴下颌交付 | `nine-axis/step07_jaw-line/deformers.json`、`character.kra`、`character-nine-axis.png` |
+| 九轴头发交付及分轮进度 | `nine-axis/step08_hair/deformers.json`、`character.kra`、`notes.md`、`hair-progress.json` |
+| 九轴头部饰品交付 | `nine-axis/step09_head-accessories/deformers.json`、`character.kra`、`notes.md` |
 | 完整头部上下 | `nine-axis/step10_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
 | 完整头部斜角 | `nine-axis/step11_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
 | 头部 Z 轴 | `nine-axis/step12_head-roll/deformers.json`；复用斜角模型引用的 KRA |
+
+工作台和 Studio 总览按流程中声明的步骤倒序读取最近的 KRA。单步卡片优先显示本步的 `character.kra`，旧任务沿用本步唯一的非隐藏、非自动保存工程。指定九轴模型时读取模型记录的工程，选择光照预览时核对对应源图版本。
 
 流程预览每 4 秒同步变化。过程文件按文件夹分配展示名额，上限为 1000 个；agent 请求与会话由服务器保留。九轴预览使用共享模型和渲染器，中间成果保存后即可读取。
 

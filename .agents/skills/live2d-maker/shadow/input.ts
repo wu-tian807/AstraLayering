@@ -1,3 +1,4 @@
+import { STEP_KRA_NAME, stepFilePath } from '../shared/kra/document.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -19,7 +20,7 @@ export function isShadowInput(value: unknown): value is ShadowInput {
 // Both modes read the same input; the mode only picks which step01 runs.
 export async function resolveShadowInput(name: string, root: string): Promise<ShadowInput> {
   const assembly = await requireUpstream(name, 'character-assembly', [
-    { path: 'step01/character-assembled.kra' }, { path: 'step01/character-assembled.png' },
+    { path: join('step01', STEP_KRA_NAME) }, { path: 'step01/character-assembled.png' },
   ], root);
   const structureFiles: string[] = [];
   // Without a dress-up the clothing lane is skipped and only the character has
@@ -30,7 +31,7 @@ export async function resolveShadowInput(name: string, root: string): Promise<Sh
     const directory = await requireUpstream(name, id, [{ path: 'groups.json' }, { path: 'occlusion.json' }], root);
     structureFiles.push(join(directory, 'groups.json'), join(directory, 'occlusion.json'));
   }
-  return { characterKra: join(assembly, 'step01/character-assembled.kra'),
+  return { characterKra: await stepFilePath(join(assembly, 'step01'), STEP_KRA_NAME),
     characterColor: join(assembly, 'step01/character-assembled.png'),
     simplifiedCharacter: await simplifiedCharacter(name, root), structureFiles };
 }

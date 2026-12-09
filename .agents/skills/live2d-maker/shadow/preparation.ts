@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { prepareFileInputs } from '../shared/agents/inputs.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
-import { kraContents, kraLayers } from './delivery.ts';
-import { fileHash, type ShadowInput } from './input.ts';
+import { openKra } from '../shared/kra/document.ts';
+import { kraLayers } from './delivery.ts';
+import { type ShadowInput } from './input.ts';
 import { matchLayerPart } from '../shared/layer-names.ts';
 
 export const referenceNames = ['production.md', 'skirt.png', 'hair.png'] as const;
@@ -23,13 +24,14 @@ export async function inputIndex(input: ShadowInput): Promise<InputIndex> {
     } };
     walk(JSON.parse(await readFile(path, 'utf8')).groups ?? []);
   }
-  const layers = [...kraLayers(kraContents(await readFile(input.characterKra)).xml)].map(([uuid, n]) => {
+  const { xml, revision } = await openKra(input.characterKra).nativeSnapshot();
+  const layers = [...kraLayers(xml)].map(([uuid, n]) => {
     const maskState = n.nodetype.endsWith('mask') ? Object.fromEntries(
       ['visible', 'x', 'y', 'opacity', 'compositeop', 'channelflags', 'alphainherit'].filter(k => n[k] !== undefined).map(k => [k, n[k]])) : undefined;
     return { uuid, name: n.name, parent: n.parent, type: n.nodetype, nameMatch: matchLayerPart(n.name ?? '', parts.map(p => p.id)),
       ...(maskState ? {maskState} : {}) };
   });
-  return { version: 1, sourceHash: await fileHash(input.characterKra), parts, layers };
+  return { version: 1, sourceHash: revision, parts, layers };
 }
 export async function prepareMaskReferences(output: string, input: ShadowInput) {
   await prepareFileInputs(output, [

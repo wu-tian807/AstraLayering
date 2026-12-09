@@ -1,9 +1,10 @@
+import { openKra } from '../shared/kra/document.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { nineAxisArtifacts } from '../shared/nine-axis.ts';
 import { readHeadCoupling } from '../nine-axis/head-coupling.ts';
-import { kraContents, kraLayers } from '../shadow/delivery.ts';
+import { kraLayers } from '../shadow/delivery.ts';
 import { layerPartName } from '../shared/layer-names.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { validateBodyNineAxis, type BodyNineAxis } from '../shared/body-nine-axis-model.js';
@@ -56,11 +57,11 @@ export function withBodyDocument<T extends { source?: BodyNineAxis['source'] }>(
 async function readBodyKraSnapshot(root: string, input: BodyNineAxis, shadows?: any[]) {
   const document = bodyModelDocument(root, input);
   if (!document) throw Error('身体九轴模型缺少 source.document');
-  const bytes = await readFile(document);
-  const layers = kraLayers(kraContents(bytes).xml);
+  const { revision, xml } = await openKra(document).nativeSnapshot();
+  const layers = kraLayers(xml);
   const upstreamHeadModel = input.source?.upstreamHeadModel ? fromTaskPath(root, input.source.upstreamHeadModel) : undefined;
   const selection = await bodyMaterialSelection(document, root, { layers, includeHidden: true, upstreamHeadModel, shadows });
-  return { document, layers, revision: hash(bytes), selection };
+  return { document, layers, revision, selection };
 }
 
 /** Resolve native KRA layer identities for a body nine-axis model without reading pixels. */

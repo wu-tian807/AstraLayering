@@ -1,5 +1,8 @@
+import { STEP_KRA_NAME, stepFilePath } from '../shared/kra/document.ts';
+import { steps as characterSteps } from '../raster-layering/steps.ts';
+import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { dirname, join } from 'node:path';
-import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
+import { MissingUpstream, requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { taskDirectory } from '../shared/paths.ts';
 
@@ -14,16 +17,23 @@ export function isAssemblyInput(value: unknown): value is AssemblyInput {
 }
 
 export async function resolveAssemblyInput(name: string, root: string): Promise<AssemblyInput> {
-  const character = await requireUpstream(name, 'raster-layering', [{ path: 'step03/character-dressup-base.kra' }], root);
+  const finalKra = async (section: 'raster-layering' | 'clothing-raster-layering') => {
+    const steps = section === 'raster-layering' ? characterSteps : clothingSteps;
+    const path = join(steps.at(-1)!.id, STEP_KRA_NAME);
+    const directory = await requireUpstream(name, section, [{ path }], root);
+    return stepFilePath(directory, path);
+  };
+  const characterKra = await finalKra('raster-layering');
   // Older runs that drew the clothing lane anyway keep assembling it.
-  const entries = [{ path: 'step02/clothing-soft-edges.kra' }];
   const decision = await readClothingDecision(taskDirectory(name, root));
-  const loadClothing = () => requireUpstream(name, 'clothing-raster-layering', entries, root);
+  const loadClothing = () => finalKra('clothing-raster-layering');
   const clothing = decision?.dressed !== false ? await loadClothing()
-    : decision.source ? undefined : await loadClothing().catch(() => undefined);
+    : decision.source ? undefined : await loadClothing().catch(error => {
+      if (error instanceof MissingUpstream) return undefined;
+      throw error;
+    });
   return {
-    characterKra: join(character, 'step03/character-dressup-base.kra'),
-    clothingKra: clothing ? join(clothing, 'step02/clothing-soft-edges.kra') : null,
+    characterKra, clothingKra: clothing ?? null,
     ...(decision?.dressed === false && !clothing ? { copyReason: decision.reason } : {}),
     simplifiedCharacter: await simplifiedCharacter(name, root),
   };

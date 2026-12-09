@@ -1,8 +1,37 @@
+import { basename, posix, relative, resolve } from 'node:path';
+import { resolveLatestKra, resolveStepKra } from '../.agents/skills/live2d-maker/shared/kra/document.ts';
+import { artworkSections, kraStepDirs } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
-import { webFilePath } from './files.ts';
+import { safePath, webFilePath } from './files.ts';
+
+export const workflowKraDirs = artworkSections.flatMap(kraStepDirs);
+const knownDirs = new Set(workflowKraDirs);
+
+export function isWorkflowKra(path: string) {
+  const name = posix.basename(path);
+  return !path.includes('\\') && !path.startsWith('/') && knownDirs.has(posix.dirname(path)) && /\.kra$/i.test(name)
+    && !name.startsWith('.') && !/-autosave\.kra$/i.test(name);
+}
+
+export async function projectStepKra(root: string, dir: string) {
+  try {
+    const document = await resolveStepKra(await safePath(root, dir));
+    return document && dir + '/' + basename(document);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export function latestProjectKra(root: string) {
+  return resolveLatestKra(root, workflowKraDirs, async directory => {
+    const path = await projectStepKra(root, webFilePath(relative(root, directory)));
+    return path && resolve(root, path);
+  });
+}
 
 const fingerprints = new Map<string, { version: string; hash: string }>();
 async function fingerprint(path: string): Promise<string> {

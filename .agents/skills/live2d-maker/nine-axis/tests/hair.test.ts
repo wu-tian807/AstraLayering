@@ -257,9 +257,9 @@ test('preparation retains UUID references only; maker explicitly selects a part 
 test('hair copies the actually referenced jaw KRA once and preserves its own saved copy on continue',async t=>{
   const f=await fixture(t),source=await readFile(f.source);
   await prepareHair(f.output,f.upstream,f.task,f.materialize);
-  const own=join(f.output,'character-nine-axis.kra'),author=JSON.parse(await readFile(join(f.output,'hair.json'),'utf8'));
+  const own=join(f.output,'character.kra'),author=JSON.parse(await readFile(join(f.output,'hair.json'),'utf8'));
   assert.deepEqual(await readFile(own),source);
-  assert.equal(author.source.document,'nine-axis/step08_hair/character-nine-axis.kra');
+  assert.equal(author.source.document,'nine-axis/step08_hair/character.kra');
   assert.equal(author.authoring.stage,'hair'); assert.equal(author.parts.filter((p:any)=>p.level==='hair').length,0);
   const edited=await f.makeKra({...f.colors,'hair/bangs':'#ffaacc'}); await writeFile(own,edited);
   await prepareHair(f.output,f.upstream,f.task,f.materialize);
@@ -279,7 +279,7 @@ test('front edit scope rejects side/back writes; the first-round check also catc
   assert.deepEqual(await readFile(join(f.output,'hair.json')),prior);
   await tool.execute({operations:[{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']},{action:'transform',id:'hair/bangs/turn',x:-30,translate:[-2,0]}]},signal);
   await checkFrontRound(before,await f.build());
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/back_hair':'#224466'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'hair/back_hair':'#224466'}));
   await assert.rejects(checkFrontRound(before,await f.build()),Error);
 });
 
@@ -339,7 +339,7 @@ test('hair advances automatically, resumes a failed round in the same thread, an
   assert.equal((await readStepSession(f.nine, 'step08_hair'))?.threadId, 'hair-thread');
   await assert.rejects(access(join(f.output, '.completed')), { code: 'ENOENT' });
   savedFront = await front();
-  const bytes = await readFile(join(f.output, 'character-nine-axis.kra'));
+  const bytes = await readFile(join(f.output, 'character.kra'));
 
   await applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step08_hair', action: 'continue' });
   await runWorkflow(f.options, deps);
@@ -350,7 +350,7 @@ test('hair advances automatically, resumes a failed round in the same thread, an
   assert.equal((await readStep(f.output)).status, 'completed');
   await runWorkflow(f.options, deps);
   assert.equal(calls.length, 5);
-  assert.deepEqual(await readFile(join(f.output, 'character-nine-axis.kra')), bytes);
+  assert.deepEqual(await readFile(join(f.output, 'character.kra')), bytes);
   assert.equal(validStepId('nine-axis', 'step08_hair/front'), false);
   await assert.rejects(applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step08_hair', action: 'resume' }), Error);
   assert.equal((await readStepSession(f.nine, 'step08_hair'))?.threadId, 'hair-thread');
@@ -397,11 +397,11 @@ for(const round of hairRounds){
       await selectRound(f,round);await writeStepSession(f.nine,'step08_hair',{threadId:'old-thread',harness:'codex'});
       throw Error('interrupted');
     }}),Error);
-    const kra=await readFile(join(f.output,'character-nine-axis.kra')),author=await readFile(join(f.output,'hair.json'));
+    const kra=await readFile(join(f.output,'character.kra')),author=await readFile(join(f.output,'hair.json'));
     await applyTaskAction({name:'case',dir:f.root,section:'nine-axis',action:'resume'});
     assert.equal(await readStepSession(f.nine,'step08_hair'),undefined);
     assert.deepEqual(await readHairProgress(f.output),pending);
-    assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
+    assert.deepEqual(await readFile(join(f.output,'character.kra')),kra);
     assert.deepEqual(await readFile(join(f.output,'hair.json')),author);
     let calls=0;
     const agents={async run(){assert.fail('persistent session required');},createSession(id?:string,callbacks:any={}){
@@ -467,7 +467,7 @@ test('remaining hair requires explicit coverage of unbound hair and protects non
   await checkHairRound(before,await f.build(),'remaining');
   await assert.rejects(tool.execute({operations:[{action:'transform',id:'face/face_base',x:-30,translate:[1,0]}]},signal),Error);
   await assert.rejects(tool.execute({operations:[{action:'add_part',part:{id:'head_accessories/bell',uuid:uuid(1),level:'accessory',bbox:[0,0,10,10]}}]},signal),Error);
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'head_accessories/bell':'#224466'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'head_accessories/bell':'#224466'}));
   await assert.rejects(checkHairRound(before,await f.build(),'remaining'),Error);
 });
 
@@ -497,7 +497,7 @@ test('a character without remaining hair completes with a recorded inspection an
 test('remaining prompt receives current inputs and scope accepts arbitrary hair structures while excluding context and accessories',()=>{
   const taskRoot='/task';
   const prompt=hairPrompt(taskRoot, 'remaining');
-  for(const file of ['step08_hair/character-nine-axis.kra','step08_hair/hair.json','step03_frames/left.png']){
+  for(const file of ['step08_hair/character.kra','step08_hair/hair.json','step03_frames/left.png']){
     assert.ok(prompt.includes(join(taskRoot,'nine-axis',file)),file);
   }
   assert.doesNotMatch(prompt,/\{uri:|\{document\}/);
@@ -531,11 +531,11 @@ test('back round can keep artwork unchanged or coordinate front/side/back KRA pa
   await selectBack(f);await checkHairRound(before,await f.build(),'back');
   const tool=f.edit('back'),signal=new AbortController().signal;
   for(const id of hairIds.slice(0,3))await tool.execute({operations:[{action:'transform',id,x:-30,translate:[1,0]}]},signal);
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/bangs':'#ffaacc',[hairIds[1]]:'#aaccff','hair/back_hair':'#cc8844'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'hair/bangs':'#ffaacc',[hairIds[1]]:'#aaccff','hair/back_hair':'#cc8844'}));
   await checkHairRound(before,await f.build(),'back');
   await assert.rejects(tool.execute({operations:[{action:'transform',id:'face/face_base',x:-30,translate:[1,0]}]},signal),Error);
   await assert.rejects(tool.execute({operations:[{action:'transform',id:'hair/braid',x:-30,translate:[1,0]}]},signal),Error);
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'face/face_base':'#224466'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'face/face_base':'#224466'}));
   await assert.rejects(f.build(),Error);
 });
 
@@ -544,22 +544,22 @@ test('an interrupted back round resumes its pending progress after a generic ses
   await writeFile(join(f.output,'.running'),'');
   await completeHairRound(f.output,'front');await completeHairRound(f.output,'side');
   await writeStepSession(f.nine,'step08_hair',{threadId:'hair-thread',harness:'codex'});
-  const kra=await readFile(join(f.output,'character-nine-axis.kra'));
+  const kra=await readFile(join(f.output,'character.kra'));
   await applyStepAction({name:'case',dir:f.root,section:'nine-axis',step:'step08_hair',action:'resume'});
   assert.equal(await readStepSession(f.nine,'step08_hair'),undefined);
   assert.equal((await readHairProgress(f.output)).next,'back');
-  assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
+  assert.deepEqual(await readFile(join(f.output,'character.kra')),kra);
 });
 
 test('side dispatch requires saved front deliveries and does not silently rebuild missing outputs',async t=>{
   const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);await selectFront(f);
   await writeFile(join(f.output,'.running'),'');
   await completeHairRound(f.output,'front');
-  const kra=await readFile(join(f.output,'character-nine-axis.kra'));
+  const kra=await readFile(join(f.output,'character.kra'));
   await rm(join(f.output,'hair.json'));
   await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitHair:async()=>assert.fail('missing front deliveries must stop before dispatch')}),error => error instanceof Error && !(error instanceof assert.AssertionError));
   await assert.rejects(access(join(f.output,'hair.json')),{code:'ENOENT'});
-  assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
+  assert.deepEqual(await readFile(join(f.output,'character.kra')),kra);
   assert.equal((await readHairProgress(f.output)).next,'side');
 });
 
@@ -575,18 +575,18 @@ test('side edits and preservation protect completed front geometry and native pi
   const original=structuredClone(front.bbox);front.bbox[0]+=1;
   await assert.rejects(checkHairRound(before,after,'side'),Error);
   front.bbox=original;
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/bangs':'#224466'}));
+  await writeFile(join(f.output,'character.kra'),await f.makeKra({...f.colors,'hair/bangs':'#224466'}));
   await assert.rejects(checkHairRound(before,await f.build(),'side'),Error);
 });
 
 test('front prompt is a single-round task using the owned KRA',()=>{
   const prompt=hairPrompt('/task');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
+  assert.ok(prompt.includes(join('step08_hair','character.kra')));
 });
 
 test('side prompt inherits current KRA, keeps front initial separate and uses edge with color inspection',()=>{
   const prompt=hairPrompt('/task', 'side');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
+  assert.ok(prompt.includes(join('step08_hair','character.kra')));
   const scope=hairPreviewScope('side');
   for(const id of ['face/face_base','hair/bangs','hair/bangs/shadow','hair/side_hair/left','hair/side_hair/shadow'])assert.ok(scope.includes({id,partId:id,level:id.startsWith('face')?'face':'hair'}));
   for(const id of ['hair/back_hair','hair/braid','hair/accessory'])assert.ok(!scope.includes({id,partId:id,level:'hair'}));
@@ -613,7 +613,7 @@ test('hair progress rejects out-of-order, duplicate and skipped rounds',async t=
 
 test('back prompt prioritizes reference motion and conditional KRA edits, with cumulative head-hair preview',()=>{
   const prompt=hairPrompt('/task', 'back');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
+  assert.ok(prompt.includes(join('step08_hair','character.kra')));
   const scope=hairPreviewScope('back');
   for(const id of ['face/face_base',...hairIds.slice(0,3),'hair/back_hair/shadow','hair/bangs/shadow'])assert.ok(scope.includes({id,partId:id,level:id.startsWith('face')?'face':'hair'}));
   for(const id of ['hair/braid','head_accessories/bell']){assert.ok(!scope.includes({id,partId:id,level:'hair'}));assert.ok(!hairRoundAllows('back')(id));}

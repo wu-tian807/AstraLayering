@@ -1,3 +1,4 @@
+import { ensureStepKra, STEP_KRA_NAME, stepFilePath } from '../kra/document.ts';
 import { prepareWorkspace, workspacePrompt } from '../agents/workspace.ts';
 import { publishReportAssets } from '../report-assets.ts';
 import { runtimePrompt, stepKnowledge } from '../knowledge.ts';
@@ -46,7 +47,7 @@ export type Dependencies = {
 
 async function checkFiles(directory: string, files: readonly string[]): Promise<void> {
   for (const file of files) {
-    const info = await stat(join(directory, file)).catch(() => undefined);
+    const info = await stat(await stepFilePath(directory, file)).catch(() => undefined);
     if (!info) throw new CheckFailure('missing-file', `步骤尚不能完成，缺少有效交付：${file}`, { detail: `交付 ${file} 未生成` });
     if (!info.isFile() || info.size === 0) throw new CheckFailure('invalid-output', `步骤尚不能完成，交付为空或不是普通文件：${file}`, { detail: `交付 ${file} 为空或不是普通文件` });
   }
@@ -59,6 +60,7 @@ export type KritaSection<Input> = {
   tools?(output: string, input: Input, step: StepDefinition, phase: string, krita?: SectionKrita): NonNullable<AgentRequest['tools']>;
   // The upstream section's final step, which must be completed before this section runs.
   upstreamStep?(input: Input): ChainStep;
+  upstreamKra?(input: Input): string;
   prepareStep?(output: string, input: Input, step: StepDefinition, krita: KritaInstallation): Promise<void>;
   prepareDelivery?(output: string, input: Input, step: StepDefinition): Promise<void>;
   validateDelivery?(output: string, input: Input, step: StepDefinition, krita: KritaInstallation, dryRun?: boolean): Promise<void>;
@@ -188,7 +190,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     const drawingReady = status !== 'absent' && !!step.review && !!await fileInfo(join(output, 'report.md'));
     const ready = publish && (await fileInfo(readyToPublish))?.isFile();
     const savedOutputs = status !== 'absent' && !step.review && step.requiredFiles.length > 0
-      && (await Promise.all(step.requiredFiles.map(file => fileInfo(join(output, file))))).every(info => info?.isFile() && info.size > 0);
+      && (await Promise.all(step.requiredFiles.map(async file => fileInfo(await stepFilePath(output, file))))).every(info => info?.isFile() && info.size > 0);
     if (ready || savedOutputs) {
       options.progress?.(`${step.id}：沿用已保存交付`);
       return async () => {
@@ -323,6 +325,10 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       }
     };
     return async () => { try {
+      const inputKra = step.inputFiles?.find(file => file.endsWith('/' + STEP_KRA_NAME));
+      const upstreamKra = inputKra ? await stepFilePath(directory, inputKra) : section.upstreamKra?.(reference);
+      if (upstreamKra) await ensureStepKra({ stepDir: output, upstreamKra, hasKritaTool: step.krita !== false
+        && stepKnowledge(step.knowledge.section, step.knowledge.step).toolNames('main').includes('krita') });
       await section.prepareStep?.(output, reference, step, krita);
       if (!drawingReady) {
         if (step.review) {

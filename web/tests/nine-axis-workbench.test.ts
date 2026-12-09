@@ -50,7 +50,7 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   for (const name of ['head-xy.json', 'deformers.json', 'notes.md'])
     assert.ok(stepArtifacts[6]['step11_head-angle-xy'].some(item => item.path === `nine-axis/step11_head-angle-xy/${name}`));
   for (const id of ['step08_hair', 'step09_head-accessories']) {
-    for (const name of ['deformers.json', 'character-nine-axis.kra', 'notes.md']) assert.ok(stepArtifacts[6][id].some(item => item.path === `nine-axis/${id}/${name}`));
+    for (const name of ['deformers.json', 'character.kra', 'notes.md']) assert.ok(stepArtifacts[6][id].some(item => item.path === `nine-axis/${id}/${name}`));
   }
 });
 

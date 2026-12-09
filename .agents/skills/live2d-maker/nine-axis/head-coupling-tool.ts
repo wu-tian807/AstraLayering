@@ -1,3 +1,4 @@
+import { companionPng, kraStepDirs } from '../shared/kra/workflow.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -46,10 +47,8 @@ async function previewImage(root: string, doc: HeadNineAxis): Promise<Buffer> {
     }
   }
   const candidates = [
-    ...(document ? [document.replace(/\.kra$/i, '.png')] : []),
-    fromTaskPath(root, nineAxisArtifacts.accessoriesColor),
-    fromTaskPath(root, nineAxisArtifacts.hairColor),
-    fromTaskPath(root, nineAxisArtifacts.jawLineColor),
+    ...(document ? [companionPng(document)] : []),
+    ...kraStepDirs('nine-axis').toReversed().map(directory => join(root, directory, 'character-nine-axis.png')),
     fromTaskPath(root, nineAxisArtifacts.preparationPreview),
   ];
   for (const path of candidates) {

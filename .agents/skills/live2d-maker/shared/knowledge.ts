@@ -1,3 +1,4 @@
+import { promptFilePath } from './kra/document.ts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +44,7 @@ export function renderKnowledge(template: string, values: KnowledgeValues, optio
     const relative = path.replace(variable, known);
     if (prefix === 'uri') {
       if (!options.taskRoot) throw new Error(`${match} 需要任务目录`);
-      return join(options.taskRoot, relative);
+      return promptFilePath(options.taskRoot, relative);
     }
     if (prefix === 'reference') {
       if (!options.section) throw new Error(`${match} 需要所属管线`);

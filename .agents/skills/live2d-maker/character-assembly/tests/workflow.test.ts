@@ -14,6 +14,7 @@ import { type AgentRequest } from '../../shared/raster/agent.ts';
 import { dressupDecisionPath } from '../../shared/part/dressup.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import sharp from 'sharp';
+import { zipSync } from 'fflate';
 
 async function fixture(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'character-assembly-')));
@@ -56,7 +57,7 @@ test('每个缺失上游明确给出具体文件和对应管线，不启动 agen
     }), error => {
       assert.ok(error instanceof Error);
       assert.ok(error.message.includes(key === 'simplifiedCharacter'
-        ? join(dirname(f.inputs[key]), 'simplified-subject.png') : f.inputs[key]));
+        ? join(dirname(f.inputs[key]), 'simplified-subject.png') : join(dirname(f.inputs[key]), 'character.kra')));
       return true;
     });
     await assert.rejects(stat(f.output), { code: 'ENOENT' });
@@ -85,6 +86,7 @@ test('组装只调一次 agent；完整交付才完成，续跑复用结果', as
     assert.equal(request.threadId, undefined);
 
     await stat(join(f.output, 'step01/.running'));
+    assert.deepEqual(await readFile(join(f.output, 'step01/character.kra')), await readFile(f.inputs.characterKra));
     return deliver(request);
   };
   assert.equal(section.steps.length, 1); assert.equal(section.steps[0].review, undefined);
@@ -113,12 +115,12 @@ test('组装补标记时保留会话、草稿和交付', async t => {
     return deliver(request);
   } });
   await rm(join(f.output, 'step01/.completed'));
-  const output = await readFile(join(f.output, 'step01/character-assembled.kra'));
+  const output = await readFile(join(f.output, 'step01/character.kra'));
   await runWorkflow({ name: 'case', dir: f.root, krita: f.options.krita }, { ...f.deps, agent: async () => assert.fail('saved assembly must be reused') });
   await stat(join(f.output, 'step01/.completed'));
   assert.equal((await readStepSession(f.output, 'step01'))?.threadId, 'in-progress');
   assert.equal(await readFile(join(f.output, 'step01/work.kra'), 'utf8'), 'progress');
-  assert.deepEqual(await readFile(join(f.output, 'step01/character-assembled.kra')), output);
+  assert.deepEqual(await readFile(join(f.output, 'step01/character.kra')), output);
   for (const [kind, file] of Object.entries(f.inputs)) assert.equal(await readFile(file, 'utf8'), kind);
 });
 
@@ -138,7 +140,7 @@ test('正常退出但缺 PNG 时显示最后消息，保留 running 和 thread',
   const f = await fixture(t);
   await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
     await request.onEvent({ type: 'thread.started', thread_id: 'missing-output' });
-    await writeFile(join(f.output, 'step01/character-assembled.kra'), 'draft');
+    await writeFile(join(f.output, 'step01/character.kra'), 'draft');
     return { status: 'completed', summary: 'PNG 导出失败' };
   } }), error => {
     assert.ok(formatAgentError(error).includes('character-assembled.png'));
@@ -158,7 +160,7 @@ test('素体未换装时不需要衣服 KRA，不调用 agent，直接复制人�
   await writeFile(f.inputs.characterKra.replace(/\.kra$/, '.png'), characterPng);
   const agent = async () => assert.fail('no clothing: assembly must not call agent');
   await runWorkflow(f.options, { ...f.deps, agent });
-  assert.equal(await readFile(join(f.output, 'step01/character-assembled.kra'), 'utf8'), 'characterKra');
+  assert.equal(await readFile(join(f.output, 'step01/character.kra'), 'utf8'), 'characterKra');
   assert.deepEqual(await readFile(join(f.output, 'step01/character-assembled.png')), characterPng);
   await readFile(join(f.output, 'step01/report.md'), 'utf8');
   await stat(join(f.output, 'step01/.completed'));
@@ -184,7 +186,39 @@ for (const mode of ['off', 'auto'] as const) test(`${mode} skips assembly genera
   const color = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#8040c0' } }).png().toBuffer();
   await writeFile(f.inputs.characterKra.replace(/\.kra$/, '.png'), color);
   await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('must copy both character deliverables') });
-  assert.equal(await readFile(join(f.output, 'step01/character-assembled.kra'), 'utf8'), 'characterKra');
+  assert.equal(await readFile(join(f.output, 'step01/character.kra'), 'utf8'), 'characterKra');
   assert.deepEqual(await readFile(join(f.output, 'step01/character-assembled.png')), color);
   assert.equal(await readFile(f.inputs.clothingKra, 'utf8'), 'clothingKra');
+});
+
+test('an interrupted assembly resumes its existing legacy document in place', async t => {
+  const f = await fixture(t), step = join(f.output, 'step01');
+  const legacy = join(step, 'character-assembled.kra');
+  await mkdir(step, { recursive: true });
+  await writeFile(join(step, '.running'), '');
+  await writeFile(legacy, 'already assembled layers');
+  await runWorkflow(f.options, { ...f.deps, agent: async request => {
+    await request.onEvent({ type: 'thread.started', thread_id: 'legacy-assembly' });
+    assert.ok(request.prompt.includes(legacy));
+    assert.equal(await readFile(legacy, 'utf8'), 'already assembled layers');
+    await writeFile(join(step, 'character-assembled.png'), 'preview');
+    await writeFile(join(step, 'report.md'), 'completed');
+    return { status: 'completed', summary: 'delivered' };
+  } });
+  await stat(join(step, '.completed'));
+  await assert.rejects(stat(join(step, 'character.kra')), { code: 'ENOENT' });
+});
+
+test('no-clothing assembly recovers its preview from the saved local KRA', async t => {
+  const f = await fixture(t), step = join(f.output, 'step01');
+  await rm(f.inputs.clothingKra);
+  await markBaseStep(f.task, false);
+  await mkdir(step, { recursive: true });
+  const png = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#234567' } }).png().toBuffer();
+  const local = zipSync({ 'maindoc.xml': Buffer.from('<DOC/>'), 'mergedimage.png': png });
+  await writeFile(join(step, 'character-assembled.kra'), local);
+  await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('copy path') });
+  assert.deepEqual(await readFile(join(step, 'character-assembled.png')), png);
+  assert.deepEqual(await readFile(join(step, 'character-assembled.kra')), Buffer.from(local));
+  await assert.rejects(stat(join(step, 'character.kra')), { code: 'ENOENT' });
 });

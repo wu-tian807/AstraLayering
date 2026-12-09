@@ -137,6 +137,10 @@ try{
 }catch{}
 const sectionTree = index => data.sections?.[index]?.groups||[];
 const available = items => (items||[]).flatMap(item=> {
+ if(item.path.endsWith('/character.kra')) {
+  const path=data.stepKras?.[item.path.slice(0,item.path.lastIndexOf('/'))];
+  if(path)return [{...item,path}];
+ }
  if(archivedFiles.has(item.path))return [item];
  if(item.path.startsWith('normal-depth/step01_normal-depth/')) {
   const path=item.path.replace(/^normal-depth\//,'shadow/');
@@ -155,8 +159,8 @@ function applySnapshot(next) {
   state.stage=0;state.selectedStep=defaultStep(0);state.asset=null;state.inspect=false;
   if(state.page==='preview')updateViewURL();
  }
- if(state.asset?.kind==='image'&&state.asset.path.endsWith('.kra')) {
-  const source=state.asset.sharedPreview?latestKraPreview(data.sections[state.stage]?.previews):data.sections[state.stage]?.previews?.[state.selectedStep];
+ if(state.asset?.kind==='image'&&state.asset.path.toLowerCase().endsWith('.kra')) {
+  const source=state.asset.sharedPreview?(data.sections[state.stage]?.latestPreview||latestKraPreview(data.sections[state.stage]?.previews)):data.sections[state.stage]?.previews?.[state.selectedStep];
   if(source){state.asset={...state.asset,path:source.path};if(state.asset.sharedPreview)state.selectedStep=source.stepId;}
  }
  if(state.asset?.kind==='file'&&/\.md(?:\.tmp)?$/.test(state.asset.path)&&!archivedFiles.has(state.asset.path)) {
@@ -262,7 +266,7 @@ function artifacts(items, index, stepId, className='') {
  const list=available(items);
  if(!list.length)return '';
  const view=item=>{
-  if(item.path.endsWith('.kra')&&item.kind!=='image')return `<a class="artifact-file" href="${artifact(item.path).replace('&preview=kra','')}" target="_blank" rel="noopener">${icon('layers')}${esc(item.label)} ${icon('arrow')}</a>`;
+  if(item.path.toLowerCase().endsWith('.kra')&&item.kind!=='image')return `<a class="artifact-file" href="${artifact(item.path).replace('&preview=kra','')}" target="_blank" rel="noopener">${icon('layers')}${esc(item.label)} ${icon('arrow')}</a>`;
   const key=item.reviewIndex===undefined?item.path:`${item.path}#${item.reviewMode}-${item.reviewIndex}`;
   assetLookup.set(key,item);
   if(item.kind==='video'){
@@ -379,7 +383,7 @@ function rasterItems(index, stepId) {
 }
 function kraPreviewPanel(index) {
  if(!hasKraPreview(index))return '';
- const record=latestKraPreview(data.sections[index]?.previews);
+ const record=data.sections[index]?.latestPreview||latestKraPreview(data.sections[index]?.previews);
  const step=record&&sectionSteps[index].find(step=>step.id===record.stepId);
  const sourceTitle=stages[index].id==='shadow'?'Live2D 蒙版':step?.title||record?.stepId;
  return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}</section>`;
@@ -446,7 +450,7 @@ function nineAxisContent(step) {
   items=items.filter(item=>item.kind!=='image'||item===image);
  }
  const preview=section?.previews?.[step.id];
- if((['step01_preparation','step07_jaw-line','step08_hair','step09_head-accessories','step10_head-pitch','step11_head-angle-xy','step12_head-roll'].includes(step.id)||step.id.startsWith('step10_head-pitch/'))&&preview?.path.endsWith('.kra')) {
+ if(preview?.path.toLowerCase().endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});
@@ -1024,8 +1028,8 @@ function showFiles() {
   const matched=data.files.filter(path=>path.toLowerCase().includes(filter.toLowerCase()));
   const listing=processFileList(matched,[''],data.fileVersions);
   const shown=listing.folders.flatMap(folder=>folder.files);
-  dialog.querySelector('.all-files').innerHTML=`<p>${matched.length} 个文件 · 显示 ${shown.length} 个</p>`+shown.map(path=>`<button data-open-file="${esc(path)}">${icon(path.endsWith('.kra')?'layers':'file')}<span>${esc(path)}</span></button>`).join('');
-  dialog.querySelectorAll('[data-open-file]').forEach(button=>button.onclick=()=>{const path=button.dataset.openFile,index=Math.max(0,stages.findIndex(stage=>path.startsWith(stage.id+'/')));dialog.close();if(path.endsWith('.kra'))window.open(artifact(path),'_blank','noopener');else openAsset({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg)$/i.test(path)?'image':'file'},index,'step01');});
+  dialog.querySelector('.all-files').innerHTML=`<p>${matched.length} 个文件 · 显示 ${shown.length} 个</p>`+shown.map(path=>`<button data-open-file="${esc(path)}">${icon(path.toLowerCase().endsWith('.kra')?'layers':'file')}<span>${esc(path)}</span></button>`).join('');
+  dialog.querySelectorAll('[data-open-file]').forEach(button=>button.onclick=()=>{const path=button.dataset.openFile,index=Math.max(0,stages.findIndex(stage=>path.startsWith(stage.id+'/')));dialog.close();if(path.toLowerCase().endsWith('.kra'))window.open(artifact(path),'_blank','noopener');else openAsset({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg)$/i.test(path)?'image':'file'},index,'step01');});
  };
  dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelector('#file-filter').oninput=e=>listing(e.target.value);listing('');
 }

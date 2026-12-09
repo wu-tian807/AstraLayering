@@ -18,7 +18,7 @@ type Observation = { active?: boolean; failed?: boolean; since?: string; reason?
 
 // Project the existing step/group facts. Only a current agent call is running;
 // saved partial products remain available without implying completion.
-export async function nineAxisProgress(directory: string, files: Set<string>, errors: string[], observation: Observation = {}) {
+export async function nineAxisProgress(directory: string, files: Set<string>, errors: string[], observation: Observation = {}, stepKras: Record<string, string> = {}) {
   const root = join(directory, 'nine-axis'), states: Record<string, Status> = {}, messages: Record<string, string> = {};
   const model = 'step04_angles/model';
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
@@ -56,11 +56,13 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
         const path = await safePath(directory, model), doc = JSON.parse(await readFile(path, 'utf8'));
         const document = modelDocument(directory, doc);
         const source = document && await toTaskPathReal(directory, document);
-        if (source && isStudioPath(source) && files.has(source) && source.endsWith('.kra')) previews[id] = {
+        if (source && isStudioPath(source) && files.has(source) && /\.kra$/i.test(source)) previews[id] = {
           path: source, savedAt: (await lstat(await safePath(directory,source))).mtime.toISOString(),
         };
       } catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(model + ': ' + String(error)); }
     }
+    const own = stepKras[prefix];
+    if (own) previews[id] = { path: own, savedAt: (await lstat(await safePath(directory, own))).mtime.toISOString() };
   }
   const parents = [[model, nineAxisGroupSteps], ['step04_angles', [model, 'step04_angles/video']], ['step10_head-pitch', nineAxisPitchSteps]] as const;
   for (const [parent, children] of parents) if (states[parent] !== 'done') {

@@ -1,3 +1,5 @@
+import { STEP_KRA_NAME } from './kra/document.ts';
+
 export const shadowModes = ['mask', 'normal-depth'] as const;
 export type ShadowMode = typeof shadowModes[number];
 export function shadowMode(value: unknown = 'mask'): ShadowMode {
@@ -8,7 +10,7 @@ export const normalDepthDirectory = 'normal-depth/step01_normal-depth';
 export const legacyNormalDepthDirectory = 'shadow/step01_normal-depth';
 export const shadowArtifacts = {
   selection: 'shadow/selection.json',
-  maskDocument: 'shadow/step01_mask/character-shadowed.kra',
+  maskDocument: `shadow/step01_mask/${STEP_KRA_NAME}`,
   maskColor: 'shadow/step01_mask/character-shadowed.png',
   bindings: 'shadow/step01_mask/shadows.json',
   draftNormal: normalDepthDirectory + '/normal.png',
