@@ -1,0 +1,35 @@
+# Live2D Cubism 导出说明
+
+Cubism 导出面向 **Live2D Cubism 5.3+**，以只读方式读取已完成任务的保存态 `.kra` 与正式 JSON 产物（阴影、头部九轴、身体九轴、头部物理），独立于 `pnpm export` 交付包生成可编辑工程（`.cmo3`）与运行时包（`.moc3`、`.model3.json`、`.physics3.json`、`.cdi3.json` 与纹理图集）。原画图层与绑定关系仍以任务内 `.kra` 为真相源。
+
+CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出-cubism)。
+
+## 模块组成
+
+- [sources.ts](../.agents/skills/live2d-maker/cubism-export/sources.ts)：校验已完成产物、`maindoc.xml` 与绑定图层 UUID，生成阻塞与转换损失诊断。
+- [poses.ts](../.agents/skills/live2d-maker/cubism-export/poses.ts)：构建 `ParamAngleX/Y/Z`（默认重映射至 `±30`）、`ParamBodyAngleX/Y/Z`（默认 `±10`）及变形器映射（`hybrid` / `bake` / `fit`、`--keep-native-ranges`）。
+- [physics-bake.ts](../.agents/skills/live2d-maker/cubism-export/physics-bake.ts)：通过 `physicsExportChannels` 烘焙物理 `BlendShape` 极值并生成 Cubism 物理配置。
+- [mesh-trim.ts](../.agents/skills/live2d-maker/cubism-export/mesh-trim.ts)：按像素覆盖裁剪透明三角形，并以 `clipPolygonToRect` 沿纹理包围盒精确裁剪跨边界三角形。
+- [ir-builder.ts](../.agents/skills/live2d-maker/cubism-export/ir-builder.ts)：组装图层树、投影裁切、选择性 `Offscreen` 离屏组及身体下蹲阴影。
+- [texture-atlas.ts](../.agents/skills/live2d-maker/cubism-export/texture-atlas.ts)：在映射至 2 的幂次图集页面（最大 `4096`，四周扩展 4px 边缘像素）前先将越界 UV 裁剪到 `[0, 1]`。
+- [wasm-runner.ts](../.agents/skills/live2d-maker/cubism-export/wasm-runner.ts) 与 [tools/cubism-wasm](../tools/cubism-wasm/Cargo.toml)：通过 Node WASI 调用基于 MIT 协议 `zipzi-2d` 编译的编码器，执行预检、`encode` 与 `roundtrip` 校验。
+- [export-cubism.ts](../.agents/skills/live2d-maker/cubism-export/export-cubism.ts)、[cli.ts](../.agents/skills/live2d-maker/cubism-export/cli.ts)、[web/server.ts](../web/server.ts) 与 [web/cubism-export-dialog.js](../web/cubism-export-dialog.js)：提供任务锁保护、输出路径安全校验、CLI `pnpm export:cmo3` 与工作台预检/下载入口。
+
+## 关键语义约定
+
+- **损失策略**：默认严格执行 `LossPolicy::Reject`；存在 `blocker` 一律拒导，存在 `loss` 诊断时须显式传 `--allow-loss` 或在工作台弹窗确认后才调用 Krita 导出原画。
+- **物理坐标系与单位**：AstraLayering `physics.json` 使用 Y 轴向下的重力和角度制上限，导出时重力与风力按 Y 轴向上取反（默认 `{ X: 0, Y: -1 }`），未显式配置 `scale` 的角度输出按 `1 / (maxAngleDeg * π / 180)` 换算为弧度比例。
+- **离屏与阴影可见性**：透传组不创建 `Offscreen`，仅当非透传组含组蒙版、组不透明度、非正常混合、组级透明继承或未裁切的继承透明子层时启用离屏；当阴影声明的接收层或投射源均不可见时，该阴影网格在导出结果中隐藏（`opacity = 0`）并记录 `EMPTY_CLIPPING_SOURCE`。
+- **仅含蒙版的空组**：若组内所有绘制层不可见，丢弃其 `Part` 时同步回滚孤立透明度蒙版与内部节点映射，并跳过误报的 `KRA_GROUP_MASK_*` 诊断。
+- **Cubism 版本与许可提示**：`.cmo3` / `.moc3` 使用 Cubism 5.3 的离屏绘制与扩展混合特性，须在 Cubism 5.3+ 中打开；含 4096 宽图集或 5.3 特性的工程在 Cubism FREE 版中可能触发纹理/功能限制提示，需要 PRO 或试用许可才能保存或二次导出。
+
+## WASM 重建与第三方许可
+
+仓库内置预编译模块 [astra_cubism_wasm.wasm](../.agents/skills/live2d-maker/cubism-export/wasm/astra_cubism_wasm.wasm)，常规使用与测试无需安装 Rust。修改 Rust 桥接层后需先安装 `wasm32-wasip1` 目标（可用环境变量 `RUSTUP_TOOLCHAIN` 指定工具链版本），然后在仓库根目录执行：
+
+```sh
+node tools/cubism-wasm/build.mjs
+pnpm --dir .agents/skills/live2d-maker test:cubism
+```
+
+内嵌编码器依赖的 `zipzi-2d`（commit `8267274a27c6252003020725f4c828246af04103`：`zipzi-core`、`zipzi-contract`、`zipzi-cmo3`、`zipzi-moc3`）MIT 许可文本同时保存在源码目录与 `.wasm` 同级的 [THIRD-PARTY-LICENSES.md](../.agents/skills/live2d-maker/cubism-export/wasm/THIRD-PARTY-LICENSES.md) 中，随发布包一并分发。

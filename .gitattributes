@@ -68,6 +68,8 @@ sam_veirfy/outputs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-ta
 /scripts/tests export-ignore
 /scripts/start-workbench.test.mjs export-ignore
 /scripts/experiments export-ignore
+/tools/cubism-wasm export-ignore
+*.wasm -text
 
 # Preserve the workflow export bytes recorded in the Black White Doll manifest.
 demos/black-white-doll/** -text

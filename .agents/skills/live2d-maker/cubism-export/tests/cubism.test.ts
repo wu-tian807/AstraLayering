@@ -8,6 +8,7 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { lattice, meshIndices, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 import type { PhysicsDocument } from '../../shared/physics.js';
+import type { TaskRun } from '../../workflow/state.ts';
 import { buildCubismIR } from '../ir-builder.ts';
 import { trimMesh } from '../mesh-trim.ts';
 import { bakePhysics } from '../physics-bake.ts';
@@ -15,6 +16,67 @@ import { preparePoses } from '../poses.ts';
 import { readCubismSources } from '../sources.ts';
 import { packCubismTextures } from '../texture-atlas.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
+
+type CubismIR = Parameters<typeof packCubismTextures>[0];
+
+function completedRun(to: 'shadow' | 'nine-axis'): TaskRun {
+  return {
+    version: 1,
+    from: 'part-layering',
+    to,
+    jobs: 1,
+    standard: false,
+    normalDepth: false,
+    clothingMode: 'auto',
+    status: 'completed',
+    createdAt: '',
+    updatedAt: '',
+    sections: { [to]: { status: 'completed', updatedAt: '' } },
+  };
+}
+
+function atlasTestIr(
+  assets: CubismIR['model']['assets'],
+  meshes: Partial<CubismIR['model']['meshes'][number]>[],
+  pngs: Map<string, Uint8Array>,
+): CubismIR {
+  return {
+    model: {
+      id: randomUUID(),
+      width: 512,
+      height: 512,
+      parameters: [],
+      parts: [],
+      offscreens: [],
+      deformers: [],
+      assets,
+      meshes: meshes.map((mesh, index) => ({
+        id: randomUUID(),
+        runtimeId: `ArtMesh${index}`,
+        name: `M${index}`,
+        partId: '',
+        parentId: '',
+        assetId: assets[0]?.id ?? '',
+        vertices: [[0, 0], [10, 0], [0, 10]],
+        uvs: [[0, 1], [1, 1], [0, 0]],
+        triangles: [[0, 1, 2]],
+        drawOrder: index,
+        opacity: 1,
+        blend: 'normal',
+        clipBy: [],
+        invertMask: false,
+        axes: [],
+        forms: [],
+        morphs: [],
+        ...mesh,
+      })),
+      physics: undefined,
+    },
+    pngs,
+    diagnostics: [],
+    physics: undefined,
+  };
+}
 
 function gridPoints(bbox: [number, number, number, number], cols = 2, rows = 2): Point[] {
   const raw = lattice({ id: '', level: 'face', keyforms: {}, bbox, cols, rows });
@@ -204,9 +266,7 @@ test('selective Offscreen creation only targets groups needing isolation, masks,
     version: 2,
     shadows: [{ id: 's1', shadowLayerUuid: ids.clippedShadow, casterLayerUuids: [ids.clippedBase], receiverLayerUuids: [ids.clippedBase] }],
   }));
-  const run = { version: 1, from: 'part-layering', to: 'shadow', jobs: 1, standard: false, normalDepth: false, clothingMode: 'auto',
-    status: 'completed', createdAt: '', updatedAt: '', sections: { shadow: { status: 'completed', updatedAt: '' } } } as any;
-  const sources = await readCubismSources(root, run);
+  const sources = await readCubismSources(root, completedRun('shadow'));
   const ir = await buildCubismIR(sources, 'hybrid', false);
   assert.deepEqual(ir.model.parts.map(p => p.name).sort(),
     ['ClippedShadowGroup', 'InheritGroup', 'MaskGroup', 'OpacityGroup', 'PassGroup', 'PlainGroup']);
@@ -219,7 +279,7 @@ test('readCubismSources emits physics approximation diagnostics when group.enabl
   const root = await mkdtemp(join(tmpdir(), 'astra-cubism-physics-diag-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const { partUuid, head, physics } = syntheticHeadFixture();
-  head.source = { document: 'shadow/step01_mask/character-shadowed.kra', revision: '1' } as any;
+  head.source = { document: 'shadow/step01_mask/character-shadowed.kra' };
   physics.groups[0].inputs = [{ param: 'ParamAngleY', type: 'y', weight: 0.8, scale: 1.5 }];
   delete physics.groups[0].enabled;
   const xml = `<DOC><IMAGE width="128" height="128"><layers>
@@ -235,9 +295,7 @@ test('readCubismSources emits physics approximation diagnostics when group.enabl
   await writeFile(join(root, 'nine-axis/step06_angle-xy/deformers.json'), JSON.stringify(head));
   await writeFile(join(root, 'nine-axis/step13_head-physics/.completed'), '{}');
   await writeFile(join(root, 'nine-axis/step13_head-physics/physics.json'), JSON.stringify(physics));
-  const run = { version: 1, from: 'part-layering', to: 'nine-axis', jobs: 1, standard: false, normalDepth: false, clothingMode: 'auto',
-    status: 'completed', createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } } } as any;
-  const sources = await readCubismSources(root, run);
+  const sources = await readCubismSources(root, completedRun('nine-axis'));
   const codes = new Set(sources.diagnostics.map(d => d.code));
   assert.equal(codes.has('PHYSICS_Y_APPROXIMATED'), true);
   assert.equal(codes.has('PHYSICS_ENGINE_APPROXIMATED'), true);
@@ -325,30 +383,15 @@ test('packCubismTextures packs multiple textures into power-of-two atlas pages w
   const png1 = await sharp({ create: { width: 100, height: 80, channels: 4, background: '#ff0000ff' } }).png().toBuffer();
   const png2 = await sharp({ create: { width: 150, height: 120, channels: 4, background: '#00ff00ff' } }).png().toBuffer();
   const png3 = await sharp({ create: { width: 90, height: 60, channels: 4, background: '#0000ffff' } }).png().toBuffer();
-  const ir = {
-    model: {
-      id: randomUUID(),
-      width: 512,
-      height: 512,
-      parameters: [],
-      parts: [],
-      offscreens: [],
-      deformers: [],
-      assets: [
-        { id: a1, name: 'A1', width: 100, height: 80, bytes: png1.length },
-        { id: a2, name: 'A2', width: 150, height: 120, bytes: png2.length },
-        { id: a3, name: 'A3', width: 90, height: 60, bytes: png3.length },
-      ],
-      meshes: [a1, a2, a3].map((assetId, index) => ({
-        id: randomUUID(), runtimeId: 'ArtMesh' + index, name: 'M' + index, partId: '', parentId: '', assetId,
-        vertices: [[0, 0], [10, 0], [0, 10]], uvs: [[0, 1], [1, 1], [0, 0]] as Point[], triangles: [[0, 1, 2]] as [number, number, number][],
-        drawOrder: index, opacity: 1, blend: 'normal', clipBy: [], invertMask: false, axes: [], forms: [], morphs: [],
-      })),
-    },
-    pngs: new Map<string, Uint8Array>([[a1, png1], [a2, png2], [a3, png3]]),
-    diagnostics: [],
-    physics: undefined,
-  } as any;
+  const ir = atlasTestIr(
+    [
+      { id: a1, name: 'A1', width: 100, height: 80, bytes: png1.length },
+      { id: a2, name: 'A2', width: 150, height: 120, bytes: png2.length },
+      { id: a3, name: 'A3', width: 90, height: 60, bytes: png3.length },
+    ],
+    [a1, a2, a3].map(assetId => ({ assetId })),
+    new Map<string, Uint8Array>([[a1, png1], [a2, png2], [a3, png3]]),
+  );
 
   await packCubismTextures(ir);
   assert.equal(ir.model.assets.length, 1);
@@ -481,9 +524,7 @@ test('mask-only groups drop both their Part and orphan group mask without blocki
   await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
   await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
   await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
-  const run = { version: 1, from: 'part-layering', to: 'shadow', jobs: 1, standard: false, normalDepth: false, clothingMode: 'auto',
-    status: 'completed', createdAt: '', updatedAt: '', sections: { shadow: { status: 'completed', updatedAt: '' } } } as any;
-  const sources = await readCubismSources(root, run);
+  const sources = await readCubismSources(root, completedRun('shadow'));
   assert.equal(sources.diagnostics.some(d => d.code === 'KRA_GROUP_MASK_SAMPLED'), false);
   const ir = await buildCubismIR(sources, 'bake', false);
   assert.equal(ir.model.parts.length, 0);
@@ -511,25 +552,20 @@ test('boundary-crossing triangles clip exactly in trimMesh and preserve UVs/morp
 
   const a1 = randomUUID();
   const png1 = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#1188aaff' } }).png().toBuffer();
-  const ir = {
-    model: {
-      id: randomUUID(), width: 256, height: 256, parameters: [], parts: [], offscreens: [], deformers: [],
-      assets: [{ id: a1, name: 'Box', width: 100, height: 100, bytes: png1.length }],
-      meshes: [{
-        id: randomUUID(), runtimeId: 'ArtMeshClip', name: 'Clip', partId: '', parentId: '', assetId: a1,
-        vertices: [[0, 0], [100, 0], [100, 100]] as Point[],
-        uvs: [[-0.5, 0.5], [0.5, 0.5], [0.5, 1]] as Point[],
-        triangles: [[0, 1, 2]] as [number, number, number][],
-        drawOrder: 0, opacity: 1, blend: 'normal', clipBy: [], invertMask: false,
-        axes: [],
-        forms: [{ keys: [0], positions: [[0, 10], [100, 10], [100, 110]] as Point[] }],
-        morphs: [{ parameter: 'm1', negative: [[0, -2], [0, -2], [0, -2]] as Point[], positive: [[0, 2], [4, 2], [4, 6]] as Point[] }],
-      }],
-    },
-    pngs: new Map<string, Uint8Array>([[a1, png1]]),
-    diagnostics: [],
-    physics: undefined,
-  } as any;
+  const ir = atlasTestIr(
+    [{ id: a1, name: 'Box', width: 100, height: 100, bytes: png1.length }],
+    [{
+      runtimeId: 'ArtMeshClip',
+      name: 'Clip',
+      assetId: a1,
+      vertices: [[0, 0], [100, 0], [100, 100]],
+      uvs: [[-0.5, 0.5], [0.5, 0.5], [0.5, 1]],
+      triangles: [[0, 1, 2]],
+      forms: [{ keys: [0], positions: [[0, 10], [100, 10], [100, 110]] }],
+      morphs: [{ parameter: 'm1', negative: [[0, -2], [0, -2], [0, -2]], positive: [[0, 2], [4, 2], [4, 6]] }],
+    }],
+    new Map<string, Uint8Array>([[a1, png1]]),
+  );
   await packCubismTextures(ir);
   const mesh = ir.model.meshes[0];
   const page = ir.model.assets[0];

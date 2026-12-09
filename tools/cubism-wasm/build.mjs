@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const crate = new URL('./', import.meta.url);
 const target = new URL('../../.agents/skills/live2d-maker/cubism-export/wasm/', crate);
-execFileSync('cargo', ['+1.95.0', 'build', '--locked', '--release', '--target', 'wasm32-wasip1'], {
+const toolchain = process.env.RUSTUP_TOOLCHAIN ? ['+' + process.env.RUSTUP_TOOLCHAIN] : [];
+execFileSync('cargo', [...toolchain, 'build', '--locked', '--release', '--target', 'wasm32-wasip1'], {
   cwd: fileURLToPath(crate), stdio: 'inherit',
   env: { ...process.env, CARGO_TARGET_DIR: fileURLToPath(new URL('target/', crate)) },
 });

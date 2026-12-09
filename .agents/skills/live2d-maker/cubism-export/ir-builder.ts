@@ -14,8 +14,13 @@ import { bakePhysics, type Morph } from './physics-bake.ts';
 import { preparePoses, type Axis, type Form, type Mode, type Motion } from './poses.ts';
 import { inheritsAlpha, supportedPaint, uuidKey, type Diagnostic, type Sources } from './sources.ts';
 
-type Paint = { uuid: string; id: string; name: string; motion?: Motion; caster?: Motion; mask: boolean; groupMask: boolean; partId: string; assetId: string; groupScope: string; inheritAlpha: boolean };
-type GroupCandidate = { uuid: string; id: string; name: string; layer: Record<string, string>; masks: Paint[]; enclosingGroupId: string };
+type Paint = {
+  uuid: string; id: string; name: string; motion?: Motion; caster?: Motion;
+  mask: boolean; groupMask: boolean; partId: string; assetId: string; groupScope: string; inheritAlpha: boolean;
+};
+type GroupCandidate = {
+  uuid: string; id: string; name: string; layer: Record<string, string>; masks: Paint[]; enclosingGroupId: string;
+};
 type Part = { id: string; parent_id: string; runtime_id: string; name: string; enabled: boolean; draw_order: number };
 type Offscreen = { id: string; runtime_id: string; name: string; part_id: string; enabled: boolean;
   blend_mode: number; flags: number; masks: string[]; part_keyform_indices: number[]; keyforms: { opacity: number }[] };
@@ -23,6 +28,9 @@ type Mesh = { id: string; runtimeId: string; name: string; partId: string; asset
   uvs: Point[]; triangles: Triangle[]; drawOrder: number; opacity: number; blend: string; rawBlend?: number; clipBy: string[];
   invertMask: boolean; axes: Axis[]; forms: Form[]; morphs: Morph[] };
 type Asset = { id: string; name: string; width: number; height: number; bytes: number };
+// Cubism 5.3 packs alpha composition mode in bits 8..15 alongside color blend in bits 0..7.
+const ALPHA_COMPOSITION_ATOP = 1 << 8;
+const DRAWABLE_FLAG_DOUBLE_SIDED = 1 << 2;
 const runtimeId = (prefix: string, id: string) => prefix + id.replaceAll('-', '');
 const colorMode = (blend?: string) => blend === 'multiply' ? 2 : blend === 'add' || blend === 'linear_dodge' ? 1 : 0;
 const layerOpacity = (layer: Record<string, string>) => Number(layer.opacity ?? 255) / 255;
@@ -31,7 +39,10 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
   const { layers, head, body, shadows } = sources;
   const bodyPaint: Motion[] = (body?.parts ?? []).map(node => ({ kind: 'body', node }));
   const headPaint: Motion[] = (head?.parts ?? []).map(node => ({ kind: 'head', node }));
-  const byLayer = Map.groupBy([...bodyPaint, ...headPaint].filter(item => item.node.uuid && item.node.material !== 'transparent'), item => item.node.uuid!);
+  const byLayer = Map.groupBy(
+    [...bodyPaint, ...headPaint].filter(item => item.node.uuid && item.node.material !== 'transparent'),
+    item => item.node.uuid!,
+  );
   const byNode = { head: new Map(headPaint.map(item => [item.node.id, item])),
     body: new Map(bodyPaint.map(item => [item.node.id, item])) };
   const shadowByLayer = new Map(shadows.map(shadow => [uuidKey(shadow.shadowLayerUuid), shadow]));
@@ -161,9 +172,13 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
       || isolatedGroups.has(id);
     if (!needsOffscreen) continue;
     const offscreen = randomUUID();
-    offscreens.push({ id: offscreen, runtime_id: runtimeId('Offscreen_', offscreen), name, part_id: id, enabled: true,
-      blend_mode: colorMode(layer.compositeop) | (inheritsAlpha(layer) ? 256 : 0), flags: 4,
-      masks: masks.slice(0, 1).map(mask => mask.id), part_keyform_indices: [0], keyforms: [{ opacity: layerOpacity(layer) }],
+    offscreens.push({
+      id: offscreen, runtime_id: runtimeId('Offscreen_', offscreen), name, part_id: id, enabled: true,
+      blend_mode: colorMode(layer.compositeop) | (inheritsAlpha(layer) ? ALPHA_COMPOSITION_ATOP : 0),
+      flags: DRAWABLE_FLAG_DOUBLE_SIDED,
+      masks: masks.slice(0, 1).map(mask => mask.id),
+      part_keyform_indices: [0],
+      keyforms: [{ opacity: layerOpacity(layer) }],
     });
     if (masks.length > 1) diagnostics.push({ severity: 'loss', code: 'KRA_MULTIPLE_GROUP_MASKS', objectId: uuid,
       message: `组 ${name} 只使用最底层原生蒙版` });
@@ -173,12 +188,15 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
 
 function materialRows(paints: Paint[], sources: Sources): MaterialRow[] {
   const parents = Map.groupBy(paints, paint => paint.uuid);
+  const childrenByParent = Map.groupBy([...sources.layers.values()], layer => layer.parent);
   return [...parents].map(([uuid, rows], index) => {
     const paint = rows[0];
-    return { id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
+    const hasNativeMask = (childrenByParent.get(uuid) ?? []).some(layer =>
+      layer.visible !== '0' && layer.nodetype.endsWith('mask') && layer.nodetype !== 'selectionmask');
+    return {
+      id: uuid, uuid, texture: `layer-${index}.png`, groupMask: paint.groupMask,
       // A mask on a paint layer is already baked into its native projection.
-      raw: paint.mask && !paint.groupMask || sources.layers.get(uuid)?.nodetype === 'paintlayer' && ![...sources.layers.values()].some(layer =>
-        layer.parent === uuid && layer.visible !== '0' && layer.nodetype.endsWith('mask') && layer.nodetype !== 'selectionmask'),
+      raw: paint.mask && !paint.groupMask || sources.layers.get(uuid)?.nodetype === 'paintlayer' && !hasNativeMask,
     };
   });
 }
@@ -222,9 +240,12 @@ async function readMaterial(native: { path: string; bounds: Bounds }, groupMask:
   return { png, rgba, bounds };
 }
 
-export async function buildCubismIR(sources: Sources, mode: Mode, keepRanges: boolean, material?: { directory: string; krita: string }) {
+export async function buildCubismIR(
+  sources: Sources, mode: Mode, keepRanges: boolean, material?: { directory: string; krita: string },
+) {
   const diagnostics = [...sources.diagnostics];
   const { paints, parts, offscreens, clip } = paintTree(sources, diagnostics);
+  const paintOrder = new Map(paints.map((paint, index) => [paint.id, index * 2]));
   const poses = preparePoses(sources, mode, keepRanges), physics = bakePhysics(sources.head, sources.physics, poses.params);
   const pngs = new Map<string, Uint8Array>(), assets: Asset[] = [], meshes: Mesh[] = [];
   const exports = material && await exportMaterials(sources, paints, material.directory, material.krita);
@@ -258,10 +279,11 @@ export async function buildCubismIR(sources: Sources, mode: Mode, keepRanges: bo
       }
       const blend = colorMode(layer.compositeop);
       const clipBy = [...new Set(clipping.by)];
+      const drawOrder = paintOrder.get(paint.id)!;
       meshes.push({ ...geometry, id: paint.id, runtimeId: runtimeId('ArtMesh_', paint.id), name: paint.name,
-        partId: paint.partId, assetId: asset.id, drawOrder: paints.indexOf(paint) * 2, opacity,
+        partId: paint.partId, assetId: asset.id, drawOrder, opacity,
         blend: ['normal', 'additive', 'multiplicative'][blend],
-        rawBlend: !hidden && paint.inheritAlpha && !clipping.declared && !clipBy.length ? blend | 256 : undefined,
+        rawBlend: !hidden && paint.inheritAlpha && !clipping.declared && !clipBy.length ? blend | ALPHA_COMPOSITION_ATOP : undefined,
         clipBy, invertMask: Boolean(own?.node.clip?.invert), uvs: mesh.uvs, triangles: mesh.triangles, morphs,
       });
       const squat = sources.body?.squatShadow;
@@ -278,7 +300,7 @@ export async function buildCubismIR(sources: Sources, mode: Mode, keepRanges: bo
           fit: false, opacity: values => evaluateBodyYSquatShadow(sources.body!, values[1]) * opacity,
         });
         meshes.push({ ...meshes.at(-1)!, ...shade, id, runtimeId: runtimeId('ArtMesh_', id), assetId: shadeAsset,
-          name: paint.name + ' · 下蹲阴影', drawOrder: paints.indexOf(paint) * 2 + 1, opacity: 0, rawBlend: undefined,
+          name: paint.name + ' · 下蹲阴影', drawOrder: drawOrder + 1, opacity: 0, rawBlend: undefined,
           blend: 'multiplicative', clipBy: [paint.id], invertMask: false, morphs: [] });
       }
     }
@@ -290,22 +312,22 @@ export async function buildCubismIR(sources: Sources, mode: Mode, keepRanges: bo
   // leaves inverted clipping fully visible. Keep that coverage when no mask
   // drawable survived transparent-triangle trimming.
   const ids = new Set(meshes.map(mesh => mesh.id));
-  function discardEmptyMasks(mesh: { id: string; name: string; clipBy: string[] }, empty: () => void) {
-    const missing = mesh.clipBy.filter(id => !ids.has(id));
+  function discardEmptyMasks(id: string, name: string, maskIds: string[], empty: () => void) {
+    const missing = maskIds.filter(maskId => !ids.has(maskId));
     if (!missing.length) return;
-    if (missing.length === mesh.clipBy.length) {
+    if (missing.length === maskIds.length) {
       empty();
       diagnostics.push({ severity: 'info', code: 'EMPTY_CLIPPING_SOURCE',
-        objectId: mesh.id, message: `${mesh.name} 的裁切来源没有可见像素` });
+        objectId: id, message: `${name} 的裁切来源没有可见像素` });
     }
-    for (const id of missing) mesh.clipBy.splice(mesh.clipBy.indexOf(id), 1);
+    for (const maskId of missing) maskIds.splice(maskIds.indexOf(maskId), 1);
   }
-  for (const mesh of meshes) discardEmptyMasks(mesh, () => {
+  for (const mesh of meshes) discardEmptyMasks(mesh.id, mesh.name, mesh.clipBy, () => {
     if (mesh.invertMask) return;
     mesh.opacity = 0;
     for (const form of mesh.forms) form.opacity = 0;
   });
-  for (const item of offscreens) discardEmptyMasks({ ...item, clipBy: item.masks }, () => {
+  for (const item of offscreens) discardEmptyMasks(item.id, item.name, item.masks, () => {
     for (const form of item.keyforms) form.opacity = 0;
   });
   if (!meshes.length) diagnostics.push({ severity: 'blocker', code: 'NO_PAINT', message: 'KRA 没有可导出的有效绘制图层' });

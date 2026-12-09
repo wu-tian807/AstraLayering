@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { buildCubismIR } from './ir-builder.ts';
+import { clipPolygonToRect } from './mesh-trim.ts';
 
 type IR = Awaited<ReturnType<typeof buildCubismIR>>;
 type Asset = IR['model']['assets'][number];
@@ -10,38 +11,23 @@ const powerOfTwo = (value: number) => 2 ** Math.ceil(Math.log2(Math.max(1, value
 
 type Point = [number, number];
 type BaryVertex = { uv: Point; w: [number, number, number] };
-type UvPlane = { axis: 0 | 1; sign: 1 | -1; bound: number };
-
-function intersectUv(v1: BaryVertex, v2: BaryVertex, plane: UvPlane): BaryVertex {
-  const [a, b] = v1.uv[0] < v2.uv[0] || (v1.uv[0] === v2.uv[0] && v1.uv[1] <= v2.uv[1]) ? [v1, v2] : [v2, v1];
-  const axis = plane.axis, other = axis === 0 ? 1 : 0;
-  const denom = b.uv[axis] - a.uv[axis];
-  const t = Math.abs(denom) < 1e-12 ? 0 : (plane.bound - a.uv[axis]) / denom;
-  const uv: Point = [0, 0];
-  uv[axis] = plane.bound;
-  uv[other] = a.uv[other] + t * (b.uv[other] - a.uv[other]);
-  return {
-    uv,
-    w: [
-      a.w[0] + t * (b.w[0] - a.w[0]),
-      a.w[1] + t * (b.w[1] - a.w[1]),
-      a.w[2] + t * (b.w[2] - a.w[2]),
-    ],
-  };
-}
 
 function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
   if (!mesh.uvs.some(([u, v]) => u < -1e-6 || u > 1 + 1e-6 || v < -1e-6 || v > 1 + 1e-6)) return;
-  const planes: UvPlane[] = [
-    { axis: 0, sign: 1, bound: 0 },
-    { axis: 0, sign: -1, bound: 1 },
-    { axis: 1, sign: 1, bound: 0 },
-    { axis: 1, sign: -1, bound: 1 },
-  ];
   const interp = (pts: Point[], [i0, i1, i2]: [number, number, number], [w0, w1, w2]: [number, number, number]): Point => [
     pts[i0][0] * w0 + pts[i1][0] * w1 + pts[i2][0] * w2,
     pts[i0][1] * w0 + pts[i1][1] * w1 + pts[i2][1] * w2,
   ];
+  const lerpBary = (a: BaryVertex, b: BaryVertex, t: number, axis: 0 | 1, bound: number): BaryVertex => {
+    const other = axis === 0 ? 1 : 0;
+    const uv: Point = [0, 0];
+    uv[axis] = bound;
+    uv[other] = a.uv[other] + t * (b.uv[other] - a.uv[other]);
+    return {
+      uv,
+      w: [a.w[0] + t * (b.w[0] - a.w[0]), a.w[1] + t * (b.w[1] - a.w[1]), a.w[2] + t * (b.w[2] - a.w[2])],
+    };
+  };
   const remap = new Map<string, number>();
   const vertices: Point[] = [], uvs: Point[] = [], triangles: [number, number, number][] = [];
   const formPositions = mesh.forms.map(() => [] as Point[]);
@@ -65,32 +51,17 @@ function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
   };
 
   for (const tri of mesh.triangles) {
-    let poly: BaryVertex[] = [
-      { uv: mesh.uvs[tri[0]], w: [1, 0, 0] },
-      { uv: mesh.uvs[tri[1]], w: [0, 1, 0] },
-      { uv: mesh.uvs[tri[2]], w: [0, 0, 1] },
-    ];
-    for (const plane of planes) {
-      if (poly.length < 3) break;
-      const next: BaryVertex[] = [];
-      const inside = (v: BaryVertex) => (plane.sign > 0 ? v.uv[plane.axis] >= plane.bound : v.uv[plane.axis] <= plane.bound);
-      for (let i = 0; i < poly.length; i++) {
-        const curr = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
-        const currIn = inside(curr), prevIn = inside(prev);
-        if (currIn !== prevIn) next.push(intersectUv(prev, curr, plane));
-        if (currIn) next.push(curr);
-      }
-      poly = next;
-    }
-    const clean: BaryVertex[] = [];
-    for (const item of poly) {
-      const prev = clean.at(-1);
-      if (!prev || Math.hypot(item.uv[0] - prev.uv[0], item.uv[1] - prev.uv[1]) > 1e-7) clean.push(item);
-    }
-    if (clean.length > 1 && Math.hypot(clean[0].uv[0] - clean.at(-1)!.uv[0], clean[0].uv[1] - clean.at(-1)!.uv[1]) <= 1e-7) {
-      clean.pop();
-    }
-    if (clean.length < 3) continue;
+    const clean = clipPolygonToRect<BaryVertex>(
+      [
+        { uv: mesh.uvs[tri[0]], w: [1, 0, 0] },
+        { uv: mesh.uvs[tri[1]], w: [0, 1, 0] },
+        { uv: mesh.uvs[tri[2]], w: [0, 0, 1] },
+      ],
+      [0, 0, 1, 1],
+      item => item.uv,
+      lerpBary,
+      1e-7,
+    );
     for (let k = 1; k + 1 < clean.length; k++) {
       const [a, b, c] = [clean[0], clean[k], clean[k + 1]];
       if (Math.abs((b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1]) - (b.uv[1] - a.uv[1]) * (c.uv[0] - a.uv[0])) <= 1e-10) continue;

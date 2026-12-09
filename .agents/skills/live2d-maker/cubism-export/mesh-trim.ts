@@ -28,54 +28,62 @@ function triangleHasPaint(points: Float32Array, indices: Triangle, pixels: Uint8
   return false;
 }
 
-type ClipPlane = { axis: 0 | 1; sign: 1 | -1; bound: number };
-
-function intersectEdge(p1: Point, p2: Point, plane: ClipPlane): Point {
-  const [a, b] = p1[0] < p2[0] || (p1[0] === p2[0] && p1[1] <= p2[1]) ? [p1, p2] : [p2, p1];
-  const axis = plane.axis, other = axis === 0 ? 1 : 0;
-  const denom = b[axis] - a[axis];
-  const t = Math.abs(denom) < 1e-12 ? 0 : (plane.bound - a[axis]) / denom;
-  const out: Point = [0, 0];
-  out[axis] = plane.bound;
-  out[other] = a[other] + t * (b[other] - a[other]);
-  return out;
-}
-
-function clipTriangleToBounds(tri: Point[], bounds: Bounds): Point[] {
-  const [x, y, width, height] = bounds, xMax = x + width, yMax = y + height;
-  if (tri.every(([px, py]) => px >= x && px <= xMax && py >= y && py <= yMax)) return tri;
-  const planes: ClipPlane[] = [
+export function clipPolygonToRect<T>(
+  poly: T[],
+  rect: Bounds,
+  getPoint: (item: T) => Point,
+  lerp: (a: T, b: T, t: number, axis: 0 | 1, bound: number) => T,
+  dedupEps: number,
+): T[] {
+  const [x, y, width, height] = rect;
+  const planes: { axis: 0 | 1; sign: 1 | -1; bound: number }[] = [
     { axis: 0, sign: 1, bound: x },
-    { axis: 0, sign: -1, bound: xMax },
+    { axis: 0, sign: -1, bound: x + width },
     { axis: 1, sign: 1, bound: y },
-    { axis: 1, sign: -1, bound: yMax },
+    { axis: 1, sign: -1, bound: y + height },
   ];
-  let poly = tri;
+  let current = poly;
   for (const plane of planes) {
-    if (poly.length < 3) return [];
-    const next: Point[] = [];
-    const inside = (p: Point) => (plane.sign > 0 ? p[plane.axis] >= plane.bound : p[plane.axis] <= plane.bound);
-    for (let i = 0; i < poly.length; i++) {
-      const curr = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
-      const currIn = inside(curr), prevIn = inside(prev);
-      if (currIn !== prevIn) next.push(intersectEdge(prev, curr, plane));
+    if (current.length < 3) return [];
+    const next: T[] = [];
+    const inside = (item: T) => {
+      const value = getPoint(item)[plane.axis];
+      return plane.sign > 0 ? value >= plane.bound : value <= plane.bound;
+    };
+    for (let i = 0; i < current.length; i++) {
+      const curr = current[i];
+      const prev = current[(i + current.length - 1) % current.length];
+      const currIn = inside(curr);
+      const prevIn = inside(prev);
+      if (currIn !== prevIn) {
+        const pa = getPoint(prev), pb = getPoint(curr);
+        const [a, b, va, vb] = pa[0] < pb[0] || (pa[0] === pb[0] && pa[1] <= pb[1])
+          ? [prev, curr, pa[plane.axis], pb[plane.axis]]
+          : [curr, prev, pb[plane.axis], pa[plane.axis]];
+        const denom = vb - va;
+        const t = Math.abs(denom) < 1e-12 ? 0 : (plane.bound - va) / denom;
+        next.push(lerp(a, b, t, plane.axis, plane.bound));
+      }
       if (currIn) next.push(curr);
     }
-    poly = next;
+    current = next;
   }
-  const deduped: Point[] = [];
-  for (const p of poly) {
-    const prev = deduped.at(-1);
-    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-5) deduped.push(p);
+  const deduped: T[] = [];
+  for (const item of current) {
+    const last = deduped.at(-1);
+    if (!last || Math.hypot(getPoint(item)[0] - getPoint(last)[0], getPoint(item)[1] - getPoint(last)[1]) > dedupEps) {
+      deduped.push(item);
+    }
   }
-  if (deduped.length > 1 && Math.hypot(deduped[0][0] - deduped.at(-1)![0], deduped[0][1] - deduped.at(-1)![1]) <= 1e-5) {
-    deduped.pop();
+  if (deduped.length > 1) {
+    const first = getPoint(deduped[0]), last = getPoint(deduped.at(-1)!);
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= dedupEps) deduped.pop();
   }
   return deduped.length >= 3 ? deduped : [];
 }
 
 export function trimMesh(points: Float32Array, indices: Uint32Array, bounds: Bounds, rgba?: Uint8Array): MeshGeometry {
-  const [x, y, width, height] = bounds;
+  const [x, y, width, height] = bounds, xMax = x + width, yMax = y + height;
   const clamp = (value: number) => Math.max(0, Math.min(1, value));
   const remap = new Map<string, number>(), coordinates: number[] = [], uvs: Point[] = [], triangles: Triangle[] = [];
   const addVertex = (px: number, py: number) => {
@@ -88,13 +96,20 @@ export function trimMesh(points: Float32Array, indices: Uint32Array, bounds: Bou
     remap.set(key, next);
     return next;
   };
+  const lerpPoint = (a: Point, b: Point, t: number, axis: 0 | 1, bound: number): Point => {
+    const other = axis === 0 ? 1 : 0;
+    const out: Point = [0, 0];
+    out[axis] = bound;
+    out[other] = a[other] + t * (b[other] - a[other]);
+    return out;
+  };
   for (let i = 0; i < indices.length; i += 3) {
     const face: Triangle = [indices[i], indices[i + 1], indices[i + 2]];
     if (rgba && !triangleHasPaint(points, face, rgba, bounds, 3)) continue;
-    const poly = clipTriangleToBounds(
-      face.map(idx => [points[idx * 2], points[idx * 2 + 1]] as Point),
-      bounds,
-    );
+    const tri = face.map(idx => [points[idx * 2], points[idx * 2 + 1]] as Point);
+    const poly = tri.every(([px, py]) => px >= x && px <= xMax && py >= y && py <= yMax)
+      ? tri
+      : clipPolygonToRect(tri, bounds, p => p, lerpPoint, 1e-5);
     for (let k = 1; k + 1 < poly.length; k++) {
       const [a, b, c] = [poly[0], poly[k], poly[k + 1]];
       if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) <= 1e-6) continue;

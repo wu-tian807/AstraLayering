@@ -153,7 +153,8 @@ export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) 
         minX = Math.min(minX, x); minY = Math.min(minY, y);
         maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
       }
-      const bbox = [minX - 1, minY - 1, maxX + 1, maxY + 1], columns = Math.min(16, motion.node.cols * 2), rows = Math.min(16, motion.node.rows * 2);
+      const bbox = [minX - 1, minY - 1, maxX + 1, maxY + 1];
+      const columns = Math.min(16, motion.node.cols * 2), rows = Math.min(16, motion.node.rows * 2);
       const latticePoints = lattice({ ...motion.node, bbox, cols: columns, rows } as WarpGrid);
       const id = randomUUID();
       deformers.push({ id, runtimeId: 'Warp_' + id.replaceAll('-', ''), name, kind: 'warp', partId, parentId: parent?.id ?? '',
