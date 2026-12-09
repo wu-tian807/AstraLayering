@@ -1,0 +1,227 @@
+export type Vec2 = [number, number];
+export type Color = [number, number, number];
+/** Canvas edges in [left, top, right, bottom] order. */
+export type Bbox = [number, number, number, number];
+export type BlendMode = 'normal' | 'multiply' | 'add';
+export interface ClipDef { by: string[]; invert?: boolean }
+
+interface DeformerDef {
+  id: string;
+  name?: string;
+  parent: string | null;
+  mirror?: string;
+}
+export interface WarpDeformerDef extends DeformerDef {
+  kind: 'warp';
+  bbox: Bbox;
+  quad?: boolean;
+}
+export interface RotationDeformerDef extends DeformerDef {
+  kind: 'rotation';
+  pivot: Vec2;
+  baseAngle?: number;
+}
+export interface LayerOverrideDef {
+  doubleSided?: boolean;
+  textureRepeat?: boolean;
+  clip?: ClipDef;
+  blendMode?: BlendMode;
+  mirror?: string;
+}
+export interface GluePairDef {
+  id: string;
+  uvA: Vec2;
+  uvB: Vec2;
+  weightA: number;
+  weightB: number;
+}
+export interface GlueDef {
+  id: string;
+  meshA: string;
+  meshB: string;
+  intensity: number;
+  pairs: GluePairDef[];
+}
+export interface DeformerTreeDocument {
+  version: 3;
+  kind: 'deformer-tree';
+  axis?: number;
+  deformers: (WarpDeformerDef | RotationDeformerDef)[];
+  parents?: Record<string, string>;
+  layerOverrides?: Record<string, LayerOverrideDef>;
+  glues?: GlueDef[];
+}
+
+export interface RotationPoseForm {
+  origin?: Vec2;
+  translate?: Vec2;
+  angle?: number;
+  scale?: number;
+  reflectX?: boolean;
+  reflectY?: boolean;
+}
+export interface NodePoseForm {
+  cols?: number;
+  rows?: number;
+  points?: Vec2[] | number[];
+  rotation?: RotationPoseForm;
+  visible?: boolean;
+  opacity?: number;
+  drawOrder?: number;
+  multiplyColor?: Color;
+  screenColor?: Color;
+  glueIntensity?: number;
+}
+export interface FormGroupDocument {
+  version: 1;
+  kind: 'form-group';
+  id: string;
+  poses: Record<string, Record<string, NodePoseForm>>;
+}
+export interface ParameterSpec {
+  id: string;
+  name?: string;
+  min: number;
+  max: number;
+  default: number;
+  repeat?: boolean;
+}
+export interface BindingAxis {
+  parameterId: string;
+  keys: number[];
+  interpolation?: 'linear' | 'step';
+  outOfRange?: 'disable' | 'clamp';
+}
+export interface BlendShapeConstraint {
+  parameterId: string;
+  keys: number[];
+  weights: number[];
+}
+interface BindingDef {
+  id: string;
+  source: string;
+  axes: BindingAxis[];
+  keyforms: Record<string, string>;
+}
+export type ParameterBinding = BindingDef & (
+  | { mode: 'primary'; constraints?: never; baseKeyIndex?: never }
+  | { mode: 'blend'; constraints?: BlendShapeConstraint[]; baseKeyIndex?: number }
+);
+export interface ParameterDocument {
+  version: 1;
+  kind: 'parameters';
+  parameters: ParameterSpec[];
+  bindings: ParameterBinding[];
+}
+
+export interface PhysicsRange { minimum: number; maximum: number; default: number }
+export interface PhysicsInputDef {
+  param: string;
+  type: 'x' | 'y' | 'angle';
+  weight: number;
+  reflect?: boolean;
+}
+export interface PhysicsVertexDef {
+  position: Vec2;
+  mobility: number;
+  delay: number;
+  acceleration: number;
+  radius: number;
+}
+export interface PhysicsOutputDef {
+  param: string;
+  vertexIndex: number;
+  type: 'angle';
+  scale: number;
+  weight: number;
+  reflect?: boolean;
+}
+export interface PhysicsGroupDef {
+  id: string;
+  name?: string;
+  normalization: { position: PhysicsRange; angle: PhysicsRange };
+  inputs: PhysicsInputDef[];
+  vertices: PhysicsVertexDef[];
+  outputs: PhysicsOutputDef[];
+}
+export interface PhysicsDocument {
+  version: 2;
+  kind: 'physics3';
+  fps?: number;
+  gravity?: Vec2;
+  wind?: Vec2;
+  groups: PhysicsGroupDef[];
+}
+export interface VTubeParameterSetting {
+  Folder?: string;
+  Name?: string;
+  Input: string;
+  InputRangeLower: number;
+  InputRangeUpper: number;
+  OutputRangeLower: number;
+  OutputRangeUpper: number;
+  ClampInput?: boolean;
+  ClampOutput?: boolean;
+  UseBlinking?: boolean;
+  UseBreathing?: boolean;
+  OutputLive2D: string;
+  Smoothing?: number;
+  Minimized?: boolean;
+}
+export interface VTubeDocument {
+  [key: string]: unknown;
+  Version?: string;
+  Name?: string;
+  ParameterSettings: VTubeParameterSetting[];
+}
+
+/** Native catalog entry with the canvas bounds of its drawable, when available. */
+export interface KraLayerSnapshot {
+  uuid: string;
+  name: string;
+  nodeType: string;
+  parentUuid: string | null;
+  order: number;
+  visible: boolean;
+  effectiveVisible: boolean;
+  opacity: number;
+  effectiveOpacity: number;
+  blendMode: BlendMode | 'other';
+  alphaInherit: boolean;
+  alphaInheritedFrom: string[];
+  bbox?: Bbox;
+}
+export interface EvaluatedDrawable {
+  id: string;
+  positions: Float32Array;
+  uvs: Float32Array;
+  indices: Uint32Array;
+  enabled: boolean;
+  visible: boolean;
+  opacity: number;
+  drawOrder: number;
+  multiplyColor: Color;
+  screenColor: Color;
+  blendMode: BlendMode;
+  doubleSided: boolean;
+  textureRepeat: boolean;
+  clip?: ClipDef;
+}
+export interface EvaluatedRigFrame {
+  parameters: Record<string, number>;
+  drawables: EvaluatedDrawable[];
+}
+export interface StepPolicy {
+  allowedParameters?: readonly string[];
+  protectedBindingIds?: readonly string[];
+  protectedFormSources?: readonly string[];
+}
+export interface StepSnapshot {
+  canvas: Vec2;
+  layers: KraLayerSnapshot[];
+  deformers: DeformerTreeDocument;
+  forms: Map<string, FormGroupDocument>;
+  parameters: ParameterDocument;
+  physics?: PhysicsDocument;
+  vtube?: VTubeDocument;
+}
