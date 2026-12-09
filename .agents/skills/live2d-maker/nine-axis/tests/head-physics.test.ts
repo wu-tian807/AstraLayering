@@ -99,6 +99,7 @@ test('step13 binding inventory and group edits preserve existing files on valida
   const edit = async (value: object) => info(await tool.execute(value, signal));
   const initial = await edit({ action: 'inspect' });
   assert.deepEqual(initial.document, emptyHeadPhysics());
+  assert.equal(initial.headHeight, 45);
   assert.deepEqual(initial.parts.map((part: { partId: string }) => part.partId), ['face/face_base', strand, pendant]);
   assert.deepEqual(initial.parts[1].bbox, [20, 14, 30, 58]);
   assert.deepEqual(initial.parts[1].followShadows.map((layer: { id: string }) => layer.id), ['hair/cast', '__studio__/' + uuid(8)]);
@@ -155,6 +156,7 @@ test('step13 anchor overlays and 60 Hz motion contact sheets use the shared read
   for (const [preset, axis, channel] of [['yaw', 'x', 'hair'], ['pitch', 'y', 'bounce'], ['roll', 'z', 'hair']] as const) {
     const result = await render({ mode: 'motion', preset });
     assert.equal(result.fps, 60);
+    assert.equal(result.headHeight, 45);
     assert.equal(result.frames.length, 4);
     assert.ok(result.frames[1][axis] < 0 && result.frames[2][axis] >= 0);
     assert.equal(result.frames[3][axis], preset === 'roll' ? 15 : 0);
@@ -167,10 +169,16 @@ test('step13 anchor overlays and 60 Hz motion contact sheets use the shared read
     }
     const png = result.savedPath;
     const { width, height } = await sharp(png).metadata();
-    assert.deepEqual([width, height], [400, 108]);
-    const pixels = (left: number) => sharp(png).extract({ left, top: 28, width: 100, height: 80 }).raw().toBuffer();
-    assert.notDeepEqual(await pixels(0), await pixels(200));
+    assert.deepEqual([width, height], [200, 216]);
+    const pixels = (left: number, top: number) => sharp(png).extract({ left, top, width: 100, height: 80 }).raw().toBuffer();
+    assert.notDeepEqual(await pixels(0, 28), await pixels(0, 136));
   }
+  const seq = await render({ mode: 'motion', path: [{ x: 0, y: 0 }, { x: 25, y: -15, durationMs: 250 }, { x: 25, y: -15, durationMs: 500 }], frames: 6 });
+  assert.equal(seq.frames.length, 6);
+  assert.equal(seq.frames[5].x, 25);
+  assert.equal(seq.frames[5].y, -15);
+  const seqMeta = await sharp(seq.savedPath).metadata();
+  assert.deepEqual([seqMeta.width, seqMeta.height], [300, 216]);
 });
 
 test('step13 dispatch uses its tools and prompt inputs, checks upstream and supports continue, resume and retry', async t => {
