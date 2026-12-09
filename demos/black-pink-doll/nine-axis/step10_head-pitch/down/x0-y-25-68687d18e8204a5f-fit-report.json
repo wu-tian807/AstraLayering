@@ -1,0 +1,130 @@
+{
+  "id": "pitch/14",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "top",
+      "samples": 76,
+      "weight": 2,
+      "meanPixels": 22.128357802719123,
+      "maxPixels": 24.16609194718914
+    },
+    {
+      "id": "outside",
+      "samples": 103,
+      "weight": 2,
+      "meanPixels": 18.579449402034626,
+      "maxPixels": 24.16609194718914
+    },
+    {
+      "id": "outer-lower",
+      "samples": 82,
+      "weight": 2,
+      "meanPixels": 15.26895101425365,
+      "maxPixels": 15.620499351813312
+    },
+    {
+      "id": "panel-own-edge",
+      "samples": 58,
+      "weight": 1.5,
+      "meanPixels": 11.50054707314286,
+      "maxPixels": 13.892443989449806
+    },
+    {
+      "id": "fold-cross",
+      "samples": 1,
+      "weight": 1.6,
+      "meanPixels": 13,
+      "maxPixels": 13
+    },
+    {
+      "id": "panel-fold",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 12.206555615733702,
+      "maxPixels": 12.206555615733702
+    },
+    {
+      "id": "panel-under-hair",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 10.19803902718557,
+      "maxPixels": 10.19803902718557
+    }
+  ],
+  "after": [
+    {
+      "id": "top",
+      "samples": 76,
+      "weight": 2,
+      "meanPixels": 3.0057463023501243,
+      "maxPixels": 7.358691627838257
+    },
+    {
+      "id": "outside",
+      "samples": 103,
+      "weight": 2,
+      "meanPixels": 0.8638673606622944,
+      "maxPixels": 2.987890813345114
+    },
+    {
+      "id": "outer-lower",
+      "samples": 82,
+      "weight": 2,
+      "meanPixels": 2.0432804424278186,
+      "maxPixels": 3.362206958292311
+    },
+    {
+      "id": "panel-own-edge",
+      "samples": 58,
+      "weight": 1.5,
+      "meanPixels": 1.7483515722614327,
+      "maxPixels": 2.8499462918072034
+    },
+    {
+      "id": "fold-cross",
+      "samples": 1,
+      "weight": 1.6,
+      "meanPixels": 2.177001458760877,
+      "maxPixels": 2.177001458760877
+    },
+    {
+      "id": "panel-fold",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 2.6846115432778452,
+      "maxPixels": 2.6846115432778452
+    },
+    {
+      "id": "panel-under-hair",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 4.570426785481614,
+      "maxPixels": 4.570426785481614
+    }
+  ],
+  "controls": 9,
+  "smoothness": 8,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/ornament-silver.json",
+  "visibility": [
+    {
+      "id": "top",
+      "visibility": "visible"
+    },
+    {
+      "id": "outside",
+      "visibility": "visible"
+    },
+    {
+      "id": "outer-lower",
+      "visibility": "visible"
+    },
+    {
+      "id": "panel-own-edge",
+      "visibility": "visible"
+    }
+  ]
+}

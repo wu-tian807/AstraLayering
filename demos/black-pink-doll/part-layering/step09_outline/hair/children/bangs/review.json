@@ -1,0 +1,88 @@
+{
+  "groupId": "hair/bangs",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，hair/bangs。已核对整图、局部参考、blend、edge 及同区父稿。坐标为原图像素。候选范围检查无越界，以下返修均在父组允许范围内。\n1. 中央银白弯束根肩右侧（约 x1320–1353、y306–351），红线有一段切进亮色发缘，向画面右侧贴回分缝处的发缘，保留根肩转折。根肩内侧约 x1310–1351、y326–480 的紫灰窄区可见横向接缝，夹在左侧弯束内缘与右侧中央银白主面之间。候选将其填满，请沿两侧明确的束缘和下方收口留出露底区。\n2. 画面左侧深色刘海与贴脸侧发的长接缝（约 x1112–1292、y329–738），红线局部偏向左侧邻发，尤其从根肩下方转到长弧的中段。朝刘海侧收回偏出的窄带，贴合分隔两片深色发面的黑线外缘。到眼外角（约 x1115、y738）时，顺线略向下延至与眼外角相接的实际尖角。\n3. 额头下缘深色发梢和开口（约 x1120–1368、y565–737）需要逐边贴线。第一处开口靠窄束的弧边及第二处开口靠宽束的弧边，中下段红线落入肤色投影，向深发侧收至黑线外缘。窄束尖端贴眼缘保留。约 x1270–1296、y659–735 的细尖与宽束之间，沿两侧线缘保留锐窄缺口，收回贴着粉色投影的余量。宽束低点约 x1315、y723 的小折角及其右侧露出深色楔尖沿原有可见边界重贴。\n4. 中央下方独立浅色细梢（约 x1359–1408、y634–720）在弯钩处红线偏入浅色发面，补到面向粉肤的下弧黑线外缘，沿实际收尖调整两边，保留与旁边银白尖梢之间的肤色细缝。相邻较长银白尖（约 x1398–1443、y543–719）的脸侧边也有局部切线，贴回蓝黑线外缘，保留实际尖点。\n5. 画面右侧银白斜扫面的上缘（约 x1364–1549、y345–500），中段红线漂进上方紫灰夹层，向银白面侧贴回沿发流的深色分界，沿细线收至交叉夹遮挡点。夹子的凹口沿夹体黑色实体外缘复核，夹下发面与贴脸束的接缝（约 x1564–1572、y561–603）沿实际细线接到心饰上凹点。心饰左缘至下尖（约 x1532–1582、y603–685）的候选凹口局部落在银白底及蓝灰投影上，朝心饰实体黑边收回，恢复紧邻饰物的发面。心尖下方顺贴脸束分界接到额侧转角（约 x1582、y710），再沿斜扫银白面与额头之间的黑线外缘核齐，保留交点折角。",
+      "candidateHash": "05c2e9093c095e00458e59fd94313e47d0b8d3c7b275562f370ea0fdcc379470",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-44-34-802Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:49:46.535Z",
+      "repairedCandidateHash": "04d17bbdb093024e4c89ee976498a2fa5c609322e5ab36da91943c4eca06a514"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮核对了画面左侧深色主面及其眉上缺口、中央银白弯束的根肩与根部开口、中央下方分叉，以及画面右侧银白斜扫面和交叉夹、心饰、贴脸束的接缝。与父稿同窗叠加后，候选四倍采样无越界，以下偏差均可在当前父范围内调整。坐标为原图像素。\n1. 画面右上，银白斜扫面上边与紫灰根部露面相接（约 x1430–1510、y355–425）。候选中段在深蓝轮廓的紫灰侧留出一条额外色带。沿实际深蓝描线的紫灰侧外缘收回，顺原线转弯后汇入斜向交叉夹的接缝。\n2. 交叉夹下口至红心凹口（约 x1560–1575、y555–605）。候选以偏左的直线切进银白斜扫面，夹与心之间仍可见一小条发面及蓝紫色接缝。将边界向画面右侧贴到该接缝的外缘，顺其弧度接入心形凹口，并保留饰件避让。\n3. 中央靠下，深色大束的圆尖与银白尖尾交叠后转入右下深色三角露面（约 x1315–1325、y716–724）。候选在两个尖边交会处切进下方的粉肤投影，形成短折线。沿深发实体色块与粉肤投影的分界收回，保留原尖端及交叠转折。",
+      "candidateHash": "04d17bbdb093024e4c89ee976498a2fa5c609322e5ab36da91943c4eca06a514",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/previews/2026-12-05T05-59-03-488Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:10:35.488Z",
+      "repairedCandidateHash": "57ae46ba1ee2fe8c52a895464b78d31fdfb41f1db4dedd7ae282d316a4243690"
+    }
+  ]
+}

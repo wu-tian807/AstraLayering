@@ -1,0 +1,86 @@
+{
+  "id": "warp/xy/ear-left",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "upper-helix",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 19.54985320485783,
+      "maxPixels": 19.54985320485783
+    },
+    {
+      "id": "outer-helix",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 17.032101756309075,
+      "maxPixels": 17.032101756309075
+    },
+    {
+      "id": "inner-root",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 13.087199873457848,
+      "maxPixels": 13.087199873457848
+    },
+    {
+      "id": "root-at-lobe",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 5.986758616188097,
+      "maxPixels": 5.986758616188097
+    },
+    {
+      "id": "outer-lobe",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 7.21721889284988,
+      "maxPixels": 7.21721889284988
+    }
+  ],
+  "after": [
+    {
+      "id": "upper-helix",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.002347847031840315,
+      "maxPixels": 0.002347847031840315
+    },
+    {
+      "id": "outer-helix",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0021753824916156614,
+      "maxPixels": 0.0021753824916156614
+    },
+    {
+      "id": "inner-root",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0033244672476933305,
+      "maxPixels": 0.0033244672476933305
+    },
+    {
+      "id": "root-at-lobe",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0022703942950001678,
+      "maxPixels": 0.0022703942950001678
+    },
+    {
+      "id": "outer-lobe",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.003214290894641485,
+      "maxPixels": 0.003214290894641485
+    }
+  ],
+  "controls": 4,
+  "smoothness": 0.008,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step06_angle-xy/feature-traces/left-up-ear-left.json",
+  "visibility": []
+}

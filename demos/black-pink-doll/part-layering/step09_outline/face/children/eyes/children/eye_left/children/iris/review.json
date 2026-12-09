@@ -1,0 +1,53 @@
+{
+  "groupId": "face/eyes/eye_left/iris",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "放大参考、blend 与 edge 逐段核对了画面右侧的角色左眼。虹膜两侧及下方以深色外圈贴眼白的外缘为界，上方沿上睑遮挡接缝，两端在深圈、上睑与眼白的交点转向。上缘接缝及右上至右中弧基本贴合。需修正以下父内问题（坐标为原图）：左下弧约 x1434–1456、y795–816，候选从深圈外缘偏向眼白，向右上微收并保留完整圈线；右下转底约 x1488–1505、y809–823，候选在黑圈外缘下方带入窄条眼白，向左上微收，接入近水平的底弧；底弧中段约 x1458–1486、y822–825，候选略低，向上贴回深色线与眼白或肤色交界。左上白高光（约 x1442–1454、y739–751）为组说明登记的前景叠层，候选在虹膜内部挖孔，移除内孔并保持虹膜底形连续，供高光独立显隐。相同裁区叠加父稿已核对，候选无越界采样，所列修正不受父范围限制。",
+      "candidateHash": "96948291982175decf642c1debee61611c51d0be10a33bd3f81a37da7f3fc96e",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T10-43-36-226Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T10-43-36-226Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T10-43-36-226Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:03:06.275Z",
+      "repairedCandidateHash": "805ea69d620371fa1dfc9fe9a2a6fffac1118beb40481817e7cfb4f833b465e8"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "放大参考、blend 和 edge 已核对画面右侧的角色左眼虹膜。上缘沿上睑遮挡接缝，两端在上睑、眼白与虹膜深圈相交处转向。左侧、右上弧及近水平底缘贴合，瞳孔和白色高光下方的虹膜底形连续。仍需修正画面右下侧至转底的弧段（原图约 x1487–1513、y790–823）：edge 红线沿深圈偏内侧走，靠眼白的一侧仍露出窄条深色圈线，斜弧中段最清楚。将该段向画面右下贴到深圈与眼白的外侧分界，带全线宽，平顺接回已贴合的底缘。相同裁区的父稿叠加显示该段外侧仍在父组内，候选越界采样为零，此处可在当前组修正。",
+      "candidateHash": "805ea69d620371fa1dfc9fe9a2a6fffac1118beb40481817e7cfb4f833b465e8",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T11-12-39-918Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T11-12-39-918Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/iris/previews/2026-12-05T11-12-39-918Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:24:53.446Z",
+      "repairedCandidateHash": "8457812479ceb16ad9df713b0fd4a41b895d717ff83f91d7256ee890b047101a"
+    }
+  ]
+}

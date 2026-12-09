@@ -1,0 +1,38 @@
+{
+  "groupId": "jacket_drawcords/left_drawcord",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服原图局部确认角色左侧（图右）为从斜向齿带下露出的一条扁带，连续延伸至固定黄端头。近开襟侧的浅色小露片止于带身边界，另一侧瓣形胸饰也在带身后方露出，两处均保持在候选外。放大叠加和边缘图覆盖 x≈1746–1808、y≈1441–1794，核对了斜向出带分界、带身两侧、端头两侧和略斜底边。带身与端头连续，未吞入红前襟投影，也无应保留的真实开口或独立附件。出带斜线以上为翻领和齿带之后的连续藏根搭接，符合 note 对遮挡、胸饰叠压及随出带点和带身运动的说明。候选全在父完成 SVG 范围内，范围检查越界采样为 0。无确定需修改项。",
+      "candidateHash": "d39c178f48fa579b06adef6e4c17c09105860030b9e6be973e5aad9f452cecf7",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/previews/2026-12-05T06-07-48-196Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/previews/2026-12-05T06-07-48-196Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/previews/2026-12-05T06-07-48-196Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_drawcords.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/previews/2026-12-05T06-07-48-196Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/left_drawcord/previews/2026-12-05T06-07-48-196Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:03:25.779Z"
+    }
+  ]
+}

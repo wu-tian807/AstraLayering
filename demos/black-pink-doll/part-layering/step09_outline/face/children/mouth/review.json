@@ -1,0 +1,47 @@
+{
+  "groupId": "face/mouth",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "8 倍参考、blend 和 edge 对照显示，上齿带上方的黑线外缘、两侧嘴角及由嘴角向下的黑线外缘基本吻合。下半圈有细微外扩：画面左下弧约 x1320–1341、底部约 x1341–1352、右下弧约 x1352–1372（原图坐标），红色候选边位于深红细轮廓外侧的浅色晕边中，左右下弧最明显。请将这三段沿法线略向口内收，贴合深红线与外侧浅色晕边的交界，保留整条深红细线的可见宽度和下缘的连续弧度。上齿、口腔和舌面均在联合范围内，口形周边无遮挡。父组范围检查为 0 越界，所列偏差均可在父范围内修正。",
+      "candidateHash": "9f2aacb76076c6cfb99636b9903ff9bce04f01548b72211151ea9d558e014dca",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/previews/2026-12-05T05-44-34-806Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/previews/2026-12-05T05-44-34-806Z-2.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:50:14.514Z",
+      "repairedCandidateHash": "331dab7ad42bdf8fefb64aa1b101107e559ba232830e21cb3d4a855d3153bd02"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "整图确认嘴部位于下半脸中央，整圈可见。8× 参考、blend 和 edge 对照显示，上沿沿浅色齿带上方深线与脸底的外侧交界，两侧嘴角按各自的转折接入深色侧缘并包含线宽；下弧连续沿粉红舌面下方的红色描边外缘闭合，外围浅色过渡留在脸底。齿带、口腔与舌面的接缝位于组内，联合范围完整。父稿叠图确认嘴部归属 face，范围检查为 0 越界采样，无上游限制。",
+      "candidateHash": "331dab7ad42bdf8fefb64aa1b101107e559ba232830e21cb3d4a855d3153bd02",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/previews/2026-12-05T06-00-03-851Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/previews/2026-12-05T06-00-03-851Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/previews/2026-12-05T06-00-03-851Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:10:41.287Z"
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "id": "warp/remaining/tail-right",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "露出发壳后向下的外缘",
+      "samples": 128,
+      "weight": 1.7,
+      "meanPixels": 202.14749825423456,
+      "maxPixels": 223.04818365876264
+    },
+    {
+      "id": "长束色带朝末端延伸",
+      "samples": 128,
+      "weight": 0.9,
+      "meanPixels": 195.21083213122358,
+      "maxPixels": 201.30082444951623
+    },
+    {
+      "id": "远侧扎点在发壳后",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 75.28612089887484,
+      "maxPixels": 75.28612089887484
+    },
+    {
+      "id": "外束藏根",
+      "samples": 1,
+      "weight": 0.95,
+      "meanPixels": 104.34557956708684,
+      "maxPixels": 104.34557956708684
+    },
+    {
+      "id": "耳后束宽中点",
+      "samples": 1,
+      "weight": 0.95,
+      "meanPixels": 135.09256086106296,
+      "maxPixels": 135.09256086106296
+    },
+    {
+      "id": "主束落向肩后",
+      "samples": 1,
+      "weight": 1.05,
+      "meanPixels": 166.0120477555771,
+      "maxPixels": 166.0120477555771
+    },
+    {
+      "id": "画外主尖外推",
+      "samples": 1,
+      "weight": 1.05,
+      "meanPixels": 221,
+      "maxPixels": 221
+    },
+    {
+      "id": "画外内尖外推",
+      "samples": 1,
+      "weight": 0.84,
+      "meanPixels": 219,
+      "maxPixels": 219
+    },
+    {
+      "id": "画外外束终点",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 221,
+      "maxPixels": 221
+    }
+  ],
+  "after": [
+    {
+      "id": "露出发壳后向下的外缘",
+      "samples": 128,
+      "weight": 1.7,
+      "meanPixels": 3.7813719114520197,
+      "maxPixels": 7.968009402427552
+    },
+    {
+      "id": "长束色带朝末端延伸",
+      "samples": 128,
+      "weight": 0.9,
+      "meanPixels": 6.765994313550912,
+      "maxPixels": 13.003652053408198
+    },
+    {
+      "id": "远侧扎点在发壳后",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 13.82307669418144,
+      "maxPixels": 13.82307669418144
+    },
+    {
+      "id": "外束藏根",
+      "samples": 1,
+      "weight": 0.95,
+      "meanPixels": 7.467029400932276,
+      "maxPixels": 7.467029400932276
+    },
+    {
+      "id": "耳后束宽中点",
+      "samples": 1,
+      "weight": 0.95,
+      "meanPixels": 13.933314949992894,
+      "maxPixels": 13.933314949992894
+    },
+    {
+      "id": "主束落向肩后",
+      "samples": 1,
+      "weight": 1.05,
+      "meanPixels": 10.624020718758953,
+      "maxPixels": 10.624020718758953
+    },
+    {
+      "id": "画外主尖外推",
+      "samples": 1,
+      "weight": 1.05,
+      "meanPixels": 4.574584496640037,
+      "maxPixels": 4.574584496640037
+    },
+    {
+      "id": "画外内尖外推",
+      "samples": 1,
+      "weight": 0.84,
+      "meanPixels": 0.3643031250028465,
+      "maxPixels": 0.3643031250028465
+    },
+    {
+      "id": "画外外束终点",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 10.581679040286456,
+      "maxPixels": 10.581679040286456
+    }
+  ],
+  "controls": 15,
+  "smoothness": 3.2,
+  "occludedWeightScale": 0.1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/remaining/left-tail-right.json",
+  "visibility": [
+    {
+      "id": "露出发壳后向下的外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "长束色带朝末端延伸",
+      "visibility": "visible"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "groupId": "skirt_lacing/center_knot",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。以纯衣服参考独立确认，原图约 x=1352–1394、y=1710–1758 的中央束结是连续实体。8 倍原图边缘叠加逐处核对了顶部左圆角与微斜上缘、两侧与横带及结环根部的接缝、下弧与长尾及交叉穿带的分界。候选的位置、比例和外轮廓与参考相符，结面的内部折线连续覆盖。本 part 无真实开口、薄纱或分离附件。父组叠加确认束结落在系带联合覆盖内，范围检查越界采样为 0。note 对结头压住横带、结环、长尾和交叉穿带根部、短隐藏搭接及随裙腰前中锚点运动的说明与图像结构一致。",
+      "candidateHash": "fe63c0387a67ed46ae1c9653535b6a642ae35bcefe7ab1a498887be373dbef32",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/previews/2026-12-05T05-55-23-250Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/previews/2026-12-05T05-55-23-250Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/previews/2026-12-05T05-55-23-250Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/previews/2026-12-05T05-55-23-250Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/center_knot/previews/2026-12-05T05-55-23-250Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:43:02.965Z"
+    }
+  ]
+}

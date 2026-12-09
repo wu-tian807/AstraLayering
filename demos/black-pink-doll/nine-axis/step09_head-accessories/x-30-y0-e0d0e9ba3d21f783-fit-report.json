@@ -1,0 +1,170 @@
+{
+  "id": "warp/accessory/ruffle-left",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "tab-crown",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 70.25822563578453,
+      "maxPixels": 70.25822563578453
+    },
+    {
+      "id": "tab-outer-top",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 70.03293682565615,
+      "maxPixels": 70.03293682565615
+    },
+    {
+      "id": "tab-fold-knee",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 56.952962052183615,
+      "maxPixels": 56.952962052183615
+    },
+    {
+      "id": "tab-corner",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 52.85747836881267,
+      "maxPixels": 52.85747836881267
+    },
+    {
+      "id": "skirt-top-inner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 59.834194528575814,
+      "maxPixels": 59.834194528575814
+    },
+    {
+      "id": "skirt-top-outer",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 60.07383860423239,
+      "maxPixels": 60.07383860423239
+    },
+    {
+      "id": "top-hem-fold",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 53.83138702760378,
+      "maxPixels": 53.83138702760378
+    },
+    {
+      "id": "skirt-notch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 59.71605222020913,
+      "maxPixels": 59.71605222020913
+    },
+    {
+      "id": "bottom-outer-tip",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 48.59748440686104,
+      "maxPixels": 48.59748440686104
+    },
+    {
+      "id": "inside-hem",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 98.24338866627221,
+      "maxPixels": 98.24338866627221
+    },
+    {
+      "id": "skirt-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 73.55962751466848,
+      "maxPixels": 73.55962751466848
+    }
+  ],
+  "after": [
+    {
+      "id": "tab-crown",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 9.11856040596028,
+      "maxPixels": 9.11856040596028
+    },
+    {
+      "id": "tab-outer-top",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 5.079750743015029,
+      "maxPixels": 5.079750743015029
+    },
+    {
+      "id": "tab-fold-knee",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 14.478888060431066,
+      "maxPixels": 14.478888060431066
+    },
+    {
+      "id": "tab-corner",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 13.072288929346257,
+      "maxPixels": 13.072288929346257
+    },
+    {
+      "id": "skirt-top-inner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 7.581831353050349,
+      "maxPixels": 7.581831353050349
+    },
+    {
+      "id": "skirt-top-outer",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 5.073402760423123,
+      "maxPixels": 5.073402760423123
+    },
+    {
+      "id": "top-hem-fold",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 3.3033489498273503,
+      "maxPixels": 3.3033489498273503
+    },
+    {
+      "id": "skirt-notch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 10.97808402108847,
+      "maxPixels": 10.97808402108847
+    },
+    {
+      "id": "bottom-outer-tip",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 2.850674791345527,
+      "maxPixels": 2.850674791345527
+    },
+    {
+      "id": "inside-hem",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 17.6546835224301,
+      "maxPixels": 17.6546835224301
+    },
+    {
+      "id": "skirt-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 6.155023419433921,
+      "maxPixels": 6.155023419433921
+    }
+  ],
+  "controls": 4,
+  "smoothness": 0.6,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step09_head-accessories/outline/left-near-ruffle.json",
+  "visibility": []
+}

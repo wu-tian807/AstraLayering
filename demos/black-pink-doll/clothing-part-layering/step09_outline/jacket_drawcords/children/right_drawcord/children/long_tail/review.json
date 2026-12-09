@@ -1,0 +1,38 @@
+{
+  "groupId": "jacket_drawcords/right_drawcord/long_tail",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考中，角色右侧（图左）斜向齿带下偏袖侧的长带，从白色带身连续至固定黄端头，偏开襟处另有一条下缘较高的短白尾。整体叠加及原图坐标 [825, 1400, 155, 325] 的局部叠加、4 倍边缘图与独显核对显示，候选覆盖完整长带，出带位置、两侧走向和黄端斜底均贴合参考。靠开襟一侧沿两尾的可见分界收边，短尾及其独立下缘留在候选之外，端头下方投影未纳入。长带是连续实体，无真实开口、薄纱或独立分离附件。上端延伸为翻领及齿带之后的隐藏搭接，与 note 所载的出带分界、相对短尾和红色前襟的前后关系，以及藏根随出带点、固定端头随长尾的随动职责一致。父完成 SVG 边缘对照与包含检查均通过，越界采样为 0。",
+      "candidateHash": "6b3b1565929aad27650c2ec41abd1e4193d80e9484c5d937ede3d808e355d5c5",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/previews/2026-12-05T09-55-54-426Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/previews/2026-12-05T09-55-54-426Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/previews/2026-12-05T09-55-54-426Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/previews/2026-12-05T09-55-54-426Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_drawcords/right_drawcord.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/children/long_tail/previews/2026-12-05T09-55-54-426Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T10:06:49.314Z"
+    }
+  ]
+}

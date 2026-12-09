@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "landmarks": [
+    {
+      "id": "tab-crown",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1642,
+        453
+      ],
+      "target": [
+        1663,
+        456
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "tab-outer-top",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1743,
+        455
+      ],
+      "target": [
+        1777,
+        452
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "tab-fold-knee",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1721,
+        536
+      ],
+      "target": [
+        1735,
+        535
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "tab-corner",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1739,
+        588
+      ],
+      "target": [
+        1752,
+        588
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "skirt-top-inner",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1741,
+        489
+      ],
+      "target": [
+        1764,
+        482
+      ],
+      "weight": 1
+    },
+    {
+      "id": "skirt-top-outer",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1884,
+        508
+      ],
+      "target": [
+        1915,
+        504
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "top-hem-fold",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1869,
+        584
+      ],
+      "target": [
+        1891,
+        580
+      ],
+      "weight": 1
+    },
+    {
+      "id": "skirt-notch",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1817,
+        675
+      ],
+      "target": [
+        1838,
+        685
+      ],
+      "weight": 1
+    },
+    {
+      "id": "bottom-outer-tip",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1838,
+        707
+      ],
+      "target": [
+        1846,
+        706
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "inside-hem",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1655,
+        727
+      ],
+      "target": [
+        1689,
+        730
+      ],
+      "weight": 1
+    },
+    {
+      "id": "skirt-bottom",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1688,
+        774
+      ],
+      "target": [
+        1700,
+        773
+      ],
+      "weight": 1
+    }
+  ]
+}

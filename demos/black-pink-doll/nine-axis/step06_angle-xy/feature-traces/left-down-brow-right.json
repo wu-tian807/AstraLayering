@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "space": "view",
+  "landmarks": [
+    {
+      "id": "tail",
+      "part": "face/eyebrows/eyebrow_right",
+      "source": [
+        426,
+        587
+      ],
+      "target": [
+        354.29,
+        665.49
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "arch",
+      "part": "face/eyebrows/eyebrow_right",
+      "source": [
+        492,
+        572
+      ],
+      "target": [
+        397.26,
+        655.54
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "arch-lower",
+      "part": "face/eyebrows/eyebrow_right",
+      "source": [
+        498,
+        577
+      ],
+      "target": [
+        401.47,
+        660.9
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "head",
+      "part": "face/eyebrows/eyebrow_right",
+      "source": [
+        546,
+        585
+      ],
+      "target": [
+        433.61,
+        672.25
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "upper-slope",
+      "part": "face/eyebrows/eyebrow_right",
+      "source": [
+        523,
+        573
+      ],
+      "target": [
+        417.82,
+        658.78
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    }
+  ]
+}

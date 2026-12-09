@@ -1,0 +1,99 @@
+{
+  "id": "corners/8",
+  "x": -30,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "outside-arch",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 58.490515909604774,
+      "maxPixels": 62.6743746505109
+    },
+    {
+      "id": "hook",
+      "samples": 67,
+      "weight": 1,
+      "meanPixels": 62.516789506503926,
+      "maxPixels": 64.5856711441718
+    },
+    {
+      "id": "inside-arch",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 58.339245603745184,
+      "maxPixels": 63.37308087505885
+    },
+    {
+      "id": "attachment",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 61.800178888993884,
+      "maxPixels": 61.800178888993884
+    },
+    {
+      "id": "apex",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 62.242487882171616,
+      "maxPixels": 62.242487882171616
+    }
+  ],
+  "after": [
+    {
+      "id": "outside-arch",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 1.20105560607392,
+      "maxPixels": 2.771869893249245
+    },
+    {
+      "id": "hook",
+      "samples": 67,
+      "weight": 1,
+      "meanPixels": 1.2829495577249392,
+      "maxPixels": 2.156690029600595
+    },
+    {
+      "id": "inside-arch",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 2.4700371587799967,
+      "maxPixels": 5.204831756411765
+    },
+    {
+      "id": "attachment",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.30865334737592576,
+      "maxPixels": 0.30865334737592576
+    },
+    {
+      "id": "apex",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.7519450985527896,
+      "maxPixels": 1.7519450985527896
+    }
+  ],
+  "controls": 16,
+  "smoothness": 1.1,
+  "occludedWeightScale": 1,
+  "corner": "left-down",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-down-08-ahoge.json",
+  "visibility": [
+    {
+      "id": "outside-arch",
+      "visibility": "visible"
+    },
+    {
+      "id": "hook",
+      "visibility": "visible"
+    },
+    {
+      "id": "inside-arch",
+      "visibility": "visible"
+    }
+  ]
+}

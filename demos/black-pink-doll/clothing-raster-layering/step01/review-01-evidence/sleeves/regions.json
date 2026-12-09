@@ -1,0 +1,65 @@
+{
+  "image": "clothing-raster-layering/step01/workspace/independent-review/evidence-sleeve-outer.png",
+  "reference": "clothing-part-layering/references/clothing.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "clothing-raster-layering/step01/review-01-evidence/sleeves/marked.png",
+  "manifest": "clothing-raster-layering/step01/review-01-evidence/sleeves/regions.json",
+  "regions": [
+    {
+      "id": "R39",
+      "bounds": [
+        278,
+        1902,
+        174,
+        347
+      ],
+      "layers": [
+        "025  cropped_jacket/right_sleeve/sleeve_body",
+        "021  left_sleeve_buckle_strap",
+        "031  left_sleeve_buckle_strap"
+      ],
+      "description": "图左袖带下的隐藏袖缘带尖折，红黑斜纹在外侧裂出小突口，束带两端转折可见切线。",
+      "crop": [
+        260,
+        1884,
+        210,
+        383
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-01-evidence/sleeves/R39-current.png",
+        "reference": "clothing-raster-layering/step01/review-01-evidence/sleeves/R39-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-01-evidence/sleeves/R39-comparison.png"
+      }
+    },
+    {
+      "id": "R40",
+      "bounds": [
+        2292,
+        1914,
+        188,
+        340
+      ],
+      "layers": [
+        "024  cropped_jacket/left_sleeve/sleeve_body",
+        "022  right_sleeve_buckle_strap",
+        "034  right_sleeve_buckle_strap"
+      ],
+      "description": "图右袖带下的隐藏袖缘有阶梯尖折，束带返段和前带合并后转角有斜分界。",
+      "crop": [
+        2274,
+        1896,
+        224,
+        376
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-01-evidence/sleeves/R40-current.png",
+        "reference": "clothing-raster-layering/step01/review-01-evidence/sleeves/R40-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-01-evidence/sleeves/R40-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

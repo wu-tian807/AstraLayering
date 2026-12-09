@@ -1,0 +1,93 @@
+{
+  "groupId": "legs",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，legs 为顶层组。按画面左右逐段核对了双侧衣口、裸腿与袜口的连续轮廓、膝间和踝间开口、带粉纹的小腿以及双脚趾缘。以下坐标为原图像素。\n1. 画面左大腿根斜衣口中下段（约 x=1190–1297，y=2125–2308），红边局部落在深色遮挡线的肤侧，衣料侧仍露出一条连续深线。向画面右上移到深线靠白色包边的一缘，按原弧接入裆角。右侧衣口上段（约 x=1600–1678，y=1988–2016）在外髋接角前有短平段偏入白边，沿深色接缝的衣料侧外缘收回至原弧并保留接角。\n2. 双膝之间保持分离。画面左腿从膝内侧收向小腿（约 x=1286–1315，y=2900–3035），候选在袜侧，间隙一侧仍可见连续暗缘，向右补齐。画面右腿外侧从大腿斜边转入膝凹（约 x=1565–1625，y=2650–2900）有同类细窄漏边，向右贴合深袜与背景的外弧，并去掉沿途短台阶。\n3. 画面右小腿外侧粉纹贴近轮廓至尖端一段（约 x=1510–1565，y=3450–3650），红边局部切进粉色或紧邻其右的细暗袜缘，向右补到连续袜缘与背景的分界，保留粉尖到踝凹的转向。画面左小腿外侧鼓弧（约 x=1057–1078，y=3070–3320）与右小腿外侧鼓弧（约 x=1598–1615，y=3080–3310）可见折线台阶，沿连续暗缘修顺并补齐红边外仍可辨认的窄线宽。\n4. 双脚袜尖的外缘在趾缝出口有浅凹。左脚约 (1243,3961)、右脚约 (1429,3961) 和 (1465,3961) 附近的折线把凹口画成生硬尖角或短平台。按各自深色趾缘重描浅凹及两侧圆弧，补齐邻近趾尖下缘露出的细暗边。袜口、粉色条纹和趾缝向内的线均在本组联合范围内。",
+      "candidateHash": "6fcd40aae57f80e78b5abbc4f0f3027730ec464b69ae8288a3131c8ff16b4638",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T22-59-07-361Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:08:20.781Z",
+      "repairedCandidateHash": "9444e277d358ef84b7a329a051a96a03c69f829f7d759d71bd739723ae981e58"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮 legs。已逐侧核对衣口遮挡线、袜口衔接、双腿内外侧、膝间开口、踝和脚尖。legs 无父组。以下坐标为原图，左右按画面。\n1. 右腿外侧在裸腿最鼓处至袜口下方（约 y=2160–2440）有连续深色外框落在候选之外，左腿对应的裸腿最鼓处也有窄条外框未覆盖（约 y=2190–2280）。分别朝背景方向补至深轮廓外缘，在袜口接点沿实际转向衔接，止于连续实线，避开外侧彩杂边。\n2. 双腿内侧朝腿间开口的袜缘局部被切窄。左腿在大腿中段及膝内侧鼓点（约 y=2430–2520、2820–2890）向右补至袜黑线外缘。右腿在袜口下方至大腿中段（约 y=2380–2520）向左补至对应外缘。右腿外侧从膝下转向小腿的斜段（约 y=2960–3100）也应略向右补齐可见深线，再接回小腿最宽处，保持腿间开口连续。\n3. 趾底需按两侧原线分别重描。左脚约 x=1160–1240、右脚约 x=1430–1510 的候选在几段趾底下方多出圆波，向上收至深色实线的外缘，保留参考中较平的短段，并将凹口对准趾线真正的落点。两脚大脚趾邻脚趾的凹口（左约 x=1242，右约 x=1428）被圆滑浅接，向上提到参考的清晰折点。两脚前掌最宽处仍有窄条实线未包住，左脚朝开口侧约 x=1318、右脚外侧约 x=1557，均约 y=3870–3920，分别向右微扩至深线外缘，再顺接趾底。",
+      "candidateHash": "9444e277d358ef84b7a329a051a96a03c69f829f7d759d71bd739723ae981e58",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/legs/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/legs/previews/2026-12-04T23-18-09-417Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:27:38.758Z",
+      "repairedCandidateHash": "f39805d11dc8aa096a18aff583bbb673b640daa94d0b658b64501f5f005b667d"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "part-to-arc",
+      "part": "hair/bangs/lock_left",
+      "source": "M1352 351 Q1403 332 1455 387",
+      "target": "M1350 342 Q1404 330 1455 374",
+      "weight": 1.3
+    },
+    {
+      "id": "arc-flow",
+      "part": "hair/bangs/lock_left",
+      "source": "M1455 387 Q1490 418 1520 481",
+      "target": "M1455 374 Q1490 400 1519 456",
+      "weight": 1.35
+    },
+    {
+      "id": "face-edge",
+      "part": "hair/bangs/lock_left",
+      "source": "M1467 607 Q1519 667 1584 711",
+      "target": "M1469 576 Q1520 639 1584 688",
+      "weight": 1.7
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "root",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1353,
+        350
+      ],
+      "target": [
+        1351,
+        342
+      ],
+      "weight": 1.45
+    },
+    {
+      "id": "face-edge-upper",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1439,
+        560
+      ],
+      "target": [
+        1440,
+        524
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "silver-highlight",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1470,
+        478
+      ],
+      "target": [
+        1470,
+        449
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "upper-clip-bed",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1543,
+        514
+      ],
+      "target": [
+        1542,
+        490
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "lower-clip-bed",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1568,
+        622
+      ],
+      "target": [
+        1567,
+        594
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "hidden-tip",
+      "part": "hair/bangs/lock_left",
+      "source": [
+        1602,
+        724
+      ],
+      "target": [
+        1602,
+        701
+      ],
+      "weight": 0.7
+    }
+  ]
+}

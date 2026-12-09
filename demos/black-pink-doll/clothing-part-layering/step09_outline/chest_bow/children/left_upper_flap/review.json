@@ -1,0 +1,33 @@
+{
+  "groupId": "chest_bow/left_upper_flap",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考中，本片为角色左侧（画面右）从中央深色短结瓣后展开的连续白色宽片。2 倍边缘对照覆盖整个翼片（原图 x=1390–1728，y=1060–1380）：上缘沿翻领下缘起步，随后与领缘分离，保留其上方露出的衬衣与深色带；外尖落在约 (1714,1252)，下尖落在约 (1594,1366)，两条下侧边与参考线相符，同侧阶梯下叠片和深色垂尾保持独立归属。结瓣下方短根有少量隐藏搭接，符合 note 所述的前后关系和随动。全图叠加与 SVG 独显确认可见宽片连续，无漏画可见区域、误包邻片、真实开口或分离附件。父稿叠加与包含检查确认本片在 chest_bow 范围内，越界采样为 0，无须上游扩稿。",
+      "candidateHash": "1ddc71adc0ed9b6fb7e00c4a9de5903bab69e83353d471962d8d601ae4685710",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/previews/2026-12-05T05-44-35-841Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/previews/2026-12-05T05-44-35-841Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/previews/2026-12-05T05-44-35-841Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_upper_flap/previews/2026-12-05T05-44-35-841Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:12:50.992Z"
+    }
+  ]
+}

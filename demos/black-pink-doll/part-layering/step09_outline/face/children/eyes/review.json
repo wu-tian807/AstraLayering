@@ -1,0 +1,78 @@
+{
+  "groupId": "face/eyes",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，双眼按角色左右分别核对。参考、blend 与 5 倍 edge 显示以下可修偏差（坐标为原画布约值）。\n1. 角色右眼（画面左）外眼角至下睫尖，x1116–1158、y745–798，候选绕过红色眼角后沿肤色侧拉出一段偏宽的弧。贴回红黑睫缘与浅肤色的外分界，特别是红色斜边中段，收掉线外肤色，再接眼白。外下眼白缺口 x1173–1197、y814–828，按白色对粉肤的双转折收边，候选下唇偏低，带入了粉色脸纹上缘。内侧 x1253–1274、y742–774，从最低一叉睫尖转入灰紫眼白的边被拉成斜直段，按灰紫眼白对肤色的浅弧重接，保留三叉及各自间隙。刘海缺口 x1219–1231、y711–717，候选右壁成竖直小台阶，沿黑刘海尖端右侧实线弯回睫缘，保留发尖压住上睑的转折。\n2. 角色左眼（画面右）内眼角 x1409–1430、y733–771，三叉上睫的叉谷与尖端仍有小量偏移，按每叉红黑线的可见宽度重贴。最低叉下方是灰紫眼白和肤色分界，保留由尖端向内收再接白边的实际转向。外侧 x1533–1576、y747–798，斜向回收线在红黑眼角下半段削过部分可见色边，沿红色楔形与肤色的外缘接到暗睫尖，再顺白缘下来。外下小红弧 x1512–1524、y814–821 的右端被画成偏长的尖钩，按可见红弧外缘收短并保留弧口上方的肤色凹口。两眼虹膜正下方 x1200–1237、y823–828 及 x1452–1493、y823–827，红色叠线在黑色底缘之外又带入窄条肤色，收至黑线外缘，保留全部黑线宽度以及两侧实际存在的白缘。\n3. 游离的上睑褶线保留现有分离关系。画面左眼褶线继续以刘海分段，发尖两边贴各自露出的红线。画面右眼上方 x1410–1521、y695–729 的褶线，下沿在左半段略落入褶线与睫缘之间的亮肤色，右端也略长，沿红色褶线的可辨边界收回并维持亮肤色间隔。\n已叠加父稿检查两侧贴脸发束与眼尾，范围检查为零越界。画面右侧黑色睫尾伸入浅色发束前方的小尖端已由父稿纳入，上述问题属于当前组可修范围。",
+      "candidateHash": "8c8a813ecdf1ab8dc7d2b2e9860357db4e50ee5e24621084ccf306755cd5103e",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T05-44-34-824Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:53:36.530Z",
+      "repairedCandidateHash": "b5ab00ca81aa20ee49159ca86cb9263093b44cc80e2684550fbae5e830f5c740"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已按两眼分别放大核对参考、blend 与 edge，并在同一眼区叠加父稿。坐标为原画布约值。\n1. 角色右眼（画面左）外下眼白 x1173–1195、y814–827：候选在白缘凹口后继续向左下拉出尖片，压到粉颊纹上方的浅色边，偏离白色眼球与粉肤的交界。沿白缘的凹口和折返收回下唇，再接虹膜底部，保留凹口外侧的肤色间隔。外眼角下方 x1124–1148、y752–780 的红黑斜边也有一窄段压在浅肤色上，向眼内收至红色睫缘外沿，保留红线本身宽度。\n2. 角色左眼（画面右）外眼角下方 x1552–1573、y751–775：从黑色睫尾下方回接暗睫尖时，候选弧线在红色楔形中下段向发束侧鼓出，带入浅粉肤色。贴回红楔与浅粉肤色的斜分界，在暗睫尖处转接白缘。外下小红弧 x1512–1524、y813–820 的上唇仍被拉成一段向右上伸出的尖钩，沿参考短圆的红色端部收短，保留上方肤色凹口。\n3. 画面右眼的游离上睑褶 x1410–1512、y695–728：上沿中左段包入褶线上方的渐淡粉肤，右端也沿浅色晕边延出。将上沿向可辨的红色褶带收拢，末端随红色实边收尖，保留与上睫之间的亮肤间隙。\n两眼上睫和眼白的联合范围、刘海尖端遮挡缺口及画面右侧伸到浅发前的黑色睫尾均已核对。父组范围检测为零越界，父稿已覆盖睫尾，上述偏差均可在本组内修正。",
+      "candidateHash": "b5ab00ca81aa20ee49159ca86cb9263093b44cc80e2684550fbae5e830f5c740",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T06-04-25-807Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T06-04-25-807Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T06-04-25-807Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T06-04-25-807Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/previews/2026-12-05T06-04-25-807Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:14:02.628Z",
+      "repairedCandidateHash": "9c63cc890c774b8548f30ad1a55d8b2e67a8622fee180e20487b04adbe091110"
+    }
+  ]
+}

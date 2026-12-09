@@ -1,0 +1,67 @@
+{
+  "groupId": "left_skirt_tag/tag_plate",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，left_skirt_tag/tag_plate。纯衣服图及候选局部叠加、边缘图确认牌身斜度、位置、比例与可见厚边，右侧折角支件及牌下无续线的小接头均已覆盖。候选通过父范围包含检查。需局部返修两处，无需重画整个 part。\n1. 图右牌边与折角支件长脚之间（原图约 x=1008–1035、y=2270–2325）。参考中深色狭缝由长脚下端一侧向上连续延伸至支件横头下方、紧邻牌右缘处。候选在中途提前封死狭缝，将牌右缘与长脚合成宽实桥。沿参考中的牌厚边及支件内缘向上恢复可见狭缝，在横头被牌遮住的位置保留背后搭接。该修正只需在父范围内扣除多占区域。\n2. 牌底偏左与无续线的小接头之间（原图约 x=775–795、y=2491–2508）。纯衣服图可见小接头白色尖顶与牌底之间隔着深色裙面及投影，候选的连接路径露在牌外，叠加图中形成一条实心桥。去掉穿过可见间隙的桥，保留小接头独立的可见外轮廓。请同步修正本 part 的 note，明确小接头与牌体随动、原姿态下两者可见轮廓分离，勿将牌背搭接写成跨过间隙的可见连接。带续线的主接头仍由线环 part 承担。该修正可在父范围内完成。",
+      "candidateHash": "a03763f410166bac4e83ba8dc63e210245da45ad09a795dd72e312c6249a65db",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T06-06-39-265Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T06-06-39-265Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T06-06-39-265Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T06-06-39-265Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T06-06-39-265Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:02:01.140Z",
+      "repairedCandidateHash": "9178439f3fa0e7afef14f5caf51a8f5e15e3d3548a08a5c31026a4d1b53e686e"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。以纯衣服原图确认图左腰下斜置吊牌的可见归属。整体叠加（原图 x=630–1160、y=2060–2810）确认牌体的位置、角度和比例，且上方两条吊接条、下方带续线的主接头及线环均留给相应 part。4 倍边缘图（x=740–1100、y=2200–2560）逐段核对了牌体上缘与左缘、底部和右侧的实体厚边、图右折角支件的横头和长脚，以及牌下无续线的独立小接头。横头从牌侧接出，长脚内缘与牌右缘之间的狭缝保持敞开；小接头尖顶与牌底之间保留可见间隔。note 所述相邻分界、前后关系、随动及隐藏搭接与参考和父组吻合。候选父范围检查通过，越界采样为 0。",
+      "candidateHash": "9178439f3fa0e7afef14f5caf51a8f5e15e3d3548a08a5c31026a4d1b53e686e",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T07-21-51-234Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T07-21-51-234Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T07-21-51-234Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/tag_plate/previews/2026-12-05T07-21-51-234Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:59:31.573Z"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "groupId": "skirt_lacing/right_bow_tail",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮需局部返修。纯衣服参考确认本 part 是角色右侧（图左）由腰结垂下、跨过低位双道横绕带的连续长尾。候选的整体归属、长度、带端和结环处隐藏搭接成立，无需重画整片。\n需修正靠中央交叉系带的图右长边。原图坐标约 y=1918–2085，尤以 y=1960–2015 明显。5 倍边缘图显示，原图带面在连续深色边线处结束，边线右侧有一条通向交叉带端头的暗窄区。候选红线偏到暗窄区里，中段约向图右多包 5–7 像素。请沿原图连续带边向图左收回外缘，顺接上下已贴合的线段，并保留结环后的隐藏搭接与横绕带前方的连续覆盖。证据见 previews/2026-12-05T05-57-18-080Z-5.png 和同坐标纯参考 bitmaps/75f2de96-0046-423f-8eb5-18c6807da665.png。\n父范围检查为零越界。上述修正可在现有父范围内完成。",
+      "candidateHash": "a1e734752a5a834996d8131f204cb62f0897389eef24f1cb4249f30c15e2149d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T05-57-18-080Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T05-57-18-080Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T05-57-18-080Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T05-57-18-080Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T05-57-18-080Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:44:27.143Z",
+      "repairedCandidateHash": "b1acf64932670c91c2d0c3ad6d45b66d0b40d48ec551e050cf9df96100773fe9"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考确认本片为角色右侧（图左）的腰结长尾。整体叠加及局部放大核对了结头和同侧回环内臂后的窄根搭接、回环下方的出带分界、跨过低位双道横绕腰带的连续带面及近直斜底边。局部边缘图覆盖自根至底端，第 1 轮指出的图右长边约 y=1918–2085 已收回至连续带边，中央交叉带与旁侧暗窄区保持独立。尾端下方暗条为投影。该长尾为连续实体，无真实开口、薄纱或分离附件。note 与参考的图侧、遮挡顺序、结头随动和尾带独立弯摆一致。父范围检查零越界。",
+      "candidateHash": "b1acf64932670c91c2d0c3ad6d45b66d0b40d48ec551e050cf9df96100773fe9",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T07-16-13-750Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T07-16-13-750Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T07-16-13-750Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T07-16-13-750Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_tail/previews/2026-12-05T07-16-13-750Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:48:09.600Z"
+    }
+  ]
+}

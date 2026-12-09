@@ -1,0 +1,87 @@
+{
+  "groupId": "cropped_jacket/left_sleeve",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，角色左袖（图右）。整体叠加、独显和从肩缝到腕端的边缘图确认，袖山、鼓袖和鼓袖下方露出的收口均已覆盖，主体位置与比例成立，无需重画整组。袖束带及框扣由既有独立组 right_sleeve_buckle_strap 负责，袖底连续覆盖至束带下方，外凸带端由该独立组覆盖。父范围检测为 0 越界。\n\n须返修袖内缘的连续遮挡搭接。约从 (1907,2154) 经 (2012,2297)、(2188,2514)、(2174,2600) 到 (2283,2738)，中段 2 倍边缘图显示候选多处几乎沿深色裙侧挂片前缘齐切，腕口放大图也显示收口内斜边贴着同一遮挡边收尾。父稿叠加在这条前缘之后已有连续袖体范围。请在父内把这一段沿遮挡边向裙片下短延，使鼓袖与腕口在裙侧后都具有连续搭接，保留现有外侧可见轮廓及腕口真实开口。坐标以 2736×4096 原画布为准。",
+      "candidateHash": "4c7c917841979b04e5783ddfdc57a50af9d9d5973a5070222d9addac7a070ae4",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T05-44-35-862Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:30:39.333Z",
+      "repairedCandidateHash": "d11d7b54b97a2dcc3919fae1558c9015514b50c135d0d14ecfb891a70ce37487"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。以纯衣服参考独立确认角色左袖位于图右，范围从翻领下露出的袖山，经鼓袖到下方斜弧收口。整体叠加、独显及分段 2 倍边缘图核对了肩接（约 x1885–2019、y1286–1580）、前襟外缘、袖外弧、束带穿过袖外缘的位置及下段腕口。浅色肩边随袖覆盖，独立组 right_sleeve_buckle_strap 负责外凸束带和扣件，候选保留其下连续袖布。鼓袖下缘与收口上缘相接，参考中腕口通道在裙侧挂片后，未见应从联合覆盖内扣除的可见孔洞。沿短摆下方经约 (1907,2154)、(2005,2302)、(2180,2516) 至 (2283,2738)，叠加与放大边缘图确认袖内缘已延入裙侧及斜向挂片之后，收口内斜边也保留短搭。父范围测试为零越界，无须扩大父稿。note 已交代肩接、鼓袖与收口的搭接、腕前后口缘、共同随动及独立束带关系。",
+      "candidateHash": "d11d7b54b97a2dcc3919fae1558c9015514b50c135d0d14ecfb891a70ce37487",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/previews/2026-12-05T07-10-50-586Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:32:18.773Z"
+    }
+  ]
+}

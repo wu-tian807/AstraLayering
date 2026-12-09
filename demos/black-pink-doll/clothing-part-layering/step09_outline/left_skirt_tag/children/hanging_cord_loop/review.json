@@ -1,0 +1,62 @@
+{
+  "groupId": "left_skirt_tag/hanging_cord_loop",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮需局部返修，保留现有挂绳环 part，无需整片重画。纯衣服图可沿牌下右侧主接头、斜垂细线、跨上层裙卷口的连续线段追到下方回环。候选覆盖三段，保留环内透空和线端与主线的窄缺口，左侧无续线的短接头独立留在本片之外。父范围检查为零越界。\n1. 主接头上方约 x=826–859、y=2493–2515。放大边缘图显示，候选从牌底向下拉出一段有明确左右轮廓的宽舌片，跨过牌底与主接头上缘之间的暗区。原图可辨的接头实体从下方斜顶边开始（左约 x=829、y=2509，右约 x=859、y=2515），上方暗区在舌片右缘没有对应的实体轮廓。请按斜顶边收回落在可见暗区内的填充。note 中的牌底锚点和随动关系保留，隐藏搭接仅留在实际遮挡区，牌底至接头之间不可见的连接由补全处理。父稿包含这段面积，当前子片可自行收回。\n2. 细线经过卷口处约 x=778–823、y=2620–2723，以及回环上弧约 x=678–776、y=2646–2676。原图两侧线边连续转弯，卷口线从绳后通过。边缘图与独显可见，候选在线身两侧有数处短台阶，环顶外缘折成多段直线、内缘带平顶和小台阶。请在父范围内用连续曲线修顺，贴回参考线边并保留线端缺口与现有环内开口。父外缘与候选在这些位置共用路径，当前可在父内削平凸点。",
+      "candidateHash": "ac578ac2515649170d9ae311061bbde7b317e912507dea59ecbf142c7cd8b03d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T06-02-13-307Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T06-02-13-307Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T06-02-13-307Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T06-02-13-307Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:55:09.723Z",
+      "repairedCandidateHash": "8a2fadf68b14a5301464293349f477ce5c92f8dd6f9777580f56a1da38f9fd01"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考与局部边缘叠加确认，约 x=805–864、y=2509–2573 的带续线主接头沿斜顶边收边，牌底暗区保持露出，左侧无续线的短接头仍独立。细线从主接头下缘连续跨过上层裙卷口，约 x=668–803、y=2647–2769 的回环内外缘连贯，环内透空及回曲端与主线之间的窄缺口均保留。父范围检查为零越界。节点说明明确了牌底锚点、隐藏搭接、挂绳相对牌身的摆动，以及细线和回环相对各裙层的前后关系。",
+      "candidateHash": "8a2fadf68b14a5301464293349f477ce5c92f8dd6f9777580f56a1da38f9fd01",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T07-20-34-639Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T07-20-34-639Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T07-20-34-639Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/hanging_cord_loop/previews/2026-12-05T07-20-34-639Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:59:22.163Z"
+    }
+  ]
+}

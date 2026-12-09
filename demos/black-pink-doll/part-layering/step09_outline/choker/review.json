@@ -1,0 +1,52 @@
+{
+  "groupId": "choker",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已对照整图、颈部参考及 6× blend、6–8× edge 检查。颈圈为顶层组。上缘沿颈前肤色下方黑线的肤色侧，左右折返界定露在颈侧的短段。带身连续，两枚浅色圆饰在联合范围内，内部无开口。需修正以下可见边缘：① 下缘中段至画面右下（约 x1340–1427、y1039–1060），红边落在深色轮廓线外的粉色皮肤上，右半最明显。按黑线与粉肤的交界向上收约 1–2 px，保留黑线全宽，沿参考弧度接到颈侧轮廓交点。② 画面右上露头（约 x1423–1433、y987–1007），候选小凸弧和斜接外侧局部越过深色带缘，纳入了浅色边晕。将凸弧顶部略下收，斜接及紧邻侧缘略左收至深色带身与浅边的可辨交界，保留露头转向。",
+      "candidateHash": "43fe48f7ae994c61057646310f8221360de702e47383493b3d4cb4a43f181a43",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T22-54-26-664Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T22-54-26-664Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T22-54-26-664Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T22-54-26-664Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:01:37.143Z",
+      "repairedCandidateHash": "5fc6225b4eb9edbc15549cc7c38adf50eb132d23372e36de21046467a8383fbe"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮。参考图与 5 倍 blend、edge 对照覆盖全圈（原图 x1244–1451、y980–1070）。上缘沿颈前肤色下方的深色线外缘，两端保留各自与颈侧相接的折角和短肩形。左右侧边分别沿深色颈圈与旁侧遮挡的可确认分界，止于下缘转接点。下缘连续贴合深色带与下颈肤色的交界，纳入可见线宽。两枚浅色圆饰位于连续联合范围内。choker 为顶层组。",
+      "candidateHash": "5fc6225b4eb9edbc15549cc7c38adf50eb132d23372e36de21046467a8383fbe",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T23-10-37-293Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/choker/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/choker/previews/2026-12-04T23-10-37-293Z-2.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:21:58.205Z"
+    }
+  ]
+}

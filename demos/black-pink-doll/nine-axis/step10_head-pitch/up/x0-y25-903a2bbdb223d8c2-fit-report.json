@@ -1,0 +1,192 @@
+{
+  "id": "pitch/5",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "covered-crown",
+      "samples": 103,
+      "weight": 1.5,
+      "meanPixels": 19.693799745237293,
+      "maxPixels": 25.019980740053285
+    },
+    {
+      "id": "silver-crown",
+      "samples": 127,
+      "weight": 1.5,
+      "meanPixels": 18.003599161963916,
+      "maxPixels": 24.999990566281664
+    },
+    {
+      "id": "left-mount",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 35.128322679018865,
+      "maxPixels": 35.128322679018865
+    },
+    {
+      "id": "right-mount",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 29.99998967921666,
+      "maxPixels": 29.99998967921666
+    },
+    {
+      "id": "ear-left-back",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 3.1622480856788515,
+      "maxPixels": 3.1622480856788515
+    },
+    {
+      "id": "ear-right-back",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 3.605534291444987,
+      "maxPixels": 3.605534291444987
+    },
+    {
+      "id": "left-lower-flow",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 9.99999208219577,
+      "maxPixels": 9.99999208219577
+    },
+    {
+      "id": "left-bottom",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 17.999982525297625,
+      "maxPixels": 17.999982525297625
+    },
+    {
+      "id": "right-lower-flow",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 7.999989337178583,
+      "maxPixels": 7.999989337178583
+    },
+    {
+      "id": "right-bottom",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 3.1622590648243336,
+      "maxPixels": 3.1622590648243336
+    },
+    {
+      "id": "nape-under-chin",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 6.999997978051937,
+      "maxPixels": 6.999997978051937
+    },
+    {
+      "id": "center-flow",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 3.0000019391775488,
+      "maxPixels": 3.0000019391775488
+    }
+  ],
+  "after": [
+    {
+      "id": "covered-crown",
+      "samples": 103,
+      "weight": 1.5,
+      "meanPixels": 0.8506100797506532,
+      "maxPixels": 1.993195377108211
+    },
+    {
+      "id": "silver-crown",
+      "samples": 127,
+      "weight": 1.5,
+      "meanPixels": 0.6279851618406234,
+      "maxPixels": 1.9119156683606298
+    },
+    {
+      "id": "left-mount",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.3007606746504696,
+      "maxPixels": 2.3007606746504696
+    },
+    {
+      "id": "right-mount",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.8549241755551034,
+      "maxPixels": 1.8549241755551034
+    },
+    {
+      "id": "ear-left-back",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 4.713903178024672,
+      "maxPixels": 4.713903178024672
+    },
+    {
+      "id": "ear-right-back",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 4.498719657971824,
+      "maxPixels": 4.498719657971824
+    },
+    {
+      "id": "left-lower-flow",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 0.5119106390357598,
+      "maxPixels": 0.5119106390357598
+    },
+    {
+      "id": "left-bottom",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 4.898889868759568,
+      "maxPixels": 4.898889868759568
+    },
+    {
+      "id": "right-lower-flow",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 5.291090483775627,
+      "maxPixels": 5.291090483775627
+    },
+    {
+      "id": "right-bottom",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 1.3443153160751846,
+      "maxPixels": 1.3443153160751846
+    },
+    {
+      "id": "nape-under-chin",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 2.0358202569943504,
+      "maxPixels": 2.0358202569943504
+    },
+    {
+      "id": "center-flow",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 1.9808873353051606,
+      "maxPixels": 1.9808873353051606
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.5,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/up/outline/back-crown.json",
+  "visibility": [
+    {
+      "id": "covered-crown",
+      "visibility": "visible"
+    },
+    {
+      "id": "silver-crown",
+      "visibility": "visible"
+    }
+  ]
+}

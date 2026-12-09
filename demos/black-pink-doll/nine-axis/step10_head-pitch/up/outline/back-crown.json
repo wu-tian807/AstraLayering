@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "covered-crown",
+      "part": "hair/back_hair",
+      "source": "M1156 321 C1223 276 1278 271 1349 275",
+      "target": "M1157 346 C1226 298 1279 289 1349 287",
+      "weight": 1.5
+    },
+    {
+      "id": "silver-crown",
+      "part": "hair/back_hair",
+      "source": "M1349 275 C1427 272 1510 311 1574 364",
+      "target": "M1349 287 C1427 285 1510 331 1574 389",
+      "weight": 1.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "left-mount",
+      "part": "hair/back_hair",
+      "source": [
+        1050,
+        490
+      ],
+      "target": [
+        1053,
+        525
+      ],
+      "weight": 1.0
+    },
+    {
+      "id": "right-mount",
+      "part": "hair/back_hair",
+      "source": [
+        1636,
+        486
+      ],
+      "target": [
+        1636,
+        516
+      ],
+      "weight": 1.0
+    },
+    {
+      "id": "ear-left-back",
+      "part": "hair/back_hair",
+      "source": [
+        1120,
+        860
+      ],
+      "target": [
+        1119,
+        857
+      ],
+      "weight": 1.0
+    },
+    {
+      "id": "ear-right-back",
+      "part": "hair/back_hair",
+      "source": [
+        1580,
+        865
+      ],
+      "target": [
+        1582,
+        862
+      ],
+      "weight": 1.0
+    },
+    {
+      "id": "left-lower-flow",
+      "part": "hair/back_hair",
+      "source": [
+        1190,
+        931
+      ],
+      "target": [
+        1190,
+        941
+      ],
+      "weight": 1.1
+    },
+    {
+      "id": "left-bottom",
+      "part": "hair/back_hair",
+      "source": [
+        1223,
+        956
+      ],
+      "target": [
+        1223,
+        974
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "right-lower-flow",
+      "part": "hair/back_hair",
+      "source": [
+        1550,
+        935
+      ],
+      "target": [
+        1550,
+        943
+      ],
+      "weight": 1.1
+    },
+    {
+      "id": "right-bottom",
+      "part": "hair/back_hair",
+      "source": [
+        1532,
+        980
+      ],
+      "target": [
+        1533,
+        983
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "nape-under-chin",
+      "part": "hair/back_hair",
+      "source": [
+        1343,
+        1009
+      ],
+      "target": [
+        1343,
+        1016
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "center-flow",
+      "part": "hair/back_hair",
+      "source": [
+        1344,
+        531
+      ],
+      "target": [
+        1344,
+        534
+      ],
+      "weight": 0.8
+    }
+  ]
+}

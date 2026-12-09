@@ -1,0 +1,83 @@
+{
+  "groupId": "face/eyebrows",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。按原图坐标核对两眉的 8× 参考、blend 和 edge，并在相同局部查看 face 父稿。候选在父范围内，两处修正均无上游范围限制。两眉沿刘海表面仍可辨的细线与额面眉段连续，保留这些连续线及两眉之间的间隔。\n• 画面左（角色右），约 x1145–1173、y632–641：左尖端位置接近参考，向第一条黑刘海接缝收束的过程中，下缘逐渐落到暗眉线下方的棕灰发面。将下缘上收至暗线外缘，保留尖端。第一道肤色发隙约 x1175–1189、y629–634，候选靠右过早抬起下缘，露出黑色眉线下沿，沿眉线与粉色皮肤的分界下补，再在与纵向发线交接处转向。中间深发上的细线约 x1190–1224，下缘局部包入线下发面，沿暗线下侧收窄。第二道肤色发隙约 x1225–1248 保留蓝灰眉身及上下深线和接缝折角，右接缝后约 x1248–1263 的细尾下缘局部偏低，收回暗线边缘并保留右尖端。\n• 画面右（角色左），约 x1421–1435、y631–640：左尖端进浅发接缝的候选呈直楔，边缘包入发白区。将上下边贴回深蓝细线，随其向上转入额面。额面眉身约 x1436–1494、y623–635，上缘左肩略偏高，下缘部分落到肤色中，分别回贴蓝灰眉身与额面之间的清晰分界，保留中段浅弧和实际线宽。右接缝约 x1494–1502 保留眉线穿过斜发际的转折。接缝外约 x1502–1528 的细尾下缘偏低且末尖偏下，沿浅发上的蓝灰线收窄并略抬尖端。",
+      "candidateHash": "1781fbbb519c1b164670572abc8bfcdcc2d81c268fcd3c9423b807eb9e554356",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-44-34-796Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:48:52.808Z",
+      "repairedCandidateHash": "605f882a2cb3e691984b3be351bb74757866de96ebd2be30459e26b7c9a357aa"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "放大 8 倍逐段核对原图、blend 和 edge。两眉在刘海底色上仍有可辨的连续细线，两侧尖端与中段应保持连通。父稿同区叠加显示这些眉线均在 face 范围内，候选越界检查为 0，以下均可在当前组修正。\n- 画面左眉，第一处黑发与粉色额缝的交接（原图 x≈1173–1184，y≈630–635）：候选下缘在发缘处向下折出尖角，并沿额缝底部走出一段平肩。沿参考横向黑眉线与下方粉色额面的实际接触边回收下突，顺着可见下缘的浅弧通过交接，保留黑眉线宽度。\n- 画面右眉，左侧浅发进入额面的交接（原图 x≈1432–1438，y≈633–636）：候选下缘在斜向发线旁折成小三角，折点右侧压入粉色额面。将折点略上收并沿蓝灰眉线的下缘接回额面段，保留贴浅发的细尖和交接处真实转向。",
+      "candidateHash": "605f882a2cb3e691984b3be351bb74757866de96ebd2be30459e26b7c9a357aa",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-58-36-116Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-58-36-116Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-58-36-116Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyebrows/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-58-36-116Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyebrows/previews/2026-12-05T05-58-36-116Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:07:34.634Z",
+      "repairedCandidateHash": "26a6204f7ab99672534b0d77935aecde6dc34019f550b2eddd340ec45925d08f"
+    }
+  ]
+}

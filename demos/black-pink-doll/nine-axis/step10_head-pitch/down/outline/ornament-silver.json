@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "top",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": "M 1735 489 C 1785 485 1841 491 1884 507",
+      "target": "M 1749 474 C 1798 467 1857 472 1894 485",
+      "weight": 2
+    },
+    {
+      "id": "outside",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": "M 1884 507 C 1885 592 1862 618 1822 686",
+      "target": "M 1894 485 C 1896 565 1870 610 1827 674",
+      "weight": 2
+    },
+    {
+      "id": "outer-lower",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": "M 1839 711 C 1817 744 1744 773 1695 779",
+      "target": "M 1849 699 C 1823 735 1759 761 1706 769",
+      "weight": 2
+    },
+    {
+      "id": "panel-own-edge",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": "M 1637 461 C 1678 446 1718 451 1745 459",
+      "target": "M 1638 451 C 1681 435 1725 441 1752 447",
+      "weight": 1.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "fold-cross",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1798,
+        672
+      ],
+      "target": [
+        1803,
+        660
+      ],
+      "weight": 1.6
+    },
+    {
+      "id": "panel-fold",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1740,
+        593
+      ],
+      "target": [
+        1747,
+        583
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "panel-under-hair",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "source": [
+        1685,
+        622
+      ],
+      "target": [
+        1683,
+        612
+      ],
+      "weight": 1.4
+    }
+  ]
+}

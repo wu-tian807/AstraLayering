@@ -1,0 +1,73 @@
+{
+  "groupId": "skirt_lacing/cross_lacing",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。按纯衣服图核对，当前 part 的可见归属是结头下方、两条长尾之间、低位上道横绕带以上的中央交叉带。整体定位吻合，保留同一个逻辑 part。父范围检测为 0 越界采样。以下坐标均为 2736×4096 原图坐标。\n\n- 父范围内返修：合拢上段由分路径拼接形成的假开口。独显和 4 倍边缘图在约 x1356–1367、y1798–1805 显示一条楔形漏白，纯衣服图对应上端交叠的接线。约 x1396–1403、y1851–1868 的右侧回折与相接斜带之间也出现尖细裂缝，原图轮廓在该处连续。让相接带段短搭相连，保留旁边真正露出槽底的孔形。约 (1369,1970) 的两段转接处同样存在细尖漏白，参考是连续相接边，需一并合拢。\n- 父范围内返修：中下段右侧约 x1401–1415、y2018–2042 的回折外边，叠加与边缘图显示补片绕出可见折返线，覆盖了折返与图右长尾内缘之间的槽底。沿参考折返的黑色外缘收回该凸片，短搭仅保留在实际遮挡边下。中段约 x1374–1406、y1977–1996 以斜带下边为分界，候选把下方暗弧区域描成外凸轮廓。将外缘收回到实体带边，保留与其相接的真实带段及隐蔽搭接。\n- 上游范围限制：中槽中下段约 x1367–1408、y1997–2023，参考可沿斜带从上方斜带下缘的交点跟到图右折返点。候选把交点至回折之间留成大块空白，边缘图中原图的连续斜边在色块外。父完成稿在这段同样断开。恢复该段的连续可见覆盖需要先补足父范围，按已露出的带边接入现有回折，保留真正露出槽底的间隙。",
+      "candidateHash": "8c7dd99fa76b3fe845a98be8185e0a57453f621db57dd77f914598bbb7097729",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T05-53-08-510Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T05-53-08-510Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T05-53-08-510Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T05-53-08-510Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:41:59.111Z",
+      "repairedCandidateHash": "eed3645fa71089a0307e109f27200c79d78bbeafbd667bf6bd1b70c96c12375f"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。纯衣服原图确认本 part 是结头下方、两条长尾之间、低位上道横绕带以上的中央交叉穿带。整图叠加与局部独显、叠加和边缘图显示，整体位置和宽度吻合，槽底、眼圈、横穿带、结环和两条长尾的可见范围可区分。note 已交代槽边回穿、前后遮挡、短搭及随裙腰变形。父范围检查为 0 越界采样。保留当前逻辑 part，无需整片重画。以下为 2736×4096 原图坐标。\n\n父范围内返修：合拢三处路径接合形成的尖缝。上段约 x1356–1367、y1798–1805 的楔缝对应参考中的交叠接线。右上折返约 x1390–1401、y1851–1868，候选缺口尖端沿相接带边深入，原图该处是折返压接，轮廓连续。中段约 x1369–1379、y1968–1971，候选在下方上挑带与上方回折的接合处仍露出尖缝。独显与 3 倍边缘图均可见这些缺口。让相接路径局部短搭，合拢尖缝并保留相邻真实露出槽底的空隙。\n\n上游范围限制：约 x1367–1408、y1997–2023，原图有一条连续的斜带边从中段上挑带下缘的交点斜向图右回折。候选将这条斜边与下方回折之间的带面留空，父稿边缘图显示同一段也在父范围之外。须先由上游补足父范围，再沿参考连续带边接入现有右侧回折，保留带段之间露出槽底的空隙。",
+      "candidateHash": "eed3645fa71089a0307e109f27200c79d78bbeafbd667bf6bd1b70c96c12375f",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/cross_lacing/previews/2026-12-05T07-15-31-931Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:42:37.669Z",
+      "repairedCandidateHash": "eed3645fa71089a0307e109f27200c79d78bbeafbd667bf6bd1b70c96c12375f"
+    }
+  ]
+}

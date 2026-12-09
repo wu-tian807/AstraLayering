@@ -1,0 +1,58 @@
+{
+  "groupId": "arms/arm_left/hand/middle_finger",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "放大参考、候选 blend/edge 和同位置父稿 edge 后，确认中指可见范围是食指下方、拇指甲左下方的连续指腹。请修正以下边界（原图坐标）。① 上缘从拇指左缘交点约 (1928,2320) 向左下接手外缘约 (1907,2344)，参考是上方食指与下方中指之间的暗斜弧。候选在斜弧中段偏上偏左，吃入食指色面。向右下贴回暗线靠食指一侧的外缘，保留线宽和接入手外缘时的转向。② 从 (1928,2320) 到拇指甲尖约 (1942,2333)，候选在拇指下缘暗弧的中指一侧，漏掉线宽。向右上沿贴近拇指的一侧收边，保留两条遮挡线在甲尖处的折点。③ 从甲尖向左下到约 (1924,2352)，参考右侧是前方无名指，左侧是中指指腹。候选沿深色斜弧偏左，尤其接近下方交点时漏掉线宽。向右贴到暗线靠无名指的一侧。④ 下缘应从该交点沿向左下的较浅斜接缝回到手外缘约 (1908,2364)，沿接缝下侧保留线宽。候选越过接缝，沿相邻手指的外弧和近竖向边延到约 (1920,2385)，误包接缝下方的楔形露出区域。删去该楔形，并在接缝与左侧外轮廓相交处转向。保留约 y=2344–2364 的中指左侧外缘，沿连续深色轮廓的外侧描绘。父稿同位置叠加及候选范围检查均未发现阻碍上述修正的父范围限制。",
+      "candidateHash": "12e910f1c809705fe03713def97cc6695f0227aa39c00e5a9e11aafb37b0bd33",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T10-59-48-797Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T10-59-48-797Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T10-59-48-797Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T10-59-48-797Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:10:13.464Z",
+      "repairedCandidateHash": "9f37543fa8e211e496c2066d899e1cebbaaaa3ea4dfb58e3dd9c5be2b737f1a3"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮核对了参考、候选 blend/edge 与同裁区父稿 edge。中指连续指腹的归属正确，上一轮误包的下方大块楔形已去除。仍需修正以下局部（原图坐标）。① 食指在上、中指在下的暗斜缝约 (1907,2342) 至 (1928.7,2320)，候选在中上段仍压在线身，沿暗缝向左上贴到食指侧外缘，在左端沿真实弧线接入手外缘。② 约 (1929,2320) 至 (1943,2332) 的拇指下弧，粉甲及拇指在右上、中指在左下，候选边在弧底数处压线，向右上贴到拇指侧外缘，保持甲尖交点的折转。③ 甲尖至约 (1924.8,2352.7) 的深斜缝，左上为中指、右下为前方无名指，候选在中下段仍压暗线，尤其接近下方交点处，向右下移至无名指侧线外缘。④ 从该交点到左侧外缘约 (1907,2364) 的浅斜缝，候选左半段向下鼓入相邻指腹，约 x=1910–1917 处最清楚，向上贴回浅缝下侧外缘，在浅缝实际抵达左轮廓处转折，保持明确交点。⑤ 左侧外弧约 y=2343–2363 的数段仍切入暗轮廓，沿参考中指外侧连续深边向左补足至父范围内的外缘，上下接缝处保留转向。候选无越父采样，同裁区父稿可容纳上述局部调整。",
+      "candidateHash": "9f37543fa8e211e496c2066d899e1cebbaaaa3ea4dfb58e3dd9c5be2b737f1a3",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T11-22-18-455Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T11-22-18-455Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/middle_finger/previews/2026-12-05T11-22-18-455Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:32:36.320Z",
+      "repairedCandidateHash": "093e520ca1c1b67a47ee7bd43e889d628a9197033ed2d789d9a5d4d185983618"
+    }
+  ]
+}

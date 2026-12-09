@@ -1,0 +1,114 @@
+{
+  "id": "warp/accessory/ruffle-right",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "skirt-top-outer",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 132.8228160831959,
+      "maxPixels": 132.8228160831959
+    },
+    {
+      "id": "hem-top-join",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 122.6216801694254,
+      "maxPixels": 122.6216801694254
+    },
+    {
+      "id": "hem-left-turn",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 120.76448340668055,
+      "maxPixels": 120.76448340668055
+    },
+    {
+      "id": "white-hem-knee",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 111.49454275792331,
+      "maxPixels": 111.49454275792331
+    },
+    {
+      "id": "skirt-notch",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 96.13500225757447,
+      "maxPixels": 96.13500225757447
+    },
+    {
+      "id": "bottom-outer-tip",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 90.9195403462809,
+      "maxPixels": 90.9195403462809
+    },
+    {
+      "id": "bottom-rim",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 68.14653298487254,
+      "maxPixels": 68.14653298487254
+    }
+  ],
+  "after": [
+    {
+      "id": "skirt-top-outer",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 1.8507810158269347,
+      "maxPixels": 1.8507810158269347
+    },
+    {
+      "id": "hem-top-join",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 2.0281766977042914,
+      "maxPixels": 2.0281766977042914
+    },
+    {
+      "id": "hem-left-turn",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 5.478678285982645,
+      "maxPixels": 5.478678285982645
+    },
+    {
+      "id": "white-hem-knee",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 5.079465211357639,
+      "maxPixels": 5.079465211357639
+    },
+    {
+      "id": "skirt-notch",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 5.0956744366077995,
+      "maxPixels": 5.0956744366077995
+    },
+    {
+      "id": "bottom-outer-tip",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 3.4491386660325203,
+      "maxPixels": 3.4491386660325203
+    },
+    {
+      "id": "bottom-rim",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.2716187461927555,
+      "maxPixels": 1.2716187461927555
+    }
+  ],
+  "controls": 4,
+  "smoothness": 1,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step09_head-accessories/outline/left-far-ruffle.json",
+  "visibility": []
+}

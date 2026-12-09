@@ -1,0 +1,240 @@
+{
+  "id": "pitch/7",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "cheek-clearance",
+      "samples": 75,
+      "weight": 1.75,
+      "meanPixels": 0.44026210154816475,
+      "maxPixels": 0.7334297531305991
+    },
+    {
+      "id": "inner-tip",
+      "samples": 30,
+      "weight": 2,
+      "meanPixels": 0.628165556818718,
+      "maxPixels": 0.9242688672724657
+    },
+    {
+      "id": "outer-tip",
+      "samples": 90,
+      "weight": 1.55,
+      "meanPixels": 0.3605281104632889,
+      "maxPixels": 0.5206071892493864
+    },
+    {
+      "id": "flow",
+      "samples": 41,
+      "weight": 0.7,
+      "meanPixels": 1.54984657202405,
+      "maxPixels": 3.8764456271706105
+    },
+    {
+      "id": "part-shoulder",
+      "samples": 45,
+      "weight": 2.1,
+      "meanPixels": 8.075905790975671,
+      "maxPixels": 9.844380245578003
+    },
+    {
+      "id": "part-stream",
+      "samples": 38,
+      "weight": 1.85,
+      "meanPixels": 7.081797174294762,
+      "maxPixels": 9.21241721224184
+    },
+    {
+      "id": "crown-arc",
+      "samples": 65,
+      "weight": 1.7,
+      "meanPixels": 1.6584583599290537,
+      "maxPixels": 3.6876960906260234
+    },
+    {
+      "id": "groove-contact",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.42646179528536127,
+      "maxPixels": 0.42646179528536127
+    },
+    {
+      "id": "arc-crown",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.6512618171175376,
+      "maxPixels": 0.6512618171175376
+    },
+    {
+      "id": "outer-temple",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 2.6203193867404786,
+      "maxPixels": 2.6203193867404786
+    },
+    {
+      "id": "outer-round",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 1.4913296233340594,
+      "maxPixels": 1.4913296233340594
+    },
+    {
+      "id": "inner-temple",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.6039030219390527,
+      "maxPixels": 2.6039030219390527
+    },
+    {
+      "id": "inner-eye-height",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.4365891656422156,
+      "maxPixels": 1.4365891656422156
+    },
+    {
+      "id": "tip",
+      "samples": 1,
+      "weight": 3,
+      "meanPixels": 0.18464259087349996,
+      "maxPixels": 0.18464259087349996
+    }
+  ],
+  "after": [
+    {
+      "id": "cheek-clearance",
+      "samples": 75,
+      "weight": 1.75,
+      "meanPixels": 0.451071572209156,
+      "maxPixels": 0.7106803459399139
+    },
+    {
+      "id": "inner-tip",
+      "samples": 30,
+      "weight": 2,
+      "meanPixels": 0.5307893257650306,
+      "maxPixels": 0.827001657944471
+    },
+    {
+      "id": "outer-tip",
+      "samples": 90,
+      "weight": 1.55,
+      "meanPixels": 0.3479928999868083,
+      "maxPixels": 0.6346588741550201
+    },
+    {
+      "id": "flow",
+      "samples": 41,
+      "weight": 0.7,
+      "meanPixels": 2.68477288489142,
+      "maxPixels": 7.34614014990699
+    },
+    {
+      "id": "part-shoulder",
+      "samples": 45,
+      "weight": 2.1,
+      "meanPixels": 1.668046673811148,
+      "maxPixels": 2.1294370777252345
+    },
+    {
+      "id": "part-stream",
+      "samples": 38,
+      "weight": 1.85,
+      "meanPixels": 0.506689338201448,
+      "maxPixels": 0.9909643093364815
+    },
+    {
+      "id": "crown-arc",
+      "samples": 65,
+      "weight": 1.7,
+      "meanPixels": 1.081463328739854,
+      "maxPixels": 2.860872569699484
+    },
+    {
+      "id": "groove-contact",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.5912629987093089,
+      "maxPixels": 0.5912629987093089
+    },
+    {
+      "id": "arc-crown",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 1.1812948836501178,
+      "maxPixels": 1.1812948836501178
+    },
+    {
+      "id": "outer-temple",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 0.6652627130016167,
+      "maxPixels": 0.6652627130016167
+    },
+    {
+      "id": "outer-round",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 0.6356499022767361,
+      "maxPixels": 0.6356499022767361
+    },
+    {
+      "id": "inner-temple",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.308904352197254,
+      "maxPixels": 1.308904352197254
+    },
+    {
+      "id": "inner-eye-height",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.422402384138076,
+      "maxPixels": 1.422402384138076
+    },
+    {
+      "id": "tip",
+      "samples": 1,
+      "weight": 3,
+      "meanPixels": 0.10769109345411235,
+      "maxPixels": 0.10769109345411235
+    }
+  ],
+  "controls": 25,
+  "smoothness": 0.62,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/up/outline/short-silver.json",
+  "visibility": [
+    {
+      "id": "cheek-clearance",
+      "visibility": "visible"
+    },
+    {
+      "id": "inner-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "outer-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "part-shoulder",
+      "visibility": "visible"
+    },
+    {
+      "id": "part-stream",
+      "visibility": "visible"
+    },
+    {
+      "id": "crown-arc",
+      "visibility": "visible"
+    }
+  ]
+}

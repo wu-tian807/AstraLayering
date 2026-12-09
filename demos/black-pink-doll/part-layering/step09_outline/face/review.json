@@ -1,0 +1,78 @@
+{
+  "groupId": "face",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已用整图定位，并放大参考、blend 和 edge 逐段核对额缘、两眉与眼尾、两侧发尖、双耳及下颌。face 为顶层组，无父范围限制。坐标为原图像素，左右按画面。\n1. 额缘（约 x1115–1580、y545–735）：左侧两处露肤尖顶、黑刘海尖端及右额斜向白发接缝，红边局部贴在肤色一侧，留窄缝或截短尖顶。沿发束与露肤真正相接处微移，保留各露肤楔形的尖顶和发尖折返。眉毛跨在发上的部分是可见五官，保留；两眉尖端与上缘局部曲线切入深色笔画或带入发底，尤其右眉左尖至眉身的转折，应逐侧贴可见眉线的外缘。右眼外眼角保留伸出接缝的黑色睫尖。\n2. 中央刘海下缘（约 x1315–1370、y718–736）：黑发尖右侧红边先折上，切进灰褐色发束，再斜接下一个尖端，形成参考没有的小折口。压回灰褐发束与粉色额头的真实交界，沿发束的实际底弧接到其尖端，保留粉色投影在脸内。\n3. 两侧脸颊至发尖（约 x1115–1200 与 x1494–1580、y740–883）：左颊中段红边切进肤色，右颊和白发尖上下沿局部切到发线或跨到发侧。分别贴回各自的露肤遮挡交界，沿发尖上下缘折返，保留尖端，避免把发尖圆接到下颌。\n4. 耳缘与下颌（约 x1125–1590、y855–988）：左耳三角露出区的上斜边局部切进耳肤，下边应贴粉肤与灰紫后发的分界。右耳上缘贴白发下沿，耳尖回收到可确认的粉肤末端，下缘沿耳线靠灰紫后发一侧。右耳根至右颌短斜线两边的红边夹出细缝，按实际相接的脸耳联合范围覆盖这段交线。左右颌弧离开耳根后，红边局部滑到轮廓线外的灰紫后发或灰粉邻接带，右耳根下方的短弧又切在深线靠肤侧。将前者收回明确颌线外缘，后者移到深线外缘，保留线宽与颏尖转向。脸底在眼、嘴和普通明暗下保持连续。",
+      "candidateHash": "441d622eb22d36399e79174138f2eeff730ef6a4838640474ca803561afb9d64",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T22-59-52-517Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T22-59-52-517Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T22-59-52-517Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:08:58.229Z",
+      "repairedCandidateHash": "7386b39d96194bb4d6c1fa4289674251df44c7bb0998f157545c461152e0b25c"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已用整图定位，并放大参考、blend 与 edge 核对额缘、眉梢、眼尾、两侧脸颊、发尖、双耳、下颌及颏尖。face 为顶层组。以下坐标为原图像素，左右按画面。\n1. 中央刘海下方（约 x1351–1410、y610–722），候选把宽白发尖与右侧窄白发尖之间的浅粉白发片并入脸底。参考中浅粉白片下缘有向右上回钩的深色线，线下才接粉色额头。将轮廓沿这道回钩向下收，排除发片，保留线下连续的额部和粉色投影。相邻灰褐尖端下缘（约 x1314–1367、y718–735）贴灰褐与粉色的交界，保留参考交接的小折点。\n2. 左额外侧（约 x1115–1145、y696–742）红边在入左眼尾前切入粉色露肤，向画面左上贴回黑发与露肤的斜界，再落到实际眼尾角点。左眉靠第一处露肤尖的交接（约 x1171–1188、y629–635）下缘切过深色眉线，向下包足线宽。右眉内尖（约 x1421–1435、y631–640）上缘带入少量白发底，收回蓝灰眉线外缘。右侧露肤斜界靠近白发交点（约 x1565–1580、y696–709）红边切进肤侧，沿实际斜界向白发侧微移，保留伸出的黑色睫尖。\n3. 两侧脸颊外缘（左约 x1128–1180、y797–871，右约 x1510–1572、y759–878）红边在数段落于粉肤内侧，沿各自的深色遮挡线向发侧贴回。右白发尖下沿靠耳上方（约 x1526–1554、y871–880）红边局部压进白发，向下贴白发与耳肤的交界，维持尖端折返。\n4. 左耳下缘（约 x1134–1163、y884–890）红边滑到灰紫后发侧，向上收回粉肤与灰紫后发的界线。右耳下缘在耳根接下颌处（约 x1520–1530、y890–898）有小折跳，沿连续的脸耳联合外缘衔接，保留耳根转向。左右颌中段（约 x1213–1276、x1426–1480，y932–965）红边仍局部滑到颌线外的灰粉邻接带，向脸侧收至明确颌线的外缘，保留线宽和颏尖；眼、口及普通明暗下的脸底保持连续。",
+      "candidateHash": "7386b39d96194bb4d6c1fa4289674251df44c7bb0998f157545c461152e0b25c",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/previews/2026-12-04T23-21-31-473Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:30:21.709Z",
+      "repairedCandidateHash": "4c14f8aceb0fff3c60e7efbfc13600e88ecd0ea9354f4c9f89d5e433870557eb"
+    }
+  ]
+}

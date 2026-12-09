@@ -1,0 +1,92 @@
+{
+  "source_kra": "raster-layering/step01/character-depth.kra",
+  "saved_kra": "raster-layering/step02/character-soft-edges.kra",
+  "exported_png": "raster-layering/step02/character-soft-edges.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "paint_layers": 66,
+  "native_groups": 3,
+  "native_transparency_masks": 3,
+  "node_count": 72,
+  "source_order_names_uuids_and_default_state_identical": true,
+  "source_mask_selection_identical": true,
+  "all_reopened_layer_pixels_identical": true,
+  "all_reopened_node_bounds_identical": true,
+  "reopened_png_pixels_equal_before_reopen": true,
+  "default_png_identical_after_aperture_tests": true,
+  "masks": [
+    {
+      "name": "face/mouth | 参考开口",
+      "parent": "{41afac64-50aa-4651-aa71-b88479b34961}",
+      "uuid": "{e91a5245-7416-42c4-a59f-85d1af90ad22}",
+      "box": [
+        1311,
+        887,
+        70,
+        35
+      ],
+      "sha256": "a9f6dc7b344cec8d8ca17be7aae1a10f6238e8ba2f959f411bf84a7fc866dab2"
+    },
+    {
+      "name": "face/eyes/eye_left | 参考睁眼",
+      "parent": "{b1aa629d-16bb-4ca2-9e57-bae3ab003b5f}",
+      "uuid": "{6eada706-6f3b-41d1-b15c-0b3e96499234}",
+      "box": [
+        1411,
+        729,
+        137,
+        97
+      ],
+      "sha256": "174d2e998cd13a15e8a351953c58207847947ccd6ff1dc8e36f2398fc82a341a"
+    },
+    {
+      "name": "face/eyes/eye_right | 参考睁眼",
+      "parent": "{94358cc0-7f70-4909-96d5-c19a5bd22477}",
+      "uuid": "{504b8214-f69c-4ac4-a44b-9538b445a1db}",
+      "box": [
+        1142,
+        726,
+        134,
+        100
+      ],
+      "sha256": "4e77b2d4b22d58d781425fd308dd5714fc74c379f85b120fb737cc1456633152"
+    }
+  ],
+  "updated_layers": [
+    "hair/ponytail/ponytail_left/outer_lock",
+    "hair/ponytail/ponytail_right/outer_lock",
+    "hair/ponytail/ponytail_left/main_lock",
+    "hair/ponytail/ponytail_right/main_lock",
+    "hair/back_hair",
+    "legs/leg_left",
+    "legs/leg_right",
+    "pelvis",
+    "arms/arm_left/hand/middle_finger",
+    "arms/arm_left/hand/index_finger",
+    "arms/arm_left/hand/ring_finger",
+    "arms/arm_left/hand/palm",
+    "arms/arm_left/forearm",
+    "arms/arm_left/upper_arm",
+    "arms/arm_right/hand/middle_finger",
+    "arms/arm_right/hand/index_finger",
+    "arms/arm_right/hand/ring_finger",
+    "arms/arm_right/forearm",
+    "arms/arm_right/upper_arm",
+    "body/torso",
+    "neck",
+    "face/ears/ear_left",
+    "face/ears/ear_right",
+    "face/mouth/mouth_interior",
+    "face/eyes/eye_left/sclera",
+    "face/eyes/eye_left/iris",
+    "face/eyes/eye_left/eyelid_crease",
+    "face/eyes/eye_right/sclera",
+    "face/eyes/eye_right/iris",
+    "face/eyes/eye_right/eyelid_crease",
+    "hair/bangs/lock_right",
+    "hair/bangs/lock_center/main_lock",
+    "hair/ahoge"
+  ]
+}

@@ -1,0 +1,796 @@
+{
+  "image": "clothing-raster-layering/step01/workspace/review02/default.png",
+  "reference": "clothing-part-layering/references/clothing.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "clothing-raster-layering/step01/review-02-evidence/composite/marked.png",
+  "manifest": "clothing-raster-layering/step01/review-02-evidence/composite/regions.json",
+  "regions": [
+    {
+      "id": "R01",
+      "bounds": [
+        514,
+        2864,
+        1715,
+        258
+      ],
+      "layers": [
+        "038  underskirt"
+      ],
+      "description": "白衬裙的卷口变成浅灰白碎块，折回边线和侧面不连。",
+      "crop": [
+        496,
+        2846,
+        1751,
+        294
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R01-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R01-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R01-comparison.png"
+      }
+    },
+    {
+      "id": "R04",
+      "bounds": [
+        552,
+        2465,
+        566,
+        325
+      ],
+      "layers": [
+        "046  high_waisted_skirt/upper_skirt_tier"
+      ],
+      "description": "图左短裙卷口有切碎的小尖、薄尖和两道边。",
+      "crop": [
+        534,
+        2447,
+        602,
+        361
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R04-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R04-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R04-comparison.png"
+      }
+    },
+    {
+      "id": "R05",
+      "bounds": [
+        1010,
+        1960,
+        910,
+        565
+      ],
+      "layers": [
+        "046  high_waisted_skirt/upper_skirt_tier"
+      ],
+      "description": "中央至右髋多道原有褶边简化成等宽深带，右侧上端数道褶线漏画。",
+      "crop": [
+        992,
+        1942,
+        946,
+        601
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R05-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R05-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R05-comparison.png"
+      }
+    },
+    {
+      "id": "R06",
+      "bounds": [
+        1535,
+        2195,
+        118,
+        161
+      ],
+      "layers": [
+        "042  skirt_right_overlay",
+        "049  skirt_right_overlay",
+        "065  skirt_waist_straps"
+      ],
+      "description": "粉斜叠片顶端白边双线，下分片接缝旁有白三角。",
+      "crop": [
+        1517,
+        2177,
+        154,
+        197
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R06-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R06-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R06-comparison.png"
+      }
+    },
+    {
+      "id": "R07",
+      "bounds": [
+        1740,
+        2510,
+        180,
+        350
+      ],
+      "layers": [
+        "042  skirt_right_overlay"
+      ],
+      "description": "上扣片下方的粉片斜边变成多余的亮白边，末端越过暗包边。",
+      "crop": [
+        1722,
+        2492,
+        216,
+        386
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R07-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R07-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R07-comparison.png"
+      }
+    },
+    {
+      "id": "R08",
+      "bounds": [
+        1313,
+        1740,
+        121,
+        485
+      ],
+      "layers": [
+        "054  skirt_lacing/cross_lacing",
+        "060  skirt_lacing/cross_lacing",
+        "056  high_waisted_skirt/fitted_waist"
+      ],
+      "description": "中槽系带的交叉拓扑和穿入次序与参考不符，槽内出现圆头和悬空端。",
+      "crop": [
+        1295,
+        1722,
+        157,
+        521
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R08-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R08-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R08-comparison.png"
+      }
+    },
+    {
+      "id": "R10",
+      "bounds": [
+        1187,
+        1720,
+        380,
+        275
+      ],
+      "layers": [
+        "079  skirt_lacing/left_bow_loop",
+        "080  skirt_lacing/right_bow_loop"
+      ],
+      "description": "两环自己的翻折边和内壁明暗丢失，孔底轮廓简化。",
+      "crop": [
+        1169,
+        1702,
+        416,
+        311
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R10-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R10-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R10-comparison.png"
+      }
+    },
+    {
+      "id": "R11",
+      "bounds": [
+        1220,
+        1680,
+        303,
+        84
+      ],
+      "layers": [
+        "057  skirt_lacing/horizontal_lacing",
+        "058  skirt_lacing/waist_eyelets",
+        "082  skirt_lacing/horizontal_lacing"
+      ],
+      "description": "腰眼边缘发毛且缺孔侧，相关横带合看上下缘有台阶。",
+      "crop": [
+        1202,
+        1662,
+        339,
+        120
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R11-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R11-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R11-comparison.png"
+      }
+    },
+    {
+      "id": "R12",
+      "bounds": [
+        868,
+        2056,
+        275,
+        191
+      ],
+      "layers": [
+        "009  skirt_waist_straps",
+        "065  skirt_waist_straps"
+      ],
+      "description": "图左两道回带根部一个针尖、一个平截，近侧上带有折台。",
+      "crop": [
+        850,
+        2038,
+        311,
+        227
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R12-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R12-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R12-comparison.png"
+      }
+    },
+    {
+      "id": "R13",
+      "bounds": [
+        1760,
+        2073,
+        235,
+        270
+      ],
+      "layers": [
+        "009  skirt_waist_straps",
+        "065  skirt_waist_straps"
+      ],
+      "description": "图右两道回带中有异物线、深浅拼块和叠边。",
+      "crop": [
+        1742,
+        2055,
+        271,
+        306
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R13-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R13-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R13-comparison.png"
+      }
+    },
+    {
+      "id": "R14",
+      "bounds": [
+        1895,
+        2174,
+        214,
+        288
+      ],
+      "layers": [
+        "033  right_skirt_buckle_tabs/upper_buckle_tab",
+        "073  right_skirt_buckle_tabs/upper_buckle_tab"
+      ],
+      "description": "上挂片根部出现矩形补丁和腰带残线，外侧斜缝有台阶。",
+      "crop": [
+        1877,
+        2156,
+        250,
+        324
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R14-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R14-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R14-comparison.png"
+      }
+    },
+    {
+      "id": "R16",
+      "bounds": [
+        921,
+        2088,
+        133,
+        174
+      ],
+      "layers": [
+        "044  left_skirt_tag/suspension_tabs",
+        "062  left_skirt_tag/suspension_tabs",
+        "067  left_skirt_tag/suspension_tabs"
+      ],
+      "description": "吊条下端脱离原有金属白尖，分层接点发毛。",
+      "crop": [
+        903,
+        2070,
+        169,
+        210
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R16-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R16-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R16-comparison.png"
+      }
+    },
+    {
+      "id": "R17",
+      "bounds": [
+        748,
+        2208,
+        348,
+        347
+      ],
+      "layers": [
+        "070  left_skirt_tag/tag_plate"
+      ],
+      "description": "红牌面有硬红块和重复像素线，白侧边失去连续厚度。",
+      "crop": [
+        730,
+        2190,
+        384,
+        383
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R17-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R17-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R17-comparison.png"
+      }
+    },
+    {
+      "id": "R18",
+      "bounds": [
+        765,
+        2100,
+        160,
+        151
+      ],
+      "layers": [
+        "074  left_hip_ring",
+        "025  cropped_jacket/right_sleeve/sleeve_body",
+        "046  high_waisted_skirt/upper_skirt_tier"
+      ],
+      "description": "白环孔后出现明显灰黑楔，环唇有粗灰像素边。",
+      "crop": [
+        747,
+        2082,
+        196,
+        187
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R18-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R18-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R18-comparison.png"
+      }
+    },
+    {
+      "id": "R19",
+      "bounds": [
+        1224,
+        830,
+        298,
+        99
+      ],
+      "layers": [
+        "001  neck_band",
+        "098  neck_band"
+      ],
+      "description": "前后颈带拼成两条粉灰口线，口角有台阶。",
+      "crop": [
+        1206,
+        812,
+        334,
+        135
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R19-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R19-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R19-comparison.png"
+      }
+    },
+    {
+      "id": "R20",
+      "bounds": [
+        1045,
+        956,
+        654,
+        191
+      ],
+      "layers": [
+        "093  blouse/left_collar_flap",
+        "094  blouse/right_collar_flap"
+      ],
+      "description": "两片白翻领的下弧薄边断细，折口与领尖的自有厚度变浅。",
+      "crop": [
+        1027,
+        938,
+        690,
+        227
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R20-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R20-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R20-comparison.png"
+      }
+    },
+    {
+      "id": "R21",
+      "bounds": [
+        1311,
+        973,
+        124,
+        96
+      ],
+      "layers": [
+        "052  blouse/bodice",
+        "093  blouse/left_collar_flap",
+        "094  blouse/right_collar_flap"
+      ],
+      "description": "领口下缺中央单接线，出现两条直线撑出矩形门襟。",
+      "crop": [
+        1293,
+        955,
+        160,
+        132
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R21-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R21-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R21-comparison.png"
+      }
+    },
+    {
+      "id": "R22",
+      "bounds": [
+        1321,
+        1586,
+        108,
+        76
+      ],
+      "layers": [
+        "052  blouse/bodice"
+      ],
+      "description": "底扣圆下缘被横向切断，两侧竖边在同一高度变宽。",
+      "crop": [
+        1303,
+        1568,
+        144,
+        112
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R22-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R22-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R22-comparison.png"
+      }
+    },
+    {
+      "id": "R23",
+      "bounds": [
+        1068,
+        1285,
+        610,
+        288
+      ],
+      "layers": [
+        "085  chest_bow/left_lower_flap",
+        "086  chest_bow/right_lower_flap"
+      ],
+      "description": "胸结双下叠片出现额外内锯口，折回边线减薄。",
+      "crop": [
+        1050,
+        1267,
+        646,
+        324
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R23-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R23-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R23-comparison.png"
+      }
+    },
+    {
+      "id": "R25",
+      "bounds": [
+        1850,
+        1373,
+        99,
+        173
+      ],
+      "layers": [
+        "024  cropped_jacket/left_sleeve/sleeve_body",
+        "108  cropped_jacket/jacket_body",
+        "101  jacket_right_chest_badge",
+        "110  jacket_right_chest_badge"
+      ],
+      "description": "图右胸瓣环孔透出背景并伴随腋下重复折线。",
+      "crop": [
+        1832,
+        1355,
+        135,
+        209
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R25-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R25-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R25-comparison.png"
+      }
+    },
+    {
+      "id": "R26",
+      "bounds": [
+        1719,
+        1350,
+        229,
+        244
+      ],
+      "layers": [
+        "101  jacket_right_chest_badge",
+        "110  jacket_right_chest_badge"
+      ],
+      "description": "图右白瓣自身的扇瓣外沿出现厚灰横切面、黑角及双线。",
+      "crop": [
+        1701,
+        1332,
+        265,
+        280
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R26-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R26-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R26-comparison.png"
+      }
+    },
+    {
+      "id": "R27",
+      "bounds": [
+        848,
+        1388,
+        135,
+        164
+      ],
+      "layers": [
+        "108  cropped_jacket/jacket_body",
+        "103  jacket_drawcords/right_drawcord/short_tail",
+        "104  jacket_drawcords/right_drawcord/long_tail",
+        "112  jacket_drawcords/right_drawcord/short_tail",
+        "113  jacket_drawcords/right_drawcord/long_tail"
+      ],
+      "description": "图左抽带白面吃进拉链齿，前襟独显齿下另有灰白残条。",
+      "crop": [
+        830,
+        1370,
+        171,
+        200
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R27-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R27-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R27-comparison.png"
+      }
+    },
+    {
+      "id": "R28",
+      "bounds": [
+        1713,
+        1388,
+        174,
+        170
+      ],
+      "layers": [
+        "108  cropped_jacket/jacket_body",
+        "102  jacket_drawcords/left_drawcord",
+        "114  jacket_drawcords/left_drawcord"
+      ],
+      "description": "图右齿带在绳根处出现粗灰双边和断齿。",
+      "crop": [
+        1695,
+        1370,
+        210,
+        206
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R28-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R28-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R28-comparison.png"
+      }
+    },
+    {
+      "id": "R29",
+      "bounds": [
+        1601,
+        1979,
+        126,
+        178
+      ],
+      "layers": [
+        "105  jacket_zipper_pull/zipper_slider",
+        "108  cropped_jacket/jacket_body",
+        "120  jacket_zipper_pull/pull_ring",
+        "122  jacket_zipper_pull/zipper_slider",
+        "124  jacket_zipper_pull/pendant"
+      ],
+      "description": "拉头、方环边线断碎，内圈右侧露出短摆垂直黑边。",
+      "crop": [
+        1583,
+        1961,
+        162,
+        214
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R29-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R29-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R29-comparison.png"
+      }
+    },
+    {
+      "id": "R30",
+      "bounds": [
+        1764,
+        1510,
+        123,
+        137
+      ],
+      "layers": [
+        "108  cropped_jacket/jacket_body"
+      ],
+      "description": "右前襟白斜记号有断线、碎点和额外的黑楔。",
+      "crop": [
+        1746,
+        1492,
+        159,
+        173
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R30-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R30-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R30-comparison.png"
+      }
+    },
+    {
+      "id": "R31",
+      "bounds": [
+        600,
+        1173,
+        312,
+        448
+      ],
+      "layers": [
+        "025  cropped_jacket/right_sleeve/sleeve_body"
+      ],
+      "description": "图左肩白条扩宽上折，顶端有红尖和接片痕，邻近本体斜褶漏画。",
+      "crop": [
+        582,
+        1155,
+        348,
+        484
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R31-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R31-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R31-comparison.png"
+      }
+    },
+    {
+      "id": "R32",
+      "bounds": [
+        1892,
+        1234,
+        268,
+        342
+      ],
+      "layers": [
+        "024  cropped_jacket/left_sleeve/sleeve_body"
+      ],
+      "description": "图右肩白条首段变宽并起折，袖山内有突兀深红拼片。",
+      "crop": [
+        1874,
+        1216,
+        304,
+        378
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R32-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R32-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R32-comparison.png"
+      }
+    },
+    {
+      "id": "R33",
+      "bounds": [
+        370,
+        1740,
+        357,
+        300
+      ],
+      "layers": [
+        "025  cropped_jacket/right_sleeve/sleeve_body",
+        "021  left_sleeve_buckle_strap",
+        "031  left_sleeve_buckle_strap"
+      ],
+      "description": "图左斜纹宽面角上有切齐的黑三角，窄条在袖扣根变钝。",
+      "crop": [
+        352,
+        1722,
+        393,
+        336
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R33-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R33-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R33-comparison.png"
+      }
+    },
+    {
+      "id": "R34",
+      "bounds": [
+        2042,
+        1735,
+        363,
+        311
+      ],
+      "layers": [
+        "024  cropped_jacket/left_sleeve/sleeve_body",
+        "022  right_sleeve_buckle_strap",
+        "034  right_sleeve_buckle_strap"
+      ],
+      "description": "图右宽斜纹的色阶在垂直拼界处跳变，窄纹穿袖扣处出现横向缺口。",
+      "crop": [
+        2024,
+        1717,
+        399,
+        347
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R34-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R34-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R34-comparison.png"
+      }
+    },
+    {
+      "id": "R35",
+      "bounds": [
+        233,
+        2400,
+        333,
+        331
+      ],
+      "layers": [
+        "025  cropped_jacket/right_sleeve/sleeve_body",
+        "018  cropped_jacket/right_sleeve/cuff"
+      ],
+      "description": "图左鼓袖到腕的原斜褶消失，收边有平行红线。",
+      "crop": [
+        215,
+        2382,
+        369,
+        367
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R35-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R35-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R35-comparison.png"
+      }
+    },
+    {
+      "id": "R36",
+      "bounds": [
+        2146,
+        2400,
+        353,
+        345
+      ],
+      "layers": [
+        "024  cropped_jacket/left_sleeve/sleeve_body",
+        "017  cropped_jacket/left_sleeve/cuff"
+      ],
+      "description": "图右鼓袖近腕原折线没接到口角，暗形圆滑成团。",
+      "crop": [
+        2128,
+        2382,
+        389,
+        381
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/composite/R36-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/composite/R36-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/composite/R36-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

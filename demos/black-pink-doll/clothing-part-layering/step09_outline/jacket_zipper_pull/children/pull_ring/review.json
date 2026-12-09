@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_zipper_pull/pull_ring",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。由纯衣服图确认图右开襟末端的方环归属。以原图坐标 [1609,1997,103,166] 放大核对，上方两侧弧肩、左右斜直边、下横杆和贯通开口均与参考吻合。上端与拉链头挂舌、下端与坠片短连接片各有遮挡搭接，搭接处横杆保持连续；环孔保留可见的后方短摆，拉链头与坠片的独立可见轮廓未被纳入。整体叠加核对了位置和比例，父稿叠加及范围检查均通过，越界采样为 0。note 与参考所示的前后遮挡、环的随动支点及独立转动职责一致，无需返修。",
+      "candidateHash": "f687838007aa312eb68a1aedcdd2b31f28b49dbc0dbcda03023f18b1de2abbb6",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/previews/2026-12-05T05-46-57-638Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/previews/2026-12-05T05-46-57-638Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/previews/2026-12-05T05-46-57-638Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_zipper_pull.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pull_ring/previews/2026-12-05T05-46-57-638Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:35:46.681Z"
+    }
+  ]
+}

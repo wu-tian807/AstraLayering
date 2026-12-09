@@ -1,0 +1,88 @@
+{
+  "groupId": "high_waisted_skirt",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。high_waisted_skirt 为顶层 group，无父范围限制。保留已对齐的衬衣下缘接缝、主腰身及大部分上层卷褶，可局部返修。\n1. 图右腰侧，上低位横带与下低位横带之间，约 x=1580–1925、y=2225–2320。叠加图中候选右端沿第一道低位横带上沿转回斜叠片内缘，留下大片未覆盖区。纯衣服图中，靠右外侧的深色纵向腰褶在横带下方再次露出，与带上腰褶连续，直到可见的弧形收边。请补画腰身在两道横带之间露出的连续布面，从外套短摆下沿的腰侧接续，沿参考里的腰褶外缘及弧形收边收形，并保留穿过低位带和拉链坠片下方的必要搭接。以斜叠片浅色滚边、横带和扣带挂片的实际遮挡关系为界，保留当前上层裙口与侧叠片的独立归属。\n2. 图左短裙口，约 x=660–820、y=2625–2720。放大边缘图中，经过白色线环上部的候选斜线与原图短裙口的黑色弧形实体边分离，中段切掉一条可见卷边；在挂绳右侧应继续接到相邻褶的斜向相接边。沿线环两侧露出的实体弧重描，挂绳遮住处平滑接续，保留线环本身的独立归属。\n3. 请同步更新 note，明确束腰段贴在腰腹前方及衬衣下缘收入腰口的搭接，低位横绕带和右侧拉链坠片位于腰身前方，并说明本组腰侧布面在横带遮挡处连续、与裙腰共同随动。保留现有的上层卷褶连续关系及与长裙层、侧叠片的分界。",
+      "candidateHash": "cf503a47206544ea455169715883a1b36d6032b947fb8f4c05d36617101c2b7f",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-04-35-446Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:26:11.863Z",
+      "repairedCandidateHash": "0a377f80eb546460435b80c98279dbfaf69a3e9c026d88de05cf088517d07310"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。高腰束腰、中央系绳槽布底和上层短褶裙的主体位置与比例成立，较长深裙层、白内裙及两条后垂片没有被整体并入。本组无需重画，处理图右接缝和 note 即可。此节点为顶层组，无父 SVG 或上游范围限制。\n\n1. 图右双道低位横绕带附近（原图约 x1568–1630、y2205–2345），原参考在上道带上方与两带之间露出同一斜叠片的白细边，带下继续接到粉边。边缘图显示当前轮廓在带内折转后，沿带下斜线切入白细边的可见面。把带下可见段对齐主裙深布与白细边的实际交界，使白边和粉边的可见面归斜叠片。双带和拉链坠遮挡处可保留短搭接。note 同时说明白细边在两处露出以及与带下主体的连续关系，并写清它与裙腰布的分界和前后关系。\n\n2. note 补齐可见的左侧遮挡与随动。原参考在约 x790–940、y2080–2250 显示白环横跨红袖与深色上层裙侧斜边，裙侧位于袖内缘前、白环后；约 x660–1085、y2220–2765 的裙牌悬在上层裙面前，线环跨过短裙口落到长裙层前。请写出沿左侧斜边与袖内缘的短搭接、白环与左裙侧的随动锚点、裙牌随左腰支点且牌身和线环保留相对摆动，以及上短裙与长裙层共用裙根、沿几处可见卷口保留短搭接。被环、牌和外套遮住的裙布接续留给补全，无需在当前轮廓上沿这些附件描空。",
+      "candidateHash": "0a377f80eb546460435b80c98279dbfaf69a3e9c026d88de05cf088517d07310",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/previews/2026-12-04T23-40-25-182Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:59:51.031Z",
+      "repairedCandidateHash": "72d8051f597fe0ed5dd897b1aadead5d6132fd4a455cbf2054b9b20be2871835"
+    }
+  ]
+}

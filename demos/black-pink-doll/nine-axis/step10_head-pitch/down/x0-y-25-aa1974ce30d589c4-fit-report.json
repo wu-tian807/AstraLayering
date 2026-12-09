@@ -1,0 +1,152 @@
+{
+  "id": "pitch/3",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "crown-silhouette",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 13.604847738615302,
+      "maxPixels": 15.269098274305597
+    },
+    {
+      "id": "sweep-silhouette",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 18.184149194699117,
+      "maxPixels": 44.721360008217985
+    },
+    {
+      "id": "pink-flow",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 57.0829401124738,
+      "maxPixels": 65.06919583773522
+    },
+    {
+      "id": "lower-point",
+      "samples": 90,
+      "weight": 2,
+      "meanPixels": 34.97139499871642,
+      "maxPixels": 43.73786172975964
+    },
+    {
+      "id": "cheek-side-point",
+      "samples": 48,
+      "weight": 1.5,
+      "meanPixels": 49.457719445342,
+      "maxPixels": 55.08175602571119
+    },
+    {
+      "id": "crown-flow",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 14.546436657754226,
+      "maxPixels": 49.49747142097733
+    },
+    {
+      "id": "parting",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 43.046486434189774,
+      "maxPixels": 43.046486434189774
+    },
+    {
+      "id": "strand-turn",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 47.00000000001714,
+      "maxPixels": 47.00000000001714
+    }
+  ],
+  "after": [
+    {
+      "id": "crown-silhouette",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 15.962256841501407,
+      "maxPixels": 35.52742711568664
+    },
+    {
+      "id": "sweep-silhouette",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 7.94827680749469,
+      "maxPixels": 15.553349244844684
+    },
+    {
+      "id": "pink-flow",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 17.394324281363104,
+      "maxPixels": 37.65322691409674
+    },
+    {
+      "id": "lower-point",
+      "samples": 90,
+      "weight": 2,
+      "meanPixels": 7.539994503068609,
+      "maxPixels": 19.952643185325968
+    },
+    {
+      "id": "cheek-side-point",
+      "samples": 48,
+      "weight": 1.5,
+      "meanPixels": 2.106879508638859,
+      "maxPixels": 5.080581682398608
+    },
+    {
+      "id": "crown-flow",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 11.458333144919967,
+      "maxPixels": 18.071212085633203
+    },
+    {
+      "id": "parting",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 1.8340968862690894,
+      "maxPixels": 1.8340968862690894
+    },
+    {
+      "id": "strand-turn",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 29.663859939262306,
+      "maxPixels": 29.663859939262306
+    }
+  ],
+  "controls": 25,
+  "smoothness": 4,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/side-dark.json",
+  "visibility": [
+    {
+      "id": "crown-silhouette",
+      "visibility": "visible"
+    },
+    {
+      "id": "sweep-silhouette",
+      "visibility": "visible"
+    },
+    {
+      "id": "pink-flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "lower-point",
+      "visibility": "visible"
+    },
+    {
+      "id": "cheek-side-point",
+      "visibility": "visible"
+    },
+    {
+      "id": "crown-flow",
+      "visibility": "visible"
+    }
+  ]
+}

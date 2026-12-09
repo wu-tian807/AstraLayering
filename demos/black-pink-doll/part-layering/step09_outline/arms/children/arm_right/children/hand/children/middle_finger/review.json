@@ -1,0 +1,57 @@
+{
+  "groupId": "arms/arm_right/hand/middle_finger",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "以原图坐标 [695,2298,66,76] 的 8 倍参考、blend、edge 及同窗父稿 edge 核对。可见中指是粉红拇指尖右下、食指下方、无名指右侧的连续指腹。候选范围检查为 0 越界，但父内有两处可修：① 从拇指尖右侧交点约 (727,2319) 到食指末端凹口约 (747,2341)，红边压在食指与中指的深色斜缝中，向上、朝食指一侧贴到清晰线条的外缘，保留凹口转向。② 从拇指尖下方约 (713,2333) 到无名指侧三线交点约 (734,2360)，红边贴在深色弧缝的中指侧，向画面左下移至该线的无名指侧外缘，并接到三线交点。下斜段内侧为中指指腹、外侧为下方露出的窄指片，沿清晰暗线下缘维持至右侧交点。另有上游范围限制：约 y=2343–2361 的右侧对背景外弧，父稿红边与候选基本重合，参考中连续的深粉褐外轮廓还向右露出一窄条，至下端折转处收回；该窄条在父稿外，当前修正以父边为限。拇指遮住的近段留待补全。",
+      "candidateHash": "fb71de19cb9d67934d6748cc7d3bf9c1c1eb9b4be465c1bb77a005039814a348",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T10-56-56-522Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T10-56-56-522Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T10-56-56-522Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T10-56-56-522Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:08:59.984Z",
+      "repairedCandidateHash": "b917634c0d3e5543cde306dcdbd828536f94f4adadafce423bef1ae530e224b8"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "以原图坐标 [700,2308,56,67] 的 8 倍参考、blend、edge 和同窗父稿 edge 复核。中指可见范围为粉红拇指尖右下、食指下方、无名指右侧的连续指腹。拇指遮挡边止于甲尖与叠指缝的交点；上斜边已沿食指侧的暗线外缘接入右上小凹口；左下弧已沿无名指侧暗线外缘接至三线交点；下斜边沿中指与下方窄指片之间的暗线下缘接到右侧折点。候选的父范围检查为零越界。约 y=2343–2361 的右侧对背景外弧仍有一条连续深粉褐轮廓露在父边右侧，同窗父稿 edge 显示候选已贴到该处的父边，缺漏来自上游范围。近根和拇指下的隐藏段留待补全。",
+      "candidateHash": "b917634c0d3e5543cde306dcdbd828536f94f4adadafce423bef1ae530e224b8",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T11-21-11-914Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T11-21-11-914Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/middle_finger/previews/2026-12-05T11-21-11-914Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:30:58.435Z"
+    }
+  ]
+}

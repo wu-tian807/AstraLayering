@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_lapel_fittings/left_lapel_eyelet",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮。纯衣服参考确认本 part 为角色左侧（图右）红色翻领折端上的单枚斜椭圆眼圈，范围约为原图 x=1884–1982、y=1262–1367。整体叠加确认归属正确，5 倍局部叠加及边缘图覆盖整圈，外轮廓沿上缘、右缘及左下侧厚闭合，与参考的位置、倾角和比例相符。折端布边、相邻黑条、下方齿带和胸饰均在轮廓外。中心灰紫椭圆在参考中未露出下方红色翻领，也无抽带或人体穿过，按配件实体内部处理。独显为单一连续轮廓，父稿对应外缘路径一致，范围检查无越界。note 的贴合范围、折端下方遮挡、前后关系及随左翻领折端运动的描述与参考一致。无确认需返修的问题。",
+      "candidateHash": "fef07e623fcc57d9bccba3e70901abee320afd7804a502c8c1b6e83a0694d2d5",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/previews/2026-12-05T05-51-03-107Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/previews/2026-12-05T05-51-03-107Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/previews/2026-12-05T05-51-03-107Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/left_lapel_eyelet/previews/2026-12-05T05-51-03-107Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:40:22.808Z"
+    }
+  ]
+}

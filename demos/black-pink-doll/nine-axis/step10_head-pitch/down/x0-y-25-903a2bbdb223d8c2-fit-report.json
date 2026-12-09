@@ -1,0 +1,94 @@
+{
+  "id": "pitch/5",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "left-cap",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 11.707626073270085,
+      "maxPixels": 12.86484332042415
+    },
+    {
+      "id": "right-cap",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 9.837450555162144,
+      "maxPixels": 10.620400991677787
+    },
+    {
+      "id": "center-cap",
+      "samples": 1,
+      "weight": 3,
+      "meanPixels": 8.000000873050837,
+      "maxPixels": 8.000000873050837
+    },
+    {
+      "id": "dark-nape-overlap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 32.000002741480905,
+      "maxPixels": 32.000002741480905
+    },
+    {
+      "id": "silver-nape-overlap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 37.00000186534459,
+      "maxPixels": 37.00000186534459
+    }
+  ],
+  "after": [
+    {
+      "id": "left-cap",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 1.0988794982445005,
+      "maxPixels": 3.0281890679245036
+    },
+    {
+      "id": "right-cap",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 1.112872175222098,
+      "maxPixels": 4.098572931351758
+    },
+    {
+      "id": "center-cap",
+      "samples": 1,
+      "weight": 3,
+      "meanPixels": 0.7456409154268775,
+      "maxPixels": 0.7456409154268775
+    },
+    {
+      "id": "dark-nape-overlap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 1.6977526145531534,
+      "maxPixels": 1.6977526145531534
+    },
+    {
+      "id": "silver-nape-overlap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.3139053995138634,
+      "maxPixels": 2.3139053995138634
+    }
+  ],
+  "controls": 25,
+  "smoothness": 8,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/back-crown.json",
+  "visibility": [
+    {
+      "id": "left-cap",
+      "visibility": "visible"
+    },
+    {
+      "id": "right-cap",
+      "visibility": "visible"
+    }
+  ]
+}

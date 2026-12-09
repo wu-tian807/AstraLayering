@@ -1,0 +1,135 @@
+{
+  "id": "corners/4",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "crown-silhouette",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 9.324283923085327,
+      "maxPixels": 16.02261590997223
+    },
+    {
+      "id": "sweep-silhouette",
+      "samples": 128,
+      "weight": 1.1,
+      "meanPixels": 18.995217381435683,
+      "maxPixels": 28.123329054146378
+    },
+    {
+      "id": "long-tip",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 7.045928039880117,
+      "maxPixels": 10.459574278385842
+    },
+    {
+      "id": "middle-tip",
+      "samples": 79,
+      "weight": 1,
+      "meanPixels": 9.942506052483141,
+      "maxPixels": 13.447794722460863
+    },
+    {
+      "id": "crown-flow",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 7.6751003274782,
+      "maxPixels": 13.868951079317693
+    },
+    {
+      "id": "parting",
+      "samples": 1,
+      "weight": 0.85,
+      "meanPixels": 12.847369497740367,
+      "maxPixels": 12.847369497740367
+    },
+    {
+      "id": "silver-streak",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 13.089574713072606,
+      "maxPixels": 13.089574713072606
+    }
+  ],
+  "after": [
+    {
+      "id": "crown-silhouette",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 2.708055719191175,
+      "maxPixels": 4.737322044384007
+    },
+    {
+      "id": "sweep-silhouette",
+      "samples": 128,
+      "weight": 1.1,
+      "meanPixels": 3.784667510286196,
+      "maxPixels": 7.680217486775685
+    },
+    {
+      "id": "long-tip",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 4.542884553766442,
+      "maxPixels": 8.124361671625183
+    },
+    {
+      "id": "middle-tip",
+      "samples": 79,
+      "weight": 1,
+      "meanPixels": 3.1532583812766797,
+      "maxPixels": 3.957790704762926
+    },
+    {
+      "id": "crown-flow",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 2.475943577091611,
+      "maxPixels": 5.117788626032504
+    },
+    {
+      "id": "parting",
+      "samples": 1,
+      "weight": 0.85,
+      "meanPixels": 0.6662280718918432,
+      "maxPixels": 0.6662280718918432
+    },
+    {
+      "id": "silver-streak",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 5.305304150024903,
+      "maxPixels": 5.305304150024903
+    }
+  ],
+  "controls": 25,
+  "smoothness": 2,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-up-04-side-silver.json",
+  "visibility": [
+    {
+      "id": "crown-silhouette",
+      "visibility": "visible"
+    },
+    {
+      "id": "sweep-silhouette",
+      "visibility": "visible"
+    },
+    {
+      "id": "long-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "middle-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "crown-flow",
+      "visibility": "visible"
+    }
+  ]
+}

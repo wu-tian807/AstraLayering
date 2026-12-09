@@ -1,0 +1,43 @@
+{
+  "groupId": "jacket_drawcords",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "整体叠加、独显及两侧全长局部叠加和 3 倍边缘图均已检查。图左（x≈847–948，y≈1442–1701）的长抽带、黄色端头和旁侧短白段均覆盖，短段下端的轮廓台阶与参考一致。图右（x≈1750–1808，y≈1466–1794）的长抽带沿开襟齿带下缘露出，至黄色端头完整，邻接浅色瓣饰留在轮廓外。两侧组轮廓保留分离，未发现需修正的可见遗漏、误包或真实开口。note 已记录各侧翻领与开襟缘遮挡上端、红前襟前露出及各侧固定点和带尾独立摆动。本节点无父组。",
+      "candidateHash": "b5991c4dd8744c8d90cf144f8ffb349ac5c8cc5ae2ca5b326d108457a521ebf4",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/previews/2026-12-04T23-04-08-888Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:25:24.798Z"
+    }
+  ]
+}

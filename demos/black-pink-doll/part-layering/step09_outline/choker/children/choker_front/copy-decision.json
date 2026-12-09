@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "kind": "parentCopy",
+  "groupId": "choker/choker_front",
+  "detectorVersion": 1,
+  "needsCompletion": true,
+  "reason": "uncertain-geometry"
+}

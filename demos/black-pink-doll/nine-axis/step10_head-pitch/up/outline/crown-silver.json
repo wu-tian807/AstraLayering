@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "crown-apex",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1353 279 C1385 268 1438 279 1470 292",
+      "target": "M1353 293 C1385 282 1438 292 1470 311",
+      "weight": 2
+    },
+    {
+      "id": "crown-upper",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1470 292 C1537 319 1594 369 1625 435",
+      "target": "M1470 311 C1537 340 1594 405 1625 461",
+      "weight": 2
+    },
+    {
+      "id": "crown-shoulder",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1625 435 Q1652 483 1672 559",
+      "target": "M1625 461 Q1654 515 1672 570",
+      "weight": 1.55
+    },
+    {
+      "id": "long-tip",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1667 904 Q1643 995 1563 1035",
+      "target": "M1671 923 Q1641 1005 1566 1036",
+      "weight": 1.55
+    },
+    {
+      "id": "inside-tip",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1579 956 Q1545 1013 1497 1034",
+      "target": "M1581 946 Q1547 1001 1499 1022",
+      "weight": 1.45
+    },
+    {
+      "id": "part-underlap",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M1367 314 Q1394 308 1430 327 Q1469 347 1500 364",
+      "target": "M1367 320 Q1394 303 1430 323 Q1469 345 1500 382",
+      "weight": 1.95
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "crown-center",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1348,
+        290
+      ],
+      "target": [
+        1347,
+        303
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "flow-crown",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1526,
+        341
+      ],
+      "target": [
+        1529,
+        360
+      ],
+      "weight": 1.1
+    },
+    {
+      "id": "flow-mid",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1660,
+        680
+      ],
+      "target": [
+        1660,
+        684
+      ],
+      "weight": 1.1
+    },
+    {
+      "id": "outer-round",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1701,
+        737
+      ],
+      "target": [
+        1701,
+        763
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "outer-low-round",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1693,
+        843
+      ],
+      "target": [
+        1693,
+        866
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "ear-tip",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1526,
+        937
+      ],
+      "target": [
+        1530,
+        918
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "layer-flow",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1629,
+        843
+      ],
+      "target": [
+        1631,
+        833
+      ],
+      "weight": 1.3
+    }
+  ]
+}

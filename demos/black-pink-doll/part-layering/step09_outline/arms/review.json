@@ -1,0 +1,88 @@
+{
+  "groupId": "arms",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，arms 为顶层组，无父 SVG。已逐侧放大对照参考、blend 和 edge，核对肩缘、腋褶与衣边、长发交会点、上下臂两边、腕、掌缘和指尖。以下位置为原图像素，左右按画面计。\n1. 左上臂外侧 y≈1200–1597、右肩至右上臂外侧 y≈1150–1598：参考是肤色与银灰长发之间连续的深线。候选多段落在线的肤色一侧，尤其右侧约 (1700,1226) 有跳阶，左侧约 y=1389–1403 有小折步。分别向左、向右补到深线靠发侧的外缘并接回本侧连续弧线。两侧肩顶 x≈1014–1092、1602–1674 按肤色与背景之间的深线修掉折线切弧和局部越边。腋褶已有可见线的部分（左 x≈1080–1100、右 x≈1596–1612，y≈1240–1305）沿本侧褶线外缘接到衣边交点，去掉交点旁的小回钩；浅色衣料与臂肤之间的胸侧遮挡弧保持，右侧约 (1615,1359) 的跳步贴回衣边。\n2. 左肘外侧约 (923,1597)、(881,1678) 与右肘外侧约 (1768,1598)、(1802,1676) 是发尾止于手臂的位置。沿肤色外缘接续两段，收掉发尾交点旁的突齿并排除银灰发丝。右臂内侧由腋下到肘（y≈1476–1720）以臂肤与空隙间的连续边为准，修掉候选的阶梯状进退，特别是 y≈1540–1588、1654–1690。双前臂继续按本侧线修正：左外缘 y≈1790–2105 有小折步和越入空白处，往肤侧收至深线外缘；左内缘 y≈1930–2105 有暗线留在候选外，向身体侧空隙补齐。右前臂外侧 y≈1740–2110 的小折步贴回深线外缘，内侧 y≈1760–2130 沿暗粉肤色与空隙之间的连续边恢复弧度，补足被直段切入的边缘。\n3. 左手 y≈2220–2392：外掌与空隙的边缘被折线化，沿参考圆弧修正；内侧 x≈738–752、y≈2297–2368 的屈指凸缘按每个可见转折描，补足被切平的圆边。最下方两指端及中间开口 x≈683–736、y≈2368–2392 沿指尖与底侧深线外缘，修正开口处的平台和直斜边。右手 y≈2230–2391：外掌及外指长弧 x≈1991–2026 有直段和切边，循本侧深线补齐；内侧屈指 x≈1903–1921、y≈2294–2387 恢复面对空隙的圆缘，收掉局部折尖。下端 x≈1921–1968、y≈2374–2391 沿各指尖色块和深线修正尖端，保留右手窄指缝的转向。两掌内可见指缝线、指甲和明暗仍属联合形体，外部真实开口按参考保留。",
+      "candidateHash": "c075f7b6fcd16cb2f31d115d2bf531f5bdf9d4f7a1307aaddea181bfbe111ab2",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T22-58-11-557Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T22-58-11-557Z-2.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:06:09.142Z",
+      "repairedCandidateHash": "4e961ad11987682e8c9e10a688c54732980f0826e23468c6e2046478224054ad"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。arms 是顶层组，无父 SVG。已逐侧放大对照参考、blend 与 edge，覆盖肩顶、腋褶和衣缘、发尾交会、肘与前臂双侧、腕、掌和指尖。以下均为原图像素，左右按画面计。\n1. 双肩至腋窝的内侧闭合仍切过连续肤色。左约 (1092,1105) 至 (1079,1240)，右约 (1601,1105) 至 (1615,1235) 的近直段在参考没有对应接缝，肩顶肤色与背景的清晰外线仍向吊带连续。请沿可确认的肩顶线描足至衣带交界，按本侧可见衣带及腋褶的实际交点收边，模糊的肩关节内侧延续留给补全。左约 (1095,1295–1308)、右约 (1598,1294–1306) 的腋褶与衣缘交会有额外回折，沿可见褶线接到浅衣与肤色之间的深色遮挡线。右胸侧 y≈1355–1380 向衣料一侧鼓出小折步，贴回该深线外缘。右腋下约 (1591,1455–1472) 有一小段包到衣缘，收回并顺接衣缘下方露出的臂肤内边。\n2. 发侧以肤色与银灰发之间的深色臂线外沿为准。左约 (987,1247–1256)、(968,1373–1385) 向左跳入银灰发，右约 (1700,1210–1230)、(1722,1355–1375) 向右鼓进发色，均收回至连续深线外沿。右约 (1761,1560–1575) 的斜发束碰臂处也应贴回臂线，去掉向发侧的小折尖。两侧大束及尾束交会处保持臂外弧连续，约左 (922,1596)、(886,1672)，右 (1770,1597)、(1804,1674)，以肤侧轮廓判定转向并排除灰发尖。\n3. 左前臂内侧 y≈1900–2120 多处仍留出细暗臂线，往画面右侧补至与空隙相接的线外沿。左外侧由腕到外掌 y≈2120–2255 偶有浅色越边与短折，往肤侧收至深线或可辨肤色缘。右前臂外侧 y≈1730–2110 多段贴在线中，向画面右侧补足细深线。右前臂内侧 y≈1820–2110 有小折步，右腕内侧约 (1868,2120–2165) 还有反向小钩和台阶，沿暗粉肤色与空隙间的连续外弧修掉越界折步，补足直段所切掉的窄边。\n4. 左手外缘约 (674–694,2375–2394) 的外指末端被描成圆鼓和双折，沿参考深边收回凸点并恢复尖端。左下开口上角约 (694,2370) 有圆平台，贴回真实折角，沿下方斜边保留与相邻指尖之间的开口。左手屈指外缘约 (738–753,2336–2375) 的小凸缘有直台阶，按各指的连续圆边和实际短凹口调整。右手内侧约 (1915,2294–2305) 的指根衔接处有突钩，接回肤色与空隙的弧形交界，(1902–1908,2321–2366) 的屈指边也需收掉局部尖折。右手下缘约 (1933–1938,2384–2390) 的斜尖仍有清晰色块露在候选外，向下补到真实尖端，(1960–1968,2382–2393) 外指末端恢复参考尖形，保留两者之间既有窄开口。双手内部叠合的指线、指甲与普通明暗沿用联合范围。",
+      "candidateHash": "4e961ad11987682e8c9e10a688c54732980f0826e23468c6e2046478224054ad",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-8.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-9.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-10.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/previews/2026-12-04T23-16-51-888Z-11.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:27:29.040Z",
+      "repairedCandidateHash": "2607557fc9bda7bb087f78df867bfbb2867059b23e246f12dba68940eb8c4ab5"
+    }
+  ]
+}

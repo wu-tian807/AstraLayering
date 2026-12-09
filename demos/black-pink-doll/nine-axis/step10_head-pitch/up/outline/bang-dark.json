@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "left-fringe-tip",
+      "part": "hair/bangs/lock_right",
+      "source": "M1121 654 Q1113 696 1116 738",
+      "target": "M1121 627 Q1113 671 1116 716",
+      "weight": 1.55
+    },
+    {
+      "id": "second-tip",
+      "part": "hair/bangs/lock_right",
+      "source": "M1192 664 Q1201 698 1224 718",
+      "target": "M1192 632 Q1200 666 1225 692",
+      "weight": 1.5
+    },
+    {
+      "id": "third-tip",
+      "part": "hair/bangs/lock_right",
+      "source": "M1240 656 Q1254 706 1279 735",
+      "target": "M1240 620 Q1254 666 1279 695",
+      "weight": 1.5
+    },
+    {
+      "id": "middle-tip",
+      "part": "hair/bangs/lock_right",
+      "source": "M1316 712 Q1335 727 1367 734",
+      "target": "M1316 668 Q1335 684 1367 692",
+      "weight": 1.65
+    },
+    {
+      "id": "highlight-flow",
+      "part": "hair/bangs/lock_right",
+      "source": "M1154 462 Q1174 476 1188 479",
+      "target": "M1152 451 Q1173 456 1188 453",
+      "weight": 1.0
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "join-high",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1321,
+        315
+      ],
+      "target": [
+        1319,
+        307
+      ],
+      "weight": 1.8
+    },
+    {
+      "id": "root-flow",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1272,
+        346
+      ],
+      "target": [
+        1269,
+        337
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "outer-flow",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1195,
+        385
+      ],
+      "target": [
+        1193,
+        381
+      ],
+      "weight": 1.2
+    },
+    {
+      "id": "hair-flow-ridge",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1250,
+        430
+      ],
+      "target": [
+        1249,
+        411
+      ],
+      "weight": 1.2
+    },
+    {
+      "id": "left-center",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1135,
+        569
+      ],
+      "target": [
+        1135,
+        542
+      ],
+      "weight": 1.0
+    },
+    {
+      "id": "second-center",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1190,
+        564
+      ],
+      "target": [
+        1190,
+        531
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "third-center",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1238,
+        569
+      ],
+      "target": [
+        1237,
+        529
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "dark-center",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1294,
+        546
+      ],
+      "target": [
+        1293,
+        504
+      ],
+      "weight": 1.5
+    },
+    {
+      "id": "seam-hidden",
+      "part": "hair/bangs/lock_right",
+      "source": [
+        1362,
+        453
+      ],
+      "target": [
+        1362,
+        419
+      ],
+      "weight": 0.6
+    }
+  ]
+}

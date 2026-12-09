@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_zipper_pull/pendant",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "纯衣服图确认图右拉链坠饰由短连接片和斜垂长矩形牌身组成。全件叠加与四倍边缘图核对了短片上端伸入方环孔、两侧与底横杆的交界、短片与牌身上缘的接缝，以及牌身四角、两长边和底边。候选覆盖两段可见实体，保留相邻方环余下的真实开口，未包入方环、短摆或裙腰。父稿独显及范围检查确认候选处于父范围内，越界样本为 0。当前 note 已说明底横杆在短片之后、遮挡内的短搭接、牌身与裙腰横带和腰腹的前后关系，以及整件随方环移动并独立摆动。无须返修。",
+      "candidateHash": "c3490729a2629cb559710eb1d3c1cd11f688043c49e9662139fa0fe199af9200",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/previews/2026-12-05T05-51-16-199Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/previews/2026-12-05T05-51-16-199Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/previews/2026-12-05T05-51-16-199Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_zipper_pull.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/pendant/previews/2026-12-05T05-51-16-199Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:41:05.242Z"
+    }
+  ]
+}

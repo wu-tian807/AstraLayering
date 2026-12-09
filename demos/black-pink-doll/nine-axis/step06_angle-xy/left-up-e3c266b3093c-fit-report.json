@@ -1,0 +1,100 @@
+{
+  "id": "warp/xy/mouth",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "far-corner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 18.345633529812567,
+      "maxPixels": 18.345633529812567
+    },
+    {
+      "id": "upper-arch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 16.18291582437562,
+      "maxPixels": 16.18291582437562
+    },
+    {
+      "id": "near-corner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 15.011111335378946,
+      "maxPixels": 15.011111335378946
+    },
+    {
+      "id": "far-lower-curve",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 18.85149064259795,
+      "maxPixels": 18.85149064259795
+    },
+    {
+      "id": "lower-round",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 18.329201666690764,
+      "maxPixels": 18.329201666690764
+    },
+    {
+      "id": "near-lower-curve",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 17.13459667305031,
+      "maxPixels": 17.13459667305031
+    }
+  ],
+  "after": [
+    {
+      "id": "far-corner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.000615210099171272,
+      "maxPixels": 0.000615210099171272
+    },
+    {
+      "id": "upper-arch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0016552669415159397,
+      "maxPixels": 0.0016552669415159397
+    },
+    {
+      "id": "near-corner",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.001501198334964207,
+      "maxPixels": 0.001501198334964207
+    },
+    {
+      "id": "far-lower-curve",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0015251466568242486,
+      "maxPixels": 0.0015251466568242486
+    },
+    {
+      "id": "lower-round",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0010253781565888879,
+      "maxPixels": 0.0010253781565888879
+    },
+    {
+      "id": "near-lower-curve",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0035853753054599555,
+      "maxPixels": 0.0035853753054599555
+    }
+  ],
+  "controls": 4,
+  "smoothness": 0.001,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step06_angle-xy/feature-traces/left-up-mouth.json",
+  "visibility": []
+}

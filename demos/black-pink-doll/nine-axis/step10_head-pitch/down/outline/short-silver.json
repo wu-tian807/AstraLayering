@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "inner-cheek",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": "M 1585 744 C 1580 801 1554 851 1502 883",
+      "target": "M 1581 800 C 1571 861 1547 905 1492 940",
+      "weight": 3
+    },
+    {
+      "id": "taper-outer",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": "M 1662 677 C 1657 778 1619 872 1502 883",
+      "target": "M 1674 732 C 1668 841 1601 938 1492 940",
+      "weight": 2
+    },
+    {
+      "id": "crown-edge",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": "M 1404 282 C 1471 294 1540 338 1589 402",
+      "target": "M 1407 295 C 1482 312 1552 360 1600 432",
+      "weight": 0.8
+    },
+    {
+      "id": "upper-parting-edge",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": "M 1354 355 C 1366 343 1378 318 1393 319 C 1453 316 1510 397 1549 473",
+      "target": "M 1353 412 C 1368 398 1382 385 1395 386 C 1440 389 1499 446 1548 545",
+      "weight": 3
+    },
+    {
+      "id": "tip-thread",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": "M 1567 834 C 1555 857 1533 880 1509 882",
+      "target": "M 1550 897 C 1535 917 1514 934 1498 939",
+      "weight": 1.6
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "root-join",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": [
+        1351,
+        322
+      ],
+      "target": [
+        1353,
+        357
+      ],
+      "weight": 1.4
+    },
+    {
+      "id": "clip-side-sweep",
+      "part": "hair/front_side_hair/front_side_hair_left",
+      "source": [
+        1664,
+        609
+      ],
+      "target": [
+        1669,
+        669
+      ],
+      "weight": 0.8
+    }
+  ]
+}

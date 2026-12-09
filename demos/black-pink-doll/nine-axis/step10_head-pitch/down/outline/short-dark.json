@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "inner-cheek",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": "M 1116 740 C 1121 788 1150 857 1197 881",
+      "target": "M 1116 788 C 1123 846 1155 922 1202 940",
+      "weight": 3
+    },
+    {
+      "id": "taper-outer",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": "M 1051 710 C 1063 787 1103 875 1197 881",
+      "target": "M 1052 762 C 1063 854 1116 938 1202 940",
+      "weight": 2
+    },
+    {
+      "id": "temple-flow",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": "M 1101 447 C 1081 491 1068 507 1059 538",
+      "target": "M 1097 512 C 1077 552 1065 579 1057 606",
+      "weight": 1.2
+    },
+    {
+      "id": "tip-thread",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": "M 1093 676 C 1096 707 1101 728 1117 749",
+      "target": "M 1093 735 C 1097 756 1103 778 1118 800",
+      "weight": 1.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "temple-crown-join",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": [
+        1320,
+        309
+      ],
+      "target": [
+        1322,
+        366
+      ],
+      "weight": 1
+    },
+    {
+      "id": "highlight-crest",
+      "part": "hair/front_side_hair/front_side_hair_right",
+      "source": [
+        1121,
+        469
+      ],
+      "target": [
+        1123,
+        541
+      ],
+      "weight": 1
+    }
+  ]
+}

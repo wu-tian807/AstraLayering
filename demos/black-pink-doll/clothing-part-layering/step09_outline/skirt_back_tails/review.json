@@ -1,0 +1,43 @@
+{
+  "groupId": "skirt_back_tails",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考显示白色褶裙摆后方左右各露出一条深色垂片，每侧长斜尖与较短的内侧斜边构成连续实体。整体叠加及 SVG 独显确认左右位置、长度、宽度和中间真实留空；两侧 2× 边缘图分别覆盖左侧（x 440–850，y 2950–3720）与右侧（x 1885–2295，y 2950–3720），逐段核对外弧、内侧长边、短斜边转角及长斜尖。两侧根部的 3× 叠加确认裙尾从白褶下沿露出，白褶各折边归属清楚。未发现需修正的可见漏包、误包、开口或附件问题。note 已记录裙层后的遮挡关系、两侧裙后随动基点、隐藏短搭接及左右独立摆动。本节点为顶层 group，无父 SVG。",
+      "candidateHash": "29bc5cd01bcbd0c4f89e6f0f213d80d7bc576ef7b9c2f9d952657170ff507780",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/previews/2026-12-04T23-13-07-311Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:32:56.733Z"
+    }
+  ]
+}

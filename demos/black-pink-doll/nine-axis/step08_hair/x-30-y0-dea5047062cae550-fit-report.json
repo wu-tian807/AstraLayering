@@ -1,0 +1,227 @@
+{
+  "id": "warp/bangs/center",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "细发偏黑一侧的外缘",
+      "samples": 84,
+      "weight": 1.4,
+      "meanPixels": 14.432387839524349,
+      "maxPixels": 23.03992832967231
+    },
+    {
+      "id": "细发右侧上段",
+      "samples": 93,
+      "weight": 1.15,
+      "meanPixels": 12.060864495560965,
+      "maxPixels": 20.805998790340894
+    },
+    {
+      "id": "细发右侧下段",
+      "samples": 91,
+      "weight": 1.25,
+      "meanPixels": 15.58319180173258,
+      "maxPixels": 20.50697972226322
+    },
+    {
+      "id": "内侧尖端至粉线",
+      "samples": 29,
+      "weight": 1.3,
+      "meanPixels": 9.459273248000686,
+      "maxPixels": 10.994793036462912
+    },
+    {
+      "id": "细弧逆光的外缘上半",
+      "samples": 79,
+      "weight": 1.4,
+      "meanPixels": 13.822396675275424,
+      "maxPixels": 19.979213872202223
+    },
+    {
+      "id": "细弧逆光的外缘下半",
+      "samples": 111,
+      "weight": 1.4,
+      "meanPixels": 26.108005349891563,
+      "maxPixels": 32.54941885169535
+    },
+    {
+      "id": "细弧顶部向分缝回接",
+      "samples": 32,
+      "weight": 1.2,
+      "meanPixels": 5.399288221141382,
+      "maxPixels": 10.536540156115025
+    },
+    {
+      "id": "碰合的中央根",
+      "samples": 1,
+      "weight": 2.7,
+      "meanPixels": 4.583131248307246,
+      "maxPixels": 4.583131248307246
+    },
+    {
+      "id": "中央高光下坠",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 5.42504784411917,
+      "maxPixels": 5.42504784411917
+    },
+    {
+      "id": "圆发梢末端",
+      "samples": 1,
+      "weight": 1.6,
+      "meanPixels": 2.4610936766910028,
+      "maxPixels": 2.4610936766910028
+    },
+    {
+      "id": "弯梢内侧收尖",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 24.386595964927633,
+      "maxPixels": 24.386595964927633
+    },
+    {
+      "id": "反翘细弧内侧根",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 10.566163136326619,
+      "maxPixels": 10.566163136326619
+    },
+    {
+      "id": "后发露面左界",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 28.029094534305234,
+      "maxPixels": 28.029094534305234
+    }
+  ],
+  "after": [
+    {
+      "id": "细发偏黑一侧的外缘",
+      "samples": 84,
+      "weight": 1.4,
+      "meanPixels": 3.1075003358781736,
+      "maxPixels": 4.417587405441404
+    },
+    {
+      "id": "细发右侧上段",
+      "samples": 93,
+      "weight": 1.15,
+      "meanPixels": 1.2894687432261964,
+      "maxPixels": 2.3647531719336112
+    },
+    {
+      "id": "细发右侧下段",
+      "samples": 91,
+      "weight": 1.25,
+      "meanPixels": 1.4473066344338117,
+      "maxPixels": 2.9981756369559847
+    },
+    {
+      "id": "内侧尖端至粉线",
+      "samples": 29,
+      "weight": 1.3,
+      "meanPixels": 2.789588474714605,
+      "maxPixels": 6.546773511404998
+    },
+    {
+      "id": "细弧逆光的外缘上半",
+      "samples": 79,
+      "weight": 1.4,
+      "meanPixels": 1.4692888510587065,
+      "maxPixels": 2.4997626258687045
+    },
+    {
+      "id": "细弧逆光的外缘下半",
+      "samples": 111,
+      "weight": 1.4,
+      "meanPixels": 3.4764910113811163,
+      "maxPixels": 11.76182384880319
+    },
+    {
+      "id": "细弧顶部向分缝回接",
+      "samples": 32,
+      "weight": 1.2,
+      "meanPixels": 4.370214977298828,
+      "maxPixels": 8.05421218424824
+    },
+    {
+      "id": "碰合的中央根",
+      "samples": 1,
+      "weight": 2.7,
+      "meanPixels": 1.1234280375371861,
+      "maxPixels": 1.1234280375371861
+    },
+    {
+      "id": "中央高光下坠",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 8.364863036033778,
+      "maxPixels": 8.364863036033778
+    },
+    {
+      "id": "圆发梢末端",
+      "samples": 1,
+      "weight": 1.6,
+      "meanPixels": 0.8604160830332956,
+      "maxPixels": 0.8604160830332956
+    },
+    {
+      "id": "弯梢内侧收尖",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 3.5229540407638615,
+      "maxPixels": 3.5229540407638615
+    },
+    {
+      "id": "反翘细弧内侧根",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 7.967787945593979,
+      "maxPixels": 7.967787945593979
+    },
+    {
+      "id": "后发露面左界",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 7.020118697825602,
+      "maxPixels": 7.020118697825602
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.1,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/left-center.json",
+  "visibility": [
+    {
+      "id": "细发偏黑一侧的外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "细发右侧上段",
+      "visibility": "visible"
+    },
+    {
+      "id": "细发右侧下段",
+      "visibility": "visible"
+    },
+    {
+      "id": "内侧尖端至粉线",
+      "visibility": "visible"
+    },
+    {
+      "id": "细弧逆光的外缘上半",
+      "visibility": "visible"
+    },
+    {
+      "id": "细弧逆光的外缘下半",
+      "visibility": "visible"
+    },
+    {
+      "id": "细弧顶部向分缝回接",
+      "visibility": "visible"
+    }
+  ]
+}

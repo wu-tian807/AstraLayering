@@ -1,0 +1,154 @@
+{
+  "id": "pitch/1",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "part-to-arc",
+      "samples": 59,
+      "weight": 1.3,
+      "meanPixels": 9.009434812230072,
+      "maxPixels": 13.000003505935865
+    },
+    {
+      "id": "arc-flow",
+      "samples": 58,
+      "weight": 1.35,
+      "meanPixels": 19.266065401409033,
+      "maxPixels": 25.02000493736592
+    },
+    {
+      "id": "face-edge",
+      "samples": 81,
+      "weight": 1.7,
+      "meanPixels": 27.306216210576594,
+      "maxPixels": 31.064452463111333
+    },
+    {
+      "id": "root",
+      "samples": 1,
+      "weight": 1.45,
+      "meanPixels": 8.246211792344447,
+      "maxPixels": 8.246211792344447
+    },
+    {
+      "id": "face-edge-upper",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 36.0138749049248,
+      "maxPixels": 36.0138749049248
+    },
+    {
+      "id": "silver-highlight",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 29.0000128641704,
+      "maxPixels": 29.0000128641704
+    },
+    {
+      "id": "upper-clip-bed",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 24.0208316507033,
+      "maxPixels": 24.0208316507033
+    },
+    {
+      "id": "lower-clip-bed",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 28.0178647538019,
+      "maxPixels": 28.0178647538019
+    },
+    {
+      "id": "hidden-tip",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 23.000000657703936,
+      "maxPixels": 23.000000657703936
+    }
+  ],
+  "after": [
+    {
+      "id": "part-to-arc",
+      "samples": 59,
+      "weight": 1.3,
+      "meanPixels": 0.4343997488293742,
+      "maxPixels": 1.360416204261549
+    },
+    {
+      "id": "arc-flow",
+      "samples": 58,
+      "weight": 1.35,
+      "meanPixels": 0.9096113524972601,
+      "maxPixels": 1.360416204261549
+    },
+    {
+      "id": "face-edge",
+      "samples": 81,
+      "weight": 1.7,
+      "meanPixels": 0.6619152892401986,
+      "maxPixels": 1.641311394560879
+    },
+    {
+      "id": "root",
+      "samples": 1,
+      "weight": 1.45,
+      "meanPixels": 0.09821157277607717,
+      "maxPixels": 0.09821157277607717
+    },
+    {
+      "id": "face-edge-upper",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.2404848921572846,
+      "maxPixels": 0.2404848921572846
+    },
+    {
+      "id": "silver-highlight",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 1.2210778553732025,
+      "maxPixels": 1.2210778553732025
+    },
+    {
+      "id": "upper-clip-bed",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.5224452079197281,
+      "maxPixels": 0.5224452079197281
+    },
+    {
+      "id": "lower-clip-bed",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.7613223351215052,
+      "maxPixels": 0.7613223351215052
+    },
+    {
+      "id": "hidden-tip",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 0.15724138807043844,
+      "maxPixels": 0.15724138807043844
+    }
+  ],
+  "controls": 25,
+  "smoothness": 0.85,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/up/outline/bang-silver.json",
+  "visibility": [
+    {
+      "id": "part-to-arc",
+      "visibility": "visible"
+    },
+    {
+      "id": "arc-flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "face-edge",
+      "visibility": "visible"
+    }
+  ]
+}

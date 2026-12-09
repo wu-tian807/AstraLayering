@@ -1,0 +1,195 @@
+{
+  "id": "warp/bangs/dark",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "远侧发梢内缘",
+      "samples": 79,
+      "weight": 1.1,
+      "meanPixels": 16.50158296607121,
+      "maxPixels": 31.193101198568467
+    },
+    {
+      "id": "第二发梢外缘",
+      "samples": 66,
+      "weight": 1.1,
+      "meanPixels": 15.419867004545058,
+      "maxPixels": 31.193101198568467
+    },
+    {
+      "id": "第二发梢内缘",
+      "samples": 77,
+      "weight": 1.1,
+      "meanPixels": 8.326513287498736,
+      "maxPixels": 12.333734859477534
+    },
+    {
+      "id": "眉心发束外缘",
+      "samples": 95,
+      "weight": 1.2,
+      "meanPixels": 6.33529494516693,
+      "maxPixels": 12.333734859477534
+    },
+    {
+      "id": "眉心宽发梢",
+      "samples": 30,
+      "weight": 1.2,
+      "meanPixels": 4.787277302869878,
+      "maxPixels": 7.030731116429379
+    },
+    {
+      "id": "发冠外层搭接",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 20.46220394347184,
+      "maxPixels": 29.872104747410123
+    },
+    {
+      "id": "外层高光折角",
+      "samples": 1,
+      "weight": 0.5,
+      "meanPixels": 10.091597132166735,
+      "maxPixels": 10.091597132166735
+    },
+    {
+      "id": "中层高光折角",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 8.122258715511139,
+      "maxPixels": 8.122258715511139
+    },
+    {
+      "id": "内层高光转折",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 4.6897853654037105,
+      "maxPixels": 4.6897853654037105
+    },
+    {
+      "id": "发梢间凹口",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 12.010104620190797,
+      "maxPixels": 12.010104620190797
+    },
+    {
+      "id": "正面被细弧遮住的发根",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 8.797218518763106,
+      "maxPixels": 8.797218518763106
+    }
+  ],
+  "after": [
+    {
+      "id": "远侧发梢内缘",
+      "samples": 79,
+      "weight": 1.1,
+      "meanPixels": 4.678194857300813,
+      "maxPixels": 18.87696689306436
+    },
+    {
+      "id": "第二发梢外缘",
+      "samples": 66,
+      "weight": 1.1,
+      "meanPixels": 4.911990411055311,
+      "maxPixels": 18.87696689306436
+    },
+    {
+      "id": "第二发梢内缘",
+      "samples": 77,
+      "weight": 1.1,
+      "meanPixels": 3.4245992755192014,
+      "maxPixels": 5.440307829522403
+    },
+    {
+      "id": "眉心发束外缘",
+      "samples": 95,
+      "weight": 1.2,
+      "meanPixels": 3.015324433168315,
+      "maxPixels": 5.093096656565307
+    },
+    {
+      "id": "眉心宽发梢",
+      "samples": 30,
+      "weight": 1.2,
+      "meanPixels": 2.431731877271516,
+      "maxPixels": 6.447962162654378
+    },
+    {
+      "id": "发冠外层搭接",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 3.589395639964126,
+      "maxPixels": 7.691292270640362
+    },
+    {
+      "id": "外层高光折角",
+      "samples": 1,
+      "weight": 0.5,
+      "meanPixels": 8.329660743541499,
+      "maxPixels": 8.329660743541499
+    },
+    {
+      "id": "中层高光折角",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 5.656752634721022,
+      "maxPixels": 5.656752634721022
+    },
+    {
+      "id": "内层高光转折",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 2.8797818912994746,
+      "maxPixels": 2.8797818912994746
+    },
+    {
+      "id": "发梢间凹口",
+      "samples": 1,
+      "weight": 0.8,
+      "meanPixels": 5.825023556836153,
+      "maxPixels": 5.825023556836153
+    },
+    {
+      "id": "正面被细弧遮住的发根",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 1.2297229661367048,
+      "maxPixels": 1.2297229661367048
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.35,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/left-dark.json",
+  "visibility": [
+    {
+      "id": "远侧发梢内缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "第二发梢外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "第二发梢内缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "眉心发束外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "眉心宽发梢",
+      "visibility": "visible"
+    },
+    {
+      "id": "发冠外层搭接",
+      "visibility": "occluded"
+    }
+  ]
+}

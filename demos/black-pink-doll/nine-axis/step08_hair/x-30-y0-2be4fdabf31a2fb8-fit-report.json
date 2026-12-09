@@ -1,0 +1,163 @@
+{
+  "id": "warp/remaining/short-silver",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "从银色发冠到上段外缘",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 14.029358348482546,
+      "maxPixels": 27.998706813691495
+    },
+    {
+      "id": "侧面弧转到耳前",
+      "samples": 128,
+      "weight": 1.6,
+      "meanPixels": 30.068430012618474,
+      "maxPixels": 33.72180891497243
+    },
+    {
+      "id": "眼尾贴脸边缘",
+      "samples": 101,
+      "weight": 1.9,
+      "meanPixels": 35.60920932230209,
+      "maxPixels": 46.635154690799475
+    },
+    {
+      "id": "内侧额角搭边",
+      "samples": 111,
+      "weight": 0.85,
+      "meanPixels": 44.46455834767634,
+      "maxPixels": 46.67161948759426
+    },
+    {
+      "id": "冠部斜线进入宽高光",
+      "samples": 128,
+      "weight": 0.72,
+      "meanPixels": 25.975193197347405,
+      "maxPixels": 37.03261369274556
+    },
+    {
+      "id": "内侧真实根部",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 8.363009466515324,
+      "maxPixels": 8.363009466515324
+    },
+    {
+      "id": "靠发夹的转折",
+      "samples": 1,
+      "weight": 0.55,
+      "meanPixels": 55.25052664061089,
+      "maxPixels": 55.25052664061089
+    },
+    {
+      "id": "外缘与长侧发并合",
+      "samples": 1,
+      "weight": 0.9,
+      "meanPixels": 24.884459197718154,
+      "maxPixels": 24.884459197718154
+    },
+    {
+      "id": "银发尖",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 21.78675030803268,
+      "maxPixels": 21.78675030803268
+    }
+  ],
+  "after": [
+    {
+      "id": "从银色发冠到上段外缘",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 1.9109450909024364,
+      "maxPixels": 4.576890357869326
+    },
+    {
+      "id": "侧面弧转到耳前",
+      "samples": 128,
+      "weight": 1.6,
+      "meanPixels": 2.386600382781012,
+      "maxPixels": 5.659959679041868
+    },
+    {
+      "id": "眼尾贴脸边缘",
+      "samples": 101,
+      "weight": 1.9,
+      "meanPixels": 2.5920395402258127,
+      "maxPixels": 4.8221569298813405
+    },
+    {
+      "id": "内侧额角搭边",
+      "samples": 111,
+      "weight": 0.85,
+      "meanPixels": 8.261447924748966,
+      "maxPixels": 21.74633146502762
+    },
+    {
+      "id": "冠部斜线进入宽高光",
+      "samples": 128,
+      "weight": 0.72,
+      "meanPixels": 17.29956274384184,
+      "maxPixels": 19.941752515623694
+    },
+    {
+      "id": "内侧真实根部",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.8668800934803265,
+      "maxPixels": 0.8668800934803265
+    },
+    {
+      "id": "靠发夹的转折",
+      "samples": 1,
+      "weight": 0.55,
+      "meanPixels": 16.072839656882863,
+      "maxPixels": 16.072839656882863
+    },
+    {
+      "id": "外缘与长侧发并合",
+      "samples": 1,
+      "weight": 0.9,
+      "meanPixels": 4.922176010636398,
+      "maxPixels": 4.922176010636398
+    },
+    {
+      "id": "银发尖",
+      "samples": 1,
+      "weight": 2,
+      "meanPixels": 1.3817358139837743,
+      "maxPixels": 1.3817358139837743
+    }
+  ],
+  "controls": 30,
+  "smoothness": 2,
+  "occludedWeightScale": 0.1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/remaining/left-short-silver.json",
+  "visibility": [
+    {
+      "id": "从银色发冠到上段外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "侧面弧转到耳前",
+      "visibility": "visible"
+    },
+    {
+      "id": "眼尾贴脸边缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "内侧额角搭边",
+      "visibility": "occluded"
+    },
+    {
+      "id": "冠部斜线进入宽高光",
+      "visibility": "occluded"
+    }
+  ]
+}

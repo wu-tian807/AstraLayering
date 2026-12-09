@@ -1,0 +1,38 @@
+{
+  "groupId": "jacket_zipper_pull/zipper_slider",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。对纯衣服参考独立判读后，在原图坐标 [1608,1984,94,110] 以 8 倍原图、叠加、边缘及独显核对。候选覆盖图右齿带末端前片及伸入方环的中央挂舌，沿方环两肩、顶横段与挂舌的交界保留相邻部件的可见范围，未填补两侧实际开口。齿带末齿内的圆顶区域对应父稿补出的隐藏后回扣，note 已明确其位于齿带后、与前片共用控制并随前襟和齿带移动，以及挂舌在方环顶横段中央之前的短搭接。全图定位一致，父范围检查为零越界。无确定需修改项。",
+      "candidateHash": "59a174cc7946a773ddeb976540f369be0db3c85173577e461320cb34d7fdd984",
+      "observations": [
+        {
+          "source": "clothing-part-layering/parts/jacket_zipper_pull.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/previews/2026-12-05T05-50-08-215Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/previews/2026-12-05T05-50-08-215Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/previews/2026-12-05T05-50-08-215Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/previews/2026-12-05T05-50-08-215Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/children/zipper_slider/previews/2026-12-05T05-50-08-215Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:40:10.090Z"
+    }
+  ]
+}

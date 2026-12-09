@@ -1,0 +1,1004 @@
+{
+  "image": "raster-layering/step01/workspace/review02/composite.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-02-evidence/marked.png",
+  "manifest": "raster-layering/step01/workspace/review-regions/5db3fa76-9d26-4ab6-baa0-c0148a3a8728/regions.json",
+  "regions": [
+    {
+      "id": "R01",
+      "bounds": [
+        1403,
+        691,
+        183,
+        138
+      ],
+      "layers": [
+        "face/eyes/eye_left/eyelid_crease",
+        "face/eyes/eye_left/sclera",
+        "face/eyes/eye_left/iris",
+        "face/eyes/eye_left/highlight",
+        "face/eyes/eye_left/lower_eyelashes",
+        "face/eyes/eye_left/upper_eyelid"
+      ],
+      "description": "画面右睑褶独显保留了完整的第二份眼睛。",
+      "crop": [
+        1389,
+        677,
+        211,
+        166
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R01-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R01-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R01-comparison.png",
+        "boxed_solo_comparison": "raster-layering/step01/review-02-evidence/R01-boxed-solo-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R01-layer-check.png"
+      }
+    },
+    {
+      "id": "R02",
+      "bounds": [
+        1190,
+        690,
+        85,
+        37
+      ],
+      "layers": [
+        "face/eyes/eye_right/eyelid_crease",
+        "hair/bangs/lock_right"
+      ],
+      "description": "移开画面左刘海后，睑褶中段残留一块蓝灰黑发片。",
+      "crop": [
+        1176,
+        676,
+        113,
+        65
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R02-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R02-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R02-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R02-layer-check.png"
+      }
+    },
+    {
+      "id": "R03",
+      "bounds": [
+        1212,
+        710,
+        52,
+        29
+      ],
+      "layers": [
+        "face/eyes/eye_right/upper_eyelid",
+        "hair/bangs/lock_right"
+      ],
+      "description": "画面左上睫中段透出一条非原图的白尖。",
+      "crop": [
+        1198,
+        696,
+        80,
+        57
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R03-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R03-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R03-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R03-layer-check.png"
+      }
+    },
+    {
+      "id": "R04",
+      "bounds": [
+        1138,
+        716,
+        145,
+        122
+      ],
+      "layers": [
+        "face/eyes/eye_right/sclera",
+        "face/eyes/eye_right/iris",
+        "face/eyes/eye_right/upper_eyelid"
+      ],
+      "description": "画面左眼白独显有虹膜状圆斑与粉楔。",
+      "crop": [
+        1124,
+        702,
+        173,
+        150
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R04-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R04-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R04-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R04-layer-check.png"
+      }
+    },
+    {
+      "id": "R05",
+      "bounds": [
+        1405,
+        715,
+        150,
+        118
+      ],
+      "layers": [
+        "face/eyes/eye_left/sclera",
+        "face/eyes/eye_left/iris",
+        "face/eyes/eye_left/lower_eyelashes",
+        "face/eyes/eye_left/upper_eyelid"
+      ],
+      "description": "画面右眼白独显有虹膜弧边，下外缘残留红色。",
+      "crop": [
+        1391,
+        701,
+        178,
+        146
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R05-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R05-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R05-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R05-layer-check.png"
+      }
+    },
+    {
+      "id": "R06",
+      "bounds": [
+        1169,
+        715,
+        95,
+        51
+      ],
+      "layers": [
+        "face/eyes/eye_right/iris",
+        "face/eyes/eye_right/highlight"
+      ],
+      "description": "画面左虹膜补全顶部有接色带和两处暗印。",
+      "crop": [
+        1155,
+        701,
+        123,
+        79
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R06-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R06-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R06-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R06-layer-check.png"
+      }
+    },
+    {
+      "id": "R07",
+      "bounds": [
+        1426,
+        711,
+        94,
+        54
+      ],
+      "layers": [
+        "face/eyes/eye_left/iris",
+        "face/eyes/eye_left/highlight"
+      ],
+      "description": "画面右虹膜隐藏段有横痕和高光暗印。",
+      "crop": [
+        1412,
+        697,
+        122,
+        82
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R07-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R07-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R07-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R07-layer-check.png"
+      }
+    },
+    {
+      "id": "R08",
+      "bounds": [
+        1302,
+        880,
+        90,
+        50
+      ],
+      "layers": [
+        "face/face_base",
+        "face/mouth/mouth_interior",
+        "face/mouth/tongue",
+        "face/mouth/lower_teeth",
+        "face/mouth/upper_teeth",
+        "face/mouth/lower_lip",
+        "face/mouth/upper_lip"
+      ],
+      "description": "关闭嘴部后脸底仍有完整笑口形状。",
+      "crop": [
+        1288,
+        866,
+        118,
+        78
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R08-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R08-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R08-comparison.png",
+        "boxed_solo_comparison": "raster-layering/step01/review-02-evidence/R08-boxed-solo-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R08-layer-check.png"
+      }
+    },
+    {
+      "id": "R09",
+      "bounds": [
+        1114,
+        838,
+        153,
+        125
+      ],
+      "layers": [
+        "face/face_base",
+        "hair/back_hair"
+      ],
+      "description": "画面左脸底的下颌线外带灰褐发楔。",
+      "crop": [
+        1100,
+        824,
+        181,
+        153
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R09-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R09-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R09-comparison.png",
+        "boxed_solo_comparison": "raster-layering/step01/review-02-evidence/R09-boxed-solo-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R09-layer-check.png"
+      }
+    },
+    {
+      "id": "R10",
+      "bounds": [
+        1304,
+        875,
+        84,
+        82
+      ],
+      "layers": [
+        "face/mouth/mouth_interior",
+        "face/mouth/tongue",
+        "face/mouth/lower_teeth",
+        "face/mouth/upper_teeth",
+        "face/mouth/lower_lip",
+        "face/mouth/upper_lip"
+      ],
+      "description": "口底混有舌弧、嘴角线，补全接成暗团，上牙夹红黑边。",
+      "crop": [
+        1290,
+        861,
+        112,
+        110
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R10-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R10-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R10-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R10-layer-check.png"
+      }
+    },
+    {
+      "id": "R11",
+      "bounds": [
+        1072,
+        753,
+        118,
+        170
+      ],
+      "layers": [
+        "face/ears/ear_right",
+        "face/face_base",
+        "hair/front_side_hair/front_side_hair_right"
+      ],
+      "description": "画面左耳根脱开，耳尖独显有深发碎片和粉拖痕。",
+      "crop": [
+        1058,
+        739,
+        146,
+        198
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R11-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R11-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R11-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R11-layer-check.png"
+      }
+    },
+    {
+      "id": "R12",
+      "bounds": [
+        1515,
+        820,
+        105,
+        81
+      ],
+      "layers": [
+        "face/ears/ear_left",
+        "face/face_base",
+        "hair/front_side_hair/front_side_hair_left",
+        "hair/back_hair"
+      ],
+      "description": "画面右耳露出段变成偏厚橙块，下缘描线中断。",
+      "crop": [
+        1501,
+        806,
+        133,
+        109
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R12-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R12-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R12-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R12-layer-check.png"
+      }
+    },
+    {
+      "id": "R13",
+      "bounds": [
+        1107,
+        824,
+        153,
+        151
+      ],
+      "layers": [
+        "hair/back_hair",
+        "face/ears/ear_right",
+        "face/face_base",
+        "hair/side_hair/side_hair_right",
+        "hair/front_side_hair/front_side_hair_right"
+      ],
+      "description": "画面左耳后分线落在补片内，发梢呈平钝短舌。",
+      "crop": [
+        1093,
+        810,
+        181,
+        179
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R13-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R13-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R13-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R13-layer-check.png"
+      }
+    },
+    {
+      "id": "R14",
+      "bounds": [
+        1420,
+        842,
+        219,
+        155
+      ],
+      "layers": [
+        "hair/back_hair",
+        "face/ears/ear_left",
+        "face/face_base",
+        "hair/side_hair/side_hair_left",
+        "hair/front_side_hair/front_side_hair_left"
+      ],
+      "description": "画面右耳后发面混粉肤色，短发下沿有台阶。",
+      "crop": [
+        1406,
+        828,
+        247,
+        183
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R14-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R14-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R14-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R14-layer-check.png"
+      }
+    },
+    {
+      "id": "R15",
+      "bounds": [
+        1288,
+        276,
+        163,
+        155
+      ],
+      "layers": [
+        "hair/ahoge",
+        "hair/bangs/lock_center/arc_lock",
+        "hair/bangs/lock_center/main_lock",
+        "hair/back_hair",
+        "hair/side_hair/side_hair_left"
+      ],
+      "description": "头顶发缝短横被盖掉，深色呆毛根端带一枚银针。",
+      "crop": [
+        1274,
+        262,
+        191,
+        183
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R15-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R15-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R15-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R15-layer-check.png"
+      }
+    },
+    {
+      "id": "R16",
+      "bounds": [
+        1342,
+        271,
+        285,
+        136
+      ],
+      "layers": [
+        "hair/side_hair/side_hair_left",
+        "hair/front_side_hair/front_side_hair_left",
+        "hair/bangs/lock_left",
+        "hair/back_hair"
+      ],
+      "description": "银白长侧发上根有直切浅补片和断开的并行线。",
+      "crop": [
+        1328,
+        257,
+        313,
+        164
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R16-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R16-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R16-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R16-layer-check.png"
+      }
+    },
+    {
+      "id": "R17",
+      "bounds": [
+        1539,
+        528,
+        45,
+        99
+      ],
+      "layers": [
+        "hair/bangs/lock_left",
+        "hair/front_side_hair/front_side_hair_left",
+        "head_accessories/hair_clip/hair_clip_upper",
+        "head_accessories/hair_clip/hair_clip_lower"
+      ],
+      "description": "两枚发夹之间的细发线变成一截蓝灰宽带。",
+      "crop": [
+        1525,
+        514,
+        73,
+        127
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R17-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R17-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R17-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R17-layer-check.png"
+      }
+    },
+    {
+      "id": "R18",
+      "bounds": [
+        1290,
+        674,
+        89,
+        76
+      ],
+      "layers": [
+        "hair/bangs/lock_right",
+        "hair/bangs/lock_center/main_lock"
+      ],
+      "description": "眉间深刘海独显有穿孔，下缘平削并露小刺。",
+      "crop": [
+        1276,
+        660,
+        117,
+        104
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R18-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R18-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R18-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R18-layer-check.png"
+      }
+    },
+    {
+      "id": "R19",
+      "bounds": [
+        1302,
+        586,
+        154,
+        151
+      ],
+      "layers": [
+        "hair/bangs/lock_center/main_lock",
+        "hair/bangs/lock_center/arc_lock",
+        "hair/bangs/lock_right"
+      ],
+      "description": "中央银主束横向拼色，发钩的暗回锋变浅，残留肤色。",
+      "crop": [
+        1288,
+        572,
+        182,
+        179
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R19-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R19-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R19-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R19-layer-check.png"
+      }
+    },
+    {
+      "id": "R20",
+      "bounds": [
+        835,
+        719,
+        168,
+        294
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_right/outer_lock",
+        "hair/ponytail/ponytail_right/main_lock",
+        "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle"
+      ],
+      "description": "画面左马尾根部暗线褪掉，银面有拼接擦痕。",
+      "crop": [
+        821,
+        705,
+        196,
+        322
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R20-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R20-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R20-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R20-layer-check.png"
+      }
+    },
+    {
+      "id": "R21",
+      "bounds": [
+        740,
+        1200,
+        244,
+        480
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_right/outer_lock",
+        "hair/ponytail/ponytail_right/main_lock"
+      ],
+      "description": "画面左马尾主束下圈在交叠处丢线。",
+      "crop": [
+        726,
+        1186,
+        272,
+        508
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R21-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R21-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R21-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R21-layer-check.png"
+      }
+    },
+    {
+      "id": "R22",
+      "bounds": [
+        1748,
+        1080,
+        196,
+        601
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_left/outer_lock",
+        "hair/ponytail/ponytail_left/main_lock"
+      ],
+      "description": "画面右马尾外圈轮廓变淡，前长梢交点有断笔。",
+      "crop": [
+        1734,
+        1066,
+        224,
+        629
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R22-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R22-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R22-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R22-layer-check.png"
+      }
+    },
+    {
+      "id": "R23",
+      "bounds": [
+        1188,
+        1041,
+        320,
+        99
+      ],
+      "layers": [
+        "neck",
+        "body/torso"
+      ],
+      "description": "颈根底边在锁骨上方形成横向肤色台。",
+      "crop": [
+        1174,
+        1027,
+        348,
+        127
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R23-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R23-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R23-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R23-layer-check.png"
+      }
+    },
+    {
+      "id": "R24",
+      "bounds": [
+        1192,
+        1223,
+        312,
+        111
+      ],
+      "layers": [
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "领口下弧多出一道平行灰线。",
+      "crop": [
+        1178,
+        1209,
+        340,
+        139
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R24-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R24-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R24-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R24-layer-check.png"
+      }
+    },
+    {
+      "id": "R25",
+      "bounds": [
+        1020,
+        1089,
+        163,
+        257
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm",
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "画面左肩峰错台，躯干还带腋下 V 形接触暗尖。",
+      "crop": [
+        1006,
+        1075,
+        191,
+        285
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R25-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R25-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R25-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R25-layer-check.png"
+      }
+    },
+    {
+      "id": "R26",
+      "bounds": [
+        1513,
+        1088,
+        184,
+        265
+      ],
+      "layers": [
+        "arms/arm_left/upper_arm",
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "画面右肩的折线色片和腋下暗尖仍可见。",
+      "crop": [
+        1499,
+        1074,
+        212,
+        293
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R26-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R26-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R26-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R26-layer-check.png"
+      }
+    },
+    {
+      "id": "R27",
+      "bounds": [
+        1061,
+        1280,
+        570,
+        249
+      ],
+      "layers": [
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "底躯干胸侧留有前胸轮廓和紫灰斑，纵缝在斑边断开。",
+      "crop": [
+        1047,
+        1266,
+        598,
+        277
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R27-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R27-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R27-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R27-layer-check.png"
+      }
+    },
+    {
+      "id": "R28",
+      "bounds": [
+        1107,
+        1596,
+        493,
+        200
+      ],
+      "layers": [
+        "body/torso",
+        "pelvis"
+      ],
+      "description": "腰部横向拼色切断右纵缝，骨盆上端存在纵缝重线。",
+      "crop": [
+        1093,
+        1582,
+        521,
+        228
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R28-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R28-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R28-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R28-layer-check.png"
+      }
+    },
+    {
+      "id": "R29",
+      "bounds": [
+        1338,
+        2226,
+        89,
+        96
+      ],
+      "layers": [
+        "pelvis",
+        "legs/leg_left"
+      ],
+      "description": "画面右裆底包边外粘着肉粉色条。",
+      "crop": [
+        1324,
+        2212,
+        117,
+        124
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R29-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R29-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R29-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R29-layer-check.png"
+      }
+    },
+    {
+      "id": "R30",
+      "bounds": [
+        900,
+        1550,
+        166,
+        168
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm",
+        "arms/arm_right/forearm",
+        "hair/ponytail/ponytail_right/main_lock"
+      ],
+      "description": "画面左肘内缘错台，外缘夹发色，暗面跨缝。",
+      "crop": [
+        886,
+        1536,
+        194,
+        196
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R30-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R30-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R30-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R30-layer-check.png"
+      }
+    },
+    {
+      "id": "R31",
+      "bounds": [
+        1630,
+        1560,
+        151,
+        161
+      ],
+      "layers": [
+        "arms/arm_left/upper_arm",
+        "arms/arm_left/forearm"
+      ],
+      "description": "画面右肘外缘掉台，斜接线穿过肘窝暗面。",
+      "crop": [
+        1616,
+        1546,
+        179,
+        189
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R31-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R31-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R31-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R31-layer-check.png"
+      }
+    },
+    {
+      "id": "R32",
+      "bounds": [
+        1846,
+        2057,
+        113,
+        99
+      ],
+      "layers": [
+        "arms/arm_left/forearm",
+        "arms/arm_left/hand/palm"
+      ],
+      "description": "画面右腕内弧叠出双线和错台。",
+      "crop": [
+        1832,
+        2043,
+        141,
+        127
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R32-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R32-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R32-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R32-layer-check.png"
+      }
+    },
+    {
+      "id": "R33",
+      "bounds": [
+        625,
+        2203,
+        151,
+        197
+      ],
+      "layers": [
+        "arms/arm_right/hand/palm",
+        "arms/arm_right/hand/thumb",
+        "arms/arm_right/hand/little_finger",
+        "arms/arm_right/hand/ring_finger",
+        "arms/arm_right/hand/index_finger",
+        "arms/arm_right/hand/middle_finger"
+      ],
+      "description": "画面左卷指内部漏底，指尖由贴接变成分叉方角。",
+      "crop": [
+        611,
+        2189,
+        179,
+        225
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R33-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R33-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R33-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R33-layer-check.png"
+      }
+    },
+    {
+      "id": "R34",
+      "bounds": [
+        1873,
+        2213,
+        153,
+        187
+      ],
+      "layers": [
+        "arms/arm_left/hand/palm",
+        "arms/arm_left/hand/thumb",
+        "arms/arm_left/hand/little_finger",
+        "arms/arm_left/hand/ring_finger",
+        "arms/arm_left/hand/index_finger",
+        "arms/arm_left/hand/middle_finger"
+      ],
+      "description": "画面右卷指之间露浅底，环指粉甲变成宽带。",
+      "crop": [
+        1859,
+        2199,
+        181,
+        215
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R34-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R34-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R34-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R34-layer-check.png"
+      }
+    },
+    {
+      "id": "R35",
+      "bounds": [
+        642,
+        2220,
+        131,
+        183
+      ],
+      "layers": [
+        "arms/arm_right/hand/middle_finger",
+        "arms/arm_right/hand/index_finger",
+        "arms/arm_right/hand/ring_finger",
+        "arms/arm_right/hand/little_finger",
+        "arms/arm_right/hand/thumb",
+        "arms/arm_right/hand/palm"
+      ],
+      "description": "画面左手指外有粉拖影，卷入段暗面和掌缘残棱独显可见。",
+      "crop": [
+        628,
+        2206,
+        159,
+        211
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R35-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R35-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R35-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R35-layer-check.png"
+      }
+    },
+    {
+      "id": "R36",
+      "bounds": [
+        1879,
+        2227,
+        108,
+        176
+      ],
+      "layers": [
+        "arms/arm_left/hand/middle_finger",
+        "arms/arm_left/hand/index_finger",
+        "arms/arm_left/hand/palm",
+        "arms/arm_left/hand/thumb"
+      ],
+      "description": "画面右食、中指有体外粉影和横切线，掌层虎口仍夹红带。",
+      "crop": [
+        1865,
+        2213,
+        136,
+        204
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-02-evidence/R36-current.png",
+        "reference": "raster-layering/step01/review-02-evidence/R36-reference.png",
+        "comparison": "raster-layering/step01/review-02-evidence/R36-comparison.png",
+        "boxed_solo_comparison": "raster-layering/step01/review-02-evidence/R36-boxed-solo-comparison.png",
+        "layer_check": "raster-layering/step01/review-02-evidence/R36-layer-check.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

@@ -1,0 +1,58 @@
+{
+  "groupId": "hair/bangs/lock_left",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已对照整图及局部参考、blend、edge，并在同一局部叠加父稿。候选归属正确，为画面右侧、夹在中央银白束与贴脸束之间的斜扫发面。下述坐标均为原图像素。\n1. 中央束接缝约 (1373,353) 至 (1443,540)。候选在根口把上方紫灰楔尖与下方蓝线起笔之间短接成平滑斜段，中下段又压在深蓝至黑色接缝线内。按参考保留根口转向，沿中央束一侧的线脚微调，尤其将约 y=455–540 的边向画面左侧移至清晰深线外缘，到肤色三岔处再转向右下。\n2. 眉上斜下缘约 (1443,540) 至 (1581,710)。发内为银白，发外为额头肤色。候选从三岔下方开始多处偏入粉红投影，眉线交点附近及右下端仍有偏差。向发面内侧收至黑线与肤色相接的外缘，保留黑线可见宽度。心尖下方约 (1582,681) 至 (1581,708) 沿贴脸束内缘逐点接到肤色三岔，末端在真实交点收角，去除心尖处的微小回勾。\n3. 两处头饰避让有局部切线偏差。交叉夹左臂下缘约 (1502,510) 至 (1533,537) 有窄带银白露出，须贴黑夹实体外缘保留该窄带及下方落在发面上的投影。心饰上凹口约 (1550–1573,599–604) 的候选弧跨过可见银白细楔，应沿左瓣黑边接到凹尖，保留凹口转向。心尖处顺实体黑边接入贴脸束分界。\n4. 父范围叠加确认，根上缘自约 (1364,348) 沿紫灰楔下缘到夹前约 (1550,500)，以及夹后至心凹约 (1564,564)–(1573,604)，父边界多处落在线中或银白一侧，邻接侧仍有可辨认的深蓝线宽。当前候选未检出越父，父内可达的线脚可先贴齐。明确落在父外的线宽是上游范围限制，需父稿放宽后才能纳入。",
+      "candidateHash": "18afe94a4c2324bef3c8711ee639d84a00bf8e0a46cd678f3c8b9b7ea5f9d227",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_left/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T08-30-53-248Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_left/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T08-30-53-248Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T08-30-53-248Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:06:42.047Z",
+      "repairedCandidateHash": "9ca55be72df99bb726343eee7a1f24b533c74c36494de3db4c0a8ac6fc1371c9"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "本件为画面右侧、角色左额的银白斜扫发面。已逐段叠核分缝根部、中央银白束接缝、沿眉上方的发肤弧、交叉夹与心饰遮挡，以及与贴脸束相接的下端。候选四倍范围检查未越出 bangs 父稿。当前组内可修处如下（原图坐标约值）。① 中央银白束侧 x1422–1442、y445–541 的弧线数段落在蓝黑接缝中部，尤其接近露肤折点处，线宽未覆盖齐。沿接缝靠画面左侧、中央束一侧的清晰外缘微调，到发肤分叉处保留转折。② x1441–1582、y545–707 的发肤斜弧有多段沿黑线的发面侧或中部，特别是眉线交会前后及向下端收尖的长弧。向肤色侧补足黑线宽度，并在贴脸束接缝处收住尖端。③ 心饰左瓣上弧至上凹口 x1535–1574、y597–605 存在窄条清晰露出的银白发面，候选凹口沿弧与心饰黑边之间留白。把挖边向心饰贴合，沿其外侧黑边保留露出的发面。心饰下尖至贴脸束 x1578–1583、y680–708 的短接缝有一段压在黑蓝线中部，父内可贴到画面右侧的线外缘，保留与下方发肤弧的交角。交叉夹按夹体边缘保留遮挡折角，夹下与心饰上凹口之间的细缝继续沿可辨斜线处理。另用同一局部叠加父稿确认，外侧与贴脸束相邻的斜向蓝线（约 x1510–1550、y425–500）部分外缘在父界右侧，夹下通往心饰凹口的斜缝也有类似限制。这两处父界外的线宽缺口属上游限制，当前修改以父界为限。",
+      "candidateHash": "9ca55be72df99bb726343eee7a1f24b533c74c36494de3db4c0a8ac6fc1371c9",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_left/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T09-13-33-568Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_left/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T09-13-33-568Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T09-13-33-568Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_left/previews/2026-12-05T09-13-33-568Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:19:16.903Z",
+      "repairedCandidateHash": "5e7354923d2aba208ad19ae4244f3a937fd023cb43a6991cff870671a3c3ba8c"
+    }
+  ]
+}

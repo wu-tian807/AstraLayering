@@ -1,0 +1,52 @@
+{
+  "groupId": "face/mouth/mouth_interior",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "在参考、blend、edge 的同一 8 倍局部（原图 x=1308–1386、y=882–924）逐段核对。两侧嘴角及向舌面下行的侧边均有父范围内的漏画。画面左侧从尖端到舌面左端（约 x=1310–1320、y=891–908），候选切过连续黑线的内侧，外侧仍留有一条清楚的黑边。请将尖端和下行弧向左外移，贴住黑线与肤色的交界，再接到粉色舌面的遮挡点。画面右侧从齿带收尾到嘴角尖端及其下方（约 x=1373–1382、y=889–907），候选斜肩偏低、尖端和侧弧偏内，漏掉浅色上齿右端外侧的黑色楔区及其向下的连续线宽。请沿楔区上缘向右上收至尖端，再沿黑线外侧转下，与舌面右端相接。上齿中央下缘贴合，可保留。下侧沿粉舌与深红口腔的色块分界，中央弧形基本贴合，右端随侧弧修正接点，止于粉舌遮挡处。父稿同区 edge 已覆盖上述黑线外缘，候选越界样本为 0，上述调整可在父范围内完成。",
+      "candidateHash": "1e9527a6e189f86bb2e96ee203c4ed6bea3f9af615f194f7416536c78d6b43e4",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T08-33-20-343Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T08-33-20-343Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/mouth.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T08-33-20-343Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:08:29.933Z",
+      "repairedCandidateHash": "1a4b263d38a471281aff76ecaf68912f11351ba699417bc5d9245793c98f709a"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "在原图 x=1304–1388、y=880–928 的 8 倍参考、blend 和 edge 中逐段核对。左右齿端外侧的黑色楔区均覆盖至肤色交界，两侧嘴角及下行弧包含可见深色线宽，分别收于与舌面的接点。顶部贴合浅色上齿与深红口腔之间的分界线，下方沿深红口腔与粉色舌面的连续色块交界。上齿与舌面各自的可见范围均保留。同区父稿 edge 覆盖两侧嘴角与下行外缘，候选越界样本为 0。",
+      "candidateHash": "1a4b263d38a471281aff76ecaf68912f11351ba699417bc5d9245793c98f709a",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T09-14-42-661Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T09-14-42-661Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/mouth.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/mouth_interior/previews/2026-12-05T09-14-42-661Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:19:10.916Z"
+    }
+  ]
+}

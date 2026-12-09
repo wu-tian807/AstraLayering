@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "left-cap",
+      "part": "hair/back_hair",
+      "source": "M 1038 440 C 1094 335 1222 271 1335 276",
+      "target": "M 1032 430 C 1092 320 1216 260 1336 267",
+      "weight": 2
+    },
+    {
+      "id": "right-cap",
+      "part": "hair/back_hair",
+      "source": "M 1346 278 C 1453 260 1563 311 1628 410",
+      "target": "M 1347 270 C 1458 250 1567 303 1627 400",
+      "weight": 2
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "center-cap",
+      "part": "hair/back_hair",
+      "source": [
+        1345,
+        278
+      ],
+      "target": [
+        1345,
+        270
+      ],
+      "weight": 3
+    },
+    {
+      "id": "dark-nape-overlap",
+      "part": "hair/back_hair",
+      "source": [
+        1136,
+        918
+      ],
+      "target": [
+        1136,
+        950
+      ],
+      "weight": 1
+    },
+    {
+      "id": "silver-nape-overlap",
+      "part": "hair/back_hair",
+      "source": [
+        1555,
+        919
+      ],
+      "target": [
+        1555,
+        956
+      ],
+      "weight": 1
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "groupId": "skirt_waist_straps",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，skirt_waist_straps。纯衣服原图、整图叠加、腰区 2 倍叠加与红边图及 SVG 独显共同确认：本组为低位双道细带，双带主体弧线、间距及图右髋回折均可保留，局部返修即可，无需整组重画。该节点为顶层，无父 SVG。\n1. 图左上道带从外套左拉链白色底止露出后（原图约 x1080–1190、y2130–2180），红边图可见候选下缘偏向带体内侧，原图带体下缘上方仍露出一条连续窄带面。沿带体与下方投影的分界修顺下缘，接回中段已对齐的弧线，保留白色底止下的隐藏搭接。\n2. 图左下道带与裙牌两条浅色吊接条在约 x960–1025、y2120–2170 相交。原图放大可见两段浅色条连续露在下道带表面，横带边线在浅色条处被遮断。请修正 note 中把腰带前段概括为位于浅色吊接条之前的说法，注明这两个交叉处浅色条在下道带之前、下道带在其下连续搭接。候选中保留跨交叉处连贯的带体轮廓。",
+      "candidateHash": "170ad5d5f6b52537ea44b73d792937dc7df070f772c050fa8d11ae8ee50e90f0",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-07-04-810Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-07-04-810Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-07-04-810Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-07-04-810Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:29:09.023Z",
+      "repairedCandidateHash": "e8c8644781342145c316274377f8f767bb56370ce71139ed8cd5e1efbebf8bce"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。只需修正 note，当前组轮廓无需重画。纯衣服整图及腰区叠加、分段放大红边和独显确认，双道细带的主体、带间留空、两侧转折和被遮处的搭接成立。图左拉链白色底止下方约 x1080–1190、y2130–2180 的上道下缘已贴合带体边界，note 已写明两条浅色裙牌吊接条分别压在下道前面。当前节点为顶层，无父 SVG。\n图右髋约 x1870–1925、y2285–2302，原图放大及叠加可见右侧叠片最上方的白色扣件顶缘遮住下道带回折下缘，候选沿扣件顶弧收边。现 note 只写双带在右侧叠片上端之前，漏交代这一处局部遮挡。请在 note 标出白色扣件在下道带回折段之前，回折在扣件后保留必要隐藏搭接，并明确两道带作为同一控制单元随高腰裙腰髋区共同运动。保留当前 SVG 的可见范围。",
+      "candidateHash": "e8c8644781342145c316274377f8f767bb56370ce71139ed8cd5e1efbebf8bce",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_waist_straps/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_waist_straps/previews/2026-12-04T23-45-16-723Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:02:37.921Z",
+      "repairedCandidateHash": "e8c8644781342145c316274377f8f767bb56370ce71139ed8cd5e1efbebf8bce"
+    }
+  ]
+}
