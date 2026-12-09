@@ -11,6 +11,7 @@ import { ownsNode } from './ownership.ts';
 import { headMaterialSelection } from './materials.ts';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { modelDocument } from './source.ts';
+import { normalizeUuid } from './internal.ts';
 
 export const headPhysicsFile = (directory: string) => join(directory, 'physics.json');
 export const emptyHeadPhysics = (): PhysicsDocument => ({ version: 1, kind: 'physics', fps: 60, gravity: [0, 1], wind: [0, 0], groups: [] });
@@ -34,13 +35,13 @@ export async function headPhysicsBindings(root: string, doc: HeadNineAxis) {
   if (!document) throw Error('头部物理需要九轴模型引用的原生 KRA');
   const layers = kraLayers(kraContents(await readFile(document)).xml);
   const { projectionBindings } = await headMaterialSelection(document, root, { layers, includeHidden: true });
-  const bound = Map.groupBy(doc.parts.filter(part => part.uuid && !part.role), part => part.uuid!.replace(/[{}]/g, '').toLowerCase());
+  const bound = Map.groupBy(doc.parts.filter(part => part.uuid && !part.role), part => normalizeUuid(part.uuid!));
   return headPhysicsParts(doc).map(part => {
     const followShadows = doc.parts.filter(shadow => shadow.shadow?.casters.includes(part.id)).map(shadow => ({
       id: shadow.id, name: shadow.name ?? shadow.id, uuid: shadow.uuid,
     }));
     // Match the renderer's single native caster rule for unbound projections.
-    const uuid = part.uuid?.replace(/[{}]/g, '').toLowerCase();
+    const uuid = part.uuid == null ? undefined : normalizeUuid(part.uuid);
     if (uuid && bound.get(uuid)?.length === 1) {
       for (const [id, projection] of projectionBindings) {
         const layer = layers.get(id);

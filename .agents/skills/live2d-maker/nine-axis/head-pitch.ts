@@ -1,10 +1,10 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { angleParameter, angleScale, type AngleScale } from './angles.ts';
 import { authorFile, buildContinuation, readUpstream, type AuthoredHead } from './continuation.ts';
 import { writeBuilt, type Built } from './head.ts';
-import { modelDocument } from './source.ts';
+import { exists, modelDocument } from './source.ts';
 import { ownsNode, type OwnershipScope } from './ownership.ts';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
 import { prepareHeadControls, wholeHeadPart, headEditableScope } from './head-controls.ts';
@@ -78,11 +78,7 @@ export function checkHeadPitchDelivery(doc: HeadNineAxis, direction: HeadPitchDi
 
 export async function seedHeadPitch(directory: string, upstreamDirectory: string, root: string, direction: HeadPitchDirection, scale = angleScale()) {
   const path = join(directory, authorFile(headPitchStage(direction)));
-  const seeded = await stat(path).then(() => true, error => {
-    if (error.code !== 'ENOENT') throw error;
-    return false;
-  });
-  if (seeded) return;
+  if (await exists(path, { probe: 'stat' })) return;
   const { doc } = await readUpstream(upstreamDirectory), document = modelDocument(root, doc);
   if (!document) throw Error('头部上下缺少上游 KRA');
   const sibling = direction === 'up' ? 'down' : 'up';

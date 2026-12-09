@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { taskDirectory, resolveInput, resolveRunsDirectory } from '../shared/paths.ts';
 import { stepKnowledge, type KnowledgeRole } from '../shared/knowledge.ts';
@@ -46,7 +46,7 @@ import { prepareNeutral } from './neutral.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { KraMaterials, nativeMaterialExport, type MaterialLoader } from './kra-materials.ts';
 import { readHeadShadowRelations } from './materials.ts';
-import { modelDocument, withDocument } from './source.ts';
+import { exists, modelDocument, withDocument } from './source.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { mergeAxes, type AxisMergeManifest } from './axis-merge.ts';
 import { axisGroups, checkAxisSource, runAxisGroups, seedAxis, type AxisGroup } from './axis-groups.ts';
@@ -278,11 +278,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const head: HeadInput = { ...input, document: input.document ?? input.color.replace(/\.png$/, '.kra') };
     // A resumed child uses the same saved KRA source as its siblings.
     const neutralPath = join(preparation, 'deformers.json');
-    if (await exists(neutralPath)) {
+    if (await exists(neutralPath, { ignoreErrors: true })) {
       const neutral = JSON.parse(await readFile(neutralPath, 'utf8'));
       if (neutral.source?.document) head.document = fromTaskPath(task, neutral.source.document);
     }
-    if (input.document && await exists(join(preparation, 'source-composite.png'))) head.color = join(preparation, 'source-composite.png');
+    if (input.document && await exists(join(preparation, 'source-composite.png'), { ignoreErrors: true })) head.color = join(preparation, 'source-composite.png');
     return { input, head };
   })();
   let summary = 'nine-axis 已完成（沿用已有结果）', sectionKrita: SectionKrita | undefined, agentPool: AgentDispatcher | undefined;
@@ -573,7 +573,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
                   const sources = Object.fromEntries(axisGroups.map(g => [g, join(output, g)])) as Record<AxisGroup, string>;
                   const manifestPath = join(mergedDirectory, 'axis-sources.json');
                   let merged: Built;
-                  if (await exists(join(mergedDirectory, 'deformers.json'))) {
+                  if (await exists(join(mergedDirectory, 'deformers.json'), { ignoreErrors: true })) {
                     const { doc } = await readUpstream(mergedDirectory);
                     const { textures } = JSON.parse(await readFile(manifestPath, 'utf8')) as AxisMergeManifest;
                     merged = { doc, textures: new Map(textures.map(({ texture }) => [texture, join(mergedDirectory, texture)])) };
@@ -687,13 +687,13 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const jaw = stepDocument(input, step.directory);
           if (options.dryRun) return preview(jawLinePrompt(task));
           const { doc: upstream } = await readUpstream(xyDirectory);
-          if (!await exists(jaw.document)) {
+          if (!await exists(jaw.document, { ignoreErrors: true })) {
             const document = modelDocument(task, upstream);
             if (!document) throw Error('斜向九轴模型缺少 KRA 来源');
             await copyFile(document, jaw.document);
           }
           const authorPath = join(step.directory, 'jaw.json');
-          if (!await exists(authorPath)) {
+          if (!await exists(authorPath, { ignoreErrors: true })) {
             const author = withDocument(startContinuation(upstream, 'jaw', scale), task, jaw.document);
             await writeFile(authorPath, JSON.stringify(author) + '\n', { flag: 'wx' });
           }
@@ -708,7 +708,5 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     return range && !options.dryRun ? `${summary}\n${rangeSummary(plan)}` : summary;
   } finally { await sectionKrita?.release(); }
 }
-
-const exists = (path: string) => access(path).then(() => true, () => false);
 
 if (import.meta.main) void import('../workflow/section-cli.ts').then(cli => cli.launchSection('nine-axis'));

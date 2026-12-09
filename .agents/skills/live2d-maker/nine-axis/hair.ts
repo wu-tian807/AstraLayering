@@ -1,17 +1,17 @@
 import { constants } from 'node:fs';
-import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateHeadNineAxis, kraReferences, type HeadDeformer, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { toTaskPath } from '../shared/task-paths.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { angleScale, type AngleScale } from './angles.ts';
 import { buildContinuation, isHairNode, readUpstream, startContinuation, type AuthoredHead } from './continuation.ts';
 import { writeBuilt, type Built } from './head.ts';
 import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
-import { editableKra, modelDocument, withDocument } from './source.ts';
+import { editableKra, exists, modelDocument, withDocument } from './source.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { nodes } from '../shared/nine-axis-model.js';
-import sharp from 'sharp';
+import { sameImagePixels } from './internal.ts';
 import { hairRoundLabel, type HairRound } from './hair-progress.ts';
 import { ownsNode, withinPart, partVisible } from './ownership.ts';
 export { hairRounds, hairRoundLabel, readHairProgress, completeHairRound, type HairRound, type HairProgress } from './hair-progress.ts';
@@ -62,9 +62,8 @@ export async function checkHairRound(before: MaterialBuilt, after: MaterialBuilt
   for(const node of nodes(after.doc)) if(!nodes(before.doc).some(previous=>previous.id===node.id) && !allows(node,after.doc)) throw Error(`${label}新增节点须属于当前发片`);
   await Promise.all(before.doc.parts.filter(part=>!isCurrent(part)).map(async part=>{
     const next=samePart(after.doc.parts,part)!;
-    const pixels=(file: string)=>sharp(file).ensureAlpha().raw().toBuffer();
-    const [a,b]=await Promise.all([pixels(before.textures.get(part.texture!)!),pixels(after.textures.get(next.texture!)!)]);
-    if(!a.equals(b)) throw Error(`${part.id}：${label}修改了其他图层画稿`);
+    if (!await sameImagePixels(before.textures.get(part.texture!)!, after.textures.get(next.texture!)!))
+      throw Error(`${part.id}：${label}修改了其他图层画稿`);
   }));
 }
 export const checkFrontRound = (before: Built, after: Built) => checkHairRound(before,after,'front');
@@ -74,7 +73,7 @@ export const checkFrontRound = (before: Built, after: Built) => checkHairRound(b
 export async function prepareHair(directory: string, upstreamDirectory: string, root: string, materialize: MaterialLoader,
   scale: AngleScale = angleScale(), signal?: AbortSignal) {
   const document = editableKra(directory),author=join(directory,'hair.json');
-  if (await access(author).then(()=>true,()=>false)) {
+  if (await exists(author, { ignoreErrors: true })) {
     await access(document).catch(error=>{throw Error('头发作者文件已存在，但本步 KRA 缺失；不能用上游工程替代已修改画稿',{cause:error});});
     return;
   }
@@ -82,7 +81,7 @@ export async function prepareHair(directory: string, upstreamDirectory: string, 
   const source = modelDocument(root, upstream.doc);
   if (!source) throw Error('头发阶段缺少上游 KRA 来源');
   await mkdir(directory,{recursive:true});
-  if(!await access(document).then(()=>true,()=>false))
+  if(!await exists(document, { ignoreErrors: true }))
     await copyFile(source,document,constants.COPYFILE_EXCL).catch(error => { if (error.code !== 'EEXIST') throw error; });
   signal?.throwIfAborted();
   // Only native bindings and inherited geometry are prepared. The maker
@@ -92,7 +91,7 @@ export async function prepareHair(directory: string, upstreamDirectory: string, 
   validateHeadNineAxis(doc);
   await writeFile(join(directory,'character-nine-axis.png'),kraContents(await readFile(document)).merged);
   await writeFile(join(directory,'source.json'),JSON.stringify({version:1,sourceDocument:toTaskPath(root,document),upstreamDocument:toTaskPath(root,source),upstreamModel:toTaskPath(root,join(upstreamDirectory,'deformers.json'))},null,2)+'\n');
-  const temporary=author+'.'+randomUUID()+'.tmp';await writeFile(temporary,JSON.stringify(doc)+'\n');await rename(temporary,author);
+  await writeAtomic(author, JSON.stringify(doc)+'\n', { createParent: false, cleanupTemporary: false });
   await writeBuilt(directory,{doc,textures:new Map()});
 }
 

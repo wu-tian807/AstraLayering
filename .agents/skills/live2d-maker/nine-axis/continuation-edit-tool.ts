@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { editNineAxis } from '../shared/nine-axis-edit.js';
+import { writeAtomic } from '../shared/part/groups.ts';
 import { nodes, kraReferences, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { stepTexture, writeBuilt } from './head.ts';
 import { angleScale, type AngleScale } from './angles.ts';
-import { readUpstream, startContinuation, compileContinuation, authorFile, sha256, type AuthoredHead, type Stage } from './continuation.ts';
+import { readUpstream, startContinuation, compileContinuation, authorFile, type AuthoredHead, type Stage } from './continuation.ts';
+import { normalizeUuid, sha256 } from './internal.ts';
 import { checkAxisSource } from './axis-groups.ts';
 import { bindKraDocument, kraCatalog, type MaterialLoader } from './kra-materials.ts';
 import { checkOwnedEdit, nodeOwners, ownsNode, previewAvailability, type OwnershipScope } from './ownership.ts';
@@ -66,7 +67,7 @@ export function createContinuationEditTool(directory: string, upstreamDirectory:
       for (const binding of args.bindings) {
         const part = doc.parts.find(p => p.id === binding.id);
         if (!part || (!!binding.uuid === (binding.material === 'transparent'))) throw Error('binding 需要现有部件 id 和 uuid，或 material=transparent');
-        if (binding.uuid) { part.uuid = binding.uuid.replace(/[{}]/g, '').toLowerCase(); delete part.material; }
+        if (binding.uuid) { part.uuid = normalizeUuid(binding.uuid); delete part.material; }
         else { part.material = 'transparent'; delete part.uuid; }
       }
     }
@@ -88,8 +89,9 @@ export function createContinuationEditTool(directory: string, upstreamDirectory:
     if (!text || args.operations || args.bindings || args.notes !== undefined || JSON.stringify(JSON.parse(text).source) !== JSON.stringify(doc.source)) {
       const current = await readFile(path, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
       if (current !== text) throw Error('九轴数据在编辑期间变化，请重试');
-      await mkdir(directory, { recursive: true }); const temporary = `${path}.${randomUUID()}.tmp`;
-      text = JSON.stringify(kraReferences(doc)) + '\n'; await writeFile(temporary, text); await rename(temporary, path);
+      await mkdir(directory, { recursive: true });
+      text = JSON.stringify(kraReferences(doc)) + '\n';
+      await writeAtomic(path, text, { createParent: false, cleanupTemporary: false });
     }
     await writeBuilt(directory, built);
     return textResult({ revision: revisionFor(text), source: path, document: built.doc.source?.document, stage,
