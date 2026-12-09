@@ -3,7 +3,7 @@
   "format": "live2d-export",
   "name": "black-pink-doll",
   "status": "completed",
-  "exportedAt": "2026-12-09T05:54:43.333Z",
+  "exportedAt": "2026-12-09T07:17:30.787Z",
   "files": {
     "character-assembly/step01/.completed": {
       "bytes": 0,
@@ -3650,12 +3650,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step13_head-physics/notes.md": {
-      "bytes": 1472,
-      "sha256": "f7cd5c504ab089a477e24ca13ce1a3248080afac67a3d31dced99ee53a6384b3"
+      "bytes": 1638,
+      "sha256": "1d191a48d05ebf22c0c157bd0f96cc5c0038fa6396a5dfcafb8475f0b94eaeea"
     },
     "nine-axis/step13_head-physics/physics.json": {
-      "bytes": 16352,
-      "sha256": "d8a8f613db999c5e0d8abb7f10387ed3c9779b7657f0bfb162547fd97b327e32"
+      "bytes": 20448,
+      "sha256": "fdf25683e2e8971d22e9a54be2424b245108b56161eb0109dc7f1e7224ae65a9"
     },
     "nine-axis/step13_head-physics/source.json": {
       "bytes": 164,
@@ -3667,7 +3667,7 @@
     },
     "nine-axis/step14_head-coupling/coupling.json": {
       "bytes": 388,
-      "sha256": "ac637bc4f63d318b5cc505c749ec5666974609ea73c5fe799e5db8503b0db1d2"
+      "sha256": "96e1dc3aad93169ad226a8628f24d24e355aa04129ae7c02cb86dfc3eb9c1dcd"
     },
     "nine-axis/step14_head-coupling/source.json": {
       "bytes": 231,
@@ -7235,7 +7235,7 @@
     },
     "run.json": {
       "bytes": 1032,
-      "sha256": "a1e8f39fe7e8712d989ee32caaea239dcf0266ee631f340409fdea1e4825a8ee"
+      "sha256": "712311def4dd52c75b95a4d3ac6bc7a218ef4c778cbdd6cbffe41e9c51ffc444"
     },
     "shadow/selection.json": {
       "bytes": 256,

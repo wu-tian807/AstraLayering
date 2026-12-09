@@ -12,33 +12,48 @@
   ],
   "groups": [
     {
-      "id": "bangs",
-      "name": "刘海与额前弧束",
+      "id": "fringe",
+      "name": "眉眼前刘海",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 1
+          "scale": 2.15,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.67
+          "scale": 0.64,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.23
+          "weight": 0.23,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
           "length": 8,
-          "mobility": 0.52,
-          "delay": 0.48,
-          "acceleration": 1.36
+          "mobility": 0.67,
+          "delay": 0.39,
+          "acceleration": 1.12
         }
       ],
       "outputs": [],
@@ -48,23 +63,23 @@
           "type": "sway",
           "anchor": [
             [
-              1235,
-              366
+              1188,
+              373
             ],
             [
-              1312,
-              334
+              1344,
+              321
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.42,
+          "fixedRatio": 0.32,
           "segments": 1,
-          "maxAngle": 7,
-          "verticalAmplitude": 2.1,
-          "flare": 0.45,
+          "maxAngle": 13,
+          "verticalAmplitude": 6.7,
+          "flare": 0.65,
           "followShadows": true
         },
         {
@@ -73,35 +88,11 @@
           "anchor": [
             [
               1369,
-              362
+              353
             ],
             [
-              1442,
-              376
-            ]
-          ],
-          "direction": [
-            0,
-            1
-          ],
-          "fixedRatio": 0.58,
-          "segments": 1,
-          "maxAngle": 6,
-          "verticalAmplitude": 1.6,
-          "flare": 0.38,
-          "followShadows": true
-        },
-        {
-          "partId": "hair/bangs/lock_center/main_lock",
-          "type": "sway",
-          "anchor": [
-            [
-              1336,
-              383
-            ],
-            [
-              1390,
-              385
+              1482,
+              389
             ]
           ],
           "direction": [
@@ -110,65 +101,159 @@
           ],
           "fixedRatio": 0.4,
           "segments": 1,
-          "maxAngle": 7,
-          "verticalAmplitude": 2,
-          "flare": 0.45,
+          "maxAngle": 13,
+          "verticalAmplitude": 6.7,
+          "flare": 0.65,
           "followShadows": true
         },
         {
-          "partId": "hair/bangs/lock_center/arc_lock",
+          "partId": "hair/bangs/lock_center/main_lock",
           "type": "sway",
           "anchor": [
             [
-              1301,
-              323
+              1331,
+              371
             ],
             [
-              1341,
-              321
+              1390,
+              368
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.37,
+          "fixedRatio": 0.26,
           "segments": 1,
-          "maxAngle": 6,
-          "verticalAmplitude": 1.4,
-          "flare": 0.38,
+          "maxAngle": 13,
+          "verticalAmplitude": 8.3,
+          "flare": 0.52,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "cheek-locks",
-      "name": "贴颊前侧发",
+      "id": "inner_arc",
+      "name": "额前窄弧发绺",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 1.7
+          "scale": 2.8,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.76
+          "scale": 0.85,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.37
+          "weight": 0.32,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 9.2,
-          "mobility": 0.55,
-          "delay": 0.52,
-          "acceleration": 1.36
+          "length": 8.5,
+          "mobility": 0.75,
+          "delay": 0.49,
+          "acceleration": 1.04
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/bangs/lock_center/arc_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              1297,
+              333
+            ],
+            [
+              1351,
+              331
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.18,
+          "segments": 1,
+          "maxAngle": 17,
+          "verticalAmplitude": 9.9,
+          "flare": 0.42,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "cheeks",
+      "name": "贴颊鬓角",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 3.25,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.98,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.5,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 13,
+          "mobility": 0.76,
+          "delay": 0.58,
+          "acceleration": 1.08
+        },
+        {
+          "length": 7,
+          "mobility": 0.83,
+          "delay": 0.68,
+          "acceleration": 1.22
         }
       ],
       "outputs": [],
@@ -178,23 +263,23 @@
           "type": "sway",
           "anchor": [
             [
-              1144,
-              382
+              1078,
+              439
             ],
             [
-              1220,
-              348
+              1280,
+              320
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.52,
-          "segments": 1,
-          "maxAngle": 10,
-          "verticalAmplitude": 3.3,
-          "flare": 0.7,
+          "fixedRatio": 0.31,
+          "segments": 2,
+          "maxAngle": 20,
+          "verticalAmplitude": 16.1,
+          "flare": 1.5,
           "followShadows": true
         },
         {
@@ -202,61 +287,82 @@
           "type": "sway",
           "anchor": [
             [
-              1449,
-              346
+              1383,
+              307
             ],
             [
-              1549,
-              385
+              1612,
+              432
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.62,
-          "segments": 1,
-          "maxAngle": 9,
-          "verticalAmplitude": 2.9,
-          "flare": 0.55,
+          "fixedRatio": 0.33,
+          "segments": 2,
+          "maxAngle": 20,
+          "verticalAmplitude": 16.1,
+          "flare": 1.5,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "side-locks",
-      "name": "贴头侧发下缘",
+      "id": "side_curtains",
+      "name": "两侧中长外发",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 3.05
+          "scale": 5.15,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.84
+          "scale": 1.03,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.52
+          "weight": 0.72,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 13,
-          "mobility": 0.61,
-          "delay": 0.67,
-          "acceleration": 1.42
+          "length": 18,
+          "mobility": 0.82,
+          "delay": 0.68,
+          "acceleration": 1.08
         },
         {
-          "length": 7.5,
-          "mobility": 0.63,
-          "delay": 0.85,
-          "acceleration": 1.22
+          "length": 10,
+          "mobility": 0.88,
+          "delay": 0.82,
+          "acceleration": 1.2
+        },
+        {
+          "length": 5.8,
+          "mobility": 0.88,
+          "delay": 0.91,
+          "acceleration": 1.37
         }
       ],
       "outputs": [],
@@ -266,23 +372,23 @@
           "type": "sway",
           "anchor": [
             [
-              1075,
-              413
+              1021,
+              457
             ],
             [
-              1194,
-              399
+              1281,
+              301
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.49,
-          "segments": 2,
-          "maxAngle": 14,
-          "verticalAmplitude": 5.4,
-          "flare": 1.15,
+          "fixedRatio": 0.26,
+          "segments": 3,
+          "maxAngle": 25,
+          "verticalAmplitude": 22.3,
+          "flare": 1.9,
           "followShadows": true
         },
         {
@@ -290,67 +396,82 @@
           "type": "sway",
           "anchor": [
             [
-              1498,
-              396
+              1410,
+              300
             ],
             [
-              1604,
-              416
+              1661,
+              456
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.56,
-          "segments": 2,
-          "maxAngle": 13,
-          "verticalAmplitude": 5,
-          "flare": 1,
+          "fixedRatio": 0.26,
+          "segments": 3,
+          "maxAngle": 25,
+          "verticalAmplitude": 22.3,
+          "flare": 1.9,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "back-curtain",
-      "name": "中央宽后发",
+      "id": "rear_curtain",
+      "name": "后脑宽发帘",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 4.8
+          "scale": 6.15,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.92
+          "scale": 1.05,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 1
+          "weight": 1,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 14,
-          "mobility": 0.64,
+          "length": 24,
+          "mobility": 0.85,
           "delay": 0.74,
-          "acceleration": 1.5
+          "acceleration": 1.12
         },
         {
-          "length": 9,
-          "mobility": 0.66,
-          "delay": 0.88,
-          "acceleration": 1.3
+          "length": 13,
+          "mobility": 0.88,
+          "delay": 0.91,
+          "acceleration": 1.24
         },
         {
-          "length": 5.2,
-          "mobility": 0.65,
-          "delay": 1,
-          "acceleration": 1.19
+          "length": 7,
+          "mobility": 0.88,
+          "delay": 1.08,
+          "acceleration": 1.39
         }
       ],
       "outputs": [],
@@ -360,67 +481,82 @@
           "type": "sway",
           "anchor": [
             [
-              1080,
-              506
+              1086,
+              478
             ],
             [
-              1610,
-              506
+              1604,
+              478
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.36,
+          "fixedRatio": 0.23,
           "segments": 3,
-          "maxAngle": 21,
-          "verticalAmplitude": 6.7,
-          "flare": 1.8,
+          "maxAngle": 27,
+          "verticalAmplitude": 26,
+          "flare": 1.7,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "ponytail-right",
-      "name": "右马尾主束与外束",
+      "id": "tail_right",
+      "name": "右侧长马尾",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 12.75
+          "scale": 9.9,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 1.05
+          "scale": 1.12,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 1
+          "weight": 1,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 17,
-          "mobility": 0.75,
-          "delay": 0.82,
-          "acceleration": 1.55
+          "length": 29,
+          "mobility": 0.88,
+          "delay": 0.76,
+          "acceleration": 1.2
         },
         {
-          "length": 10,
-          "mobility": 0.8,
-          "delay": 0.97,
-          "acceleration": 1.35
+          "length": 16,
+          "mobility": 0.9,
+          "delay": 0.95,
+          "acceleration": 1.27
         },
         {
-          "length": 6.2,
-          "mobility": 0.82,
+          "length": 8.5,
+          "mobility": 0.9,
           "delay": 1.13,
-          "acceleration": 1.18
+          "acceleration": 1.42
         }
       ],
       "outputs": [],
@@ -430,23 +566,23 @@
           "type": "sway",
           "anchor": [
             [
-              939,
-              637
+              938,
+              655
             ],
             [
-              1028,
-              629
+              1013,
+              620
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.17,
+          "fixedRatio": 0.12,
           "segments": 3,
-          "maxAngle": 36,
-          "verticalAmplitude": 13,
-          "flare": 2.65,
+          "maxAngle": 33,
+          "verticalAmplitude": 37.4,
+          "flare": 2,
           "followShadows": true
         },
         {
@@ -454,67 +590,82 @@
           "type": "sway",
           "anchor": [
             [
-              927,
-              646
+              918,
+              672
             ],
             [
-              963,
-              641
+              970,
+              647
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.22,
+          "fixedRatio": 0.13,
           "segments": 3,
-          "maxAngle": 36,
-          "verticalAmplitude": 10.5,
-          "flare": 2.45,
+          "maxAngle": 33,
+          "verticalAmplitude": 32.7,
+          "flare": 2.1,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "ponytail-left",
-      "name": "左马尾主束与外束",
+      "id": "tail_left",
+      "name": "左侧长马尾",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 13
+          "scale": 10.4,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 1.02
+          "scale": 1.12,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 1
+          "weight": 1,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 18,
-          "mobility": 0.76,
-          "delay": 0.86,
-          "acceleration": 1.54
+          "length": 29,
+          "mobility": 0.88,
+          "delay": 0.76,
+          "acceleration": 1.2
         },
         {
-          "length": 10.7,
-          "mobility": 0.8,
-          "delay": 1.02,
-          "acceleration": 1.32
+          "length": 16,
+          "mobility": 0.9,
+          "delay": 0.95,
+          "acceleration": 1.27
         },
         {
-          "length": 6.5,
-          "mobility": 0.82,
-          "delay": 1.17,
-          "acceleration": 1.17
+          "length": 8.5,
+          "mobility": 0.9,
+          "delay": 1.13,
+          "acceleration": 1.42
         }
       ],
       "outputs": [],
@@ -524,23 +675,23 @@
           "type": "sway",
           "anchor": [
             [
-              1674,
-              652
+              1708,
+              656
             ],
             [
-              1737,
-              657
+              1760,
+              672
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.16,
+          "fixedRatio": 0.12,
           "segments": 3,
-          "maxAngle": 36,
-          "verticalAmplitude": 12.5,
-          "flare": 2.6,
+          "maxAngle": 33,
+          "verticalAmplitude": 37.4,
+          "flare": 2,
           "followShadows": true
         },
         {
@@ -548,113 +699,207 @@
           "type": "sway",
           "anchor": [
             [
-              1707,
-              666
+              1711,
+              680
             ],
             [
-              1745,
-              674
+              1762,
+              685
             ]
           ],
           "direction": [
             0,
             1
           ],
-          "fixedRatio": 0.22,
+          "fixedRatio": 0.13,
           "segments": 3,
-          "maxAngle": 36,
-          "verticalAmplitude": 10.2,
-          "flare": 2.4,
+          "maxAngle": 33,
+          "verticalAmplitude": 32.7,
+          "flare": 2.1,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "ahoge",
-      "name": "头顶卷翘发",
+      "id": "crown_curl",
+      "name": "头顶环形呆毛",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 1.03
+          "scale": 4.3,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.52
+          "scale": 1.14,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.1
+          "weight": 0.52,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 5.2,
-          "mobility": 0.53,
-          "delay": 0.34,
-          "acceleration": 1.35
+          "length": 10,
+          "mobility": 0.84,
+          "delay": 0.72,
+          "acceleration": 1
         }
       ],
       "outputs": [],
       "primitives": [
         {
           "partId": "hair/ahoge",
-          "type": "sway",
+          "type": "jelly",
           "anchor": [
-            [
-              1288,
-              294
-            ],
-            [
-              1317,
-              300
-            ]
+            1326,
+            299
           ],
-          "direction": [
-            0,
-            -1
-          ],
-          "fixedRatio": 0.29,
-          "segments": 1,
-          "maxAngle": 10,
-          "verticalAmplitude": 2.1,
-          "flare": 0,
+          "fixedRatio": 0.21,
+          "maxAngle": 35,
+          "squash": 0.28,
+          "verticalAmplitude": 27,
           "followShadows": true
         }
       ]
     },
     {
-      "id": "ruffle-right",
-      "name": "右结饰与褶边",
+      "id": "ruffle_wings",
+      "name": "两侧撑开布翼",
       "inputs": [
         {
           "param": "ParamAngleX",
           "type": "x",
           "weight": 1,
-          "scale": 2.15
+          "scale": 4.8,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
         },
         {
           "param": "ParamAngleY",
           "type": "y",
           "weight": 1,
-          "scale": 0.95
+          "scale": 1.08,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
         },
         {
           "param": "ParamAngleZ",
           "type": "angle",
-          "weight": 0.13
+          "weight": 0.46,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
         }
       ],
       "pendulum": [
         {
-          "length": 6.9,
-          "mobility": 0.64,
-          "delay": 0.51,
-          "acceleration": 1.32
+          "length": 14,
+          "mobility": 0.8,
+          "delay": 0.67,
+          "acceleration": 1.08
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+          "type": "jelly",
+          "anchor": [
+            1021,
+            545
+          ],
+          "fixedRatio": 0.25,
+          "maxAngle": 31,
+          "squash": 0.19,
+          "verticalAmplitude": 19.7,
+          "followShadows": true
+        },
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+          "type": "jelly",
+          "anchor": [
+            1675,
+            541
+          ],
+          "fixedRatio": 0.25,
+          "maxAngle": 31,
+          "squash": 0.19,
+          "verticalAmplitude": 19.7,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ruffle_folds",
+      "name": "前折翼和背面褶片",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 3.95,
+          "normalization": {
+            "min": -30,
+            "center": 0,
+            "max": 30
+          }
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 1.02,
+          "normalization": {
+            "min": -25,
+            "center": 0,
+            "max": 25
+          }
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.42,
+          "normalization": {
+            "min": -15,
+            "center": 0,
+            "max": 15
+          }
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 11,
+          "mobility": 0.77,
+          "delay": 0.58,
+          "acceleration": 1.12
         }
       ],
       "outputs": [],
@@ -663,112 +908,52 @@
           "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/front_panel",
           "type": "jelly",
           "anchor": [
-            1064,
-            540
+            1041,
+            510
           ],
-          "fixedRatio": 0.46,
-          "maxAngle": 6.4,
-          "verticalAmplitude": 2.4,
-          "squash": 0.075,
+          "fixedRatio": 0.27,
+          "maxAngle": 33,
+          "squash": 0.24,
+          "verticalAmplitude": 22.8,
           "followShadows": true
         },
         {
-          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
           "type": "jelly",
           "anchor": [
-            1064,
-            540
+            1648,
+            507
           ],
-          "fixedRatio": 0.29,
-          "maxAngle": 9.5,
-          "verticalAmplitude": 4.2,
-          "squash": 0.115,
+          "fixedRatio": 0.27,
+          "maxAngle": 33,
+          "squash": 0.24,
+          "verticalAmplitude": 22.8,
           "followShadows": true
         },
         {
           "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/rear_pleat",
           "type": "jelly",
           "anchor": [
-            1064,
-            540
-          ],
-          "fixedRatio": 0.4,
-          "maxAngle": 8.1,
-          "verticalAmplitude": 3.6,
-          "squash": 0.095,
-          "followShadows": true
-        }
-      ]
-    },
-    {
-      "id": "ruffle-left",
-      "name": "左结饰与褶边",
-      "inputs": [
-        {
-          "param": "ParamAngleX",
-          "type": "x",
-          "weight": 1,
-          "scale": 2.18
-        },
-        {
-          "param": "ParamAngleY",
-          "type": "y",
-          "weight": 1,
-          "scale": 0.91
-        },
-        {
-          "param": "ParamAngleZ",
-          "type": "angle",
-          "weight": 0.13
-        }
-      ],
-      "pendulum": [
-        {
-          "length": 7.2,
-          "mobility": 0.63,
-          "delay": 0.55,
-          "acceleration": 1.3
-        }
-      ],
-      "outputs": [],
-      "primitives": [
-        {
-          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
-          "type": "jelly",
-          "anchor": [
-            1636,
-            538
-          ],
-          "fixedRatio": 0.46,
-          "maxAngle": 6.4,
-          "verticalAmplitude": 2.4,
-          "squash": 0.075,
-          "followShadows": true
-        },
-        {
-          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
-          "type": "jelly",
-          "anchor": [
-            1636,
-            538
+            998,
+            564
           ],
           "fixedRatio": 0.29,
-          "maxAngle": 9.5,
-          "verticalAmplitude": 4.2,
-          "squash": 0.115,
+          "maxAngle": 29,
+          "squash": 0.2,
+          "verticalAmplitude": 19.2,
           "followShadows": true
         },
         {
           "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/rear_pleat",
           "type": "jelly",
           "anchor": [
-            1636,
-            538
+            1690,
+            564
           ],
-          "fixedRatio": 0.4,
-          "maxAngle": 8.1,
-          "verticalAmplitude": 3.6,
-          "squash": 0.095,
+          "fixedRatio": 0.29,
+          "maxAngle": 29,
+          "squash": 0.2,
+          "verticalAmplitude": 19.2,
           "followShadows": true
         }
       ]
