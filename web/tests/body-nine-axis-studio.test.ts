@@ -932,6 +932,22 @@ test('live GPU layer visibility works without Krita and Head preview levels sync
   await page.locator('[data-nine-level="hair"]').click();
   assert.equal((await diag()).nineAxis.level, 'hair');
   assert.equal((await diag()).layerStates.find((layer: any) => layer.id === bangsUuid)?.visible, true);
+  // An unsaved head keyform takes precedence over the body's saved attachment.
+  await page.locator('#effect-nine-axis').uncheck();
+  await page.locator('#nine-axis-pose-reset').click();
+  await page.locator('[data-part="face"]').click();
+  await page.locator('#nine-axis-keys [data-key="30"]').click();
+  const handle = page.locator('#nine-axis-overlay circle[data-index="0"]');
+  await handle.hover();
+  const box = (await handle.boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down();
+  await page.mouse.move(cx + 8, cy + 2); await page.mouse.up();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().nineAxis.edited.length > 0);
+  await page.locator('[data-workspace="body-nine-axis"]').click();
+  await page.locator('#effect-nine-axis').check();
+  assert.equal((await diag()).motionPreview, 'head');
+  assert.ok(await page.locator('#mount-status').isVisible());
   assert.equal(kritaEditCalls, 0);
   assert.deepEqual(errors, []);
 });
@@ -991,4 +1007,36 @@ test('studio exposes explicit kneeInward axis and live squatKneeInward yDynamics
   await page.locator('#body-nine-axis-secondary-coupling').uncheck();
   assert.equal((await diag()).pose.kneeInward, 0);
   assert.deepEqual(errors, []);
+});
+
+test('project discovery installs the first body outside its workspace and replaces a failed rig without reloading geometry', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await fixture(t);
+  const prepared = await readFile(join(f.directory, preparationDeformers));
+  await rm(join(f.directory, preparationDeformers));
+  await f.put(nineAxisArtifacts.neutralDeformers, f.head);
+  const image = 'data:image/png;base64,' + f.headImage.toString('base64');
+  let headLoads = 0, bodyLoads = 0;
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/studio/body-nine-axis/materials') bodyLoads++; });
+  await page.route('**/api/studio/nine-axis/materials?*', r => {
+    headLoads++;
+    return r.fulfill({ json: { doc: f.head, paintStack: flatPaintStack(f.head.parts.map(p => p.id)),
+      studioLayers: [], textures: f.head.parts.map(() => image) } });
+  });
+  await page.goto(f.url + '/studio?' + new URLSearchParams({ folder: f.directory, workspace: 'lighting', nineStage: 'neutral' }));
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().artifacts?.bodyNineAxis?.status === 'missing');
+  await f.put(preparationDeformers, prepared);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().bodyNineAxis.loaded);
+  await f.addY();
+  await f.put(bodyYRig, Buffer.from('broken json'));
+  await page.locator('#refresh-project').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts['body.rig']?.status === 'error');
+  await page.locator('[data-workspace="body-nine-axis"]').click();
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().motionPreview), 'head');
+  assert.ok(await page.locator('#mount-status').isVisible());
+  await f.put(bodyYRig, { version: 1, ...rig });
+  await page.locator('#refresh-project').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts['body.rig'].status === 'ready');
+  assert.deepEqual([headLoads, bodyLoads], [1, 2]);
 });

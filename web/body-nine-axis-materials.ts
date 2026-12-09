@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { BodyKraMaterials, bodyModelDocument, nativeMaterialExport, type BodyBuilt } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
 import { readBodyRig } from '../.agents/skills/live2d-maker/body-nine-axis/rig-tool.ts';
@@ -15,10 +15,27 @@ import { readHeadCoupling } from '../.agents/skills/live2d-maker/nine-axis/head-
 import { validateHeadNineAxis } from '../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 import { safePath, webFilePath } from './files.ts';
-import { bodyNineAxisStages, bodyStudioVersion, isStudioPath, studioBodyRecords } from './studio-project.ts';
+import { modelDocument, modelVersion } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
+import { artifactVersion, bodyNineAxisStages, bodyGeometryRevision, bodyRecordManifest, bodyPreviewRevision, isStudioPath, studioMaterialShadows, studioBodyRecords } from './studio-project.ts';
 
 function taskPath(root: string, source: string) {
   return webFilePath(relative(root, fromTaskPath(root, source)));
+}
+
+const readers = { rig: readBodyRig, yState: readBodyYState, xState: readBodyXState,
+  zState: readBodyZState, leanState: readBodyLeanState, plan: readBodyPlan };
+
+export async function bodyStudioRecord(root: string, model: string, key: string, expected?: string) {
+  if (!Object.values<string>(bodyNineAxisStages).includes(model) || !Object.hasOwn(readers, key)) throw Error('未知身体九轴记录');
+  const name = key as keyof typeof readers;
+  const path = studioBodyRecords(model)[name];
+  if (!path) throw Error('该身体阶段没有此记录');
+  const file = await safePath(root, path);
+  const version = async () => artifactVersion(await stat(file));
+  if (expected && await version() !== expected) throw Object.assign(Error('身体记录版本已变化'), { status: 409 });
+  const value = await readers[name](dirname(file));
+  if (expected && await version() !== expected) throw Object.assign(Error('读取期间身体记录已变化'), { status: 409 });
+  return value;
 }
 
 /** The studio reads the same saved UUIDs and derived textures as the maker tools. */
@@ -31,15 +48,15 @@ export class BodyNineAxisMaterials {
   private readonly executable: () => string | undefined;
   constructor(executable: () => string | undefined) { this.executable = executable; }
 
-  get(root: string, path: string) {
+  get(root: string, path: string, studio = false, bindings: string | null = null) {
     // Serialize cache misses across the full read/export cycle, including two
     // requests writing the same content-addressed directory.
-    const task = this.queue.catch(() => {}).then(() => this.read(root, path));
+    const task = this.queue.catch(() => {}).then(() => this.read(root, path, studio, bindings));
     this.queue = task;
     return task;
   }
 
-  private async read(root: string, path: string) {
+  private async read(root: string, path: string, studio: boolean, bindings: string | null) {
     if (this.closed) throw Error('身体九轴预览已关闭');
     if (!Object.values<string>(bodyNineAxisStages).includes(path)) throw Error('只能预览已知的身体九轴模型');
     const model = await safePath(root, path);
@@ -48,35 +65,38 @@ export class BodyNineAxisMaterials {
     const source = document && webFilePath(relative(root, document));
     if (!source || !isStudioPath(source) || !source.toLowerCase().endsWith('.kra')) throw Error('身体九轴来源必须是任务内已知的 KRA 工程');
     await safePath(root, source);
-    const version = await bodyStudioVersion(root, path, doc.source);
-    let headDoc;
+    const revision = async () => {
+      const geometry = await bodyGeometryRevision(root, path, doc.source);
+      return studio ? geometry : bodyPreviewRevision(geometry, await bodyRecordManifest(root, path));
+    };
+    const version = await revision();
+    let headDoc, headIdentity;
     if (doc.source?.upstreamHeadModel) {
       const head = taskPath(root, doc.source.upstreamHeadModel);
       if (!nineAxisDeformerPaths.has(head)) throw Error('身体九轴引用了未知的头部模型');
-      try { headDoc = validateHeadNineAxis(JSON.parse(await readFile(await safePath(root, head), 'utf8'))); }
+      try {
+        const headFile = await safePath(root, head);
+        headDoc = validateHeadNineAxis(JSON.parse(await readFile(headFile, 'utf8')));
+        const kra = modelDocument(root, headDoc);
+        if (kra) await safePath(root, webFilePath(relative(root, kra)));
+        headIdentity = { path: head, version: await modelVersion(root, headDoc, artifactVersion(await stat(headFile))) };
+      }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
-    if (headDoc?.headRoll) {
+    if (!studio && headDoc?.headRoll) {
       try {
         const couplingFile = await safePath(root, nineAxisArtifacts.headCoupling);
         const coupling = await readHeadCoupling(dirname(couplingFile));
         if (coupling) headDoc = { ...headDoc, secondaryCoupling: coupling.secondaryCoupling };
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
-    const records = studioBodyRecords(path);
-    const readRecord = async <T>(path: string | undefined, read: (directory: string) => Promise<T>) => {
-      if (!path) return;
-      try { return await read(dirname(await safePath(root, path))); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    };
-    const [rig, yState, xState, zState, leanState, plan] = await Promise.all([
-      readRecord(records.rig, readBodyRig),
-      readRecord(records.yState, readBodyYState),
-      readRecord(records.xState, readBodyXState),
-      readRecord(records.zState, readBodyZState),
-      readRecord(records.leanState, readBodyLeanState),
-      readRecord(records.plan, readBodyPlan),
-    ]);
+    const records = Object.fromEntries(await Promise.all((studio ? [] : Object.keys(studioBodyRecords(path))).map(async name => {
+      try { return [name, await bodyStudioRecord(root, path, name)]; }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        return [name, undefined];
+      }
+    })));
     const materials = new BodyKraMaterials(root, async (...args) => {
       if (this.closed) throw Error('身体九轴预览已关闭');
       const executable = this.executable();
@@ -86,19 +106,20 @@ export class BodyNineAxisMaterials {
       try { return await nativeMaterialExport(async () => instance)(...args); }
       finally { await instance.release(); this.active = undefined; }
     });
-    const built = await materials.materialize({ doc, headDoc, textures: new Map() }, undefined, { includeHidden: true });
+    const shadows = studio ? await studioMaterialShadows(root, document!, bindings) : undefined;
+    const built = await materials.materialize({ doc, headDoc, textures: new Map() }, undefined, { includeHidden: true, loadHeadCoupling: false, shadows });
     if (this.closed) throw Error('身体九轴预览已关闭');
-    if (await readFile(model, 'utf8') !== text || await bodyStudioVersion(root, path, doc.source) !== version) {
+    if (await readFile(model, 'utf8') !== text || await revision() !== version) {
       throw Error('KRA、骨架或九轴模型在预览期间变化');
     }
     const key = createHash('sha256').update(JSON.stringify([
-      root, path, text, rig, yState, xState, zState, leanState, plan, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
+      root, path, text, records, built.sourceRevision, built.headDoc, built.paintStack, built.studioLayers,
     ])).digest('hex');
     this.snapshots.delete(key);
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
     return {
-      doc: built.doc, headDoc: built.headDoc, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], rig, yState, xState, zState, leanState, plan, version, key,
+      doc: built.doc, headDoc: built.headDoc, headIdentity, paintStack: built.paintStack, studioLayers: built.studioLayers ?? [], ...records, version, key,
       textures: built.doc.parts.map((part, index) => this.textureURL(root, key, 'body', index, built.textures.get(part.texture!))),
       headTextures: (built.headDoc?.parts ?? []).map((part, index) => this.textureURL(root, key, 'head', index, built.headTextures?.get(part.texture!))),
       studioTextures: (built.studioLayers ?? []).map((layer, index) => this.textureURL(root, key, 'studio', index, built.textures.get(layer.texture))),

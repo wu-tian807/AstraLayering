@@ -28,8 +28,8 @@ async function api(operation, data) {
   return value;
 }
 export class LayerPanel {
-  constructor({ composite, changed, busy, error, rendered, livePreview }) {
-    this.callbacks = { composite, changed, busy, error, rendered, livePreview };
+  constructor({ composite, changed, busy, error, rendered, graphReady, livePreview }) {
+    this.callbacks = { composite, changed, busy, error, rendered, graphReady, livePreview };
     this.epoch = 0;
     this.layers = [];
     this.original = [];
@@ -170,6 +170,7 @@ export class LayerPanel {
     const epoch = this.epoch;
     this.loading = true;
     this.message = "正在读取图层与蒙版…";
+    this.callbacks.graphReady?.();
     this.render();
     try {
       const availability = await fetch("./api/studio/layers").then((r) =>
@@ -240,6 +241,7 @@ export class LayerPanel {
         this.layers.find((l) => !l.mask)?.id ??
         null;
       this.callbacks.changed(owner, data.layers);
+      this.callbacks.graphReady?.();
       this.message = "Krita 合成 · 原尺寸";
       this.syncStaticComposite();
     } catch (e) {
@@ -273,8 +275,8 @@ export class LayerPanel {
     if (row.visible === visible) this.render();
     else this.change(id, "visible", visible);
   }
-  setVisibleByUuids(targets) {
-    if (!this.layers.length || !targets?.size) return false;
+  setVisibleByUuids(docId, targets) {
+    if (!docId || this.owner?.docId !== docId || !this.layers.length || !targets?.size) return false;
     const baseline = new Map(this.original.map((l) => [l.id, l]));
     const changes = [];
     for (const layer of this.layers) {

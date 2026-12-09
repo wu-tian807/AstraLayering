@@ -1,3 +1,4 @@
+import { artifactResponse } from './project-discovery.js';
 import { PhysicsSimulation, resolvePhysicsOutput, validatePhysics } from './physics.js';
 
 const $ = selector => document.querySelector(selector);
@@ -49,8 +50,7 @@ export class PhysicsPanel {
     $('#physics-status').textContent = '当前项目尚未生成物理数据，为 Live2D 摆锤物理预留。';
   }
 
-  async load(project, doc) {
-    const entry = project?.physics;
+  async load(project, doc, entry = project?.physics) {
     if (entry?.available && doc && this.loaded?.version === entry.version && this.loaded?.folder === project.folder && this.loaded?.doc === doc) return;
     if (this.folder !== project?.folder) {
       this.folder = project?.folder;
@@ -60,17 +60,20 @@ export class PhysicsPanel {
     if (!entry?.available) return;
     if (!doc) { $('#physics-status').textContent = '加载头部九轴后可预览物理。'; return; }
     const epoch = this.epoch;
-    this.loaded = { version: entry.version, folder: project.folder, doc };
     $('#physics-status').textContent = '正在读取物理数据…';
     try {
-      const response = await fetch('./studio-artifact?' + new URLSearchParams({ folder: project.folder, path: entry.path, version: entry.version }));
-      if (!response.ok) throw Error('无法读取 physics.json');
+      const response = await artifactResponse(project.folder, entry);
       const data = await response.json();
       if (epoch !== this.epoch) return;
       this.delivered = validatePhysics(data, doc);
       this.install(structuredClone(this.delivered));
+      this.loaded = { version: entry.version, folder: project.folder, doc };
     } catch (error) {
-      if (epoch === this.epoch) $('#physics-status').textContent = error.message;
+      if (epoch === this.epoch) {
+        this.clear();
+        $('#physics-status').textContent = error.message;
+        throw error;
+      }
     }
   }
 

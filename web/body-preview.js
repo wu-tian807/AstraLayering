@@ -88,7 +88,7 @@ export class BodyPreview {
         this.label.textContent = '等待素材准备生成身体九轴模型';
         return;
       }
-      const version = `${entry.path}:${entry.version}`;
+      const version = `${entry.path}:${entry.version}:${project.headCoupling?.version ?? ''}`;
       if (this.version !== version) {
         this.label.textContent = '正在读取最新头身模型…';
         const result = await previewRequest('./api/studio/body-nine-axis/materials?' + new URLSearchParams({ folder, path: entry.path }),
@@ -102,7 +102,7 @@ export class BodyPreview {
         if (epoch !== this.epoch || signal.aborted) return;
         const failed = textures.find(result => result.status === 'rejected');
         if (failed) throw failed.reason;
-        this.install(material, doc, headDoc, images, entry);
+        this.install(material, doc, headDoc, images, entry, version);
       }
       await this.loadPhysics(project.physics, signal);
       if (epoch !== this.epoch) return;
@@ -122,7 +122,7 @@ export class BodyPreview {
     }
   }
 
-  install(material, doc, headDoc, images, entry) {
+  install(material, doc, headDoc, images, entry, version) {
     const bodyEnd = material.textures.length, headEnd = bodyEnd + material.headTextures.length;
     const layers = material.studioLayers.map((layer, i) => ({ ...layer, image: images[headEnd + i] })).filter(layer => layer.image);
     this.renderer ??= new BodyNineAxisRenderer(this.canvas);
@@ -145,7 +145,7 @@ export class BodyPreview {
     this.level = doc.levels.some(level => level.id === this.level) ? this.level : doc.levels[0].id;
     this.shown = shownBodyParts(doc, this.level);
     this.stage = entry.stage;
-    this.version = `${entry.path}:${material.version ?? entry.version}`;
+    this.version = version;
     this.physics = this.physicsVersion = null;
     this.retarget();
     const { x, y, z, channels } = this.target;

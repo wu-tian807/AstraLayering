@@ -120,18 +120,20 @@ export class BodyNineAxisPanel {
     };
   }
 
-  async load(project) {
-    const entry = project?.bodyNineAxis;
-    if (entry?.available && this.project?.folder === project.folder &&
-        this.project.bodyNineAxis?.path === entry.path && this.project.bodyNineAxis.version === entry.version &&
+  async load(project, docId, entry = project?.bodyNineAxis, bindings) {
+    if (docId === this.docId && entry?.available && this.project?.folder === project.folder &&
+        this.project.bodyNineAxis?.path === entry.path && this.version === entry.version &&
         (this.doc || this.loading)) {
       this.project = project;
       this.updateLayers();
       return;
     }
-    const previousBase = this.project?.folder === project?.folder ? this.basePose : zero();
+    const previousBase = this.docId === docId ? this.basePose : zero();
     this.clear();
     this.project = project;
+    this.docId = docId;
+    this.loadError = this.headIdentity = null;
+    this.version = entry?.version;
     if (!entry?.available) {
       el('status').textContent = project ? '当前项目尚无身体九轴数据' : '打开含身体九轴数据的项目后预览';
       this.toolbarChanged?.();
@@ -142,10 +144,11 @@ export class BodyNineAxisPanel {
     el('status').textContent = '正在读取身体九轴…';
     const images = [];
     try {
-      const q = new URLSearchParams({ folder: project.folder, path: entry.path });
+      const q = new URLSearchParams({ folder: project.folder, path: entry.path, scene: 'studio', ...(bindings ? { bindings } : {}) });
       const response = await fetch('./api/studio/body-nine-axis/materials?' + q, { signal: request.signal });
       const material = await response.json();
-      if (!response.ok) throw Error(material.error ?? '身体九轴数据读取失败');
+      if (!response.ok) throw Object.assign(Error(material.error ?? '身体九轴数据读取失败'), { status: response.status });
+      if (material.version && material.version !== entry.version) throw Object.assign(Error('身体模型版本已更新'), { status: 409 });
       const doc = validateBodyNineAxis(material.doc);
       const headDoc = material.headDoc && validateHeadNineAxis(material.headDoc);
       const bitmaps = await Promise.allSettled(
@@ -164,9 +167,12 @@ export class BodyNineAxisPanel {
       const textures = bitmaps.map(result => result.value);
       const bodyEnd = material.textures.length, headEnd = bodyEnd + material.headTextures.length;
       this.view.install(doc, textures.slice(0, bodyEnd), material.paintStack, headDoc, textures.slice(bodyEnd, headEnd));
+      this.staticImages = textures.slice(headEnd);
+      this.bindingsVersion = bindings;
       this.studioLayers = material.studioLayers;
       this.view.setStaticLayers(this.studioLayers.map((layer, i) => ({ ...layer, image: textures[headEnd + i] })).filter(layer => layer.image));
       this.images = images;
+      this.headIdentity = material.headIdentity;
       this.doc = doc;
       this.rig = material.rig;
       this.yState = material.yState;
@@ -199,6 +205,7 @@ export class BodyNineAxisPanel {
       this.toolbarChanged?.();
     } catch (error) {
       if (!request.signal.aborted) {
+        this.loadError = error; this.doc = null;
         this.view.clear();
         el('status').textContent = error.message;
         this.toolbarChanged?.();
@@ -215,6 +222,7 @@ export class BodyNineAxisPanel {
     this.resetPose();
     this.view.clear();
     for (const image of this.images ?? []) image.close();
+    this.staticImages = null;
     this.images = this.doc = this.rig = this.yState = this.headAxes = this.bodyAxes = this.studioLayers = this.styleKey = undefined;
     this.xState = this.zState = this.leanState = this.plan = this.headRanges = this.yDynamics = this.leanDynamics = undefined;
     this.showHead = true;
@@ -567,6 +575,22 @@ export class BodyNineAxisPanel {
         };
       },
     };
+  }
+
+  installProjectionLayers(layers, images) {
+    this.studioLayers = layers;
+    this.view.setStaticLayers(layers.map((layer, i) => ({ ...layer, image: images[i] })).filter(layer => layer.image));
+    const prior = new Set(this.staticImages);
+    this.images = this.images.filter(image => !prior.has(image)).concat(images.filter(Boolean));
+    for (const image of prior) image?.close();
+    this.staticImages = images;
+    this.styleKey = null;
+  }
+
+  installRecord(name, value) {
+    this[name] = value;
+    if (name === 'rig') el('show-rig').disabled = !value;
+    this.draw();
   }
 
   hasShadows() {

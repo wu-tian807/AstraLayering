@@ -444,7 +444,7 @@ test('workbench loads the embedded source composition unchanged and reloads same
   (globalThis as any).createImageBitmap = async () => ({});
   t.after(() => { if (previous) (globalThis as any).createImageBitmap = previous; else delete (globalThis as any).createImageBitmap; });
   const panel = Object.create(HeadNineAxisPanel.prototype);
-  Object.assign(panel, { epoch: 0, doc: null as any, clear() { this.doc = null; }, status() {}, error(message: string) { assert.fail(message); },
+  Object.assign(panel, { epoch: 0, doc: null as any, edits: { changes: new Map(), editSeq: 0 }, clear() { this.doc = null; }, status() {}, error(message: string) { assert.fail(message); },
     install(doc: any, images: any[], allowPlane: boolean) { this.doc = doc; installed.push({ doc, images, allowPlane }); } });
   const fixture = { folder: '/fixture', nineAxis: { available: true, path: nineAxisArtifacts.headDeformers, version: '1', stage: 'y' } };
   await Promise.all([panel.load(fixture), panel.load(fixture)]);
@@ -577,34 +577,24 @@ test('studio uses the chosen head composition at neutral and posed angles, match
 
 test('dynamic studio preview preserves angles and defers refresh during user edits or parameter dragging', async t => {
   const { HeadNineAxisPanel } = await panelModule();
-  const previous = (globalThis as any).location;
-  (globalThis as any).location = { search: '?nineStage=up' };
-  t.after(() => { if (previous) (globalThis as any).location = previous; else delete (globalThis as any).location; });
   const panel = Object.create(HeadNineAxisPanel.prototype);
   const initial = { folder: '/fixture', nineAxis: { path: 'nine-axis/step04_angles/model/up/deformers.json', version: '1' } };
-  let requests = 0, installs = 0;
+  let installs = 0;
+  const next = { ...initial, nineAxis: { ...initial.nineAxis, version: '2' } };
   const basePose = { x: 0, y: 4, z: 0 }, pointerXY = { x: 0, y: 8.5 };
   Object.assign(panel, { active: true, epoch: 0, project: initial, doc: {}, edits: { changes: new Map() }, axes: nineAxisCapabilities(composed()),
     value: 0, valueY: 12.5, valueZ: 0, basePose, pointerXY,
     async load(next: any) { installs++; this.project = next; panel.resetPose(); return true; },
     syncPose() {}, status(message: string) { assert.fail(message); } });
-  t.mock.method(globalThis, 'fetch', async (url: any) => {
-    requests++; assert.match(String(url), /nineStage=up/);
-    return Response.json({ ...initial, nineAxis: { ...initial.nineAxis, version: '2' } });
-  });
-  await panel.refresh();
+  await panel.refresh(next);
   assert.equal(installs, 1); assert.deepEqual([panel.value,panel.valueY], [0,12.5]);
   assert.deepEqual(panel.basePose, basePose);
   assert.deepEqual(panel.pointerXY, pointerXY);
-  panel.edits.changes.set('local edit', {}); await panel.refresh();
-  panel.edits.changes.clear(); panel.padDrag = { id: 1 }; await panel.refresh();
-  assert.equal(requests,1);
-  panel.padDrag = null;
-  t.mock.method(globalThis,'fetch',async () => { panel.padDrag = { id: 1 }; return Response.json(initial); });
-  await panel.refresh(); assert.equal(installs,1, 'a drag started during fetch also protects the current preview');
+  panel.edits.changes.set('local edit', {}); await panel.refresh(next);
+  panel.edits.changes.clear(); panel.padDrag = { id: 1 }; await panel.refresh(next);
+  assert.equal(installs, 1);
   panel.padDrag = null; panel.doc = null;
-  t.mock.method(globalThis,'fetch',async () => Response.json(panel.project));
-  await panel.refresh(); assert.equal(installs,2, 'an interrupted model load retries even when its revision is unchanged');
+  await panel.refresh(next); assert.equal(installs, 2, 'an interrupted model load retries even when its revision is unchanged');
 });
 
 test('a superseded head model refresh cannot restore the old document pose', async t => {
@@ -634,7 +624,7 @@ test('a superseded head model refresh cannot restore the old document pose', asy
     basePose: { x: 8, y: 3, z: 0 }, pointerXY: { x: 2, y: 1 }, value: 10, valueY: 4, valueZ: 0,
     clear() { panel.doc = null; panel.resetPose(); }, install(doc: any) { this.doc = doc; },
     syncPose() {}, status() {}, error(message: string) { assert.fail(message); } });
-  const refresh = panel.refresh();
+  const refresh = panel.refresh(updated, panel.docId);
   await started.promise;
   assert.equal(await panel.load(b, false, Symbol()), true);
   panel.basePose = { x: -6, y: 0, z: 0 };
@@ -708,4 +698,32 @@ test('pad input updates the pose without rebuilding the authoring tree', async (
   });
   for (const clientX of [4, 7, 10]) panel.padPointerMove({ pointerId: 1, clientX, clientY: 5 });
   assert.deepEqual(updates, [[4, 5], [7, 5], [10, 5]]);
+});
+
+test('document level intent waits for both its head and its layer graph in either arrival order', async () => {
+  const { HeadNineAxisPanel } = await panelModule();
+  const { LayerPanel } = await import(new URL('../studio/layer-panel.js', import.meta.url).href);
+  for (const order of ['head-first', 'layers-first']) {
+    const panel = Object.create(HeadNineAxisPanel.prototype), layers = Object.create(LayerPanel.prototype);
+    const previous = Symbol(), docId = Symbol(), row = { id: 'hair', uuid: 'hair', type: 'paintlayer', visible: true };
+    const doc = composed();
+    doc.parts.push({ ...doc.parts[0], id: 'hair', uuid: 'hair', level: 'hair' });
+    Object.assign(panel, { docId, selectionIntent: { nineLevel: 'face' }, modes: [{ id: 'face', available: true }], layers });
+    Object.assign(layers, { owner: { docId: previous }, layers: [{ ...row }], original: [{ ...row }], undo: [], redo: [], queue() {} });
+    const readyLayers = () => { layers.owner = { docId }; };
+    const readyHead = () => { panel.doc = doc; };
+    (order === 'head-first' ? readyHead : readyLayers)();
+    panel.applyLevelToLayers();
+    assert.equal(layers.layers[0].visible, true);
+    assert.equal(layers.undo.length, 0);
+    (order === 'head-first' ? readyLayers : readyHead)();
+    panel.applyLevelToLayers();
+    assert.equal(layers.layers[0].visible, false);
+    assert.equal(layers.undo.length, 1);
+    layers.layers[0].visible = true;
+    layers.original = [{ ...row }];
+    panel.applyLevelToLayers();
+    assert.equal(layers.layers[0].visible, true, 'a fulfilled level intent preserves a subsequent local eye edit');
+    assert.equal(layers.undo.length, 1);
+  }
 });

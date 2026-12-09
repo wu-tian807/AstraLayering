@@ -13,7 +13,6 @@ import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.t
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
-const physicsPaths = [nineAxisArtifacts.headPhysics];
 const { selection: _selection, ...shadowOutputs } = shadowArtifacts;
 // Every output the studio may read from a project folder.
 export const bodyNineAxisStages = {
@@ -44,10 +43,49 @@ export function studioBodyRecords(modelPath: string) {
   };
 }
 
-export async function bodyStudioVersion(root: string, path: string, source?: { document?: string; upstreamHeadModel?: string }) {
-  const inputs = [path, ...Object.values(studioBodyRecords(path)), nineAxisArtifacts.headCoupling, ...[source?.document, source?.upstreamHeadModel]
+export const artifactVersion = (info: { mtimeMs: number; size: number }) => `${info.mtimeMs}:${info.size}`;
+type Artifact = { path: string; version: string | null; available: boolean; status?: 'stale' | 'error'; error?: string };
+
+async function artifactFile(directory: string, path: string): Promise<Artifact> {
+  try {
+    const info = await lstat(await safePath(directory, path));
+    if (!info.isFile()) throw Error('项目产物不是文件：' + path);
+    return { path, available: info.size > 0, version: artifactVersion(info) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return { path, available: false, version: null, status: 'error', error: (error as Error).message };
+    return { path, available: false, version: null };
+  }
+}
+
+// The materializers also consume projection relations. Give them only the
+// snapshot approved for their own KRA, including an empty list when unavailable.
+export async function studioMaterialShadows(root: string, document: string, expected: string | null) {
+  if (!expected) return [];
+  const file = await safePath(root, shadowArtifacts.bindings);
+  if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
+  const mask = await safePath(root, shadowArtifacts.maskDocument);
+  if (document !== mask) {
+    const digest = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex');
+    if (await digest(mask) !== await digest(document)) return [];
+  }
+  const bytes = await readFile(file);
+  if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
+  return JSON.parse(bytes.toString('utf8')).shadows;
+}
+
+export async function bodyGeometryRevision(root: string, path: string, source?: { document?: string; upstreamHeadModel?: string }) {
+  const inputs = [path, ...[source?.document, source?.upstreamHeadModel]
     .filter((value): value is string => typeof value === 'string' && !!value)
     .map(value => webFilePath(relative(root, fromTaskPath(root, value)))).filter(isStudioPath)];
+  if (source?.upstreamHeadModel) {
+    const head = webFilePath(relative(root, fromTaskPath(root, source.upstreamHeadModel)));
+    if (isStudioPath(head)) {
+      const model = await safePath(root, head).then(file => readFile(file, 'utf8')).then(JSON.parse).catch(() => null);
+      const document = model && modelDocument(root, model);
+      const input = document && webFilePath(relative(root, document));
+      if (input && isStudioPath(input) && !inputs.includes(input)) inputs.push(input);
+    }
+  }
   return (await Promise.all(inputs.map(async input => {
     try {
       const info = await lstat(await safePath(root, input));
@@ -56,9 +94,23 @@ export async function bodyStudioVersion(root: string, path: string, source?: { d
   }))).join('|');
 }
 
+export async function bodyRecordManifest(root: string, path: string) {
+  return Object.fromEntries(await Promise.all(Object.entries(studioBodyRecords(path)).map(async ([name, file]) =>
+    [name, await artifactFile(root, file)] as const)));
+}
+
+export function bodyPreviewRevision(geometry: string | null, records: Record<string, Artifact>) {
+  return JSON.stringify([geometry, ...Object.values(records).map(record => [record.path, record.version, record.status])]);
+}
+
+function describe<T extends Artifact>(file: T) {
+  return { ...file, status: file.status ?? (file.available ? 'ready' : 'missing') };
+}
+
 export async function studioProject(directory: string, name: string, dir: string, preview?: string | null, nineStage?: string | null) {
   if (preview && !previewModes.includes(preview as any)) throw Error('预览方式必须为 mask、normal-depth 或 mixed');
   if (nineStage && !Object.hasOwn(nineAxisStages, nineStage)) throw Error('九轴阶段必须为 neutral、x、up、down、y、xy、jaw、hair、accessories、headPitch、headCorners 或 headRoll');
+  const errors: Record<string, string> = {};
   async function record(path: string, expectedMode?: Selection['mode']): Promise<Selection | undefined> {
     try {
       const value = JSON.parse(await readFile(await safePath(directory, path), 'utf8'));
@@ -66,35 +118,29 @@ export async function studioProject(directory: string, name: string, dir: string
       shadowMode(value.mode);
       if (expectedMode && value.mode !== expectedMode) throw Error('阴影交付记录与分支不一致');
       return value;
-    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors[path] = (error as Error).message; }
   }
-  async function file(path: string) {
-    try {
-      const info = await lstat(await safePath(directory, path));
-      if (!info.isFile()) throw Error('项目产物不是文件：' + path);
-      return { path, available: info.size > 0, version: `${info.mtimeMs}:${info.size}` };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      return { path, available: false, version: null };
-    }
-  }
+  const file = (path: string) => artifactFile(directory, path);
   const [selection, maskRecord, mapsRecord] = await Promise.all([
     record(shadowArtifacts.selection), record('shadow/step01_mask/source.json', 'mask'), record(normalDepthDirectory + '/source.json', 'normal-depth').then(value => value ?? record(legacyNormalDepthDirectory + '/source.json', 'normal-depth')),
   ]);
   // Each shadow mode keeps its own provenance. A newer route never validates an older one.
-  const sourceHashes = await Promise.all([studioArtifacts.document, studioArtifacts.color].map(async path => {
+  async function hash(path: string) {
     try { return createHash('sha256').update(await readFile(await safePath(directory, path))).digest('hex'); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; return null; }
-  }));
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors[path] = (error as Error).message; return null; }
+  }
+  const sourceHashes = selection || maskRecord || mapsRecord ? await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)) : [];
   const stale = (r: Selection | undefined) => !!r && (sourceHashes[0] !== r.sourceKraHash || sourceHashes[1] !== r.sourceColorHash);
   const maskSource = maskRecord ?? (selection?.mode === 'mask' ? selection : undefined);
   const mapsSource = mapsRecord ?? (selection?.mode === 'normal-depth' ? selection : undefined);
   const maskStale = stale(maskSource), mapsStale = stale(mapsSource);
+  let mapError = errors[normalDepthDirectory + '/source.json'] ?? errors[legacyNormalDepthDirectory + '/source.json'] ?? (!mapsRecord && errors[shadowArtifacts.selection]);
+  const maskError = errors['shadow/step01_mask/source.json'] ?? (!maskRecord && errors[shadowArtifacts.selection]);
   const paths = { ...studioArtifacts, maskDocument: shadowArtifacts.maskDocument, maskColor: shadowArtifacts.maskColor, bindings: shadowArtifacts.bindings,
     draftNormal: shadowArtifacts.draftNormal, draftDepth: shadowArtifacts.draftDepth };
   const all = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, path]) => [key, await file(path)])));
-  const maskAvailable = !!maskSource && !maskStale && all.maskDocument.available && all.bindings.available;
-  const publishedMaps = !mapsStale && (!!mapsSource || !selection) && all.normal.available && all.depth.available;
+  const maskAvailable = !!maskSource && !maskError && !maskStale && all.maskDocument.available && all.bindings.available;
+  const publishedMaps = !mapError && !mapsStale && (!!mapsSource || !selection) && (all.normal.available || all.depth.available);
   let draftRecord;
   if (!mapsSource && !publishedMaps) {
     const draftDirectory = all.draftNormal.available && all.draftDepth.available ? normalDepthDirectory : legacyNormalDepthDirectory;
@@ -105,13 +151,14 @@ export async function studioProject(directory: string, name: string, dir: string
       try {
         await safePath(directory, 'part-layering/references');
         draftRecord = await inspectDraftPreview(name, dir, draftDirectory);
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') mapError = (error as Error).message; }
     }
   }
-  const draftValid = !!draftRecord && !stale(draftRecord);
-  const mapsAvailable = publishedMaps || draftValid;
+  if (draftRecord && !sourceHashes.length) sourceHashes.push(...await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)));
+  const draftValid = !mapError && !!draftRecord && !stale(draftRecord);
+  const mapsAvailable = (publishedMaps && all.normal.available && all.depth.available) || draftValid;
   const availableModes = { mask: maskAvailable, 'normal-depth': mapsAvailable, mixed: maskAvailable && mapsAvailable };
-  const mode = preview || (selection?.mode === 'mask' && maskAvailable ? mapsAvailable ? 'mixed' : 'mask' : 'normal-depth');
+  const mode = preview || (maskAvailable ? mapsAvailable ? 'mixed' : 'mask' : 'normal-depth');
   if ((mode === 'mask' || mode === 'mixed') && !availableModes[mode]) throw Error(mode === 'mixed' ? '混合预览需要同一组装版本的蒙版和法线／深度产物' : '投影蒙版尚未交付或源工程已变化');
   // Preview modes choose the source document, never unload matching data maps.
   // An explicit mask entry starts with lighting off in the UI; its toggle can
@@ -119,21 +166,27 @@ export async function studioProject(directory: string, name: string, dir: string
   const useMask = mode !== 'normal-depth', useDraft = !publishedMaps && draftValid;
   const useMaps = publishedMaps || useDraft;
   const normal = useDraft ? all.draftNormal : all.normal, depth = useDraft ? all.draftDepth : all.depth;
-  const files = {
+  const mapStatus = mapError ? { status: 'error' as const, error: mapError } : mapsStale ? { status: 'stale' as const } : {};
+  const files: Record<'document' | 'color' | 'normal' | 'depth' | 'bindings', Artifact> = {
     document: useMask ? all.maskDocument : all.document,
     color: useMask ? all.maskColor : all.color,
-    normal: { ...normal, available: useMaps && normal.available },
-    depth: { ...depth, available: useMaps && depth.available },
-    bindings: { ...all.bindings, available: useMask && maskAvailable },
+    normal: { ...normal, ...mapStatus, available: useMaps && normal.available },
+    depth: { ...depth, ...mapStatus, available: useMaps && depth.available },
+    bindings: { ...all.bindings, ...(maskError ? { status: 'error' as const, error: maskError } : maskStale ? { status: 'stale' as const } : {}), available: useMask && maskAvailable },
   };
-  // The newest editable document wins: a nine-axis KRA made from the chosen
-  // document replaces it; layer UUIDs are kept, so shadow bindings still apply.
+  // Keep the selected base available if a model-declared KRA fails browser decoding.
+  const baseFiles = { ...files };
   const order: NineAxisStage[] = ['headRoll','headCorners','headPitch','accessories','hair', 'jaw', 'xy', 'y', 'x', 'up', 'down', 'neutral'];
   const stageFile = async (stage: NineAxisStage) => {
     const value = await file(nineAxisStages[stage]);
-    if (stage === 'headRoll' && value.available && (await readStep(await safePath(directory, 'nine-axis/step12_head-roll'))).status !== 'completed') return { ...value, available: false };
-    if(stage==='headPitch'&&value.available&&(await readStep(await safePath(directory,'nine-axis/step10_head-pitch'))).status!=='completed')return {...value,available:false};
-    return value;
+    if (!value.available || (stage !== 'headRoll' && stage !== 'headPitch')) return value;
+    try {
+      const directoryPath = posix.dirname(nineAxisStages[stage]);
+      const step = await readStep(await safePath(directory, directoryPath));
+      return step.status === 'completed' ? value : { ...value, available: false };
+    } catch (error) {
+      return { ...value, available: false, status: 'error' as const, error: (error as Error).message };
+    }
   };
   let selectedStage: NineAxisStage = 'neutral', nineAxis = await stageFile('neutral');
   if (nineStage) { selectedStage = nineStage as NineAxisStage; nineAxis = await stageFile(selectedStage); }
@@ -144,37 +197,82 @@ export async function studioProject(directory: string, name: string, dir: string
   // Models name their own KRA. A matching PNG is only a display asset.
   let nineAxisDocument = false;
   if (nineAxis.available) {
-    // The materials endpoint reports invalid models without hiding the project.
-    let model;
-    try { model = JSON.parse(await readFile(await safePath(directory, nineAxis.path), 'utf8')); }
-    catch (error) { if (!(error instanceof SyntaxError)) throw error; model = {}; }
-    const source = modelDocument(directory, model);
-    if (source) {
-      const sourcePath = relative(directory, source).split('\\').join('/');
-      if (!isStudioPath(sourcePath) || !sourcePath.endsWith('.kra')) throw Error('九轴来源必须是任务内已知的 KRA 工程');
-      const document = await file(sourcePath);
-      if (!document.available) throw Error('九轴引用的 KRA 不存在：' + sourcePath);
-      files.document = document;
-      files.color = await file(sourcePath.replace(/\.kra$/, '.png'));
-      nineAxisDocument = true;
-      nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
+    try {
+      const model = JSON.parse(await readFile(await safePath(directory, nineAxis.path), 'utf8'));
+      const source = modelDocument(directory, model);
+      if (source) {
+        const sourcePath = webFilePath(relative(directory, source));
+        if (!isStudioPath(sourcePath) || !sourcePath.endsWith('.kra')) throw Error('九轴来源必须是任务内已知的 KRA 工程');
+        const document = await file(sourcePath);
+        if (!document.available) throw Error('九轴引用的 KRA 不可用：' + sourcePath);
+        nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
+        files.document = document;
+        files.color = await file(sourcePath.replace(/\.kra$/, '.png'));
+        nineAxisDocument = true;
+        const attachments = ['normal', 'depth', 'bindings'] as const;
+        if (sourcePath !== baseFiles.document.path && attachments.some(key => files[key].available)) {
+          const presented = await hash(sourcePath), base = await hash(baseFiles.document.path);
+          // Bindings belong to the native mask document. Data maps also match
+          // an exact copy of the assembly from which they were generated.
+          if (!presented || presented !== base) {
+            const assembly = sourceHashes[0] ?? await hash(studioArtifacts.document);
+            for (const key of attachments) {
+              if (files[key].available && (key === 'bindings' || !presented || presented !== assembly)) {
+                files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前九轴画稿版本不匹配' };
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      nineAxis = { ...nineAxis, available: false, status: 'error', error: (error as Error).message };
     }
   }
-  const physicsFiles = await Promise.all(physicsPaths.map(file));
-  const physics = physicsFiles.find(candidate => candidate.available) ?? physicsFiles[0];
-  const headCoupling = await file(nineAxisArtifacts.headCoupling);
-  let bodyNineAxis = { path: bodyNineAxisStages.preparation as string, available: false, version: null as string | null,
-    stage: 'preparation' as keyof typeof bodyNineAxisStages };
+  async function headAttachment(path: string, sourcePath: string): Promise<Artifact> {
+    const entry = await file(path);
+    if (!entry.available) return entry;
+    try {
+      const record = await file(sourcePath);
+      if (record.status === 'error') throw Error(record.error);
+      const source = record.available ? JSON.parse(await readFile(await safePath(directory, sourcePath), 'utf8')) : null;
+      if (record.available && (source?.version !== 1 || typeof source.upstreamModel !== 'string' || typeof source.sourceDocument !== 'string')) throw Error('头部产物来源记录无效');
+      if ((source && (source.upstreamModel !== nineAxis.path || webFilePath(relative(directory, fromTaskPath(directory, source.sourceDocument))) !== files.document.path)) ||
+          (!source && nineStage && nineAxis.path !== nineAxisArtifacts.headRollDeformers)) {
+        return { ...entry, available: false, status: 'stale', error: '产物与所选头部模型不匹配' };
+      }
+      return entry;
+    } catch (error) { return { ...entry, available: false, status: 'error', error: (error as Error).message }; }
+  }
+  const [physics, headCoupling] = await Promise.all([
+    headAttachment(nineAxisArtifacts.headPhysics, nineAxisArtifacts.headPhysicsSource),
+    headAttachment(nineAxisArtifacts.headCoupling, nineAxisArtifacts.headCouplingSource),
+  ]);
+  let bodyRecords: Record<string, Artifact> = {};
+  let bodyGeometryVersion: string | null = null;
+  let bodyNineAxis: Artifact & { stage: keyof typeof bodyNineAxisStages } = {
+    path: bodyNineAxisStages.preparation, available: false, version: null, stage: 'preparation',
+  };
   for (const stage of ['bodyLean', 'bodyZ', 'bodyX', 'bodyY', 'preparation'] as const) {
     const path = bodyNineAxisStages[stage];
-    const entry = await file(path).catch(() => undefined);
-    if (!entry?.available) continue;
+    const entry = await file(path);
+    if (!entry.available) {
+      if (entry.status === 'error') { bodyNineAxis = { ...entry, stage }; break; }
+      continue;
+    }
     // A malformed body draft is reported by its own materials endpoint.
-    const source = await readFile(await safePath(directory, path), 'utf8').then(text => JSON.parse(text)?.source).catch(() => undefined);
-    bodyNineAxis = { ...entry, stage, version: await bodyStudioVersion(directory, path, source).catch(() => entry.version) };
+    try {
+      const source = JSON.parse(await readFile(await safePath(directory, path), 'utf8'))?.source;
+      bodyRecords = await bodyRecordManifest(directory, path);
+      bodyGeometryVersion = await bodyGeometryRevision(directory, path, source);
+      bodyNineAxis = { ...entry, stage, version: bodyPreviewRevision(bodyGeometryVersion, bodyRecords) };
+    } catch (error) {
+      bodyNineAxis = { ...entry, stage, available: false, status: 'error', error: (error as Error).message };
+    }
     break;
   }
-  return { name, dir, files, nineAxis: { ...nineAxis, stage: selectedStage }, nineAxisDocument, bodyNineAxis, physics, headCoupling, previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
+  const describeFiles = (files: Record<string, Artifact>) => Object.fromEntries(Object.entries(files).map(([key, file]) => [key, describe(file)]));
+  return { name, dir, files: describeFiles(files), baseFiles: describeFiles(baseFiles), nineAxis: describe({ ...nineAxis, stage: selectedStage }), nineAxisDocument,
+    bodyNineAxis: describe(bodyNineAxis), bodyGeometryVersion, bodyRecords: describeFiles(bodyRecords), physics: describe(physics), headCoupling: describe(headCoupling), previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
     previewDraft: useDraft, ...(useDraft ? { previewReview: draftRecord!.status, previewReviewReason: draftRecord!.reason } : {}),
     ...(selection ? { shadowMode: selection.mode, shadowStale: stale(selection) } : {}) };
 }

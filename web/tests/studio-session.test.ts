@@ -50,7 +50,7 @@ async function fixture(t: TestContext, page: Page) {
     await page.goto(url + '/studio?folder=/A&workspace=' + workspace);
     await page.waitForFunction(() => (window as any).studioDiagnostics?.().nineAxis.loaded);
   };
-  return { open, projects, materialRequests };
+  return { open, projects, materialRequests, url, head, image };
 }
 
 const selectFace = (page: Page) => page.locator('[data-part="face"]').click();
@@ -154,7 +154,7 @@ test('a save acknowledges its submitted keyforms and ignores a late response aft
   assert.ok(await save.isDisabled());
 });
 
-test('missing documents, invalid KRA files and invalid maps leave the installed project and edits intact', async t => {
+test('invalid base documents preserve the installed edits and an invalid optional map permits the new base to open', async t => {
   const page = await openPage(t);
   if (!page) return;
   const { open, projects: [, candidate], materialRequests } = await fixture(t, page);
@@ -179,11 +179,6 @@ test('missing documents, invalid KRA files and invalid maps leave the installed 
     !document.querySelector('#project-status')!.textContent!.includes('尚未生成'));
   await page.unroute(badKra);
 
-  Object.assign(candidate.files.normal, { available: true, path: 'normal.png', version: '2' });
-  const small = await png('#8080ff', 8);
-  await page.route('**/studio-artifact?*path=normal.png*', r => r.fulfill({ body: small }));
-  await choose.click();
-  await page.locator('#project-status').filter({ hasText: '尺寸必须完全一致' }).waitFor();
   await page.locator('#task-dialog .dialog-close').click();
   const after = await diagnostics();
   assert.equal(after.project, 'A');
@@ -196,6 +191,14 @@ test('missing documents, invalid KRA files and invalid maps leave the installed 
   await page.locator('#nine-axis-reset').click();
   assert.equal(await grid(page), original);
   assert.ok(await page.locator('#nine-axis-save').isDisabled());
+  await page.locator('#open-task').click();
+  Object.assign(candidate.files.normal, { available: true, path: 'normal.png', version: '2' });
+  const small = await png('#8080ff', 8);
+  await page.route('**/studio-artifact?*path=normal.png*', r => r.fulfill({ body: small }));
+  await choose.click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().project === 'B');
+  assert.equal((await diagnostics()).artifacts.normal.status, 'error');
+  assert.equal((await diagnostics()).maps.normal, false);
 });
 
 test('a failed composite keeps the acknowledged edit and both history stacks, then retries only the frame', async t => {
@@ -260,4 +263,169 @@ test('a failed composite keeps the acknowledged edit and both history stacks, th
   assert.deepEqual(edits, [0, 1, 2, 3, 4]);
   assert.deepEqual(frames.slice(-2), [4, 5]);
   assert.equal(await eye.getAttribute('aria-pressed'), 'false');
+});
+
+test('a project without models discovers its first head and map, and retries physics without reloading either', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { projects: [a], url, image, materialRequests } = await fixture(t, page);
+  a.nineAxis.available = false;
+  await page.goto(url + '/studio?folder=/A&workspace=lighting');
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().artifacts?.nineAxis?.status === 'missing');
+  a.nineAxis.available = true;
+  Object.assign(a.files.normal, { available: true, path: 'normal.png', version: 'map-1' });
+  Object.assign(a, { physics: { available: true, path: 'physics.json', version: '1' } });
+  let mapReads = 0, physicsReads = 0;
+  await page.route('**/studio-artifact?*path=normal.png*', r => { mapReads++; return r.fulfill({ body: image }); });
+  await page.route('**/studio-artifact?*path=physics.json*', r => ++physicsReads === 1
+    ? r.fulfill({ status: 503 }) : r.fulfill({ json: { version: 1, kind: 'physics', groups: [] } }));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics();
+    return d.maps.normal && d.nineAxis.loaded && d.artifacts.physics?.status === 'error';
+  }, undefined, { timeout: 12_000 });
+  await page.locator('#refresh-project').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts.physics.status === 'ready');
+  assert.deepEqual([materialRequests, mapReads, physicsReads], [['/A'], 1, 2]);
+});
+
+test('same-document refresh preserves the layer session, both histories, lighting, tool and view when mixed becomes unavailable', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { open, projects: [a], image } = await fixture(t, page);
+  a.previewMode = 'mixed';
+  Object.assign(a.files.normal, { available: true, path: 'normal.png', version: '1' });
+  await page.route('**/studio-artifact?*path=normal.png*', r => r.fulfill({ body: image }));
+  const layer = { id: 'face', uuid: 'face', name: 'Paint', type: 'paintlayer', depth: 0, visible: true, opacity: 255, blend: 'normal' };
+  let opens = 0;
+  await page.route('**/api/studio/layers', r => r.fulfill({ json: { available: true } }));
+  await page.route('**/api/studio/layers/open?*', r => r.fulfill({ json: { session: 'session-' + ++opens, revision: 0, layers: [layer], baseline: true } }));
+  await page.route('**/api/studio/layers/edit', r => {
+    const { revision, state } = r.request().postDataJSON();
+    return r.fulfill({ json: { revision: revision + 1, layers: [{ ...layer, ...state[0] }], baseline: true } });
+  });
+  await open('lighting');
+  await page.waitForFunction(() => !!(window as any).studioDiagnostics().layerSession);
+  await page.locator('[data-eye]').first().click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 1);
+  await page.locator('[data-eye]').first().click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 2);
+  await page.locator('#layer-undo').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 3);
+  await page.locator('[data-view="color"]').click();
+  await page.locator('[data-tool="light"]').click();
+  const input = page.locator('#number-lightX');
+  await input.fill('36'); await input.press('Enter');
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  const before = await diag();
+  assert.deepEqual([before.view, before.tool], ['color', 'light']);
+  a.previewMode = 'normal-depth';
+  await page.route('**/api/studio/project?*', r => new URL(r.request().url()).searchParams.has('preview')
+    ? r.fulfill({ status: 400, json: { error: 'mixed is stale' } }) : r.fulfill({ json: a }));
+  await page.locator('#refresh-project').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().previewMode === 'normal-depth');
+  const after = await diag();
+  assert.deepEqual([after.settings, after.tool, after.view, after.layerStates, after.layerSession],
+    [before.settings, before.tool, before.view, before.layerStates, before.layerSession]);
+  assert.equal(opens, 1);
+  assert.ok(await page.locator('#layer-undo').isEnabled());
+  assert.ok(await page.locator('#layer-redo').isEnabled());
+  await page.locator('#layer-undo').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 4);
+  assert.ok(await page.locator('#layer-undo').isDisabled());
+  a.files.document.version = '2';
+  await page.locator('#refresh-project').click();
+  await page.locator('#artifact-status').filter({ hasText: '保留当前编辑' }).waitFor();
+  assert.equal(opens, 1, 'a redo-only history guards the base revision');
+});
+
+test('revision conflicts rediscover the base once, half framing permits reload, and picker switches clear head query intent', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { url, projects: [a] } = await fixture(t, page);
+  const versions: string[] = [];
+  await page.route('**/studio-artifact?*folder=%2FA*path=model.kra*', r => {
+    versions.push(new URL(r.request().url()).searchParams.get('version')!);
+    if (versions.length > 1) return r.fallback();
+    a.files.document.version = '2';
+    return r.fulfill({ status: 409 });
+  });
+  const requests: URL[] = [];
+  page.on('request', req => { const u = new URL(req.url()); if (u.pathname.endsWith('/studio/project')) requests.push(u); });
+  await page.goto(url + '/studio?folder=/A&workspace=nine-axis&nineStage=up&nineLevel=face');
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().nineAxis.loaded);
+  assert.deepEqual(versions, ['1', '2']);
+  assert.ok(requests.every(req => req.searchParams.get('nineStage') === 'up'));
+  await page.locator('[data-framing="half"]').click();
+  a.files.document.version = '3';
+  await page.locator('#refresh-project').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().camera.mode === 'free');
+  assert.equal(versions.at(-1), '3');
+  await page.locator('#open-task').click();
+  await page.locator('[data-project="B"]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().project === 'B');
+  const params = new URL(page.url()).searchParams;
+  assert.equal(params.has('nineStage') || params.has('nineLevel'), false);
+  assert.ok(requests.filter(u => u.searchParams.get('folder') === '/B').every(u => !u.searchParams.has('nineStage')));
+  await page.locator('[data-nine-level="face"]').click();
+  assert.equal(new URL(page.url()).searchParams.get('nineLevel'), 'face');
+});
+
+test('a superseded missing-directory response cannot clear the new picker base or show its warning', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { open } = await fixture(t, page);
+  await open();
+  const key = 'astra-studio-project-base', first = Promise.withResolvers<Route>();
+  await page.route('**/api/studio/projects?*', r => new URL(r.request().url()).searchParams.get('dir') === '/old'
+    ? first.resolve(r) : r.fulfill({ json: { directory: '/new', default: '/runs', projects: [] } }));
+  await page.evaluate(k => localStorage.setItem(k, '/old'), key);
+  await page.locator('#open-task').click();
+  const obsolete = await first.promise;
+  await page.locator('#task-dialog .dialog-close').click();
+  await page.evaluate(k => localStorage.setItem(k, '/new'), key);
+  await page.locator('#open-task').click();
+  await page.locator('#project-directory').filter({ hasText: '/new' }).waitFor();
+  await obsolete.fulfill({ status: 404, json: { missing: true, error: 'obsolete' } });
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), key), '/new');
+  assert.doesNotMatch(await page.locator('#toast').textContent() ?? '', /obsolete/);
+});
+
+test('repaired bindings reach a dirty head while malformed coupling remains isolated', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { open, projects: [a] } = await fixture(t, page);
+  const binding = { available: true, path: 'bindings.json', version: '1' };
+  Object.assign(a.files, { bindings: binding });
+  Object.assign(a, { headCoupling: { available: true, path: 'coupling.json', version: '1' } });
+  await page.route('**/studio-artifact?*path=coupling.json*', r => r.fulfill({ json: { corrupt: true } }));
+  await page.route('**/studio-artifact?*path=bindings.json*', r => new URL(r.request().url()).searchParams.get('version') === '1'
+    ? r.fulfill({ body: 'invalid' }) : r.fulfill({ json: { version: 2, shadows: [{ id: 'shade', shadowLayerUuid: 'shade', receiverPartIds: ['face'] }] } }));
+  await open();
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts.headCoupling?.status === 'error');
+  assert.equal((await diag()).artifacts.bindings.status, 'error');
+  await selectFace(page);
+  await drag(page, 6);
+  const edited = await grid(page);
+  binding.version = '2';
+  const refreshed = page.waitForRequest(req => new URL(req.url()).searchParams.get('bindings') === '2');
+  await page.locator('#refresh-project').click();
+  await refreshed;
+  await page.waitForFunction(() => (window as any).studioDiagnostics().artifacts['nine-axis.projections']?.status === 'ready');
+  assert.equal((await diag()).projections, 1);
+  assert.equal(await grid(page), edited);
+  assert.ok(await page.locator('#nine-axis-save').isEnabled());
+});
+
+test('a persistent base revision conflict stops after one rediscovery', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { url } = await fixture(t, page);
+  let reads = 0;
+  await page.route('**/studio-artifact?*path=model.kra*', r => { reads++; return r.fulfill({ status: 409 }); });
+  await page.goto(url + '/studio?folder=/A');
+  await page.locator('#toast').filter({ hasText: '409' }).waitFor();
+  assert.equal(reads, 2);
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().document), undefined);
 });

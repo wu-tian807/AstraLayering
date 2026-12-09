@@ -108,6 +108,13 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
   }
 
   setStaticLayers(layers) {
+    for (const mesh of this.staticLayers) {
+      this.scene.remove(mesh);
+      this.meshes.delete(mesh.userData.id);
+      mesh.geometry.dispose();
+      mesh.material.uniforms.map.value.dispose();
+      mesh.material.dispose();
+    }
     const maskAnchors = new Map();
     const collect = stack => {
       for (const group of stack) if (group.children) {

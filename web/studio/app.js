@@ -1,4 +1,7 @@
 import { LightingStage, loadImage } from "./renderer.js";
+import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
+import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
+import { validateHeadCouplingDocument } from './nine-axis-model.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
 import { stateKey } from "./layer-model.js";
@@ -7,6 +10,7 @@ import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
 import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
+import { refreshModelProjections } from './model-projections.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus } from './camera-focus.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
@@ -56,7 +60,7 @@ function toast(message) {
 async function get(url) {
   const r = await fetch(url);
   const data = await r.json();
-  if (!r.ok) throw Error(data.error || r.statusText);
+  if (!r.ok) throw Object.assign(Error(data.error || r.statusText), { status: r.status });
   return data;
 }
 async function blob(url) {
@@ -230,10 +234,10 @@ function updateStudio(time) {
   const posed = followInput.tick(time);
   const leaned = bodyNineAxis?.tick(time);
   const moved = cameraFocus.tick(time);
-  const simulated = nineAxis.physics.tick(time);
+  const simulated = physics.tick(time);
   if (studioDirty || posed || leaned || moved || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || nineAxis.physics.ticking) wakeStudio();
+  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || physics.ticking) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
@@ -552,6 +556,7 @@ $("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
   livePreview: () => !!motionPreview,
+  graphReady: () => nineAxis?.applyLevelToLayers(),
   rendered() {
     projections?.render();
     nineAxis?.updateLayers();
@@ -571,16 +576,17 @@ const layers = new LayerPanel({
   async composite(owner, data, color) {
     const source = state.source;
     if (source?.docId !== owner.docId) return false;
-    const key = data.baseline ? "baseline" : stateKey(data.layers);
-    const maps = source.mapBindings.get(key) || (projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers)
-      ? source.mapBindings.get('baseline') : null) || {};
-    const frame = {
-      ...source, layers: data.layers, layerKey: key,
-      color: data.baseline ? source.originalColor : color,
-      normal: maps.normal || null, depth: maps.depth || null,
-    };
-    const images = await decodeImages(frame);
+    const frameColor = data.baseline ? source.originalColor : color;
+    const colorImage = await imageFromBlob(frameColor);
     if (state.source !== source || layers.owner !== owner) return false;
+    const key = data.baseline ? 'baseline' : stateKey(data.layers);
+    const valid = data.baseline || projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers);
+    const maps = source.mapBindings.get(key) ?? (valid && source.mapBindings.get('baseline')) ?? {};
+    const frame = { ...source, color: frameColor, layerKey: key, layers: data.layers,
+      normal: maps.normal, depth: maps.depth };
+    // Use the baseline decoded by the current delivery. A map may have arrived
+    // while Krita's composite was being decoded.
+    const images = { color: colorImage, normal: maps.normal && maps.normalImage, depth: maps.depth && maps.depthImage };
     install(frame, images, { reset: false });
     if (!maps.normal) selectTool("move");
     return true;
@@ -597,15 +603,23 @@ function syncMotionPreview(physicsPreview) {
   if (!nineAxis || !bodyNineAxis) return;
   const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
   const source = state.source, folder = source?.project?.folder;
-  const bodyReady = !!(folder && bodyNineAxis.doc && bodyNineAxis.project?.folder === folder);
-  const headReady = !!(folder && nineAxis.doc && nineAxis.project?.folder === folder);
+  const headReady = !!(folder && nineAxis.doc && nineAxis.docId === source.docId);
+  const bodyLoaded = !!(folder && bodyNineAxis.doc && bodyNineAxis.docId === source.docId);
+  const attachment = bodyNineAxis.headIdentity;
+  const wantsHead = source?.project?.nineAxis?.available || source?.selection?.nineStage || attachment;
+  const compatible = !wantsHead || (headReady && attachment?.path === nineAxis.project.nineAxis.path &&
+    attachment.version === nineAxis.version && !nineAxis.edits.changes.size && !nineAxis.edits.saving);
+  const bodyReady = bodyLoaded && compatible;
+  const blockedMount = bodyLoaded && !compatible;
+  $('#mount-status').hidden = !blockedMount;
+  $('#mount-status').textContent = blockedMount ? '身体挂接的头部版本与当前头部不同，保留当前头部预览。' : '';
   const follow = state.followHead && !!source;
   const bodyFollows = follow && bodyReady && bodyNineAxis.hasAuthoredAxes();
   const bodyLeaning = bodyReady && bodyNineAxis.leanEngaged;
   const bodyOwns = bodyReady && (bodyEditor || bodyFollows || bodyLeaning);
   const headFollows = follow && headReady;
   const previous = motionPreview;
-  motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows) ? 'head' : null;
+  motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows || (bodyEditor && blockedMount)) ? 'head' : null;
   nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
   stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
   if (bodyOwns) {
@@ -712,7 +726,7 @@ projections = new ProjectionPanel(layers, () => state.source);
 const surfaces = new SurfacePreview({stage, source:()=>state.source,
   session: () => layers.session && !layers.framePending ? { session: layers.session, revision: layers.renderedRevision } : null, error:toast,
   changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
-nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
+nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   couplingChanged: options => followInput.refreshCoupling(options),
@@ -724,12 +738,18 @@ nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPan
       bodyNineAxis.receivePose(undefined, pose);
     }
   },
-  reloadProject: project => state.projectOpening || cameraFocus.focused || cameraFocus.moving
-    ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
+  levelChanged: level => {
+    const session = discovery.session;
+    if (session?.docId !== nineAxis.docId) return;
+    session.selection.nineLevel = level;
+    projectURL(session.project, session.selection);
+  } });
 bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
   blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
-nineAxis.physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
+const physics = new PhysicsPanel(nineAxis);
+nineAxis.physics = physics;
+physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
   state.shadowsEnabled = e.target.checked;
@@ -765,7 +785,9 @@ function showSource() {
   $("#refresh-project").hidden = !source?.project;
   $("#refresh-project").disabled = state.busy || state.layerBusy;
   for (const k of ["normal", "depth"]) {
-    $("#" + k + "-status").textContent = source?.[k]
+    const artifact = source?.docId && discovery.session?.docId === source.docId && discovery.session.artifacts.get(k);
+    $("#" + k + "-status").textContent = ['error', 'stale'].includes(artifact?.status)
+      ? artifact.error || '产物已过期' : source?.[k]
       ? source.project
         ? source.project.kind === 'example' ? "项目贴图 · 已绑定" : "管线产物 · 已绑定"
         : source[k].name || "已绑定"
@@ -804,20 +826,11 @@ function finish(id) {
   sync();
 }
 async function decodeImages(source) {
-  const urls = {};
-  try {
-    for (const k of ["color", "normal", "depth"])
-      if (source[k]) urls[k] = URL.createObjectURL(source[k]);
-    const entries = await Promise.all(
-      Object.entries(urls).map(async ([k, url]) => [k, await loadImage(url)]),
-    );
-    return Object.fromEntries(entries);
-  } finally {
-    Object.values(urls).forEach(URL.revokeObjectURL);
-  }
+  const keys = ['color', 'normal', 'depth'].filter(key => source[key]);
+  return Object.fromEntries(await Promise.all(keys.map(async key => [key, await imageFromBlob(source[key])])));
 }
 
-function install(source, images, { reset = true, opening = false, workspace = state.workspace } = {}) {
+function install(source, images, { reset = true, workspace = state.workspace } = {}) {
   const priorZoom = stage.zoom, priorPan = [...stage.pan];
   // The stage validates dimensions and reads pixels before replacing the active frame.
   stage.load(images);
@@ -838,7 +851,7 @@ function install(source, images, { reset = true, opening = false, workspace = st
     source.originalColor = source.color;
     source.savedLayers = source.layers;
     source.mapBindings = new Map([
-      ["baseline", { normal: source.normal, depth: source.depth }],
+      ["baseline", { normal: source.normal, depth: source.depth, normalImage: images.normal, depthImage: images.depth }],
     ]);
     state.lightingEnabled = source.project?.previewMode !== 'mask';
   }
@@ -847,18 +860,17 @@ function install(source, images, { reset = true, opening = false, workspace = st
   surfaces.clear();
   // Generated maps are data only. First lighting entry always uses an active
   // studio preset; later layer/workspace updates preserve the user's settings.
-  if (reset || (source.normal && !source.lightingInitialized)) {
+  if (reset) {
     const key = initialPreset(source);
     state.settings = { ...presets[key].values };
     $("#preset").value = key;
-    source.lightingInitialized = !!source.normal;
   }
   if (reset) selectTool("move");
   apply();
   stage.setLightingEnabled(state.lightingEnabled);
   selectView(
     source.normal
-      ? reset || state.view === "color"
+      ? reset
         ? "lit"
         : state.view === "depth" && !source.depth
           ? "lit"
@@ -866,20 +878,23 @@ function install(source, images, { reset = true, opening = false, workspace = st
       : "color",
   );
   showSource();
-  if (source.project) projectURL(source.project);
+  if (source.project) projectURL(source.project, source.selection);
   else {
     const u = new URL(location.href);
-    for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
+    for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
     if (source.sample) u.searchParams.set("name", source.sample);
     history.replaceState(null, "", u);
   }
   if (reset) void layers.open(source);
-  if (opening) {
-    void nineAxis.load(source.project ?? null, false, source.docId);
-    void bodyNineAxis.load(source.project ?? null);
-  }
+}
+function closeDiscovery() {
+  discovery.close();
+  physics.clear();
+  void nineAxis.load(null, false, null);
+  void bodyNineAxis.load(null, null);
 }
 $("#close-document").onclick = () => {
+  closeDiscovery();
   surfaces.clear();
   layers.clear();
   state.generation++;
@@ -892,8 +907,6 @@ $("#close-document").onclick = () => {
   state.waitingProject = null;
   $("#loading").hidden = true;
   stage.clear();
-  void nineAxis.load(null, false, null);
-  void bodyNineAxis.load(null);
   selectTool("move");
   selectView("color");
   showSource();
@@ -902,7 +915,7 @@ $("#close-document").onclick = () => {
   u.searchParams.delete("sample");
   u.searchParams.delete("project");
   u.searchParams.delete("folder");
-  u.searchParams.delete('preview');
+  for (const key of ['preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
 // Files are not opened by dropping; keep a stray drop from navigating away from the editor.
@@ -920,7 +933,7 @@ async function openJianma() {
     const source = await openDocument(new File([kra], "jianma-assembled.kra"));
     const candidate = { ...source, normal, depth, sample: "jianma" };
     const images = await decodeImages(candidate);
-    if (id === state.generation) install(candidate, images, { opening: true });
+    if (id === state.generation) { install(candidate, images); closeDiscovery(); }
   } catch (e) {
     if (id === state.generation) toast(e.message);
   } finally {
@@ -928,85 +941,211 @@ async function openJianma() {
   }
 }
 let projectListGeneration = 0;
-// A project is a whole task folder: one listed from the run directory, or one imported
-// from elsewhere on the server. Edits stay in this page; nothing is written back.
-async function openProject(folder, preview, workspace, refresh = false) {
-  const id = begin("正在打开项目…", true);
-  try {
-    const params = new URLSearchParams(location.search);
-    const nineStage = params.get('nineStage');
-    const nineSelection = nineStage ? { nineStage } : {};
-    let project = await get(
-      "./api/studio/project?" + new URLSearchParams({ folder, ...nineSelection, ...(preview ? { preview } : {}) }),
-    );
-    // Load the complete available document once. Shadow visibility is edited
-    // in its native graph, never by reopening another base from a selector.
-    if (project.previewMode === 'normal-depth' && project.previewModes.mask) {
-      project = await get('./api/studio/project?' + new URLSearchParams({ folder, ...nineSelection, preview: project.previewModes.mixed ? 'mixed' : 'mask' }));
-    }
-    if (id !== state.generation) return;
-    if (!project.files.document.available) {
-      if (!state.source) {
-        state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
-        showSource();
-        projectURL(project);
-        $("#task-dialog").close();
-      }
-      throw Error(project.name + "：角色组装结果尚未生成");
-    }
-    const read = (kind) => {
-      const file = project.files[kind];
-      return file.available
-        ? blob("./studio-artifact?" + new URLSearchParams({ folder: project.folder, path: file.path, version: file.version }))
-        : null;
-    };
-    const sourceDocId = state.source?.docId;
-    const sameDocument = state.source?.project?.folder === project.folder &&
-      state.source.project.files.document.path === project.files.document.path &&
-      state.source.project.files.document.version === project.files.document.version;
-    const [document, normal, depth, bindings] = await Promise.all([
-      read("document"),
-      read("normal"),
-      read("depth"),
-      read('bindings'),
-    ]);
-    if (id !== state.generation) return;
-    const preserve = sameDocument && !!preview && !refresh;
-    const source = preserve ? { ...state.source } : await openDocument(
-      new File([document], project.files.document.path.split("/").at(-1)));
-    if (id !== state.generation) return;
-    const shadowBindings = bindings ? JSON.parse(await bindings.text()) : null;
-    if (shadowBindings && (shadowBindings.version !== 2 || !Array.isArray(shadowBindings.shadows))) throw Error('投影关系产物无效');
-    const selectedWorkspace = workspace ?? params.get('workspace');
-    const nextWorkspace = workspaces.includes(selectedWorkspace) ? selectedWorkspace : (project.previewMode === 'mask' ? 'mask' : 'lighting');
-    const maps = { normal, depth };
-    if (preserve) {
-      source.mapBindings = new Map(source.mapBindings).set('baseline', { ...maps });
-      if (source.layerKey !== 'baseline' && !projectionOnlyEdit(shadowBindings, source.nativeBaseline, source.layers)) {
-        maps.normal = null; maps.depth = null;
-      }
-    }
-    const candidate = { ...source, ...maps, shadowBindings, project, docId: sameDocument ? sourceDocId : undefined };
-    const images = await decodeImages(candidate);
-    if (id !== state.generation) return;
-    install(candidate, images, { reset: !preserve, opening: true, workspace: nextWorkspace });
-    $("#task-dialog").close();
-  } catch (e) {
-    if (id === state.generation) {
-      $("#project-status").textContent = e.message;
-      toast(e.message);
-    }
-  } finally {
-    finish(id);
-  }
+function manifest(folder, selection) {
+  const query = new URLSearchParams({ folder });
+  for (const key of ['preview', 'nineStage']) if (selection[key]) query.set(key, selection[key]);
+  return get('./api/studio/project?' + query);
 }
-// A project from the run directory is addressed by name; an imported one by its folder.
-function projectURL(project) {
+
+function reloadBlocked() {
+  return layers.undo.length || layers.redo.length || layers.pending || nineAxis.editing;
+}
+
+async function deliverModels(session, project, force = false) {
+  const { docId } = session;
+  const bindings = session.artifacts.get('bindings');
+  const bindingsVersion = bindings?.status === 'ready' && bindings.key === revision(project.files?.bindings) ? project.files.bindings.version : null;
+  nineAxis.selectionIntent = session.selection;
+  async function head() {
+    await session.update('nineAxis', project.nineAxis, async entry => {
+      const current = nineAxis.docId === docId;
+      if (!force && current && !nineAxis.loadError && entry?.available && nineAxis.doc && nineAxis.project.nineAxis.path === entry.path && nineAxis.version === entry.version) return;
+      const retained = () => Object.assign(Error('头部有新版本，已保留当前编辑'), { artifactStatus: 'stale' });
+      if (!force && current && nineAxis.editing) throw retained();
+      const previous = nineAxis.doc;
+      const installed = await nineAxis.refresh(project, docId, force, bindingsVersion);
+      if (!session.active) return;
+      if (previous !== nineAxis.doc) physics.clear();
+      if (nineAxis.loadError) throw nineAxis.loadError;
+      if (entry?.available && !installed) throw retained();
+    });
+    if (!session.active) return;
+    const doc = nineAxis.doc;
+    const matchesHead = doc && nineAxis.project?.nineAxis?.path === project.nineAxis?.path && nineAxis.version === project.nineAxis?.version;
+    const attachment = entry => !matchesHead && entry?.available
+      ? { ...entry, available: false, status: 'stale', error: '等待匹配的头部模型' } : entry;
+    const coupling = session.update('headCoupling', attachment(project.headCoupling), async entry => {
+      let value = null;
+      try {
+        if (entry?.available) value = validateHeadCouplingDocument(await (await artifactResponse(project.folder, entry)).json());
+      } catch (error) {
+        if (session.active && nineAxis.doc === doc && nineAxis.couplingDoc) nineAxis.setCoupling(null);
+        throw error;
+      }
+      if (session.active && nineAxis.doc === doc) nineAxis.setCoupling(doc?.headRoll ? value : null);
+    }, doc);
+    await deliveries([coupling, session.update('physics', attachment(project.physics), entry => physics.load(project, doc, entry), doc)]);
+  }
+  async function body() {
+    const entry = project.bodyGeometryVersion ? { ...project.bodyNineAxis, version: project.bodyGeometryVersion } : project.bodyNineAxis;
+    const geometry = session.update('bodyNineAxis', entry, async () => {
+      await bodyNineAxis.load(project, docId, entry, bindingsVersion);
+      if (bodyNineAxis.loadError) throw bodyNineAxis.loadError;
+    });
+    const records = project.bodyRecords ?? {};
+    for (const key of session.artifacts.keys()) {
+      if (key.startsWith('body.') && !Object.hasOwn(records, key.slice(5))) session.artifacts.delete(key);
+    }
+    const loadRecord = async ([name, record]) => {
+      const result = await session.update('body.' + name, record, () => record.available
+        ? get('./api/studio/body-nine-axis/record?' + new URLSearchParams({
+            folder: project.folder, model: entry.path, key: name, version: record.version,
+          })) : undefined);
+      await geometry;
+      if (session.active && bodyNineAxis.doc && bodyNineAxis[name] !== result.value) {
+        bodyNineAxis.installRecord(name, result.value);
+      }
+    };
+    await deliveries([geometry, ...Object.entries(records).map(loadRecord)]);
+  }
+  await deliveries([head(), body()]);
+}
+
+async function updateProjectionLayers(session, project) {
+  const record = session.artifacts.get('bindings');
+  const version = record?.status === 'ready' ? project.files.bindings.version : null;
+  const body = { ...project.bodyNineAxis, version: project.bodyGeometryVersion ?? project.bodyNineAxis?.version };
+  await deliveries([[nineAxis, 'nine-axis', project.nineAxis], [bodyNineAxis, 'body-nine-axis', body]].map(([panel, kind, entry]) => {
+    if (panel.docId !== session.docId || !panel.doc || !entry?.available || panel.version !== entry.version) return;
+    return session.update(kind + '.projections', version ? project.files.bindings : null,
+      () => refreshModelProjections(panel, project, kind, entry, version), panel.doc);
+  }));
+}
+
+function reportArtifacts(session) {
+  const labels = { nineAxis: '头部九轴', bodyNineAxis: '身体九轴', physics: '物理', headCoupling: '头部联动', normal: '法线', depth: '深度', bindings: '投影关系' };
+  const issues = Object.entries(session.statuses())
+    .filter(([, entry]) => ['error', 'stale'].includes(entry.status))
+    .map(([key, entry]) => (labels[key] ?? key) + ' · ' + (entry.error || '产物已过期'));
+  if (session.deferred) issues.unshift('画稿有新版本，已保留当前编辑');
+  $('#artifact-status').textContent = issues.join(' ／ ');
+  $('#artifact-status').hidden = !issues.length;
+}
+
+function commitProject(candidate, workspace) {
+  const { session, source, images } = candidate;
+  install(source, images, { workspace });
+  return discovery.attach(session, () => deliverModels(session, source.project).finally(() => {
+    if (session.active) { reportArtifacts(session); showSource(); }
+  }));
+}
+
+async function reconcile(session, project, retry) {
+  if (state.projectOpening) return;
+  const previous = session.project;
+  if (session.rejectedDocument === revision(project.files.document)) project = fallbackProject(project, previous.nineAxis.error);
+  if (!state.source || revision(previous.files.document) !== revision(project.files.document)) {
+    session.deferred = !!state.source && !!reloadBlocked();
+    reportArtifacts(session);
+    if (session.deferred || !project.files.document.available) {
+      if (state.source) {
+        const headMatches = revision(previous.nineAxis) === revision(project.nineAxis);
+        const bodyMatches = previous.bodyGeometryVersion === project.bodyGeometryVersion && previous.bodyNineAxis?.path === project.bodyNineAxis?.path;
+        await deliverModels(session, { ...previous,
+          physics: headMatches ? project.physics : previous.physics, headCoupling: headMatches ? project.headCoupling : previous.headCoupling,
+          bodyRecords: bodyMatches ? project.bodyRecords : previous.bodyRecords });
+      }
+      return;
+    }
+    const candidate = await prepareDocument(project, session.selection, !retry);
+    if (!session.active || state.projectOpening || reloadBlocked()) return;
+    if (state.source && revision(previous.files.document) === revision(candidate.source.project.files.document)) {
+      // A corrupt optional model KRA fell back to the already installed base.
+      session.rejectedDocument = candidate.session.rejectedDocument;
+      project = candidate.source.project;
+    } else {
+      await commitProject(candidate, state.workspace);
+      return;
+    }
+  }
+  session.deferred = false;
+  session.project = state.source.project = project;
+  const updateMaps = async () => {
+    const maps = await readMaps(session, project, baseImages.color, !retry);
+    if (!session.active) return;
+    const source = state.source;
+    source.shadowBindings = maps.bindings;
+    source.mapBindings.set('baseline', { normal: maps.normal?.blob, depth: maps.depth?.blob, normalImage: maps.normal?.image, depthImage: maps.depth?.image });
+    const valid = source.layerKey === 'baseline' || projectionOnlyEdit(maps.bindings, source.nativeBaseline, source.layers);
+    const normal = valid && maps.normal, depth = valid && maps.depth;
+    if (source.normal !== normal?.blob || source.depth !== depth?.blob) {
+      source.normal = normal?.blob; source.depth = depth?.blob;
+      baseImages = { color: baseImages.color, normal: normal?.image, depth: depth?.image };
+      shadowPreview = shadowRequest = null;
+      redrawStatic(baseImages);
+      if ((!normal && ['lit', 'normal', 'split', 'shading'].includes(state.view)) || (!depth && state.view === 'depth')) selectView('color');
+      if (!normal && state.tool === 'light') selectTool('move');
+    }
+  };
+  await deliveries([updateMaps(), deliverModels(session, project)]);
+  if (session.active) await updateProjectionLayers(session, project);
+  if (session.active) { reportArtifacts(session); showSource(); }
+}
+
+const discovery = new ProjectDiscovery(async session => {
+  const { folder } = session.project;
+  try { return await manifest(folder, session.selection); }
+  catch (error) {
+    if (error.status !== 400 || !['mixed', 'mask'].includes(session.selection.preview)) throw error;
+    return manifest(folder, { ...session.selection, preview: null });
+  }
+}, reconcile,
+  error => toast(error.message));
+nineAxis.restoreModel = async () => {
+  const session = discovery.session;
+  if (!session) return;
+  await session.pending;
+  if (!session.active) return;
+  session.artifacts.delete('nineAxis');
+  return discovery.refresh(() => deliverModels(session, session.project, true));
+};
+
+async function openProject(folder, selection = {}) {
+  if (discovery.session?.project.folder === folder && state.source) {
+    if (state.projectOpening) finish(++state.generation);
+    await discovery.refresh(); $('#task-dialog').close(); return;
+  }
+  const id = begin('正在打开项目…', true);
+  try {
+    await consistentRead(async retry => {
+      const project = await manifest(folder, selection);
+      if (id !== state.generation) return;
+      if (!project.files.document.available) {
+        if (!state.source) {
+          discovery.attach(new ProjectSession(project, selection));
+          state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
+          showSource(); projectURL(project, selection); $('#task-dialog').close();
+        }
+        throw Error(project.name + '：角色组装结果尚未生成');
+      }
+      const candidate = await prepareDocument(project, selection, !retry);
+      if (id !== state.generation) return;
+      const requested = new URLSearchParams(location.search).get('workspace');
+      const workspace = workspaces.includes(requested) ? requested : project.previewMode === 'mask' ? 'mask' : 'lighting';
+      $('#task-dialog').close();
+      commitProject(candidate, workspace);
+    });
+  } catch (error) {
+    if (id === state.generation) { $('#project-status').textContent = error.message; toast(error.message); }
+  } finally { finish(id); }
+}
+
+function projectURL(project, selection = {}) {
   const u = new URL(location.href);
-  for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
+  for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
   if (project.inDirectory) u.searchParams.set('project', project.name);
   else u.searchParams.set('folder', project.folder);
-  if (project.previewMode) u.searchParams.set('preview', project.previewMode);
+  for (const key of ['preview', 'nineStage', 'nineLevel']) if (selection[key]) u.searchParams.set(key, selection[key]);
   history.replaceState(null, '', u);
 }
 // The base folder the project list reads lives in this browser only; without one, or once
@@ -1046,6 +1185,7 @@ async function chooseProject() {
   try {
     let base = projectBase(), response = await fetch('./api/studio/projects?' + new URLSearchParams(base ? { dir: base } : {}));
     let data = await response.json();
+    if (generation !== projectListGeneration) return;
     if (response.status === 404 && data.missing && base) {
       // The stored base is gone: forget it and fall back to the run directory.
       setProjectBase(''); base = '';
@@ -1095,16 +1235,7 @@ $('#project-name-form').onsubmit = async e => {
 for (const el of document.querySelectorAll('#open-task, [data-open-task]')) el.onclick = chooseProject;
 $('#project-base-choose').onclick = () => void chooseProjectBase();
 $('#project-base-reset').onclick = () => { setProjectBase(''); void chooseProject(); };
-$("#retry-project").onclick = () => {
-  if (state.waitingProject && !state.busy)
-    void openProject(state.waitingProject.folder);
-};
-$("#refresh-project").onclick = () => {
-  if (state.source?.project && !state.busy && !state.layerBusy) {
-    const { folder, previewMode } = state.source.project;
-    void openProject(folder, previewMode, state.workspace, true);
-  }
-};
+$("#retry-project").onclick = $("#refresh-project").onclick = () => void discovery.refresh();
 for (const button of document.querySelectorAll('[data-workspace]')) button.onclick = () => {
   const workspace = button.dataset.workspace;
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
@@ -1120,17 +1251,16 @@ sync();
 async function openRequested() {
   const name = requested.get('project') || (requested.get('name') !== 'jianma' && requested.get('name'));
   const folder = requested.get('folder') || (name && (await get('./api/settings')).directory.replace(/[\\/]$/, '') + '/' + name);
-  if (folder) return openProject(folder, requested.get('preview'));
+  if (folder) return openProject(folder, Object.fromEntries(['preview', 'nineStage', 'nineLevel'].map(key => [key, requested.get(key)])));
   void chooseProject();
 }
 if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
 else void openRequested().catch(error => toast(error.message));
 window.addEventListener("pagehide", () => {
+  closeDiscovery();
   surfaces.clear();
   layers.clear(true);
   cancelAnimationFrame(frame);
-  nineAxis.clear();
-  bodyNineAxis.clear();
   followInput.stop();
   cancelAnimationFrame(studioFrame);
   stage.dispose();
@@ -1139,9 +1269,10 @@ window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
   bodyNineAxis: bodyNineAxis.diagnostics(),
   motionPreview,
+  artifacts: discovery.session?.statuses(),
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
-  physics: nineAxis.physics.diagnostics(),
+  physics: physics.diagnostics(),
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
