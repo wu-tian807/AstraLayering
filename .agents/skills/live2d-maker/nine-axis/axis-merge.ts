@@ -9,7 +9,7 @@ import { wrapSplitParts, type Built } from './head.ts';
 import { checkWarpGeometry, evaluatePoints, keyValues, lattice, nodes, refine, validateHeadNineAxis,
   type HeadNineAxis, type IndependentAxis, type WarpGrid } from '../shared/nine-axis-model.js';
 
-export type AxesDirectories = { left: string; up: string; down: string };
+type AxesDirectories = { left: string; up: string; down: string };
 export type AxisMergeManifest = {
   version: 1; kind: 'nine-axis-independent-sources';
   baseline: { source: NonNullable<HeadNineAxis['source']> };
@@ -17,7 +17,7 @@ export type AxisMergeManifest = {
   textures: { texture: string }[];
   checks: { neutral: true; samples: { axis: IndependentAxis; angle: number; maxError: number }[] };
 };
-export type MergedAxes = Built & { manifest: AxisMergeManifest };
+type MergedAxes = Built & { manifest: AxisMergeManifest };
 type Snapshot = { doc: HeadNineAxis; path: string };
 const same = (a: unknown, b: unknown, label: string) => { if (!isDeepStrictEqual(a, b)) throw new Error(label + ' 不一致'); };
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, label: string, tolerance = 1e-5) => {

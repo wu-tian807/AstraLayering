@@ -1,15 +1,16 @@
-import { createHash } from 'node:crypto';
-import { access, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { constants } from 'node:fs';
+import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { angleKey, angleParameter, angleScale, type AngleScale } from './angles.ts';
-import { mirrorDocument, type Built } from './head.ts';
-import { nodes, validateHeadNineAxis, checkWarpGeometry, evaluatePoints, type HeadNineAxis } from '../shared/nine-axis-model.js';
+import { mirrorDocument, writeBuilt, type Built } from './head.ts';
+import { nodes, kraReferences, validateHeadNineAxis, checkWarpGeometry, evaluatePoints, type HeadDeformer, type HeadNineAxis, type WarpGrid } from '../shared/nine-axis-model.js';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
-import { modelDocument, withDocument } from './source.ts';
-import { taskRootOf } from '../shared/task-paths.ts';
-import { dirname } from 'node:path';
-import { bindKraDocument, type MaterialLoader } from './kra-materials.ts';
-import sharp from 'sharp';
+import { writeAtomic } from '../shared/part/groups.ts';
+import { editableKra, exists, modelDocument, withDocument } from './source.ts';
+import { taskRootOf, toTaskPath } from '../shared/task-paths.ts';
+import { kraContents } from '../shadow/delivery.ts';
+import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
+import { sameImagePixels, sha256 } from './internal.ts';
 import { ownsNode, withinPart, partVisible, type OwnershipScope } from './ownership.ts';
 import { isHeadPitchStage, initializeHeadPitch, checkHeadPitch } from './head-pitch.ts';
 import { initializeHeadCorners, checkHeadCorners } from './head-corners.ts';
@@ -30,8 +31,8 @@ const horizontalScope = (stage:Stage):OwnershipScope => ({label:stage==='hair'?'
   allows:partId=>withinPart(partId,stage==='hair'?'hair':'head_accessories'),
   includes:(part,doc)=>partVisible(part,doc,partId=>['face','neck','hair',...(stage==='accessories'?['head_accessories']:[])].some(root=>withinPart(partId,root)))});
 const horizontalNode = (stage:Stage,node: Parameters<typeof ownsNode>[1],doc:HeadNineAxis) => ownsNode(doc,node,horizontalScope(stage));
-export const pitchKeys = (stage: PitchStage, scale: AngleScale) => [stage === 'up' ? scale.y[1] : scale.y[0]];
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+const pitchKeys = (stage: PitchStage, scale: AngleScale) => [stage === 'up' ? scale.y[1] : scale.y[0]];
+export { sha256 } from './internal.ts';
 
 export async function readUpstream(directory: string) {
   const text = await readFile(join(directory, 'deformers.json'), 'utf8');
@@ -167,9 +168,9 @@ export async function compileContinuation(directory: string, upstreamDirectory: 
       const baseline = await materialize(upstreamDirectory, { doc: upstream.doc, textures: new Map() }, signal, false);
       await Promise.all(upstream.doc.parts.filter(part => !horizontalNode(stage,part,upstream.doc)).map(async part => {
         const current = built.doc.parts.find(p => p.id === part.id)!;
-        const rgba = (file: string) => sharp(file).ensureAlpha().raw().toBuffer();
-        const [a,b] = await Promise.all([rgba(baseline.textures.get(baseline.doc.parts.find(p => p.id === part.id)!.texture!)!),rgba(built.textures.get(current.texture!)!)]);
-        if (!a.equals(b)) throw Error(`${part.id}：${stage==='hair'?'头发':'头部饰品'} KRA 修改了已有脸部画稿或其他上游画稿，请恢复该图层后继续`);
+        const previous = baseline.doc.parts.find(p => p.id === part.id)!;
+        if (!await sameImagePixels(baseline.textures.get(previous.texture!)!, built.textures.get(current.texture!)!))
+          throw Error(`${part.id}：${stage==='hair'?'头发':'头部饰品'} KRA 修改了已有脸部画稿或其他上游画稿，请恢复该图层后继续`);
       }));
     }
     return built;
@@ -194,3 +195,116 @@ export async function buildContinuation(directory: string, upstreamDirectory: st
   if (stage === 'jaw' && !built.doc.parts.some(p => p.role === 'mask')) throw Error('jaw.json：没有蒙版部件');
   return built;
 }
+
+type StagePreparation = { stage: 'hair' | 'accessories'; missingOwnedKra: string; missingUpstreamKra: string };
+
+export async function prepareEditableStage(directory: string, upstreamDirectory: string, root: string, scale: AngleScale,
+  signal: AbortSignal | undefined, { stage, missingOwnedKra, missingUpstreamKra }: StagePreparation) {
+  const document = editableKra(directory), author = join(directory, authorFile(stage));
+  if (await exists(author, { ignoreErrors: true })) {
+    await access(document).catch(error => { throw Error(missingOwnedKra, { cause: error }); });
+    return;
+  }
+  const upstream = await readUpstream(upstreamDirectory), source = modelDocument(root, upstream.doc);
+  if (!source) throw Error(missingUpstreamKra);
+  await mkdir(directory, { recursive: true });
+  if (!await exists(document, { ignoreErrors: true })) {
+    await copyFile(source, document, constants.COPYFILE_EXCL).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  }
+  signal?.throwIfAborted();
+  // Prepare inherited geometry and native bindings for the maker's explicit registration.
+  const inherited = await bindKraDocument(root, upstream.doc);
+  const doc = kraReferences(startContinuation(withDocument(inherited, root, document) as AuthoredHead, stage, scale));
+  validateHeadNineAxis(doc);
+  await writeFile(join(directory, 'character-nine-axis.png'), kraContents(await readFile(document)).merged);
+  await writeFile(join(directory, 'source.json'), JSON.stringify({ version: 1, sourceDocument: toTaskPath(root, document),
+    upstreamDocument: toTaskPath(root, source), upstreamModel: toTaskPath(root, join(upstreamDirectory, 'deformers.json')) }, null, 2) + '\n');
+  await writeAtomic(author, JSON.stringify(doc) + '\n', { createParent: false, cleanupTemporary: false });
+  await writeBuilt(directory, { doc, textures: new Map() });
+}
+
+type StageProtection = { scope: OwnershipScope; level: 'hair' | 'accessory'; label: string; newNodeError: string };
+type ModelNode = WarpGrid & Pick<HeadDeformer, 'context' | 'uuid'>;
+
+export async function checkStageProtection(before: MaterialBuilt, after: MaterialBuilt, { scope, level, label, newNodeError }: StageProtection) {
+  const ownsExisting = (doc: HeadNineAxis, node: ModelNode) => (level !== 'hair' || !node.context) && ownsNode(doc, node, scope);
+  const editable = new Set(after.doc.parts.filter(part => ownsExisting(after.doc, part)).map(part => part.uuid).filter(uuid => uuid !== undefined));
+  checkNativeProtection(before, after, editable);
+  const isCurrent = (node: ModelNode) => ownsExisting(before.doc, node) ||
+    node.context && node.level === level && !!node.uuid && editable.has(node.uuid);
+  // Several independently cropped nodes can share one native layer.
+  const samePart = <T extends ModelNode>(candidates: T[], node: ModelNode) =>
+    candidates.find(candidate => candidate.id === node.id) ?? (node.uuid ? candidates.find(candidate => candidate.uuid === node.uuid) : undefined);
+  const beforeNodes = nodes(before.doc), protectedNodes = beforeNodes.filter(node => !isCurrent(node));
+  const afterNodes = nodes(after.doc);
+  for (const node of protectedNodes) {
+    const next = samePart(afterNodes, node);
+    if (!next || JSON.stringify(kraReferences({ parts: [next] })) !== JSON.stringify(kraReferences({ parts: [node] })))
+      throw Error(`${node.id}：${label}不能修改其他已有节点`);
+  }
+  for (const node of afterNodes) {
+    if (!beforeNodes.some(previous => previous.id === node.id) && !ownsNode(after.doc, node, scope)) throw Error(newNodeError);
+  }
+  await Promise.all(before.doc.parts.filter(part => !isCurrent(part)).map(async part => {
+    const next = samePart(after.doc.parts, part)!;
+    if (!await sameImagePixels(before.textures.get(part.texture!)!, after.textures.get(next.texture!)!))
+      throw Error(`${part.id}：${label}修改了其他图层画稿`);
+  }));
+}
+
+export function syncAuthorBindings(author: AuthoredHead, built: Built, finalStage?: StagePreparation['stage'] | 'jaw') {
+  author.source = built.doc.source;
+  for (const part of author.parts) {
+    const bound = built.doc.parts.find(p => p.id === part.id)!;
+    if (finalStage === 'jaw' && !bound) continue;
+    if (bound.uuid) part.uuid = bound.uuid;
+    if (finalStage === 'hair' || finalStage === 'accessories') {
+      if (bound.partId) part.partId = bound.partId;
+      part.level = bound.level;
+    }
+    if (bound.material) part.material = bound.material;
+    if (finalStage !== 'jaw' && bound.shadow) part.shadow = bound.shadow;
+  }
+}
+
+export async function syncAuthorAndExportRecord(directory: string, stage: StagePreparation['stage'] | 'jaw', built: Built) {
+  await writeBuilt(directory, built);
+  const path = join(directory, authorFile(stage)), author: AuthoredHead = JSON.parse(await readFile(path, 'utf8'));
+  syncAuthorBindings(author, built, stage);
+  await writeFile(path, JSON.stringify(kraReferences(author)) + '\n');
+  await writeFile(join(directory, 'export-record.json'), JSON.stringify({ version: 2, document: built.doc.source?.document,
+    parts: built.doc.parts.map(({ id, uuid, material, textureBounds, shadow }) => ({
+      id, uuid, material, textureBounds, ...(stage !== 'jaw' && shadow ? { shadow } : {}),
+    })) }, null, 2) + '\n');
+}
+
+export async function readEditAuthor<T>(directory: string, filename: string, seed: () => T) {
+  const source = join(directory, filename);
+  const read = () => readFile(source, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; });
+  const saved = await read(), original = saved ?? '';
+  let text = original;
+  const revision = (kra?: string) => sha256(kra === undefined ? text : JSON.stringify([text, kra]));
+  return {
+    source, original, author: saved === undefined ? seed() : JSON.parse(saved) as T, revision,
+    check(expected: string | undefined, error: string, kra?: string) {
+      if (expected !== undefined && expected !== revision(kra)) throw Error(error);
+    },
+    async save(built: Built | undefined, author?: T, reread = false) {
+      if (author !== undefined) {
+        if ((await read() ?? '') !== original) throw Error('九轴数据在编辑期间变化，请重试');
+        await mkdir(directory, { recursive: true });
+        text = JSON.stringify(kraReferences(author)) + '\n';
+        await writeAtomic(source, text, { createParent: false, cleanupTemporary: false });
+        if (reread) text = await readFile(source, 'utf8');
+      }
+      if (built) await writeBuilt(directory, built);
+    },
+  };
+}
+
+const editNodeFields = (author: HeadNineAxis, n: WarpGrid) => ({
+  identity: { kind: author.deformers.some(p => p.id === n.id) ? 'warp' : 'part', parent: n.parent ?? null },
+  grid: { bbox: n.bbox, cols: n.cols, rows: n.rows }, keys: Object.keys(n.keyforms),
+});
+export const editNodeSummaries = <T>(author: HeadNineAxis, built: Built, describe: (node: WarpGrid, fields: ReturnType<typeof editNodeFields>) => T) =>
+  nodes(built.doc).map(node => describe(node, editNodeFields(author, node)));

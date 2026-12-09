@@ -17,7 +17,8 @@ import { lattice, type HeadDeformer, type HeadNineAxis } from '../../shared/nine
 import { readStep } from '../../shared/step-chain.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { sections } from '../../workflow/sections.ts';
-import { createEditHeadCouplingTool, headCouplingFile, readHeadCoupling } from '../head-coupling.ts';
+import { headCouplingFile, readHeadCoupling } from '../head-coupling.ts';
+import { createEditHeadCouplingTool } from '../head-coupling-tool.ts';
 import { headPhysicsFile } from '../head-physics.ts';
 import { prepareHeadRoll } from '../head-roll.ts';
 import { KraMaterials } from '../kra-materials.ts';

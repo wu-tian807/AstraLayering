@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import sharp from 'sharp';
 import { kraContents } from '../shadow/delivery.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
 export async function artworkCanvas(input: HeadInput) {
   const image = await readFile(input.document).then(bytes => kraContents(bytes).merged, error => { if (error.code === 'ENOENT') return readFile(input.color); throw error; });
   return sharp(image).metadata();
@@ -19,7 +19,6 @@ import { validateHeadNineAxis, keyformAt, parentPoint, nodes, checkWarpGeometry,
 // face-left.json + layers/. The right side is the mirror image: each part takes
 // its left/right pair's left field reflected about the face axis. The program
 // then writes deformers.json and source.json.
-export const headOutputs = ['face-left.json', 'deformers.json', 'source.json'] as const;
 export type HeadInput = TurnInput & { document: string };
 
 // Only stages that actually edit artwork receive an owned document path.
@@ -73,7 +72,7 @@ export function stepTexture(directory: string, task: string, id: string, texture
 }
 
 // The first level is neck + face + features: the neck layer comes along by default.
-export const isHeadPartId = (id: string) => /^face\//.test(id) || withinPart(id, 'neck');
+const isHeadPartId = (id: string) => /^face\//.test(id) || withinPart(id, 'neck');
 export const faceLevel: HeadNineAxis['levels'][number] = { id: 'face', name: '脖子＋脸＋五官', includes: ['face'] };
 export function wrapSplitParts<T extends HeadNineAxis>(doc: T): T {
   const paint = doc.parts.filter(part => part.uuid && part.partId && !withinPart(part.partId, 'neck')
@@ -141,12 +140,6 @@ export function mirrorHierarchy(face: FaceLeft): { deformers: WarpGrid[]; parts:
   return { deformers: doc.deformers, parts: doc.parts as (Part & { level: HeadLevel })[] };
 }
 
-async function atomic(path: string, text: string) {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(tmp, text); await rename(tmp, path);
-}
-
 // A step's workbench document built from the delivery, and the file each texture
 // comes from: view_nine_axis renders it as it is, finish writes it into the step.
 export type Built = { doc: HeadNineAxis; textures: Map<string, string> };
@@ -155,7 +148,7 @@ export async function writeBuilt(directory: string, { doc, textures }: Built) {
   const referencedTextures = new Set(references.parts.flatMap(p => p.texture ? [p.texture] : []));
   if (referencedTextures.size) await mkdir(join(directory, 'layers'), { recursive: true });
   for (const [texture, source] of textures) if (referencedTextures.has(texture) && source !== join(directory, texture)) await copyFile(source, join(directory, texture));
-  await atomic(join(directory, 'deformers.json'), JSON.stringify(references) + '\n');
+  await writeAtomic(join(directory, 'deformers.json'), JSON.stringify(references) + '\n', { cleanupTemporary: false });
 }
 
 // Check the agent's delivery and mirror it into the workbench document.
@@ -192,7 +185,7 @@ export async function compileHead(directory: string, input: HeadInput, box: Box,
 export async function finishHead(directory: string, input: HeadInput, box: Box, scale: AngleScale = angleScale(), taskRoot = dirname(dirname(directory))): Promise<number> {
   const built = await buildHead(directory, input, box, scale, taskRoot);
   await writeBuilt(directory, built);
-  await atomic(join(directory, 'source.json'), JSON.stringify({ version: 1, ...built.source, updatedAt: new Date().toISOString() }, null, 2) + '\n');
+  await writeAtomic(join(directory, 'source.json'), JSON.stringify({ version: 1, ...built.source, updatedAt: new Date().toISOString() }, null, 2) + '\n', { cleanupTemporary: false });
   return built.doc.parts.length;
 }
 

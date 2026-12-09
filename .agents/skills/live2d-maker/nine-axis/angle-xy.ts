@@ -1,16 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { checkSelectedFrames, runFrameSelection } from './turn.ts';
-import { join, resolve } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { checkSelectedFrames } from './turn.ts';
+import { join } from 'node:path';
 import sharp from 'sharp';
-import { angleKey, angleScale, type AngleScale } from './angles.ts';
+import { writeAtomic } from '../shared/part/groups.ts';
+import { angleScale, type AngleScale } from './angles.ts';
 import { writeBuilt, type Built } from './head.ts';
 import { buildContinuation, readUpstream, startContinuation } from './continuation.ts';
-export const cornerKey=(x:number,y:number)=>`${angleKey(x)},${angleKey(y)}`;
 export const corners=['left-up','left-down'] as const;
 export type Corner=typeof corners[number];
-// Frames are chosen once by an agent; delivered frames are kept as is.
-export const runFrames=(directory:string,run:()=>Promise<void>)=>runFrameSelection(directory,corners,run);
 // Selection belongs to the agent; completion only verifies that both fits
 // still refer to its recorded video frames and traces.
 export async function checkCornerReferences(directory:string,size:number,framesDirectory=directory,videoDirectory=framesDirectory) {
@@ -19,8 +16,8 @@ export async function checkCornerReferences(directory:string,size:number,framesD
 }
 export async function writeLinearCorners(directory:string,angleY:string,scale:AngleScale=angleScale()) {
   const upstream=await readUpstream(angleY),doc=startContinuation(upstream.doc,'xy',scale);
-  await mkdir(directory,{recursive:true});const path=join(directory,'linear.json'),temporary=`${path}.${randomUUID()}.tmp`;
-  await writeFile(temporary,JSON.stringify(doc)+'\n');await rename(temporary,path);
+  await mkdir(directory, { recursive: true });
+  await writeAtomic(join(directory,'linear.json'), JSON.stringify(doc)+'\n', { createParent: false, cleanupTemporary: false });
 }
 export async function buildAngleXY(directory:string,angleY:string,scale:AngleScale=angleScale()):Promise<Built>{return buildContinuation(directory,angleY,'xy',scale);}
 export async function finishAngleXY(directory:string,angleY:string,scale:AngleScale=angleScale(),framesDirectory=directory,videoDirectory=framesDirectory):Promise<number>{

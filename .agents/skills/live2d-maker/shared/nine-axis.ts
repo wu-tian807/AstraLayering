@@ -10,7 +10,6 @@ export const nineAxisHairRounds = ['front', 'side', 'back', 'remaining'] as cons
 export const nineAxisGroupSteps = nineAxisGroups.map(group => `step04_angles/model/${group}`);
 export const nineAxisBranchSteps = nineAxisBranches.map(branch => `step04_angles/${branch}`);
 export const nineAxisPitchSteps = ['up', 'down'].map(direction => `step10_head-pitch/${direction}`);
-export const nineAxisChildSteps = [...nineAxisBranchSteps, ...nineAxisGroupSteps, ...nineAxisPitchSteps];
 export const nineAxisProgressSteps = nineAxisSteps.flatMap(id => id === 'step04_angles'
   ? [id, nineAxisBranchSteps[0], ...nineAxisGroupSteps, nineAxisBranchSteps[1]]
   : id === 'step10_head-pitch' ? [id, ...nineAxisPitchSteps] : [id]);

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import sharp from 'sharp';
 import type { Browser } from 'playwright';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
@@ -10,6 +9,7 @@ import { writeAtomic } from '../shared/part/groups.ts';
 import { toAgentPath } from '../shared/task-paths.ts';
 import { headPhysicsBindings, headPhysicsFile, readHeadPhysics, validateHeadPhysics } from './head-physics.ts';
 import type { MaterialBuilt } from './kra-materials.ts';
+import { contactSheet, contactSheetLayout, escapeXml, poseParams } from './preview-layout.ts';
 import { renderPhysicsFrames, type PhysicsPose } from './view-tool.ts';
 
 function toolArgs(value: unknown) {
@@ -66,9 +66,7 @@ export function createEditHeadPhysicsTool(root: string, directory: string, doc: 
   };
 }
 
-const escapeXml = (value: string) => value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]!);
 const neutral: PhysicsPose = { x: 0, y: 0, z: 0 };
-const poseParams = ({ x, y, z }: PhysicsPose) => ({ ParamAngleX: x, ParamAngleY: y, ParamAngleZ: z });
 const frameSize = ([, , width, height]: number[], scale: number) => [Math.round(width * scale), Math.round(height * scale)];
 type AnchorGuide = ReturnType<ReturnType<typeof createPhysicsEvaluator>['anchors']>[number];
 
@@ -215,17 +213,12 @@ export function createViewHeadPhysicsTool(root: string, directory: string, build
       } else {
         const { headHeight, frames, telemetry } = simulateMotion(doc, config, groups, signal, parsePath(limits, args.path), frameCount as number);
         const images = await renderPhysicsFrames(built, crop, scale, pose, '', { physics: config, frames }, signal, browser);
-        const cols = images.length <= 4 ? 2 : 3, rows = Math.ceil(images.length / cols);
-        const cellH = height + 28, gridW = width * cols, gridH = cellH * rows;
-        const pos = (i: number) => ({ left: (i % cols) * width, top: Math.floor(i / cols) * cellH });
-        const titles = Buffer.from(`<svg width="${gridW}" height="${gridH}" xmlns="http://www.w3.org/2000/svg"><g fill="white" font-family="sans-serif" font-size="13">${telemetry.map(({ label, x, y, z }, i) => {
-          const { left, top } = pos(i);
-          return `<text x="${left + 6}" y="${top + 19}">${escapeXml(`${label} · X ${x.toFixed(0)}° Y ${y.toFixed(0)}°${z ? ` Z ${z.toFixed(0)}°` : ''}`)}</text>`;
-        }).join('')}</g></svg>`);
-        png = await sharp({ create: { width: gridW, height: gridH, channels: 4, background: '#20242b' } }).composite([
-          ...images.map((input, i) => ({ input, left: pos(i).left, top: pos(i).top + 28 })),
-          { input: titles, left: 0, top: 0 },
-        ]).png().toBuffer();
+        const layout = contactSheetLayout(width, height, images.length, images.length <= 4 ? 2 : 3, 28);
+        png = await contactSheet(images, layout, ({ width, height, position }) =>
+          `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><g fill="white" font-family="sans-serif" font-size="13">${telemetry.map(({ label, x, y, z }, i) => {
+            const { left, top } = position(i);
+            return `<text x="${left + 6}" y="${top + 19}">${escapeXml(`${label} · X ${x.toFixed(0)}° Y ${y.toFixed(0)}°${z ? ` Z ${z.toFixed(0)}°` : ''}`)}</text>`;
+          }).join('')}</g></svg>`);
         details = { path: args.path, fps: physics.fps, headHeight, frames: telemetry,
           maxOutputPercent: telemetry.at(-1)!.groups.map(({ id, maxOutputPercent }) => ({ id, outputs: maxOutputPercent })) };
       }
