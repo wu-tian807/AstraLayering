@@ -1,49 +1,20 @@
 import { constrainHeadPoint, headPointerPosition, headPreviewAngles, headRollInputBlocked } from '../head-motion.js';
 
 const SETTLE_EPSILON = 0.01;
-const SETTLE_VEL_EPSILON = 0.05;
 const INITIAL_STEP_MS = 16;
-const Y_SPRING_OMEGA_SCALE = 1.45;
-const Y_SPRING_DAMPING = 0.62;
 const clamp = (value, range) => range ? Math.max(range.min, Math.min(range.max, value)) : value;
 const settle = (current, target, ms, lagMs) => lagMs <= 0 || Math.abs(target - current) <= SETTLE_EPSILON
   ? target : current + (target - current) * -Math.expm1(-ms / lagMs);
 
-// Exact closed-form underdamped 2nd-order spring for Body Y follow: gives soft
-// acceleration onset, ~8% elastic overshoot and crisp settle regardless of frame rate.
-function settleSpring(current, velocity, target, ms, lagMs, range) {
-  if (lagMs <= 0 || (Math.abs(target - current) <= SETTLE_EPSILON && Math.abs(velocity) <= SETTLE_VEL_EPSILON)) {
-    return { value: clamp(target, range), velocity: 0, settled: true };
-  }
-  const dt = Math.max(0, ms) / 1000;
-  if (dt === 0) return { value: current, velocity, settled: false };
-  const omega0 = Y_SPRING_OMEGA_SCALE / (lagMs / 1000);
-  const zeta = Y_SPRING_DAMPING;
-  const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
-  const e0 = current - target;
-  const v0 = velocity;
-  const decay = Math.exp(-zeta * omega0 * dt);
-  const cos = Math.cos(omegaD * dt);
-  const sin = Math.sin(omegaD * dt);
-  const b = (v0 + zeta * omega0 * e0) / omegaD;
-  const nextErr = decay * (e0 * cos + b * sin);
-  let nextVel = decay * (v0 * cos - ((zeta * omega0 * v0 + omega0 * omega0 * e0) / omegaD) * sin);
-  let next = target + nextErr;
-  const clamped = clamp(next, range);
-  if (clamped !== next) {
-    if ((clamped > next && nextVel < 0) || (clamped < next && nextVel > 0)) nextVel = 0;
-    next = clamped;
-  }
-  if (Math.abs(target - next) <= SETTLE_EPSILON && Math.abs(nextVel) <= SETTLE_VEL_EPSILON) {
-    return { value: clamp(target, range), velocity: 0, settled: true };
-  }
-  return { value: next, velocity: nextVel, settled: false };
-}
-
-export function smoothBodyFollow(pose, channels, target, elapsed, zRange, yRange, spring) {
-  const { primaryLagMs, secondaryLagMs } = target.timing;
+export function smoothBodyFollow(pose, channels, target, elapsed, zRange, yRange, spring, stepBodyY) {
+  const { primaryLagMs, secondaryLagMs, yDamping } = target.timing;
   const x = settle(pose.x, target.x, elapsed, primaryLagMs);
-  const yStep = settleSpring(pose.y, spring?.yVel ?? 0, target.y, elapsed, primaryLagMs, yRange);
+  const yStep = stepBodyY
+    ? stepBodyY(pose.y, spring?.yVel ?? 0, target.y, elapsed, primaryLagMs, yRange, yDamping)
+    : (() => {
+        const value = clamp(settle(pose.y, target.y, elapsed, primaryLagMs), yRange);
+        return { value, velocity: 0, settled: value === clamp(target.y, yRange) };
+      })();
   const bodyZPrimary = settle(channels.bodyZPrimary, target.channels.bodyZPrimary, elapsed, primaryLagMs);
   const bodyZSecondary = settle(channels.bodyZSecondary, target.channels.bodyZSecondary, elapsed, secondaryLagMs);
   return {
@@ -139,7 +110,7 @@ export class NineAxisFollow {
       ? { ...target, channels: { ...target.channels, bodyZPrimary: driver.bodyZPrimary(headZ) } }
       : target;
     const { body, channels: nextChannels, spring, settled } = smoothBodyFollow(
-      pose, channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, this.springs.get(id));
+      pose, channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, this.springs.get(id), driver.stepBodyY);
     if (settled && headSettled) {
       this.targets.delete(id);
       this.springs.delete(id);

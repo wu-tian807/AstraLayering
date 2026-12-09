@@ -19,6 +19,7 @@ export const bodyNineAxisArtifacts = {
   preparationSource: 'body-nine-axis/step01_preparation/source.json',
   bodyYDeformers: 'body-nine-axis/step02_body-y/deformers.json',
   bodyYRig: 'body-nine-axis/step02_body-y/rig.json',
+  bodyYState: 'body-nine-axis/step02_body-y/y.json',
   bodyYProgress: 'body-nine-axis/step02_body-y/body-progress.json',
   bodyPlan: 'body-nine-axis/step03_body-plan/plan.json',
   bodyXDeformers: 'body-nine-axis/step04_body-x/deformers.json',

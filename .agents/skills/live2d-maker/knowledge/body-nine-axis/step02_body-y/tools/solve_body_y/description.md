@@ -1,0 +1,39 @@
+基于已标定的身体骨架（`rig.json`）确定性求解、烘焙并预览身体 Y 轴 `ParamBodyAngleY`（`-10 / -5 / 0 / +5 / +10`，纯直腿正面纵深下蹲/上提）、独立腿部内扣通道 `ParamBodyKneeInward`（`0 / +5 / +10`，全身显式参数，不做外扣）以及运行时联动默认参数 `yDynamics`。只写 `deformers.json` 与 `y.json`。
+
+- **空参读取 `{}`**：返回 `revision`、`rig`、`proportion`、`landmarks`（`crownTopY`、`headPivotY`、`neckBaseY`、`chestY`、`pelvisY`、`hipY`、`kneeY`、`ankleY`、`footContactY`）、`parts`、`unassigned`、起始参考 `suggestedSolveY`、`yDynamics`、已保存 `solveY` / `kneeInward` 与诊断，并**自动附带带画布 Y 标尺与骨架参考线的中性全身图**（`preview.mode = "ruler"`）。
+- **只读预览 `{ preview }`**（不传 `revision`/`solveY`/`assignments`）：不写文件，按指定模式渲染并返回预览图。
+- **写入求解（须带最新 `revision`）**：原子保存 `deformers.json` 与 `y.json`，并**自动返回带参考线的关键帧对比图**（默认 `preview.mode = "keyframes"`）。
+  - `assignments`（可选）：按部件覆盖 `region` 或 `depth`，不改写上游文件。
+  - `solveY`：
+    - `down`（`-10` 下蹲极限）与 `up`（`+10` 上提极限），可分开或合并提交：
+      - `pelvisDrop`（px）：骨盆与上身同步纵向位移，下蹲取正、上提取负。
+      - `thighRatio`（`0.50–0.82`，默认 `0.68`）：下蹲时大腿纵深透视压缩占整腿垂直缩短的比例（越大越突出“大腿前俯缩短、小腿相对稳定、膝盖少降”的屈膝层次）。
+      - `skirtDrop`（`0.50–1.15`，默认 `1.0`）：裙摆/衣摆下沿随骨盆垂直下沉的比例（`1.0` 表示随重力完整往下走、盖住更多大腿逼近膝盖；`>1.0` 叠加轻微前倾垂坠；贴身包臀裙可酌情收小）。
+      - `skirtFlare`（`-0.10–0.15`）：裙摆下沿横向微张/微收系数。
+      - `upperPitch`（`-12–12°`）：上半身俯仰透视角（同步驱动胸腰纵向俯仰压缩/舒展、轻微俯仰梯形透视、前后层纵深视差与主躯干中心弧线透视）。
+      - `shoulderShift`（px）：肩部额外微沉/微提偏移。
+      - `headDropPx`（`-20–30` px）：下巴相对颈根的柔和下压/微抬（不压扁脖子网格）。
+      - `armLiftDeg`（`-10–12°`）：双臂绕肩关节缓冲角度。
+      - `muscleFlow`（`0–1.5`）：胸口锁骨与侧腰斜方肌反向柔动强度。
+      - `footLock`：`both` / `left` / `right` / `none`（非全身自动为 `none`）。
+    - `kneeInward`（全身独立通道 `ParamBodyKneeInward` 的 `+10` 极限，非全身忽略）：
+      - `kneeInwardPx`（`0–90` px）：单侧膝盖向身体中线内扣的满行程像素位移（严格保持髋部顺滑、双脚锁地与安全腿距，不做外扣）。
+      - `thighFollow`（`0–1`，默认 `0.65`）：大腿上段向髋部过渡的跟随平滑度。
+      - `skirtInwardFollow`（`0–1`，默认 `0.25`）：裙摆随膝内扣的轻微水平收束比例（不压短裙长）。
+      - `footLock`：`both` / `left` / `right` / `none`。
+    - `yDynamics`（写入 `deformers.json` 的运行默认值，保留 `-10..+10` 固定几何极限，控制实际应用到的下蹲/上提/内扣极限与弹簧阻尼）：
+      - `downMax`（`-10..0`，默认 `-6.8`）：满低头时实际应用到的下蹲极限值（低头 `0 → min` 线性映射到 `0 → downMax`，也是下蹲内扣进度分母）。
+      - `upMax`（`0..10`，默认 `6.8`）：满抬头时实际应用到的上提极限值（抬头 `0 → max` 线性映射到 `0 → upMax`）。
+      - `squatKneeInward`（`0..10`，默认 `0`）：下蹲至 `downMax` 时实际应用到的腿部内扣极限值（`0` 为纯直腿下蹲，非全身固定为 `0`）。
+      - `squatShadow`（`0..1`，默认 `0.4`）：下蹲至 `downMax` 时腿部裙下与膝部弯折阴影显隐/加深强度（`0` 为关闭，非全身固定为 `0`）。
+      - `yDamping`（`0.45..1.2`，默认 `0.85`）：头 Y→身体 Y 二阶弹簧阻尼比（`<0.72` 轻快 Q 弹有回弹；`0.90–1.05` 沉稳落位无过冲）。
+  - `preview`（可选，读写通用）：
+    - `mode`：
+      - `"ruler"`：带画布 Y 标尺与关键节点标注的中性图。
+      - `"keyframes"`（写入默认）：四联带水平基准线（头顶/骨盆/膝盖/鞋底）对比图（上提 `+10` / 中性 `0` / 纯直腿下蹲 `-10, KI=0` / 默认或满内扣下蹲），全身默认上下两行同时给全身与下身特写。
+      - `"knee_inward"`：四联专门核对腿部内扣极限（中性 / 下蹲 `KI=0` / `KI=5` / `KI=10`）。
+      - `"sequence"`：按当前 `yDynamics` 渲染 5 帧连续过渡（`downMax → 0 → upMax`，自动叠加 `squatKneeInward`）。
+      - `"coupled"`：按工作台 60Hz 弹簧与 `downMax` / `yDamping` 渲染 6 帧低头联动时间序列，检查起势、回弹或沉稳落位。
+      - `"custom"`：自定义 1 至 8 个 `{ y?, kneeInward?, coupleKneeInward?, coupleHead?, head? }` 帧并排对比。
+    - `view`（可选 `"both"` / `"full"` / `"lower"`）。
+- **诊断与约束**：自动校验 `MIN_BODY_JACOBIAN`、脚底锁地误差（`< 0.5px`）与安全腿距，超限时自动限幅并在 `diagnostics.y` / `diagnostics.kneeInward` 返回 `factor`、`limitReason`、关节角、锁地误差与腿距估计。

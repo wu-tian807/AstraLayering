@@ -27,7 +27,7 @@ canvas,svg{position:absolute;inset:0}
 <script type="module">
 import { BodyNineAxisRenderer, shownBodyParts, createNineAxisBitmap } from '/body-nine-axis-render.js';
 try {
-  const { doc, headDoc, paintStack, studioLayers, x, y, z, lean, head, showHead, level, masks, only, hidden, frame, bodyTextureIndices, headTextureIndices, studioTextureIndices } = await (await fetch('/args.json')).json();
+  const { doc, headDoc, paintStack, studioLayers, x, y, z, lean, kneeInward, head, showHead, level, masks, only, hidden, frame, bodyTextureIndices, headTextureIndices, studioTextureIndices } = await (await fetch('/args.json')).json();
   const loadImage = async idx => idx < 0 ? null : createNineAxisBitmap(await (await fetch('/texture/' + idx)).blob());
   const bodyImages = await Promise.all(bodyTextureIndices.map(loadImage));
   const headImages = await Promise.all(headTextureIndices.map(loadImage));
@@ -39,7 +39,7 @@ try {
   view.setStaticLayers(staticLayers.filter(l => l.image));
   const shown = shownBodyParts(doc, level, { masks: new Set(masks), hidden: new Set(hidden) });
   const visible = only.length ? new Set([...shown].filter(id => only.includes(id))) : shown;
-  view.draw(frame, x, y, z, visible, { head, lean, showHead });
+  view.draw(frame, x, y, z, visible, { head, lean, kneeInward, showHead });
   await new Promise(requestAnimationFrame);
   window.rendered = 'ok';
 } catch (error) {
@@ -54,6 +54,7 @@ export type BodyRenderParams = {
   y?: number;
   z?: number;
   lean?: number;
+  kneeInward?: number;
   head?: { x?: number; y?: number; z?: number };
   showHead?: boolean;
   level?: BodyLevel | 'full';
@@ -82,7 +83,7 @@ export function defaultBodyCrop(doc: BodyNineAxis, built: BodyBuilt, showHead: b
 }
 
 export async function renderBodyFrame({
-  doc, built, x = 0, y = 0, z = 0, lean = 0, head, showHead = true,
+  doc, built, x = 0, y = 0, z = 0, lean = 0, kneeInward = 0, head, showHead = true,
   level = 'full', masks = [], only = [], hidden = [],
   crop, scale, overlay = '', session, signal,
 }: BodyRenderParams): Promise<{ png: Buffer; width: number; height: number }> {
@@ -125,6 +126,7 @@ export async function renderBodyFrame({
             y,
             z,
             lean,
+            kneeInward,
             head,
             showHead,
             level,

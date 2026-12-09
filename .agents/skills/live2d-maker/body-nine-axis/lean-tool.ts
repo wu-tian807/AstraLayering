@@ -21,6 +21,7 @@ import { bindBodyKraDocument, bodyKraCatalog, type BodyBuilt } from './kra-mater
 import { renderLeanPreview, validateLeanPreviewRequest, type LeanPreviewRequest } from './lean-preview.ts';
 import { bodyLeanWriteMarker, withBodyModelWrite } from './model-write.ts';
 import { parseRigState, readBodyRig } from './rig-tool.ts';
+import { parseBodyYState } from './y-tool.ts';
 import { readBodyZState } from './z-tool.ts';
 
 type BodyLeanState = {
@@ -171,7 +172,7 @@ export function createBodyLeanTool(
   const taskRoot = options.taskRoot ?? dirname(dirname(directory));
   const observationDirectory = options.observationDirectory ?? join(directory, 'observations');
   const paths = [modelFile, stateFile, join(upstreamBodyZ, 'deformers.json'), join(upstreamBodyZ, 'z.json'),
-    join(upstreamBodyY, 'rig.json'), marker];
+    join(upstreamBodyY, 'rig.json'), join(upstreamBodyY, 'y.json'), marker];
   const load = () => Promise.all(paths.map(optionalText));
   let pending: Promise<unknown> = Promise.resolve();
   const run: FunctionTool['execute'] = async (args, signal, context) => {
@@ -181,7 +182,7 @@ export function createBodyLeanTool(
     const { revision: supplied, assignments, solveLean, preview: rawPreview } = args as WriteArgs;
     const previewRequest = rawPreview === undefined ? undefined : validateLeanPreviewRequest(rawPreview);
     const before = await load();
-    const [model, stateText, upstream, zText, rigText, interruptedWrite] = before;
+    const [model, stateText, upstream, zText, rigText, yText, interruptedWrite] = before;
     if (upstream === undefined || zText === undefined) throw Error('缺少 Step05 的身体模型或 z.json');
     if (rigText === undefined) throw Error('缺少 Step02 的 rig.json');
     const zState = await readBodyZState(upstreamBodyZ);
@@ -189,6 +190,9 @@ export function createBodyLeanTool(
     let saved = stateText === undefined ? undefined : parseState(stateText);
     let doc = validateBodyNineAxis(JSON.parse(model ?? upstream));
     const originalRig = parseRigState(rigText);
+    const yState = yText === undefined ? undefined : parseBodyYState(yText);
+    const bodyYSolve = yState?.solveY ?? originalRig.solveY;
+    const bodyYDiagnostics = yState?.diagnostics ?? originalRig.diagnostics;
     const catalog = options.bindKra !== false && doc.source?.document ? await bodyKraCatalog(taskRoot, doc) : undefined;
     const revisionFor = (texts: (string | undefined)[]) =>
       createHash('sha256').update(JSON.stringify([catalog?.revision, ...texts])).digest('hex');
@@ -207,11 +211,11 @@ export function createBodyLeanTool(
       }
     }
     let rig = validateBodyRig({
-      ...originalRig, assignments: { ...originalRig.assignments, ...zState.assignments, ...saved?.assignments, ...assignments },
+      ...originalRig, assignments: { ...originalRig.assignments, ...yState?.assignments, ...zState.assignments, ...saved?.assignments, ...assignments },
     }, doc);
     const headMetrics = await readHeadMetrics(taskRoot, doc);
     const proportion = bodyProportionMetrics(rig, headMetrics);
-    const suggestedLean = suggestBodyLean({ ...rig, solveY: originalRig.solveY }, headMetrics);
+    const suggestedLean = suggestBodyLean({ ...rig, solveY: bodyYSolve }, headMetrics);
     const landmarks = {
       crownTopY: headMetrics?.crownTopY ?? Math.round(rig.headPivot[1] - proportion.headHeightPx),
       headPivotY: rig.headPivot[1],
@@ -236,7 +240,7 @@ export function createBodyLeanTool(
             typeof mergedNeg.splitY !== 'number' || !Number.isFinite(mergedNeg.splitY)) {
           throw Error('请先结合角色立绘与骨架坐标明确指定折弯分界线 splitY（腰/臀前后倾分界线的画布 Y 坐标）');
         }
-        ({ doc, rig, poses, diagnostics } = solveBodyLean(doc, { ...rig, solveY: originalRig.solveY }, {
+        ({ doc, rig, poses, diagnostics } = solveBodyLean(doc, { ...rig, solveY: bodyYSolve, diagnostics: bodyYDiagnostics }, {
           ...(forwardMax !== undefined ? { forwardMax } : {}),
           ...(forwardBodyYMax !== undefined ? { forwardBodyYMax } : {}),
           ...(backwardMax !== undefined ? { backwardMax } : {}),
@@ -255,7 +259,7 @@ export function createBodyLeanTool(
         signal.throwIfAborted();
         return saveBodyAxisFiles(marker, modelFile, stateFile, doc, saved);
       });
-      revision = revisionFor([modelText, metadata, upstream, zText, rigText, undefined]);
+      revision = revisionFor([modelText, metadata, upstream, zText, rigText, yText, undefined]);
     }
     const bindings = bodyRigBindings(doc, rig, { attachments: catalog?.attachments });
     const payload: Record<string, unknown> = {

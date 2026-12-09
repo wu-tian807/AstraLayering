@@ -147,7 +147,7 @@ export function bodyLeanFrame(rig, pose, amount, shoulders = {}) {
       : mix(leg.knee[0], leg.ankle[0], clamp((y - leg.knee[1]) / kneeToAnkleY));
     const bodyCx = rig.pelvis[0];
     const dyLeg = Math.abs(pDrop) < 1e-4 ? 0 : hipTarget[1] - leg.hip[1];
-    const baseLeg = bodyYLegPose(leg, dyLeg, locked, 'inward', .65, bodyCx);
+    const baseLeg = bodyYLegPose(leg, dyLeg, locked, .68);
     const hipFieldX = bodyCx + (leg.hip[0] - bodyCx) * fieldScaleX(leg.hip[1]);
     const hipOffsetX = hipTarget[0] - hipFieldX;
 

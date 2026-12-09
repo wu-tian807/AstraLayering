@@ -22,7 +22,8 @@ import { resolveBodyInput, type BodyInput } from './materials.ts';
 import { defaultBodyScale, prepareBodyNeutral, type BodyScale } from './preparation.ts';
 import { BodyKraMaterials, nativeMaterialExport, type BodyMaterialLoader } from './kra-materials.ts';
 import { bodyRoundLabel, isBodyRoundPlan, readBodyProgress, saveBodyProgress, type BodyRoundPlan } from './body-progress.ts';
-import { createBodyRigTool, readBodyDraft, verifyBodyYDelivery } from './rig-tool.ts';
+import { createBodyRigTool, readBodyDraft } from './rig-tool.ts';
+import { createBodyYTool, verifyBodyYDelivery } from './y-tool.ts';
 import { createBodyViewTool } from './view-tool.ts';
 import { createBodyEditTool } from './edit-tool.ts';
 import { createBodyXTool, verifyBodyXDelivery } from './x-tool.ts';
@@ -185,7 +186,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     if (options.dryRun) return `[dry-run] body-nine-axis/${bodyYStep}\n${rounds.slice(completed.length).map(bodyYPrompt).join('\n\n')}`;
     await requireStepInputs(bodyYStep, upstream, bodyStepFiles.step01_preparation);
     if (saved?.next === 'done') {
-      await verifyBodyYDelivery(output);
+      await verifyBodyYDelivery(output, { allowLegacy: true });
       return `body-nine-axis/${bodyYStep}：身体 Y 已完成`;
     }
     if (!dependencies.agents) {
@@ -196,6 +197,14 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     const observations = join(output, 'observations');
     const materials = new BodyKraMaterials(task, nativeMaterialExport(krita));
     const rigTool = createBodyRigTool(output, upstream, { taskRoot: task });
+    const yTool = createBodyYTool(output, upstream, {
+      taskRoot: task,
+      observationDirectory: observations,
+      materialize: async (doc, signal) => {
+        const built = { doc, textures: new Map() };
+        return dependencies.materialize ? dependencies.materialize(output, built, signal) : materials.materialize(built, signal);
+      },
+    });
     const view = createBodyViewTool(output, observations, async () => {
       const built = { doc: await readBodyDraft(output, upstream), textures: new Map() };
       return dependencies.materialize ? dependencies.materialize(output, built, options.signal) : materials.materialize(built, options.signal);
@@ -208,7 +217,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
         await checkedTurn({
           agents: runner, signal: options.signal, records: join(output, 'checks', round.id),
           task: { step: 'body_nine_axis_y', name, cwd: directory, outputDirectory: output,
-            outputSchema, tools: knowledge.tools('main', [createBitmapTool(directory, observations), rigTool, view]),
+            outputSchema, tools: knowledge.tools('main', [createBitmapTool(directory, observations), rigTool, yTool, view]),
             prompt: workspacePrompt(bodyYPrompt(round), paths) },
           async check(result) {
             const value = await asCheck('bad-result', () => {
@@ -345,7 +354,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
           if (missing.length) throw Error(`${step.id} 缺少必要交付文件：${missing.join('、')}`);
           if (step.id === bodyYStep) {
             if ((await readBodyProgress(step.directory))?.next !== 'done') throw Error('已完成的身体九轴缺少轮次完成记录');
-            await verifyBodyYDelivery(step.directory);
+            await verifyBodyYDelivery(step.directory, { allowLegacy: true });
           }
           if (step.id === bodyPlanStep) await verifyBodyPlanDelivery(step.directory);
           if (step.id === bodyXStep) await verifyBodyXDelivery(step.directory, bodyPlanDirectory);

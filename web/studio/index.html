@@ -370,6 +370,28 @@
                 <div class="nine-param"><label for="body-nine-axis-y">Body Y</label><input id="body-nine-axis-y" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-y" id="body-nine-axis-y-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-y-keys"></div></div>
               </div>
+              <div id="body-nine-axis-kneeInward-row" class="body-axis" hidden>
+                <div class="nine-param"><label for="body-nine-axis-kneeInward">腿内扣</label><input id="body-nine-axis-kneeInward" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-kneeInward" id="body-nine-axis-kneeInward-value">0</output></div>
+                <div class="nine-keys"><div id="body-nine-axis-kneeInward-keys"></div></div>
+              </div>
+              <div id="body-nine-axis-y-limits" class="lean-limits" hidden>
+                <div class="panel-heading"><h4>Body Y 应用极限与阻尼</h4><button id="body-nine-axis-y-limits-reset" class="text-button" type="button">默认</button></div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-y-down-max" title="满低头时实际应用到的下蹲极限值（-10..0）">下蹲极限</label><input id="body-nine-axis-y-down-max" type="range" min="-10" max="0" step="0.5" value="-6.8"><output for="body-nine-axis-y-down-max" id="body-nine-axis-y-down-max-value">-6.8</output></div>
+                </div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-y-up-max" title="满抬头时实际应用到的上提极限值（0..10）">上提极限</label><input id="body-nine-axis-y-up-max" type="range" min="0" max="10" step="0.5" value="6.8"><output for="body-nine-axis-y-up-max" id="body-nine-axis-y-up-max-value">6.8</output></div>
+                </div>
+                <div id="body-nine-axis-y-squat-knee-row" class="body-axis compact" hidden>
+                  <div class="nine-param"><label for="body-nine-axis-y-squat-knee" title="下蹲至下蹲极限时实际应用到的腿部内扣值（0 为直腿下蹲）">下蹲内扣</label><input id="body-nine-axis-y-squat-knee" type="range" min="0" max="10" step="0.5" value="0"><output for="body-nine-axis-y-squat-knee" id="body-nine-axis-y-squat-knee-value">0</output></div>
+                </div>
+                <div id="body-nine-axis-y-squat-shadow-row" class="body-axis compact" hidden>
+                  <div class="nine-param"><label for="body-nine-axis-y-squat-shadow" title="下蹲时腿部裙下与膝部弯折阴影显隐强度（0 为关闭）">下蹲阴影</label><input id="body-nine-axis-y-squat-shadow" type="range" min="0" max="1" step="0.05" value="0.4"><output for="body-nine-axis-y-squat-shadow" id="body-nine-axis-y-squat-shadow-value">0.4</output></div>
+                </div>
+                <div class="body-axis compact">
+                  <div class="nine-param"><label for="body-nine-axis-y-damping" title="小值 Q 弹有回弹 · ~0.95 沉稳无过冲">回弹阻尼</label><input id="body-nine-axis-y-damping" type="range" min="0.45" max="1.2" step="0.05" value="0.85"><output for="body-nine-axis-y-damping" id="body-nine-axis-y-damping-value">0.85</output></div>
+                </div>
+              </div>
               <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-z">Body Z</label><input id="body-nine-axis-z" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-z" id="body-nine-axis-z-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-z-keys"></div></div>

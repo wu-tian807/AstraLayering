@@ -234,6 +234,7 @@ stepArtifacts.push({
   ],
   'step02_body-y': [
     file('body-nine-axis/step02_body-y/rig.json', '身体骨架'),
+    file('body-nine-axis/step02_body-y/y.json', 'Y 轴求解记录'),
     file('body-nine-axis/step02_body-y/body-progress.json', '轮次进度'),
     file('body-nine-axis/step02_body-y/deformers.json', '身体 Y 模型'),
     file('body-nine-axis/step02_body-y/notes.md', '制作说明'),

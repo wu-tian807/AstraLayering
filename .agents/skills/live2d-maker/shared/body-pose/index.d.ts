@@ -16,12 +16,17 @@ export type BodyRig = {
   arms?: Partial<Record<BodyRigSide, { shoulder: Point; elbow: Point; wrist: Point }>>;
   assignments?: Record<string, BodyRigBinding>;
 };
-export type BodyKneeStyle = 'inward' | 'straight' | 'outward';
 export type BodyYPose = {
   pelvisDrop: number; upperPitch?: number; shoulderShift?: number;
-  footLock?: 'both' | BodyRigSide | 'none'; skirtFollow?: number;
-  kneeStyle?: BodyKneeStyle; kneeBend?: number;
+  footLock?: 'both' | BodyRigSide | 'none';
+  thighRatio?: number; skirtDrop?: number;
   headDropPx?: number; armLiftDeg?: number; skirtFlare?: number; muscleFlow?: number;
+};
+export type BodyKneeInwardPose = {
+  kneeInwardPx: number;
+  thighFollow?: number;
+  skirtInwardFollow?: number;
+  footLock?: 'both' | BodyRigSide | 'none';
 };
 export type BodyYPoses = Partial<Record<'down' | 'up', BodyYPose>>;
 export type BodyYDiagnostic = {
@@ -33,7 +38,10 @@ export type BodyYDiagnostic = {
   minJacobian: number;
   legClearancePx: number | null;
 };
-export type BodyRigDiagnostics = { y: Partial<Record<'down' | 'up', BodyYDiagnostic>> };
+export type BodyRigDiagnostics = {
+  y: Partial<Record<'down' | 'up', BodyYDiagnostic>>;
+  kneeInward?: BodyYDiagnostic;
+};
 export type BodyXPlan = { deformationStyle: 'c_sway' | 's_curve' | 'upright'; binding: { x: 'forward' | 'reverse' } };
 export type BodyXPose = {
   chestTurnDeg: number; pelvisTurnDeg: number; torsoShiftX: number; parallaxScale: number;
@@ -73,18 +81,21 @@ export type BodyLeanDiagnostics = {
 
 export const BODY_X_KEYS: readonly number[];
 export const BODY_Y_KEYS: readonly number[];
+export const BODY_KNEE_INWARD_KEYS: readonly number[];
 export const BODY_Z_KEYS: readonly number[];
 export const BODY_LEAN_KEYS: readonly number[];
 export const MIN_BODY_JACOBIAN: number;
 
 export function validateBodyYPose(pose: unknown, framing: BodyRig['framing']): Required<BodyYPose>;
+export function validateBodyKneeInwardPose(pose: unknown, framing: BodyRig['framing']): Required<BodyKneeInwardPose>;
 export function validateBodyXPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyXPose>): BodyXPose;
 export function validateBodyZPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyZPose>): BodyZPose;
 export function validateBodyLeanPose(input: unknown, framing: BodyRig['framing'], defaults?: Partial<BodyLeanPose>): BodyLeanPose;
 export function bodyRigPose(rig: BodyRig, poses: BodyYPoses | undefined, diagnostics: BodyRigDiagnostics | undefined, y: number,
   xState?: { value: number; poses: BodyXPoses; plan: BodyXPlan; diagnostics?: BodyXDiagnostics },
   zState?: { value: number; poses: BodyZPoses; plan: BodyZPlan; diagnostics?: BodyZDiagnostics },
-  leanState?: { value: number; poses: BodyLeanPoses; diagnostics?: BodyLeanDiagnostics }): {
+  leanState?: { value: number; poses: BodyLeanPoses; diagnostics?: BodyLeanDiagnostics },
+  kneeInwardState?: { value: number; pose?: BodyKneeInwardPose; diagnostics?: BodyRigDiagnostics }): {
   pelvis: Point; chest: Point; neckBase: Point; headPivot: Point;
   legs?: Record<BodyRigSide, Pick<BodyRigLeg, 'hip' | 'knee' | 'ankle' | 'contact'> & { locked: boolean }>;
 };

@@ -1,0 +1,104 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": { "type": "string" },
+    "assignments": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["region"],
+        "properties": {
+          "region": { "enum": ["upper_body", "pelvis", "legs", "leg_left", "leg_right", "arm_left", "arm_right", "skirt", "neck", "head_mount"] },
+          "depth": { "anyOf": [{ "enum": ["front", "mid", "back"] }, { "type": "number" }] }
+        }
+      }
+    },
+    "solveY": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "down": { "$ref": "#/$defs/pose" },
+        "up": { "$ref": "#/$defs/pose" },
+        "kneeInward": { "$ref": "#/$defs/kneeInward" },
+        "yDynamics": { "$ref": "#/$defs/yDynamics" }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["ruler", "keyframes", "knee_inward", "sequence", "coupled", "custom"] },
+        "view": { "enum": ["both", "full", "lower"] },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "y": { "type": "number", "minimum": -10, "maximum": 10 },
+              "kneeInward": { "type": "number", "minimum": 0, "maximum": 10 },
+              "coupleKneeInward": { "type": "boolean" },
+              "coupleHead": { "type": "boolean" },
+              "head": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "z": { "type": "number" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pelvisDrop"],
+      "properties": {
+        "pelvisDrop": { "type": "number" },
+        "upperPitch": { "type": "number", "minimum": -12, "maximum": 12 },
+        "shoulderShift": { "type": "number" },
+        "footLock": { "enum": ["both", "left", "right", "none"] },
+        "thighRatio": { "type": "number", "minimum": 0.5, "maximum": 0.82 },
+        "skirtDrop": { "type": "number", "minimum": 0.5, "maximum": 1.15 },
+        "headDropPx": { "type": "number", "minimum": -20, "maximum": 30 },
+        "armLiftDeg": { "type": "number", "minimum": -10, "maximum": 12 },
+        "skirtFlare": { "type": "number", "minimum": -0.1, "maximum": 0.15 },
+        "muscleFlow": { "type": "number", "minimum": 0, "maximum": 1.5 }
+      }
+    },
+    "kneeInward": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kneeInwardPx"],
+      "properties": {
+        "kneeInwardPx": { "type": "number", "minimum": 0, "maximum": 90 },
+        "thighFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "skirtInwardFollow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "footLock": { "enum": ["both", "left", "right", "none"] }
+      }
+    },
+    "yDynamics": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "downMax": { "type": "number", "minimum": -10, "maximum": 0 },
+        "upMax": { "type": "number", "minimum": 0, "maximum": 10 },
+        "squatKneeInward": { "type": "number", "minimum": 0, "maximum": 10 },
+        "squatShadow": { "type": "number", "minimum": 0, "maximum": 1 },
+        "yDamping": { "type": "number", "minimum": 0.45, "maximum": 1.2 }
+      }
+    }
+  }
+}

@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import {
   bodyLevelParts,
   createBodyPointDeformer,
+  evaluateBodyYSquatShadow,
   evaluateHeadMountPose,
   lattice,
   meshIndices,
   refine,
+  resolveBodySquatShadowStyle,
 } from './body-nine-axis-model.js';
 import { createPointDeformer, rollEvaluatedPoints } from './nine-axis-model.js';
 import {
@@ -155,14 +157,15 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     y = 0,
     z = 0,
     shown = new Set(),
-    { head = { x: 0, y: 0, z: 0 }, lean = 0, showHead = true, showShadows = true, physics } = {},
+    { head = { x: 0, y: 0, z: 0 }, lean = 0, kneeInward = 0, squatShadow, showHead = true, showShadows = true, physics } = {},
   ) {
     if (!this.doc) return;
-    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z || this.bodyPose.lean !== lean) {
+    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z ||
+        this.bodyPose.lean !== lean || this.bodyPose.kneeInward !== kneeInward) {
       this.bodyPose = {
-        x, y, z, lean,
-        deform: createBodyPointDeformer(this.doc, x, y, z, lean),
-        mount: evaluateHeadMountPose(this.doc, x, y, z, lean),
+        x, y, z, lean, kneeInward,
+        deform: createBodyPointDeformer(this.doc, x, y, z, lean, kneeInward),
+        mount: evaluateHeadMountPose(this.doc, x, y, z, lean, kneeInward),
       };
     }
     const { mount, deform: bodyDeform } = this.bodyPose;
@@ -264,18 +267,48 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       else visible.delete(id);
     }
 
+    const squatShadowSpec = showShadows ? this.doc.squatShadow : undefined;
+    const squatShadowAmount = squatShadowSpec
+      ? Math.max(0, Math.min(1, squatShadow ?? evaluateBodyYSquatShadow(this.doc, y)))
+      : 0;
+    const squatShadowStyle = squatShadowSpec && squatShadowAmount > 0 ? resolveBodySquatShadowStyle(squatShadowSpec) : null;
+    const squatLegParts = squatShadowStyle ? new Set(squatShadowSpec.parts) : null;
     const needed = new Set([...visible, ...[...clips.values()].flatMap(c => c.by)]);
     for (const [id, m] of this.meshes) {
       if (!needed.has(id)) continue;
+      let opacity = this.nativeOpacity.get(id) ?? 1;
+      let opacityBoost = 1;
       if (m.userData.kind === 'body') {
         onBody(m, m.userData.part, m.userData.grid.points);
         const mask = m.userData.part.role === 'mask';
         m.material.uniforms.tint.value = mask ? 1 : 0;
         m.material.uniforms.dim.value = mask ? 0.55 : 1;
+        if (squatLegParts?.has(id)) {
+          const bands = squatShadowSpec.partBands?.[id];
+          m.material.uniforms.squatShadow.value = squatShadowAmount;
+          m.material.uniforms.squatShadowBands.value.set(
+            bands ? bands[0] : squatShadowSpec.hipY,
+            bands ? bands[1] : squatShadowSpec.kneeY,
+            bands ? bands[2] : squatShadowSpec.ankleY,
+          );
+          m.material.uniforms.squatShadowTint.value.set(
+            squatShadowStyle.tint[0], squatShadowStyle.tint[1], squatShadowStyle.tint[2],
+          );
+          m.material.uniforms.squatShadowWeights.value.set(
+            squatShadowStyle.upperWeight, squatShadowStyle.kneeWeight, squatShadowStyle.maxShade,
+          );
+        } else {
+          m.material.uniforms.squatShadow.value = 0;
+        }
+        if (squatLegParts && m.userData.part.shadow?.receivers?.some(r => squatLegParts.has(r))) {
+          opacityBoost = 1 + squatShadowStyle.castBoost * squatShadowAmount;
+          opacity = Math.min(1, opacity * opacityBoost);
+        }
       } else if (m.userData.kind === 'head') {
         onHead(m, m.userData.part, m.userData.grid.points);
         m.material.uniforms.tint.value = 0;
         m.material.uniforms.dim.value = 1;
+        m.material.uniforms.squatShadow.value = 0;
       } else if (m.userData.kind === 'static') {
         const { layer, grid, carrier, samples } = m.userData;
         if (carrier?.userData.kind === 'body') onBody(m, carrier.userData.part, samples);
@@ -284,8 +317,10 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
           m.userData.bodyPose = this.bodyPose;
           writePoints(m, mount ? mount.transformPoints(grid.points, m.userData.mountPoints ??= new Float32Array(grid.points.length)) : grid.points, true);
         }
+        m.material.uniforms.squatShadow.value = 0;
       }
-      m.material.uniforms.paintOpacity.value = this.nativeOpacity.get(id) ?? 1;
+      m.userData.opacityBoost = opacityBoost;
+      m.material.uniforms.paintOpacity.value = opacity;
     }
 
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());

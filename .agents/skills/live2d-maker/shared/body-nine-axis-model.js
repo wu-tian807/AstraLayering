@@ -71,10 +71,143 @@ const formFields = [
   ['keyformsY', 'Y', 1],
   ['keyformsZ', 'Z', 1],
   ['keyformsLean', 'Lean', 1],
+  ['keyformsKneeInward', 'KneeInward', 1],
   ['keyformsXY', 'XY', 2],
   ['keyformsXZ', 'XZ', 2],
   ['keyformsYZ', 'YZ', 2],
 ];
+
+export const DEFAULT_BODY_Y_DYNAMICS = Object.freeze({
+  downMax: -6.8,
+  upMax: 6.8,
+  squatKneeInward: 0,
+  squatShadow: 0.4,
+  yDamping: 0.85,
+});
+
+export const DEFAULT_BODY_SQUAT_SHADOW_STYLE = Object.freeze({
+  tint: Object.freeze([0.58, 0.52, 0.70]),
+  upperWeight: 0.48,
+  kneeWeight: 0.38,
+  maxShade: 0.62,
+  castBoost: 0.35,
+});
+
+export function resolveBodySquatShadowStyle(spec) {
+  return {
+    tint: spec?.tint ? [...spec.tint] : [...DEFAULT_BODY_SQUAT_SHADOW_STYLE.tint],
+    upperWeight: spec?.upperWeight ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.upperWeight,
+    kneeWeight: spec?.kneeWeight ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.kneeWeight,
+    maxShade: spec?.maxShade ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.maxShade,
+    castBoost: spec?.castBoost ?? DEFAULT_BODY_SQUAT_SHADOW_STYLE.castBoost,
+  };
+}
+
+export function resolveBodyYDynamics(doc) {
+  const saved = doc?.yDynamics;
+  if (saved) return { ...DEFAULT_BODY_Y_DYNAMICS, ...saved };
+  const gainY = doc?.headCoupling?.gain?.y;
+  if (Number.isFinite(gainY)) {
+    const reach = Math.round(Math.max(0, Math.min(1, gainY)) * BODY_AXIS_LIMIT * 100) / 100;
+    return { ...DEFAULT_BODY_Y_DYNAMICS, downMax: -reach, upMax: reach };
+  }
+  return { ...DEFAULT_BODY_Y_DYNAMICS };
+}
+
+export function validateBodyYDynamics(value) {
+  if (!validObject(value)) throw Error('yDynamics 须为对象');
+  const limits = {
+    downMax: [-10, 0],
+    upMax: [0, 10],
+    squatKneeInward: [0, 10],
+    squatShadow: [0, 1],
+    yDamping: [0.45, 1.2],
+  };
+  for (const [key, input] of Object.entries(value)) {
+    const range = limits[key];
+    if (!range) throw Error('yDynamics 包含未知字段：' + key);
+    if (!Number.isFinite(input) || input < range[0] || input > range[1]) {
+      throw Error(`yDynamics.${key} 须在 ${range[0]} 至 ${range[1]}`);
+    }
+  }
+  return value;
+}
+
+export function evaluateBodyYSquatKneeInward(doc, y = 0, options = {}) {
+  if (options.secondaryCoupling === false || !Number.isFinite(y) || y >= 0) return 0;
+  const range = bodyCapabilities(doc).kneeInward;
+  if (!(range.min < range.max)) return 0;
+  const dyn = options.dynamics ? { ...resolveBodyYDynamics(doc), ...options.dynamics } : resolveBodyYDynamics(doc);
+  if (!(dyn.squatKneeInward > 0)) return 0;
+  const denom = Math.abs(dyn.downMax) > 0 ? Math.abs(dyn.downMax) : BODY_AXIS_LIMIT;
+  const t = Math.min(1, Math.abs(y) / denom);
+  // Progressive curve: tiny head nods keep knees nearly straight while deeper squats tuck smoothly.
+  return clampCoupledAxis(dyn.squatKneeInward * Math.pow(t, 1.2), range);
+}
+
+export function evaluateBodyYSquatShadow(doc, y = 0, options = {}) {
+  if (!Number.isFinite(y) || y >= 0) return 0;
+  if (!doc?.squatShadow?.parts?.length) return 0;
+  const dyn = options.dynamics ? { ...resolveBodyYDynamics(doc), ...options.dynamics } : resolveBodyYDynamics(doc);
+  if (!(dyn.squatShadow > 0)) return 0;
+  const denom = Math.abs(dyn.downMax) > 0 ? Math.abs(dyn.downMax) : BODY_AXIS_LIMIT;
+  const t = Math.min(1, Math.abs(y) / denom);
+  return Math.max(0, Math.min(1, dyn.squatShadow * Math.pow(t, 1.15)));
+}
+
+const BODY_Y_SPRING_OMEGA_SCALE = 1.45;
+const BODY_Y_SETTLE_EPSILON = 0.01;
+const BODY_Y_SETTLE_VEL_EPSILON = 0.05;
+
+// Exact closed-form 2nd-order damped spring for Body Y follow across underdamped
+// (Q-bouncy), critically damped (clean steady settle), and overdamped regimes.
+export function settleBodyYSpring(current, velocity, target, ms, lagMs, range, damping = DEFAULT_BODY_Y_DYNAMICS.yDamping) {
+  const clampRange = v => range ? Math.max(range.min, Math.min(range.max, v)) : v;
+  if (lagMs <= 0 || (Math.abs(target - current) <= BODY_Y_SETTLE_EPSILON && Math.abs(velocity) <= BODY_Y_SETTLE_VEL_EPSILON)) {
+    return { value: clampRange(target), velocity: 0, settled: true };
+  }
+  const dt = Math.max(0, ms) / 1000;
+  if (dt === 0) return { value: current, velocity, settled: false };
+  const omega0 = BODY_Y_SPRING_OMEGA_SCALE / (lagMs / 1000);
+  const zeta = Math.max(0.45, Math.min(1.2, Number.isFinite(damping) ? damping : DEFAULT_BODY_Y_DYNAMICS.yDamping));
+  const e0 = current - target;
+  const v0 = velocity;
+  let nextErr, nextVel;
+  if (zeta < 0.999) {
+    const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * omega0 * dt);
+    const cos = Math.cos(omegaD * dt);
+    const sin = Math.sin(omegaD * dt);
+    const b = (v0 + zeta * omega0 * e0) / omegaD;
+    nextErr = decay * (e0 * cos + b * sin);
+    nextVel = decay * (v0 * cos - ((zeta * omega0 * v0 + omega0 * omega0 * e0) / omegaD) * sin);
+  } else if (zeta <= 1.001) {
+    const decay = Math.exp(-omega0 * dt);
+    const c2 = v0 + omega0 * e0;
+    nextErr = decay * (e0 + c2 * dt);
+    nextVel = decay * (v0 - omega0 * c2 * dt);
+  } else {
+    const sq = Math.sqrt(zeta * zeta - 1);
+    const r1 = -omega0 * (zeta - sq);
+    const r2 = -omega0 * (zeta + sq);
+    const c1 = (v0 - r2 * e0) / (r1 - r2);
+    const c2 = e0 - c1;
+    const exp1 = Math.exp(r1 * dt);
+    const exp2 = Math.exp(r2 * dt);
+    nextErr = c1 * exp1 + c2 * exp2;
+    nextVel = c1 * r1 * exp1 + c2 * r2 * exp2;
+  }
+  let next = target + nextErr;
+  const clamped = clampRange(next);
+  if (clamped !== next) {
+    if ((clamped > next && nextVel < 0) || (clamped < next && nextVel > 0)) nextVel = 0;
+    next = clamped;
+  }
+  if (Math.abs(target - next) <= BODY_Y_SETTLE_EPSILON && Math.abs(nextVel) <= BODY_Y_SETTLE_VEL_EPSILON) {
+    return { value: clampRange(target), velocity: 0, settled: true };
+  }
+  return { value: next, velocity: nextVel, settled: false };
+}
 
 export const DEFAULT_BODY_LEAN_DYNAMICS = Object.freeze({
   holdStiffness: 105,
@@ -128,6 +261,24 @@ export function validateBodyNineAxis(doc) {
   if (doc?.version !== 2 || doc.kind !== 'body-nine-axis') throw Error('身体九轴数据须为 version 2');
   if (doc.headCoupling !== undefined) validateBodyHeadCoupling(doc.headCoupling);
   if (doc.secondaryCoupling !== undefined) validateSecondaryCoupling(doc.secondaryCoupling);
+  if (doc.yDynamics !== undefined) validateBodyYDynamics(doc.yDynamics);
+  if (doc.squatShadow !== undefined) {
+    const ss = doc.squatShadow;
+    const validBand = b => Array.isArray(b) && b.length === 3 && b.every(Number.isFinite) && b[1] > b[0] && b[2] > b[1];
+    const validTint = t => Array.isArray(t) && t.length === 3 && t.every(v => Number.isFinite(v) && v >= 0 && v <= 1);
+    const validUnit = v => Number.isFinite(v) && v >= 0 && v <= 1;
+    if (!validObject(ss) || !Array.isArray(ss.parts) || ss.parts.some(id => typeof id !== 'string' || !id)
+      || !Number.isFinite(ss.hipY) || !Number.isFinite(ss.kneeY) || !Number.isFinite(ss.ankleY)
+      || !(ss.kneeY > ss.hipY && ss.ankleY > ss.kneeY)
+      || (ss.partBands !== undefined && (!validObject(ss.partBands) || Object.values(ss.partBands).some(b => !validBand(b))))
+      || (ss.tint !== undefined && !validTint(ss.tint))
+      || (ss.upperWeight !== undefined && !validUnit(ss.upperWeight))
+      || (ss.kneeWeight !== undefined && !validUnit(ss.kneeWeight))
+      || (ss.maxShade !== undefined && !validUnit(ss.maxShade))
+      || (ss.castBoost !== undefined && !validUnit(ss.castBoost))) {
+      throw Error('身体九轴 squatShadow 须包含有效的 leg parts、递增的 hipY / kneeY / ankleY 与合法明暗参数');
+    }
+  }
   if (doc.leanDynamics !== undefined) validateBodyLeanDynamics(doc.leanDynamics);
   if (!Array.isArray(doc.deformers)) throw Error('身体九轴数据缺少 deformers 数组');
   if (!Array.isArray(doc.parts) || !doc.parts.length) throw Error('身体九轴数据没有部件');
@@ -219,6 +370,7 @@ export function bodyAxisForms(part, axis = 'x') {
   if (axis === 'x') return part.keyforms;
   if (axis === 'y') return { '0': part.keyforms['0'], ...part.keyformsY };
   if (axis === 'lean') return { '0': part.keyforms['0'], ...part.keyformsLean };
+  if (axis === 'kneeInward') return { '0': part.keyforms['0'], ...part.keyformsKneeInward };
   return { '0': part.keyforms['0'], ...part.keyformsZ };
 }
 
@@ -261,11 +413,15 @@ function bodyGridForm(part, x, y, z) {
   });
 }
 
-// Trilinear blend over X, Y, Z keyforms, plus additive independent lean/distance offset.
-export function bodyKeyformAt(part, x = 0, y = 0, z = 0, lean = 0, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2)) {
+// Trilinear blend over X, Y, Z keyforms, plus additive independent lean and knee-inward offsets.
+export function bodyKeyformAt(part, x = 0, y = 0, z = 0, lean = 0, kneeInward = 0, out = new Float32Array((part.cols + 1) * (part.rows + 1) * 2)) {
   if (lean instanceof Float32Array) {
     out = lean;
     lean = 0;
+    kneeInward = 0;
+  } else if (kneeInward instanceof Float32Array) {
+    out = kneeInward;
+    kneeInward = 0;
   }
   const [x0, x1, sx] = span(bodyKeyValues(part, 'x'), x);
   const [y0, y1, sy] = part.keyformsY ? span(bodyKeyValues(part, 'y'), y) : [0, 0, 0];
@@ -307,16 +463,27 @@ export function bodyKeyformAt(part, x = 0, y = 0, z = 0, lean = 0, out = new Flo
       }
     }
   }
+  if (kneeInward && part.keyformsKneeInward) {
+    const [k0, k1, sk] = span(bodyKeyValues(part, 'kneeInward'), kneeInward);
+    const R = part.keyforms['0'];
+    const K0 = k0 ? part.keyformsKneeInward[String(k0)] ?? R : R;
+    const K1 = k1 === k0 ? K0 : k1 ? part.keyformsKneeInward[String(k1)] ?? R : R;
+    for (let i = 0; i < R.length; i++) {
+      for (const k of [0, 1]) {
+        out[i * 2 + k] += (K0[i][k] * (1 - sk) + K1[i][k] * sk) - R[i][k];
+      }
+    }
+  }
   return out;
 }
 
-function parentChain(doc, node, x, y, z, lean = 0, byId = new Map(doc.deformers.map(n => [n.id, n])), cache) {
+function parentChain(doc, node, x, y, z, lean = 0, kneeInward = 0, byId = new Map(doc.deformers.map(n => [n.id, n])), cache) {
   const chain = [];
   for (let id = node.parent; id; id = byId.get(id).parent) {
     const p = byId.get(id);
     let pts = cache?.get(p);
     if (!pts) {
-      pts = bodyKeyformAt(p, x, y, z, lean);
+      pts = bodyKeyformAt(p, x, y, z, lean, kneeInward);
       cache?.set(p, pts);
     }
     chain.push([p, pts]);
@@ -324,8 +491,8 @@ function parentChain(doc, node, x, y, z, lean = 0, byId = new Map(doc.deformers.
   return chain;
 }
 
-export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false, lean = 0) {
-  const chain = parentChain(doc, node, x, y, z, lean);
+export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false, lean = 0, kneeInward = 0) {
+  const chain = parentChain(doc, node, x, y, z, lean, kneeInward);
   let cx = px, cy = py;
   if (inverse) {
     for (let i = chain.length - 1; i >= 0; i--) {
@@ -339,29 +506,29 @@ export function bodyParentPoint(doc, node, x, y, z, px, py, inverse = false, lea
   return [cx, cy];
 }
 
-export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0, lean = 0) {
+export function createBodyPointDeformer(doc, x = 0, y = 0, z = 0, lean = 0, kneeInward = 0) {
   // Match the original body evaluator even when the rest lattice cannot be
   // represented exactly by the Float32 keyform.
-  return createGridDeformer(doc, node => bodyKeyformAt(node, x, y, z, lean), { roundRest: value => value });
+  return createGridDeformer(doc, node => bodyKeyformAt(node, x, y, z, lean, kneeInward), { roundRest: value => value });
 }
 
-export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1, lean = 0) {
+export function evaluateBodyPoints(doc, node, x = 0, y = 0, z = 0, subdivision = 1, lean = 0, kneeInward = 0) {
   const samples = refine(lattice(node), node.cols, node.rows, subdivision);
-  return createBodyPointDeformer(doc, x, y, z, lean)(node, samples);
+  return createBodyPointDeformer(doc, x, y, z, lean, kneeInward)(node, samples);
 }
 
 // Compute the similarity transform (translation + rotation + uniform scale) carrying
-// the whole completed head from the deformed head_mount node at body pose (x, y, z, lean).
+// the whole completed head from the deformed head_mount node at body pose (x, y, z, lean, kneeInward).
 // Using a single uniform scale preserves facial proportions while letting forward/backward
 // lean scale the head cleanly with the neck and shoulders.
-export function evaluateHeadMountPose(doc, x = 0, y = 0, z = 0, lean = 0) {
+export function evaluateHeadMountPose(doc, x = 0, y = 0, z = 0, lean = 0, kneeInward = 0) {
   if (!doc?.headMount) return null;
   const node = bodyNodes(doc).find(n => n.id === doc.headMount.nodeId);
   if (!node) return null;
   const [px, py] = doc.headMount.pivot;
   const spanY = Math.max(8, (node.bbox[3] - node.bbox[1]) * 0.25);
   const spanX = Math.max(8, (node.bbox[2] - node.bbox[0]) * 0.25);
-  const deform = createBodyPointDeformer(doc, x, y, z, lean);
+  const deform = createBodyPointDeformer(doc, x, y, z, lean, kneeInward);
   const out = deform(node, new Float32Array([px, py, px, py - spanY, px + spanX, py]));
   const nx = out[0], ny = out[1], tx = out[2] - nx, ty = out[3] - ny, rx = out[4] - nx, ry = out[5] - ny;
   const angleRad = Math.atan2(tx, -ty);
@@ -401,14 +568,15 @@ export function bodyReparent(doc, ids, parent) {
     throw Error('一次改挂不能同时选中祖先和它的子级');
   }
   const keyCoords = (field, key) => {
-    if (field === 'keyforms') return [Number(key), 0, 0, 0];
-    if (field === 'keyformsY') return [0, Number(key), 0, 0];
-    if (field === 'keyformsZ') return [0, 0, Number(key), 0];
-    if (field === 'keyformsLean') return [0, 0, 0, Number(key)];
+    if (field === 'keyforms') return [Number(key), 0, 0, 0, 0];
+    if (field === 'keyformsY') return [0, Number(key), 0, 0, 0];
+    if (field === 'keyformsZ') return [0, 0, Number(key), 0, 0];
+    if (field === 'keyformsLean') return [0, 0, 0, Number(key), 0];
+    if (field === 'keyformsKneeInward') return [0, 0, 0, 0, Number(key)];
     const [a, b] = key.split(',').map(Number);
-    if (field === 'keyformsXY') return [a, b, 0, 0];
-    if (field === 'keyformsXZ') return [a, 0, b, 0];
-    return [0, a, b, 0];
+    if (field === 'keyformsXY') return [a, b, 0, 0, 0];
+    if (field === 'keyformsXZ') return [a, 0, b, 0, 0];
+    return [0, a, b, 0, 0];
   };
   const collectKeys = node => {
     const found = new Map();
@@ -424,18 +592,18 @@ export function bodyReparent(doc, ids, parent) {
   };
   const before = ids.map(id => {
     const n = byId.get(id), snapshots = [];
-    for (const [field, key, x, y, z, lean] of collectKeys(n)) {
-      const evaluated = evaluateBodyPoints(doc, n, x, y, z, 1, lean);
+    for (const [field, key, x, y, z, lean, kneeInward] of collectKeys(n)) {
+      const evaluated = evaluateBodyPoints(doc, n, x, y, z, 1, lean, kneeInward);
       const pts = Array.from({ length: evaluated.length / 2 }, (_, i) => [evaluated[i * 2], evaluated[i * 2 + 1]]);
-      snapshots.push({ field, key, x, y, z, lean, owned: Object.hasOwn(n[field] ?? {}, key), points: pts });
+      snapshots.push({ field, key, x, y, z, lean, kneeInward, owned: Object.hasOwn(n[field] ?? {}, key), points: pts });
     }
     return { n, snapshots };
   });
   for (const { n, snapshots } of before) {
     if (parent) n.parent = parent; else delete n.parent;
     const rest = n.keyforms['0'];
-    for (const { field, key, x, y, z, lean, owned, points } of snapshots) {
-      const local = points.map(([px, py]) => bodyParentPoint(doc, n, x, y, z, px, py, true, lean));
+    for (const { field, key, x, y, z, lean, kneeInward, owned, points } of snapshots) {
+      const local = points.map(([px, py]) => bodyParentPoint(doc, n, x, y, z, px, py, true, lean, kneeInward));
       const changed = local.some((q, i) => Math.abs(q[0] - rest[i][0]) > 1e-5 || Math.abs(q[1] - rest[i][1]) > 1e-5);
       if (owned || changed) {
         n[field] ??= {};
@@ -502,6 +670,7 @@ export function bodyCapabilities(doc) {
     y: axis('ParamBodyAngleY', 'keyformsY'),
     z: axis('ParamBodyAngleZ', 'keyformsZ'),
     lean: axis('ParamBodyDistance', 'keyformsLean'),
+    kneeInward: axis('ParamBodyKneeInward', 'keyformsKneeInward'),
   };
 }
 
@@ -550,16 +719,19 @@ export function evaluateBodyZPrimary(doc, headDoc, headZ) {
 
 export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) {
   const body = { x: input.x ?? 0, y: input.y ?? 0, z: input.z ?? 0 };
+  const yDyn = options.yDynamics ? { ...resolveBodyYDynamics(doc), ...options.yDynamics } : resolveBodyYDynamics(doc);
+  const secondary = options.secondaryCoupling !== false;
   if (options.coupleHead !== true) {
-    return { ...body, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
+    const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+    const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+    return { ...body, kneeInward, squatShadow, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
       channels: { inducedHeadZ: 0, bodyZPrimary: body.z, bodyZSecondary: 0 },
-      timing: { primaryLagMs: 0, secondaryLagMs: 0 } };
+      timing: { primaryLagMs: 0, secondaryLagMs: 0, yDamping: yDyn.yDamping } };
   }
 
   const ranges = bodyCouplingHeadRanges(headDoc);
   const { gain, lagMs } = resolveBodyHeadCoupling(doc);
   const { headCoupling, bodyXToZ, bodyXToY } = declaredSecondaryCoupling(doc, headDoc, options.headCoupling);
-  const secondary = options.secondaryCoupling !== false;
   const headSecondary = options.headSecondaryCoupling ?? secondary;
   const headInput = Object.fromEntries(couplingAxes.map(axis => {
     const explicit = input[axis];
@@ -570,19 +742,29 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   });
 
   const available = bodyCapabilities(doc);
+  const effectiveYRange = {
+    min: Math.max(available.y.min, yDyn.downMax),
+    max: Math.min(available.y.max, yDyn.upMax),
+  };
   for (const axis of couplingAxes) {
     const range = available[axis];
     if (input[axis] === undefined && range.min < range.max) {
-      body[axis] = axis === 'z'
-        ? evaluateBodyZPrimary(doc, headDoc, head.z)
-        : clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
+      if (axis === 'z') {
+        body.z = evaluateBodyZPrimary(doc, headDoc, head.z);
+      } else if (axis === 'y') {
+        const normY = normalize(head.y, ranges.y);
+        const targetY = normY < 0 ? (-normY) * yDyn.downMax : normY * yDyn.upMax;
+        body.y = clampCoupledAxis(targetY, effectiveYRange);
+      } else {
+        body[axis] = clampCoupledAxis(normalize(head[axis], ranges[axis]) * BODY_AXIS_LIMIT * gain[axis], range);
+      }
     }
   }
   if (secondary && bodyXToY > 0 && input.y === undefined && available.y.min < available.y.max) {
     const xNorm = Math.min(1, Math.abs(body.x) / BODY_AXIS_LIMIT);
     const yNorm = Math.min(1, Math.abs(normalize(head.y, ranges.y)));
     const dip = -BODY_AXIS_LIMIT * bodyXToY * xNorm * xNorm * (1 - .5 * yNorm);
-    body.y = clampCoupledAxis(body.y + dip, available.y);
+    body.y = clampCoupledAxis(body.y + dip, effectiveYRange);
   }
   const bodyZPrimary = body.z;
   let bodyZSecondary = 0;
@@ -592,8 +774,10 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
     bodyZSecondary = body.x * bodyXToZ.gain * weight;
     body.z = clampCoupledAxis(bodyZPrimary + bodyZSecondary, available.z);
   }
-  return { ...body, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
-    timing: { primaryLagMs: lagMs, secondaryLagMs: bodyXToZ.lagMs } };
+  const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+  const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
+  return { ...body, kneeInward, squatShadow, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
+    timing: { primaryLagMs: lagMs, secondaryLagMs: bodyXToZ.lagMs, yDamping: yDyn.yDamping } };
 }
 
 export { dragKeyform, inversePoint, inverseWarpPoint, lattice, meshIndices, refine, warpPoint };

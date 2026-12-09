@@ -1,6 +1,6 @@
 export {
-  BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN,
-  bodyRigPose, validateBodyLeanPose, validateBodyXPose, validateBodyYPose, validateBodyZPose,
+  BODY_KNEE_INWARD_KEYS, BODY_LEAN_KEYS, BODY_X_KEYS, BODY_Y_KEYS, BODY_Z_KEYS, MIN_BODY_JACOBIAN,
+  bodyRigPose, validateBodyKneeInwardPose, validateBodyLeanPose, validateBodyXPose, validateBodyYPose, validateBodyZPose,
 } from '../../shared/body-pose/index.js';
 export {
   bodyProportionMetrics, bodyRigBindings, guessBodyRig, persistBodyHeadCoupling, validateBodyRig,
