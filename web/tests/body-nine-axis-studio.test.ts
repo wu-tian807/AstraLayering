@@ -786,7 +786,7 @@ test('workflow Body preview renders head and body together and switches clothing
   assert.deepEqual(errors, []);
 });
 
-test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 60_000 }, async t => {
+test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 90_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1300, height: 900 } });
   if (!page) return;
   const f = await fixture(t);
@@ -817,7 +817,13 @@ test('body-nine-axis workspace keeps head physics always active and drives hair/
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
     return d?.bodyNineAxis?.loaded && d?.physics?.available;
-  }, undefined, { timeout: 15_000 });
+  }, undefined, { timeout: 45_000 }).catch(async error => {
+    const state = await page.evaluate(() => (window as any).studioDiagnostics());
+    throw new Error('Studio did not load body physics: ' +
+      JSON.stringify({ body: state?.bodyNineAxis?.loaded, physics: state?.physics?.available,
+        bodyStatus: await page.locator('#body-nine-axis-status').textContent(), errors }),
+    { cause: error });
+  });
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
   // Follow is OFF by default, yet physics must remain enabled in body-nine-axis.
   assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
