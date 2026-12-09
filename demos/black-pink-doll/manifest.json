@@ -3650,12 +3650,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step13_head-physics/notes.md": {
-      "bytes": 1638,
-      "sha256": "1d191a48d05ebf22c0c157bd0f96cc5c0038fa6396a5dfcafb8475f0b94eaeea"
+      "bytes": 2088,
+      "sha256": "daea0b658b52a8a3326d96fefdcd16ef64b3061aba0187e9dd6499ec8aec9006"
     },
     "nine-axis/step13_head-physics/physics.json": {
-      "bytes": 20448,
-      "sha256": "fdf25683e2e8971d22e9a54be2424b245108b56161eb0109dc7f1e7224ae65a9"
+      "bytes": 17537,
+      "sha256": "0c9dd8b3dc86e3cb0c7e4b34f3842f8fa36889327949047cc35c0f7b9f1b2fb8"
     },
     "nine-axis/step13_head-physics/source.json": {
       "bytes": 164,
