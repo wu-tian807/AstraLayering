@@ -10,7 +10,7 @@ import { editableKra, exists, modelDocument, withDocument } from './source.ts';
 import { taskRootOf, toTaskPath } from '../shared/task-paths.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { bindKraDocument, checkNativeProtection, type MaterialBuilt, type MaterialLoader } from './kra-materials.ts';
-import { sameImagePixels } from './internal.ts';
+import { sameImagePixels, sha256 } from './internal.ts';
 import { ownsNode, withinPart, partVisible, type OwnershipScope } from './ownership.ts';
 import { isHeadPitchStage, initializeHeadPitch, checkHeadPitch } from './head-pitch.ts';
 import { initializeHeadCorners, checkHeadCorners } from './head-corners.ts';
@@ -252,24 +252,59 @@ export async function checkStageProtection(before: MaterialBuilt, after: Materia
   }));
 }
 
-export async function syncAuthorAndExportRecord(directory: string, stage: StagePreparation['stage'] | 'jaw', built: Built) {
-  await writeBuilt(directory, built);
-  const path = join(directory, authorFile(stage)), author: AuthoredHead = JSON.parse(await readFile(path, 'utf8'));
+export function syncAuthorBindings(author: AuthoredHead, built: Built, finalStage?: StagePreparation['stage'] | 'jaw') {
   author.source = built.doc.source;
   for (const part of author.parts) {
     const bound = built.doc.parts.find(p => p.id === part.id)!;
-    if (stage === 'jaw' && !bound) continue;
+    if (finalStage === 'jaw' && !bound) continue;
     if (bound.uuid) part.uuid = bound.uuid;
-    if (stage !== 'jaw') {
+    if (finalStage === 'hair' || finalStage === 'accessories') {
       if (bound.partId) part.partId = bound.partId;
       part.level = bound.level;
     }
     if (bound.material) part.material = bound.material;
-    if (stage !== 'jaw' && bound.shadow) part.shadow = bound.shadow;
+    if (finalStage !== 'jaw' && bound.shadow) part.shadow = bound.shadow;
   }
+}
+
+export async function syncAuthorAndExportRecord(directory: string, stage: StagePreparation['stage'] | 'jaw', built: Built) {
+  await writeBuilt(directory, built);
+  const path = join(directory, authorFile(stage)), author: AuthoredHead = JSON.parse(await readFile(path, 'utf8'));
+  syncAuthorBindings(author, built, stage);
   await writeFile(path, JSON.stringify(kraReferences(author)) + '\n');
   await writeFile(join(directory, 'export-record.json'), JSON.stringify({ version: 2, document: built.doc.source?.document,
     parts: built.doc.parts.map(({ id, uuid, material, textureBounds, shadow }) => ({
       id, uuid, material, textureBounds, ...(stage !== 'jaw' && shadow ? { shadow } : {}),
     })) }, null, 2) + '\n');
 }
+
+export async function readEditAuthor<T>(directory: string, filename: string, seed: () => T) {
+  const source = join(directory, filename);
+  const read = () => readFile(source, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; });
+  const saved = await read(), original = saved ?? '';
+  let text = original;
+  const revision = (kra?: string) => sha256(kra === undefined ? text : JSON.stringify([text, kra]));
+  return {
+    source, original, author: saved === undefined ? seed() : JSON.parse(saved) as T, revision,
+    check(expected: string | undefined, error: string, kra?: string) {
+      if (expected !== undefined && expected !== revision(kra)) throw Error(error);
+    },
+    async save(built: Built | undefined, author?: T, reread = false) {
+      if (author !== undefined) {
+        if ((await read() ?? '') !== original) throw Error('九轴数据在编辑期间变化，请重试');
+        await mkdir(directory, { recursive: true });
+        text = JSON.stringify(kraReferences(author)) + '\n';
+        await writeAtomic(source, text, { createParent: false, cleanupTemporary: false });
+        if (reread) text = await readFile(source, 'utf8');
+      }
+      if (built) await writeBuilt(directory, built);
+    },
+  };
+}
+
+const editNodeFields = (author: HeadNineAxis, n: WarpGrid) => ({
+  identity: { kind: author.deformers.some(p => p.id === n.id) ? 'warp' : 'part', parent: n.parent ?? null },
+  grid: { bbox: n.bbox, cols: n.cols, rows: n.rows }, keys: Object.keys(n.keyforms),
+});
+export const editNodeSummaries = <T>(author: HeadNineAxis, built: Built, describe: (node: WarpGrid, fields: ReturnType<typeof editNodeFields>) => T) =>
+  nodes(built.doc).map(node => describe(node, editNodeFields(author, node)));
