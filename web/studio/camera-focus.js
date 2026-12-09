@@ -1,6 +1,27 @@
 const duration = 260;
 const FREE_DEFAULT = { zoom: 1, pan: [0, 0] };
 
+export function computeAlphaBounds(rgba, width, height, alphaThreshold = 16) {
+  if (!rgba || !width || !height) return null;
+  const step = Math.max(1, Math.floor(Math.max(width, height) / 256));
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y += step) {
+    const row = y * width;
+    for (let x = 0; x < width; x += step) {
+      if (rgba[(row + x) * 4 + 3] >= alphaThreshold) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  const right = Math.min(width, x1 + step);
+  const bottom = Math.min(height, y1 + step);
+  return { x: x0, y: y0, width: Math.max(1, right - x0), height: Math.max(1, bottom - y0) };
+}
+
 export function computeCameraFocus(viewport, source, { x, y, width, height, anchorBottom = false, margin = 1.15 }) {
   const aspect = viewport.width / viewport.height;
   const { w, h } = source;
@@ -8,21 +29,46 @@ export function computeCameraFocus(viewport, source, { x, y, width, height, anch
   const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
   const visibleH = fit * h / zoom;
   const cx = x + width / 2;
-  const minTop = Math.min(y, Math.max(0, h - visibleH));
-  const cy = anchorBottom
-    ? Math.max(minTop + visibleH / 2, (y + height) - visibleH / 2)
-    : y + height / 2;
+  const cy = anchorBottom ? (y + height) - visibleH / 2 : y + height / 2;
   return {
     zoom,
     pan: [(cx - w / 2) * 2 / h, (h / 2 - cy) * 2 / h],
   };
 }
 
-export function headHalfBodyRect(bounds, sourceHeight) {
-  const top = Math.max(0, bounds.y - bounds.height * 0.12);
-  const bottom = Math.min(sourceHeight, Math.max(0, bounds.y) + bounds.height * 1.42);
-  const frameW = Math.max(bounds.width * 1.05, (bottom - top) * 0.56);
-  return { x: bounds.x + bounds.width / 2 - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: true, margin: 1 };
+export function artworkFullBodyRect(source) {
+  const bounds = source.contentBounds;
+  if (!bounds) return { x: 0, y: 0, width: source.w, height: source.h, anchorBottom: false, margin: 1.04 };
+  const padX = bounds.width * 0.06;
+  const padY = bounds.height * 0.03;
+  const x = Math.max(0, bounds.x - padX);
+  const y = Math.max(0, bounds.y - padY);
+  const right = Math.min(source.w, bounds.x + bounds.width + padX);
+  const bottom = Math.min(source.h, bounds.y + bounds.height + padY);
+  return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y), anchorBottom: false, margin: 1.04 };
+}
+
+export function artworkHalfBodyRect(source, { headBounds = null, rig = null, guides = null } = {}) {
+  const content = source.contentBounds ?? { x: 0, y: 0, width: source.w, height: source.h };
+  const artTop = content.y;
+  const artBottom = content.y + content.height;
+  const torsoSpan = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : null;
+  let halfBottom;
+  if (rig && torsoSpan) {
+    halfBottom = Math.min(artBottom, rig.pelvis[1] + torsoSpan * 0.16);
+  } else if (guides?.waistY) {
+    halfBottom = Math.min(artBottom, guides.waistY + Math.max(20, (guides.waistY - artTop) * 0.14));
+  } else {
+    const isBustPortrait = content.height / Math.max(1, content.width) < 1.55;
+    halfBottom = Math.min(artBottom, artTop + content.height * (isBustPortrait ? 0.85 : 0.5));
+  }
+  const halfSpan = Math.max(1, halfBottom - artTop);
+  const headroom = halfSpan * 0.18;
+  const top = artTop - headroom;
+  const height = Math.max(1, halfBottom - top);
+  const cx = rig?.pelvis[0] ?? guides?.axis ?? (headBounds ? headBounds.x + headBounds.width / 2 : content.x + content.width / 2);
+  const frameW = Math.max(1, Math.min(content.width * 0.98, halfSpan * 0.68));
+  return { x: cx - frameW / 2, y: top, width: frameW, height, anchorBottom: true, margin: 1 };
 }
 
 export class CameraFocus {

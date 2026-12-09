@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { MToonMaterial } from "@pixiv/three-vrm-materials-mtoon";
 import { defaults, reliefGrid, projectionDepth } from "./lighting-model.js";
-import { computeCameraFocus } from "./camera-focus.js";
+import { computeAlphaBounds, computeCameraFocus } from "./camera-focus.js";
 
 function pixels(image) {
   const c = document.createElement("canvas");
@@ -210,7 +210,7 @@ vec4 studioShadowCoord() {
     this.textures = [];
     this.hasNormal = !!normal;
     this.hasDepth = !!depth;
-    this.source = { a, n, d, w, h };
+    this.source = { a, n, d, w, h, contentBounds: computeAlphaBounds(a, w, h) };
     const dn = new Uint8Array(d);
     for (let i = 0; i < a.length; i += 4) dn[i + 3] = a[i + 3];
     this.color = texture(new Uint8Array(a), w, h, true);

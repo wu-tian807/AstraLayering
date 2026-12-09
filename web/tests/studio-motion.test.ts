@@ -5,7 +5,8 @@ import { evaluateBodyCoupledPose, settleBodyYSpring, validateBodyNineAxis, type 
   '../../.agents/skills/live2d-maker/shared/body-nine-axis-model.js';
 import { evaluateHeadCoupledPose, settleHeadZ, type HeadPose } from '../../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 
-const { CameraFocus, computeCameraFocus, headHalfBodyRect } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
+const { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect, computeAlphaBounds, computeCameraFocus } =
+  await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {
@@ -69,33 +70,41 @@ test('shared framing eases for 260 ms across free, half and full presets, switch
   assert.deepEqual(focus.position(), { zoom: 1, pan: [0, 0] });
 });
 
-test('half-body framing clamps top inside canvas and prevents empty sky above head in narrow viewports', () => {
-  const source = { w: 1254, h: 1254 };
-  const head = { x: 394, y: -22, width: 471, height: 471 };
-  const rect = headHalfBodyRect(head, source.h);
-  assert.equal(rect.y, 0);
-  assert.ok(rect.height > 600 && rect.height < 720, `expected waist-level half-body height, got ${rect.height}`);
+test('full and half framing use real artwork alpha bounds, leave balanced headroom, and stay distinct from free mode', () => {
+  // Simulate a 1254x1254 square canvas whose full-body character occupies x=410..843, y=40..1246.
+  const rgba = new Uint8Array(128 * 128 * 4);
+  for (let y = 4; y <= 126; y++) for (let x = 42; x <= 86; x++) rgba[(y * 128 + x) * 4 + 3] = 255;
+  const detected = computeAlphaBounds(rgba, 128, 128);
+  assert.ok(detected && detected.x === 42 && detected.y === 4 && detected.width === 45 && detected.height === 123);
 
-  // Positive head y with headroom above head must NOT collapse top down to 0 via Math.min.
-  const lowered = headHalfBodyRect({ x: 400, y: 360, width: 400, height: 400 }, 1600);
-  assert.ok(lowered.y > 250 && lowered.y < 360, `expected tight headroom above lowered head, got ${lowered.y}`);
+  const source = { w: 1254, h: 1254, contentBounds: { x: 410, y: 40, width: 433, height: 1206 } };
+  const fullRect = artworkFullBodyRect(source);
+  const halfRect = artworkHalfBodyRect(source);
 
-  // Wide viewport: anchorBottom puts rect bottom flush with viewport bottom.
-  const wide = { width: 1200, height: 800 };
-  const wideCam = computeCameraFocus(wide, source, rect);
-  const wideFit = Math.max(1.1, 1.1 * source.w / source.h / (wide.width / wide.height));
-  const wideVisH = wideFit * source.h / wideCam.zoom;
-  const wideCy = source.h / 2 - wideCam.pan[1] * source.h / 2;
-  assert.ok(Math.abs((wideCy + wideVisH / 2) - (rect.y + rect.height)) < 1e-6);
+  // Half-body gives comfortable breathing headroom above artTop and anchors waist flush to bottom.
+  assert.ok(halfRect.y < source.contentBounds.y && source.contentBounds.y - halfRect.y < 140,
+    `expected modest headroom above artTop=40, got y=${halfRect.y}`);
+  const halfBottom = halfRect.y + halfRect.height;
+  assert.ok(halfBottom > 600 && halfBottom < 680, `expected true waist half-body bottom (~643), got ${halfBottom}`);
 
-  // Narrow portrait viewport: viewport top must not rise above rect.y into blank negative canvas space.
-  const narrow = { width: 440, height: 800 };
-  const narrowCam = computeCameraFocus(narrow, source, rect);
-  const narrowFit = Math.max(1.1, 1.1 * source.w / source.h / (narrow.width / narrow.height));
-  const narrowVisH = narrowFit * source.h / narrowCam.zoom;
-  const narrowCy = source.h / 2 - narrowCam.pan[1] * source.h / 2;
-  assert.ok(narrowCy - narrowVisH / 2 >= rect.y - 1e-6, `expected viewport top >= ${rect.y}, got ${narrowCy - narrowVisH / 2}`);
-  assert.ok(narrowCam.zoom > 1.5, `expected clear half-body zoom in portrait viewport, got ${narrowCam.zoom}`);
+  for (const viewport of [{ width: 1200, height: 800 }, { width: 440, height: 800 }]) {
+    const fullCam = computeCameraFocus(viewport, source, fullRect);
+    const halfCam = computeCameraFocus(viewport, source, halfRect);
+    // Full must zoom clearly past free (zoom=1) on square canvases with transparent side margins.
+    if (viewport.width < viewport.height) {
+      assert.ok(fullCam.zoom > 1.7, `expected portrait full zoom > 1.7 vs free=1, got ${fullCam.zoom}`);
+    }
+    assert.ok(halfCam.zoom > fullCam.zoom * 1.5, `expected half zoom ${halfCam.zoom} > 1.5x full ${fullCam.zoom}`);
+    const fit = Math.max(1.1, 1.1 * source.w / source.h / (viewport.width / viewport.height));
+    const visH = fit * source.h / halfCam.zoom;
+    const cy = source.h / 2 - halfCam.pan[1] * source.h / 2;
+    const viewTop = cy - visH / 2;
+    const viewBottom = cy + visH / 2;
+    assert.ok(Math.abs(viewBottom - halfBottom) < 1e-6, 'waist bottom sits flush at viewport bottom');
+    const headroomRatio = (source.contentBounds.y - viewTop) / visH;
+    assert.ok(headroomRatio >= 0.12 && headroomRatio <= 0.24,
+      `expected comfortable headroom ratio 12-24%, got ${(headroomRatio * 100).toFixed(1)}%`);
+  }
 });
 
 function followFixture(t: TestContext, coupled: boolean, evaluateHead?: (xy?: Partial<HeadPose>) => HeadPose) {

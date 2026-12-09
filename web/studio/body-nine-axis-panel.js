@@ -483,16 +483,18 @@ export class BodyNineAxisPanel {
     const span = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : Math.max(40, (head?.height ?? docH * 0.25) * 0.72);
     // True VTuber bust/half-body framing: anchor just below the waist flush to the
     // viewport bottom edge, and reserve modest top headroom so forward-lean bloom stays in view.
-    const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
-    const top = Math.max(0, headTop - span * 0.45);
+    const headTop = head ? Math.max(0, head.y) : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
     const bottom = rig
-      ? Math.min(docH, rig.pelvis[1] + span * 0.28)
+      ? Math.min(docH, rig.pelvis[1] + span * 0.18)
       : this.doc.guides?.waistY
-        ? Math.min(docH, this.doc.guides.waistY + span * 0.45)
-        : Math.min(docH, Math.max(0, headTop) + (head?.height ?? docH * 0.25) * 1.45);
+        ? Math.min(docH, this.doc.guides.waistY + Math.max(20, (this.doc.guides.waistY - headTop) * 0.14))
+        : Math.min(docH, headTop + (head?.height ?? docH * 0.25) * 1.45);
+    const halfSpan = Math.max(1, bottom - headTop);
+    const top = headTop - halfSpan * 0.18;
     const height = Math.max(1, bottom - top);
     const cx = rig?.pelvis[0] ?? this.doc.guides?.axis ?? (head ? head.x + head.width / 2 : docW / 2);
-    const frameW = Math.max((head?.width ?? span * 2.0) * 1.08, span * 2.4);
+    const bodyW = this.doc.guides?.bodyBounds ? this.doc.guides.bodyBounds[2] - this.doc.guides.bodyBounds[0] : (head?.width ?? span * 2.0);
+    const frameW = Math.max(1, Math.min(bodyW * 0.98, halfSpan * 0.68));
     return { x: cx - frameW / 2, y: top, width: frameW, height, anchorBottom: true, margin: 1 };
   }
 

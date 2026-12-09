@@ -8,7 +8,7 @@ import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
 import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
-import { CameraFocus, headHalfBodyRect } from './camera-focus.js';
+import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -637,12 +637,10 @@ function syncMotionPreview(physicsPreview) {
     const headRect = (bodyReady ? bodyNineAxis.focusRect() : null) ?? (headReady ? nineAxis.focusRect() : null);
     const half = bodyRect
       ? () => bodyNineAxis.halfBodyRect()
-      : headRect
-        ? () => headHalfBodyRect((bodyReady ? bodyNineAxis.focusRect() : nineAxis.focusRect()) ?? headRect, src.h)
-        : () => ({ x: src.w * 0.16, y: 0, width: src.w * 0.68, height: src.h * 0.52, anchorBottom: true, margin: 1 });
+      : () => artworkHalfBodyRect(src, { headBounds: (headReady ? nineAxis.focusRect() : null) ?? headRect });
     const full = bodyReady && bodyNineAxis.fullBodyRect()
       ? () => bodyNineAxis.fullBodyRect()
-      : () => ({ x: 0, y: 0, width: src.w, height: src.h, anchorBottom: false, margin: 1.04 });
+      : () => artworkFullBodyRect(src);
     return { half, full };
   };
   cameraFocus.configure(source?.layerDocument, framingPresets());
