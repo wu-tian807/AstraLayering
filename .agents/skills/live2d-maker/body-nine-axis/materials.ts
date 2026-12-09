@@ -204,7 +204,7 @@ export function selectBodyMaterials(
 export async function bodyMaterialSelection(
   document: string,
   taskRoot: string,
-  options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; upstreamHeadModel?: string } = {},
+  options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; upstreamHeadModel?: string; shadows?: any[] } = {},
 ) {
   const root = resolve(taskRoot);
   const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml);
@@ -246,7 +246,7 @@ export async function bodyMaterialSelection(
     if (row.scope === 'face' || row.scope === 'hair' || row.scope === 'accessory') headLayerUuids.add(uuid(row.uuid));
   }
 
-  const shadows = await readHeadShadowRelations(document, root);
+  const shadows = options.shadows ?? await readHeadShadowRelations(document, root);
   const selected = new Map(
     selectBodyMaterials(layers, [...new Set(partIds)], shadows, headLayerUuids, options.includeHidden)
       .map(row => [row.uuid, row]),

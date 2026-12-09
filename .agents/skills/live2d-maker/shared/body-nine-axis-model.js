@@ -724,7 +724,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   if (options.coupleHead !== true) {
     const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
     const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
-    return { ...body, kneeInward, squatShadow, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
+    return { ...body, yBase: body.y, bodyXToY: 0, kneeInward, squatShadow, head: { x: input.head?.x ?? 0, y: input.head?.y ?? 0, z: input.head?.z ?? 0 },
       channels: { inducedHeadZ: 0, bodyZPrimary: body.z, bodyZSecondary: 0 },
       timing: { primaryLagMs: 0, secondaryLagMs: 0, yDamping: yDyn.yDamping } };
   }
@@ -760,6 +760,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
       }
     }
   }
+  const yBase = body.y;
   if (secondary && bodyXToY > 0 && input.y === undefined && available.y.min < available.y.max) {
     const xNorm = Math.min(1, Math.abs(body.x) / BODY_AXIS_LIMIT);
     const yNorm = Math.min(1, Math.abs(normalize(head.y, ranges.y)));
@@ -776,7 +777,7 @@ export function evaluateBodyCoupledPose(doc, headDoc, input = {}, options = {}) 
   }
   const kneeInward = input.kneeInward ?? evaluateBodyYSquatKneeInward(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
   const squatShadow = evaluateBodyYSquatShadow(doc, body.y, { secondaryCoupling: secondary, dynamics: yDyn });
-  return { ...body, kneeInward, squatShadow, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
+  return { ...body, yBase, bodyXToY: body.y - yBase, kneeInward, squatShadow, head, channels: { inducedHeadZ, bodyZPrimary, bodyZSecondary },
     timing: { primaryLagMs: lagMs, secondaryLagMs: bodyXToZ.lagMs, yDamping: yDyn.yDamping } };
 }
 

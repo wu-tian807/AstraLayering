@@ -1,7 +1,7 @@
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { IncomingMessage } from "node:http";
 import { unzipSync } from "fflate";
@@ -279,16 +279,22 @@ export class LayerCompositor {
       const session = this.session(value.session);
       if (value.revision !== session.revision)
         throw Error("请等待当前图层更新完成后准备部件贴图");
-      const directory = join(session.directory, `surfaces-${session.revision}`);
-      const packet = await this.command({ op: "surfaces", session: value.session, output: directory });
-      return { ...packet, session: value.session, revision: session.revision };
+      const hidden = value.hidden ?? [];
+      if (!Array.isArray(hidden) || hidden.length > 10_000 || !hidden.every(id => typeof id === 'string'))
+        throw Error("无效的预览图层");
+      const variant = hidden.length ? createHash('sha256').update(JSON.stringify([...new Set(hidden)].sort())).digest('hex') : '';
+      const directory = join(session.directory, `surfaces-${session.revision}${variant && '-' + variant}`);
+      const packet = await this.command({ op: "surfaces", session: value.session, hidden, output: directory });
+      return { ...packet, variant, session: value.session, revision: session.revision };
     });
   }
-  async surfaceAsset(token: string, revision: number, file: string) {
+  async surfaceAsset(token: string, revision: number, file: string, variant = '') {
     const session = this.session(token);
-    if (revision !== session.revision || !Number.isSafeInteger(revision) || !/^part-\d+-(original|masked)\.png$/.test(file))
+    if (variant && !/^[a-f0-9]{64}$/.test(variant)) throw Error('无效部件快照');
+    const allowed = file === 'composite.png' || /^part-\d+-(original|masked)\.png$/.test(file);
+    if (revision !== session.revision || !Number.isSafeInteger(revision) || !allowed)
       throw Error("部件快照已过期，请重新准备");
-    return join(session.directory, `surfaces-${revision}`, file);
+    return join(session.directory, `surfaces-${revision}${variant && '-' + variant}`, file);
   }
   async export(value: any) {
     return this.exclusive(async () => {

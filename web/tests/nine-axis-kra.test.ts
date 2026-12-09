@@ -10,7 +10,6 @@ import { startWorkbench } from './workbench-server.ts';
 import { KraMaterials } from '../../.agents/skills/live2d-maker/nine-axis/kra-materials.ts';
 import { kraContents } from '../../.agents/skills/live2d-maker/shadow/delivery.ts';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
-import { saveNineAxis } from '../nine-axis-save.ts';
 
 test('workbench follows KRA without a composite PNG, serves KRA exports, and refreshes on KRA-only saves', async t => {
   const root=await mkdtemp(join(tmpdir(),'web-nine-kra-')), project=join(root,'case');
@@ -56,7 +55,7 @@ test('workbench follows KRA without a composite PNG, serves KRA exports, and ref
   const readTexture=async(url:string)=>[...(await sharp(Buffer.from(await(await fetch(new URL(url,base+'/'))).arrayBuffer())).raw().toBuffer()).subarray(0,4)];
   assert.deepEqual(await readTexture(initial.textures[0]),[255,0,0,255]);
   await materializer.resolve(project,stage,{doc,textures:new Map()},undefined,'studio');
-  const studioResponse = await get('/api/studio/nine-axis/materials',{path,scene:'studio'});
+  const studioResponse = await get('/api/studio/nine-axis/materials',{path,scene:'studio',bindings:first.files.bindings.version});
   assert.equal(studioResponse.status, 200);
   const studio = await studioResponse.json() as any;
   assert.deepEqual(studio.doc.parts.map((part: any) => part.uuid), [uuid]);
@@ -67,14 +66,13 @@ test('workbench follows KRA without a composite PNG, serves KRA exports, and ref
   assert.deepEqual(await readTexture(studio.textures[1]),[255,0,0,255]);
   await saveKra('#f00', [body, uuid, shadow]);
   await materializer.resolve(project,stage,{doc,textures:new Map()},undefined,'studio');
-  const reordered = await (await get('/api/studio/nine-axis/materials',{path,scene:'studio'})).json() as any;
+  const reordered = await (await get('/api/studio/nine-axis/materials',{path,scene:'studio',bindings:first.files.bindings.version})).json() as any;
   assert.deepEqual(reordered.paintStack.map((layer: any) => layer.id), [shadow, uuid, body]);
   assert.deepEqual(reordered.doc.parts, studio.doc.parts);
   await saveKra('#0f0');
   await materializer.resolve(project,stage,{doc,textures:new Map()});
   const next=await(await get('/api/studio/project')).json() as any;
   assert.notEqual(next.nineAxis.version,first.nineAxis.version);
-  await assert.rejects(saveNineAxis(project,{path,version:first.nineAxis.version,document:doc}),Error);
   const latest=await(await get('/api/studio/nine-axis/materials',{path})).json() as any;
   assert.deepEqual(await readTexture(latest.textures[0]),[0,255,0,255]);
   assert.deepEqual(await readTexture(initial.textures[0]),[255,0,0,255],'a batch keeps its original immutable KRA snapshot');

@@ -45,11 +45,13 @@
             <button
               id="refresh-project"
               class="text-button"
-              title="重新读取管线结果，并重置本次图层改动"
+              title="检查并更新项目产物"
               hidden
             >
               更新项目
             </button>
+            <p id="artifact-status" class="muted" hidden></p>
+            <p id="mount-status" class="muted" hidden></p>
           </div>
         </section>
         <section class="panel" id="workspace-selector">
@@ -64,7 +66,7 @@
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
             <label class="toggle"><input id="effect-lighting" type="checkbox" checked>实时光照</label>
-            <label class="toggle"><input id="effect-physics" type="checkbox" checked disabled>物理效果</label>
+            <label class="toggle"><input id="effect-physics" type="checkbox" disabled>物理效果</label>
             <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled>九轴随动</label>
           </div>
         </section>
@@ -145,6 +147,7 @@
           <button id="layer-retry" class="text-button" hidden>
             重新读取图层
           </button>
+          <p class="muted" id="gpu-blends" role="status"></p>
           <p class="muted layer-note" id="layer-note">
             打开项目以编辑图层
           </p>
@@ -213,7 +216,7 @@
           </div>
         </div>
         <div class="viewbar" id="views">
-          <button data-view="lit" class="active">效果</button
+          <button data-view="auto" class="active" title="有姿态时显示网格，其余显示当前画稿">自动</button><button data-view="lit">光照</button
           ><button data-view="split">对照</button
           ><button data-view="color">原画</button
           ><button data-view="normal">法线</button
@@ -281,6 +284,7 @@
                 <span class="nine-pad-label nine-pad-up" aria-hidden="true">抬头</span><span class="nine-pad-label nine-pad-down" aria-hidden="true">低头</span>
                 <span id="nine-axis-pad-handle" aria-hidden="true"></span>
               </div>
+              <output id="nine-axis-evaluated"></output>
               <p id="nine-axis-pad-hint" class="muted"></p>
               <div class="body-axis">
                 <div class="nine-param">
@@ -339,7 +343,7 @@
             </section>
             <section class="panel">
               <p id="nine-axis-dirty" class="nine-dirty" hidden></p>
-              <div class="file-actions"><button id="nine-axis-save">保存九轴变形</button><button id="nine-axis-restore">恢复项目数据</button></div>
+              <div class="file-actions"><button id="nine-axis-restore">恢复项目数据</button></div>
             </section>
           </div>
         </div>
@@ -362,6 +366,7 @@
             </section>
             <section class="panel">
               <h3>参数</h3>
+              <p class="muted">滑杆设置手动基准，右侧数值显示当前姿态。</p>
               <div class="body-axis">
                 <div class="nine-param"><label for="body-nine-axis-x">Body X</label><input id="body-nine-axis-x" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-x" id="body-nine-axis-x-value">0</output></div>
                 <div class="nine-keys"><div id="body-nine-axis-x-keys"></div></div>

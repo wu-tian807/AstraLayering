@@ -82,7 +82,7 @@ export async function readHeadShadowRelations(document: string, taskRoot: string
 }
 
 export async function headMaterialSelection(document: string, taskRoot: string,
-  options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean } = {}) {
+  options: { layers?: ReturnType<typeof kraLayers>; includeHidden?: boolean; shadows?: any[] } = {}) {
   const layers = options.layers ?? kraLayers(kraContents(await readFile(document)).xml), partIds: string[] = [];
   const walk = (groups: any[]) => { for (const group of groups) { partIds.push('character:' + group.id); walk(group.groups ?? []); } };
   walk((await readOptionalJson(join(taskRoot, 'part-layering/groups.json')))?.groups ?? []);
@@ -91,7 +91,7 @@ export async function headMaterialSelection(document: string, taskRoot: string,
     const name = layerPartName(layer.name ?? '').name;
     if (scopeOf(name)) partIds.push('character:' + name);
   }
-  const shadows = await readHeadShadowRelations(document, taskRoot);
+  const shadows = options.shadows ?? await readHeadShadowRelations(document, taskRoot);
   const selected = new Map(selectHeadMaterials(layers, [...new Set(partIds)], shadows, options.includeHidden).map(row=>[row.uuid,row]));
   // Preparation already resolved semantic parts to native UUIDs. That binding
   // survives later display-name changes and regrouping in editable KRA files.

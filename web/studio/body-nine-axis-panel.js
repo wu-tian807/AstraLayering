@@ -1,11 +1,11 @@
-import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyYSquatKneeInward, evaluateBodyYSquatShadow, evaluateBodyZPrimary, evaluateHeadMountPose,
-  hasBodySecondaryCoupling, resolveBodyHeadCoupling, resolveBodyLeanDynamics, resolveBodyYDynamics, settleBodyYSpring, validateBodyNineAxis } from './body-nine-axis-model.js';
+import { bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyLeanCoupledY, evaluateBodyYSquatKneeInward, evaluateBodyYSquatShadow, evaluateBodyZPrimary,
+  hasBodySecondaryCoupling, resolveBodyLeanDynamics, resolveBodyYDynamics, settleBodyYSpring, validateBodyNineAxis } from './body-nine-axis-model.js';
 import { BodyNineAxisRenderer, createNineAxisBitmap, shownBodyParts } from './body-nine-axis-render.js';
 import { bodyRigPose } from './body-pose/index.js';
 import { headRollLimit, nineAxisCapabilities, resolveHeadSecondaryCoupling, settleHeadZ, validateHeadNineAxis } from './nine-axis-model.js';
 import { nineAxisPreviewModes } from './nine-axis-preview.js';
 import { layerStyleOverrides } from './layer-model.js';
-import { headRollInputBlocked } from '../head-motion.js';
+import { followLagMs, projectNineAxisAngles } from '../head-motion.js';
 
 const axes = ['x', 'y', 'kneeInward', 'z', 'lean'];
 const yLimitFields = [
@@ -24,7 +24,6 @@ const axisNames = { x: 'X', y: 'Y', kneeInward: '腿内扣', z: 'Z', lean: '前�
 const stageNames = { bodyLean: '身体前倾', bodyZ: '身体 Z 轴', bodyX: '身体 X 轴', bodyY: '身体 Y 轴', preparation: '身体素材准备' };
 const neutralChannels = () => ({ inducedHeadZ: 0, bodyZPrimary: 0, bodyZSecondary: 0 });
 const zero = () => ({ x: 0, y: 0, kneeInward: 0, z: 0, lean: 0 });
-const zeroHead = () => ({ x: 0, y: 0, z: 0 });
 const available = axis => !!axis && axis.min < axis.max;
 const clamp = (value, axis) => Math.min(axis.max, Math.max(axis.min, value));
 const LEAN_EPSILON = 0.015;
@@ -41,8 +40,8 @@ const format = (value, decimals = 1) => {
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export class BodyNineAxisPanel {
-  constructor({ stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged, blocked }) {
-    Object.assign(this, { stage, layers, toolbarChanged, headPanel, requestDraw, couplingChanged, manualPoseChanged, blocked });
+  constructor({ stage, layers, toolbarChanged, headPanel, headMotion, requestDraw, couplingChanged, manualPoseChanged, blocked }) {
+    Object.assign(this, { stage, layers, toolbarChanged, headPanel, headMotion, requestDraw, couplingChanged, manualPoseChanged, blocked });
     this.view = new BodyNineAxisRenderer(stage.canvas, stage.renderer);
     this.overlay = $('#nine-axis-overlay');
     this.active = this.editor = this.following = false;
@@ -98,18 +97,15 @@ export class BodyNineAxisPanel {
     el('reset').onclick = () => {
       this.manualPoseChanged();
       this.resetPose();
-      if (this.headPanel?.linked) {
-        this.headPanel.resetPose();
-        this.headPanel.syncPose();
-      }
       this.syncPose();
       this.draw();
     };
-    el('show-head').onchange = event => { this.showHead = event.target.checked; this.draw(); };
+    el('show-head').onchange = event => { this.showHead = event.target.checked; this.toolbarChanged?.(); this.draw(); };
     el('show-rig').onchange = event => { this.showRig = event.target.checked; this.draw(); };
     el('secondary-coupling').onchange = event => {
       this.secondaryCoupling = event.target.checked;
-      if (!this.following && !this.secondaryCoupling && this.channels.bodyZSecondary) {
+      if (!this.secondaryCoupling) {
+        this.bodyXToY = 0;
         this.channels = { ...this.channels, bodyZSecondary: 0 };
         this.pose = { ...this.pose, z: clamp(this.channels.bodyZPrimary, this.bodyAxes.z) };
       }
@@ -120,18 +116,20 @@ export class BodyNineAxisPanel {
     };
   }
 
-  async load(project) {
-    const entry = project?.bodyNineAxis;
-    if (entry?.available && this.project?.folder === project.folder &&
-        this.project.bodyNineAxis?.path === entry.path && this.project.bodyNineAxis.version === entry.version &&
+  async load(project, docId, entry = project?.bodyNineAxis, bindings) {
+    if (docId === this.docId && entry?.available && this.project?.folder === project.folder &&
+        this.project.bodyNineAxis?.path === entry.path && this.version === entry.version &&
         (this.doc || this.loading)) {
       this.project = project;
       this.updateLayers();
       return;
     }
-    const previousBase = this.project?.folder === project?.folder ? this.basePose : zero();
+    if (this.docId !== docId) this.resetPose();
     this.clear();
     this.project = project;
+    this.docId = docId;
+    this.loadError = this.headIdentity = null;
+    this.version = entry?.version;
     if (!entry?.available) {
       el('status').textContent = project ? '当前项目尚无身体九轴数据' : '打开含身体九轴数据的项目后预览';
       this.toolbarChanged?.();
@@ -142,10 +140,11 @@ export class BodyNineAxisPanel {
     el('status').textContent = '正在读取身体九轴…';
     const images = [];
     try {
-      const q = new URLSearchParams({ folder: project.folder, path: entry.path });
+      const q = new URLSearchParams({ folder: project.folder, path: entry.path, scene: 'studio', ...(bindings ? { bindings } : {}) });
       const response = await fetch('./api/studio/body-nine-axis/materials?' + q, { signal: request.signal });
       const material = await response.json();
-      if (!response.ok) throw Error(material.error ?? '身体九轴数据读取失败');
+      if (!response.ok) throw Object.assign(Error(material.error ?? '身体九轴数据读取失败'), { status: response.status });
+      if (material.version && material.version !== entry.version) throw Object.assign(Error('身体模型版本已更新'), { status: 409 });
       const doc = validateBodyNineAxis(material.doc);
       const headDoc = material.headDoc && validateHeadNineAxis(material.headDoc);
       const bitmaps = await Promise.allSettled(
@@ -164,9 +163,12 @@ export class BodyNineAxisPanel {
       const textures = bitmaps.map(result => result.value);
       const bodyEnd = material.textures.length, headEnd = bodyEnd + material.headTextures.length;
       this.view.install(doc, textures.slice(0, bodyEnd), material.paintStack, headDoc, textures.slice(bodyEnd, headEnd));
+      this.staticImages = textures.slice(headEnd);
+      this.bindingsVersion = bindings;
       this.studioLayers = material.studioLayers;
       this.view.setStaticLayers(this.studioLayers.map((layer, i) => ({ ...layer, image: textures[headEnd + i] })).filter(layer => layer.image));
       this.images = images;
+      this.headIdentity = material.headIdentity;
       this.doc = doc;
       this.rig = material.rig;
       this.yState = material.yState;
@@ -177,14 +179,14 @@ export class BodyNineAxisPanel {
       this.bodyAxes = bodyCapabilities(doc);
       this.headAxes = headDoc && (nineAxisPreviewModes(headDoc).findLast(mode => mode.available)?.axes ?? nineAxisCapabilities(headDoc));
       this.headRanges = bodyCouplingHeadRanges(headDoc);
-      this.basePose = Object.fromEntries(axes.map(axis => [axis, clamp(previousBase[axis] ?? 0, this.bodyAxes[axis])]));
-      this.pose = { ...this.basePose };
-      this.yWithoutLean = this.basePose.y;
-      this.kneeInwardManual = this.basePose.kneeInward;
+      for (const axis of axes) {
+        this.basePose[axis] = clamp(this.basePose[axis], this.bodyAxes[axis]);
+        this.pose[axis] = clamp(this.pose[axis], this.bodyAxes[axis]);
+      }
+      this.yBase = clamp(this.yBase, this.bodyAxes.y);
       this.yDynamics = resolveBodyYDynamics(doc);
       this.leanDynamics = resolveBodyLeanDynamics(doc);
       this.applyLeanCoupling();
-      this.channels.bodyZPrimary = this.basePose.z;
       this.level = doc.levels.some(level => level.id === 'full') ? 'full' : doc.levels[0].id;
       const authored = axes.filter(axis => available(this.bodyAxes[axis])).map(axis => axisNames[axis]);
       const stageName = stageNames[entry.stage];
@@ -199,6 +201,7 @@ export class BodyNineAxisPanel {
       this.toolbarChanged?.();
     } catch (error) {
       if (!request.signal.aborted) {
+        this.loadError = error; this.doc = null;
         this.view.clear();
         el('status').textContent = error.message;
         this.toolbarChanged?.();
@@ -212,9 +215,9 @@ export class BodyNineAxisPanel {
   clear() {
     this.loading?.abort();
     this.loading = undefined;
-    this.resetPose();
     this.view.clear();
     for (const image of this.images ?? []) image.close();
+    this.staticImages = null;
     this.images = this.doc = this.rig = this.yState = this.headAxes = this.bodyAxes = this.studioLayers = this.styleKey = undefined;
     this.xState = this.zState = this.leanState = this.plan = this.headRanges = this.yDynamics = this.leanDynamics = undefined;
     this.showHead = true;
@@ -235,10 +238,8 @@ export class BodyNineAxisPanel {
   resetPose() {
     this.basePose = zero();
     this.pose = zero();
-    this.yWithoutLean = 0;
-    this.kneeInwardManual = 0;
-    this.headPose = zeroHead();
-    this.pointerXY = { x: 0, y: 0 };
+    this.yBase = 0;
+    this.bodyXToY = this.leanToY = 0;
     this.channels = neutralChannels();
     this.leanKeys?.clear();
     this.leanVelocity = 0;
@@ -247,53 +248,42 @@ export class BodyNineAxisPanel {
     this.leanTime = undefined;
   }
 
+  get headPose() { return this.headMotion.pose; }
+
   leanKeyFor(event) {
-    if (event.metaKey || event.ctrlKey || event.altKey) return null;
-    if (event.code === 'KeyW' || event.key === 'w' || event.key === 'W') return 'w';
-    if (event.code === 'KeyS' || event.key === 's' || event.key === 'S') return 's';
+    if (event.code === 'KeyW') return 'w';
+    if (event.code === 'KeyS') return 's';
     return null;
   }
 
   onKeyDown(event) {
     if (!this.doc || !available(this.bodyAxes?.lean)) return;
     const key = this.leanKeyFor(event);
-    if (!key || leanInputBlocked(event.target) || this.blocked?.()) return;
+    if (!key || event.ctrlKey || event.altKey || event.metaKey || leanInputBlocked(event.target) || this.blocked?.()) return;
     event.preventDefault();
     if (this.leanKeys.has(key)) return;
-    const activating = !this.active;
-    if (activating) {
-      this.pose = zero();
-      this.yWithoutLean = 0;
-      this.headPose = zeroHead();
-      this.leanVelocity = 0;
-      this.leanNod = 0;
-      this.leanNodVelocity = 0;
-    }
     this.leanKeys.add(key);
     this.leanTime = undefined;
-    if (activating) this.toolbarChanged?.();
-    this.draw();
+    this.requestDraw();
   }
 
   onKeyUp(event) {
     const key = this.leanKeyFor(event);
     if (!key || !this.leanKeys.has(key)) return;
     this.leanKeys.delete(key);
-    if (this.active && available(this.bodyAxes?.lean)) {
-      this.leanTime = undefined;
-      this.draw();
-    }
+    this.leanTime = undefined;
+    this.requestDraw();
   }
 
   clearLeanKeys() {
+    this.leanTime = undefined;
     if (!this.leanKeys.size) return;
     this.leanKeys.clear();
-    this.leanTime = undefined;
-    if (this.active) this.draw();
+    this.requestDraw();
   }
 
   restLean() {
-    return this.editor || this.following ? this.basePose.lean : 0;
+    return this.basePose.lean;
   }
 
   leanTarget() {
@@ -317,15 +307,16 @@ export class BodyNineAxisPanel {
       secondaryCoupling: this.secondaryCoupling,
       dynamics: this.yDynamics,
     });
-    this.pose.kneeInward = clamp((this.kneeInwardManual ?? 0) + coupled, spec);
+    this.pose.kneeInward = clamp(this.basePose.kneeInward + coupled, spec);
   }
 
   applyLeanCoupling() {
     if (!this.doc) return;
-    this.pose.y = evaluateBodyLeanCoupledY(this.doc, this.yWithoutLean, this.pose.lean, {
+    this.leanToY = evaluateBodyLeanCoupledY(this.doc, 0, this.pose.lean, {
       secondaryCoupling: this.secondaryCoupling,
       dynamics: this.leanDynamics,
     });
+    this.pose.y = clamp(this.yBase + this.bodyXToY + this.leanToY, this.bodyAxes.y);
     this.applyYCoupling();
   }
 
@@ -402,7 +393,7 @@ export class BodyNineAxisPanel {
   }
 
   get animating() {
-    return this.active && this.leanEngaged;
+    return this.leanEngaged;
   }
 
   tick(now) {
@@ -418,36 +409,39 @@ export class BodyNineAxisPanel {
     const holding = this.leanKeys.size === 1;
     const stiffness = holding ? dyn.holdStiffness : dyn.returnStiffness;
     const damping = holding ? dyn.holdDamping : dyn.returnDamping;
-    const accel = (target - this.pose.lean) * stiffness - this.leanVelocity * damping;
-    this.leanVelocity += accel * dt;
-    let next = this.pose.lean + this.leanVelocity * dt;
-    const clamped = clamp(next, spec);
-    if (clamped !== next) {
-      next = clamped;
-      this.leanVelocity = 0;
-    }
-    if (Math.abs(next - target) <= LEAN_EPSILON && Math.abs(this.leanVelocity) <= LEAN_VEL_EPSILON) {
-      next = target;
-      this.leanVelocity = 0;
-    }
-    // Non-conflicting head-pitch impulse driven by lean transition velocity (settles to 0 at rest).
-    const nodImpulse = -this.leanVelocity * dyn.nodImpulse;
-    const nodAccel = nodImpulse - this.leanNod * dyn.nodStiffness - this.leanNodVelocity * dyn.nodDamping;
-    this.leanNodVelocity += nodAccel * dt;
-    this.leanNod = Math.max(-dyn.maxNodDeg, Math.min(dyn.maxNodDeg, this.leanNod + this.leanNodVelocity * dt));
-    if (Math.abs(this.leanNod) <= 0.03 && Math.abs(this.leanNodVelocity) <= 0.08 && this.leanVelocity === 0) {
-      this.leanNod = 0;
-      this.leanNodVelocity = 0;
+    const previousLean = this.pose.lean, previousNod = this.leanNod;
+    const steps = Math.ceil(dt * 120), step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const accel = (target - this.pose.lean) * stiffness - this.leanVelocity * damping;
+      this.leanVelocity += accel * step;
+      let next = this.pose.lean + this.leanVelocity * step;
+      const clamped = clamp(next, spec);
+      if (clamped !== next) {
+        next = clamped;
+        this.leanVelocity = 0;
+      }
+      if (Math.abs(next - target) <= LEAN_EPSILON && Math.abs(this.leanVelocity) <= LEAN_VEL_EPSILON) {
+        next = target;
+        this.leanVelocity = 0;
+      }
+      // Non-conflicting head-pitch impulse driven by lean transition velocity (settles to 0 at rest).
+      const nodImpulse = -this.leanVelocity * dyn.nodImpulse;
+      const nodAccel = nodImpulse - this.leanNod * dyn.nodStiffness - this.leanNodVelocity * dyn.nodDamping;
+      this.leanNodVelocity += nodAccel * step;
+      this.leanNod = Math.max(-dyn.maxNodDeg, Math.min(dyn.maxNodDeg, this.leanNod + this.leanNodVelocity * step));
+      if (Math.abs(this.leanNod) <= 0.03 && Math.abs(this.leanNodVelocity) <= 0.08 && this.leanVelocity === 0) {
+        this.leanNod = 0;
+        this.leanNodVelocity = 0;
+      }
+      this.pose.lean = next;
     }
     const prevY = this.pose.y;
-    const changed = next !== this.pose.lean || Math.abs(this.leanNod) > 0.02 || Math.abs(this.leanNodVelocity) > 0.08;
-    this.pose.lean = next;
+    const changed = previousLean !== this.pose.lean || previousNod !== this.leanNod;
     this.applyLeanCoupling();
     const yChanged = Math.abs(this.pose.y - prevY) > 1e-4;
     const stillEngaged = this.leanEngaged;
     if (!stillEngaged) this.leanTime = undefined;
     if (this.editor && (changed || yChanged)) this.syncPose();
-    if (!stillEngaged && !this.editor && !this.following) this.toolbarChanged?.();
     return changed || yChanged;
   }
 
@@ -462,11 +456,16 @@ export class BodyNineAxisPanel {
       height: Math.max(...layers.map(layer => layer.bounds[1] + layer.bounds[3])) - y };
   }
 
+  get headMount() {
+    const { x, y, z, lean, kneeInward } = this.pose;
+    return this.view.poseAt(x, y, z, lean, kneeInward).mount;
+  }
+
   focusRect() {
     const bounds = this.headBounds;
     if (!this.doc || !bounds) return;
     const { x, y, width, height } = bounds;
-    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, this.pose.lean);
+    const mount = this.headMount;
     if (!mount) return bounds;
     const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
       .map(point => mount.transformPoint(...point));
@@ -474,81 +473,38 @@ export class BodyNineAxisPanel {
     return { x: Math.min(...X), y: Math.min(...Y), width: Math.max(...X) - Math.min(...X), height: Math.max(...Y) - Math.min(...Y) };
   }
 
-  halfBodyRect() {
-    if (!this.doc) return;
-    const [docW, docH] = this.doc.canvas ?? [0, 0];
-    if (!docW || !docH) return;
-    const head = this.headBounds;
-    const rig = this.rig;
-    const span = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : Math.max(40, (head?.height ?? docH * 0.25) * 0.72);
-    // True VTuber bust/half-body framing: anchor just below the waist flush to the
-    // viewport bottom edge, and reserve modest top headroom so forward-lean bloom stays in view.
-    const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
-    const top = Math.min(0, headTop - span * 0.55);
-    const bottom = rig
-      ? Math.min(docH, rig.pelvis[1] + span * 0.32)
-      : Math.min(docH, headTop + (head?.height ?? docH * 0.25) * 2.05);
-    const height = Math.max(1, bottom - top);
-    const cx = rig?.pelvis[0] ?? (head ? head.x + head.width / 2 : docW / 2);
-    const frameW = Math.max((head?.width ?? span * 2.2) * 1.16, span * 2.75);
-    return { x: cx - frameW / 2, y: top, width: frameW, height, anchorBottom: true, margin: 1 };
+  framingHints() {
+    return { headBounds: this.headBounds, rig: this.rig, guides: this.doc?.guides };
   }
 
-  fullBodyRect() {
-    if (!this.doc) return;
-    const [docW, docH] = this.doc.canvas ?? [0, 0];
-    if (!docW || !docH) return;
-    const head = this.headBounds;
-    const rig = this.rig;
-    const span = rig ? Math.max(40, rig.pelvis[1] - rig.neckBase[1]) : docH * 0.14;
-    const headTop = head ? head.y : Math.max(0, (rig?.headPivot[1] ?? docH * 0.22) - span * 1.15);
-    const top = Math.max(0, headTop - span * 0.32);
-    const legs = rig?.legs ? Object.values(rig.legs) : [];
-    const footBottom = legs.length ? Math.max(...legs.map(leg => leg.contact[1])) : this.doc.guides?.bottomAnchorY ?? docH;
-    const bottom = Math.min(docH, footBottom + Math.max(16, span * 0.12));
-    const bodyBounds = this.doc.guides?.bodyBounds;
-    const bodyW = bodyBounds ? bodyBounds[2] - bodyBounds[0] : (head?.width ?? docW * 0.42);
-    const frameW = Math.max(bodyW * 1.12, (head?.width ?? bodyW) * 1.2);
-    const cx = rig?.pelvis[0] ?? this.doc.axis ?? docW / 2;
-    return { x: cx - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: false, margin: 1.05 };
-  }
-
-  resetHeadPose() {
-    this.pointerXY = { x: 0, y: 0 };
-    this.receivePose({ ...this.basePose }, zeroHead(), { ...neutralChannels(), bodyZPrimary: this.basePose.z });
-    this.draw();
-  }
-
-  receivePose(body, head, channels) {
+  receivePose(body, channels, bodyXToY = this.bodyXToY) {
+    this.bodyXToY = bodyXToY;
     if (body) {
-      if (body.y !== undefined) this.yWithoutLean = body.y;
+      if (body.y !== undefined) this.yBase = body.y;
       this.pose = { ...this.pose, ...body };
       this.applyLeanCoupling();
       if (this.editor) this.syncPose();
     }
-    if (head) this.headPose = head;
     if (channels) this.channels = channels;
   }
 
   followDriver() {
-    const headAxes = (this.headPanel?.authoring && this.headPanel.axes) || this.headAxes || { ...this.headRanges, plane: true };
+    const headAxes = (this.headPanel?.doc && this.headPanel.authoring && this.headPanel.axes) || this.headAxes || { ...this.headRanges, plane: true };
     const headRollSynced = !!this.headPanel && headRollLimit(this.headPanel.doc) > 0 && headRollLimit(this.view.headDoc) > 0;
     const headCoupling = headRollSynced ? this.headPanel.coupling : resolveHeadSecondaryCoupling(this.view.headDoc);
     const headSecondary = headRollSynced ? this.headPanel.secondaryCoupling : true;
     const headLagMs = headSecondary ? headCoupling.lagMs : 0;
     return {
-      id: 'body', pose: { ...this.pose, y: this.yWithoutLean }, headPose: this.headPose, channels: this.channels,
-      bodyY: this.bodyAxes.y, bodyZ: this.bodyAxes.z, axes: headAxes,
-      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, headLagMs),
+      id: 'body', pose: { ...this.pose, y: this.yBase }, headPose: this.headPose, channels: this.channels,
+      bodyY: { min: this.basePose.y + this.bodyAxes.y.min, max: this.basePose.y + this.bodyAxes.y.max },
+      bodyZ: this.bodyAxes.z, axes: headAxes,
+      stepHeadZ: (current, target, elapsed) => settleHeadZ(current, target, elapsed, followLagMs(headLagMs)),
       stepBodyY: settleBodyYSpring,
       bodyZPrimary: headZ => this.basePose.z + evaluateBodyZPrimary(this.doc, this.view.headDoc, headZ),
       evaluate: xy => {
-        if (xy) this.pointerXY = xy;
-        const headBase = this.headPanel?.basePose ?? zero();
+        const point = this.headMotion.combined(headAxes, xy);
         const head = {
-          x: clamp(headBase.x + this.pointerXY.x, headAxes.x),
-          y: clamp(headBase.y + this.pointerXY.y, headAxes.y),
-          z: clamp(headBase.z, this.headRanges.z),
+          ...point, z: clamp(this.headMotion.basePose.z, this.headRanges.z),
         };
         const coupled = evaluateBodyCoupledPose(this.doc, this.view.headDoc, { head }, {
           coupleHead: true,
@@ -561,7 +517,7 @@ export class BodyNineAxisPanel {
         return {
           ...coupled,
           x: clamp(this.basePose.x + coupled.x, this.bodyAxes.x),
-          y: clamp(this.basePose.y + coupled.y, this.bodyAxes.y),
+          y: this.basePose.y + coupled.yBase,
           z: clamp(channels.bodyZPrimary + channels.bodyZSecondary, this.bodyAxes.z),
           channels,
         };
@@ -569,8 +525,24 @@ export class BodyNineAxisPanel {
     };
   }
 
+  installProjectionLayers(layers, images) {
+    this.studioLayers = layers;
+    this.view.setStaticLayers(layers.map((layer, i) => ({ ...layer, image: images[i] })).filter(layer => layer.image));
+    const prior = new Set(this.staticImages);
+    this.images = this.images.filter(image => !prior.has(image)).concat(images.filter(Boolean));
+    for (const image of prior) image?.close();
+    this.staticImages = images;
+    this.styleKey = null;
+  }
+
+  installRecord(name, value) {
+    this[name] = value;
+    if (name === 'rig') el('show-rig').disabled = !value;
+    this.draw();
+  }
+
   hasShadows() {
-    return this.doc?.parts.some(part => part.shadow) || this.view.headDoc?.parts.some(part => part.shadow) ||
+    return !!this.doc?.squatShadow?.parts?.length || this.doc?.parts.some(part => part.shadow) || this.view.headDoc?.parts.some(part => part.shadow) ||
       this.studioLayers?.some(layer => layer.projection);
   }
 
@@ -618,12 +590,12 @@ export class BodyNineAxisPanel {
 
   syncPose() {
     for (const axis of axes) {
-      const value = this.pose[axis], spec = this.bodyAxes?.[axis], slider = el(axis);
+      const value = this.basePose[axis], spec = this.bodyAxes?.[axis], slider = el(axis);
       if (!slider) continue;
       slider.value = value;
       slider.style.setProperty('--fill', (available(spec) ? 100 * (value - spec.min) / (spec.max - spec.min) : 0) + '%');
       const out = el(axis + '-value');
-      if (out) out.textContent = format(value);
+      if (out) out.textContent = format(this.pose[axis]);
       for (const button of el(axis + '-keys')?.children ?? []) {
         const selected = Math.abs(value - Number(button.dataset.key)) < 0.05;
         button.classList.toggle('active', selected);
@@ -636,23 +608,12 @@ export class BodyNineAxisPanel {
     if (!available(this.bodyAxes?.[axis]) || !Number.isFinite(value)) return;
     this.manualPoseChanged();
     const clamped = clamp(value, this.bodyAxes[axis]);
+    this.basePose[axis] = clamped;
     if (axis === 'y') {
-      const leanDelta = evaluateBodyLeanCoupledY(this.doc, 0, this.pose.lean, {
-        secondaryCoupling: this.secondaryCoupling,
-        dynamics: this.leanDynamics,
-      });
-      this.yWithoutLean = this.basePose.y = clamp(clamped - leanDelta, this.bodyAxes.y);
+      this.yBase = clamped;
       this.applyLeanCoupling();
-    } else if (axis === 'kneeInward') {
-      const coupled = evaluateBodyYSquatKneeInward(this.doc, this.pose.y, {
-        secondaryCoupling: this.secondaryCoupling,
-        dynamics: this.yDynamics,
-      });
-      this.kneeInwardManual = this.basePose.kneeInward = clamped - coupled;
-      this.pose.kneeInward = clamped;
-    } else {
-      this.pose[axis] = this.basePose[axis] = clamped;
-    }
+    } else if (axis === 'kneeInward') this.applyYCoupling();
+    else this.pose[axis] = clamped;
     if (axis === 'lean') {
       this.leanKeys.clear();
       this.leanVelocity = 0;
@@ -668,20 +629,11 @@ export class BodyNineAxisPanel {
     this.draw();
   }
 
-  activate(editor, following, leaning = false) {
-    const active = editor || following || leaning;
+  activate(editor, following, active) {
     if (this.active === active && this.editor === editor && this.following === following) return;
-    const wasActive = this.active;
     this.active = active;
     this.editor = editor;
     this.following = following;
-    if (!active) this.clearLeanKeys();
-    else if ((editor || following) && !wasActive && !this.leanKeys.size) {
-      this.pose = { ...this.basePose };
-      this.yWithoutLean = this.basePose.y;
-      this.kneeInwardManual = this.basePose.kneeInward;
-      this.applyLeanCoupling();
-    }
     if (editor && this.doc) this.syncPose();
     if (!editor) { this.rigOverlay?.remove(); this.rigOverlay = undefined; }
     if (active) this.updateLayers();
@@ -702,14 +654,14 @@ export class BodyNineAxisPanel {
 
   effectiveHeadPose() {
     return Math.abs(this.leanNod) > 0.02 && available(this.headAxes?.y)
-      ? { ...this.headPose, y: clamp(this.headPose.y + this.leanNod, this.headAxes.y) }
+      ? { ...this.headPose, ...projectNineAxisAngles(this.headAxes, this.headPose.x, this.headPose.y + this.leanNod) }
       : this.headPose;
   }
 
   headPhysicsInput() {
     if (!this.active || !this.doc) return null;
     const head = this.effectiveHeadPose();
-    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, this.pose.lean);
+    const mount = this.headMount;
     const bounds = this.headBounds;
     const headSpan = Math.max(60, bounds ? Math.min(bounds.width, bounds.height) : 180);
     return {
@@ -786,6 +738,7 @@ export class BodyNineAxisPanel {
       pose: { ...this.pose }, headPose: { ...this.headPose }, level: this.level, active: this.active,
       following: this.following, showRig: this.showRig, showHead: this.showHead,
       secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasBodySecondaryCoupling(this.doc),
+      yBase: this.yBase, bodyXToY: this.bodyXToY, leanToY: this.leanToY,
       yDynamics: this.yDynamics ? { ...this.yDynamics } : null,
       leanDynamics: this.leanDynamics ? { ...this.leanDynamics } : null,
       basePose: { ...this.basePose }, channels: { ...this.channels } };

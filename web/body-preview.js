@@ -1,12 +1,12 @@
 import {
   bodyCapabilities, bodyCouplingHeadRanges, evaluateBodyCoupledPose, evaluateBodyYSquatKneeInward,
-  evaluateHeadMountPose, settleBodyYSpring, validateBodyNineAxis,
+  evaluateBodyZPrimary, settleBodyYSpring, validateBodyNineAxis,
 } from './studio/body-nine-axis-model.js';
 import { BodyNineAxisRenderer, shownBodyParts } from './studio/body-nine-axis-render.js';
-import { validateHeadNineAxis } from './studio/nine-axis-model.js';
+import { validateHeadNineAxis, resolveHeadSecondaryCoupling, settleHeadZ } from './studio/nine-axis-model.js';
 import { nineAxisPreviewModes } from './studio/nine-axis-preview.js';
-import { smoothBodyFollow } from './studio/nine-axis-follow.js';
-import { constrainHeadPoint, headPointerPosition, headPreviewAngles } from './head-motion.js';
+import { stepCoupledFollow } from './studio/nine-axis-follow.js';
+import { followElapsedMs, followLagMs, headPointerPosition, pointerAngles } from './head-motion.js';
 import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
 
 const stages = { preparation: '身体素材准备', bodyY: '身体 Y 轴', bodyX: '身体 X 轴', bodyZ: '身体 Z 轴' };
@@ -41,7 +41,7 @@ export class BodyPreview {
     this.pointer = { x: 0, y: 0 };
     document.addEventListener('pointermove', event => {
       if (!this.visible || event.buttons || event.pointerType === 'touch') return;
-      this.pointer = constrainHeadPoint(headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight));
+      this.pointer = headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight);
       this.pointerPending = true;
       this.animate();
     }, { passive: true });
@@ -88,7 +88,7 @@ export class BodyPreview {
         this.label.textContent = '等待素材准备生成身体九轴模型';
         return;
       }
-      const version = `${entry.path}:${entry.version}`;
+      const version = `${entry.path}:${entry.version}:${project.headCoupling?.version ?? ''}`;
       if (this.version !== version) {
         this.label.textContent = '正在读取最新头身模型…';
         const result = await previewRequest('./api/studio/body-nine-axis/materials?' + new URLSearchParams({ folder, path: entry.path }),
@@ -102,7 +102,7 @@ export class BodyPreview {
         if (epoch !== this.epoch || signal.aborted) return;
         const failed = textures.find(result => result.status === 'rejected');
         if (failed) throw failed.reason;
-        this.install(material, doc, headDoc, images, entry);
+        this.install(material, doc, headDoc, images, entry, version);
       }
       await this.loadPhysics(project.physics, signal);
       if (epoch !== this.epoch) return;
@@ -122,7 +122,7 @@ export class BodyPreview {
     }
   }
 
-  install(material, doc, headDoc, images, entry) {
+  install(material, doc, headDoc, images, entry, version) {
     const bodyEnd = material.textures.length, headEnd = bodyEnd + material.headTextures.length;
     const layers = material.studioLayers.map((layer, i) => ({ ...layer, image: images[headEnd + i] })).filter(layer => layer.image);
     this.renderer ??= new BodyNineAxisRenderer(this.canvas);
@@ -145,11 +145,14 @@ export class BodyPreview {
     this.level = doc.levels.some(level => level.id === this.level) ? this.level : doc.levels[0].id;
     this.shown = shownBodyParts(doc, this.level);
     this.stage = entry.stage;
-    this.version = `${entry.path}:${material.version ?? entry.version}`;
+    this.version = version;
     this.physics = this.physicsVersion = null;
     this.retarget();
     const { x, y, z, channels } = this.target;
-    this.pose = { x, y, z };
+    this.yBase = y;
+    this.pose = { x, y: y + this.target.bodyXToY, z };
+    this.headPose = this.target.head;
+    this.headLagMs = resolveHeadSecondaryCoupling(headDoc).lagMs;
     this.channels = channels;
     this.spring = undefined;
     this.settled = true;
@@ -175,20 +178,24 @@ export class BodyPreview {
   }
 
   retarget() {
-    const head = headPreviewAngles(this.pointer, this.headAxes);
+    const head = pointerAngles(this.pointer, this.headAxes);
     this.target = evaluateBodyCoupledPose(this.doc, this.headDoc, { head }, { coupleHead: true });
+    this.target.y = this.target.yBase;
     this.pointerPending = false;
     this.settled = false;
   }
 
   parameters() {
-    const { x, y, z } = this.target.head;
+    const { x, y, z } = this.headPose;
     return { ParamAngleX: x, ParamAngleY: y, ParamAngleZ: z };
   }
 
+  get kneeInward() { return evaluateBodyYSquatKneeInward(this.doc, this.pose.y); }
+
   physicsMotion() {
     if (!this.doc) return undefined;
-    const mount = evaluateHeadMountPose(this.doc, this.pose.x, this.pose.y, this.pose.z, 0);
+    const { x, y, z } = this.pose;
+    const { mount } = this.renderer.poseAt(x, y, z, 0, this.kneeInward);
     if (!mount) return undefined;
     const headView = this.headDoc?.view;
     const headSpan = Math.max(60, headView ? Math.min(headView.width, headView.height) : 180);
@@ -237,14 +244,20 @@ export class BodyPreview {
     const tick = time => {
       this.frame = null;
       if (!this.visible) return;
-      const dt = Math.min(time - (last ?? time - 1000 / 60), 50);
+      const dt = followElapsedMs(time, last);
       last = time;
       if (this.pointerPending) this.retarget();
       const moving = !this.settled;
       if (moving) {
-        const { body, channels, spring, settled } = smoothBodyFollow(
-          this.pose, this.channels, this.target, dt, this.bodyAxes.z, this.bodyAxes.y, this.spring, settleBodyYSpring);
-        this.pose = body;
+        const { body, head, channels, spring, settled } = stepCoupledFollow({
+          pose: { ...this.pose, y: this.yBase }, channels: this.channels, headPose: this.headPose,
+          bodyZ: this.bodyAxes.z, bodyY: this.bodyAxes.y, stepBodyY: settleBodyYSpring,
+          stepHeadZ: (current, target, ms) => settleHeadZ(current, target, ms, followLagMs(this.headLagMs)),
+          bodyZPrimary: headZ => evaluateBodyZPrimary(this.doc, this.headDoc, headZ),
+        }, this.target, dt, this.spring);
+        this.headPose = head;
+        this.yBase = body.y;
+        this.pose = { ...body, y: Math.min(this.bodyAxes.y.max, Math.max(this.bodyAxes.y.min, body.y + this.target.bodyXToY)) };
         this.channels = channels;
         this.spring = settled ? undefined : spring;
         this.settled = settled;
@@ -266,8 +279,8 @@ export class BodyPreview {
       this.size = size;
     }
     const scale = 1.16 * Math.max(view.width / width, view.height / height);
-    const { x, y, z } = this.pose, { head } = this.target;
-    const kneeInward = evaluateBodyYSquatKneeInward(this.doc, y);
+    const { x, y, z } = this.pose, head = this.headPose;
+    const kneeInward = this.kneeInward;
     this.renderer.draw({ x0: view.x + (view.width - width * scale) / 2, y0: view.y + (view.height - height * scale) / 2,
       width: width * scale, height: height * scale }, x, y, z, this.shown,
       { head, kneeInward, showHead: true, physics: this.physics?.evaluator() });

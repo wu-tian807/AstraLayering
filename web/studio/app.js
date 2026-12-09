@@ -1,14 +1,20 @@
 import { LightingStage, loadImage } from "./renderer.js";
+import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
+import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
+import { validateHeadCouplingDocument } from './nine-axis-model.js';
+import { presentationPlan } from './presentation.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
-import { stateKey } from "./layer-model.js";
+import { normalizeLayerUuid, stateKey } from "./layer-model.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { HeadNineAxisPanel } from './nine-axis-panel.js';
 import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
+import { refreshModelProjections } from './model-projections.js';
 import { PhysicsPanel } from './physics-panel.js';
-import { CameraFocus } from './camera-focus.js';
+import { HeadPoseState } from '../head-motion.js';
+import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -32,12 +38,11 @@ const requestedWorkspace = requested.get('workspace');
 const state = {
   settings: { ...presets.rightSoft.values },
   tool: "move",
-  view: "lit",
+  view: "auto",
   source: null,
   inputs: null,
   busy: false,
   layerBusy: false,
-  surfaceActive: false,
   projectOpening: false,
   waitingProject: null,
   generation: 0,
@@ -46,21 +51,27 @@ const state = {
   shadowsEnabled: true,
   followHead: false,
 };
-let projections, nineAxis, bodyNineAxis, motionPreview;
+let pageState = 'active';
+const pageLifetime = new AbortController();
+let surfaces, projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
+let motionScene = {};
+let projectionEditing = false;
+let plan = presentationPlan({});
 function toast(message) {
+  if (pageState !== 'active') return;
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => $("#toast").classList.remove("visible"), 5500);
 }
-async function get(url) {
-  const r = await fetch(url);
+async function get(url, signal = pageLifetime.signal) {
+  const r = await fetch(url, { signal });
   const data = await r.json();
-  if (!r.ok) throw Error(data.error || r.statusText);
+  if (!r.ok) throw Object.assign(Error(data.error || r.statusText), { status: r.status });
   return data;
 }
 async function blob(url) {
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: pageLifetime.signal });
   if (!r.ok) throw Error(`文件读取失败 (${r.status})`);
   return r.blob();
 }
@@ -219,6 +230,7 @@ try {
 $("#stage").addEventListener("studio-error", (e) => toast(e.detail));
 let studioFrame, studioDirty = false;
 function wakeStudio() {
+  if (pageState !== 'active') return;
   studioFrame ??= requestAnimationFrame(updateStudio);
 }
 function requestStudioDraw() {
@@ -229,27 +241,28 @@ function updateStudio(time) {
   studioFrame = undefined;
   const posed = followInput.tick(time);
   const leaned = bodyNineAxis?.tick(time);
+  if (resolvePresentation().backend !== plan.backend) sync();
+  physics.syncEnabled();
   const moved = cameraFocus.tick(time);
-  const simulated = nineAxis.physics.tick(time);
+  const simulated = physics.tick(time);
   if (studioDirty || posed || leaned || moved || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || nineAxis.physics.ticking) wakeStudio();
+  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || physics.ticking) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
+const headMotion = new HeadPoseState();
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
   read: motionDrivers,
-  apply: ({ head, body, channels }) => {
-    if (motionPreview === 'body') bodyNineAxis.receivePose(body, head, channels);
-    if (head && (motionPreview !== 'body' || bodyNineAxis.headAxes)) {
-      nineAxis.receivePose(head);
-    }
+  apply: ({ head, body, channels, bodyXToY }) => {
+    if (body) bodyNineAxis.receivePose(body, channels, bodyXToY);
+    if (head) nineAxis.receivePose(head);
   },
-  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
+  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
 });
 function overlay() {
   const active =
-    state.workspace === 'lighting' && state.lightingEnabled && state.tool === "light" && !!state.source?.normal && !state.busy;
+    plan.lightTool && plan.lit && state.tool === 'light' && !state.busy;
   $("#light-overlay").hidden = !active;
   if (!active) return;
   const b = $("#stage").getBoundingClientRect();
@@ -282,6 +295,8 @@ stage.onRender = () => {
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
 };
 function sync() {
+  if (pageState !== 'active') return;
+  syncMotionPreview();
   for (const [k, spec] of Object.entries(sliders)) {
     const value = spec[7](state.settings[k]);
     $("#" + k).value = value;
@@ -296,13 +311,13 @@ function sync() {
   $("#background").value = state.settings.background;
   $("#normal-y").value = state.settings.normalY;
   $("#shadow").checked = state.settings.shadow;
-  $('#show-shading').checked = state.view === 'shading';
+  $('#show-shading').checked = plan.channel === 'shading';
   const lighting = state.workspace === 'lighting';
   const hasNormal = !!state.source?.normal,
     hasDepth = !!state.source?.depth;
-  $('#effect-lighting').checked = state.lightingEnabled;
+  $('#effect-lighting').checked = plan.lit;
   $('#effect-lighting').disabled = !hasNormal || state.busy || state.layerBusy;
-  $("#lighting-controls").disabled = !hasNormal || !state.lightingEnabled || state.busy;
+  $("#lighting-controls").disabled = !plan.lit || state.busy;
   const project = state.source?.project || state.waitingProject;
   $("#lighting-status").hidden = hasNormal && !project?.previewDraft;
   $("#lighting-status").textContent = hasNormal && project?.previewDraft
@@ -321,12 +336,12 @@ function sync() {
   $("#shadow").disabled = !hasDepth;
   $("#shadow-controls").disabled = !hasDepth || !state.settings.shadow;
   $("#depthScale").disabled = $("#number-depthScale").disabled =
-    !hasDepth || state.busy;
+    !hasDepth || !plan.lit || state.busy;
   $("#depth-status-hint").hidden = hasDepth;
   for (const k of ["normalStrength", "number-normalStrength", "normal-y"])
-    $("#" + k).disabled = !hasNormal || state.busy;
+    $("#" + k).disabled = !hasNormal || !(plan.lit || plan.channel === "normal") || state.busy;
   const lightToggle = $('[data-tool="light"]');
-  lightToggle.disabled = !hasNormal || !state.lightingEnabled || state.busy;
+  lightToggle.disabled = !plan.lightTool || state.busy;
   lightToggle.hidden = !lighting;
   lightToggle.classList.toggle("active", state.tool === "light");
   lightToggle.setAttribute("aria-pressed", String(state.tool === "light"));
@@ -338,10 +353,9 @@ function sync() {
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
   $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
-  const physicsPreview = state.workspace === 'physics';
-  syncMotionPreview(physicsPreview);
   syncPreviewEffects();
-  $('#engine').textContent = state.lightingEnabled && hasNormal ? '光照 · 原尺寸' : '原尺寸';
+  const backendLabel = { head: '头部网格', body: '身体网格', static: '原生合成', surface: '部件试验' };
+  $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
     button.classList.toggle('active', selected);
@@ -352,19 +366,18 @@ function sync() {
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
   for (const el of document.querySelectorAll("[data-view]")) {
     const view = el.dataset.view;
-    el.disabled =
-      !state.source ||
-      (view === "normal" && !hasNormal) ||
-      (view === "depth" && !hasDepth) ||
-      (["lit", "split", "shading"].includes(view) && !hasNormal);
+    el.disabled = !state.source || (view !== 'auto' && !plan.channels[view]);
     el.classList.toggle("active", view === state.view);
+    el.setAttribute('aria-pressed', String(view === state.view));
   }
   cameraFocus.syncButtons();
   $("#refresh-project").disabled = $("#retry-project").disabled =
     state.busy || state.layerBusy;
   for (const el of document.querySelectorAll('#open-task, [data-open-task], #project-base-choose, #project-base-reset'))
     el.disabled = state.busy || state.layerBusy;
-  $(".layer-panel").inert = state.projectOpening || state.surfaceActive || physicsPreview;
+  $(".layer-panel").inert = state.projectOpening || !!(surfaces?.fetchController || surfaces?.active);
+  $('#surface-prepare').disabled = !!(surfaces?.fetchController || surfaces?.active || state.busy || state.layerBusy ||
+    !hasNormal || !hasDepth || !layers.session || layers.framePending || layers.hasLayerChanges);
 
   overlay();
 }
@@ -376,7 +389,7 @@ function apply(custom = false) {
 }
 let frame = 0;
 function schedule() {
-  if (!frame)
+  if (pageState === 'active' && !frame)
     frame = requestAnimationFrame(() => {
       frame = 0;
       apply(true);
@@ -438,9 +451,9 @@ for (const el of document.querySelectorAll("[data-position]"))
   };
 function selectView(view) {
   state.view = view;
-  stage.setMode(view);
-  $("#split-line").hidden = view !== "split";
+  if (state.tool === "light" && !["lit", "split", "shading"].includes(view)) selectTool("move");
   sync();
+  stage.render();
 }
 $("#views").onclick = (e) => {
   const el = e.target.closest("[data-view]");
@@ -451,6 +464,7 @@ function selectTool(tool) {
   if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled)) tool = 'move';
   pointer = null;
   state.tool = tool;
+  if (tool === 'light' && !['lit', 'split', 'shading'].includes(state.view)) state.view = 'lit';
   const lightToggle = $('[data-tool="light"]');
   lightToggle.classList.toggle("active", tool === "light");
   lightToggle.setAttribute("aria-pressed", String(tool === "light"));
@@ -459,7 +473,7 @@ function selectTool(tool) {
 }
 $('[data-tool="light"]').onclick = (e) => {
   const el = e.currentTarget;
-  if (!el.disabled) selectTool(state.tool === "light" ? "move" : "light");
+  if (!el.disabled) { selectTool(state.tool === "light" ? "move" : "light"); sync(); stage.render(); }
 };
 let pointer;
 function placeLight(e) {
@@ -551,110 +565,122 @@ $("#framing").onclick = (e) => {
 $("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
-  livePreview: () => !!motionPreview,
+  gpu: () => plan.backend === 'body' ? bodyNineAxis?.view : plan.backend === 'head' ? nineAxis?.view3 : null,
+  canEdit: () => plan.colorLayers && !surfaces?.active,
+  graphReady: () => nineAxis?.applyLevelToLayers(),
   rendered() {
-    projections?.render();
     nineAxis?.updateLayers();
     bodyNineAxis?.updateLayers();
     if (nineAxis) syncPreviewEffects();
+    projections?.render();
   },
   busy(value) {
     state.layerBusy = value;
     sync();
   },
   changed(owner, rows) {
-    if (state.source?.layerDocument !== owner.layerDocument) return;
+    if (state.source?.docId !== owner.docId) return;
     state.source.layers = rows;
     state.source.nativeBaseline ??= rows.map(l => ({ ...l }));
     showSource();
   },
-  async composite(owner, data, color) {
-    if (state.source?.layerDocument !== owner.layerDocument) return;
-    surfaces.clear();
+  async composite(owner, data, color, signal) {
     const source = state.source;
-    const key = data.baseline ? "baseline" : stateKey(data.layers);
-    const maps = source.mapBindings.get(key) || (projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers)
-      ? source.mapBindings.get('baseline') : null) || {};
-    const id = begin("正在更新预览…");
-    try {
-      await install(
-        {
-          ...source,
-          layers: data.layers,
-          layerKey: key,
-          color: data.baseline ? source.originalColor : color,
-          normal: maps.normal || null,
-          depth: maps.depth || null,
-        },
-        id,
-        false,
-      );
-      if (!maps.normal) selectTool("move");
-    } finally {
-      finish(id);
-    }
+    if (source?.docId !== owner.docId) return false;
+    const frameColor = data.baseline ? source.originalColor : color;
+    const colorImage = await imageFromBlob(frameColor);
+    if (signal.aborted || state.source !== source || layers.owner !== owner || layers.isLivePreview || layers.hasLayerChanges) return false;
+    const key = data.baseline ? 'baseline' : stateKey(data.layers);
+    const valid = data.baseline || projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers);
+    const maps = source.mapBindings.get(key) ?? (valid && source.mapBindings.get('baseline')) ?? {};
+    const frame = { ...source, color: frameColor, layerKey: key, layers: data.layers,
+      normal: maps.normal, depth: maps.depth };
+    // Use the baseline decoded by the current delivery. A map may have arrived
+    // while Krita's composite was being decoded.
+    const images = { color: colorImage, normal: maps.normal && maps.normalImage, depth: maps.depth && maps.depthImage };
+    install(frame, images, { reset: false });
+    if (!maps.normal) selectTool("move");
+    return true;
   },
 });
-let baseImages, shadowPreview, shadowRequest;
+let baseImages, shadowPreview, shadowRequest, shadowFailure;
 function motionDrivers() {
-  if (motionPreview === 'body' && bodyNineAxis.doc) return [bodyNineAxis.followDriver()];
-  if (motionPreview === 'head' && nineAxis.doc) return [nineAxis.followDriver()];
-  return [];
+  return motionInput ? [motionInput.followDriver()] : [];
 }
 
-function syncMotionPreview(physicsPreview) {
+// Select the pixels from installed geometry, the visible pose and explicit view intent.
+// The pointer transport may be stopped at any pose, including a neutral frame.
+function meshCandidate() {
+  const { headReady, bodyReady } = motionScene;
+  const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
+  const headPosed = Object.values(headMotion.pose).some(Boolean);
+  if (bodyReady) {
+    if (bodyEditor || bodyNineAxis.leanEngaged) return 'body';
+    const inspectingHead = headEditor && nineAxis.selected;
+    const bodyPosed = Object.values(bodyNineAxis.pose).some(Boolean);
+    if (!inspectingHead && (bodyPosed || (headPosed && motionInput === bodyNineAxis) ||
+        (!headReady && state.workspace === 'physics'))) return 'body';
+  }
+  return headReady && (headEditor || bodyEditor || state.workspace === 'physics' || headPosed || physics.wantsMesh) ? 'head' : null;
+}
+
+function resolvePresentation() {
+  return presentationPlan({ view: state.view, workspace: state.workspace, lighting: state.lightingEnabled,
+    normal: !!state.source?.normal, depth: !!state.source?.depth, surface: surfaces?.active, motion: meshCandidate() });
+}
+
+function syncMotionPreview() {
   if (!nineAxis || !bodyNineAxis) return;
   const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
   const source = state.source, folder = source?.project?.folder;
-  const bodyReady = !!(folder && bodyNineAxis.doc && bodyNineAxis.project?.folder === folder);
-  const headReady = !!(folder && nineAxis.doc && nineAxis.project?.folder === folder);
-  const follow = state.followHead && !!source;
-  const bodyFollows = follow && bodyReady && bodyNineAxis.hasAuthoredAxes();
-  const bodyLeaning = bodyReady && bodyNineAxis.leanEngaged;
-  const bodyOwns = bodyReady && (bodyEditor || bodyFollows || bodyLeaning);
-  const headFollows = follow && headReady;
-  const previous = motionPreview;
-  motionPreview = bodyOwns ? 'body' : headReady && (headEditor || physicsPreview || headFollows) ? 'head' : null;
+  const headReady = !!(folder && nineAxis.doc && nineAxis.docId === source.docId);
+  const bodyLoaded = !!(folder && bodyNineAxis.doc && bodyNineAxis.docId === source.docId);
+  const attachment = bodyNineAxis.headIdentity;
+  const wantsHead = source?.project?.nineAxis?.available || source?.selection?.nineStage;
+  const compatible = !wantsHead || (headReady && attachment?.path === nineAxis.project.nineAxis.path &&
+    attachment.version === nineAxis.version && !nineAxis.edits.changes.size);
+  const bodyReady = bodyLoaded && compatible;
+  const blockedMount = bodyLoaded && !compatible;
+  $('#mount-status').hidden = !blockedMount;
+  $('#mount-status').textContent = blockedMount ? '身体挂接的头部版本与当前头部不同，保留当前头部预览。' : '';
+  motionScene = { headReady, bodyReady };
+  const bodyAxes = bodyReady && bodyNineAxis.hasAuthoredAxes();
+  const mountedAxes = bodyReady && bodyNineAxis.headAxes;
+  const headAxes = headReady && nineAxis.axes;
+  const canTurn = axes => axes && (axes.x.min < axes.x.max || axes.y.min < axes.y.max);
+  const bodyCapable = bodyAxes || canTurn(mountedAxes);
+  const previousInput = motionInput;
+  motionInput = bodyCapable && (bodyAxes || !canTurn(headAxes) || bodyEditor) ? bodyNineAxis :
+    canTurn(headAxes) ? nineAxis : null;
+  const previous = plan;
+  plan = resolvePresentation();
+  motionPreview = plan.mesh ? plan.backend : null;
+  const bodyOwns = motionPreview === 'body';
   nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
-  stage.layerPreview = bodyOwns ? presentBody : motionPreview ? presentHead : null;
-  if (bodyOwns) {
-    if (previous === 'head' && headReady && bodyNineAxis.headAxes) {
-      bodyNineAxis.receivePose(undefined, nineAxis.pose);
-    }
-    const following = bodyFollows || (follow && !!bodyNineAxis.headAxes);
-    nineAxis.activate(headEditor, true, physicsPreview, following, true);
-    bodyNineAxis.activate(bodyEditor, following, bodyLeaning);
-    if (following && headReady && bodyNineAxis.headAxes) nineAxis.receivePose(bodyNineAxis.headPose);
-  } else {
-    bodyNineAxis.activate(false, false, false);
-    nineAxis.activate(headEditor, !!motionPreview, physicsPreview, headFollows);
+  stage.presentation = { backend: plan.backend, draw: bodyOwns ? presentBody : presentHead };
+  if (stage.mode !== plan.channel || stage.lightingEnabled !== plan.lit) {
+    stage.lightingEnabled = plan.lit;
+    stage.setMode(plan.channel, false);
+    requestStudioDraw();
   }
+  $('#split-line').hidden = plan.channel !== 'split';
+  const following = !!(state.followHead && motionInput);
+  nineAxis.activate(headEditor, !!motionPreview, state.workspace === 'physics', following, bodyOwns);
+  bodyNineAxis.activate(bodyEditor && bodyOwns, following && motionInput === bodyNineAxis, bodyOwns);
+  physics.setPresentation(plan.backend === 'head' || (bodyOwns && !!bodyNineAxis.view?.headDoc && (!bodyEditor || bodyNineAxis.showHead)), state.workspace === 'physics',
+    headReady && plan.backend === 'static' && ['auto', 'color'].includes(state.view));
   $('#nine-axis-view').hidden = !motionPreview;
-  const framingPresets = () => {
-    const src = stage.source;
-    if (!src) return {};
-    const bodyRect = bodyReady ? bodyNineAxis.halfBodyRect() : null;
-    const headRect = (bodyReady ? bodyNineAxis.focusRect() : null) ?? (headReady ? nineAxis.focusRect() : null);
-    const half = bodyRect
-      ? () => bodyNineAxis.halfBodyRect()
-      : headRect
-        ? () => {
-            const b = (bodyReady ? bodyNineAxis.focusRect() : nineAxis.focusRect()) ?? headRect;
-            const top = Math.min(0, b.y - b.height * 0.32);
-            const bottom = Math.min(src.h, b.y + b.height * 1.95);
-            const frameW = Math.max(b.width * 1.2, (bottom - top) * 0.72);
-            return { x: b.x + b.width / 2 - frameW / 2, y: top, width: frameW, height: Math.max(1, bottom - top), anchorBottom: true, margin: 1 };
-          }
-        : () => ({ x: src.w * 0.12, y: 0, width: src.w * 0.76, height: src.h * 0.52, anchorBottom: true, margin: 1 });
-    const full = bodyReady && bodyNineAxis.fullBodyRect()
-      ? () => bodyNineAxis.fullBodyRect()
-      : () => ({ x: 0, y: 0, width: src.w, height: src.h, anchorBottom: false, margin: 1.04 });
-    return { half, full };
-  };
-  cameraFocus.configure(source?.layerDocument, framingPresets());
-  followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
-    follow && (bodyOwns ? bodyNineAxis.following : headFollows));
-  if (previous !== motionPreview) {
+
+  cameraFocus.configure(source?.docId, stage.source ? {
+    half: () => artworkHalfBodyRect(stage.source, bodyReady ? bodyNineAxis.framingHints() :
+      { headBounds: headReady ? nineAxis.doc?.view : undefined }),
+    full: () => artworkFullBodyRect(stage.source),
+  } : {});
+  followInput.configure(motionInput?.doc, following);
+  $('#effect-nine-axis').disabled = !motionInput;
+  if (following && previousInput && previousInput !== motionInput && Object.values(headMotion.pointerXY).some(Boolean))
+    followInput.refreshCoupling();
+  if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
   }
@@ -662,40 +688,74 @@ function syncMotionPreview(physicsPreview) {
 function syncPreviewEffects() {
   const source = state.source;
   const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
-  shadows.checked = state.shadowsEnabled;
-  shadows.disabled = !(source?.shadowBindings?.shadows?.length ||
-    (source && (nineAxis?.doc?.parts.some(part => part.shadow) || nineAxis?.projections?.length || bodyNineAxis?.hasShadows())));
+  const bound = projectionLayers(source?.shadowBindings, layers.frameLayers).filter(item => item.layer);
+  const baked = bound.some(item => item.layer.visible);
+  const native = !!layers.session && layers.owner?.docId === source?.docId && !!bound.length;
+  const gpuShadows = plan.backend === 'head' ? nineAxis.doc.parts.some(part => part.shadow) || nineAxis.projections.length :
+    plan.backend === 'body' && bodyNineAxis.hasShadows();
+  const available = plan.colorLayers && (gpuShadows || (plan.backend === 'static' && native));
+  const checked = plan.colorLayers && (available ? state.shadowsEnabled :
+    plan.backend === 'surface' ? state.shadowsEnabled && baked : plan.backend === 'static' && baked);
+  const failed = plan.backend === 'static' && shadowFailure && shadowFailure.source === source &&
+    shadowFailure.revision === layers.ackRevision && shadowFailure.session === layers.session;
+  const pending = !!(available && plan.backend === 'static' && !state.shadowsEnabled && !shadowPreview && !failed && baked);
+  projectionEditing = plan.colorLayers && (state.shadowsEnabled || !available || failed);
+  shadows.disabled = !available || state.busy || state.layerBusy || !!surfaces?.fetchController;
+  shadows.checked = failed ? !shadowPreview && baked : checked;
+  shadows.indeterminate = pending;
+  shadows.title = failed ? '无投影合成失败，点击重试' : pending ? '正在等待无投影合成图' :
+    !available && baked && plan.backend === 'static' ? '当前显示原生投影，连接 Krita 后可切换' : '';
+  const hidden = new Set(plan.backend === 'static' ? shadowPreview?.hidden : []);
+  if (!state.shadowsEnabled && (plan.mesh || plan.backend === 'surface')) {
+    for (const item of bound) hidden.add(normalizeLayerUuid(item.layer.uuid));
+    if (plan.mesh) {
+      for (const { userData: { part, layer } } of layers.gpu.meshes.values()) {
+        if (part?.shadow || layer?.projection) hidden.add(part?.uuid ?? layer?.uuid);
+      }
+    }
+  }
+  layers.hiddenByEffect = hidden;
+  const gpu = layers.gpu;
+  $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
   follow.checked = state.followHead;
-  follow.disabled = !source || (!nineAxis?.doc && !bodyNineAxis?.hasAuthoredAxes());
-  if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
+  if (nineAxis && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview();
 }
-async function redrawStatic(images) {
+function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
-  await stage.load(images);
+  stage.load(images);
   stage.zoom = zoom; stage.pan = pan;
+  cameraFocus.refit();
   stage.render();
 }
 async function updateShadowPreview() {
   const source = state.source;
-  const posed = () => nineAxis.active || (bodyNineAxis?.active && bodyNineAxis.doc);
-  if (!source || !baseImages || posed()) return;
-  const { session, revision } = layers;
-  const projections = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
-  const hidden = new Set(projections.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
+  const posed = () => plan.backend !== 'static';
+  if (pageState !== 'active' || !source || !baseImages || posed()) return;
+  const { session, ackRevision: revision } = layers;
+  if (layers.framePending) return;
+  const boundLayers = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
+  const hidden = new Set(boundLayers.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
   if (!hidden.size) {
-    shadowRequest = null;
+    shadowRequest = shadowFailure = null;
     if (shadowPreview) {
       shadowPreview = null;
-      await redrawStatic(baseImages);
+      redrawStatic(baseImages);
+      layers.render();
     }
     return;
   }
-  if ([shadowRequest, shadowPreview].some(item => item?.source === source && item.session === session && item.revision === revision)) return;
+  const key = JSON.stringify([...hidden].sort());
+  if ([shadowRequest, shadowFailure].some(item => item?.source === source && item.session === session && item.revision === revision && item.key === key)) return;
+  if (shadowPreview?.source === source && shadowPreview.session === session && shadowPreview.revision === revision && shadowPreview.key === key) {
+    shadowRequest = shadowFailure = null;
+    return;
+  }
+  shadowFailure = null;
   const rows = layers.layers.map(layer => hidden.has(layer.id) ? { ...layer, visible: false } : layer);
   if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
-  const request = shadowRequest = { source, session, revision };
+  const request = shadowRequest = { source, session, revision, key, hidden };
   const current = () => shadowRequest === request && state.source === source && layers.session === session &&
-    layers.revision === revision && !state.shadowsEnabled && !posed() && !state.surfaceActive;
+    layers.ackRevision === revision && !state.shadowsEnabled && !posed() && !surfaces?.active;
   try {
     const response = await fetch('./api/studio/layers/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -707,44 +767,55 @@ async function updateShadowPreview() {
     try {
       const color = await loadImage(url);
       if (!current()) return;
-      await redrawStatic({ ...baseImages, color });
-      shadowPreview = request;
+      redrawStatic({ ...baseImages, color });
+      shadowPreview = { ...request, color };
+      layers.render();
     } finally { URL.revokeObjectURL(url); }
   } catch (error) {
-    if (current()) toast(error.message);
+    if (current()) {
+      shadowFailure = request;
+      toast(error.message);
+      layers.render();
+    }
   } finally {
     if (shadowRequest === request) shadowRequest = null;
   }
 }
-projections = new ProjectionPanel(layers, () => state.source);
-const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=>layers.session?{session:layers.session,revision:layers.revision}:null, error:toast,
-  changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
-nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
+projections = new ProjectionPanel(layers, () => state.source, () => projectionEditing);
+surfaces = new SurfacePreview({ stage, source: () => state.source,
+  session: () => layers.session && !layers.framePending && !layers.hasLayerChanges ? {
+    session: layers.session, revision: layers.renderedRevision,
+    hidden: state.shadowsEnabled ? [] : projectionLayers(state.source?.shadowBindings, layers.layers)
+      .filter(item => item.layer?.visible).map(item => item.layer.id),
+  } : null,
+  restore() { if (baseImages) redrawStatic(shadowPreview ? { ...baseImages, color: shadowPreview.color } : baseImages); },
+  error: toast, changed: () => sync() });
+nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   couplingChanged: options => followInput.refreshCoupling(options),
   manualPoseChanged: () => followInput.stop(),
-  linkedPose: (pose, reset) => {
-    if (reset) bodyNineAxis.resetHeadPose();
-    else {
-      bodyNineAxis.pointerXY = { x: 0, y: 0 };
-      bodyNineAxis.receivePose(undefined, pose);
-    }
-  },
-  reloadProject: project => cameraFocus.focused || cameraFocus.moving
-    ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
-bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
+  levelChanged: level => {
+    const session = discovery.session;
+    if (session?.docId !== nineAxis.docId) return;
+    session.selection.nineLevel = level;
+    projectURL(session.project, session.selection);
+  } });
+bodyNineAxis = new BodyNineAxisPanel({ headMotion, stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
-  blocked: () => !!(state.busy || state.layerBusy || state.surfaceActive) });
-nineAxis.physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
+  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || surfaces?.active) });
+const physics = new PhysicsPanel(nineAxis, () => { sync(); requestStudioDraw(); });
+nineAxis.physics = physics;
+physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
 const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
 $('#effect-shadows').onchange = e => {
+  shadowFailure = null;
   state.shadowsEnabled = e.target.checked;
   nineAxis.showShadows = state.shadowsEnabled;
   bodyNineAxis.showShadows = state.shadowsEnabled;
   if (nineAxis.active) nineAxis.draw({ reuseXY: true });
   if (bodyNineAxis.active) bodyNineAxis.draw();
-  syncPreviewEffects();
+  layers.render();
 };
 $('#effect-nine-axis').onchange = e => {
   state.followHead = e.target.checked;
@@ -752,8 +823,8 @@ $('#effect-nine-axis').onchange = e => {
 };
 $('#effect-lighting').onchange = e => {
   state.lightingEnabled = e.target.checked;
-  if (!state.lightingEnabled) { if (state.tool === 'light') selectTool('move'); if (state.view === 'shading') selectView('lit'); }
-  stage.setLightingEnabled(state.lightingEnabled); sync();
+  if (!state.lightingEnabled) selectTool('move');
+  selectView(state.lightingEnabled ? 'lit' : 'color');
 };
 function showSource() {
   const source = state.source;
@@ -772,7 +843,9 @@ function showSource() {
   $("#refresh-project").hidden = !source?.project;
   $("#refresh-project").disabled = state.busy || state.layerBusy;
   for (const k of ["normal", "depth"]) {
-    $("#" + k + "-status").textContent = source?.[k]
+    const artifact = source?.docId && discovery.session?.docId === source.docId && discovery.session.artifacts.get(k);
+    $("#" + k + "-status").textContent = ['error', 'stale'].includes(artifact?.status)
+      ? artifact.error || '产物已过期' : source?.[k]
       ? source.project
         ? source.project.kind === 'example' ? "项目贴图 · 已绑定" : "管线产物 · 已绑定"
         : source[k].name || "已绑定"
@@ -810,81 +883,69 @@ function finish(id) {
   $("#loading").hidden = true;
   sync();
 }
-async function install(source, id, reset = true) {
-  // Rebinding invalidates preparations that have not reached active preview yet.
-  surfaces.clear();
-  if (!source.project) { void nineAxis.load(null); void bodyNineAxis.load(null); }
-  const urls = {};
-  try {
-    for (const k of ["color", "normal", "depth"])
-      if (source[k]) urls[k] = URL.createObjectURL(source[k]);
-    const entries = await Promise.all(
-      Object.entries(urls).map(async ([k, url]) => [k, await loadImage(url)]),
-    );
-    if (id !== state.generation) return;
-    const priorZoom = stage.zoom,
-      priorPan = [...stage.pan];
-    // Stage validates dimensions before replacing GPU resources. Failed bindings
-    // leave the active document and its existing maps intact.
-    const images = Object.fromEntries(entries);
-    await stage.load(images);
-    baseImages = images;
-    shadowPreview = shadowRequest = null;
-    if (!reset) {
-      stage.zoom = priorZoom;
-      stage.pan = priorPan;
-    }
-    if (reset) {
-      if (source.project?.folder !== state.source?.project?.folder || !state.source) {
-        state.shadowsEnabled = true;
-        state.followHead = false;
-      }
-      surfaces.clear();
-      state.waitingProject = null;
-      source.layerDocument = Symbol("document");
-      source.layerKey = "baseline";
-      source.originalColor = source.color;
-      source.savedLayers = source.layers;
-      source.mapBindings = new Map([
-        ["baseline", { normal: source.normal, depth: source.depth }],
-      ]);
-      state.lightingEnabled = source.project?.previewMode !== 'mask';
-    }
-    state.source = source;
-    // Generated maps are data only. First lighting entry always uses an active
-    // studio preset; later layer/workspace updates preserve the user's settings.
-    if (reset || (source.normal && !source.lightingInitialized)) {
-      const key = initialPreset(source);
-      state.settings = { ...presets[key].values };
-      $("#preset").value = key;
-      source.lightingInitialized = !!source.normal;
-    }
-    if (reset) selectTool("move");
-    apply();
-    stage.setLightingEnabled(state.lightingEnabled);
-    selectView(
-      source.normal
-        ? reset || state.view === "color"
-          ? "lit"
-          : state.view === "depth" && !source.depth
-            ? "lit"
-            : state.view
-        : "color",
-    );
-    showSource();
-    if (source.project) projectURL(source.project);
-    else {
-      const u = new URL(location.href);
-      for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
-      if (source.sample) u.searchParams.set("name", source.sample);
-      history.replaceState(null, "", u);
-    }
-    if (reset) void layers.open(source);
-  } finally {
-    Object.values(urls).forEach(URL.revokeObjectURL);
+async function decodeImages(source) {
+  const keys = ['color', 'normal', 'depth'].filter(key => source[key]);
+  return Object.fromEntries(await Promise.all(keys.map(async key => [key, await imageFromBlob(source[key])])));
+}
+
+function install(source, images, { reset = true, workspace = state.workspace } = {}) {
+  const priorZoom = stage.zoom, priorPan = [...stage.pan];
+  // The stage validates dimensions and reads pixels before replacing the active frame.
+  stage.load(images);
+  baseImages = images;
+  shadowPreview = shadowRequest = shadowFailure = null;
+  if (source.docId && source.docId === state.source?.docId) {
+    stage.zoom = priorZoom;
+    stage.pan = priorPan;
   }
+  if (reset) {
+    if (source.project?.folder !== state.source?.project?.folder || !state.source) {
+      state.shadowsEnabled = true;
+      state.followHead = false;
+    }
+    state.waitingProject = null;
+    source.docId ??= Symbol("document");
+    if (source.docId !== state.source?.docId) { headMotion.reset(); followInput.stop(); }
+    source.layerKey = "baseline";
+    source.originalColor = source.color;
+    source.savedLayers = source.layers;
+    source.mapBindings = new Map([
+      ["baseline", { normal: source.normal, depth: source.depth, normalImage: images.normal, depthImage: images.depth }],
+    ]);
+    state.lightingEnabled = source.project?.previewMode !== 'mask';
+  }
+  state.source = source;
+  state.workspace = workspace;
+  surfaces.clear();
+  // Generated maps are data only. First lighting entry always uses an active
+  // studio preset; later layer/workspace updates preserve the user's settings.
+  if (reset) {
+    const key = initialPreset(source);
+    state.settings = { ...presets[key].values };
+    $("#preset").value = key;
+  }
+  if (reset) selectTool("move");
+  apply();
+  if (reset) selectView('auto');
+  else if (state.view !== 'auto' && !plan.channels[state.view]) selectView('color');
+  showSource();
+  if (source.project) projectURL(source.project, source.selection);
+  else {
+    const u = new URL(location.href);
+    for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
+    if (source.sample) u.searchParams.set("name", source.sample);
+    history.replaceState(null, "", u);
+  }
+  if (reset) void layers.open(source);
+}
+function closeDiscovery() {
+  discovery.close();
+  physics.clear();
+  void nineAxis.load(null, false, null);
+  void bodyNineAxis.load(null, null);
 }
 $("#close-document").onclick = () => {
+  closeDiscovery();
   surfaces.clear();
   layers.clear();
   state.generation++;
@@ -893,12 +954,10 @@ $("#close-document").onclick = () => {
   state.source = null;
   state.shadowsEnabled = true;
   state.followHead = false;
-  baseImages = shadowPreview = shadowRequest = null;
+  baseImages = shadowPreview = shadowRequest = shadowFailure = null;
   state.waitingProject = null;
   $("#loading").hidden = true;
   stage.clear();
-  void nineAxis.load(null);
-  void bodyNineAxis.load(null);
   selectTool("move");
   selectView("color");
   showSource();
@@ -907,14 +966,13 @@ $("#close-document").onclick = () => {
   u.searchParams.delete("sample");
   u.searchParams.delete("project");
   u.searchParams.delete("folder");
-  u.searchParams.delete('preview');
+  for (const key of ['preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
 // Files are not opened by dropping; keep a stray drop from navigating away from the editor.
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 async function openJianma() {
-  layers.clear();
   const id = begin("正在打开 Jianma…");
   try {
     const [kra, normal, depth] = await Promise.all([
@@ -923,8 +981,10 @@ async function openJianma() {
       blob("./studio-asset?sample=jianma&kind=depth"),
     ]);
     if (id !== state.generation) return;
-    const source = await openDocument(new File([kra], "jianma-assembled.kra"));
-    await install({ ...source, normal, depth, sample: "jianma" }, id);
+    const source = await openDocument(new File([kra], "jianma-assembled.kra"), pageLifetime.signal);
+    const candidate = { ...source, normal, depth, sample: "jianma" };
+    const images = await decodeImages(candidate);
+    if (id === state.generation) { install(candidate, images); closeDiscovery(); }
   } catch (e) {
     if (id === state.generation) toast(e.message);
   } finally {
@@ -932,85 +992,213 @@ async function openJianma() {
   }
 }
 let projectListGeneration = 0;
-// A project is a whole task folder: one listed from the run directory, or one imported
-// from elsewhere on the server. Edits stay in this page; nothing is written back.
-async function openProject(folder, preview, workspace, refresh = false) {
-  const id = begin("正在打开项目…", true);
-  try {
-    const params = new URLSearchParams(location.search);
-    const nineStage = params.get('nineStage');
-    const nineSelection = nineStage ? { nineStage } : {};
-    let project = await get(
-      "./api/studio/project?" + new URLSearchParams({ folder, ...nineSelection, ...(preview ? { preview } : {}) }),
-    );
-    // Load the complete available document once. Shadow visibility is edited
-    // in its native graph, never by reopening another base from a selector.
-    if (project.previewMode === 'normal-depth' && project.previewModes.mask) {
-      project = await get('./api/studio/project?' + new URLSearchParams({ folder, ...nineSelection, preview: project.previewModes.mixed ? 'mixed' : 'mask' }));
-    }
-    if (id !== state.generation) return;
-    void nineAxis.load(project);
-    if (!project.files.document.available) {
-      if (!state.source) {
-        state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
-        showSource();
-        projectURL(project);
-        $("#task-dialog").close();
-      }
-      throw Error(project.name + "：角色组装结果尚未生成");
-    }
-    const read = (kind) => {
-      const file = project.files[kind];
-      return file.available
-        ? blob("./studio-artifact?" + new URLSearchParams({ folder: project.folder, path: file.path, version: file.version }))
-        : null;
-    };
-    const sameDocument = !refresh && state.source?.project?.folder === project.folder &&
-      state.source.project.files.document.path === project.files.document.path &&
-      state.source.project.files.document.version === project.files.document.version;
-    const [document, normal, depth, bindings] = await Promise.all([
-      read("document"),
-      read("normal"),
-      read("depth"),
-      read('bindings'),
-    ]);
-    if (id !== state.generation) return;
-    const source = sameDocument && preview ? { ...state.source } : await openDocument(
-      new File([document], project.files.document.path.split("/").at(-1)));
-    if (id !== state.generation) return;
-    const shadowBindings = bindings ? JSON.parse(await bindings.text()) : null;
-    if (shadowBindings && (shadowBindings.version !== 2 || !Array.isArray(shadowBindings.shadows))) throw Error('投影关系产物无效');
-    const selectedWorkspace = workspace ?? params.get('workspace');
-    state.workspace = workspaces.includes(selectedWorkspace) ? selectedWorkspace : (project.previewMode === 'mask' ? 'mask' : 'lighting');
-    const preserve = sameDocument && !!preview;
-    const maps = { normal, depth };
-    if (preserve) {
-      source.mapBindings.set('baseline', { ...maps });
-      if (source.layerKey !== 'baseline' && !projectionOnlyEdit(shadowBindings, source.nativeBaseline, source.layers)) {
-        maps.normal = null; maps.depth = null;
-      }
-    }
-    await install({ ...source, ...maps, shadowBindings, project }, id, !preserve);
-    if (id === state.generation) {
-      void bodyNineAxis.load(project);
-      $("#task-dialog").close();
-    }
-  } catch (e) {
-    if (id === state.generation) {
-      $("#project-status").textContent = e.message;
-      toast(e.message);
-    }
-  } finally {
-    finish(id);
-  }
+function manifest(folder, selection, signal) {
+  const query = new URLSearchParams({ folder });
+  for (const key of ['preview', 'nineStage']) if (selection[key]) query.set(key, selection[key]);
+  return get('./api/studio/project?' + query, signal);
 }
-// A project from the run directory is addressed by name; an imported one by its folder.
-function projectURL(project) {
+
+function reloadBlocked() {
+  return layers.undo.length || layers.redo.length || layers.pending || nineAxis.editing;
+}
+
+async function deliverModels(session, project, force = false) {
+  const { docId } = session;
+  const bindings = session.artifacts.get('bindings');
+  const bindingsVersion = bindings?.status === 'ready' && bindings.key === revision(project.files?.bindings) ? project.files.bindings.version : null;
+  nineAxis.selectionIntent = session.selection;
+  async function head() {
+    await session.update('nineAxis', project.nineAxis, async entry => {
+      const current = nineAxis.docId === docId;
+      if (!force && current && !nineAxis.loadError && entry?.available && nineAxis.doc && nineAxis.project.nineAxis.path === entry.path && nineAxis.version === entry.version) return;
+      const retained = () => Object.assign(Error('头部有新版本，已保留当前编辑'), { artifactStatus: 'stale' });
+      if (!force && current && nineAxis.editing) throw retained();
+      const previous = nineAxis.doc;
+      const installed = await nineAxis.refresh(project, docId, force, bindingsVersion);
+      if (!session.active) return;
+      if (previous !== nineAxis.doc) physics.clear();
+      if (nineAxis.loadError) throw nineAxis.loadError;
+      if (entry?.available && !installed) throw retained();
+    });
+    if (!session.active) return;
+    const doc = nineAxis.doc;
+    const matchesHead = doc && nineAxis.project?.nineAxis?.path === project.nineAxis?.path && nineAxis.version === project.nineAxis?.version;
+    const attachment = entry => !matchesHead && entry?.available
+      ? { ...entry, available: false, status: 'stale', error: '等待匹配的头部模型' } : entry;
+    const coupling = session.update('headCoupling', attachment(project.headCoupling), async entry => {
+      let value = null;
+      try {
+        if (entry?.available) value = validateHeadCouplingDocument(await (await artifactResponse(project.folder, entry)).json());
+      } catch (error) {
+        if (session.active && nineAxis.doc === doc && nineAxis.couplingDoc) nineAxis.setCoupling(null);
+        throw error;
+      }
+      if (session.active && nineAxis.doc === doc) nineAxis.setCoupling(doc?.headRoll ? value : null);
+    }, doc);
+    await deliveries([coupling, session.update('physics', attachment(project.physics), entry => physics.load(project, doc, entry), doc)]);
+  }
+  async function body() {
+    const entry = project.bodyGeometryVersion ? { ...project.bodyNineAxis, version: project.bodyGeometryVersion } : project.bodyNineAxis;
+    const geometry = session.update('bodyNineAxis', entry, async () => {
+      await bodyNineAxis.load(project, docId, entry, bindingsVersion);
+      if (bodyNineAxis.loadError) throw bodyNineAxis.loadError;
+    });
+    const records = project.bodyRecords ?? {};
+    for (const key of session.artifacts.keys()) {
+      if (key.startsWith('body.') && !Object.hasOwn(records, key.slice(5))) session.artifacts.delete(key);
+    }
+    const loadRecord = async ([name, record]) => {
+      const result = await session.update('body.' + name, record, () => record.available
+        ? get('./api/studio/body-nine-axis/record?' + new URLSearchParams({
+            folder: project.folder, model: entry.path, key: name, version: record.version,
+          })) : undefined);
+      await geometry;
+      if (session.active && bodyNineAxis.doc && bodyNineAxis[name] !== result.value) {
+        bodyNineAxis.installRecord(name, result.value);
+        if (name === 'rig') cameraFocus.refit();
+      }
+    };
+    await deliveries([geometry, ...Object.entries(records).map(loadRecord)]);
+  }
+  await deliveries([head(), body()]);
+}
+
+async function updateProjectionLayers(session, project) {
+  const record = session.artifacts.get('bindings');
+  const version = record?.status === 'ready' ? project.files.bindings.version : null;
+  const body = { ...project.bodyNineAxis, version: project.bodyGeometryVersion ?? project.bodyNineAxis?.version };
+  await deliveries([[nineAxis, 'nine-axis', project.nineAxis], [bodyNineAxis, 'body-nine-axis', body]].map(([panel, kind, entry]) => {
+    if (panel.docId !== session.docId || !panel.doc || !entry?.available || panel.version !== entry.version) return;
+    return session.update(kind + '.projections', version ? project.files.bindings : null,
+      () => refreshModelProjections(panel, project, kind, entry, version), panel.doc);
+  }));
+}
+
+function reportArtifacts(session) {
+  const labels = { nineAxis: '头部九轴', bodyNineAxis: '身体九轴', physics: '物理', headCoupling: '头部联动', normal: '法线', depth: '深度', bindings: '投影关系' };
+  const issues = Object.entries(session.statuses())
+    .filter(([, entry]) => ['error', 'stale'].includes(entry.status))
+    .map(([key, entry]) => (labels[key] ?? key) + ' · ' + (entry.error || '产物已过期'));
+  if (session.deferred) issues.unshift('画稿有新版本，已保留当前编辑');
+  $('#artifact-status').textContent = issues.join(' ／ ');
+  $('#artifact-status').hidden = !issues.length;
+}
+
+function commitProject(candidate, workspace) {
+  const { session, source, images } = candidate;
+  install(source, images, { workspace });
+  return discovery.attach(session, () => deliverModels(session, source.project).finally(() => {
+    if (session.active) { reportArtifacts(session); showSource(); }
+  }));
+}
+
+async function reconcile(session, project, retry) {
+  if (state.projectOpening) return;
+  const previous = session.project;
+  if (session.rejectedDocument === revision(project.files.document)) project = fallbackProject(project, previous.nineAxis.error);
+  if (!state.source || revision(previous.files.document) !== revision(project.files.document)) {
+    session.deferred = !!state.source && !!reloadBlocked();
+    reportArtifacts(session);
+    if (session.deferred || !project.files.document.available) {
+      if (state.source) {
+        const headMatches = revision(previous.nineAxis) === revision(project.nineAxis);
+        const bodyMatches = previous.bodyGeometryVersion === project.bodyGeometryVersion && previous.bodyNineAxis?.path === project.bodyNineAxis?.path;
+        await deliverModels(session, { ...previous,
+          physics: headMatches ? project.physics : previous.physics, headCoupling: headMatches ? project.headCoupling : previous.headCoupling,
+          bodyRecords: bodyMatches ? project.bodyRecords : previous.bodyRecords });
+      }
+      return;
+    }
+    const candidate = await prepareDocument(project, session.selection, !retry, pageLifetime.signal);
+    if (!session.active || state.projectOpening || reloadBlocked()) return;
+    if (state.source && revision(previous.files.document) === revision(candidate.source.project.files.document)) {
+      // A corrupt optional model KRA fell back to the already installed base.
+      session.rejectedDocument = candidate.session.rejectedDocument;
+      project = candidate.source.project;
+    } else {
+      await commitProject(candidate, state.workspace);
+      return;
+    }
+  }
+  session.deferred = false;
+  session.project = state.source.project = project;
+  const updateMaps = async () => {
+    const maps = await readMaps(session, project, baseImages.color, !retry);
+    if (!session.active) return;
+    const source = state.source;
+    source.shadowBindings = maps.bindings;
+    source.mapBindings.set('baseline', { normal: maps.normal?.blob, depth: maps.depth?.blob, normalImage: maps.normal?.image, depthImage: maps.depth?.image });
+    const valid = source.layerKey === 'baseline' || projectionOnlyEdit(maps.bindings, source.nativeBaseline, source.layers);
+    const normal = valid && maps.normal, depth = valid && maps.depth;
+    if (source.normal !== normal?.blob || source.depth !== depth?.blob) {
+      source.normal = normal?.blob; source.depth = depth?.blob;
+      baseImages = { color: baseImages.color, normal: normal?.image, depth: depth?.image };
+      shadowPreview = shadowRequest = shadowFailure = null;
+      if (surfaces.active || surfaces.fetchController) surfaces.clear();
+      redrawStatic(baseImages);
+      if ((!normal && ['lit', 'normal', 'split', 'shading'].includes(state.view)) || (!depth && state.view === 'depth')) selectView('color');
+      if (!normal && state.tool === 'light') selectTool('move');
+    }
+  };
+  await deliveries([updateMaps(), deliverModels(session, project)]);
+  if (session.active) await updateProjectionLayers(session, project);
+  if (session.active) { reportArtifacts(session); showSource(); }
+}
+
+const discovery = new ProjectDiscovery(async (session, signal) => {
+  const { folder } = session.project;
+  try { return await manifest(folder, session.selection, signal); }
+  catch (error) {
+    if (error.status !== 400 || !['mixed', 'mask'].includes(session.selection.preview)) throw error;
+    return manifest(folder, { ...session.selection, preview: null }, signal);
+  }
+}, reconcile,
+  error => toast(error.message));
+nineAxis.restoreModel = async () => {
+  const session = discovery.session;
+  if (!session) return;
+  await session.pending;
+  if (!session.active) return;
+  session.artifacts.delete('nineAxis');
+  return discovery.refresh(() => deliverModels(session, session.project, true));
+};
+
+async function openProject(folder, selection = {}) {
+  if (discovery.session?.project.folder === folder && state.source) {
+    if (state.projectOpening) finish(++state.generation);
+    await discovery.refresh(); $('#task-dialog').close(); return;
+  }
+  const id = begin('正在打开项目…', true);
+  try {
+    await consistentRead(async retry => {
+      const project = await manifest(folder, selection);
+      if (id !== state.generation) return;
+      if (!project.files.document.available) {
+        if (!state.source) {
+          discovery.attach(new ProjectSession(project, selection));
+          state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
+          showSource(); projectURL(project, selection); $('#task-dialog').close();
+        }
+        throw Error(project.name + '：角色组装结果尚未生成');
+      }
+      const candidate = await prepareDocument(project, selection, !retry, pageLifetime.signal);
+      if (id !== state.generation) return;
+      const requested = new URLSearchParams(location.search).get('workspace');
+      const workspace = workspaces.includes(requested) ? requested : project.previewMode === 'mask' ? 'mask' : 'lighting';
+      $('#task-dialog').close();
+      commitProject(candidate, workspace);
+    });
+  } catch (error) {
+    if (id === state.generation) { $('#project-status').textContent = error.message; toast(error.message); }
+  } finally { finish(id); }
+}
+
+function projectURL(project, selection = {}) {
   const u = new URL(location.href);
-  for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
+  for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
   if (project.inDirectory) u.searchParams.set('project', project.name);
   else u.searchParams.set('folder', project.folder);
-  if (project.previewMode) u.searchParams.set('preview', project.previewMode);
+  for (const key of ['preview', 'nineStage', 'nineLevel']) if (selection[key]) u.searchParams.set(key, selection[key]);
   history.replaceState(null, '', u);
 }
 // The base folder the project list reads lives in this browser only; without one, or once
@@ -1050,6 +1238,7 @@ async function chooseProject() {
   try {
     let base = projectBase(), response = await fetch('./api/studio/projects?' + new URLSearchParams(base ? { dir: base } : {}));
     let data = await response.json();
+    if (generation !== projectListGeneration) return;
     if (response.status === 404 && data.missing && base) {
       // The stored base is gone: forget it and fall back to the run directory.
       setProjectBase(''); base = '';
@@ -1099,22 +1288,13 @@ $('#project-name-form').onsubmit = async e => {
 for (const el of document.querySelectorAll('#open-task, [data-open-task]')) el.onclick = chooseProject;
 $('#project-base-choose').onclick = () => void chooseProjectBase();
 $('#project-base-reset').onclick = () => { setProjectBase(''); void chooseProject(); };
-$("#retry-project").onclick = () => {
-  if (state.waitingProject && !state.busy)
-    void openProject(state.waitingProject.folder);
-};
-$("#refresh-project").onclick = () => {
-  if (state.source?.project && !state.busy && !state.layerBusy) {
-    const { folder, previewMode } = state.source.project;
-    void openProject(folder, previewMode, state.workspace, true);
-  }
-};
+$("#retry-project").onclick = $("#refresh-project").onclick = () => void discovery.refresh();
 for (const button of document.querySelectorAll('[data-workspace]')) button.onclick = () => {
   const workspace = button.dataset.workspace;
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
   selectTool('move');
   state.workspace = workspace;
-  if (workspace !== 'lighting' && state.view === 'shading') selectView(state.source?.normal ? 'lit' : 'color');
+  if (workspace !== 'lighting' && (surfaces.active || surfaces.fetchController)) surfaces.close();
   const u = new URL(location.href); u.searchParams.set('workspace', workspace); history.replaceState(null, '', u);
   sync();
 };
@@ -1124,28 +1304,62 @@ sync();
 async function openRequested() {
   const name = requested.get('project') || (requested.get('name') !== 'jianma' && requested.get('name'));
   const folder = requested.get('folder') || (name && (await get('./api/settings')).directory.replace(/[\\/]$/, '') + '/' + name);
-  if (folder) return openProject(folder, requested.get('preview'));
+  if (pageState === 'closed') return;
+  if (folder) return openProject(folder, Object.fromEntries(['preview', 'nineStage', 'nineLevel'].map(key => [key, requested.get(key)])));
   void chooseProject();
 }
 if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
 else void openRequested().catch(error => toast(error.message));
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
+  if (pageState === 'closed') return;
+  pageState = event.persisted ? 'paused' : 'closed';
+  stage.pause();
+  discovery.pause();
+  layers.pause();
+  surfaces.pause();
+  shadowRequest = null;
+  clearTimeout(toast.timer);
+  $("#toast").classList.remove("visible");
+  cancelAnimationFrame(frame);
+  if (frame) apply(true);
+  frame = 0;
+  followInput.stop();
+  pointer = null;
+  nineAxis.viewDrag?.();
+  nineAxis.endPadDrag();
+  bodyNineAxis.clearLeanKeys();
+  physics.pauseClock();
+  cancelAnimationFrame(studioFrame);
+  studioFrame = undefined;
+  if (event.persisted) return;
+  state.generation++;
+  projectListGeneration++;
+  pageLifetime.abort();
+  closeDiscovery();
   surfaces.clear();
   layers.clear(true);
-  cancelAnimationFrame(frame);
-  nineAxis.clear();
-  bodyNineAxis.clear();
-  followInput.stop();
-  cancelAnimationFrame(studioFrame);
+  state.source = baseImages = shadowPreview = shadowFailure = null;
   stage.dispose();
+});
+window.addEventListener("pageshow", event => {
+  if (!event.persisted || pageState !== 'paused') return;
+  pageState = 'active';
+  stage.resume();
+  sync();
+  layers.resume();
+  surfaces.resume();
+  void discovery.resume();
+  requestStudioDraw();
 });
 window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),
   bodyNineAxis: bodyNineAxis.diagnostics(),
   motionPreview,
+  presentation: plan.backend,
+  artifacts: discovery.session?.statuses(),
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
-  physics: nineAxis.physics.diagnostics(),
+  physics: physics.diagnostics(),
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,
@@ -1157,7 +1371,8 @@ window.studioDiagnostics = () => ({
   projections: state.source?.shadowBindings?.shadows?.length || 0,
   layers: state.source?.layers?.length || 0,
   layerSession: layers.session,
-  layerRevision: layers.revision,
+  layerRevision: layers.ackRevision,
+  layerRenderedRevision: layers.renderedRevision,
   layerBusy: state.layerBusy || layers.pending,
   layerKey: state.source?.layerKey === "baseline" ? "baseline" : "edited",
   layerStates: layers.layers.map(
@@ -1185,7 +1400,7 @@ window.studioDiagnostics = () => ({
   settings: { ...state.settings },
   lightingEnabled: state.lightingEnabled,
   effects: { shadows: state.shadowsEnabled, follow: state.followHead, shadowOverlay: !!shadowPreview, posed: stage.posed },
-  view: state.view,
+  view: plan.channel,
   tool: state.tool,
   busy: state.busy,
   source: stage.source

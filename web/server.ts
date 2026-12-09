@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from 'node:http';
-import { readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
+import { open, readFile, readdir, mkdir, mkdtemp, lstat, rm, writeFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,10 +28,9 @@ import { checkKnowledge, defaultKnowledgeDirectory } from '../.agents/skills/liv
 import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
 import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
 import { LayerCompositor } from './layer-compositor.ts';
-import { isStudioPath, studioProject } from './studio-project.ts';
-import { saveNineAxis } from './nine-axis-save.ts';
+import { artifactVersion, isStudioPath, studioProject } from './studio-project.ts';
 import { NineAxisMaterials } from './nine-axis-materials.ts';
-import { BodyNineAxisMaterials } from './body-nine-axis-materials.ts';
+import { BodyNineAxisMaterials, bodyStudioRecord } from './body-nine-axis-materials.ts';
 import { studioCatalog, studioAsset, studioReviews, saveStudioReview } from './studio.ts';
 import { createUpdateCheck } from './update-check.ts';
 import { installedVersion } from '../.agents/skills/live2d-maker/shared/version.ts';
@@ -226,11 +225,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           else json({ error: 'Not found' }, 404);
           return;
         }
+        if (path.startsWith('/api/studio/nine-axis/')) { json({ error: 'Not found' }, 404); return; }
         const value = await body(request);
-        if (path === '/api/studio/nine-axis/save') {
-          const { directory } = await studioFolder(value.folder ?? '');
-          json(await saveNineAxis(directory, value)); return;
-        }
         if (value.dir !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         if (path === '/api/config/environment' || path === '/api/config/environment/preview') {
           try { json(await (path.endsWith('/preview') ? environment.preview(value) : environment.save(value))); }
@@ -432,7 +428,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       }
       if (path === '/api/studio/layers') { json({ available: compositor.available, engine: 'Krita' }); return; }
       if (path === '/studio-surface-asset') {
-        const file = await compositor.surfaceAsset(url.searchParams.get('session') ?? '', Number(url.searchParams.get('revision')), url.searchParams.get('file') ?? '');
+        const file = await compositor.surfaceAsset(url.searchParams.get('session') ?? '', Number(url.searchParams.get('revision')), url.searchParams.get('file') ?? '', url.searchParams.get('variant') ?? '');
         await lstat(file);
         response.writeHead(200, { 'Content-Type': 'image/png' });
         createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
@@ -449,8 +445,8 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       if (path === '/api/studio/nine-axis/materials' || path === '/api/studio/nine-axis/texture') {
         const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
         if (path.endsWith('/materials')) {
-          const built = await nineMaterials.get(directory, url.searchParams.get('path') ?? '', url.searchParams.get('scene') === 'studio');
-          json({ doc: built.doc, author: built.author, coupling: built.coupling, version: built.version, document: built.doc.source?.document, revision: built.sourceRevision,
+          const built = await nineMaterials.get(directory, url.searchParams.get('path') ?? '', url.searchParams.get('scene') === 'studio', url.searchParams.get('bindings'));
+          json({ doc: built.doc, coupling: built.coupling, version: built.version, document: built.doc.source?.document, revision: built.sourceRevision,
             studioLayers: built.studioLayers,
             paintStack: built.paintStack,
             textures: [...built.doc.parts, ...(built.studioLayers ?? [])].map((_, index) => './api/studio/nine-axis/texture?' + new URLSearchParams({ folder: directory, key: built.key, index: String(index) })) });
@@ -459,10 +455,21 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const file = nineMaterials.texture(directory, url.searchParams.get('key') ?? '', Number(url.searchParams.get('index')));
         response.writeHead(200, { 'Content-Type': 'image/png' }); createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
       }
+      if (path === '/api/studio/body-nine-axis/record') {
+        const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
+        try {
+          const value = await bodyStudioRecord(directory, url.searchParams.get('model') ?? '', url.searchParams.get('key') ?? '', url.searchParams.get('version') ?? '');
+          json(value);
+        } catch (error) {
+          if ((error as { status?: number }).status === 409 || (error as NodeJS.ErrnoException).code === 'ENOENT') json({ error: '身体记录版本已变化' }, 409);
+          else throw error;
+        }
+        return;
+      }
       if (path === '/api/studio/body-nine-axis/materials' || path === '/api/studio/body-nine-axis/texture') {
         const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
         if (path.endsWith('/materials')) {
-          json(await bodyMaterials.get(directory, url.searchParams.get('path') ?? ''));
+          json(await bodyMaterials.get(directory, url.searchParams.get('path') ?? '', url.searchParams.get('scene') === 'studio', url.searchParams.get('bindings')));
           return;
         }
         const file = bodyMaterials.texture(directory, url.searchParams.get('key') ?? '',
@@ -480,13 +487,32 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         // Only the studio's fixed outputs are readable, wherever the folder is.
         const selected = url.searchParams.get('path') ?? '';
         if (!isStudioPath(selected)) throw new Error('工作台只读取角色组装、光照、投影与九轴产物');
-        const file = await safePath(directory, selected);
-        if (!(await lstat(file)).isFile()) throw new Error('产物不是文件');
+        const expected = url.searchParams.get('version');
+        let file: string, bytes: Buffer | undefined;
+        try {
+          file = await safePath(directory, selected);
+          const handle = await open(file, 'r');
+          try {
+            const before = await handle.stat();
+            if (!before.isFile()) throw Error('产物不是文件');
+            if (expected !== null) {
+              if (artifactVersion(before) !== expected) { json({ error: '产物版本已变化' }, 409); return; }
+              bytes = await handle.readFile();
+              const after = await handle.stat();
+              if (artifactVersion(after) !== expected || before.ctimeMs !== after.ctimeMs) { json({ error: '读取期间产物已变化' }, 409); return; }
+            }
+          } finally { await handle.close(); }
+        } catch (error) {
+          if (expected !== null && (error as NodeJS.ErrnoException).code === 'ENOENT') { json({ error: '产物已移除' }, 409); return; }
+          throw error;
+        }
         if (extname(file).toLowerCase() === '.mp4') {
-          await streamMediaFile(file, 'video/mp4', request, response); return;
+          await streamMediaFile(file, 'video/mp4', request, response, bytes); return;
         }
         response.writeHead(200, { 'Content-Type': extname(file).toLowerCase() === '.png' ? 'image/png' : extname(file).toLowerCase() === '.json' ? 'application/json' : 'application/octet-stream' });
-        createReadStream(file).on('error', () => response.destroy()).pipe(response); return;
+        if (bytes) response.end(bytes);
+        else createReadStream(file).on('error', () => response.destroy()).pipe(response);
+        return;
       }
       if (path === '/api/studio/projects') {
         const list = await studioProjects(url.searchParams.get('dir'));
@@ -533,13 +559,17 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       for (const name of ['common.js', 'y.js', 'x.js', 'z.js', 'lean.js', 'index.js']) {
         staticFiles['/studio/body-pose/' + name] = '../.agents/skills/live2d-maker/shared/body-pose/' + name;
       }
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js', 'camera-focus.js', 'nine-axis-follow.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'model-projections.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
+      // The shell is identical for every project. Allow history navigation to
+      // retain its live workbench while ordinary HTTP loads revalidate it.
+      if (path === '/studio') response.setHeader('Cache-Control', 'private, no-cache');
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
       response.end(await readFile(join(root, 'web', staticFiles[path])));
     } catch (error) {
       if (response.headersSent) { response.destroy(); return; }
+      if ((error as { status?: number }).status === 409) { json({ error: (error as Error).message }, 409); return; }
       json({ error: (error as NodeJS.ErrnoException).code === 'EEXIST' ? '任务名已存在，请选择该任务续跑或使用新名称' : (error as Error).message }, 400);
     }
   });

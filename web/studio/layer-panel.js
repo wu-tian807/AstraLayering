@@ -28,12 +28,13 @@ async function api(operation, data) {
   return value;
 }
 export class LayerPanel {
-  constructor({ composite, changed, busy, error, rendered, livePreview }) {
-    this.callbacks = { composite, changed, busy, error, rendered, livePreview };
+  constructor({ composite, changed, busy, error, rendered, graphReady, gpu, canEdit }) {
+    this.callbacks = { composite, changed, busy, error, rendered, graphReady, gpu, canEdit };
     this.epoch = 0;
     this.layers = [];
     this.original = [];
-    this.ack = [];
+    this.ackFrame = null;
+    this.renderedRevision = null;
     this.collapsed = new Set();
     this.undo = [];
     this.redo = [];
@@ -85,21 +86,42 @@ export class LayerPanel {
       this.queue();
     };
     $("#layer-retry").onclick = () => {
-      if (this.owner) void this.open({ ...this.owner, layerKey: "reopen" });
+      if (this.retryAction === "frame") void this.flush();
+      else if (this.owner && !this.loading) void this.connect(this.owner);
     };
     this.render();
   }
-  get isLivePreview() {
-    return !!this.callbacks.livePreview?.();
-  }
+  get gpu() { return this.callbacks.gpu(); }
+  get isLivePreview() { return !!this.gpu; }
   get editable() {
-    return this.layers.length > 0 && (!!this.session || this.isLivePreview);
+    return this.layers.length > 0 && this.callbacks.canEdit() && (!!this.session || this.isLivePreview);
+  }
+  get ackRevision() {
+    return this.ackFrame?.revision ?? null;
+  }
+  get framePending() {
+    return this.ackRevision !== this.renderedRevision;
+  }
+  get hasLayerChanges() {
+    return !!this.ackFrame && stateKey(this.layers) !== stateKey(this.ackFrame.layers);
   }
   release(session) {
     if (session) void api("close", { session }).catch(() => {});
   }
+  pause() {
+    this.paused = true;
+    this.gesture = false;
+    clearTimeout(this.timer);
+    this.frameRead?.abort();
+  }
+  resume() {
+    this.paused = false;
+    this.render();
+    if (!this.working) this.syncStaticComposite();
+  }
   clear(beacon = false) {
     this.epoch++;
+    this.frameRead?.abort();
     clearTimeout(this.timer);
     if (this.session) {
       if (beacon)
@@ -113,15 +135,18 @@ export class LayerPanel {
     }
     this.session = null;
     this.owner = null;
+    this.renderedLayers = [];
     this.layers = [];
     this.original = [];
-    this.ack = [];
+    this.ackFrame = null;
+    this.renderedRevision = null;
     this.undo = [];
     this.redo = [];
     this.selected = null;
     this.collapsed.clear();
     this.loading = this.working = this.gesture = false;
     this.message = "";
+    this.retryAction = null;
     this.callbacks.busy(false);
     this.render();
   }
@@ -153,11 +178,17 @@ export class LayerPanel {
       };
     });
     this.original = layerState(this.layers);
-    this.ack = this.original;
+    this.renderedLayers = this.original;
     this.selected = this.layers.find((l) => !l.mask)?.id ?? null;
+    return this.connect(owner);
+  }
+  async connect(owner) {
+    if (this.session) this.release(this.session);
+    this.session = this.ackFrame = null;
     const epoch = this.epoch;
     this.loading = true;
     this.message = "正在读取图层与蒙版…";
+    this.callbacks.graphReady?.();
     this.render();
     try {
       const availability = await fetch("./api/studio/layers").then((r) =>
@@ -213,13 +244,14 @@ export class LayerPanel {
           });
         });
       this.session = data.session;
-      this.revision = data.revision;
+      this.ackFrame = data;
+      this.renderedRevision = stateKey(this.renderedLayers) === stateKey(this.original) && owner.layerKey === 'baseline' ? data.revision : null;
       this.original = layerState(data.layers);
-      this.ack = this.original;
+      if (this.renderedRevision !== null) this.renderedLayers = this.original;
       this.layers = data.layers.map((layer) => {
         const key = normalizeLayerUuid(layer.uuid ?? layer.id);
         const patch = key ? localDiffs.get(key) : null;
-        return patch ? { ...layer, ...patch } : layer;
+        return { ...layer, ...patch };
       });
       this.undo = remapHistory(this.undo);
       this.redo = remapHistory(this.redo);
@@ -228,12 +260,14 @@ export class LayerPanel {
         this.layers.find((l) => !l.mask)?.id ??
         null;
       this.callbacks.changed(owner, data.layers);
-      if (localDiffs.size && !this.isLivePreview) this.queue();
-      else if (this.owner.layerKey !== "baseline")
-        await this.callbacks.composite(owner, data, null);
+      this.callbacks.graphReady?.();
       this.message = "Krita 合成 · 原尺寸";
+      this.syncStaticComposite();
     } catch (e) {
-      if (epoch === this.epoch) this.message = e.message;
+      if (epoch === this.epoch) {
+        this.message = e.message;
+        this.retryAction = "reopen";
+      }
     } finally {
       if (epoch === this.epoch) {
         this.loading = false;
@@ -245,12 +279,28 @@ export class LayerPanel {
     const map = new Map(values.map((v) => [v.id, v]));
     this.layers = this.layers.map((l) => ({ ...l, ...map.get(l.id) }));
   }
+  supportsLayer(layer) {
+    return !this.isLivePreview || !!this.gpu?.supportedLayers?.has(normalizeLayerUuid(layer.uuid ?? layer.id));
+  }
+  get frameLayers() {
+    if (this.isLivePreview || !this.renderedLayers?.length) return this.layers;
+    const frame = new Map(this.renderedLayers.map(layer => [layer.id, layer]));
+    return this.layers.map(layer => ({ ...layer, ...frame.get(layer.id) }));
+  }
+
+  get displayedLayers() {
+    const rows = this.frameLayers;
+    if (!this.hiddenByEffect?.size) return rows;
+    return rows.map(layer => this.hiddenByEffect.has(normalizeLayerUuid(layer.uuid)) ? { ...layer, visible: false } : layer);
+  }
+
   canToggleEye(layer) {
     if (!this.editable || !layer || layer.type === "selectionmask") return false;
+    if (this.hiddenByEffect?.has(normalizeLayerUuid(layer.uuid))) return false;
+    if (this.isLivePreview && !this.supportsLayer(layer)) return false;
     if (this.isLivePreview && layer.mask) {
       const parent = this.layers.find((row) => row.id === layer.parentId);
-      const original = this.original.find((row) => row.id === layer.id);
-      if (!parent?.group || original?.visible === false) return false;
+      if (!parent?.group || layer.type !== "transparencymask") return false;
     }
     return true;
   }
@@ -260,8 +310,8 @@ export class LayerPanel {
     if (row.visible === visible) this.render();
     else this.change(id, "visible", visible);
   }
-  setVisibleByUuids(targets) {
-    if (!this.layers.length || !targets?.size) return false;
+  setVisibleByUuids(docId, targets) {
+    if (!docId || this.owner?.docId !== docId || !this.layers.length || !targets?.size) return false;
     const baseline = new Map(this.original.map((l) => [l.id, l]));
     const changes = [];
     for (const layer of this.layers) {
@@ -284,7 +334,7 @@ export class LayerPanel {
     const l = this.layers.find((l) => l.id === id);
     if (
       !this.editable ||
-      !l ||
+      !l || !this.supportsLayer(l) ||
       l[key] === value ||
       l.type === "selectionmask"
     )
@@ -331,68 +381,84 @@ export class LayerPanel {
     if (
       this.session &&
       !this.isLivePreview &&
-      stateKey(this.layers) !== stateKey(this.ack)
+      (this.hasLayerChanges || this.framePending)
     ) {
       this.queue();
     }
   }
   queue() {
+    if (this.paused) return;
     if (this.isLivePreview || !this.session) {
       clearTimeout(this.timer);
       if (!this.working) this.callbacks.busy(false);
       this.render();
       return;
     }
+    this.retryAction = null;
     this.message = "正在合成…";
     this.callbacks.busy(true);
     this.render();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 180);
   }
+  async renderAcknowledgedFrame(epoch, signal) {
+    const frame = this.ackFrame;
+    let color = null;
+    if (!frame.baseline) {
+      const r = await fetch(this.assetURL(), { signal });
+      if (!r.ok) throw Error("合成图读取失败，请重试");
+      color = await r.blob();
+    }
+    if (signal.aborted || epoch !== this.epoch || this.hasLayerChanges || this.isLivePreview) return;
+    const installed = await this.callbacks.composite(this.owner, frame, color, signal);
+    if (epoch === this.epoch && installed) {
+      this.renderedRevision = frame.revision;
+      this.renderedLayers = layerState(frame.layers);
+    }
+  }
   async flush() {
     clearTimeout(this.timer);
-    if (this.working || !this.session) return;
+    if (this.paused || this.working || !this.session) return;
     if (this.isLivePreview) {
       this.callbacks.busy(false);
       return;
     }
     const epoch = this.epoch;
     this.working = true;
+    this.retryAction = null;
+    this.callbacks.busy(true);
+    let retryAction;
     try {
-      while (
-        epoch === this.epoch &&
-        !this.isLivePreview &&
-        stateKey(this.layers) !== stateKey(this.ack)
-      ) {
-        const desired = layerState(this.layers);
-        const data = await api("edit", {
-          session: this.session,
-          revision: this.revision,
-          state: desired,
-        });
-        if (epoch !== this.epoch) return;
-        this.revision = data.revision;
-        this.ack = layerState(data.layers);
-        // A more recent slider/eye edit wins; don't flash obsolete composites.
-        if (stateKey(desired) !== stateKey(this.layers)) continue;
-        this.assign(this.ack);
-        let color = null;
-        if (!data.baseline) {
-          const r = await fetch(this.assetURL());
-          if (!r.ok) throw Error("合成图读取失败，请重新打开文件");
-          color = await r.blob();
+      while (!this.paused && epoch === this.epoch && !this.isLivePreview) {
+        if (this.hasLayerChanges) {
+          retryAction = "reopen";
+          const desired = layerState(this.layers);
+          const data = await api("edit", {
+            session: this.session, revision: this.ackRevision, state: desired,
+          });
+          if (epoch !== this.epoch) return;
+          this.ackFrame = data;
+          if (stateKey(desired) !== stateKey(this.layers)) continue;
+          this.assign(layerState(data.layers));
         }
-        if (epoch !== this.epoch) return;
-        if (stateKey(desired) !== stateKey(this.layers)) continue;
-        await this.callbacks.composite(this.owner, data, color);
+        if (this.paused || !this.framePending || this.isLivePreview) break;
+        retryAction = "frame";
+        const read = this.frameRead = new AbortController();
+        try {
+          await this.renderAcknowledgedFrame(epoch, read.signal);
+        } catch (e) {
+          // A newer edit supersedes this frame even when its read failed.
+          if (read.signal.aborted || this.hasLayerChanges) continue;
+          throw e;
+        } finally {
+          if (this.frameRead === read) this.frameRead = null;
+        }
       }
-      this.message = "Krita 合成 · 原尺寸";
+      if (epoch === this.epoch) this.message = "Krita 合成 · 原尺寸";
     } catch (e) {
       if (epoch === this.epoch) {
-        this.assign(this.ack);
-        this.undo = [];
-        this.redo = [];
         this.message = e.message;
+        this.retryAction = retryAction;
         this.callbacks.error(e.message);
       }
     } finally {
@@ -408,7 +474,7 @@ export class LayerPanel {
       "./studio-layer-asset?" +
       new URLSearchParams({
         session: this.session,
-        revision: this.revision,
+        revision: this.ackRevision,
         kind,
       })
     );
@@ -419,15 +485,16 @@ export class LayerPanel {
       this.working ||
       (!!this.session &&
         !this.isLivePreview &&
-        stateKey(this.layers) !== stateKey(this.ack))
+        (this.hasLayerChanges || this.framePending))
     );
   }
   render() {
+    if (this.paused) return;
     this.callbacks.rendered?.();
     const editable = this.editable;
     const live = this.isLivePreview;
     const rows = layerTree(
-        this.layers,
+        this.displayedLayers,
         this.collapsed,
         $("#layer-filter").value,
       ),
@@ -461,18 +528,13 @@ export class LayerPanel {
       })
       .join("");
     list.scrollTop = scroll;
+    const awaiting = !live && stateKey(this.layers) !== stateKey(this.renderedLayers ?? []);
     $("#layer-note").textContent = live && this.layers.length
       ? "实时图层预览 · GPU 合成"
-      : this.message ||
-        (this.owner ? "合成图，无图层" : "打开项目以编辑图层");
-    $("#layer-retry").hidden =
-      live ||
-      !this.owner ||
-      !/\.(kra|psd)$/i.test(this.owner.name) ||
-      this.loading ||
-      (!!this.session &&
-        !this.message.includes("失败") &&
-        !this.message.includes("重新"));
+      : (awaiting ? "画布显示上次合成 · 图层更改待同步。 " : "") + (this.message ||
+        (this.owner ? "合成图，无图层" : "打开项目以编辑图层"));
+    $("#layer-retry").textContent = this.retryAction === "frame" ? "重试合成图" : "重新读取图层";
+    $("#layer-retry").hidden = live || this.loading || this.working || !this.retryAction;
     $("#layer-undo").disabled =
       !editable || !this.undo.length;
     $("#layer-redo").disabled =
@@ -480,8 +542,8 @@ export class LayerPanel {
     $("#layer-restore").disabled =
       !editable ||
       stateKey(this.layers) === stateKey(this.original);
-    $("#layer-properties").hidden = !selected || !editable;
-    if (!selected || !editable) return;
+    $("#layer-properties").hidden = !selected || !editable || !this.supportsLayer(selected);
+    if ($("#layer-properties").hidden) return;
     $("#layer-selected").textContent = selected.name;
     $("#layer-kind").textContent = layerTypes[selected.type] || selected.type;
     $("#layer-mask-hint").hidden = !selected.mask;
@@ -496,7 +558,7 @@ export class LayerPanel {
     $("#layer-opacity").disabled = $("#layer-opacity-number").disabled =
       !!selected.passThrough;
     const modes = live
-      ? { normal: blends.normal, multiply: blends.multiply, add: "线性减淡（加）" }
+      ? Object.fromEntries(this.gpu.supportedBlends.map(id => [id, blends[id]]))
       : { ...blends };
     if (!modes[selected.blend])
       modes[selected.blend] = "原模式 · " + selected.blend;

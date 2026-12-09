@@ -16,7 +16,6 @@ import {
   makePartMesh,
   groupMaskGeometry,
   nativePaintPlan,
-  nativeStack,
   paintMesh,
   paintTexture,
   savedProjectionGeometry,
@@ -58,14 +57,11 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
   }
 
   install(doc, bodyImages, paintStack, headDoc = null, headImages = []) {
-    const native = nativeStack(paintStack, false);
     this.clear();
     this.doc = doc;
     this.headDoc = headDoc;
     this.scene = new THREE.Scene();
-    this.paintStack = paintStack;
-    this.native = native;
-    this.layerStyles = undefined;
+    this.installPaintStack(paintStack);
 
     doc.parts.forEach((p, index) => {
       const image = bodyImages[index];
@@ -95,19 +91,18 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
 
   setLayerStyles(styles) {
     if (!this.doc) return;
-    const norm = value => value ? String(value).replace(/[{}]/g, '').toLowerCase() : value;
-    const styleFor = id => styles.get(id) ?? styles.get(norm(id));
-    const update = stack => stack.map(layer => ({
-      ...layer, ...styleFor(layer.id),
-      ...(layer.children ? { children: update(layer.children) } : {}),
-    }));
-    this.layerStyles = styles;
-    this.native = nativeStack(update(this.paintStack), false);
+    this.setPaintStyles(styles);
     this.invalidatePaintPlan();
-    this.assignNativeOrder();
   }
 
   setStaticLayers(layers) {
+    for (const mesh of this.staticLayers) {
+      this.scene.remove(mesh);
+      this.meshes.delete(mesh.userData.id);
+      mesh.geometry.dispose();
+      mesh.material.uniforms.map.value.dispose();
+      mesh.material.dispose();
+    }
     const maskAnchors = new Map();
     const collect = stack => {
       for (const group of stack) if (group.children) {
@@ -146,9 +141,16 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     this.renderPlan = null;
   }
 
-  composeNative(stack, shadows, visible, size) {
-    // Body paint keeps source-over slices and the union of visible group masks.
-    this.composePaintStack(stack, shadows, visible, size, { replaceSlices: false, visibleMaskUnion: true });
+  poseAt(x, y, z, lean = 0, kneeInward = 0) {
+    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z ||
+        this.bodyPose.lean !== lean || this.bodyPose.kneeInward !== kneeInward) {
+      this.bodyPose = {
+        x, y, z, lean, kneeInward,
+        deform: createBodyPointDeformer(this.doc, x, y, z, lean, kneeInward),
+        mount: evaluateHeadMountPose(this.doc, x, y, z, lean, kneeInward),
+      };
+    }
+    return this.bodyPose;
   }
 
   draw(
@@ -160,15 +162,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     { head = { x: 0, y: 0, z: 0 }, lean = 0, kneeInward = 0, squatShadow, showHead = true, showShadows = true, physics } = {},
   ) {
     if (!this.doc) return;
-    if (this.bodyPose?.x !== x || this.bodyPose.y !== y || this.bodyPose.z !== z ||
-        this.bodyPose.lean !== lean || this.bodyPose.kneeInward !== kneeInward) {
-      this.bodyPose = {
-        x, y, z, lean, kneeInward,
-        deform: createBodyPointDeformer(this.doc, x, y, z, lean, kneeInward),
-        mount: evaluateHeadMountPose(this.doc, x, y, z, lean, kneeInward),
-      };
-    }
-    const { mount, deform: bodyDeform } = this.bodyPose;
+    const { mount, deform: bodyDeform } = this.poseAt(x, y, z, lean, kneeInward);
     const { x: headX = 0, y: headY = 0, z: headZ = 0 } = head;
     if (this.headDoc && (this.headXY?.x !== headX || this.headXY.y !== headY)) {
       this.headXY = { x: headX, y: headY, deform: createPointDeformer(this.headDoc, headX, headY) };
@@ -219,8 +213,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
       const { id, layer } = m.userData;
       if (!showHead && layer.headMounted) continue;
       if (!showShadows && layer.projection) continue;
-      if (layer.groupMask ? !(this.layerStyles?.get(layer.uuid)?.visible ?? layer.visible ?? true)
-        : !this.nativeOpacity.has(id)) continue;
+      if (!this.nativeOpacity.has(id)) continue;
       visible.add(id);
     }
 
@@ -251,21 +244,7 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
         }
       }
     }
-    const receiversByUuid = new Map();
-    for (const id of visible) {
-      const { part, layer } = this.meshes.get(id).userData;
-      const uuid = part?.uuid ?? layer?.uuid;
-      if (!uuid || part?.role || layer?.groupMask) continue;
-      if (!receiversByUuid.has(uuid)) receiversByUuid.set(uuid, []);
-      receiversByUuid.get(uuid).push(id);
-    }
-    for (const { userData: { id, layer, carrierId } } of this.staticLayers) {
-      if (!layer.projection || !visible.has(id)) continue;
-      if (carrierId && !visible.has(carrierId)) { visible.delete(id); continue; }
-      const by = layer.projection.receivers.flatMap(uuid => receiversByUuid.get(uuid) ?? []).filter(receiver => receiver !== id && visible.has(receiver));
-      if (by.length) clips.set(id, { by });
-      else visible.delete(id);
-    }
+    this.clipProjections(visible, clips);
 
     const squatShadowSpec = showShadows ? this.doc.squatShadow : undefined;
     const squatShadowAmount = squatShadowSpec
@@ -274,6 +253,9 @@ export class BodyNineAxisRenderer extends NineAxisRenderBase {
     const squatShadowStyle = squatShadowSpec && squatShadowAmount > 0 ? resolveBodySquatShadowStyle(squatShadowSpec) : null;
     const squatLegParts = squatShadowStyle ? new Set(squatShadowSpec.parts) : null;
     const needed = new Set([...visible, ...[...clips.values()].flatMap(c => c.by)]);
+    for (const { userData: { id, layer } } of this.staticLayers) {
+      if (layer.groupMask && this.maskEnabled(id)) needed.add(id);
+    }
     for (const [id, m] of this.meshes) {
       if (!needed.has(id)) continue;
       let opacity = this.nativeOpacity.get(id) ?? 1;

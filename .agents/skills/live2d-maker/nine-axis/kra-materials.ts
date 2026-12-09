@@ -29,11 +29,11 @@ type MaterialContext = boolean | 'shadows' | 'face' | 'studio';
 export type MaterialLoader = (directory: string, built: Built, signal?: AbortSignal, context?: MaterialContext, protect?: boolean) => Promise<MaterialBuilt>;
 export const KRA_MATERIAL_CACHE_VERSION = 3;
 
-async function readKraSnapshot(root: string, input: Built['doc']) {
+async function readKraSnapshot(root: string, input: Built['doc'], shadows?: any[]) {
   const document = modelDocument(root, input);
   if (!document) throw Error('九轴模型缺少 source.document');
   const bytes = await readFile(document), layers = kraLayers(kraContents(bytes).xml);
-  return { document, layers, revision: sha256(bytes), selection: await headMaterialSelection(document, root, { layers, includeHidden: true }) };
+  return { document, layers, revision: sha256(bytes), selection: await headMaterialSelection(document, root, { layers, includeHidden: true, shadows }) };
 }
 
 /** Resolve native layer identities without reading or exporting any pixels. */
@@ -248,9 +248,9 @@ export class KraMaterials {
   private exportLayers?: MaterialExport;
   constructor(exportLayers?: MaterialExport) { this.exportLayers = exportLayers; }
 
-  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: MaterialContext = true, protect = false): Promise<MaterialBuilt> {
+  async resolve(root: string, directory: string, built: Built, signal?: AbortSignal, context: MaterialContext = true, protect = false, shadows?: any[]): Promise<MaterialBuilt> {
     signal?.throwIfAborted();
-    const snapshot = await readKraSnapshot(root, built.doc), { document, revision, layers, selection } = snapshot;
+    const snapshot = await readKraSnapshot(root, built.doc, shadows), { document, revision, layers, selection } = snapshot;
     const doc = await bindKraDocument(root, built.doc, snapshot);
     const bound = new Set<string>(), rows: MaterialRow[] = [], textureBindings = new Map<string,string>();
     for (const [index,part] of doc.parts.entries()) {

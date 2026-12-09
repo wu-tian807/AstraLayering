@@ -8,7 +8,7 @@ import type { MaterialBuilt } from '../.agents/skills/live2d-maker/nine-axis/kra
 import { validateHeadNineAxis } from '../.agents/skills/live2d-maker/shared/nine-axis-model.js';
 import { nineAxisArtifacts, nineAxisDeformerPaths } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { readHeadCoupling } from '../.agents/skills/live2d-maker/nine-axis/head-coupling.ts';
-import { isStudioPath } from './studio-project.ts';
+import { isStudioPath, studioMaterialShadows } from './studio-project.ts';
 import { safePath, webFilePath } from './files.ts';
 
 /** Same exporter as the maker tools, with short-lived private Krita ownership.
@@ -21,7 +21,7 @@ export class NineAxisMaterials {
   private closed = false;
   private readonly executable: () => string | undefined;
   constructor(executable: () => string | undefined) { this.executable = executable; }
-  async get(root: string, path: string, studio = false) {
+  async get(root: string, path: string, studio = false, bindings: string | null = null) {
     if (this.closed) throw Error('九轴预览已关闭');
     if (!nineAxisDeformerPaths.has(path)) throw Error('只能预览已知的九轴模型');
     const modelPath = await safePath(root, path), directory = dirname(modelPath);
@@ -47,9 +47,10 @@ export class NineAxisMaterials {
       });
       this.queue = operation; return operation;
     }); this.resolvers.set(root,exporter); }
-    const built = await exporter.resolve(root, directory, { doc, textures: new Map() }, undefined, studio ? 'studio' : true);
+    const shadows = studio ? await studioMaterialShadows(root, document, bindings) : undefined;
+    const built = await exporter.resolve(root, directory, { doc, textures: new Map() }, undefined, studio ? 'studio' : true, false, shadows);
     let coupling = null;
-    if (doc.headRoll) {
+    if (!studio && doc.headRoll) {
       try {
         const couplingFile = await safePath(root, nineAxisArtifacts.headCoupling);
         coupling = (await readHeadCoupling(dirname(couplingFile))) ?? null;
@@ -61,10 +62,10 @@ export class NineAxisMaterials {
     if (await readFile(modelPath, 'utf8') !== text) throw Error('九轴模型在读取期间变化');
     const after = await stat(modelPath);
     if (await modelVersion(root, doc, `${after.mtimeMs}:${after.size}`) !== version) throw Error('KRA 或模型在预览期间变化');
-    const key = createHash('sha256').update(JSON.stringify([root, path, text, coupling, built.sourceRevision, studio])).digest('hex');
+    const key = createHash('sha256').update(JSON.stringify([root, path, text, coupling, built.sourceRevision, built.studioLayers, studio])).digest('hex');
     this.snapshots.set(key, { root, built });
     while (this.snapshots.size > 16) this.snapshots.delete(this.snapshots.keys().next().value!);
-    return { ...built, doc: previewDoc, coupling, key, author: doc, version };
+    return { ...built, doc: previewDoc, coupling, key, version };
   }
   texture(root: string, key: string, index: number) {
     const snapshot = this.snapshots.get(key);

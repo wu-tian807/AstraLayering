@@ -2,7 +2,7 @@ import { validateHeadNineAxis, evaluateHeadCoupledPose, evaluatePoints, headRoll
 import { HeadNineAxisRenderer, shownParts } from './studio/nine-axis-render.js';
 import { authoredPreviewPart, nineAxisPreviewModes, nextPreviewSelection } from './studio/nine-axis-preview.js';
 import { previewRequest, previewTexture, previewPhysics } from './flow-preview-materials.js';
-import { constrainHeadPoint, headPreviewAngles, headPointerPosition } from './head-motion.js';
+import { followElapsedMs, followLagMs, pointerAngles, headPointerPosition } from './head-motion.js';
 
 // One read-only thumbnail, using the same project selection and renderer as
 // Studio. The workflow's existing refresh supplies new intermediate products.
@@ -12,7 +12,7 @@ export class HeadPreview {
     document.addEventListener('pointermove', event => {
       if (!this.visible || event.buttons || event.pointerType === 'touch') return;
       const pointer = headPointerPosition(event.clientX, event.clientY, innerWidth, innerHeight);
-      this.target = constrainHeadPoint(pointer); this.animate();
+      this.target = pointer; this.animate();
     }, { passive: true });
     document.addEventListener('visibilitychange', () => this.visibilityChanged());
   }
@@ -39,10 +39,19 @@ export class HeadPreview {
       const response = await previewRequest('./api/studio/project?' + new URLSearchParams({ folder }), controller.signal, '无法读取任务信息');
       const project = await response.json(), entry = project.nineAxis;
       if (epoch !== this.epoch) return;
-      if (!entry?.available) { this.available = false; element.dataset.model = 'pending'; this.selection = nextPreviewSelection(this.selection, []); this.modes = []; this.syncButtons(); this.label.textContent = '等待素材准备生成九轴模型'; return; }
+      if (!entry?.available) {
+        this.available = false;
+        element.dataset.model = 'pending';
+        this.modes = [];
+        this.syncButtons();
+        this.visibilityChanged();
+        this.label.textContent = '等待素材准备生成九轴模型';
+        return;
+      }
       const couplingVersion = project.headCoupling?.version ?? '';
       const version = `${entry.path}:${entry.version}:${couplingVersion}`;
       if (this.version === version) {
+        if (!this.modes?.length) this.configureMode();
         await this.loadPhysics(project.physics, controller.signal);
         if (epoch !== this.epoch) return;
         this.available = true; element.dataset.model = 'available'; this.loadError = false; this.syncButtons(); this.draw(); return;
@@ -72,7 +81,7 @@ export class HeadPreview {
     } catch (error) {
       if (epoch !== this.epoch || error.name === 'AbortError') return;
       this.loadError = true;
-      this.available = !!this.doc;
+      this.available = !!this.doc && !!this.modes?.length;
       element.dataset.model = this.available ? 'available' : 'pending';
       const message = this.doc ? '九轴预览暂时无法更新。' : '九轴预览暂时无法显示。';
       this.label.textContent = message + error.message;
@@ -147,7 +156,7 @@ export class HeadPreview {
     }
   }
   targetPose() {
-    const { x, y } = headPreviewAngles(this.current, this.axes);
+    const { x, y } = pointerAngles(this.current, this.axes);
     const limit = headRollLimit(this.doc);
     return evaluateHeadCoupledPose(this.doc, { x, y },
       { ranges: { x: this.axes.x, y: this.axes.y, z: { min: -limit, max: limit } } });
@@ -182,17 +191,12 @@ export class HeadPreview {
     const tick = time => {
       this.frame = null;
       if (!this.visible) return;
-      const dt = Math.min(time - (last ?? time - 1000 / 60), 50);
+      const dt = followElapsedMs(time, last);
       last = time;
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const motion = moving(), previous = this.physics?.evaluator();
-      if (motion) {
-        const amount = reduced ? 1 : 1 - Math.exp(-dt / 85);
-        this.current = constrainHeadPoint({ x: this.current.x + (this.target.x - this.current.x) * amount, y: this.current.y + (this.target.y - this.current.y) * amount });
-        if (Math.hypot(this.target.x - this.current.x, this.target.y - this.current.y) <= .001) this.current = this.target;
-      }
+      if (motion) this.current = this.target;
       const targetZ = this.targetPose().z;
-      const lagMs = reduced ? 0 : resolveHeadSecondaryCoupling(this.doc).lagMs;
+      const lagMs = followLagMs(resolveHeadSecondaryCoupling(this.doc).lagMs);
       const nextZ = settleHeadZ(this.currentZ, targetZ, dt, lagMs);
       const zMoved = nextZ !== this.currentZ;
       this.currentZ = nextZ;

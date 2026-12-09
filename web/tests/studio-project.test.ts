@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, readFile, writeFile, symlink, rm } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, realpath, readFile, writeFile, stat, symlink, rm, utimes } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
+import { syncBuiltinESMExports } from 'node:module';
 import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { openPage } from './browser-page.ts';
@@ -50,6 +51,68 @@ async function linkOutput(target: string, link: string) {
   }
 }
 
+test('project discovery skips artwork reads without provenance and shares digests until a file revision changes', async t => {
+  const f = await fixture(t);
+  await f.put(studioArtifacts.document, 'AAAA');
+  await f.put(studioArtifacts.color, 'BBBB');
+  const paths = [studioArtifacts.document, studioArtifacts.color].map(path => join(f.project, path));
+  const fixed = new Date('2020-01-01');
+  await utimes(paths[0], fixed, fixed);
+  const reads = t.mock.method(fs, 'readFile');
+  syncBuiltinESMExports();
+  t.after(() => { reads.mock.restore(); syncBuiltinESMExports(); });
+  const counts = () => paths.map(path => reads.mock.calls.filter(call => call.arguments[0] === path).length);
+  const discover = async () => {
+    const r = await f.get();
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  await discover();
+  assert.deepEqual(counts(), [0, 0]);
+  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+  await f.put(shadowArtifacts.selection, JSON.stringify({
+    version: 1, mode: 'mask', sourceKraHash: hash('AAAA'), sourceColorHash: hash('BBBB'),
+  }));
+  const polls = await Promise.all([discover(), discover(), discover()]);
+  assert.ok(polls.every(p => p.maskStale === false));
+  assert.deepEqual(counts(), [1, 1]);
+  await f.put(studioArtifacts.document, 'CCCC');
+  await utimes(paths[0], fixed, fixed);
+  assert.equal((await discover()).maskStale, true);
+  await discover();
+  assert.deepEqual(counts(), [2, 1], 'ctime invalidates a same-size rewrite with restored mtime');
+});
+
+test('browser Back restores the installed Studio page and framing from the history cache', async t => {
+  const page = await openPage(t, undefined, { channel: 'chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  if (!page) return;
+  page.setDefaultTimeout(15_000);
+  const f = await fixture(t);
+  const image = await sharp({ create: { width: 32, height: 32, channels: 4, background: '#f68256' } }).png().toBuffer();
+  await f.put(studioArtifacts.document, zipSync({
+    'maindoc.xml': strToU8('<DOC><IMAGE width="32" height="32"><layers><layer name="Paint" nodetype="paintlayer" visible="1" uuid="face"/></layers></IMAGE></DOC>'),
+    'mergedimage.png': image,
+  }));
+  await f.put('run.json', '{"version":1,"status":"ready","sections":{}}');
+  await page.goto(f.base + '/studio?folder=' + encodeURIComponent(f.project));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.artifacts?.nineAxis && !d.layerBusy;
+  });
+  await page.locator('[data-framing="full"]').click();
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().camera.moving);
+  const camera = await page.evaluate(() => (window as any).studioDiagnostics().camera);
+  await page.evaluate(() => {
+    addEventListener('pageshow', e => { (window as any).restored = e.persisted; }, { once: true });
+  });
+  await page.goto(f.base + '/studio/styles.css');
+  await page.evaluate(() => history.back());
+  await page.waitForURL('**/studio?*', { waitUntil: 'commit' });
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().document);
+  const restored = await page.evaluate(() => ({ persisted: (window as any).restored, camera: (window as any).studioDiagnostics().camera }));
+  assert.deepEqual(restored, { persisted: true, camera });
+});
+
 test('studio serves the shared physics module and panel', async t => {
   const { base } = await fixture(t);
   for (const name of ['model', 'recipe', 'renderer', 'cases']) {
@@ -67,7 +130,7 @@ test('studio discovers physics only at the standard artifact path', async t => {
   await f.put(legacy, JSON.stringify(config));
   const project = await f.get();
   assert.equal(project.status, 200);
-  assert.deepEqual((await project.json()).physics, { path, available: false, version: null });
+  assert.deepEqual((await project.json()).physics, { path, available: false, version: null, status: 'missing' });
   const artifact = (path: string) => fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
   assert.equal((await artifact(legacy)).status, 400);
   await f.put(path, '');
@@ -91,7 +154,7 @@ test('studio discovers preparation and then Body XYZ without changing the source
   await f.put(nineAxisArtifacts.headPhysics, '{}');
   await f.put(nineAxisArtifacts.preparationDeformers, '{}');
   const before = await project();
-  assert.deepEqual(before.bodyNineAxis, { path: preparationDeformers, available: false, version: null, stage: 'preparation' });
+  assert.deepEqual(before.bodyNineAxis, { path: preparationDeformers, available: false, version: null, stage: 'preparation', status: 'missing' });
   await f.put(preparationDeformers, JSON.stringify({ source: { document: studioArtifacts.document } }));
   await f.put(bodyYDeformers, '');
   const neutral = await project();
@@ -100,12 +163,14 @@ test('studio discovers preparation and then Body XYZ without changing the source
   assert.equal(neutral.bodyNineAxis.stage, 'preparation');
   await f.put(bodyYDeformers, '{}');
   const bodyY = await project();
-  assert.deepEqual({ ...bodyY.bodyNineAxis, version: null }, { path: bodyYDeformers, available: true, version: null, stage: 'bodyY' });
+  assert.deepEqual({ ...bodyY.bodyNineAxis, version: null }, { path: bodyYDeformers, available: true, version: null, stage: 'bodyY', status: 'ready' });
   await f.put(bodyYRig, '{}');
   const updated = await project();
   assert.notEqual(updated.bodyNineAxis.version, bodyY.bodyNineAxis.version);
   for (const key of ['files', 'nineAxis', 'physics']) assert.deepEqual(updated[key], before[key]);
-  for (const name of ['model', 'render', 'rig', 'panel']) assert.equal((await fetch(f.base + '/studio/body-nine-axis-' + name + '.js')).status, 200);
+  assert.equal(updated.bodyGeometryVersion, bodyY.bodyGeometryVersion);
+  assert.notEqual(updated.bodyRecords.rig.version, bodyY.bodyRecords.rig.version);
+  for (const path of ['body-nine-axis-model', 'body-nine-axis-render', 'body-pose/index', 'body-nine-axis-panel']) assert.equal((await fetch(f.base + '/studio/' + path + '.js')).status, 200);
 });
 
 test('physics opens as an empty editor and leaves workspace and canvas controls usable', async t => {
@@ -158,9 +223,9 @@ test('physics opens as an empty editor and leaves workspace and canvas controls 
   assert.equal(await page.locator('[data-tool="light"]').isVisible(), false);
   assert.equal(await page.locator('#interaction-divider').isVisible(), false);
   assert.equal(await page.locator('.preview-effects input').count(), 4);
-  assert.ok(await page.locator('#effect-shadows').isChecked());
+  assert.equal(await page.locator('#effect-shadows').isChecked(), false);
   assert.ok(await page.locator('#effect-shadows').isDisabled());
-  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.equal(await page.locator('#effect-physics').isChecked(), false);
   assert.ok(await page.locator('#effect-physics').isDisabled());
   assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
   assert.ok(await page.locator('#effect-nine-axis').isDisabled());
@@ -301,13 +366,15 @@ test('head-only Studio follows around persistent XYZ offsets, resets the pose an
   await page.locator('#nine-axis-angle-z').fill(String(offsets.z));
   await waitPose(offsets, offsets);
   await follow.focus();
-  const followed = { x: corner.x + offsets.x, y: corner.y + offsets.y, z: offsets.z };
+  // At Y=20/25 the curved side boundary is 68% of the X range.
+  const edge = 30 * (1 - 2 * .8 * (1 - .8));
+  const followed = { x: edge, y: corner.y + offsets.y, z: offsets.z };
   const induced = evaluateHeadCoupledPose(model, followed);
   await move();
   await waitPose(induced, offsets);
   await assertKeysIgnored(induced);
   await move(false);
-  await waitPose(evaluateHeadCoupledPose(model, { ...followed, x: -30 }), offsets);
+  await waitPose(evaluateHeadCoupledPose(model, { ...followed, x: -edge }), offsets);
   await move();
   await waitPose(induced, offsets);
   assert.equal(await page.locator('#nine-axis-angle-number').inputValue(), String(offsets.x));
@@ -481,7 +548,8 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   for (const tab of ['mask', 'lighting', 'nine-axis', 'physics']) {
     await page.locator(`[data-workspace="${tab}"]`).click();
     assert.equal((await diag()).workspace, tab);
-    assert.equal((await diag()).physics.enabled, tab === 'physics' || tab === 'nine-axis');
+    assert.equal((await diag()).physics.enabled, true);
+    assert.ok(await page.locator('#effect-physics').isChecked());
   }
   const follow = page.locator('#effect-nine-axis');
   assert.ok(await follow.isEnabled());
@@ -511,13 +579,27 @@ test('head physics previews roll, a rigid pivot and temporary tuning without wri
   await switchTo('lighting');
   const beforeStatic = (await diag()).nineAxis;
   await follow.evaluate((toggle: HTMLInputElement) => toggle.click());
+  assert.equal((await diag()).motionPreview, 'head');
+  assert.equal((await diag()).nineAxis.value, beforeStatic.value);
+  await switchTo('body-nine-axis');
+  assert.equal((await diag()).motionPreview, 'head');
+  assert.equal((await diag()).nineAxis.value, beforeStatic.value);
+  await switchTo('lighting');
+  await page.locator('[data-tool="light"]').click();
   await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.posed);
   const staticPreview = await diag();
   assert.equal(staticPreview.effects.posed, false);
   assert.equal(staticPreview.maps.normal, true);
   assert.equal(staticPreview.lightingEnabled, true);
   assert.equal(staticPreview.view, 'lit');
+  assert.equal(staticPreview.physics.enabled, false);
+  assert.equal(await page.locator('#effect-physics').isChecked(), false);
+  assert.ok(await page.locator('#effect-physics').isDisabled());
   await switchTo('physics');
+  assert.equal((await diag()).physics.enabled, false, 'opening diagnostics preserves explicit lighting ownership');
+  await page.locator('[data-view="color"]').click();
+  assert.ok(await page.locator('#effect-physics').isChecked());
+  assert.equal((await diag()).physics.enabled, true);
   const afterStatic = (await diag()).nineAxis;
   assert.deepEqual([afterStatic.value, afterStatic.valueY, afterStatic.valueZ], [beforeStatic.value, beforeStatic.valueY, beforeStatic.valueZ]);
   assert.equal(await readFile(join(f.project, physicsPath), 'utf8'), physics);
@@ -575,10 +657,17 @@ test('static projection visibility previews preserve native layer state, undo an
   assert.deepEqual(overrides, [{ session: 'test', revision: 0, hidden: ['a'] }]);
   assert.deepEqual((await diag()).maps, { normal: true, depth: true });
   await page.locator('[data-workspace="mask"]').click();
-  assert.ok(await page.locator('[data-shadow="a"] input').isChecked());
+  assert.equal(await page.locator('[data-shadow="a"] input').isChecked(), false);
+  assert.ok(await page.locator('[data-shadow="a"] input').isDisabled());
   assert.equal(await page.locator('[data-shadow="b"] input').isChecked(), false);
   assert.ok(await page.locator('#layer-undo').isDisabled());
+  await toggle.check();
+  await page.locator('[data-view="color"]').click();
+  const colorPixels = await pixels();
   await page.locator('[data-shadow="b"] input').check();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 1);
+  assert.equal((await diag()).view, 'color');
+  await toggle.uncheck();
   await page.waitForFunction(() => {
     const current = (window as any).studioDiagnostics();
     return current.layerRevision === 1 && current.effects.shadowOverlay;
@@ -586,7 +675,7 @@ test('static projection visibility previews preserve native layer state, undo an
   assert.deepEqual(overrides.at(-1), { session: 'test', revision: 1, hidden: ['a', 'b'] });
   await toggle.check();
   await page.waitForFunction(() => !(window as any).studioDiagnostics().effects.shadowOverlay);
-  assert.equal(await pixels(), originalPixels);
+  assert.equal(await pixels(), colorPixels);
   assert.equal(layerEdits.length, 1);
   assert.ok(await page.locator('[data-shadow="b"] input').isChecked());
   assert.ok(await page.locator('#layer-undo').isEnabled());
@@ -718,7 +807,10 @@ test("Project preview rejects relative and symlinked folders, non-tasks outside 
   await mkdir(join(f.project, "lighting"));
   const outside = join(f.root, "private.png");
   await linkOutput(outside, join(f.project, studioArtifacts.normal));
-  assert.equal((await f.get()).status, 400);
+  const data = await (await f.get()).json();
+  assert.equal(data.files.normal.available, false);
+  assert.equal(data.files.normal.status, 'error');
+  assert.equal((await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path: studioArtifacts.normal }))).status, 400);
 });
 test('Two shadow routes coexist: last complete selection chooses its document and pauses stale maps', async t => {
   const f = await fixture(t), hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -901,13 +993,15 @@ test('Nine-axis links select independent children; Y selects the parent merge', 
   const f = await fixture(t), a = nineAxisArtifacts;
   const stages = { x: a.angleXDeformers, up: a.angleUpDeformers, down: a.angleDownDeformers,
     y: a.headDeformers, xy: a.angleXYDeformers, jaw: a.jawLineDeformers };
-  for (const path of new Set(Object.values(stages))) await f.put(path, path);
+  const author = (path: string) => JSON.stringify({ source: { document: studioArtifacts.document }, notes: path });
+  await f.put(studioArtifacts.document);
+  for (const path of new Set(Object.values(stages))) await f.put(path, author(path));
   for (const [nineStage, path] of Object.entries(stages)) {
     const response = await f.get({ nineStage });
     assert.equal(response.status, 200);
     const data = await response.json() as any;
     assert.deepEqual([data.nineAxis.path, data.nineAxis.available], [path, true]);
-    assert.equal(await readFile(join(f.project, path), 'utf8'), path, 'Selecting a stage leaves its author document intact');
+    assert.equal(await readFile(join(f.project, path), 'utf8'), author(path), 'Selecting a stage leaves its author document intact');
   }
   await rm(join(f.project, a.angleDownDeformers));
   for (const nineStage of ['down']) {
@@ -986,43 +1080,54 @@ test('Studio reads textures only from the explicit X, up, down, corners and jaw 
   assert.equal((await read('nine-axis/step04_angle-up/layers/../source.json')).status, 400);
 });
 
-test('Studio saves up and down keyforms independently while retaining X, earlier Y poses and save guards', async t => {
-  const f = await fixture(t), a = nineAxisArtifacts;
-  const rest = [[0, 0], [10, 0], [0, 10], [10, 10]];
-  const save = (value: any) => fetch(f.base + '/api/studio/nine-axis/save', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder: f.project, ...value }),
+test('Studio rejects mesh writes and preserves the project file', async t => {
+  const f = await fixture(t), path = nineAxisArtifacts.headDeformers;
+  const original = JSON.stringify({ version: 2 });
+  await f.put(path, original);
+  const response = await fetch(f.base + '/api/studio/nine-axis/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: f.project, path, document: {} }),
   });
-  for (const [nineStage, path, yKeys, y] of [
-    ['up', a.angleUpDeformers, [0, 25], 25], ['down', a.angleDownDeformers, [-25, 0, 25], -25],
-  ] as const) {
-    const doc = { version: 2, kind: 'head-nine-axis', levels: [{ id: 'face', includes: ['face'] }], deformers: [],
-      parameters: [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [...yKeys] }],
-      parts: [{ id: 'face', level: 'face', texture: 'layers/005.png', textureBounds: [0, 0, 10, 10], bbox: [0, 0, 10, 10], cols: 1, rows: 1,
-        keyforms: { '-30': rest.map(([x, y]) => [x - 2, y]), '0': rest, '30': rest.map(([x, y]) => [x + 2, y]) },
-        keyformsY: Object.fromEntries(yKeys.map(key => [String(key), rest.map(([x, y]) => [x, y - key / 5])])) }] };
-    await f.put(path, JSON.stringify(doc));
-    const before = await (await f.get({ nineStage })).json() as any;
-    const edited = structuredClone(doc);
-    edited.parts[0].keyformsY[String(y)] = rest.map(([x, py]) => [x + 1, py - y / 5]);
-    const response = await save({ path, version: before.nineAxis.version, document: edited });
-    assert.equal(response.status, 200);
-    const saved = await response.json() as any;
-    assert.equal(saved.path, path);
-    assert.deepEqual(JSON.parse(await readFile(join(f.project, path), 'utf8')), edited);
-    assert.deepEqual(edited.parts[0].keyforms, doc.parts[0].keyforms, 'Y edits retain every X endpoint');
-    if (nineStage === 'down') assert.deepEqual(edited.parts[0].keyformsY['25'], doc.parts[0].keyformsY['25'], 'Down edits retain up');
-    const stale = await save({ path, version: before.nineAxis.version, document: doc });
-    assert.equal(stale.status, 400);
-    const changed = structuredClone(edited); changed.parts[0].texture = 'layers/other.png';
-    const rejected = await save({ path, version: saved.version, document: changed });
-    assert.equal(rejected.status, 400);
-    assert.deepEqual(JSON.parse(await readFile(join(f.project, path), 'utf8')), edited);
-  }
-  for (const path of ['nine-axis/step05_angle-y/deformers.json', 'nine-axis/step04_angle-up/source.json',
-    'nine-axis/step05_angle-down/other.json', 'nine-axis/step09_private/deformers.json', 'run.json']) {
-    await f.put(path, 'private');
-    const response = await save({ path, version: 'anything', document: {} });
-    assert.equal(response.status, 400);
-    assert.equal(await readFile(join(f.project, path), 'utf8'), 'private');
-  }
+  assert.equal(response.status, 404);
+  assert.equal(await readFile(join(f.project, path), 'utf8'), original);
+});
+
+test('revision-checked Studio reads reject replaced and removed bytes and honor video ranges', async t => {
+  const f = await fixture(t);
+  const file = studioArtifacts.normal;
+  await f.put(file, 'old');
+  const version = async () => (await (await f.get()).json()).files.normal.version;
+  const read = (v: string) => fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path: file, version: v }));
+  const first = await version();
+  assert.equal(await (await read(first)).text(), 'old');
+  await f.put(file, 'new bytes');
+  assert.equal((await read(first)).status, 409);
+  const second = await version();
+  assert.equal(await (await read(second)).text(), 'new bytes');
+  await rm(join(f.project, file));
+  assert.equal((await read(second)).status, 409);
+  const path = nineAxisArtifacts.turnLeftVideo;
+  await f.put(path, '0123456789');
+  const { mtimeMs, size } = await stat(join(f.project, path));
+  const ranged = await fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path, version: mtimeMs + ':' + size }),
+    { headers: { Range: 'bytes=2-4' } });
+  assert.deepEqual([ranged.status, await ranged.text()], [206, '234']);
+});
+
+test('optional head KRA failures leave the base available and maps follow the presented artwork', async t => {
+  const f = await fixture(t);
+  const { headDeformers, headDocument } = nineAxisArtifacts;
+  await f.put(studioArtifacts.document, 'assembly');
+  await f.put(studioArtifacts.normal, 'normal');
+  await f.put(studioArtifacts.depth, 'depth');
+  await f.put(headDeformers, JSON.stringify({ source: { document: headDocument } }));
+  const project = async () => (await (await f.get()).json());
+  let data = await project();
+  assert.deepEqual([data.files.document.path, data.files.normal.available, data.nineAxis.status], [studioArtifacts.document, true, 'error']);
+  await f.put(headDocument, 'different artwork');
+  data = await project();
+  assert.deepEqual([data.files.document.path, data.files.normal.status, data.files.depth.available], [headDocument, 'stale', false]);
+  await f.put(headDocument, 'assembly');
+  data = await project();
+  assert.deepEqual([data.files.document.path, data.files.normal.available, data.files.depth.available], [headDocument, true, true]);
 });

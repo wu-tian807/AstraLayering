@@ -393,6 +393,7 @@ test('renderer reuses the XY pose and updates only affected geometry before fina
   });
   const strand = part('strand'), receiver = part('receiver'),
     shadow = { ...part('shadow'), clip: { by: ['receiver'] }, shadow: { casters: ['strand'], receivers: ['receiver'] } };
+  Object.assign(receiver, { uuid: 'receiver-uuid' });
   const doc = model(strand, receiver, shadow);
   const config = withPrimitives([sway]);
   const image = { width: 64, height: 64 };
@@ -400,7 +401,6 @@ test('renderer reuses the XY pose and updates only affected geometry before fina
   renderer.composeNative = () => {};
   renderer.setStaticLayers([{ uuid: 'shade', image, bounds: [0, 0, 10, 40], opacity: 255, visible: true,
     caster: 'strand', projection: { casters: [], receivers: ['receiver-uuid'] } }]);
-  renderer.meshesByUuid.set('receiver-uuid', ['receiver']);
   const physics = (swing: number) => createPhysicsEvaluator(doc, config, {g: { swing, tip: swing }});
   const frame = { x0: 0, y0: 0, width: 64, height: 64 }, shown = doc.parts.map(p => p.id);
   const draw = (swing: number) => renderer.draw(frame, 30, 0, shown, undefined, 15, { physics: physics(swing) });

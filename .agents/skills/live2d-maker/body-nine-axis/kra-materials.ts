@@ -53,13 +53,13 @@ export function withBodyDocument<T extends { source?: BodyNineAxis['source'] }>(
   return { ...doc, source: { ...doc.source, document: toTaskPath(root, document) } };
 }
 
-async function readBodyKraSnapshot(root: string, input: BodyNineAxis) {
+async function readBodyKraSnapshot(root: string, input: BodyNineAxis, shadows?: any[]) {
   const document = bodyModelDocument(root, input);
   if (!document) throw Error('身体九轴模型缺少 source.document');
   const bytes = await readFile(document);
   const layers = kraLayers(kraContents(bytes).xml);
   const upstreamHeadModel = input.source?.upstreamHeadModel ? fromTaskPath(root, input.source.upstreamHeadModel) : undefined;
-  const selection = await bodyMaterialSelection(document, root, { layers, includeHidden: true, upstreamHeadModel });
+  const selection = await bodyMaterialSelection(document, root, { layers, includeHidden: true, upstreamHeadModel, shadows });
   return { document, layers, revision: hash(bytes), selection };
 }
 
@@ -228,9 +228,9 @@ export class BodyKraMaterials {
     this.exporter = exporter;
   }
 
-  async materialize(built: BodyBuilt, signal?: AbortSignal, { includeHidden = false } = {}): Promise<BodyBuilt> {
+  async materialize(built: BodyBuilt, signal?: AbortSignal, { includeHidden = false, loadHeadCoupling = true, shadows }: { includeHidden?: boolean; loadHeadCoupling?: boolean; shadows?: any[] } = {}): Promise<BodyBuilt> {
     signal?.throwIfAborted();
-    const snapshot = await readBodyKraSnapshot(this.root, built.doc);
+    const snapshot = await readBodyKraSnapshot(this.root, built.doc, shadows);
     const doc = await bindBodyKraDocument(this.root, built.doc, snapshot);
     const { document, layers, revision, selection } = snapshot;
 
@@ -239,7 +239,7 @@ export class BodyKraMaterials {
       const headPath = fromTaskPath(this.root, doc.source.upstreamHeadModel);
       headDoc = await optional(headPath);
     }
-    if (headDoc?.headRoll) {
+    if (loadHeadCoupling && headDoc?.headRoll) {
       const coupling = await readHeadCoupling(dirname(fromTaskPath(this.root, nineAxisArtifacts.headCoupling)));
       if (coupling) headDoc = { ...headDoc, secondaryCoupling: coupling.secondaryCoupling };
     }

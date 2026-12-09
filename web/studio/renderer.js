@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { MToonMaterial } from "@pixiv/three-vrm-materials-mtoon";
 import { defaults, reliefGrid, projectionDepth } from "./lighting-model.js";
 
+import { computeAlphaBounds } from './camera-focus.js';
+
 function pixels(image) {
   const c = document.createElement("canvas");
   c.width = image.width;
@@ -163,8 +165,10 @@ vec4 studioShadowCoord() {
     this.scene.add(this.caster);
     this.textures = [];
     this.resizeViewport = () => {
+      if (this.paused || this.disposed) return;
       this.viewport = canvas.parentElement.getBoundingClientRect();
       this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      this.viewportChanged?.();
     };
     this.resizeViewport();
     this.observer = new ResizeObserver(() => { this.resizeViewport(); this.render(); });
@@ -181,7 +185,7 @@ vec4 studioShadowCoord() {
     };
     canvas.addEventListener("webglcontextlost", this.onLost);
   }
-  async load(images) {
+  load(images) {
     const { color, normal, depth } = images,
       w = color.width,
       h = color.height;
@@ -209,7 +213,7 @@ vec4 studioShadowCoord() {
     this.textures = [];
     this.hasNormal = !!normal;
     this.hasDepth = !!depth;
-    this.source = { a, n, d, w, h };
+    this.source = { a, n, d, w, h, contentBounds: computeAlphaBounds(a, w, h) };
     const dn = new Uint8Array(d);
     for (let i = 0; i < a.length; i += 4) dn[i + 3] = a[i + 3];
     this.color = texture(new Uint8Array(a), w, h, true);
@@ -344,7 +348,7 @@ vec4 studioShadowCoord() {
       this.renderer.shadowMap.needsUpdate = true;
     this.render();
   }
-  setMode(mode) {
+  setMode(mode, draw = true) {
     this.mode = mode;
     if (!this.color) return;
     if (this.lightingEnabled && (mode === "lit" || mode === "split" || mode === "shading")) {
@@ -360,11 +364,7 @@ vec4 studioShadowCoord() {
       this.basic.needsUpdate = true;
       this.mesh.material = this.basic;
     }
-    this.render();
-  }
-  setLightingEnabled(enabled) {
-    this.lightingEnabled = enabled;
-    this.setMode(this.mode);
+    if (draw) this.render();
   }
   configureCamera(width, height, exporting = false) {
     const aspect = width / height,
@@ -414,16 +414,19 @@ vec4 studioShadowCoord() {
     } else this.renderer.render(this.scene, this.camera);
   }
   render() {
-    if (this.disposed || !this.source) return;
+    if (this.paused || this.disposed || !this.source) return;
     const box = this.viewport,
       ratio = this.pixelRatio,
       w = Math.max(1, Math.round(box.width * ratio)),
       h = Math.max(1, Math.round(box.height * ratio));
     if (this.canvas.width !== w || this.canvas.height !== h)
       this.renderer.setSize(w, h, false);
-    if (this.layerPreview) this.configureCamera(w, h);
-    this.posed = !!this.layerPreview?.();
-    if (!this.posed) this.frame(w, h);
+    const plan = this.presentation;
+    this.posed = plan?.backend === 'head' || plan?.backend === 'body';
+    if (this.posed) {
+      this.configureCamera(w, h);
+      plan.draw();
+    } else this.frame(w, h);
     if (this.lastBackground !== this.settings.background) {
       this.lastBackground = this.settings.background;
       this.canvas.style.backgroundColor = this.lastBackground;
@@ -440,7 +443,7 @@ vec4 studioShadowCoord() {
     const bounds = this.viewport, aspect = bounds.width / bounds.height;
     const { w, h } = this.source;
     const fit = Math.max(1.1, 1.1 * w / h / aspect);
-    const zoom = Math.min(40, fit * h / (margin * Math.max(height, width / aspect)));
+    const zoom = Math.min(40, fit * h / (margin * (anchorBottom ? height : Math.max(height, width / aspect))));
     const visibleH = fit * h / zoom;
     const cx = x + width / 2;
     const cy = anchorBottom ? (y + height) - visibleH / 2 : y + height / 2;
@@ -498,7 +501,7 @@ vec4 studioShadowCoord() {
     if (!blob) throw new Error("PNG 导出失败");
     return blob;
   }
-  clear() {
+  releaseSource() {
     this.textures.forEach((t) => t.dispose());
     this.textures = [];
     this.source = this.grid = this.color = this.normal = this.depth = null;
@@ -514,18 +517,29 @@ vec4 studioShadowCoord() {
     this.mesh.geometry.dispose();
     if (this.caster.geometry !== this.mesh.geometry)
       this.caster.geometry.dispose();
+  }
+  clear() {
+    this.releaseSource();
     this.mesh.geometry = this.caster.geometry = new THREE.PlaneGeometry(1, 2);
     this.mesh.visible = this.caster.visible = false;
     this.renderer.clear();
+  }
+  pause() {
+    this.paused = true;
+    this.observer.disconnect();
+  }
+  resume() {
+    if (this.disposed) return;
+    this.paused = false;
+    this.observer.observe(this.canvas.parentElement);
+    this.resizeViewport();
   }
   dispose() {
     this.disposed = true;
     this.observer.disconnect();
     window.removeEventListener('resize', this.onResize);
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
-    this.textures.forEach((t) => t.dispose());
-    this.mesh.geometry.dispose();
-    this.caster.geometry.dispose();
+    this.releaseSource();
     this.material.dispose();
     this.basic.dispose();
     this.casterMaterial.dispose();
