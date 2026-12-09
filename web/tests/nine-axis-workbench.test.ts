@@ -584,9 +584,9 @@ test('dynamic studio preview preserves angles and defers refresh during user edi
   const initial = { folder: '/fixture', nineAxis: { path: 'nine-axis/step04_angles/model/up/deformers.json', version: '1' } };
   let requests = 0, installs = 0;
   const basePose = { x: 0, y: 4, z: 0 }, pointerXY = { x: 0, y: 8.5 };
-  Object.assign(panel, { active: true, project: initial, doc: {}, dirty: new Set(), axes: nineAxisCapabilities(composed()),
+  Object.assign(panel, { active: true, epoch: 0, project: initial, doc: {}, edits: { changes: new Map() }, axes: nineAxisCapabilities(composed()),
     value: 0, valueY: 12.5, valueZ: 0, basePose, pointerXY,
-    async load(next: any) { installs++; this.project = next; panel.resetPose(); },
+    async load(next: any) { installs++; this.project = next; panel.resetPose(); return true; },
     syncPose() {}, status(message: string) { assert.fail(message); } });
   t.mock.method(globalThis, 'fetch', async (url: any) => {
     requests++; assert.match(String(url), /nineStage=up/);
@@ -596,8 +596,8 @@ test('dynamic studio preview preserves angles and defers refresh during user edi
   assert.equal(installs, 1); assert.deepEqual([panel.value,panel.valueY], [0,12.5]);
   assert.deepEqual(panel.basePose, basePose);
   assert.deepEqual(panel.pointerXY, pointerXY);
-  panel.dirty.add('local edit'); await panel.refresh();
-  panel.dirty.clear(); panel.padDrag = { id: 1 }; await panel.refresh();
+  panel.edits.changes.set('local edit', {}); await panel.refresh();
+  panel.edits.changes.clear(); panel.padDrag = { id: 1 }; await panel.refresh();
   assert.equal(requests,1);
   panel.padDrag = null;
   t.mock.method(globalThis,'fetch',async () => { panel.padDrag = { id: 1 }; return Response.json(initial); });
@@ -605,6 +605,47 @@ test('dynamic studio preview preserves angles and defers refresh during user edi
   panel.padDrag = null; panel.doc = null;
   t.mock.method(globalThis,'fetch',async () => Response.json(panel.project));
   await panel.refresh(); assert.equal(installs,2, 'an interrupted model load retries even when its revision is unchanged');
+});
+
+test('a superseded head model refresh cannot restore the old document pose', async t => {
+  const { HeadNineAxisPanel } = await panelModule();
+  const makeProject = (folder: string, version: string) => ({ folder, nineAxis: { available: true, path: 'head.json', version } });
+  const a = makeProject('A', '1'), updated = makeProject('A', '2'), b = makeProject('B', '1');
+  const material = { doc: composed(), studioLayers: [], textures: ['texture'], version: '1' };
+  const started = Promise.withResolvers<void>(), delayed = Promise.withResolvers<Response>();
+  const location = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const bitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '' } });
+  Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, value: async () => ({ close() {} }) });
+  t.after(() => {
+    if (location) Object.defineProperty(globalThis, 'location', location); else Reflect.deleteProperty(globalThis, 'location');
+    if (bitmap) Object.defineProperty(globalThis, 'createImageBitmap', bitmap); else Reflect.deleteProperty(globalThis, 'createImageBitmap');
+  });
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const url = new URL(input, 'http://local/');
+    if (url.pathname.endsWith('/project')) return Response.json(updated);
+    if (url.searchParams.get('folder') === 'A') { started.resolve(); return delayed.promise; }
+    if (url.searchParams.get('folder') === 'B') return Response.json(material);
+    return new Response('texture');
+  });
+  const panel = Object.create(HeadNineAxisPanel.prototype);
+  Object.assign(panel, { epoch: 0, docId: Symbol(), doc: material.doc, project: a, version: '1',
+    edits: { changes: new Map() }, active: true, axes: nineAxisCapabilities(material.doc),
+    basePose: { x: 8, y: 3, z: 0 }, pointerXY: { x: 2, y: 1 }, value: 10, valueY: 4, valueZ: 0,
+    clear() { panel.doc = null; panel.resetPose(); }, install(doc: any) { this.doc = doc; },
+    syncPose() {}, status() {}, error(message: string) { assert.fail(message); } });
+  const refresh = panel.refresh();
+  await started.promise;
+  assert.equal(await panel.load(b, false, Symbol()), true);
+  panel.basePose = { x: -6, y: 0, z: 0 };
+  panel.pointerXY = { x: -3, y: 0 };
+  panel.value = -9;
+  delayed.resolve(Response.json(material));
+  await refresh;
+  assert.equal(panel.project, b);
+  assert.deepEqual(panel.basePose, { x: -6, y: 0, z: 0 });
+  assert.deepEqual(panel.pointerXY, { x: -3, y: 0 });
+  assert.deepEqual(panel.pose, { x: -9, y: 0, z: 0 });
 });
 
 test('empty tasks use the current staged progress and a live section reports startup before the first model call', async t => {

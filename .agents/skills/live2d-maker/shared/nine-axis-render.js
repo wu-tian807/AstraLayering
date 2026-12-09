@@ -256,8 +256,9 @@ export function shownParts(doc, level, { hidden = new Set(), masks = new Set(), 
 
 export class NineAxisRenderBase {
   constructor(canvas, renderer) {
+    this.ownsRenderer = !renderer;
     this.renderer = renderer ?? new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: true });
-    if (!renderer) this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    if (this.ownsRenderer) this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1);
     this.meshes = new Map();
     this.targets = new Map();
@@ -665,7 +666,7 @@ export class HeadNineAxisRenderer extends NineAxisRenderBase {
     this.partImages = null;
     this.meshes = new Map(); this.scene = null; this.doc = null;
     this.paintStack = null; this.native = null; this.layerStyles = undefined;
-    this.renderer.clear();
+    if (this.ownsRenderer) this.renderer.clear();
   }
   setStaticLayers(layers) {
     this.clearMasks();

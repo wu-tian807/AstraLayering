@@ -563,36 +563,27 @@ const layers = new LayerPanel({
     sync();
   },
   changed(owner, rows) {
-    if (state.source?.layerDocument !== owner.layerDocument) return;
+    if (state.source?.docId !== owner.docId) return;
     state.source.layers = rows;
     state.source.nativeBaseline ??= rows.map(l => ({ ...l }));
     showSource();
   },
   async composite(owner, data, color) {
-    if (state.source?.layerDocument !== owner.layerDocument) return;
-    surfaces.clear();
     const source = state.source;
+    if (source?.docId !== owner.docId) return false;
     const key = data.baseline ? "baseline" : stateKey(data.layers);
     const maps = source.mapBindings.get(key) || (projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers)
       ? source.mapBindings.get('baseline') : null) || {};
-    const id = begin("正在更新预览…");
-    try {
-      await install(
-        {
-          ...source,
-          layers: data.layers,
-          layerKey: key,
-          color: data.baseline ? source.originalColor : color,
-          normal: maps.normal || null,
-          depth: maps.depth || null,
-        },
-        id,
-        false,
-      );
-      if (!maps.normal) selectTool("move");
-    } finally {
-      finish(id);
-    }
+    const frame = {
+      ...source, layers: data.layers, layerKey: key,
+      color: data.baseline ? source.originalColor : color,
+      normal: maps.normal || null, depth: maps.depth || null,
+    };
+    const images = await decodeImages(frame);
+    if (state.source !== source || layers.owner !== owner) return false;
+    install(frame, images, { reset: false });
+    if (!maps.normal) selectTool("move");
+    return true;
   },
 });
 let baseImages, shadowPreview, shadowRequest;
@@ -651,7 +642,7 @@ function syncMotionPreview(physicsPreview) {
       : () => ({ x: 0, y: 0, width: src.w, height: src.h, anchorBottom: false, margin: 1.04 });
     return { half, full };
   };
-  cameraFocus.configure(source?.layerDocument, framingPresets());
+  cameraFocus.configure(source?.docId, framingPresets());
   followInput.configure(state.workspace, bodyOwns ? bodyNineAxis.doc : motionPreview ? nineAxis.doc : null,
     follow && (bodyOwns ? bodyNineAxis.following : headFollows));
   if (previous !== motionPreview) {
@@ -669,9 +660,9 @@ function syncPreviewEffects() {
   follow.disabled = !source || (!nineAxis?.doc && !bodyNineAxis?.hasAuthoredAxes());
   if (nineAxis && !state.busy && !state.layerBusy && !state.surfaceActive) void updateShadowPreview();
 }
-async function redrawStatic(images) {
+function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
-  await stage.load(images);
+  stage.load(images);
   stage.zoom = zoom; stage.pan = pan;
   stage.render();
 }
@@ -679,14 +670,15 @@ async function updateShadowPreview() {
   const source = state.source;
   const posed = () => nineAxis.active || (bodyNineAxis?.active && bodyNineAxis.doc);
   if (!source || !baseImages || posed()) return;
-  const { session, revision } = layers;
+  const { session, ackRevision: revision } = layers;
+  if (layers.framePending) return;
   const projections = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
   const hidden = new Set(projections.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
   if (!hidden.size) {
     shadowRequest = null;
     if (shadowPreview) {
       shadowPreview = null;
-      await redrawStatic(baseImages);
+      redrawStatic(baseImages);
     }
     return;
   }
@@ -695,7 +687,7 @@ async function updateShadowPreview() {
   if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
   const request = shadowRequest = { source, session, revision };
   const current = () => shadowRequest === request && state.source === source && layers.session === session &&
-    layers.revision === revision && !state.shadowsEnabled && !posed() && !state.surfaceActive;
+    layers.ackRevision === revision && !state.shadowsEnabled && !posed() && !state.surfaceActive;
   try {
     const response = await fetch('./api/studio/layers/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -707,7 +699,7 @@ async function updateShadowPreview() {
     try {
       const color = await loadImage(url);
       if (!current()) return;
-      await redrawStatic({ ...baseImages, color });
+      redrawStatic({ ...baseImages, color });
       shadowPreview = request;
     } finally { URL.revokeObjectURL(url); }
   } catch (error) {
@@ -717,7 +709,8 @@ async function updateShadowPreview() {
   }
 }
 projections = new ProjectionPanel(layers, () => state.source);
-const surfaces = new SurfacePreview({stage, source:()=>state.source, session:()=>layers.session?{session:layers.session,revision:layers.revision}:null, error:toast,
+const surfaces = new SurfacePreview({stage, source:()=>state.source,
+  session: () => layers.session && !layers.framePending ? { session: layers.session, revision: layers.renderedRevision } : null, error:toast,
   changed(active){state.surfaceActive=active;shadowPreview=null;sync();}});
 nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPanel: head => new PhysicsPanel(head),
   toolbarChanged: () => sync(),
@@ -731,7 +724,7 @@ nineAxis = new HeadNineAxisPanel({ error: toast, stage, layers, createPhysicsPan
       bodyNineAxis.receivePose(undefined, pose);
     }
   },
-  reloadProject: project => cameraFocus.focused || cameraFocus.moving
+  reloadProject: project => state.projectOpening || cameraFocus.focused || cameraFocus.moving
     ? false : openProject(project.folder, project.previewMode, state.workspace, true) });
 bodyNineAxis = new BodyNineAxisPanel({ stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
@@ -810,10 +803,7 @@ function finish(id) {
   $("#loading").hidden = true;
   sync();
 }
-async function install(source, id, reset = true) {
-  // Rebinding invalidates preparations that have not reached active preview yet.
-  surfaces.clear();
-  if (!source.project) { void nineAxis.load(null); void bodyNineAxis.load(null); }
+async function decodeImages(source) {
   const urls = {};
   try {
     for (const k of ["color", "normal", "depth"])
@@ -821,67 +811,72 @@ async function install(source, id, reset = true) {
     const entries = await Promise.all(
       Object.entries(urls).map(async ([k, url]) => [k, await loadImage(url)]),
     );
-    if (id !== state.generation) return;
-    const priorZoom = stage.zoom,
-      priorPan = [...stage.pan];
-    // Stage validates dimensions before replacing GPU resources. Failed bindings
-    // leave the active document and its existing maps intact.
-    const images = Object.fromEntries(entries);
-    await stage.load(images);
-    baseImages = images;
-    shadowPreview = shadowRequest = null;
-    if (!reset) {
-      stage.zoom = priorZoom;
-      stage.pan = priorPan;
-    }
-    if (reset) {
-      if (source.project?.folder !== state.source?.project?.folder || !state.source) {
-        state.shadowsEnabled = true;
-        state.followHead = false;
-      }
-      surfaces.clear();
-      state.waitingProject = null;
-      source.layerDocument = Symbol("document");
-      source.layerKey = "baseline";
-      source.originalColor = source.color;
-      source.savedLayers = source.layers;
-      source.mapBindings = new Map([
-        ["baseline", { normal: source.normal, depth: source.depth }],
-      ]);
-      state.lightingEnabled = source.project?.previewMode !== 'mask';
-    }
-    state.source = source;
-    // Generated maps are data only. First lighting entry always uses an active
-    // studio preset; later layer/workspace updates preserve the user's settings.
-    if (reset || (source.normal && !source.lightingInitialized)) {
-      const key = initialPreset(source);
-      state.settings = { ...presets[key].values };
-      $("#preset").value = key;
-      source.lightingInitialized = !!source.normal;
-    }
-    if (reset) selectTool("move");
-    apply();
-    stage.setLightingEnabled(state.lightingEnabled);
-    selectView(
-      source.normal
-        ? reset || state.view === "color"
-          ? "lit"
-          : state.view === "depth" && !source.depth
-            ? "lit"
-            : state.view
-        : "color",
-    );
-    showSource();
-    if (source.project) projectURL(source.project);
-    else {
-      const u = new URL(location.href);
-      for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
-      if (source.sample) u.searchParams.set("name", source.sample);
-      history.replaceState(null, "", u);
-    }
-    if (reset) void layers.open(source);
+    return Object.fromEntries(entries);
   } finally {
     Object.values(urls).forEach(URL.revokeObjectURL);
+  }
+}
+
+function install(source, images, { reset = true, opening = false, workspace = state.workspace } = {}) {
+  const priorZoom = stage.zoom, priorPan = [...stage.pan];
+  // The stage validates dimensions and reads pixels before replacing the active frame.
+  stage.load(images);
+  baseImages = images;
+  shadowPreview = shadowRequest = null;
+  if (source.docId && source.docId === state.source?.docId) {
+    stage.zoom = priorZoom;
+    stage.pan = priorPan;
+  }
+  if (reset) {
+    if (source.project?.folder !== state.source?.project?.folder || !state.source) {
+      state.shadowsEnabled = true;
+      state.followHead = false;
+    }
+    state.waitingProject = null;
+    source.docId ??= Symbol("document");
+    source.layerKey = "baseline";
+    source.originalColor = source.color;
+    source.savedLayers = source.layers;
+    source.mapBindings = new Map([
+      ["baseline", { normal: source.normal, depth: source.depth }],
+    ]);
+    state.lightingEnabled = source.project?.previewMode !== 'mask';
+  }
+  state.source = source;
+  state.workspace = workspace;
+  surfaces.clear();
+  // Generated maps are data only. First lighting entry always uses an active
+  // studio preset; later layer/workspace updates preserve the user's settings.
+  if (reset || (source.normal && !source.lightingInitialized)) {
+    const key = initialPreset(source);
+    state.settings = { ...presets[key].values };
+    $("#preset").value = key;
+    source.lightingInitialized = !!source.normal;
+  }
+  if (reset) selectTool("move");
+  apply();
+  stage.setLightingEnabled(state.lightingEnabled);
+  selectView(
+    source.normal
+      ? reset || state.view === "color"
+        ? "lit"
+        : state.view === "depth" && !source.depth
+          ? "lit"
+          : state.view
+      : "color",
+  );
+  showSource();
+  if (source.project) projectURL(source.project);
+  else {
+    const u = new URL(location.href);
+    for (const key of ['name', 'sample', 'project', 'folder', 'preview']) u.searchParams.delete(key);
+    if (source.sample) u.searchParams.set("name", source.sample);
+    history.replaceState(null, "", u);
+  }
+  if (reset) void layers.open(source);
+  if (opening) {
+    void nineAxis.load(source.project ?? null, false, source.docId);
+    void bodyNineAxis.load(source.project ?? null);
   }
 }
 $("#close-document").onclick = () => {
@@ -897,7 +892,7 @@ $("#close-document").onclick = () => {
   state.waitingProject = null;
   $("#loading").hidden = true;
   stage.clear();
-  void nineAxis.load(null);
+  void nineAxis.load(null, false, null);
   void bodyNineAxis.load(null);
   selectTool("move");
   selectView("color");
@@ -914,7 +909,6 @@ $("#close-document").onclick = () => {
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => e.preventDefault());
 async function openJianma() {
-  layers.clear();
   const id = begin("正在打开 Jianma…");
   try {
     const [kra, normal, depth] = await Promise.all([
@@ -924,7 +918,9 @@ async function openJianma() {
     ]);
     if (id !== state.generation) return;
     const source = await openDocument(new File([kra], "jianma-assembled.kra"));
-    await install({ ...source, normal, depth, sample: "jianma" }, id);
+    const candidate = { ...source, normal, depth, sample: "jianma" };
+    const images = await decodeImages(candidate);
+    if (id === state.generation) install(candidate, images, { opening: true });
   } catch (e) {
     if (id === state.generation) toast(e.message);
   } finally {
@@ -949,7 +945,6 @@ async function openProject(folder, preview, workspace, refresh = false) {
       project = await get('./api/studio/project?' + new URLSearchParams({ folder, ...nineSelection, preview: project.previewModes.mixed ? 'mixed' : 'mask' }));
     }
     if (id !== state.generation) return;
-    void nineAxis.load(project);
     if (!project.files.document.available) {
       if (!state.source) {
         state.waitingProject = { name: project.displayName || project.name, folder: project.folder };
@@ -965,7 +960,8 @@ async function openProject(folder, preview, workspace, refresh = false) {
         ? blob("./studio-artifact?" + new URLSearchParams({ folder: project.folder, path: file.path, version: file.version }))
         : null;
     };
-    const sameDocument = !refresh && state.source?.project?.folder === project.folder &&
+    const sourceDocId = state.source?.docId;
+    const sameDocument = state.source?.project?.folder === project.folder &&
       state.source.project.files.document.path === project.files.document.path &&
       state.source.project.files.document.version === project.files.document.version;
     const [document, normal, depth, bindings] = await Promise.all([
@@ -975,26 +971,26 @@ async function openProject(folder, preview, workspace, refresh = false) {
       read('bindings'),
     ]);
     if (id !== state.generation) return;
-    const source = sameDocument && preview ? { ...state.source } : await openDocument(
+    const preserve = sameDocument && !!preview && !refresh;
+    const source = preserve ? { ...state.source } : await openDocument(
       new File([document], project.files.document.path.split("/").at(-1)));
     if (id !== state.generation) return;
     const shadowBindings = bindings ? JSON.parse(await bindings.text()) : null;
     if (shadowBindings && (shadowBindings.version !== 2 || !Array.isArray(shadowBindings.shadows))) throw Error('投影关系产物无效');
     const selectedWorkspace = workspace ?? params.get('workspace');
-    state.workspace = workspaces.includes(selectedWorkspace) ? selectedWorkspace : (project.previewMode === 'mask' ? 'mask' : 'lighting');
-    const preserve = sameDocument && !!preview;
+    const nextWorkspace = workspaces.includes(selectedWorkspace) ? selectedWorkspace : (project.previewMode === 'mask' ? 'mask' : 'lighting');
     const maps = { normal, depth };
     if (preserve) {
-      source.mapBindings.set('baseline', { ...maps });
+      source.mapBindings = new Map(source.mapBindings).set('baseline', { ...maps });
       if (source.layerKey !== 'baseline' && !projectionOnlyEdit(shadowBindings, source.nativeBaseline, source.layers)) {
         maps.normal = null; maps.depth = null;
       }
     }
-    await install({ ...source, ...maps, shadowBindings, project }, id, !preserve);
-    if (id === state.generation) {
-      void bodyNineAxis.load(project);
-      $("#task-dialog").close();
-    }
+    const candidate = { ...source, ...maps, shadowBindings, project, docId: sameDocument ? sourceDocId : undefined };
+    const images = await decodeImages(candidate);
+    if (id !== state.generation) return;
+    install(candidate, images, { reset: !preserve, opening: true, workspace: nextWorkspace });
+    $("#task-dialog").close();
   } catch (e) {
     if (id === state.generation) {
       $("#project-status").textContent = e.message;
@@ -1157,7 +1153,8 @@ window.studioDiagnostics = () => ({
   projections: state.source?.shadowBindings?.shadows?.length || 0,
   layers: state.source?.layers?.length || 0,
   layerSession: layers.session,
-  layerRevision: layers.revision,
+  layerRevision: layers.ackRevision,
+  layerRenderedRevision: layers.renderedRevision,
   layerBusy: state.layerBusy || layers.pending,
   layerKey: state.source?.layerKey === "baseline" ? "baseline" : "edited",
   layerStates: layers.layers.map(

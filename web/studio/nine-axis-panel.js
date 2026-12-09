@@ -36,6 +36,53 @@ const couplingFields = [
   ['x', 'headXToZ'],
   ['lag', 'lagMs'],
 ];
+
+// Geometry arrays are replaced on each edit. A submitted array therefore stays
+// the exact reset point even if the same key is dragged or reset during a save.
+class KeyformEdits {
+  changes = new Map();
+  editSeq = 0;
+  saving = null;
+
+  get parts() { return new Set(Array.from(this.changes.values(), edit => edit.partId)); }
+
+  write(partId, key, points) {
+    const id = partId + '@' + key.label;
+    const original = this.changes.get(id)?.original ?? key.forms[key.key];
+    this.changes.set(id, { partId, key, original, seq: ++this.editSeq });
+    key.forms[key.key] = points;
+  }
+
+  reset(partId, key) {
+    const id = partId + '@' + key.label, edit = this.changes.get(id);
+    if (!edit) return;
+    key.forms[key.key] = edit.original;
+    this.editSeq++;
+    this.changes.delete(id);
+  }
+
+  snapshot(docId) {
+    const savedForms = new Map();
+    for (const [id, edit] of this.changes) {
+      savedForms.set(id, { ...edit, points: edit.key.forms[edit.key.key] });
+    }
+    this.saving = { docId, saveSeq: this.editSeq, savedForms };
+    return this.saving;
+  }
+
+  acknowledge({ saveSeq, savedForms }) {
+    for (const [id, { partId, key, points }] of savedForms) {
+      const current = this.changes.get(id);
+      if (current?.seq <= saveSeq || key.forms[key.key] === points) {
+        this.changes.delete(id);
+      } else {
+        // Includes a reset to the old baseline while the request was pending.
+        this.changes.set(id, { partId, key, original: points, seq: current?.seq ?? this.editSeq });
+      }
+    }
+  }
+}
+
 export class HeadNineAxisPanel {
   constructor({ error, stage, layers, reloadProject, createPhysicsPanel, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }) {
     Object.assign(this, { error, stage, layers, reloadProject, toolbarChanged, linkedPose, requestDraw, couplingChanged, manualPoseChanged }); this.epoch = 0; this.level = 'face'; this.selected = null; this.shownMasks = new Set();
@@ -44,7 +91,7 @@ export class HeadNineAxisPanel {
     this.couplingDefaults = resolveHeadSecondaryCoupling(null);
     this.coupling = { ...this.couplingDefaults };
     this.couplingVersion = null;
-    this.radius = 40; this.showGrid = true; this.dirty = new Set(); this.active = false;
+    this.radius = 40; this.showGrid = true; this.edits = new KeyformEdits(); this.active = false;
     this.canvas = stage.canvas; this.overlay = $('#nine-axis-overlay'); this.view = stage.canvas.parentElement;
     this.view3 = new HeadNineAxisRenderer(this.canvas, stage.renderer);
     this.physics = createPhysicsPanel?.(this);
@@ -86,29 +133,31 @@ export class HeadNineAxisPanel {
     $('#nine-axis-save').onclick = () => void this.save();
     this.view.addEventListener('pointerdown', e => this.pointerDown(e));
   }
-  diagnostics() { return { loaded: !!this.doc, value: this.value, valueY: this.valueY, valueZ: this.valueZ, level: this.level, selected: this.selected, edited: [...this.dirty],
+  diagnostics() { return { loaded: !!this.doc, value: this.value, valueY: this.valueY, valueZ: this.valueZ, level: this.level, selected: this.selected, edited: [...this.edits.parts],
     secondaryCoupling: this.secondaryCoupling, secondaryCouplingAvailable: hasHeadSecondaryCoupling(this.doc, this.coupling),
     coupling: { ...this.coupling }, couplingReason: this.couplingDoc?.reason ?? null, basePose: { ...this.basePose },
     modes: this.modes?.map(({id, available, axes}) => ({id, available, ...axes})),
     matrix: this.doc ? { region: this.axes.region, x: this.axes.x, y: this.axes.y, completeCorners: this.axes.plane, dragging: !!this.padDrag } : null }; }
-  async load(project, force = false) {
+  async load(project, force = false, docId = this.docId) {
     const entry = project?.nineAxis;
     const couplingVersion = project?.headCoupling?.version ?? null;
-    if (!force && entry?.available && (this.doc || this.loading) && this.project?.folder === project?.folder &&
+    if (!force && docId === this.docId && entry?.available && (this.doc || this.loading) && this.project?.folder === project?.folder &&
         this.project?.nineAxis?.path === entry.path && this.version === entry.version && this.couplingVersion === couplingVersion) {
+      this.project = project;
       if (this.doc) void this.physics?.load(project, this.doc);
-      return;
+      return !!this.doc;
     }
     const epoch = ++this.epoch;
     if (this.project?.folder !== project?.folder) this.levelSelection = null;
     const pitchUnlocked=entry?.stage==='headPitch'&&this.project?.nineAxis?.stage!==entry.stage;
+    this.docId = docId;
     this.project = project; this.version = entry?.version; this.couplingVersion = couplingVersion; this.clear();
     this.toolbarChanged?.();
     this.loading = !!entry?.available;
     if (!entry?.available) {
       this.status(project ? `${project.displayName || project.name} 尚无头部九轴数据（${entry?.path ?? 'nine-axis/step01_preparation/deformers.json'}）` : '打开含头部九轴数据的项目后预览');
       void this.physics?.load(project);
-      return;
+      return false;
     }
     this.status('正在读取头部九轴…');
     try {
@@ -128,7 +177,7 @@ export class HeadNineAxisPanel {
       if (epoch !== this.epoch) {
         for (const image of images) image.close();
         for (const layer of staticLayers) layer.image.close();
-        return;
+        return false;
       }
       // Preview availability follows each composition's delivered axes.
       this.couplingDoc = material.coupling ?? null;
@@ -139,7 +188,11 @@ export class HeadNineAxisPanel {
       if(pitchUnlocked&&!this.physicsMode&&!new URLSearchParams(location.search).has('nineLevel'))this.selectLevel('accessory');
       this.author = material.author; this.version = material.version;
       void this.physics?.load(this.project, doc);
-    } catch (e) { if (epoch === this.epoch) { this.status(e.message); this.error(e.message); } }
+      return true;
+    } catch (e) {
+      if (epoch === this.epoch) { this.status(e.message); this.error(e.message); }
+      return false;
+    }
     finally { if (epoch === this.epoch) this.loading = false; }
   }
   clear() {
@@ -150,7 +203,7 @@ export class HeadNineAxisPanel {
     this.physics?.clear();
     this.viewDrag?.();
     this.endPadDrag();
-    this.view3?.clear(); this.doc = null; this.original = new Map(); this.dirty.clear(); this.selected = null; this.shownMasks.clear();
+    this.view3?.clear(); this.doc = null; this.edits = new KeyformEdits(); this.selected = null; this.shownMasks.clear();
     this.styleKey = null;
     this.resetPose();
     $('#nine-axis-pose-reset').disabled = $('#nine-axis-secondary-coupling').disabled = true;
@@ -483,7 +536,7 @@ export class HeadNineAxisPanel {
       $('#nine-axis-edit-hint').textContent = this.following ? '关闭九轴随动后可编辑网格' : this.valueZ ? '将角度 Z 归零后可编辑变形网格' : key === undefined ? /^neck(?:\/|$)/.test(p.id) ? '脖子保持固定；调整脸与它的覆盖衔接' : '停在关键形上（点上方的度数按钮，另一角度为 0；或两个角度都在关键形上的斜向角）才能拖动控制点' : `正在编辑关键形 ${key.label}：拖动控制点，软选择半径内的点随之移动`;
       if (key && this.showGrid && this.physics?.simulation && this.physics.enabled.checked)
         $('#nine-axis-edit-hint').textContent += ' · 编辑时暂停物理效果';
-      $('#nine-axis-reset').disabled = key === undefined || !this.original?.has(p.id + '@' + key.label);
+      $('#nine-axis-reset').disabled = key === undefined || !this.edits.changes.has(p.id + '@' + key.label);
     }
   }
   sync() {
@@ -497,9 +550,10 @@ export class HeadNineAxisPanel {
       b.title = mode?.available ? mode.title : '尚无此组合的制作数据';
     }
     const visible = new Set(levelParts(this.doc, this.level).map(p => p.id));
-    for (const row of document.querySelectorAll('.nine-part')) { row.classList.toggle('selected', row.dataset.part === this.selected); row.classList.toggle('outside', ![...descendants(this.doc, row.dataset.part)].some(id => visible.has(id))); row.classList.toggle('edited', this.dirty.has(row.dataset.part)); }
-    $('#nine-axis-dirty').hidden = !this.dirty.size; $('#nine-axis-dirty').textContent = `已修改 ${this.dirty.size} 个变形器，尚未保存`;
-    $('#nine-axis-save').disabled = !this.dirty.size;
+    const dirty = this.edits.parts;
+    for (const row of document.querySelectorAll('.nine-part')) { row.classList.toggle('selected', row.dataset.part === this.selected); row.classList.toggle('outside', ![...descendants(this.doc, row.dataset.part)].some(id => visible.has(id))); row.classList.toggle('edited', dirty.has(row.dataset.part)); }
+    $('#nine-axis-dirty').hidden = !dirty.size; $('#nine-axis-dirty').textContent = `已修改 ${dirty.size} 个变形器，尚未保存`;
+    $('#nine-axis-save').disabled = !dirty.size || !!this.edits.saving;
     this.draw();
   }
   updateLayers() {
@@ -612,11 +666,10 @@ export class HeadNineAxisPanel {
     e.preventDefault();
     const s = this.stage.canvasFrame().width / this.view.getBoundingClientRect().width, start = [e.clientX, e.clientY];
     this.view.setPointerCapture(e.pointerId);
-    const name = String(key.key), from = key.forms[name].map(q => [...q]), id = p.id + '@' + key.label;
-    this.original ??= new Map(); if (!this.original.has(id)) this.original.set(id, from);
+    const from = key.forms[key.key];
     const world = from.map(([px, py]) => parentPoint(this.doc, p, this.value, this.valueY, px, py));
     const move = ev => { const moved = dragKeyform(world, Number(index), (ev.clientX - start[0]) * s, (ev.clientY - start[1]) * s, this.radius);
-      key.forms[name] = moved.map(([px, py]) => parentPoint(this.doc, p, this.value, this.valueY, px, py, true)); this.dirty.add(p.id); this.draw(); };
+      this.edits.write(p.id, key, moved.map(([px, py]) => parentPoint(this.doc, p, this.value, this.valueY, px, py, true))); this.draw(); };
     const endEvents = ['pointerup', 'pointercancel', 'lostpointercapture'];
     const up = () => {
       this.view.removeEventListener('pointermove', move);
@@ -631,13 +684,15 @@ export class HeadNineAxisPanel {
   }
   resetKeyform() {
     const p = this.part(), key = this.onKey(); if (!p || key === undefined) return;
-    const id = p.id + '@' + key.label, saved = this.original?.get(id); if (saved) key.forms[String(key.key)] = saved.map(q => [...q]);
-    this.original?.delete(id);
-    if (![...(this.original?.keys() ?? [])].some(k => k.startsWith(p.id + '@'))) this.dirty.delete(p.id);
+    this.edits.reset(p.id, key);
     this.sync();
   }
   async save() {
-    if (this.physicsMode || !this.project || !this.dirty.size) return;
+    const edits = this.edits;
+    if (this.physicsMode || !this.project || !edits.changes.size || edits.saving) return;
+    const snapshot = edits.snapshot(this.docId);
+    const current = () => this.docId === snapshot.docId && this.edits === edits;
+    this.sync();
     try {
       validateHeadNineAxis(this.doc);
       const geometry = new Map(nodes(this.doc).map(node => [node.id, node]));
@@ -646,25 +701,33 @@ export class HeadNineAxisPanel {
       const response = await fetch('./api/studio/nine-axis/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
         folder: this.project.folder, dir: this.project.dir, path: this.project.nineAxis.path, version: this.version, document,
       }) });
-      const saved = await response.json(); if (!response.ok) throw Error(saved.error ?? '九轴保存失败');
-      this.version = saved.version; this.project.nineAxis.version = saved.version; this.dirty.clear(); this.original.clear(); this.sync(); this.status('九轴变形已保存');
-    } catch (error) { this.error(error.message); }
+      const saved = await response.json();
+      if (!current()) return;
+      if (!response.ok || typeof saved.version !== 'string' || !saved.version) throw Error(saved.error ?? '九轴保存失败');
+      this.version = this.project.nineAxis.version = saved.version;
+      edits.acknowledge(snapshot);
+      this.status(edits.changes.size ? '已保存提交的变形，仍有未保存的修改' : '九轴变形已保存');
+    } catch (error) { if (current()) this.error(error.message); }
+    finally { edits.saving = null; if (current()) this.sync(); }
   }
   async refresh() {
-    if (!this.active || this.loading || this.refreshing || !this.project?.folder || this.dirty.size || this.padDrag || this.viewDrag || this.layers?.pending) return;
-    const project = this.project;
-    this.refreshing = true;
+    const { project, docId, epoch, edits } = this;
+    const editSeq = edits.editSeq;
+    const editing = () => this.edits.changes.size || this.edits.saving || this.padDrag || this.viewDrag;
+    if (!this.active || this.loading || this.refreshing === epoch || !project?.folder || editing() || this.layers?.pending) return;
+    this.refreshing = epoch;
     try {
       const selected = new URLSearchParams(location.search).get('nineStage');
       const query = new URLSearchParams({ folder: project.folder, ...(selected ? { nineStage: selected } : {}) });
       const response = await fetch('./api/studio/project?' + query);
       if (!response.ok) return;
       const next = await response.json();
-      if (this.project !== project || !this.active || this.dirty.size || this.padDrag || this.viewDrag) return;
+      if (this.epoch !== epoch || this.project !== project || next.folder !== project.folder ||
+          edits.editSeq !== editSeq || !this.active || editing()) return;
       const previousKra = this.layers?.owner?.project?.files?.document, nextKra = next.files?.document;
       if (previousKra && nextKra && (previousKra.path !== nextKra.path || previousKra.version !== nextKra.version)) {
         if (this.layers.undo.length || this.layers.pending || await this.reloadProject(next) === false) {
-          this.status('KRA 有新版本，已保留当前视图和图层改动');
+          if (this.epoch === epoch) this.status('KRA 有新版本，已保留当前视图和图层改动');
         }
         return;
       }
@@ -677,8 +740,8 @@ export class HeadNineAxisPanel {
         return;
       }
       const { x, y, z } = this.pose, { basePose, pointerXY } = this;
-      await this.load(next);
-      if (!this.doc) return;
+      const committed = await this.load(next, false, docId);
+      if (!committed || !this.doc || this.docId !== docId || this.project !== next) return;
       const baseXY = projectNineAxisAngles(this.axes, basePose.x, basePose.y);
       const poseXY = projectNineAxisAngles(this.axes, x, y);
       this.basePose = { ...baseXY, z: clampRoll(basePose.z, this.rollLimit) };
@@ -686,7 +749,7 @@ export class HeadNineAxisPanel {
       this.receivePose({ ...poseXY, z: clampRoll(z, this.rollLimit) });
       this.syncPose();
     } catch (error) { if (this.project === project) this.status('动态预览更新失败：' + error.message); }
-    finally { this.refreshing = false; }
+    finally { if (this.refreshing === epoch) this.refreshing = null; }
   }
   previewFullHead() { this.level = this.modes.findLast(mode => mode.available)?.id ?? this.level; }
   activate(authoring, inSharedPreview = authoring, physicsMode = false, following = false, linked = false) {

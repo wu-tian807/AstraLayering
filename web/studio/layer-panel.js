@@ -33,7 +33,8 @@ export class LayerPanel {
     this.epoch = 0;
     this.layers = [];
     this.original = [];
-    this.ack = [];
+    this.ackFrame = null;
+    this.renderedRevision = null;
     this.collapsed = new Set();
     this.undo = [];
     this.redo = [];
@@ -85,7 +86,8 @@ export class LayerPanel {
       this.queue();
     };
     $("#layer-retry").onclick = () => {
-      if (this.owner) void this.open({ ...this.owner, layerKey: "reopen" });
+      if (this.retryAction === "frame") void this.flush();
+      else if (this.owner) void this.open({ ...this.owner, layerKey: "reopen" });
     };
     this.render();
   }
@@ -94,6 +96,15 @@ export class LayerPanel {
   }
   get editable() {
     return this.layers.length > 0 && (!!this.session || this.isLivePreview);
+  }
+  get ackRevision() {
+    return this.ackFrame?.revision ?? null;
+  }
+  get framePending() {
+    return this.ackRevision !== this.renderedRevision;
+  }
+  get hasLayerChanges() {
+    return !!this.ackFrame && stateKey(this.layers) !== stateKey(this.ackFrame.layers);
   }
   release(session) {
     if (session) void api("close", { session }).catch(() => {});
@@ -115,13 +126,15 @@ export class LayerPanel {
     this.owner = null;
     this.layers = [];
     this.original = [];
-    this.ack = [];
+    this.ackFrame = null;
+    this.renderedRevision = null;
     this.undo = [];
     this.redo = [];
     this.selected = null;
     this.collapsed.clear();
     this.loading = this.working = this.gesture = false;
     this.message = "";
+    this.retryAction = null;
     this.callbacks.busy(false);
     this.render();
   }
@@ -153,7 +166,6 @@ export class LayerPanel {
       };
     });
     this.original = layerState(this.layers);
-    this.ack = this.original;
     this.selected = this.layers.find((l) => !l.mask)?.id ?? null;
     const epoch = this.epoch;
     this.loading = true;
@@ -213,13 +225,13 @@ export class LayerPanel {
           });
         });
       this.session = data.session;
-      this.revision = data.revision;
+      this.ackFrame = data;
+      this.renderedRevision = owner.layerKey === "baseline" ? data.revision : null;
       this.original = layerState(data.layers);
-      this.ack = this.original;
       this.layers = data.layers.map((layer) => {
         const key = normalizeLayerUuid(layer.uuid ?? layer.id);
         const patch = key ? localDiffs.get(key) : null;
-        return patch ? { ...layer, ...patch } : layer;
+        return { ...layer, ...patch };
       });
       this.undo = remapHistory(this.undo);
       this.redo = remapHistory(this.redo);
@@ -228,12 +240,13 @@ export class LayerPanel {
         this.layers.find((l) => !l.mask)?.id ??
         null;
       this.callbacks.changed(owner, data.layers);
-      if (localDiffs.size && !this.isLivePreview) this.queue();
-      else if (this.owner.layerKey !== "baseline")
-        await this.callbacks.composite(owner, data, null);
       this.message = "Krita 合成 · 原尺寸";
+      this.syncStaticComposite();
     } catch (e) {
-      if (epoch === this.epoch) this.message = e.message;
+      if (epoch === this.epoch) {
+        this.message = e.message;
+        this.retryAction = "reopen";
+      }
     } finally {
       if (epoch === this.epoch) {
         this.loading = false;
@@ -331,7 +344,7 @@ export class LayerPanel {
     if (
       this.session &&
       !this.isLivePreview &&
-      stateKey(this.layers) !== stateKey(this.ack)
+      (this.hasLayerChanges || this.framePending)
     ) {
       this.queue();
     }
@@ -343,11 +356,24 @@ export class LayerPanel {
       this.render();
       return;
     }
+    this.retryAction = null;
     this.message = "正在合成…";
     this.callbacks.busy(true);
     this.render();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 180);
+  }
+  async renderAcknowledgedFrame(epoch) {
+    const frame = this.ackFrame;
+    let color = null;
+    if (!frame.baseline) {
+      const r = await fetch(this.assetURL());
+      if (!r.ok) throw Error("合成图读取失败，请重试");
+      color = await r.blob();
+    }
+    if (epoch !== this.epoch || this.hasLayerChanges || this.isLivePreview) return;
+    const installed = await this.callbacks.composite(this.owner, frame, color);
+    if (epoch === this.epoch && installed) this.renderedRevision = frame.revision;
   }
   async flush() {
     clearTimeout(this.timer);
@@ -358,41 +384,37 @@ export class LayerPanel {
     }
     const epoch = this.epoch;
     this.working = true;
+    this.retryAction = null;
+    this.callbacks.busy(true);
+    let retryAction;
     try {
-      while (
-        epoch === this.epoch &&
-        !this.isLivePreview &&
-        stateKey(this.layers) !== stateKey(this.ack)
-      ) {
-        const desired = layerState(this.layers);
-        const data = await api("edit", {
-          session: this.session,
-          revision: this.revision,
-          state: desired,
-        });
-        if (epoch !== this.epoch) return;
-        this.revision = data.revision;
-        this.ack = layerState(data.layers);
-        // A more recent slider/eye edit wins; don't flash obsolete composites.
-        if (stateKey(desired) !== stateKey(this.layers)) continue;
-        this.assign(this.ack);
-        let color = null;
-        if (!data.baseline) {
-          const r = await fetch(this.assetURL());
-          if (!r.ok) throw Error("合成图读取失败，请重新打开文件");
-          color = await r.blob();
+      while (epoch === this.epoch && !this.isLivePreview) {
+        if (this.hasLayerChanges) {
+          retryAction = "reopen";
+          const desired = layerState(this.layers);
+          const data = await api("edit", {
+            session: this.session, revision: this.ackRevision, state: desired,
+          });
+          if (epoch !== this.epoch) return;
+          this.ackFrame = data;
+          if (stateKey(desired) !== stateKey(this.layers)) continue;
+          this.assign(layerState(data.layers));
         }
-        if (epoch !== this.epoch) return;
-        if (stateKey(desired) !== stateKey(this.layers)) continue;
-        await this.callbacks.composite(this.owner, data, color);
+        if (!this.framePending || this.isLivePreview) break;
+        retryAction = "frame";
+        try {
+          await this.renderAcknowledgedFrame(epoch);
+        } catch (e) {
+          // A newer edit supersedes this frame even when its read failed.
+          if (this.hasLayerChanges) continue;
+          throw e;
+        }
       }
-      this.message = "Krita 合成 · 原尺寸";
+      if (epoch === this.epoch) this.message = "Krita 合成 · 原尺寸";
     } catch (e) {
       if (epoch === this.epoch) {
-        this.assign(this.ack);
-        this.undo = [];
-        this.redo = [];
         this.message = e.message;
+        this.retryAction = retryAction;
         this.callbacks.error(e.message);
       }
     } finally {
@@ -408,7 +430,7 @@ export class LayerPanel {
       "./studio-layer-asset?" +
       new URLSearchParams({
         session: this.session,
-        revision: this.revision,
+        revision: this.ackRevision,
         kind,
       })
     );
@@ -419,7 +441,7 @@ export class LayerPanel {
       this.working ||
       (!!this.session &&
         !this.isLivePreview &&
-        stateKey(this.layers) !== stateKey(this.ack))
+        (this.hasLayerChanges || this.framePending))
     );
   }
   render() {
@@ -465,14 +487,8 @@ export class LayerPanel {
       ? "实时图层预览 · GPU 合成"
       : this.message ||
         (this.owner ? "合成图，无图层" : "打开项目以编辑图层");
-    $("#layer-retry").hidden =
-      live ||
-      !this.owner ||
-      !/\.(kra|psd)$/i.test(this.owner.name) ||
-      this.loading ||
-      (!!this.session &&
-        !this.message.includes("失败") &&
-        !this.message.includes("重新"));
+    $("#layer-retry").textContent = this.retryAction === "frame" ? "重试合成图" : "重新读取图层";
+    $("#layer-retry").hidden = live || this.loading || this.working || !this.retryAction;
     $("#layer-undo").disabled =
       !editable || !this.undo.length;
     $("#layer-redo").disabled =

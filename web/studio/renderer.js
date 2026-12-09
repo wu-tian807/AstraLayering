@@ -181,7 +181,7 @@ vec4 studioShadowCoord() {
     };
     canvas.addEventListener("webglcontextlost", this.onLost);
   }
-  async load(images) {
+  load(images) {
     const { color, normal, depth } = images,
       w = color.width,
       h = color.height;
