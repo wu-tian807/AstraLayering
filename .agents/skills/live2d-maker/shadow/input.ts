@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
 import { readClothingDecision } from '../shared/part/dressup.ts';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import type { ChainStep } from '../shared/step-chain.ts';
 
@@ -18,8 +19,10 @@ export function isShadowInput(value: unknown): value is ShadowInput {
 }
 // Both modes read the same input; the mode only picks which step01 runs.
 export async function resolveShadowInput(name: string, root: string): Promise<ShadowInput> {
+  const assembledKra = `step01/${kraFileNames.characterAssembled}`;
+  const assembledColor = companionPngPath(assembledKra);
   const assembly = await requireUpstream(name, 'character-assembly', [
-    { path: 'step01/character-assembled.kra' }, { path: 'step01/character-assembled.png' },
+    { path: assembledKra }, { path: assembledColor },
   ], root);
   const structureFiles: string[] = [];
   // Without a dress-up the clothing lane is skipped and only the character has
@@ -30,8 +33,8 @@ export async function resolveShadowInput(name: string, root: string): Promise<Sh
     const directory = await requireUpstream(name, id, [{ path: 'groups.json' }, { path: 'occlusion.json' }], root);
     structureFiles.push(join(directory, 'groups.json'), join(directory, 'occlusion.json'));
   }
-  return { characterKra: join(assembly, 'step01/character-assembled.kra'),
-    characterColor: join(assembly, 'step01/character-assembled.png'),
+  return { characterKra: join(assembly, assembledKra),
+    characterColor: join(assembly, assembledColor),
     simplifiedCharacter: await simplifiedCharacter(name, root), structureFiles };
 }
 const present = (name: string, id: 'clothing-part-layering', root: string) =>

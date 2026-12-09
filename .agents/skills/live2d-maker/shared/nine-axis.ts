@@ -1,5 +1,6 @@
 // Task-relative paths for the current pipeline.
 // Models name their saved KRA source; PNG snapshots are derived data.
+import { companionPngPath, kraTaskPaths } from './kra-paths.ts';
 export const headRollStep = 'step12_head-roll';
 export const headPhysicsStep = 'step13_head-physics';
 export const headCouplingStep = 'step14_head-coupling';
@@ -21,7 +22,7 @@ export const nineAxisArtifacts = {
   turnLeft: 'nine-axis/step03_frames/left.png', turnUp: 'nine-axis/step03_frames/up.png', turnDown: 'nine-axis/step03_frames/down.png',
   turnLeftVideo: 'nine-axis/step02_video/left.mp4', turnUpVideo: 'nine-axis/step02_video/up.mp4', turnDownVideo: 'nine-axis/step02_video/down.mp4',
   turnRecord: 'nine-axis/step03_frames/views.json',
-  headDocument: 'nine-axis/step01_preparation/character-nine-axis.kra', headColor: 'nine-axis/step01_preparation/character-nine-axis.png',
+  headDocument: kraTaskPaths.nineAxisPreparation, headColor: companionPngPath(kraTaskPaths.nineAxisPreparation),
   headDeformers: 'nine-axis/step04_angles/model/deformers.json', headSource: 'nine-axis/step01_preparation/source.json',
   angleXDeformers: 'nine-axis/step04_angles/model/left/deformers.json',
   angleUpDeformers: 'nine-axis/step04_angles/model/up/deformers.json', angleDownDeformers: 'nine-axis/step04_angles/model/down/deformers.json',
@@ -30,12 +31,12 @@ export const nineAxisArtifacts = {
   cornerVideoRecord: 'nine-axis/step04_angles/video/videos.json',
   cornerUp: 'nine-axis/step05_frames/left-up.png', cornerDown: 'nine-axis/step05_frames/left-down.png',
   angleXYDeformers: 'nine-axis/step06_angle-xy/deformers.json', jawLineDeformers: 'nine-axis/step07_jaw-line/deformers.json',
-  jawLineDocument: 'nine-axis/step07_jaw-line/character-nine-axis.kra', jawLineColor: 'nine-axis/step07_jaw-line/character-nine-axis.png',
+  jawLineDocument: kraTaskPaths.nineAxisJawLine, jawLineColor: companionPngPath(kraTaskPaths.nineAxisJawLine),
   hairAuthor: 'nine-axis/step08_hair/hair.json', hairDeformers: 'nine-axis/step08_hair/deformers.json',
-  hairDocument: 'nine-axis/step08_hair/character-nine-axis.kra', hairColor: 'nine-axis/step08_hair/character-nine-axis.png',
+  hairDocument: kraTaskPaths.nineAxisHair, hairColor: companionPngPath(kraTaskPaths.nineAxisHair),
   hairSource: 'nine-axis/step08_hair/source.json', hairExportRecord: 'nine-axis/step08_hair/export-record.json', hairNotes: 'nine-axis/step08_hair/notes.md',
   accessoriesAuthor: 'nine-axis/step09_head-accessories/accessories.json', accessoriesDeformers: 'nine-axis/step09_head-accessories/deformers.json',
-  accessoriesDocument: 'nine-axis/step09_head-accessories/character-nine-axis.kra', accessoriesColor: 'nine-axis/step09_head-accessories/character-nine-axis.png',
+  accessoriesDocument: kraTaskPaths.nineAxisAccessories, accessoriesColor: companionPngPath(kraTaskPaths.nineAxisAccessories),
   accessoriesSource: 'nine-axis/step09_head-accessories/source.json', accessoriesExportRecord: 'nine-axis/step09_head-accessories/export-record.json', accessoriesNotes: 'nine-axis/step09_head-accessories/notes.md',
   headPitchDeformers: 'nine-axis/step10_head-pitch/deformers.json', headPitchSource: 'nine-axis/step10_head-pitch/source.json', headPitchNotes: 'nine-axis/step10_head-pitch/notes.md',
   headUpAuthor: 'nine-axis/step10_head-pitch/up/head-up.json', headUpDeformers: 'nine-axis/step10_head-pitch/up/deformers.json', headUpNotes: 'nine-axis/step10_head-pitch/up/notes.md',

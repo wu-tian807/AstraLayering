@@ -1,6 +1,7 @@
 import { runWorkflow as runSharedWorkflow, type KritaSection, type WorkflowOptions, type Dependencies } from '../shared/raster/workflow.ts';
 import { inputDirectories, isAssemblyInput, resolveAssemblyInput, type AssemblyInput } from './input.ts';
 import { buildPrompt, steps } from './steps.ts';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { copyDelivery } from '../shared/raster/passthrough.ts';
 
 export const help = `character-assembly — 单 agent 组装人物与衣服 KRA
@@ -27,8 +28,8 @@ export const section: KritaSection<AssemblyInput> = {
   // No clothing lane ran: the character KRA is the assembled result.
   passthrough: async (output, input) => input.clothingKra !== null ? undefined
     : copyDelivery(output, input.copyReason || '没有衣服需要组装', [
-      [input.characterKra, 'character-assembled.kra'],
-      [input.characterKra.replace(/\.kra$/, '.png'), 'character-assembled.png'],
+      [input.characterKra, kraFileNames.characterAssembled],
+      [companionPngPath(input.characterKra), companionPngPath(kraFileNames.characterAssembled)],
     ]),
   resolveInput: resolveAssemblyInput, validateInput: isAssemblyInput, inputDirectories, buildPrompt,
 };

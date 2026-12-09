@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
+import { assertRegularKraFile } from '../shared/kra-paths.ts';
 import { layerPartName } from '../shared/layer-names.ts';
 import { BridgeError, submitJob, type BridgeResult } from '../shared/krita/bridge/client.mjs';
 import type { SectionKrita } from '../shared/krita/section-krita.ts';
@@ -32,6 +33,7 @@ export const KRA_MATERIAL_CACHE_VERSION = 3;
 async function readKraSnapshot(root: string, input: Built['doc'], shadows?: any[]) {
   const document = modelDocument(root, input);
   if (!document) throw Error('九轴模型缺少 source.document');
+  await assertRegularKraFile(document);
   const bytes = await readFile(document), layers = kraLayers(kraContents(bytes).xml);
   return { document, layers, revision: sha256(bytes), selection: await headMaterialSelection(document, root, { layers, includeHidden: true, shadows }) };
 }

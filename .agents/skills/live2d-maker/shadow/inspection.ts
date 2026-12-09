@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { fileHash } from './input.ts';
 import { kraContents, kraLayers, validateMaskStructure } from './delivery.ts';
 import { inspectNative, type NativeInspect } from './native.ts';
+import { kraFileNames } from '../shared/kra-paths.ts';
 import { within } from '../shared/raster/run-store.ts';
 import type { InputIndex } from './preparation.ts';
 import { referencesDirectory } from '../shared/agents/inputs.ts';
@@ -41,7 +42,7 @@ async function sheet(panels: {path:string;label:string}[], path: string, columns
 }
 
 async function inspectionFiles(output: string) {
-  const document = join(output,'character-shadowed.kra'), bindingsPath = join(output,'shadows.json');
+  const document = join(output, kraFileNames.characterShadowed), bindingsPath = join(output,'shadows.json');
   const currentIndex = join(referencesDirectory(output), 'inputs.json');
   const indexPath = await readFile(currentIndex).then(
     () => currentIndex, error => {

@@ -11,6 +11,7 @@ import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
 import { nineAxisGroups } from './nine-axis.ts';
+import { companionPngPath, kraFileNames } from './kra-paths.ts';
 
 // The files a completed step must still hold. A run refuses to keep a completed
 // step that lost one; retry is how such a step is redone. Paths are absolute;
@@ -51,9 +52,9 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (id === 'step04_angles') return includeChildren
     ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
   if (id === 'step06_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
-  if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'export-record.json']), ...await textureDeliveries(directory)];
-  if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', 'character-nine-axis.kra', 'character-nine-axis.png', 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];
+  if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch/up' || id === 'step10_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
     ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];

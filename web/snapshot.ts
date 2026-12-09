@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
 import { shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
+import { kraTaskPaths } from '../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { currentSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
@@ -262,7 +263,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const clothingSkipReason = clothing?.dressed === false && (clothing.source || savedClothes?.skipped) ? clothing.reason
     : savedClothes?.skipped ? savedClothes.summary : undefined;
   const clothingRequired = clothingMode !== 'off' && (clothing?.dressed ?? (!savedClothes?.skipped
-    && (fileSet.has('clothing-part-layering/references/clothing.png') || fileSet.has('clothing-raster-layering/step02/clothing-soft-edges.kra')
+    && (fileSet.has('clothing-part-layering/references/clothing.png') || fileSet.has(kraTaskPaths.clothingSoftEdges)
       || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
   return { ...record, clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
