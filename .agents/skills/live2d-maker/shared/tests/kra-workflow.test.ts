@@ -75,6 +75,11 @@ test('aggregation barrier blocks unmerged lanes while allowing skipped single-li
   // Continuation preserves the upstream model's bound source.document even if an incomplete shadow KRA appears later.
   const modelWithAssembly = { source: { document: 'character-assembly/step01/' + STEP_KRA_NAME } } as any;
   assert.equal(await upstreamArtwork(root, 'step07_jaw-line', modelWithAssembly), assembled);
+  // Missing bound source.document must throw instead of silently switching artwork.
+  await assert.rejects(
+    upstreamArtwork(root, 'step07_jaw-line', { source: { document: 'character-assembly/step01/missing.kra' } } as any),
+    /上游模型绑定的 KRA 不存在/,
+  );
   // Without source.document, fallback skips incomplete shadow and resolves assembly.
   assert.equal(await upstreamArtwork(root, 'step07_jaw-line', {} as any), assembled);
   await put('shadow/step01_mask/.completed');

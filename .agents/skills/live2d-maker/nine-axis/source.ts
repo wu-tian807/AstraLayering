@@ -20,7 +20,10 @@ export function modelDocument(root: string, doc: HeadNineAxis): string | undefin
 
 export async function upstreamArtwork(root: string, step: string, model: HeadNineAxis) {
   const bound = modelDocument(root, model);
-  if (bound && await exists(bound, { ignoreErrors: true })) return bound;
+  if (bound) {
+    if (!await exists(bound, { ignoreErrors: true })) throw Error('上游模型绑定的 KRA 不存在：' + bound);
+    return bound;
+  }
   const dirs = upstreamKraDirs('nine-axis', step);
   const eligible = await Promise.all(dirs.map(async dir =>
     !dir.startsWith('shadow/') || (await readStep(join(root, dir))).status === 'completed' ? dir : null));

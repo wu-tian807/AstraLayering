@@ -336,9 +336,9 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
           throw error;
         }
       };
-      // Resuming a pre-canonical session that already edited inside workspace/ must keep
+      // Resuming an interrupted legacy step that already edited inside workspace/ must keep
       // its own draft instead of creating a competing unmodified character.kra copy.
-      if (upstreamKra && !(session.threadId && !await resolveStepKra(output) && await hasWorkspaceKra())) {
+      if (upstreamKra && !(!await resolveStepKra(output) && await hasWorkspaceKra())) {
         await ensureStepKra({ stepDir: output, upstreamKra, hasKritaTool: step.krita !== false
           && stepKnowledge(step.knowledge.section, step.knowledge.step).toolNames('main').includes('krita') });
       }

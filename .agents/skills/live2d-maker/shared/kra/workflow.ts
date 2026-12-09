@@ -25,7 +25,7 @@ export const primaryArtworkSections: readonly WorkflowSectionId[] = workflowSect
 export function kraStepDirs(section: WorkflowSectionId) {
   let steps: readonly string[];
   switch (section) {
-    case 'part-layering': case 'clothing-part-layering': return [];
+    case 'part-layering': case 'clothing-part-layering': case 'normal-depth': return [];
     case 'nine-axis': steps = nineAxisProgressSteps; break;
     case 'body-nine-axis': steps = bodyNineAxisSteps; break;
     default: steps = rasterWorkflowSteps[section].map(step => step.id);

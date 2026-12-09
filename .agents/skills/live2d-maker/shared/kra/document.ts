@@ -21,12 +21,14 @@ export async function resolveStepKra(stepDir: string): Promise<string | null> {
 }
 
 function selectStepKra(stepDir: string, entries: Dirent[]) {
-  const symlink = entries.find(entry => entry.isSymbolicLink() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name));
-  if (symlink) throw new Error('KRA 不能是符号链接：' + resolve(stepDir, symlink.name));
+  const canonicalSymlink = entries.find(entry => entry.name === STEP_KRA_NAME && entry.isSymbolicLink());
+  if (canonicalSymlink) throw new Error('KRA 不能是符号链接：' + resolve(stepDir, canonicalSymlink.name));
   const names = entries
     .filter(entry => entry.isFile() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name))
     .map(entry => entry.name);
   if (names.includes(STEP_KRA_NAME)) return resolve(stepDir, STEP_KRA_NAME);
+  const symlink = entries.find(entry => entry.isSymbolicLink() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name));
+  if (symlink) throw new Error('KRA 不能是符号链接：' + resolve(stepDir, symlink.name));
   if (names.length > 1) throw new Error('步骤目录中有多个 KRA 文件：' + stepDir + ' (' + names.sort().join(', ') + ')');
   return names.length ? resolve(stepDir, names[0]) : null;
 }

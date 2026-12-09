@@ -93,7 +93,10 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   }
 
   if (!document) {
-    const latest = await resolveLatestKra(root, upstreamKraDirs('body-nine-axis'));
+    const dirs = upstreamKraDirs('body-nine-axis');
+    const eligible = await Promise.all(dirs.map(async dir =>
+      dir === 'character-assembly/step01' || (await readStep(join(root, dir))).status === 'completed' ? dir : null));
+    const latest = await resolveLatestKra(root, eligible.filter(dir => dir !== null));
     document = latest?.path;
   }
   const png = document && companionPng(document);

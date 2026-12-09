@@ -304,28 +304,6 @@ export async function studioProject(directory: string, name: string, dir: string
       }
     }
   }
-  async function headAttachment(path: string, sourcePath: string): Promise<Artifact> {
-    const entry = await file(path);
-    if (!entry.available) return entry;
-    if (!nineAxis.available && latestKraOverrode) {
-      return { ...entry, available: false, status: 'stale', error: '产物与当前最新画稿版本不匹配' };
-    }
-    try {
-      const record = await file(sourcePath);
-      if (record.status === 'error') throw Error(record.error);
-      const source = record.available ? JSON.parse(await readFile(await safePath(directory, sourcePath), 'utf8')) : null;
-      if (record.available && (source?.version !== 1 || typeof source.upstreamModel !== 'string' || typeof source.sourceDocument !== 'string')) throw Error('头部产物来源记录无效');
-      if ((source && (source.upstreamModel !== nineAxis.path || webFilePath(relative(directory, fromTaskPath(directory, source.sourceDocument))) !== headDocument)) ||
-          (!source && nineStage && nineAxis.path !== nineAxisArtifacts.headRollDeformers)) {
-        return { ...entry, available: false, status: 'stale', error: '产物与所选头部模型不匹配' };
-      }
-      return entry;
-    } catch (error) { return { ...entry, available: false, status: 'error', error: (error as Error).message }; }
-  }
-  const [physics, headCoupling] = await Promise.all([
-    headAttachment(nineAxisArtifacts.headPhysics, nineAxisArtifacts.headPhysicsSource),
-    headAttachment(nineAxisArtifacts.headCoupling, nineAxisArtifacts.headCouplingSource),
-  ]);
   let bodyRecords: Record<string, Artifact> = {};
   let bodyGeometryVersion: string | null = null;
   let bodyNineAxis: Artifact & { stage: keyof typeof bodyNineAxisStages } = {
@@ -354,6 +332,28 @@ export async function studioProject(directory: string, name: string, dir: string
     }
     break;
   }
+  async function headAttachment(path: string, sourcePath: string, allowBodyPreview = false): Promise<Artifact> {
+    const entry = await file(path);
+    if (!entry.available) return entry;
+    if (!nineAxis.available && latestKraOverrode && !(allowBodyPreview && bodyNineAxis.available)) {
+      return { ...entry, available: false, status: 'stale', error: '产物与当前最新画稿版本不匹配' };
+    }
+    try {
+      const record = await file(sourcePath);
+      if (record.status === 'error') throw Error(record.error);
+      const source = record.available ? JSON.parse(await readFile(await safePath(directory, sourcePath), 'utf8')) : null;
+      if (record.available && (source?.version !== 1 || typeof source.upstreamModel !== 'string' || typeof source.sourceDocument !== 'string')) throw Error('头部产物来源记录无效');
+      if ((source && (source.upstreamModel !== nineAxis.path || webFilePath(relative(directory, fromTaskPath(directory, source.sourceDocument))) !== headDocument)) ||
+          (!source && nineStage && nineAxis.path !== nineAxisArtifacts.headRollDeformers)) {
+        return { ...entry, available: false, status: 'stale', error: '产物与所选头部模型不匹配' };
+      }
+      return entry;
+    } catch (error) { return { ...entry, available: false, status: 'error', error: (error as Error).message }; }
+  }
+  const [physics, headCoupling] = await Promise.all([
+    headAttachment(nineAxisArtifacts.headPhysics, nineAxisArtifacts.headPhysicsSource, true),
+    headAttachment(nineAxisArtifacts.headCoupling, nineAxisArtifacts.headCouplingSource),
+  ]);
   const describeFiles = (files: Record<string, Artifact>) => Object.fromEntries(Object.entries(files).map(([key, file]) => [key, describe(file)]));
   return { name, dir, latestKra, files: describeFiles(files), baseFiles: describeFiles(baseFiles), nineAxis: describe({ ...nineAxis, stage: selectedStage }), nineAxisDocument,
     bodyNineAxis: describe(bodyNineAxis), bodyGeometryVersion, bodyRecords: describeFiles(bodyRecords), physics: describe(physics), headCoupling: describe(headCoupling), previewMode: mode, previewModes: availableModes, maskStale, mapsStale,
