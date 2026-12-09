@@ -1,7 +1,7 @@
 import './ignore-local-env.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
@@ -14,6 +14,7 @@ import { nineAxisArtifacts } from '../nine-axis.ts';
 import { modelVersion } from '../../nine-axis/source.ts';
 import { createBodyPlanTool } from '../../body-nine-axis/plan-tool.ts';
 import { sectionDependencies as runnerDependencies } from '../../workflow/runner.ts';
+import { linkFile } from './link-fixture.ts';
 
 const testKra = async (color: string) => zipSync({
   'maindoc.xml': strToU8('<DOC><IMAGE width="16" height="16"><layers/></IMAGE></DOC>'),
@@ -44,40 +45,11 @@ test('workflowGraph is the single source of truth shared with workflow runner', 
   assert.deepEqual(body.dependsOn, [{ id: 'nine-axis' }]);
 });
 
-test('assertRegularKraFile and modelVersion reject symlinked KRA files and preserve ENOENT', async t => {
+test('assertRegularKraFile and modelVersion accept regular KRA files and reject invalid paths', async t => {
   const root = await mkdtemp(join(tmpdir(), 'kra-symlink-check-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const outside = await mkdtemp(join(tmpdir(), 'kra-symlink-outside-'));
-  t.after(() => rm(outside, { recursive: true, force: true }));
-
-  const missing = join(root, 'missing.kra');
-  await assert.rejects(assertRegularKraFile(missing, root), { code: 'ENOENT' });
-
-  const externalKra = join(outside, 'external.kra');
-  await writeFile(externalKra, await testKra('#112233'));
-  const linkedKra = join(root, 'shadow/step01_mask/character-shadowed.kra');
-  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
-  await symlink(externalKra, linkedKra);
-
-  await assert.rejects(assertRegularKraFile(linkedKra, root), /符号链接/);
-  await assert.rejects(
-    modelVersion(root, {
-      version: 2,
-      kind: 'head-nine-axis',
-      canvas: [16, 16],
-      source: { document: kraTaskPaths.characterShadowed },
-      levels: [],
-      deformers: [],
-      parts: [],
-    }, 'v1'),
-    /符号链接/,
-  );
-
-  await rm(linkedKra);
-  await writeFile(linkedKra, await testKra('#445566'));
-  const stat = await assertRegularKraFile(linkedKra, root);
-  assert.equal(stat.isFile(), true);
-  assert.match(await modelVersion(root, {
+  const kraPath = join(root, kraTaskPaths.characterShadowed);
+  const model: Parameters<typeof modelVersion>[1] = {
     version: 2,
     kind: 'head-nine-axis',
     canvas: [16, 16],
@@ -85,14 +57,28 @@ test('assertRegularKraFile and modelVersion reject symlinked KRA files and prese
     levels: [],
     deformers: [],
     parts: [],
-  }, 'v1'), /^v1\|shadow\/step01_mask\/character-shadowed\.kra:/);
+  };
+  await assert.rejects(assertRegularKraFile(kraPath, root), { code: 'ENOENT' });
+  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
+  await writeFile(kraPath, await testKra('#445566'));
+  assert.equal((await assertRegularKraFile(kraPath, root)).isFile(), true);
+  assert.match(await modelVersion(root, model, 'v1'), /^v1\|shadow\/step01_mask\/character-shadowed\.kra:/);
+
+  await t.test('reject a symbolic link to an external KRA', async t => {
+    const outside = await mkdtemp(join(tmpdir(), 'kra-symlink-outside-'));
+    t.after(() => rm(outside, { recursive: true, force: true }));
+    const externalKra = join(outside, 'external.kra');
+    await writeFile(externalKra, await testKra('#112233'));
+    await rm(kraPath);
+    if (!await linkFile(t, externalKra, kraPath)) return;
+    await assert.rejects(assertRegularKraFile(kraPath, root), /符号链接/);
+    await assert.rejects(modelVersion(root, model, 'v1'), /符号链接/);
+  });
 });
 
 test('plan_body_nine_axis falls back to KRA mergedimage.png when sourceColor is omitted and rejects symlinked KRA', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-plan-kra-fallback-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const outside = await mkdtemp(join(tmpdir(), 'body-plan-kra-outside-'));
-  t.after(() => rm(outside, { recursive: true, force: true }));
 
   const prepDir = join(root, 'body-nine-axis/step01_preparation');
   const bodyYDir = join(root, 'body-nine-axis/step02_body-y');
@@ -127,10 +113,13 @@ test('plan_body_nine_axis falls back to KRA mergedimage.png when sourceColor is 
   assert.equal(meta.image.width, 16);
   assert.equal(meta.image.height, 16);
 
-  // Symlinked KRA must be rejected.
-  const externalKra = join(outside, 'external.kra');
-  await writeFile(externalKra, await testKra('#00ff00'));
-  await rm(kraPath);
-  await symlink(externalKra, kraPath);
-  await assert.rejects(tool.execute({}, new AbortController().signal), /符号链接/);
+  await t.test('reject a symbolic link even if the KRA has a merged image', async t => {
+    const outside = await mkdtemp(join(tmpdir(), 'body-plan-kra-outside-'));
+    t.after(() => rm(outside, { recursive: true, force: true }));
+    const externalKra = join(outside, 'external.kra');
+    await writeFile(externalKra, await testKra('#00ff00'));
+    await rm(kraPath);
+    if (!await linkFile(t, externalKra, kraPath)) return;
+    await assert.rejects(tool.execute({}, new AbortController().signal), /符号链接/);
+  });
 });
