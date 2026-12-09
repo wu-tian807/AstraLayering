@@ -365,6 +365,9 @@ test('symlinks are rejected, child masks inherit hidden paint visibility, and pa
   await symlink(target, join(stepDir, STEP_KRA_NAME));
   await assert.rejects(resolveStepKra(stepDir), /符号链接/);
   await assert.rejects(stepFilePath(stepDir, STEP_KRA_NAME), /符号链接/);
+  const linkedDir = join(root, 'linked-step');
+  await symlink(stepDir, linkedDir);
+  await assert.rejects(resolveStepKra(linkedDir), /符号链接/);
 
   const xml = documentXml('<layer nodetype="paintlayer" uuid="{P}" visible="0"><masks><mask nodetype="transparencymask" uuid="{M}" visible="1"/></masks></layer>');
   const { layers } = kraLayerCatalogFromXml(xml);

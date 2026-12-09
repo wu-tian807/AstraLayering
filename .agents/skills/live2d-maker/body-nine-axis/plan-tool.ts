@@ -2,6 +2,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
+import { kraContents } from '../shared/kra/document.ts';
 import { validateBodyNineAxis } from '../shared/body-nine-axis-model.js';
 import { bodyRigBindings, validateBodyYPose } from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
@@ -59,13 +60,17 @@ async function sourceImage(taskRoot: string) {
   let source: unknown;
   try { source = JSON.parse(await readFile(path, 'utf8')); }
   catch (error) { throw Error('无法读取 Step01 的 source.json，无法定位完整角色合成图', { cause: error }); }
-  if (!isRecord(source) || typeof source.sourceColor !== 'string' || !source.sourceColor.trim()) {
+  if (!isRecord(source)) throw Error('Step01 的 source.json 无效，无法定位完整角色合成图');
+  const explicitColor = typeof source.sourceColor === 'string' && source.sourceColor.trim() ? source.sourceColor : undefined;
+  const fallbackDocument = !explicitColor && typeof source.document === 'string' && source.document.trim() ? source.document : undefined;
+  if (!explicitColor && !fallbackDocument) {
     throw Error('Step01 的 source.json 缺少 sourceColor，无法定位完整角色合成图');
   }
   try {
-    const [root, image] = await Promise.all([realpath(taskRoot), realpath(fromTaskPath(taskRoot, source.sourceColor))]);
-    if (isAbsolute(toTaskPath(root, image))) throw Error('sourceColor 必须指向任务目录内的文件');
-    return await readFile(image);
+    const [root, target] = await Promise.all([realpath(taskRoot), realpath(fromTaskPath(taskRoot, explicitColor ?? fallbackDocument!))]);
+    if (isAbsolute(toTaskPath(root, target))) throw Error('sourceColor 必须指向任务目录内的文件');
+    const bytes = await readFile(target);
+    return explicitColor ? bytes : Buffer.from(kraContents(bytes).merged);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw Error('无法读取任务目录内的完整角色合成图：' + detail, { cause: error });

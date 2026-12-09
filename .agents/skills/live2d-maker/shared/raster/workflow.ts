@@ -1,4 +1,4 @@
-import { ensureStepKra, resolveStepKra, STEP_KRA_NAME, stepFilePath } from '../kra/document.ts';
+import { ensureStepKra, STEP_KRA_NAME, stepFilePath } from '../kra/document.ts';
 import { prepareWorkspace, workspacePrompt } from '../agents/workspace.ts';
 import { publishReportAssets } from '../report-assets.ts';
 import { runtimePrompt, stepKnowledge } from '../knowledge.ts';
@@ -7,7 +7,7 @@ import { formatAgentError, agentOutcomeError } from '../harness/diagnostics.ts';
 import { CheckFailure, maxRepairs } from '../harness/checked-turn.ts';
 import { retryDelays } from '../agents/runtime.ts';
 import { sectionDirectory, resolveInput, resolveRunsDirectory, type SectionId } from '../paths.ts';
-import { appendFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { runAgent, type Agent, type AgentRequest } from './agent.ts';
@@ -327,18 +327,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
     return async () => { try {
       const inputKra = step.inputFiles?.find(file => file.endsWith('/' + STEP_KRA_NAME));
       const upstreamKra = inputKra ? await stepFilePath(directory, inputKra) : section.upstreamKra?.(reference);
-      const hasWorkspaceKra = async () => {
-        try {
-          const entries = await readdir(join(output, 'workspace'), { withFileTypes: true });
-          return entries.some(entry => entry.isFile() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name));
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-          throw error;
-        }
-      };
-      // Resuming an interrupted legacy step that already edited inside workspace/ must keep
-      // its own draft instead of creating a competing unmodified character.kra copy.
-      if (upstreamKra && !(!await resolveStepKra(output) && await hasWorkspaceKra())) {
+      if (upstreamKra) {
         await ensureStepKra({ stepDir: output, upstreamKra, hasKritaTool: step.krita !== false
           && stepKnowledge(step.knowledge.section, step.knowledge.step).toolNames('main').includes('krita') });
       }

@@ -1,6 +1,6 @@
 import { readdirSync, type Dirent } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Element } from '@xmldom/xmldom';
 import { strFromU8, Unzip, UnzipInflate, unzipSync } from 'fflate';
@@ -10,13 +10,15 @@ import { parseXml } from '../xml.ts';
 export const STEP_KRA_NAME = 'character.kra';
 
 export async function resolveStepKra(stepDir: string): Promise<string | null> {
-  let entries;
+  let info;
   try {
-    entries = await readdir(stepDir, { withFileTypes: true });
+    info = await lstat(stepDir);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   }
+  if (info.isSymbolicLink()) throw new Error('步骤目录不能是符号链接：' + stepDir);
+  const entries = await readdir(stepDir, { withFileTypes: true });
   return selectStepKra(stepDir, entries);
 }
 

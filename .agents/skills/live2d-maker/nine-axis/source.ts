@@ -1,4 +1,4 @@
-import { access, stat } from 'node:fs/promises';
+import { access, lstat, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveLatestKra, stepFilePath, STEP_KRA_NAME } from '../shared/kra/document.ts';
 import { upstreamKraDirs } from '../shared/kra/workflow.ts';
@@ -21,7 +21,13 @@ export function modelDocument(root: string, doc: HeadNineAxis): string | undefin
 export async function upstreamArtwork(root: string, step: string, model: HeadNineAxis) {
   const bound = modelDocument(root, model);
   if (bound) {
-    if (!await exists(bound, { ignoreErrors: true })) throw Error('上游模型绑定的 KRA 不存在：' + bound);
+    let info;
+    try { info = await lstat(bound); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw Error('上游模型绑定的 KRA 不存在：' + bound);
+      throw error;
+    }
+    if (info.isSymbolicLink() || !info.isFile()) throw Error('上游模型绑定的 KRA 不是普通文件：' + bound);
     return bound;
   }
   const dirs = upstreamKraDirs('nine-axis', step);
