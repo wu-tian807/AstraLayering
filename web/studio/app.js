@@ -51,24 +51,27 @@ const state = {
   shadowsEnabled: true,
   followHead: false,
 };
+let pageState = 'active';
+const pageLifetime = new AbortController();
 let surfaces, projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
 let motionScene = {};
 let projectionEditing = false;
 let plan = presentationPlan({});
 function toast(message) {
+  if (pageState !== 'active') return;
   $("#toast").textContent = message;
   $("#toast").classList.add("visible");
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => $("#toast").classList.remove("visible"), 5500);
 }
-async function get(url) {
-  const r = await fetch(url);
+async function get(url, signal = pageLifetime.signal) {
+  const r = await fetch(url, { signal });
   const data = await r.json();
   if (!r.ok) throw Object.assign(Error(data.error || r.statusText), { status: r.status });
   return data;
 }
 async function blob(url) {
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: pageLifetime.signal });
   if (!r.ok) throw Error(`文件读取失败 (${r.status})`);
   return r.blob();
 }
@@ -227,6 +230,7 @@ try {
 $("#stage").addEventListener("studio-error", (e) => toast(e.detail));
 let studioFrame, studioDirty = false;
 function wakeStudio() {
+  if (pageState !== 'active') return;
   studioFrame ??= requestAnimationFrame(updateStudio);
 }
 function requestStudioDraw() {
@@ -254,7 +258,7 @@ const followInput = new NineAxisFollow({
     if (body) bodyNineAxis.receivePose(body, channels, bodyXToY);
     if (head) nineAxis.receivePose(head);
   },
-  blocked: () => !!(state.busy || state.layerBusy || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
+  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
 });
 function overlay() {
   const active =
@@ -291,6 +295,7 @@ stage.onRender = () => {
   $("#zoom").textContent = Math.round(stage.viewScale() * 100) + "%";
 };
 function sync() {
+  if (pageState !== 'active') return;
   syncMotionPreview();
   for (const [k, spec] of Object.entries(sliders)) {
     const value = spec[7](state.settings[k]);
@@ -384,7 +389,7 @@ function apply(custom = false) {
 }
 let frame = 0;
 function schedule() {
-  if (!frame)
+  if (pageState === 'active' && !frame)
     frame = requestAnimationFrame(() => {
       frame = 0;
       apply(true);
@@ -579,12 +584,12 @@ const layers = new LayerPanel({
     state.source.nativeBaseline ??= rows.map(l => ({ ...l }));
     showSource();
   },
-  async composite(owner, data, color) {
+  async composite(owner, data, color, signal) {
     const source = state.source;
     if (source?.docId !== owner.docId) return false;
     const frameColor = data.baseline ? source.originalColor : color;
     const colorImage = await imageFromBlob(frameColor);
-    if (state.source !== source || layers.owner !== owner || layers.isLivePreview || layers.hasLayerChanges) return false;
+    if (signal.aborted || state.source !== source || layers.owner !== owner || layers.isLivePreview || layers.hasLayerChanges) return false;
     const key = data.baseline ? 'baseline' : stateKey(data.layers);
     const valid = data.baseline || projectionOnlyEdit(source.shadowBindings, source.nativeBaseline, data.layers);
     const maps = source.mapBindings.get(key) ?? (valid && source.mapBindings.get('baseline')) ?? {};
@@ -725,7 +730,7 @@ function redrawStatic(images) {
 async function updateShadowPreview() {
   const source = state.source;
   const posed = () => plan.backend !== 'static';
-  if (!source || !baseImages || posed()) return;
+  if (pageState !== 'active' || !source || !baseImages || posed()) return;
   const { session, ackRevision: revision } = layers;
   if (layers.framePending) return;
   const boundLayers = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
@@ -798,7 +803,7 @@ nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
   } });
 bodyNineAxis = new BodyNineAxisPanel({ headMotion, stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
   toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
-  blocked: () => !!(state.busy || state.layerBusy || surfaces?.active) });
+  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || surfaces?.active) });
 const physics = new PhysicsPanel(nineAxis, () => { sync(); requestStudioDraw(); });
 nineAxis.physics = physics;
 physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
@@ -976,7 +981,7 @@ async function openJianma() {
       blob("./studio-asset?sample=jianma&kind=depth"),
     ]);
     if (id !== state.generation) return;
-    const source = await openDocument(new File([kra], "jianma-assembled.kra"));
+    const source = await openDocument(new File([kra], "jianma-assembled.kra"), pageLifetime.signal);
     const candidate = { ...source, normal, depth, sample: "jianma" };
     const images = await decodeImages(candidate);
     if (id === state.generation) { install(candidate, images); closeDiscovery(); }
@@ -987,10 +992,10 @@ async function openJianma() {
   }
 }
 let projectListGeneration = 0;
-function manifest(folder, selection) {
+function manifest(folder, selection, signal) {
   const query = new URLSearchParams({ folder });
   for (const key of ['preview', 'nineStage']) if (selection[key]) query.set(key, selection[key]);
-  return get('./api/studio/project?' + query);
+  return get('./api/studio/project?' + query, signal);
 }
 
 function reloadBlocked() {
@@ -1104,7 +1109,7 @@ async function reconcile(session, project, retry) {
       }
       return;
     }
-    const candidate = await prepareDocument(project, session.selection, !retry);
+    const candidate = await prepareDocument(project, session.selection, !retry, pageLifetime.signal);
     if (!session.active || state.projectOpening || reloadBlocked()) return;
     if (state.source && revision(previous.files.document) === revision(candidate.source.project.files.document)) {
       // A corrupt optional model KRA fell back to the already installed base.
@@ -1140,12 +1145,12 @@ async function reconcile(session, project, retry) {
   if (session.active) { reportArtifacts(session); showSource(); }
 }
 
-const discovery = new ProjectDiscovery(async session => {
+const discovery = new ProjectDiscovery(async (session, signal) => {
   const { folder } = session.project;
-  try { return await manifest(folder, session.selection); }
+  try { return await manifest(folder, session.selection, signal); }
   catch (error) {
     if (error.status !== 400 || !['mixed', 'mask'].includes(session.selection.preview)) throw error;
-    return manifest(folder, { ...session.selection, preview: null });
+    return manifest(folder, { ...session.selection, preview: null }, signal);
   }
 }, reconcile,
   error => toast(error.message));
@@ -1176,7 +1181,7 @@ async function openProject(folder, selection = {}) {
         }
         throw Error(project.name + '：角色组装结果尚未生成');
       }
-      const candidate = await prepareDocument(project, selection, !retry);
+      const candidate = await prepareDocument(project, selection, !retry, pageLifetime.signal);
       if (id !== state.generation) return;
       const requested = new URLSearchParams(location.search).get('workspace');
       const workspace = workspaces.includes(requested) ? requested : project.previewMode === 'mask' ? 'mask' : 'lighting';
@@ -1299,19 +1304,52 @@ sync();
 async function openRequested() {
   const name = requested.get('project') || (requested.get('name') !== 'jianma' && requested.get('name'));
   const folder = requested.get('folder') || (name && (await get('./api/settings')).directory.replace(/[\\/]$/, '') + '/' + name);
+  if (pageState === 'closed') return;
   if (folder) return openProject(folder, Object.fromEntries(['preview', 'nineStage', 'nineLevel'].map(key => [key, requested.get(key)])));
   void chooseProject();
 }
 if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
 else void openRequested().catch(error => toast(error.message));
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
+  if (pageState === 'closed') return;
+  pageState = event.persisted ? 'paused' : 'closed';
+  stage.pause();
+  discovery.pause();
+  layers.pause();
+  surfaces.pause();
+  shadowRequest = null;
+  clearTimeout(toast.timer);
+  $("#toast").classList.remove("visible");
+  cancelAnimationFrame(frame);
+  if (frame) apply(true);
+  frame = 0;
+  followInput.stop();
+  pointer = null;
+  nineAxis.viewDrag?.();
+  nineAxis.endPadDrag();
+  bodyNineAxis.clearLeanKeys();
+  physics.pauseClock();
+  cancelAnimationFrame(studioFrame);
+  studioFrame = undefined;
+  if (event.persisted) return;
+  state.generation++;
+  projectListGeneration++;
+  pageLifetime.abort();
   closeDiscovery();
   surfaces.clear();
   layers.clear(true);
-  cancelAnimationFrame(frame);
-  followInput.stop();
-  cancelAnimationFrame(studioFrame);
+  state.source = baseImages = shadowPreview = shadowFailure = null;
   stage.dispose();
+});
+window.addEventListener("pageshow", event => {
+  if (!event.persisted || pageState !== 'paused') return;
+  pageState = 'active';
+  stage.resume();
+  sync();
+  layers.resume();
+  surfaces.resume();
+  void discovery.resume();
+  requestStudioDraw();
 });
 window.studioDiagnostics = () => ({
   nineAxis: nineAxis.diagnostics(),

@@ -427,6 +427,74 @@ async function afterDraw(page: Page) {
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 
+function transition(page: Page, type: 'pagehide' | 'pageshow', persisted = true) {
+  return page.evaluate(([type, persisted]) => {
+    window.dispatchEvent(new PageTransitionEvent(type, { persisted }));
+  }, [type, persisted] as const);
+}
+
+test('BFCache pauses discovery and input, resumes the acknowledged native frame and releases the session on unload', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.stack ?? e.message));
+  const f = await withMapsAndShadows(t, page);
+  const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
+  const layer = { id: 'face', uuid: 'face', name: 'face', depth: 0, visible: true, opacity: 255,
+    type: 'paintlayer', blend: 'normal', inheritAlpha: false, passThrough: null };
+  let edits = 0, opens = 0, reads = 0, polls = 0;
+  page.on('request', r => { if (new URL(r.url()).pathname === '/api/studio/project') polls++; });
+  await page.route('**/api/studio/layers', r => r.fulfill({ json: { available: true } }));
+  await page.route('**/api/studio/layers/open?*', r => {
+    opens++;
+    return r.fulfill({ json: { session: 'kept', revision: 0, baseline: true, layers: [layer] } });
+  });
+  await page.route('**/api/studio/layers/edit', r => {
+    edits++;
+    return r.fulfill({ json: { revision: 1, baseline: false, layers: [{ ...layer, ...r.request().postDataJSON().state[0] }] } });
+  });
+  const delayed = Promise.withResolvers<Route>();
+  await page.route('**/studio-layer-asset?*', r => ++reads === 1 ? delayed.resolve(r) : r.fulfill({ body: f.image }));
+  await page.clock.install();
+  await f.open();
+  await selectFace(page);
+  await selectKey(page, -30);
+  await drag(page, 8);
+  await page.locator('[data-workspace="lighting"]').click();
+  await page.locator('[data-view="lit"]').click();
+  await page.locator('#effect-nine-axis').check();
+  await page.locator('[data-eye]').first().click();
+  const frame = await delayed.promise;
+  const before = await diag(), beforePolls = polls;
+  assert.deepEqual([before.layerRevision, before.layerRenderedRevision], [1, 0]);
+  await transition(page, 'pagehide');
+  await page.mouse.move(5, 5);
+  await page.clock.fastForward(12_000);
+  await frame.fulfill({ body: f.image });
+  const hidden = await diag();
+  assert.equal(polls, beforePolls);
+  assert.deepEqual([hidden.layerSession, hidden.layerRenderedRevision, hidden.nineAxis, hidden.settings],
+    ['kept', 0, before.nineAxis, before.settings]);
+  await transition(page, 'pageshow');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().layerRenderedRevision === 1);
+  const restored = await diag();
+  assert.ok(polls > beforePolls);
+  assert.deepEqual([restored.layerSession, restored.nineAxis, restored.workspace, restored.effects.follow],
+    ['kept', before.nineAxis, 'lighting', true]);
+  assert.deepEqual([opens, edits, reads], [1, 1, 2]);
+  assert.ok(await page.locator('#layer-undo').isEnabled());
+  const nextPoll = page.waitForRequest('**/api/studio/project?*');
+  await page.clock.fastForward(4100);
+  await nextPoll;
+  const close = page.waitForRequest('**/api/studio/layers/close');
+  await transition(page, 'pagehide', false);
+  assert.deepEqual((await close).postDataJSON(), { session: 'kept' });
+  await transition(page, 'pageshow');
+  const unloaded = await diag();
+  assert.deepEqual(errors, []);
+  assert.deepEqual([unloaded.nineAxis.loaded, unloaded.layerSession, unloaded.document, unloaded.source], [false, null, undefined, null]);
+});
+
 test('explicit diagnostic views keep a held pose and static eyes reflect the installed frame without Krita', async t => {
   const page = await openPage(t);
   if (!page) return;
@@ -513,8 +581,10 @@ test('surface preview owns its shadow-filtered snapshot and hands the canvas bac
   await page.route('**/api/studio/layers/open?*', r => r.fulfill({ json: { session: 'surface', revision: 0, baseline: true, layers } }));
   await page.route('**/api/studio/layers/preview', r => r.fulfill({ body: filtered }));
   const requests: string[][] = [];
+  const interrupted = Promise.withResolvers<Route>();
   await page.route('**/api/studio/layers/surfaces', r => {
     requests.push(r.request().postDataJSON().hidden);
+    if (requests.length === 1) return interrupted.resolve(r);
     return r.fulfill({ json: { width: 64, height: 64, color: 'composite.png', variant: 'filtered', layers: [{
       id: 'face', partId: 'face', name: 'face', visible: true, opacity: 255, bounds: { x: 0, y: 0, width: 64, height: 64 },
       original: 'part-0-original.png', masked: 'part-0-masked.png' }] } });
@@ -532,15 +602,23 @@ test('surface preview owns its shadow-filtered snapshot and hands the canvas bac
   const original = await pixels(page);
   await page.locator('#surface-panel summary').click();
   await page.locator('#surface-prepare').click();
+  const pending = await interrupted.promise;
+  await transition(page, 'pagehide');
+  await pending.fulfill({ status: 503 });
+  await transition(page, 'pageshow');
   await page.locator('#surface-close').waitFor({ state: 'visible' });
   await afterDraw(page);
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
-  assert.deepEqual(requests, [['shade']]);
+  assert.deepEqual(requests, [['shade'], ['shade']]);
   assert.deepEqual([(await diag()).presentation, (await diag()).effects.posed], ['surface', false]);
   assert.ok(await page.locator('.layer-panel').evaluate((el: HTMLElement) => el.inert));
   const rest = await pixels(page);
   assert.notEqual(rest, original);
   await page.locator('#surface-visible').uncheck();
+  await transition(page, 'pagehide');
+  await transition(page, 'pageshow');
+  assert.deepEqual(requests, [['shade'], ['shade']]);
+  assert.equal((await diag()).surface.poses.face.visible, false);
   await page.waitForFunction(rest => (document.querySelector('#stage') as HTMLCanvasElement).toDataURL() !== rest, rest);
   await page.locator('[data-workspace="mask"]').click();
   await afterDraw(page);

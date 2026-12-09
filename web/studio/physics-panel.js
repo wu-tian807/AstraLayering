@@ -36,6 +36,8 @@ export class PhysicsPanel {
     this.groupSelect.onchange = () => this.selectGroup();
   }
 
+  pauseClock() { this.time = undefined; }
+
   get runnable() { return !!this.simulation && this.config.groups.some(group => group.enabled && group.primitives.length); }
   get wantsMesh() { return this.requested && this.runnable; }
 

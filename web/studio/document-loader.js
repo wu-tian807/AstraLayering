@@ -45,21 +45,24 @@ export function parseKraLayers(xml, width, height) {
   walk([...image.children].find((n) => n.localName === "layers"));
   return result;
 }
-export async function openDocument(file) {
+export async function openDocument(file, lifetime) {
   if (file.size > 512 * 1024 * 1024)
     throw Error("当前浏览器预览支持 512 MB 以内的文件");
   const bytes = await file.arrayBuffer();
+  // The decoding deadline uses active time, including across BFCache restores.
+  const deadline = AbortSignal.timeout(120_000);
+  const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline;
+  signal.throwIfAborted();
   const worker = new Worker(new URL("./document-worker.js", import.meta.url));
   const result = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      worker.terminate();
-      reject(Error("文件解析超时，请检查文件或在绘图软件中重新保存"));
-    }, 120_000);
     const finish = (fn, value) => {
-      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
       worker.terminate();
       fn(value);
     };
+    const abort = () => finish(reject, deadline.aborted
+      ? Error("文件解析超时，请检查文件或在绘图软件中重新保存") : signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }) =>
       data.error ? finish(reject, Error(data.error)) : finish(resolve, data);
     worker.onerror = (e) => finish(reject, Error(e.message || "文件解析失败"));

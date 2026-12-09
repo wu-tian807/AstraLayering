@@ -108,8 +108,20 @@ export class LayerPanel {
   release(session) {
     if (session) void api("close", { session }).catch(() => {});
   }
+  pause() {
+    this.paused = true;
+    this.gesture = false;
+    clearTimeout(this.timer);
+    this.frameRead?.abort();
+  }
+  resume() {
+    this.paused = false;
+    this.render();
+    if (!this.working) this.syncStaticComposite();
+  }
   clear(beacon = false) {
     this.epoch++;
+    this.frameRead?.abort();
     clearTimeout(this.timer);
     if (this.session) {
       if (beacon)
@@ -375,6 +387,7 @@ export class LayerPanel {
     }
   }
   queue() {
+    if (this.paused) return;
     if (this.isLivePreview || !this.session) {
       clearTimeout(this.timer);
       if (!this.working) this.callbacks.busy(false);
@@ -388,16 +401,16 @@ export class LayerPanel {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), 180);
   }
-  async renderAcknowledgedFrame(epoch) {
+  async renderAcknowledgedFrame(epoch, signal) {
     const frame = this.ackFrame;
     let color = null;
     if (!frame.baseline) {
-      const r = await fetch(this.assetURL());
+      const r = await fetch(this.assetURL(), { signal });
       if (!r.ok) throw Error("合成图读取失败，请重试");
       color = await r.blob();
     }
-    if (epoch !== this.epoch || this.hasLayerChanges || this.isLivePreview) return;
-    const installed = await this.callbacks.composite(this.owner, frame, color);
+    if (signal.aborted || epoch !== this.epoch || this.hasLayerChanges || this.isLivePreview) return;
+    const installed = await this.callbacks.composite(this.owner, frame, color, signal);
     if (epoch === this.epoch && installed) {
       this.renderedRevision = frame.revision;
       this.renderedLayers = layerState(frame.layers);
@@ -405,7 +418,7 @@ export class LayerPanel {
   }
   async flush() {
     clearTimeout(this.timer);
-    if (this.working || !this.session) return;
+    if (this.paused || this.working || !this.session) return;
     if (this.isLivePreview) {
       this.callbacks.busy(false);
       return;
@@ -416,7 +429,7 @@ export class LayerPanel {
     this.callbacks.busy(true);
     let retryAction;
     try {
-      while (epoch === this.epoch && !this.isLivePreview) {
+      while (!this.paused && epoch === this.epoch && !this.isLivePreview) {
         if (this.hasLayerChanges) {
           retryAction = "reopen";
           const desired = layerState(this.layers);
@@ -428,14 +441,17 @@ export class LayerPanel {
           if (stateKey(desired) !== stateKey(this.layers)) continue;
           this.assign(layerState(data.layers));
         }
-        if (!this.framePending || this.isLivePreview) break;
+        if (this.paused || !this.framePending || this.isLivePreview) break;
         retryAction = "frame";
+        const read = this.frameRead = new AbortController();
         try {
-          await this.renderAcknowledgedFrame(epoch);
+          await this.renderAcknowledgedFrame(epoch, read.signal);
         } catch (e) {
           // A newer edit supersedes this frame even when its read failed.
-          if (this.hasLayerChanges) continue;
+          if (read.signal.aborted || this.hasLayerChanges) continue;
           throw e;
+        } finally {
+          if (this.frameRead === read) this.frameRead = null;
         }
       }
       if (epoch === this.epoch) this.message = "Krita 合成 · 原尺寸";
@@ -473,6 +489,7 @@ export class LayerPanel {
     );
   }
   render() {
+    if (this.paused) return;
     this.callbacks.rendered?.();
     const editable = this.editable;
     const live = this.isLivePreview;

@@ -562,6 +562,9 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'nine-axis-panel.js', 'physics-panel.js', 'body-nine-axis-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'model-projections.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
+      // The shell is identical for every project. Allow history navigation to
+      // retain its live workbench while ordinary HTTP loads revalidate it.
+      if (path === '/studio') response.setHeader('Cache-Control', 'private, no-cache');
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
       response.end(await readFile(join(root, 'web', staticFiles[path])));
     } catch (error) {

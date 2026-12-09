@@ -195,8 +195,8 @@ export function projectionDepth(rgba, alpha, width, height) {
 // Caster triangles crossing a depth discontinuity are omitted, avoiding invented
 // curtains joining a raised hand to the face. Hidden surfaces remain unknown.
 export function reliefGrid(depth, alpha, width, height, maxEdge = 512) {
-  const ny = Math.min(height - 1, maxEdge),
-    nx = Math.max(1, Math.round((ny * width) / height));
+  const ny = Math.max(1, Math.min(height - 1, maxEdge)),
+    nx = Math.max(1, Math.min(width - 1, Math.round((ny * width) / height)));
   const n = (nx + 1) * (ny + 1),
     positions = new Float32Array(n * 3),
     uv = new Float32Array(n * 2),

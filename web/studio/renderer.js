@@ -165,6 +165,7 @@ vec4 studioShadowCoord() {
     this.scene.add(this.caster);
     this.textures = [];
     this.resizeViewport = () => {
+      if (this.paused || this.disposed) return;
       this.viewport = canvas.parentElement.getBoundingClientRect();
       this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       this.viewportChanged?.();
@@ -413,7 +414,7 @@ vec4 studioShadowCoord() {
     } else this.renderer.render(this.scene, this.camera);
   }
   render() {
-    if (this.disposed || !this.source) return;
+    if (this.paused || this.disposed || !this.source) return;
     const box = this.viewport,
       ratio = this.pixelRatio,
       w = Math.max(1, Math.round(box.width * ratio)),
@@ -500,7 +501,7 @@ vec4 studioShadowCoord() {
     if (!blob) throw new Error("PNG 导出失败");
     return blob;
   }
-  clear() {
+  releaseSource() {
     this.textures.forEach((t) => t.dispose());
     this.textures = [];
     this.source = this.grid = this.color = this.normal = this.depth = null;
@@ -516,18 +517,29 @@ vec4 studioShadowCoord() {
     this.mesh.geometry.dispose();
     if (this.caster.geometry !== this.mesh.geometry)
       this.caster.geometry.dispose();
+  }
+  clear() {
+    this.releaseSource();
     this.mesh.geometry = this.caster.geometry = new THREE.PlaneGeometry(1, 2);
     this.mesh.visible = this.caster.visible = false;
     this.renderer.clear();
+  }
+  pause() {
+    this.paused = true;
+    this.observer.disconnect();
+  }
+  resume() {
+    if (this.disposed) return;
+    this.paused = false;
+    this.observer.observe(this.canvas.parentElement);
+    this.resizeViewport();
   }
   dispose() {
     this.disposed = true;
     this.observer.disconnect();
     window.removeEventListener('resize', this.onResize);
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
-    this.textures.forEach((t) => t.dispose());
-    this.mesh.geometry.dispose();
-    this.caster.geometry.dispose();
+    this.releaseSource();
     this.material.dispose();
     this.basic.dispose();
     this.casterMaterial.dispose();

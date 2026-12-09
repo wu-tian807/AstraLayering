@@ -1,6 +1,7 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { lstat, open, readFile } from 'node:fs/promises';
 import { posix, relative } from 'node:path';
-import { createHash } from 'node:crypto';
+import { cacheFileRevisions, previewFileHash } from '../.agents/skills/live2d-maker/shadow/preview-cache.ts';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
 import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
@@ -57,6 +58,26 @@ async function artifactFile(directory: string, path: string): Promise<Artifact> 
   }
 }
 
+// Legacy maps have no provenance digest. When a model substitutes another KRA,
+// compare the two documents once per revision, stopping at the first difference.
+const sameArtwork = cacheFileRevisions(async (left, right) => {
+  if ((await lstat(left)).size !== (await lstat(right)).size) return false;
+  const file = await open(left, 'r');
+  try {
+    const block = Buffer.allocUnsafe(64 * 1024);
+    for await (const chunk of createReadStream(right, { highWaterMark: block.length })) {
+      let offset = 0;
+      while (offset < chunk.length) {
+        const { bytesRead } = await file.read(block, offset, chunk.length - offset);
+        if (!bytesRead) return false;
+        offset += bytesRead;
+      }
+      if (!block.subarray(0, offset).equals(chunk)) return false;
+    }
+    return true;
+  } finally { await file.close(); }
+});
+
 // The materializers also consume projection relations. Give them only the
 // snapshot approved for their own KRA, including an empty list when unavailable.
 export async function studioMaterialShadows(root: string, document: string, expected: string | null) {
@@ -64,10 +85,7 @@ export async function studioMaterialShadows(root: string, document: string, expe
   const file = await safePath(root, shadowArtifacts.bindings);
   if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
   const mask = await safePath(root, shadowArtifacts.maskDocument);
-  if (document !== mask) {
-    const digest = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex');
-    if (await digest(mask) !== await digest(document)) return [];
-  }
+  if (document !== mask && !await sameArtwork(mask, document)) return [];
   const bytes = await readFile(file);
   if (artifactVersion(await lstat(file)) !== expected) throw Object.assign(Error('投影关系版本已更新'), { status: 409 });
   return JSON.parse(bytes.toString('utf8')).shadows;
@@ -126,13 +144,13 @@ export async function studioProject(directory: string, name: string, dir: string
   ]);
   // Each shadow mode keeps its own provenance. A newer route never validates an older one.
   async function hash(path: string) {
-    try { return createHash('sha256').update(await readFile(await safePath(directory, path))).digest('hex'); }
+    try { return await previewFileHash(await safePath(directory, path)); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors[path] = (error as Error).message; return null; }
   }
-  const sourceHashes = selection || maskRecord || mapsRecord ? await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)) : [];
-  const stale = (r: Selection | undefined) => !!r && (sourceHashes[0] !== r.sourceKraHash || sourceHashes[1] !== r.sourceColorHash);
   const maskSource = maskRecord ?? (selection?.mode === 'mask' ? selection : undefined);
   const mapsSource = mapsRecord ?? (selection?.mode === 'normal-depth' ? selection : undefined);
+  const sourceHashes = maskSource || mapsSource ? await Promise.all([studioArtifacts.document, studioArtifacts.color].map(hash)) : [];
+  const stale = (r: Selection | undefined) => !!r && (sourceHashes[0] !== r.sourceKraHash || sourceHashes[1] !== r.sourceColorHash);
   const maskStale = stale(maskSource), mapsStale = stale(mapsSource);
   let mapError = errors[normalDepthDirectory + '/source.json'] ?? errors[legacyNormalDepthDirectory + '/source.json'] ?? (!mapsRecord && errors[shadowArtifacts.selection]);
   const maskError = errors['shadow/step01_mask/source.json'] ?? (!maskRecord && errors[shadowArtifacts.selection]);
@@ -211,13 +229,19 @@ export async function studioProject(directory: string, name: string, dir: string
         nineAxisDocument = true;
         const attachments = ['normal', 'depth', 'bindings'] as const;
         if (sourcePath !== baseFiles.document.path && attachments.some(key => files[key].available)) {
-          const presented = await hash(sourcePath), base = await hash(baseFiles.document.path);
-          // Bindings belong to the native mask document. Data maps also match
+          const presented = await safePath(directory, sourcePath);
+          const matches = async (path: string) => {
+            try { return await sameArtwork(presented, await safePath(directory, path)); }
+            catch { return false; }
+          };
+          const matchesBase = await matches(baseFiles.document.path);
+          // Bindings belong to the native mask document. Maps may also match
           // an exact copy of the assembly from which they were generated.
-          if (!presented || presented !== base) {
-            const assembly = sourceHashes[0] ?? await hash(studioArtifacts.document);
+          if (!matchesBase) {
+            const matchesAssembly = baseFiles.document.path !== studioArtifacts.document &&
+              (files.normal.available || files.depth.available) && await matches(studioArtifacts.document);
             for (const key of attachments) {
-              if (files[key].available && (key === 'bindings' || !presented || presented !== assembly)) {
+              if (files[key].available && (key === 'bindings' || !matchesAssembly)) {
                 files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前九轴画稿版本不匹配' };
               }
             }

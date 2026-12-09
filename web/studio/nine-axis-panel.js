@@ -20,6 +20,28 @@ const couplingFields = [
   ['lag', 'lagMs'],
 ];
 
+async function readHeadTextures(textures, labels, controller) {
+  const { signal } = controller, decoded = new Set();
+  const release = () => { for (const image of decoded) image.close(); decoded.clear(); };
+  signal.addEventListener('abort', release, { once: true });
+  try {
+    const images = await Promise.all(labels.map(async (label, index) => {
+      const response = await fetch(textures[index], { signal });
+      if (!response.ok) throw Error(label + '：贴图读取失败');
+      const image = await createNineAxisBitmap(await response.blob());
+      // Browser bitmap decoding itself cannot be aborted.
+      if (signal.aborted) { image.close(); signal.throwIfAborted(); }
+      decoded.add(image);
+      return image;
+    }));
+    signal.throwIfAborted();
+    return images;
+  } catch (error) {
+    controller.abort(error);
+    throw error;
+  } finally { signal.removeEventListener('abort', release); }
+}
+
 class KeyformEdits {
   changes = new Map();
   editSeq = 0;
@@ -105,8 +127,7 @@ export class HeadNineAxisPanel {
     const pending = this.loadingEntry;
     if (!force && pending && entry?.available && pending.docId === docId && pending.folder === project.folder &&
         pending.entry.path === entry.path && pending.entry.version === entry.version) return false;
-    this.loadingEntry = entry?.available ? { docId, folder: project.folder, entry } : null;
-    const epoch = ++this.epoch, replacing = docId === this.docId && !!this.doc && entry?.available;
+    const replacing = docId === this.docId && !!this.doc && entry?.available;
     const editSeq = this.edits?.editSeq;
     this.loadError = null;
     if (!replacing) {
@@ -114,8 +135,11 @@ export class HeadNineAxisPanel {
       this.docId = docId;
       this.project = project;
       this.version = entry?.version;
-      this.clear();
+      this.releaseModel();
     }
+    this.loadingEntry?.controller.abort();
+    const epoch = ++this.epoch, controller = new AbortController();
+    this.loadingEntry = entry?.available ? { docId, folder: project.folder, entry, controller } : null;
     this.toolbarChanged?.();
     this.loading = !!entry?.available;
     if (!entry?.available) {
@@ -124,28 +148,21 @@ export class HeadNineAxisPanel {
     }
     this.status('正在读取头部九轴…');
     try {
-      const r = await fetch('./api/studio/nine-axis/materials?' + new URLSearchParams({ folder: project.folder, path: entry.path, scene: 'studio', ...(bindings ? { bindings } : {}) })); if (!r.ok) throw Object.assign(Error((await r.json()).error ?? '头部九轴数据读取失败'), { status: r.status });
+      const r = await fetch('./api/studio/nine-axis/materials?' + new URLSearchParams({ folder: project.folder, path: entry.path, scene: 'studio', ...(bindings ? { bindings } : {}) }), { signal: controller.signal }); if (!r.ok) throw Object.assign(Error((await r.json()).error ?? '头部九轴数据读取失败'), { status: r.status });
       const material = await r.json(), doc = validateHeadNineAxis(material.doc);
       if (epoch !== this.epoch) return false;
       if (material.version && material.version !== entry.version) throw Object.assign(Error('头部模型版本已更新'), { status: 409 });
       if (!Array.isArray(material.studioLayers)) throw Error('当前工作台服务版本较旧，无法读取共用图层。');
-      const readImage = async (index, label) => {
-        const b = await fetch(material.textures[index]);
-        if (!b.ok) throw Error(label + '：贴图读取失败');
-        return b.blob();
-      };
       const labels = [...doc.parts.map(part => part.id), ...material.studioLayers.map(layer => layer.uuid)];
-      const reads = await Promise.allSettled(labels.map(async (label, i) => createNineAxisBitmap(await readImage(i, label))));
-      const failed = reads.find(read => read.status === 'rejected');
-      if (failed || epoch !== this.epoch || (replacing && !force && (this.editing || this.edits.editSeq !== editSeq))) {
-        for (const read of reads) if (read.status === 'fulfilled') read.value.close();
-        if (failed) throw failed.reason;
+      const textures = await readHeadTextures(material.textures, labels, controller);
+      if (epoch !== this.epoch || (replacing && !force && (this.editing || this.edits.editSeq !== editSeq))) {
+        for (const image of textures) image.close();
         return false;
       }
-      const images = reads.slice(0, doc.parts.length).map(read => read.value);
-      const staticLayers = material.studioLayers.map((layer, index) => ({ ...layer, image: reads[doc.parts.length + index].value }));
+      const images = textures.slice(0, doc.parts.length);
+      const staticLayers = material.studioLayers.map((layer, index) => ({ ...layer, image: textures[doc.parts.length + index] }));
       // Preview availability follows each composition's delivered axes.
-      if (replacing) this.clear();
+      if (replacing) this.releaseModel();
       this.project = project;
       this.couplingDefaults = resolveHeadSecondaryCoupling(doc);
       this.coupling = { ...this.couplingDefaults };
@@ -161,6 +178,13 @@ export class HeadNineAxisPanel {
     finally { if (epoch === this.epoch) { this.loading = false; this.loadingEntry = null; } }
   }
   clear() {
+    this.epoch++;
+    this.loadingEntry?.controller.abort();
+    this.loadingEntry = null;
+    this.loading = false;
+    this.releaseModel();
+  }
+  releaseModel() {
     this.couplingDoc = null;
     this.couplingDefaults = resolveHeadSecondaryCoupling(null);
     this.coupling = { ...this.couplingDefaults };
@@ -168,6 +192,8 @@ export class HeadNineAxisPanel {
     this.viewDrag?.();
     this.endPadDrag();
     this.view3?.clear(); this.doc = null; this.edits = new KeyformEdits(); this.selected = null; this.shownMasks.clear();
+    for (const image of this.partImages ?? []) image.close();
+    this.partImages = null;
     this.styleKey = null;
     this.projections = [];
     $('#nine-axis-pose-reset').disabled = $('#nine-axis-secondary-coupling').disabled = true;
@@ -178,8 +204,16 @@ export class HeadNineAxisPanel {
   }
   status(text) { $('#nine-axis-status').textContent = text; }
   install(doc, images, allowPlane = true, staticLayers = [], paintStack) {
-    this.view3.install(doc, images, paintStack);
-    this.view3.setStaticLayers(staticLayers);
+    this.partImages = images;
+    try {
+      this.view3.install(doc, images, paintStack);
+      this.view3.setStaticLayers(staticLayers);
+    } catch (error) {
+      // The renderer owns static bitmaps after setStaticLayers succeeds.
+      for (const layer of staticLayers) layer.image.close();
+      this.releaseModel();
+      throw error;
+    }
     this.doc = doc;
     this.styleKey = null;
     this.projections = staticLayers.filter(layer => layer.projection);

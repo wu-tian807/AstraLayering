@@ -42,6 +42,26 @@ test("bounded point light positions, recipes and uncompressed orthographic UVs",
   }
 });
 
+test('single-pixel relief dimensions cover the whole textured quad with finite triangles', () => {
+  for (const [w, h] of [[1, 1], [1, 17], [17, 1]]) {
+    const alpha = new Uint8Array(w * h * 4).fill(255);
+    const g = reliefGrid(new Float32Array(w * h).fill(0.5), alpha, w, h);
+    assert.ok(g.positions.every(Number.isFinite) && g.uv.every(Number.isFinite));
+    assert.ok(g.display.length >= 6);
+    assert.deepEqual(g.display, g.caster);
+    let area = 0;
+    for (let i = 0; i < g.display.length; i += 3) {
+      const [a, b, c] = g.display.slice(i, i + 3).map(index => index * 2);
+      const twiceArea = (g.uv[b] - g.uv[a]) * (g.uv[c + 1] - g.uv[a + 1]) - (g.uv[b + 1] - g.uv[a + 1]) * (g.uv[c] - g.uv[a]);
+      assert.ok(twiceArea > 0);
+      area += twiceArea / 2;
+    }
+    assert.ok(Math.abs(area - 1) < 1e-6);
+    assert.deepEqual(Array.from(g.positions.slice(0, 3)), [-w / h, 1, 0].map(Math.fround));
+    assert.deepEqual(Array.from(g.positions.slice(-3)), [w / h, -1, 0].map(Math.fround));
+  }
+});
+
 test("inspection records bind input hashes and renderer, reject missing assets and keep concurrent records", async (t) => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "astra-studio-")));
   t.after(() => rm(root, { recursive: true, force: true }));

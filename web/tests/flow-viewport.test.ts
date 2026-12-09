@@ -13,6 +13,9 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     t.after(() => rm(root, { recursive: true, force: true }));
     const workspace = join(root, 'case/nine-axis/step07_jaw-line/workspace');
     await mkdir(workspace, { recursive: true });
+    await writeFile(join(root, 'case/run.json'), JSON.stringify({
+      version: 1, from: 'nine-axis', to: 'nine-axis', status: 'ready', jobs: 1, sections: {},
+    }));
     await writeFile(join(workspace, '../.completed'), '');
     const { url: origin } = await startWorkbench(t, { defaultDir: root, settingsPath: join(root, 'settings.json') });
     const page = await openPage(t, { viewport: { width: 1708, height: 1418 } });

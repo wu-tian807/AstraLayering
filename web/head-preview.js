@@ -39,10 +39,19 @@ export class HeadPreview {
       const response = await previewRequest('./api/studio/project?' + new URLSearchParams({ folder }), controller.signal, '无法读取任务信息');
       const project = await response.json(), entry = project.nineAxis;
       if (epoch !== this.epoch) return;
-      if (!entry?.available) { this.available = false; element.dataset.model = 'pending'; this.selection = nextPreviewSelection(this.selection, []); this.modes = []; this.syncButtons(); this.label.textContent = '等待素材准备生成九轴模型'; return; }
+      if (!entry?.available) {
+        this.available = false;
+        element.dataset.model = 'pending';
+        this.modes = [];
+        this.syncButtons();
+        this.visibilityChanged();
+        this.label.textContent = '等待素材准备生成九轴模型';
+        return;
+      }
       const couplingVersion = project.headCoupling?.version ?? '';
       const version = `${entry.path}:${entry.version}:${couplingVersion}`;
       if (this.version === version) {
+        if (!this.modes?.length) this.configureMode();
         await this.loadPhysics(project.physics, controller.signal);
         if (epoch !== this.epoch) return;
         this.available = true; element.dataset.model = 'available'; this.loadError = false; this.syncButtons(); this.draw(); return;
@@ -72,7 +81,7 @@ export class HeadPreview {
     } catch (error) {
       if (epoch !== this.epoch || error.name === 'AbortError') return;
       this.loadError = true;
-      this.available = !!this.doc;
+      this.available = !!this.doc && !!this.modes?.length;
       element.dataset.model = this.available ? 'available' : 'pending';
       const message = this.doc ? '九轴预览暂时无法更新。' : '九轴预览暂时无法显示。';
       this.label.textContent = message + error.message;

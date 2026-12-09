@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, readFile, writeFile, stat, symlink, rm } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, realpath, readFile, writeFile, stat, symlink, rm, utimes } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
+import { syncBuiltinESMExports } from 'node:module';
 import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { openPage } from './browser-page.ts';
@@ -49,6 +50,68 @@ async function linkOutput(target: string, link: string) {
     await symlink(target, link);
   }
 }
+
+test('project discovery skips artwork reads without provenance and shares digests until a file revision changes', async t => {
+  const f = await fixture(t);
+  await f.put(studioArtifacts.document, 'AAAA');
+  await f.put(studioArtifacts.color, 'BBBB');
+  const paths = [studioArtifacts.document, studioArtifacts.color].map(path => join(f.project, path));
+  const fixed = new Date('2020-01-01');
+  await utimes(paths[0], fixed, fixed);
+  const reads = t.mock.method(fs, 'readFile');
+  syncBuiltinESMExports();
+  t.after(() => { reads.mock.restore(); syncBuiltinESMExports(); });
+  const counts = () => paths.map(path => reads.mock.calls.filter(call => call.arguments[0] === path).length);
+  const discover = async () => {
+    const r = await f.get();
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  await discover();
+  assert.deepEqual(counts(), [0, 0]);
+  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+  await f.put(shadowArtifacts.selection, JSON.stringify({
+    version: 1, mode: 'mask', sourceKraHash: hash('AAAA'), sourceColorHash: hash('BBBB'),
+  }));
+  const polls = await Promise.all([discover(), discover(), discover()]);
+  assert.ok(polls.every(p => p.maskStale === false));
+  assert.deepEqual(counts(), [1, 1]);
+  await f.put(studioArtifacts.document, 'CCCC');
+  await utimes(paths[0], fixed, fixed);
+  assert.equal((await discover()).maskStale, true);
+  await discover();
+  assert.deepEqual(counts(), [2, 1], 'ctime invalidates a same-size rewrite with restored mtime');
+});
+
+test('browser Back restores the installed Studio page and framing from the history cache', async t => {
+  const page = await openPage(t, undefined, { channel: 'chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  if (!page) return;
+  page.setDefaultTimeout(15_000);
+  const f = await fixture(t);
+  const image = await sharp({ create: { width: 32, height: 32, channels: 4, background: '#f68256' } }).png().toBuffer();
+  await f.put(studioArtifacts.document, zipSync({
+    'maindoc.xml': strToU8('<DOC><IMAGE width="32" height="32"><layers><layer name="Paint" nodetype="paintlayer" visible="1" uuid="face"/></layers></IMAGE></DOC>'),
+    'mergedimage.png': image,
+  }));
+  await f.put('run.json', '{"version":1,"status":"ready","sections":{}}');
+  await page.goto(f.base + '/studio?folder=' + encodeURIComponent(f.project));
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.artifacts?.nineAxis && !d.layerBusy;
+  });
+  await page.locator('[data-framing="full"]').click();
+  await page.waitForFunction(() => !(window as any).studioDiagnostics().camera.moving);
+  const camera = await page.evaluate(() => (window as any).studioDiagnostics().camera);
+  await page.evaluate(() => {
+    addEventListener('pageshow', e => { (window as any).restored = e.persisted; }, { once: true });
+  });
+  await page.goto(f.base + '/studio/styles.css');
+  await page.evaluate(() => history.back());
+  await page.waitForURL('**/studio?*', { waitUntil: 'commit' });
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().document);
+  const restored = await page.evaluate(() => ({ persisted: (window as any).restored, camera: (window as any).studioDiagnostics().camera }));
+  assert.deepEqual(restored, { persisted: true, camera });
+});
 
 test('studio serves the shared physics module and panel', async t => {
   const { base } = await fixture(t);

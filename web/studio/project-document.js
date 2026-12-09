@@ -8,10 +8,10 @@ export async function imageFromBlob(blob) {
   finally { URL.revokeObjectURL(url); }
 }
 
-async function readBase(project) {
+async function readBase(project, signal) {
   const file = project.files.document;
-  const response = await artifactResponse(project.folder, file);
-  const source = await openDocument(new File([await response.blob()], file.path.split('/').at(-1)));
+  const response = await artifactResponse(project.folder, file, signal);
+  const source = await openDocument(new File([await response.blob()], file.path.split('/').at(-1)), signal);
   const color = await imageFromBlob(source.color);
   return { source, color };
 }
@@ -44,16 +44,17 @@ export async function deliveries(tasks, retryConflict = true) {
   for (const r of results) if (r.status === 'rejected' && (retryConflict || ![409, 412].includes(r.reason.status))) throw r.reason;
 }
 
-export async function prepareDocument(project, selection, retryConflict) {
+export async function prepareDocument(project, selection, retryConflict, signal) {
   const session = new ProjectSession(project, selection);
   let base;
-  try { base = await readBase(project); }
+  try { base = await readBase(project, signal); }
   catch (error) {
+    signal?.throwIfAborted();
     if ((retryConflict && [409, 412].includes(error.status)) || !project.baseFiles?.document.available ||
         project.baseFiles.document.path === project.files.document.path) throw error;
     session.rejectedDocument = revision(project.files.document);
     project = session.project = fallbackProject(project, error.message);
-    base = await readBase(project);
+    base = await readBase(project, signal);
   }
   const maps = await readMaps(session, project, base.color, retryConflict);
   await session.update('document', project.files.document, () => {});

@@ -442,7 +442,7 @@ test('workbench loads the embedded source composition unchanged and reloads same
   (globalThis as any).createImageBitmap = async () => ({});
   t.after(() => { if (previous) (globalThis as any).createImageBitmap = previous; else delete (globalThis as any).createImageBitmap; });
   const panel = Object.create(HeadNineAxisPanel.prototype);
-  Object.assign(panel, { epoch: 0, doc: null as any, edits: { changes: new Map(), editSeq: 0 }, clear() { this.doc = null; }, status() {}, error(message: string) { assert.fail(message); },
+  Object.assign(panel, { epoch: 0, doc: null as any, edits: { changes: new Map(), editSeq: 0 }, releaseModel() { this.doc = null; }, status() {}, error(message: string) { assert.fail(message); },
     install(doc: any, images: any[], allowPlane: boolean) { this.doc = doc; installed.push({ doc, images, allowPlane }); } });
   const fixture = { folder: '/fixture', nineAxis: { available: true, path: nineAxisArtifacts.headDeformers, version: '1', stage: 'y' } };
   await Promise.all([panel.load(fixture), panel.load(fixture)]);
@@ -585,6 +585,47 @@ test('dynamic studio preview preserves angles and defers refresh during user edi
   await panel.refresh(next); assert.equal(installs, 2, 'an interrupted model load retries even when its revision is unchanged');
 });
 
+test('head texture batches release all decoded parts and static layers on failure or clear during decode', async t => {
+  const { HeadNineAxisPanel } = await panelModule();
+  const doc = composed(), project = { folder: 'A', nineAxis: { available: true, path: 'head.json', version: '1' } };
+  const ids = [...doc.parts.map((p: { id: string }) => p.id), 'middle', 'last'];
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  t.after(() => descriptor ? Object.defineProperty(globalThis, 'createImageBitmap', descriptor) : Reflect.deleteProperty(globalThis, 'createImageBitmap'));
+  t.mock.method(globalThis, 'fetch', async (url: string) => url.includes('materials?')
+    ? Response.json({ doc, studioLayers: [{ uuid: 'middle' }, { uuid: 'last' }], textures: ids })
+    : new Response(url));
+  for (const interrupt of ['failure', 'clear']) {
+    const allStarted = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+    const closed: string[] = [], lastClosed = Promise.withResolvers<void>();
+    let started = 0, installs = 0;
+    Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, value: async (blob: Blob) => {
+      const id = await blob.text();
+      if (++started === ids.length) allStarted.resolve();
+      if (id === 'last') await finish.promise;
+      if (id === 'middle' && interrupt === 'failure') throw Error('broken bitmap');
+      return { close() { closed.push(id); if (id === 'last') lastClosed.resolve(); } };
+    } });
+    const panel = Object.assign(Object.create(HeadNineAxisPanel.prototype), {
+      epoch: 0, releaseModel() {}, status() {}, install() { installs++; },
+    });
+    const pending = panel.load(project, false, Symbol('A'));
+    await allStarted.promise;
+    if (interrupt === 'clear') {
+      const epoch = panel.epoch;
+      panel.clear();
+      assert.ok(panel.epoch > epoch);
+      assert.equal(panel.loadingEntry, null);
+    }
+    finish.resolve();
+    assert.equal(await pending, false);
+    assert.equal(installs, 0);
+    await lastClosed.promise;
+    assert.deepEqual(closed.sort(), ids.filter(id => interrupt !== 'failure' || id !== 'middle').sort());
+    if (interrupt === 'failure') assert.match(panel.loadError.message, /broken bitmap/);
+    else assert.equal(panel.loadError, null);
+  }
+});
+
 test('a superseded head model refresh cannot restore the old document pose', async t => {
   const { HeadNineAxisPanel } = await panelModule();
   const makeProject = (folder: string, version: string) => ({ folder, nineAxis: { available: true, path: 'head.json', version } });
@@ -610,7 +651,7 @@ test('a superseded head model refresh cannot restore the old document pose', asy
   Object.assign(panel, { epoch: 0, docId: Symbol(), doc: material.doc, project: a, version: '1',
     edits: { changes: new Map() }, active: true, axes: nineAxisCapabilities(material.doc),
     headMotion: Object.assign(new HeadPoseState(), { basePose: { x: 8, y: 3, z: 0 }, pointerXY: { x: 2, y: 1 }, pose: { x: 10, y: 4, z: 0 } }),
-    clear() { panel.doc = null; panel.headMotion.reset(); }, install(doc: any) { this.doc = doc; },
+    releaseModel() { panel.doc = null; panel.headMotion.reset(); }, install(doc: any) { this.doc = doc; },
     syncPose() {}, status() {}, error(message: string) { assert.fail(message); } });
   const refresh = panel.refresh(updated, panel.docId);
   await started.promise;

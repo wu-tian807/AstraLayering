@@ -276,9 +276,9 @@ export class BodyNineAxisPanel {
   }
 
   clearLeanKeys() {
+    this.leanTime = undefined;
     if (!this.leanKeys.size) return;
     this.leanKeys.clear();
-    this.leanTime = undefined;
     this.requestDraw();
   }
 

@@ -4,8 +4,8 @@ export function revision(entry) {
   return JSON.stringify([entry?.path, entry?.version, entry?.stage, !!entry?.available, entry?.status, entry?.error]);
 }
 
-export async function artifactResponse(folder, entry) {
-  const response = await fetch('./studio-artifact?' + new URLSearchParams({ folder, path: entry.path, version: entry.version }));
+export async function artifactResponse(folder, entry, signal) {
+  const response = await fetch('./studio-artifact?' + new URLSearchParams({ folder, path: entry.path, version: entry.version }), { signal });
   if (!response.ok) throw Object.assign(Error(`${entry.path}：读取失败 (${response.status})`), { status: response.status });
   return response;
 }
@@ -59,25 +59,52 @@ export class ProjectDiscovery {
   attach(session, install) {
     this.close();
     this.session = session;
-    this.timer = setInterval(() => void this.refresh(), 4000);
+    this.startPolling();
     if (install) return this.refresh(install);
   }
 
-  close() {
+  startPolling() {
+    if (!this.paused && this.session && !this.timer)
+      this.timer = setInterval(() => void this.refresh(), 4000);
+  }
+
+  pause() {
+    this.paused = true;
+    this.poll?.abort();
     clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  async resume() {
+    this.paused = false;
+    this.startPolling();
+    const session = this.session;
+    if (session?.pending) await session.pending;
+    if (session === this.session) return this.refresh();
+  }
+
+  close() {
+    this.poll?.abort();
+    clearInterval(this.timer);
+    this.timer = null;
     if (this.session) this.session.active = false;
     this.session = null;
   }
 
   refresh(install) {
     const session = this.session;
-    if (!session) return;
+    if (!session || (this.paused && !install)) return;
     if (!session.pending) {
       session.pending = consistentRead(async retry => {
         if (!session.active) return;
         if (install && !retry) return install();
-        const project = await this.discover(session);
-        if (session.active) await this.reconcile(session, project, retry);
+        if (this.paused) return;
+        const poll = this.poll = new AbortController();
+        let project;
+        try { project = await this.discover(session, poll.signal); }
+        catch (error) { if (!poll.signal.aborted) throw error; }
+        finally { if (this.poll === poll) this.poll = null; }
+        if (session.active && !poll.signal.aborted) await this.reconcile(session, project, retry);
       }).catch(error => { if (session.active) this.onError(error); })
         .finally(() => { session.pending = null; });
     }

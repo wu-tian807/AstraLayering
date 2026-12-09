@@ -26,7 +26,7 @@ async function previewModule() {
 test('an unchanged workflow preview refresh redraws without refitting all endpoint poses', async t => {
   const { HeadPreview } = await previewModule();
   const preview = Object.create(HeadPreview.prototype), element = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: () => null };
-  Object.assign(preview, { element, folder: 'fixture', epoch: 1, version: 'model:1:', loadError: true });
+  Object.assign(preview, { element, folder: 'fixture', epoch: 1, version: 'model:1:', modes: nineAxisPreviewModes(fixture()), loadError: true });
   let draws = 0;
   preview.draw = () => draws++;
   preview.configureMode = () => { throw Error('unexpected endpoint refit'); };
@@ -46,6 +46,43 @@ function fixture(): any {
     levels: [{ id: 'face', includes: ['face'] }, { id: 'hair', includes: ['face', 'hair'] }, { id: 'accessory', includes: ['face', 'hair', 'accessory'] }],
     deformers: [], parts: [part('face/eyes', 'face', true), part('hair/front', 'hair'), part('head_accessories/hat', 'accessory')] };
 }
+
+test('a temporarily absent thumbnail restores its buttons, manual selection and drawing at the same revision', async t => {
+  const { HeadPreview } = await previewModule();
+  const buttons = ['face', 'hair', 'accessory'].map(headLevel => ({
+    dataset: { headLevel }, disabled: false, classList: { toggle() {} }, setAttribute() {},
+  }));
+  const element = { dataset: {}, isConnected: true, querySelectorAll: () => buttons, querySelector: () => null };
+  for (const [key, value] of Object.entries({ document: { hidden: false }, devicePixelRatio: 1, cancelAnimationFrame() {} })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : Reflect.deleteProperty(globalThis, key));
+  }
+  let draws = 0, available = true;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.match(url, /api\/studio\/project\?/);
+    return Response.json({ nineAxis: { available, path: 'model', version: 1 } });
+  });
+  const preview = Object.assign(Object.create(HeadPreview.prototype), {
+    element, folder: 'fixture', epoch: 1, version: 'model:1:', doc: fixture(), available,
+    label: {}, canvasSize: { width: 64, height: 64 }, current: { x: 0, y: 0 }, currentZ: 0,
+    renderer: { renderer: { setPixelRatio() {}, setSize() {} }, draw() { draws++; } },
+  });
+  preview.configureMode();
+  preview.selectLevel('hair');
+  const before = draws;
+  available = false;
+  await preview.update(element, 'fixture');
+  assert.ok(buttons.every(button => button.disabled));
+  assert.equal(draws, before);
+  available = true;
+  await preview.update(element, 'fixture');
+  assert.ok(buttons.every(button => !button.disabled));
+  assert.equal(draws, before + 1);
+  assert.equal(preview.level, 'hair');
+  assert.match(preview.label.textContent, /X 0.0/);
+  assert.equal(preview.loadError, false);
+});
 
 test('face retains its full authored plane while cumulative hair and accessories have independent horizontal limits', () => {
   const doc = fixture(), before = JSON.stringify(doc), [face, hair, accessory] = nineAxisPreviewModes(doc);
