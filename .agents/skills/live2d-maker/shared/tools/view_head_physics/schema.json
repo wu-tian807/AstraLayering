@@ -12,13 +12,35 @@
         "motion"
       ]
     },
-    "preset": {
-      "type": "string",
-      "enum": [
-        "yaw",
-        "pitch",
-        "roll"
-      ]
+    "path": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "number",
+            "minimum": 16,
+            "maximum": 4000
+          }
+        }
+      }
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 9
     },
     "x": {
       "type": "number"

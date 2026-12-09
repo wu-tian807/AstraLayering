@@ -5,7 +5,7 @@ import type { Browser } from 'playwright';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { createPointDeformer, headRollLimit, nineAxisCapabilities, rollEvaluatedPoints, type HeadNineAxis } from '../shared/nine-axis-model.js';
-import { createPhysicsEvaluator, PhysicsSimulation, validatePhysics, type PhysicsDocument, type PhysicsSnapshot } from '../shared/physics.js';
+import { createPhysicsEvaluator, PhysicsSimulation, validatePhysics, type PhysicsDocument } from '../shared/physics.js';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { toAgentPath } from '../shared/task-paths.ts';
 import { headPhysicsBindings, headPhysicsFile, readHeadPhysics, validateHeadPhysics } from './head-physics.ts';
@@ -17,6 +17,12 @@ function toolArgs(value: unknown) {
   return value as Record<string, unknown>;
 }
 
+function headHeightOf(doc: HeadNineAxis): number {
+  const face = doc.parts.find(part => part.id === 'face/face_base' && part.bbox);
+  const span = face && face.bbox[3] > face.bbox[1] ? face.bbox[3] - face.bbox[1] : (doc.view?.height ?? doc.canvas?.[1] ?? 1);
+  return Number(span.toFixed(1));
+}
+
 export function createEditHeadPhysicsTool(root: string, directory: string, doc: HeadNineAxis): FunctionTool {
   let writes = Promise.resolve();
   return {
@@ -26,7 +32,7 @@ export function createEditHeadPhysicsTool(root: string, directory: string, doc: 
       const operation = writes.then(async () => {
         signal.throwIfAborted();
         const parts = await headPhysicsBindings(root, doc);
-        if (action === 'inspect') return textResult({ document: await readHeadPhysics(directory, true), parts });
+        if (action === 'inspect') return textResult({ document: await readHeadPhysics(directory, true), headHeight: headHeightOf(doc), parts });
 
         let candidate = document;
         if (action === 'upsert_group' || action === 'remove_group') {
@@ -73,6 +79,9 @@ function anchorOverlay(guides: AnchorGuide[], crop: number[], scale: number) {
     `<path d="M${at(points, 0)} L${at(points, 2)}" stroke="${color}" ${style}/>`;
   return `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><marker id="direction" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1 L6 4 L1 7" fill="none" stroke="#ffe183"/></marker></defs>${guides.map(({ partId, type, points, fixed, direction, radius, fixedRadius }) => {
     const [x, y] = at(points, 0);
+    const label = partId.split('/').slice(-2).join('/');
+    const lx = Math.max(4, Math.min(width - Math.min(width - 12, label.length * 7 + 8) - 4, +x + 7)).toFixed(1);
+    const ly = Math.max(14, Math.min(height - 6, +y - 7)).toFixed(1);
     const jellyCircles = type === 'jelly'
       ? `${radius ? `<circle cx="${x}" cy="${y}" r="${(radius * scale).toFixed(1)}" fill="none" stroke="#ffe183" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ''}`
         + `${fixedRadius ? `<circle cx="${x}" cy="${y}" r="${(fixedRadius * scale).toFixed(1)}" fill="none" stroke="#83e5ff" stroke-dasharray="4 3"/>` : ''}`
@@ -83,68 +92,68 @@ function anchorOverlay(guides: AnchorGuide[], crop: number[], scale: number) {
         const [cx, cy] = at(points, 2 * i);
         return `<circle cx="${cx}" cy="${cy}" r="${type === 'rigid' || type === 'jelly' ? 5 : 3}" fill="#26242b" stroke="${type === 'jelly' ? '#83e5ff' : '#ffad66'}" stroke-width="2"/>`;
       }).join('')
-      + `<text x="${+x + 7}" y="${+y - 7}" fill="white" stroke="#25252b" stroke-width="3" paint-order="stroke" font-family="sans-serif" font-size="12">${escapeXml(partId)}</text>`;
+      + `<text x="${lx}" y="${ly}" fill="white" stroke="#25252b" stroke-width="3" paint-order="stroke" font-family="sans-serif" font-size="12">${escapeXml(label)}</text>`;
   }).join('')}</svg>`;
 }
-
-const presets = { yaw: ['x', 25], pitch: ['y', 20], roll: ['z', 15] } as const;
-type Preset = keyof typeof presets;
 
 function poseLimits(doc: HeadNineAxis) {
   const { x, y } = nineAxisCapabilities(doc), z = headRollLimit(doc);
   return { x, y, z: { min: -z, max: z } };
 }
 
-function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Preset, picked: Set<string>, signal: AbortSignal) {
-  const [axis, amplitude] = presets[preset], limit = poseLimits(doc)[axis];
-  const simulation = new PhysicsSimulation(physics, doc);
-  const ticks = [neutral];
-  const snapshot = () => simulation.snapshot();
-  const primitiveStates = () => simulation.evaluator()?.states() ?? [];
-  const measure = (state: PhysicsSnapshot) => Math.max(0, ...state.groups.filter(group => picked.has(group.id))
-    .flatMap(group => {
-      const outputs = Object.values(group.outputs).map(Math.abs);
-      const springs = [Math.abs(group.vertical ?? 0), Math.abs(group.squash ?? 0)];
-      return [...(outputs.length ? outputs : group.angles.map(angle => Math.abs(angle) / 90)), ...springs];
-    }));
-  let pose = neutral;
-  const save = () => ({ tick: ticks.length - 1, pose, state: snapshot(), primitives: primitiveStates() });
-  const advance = (value: number) => {
-    signal.throwIfAborted();
-    pose = { ...neutral, [axis]: value };
-    ticks.push(pose);
-    simulation.step(simulation.stepDt, poseParams(pose));
+function readPose(limits: ReturnType<typeof poseLimits>, obj: Record<string, unknown>, base: PhysicsPose, prefix = ''): PhysicsPose {
+  const axis = (key: keyof PhysicsPose) => {
+    const v = obj[key] ?? base[key];
+    const { min, max } = limits[key];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw Error(`${prefix}${key} 须为 ${min} 至 ${max}`);
+    return v;
   };
-  const ramp = (target: number, frames: number, sampleFrom = 1) => {
-    const start = pose[axis];
-    let peak: ReturnType<typeof save> | undefined;
-    let score = -1;
-    for (let n = 1; n <= frames; n++) {
-      advance(start + (target - start) * n / frames);
-      if (n < sampleFrom) continue;
-      const sample = save(), strength = measure(sample.state);
-      if (strength >= score) { score = strength; peak = sample; }
+  return { x: axis('x'), y: axis('y'), z: axis('z') };
+}
+
+function parsePath(limits: ReturnType<typeof poseLimits>, rawPath: unknown) {
+  if (!Array.isArray(rawPath) || rawPath.length < 2 || rawPath.length > 12) throw Error('path 须包含 2 至 12 个关键姿态');
+  let prev: PhysicsPose = neutral;
+  return rawPath.map((item, i) => {
+    const obj = toolArgs(item);
+    prev = readPose(limits, obj, prev, 'path.');
+    const raw = i ? (obj.durationMs ?? 300) : 0;
+    if (i && (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 16 || raw > 4000)) throw Error('path.durationMs 须为 16 至 4000');
+    return { pose: prev, durationMs: raw as number };
+  });
+}
+
+function simulateMotion(doc: HeadNineAxis, physics: PhysicsDocument, picked: Set<string>, signal: AbortSignal, keyframes: ReturnType<typeof parsePath>, frameCount: number) {
+  const simulation = new PhysicsSimulation(physics, doc), fps = simulation.document.fps;
+  simulation.reset(poseParams(keyframes[0].pose));
+  const ticks: PhysicsPose[] = [keyframes[0].pose];
+  const record = (pose: PhysicsPose) => ({
+    tick: ticks.length - 1, pose, state: simulation.snapshot(), primitives: simulation.evaluator()?.states() ?? [],
+  });
+  const recorded = [record(keyframes[0].pose)];
+  for (let s = 1; s < keyframes.length; s++) {
+    const from = keyframes[s - 1].pose, to = keyframes[s].pose, steps = Math.max(1, Math.round(keyframes[s].durationMs * fps / 1000));
+    for (let n = 1; n <= steps; n++) {
+      signal.throwIfAborted();
+      const t = n / steps;
+      const pose = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
+      ticks.push(pose);
+      simulation.step(simulation.stepDt, poseParams(pose));
+      recorded.push(record(pose));
     }
-    return peak!;
-  };
-  const start = save();
-  const left = Math.max(limit.min, -amplitude), right = Math.min(limit.max, amplitude);
-  const peak = ramp(left, 15);
-  if (preset === 'roll') ramp(left, 24);
-  const startOfReversal = Math.max(1, Math.ceil(26 * -left / (right - left || 1)));
-  const reverse = ramp(right, 26, startOfReversal);
-  if (preset !== 'roll') ramp(0, 15);
-  for (let i = 0; i < 8 * simulation.document.fps && simulation.active; i++) advance(pose[axis]);
-  const end = save();
-  const samples = [start, peak, reverse, end];
-  const labels = ['Rest', 'Peak', 'Reverse', end.state.settled ? 'Settled' : 'Tail'];
+  }
+  const samples = Array.from({ length: frameCount }, (_, i) => {
+    const item = recorded[Math.round((i + 1) * (recorded.length - 1) / frameCount)]!;
+    return { ...item, label: `t ${(item.tick / fps).toFixed(2)}s` };
+  });
   const round = (n: number) => Number(n.toFixed(2));
   return {
+    headHeight: headHeightOf(doc),
     frames: samples.map(({ tick, pose }, i) => ({ pose, ticks: ticks.slice(i ? samples[i - 1].tick + 1 : 0, tick + 1) })),
-    telemetry: samples.map(({ tick, pose, state, primitives }, i) => {
+    telemetry: samples.map(({ label, tick, pose, state, primitives }) => {
       const byGroup = Map.groupBy(primitives, item => item.groupId);
       return {
-        label: labels[i], timeSeconds: tick / state.fps, ...pose, settled: state.settled,
+        label, timeSeconds: round(tick / fps), ...pose, settled: state.settled,
         groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({
           id, angles, outputs, maxOutputPercent,
           primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift, squash }) => ({
@@ -168,10 +177,13 @@ export function createViewHeadPhysicsTool(root: string, directory: string, build
     async execute(value, signal, context) {
       const args = toolArgs(value), mode = args.mode;
       if (mode !== 'anchors' && mode !== 'motion') throw Error('mode 须为 anchors 或 motion');
-      const preset = args.preset as Preset;
-      if (mode === 'motion' && !Object.hasOwn(presets, preset)) throw Error('motion 需要 preset: yaw、pitch 或 roll');
-      if (mode === 'motion' && [args.x, args.y, args.z, args.partIds].some(v => v !== undefined) || mode === 'anchors' && args.preset !== undefined) {
-        throw Error('x/y/z 和 partIds 用于 anchors，preset 用于 motion');
+      if (mode === 'motion' && [args.x, args.y, args.z, args.partIds].some(v => v !== undefined)
+        || mode === 'anchors' && (args.path !== undefined || args.frames !== undefined)) {
+        throw Error('x/y/z 和 partIds 用于 anchors，path/frames 用于 motion');
+      }
+      const frameCount = args.frames ?? 6;
+      if (mode === 'motion' && (typeof frameCount !== 'number' || !Number.isInteger(frameCount) || frameCount < 2 || frameCount > 9)) {
+        throw Error('frames 须为 2 至 9 的整数');
       }
       const built = await build(signal), { doc } = built;
       const physics = validatePhysics(await readHeadPhysics(directory, true), doc);
@@ -182,16 +194,10 @@ export function createViewHeadPhysicsTool(root: string, directory: string, build
       if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(Number.isFinite) || crop[2] <= 0 || crop[3] <= 0) throw Error('crop 须为 [x,y,width,height]，宽高须为正');
       if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < .25 || scale > 8) throw Error('scale 须为 0.25 至 8');
       const [width, height] = frameSize(crop, scale);
-      if (width < 1 || height < 1 || width * height * (mode === 'motion' ? 4 : 1) > 16_000_000) throw Error('预览尺寸无效，请调整 crop 或 scale');
+      if (width < 1 || height < 1 || width * height * (mode === 'motion' ? (frameCount as number) : 1) > 16_000_000) throw Error('预览尺寸无效，请调整 crop 或 scale');
 
       const limits = poseLimits(doc);
-      const angle = (axis: keyof PhysicsPose) => {
-        const v = args[axis] ?? 0;
-        const { min, max } = limits[axis];
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw Error(`${axis} 须为 ${min} 至 ${max}`);
-        return v;
-      };
-      const pose = mode === 'anchors' ? { x: angle('x'), y: angle('y'), z: angle('z') } : neutral;
+      const pose = mode === 'anchors' ? readPose(limits, args, neutral) : neutral;
       const config = { ...physics, groups: physics.groups.map(group => ({ ...group,
         primitives: groups.has(group.id) ? group.primitives.filter(p => parts.has(p.partId)) : [],
       })) };
@@ -207,15 +213,20 @@ export function createViewHeadPhysicsTool(root: string, directory: string, build
         [png] = await renderPhysicsFrames(built, crop, scale, pose, anchorOverlay(guides, crop, scale), undefined, signal, browser);
         details = { ...pose, anchors: guides };
       } else {
-        const { frames, telemetry } = motionSamples(doc, config, preset, groups, signal);
+        const { headHeight, frames, telemetry } = simulateMotion(doc, config, groups, signal, parsePath(limits, args.path), frameCount as number);
         const images = await renderPhysicsFrames(built, crop, scale, pose, '', { physics: config, frames }, signal, browser);
-        const titles = Buffer.from(`<svg width="${width * 4}" height="28" xmlns="http://www.w3.org/2000/svg"><g fill="white" font-family="sans-serif" font-size="13">${telemetry.map(({ label, x, y, z }, i) =>
-          `<text x="${width * i + 6}" y="19">${label} · ${presets[preset][0].toUpperCase()} ${({ x, y, z })[presets[preset][0]].toFixed(1)}°</text>`).join('')}</g></svg>`);
-        png = await sharp({ create: { width: width * 4, height: height + 28, channels: 4, background: '#20242b' } }).composite([
-          ...images.map((input, i) => ({ input, left: width * i, top: 28 })),
+        const cols = images.length <= 4 ? 2 : 3, rows = Math.ceil(images.length / cols);
+        const cellH = height + 28, gridW = width * cols, gridH = cellH * rows;
+        const pos = (i: number) => ({ left: (i % cols) * width, top: Math.floor(i / cols) * cellH });
+        const titles = Buffer.from(`<svg width="${gridW}" height="${gridH}" xmlns="http://www.w3.org/2000/svg"><g fill="white" font-family="sans-serif" font-size="13">${telemetry.map(({ label, x, y, z }, i) => {
+          const { left, top } = pos(i);
+          return `<text x="${left + 6}" y="${top + 19}">${escapeXml(`${label} · X ${x.toFixed(0)}° Y ${y.toFixed(0)}°${z ? ` Z ${z.toFixed(0)}°` : ''}`)}</text>`;
+        }).join('')}</g></svg>`);
+        png = await sharp({ create: { width: gridW, height: gridH, channels: 4, background: '#20242b' } }).composite([
+          ...images.map((input, i) => ({ input, left: pos(i).left, top: pos(i).top + 28 })),
           { input: titles, left: 0, top: 0 },
         ]).png().toBuffer();
-        details = { preset, fps: physics.fps, frames: telemetry,
+        details = { path: args.path, fps: physics.fps, headHeight, frames: telemetry,
           maxOutputPercent: telemetry.at(-1)!.groups.map(({ id, maxOutputPercent }) => ({ id, outputs: maxOutputPercent })) };
       }
       signal.throwIfAborted();
