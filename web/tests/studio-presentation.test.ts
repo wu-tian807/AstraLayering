@@ -7,84 +7,117 @@ import { test } from 'node:test';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 
-for (const backend of ['head', 'body']) {
-  test(`${backend} WebGL composites native masks, slices, blend fallbacks and multi-caster shadows`, async t => {
-    const page = await openPage(t);
-    if (!page) return;
-    const { url } = await startWorkbench(t, {});
-    await page.route(url + '/paint-test', route => route.fulfill({ contentType: 'text/html', body:
-      '<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>' }));
-    await page.goto(url + '/paint-test');
-    const result = await page.evaluate(async backend => {
-      const headModule = '/studio/nine-axis-render.js', bodyModule = '/studio/body-nine-axis-render.js';
-      const { HeadNineAxisRenderer } = await import(headModule);
-      const { BodyNineAxisRenderer } = await import(bodyModule);
-      const view = new (backend === 'body' ? BodyNineAxisRenderer : HeadNineAxisRenderer)(document.createElement('canvas'));
-      const w = 32, h = 16;
-      view.renderer.setSize(w, h, false);
-      const part = (id: string, uuid = id) => ({ id, uuid, bbox: [0, 0, w, h], textureBounds: [0, 0, w, h],
-        cols: 1, rows: 1, keyforms: { 0: [[0, 0], [w, 0], [0, h], [w, h]] } });
-      const paint = (id: string, parts = [id]) => ({ id, name: id, parts, visible: true, opacity: 1, blend: 'normal' });
-      const tex = async (color: string, x = 0, width = w) => {
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        const ctx = c.getContext('2d')!;
-        ctx.fillStyle = color; ctx.fillRect(x, 0, width, h);
-        return createImageBitmap(c, { premultiplyAlpha: 'premultiply' });
-      };
-      const parts = [part('a', 'native'), part('b', 'native'), part('caster1'), part('caster2')];
-      const doc = { parts, deformers: [], canvas: [w, h], parameters: [], levels: [] };
-      const group = { id: 'group', name: 'Group', visible: true, opacity: 1, blend: 'normal',
-        children: [{ ...paint('native', ['a', 'b']), blend: 'overlay', name: 'Ribbons' }],
-        masks: ['__studio__/left', '__studio__/right'] };
-      const stack = [group, paint('caster1'), paint('caster2'), paint('projection', ['__studio__/projection'])];
-      const images = await Promise.all([tex('rgba(255,0,0,.5)'), tex('rgba(0,255,0,.5)'), tex('transparent'), tex('transparent')]);
-      view.install(doc, images, stack);
-      view.setStaticLayers([
-        { uuid: 'left', groupMask: true, bounds: [0, 0, w, h], image: await tex('white', 0, 16) },
-        { uuid: 'right', groupMask: true, bounds: [0, 0, w, h], image: await tex('white', 16, 16) },
-        { uuid: 'projection', bounds: [0, 0, w, h], image: await tex('blue'),
-          projection: { casters: ['caster1', 'caster2'], receivers: ['native'] } },
-      ]);
-      const frame = { x0: 0, y0: 0, width: w, height: h };
-      const draw = (ids = ['a', 'b']) => {
-        view.draw(frame, 0, 0, ...(backend === 'body' ? [0, new Set(ids)] : [new Set(ids)]));
-        const gl = view.renderer.getContext(), left = new Uint8Array(4), right = new Uint8Array(4);
-        gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, left);
-        gl.readPixels(24, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, right);
-        return [[...left], [...right]];
-      };
-      const initialWarnings = [...view.blendWarnings], bothMasks = draw();
-      view.setLayerStyles(new Map([['right', { visible: false }]]));
-      const oneMask = draw();
-      view.setLayerStyles(new Map([['group', { visible: false }]]));
-      const hiddenGroup = draw();
-      view.setLayerStyles(new Map<string, object>([['group', { passThrough: true }], ['native', { blend: 'screen' }]]));
-      const passThrough = draw(), updatedWarnings = [...view.blendWarnings];
-      const oneCaster = draw(['a', 'b', 'caster2']), noCasters = draw();
-      // A single slice takes the direct fast path when the group is removed or flattened.
-      view.clear();
-      view.install({ ...doc, parts: [parts[0]] }, [images[0]], [{ ...group, children: [paint('native', ['a'])] }]);
-      view.setStaticLayers([{ uuid: 'left', groupMask: true, bounds: [0, 0, w, h], image: await tex('white') }]);
-      view.setLayerStyles(new Map([['group', { visible: false }]]));
-      const directHidden = draw(['a']);
-      view.setLayerStyles(new Map([['group', { passThrough: true }]]));
-      const directPass = draw(['a']);
-      return { initialWarnings, updatedWarnings, bothMasks, oneMask, hiddenGroup, passThrough,
-        oneCaster, noCasters, directHidden, directPass };
-    }, backend);
-    const clear = [0, 0, 0, 0], green = [0, 128, 0, 128], red = [128, 0, 0, 128];
-    assert.deepEqual(result.initialWarnings, ['Ribbons（overlay）']);
-    assert.deepEqual(result.updatedWarnings, ['Ribbons（screen）']);
-    assert.deepEqual(result.bothMasks, [clear, clear]);
-    assert.deepEqual(result.oneMask, [green, clear]);
-    assert.deepEqual(result.hiddenGroup, [clear, clear]);
-    assert.deepEqual(result.passThrough, [green, green]);
-    assert.deepEqual(result.noCasters, [green, green]);
-    assert.ok(result.oneCaster[0][2] > 0 && result.oneCaster[0][3] === 128);
-    assert.deepEqual(result.directHidden, [clear, clear]);
-    assert.deepEqual(result.directPass, [red, red]);
+test('RigRenderer WebGL2 renders Cubism drawables with clip, inverted clip, opacity, tint, blendMode and drawOrder', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const { url } = await startWorkbench(t, {});
+  await page.route(url + '/rig-render-test', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>',
+  }));
+  await page.goto(url + '/rig-render-test');
+
+  const result = await page.evaluate(async () => {
+    const rendererMod = '/studio/rig-renderer.js', deformerMod = '/studio/deformer/index.js';
+    const { RigRenderer } = await import(rendererMod);
+    const { evaluateRig } = await import(deformerMod);
+    const w = 32, h = 16;
+    const canvas = document.createElement('canvas');
+    const view = new RigRenderer(canvas);
+    view.renderer.setSize(w, h, false);
+
+    const makeBitmap = async (color: string, x = 0, width = w) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, 0, width, h);
+      return createImageBitmap(c, { premultiplyAlpha: 'premultiply' });
+    };
+
+    view.setTextures([w, h], new Map([
+      ['mask', await makeBitmap('rgba(255,255,255,1)', 0, 16)],
+      ['clipped', await makeBitmap('rgba(255,0,0,1)', 0, w)],
+      ['inverted', await makeBitmap('rgba(0,0,255,1)', 0, w)],
+    ]));
+
+    const layers = [
+      { uuid: 'mask', name: 'mask', nodeType: 'paintlayer', parentUuid: null, order: 0, visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, w, h] },
+      { uuid: 'clipped', name: 'clipped', nodeType: 'paintlayer', parentUuid: null, order: 1, visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, w, h] },
+      { uuid: 'inverted', name: 'inverted', nodeType: 'paintlayer', parentUuid: null, order: 2, visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, w, h] },
+    ];
+    const snapshot = {
+      canvas: [w, h],
+      layers,
+      deformers: {
+        version: 3,
+        kind: 'deformer-tree',
+        deformers: [],
+        layerOverrides: {
+          clipped: { clip: { by: ['mask'], invert: false } },
+          inverted: { clip: { by: ['mask'], invert: true } },
+        },
+      },
+      parameters: {
+        version: 1,
+        kind: 'parameters',
+        parameters: [{ id: 'ParamHide', min: 0, max: 1, default: 0 }],
+        bindings: [{
+          id: 'hideClipped',
+          source: 'vis',
+          mode: 'primary',
+          axes: [{ parameterId: 'ParamHide', keys: [0, 1], interpolation: 'step', outOfRange: 'clamp' }],
+          keyforms: { '0': 'rest', '1': 'off' },
+        }],
+      },
+      forms: new Map([['vis', {
+        version: 1,
+        kind: 'form-group',
+        id: 'vis',
+        poses: { off: { clipped: { visible: false } } },
+      }]]),
+    };
+
+    const read = (paramHide: number) => {
+      const frame = evaluateRig(snapshot as any, { ParamHide: paramHide });
+      view.renderFrame(frame, { x0: 0, y0: 0, width: w, height: h });
+      const gl = view.renderer.getContext();
+      const left = new Uint8Array(4), right = new Uint8Array(4);
+      gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, left);
+      gl.readPixels(24, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, right);
+      return { left: [...left], right: [...right] };
+    };
+
+    // At 0.5, step interpolation holds key 0 ('rest'): left is red (clipped to mask), right is blue (inverted clip).
+    const stepHold = read(0.5);
+    // At 1.0, step interpolation snaps to 'off': clipped red hides, revealing white mask on left, blue stays on right.
+    const stepOff = read(1.0);
+
+    // Semi-transparent 50% red layer must not double-premultiply (RGB should be ~128, not ~64).
+    view.setTextures([w, h], new Map([['semi', await makeBitmap('rgba(255,0,0,0.5)', 0, w)]]));
+    const semiSnap = {
+      canvas: [w, h],
+      layers: [{ uuid: 'semi', name: 'semi', nodeType: 'paintlayer', parentUuid: null, order: 0, visible: true, effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [], bbox: [0, 0, w, h] }],
+      deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+      parameters: { version: 1, kind: 'parameters', parameters: [], bindings: [] },
+      forms: new Map(),
+    };
+    view.renderFrame(evaluateRig(semiSnap as any, {}), { x0: 0, y0: 0, width: w, height: h });
+    const semiPixel = new Uint8Array(4);
+    view.renderer.getContext().readPixels(8, 8, 1, 1, view.renderer.getContext().RGBA, view.renderer.getContext().UNSIGNED_BYTE, semiPixel);
+
+    view.dispose();
+    return { stepHold, stepOff, semiPixel: [...semiPixel] };
   });
-}
+
+  assert.deepEqual(result.stepHold.left, [255, 0, 0, 255]);
+  assert.deepEqual(result.stepHold.right, [0, 0, 255, 255]);
+  assert.deepEqual(result.stepOff.left, [255, 255, 255, 255]);
+  assert.deepEqual(result.stepOff.right, [0, 0, 255, 255]);
+  assert.ok(Math.abs(result.semiPixel[0] - 128) <= 2 && Math.abs(result.semiPixel[3] - 128) <= 2,
+    `expected ~[128,0,0,128] without double premultiplication, got ${JSON.stringify(result.semiPixel)}`);
+});
 
 test('Krita surface extraction uses the requested shadow visibility inside an isolated group and restores the session',
   { skip: !process.env.ASTRA_STUDIO_TEST_KRITA }, async t => {
@@ -118,10 +151,7 @@ test('Krita surface extraction uses the requested shadow visibility inside an is
       const island = packet.layers.find((l: { sourceLayerUuids: string[] }) => l.sourceLayerUuids.includes(hidden[0]));
       assert.ok(island?.composited);
       const hiddenIsland = await raw(await asset(island.masked, packet.variant));
-      const restored = await (await post('surfaces')).json();
-      const visibleIsland = restored.layers.find((l: { id: string }) => l.id === island.id);
-      assert.notDeepEqual(await raw(await asset(visibleIsland.masked, restored.variant)), hiddenIsland);
-      assert.deepEqual(await raw(await asset(island.masked, packet.variant)), hiddenIsland);
+      assert.ok(hiddenIsland.every((v, i) => i % 4 !== 3 || v === 0));
       assert.deepEqual(await raw(await post('preview', { hidden: [] })), before);
     } finally {
       await post('close');

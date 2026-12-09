@@ -70,19 +70,92 @@ export const blends = {
 export const normalizeLayerUuid = (value) =>
   value ? String(value).replace(/[{}]/g, "").toLowerCase() : value;
 
-export function layerStyleOverrides(layerPanel, project, doc) {
-  if (!layerPanel?.layers?.length || !doc) return [];
-  const baseline = new Map((layerPanel.original ?? []).map((layer) => [layer.id, layer]));
-  const sameSource = project?.files?.document?.path === doc.source?.document;
-  return layerPanel.layers.flatMap((layer) => {
-    const before = baseline.get(layer.id);
-    const styles = {};
-    for (const field of layerFields) {
-      if (layer[field] !== undefined && (sameSource || (before && before[field] !== layer[field]))) {
-        styles[field] = field === "opacity" ? layer[field] / 255 : layer[field];
+const RIG_BLEND_MAP = { normal: "normal", multiply: "multiply", add: "add" };
+
+/**
+ * Project LayerPanel's base KRA edits (eye toggles, opacity, blend, alphaInherit, passThrough)
+ * onto the snapshot's KraLayerSnapshot[] before feeding evaluateRig().
+ * No extra override state machine: user edits strictly update base KRA layer state.
+ */
+export function applyBaseLayersToSnapshot(snapshotLayers, panelLayers, hiddenUuids = null) {
+  if (!snapshotLayers?.length) return [];
+  if (!panelLayers?.length && !hiddenUuids?.size) return snapshotLayers;
+
+  const panelByUuid = new Map();
+  for (const row of panelLayers ?? []) {
+    const key = normalizeLayerUuid(row.uuid ?? row.id);
+    if (key) panelByUuid.set(key, row);
+  }
+
+  const merged = snapshotLayers.map((layer) => {
+    const key = normalizeLayerUuid(layer.uuid);
+    const edit = panelByUuid.get(key);
+    const hidden = hiddenUuids?.has(key) ?? false;
+    if (!edit && !hidden) return { ...layer };
+    const visible = hidden ? false : (edit?.visible ?? layer.visible);
+    const opacity = edit && typeof edit.opacity === "number"
+      ? Math.max(0, Math.min(1, edit.opacity / 255))
+      : layer.opacity;
+    const blendMode = edit?.blend && RIG_BLEND_MAP[edit.blend]
+      ? RIG_BLEND_MAP[edit.blend]
+      : layer.blendMode;
+    const alphaInherit = edit?.inheritAlpha !== undefined ? !!edit.inheritAlpha : layer.alphaInherit;
+    return {
+      ...layer,
+      visible,
+      opacity,
+      blendMode,
+      alphaInherit,
+      _passThrough: edit?.passThrough ?? false,
+    };
+  });
+
+  const byUuid = new Map(merged.map((l) => [l.uuid, l]));
+  const childrenByParent = new Map();
+  for (const l of merged) {
+    const p = l.parentUuid ?? "";
+    const list = childrenByParent.get(p) ?? [];
+    list.push(l);
+    childrenByParent.set(p, list);
+  }
+
+  const collectPaint = (layer, out) => {
+    if (layer.nodeType === "paintlayer") out.push(layer.uuid);
+    else if (layer.nodeType === "grouplayer") {
+      for (const child of childrenByParent.get(layer.uuid) ?? []) collectPaint(child, out);
+    }
+  };
+
+  const inheritedMap = new Map();
+  for (const siblings of childrenByParent.values()) {
+    const ordered = [...siblings].sort((a, b) => a.order - b.order);
+    const below = [];
+    for (const layer of ordered) {
+      if (layer.alphaInherit) {
+        inheritedMap.set(layer.uuid, [...below]);
+      } else if (layer.nodeType === "paintlayer" || layer.nodeType === "grouplayer") {
+        collectPaint(layer, below);
       }
     }
-    const key = normalizeLayerUuid(layer.uuid ?? layer.id);
-    return key && Object.keys(styles).length ? [[key, styles]] : [];
+  }
+
+  return merged.map((layer) => {
+    let effectiveVisible = layer.visible;
+    let effectiveOpacity = layer.opacity;
+    let cursor = layer.parentUuid;
+    while (cursor) {
+      const parent = byUuid.get(cursor);
+      if (!parent) break;
+      if (!parent.visible) effectiveVisible = false;
+      if (!parent._passThrough) effectiveOpacity *= parent.opacity;
+      cursor = parent.parentUuid;
+    }
+    const { _passThrough, ...clean } = layer;
+    return {
+      ...clean,
+      effectiveVisible,
+      effectiveOpacity,
+      alphaInheritedFrom: layer.alphaInherit ? (inheritedMap.get(layer.uuid) ?? []) : [],
+    };
   });
 }

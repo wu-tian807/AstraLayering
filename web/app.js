@@ -8,12 +8,11 @@ import { morph } from './dom-morph.js';
 import { loadVideoCovers, videoCover } from './video-preview.js';
 import { createEnvEditor } from './env-editor.js';
 import { createSettings } from './settings-dialog.js';
-import { HeadPreview } from './head-preview.js';
-import { BodyPreview } from './body-preview.js';
+import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
-const headPreview = new HeadPreview();
-const bodyPreview = new BodyPreview();
+const headPreview = new RigPreview('nine-axis');
+const bodyPreview = new RigPreview('body-nine-axis');
 
 const icons = {
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
@@ -491,10 +490,10 @@ function processArtifacts(index, step) {
 // A skipped lane (no dress-up, nothing to make) counts as complete.
 const finished=stage=>stage.status==='done'||stage.status==='skipped';
 function headThumbnail() {
- return `<section class="kra-preview-panel head-preview-panel" data-head-preview data-model="${headPreview.folder===data.directory&&headPreview.available?'available':'pending'}" aria-label="头部九轴步骤与预览"><h3>${icon('layers')}九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[6],{index:6,esc,icon,statusMark,statusLabel})}</div><div class="head-preview-levels" role="group" aria-label="预览组合"><button data-head-level="face" aria-label="脸＋五官" disabled>脸＋五官</button><button data-head-level="hair" aria-label="脸＋五官＋头发" disabled>＋头发</button><button data-head-level="accessory" aria-label="脸＋五官＋头发＋头饰" disabled>＋头饰</button></div><canvas aria-label="随鼠标运动的九轴角色头"></canvas><p data-head-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'nine-axis'})}">${icon('eye')}打开九轴工作台</a></section>`;
+ return `<section class="kra-preview-panel head-preview-panel" data-head-preview data-model="${headPreview.folder===data.directory&&headPreview.available?'available':'pending'}" aria-label="头部九轴步骤与预览"><h3>${icon('layers')}九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[6],{index:6,esc,icon,statusMark,statusLabel})}</div><canvas aria-label="随鼠标运动的模型预览"></canvas><p data-head-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a></section>`;
 }
 function bodyThumbnail() {
- return `<section class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="${bodyPreview.folder===data.directory&&bodyPreview.available?'available':'pending'}" aria-label="身体九轴步骤与预览"><h3>${icon('layers')}身体九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[7],{index:7,esc,icon,statusMark,statusLabel})}</div><div class="head-preview-levels" role="group" aria-label="预览组合"><button data-body-level="body" disabled>素体＋脖子</button><button data-body-level="full" disabled>完整身体＋衣物</button></div><canvas aria-label="随鼠标运动的头身联动预览"></canvas><p data-body-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'body-nine-axis'})}">${icon('eye')}打开身体九轴工作台</a></section>`;
+ return `<section class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="${bodyPreview.folder===data.directory&&bodyPreview.available?'available':'pending'}" aria-label="身体九轴步骤与预览"><h3>${icon('layers')}身体九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[7],{index:7,esc,icon,statusMark,statusLabel})}</div><canvas aria-label="随鼠标运动的模型预览"></canvas><p data-body-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a></section>`;
 }
 function flowCard(index) {
  const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index),wide=!closed&&groupViews[index]?.open&&!state.collapsedSteps.has(`${index}:layers`);
@@ -624,7 +623,7 @@ function connectFlow() {
  const transform=`scale(${state.zoom})`;
  const zoomChanged=world.style.transform!==transform;
  world.style.transform=transform;
- if(zoomChanged)headPreview.resize();
+ if(zoomChanged){headPreview.resize();bodyPreview.resize();}
  const size=document.querySelector('.flow-size');
  // The last lane can always scroll to the top of the viewport.
  size.style.width=`${world.offsetWidth*state.zoom}px`;size.style.height=`${Math.max(world.offsetHeight*state.zoom,laneScrollTop(laneCount()-1)+viewport.clientHeight)}px`;

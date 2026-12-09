@@ -1,49 +1,34 @@
-import { followElapsedMs, headPointerPosition, pointerAngles, headRollInputBlocked } from '../head-motion.js';
+import { followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
 
-const SETTLE_EPSILON = 0.01;
-const clamp = (value, range) => range ? Math.max(range.min, Math.min(range.max, value)) : value;
-const settle = (current, target, ms, lagMs) => lagMs <= 0 || Math.abs(target - current) <= SETTLE_EPSILON
-  ? target : current + (target - current) * -Math.expm1(-ms / lagMs);
-
-export function smoothBodyFollow(pose, channels, target, elapsed, zRange, yRange, spring, stepBodyY) {
-  const { primaryLagMs, secondaryLagMs, yDamping } = target.timing;
-  const x = settle(pose.x, target.x, elapsed, primaryLagMs);
-  const yStep = stepBodyY
-    ? stepBodyY(pose.y, spring?.yVel ?? 0, target.y, elapsed, primaryLagMs, yRange, yDamping)
-    : (() => {
-        const value = clamp(settle(pose.y, target.y, elapsed, primaryLagMs), yRange);
-        return { value, velocity: 0, settled: value === clamp(target.y, yRange) };
-      })();
-  const bodyZPrimary = settle(channels.bodyZPrimary, target.channels.bodyZPrimary, elapsed, primaryLagMs);
-  const bodyZSecondary = settle(channels.bodyZSecondary, target.channels.bodyZSecondary, elapsed, secondaryLagMs);
+function defaultTrackingInputs(nx, ny, timeSec) {
   return {
-    body: { x, y: yStep.value, z: clamp(bodyZPrimary + bodyZSecondary, zRange) },
-    channels: { inducedHeadZ: target.channels.inducedHeadZ, bodyZPrimary, bodyZSecondary },
-    spring: { yVel: yStep.velocity },
-    settled: x === target.x && yStep.settled && bodyZPrimary === target.channels.bodyZPrimary &&
-      bodyZSecondary === target.channels.bodyZSecondary,
+    FaceAngleX: nx * 30,
+    FaceAngleY: ny * 30,
+    FaceAngleZ: nx * ny * -10,
+    FacePositionX: nx * 10,
+    FacePositionY: ny * 10,
+    Horizontal: nx,
+    Vertical: ny,
+    Breath: (Math.sin(timeSec * 1.8) + 1) * 0.5,
   };
 }
 
-export function stepCoupledFollow(driver, target, elapsed, previousSpring) {
-  const headZ = driver.stepHeadZ && driver.headPose
-    ? driver.stepHeadZ(driver.headPose.z, target.head.z, elapsed)
-    : target.head.z;
-  const headSettled = headZ === target.head.z;
-  const bodyTarget = !headSettled && driver.bodyZPrimary
-    ? { ...target, channels: { ...target.channels, bodyZPrimary: driver.bodyZPrimary(headZ) } }
-    : target;
-  const { body, channels: nextChannels, spring, settled } = smoothBodyFollow(
-    driver.pose, driver.channels, bodyTarget, elapsed, driver.bodyZ, driver.bodyY, previousSpring, driver.stepBodyY);
-  return { head: { ...target.head, z: headZ }, body, channels: nextChannels, spring, settled: settled && headSettled };
-}
-
+/**
+ * Independent pointer/tracking input state machine backed by standard .vtube.json.
+ * Strictly sits outside evaluateRig() so manual slider input and outer tracking never collide.
+ */
 export class NineAxisFollow {
-  constructor({ wake, read, apply, blocked }) {
-    Object.assign(this, { wake, read, apply, blocked });
-    this.targets = new Map();
-    this.springs = new Map();
-    this.stop();
+  constructor({ wake, readParameters, apply, blocked, createVTubeMapper, validateVTube }) {
+    Object.assign(this, { wake, readParameters, apply, blocked, createVTubeMapper, validateVTube });
+    this.following = false;
+    this.owner = null;
+    this.vtubeDoc = null;
+    this.mapper = null;
+    this.pointer = null;
+    this.lastPointer = { x: 0, y: 0 };
+    this.lastTime = undefined;
+    this.blurred = false;
+
     document.addEventListener('pointermove', event => this.pointerMove(event), { passive: true });
     for (const event of ['pointerdown', 'pointercancel']) {
       document.addEventListener(event, () => this.stop(), { capture: true, passive: true });
@@ -57,19 +42,40 @@ export class NineAxisFollow {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); });
   }
 
+  setVTube(doc, parametersDoc = null) {
+    if (!doc || !this.createVTubeMapper) {
+      this.vtubeDoc = null;
+      this.mapper = null;
+      return;
+    }
+    const valid = this.validateVTube
+      ? this.validateVTube(doc, parametersDoc ?? undefined)
+      : doc;
+    this.vtubeDoc = valid;
+    this.mapper = this.createVTubeMapper(valid, parametersDoc ? { parameterDoc: parametersDoc } : undefined);
+  }
+
   configure(owner, following) {
     if (owner !== this.owner || following !== this.following) this.stop();
-    Object.assign(this, { owner, following });
+    this.owner = owner;
+    this.following = !!following;
+    if (this.following && this.mapper) this.wake();
   }
 
   stop() {
-    this.pointer = this.smoothTime = undefined;
-    this.targets.clear();
-    this.springs.clear();
+    this.pointer = null;
+    this.lastTime = undefined;
+    this.mapper?.reset();
   }
 
-  get pending() { return !!(this.pointer || this.targets.size); }
-  inputBlocked(target) { return this.blurred || this.blocked() || headRollInputBlocked(target); }
+  get pending() {
+    if (!this.following) return false;
+    return !!(this.pointer || this.mapper);
+  }
+
+  inputBlocked(target) {
+    return this.blurred || this.blocked() || headRollInputBlocked(target);
+  }
 
   pointerMove(event) {
     if (!this.following || event.pointerType === 'touch') return;
@@ -79,92 +85,45 @@ export class NineAxisFollow {
     }
     const width = window.innerWidth, height = window.innerHeight;
     if (!width || !height) { this.stop(); return; }
-    // Map across the full viewport with an edge inset so sliding along any
-    // side smoothly follows the curved boundary instead of stalling at borders.
     this.pointer = headPointerPosition(event.clientX, event.clientY, width, height);
+    this.lastPointer = this.pointer;
     this.wake();
   }
 
-  refreshCoupling({ headOnly = false } = {}) {
-    if (!this.following) return;
-    const driver = this.read().find(driver => driver.evaluate);
-    if (!driver) return;
-    const desired = driver.evaluate();
-    if (driver.id === 'body') {
-      if (headOnly) {
-        if (this.targets.has(driver.id)) this.targets.set(driver.id, desired);
-      } else if (driver.pose.x !== desired.x || driver.pose.y !== desired.y) {
-        this.targets.set(driver.id, desired);
-      } else {
-        this.targets.delete(driver.id);
-        this.springs.delete(driver.id);
-      }
-      this.apply({ head: desired.head, body: { ...driver.pose, z: desired.z }, channels: desired.channels, bodyXToY: desired.bodyXToY });
-    } else {
-      this.targets.delete(driver.id);
-      const { x, y, z } = desired;
-      this.apply({ [driver.id]: { x, y, z } });
+  fallbackMap(pointer) {
+    const specs = this.readParameters?.() ?? [];
+    const byId = new Map(specs.map(p => [p.id, p]));
+    const params = {};
+    const mapAxis = (id, norm) => {
+      const spec = byId.get(id);
+      if (!spec) return false;
+      params[id] = spec.min + ((norm + 1) / 2) * (spec.max - spec.min);
+      return true;
+    };
+    const hasHead = mapAxis('ParamAngleX', pointer.x) | mapAxis('ParamAngleY', pointer.y);
+    if (!hasHead) {
+      mapAxis('ParamBodyAngleX', pointer.x);
+      mapAxis('ParamBodyAngleY', pointer.y);
     }
-    this.wake();
-  }
-
-  followBody(driver, pointer, elapsed) {
-    const { id, axes } = driver;
-    const previous = this.targets.get(id);
-    const headXY = pointer && pointerAngles(pointer, axes);
-    const target = headXY ? driver.evaluate(headXY) : previous;
-    if (!target) return;
-    const step = stepCoupledFollow(driver, target, elapsed, this.springs.get(id));
-    if (step.settled) {
-      this.targets.delete(id);
-      this.springs.delete(id);
-    } else {
-      this.targets.set(id, target);
-      this.springs.set(id, step.spring);
-    }
-    return { head: step.head, body: step.body, channels: step.channels, bodyXToY: target.bodyXToY };
+    return params;
   }
 
   tick(now) {
-    if (!this.pending) return false;
+    if (!this.following || !this.pending) return false;
     if (this.inputBlocked(document.activeElement)) {
       this.stop();
       return false;
     }
-    const pointer = this.pointer;
-    this.pointer = undefined;
-    const smoothMs = followElapsedMs(now, this.smoothTime);
-    const drivers = this.read();
-    const activeIds = new Set(drivers.map(driver => driver.id));
-    for (const id of this.targets.keys()) if (!activeIds.has(id)) {
-      this.targets.delete(id);
-      this.springs.delete(id);
-    }
+    const dtMs = followElapsedMs(now, this.lastTime);
+    this.lastTime = now;
+    const pointer = this.pointer ?? this.lastPointer;
+    this.pointer = null;
+    if (!pointer) return false;
 
-    const updates = {};
-    for (const driver of drivers) {
-      if (driver.id === 'body' && driver.evaluate) {
-        const coupled = this.followBody(driver, pointer, smoothMs);
-        if (coupled) Object.assign(updates, coupled);
-        continue;
-      }
-      const { id, pose, axes } = driver;
-      if (!axes) continue;
-      const previous = this.targets.get(id);
-      if (!pointer && !previous) continue;
-      const xy = pointer && pointerAngles(pointer, axes);
-      const target = xy
-        ? (driver.evaluate ? driver.evaluate(xy) : { ...xy, z: pose.z })
-        : previous;
-      if (!target) continue;
-      const z = driver.stepHeadZ ? driver.stepHeadZ(pose.z, target.z, smoothMs) : target.z;
-      if (z === target.z) this.targets.delete(id);
-      else this.targets.set(id, target);
-      if (target.x !== pose.x || target.y !== pose.y || z !== pose.z) updates[id] = { x: target.x, y: target.y, z };
-    }
-    this.smoothTime = this.targets.size ? now : undefined;
-    if (!Object.keys(updates).length) return false;
-    this.apply(updates);
+    const params = this.mapper
+      ? this.mapper.map(defaultTrackingInputs(pointer.x, pointer.y, now / 1000), { dt: dtMs / 1000 })
+      : this.fallbackMap(pointer);
+    this.apply(params);
     return true;
   }
 }
