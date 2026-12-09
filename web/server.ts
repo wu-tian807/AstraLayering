@@ -27,6 +27,7 @@ import { MissingDependencyError } from '../.agents/skills/live2d-maker/shared/mi
 import { checkKnowledge, defaultKnowledgeDirectory } from '../.agents/skills/live2d-maker/shared/knowledge.ts';
 import { preflightTaskInputs } from '../.agents/skills/live2d-maker/workflow/preflight-inputs.ts';
 import { exportCompletedRun } from '../.agents/skills/live2d-maker/workflow/export.ts';
+import { buildCubism, CubismPolicyError, cubismChoices, inspectCubism } from '../.agents/skills/live2d-maker/cubism-export/export-cubism.ts';
 import { LayerCompositor } from './layer-compositor.ts';
 import { artifactVersion, isStudioPath, studioProject } from './studio-project.ts';
 import { RigMaterials, type RigLayerExporter } from './rig-materials.ts';
@@ -397,10 +398,31 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         json({ directory: requestDir, tasks, sections: sectionIds }); return;
       }
       const taskSnapshot = path === '/api/task' || path === '/api/snapshot';
-      if (taskSnapshot || path === '/artifact' || path === '/api/export') {
+      const cubismExport = path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect';
+      if (taskSnapshot || cubismExport || path === '/artifact' || path === '/api/export') {
         if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
         if (taskSnapshot) { json(await snapshot(directory, name, requestDir)); return; }
+        if (path === '/api/export/cmo3' || path === '/api/export/cmo3/inspect') {
+          const query = url.searchParams;
+          const options = { name, dir: requestDir, krita: settings.krita,
+            ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
+            keepNativeRanges: query.get('keepNativeRanges') === '1', allowLoss: query.get('allowLoss') === '1' };
+          try {
+            if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
+            const result = await buildCubism(options);
+            const editor = options.format === 'cmo3', filename = name + (editor ? '.cmo3' : '-moc3.zip');
+            response.writeHead(200, {
+              'Content-Type': editor ? 'application/octet-stream' : 'application/zip', 'Content-Length': result.bytes.length,
+              'Cache-Control': 'no-store', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
+            });
+            response.end(result.bytes);
+          } catch (error) {
+            if (!(error instanceof CubismPolicyError)) throw error;
+            json({ error: error.message, report: error.report }, 422);
+          }
+          return;
+        }
         if (path === '/api/export') {
           const temporary = await mkdtemp(join(tmpdir(), 'live2d-download-'));
           const archive = join(temporary, name + '.zip');
@@ -563,6 +585,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/execution-state.js'] = 'execution-state.js';
       staticFiles['/nine-axis-flow.js'] = 'nine-axis-flow.js';
       staticFiles['/flow-step-ui.js'] = 'flow-step-ui.js';
+      staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
       for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js']) {

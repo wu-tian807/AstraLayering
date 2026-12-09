@@ -1,0 +1,120 @@
+mod convert;
+
+use std::collections::HashMap;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use zipzi_cmo3::{Cmo3Error, Cmo3Options, DiagnosticSeverity, LossPolicy};
+use zipzi_core::state::AssetRecord;
+
+#[no_mangle]
+pub extern "C" fn allocate(len: u32) -> *mut u8 {
+    Box::into_raw(vec![0; len as usize].into_boxed_slice()) as *mut u8
+}
+
+/// The host owns the returned memory only until it instantiates its next module.
+#[no_mangle]
+pub unsafe extern "C" fn process_request(ptr: *const u8, len: u32) -> u64 {
+    let request = std::slice::from_raw_parts(ptr, len as usize);
+    let (metadata, payload) = match process(request) {
+        Ok(reply) => reply,
+        Err(error) => (json!({ "error": error }), Vec::new()),
+    };
+    let metadata = serde_json::to_vec(&metadata).expect("serializable response metadata");
+    let mut result = Vec::with_capacity(4 + metadata.len() + payload.len());
+    result.extend_from_slice(&(metadata.len() as u32).to_le_bytes());
+    result.extend_from_slice(&metadata);
+    result.extend(payload);
+    let len = result.len() as u64;
+    let ptr = Box::into_raw(result.into_boxed_slice()) as *mut u8;
+    (len << 32) | ptr as usize as u64
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Request {
+    operation: Operation,
+    format: Format,
+    name: String,
+    allow_loss: bool,
+    model: Option<convert::Model>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Operation { Inspect, Encode, Roundtrip }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Format { Cmo3, Moc3 }
+
+fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
+    let (header, body) = request.split_at_checked(4).ok_or("missing header")?;
+    let length = u32::from_le_bytes(header.try_into().unwrap()) as usize;
+    let (metadata, mut payload) = body.split_at_checked(length).ok_or("truncated metadata")?;
+    let Request { operation, format, name, allow_loss, model } =
+        serde_json::from_slice(metadata).map_err(|error| error.to_string())?;
+    if matches!(operation, Operation::Roundtrip) {
+        let stats = match format {
+            Format::Cmo3 => {
+                let model = zipzi_cmo3::import_model(payload).map_err(|error| error.to_string())?.document;
+                json!({ "meshes": model.mesh_order().len(), "parameters": model.parameter_order().len(),
+                    "deformers": model.transform_order().len(), "blendShapes": model.blend_binding_order().len(),
+                    "physics": model.physics().is_some(), "offscreens": model.offscreen_order().len() })
+            }
+            Format::Moc3 => {
+                let report = zipzi_moc3::inspect_moc3_safety(payload).map_err(convert::describe)?;
+                json!({ "meshes": report.counts.art_meshes, "parameters": report.counts.parameters,
+                    "deformers": report.counts.deformers, "warps": report.counts.warps, "rotations": report.counts.rotations })
+            }
+        };
+        return Ok((stats, Vec::new()));
+    }
+    let model = model.ok_or("missing export model")?;
+    let mut assets = HashMap::new();
+    for asset in &model.assets {
+        let (bytes, tail) = payload.split_at_checked(asset.bytes).ok_or("truncated texture")?;
+        assets.insert(asset.id.clone(), bytes);
+        payload = tail;
+    }
+    if !payload.is_empty() {
+        return Err("unexpected texture bytes".into());
+    }
+    let model = convert::convert(model)?;
+    let mut diagnostics = match format {
+        Format::Cmo3 => zipzi_cmo3::inspect_export(&model).map_err(|error| error.to_string())?.diagnostics,
+        Format::Moc3 => Vec::new(),
+    };
+    if matches!(format, Format::Moc3) {
+        if let Err(status) = zipzi_moc3::check_native_model(&model) {
+            diagnostics.push(zipzi_cmo3::Cmo3Diagnostic {
+                severity: DiagnosticSeverity::Blocker, code: status.code.clone(),
+                object_id: String::new(), message: status.message,
+            });
+        }
+    }
+    if matches!(operation, Operation::Inspect) || diagnostics.iter().any(|item| {
+        item.severity == DiagnosticSeverity::Blocker || !allow_loss && item.severity == DiagnosticSeverity::Loss
+    }) {
+        return Ok((json!({ "diagnostics": diagnostics }), Vec::new()));
+    }
+    match format {
+        Format::Cmo3 => {
+            let resolver = |asset: &AssetRecord| {
+                assets.get(&asset.id).filter(|bytes| !bytes.is_empty()).map(|bytes| bytes.to_vec())
+                    .ok_or_else(|| Cmo3Error::Asset { asset_id: asset.id.clone(), message: "Missing texture bytes".into() })
+            };
+            let artifact = zipzi_cmo3::encode_cmo3(&model, &resolver, &Cmo3Options {
+                model_name: name,
+                loss_policy: if allow_loss { LossPolicy::Allow } else { LossPolicy::Reject },
+                ..Default::default()
+            }).map_err(|error| error.to_string())?;
+            Ok((json!({ "diagnostics": artifact.report.diagnostics }), artifact.bytes))
+        }
+        Format::Moc3 => {
+            let artifact = zipzi_moc3::encode_moc3_with_version(&model, zipzi_moc3::Moc3ExportVersion::V53)
+                .map_err(convert::describe)?;
+            Ok((json!({ "diagnostics": diagnostics, "model3": artifact.model3_json, "textures": artifact.textures }),
+                artifact.bytes))
+        }
+    }
+}

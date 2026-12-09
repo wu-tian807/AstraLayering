@@ -454,3 +454,12 @@ summary.nine-task-heading{cursor:pointer}
 .subject-image{display:block;max-width:100%;max-height:192px;border-radius:4px}
 .subject-selection.subject-blocked{border-color:#d7a9a9;background:#fff9f8}
 .subject-selection.subject-blocked strong{color:#9f4444}
+#cubism-export-dialog { width: min(500px, 92vw); }
+#cubism-export-dialog:modal { overscroll-behavior: contain; }
+#cubism-export-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+#cubism-export-title { margin: 0; font-size: 23px; font-weight: 650; }
+.cubism-export-fields { display: grid; gap: 12px; padding: 0 32px 20px; }
+.cubism-export-fields select { margin-top: 6px; }
+.cubism-export-fields > label { margin: 0; font-size: 12px; }
+.cubism-export-issues { margin: 0; padding-left: 1.25rem; font-size: 12px; line-height: 1.65; }
+.cubism-export-status { min-height: 1.5em; margin: 0; font-size: 12px; }

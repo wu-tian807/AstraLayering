@@ -1,0 +1,254 @@
+use serde::Deserialize;
+use zipzi_contract::physics_document::PhysicsAsset;
+use zipzi_core::{
+    state::{AssetContent, AssetRecord, DocumentState, ResourceKey},
+    types::*,
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: String,
+    pub width: f32,
+    pub height: f32,
+    pub parameters: Vec<Parameter>,
+    pub assets: Vec<Asset>,
+    pub parts: Vec<Part>,
+    pub offscreens: Vec<Offscreen>,
+    pub deformers: Vec<Deformer>,
+    pub meshes: Vec<Drawable>,
+    pub physics: Option<PhysicsAsset>,
+}
+
+#[derive(Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: usize,
+}
+
+#[derive(Deserialize)]
+struct Axis {
+    parameter: String,
+    keys: Vec<f32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Form {
+    keys: Vec<f32>,
+    positions: Vec<[f32; 2]>,
+    opacity: Option<f32>,
+}
+
+#[derive(Deserialize)]
+struct RotationForm {
+    keys: Vec<f32>,
+    origin: [f32; 2],
+    angle: f32,
+    scale: f32,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Shapes {
+    Rotation { forms: Vec<RotationForm> },
+    Warp { columns: u32, rows: u32, forms: Vec<Form> },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Deformer {
+    id: String,
+    runtime_id: String,
+    name: String,
+    part_id: String,
+    parent_id: String,
+    axes: Vec<Axis>,
+    #[serde(flatten)]
+    shapes: Shapes,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Drawable {
+    id: String,
+    runtime_id: String,
+    name: String,
+    part_id: String,
+    parent_id: String,
+    asset_id: String,
+    vertices: Vec<[f32; 2]>,
+    uvs: Vec<[f32; 2]>,
+    triangles: Vec<[u32; 3]>,
+    draw_order: f32,
+    opacity: f32,
+    blend: BlendMode,
+    raw_blend: Option<u32>,
+    clip_by: Vec<String>,
+    invert_mask: bool,
+    axes: Vec<Axis>,
+    forms: Vec<Form>,
+    morphs: Vec<Morph>,
+}
+
+#[derive(Deserialize)]
+struct Morph {
+    parameter: String,
+    negative: Vec<[f32; 2]>,
+    positive: Vec<[f32; 2]>,
+}
+
+fn id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+fn axes(values: &[Axis]) -> Vec<BindingAxis> {
+    values.iter().map(|axis| BindingAxis {
+        parameter_id: axis.parameter.clone(),
+        keys: axis.keys.clone(),
+        ..Default::default()
+    }).collect()
+}
+
+fn points(values: &[[f32; 2]]) -> Vec<Vec2> {
+    values.iter().map(|&[x, y]| Vec2::new(x, y)).collect()
+}
+
+fn rotation(form: &RotationForm) -> RotationPose {
+    RotationPose {
+        origin: PreciseVec2::new(form.origin[0].into(), form.origin[1].into()),
+        angle: form.angle,
+        scale: form.scale,
+        ..Default::default()
+    }
+}
+
+fn neutral(keys: &[f32]) -> bool {
+    keys.iter().all(|value| *value == 0.)
+}
+
+pub fn describe(status: Status) -> String {
+    format!("{}: {}", status.code, status.message)
+}
+
+pub fn convert(model: Model) -> Result<DocumentState, String> {
+    build(model).map_err(describe)
+}
+
+fn build(model: Model) -> Result<DocumentState, Status> {
+    let mut builder = DocumentState::new(model.id, ModelSetup {
+        source_canvas: Some(Canvas::new(model.width, model.height, Vec2::new(model.width / 2., model.height / 2.), 1.)),
+        export: ExportSettings {
+            pixels_per_unit: 1.,
+            bounds: Some([-model.width / 2., -model.height / 2., model.width / 2., model.height / 2.]),
+            ..Default::default()
+        },
+    })?.builder();
+    for asset in model.assets {
+        builder.create_asset(AssetRecord {
+            id: asset.id,
+            name: asset.name,
+            content: AssetContent::Image {
+                resource: ResourceKey::new(), width: asset.width, height: asset.height,
+            },
+        })?;
+    }
+    for parameter in model.parameters {
+        builder.create_parameter(parameter)?;
+    }
+    for part in model.parts {
+        builder.create_part(part)?;
+    }
+    for item in model.deformers {
+        let (data, track) = match &item.shapes {
+            Shapes::Rotation { forms } => {
+                let base = forms.iter().find(|form| neutral(&form.keys))
+                    .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
+                (TransformData::Rotation(RotationTransform { base_angle: 0., pose: rotation(base) }),
+                 SceneTrack::Rotation {
+                    target_id: item.id.clone().into(),
+                    keyforms: forms.iter().map(|form| RotationKeyform {
+                        keys: form.keys.clone(), rotation: rotation(form), ..Default::default()
+                    }).collect(),
+                })
+            }
+            Shapes::Warp { columns, rows, forms } => {
+                let base = forms.iter().find(|form| neutral(&form.keys))
+                    .ok_or_else(|| Status::error("MISSING_NEUTRAL_FORM", &item.name))?;
+                (TransformData::Warp(WarpTransform {
+                    bezier: None, rows: *rows, columns: *columns, quad: false, points: points(&base.positions),
+                }), SceneTrack::Warp {
+                    target_id: item.id.clone().into(),
+                    keyforms: forms.iter().map(|form| WarpKeyform {
+                        keys: form.keys.clone(), positions: points(&form.positions), ..Default::default()
+                    }).collect(),
+                })
+            }
+        };
+        builder.create_transform(Transform {
+            id: item.id, runtime_id: item.runtime_id, name: item.name,
+            part_id: PartId::optional(item.part_id), parent_id: SpaceParentId::transform(item.parent_id),
+            data, ..Default::default()
+        })?;
+        if !item.axes.is_empty() {
+            builder.create_scene_binding(SceneBinding { id: id(), axes: axes(&item.axes), track })?;
+        }
+    }
+    let mut masks = Vec::new();
+    for item in model.meshes {
+        let appearance = Appearance { opacity: item.opacity, ..Default::default() };
+        let base_positions = item.forms.iter().find(|form| neutral(&form.keys))
+            .map_or_else(|| points(&item.vertices), |form| points(&form.positions));
+        builder.create_mesh(Mesh {
+            id: item.id.clone(), runtime_id: item.runtime_id, name: item.name,
+            texture_asset_id: item.asset_id.into(), vertex_ids: (0..item.vertices.len() as u32).collect(),
+            base_positions, uvs: points(&item.uvs), triangles: item.triangles,
+            part_id: item.part_id, parent_id: SpaceParentId::transform(item.parent_id),
+            appearance, draw_order: Some(item.draw_order), blend_mode: item.blend,
+            raw_blend_mode: item.raw_blend, inverted_mask: item.invert_mask,
+            ..Default::default()
+        })?;
+        if !item.clip_by.is_empty() {
+            masks.push((item.id.clone(), item.clip_by));
+        }
+        if !item.axes.is_empty() {
+            builder.create_binding(MeshBinding {
+                id: id(), mesh_id: item.id.clone(), axes: axes(&item.axes),
+                keyforms: item.forms.into_iter().map(|form| MeshKeyform {
+                    keys: form.keys, positions: points(&form.positions),
+                    appearance: Appearance { opacity: form.opacity.unwrap_or(item.opacity), ..appearance },
+                    draw_order: Some(item.draw_order), ..Default::default()
+                }).collect(),
+            })?;
+        }
+        for morph in item.morphs {
+            let table = id();
+            builder.create_blend_key_table(BlendShapeKeyTable {
+                id: table.clone(), parameter_id: morph.parameter, keys: vec![-1., 0., 1.], base_key_idx: 1,
+                samples: Default::default(), base_sample_id: Default::default(),
+            })?;
+            builder.create_blend_binding(BlendShapeBinding {
+                id: id(), target_id: item.id.clone(), key_table_id: table,
+                target_kind: BlendShapeTargetKind::Mesh, constraint_ids: Vec::new(),
+                keyforms: DeltaKeyforms::Mesh(vec![
+                    DeltaMeshKeyform { positions: points(&morph.negative), ..Default::default() },
+                    DeltaMeshKeyform { positions: vec![Vec2::default(); morph.negative.len()], ..Default::default() },
+                    DeltaMeshKeyform { positions: points(&morph.positive), ..Default::default() },
+                ]),
+            })?;
+        }
+    }
+    for (id, clip) in masks {
+        let mut mesh = builder.mesh(&id).expect("created mesh").clone();
+        mesh.masks = clip;
+        builder.replace_mesh(mesh)?;
+    }
+    for offscreen in model.offscreens {
+        builder.create_offscreen(offscreen)?;
+    }
+    builder.replace_physics(model.physics)?;
+    Ok(builder.freeze()?.state)
+}

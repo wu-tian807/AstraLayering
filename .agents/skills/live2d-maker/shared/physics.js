@@ -750,6 +750,20 @@ export function createPhysicsEvaluator(nineAxisDoc, physicsDoc, channels) {
   return createFrame(createRig(nineAxisDoc, validatePhysics(physicsDoc, nineAxisDoc)), new Map(Object.entries(channels)));
 }
 
+// Cubism drives one parameter per channel. Keep the channel discovery and
+// normalized extrema coupled to the same rig the interactive preview uses.
+export function physicsExportChannels(doc, physicsDoc) {
+  const rig = createRig(doc, validatePhysics(physicsDoc, doc));
+  return [...rig.usedChannels].flatMap(([group, ids]) => [...ids].map(id => {
+    const kind = id === verticalChannel ? 'lift' : id === squashChannel ? 'squash' : typeof id === 'number' ? 'joint' : 'output';
+    const frame = sign => {
+      const outputs = typeof id === 'number' ? { [jointChannel]: Object.assign([], { [id - 1]: sign * Math.PI }) } : { [id]: sign };
+      return createFrame(rig, new Map([[group, outputs]]));
+    };
+    return { group, kind, channel: typeof id === 'symbol' ? kind : id, negative: frame(-1), positive: frame(1) };
+  }));
+}
+
 function* extremeValues(ids, verticalSegments = 1, signs = [], i = 0) {
   if (i === ids.length) {
     const out = Object.create(null), angles = [];
