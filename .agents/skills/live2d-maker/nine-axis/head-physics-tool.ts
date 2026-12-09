@@ -106,27 +106,16 @@ function poseLimits(doc: HeadNineAxis) {
 
 type MotionSample = { label: string; tick: number; pose: PhysicsPose; state: PhysicsSnapshot; primitives: ReturnType<NonNullable<ReturnType<PhysicsSimulation['evaluator']>>['states']> };
 
-function packSamples(doc: HeadNineAxis, picked: Set<string>, samples: MotionSample[], ticks: PhysicsPose[]) {
-  const round = (n: number) => Number(n.toFixed(2));
-  return {
-    headHeight: headHeightOf(doc),
-    frames: samples.map(({ tick, pose }, i) => ({ pose, ticks: ticks.slice(i ? samples[i - 1].tick + 1 : 0, tick + 1) })),
-    telemetry: samples.map(({ label, tick, pose, state, primitives }) => {
-      const byGroup = Map.groupBy(primitives, item => item.groupId);
-      return {
-        label, timeSeconds: round(tick / state.fps), ...pose, settled: state.settled,
-        groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({
-          id, angles, outputs, maxOutputPercent,
-          primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift, squash }) => ({
-            partId, angles: angles.map(round), lift: round(lift), ...(squash !== undefined ? { squash: round(squash) } : {}),
-          })),
-        })),
-      };
-    }),
-  };
+function presetKeyframes(doc: HeadNineAxis, preset: Preset) {
+  const [axis, amplitude] = presets[preset], limit = poseLimits(doc)[axis];
+  const at = (v: number): PhysicsPose => ({ ...neutral, [axis]: v });
+  const left = Math.max(limit.min, -amplitude), right = Math.min(limit.max, amplitude);
+  return preset === 'roll'
+    ? [{ pose: neutral, durationMs: 0 }, { pose: at(left), durationMs: 250 }, { pose: at(left), durationMs: 400 }, { pose: at(right), durationMs: 433 }]
+    : [{ pose: neutral, durationMs: 0 }, { pose: at(left), durationMs: 250 }, { pose: at(right), durationMs: 433 }, { pose: neutral, durationMs: 250 }];
 }
 
-function pathSamples(doc: HeadNineAxis, physics: PhysicsDocument, rawPath: unknown, frameCount: number, picked: Set<string>, signal: AbortSignal) {
+function parsePath(doc: HeadNineAxis, rawPath: unknown) {
   if (!Array.isArray(rawPath) || rawPath.length < 2 || rawPath.length > 12) throw Error('path 须包含 2 至 12 个关键姿态');
   const limits = poseLimits(doc);
   const check = (axis: keyof PhysicsPose, value: unknown, fallback: number) => {
@@ -136,73 +125,63 @@ function pathSamples(doc: HeadNineAxis, physics: PhysicsDocument, rawPath: unkno
     return value;
   };
   let prev: PhysicsPose = neutral;
-  const keyframes = rawPath.map((item, i) => {
+  return rawPath.map((item, i) => {
     const obj = toolArgs(item) as { x?: number; y?: number; z?: number; durationMs?: number };
     prev = { x: check('x', obj.x, prev.x), y: check('y', obj.y, prev.y), z: check('z', obj.z, prev.z) };
     const durationMs = i ? (obj.durationMs ?? 300) : 0;
     if (i && (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 16 || durationMs > 4000)) throw Error('path.durationMs 须为 16 至 4000');
     return { pose: prev, durationMs };
   });
+}
+
+function simulateMotion(doc: HeadNineAxis, physics: PhysicsDocument, picked: Set<string>, signal: AbortSignal, mode: { preset: Preset } | { path: unknown; frames: number }) {
+  const keyframes = 'preset' in mode ? presetKeyframes(doc, mode.preset) : parsePath(doc, mode.path);
   const simulation = new PhysicsSimulation(physics, doc), fps = simulation.document.fps;
   simulation.reset(poseParams(keyframes[0].pose));
-  const ticks: PhysicsPose[] = [keyframes[0].pose], recorded: Omit<MotionSample, 'label'>[] = [];
-  const capture = (pose: PhysicsPose) => recorded.push({ tick: ticks.length - 1, pose, state: simulation.snapshot(), primitives: simulation.evaluator()?.states() ?? [] });
-  capture(keyframes[0].pose);
+  const ticks: PhysicsPose[] = [keyframes[0].pose], recorded: Omit<MotionSample, 'label'>[] = [], segEnd: number[] = [0];
+  const stepTo = (pose: PhysicsPose) => {
+    ticks.push(pose); simulation.step(simulation.stepDt, poseParams(pose));
+    recorded.push({ tick: ticks.length - 1, pose, state: simulation.snapshot(), primitives: simulation.evaluator()?.states() ?? [] });
+  };
+  recorded.push({ tick: 0, pose: keyframes[0].pose, state: simulation.snapshot(), primitives: simulation.evaluator()?.states() ?? [] });
   for (let s = 1; s < keyframes.length; s++) {
     const from = keyframes[s - 1].pose, to = keyframes[s].pose, steps = Math.max(1, Math.round(keyframes[s].durationMs * fps / 1000));
     for (let n = 1; n <= steps; n++) {
       signal.throwIfAborted();
-      const t = n / steps, pose: PhysicsPose = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t };
-      ticks.push(pose); simulation.step(simulation.stepDt, poseParams(pose)); capture(pose);
+      const t = n / steps;
+      stepTo({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t });
     }
+    segEnd.push(recorded.length - 1);
   }
-  const samples = Array.from({ length: frameCount }, (_, i) => {
-    const item = recorded[Math.round((i + 1) * (recorded.length - 1) / frameCount)]!;
-    return { ...item, label: `t ${(item.tick / fps).toFixed(2)}s` };
-  });
-  return packSamples(doc, picked, samples, ticks);
-}
-
-function motionSamples(doc: HeadNineAxis, physics: PhysicsDocument, preset: Preset, picked: Set<string>, signal: AbortSignal) {
-  const [axis, amplitude] = presets[preset], limit = poseLimits(doc)[axis];
-  const simulation = new PhysicsSimulation(physics, doc);
-  const ticks = [neutral];
-  const measure = (state: PhysicsSnapshot) => Math.max(0, ...state.groups.filter(group => picked.has(group.id))
-    .flatMap(group => {
-      const outputs = Object.values(group.outputs).map(Math.abs);
-      const springs = [Math.abs(group.vertical ?? 0), Math.abs(group.squash ?? 0)];
-      return [...(outputs.length ? outputs : group.angles.map(angle => Math.abs(angle) / 90)), ...springs];
-    }));
-  let pose = neutral;
-  const save = () => ({ tick: ticks.length - 1, pose, state: simulation.snapshot(), primitives: simulation.evaluator()?.states() ?? [] });
-  const advance = (value: number) => {
-    signal.throwIfAborted();
-    pose = { ...neutral, [axis]: value };
-    ticks.push(pose);
-    simulation.step(simulation.stepDt, poseParams(pose));
+  if ('preset' in mode) {
+    const hold = keyframes.at(-1)!.pose;
+    for (let i = 0; i < 8 * fps && simulation.active; i++) { signal.throwIfAborted(); stepTo(hold); }
+  }
+  const samples: MotionSample[] = 'preset' in mode
+    ? [0, segEnd[1]!, segEnd[mode.preset === 'roll' ? 3 : 2]!, recorded.length - 1].map((idx, i) => ({
+        ...recorded[idx]!, label: i < 3 ? ['Rest', 'Peak', 'Reverse'][i]! : (recorded[idx]!.state.settled ? 'Settled' : 'Tail'),
+      }))
+    : Array.from({ length: mode.frames }, (_, i) => {
+        const item = recorded[Math.round((i + 1) * (recorded.length - 1) / mode.frames)]!;
+        return { ...item, label: `t ${(item.tick / fps).toFixed(2)}s` };
+      });
+  const round = (n: number) => Number(n.toFixed(2));
+  return {
+    headHeight: headHeightOf(doc),
+    frames: samples.map(({ tick, pose }, i) => ({ pose, ticks: ticks.slice(i ? samples[i - 1].tick + 1 : 0, tick + 1) })),
+    telemetry: samples.map(({ label, tick, pose, state, primitives }) => {
+      const byGroup = Map.groupBy(primitives, item => item.groupId);
+      return {
+        label, timeSeconds: round(tick / fps), ...pose, settled: state.settled,
+        groups: state.groups.filter(group => picked.has(group.id)).map(({ id, angles, outputs, maxOutputPercent }) => ({
+          id, angles, outputs, maxOutputPercent,
+          primitives: (byGroup.get(id) ?? []).map(({ partId, angles, lift, squash }) => ({
+            partId, angles: angles.map(round), lift: round(lift), ...(squash !== undefined ? { squash: round(squash) } : {}),
+          })),
+        })),
+      };
+    }),
   };
-  const ramp = (target: number, frames: number, sampleFrom = 1) => {
-    const start = pose[axis];
-    let peak: ReturnType<typeof save> | undefined, score = -1;
-    for (let n = 1; n <= frames; n++) {
-      advance(start + (target - start) * n / frames);
-      if (n < sampleFrom) continue;
-      const sample = save(), strength = measure(sample.state);
-      if (strength >= score) { score = strength; peak = sample; }
-    }
-    return peak!;
-  };
-  const start = save();
-  const left = Math.max(limit.min, -amplitude), right = Math.min(limit.max, amplitude);
-  const peak = ramp(left, 15);
-  if (preset === 'roll') ramp(left, 24);
-  const startOfReversal = Math.max(1, Math.ceil(26 * -left / (right - left || 1)));
-  const reverse = ramp(right, 26, startOfReversal);
-  if (preset !== 'roll') ramp(0, 15);
-  for (let i = 0; i < 8 * simulation.document.fps && simulation.active; i++) advance(pose[axis]);
-  const end = save();
-  const labels = ['Rest', 'Peak', 'Reverse', end.state.settled ? 'Settled' : 'Tail'];
-  return packSamples(doc, picked, [start, peak, reverse, end].map((item, i) => ({ ...item, label: labels[i]! })), ticks);
 }
 
 function selection(value: unknown, allowed: Set<string>, field: string): Set<string> {
@@ -264,9 +243,7 @@ export function createViewHeadPhysicsTool(root: string, directory: string, build
         [png] = await renderPhysicsFrames(built, crop, scale, pose, anchorOverlay(guides, crop, scale), undefined, signal, browser);
         details = { ...pose, anchors: guides };
       } else {
-        const { headHeight, frames, telemetry } = hasPath
-          ? pathSamples(doc, config, args.path, frameCount as number, groups, signal)
-          : motionSamples(doc, config, preset!, groups, signal);
+        const { headHeight, frames, telemetry } = simulateMotion(doc, config, groups, signal, hasPath ? { path: args.path, frames: frameCount } : { preset: preset! });
         const images = await renderPhysicsFrames(built, crop, scale, pose, '', { physics: config, frames }, signal, browser);
         const cols = images.length <= 4 ? 2 : 3, rows = Math.ceil(images.length / cols);
         const cellH = height + 28, gridW = width * cols, gridH = cellH * rows;
