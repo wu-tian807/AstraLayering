@@ -15,8 +15,42 @@ export function resolveRunsDirectory(dir = runsDirectory): string {
   if (!isAbsolute(dir)) throw new Error('--dir 必须是运行根目录的绝对路径。');
   return resolve(dir);
 }
-export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', 'nine-axis'] as const;
+export type WorkflowDependency = { id: WorkflowSectionId; prepared?: true };
+export type WorkflowSectionSpec = {
+  readonly dependsOn: readonly WorkflowDependency[];
+  readonly orchestrated: boolean;
+  readonly primaryArtwork?: boolean;
+};
+
+// Single source of truth for workflow topology, orchestrator scheduling, and
+// KRA lineage. In-progress pipelines live here with `orchestrated: false` until
+// they join the default orchestrator run.
+export const workflowGraph = {
+  'part-layering': { dependsOn: [], orchestrated: true },
+  'raster-layering': { dependsOn: [{ id: 'part-layering' }], orchestrated: true },
+  'clothing-part-layering': { dependsOn: [{ id: 'part-layering', prepared: true }], orchestrated: true },
+  'clothing-raster-layering': { dependsOn: [{ id: 'clothing-part-layering' }], orchestrated: true, primaryArtwork: false },
+  'character-assembly': { dependsOn: [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }], orchestrated: true },
+  'shadow': { dependsOn: [{ id: 'character-assembly' }], orchestrated: true },
+  'normal-depth': { dependsOn: [{ id: 'character-assembly' }], orchestrated: true },
+  'nine-axis': { dependsOn: [{ id: 'shadow' }], orchestrated: true },
+  'body-nine-axis': { dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
+} as const;
+
+export type WorkflowSectionId = keyof typeof workflowGraph;
+export const workflowSectionIds = Object.keys(workflowGraph) as readonly WorkflowSectionId[];
+export const sectionIds = [
+  'part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering',
+  'character-assembly', 'shadow', 'normal-depth', 'nine-axis',
+] as const satisfies readonly {
+  [K in WorkflowSectionId]: (typeof workflowGraph)[K]['orchestrated'] extends true ? K : never;
+}[WorkflowSectionId][];
 export type SectionId = typeof sectionIds[number];
+
+export type SectionDependency = { id: SectionId; prepared?: true };
+export const sectionDependencies = Object.fromEntries(
+  sectionIds.map(id => [id, workflowGraph[id].dependsOn as readonly SectionDependency[]]),
+) as unknown as Record<SectionId, readonly SectionDependency[]>;
 
 export function taskDirectory(name: string, root = runsDirectory): string {
   if (!name || name === '.' || name === '..' || /[\\/:]/.test(name)) throw new Error('--name 必须是单个目录名。');

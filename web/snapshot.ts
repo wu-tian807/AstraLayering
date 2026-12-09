@@ -1,4 +1,4 @@
-import { artworkSections, kraStepDirs, rasterDefinitions, rasterWorkflowSteps as workflowDefinitions } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
+import { artworkSections, kraStepDirs, primaryArtworkSections, rasterDefinitions, rasterWorkflowSteps as workflowDefinitions } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
 import { resolveLatestKra } from '../.agents/skills/live2d-maker/shared/kra/document.ts';
 import { readSubjectChoice } from '../.agents/skills/live2d-maker/part-layering/subject.ts';
 import { lstat, readFile } from 'node:fs/promises';
@@ -275,7 +275,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
   const clothingRequired = clothingMode !== 'off' && (clothing?.dressed ?? (!savedClothes?.skipped
     && (fileSet.has('clothing-part-layering/references/clothing.png') || !!stepKras[kraStepDirs('clothing-raster-layering').at(-1)!]
       || !!record.run?.activeSections?.some(id => id.startsWith('clothing-')))));
-  const latest = await resolveLatestKra(directory, artworkSections.flatMap(kraStepDirs).filter(dir => stepKras[dir]));
+  const latest = await resolveLatestKra(directory, primaryArtworkSections.flatMap(kraStepDirs).filter(dir => stepKras[dir]));
   return { ...record, stepKras, latestKra: latest && relative(directory, latest.path).split(sep).join('/'), clothingModeLocked: clothesLocked, clothingSkipReason, clothingRequired, subjectSelection, files: servedFiles, ...(kritaInUse !== undefined ? { kritaInUse } : {}), fileVersions: servedVersions, sections: observedSections, errors, logs: log.text,
     canExport: completeRun(record.run) && !record.runnerAlive && !record.lockHeld,
     logPath: log.path, logUpdatedAt: log.updatedAt, lastLogMessage: log.message, preparations: log.preparations,

@@ -5,17 +5,24 @@ import { steps as assembly } from '../../character-assembly/steps.ts';
 import { mapSteps, maskSteps } from '../../shadow/steps.ts';
 import { nineAxisProgressSteps } from '../nine-axis.ts';
 import { bodyNineAxisSteps } from '../body-nine-axis.ts';
-import { sectionIds, type SectionId } from '../paths.ts';
+import {
+  workflowGraph,
+  workflowSectionIds,
+  type WorkflowSectionId,
+  type WorkflowSectionSpec,
+} from '../paths.ts';
 import { resolveLatestKra } from './document.ts';
 
 export const rasterDefinitions = {
   'raster-layering': character, 'clothing-raster-layering': clothing, 'character-assembly': assembly,
 };
 export const rasterWorkflowSteps = { ...rasterDefinitions, shadow: maskSteps, 'normal-depth': mapSteps };
-type Section = SectionId | 'body-nine-axis';
-export const artworkSections: readonly Section[] = [...sectionIds, 'body-nine-axis'];
+export const artworkSections: readonly WorkflowSectionId[] = workflowSectionIds;
+export const primaryArtworkSections: readonly WorkflowSectionId[] = workflowSectionIds.filter(
+  id => (workflowGraph[id] as WorkflowSectionSpec).primaryArtwork !== false,
+);
 
-export function kraStepDirs(section: Section) {
+export function kraStepDirs(section: WorkflowSectionId) {
   let steps: readonly string[];
   switch (section) {
     case 'part-layering': case 'clothing-part-layering': return [];
@@ -26,16 +33,39 @@ export function kraStepDirs(section: Section) {
   return steps.map(step => section + '/' + step);
 }
 
-// Limit an upstream search to actual predecessors in the production order.
-export function upstreamKraDirs(section: Section, step?: string) {
-  const dirs = artworkSections.flatMap(kraStepDirs);
-  const boundary = step ? section + '/' + step : kraStepDirs(section)[0];
-  const index = dirs.indexOf(boundary);
-  if (index < 0) throw Error('未知 KRA 步骤：' + boundary);
-  return dirs.slice(0, index);
+const isAggregationSection = (section: WorkflowSectionId) => workflowGraph[section].dependsOn.length > 1;
+
+// Walk the canonical workflow DAG backwards to collect real KRA ancestors.
+// Parallel branches stay isolated, and multi-input aggregation nodes (such as
+// character-assembly) act as the root boundary for downstream single-KRA chains:
+// if an aggregation node has not produced a merged KRA, downstream sections do
+// not silently fall back past it into raw unassembled lanes.
+export function upstreamKraDirs(section: WorkflowSectionId, step?: string) {
+  const ownDirs = kraStepDirs(section);
+  let ownPrefix: string[] = [];
+  if (step) {
+    const boundary = section + '/' + step;
+    const index = ownDirs.indexOf(boundary);
+    if (index < 0) throw Error('未知 KRA 步骤：' + boundary);
+    ownPrefix = ownDirs.slice(0, index);
+  }
+  const ancestors = new Set<WorkflowSectionId>();
+  if (!isAggregationSection(section)) {
+    const visit = (current: WorkflowSectionId) => {
+      for (const dependency of workflowGraph[current].dependsOn) {
+        const parent = dependency.id;
+        if (ancestors.has(parent)) continue;
+        ancestors.add(parent);
+        if (!isAggregationSection(parent)) visit(parent);
+      }
+    };
+    visit(section);
+  }
+  const upstreamSections = workflowSectionIds.filter(id => ancestors.has(id));
+  return [...upstreamSections.flatMap(kraStepDirs), ...ownPrefix];
 }
 
-export function latestWorkflowKra(root: string, sections: readonly Section[] = artworkSections) {
+export function latestWorkflowKra(root: string, sections: readonly WorkflowSectionId[] = primaryArtworkSections) {
   return resolveLatestKra(root, sections.flatMap(kraStepDirs));
 }
 

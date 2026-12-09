@@ -1,6 +1,6 @@
 import { basename, posix, relative, resolve } from 'node:path';
 import { resolveLatestKra, resolveStepKra } from '../.agents/skills/live2d-maker/shared/kra/document.ts';
-import { artworkSections, kraStepDirs } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
+import { artworkSections, kraStepDirs, primaryArtworkSections } from '../.agents/skills/live2d-maker/shared/kra/workflow.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { fromTaskPath } from '../.agents/skills/live2d-maker/shared/task-paths.t
 import { safePath, webFilePath } from './files.ts';
 
 export const workflowKraDirs = artworkSections.flatMap(kraStepDirs);
+export const primaryArtworkKraDirs = primaryArtworkSections.flatMap(kraStepDirs);
 const knownDirs = new Set(workflowKraDirs);
 
 export function isWorkflowKra(path: string) {
@@ -27,7 +28,7 @@ export async function projectStepKra(root: string, dir: string) {
 }
 
 export function latestProjectKra(root: string) {
-  return resolveLatestKra(root, workflowKraDirs, async directory => {
+  return resolveLatestKra(root, primaryArtworkKraDirs, async directory => {
     const path = await projectStepKra(root, webFilePath(relative(root, directory)));
     return path && resolve(root, path);
   });
