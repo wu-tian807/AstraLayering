@@ -19,7 +19,6 @@ import { validateHeadNineAxis, keyformAt, parentPoint, nodes, checkWarpGeometry,
 // face-left.json + layers/. The right side is the mirror image: each part takes
 // its left/right pair's left field reflected about the face axis. The program
 // then writes deformers.json and source.json.
-export const headOutputs = ['face-left.json', 'deformers.json', 'source.json'] as const;
 export type HeadInput = TurnInput & { document: string };
 
 // Only stages that actually edit artwork receive an owned document path.
@@ -73,7 +72,7 @@ export function stepTexture(directory: string, task: string, id: string, texture
 }
 
 // The first level is neck + face + features: the neck layer comes along by default.
-export const isHeadPartId = (id: string) => /^face\//.test(id) || withinPart(id, 'neck');
+const isHeadPartId = (id: string) => /^face\//.test(id) || withinPart(id, 'neck');
 export const faceLevel: HeadNineAxis['levels'][number] = { id: 'face', name: '脖子＋脸＋五官', includes: ['face'] };
 export function wrapSplitParts<T extends HeadNineAxis>(doc: T): T {
   const paint = doc.parts.filter(part => part.uuid && part.partId && !withinPart(part.partId, 'neck')

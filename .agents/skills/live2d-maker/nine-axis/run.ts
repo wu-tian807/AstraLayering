@@ -86,7 +86,7 @@ step14_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数�
 
 // The turns use the step file; up and down replace it through their groups.
 export const videoPrompt = (view?: ViewY) => stepKnowledge('nine-axis', 'step02_video').render('main', {}, view ? { group: view } : {}).trim();
-export const videoPrompts = (): VideoPrompts => ({ turn: videoPrompt(), ...Object.fromEntries(viewsY.map(view => [view, videoPrompt(view)])) as Record<ViewY, string> });
+const videoPrompts = (): VideoPrompts => ({ turn: videoPrompt(), ...Object.fromEntries(viewsY.map(view => [view, videoPrompt(view)])) as Record<ViewY, string> });
 export function cornerVideoPrompts(): Record<ViewY, string> {
   const step = stepKnowledge('nine-axis', 'step04_angles/video');
   return Object.fromEntries(viewsY.map(view => [view, step.render('main', {}, { group: `left-${view}` }).trim()])) as Record<ViewY, string>;
@@ -187,14 +187,14 @@ export function createHairHead(agents: Agents, tools: (step: string) => Promise<
 }
 
 // The outline has its own thread under the step it feeds (agents/steps/<step>/outline[/<corner>]), so a retry of that step drops it.
-export type OutlineHead = (directory: string, prompt: string) => Promise<void>;
+type OutlineHead = (directory: string, prompt: string) => Promise<void>;
 export function createOutlineHead(agents: Agents, tools: (directory: string) => Promise<FunctionTool[]>, session: string, name: string, signal?: AbortSignal, sectionDirectory?: string): OutlineHead {
   return async (directory, prompt) => runOutline(directory, async () => { await runAgentTurn(agents, sectionDirectory ?? join(directory, '../..'), directory, {
     step: 'nine_axis_outline', knowledge: 'step04_outline', role: 'main', session, name, prompt, tools: await tools(directory),
     verify: () => checkOutlineFiles(directory) }, signal); });
 }
 // Reference frames are chosen from the videos by their own agent, so the outline and fit start from them.
-export type FramesHead = (directory: string, prompt: string) => Promise<void>;
+type FramesHead = (directory: string, prompt: string) => Promise<void>;
 const frameAgents = { step03_frames: { agent: 'nine_axis_view_frames', knowledge: 'step03_frames', name: '单轴选帧', names: turnViews },
   'step05_frames': { agent: 'nine_axis_frames', knowledge: 'step05_frames', name: '斜向选帧', names: corners } } as const;
 export function createFramesHead(agents: Agents, tools: (directory: string) => Promise<FunctionTool[]>, step: keyof typeof frameAgents, signal?: AbortSignal, sectionDirectory?: string): FramesHead {
@@ -211,9 +211,9 @@ export function createFramesHead(agents: Agents, tools: (directory: string) => P
   };
 }
 
-export type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: string; selection?: StepSelection;
+type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: string; selection?: StepSelection;
   dryRun?: boolean; signal?: AbortSignal; progress?: (message: string) => void };
-export type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?: typeof ensureFFmpeg; generate?: GenerateVideo; fitHead?: FitHead; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitUp?: FitHead; fitDown?: FitHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
+type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?: typeof ensureFFmpeg; generate?: GenerateVideo; fitHead?: FitHead; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitUp?: FitHead; fitDown?: FitHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
   materialize?: MaterialLoader;
   prepareNeutral?: (directory: string, input: HeadInput, box: Box, taskRoot: string) => Promise<void>;
   prepareHair?: typeof prepareHair; fitHair?: FitHead;
@@ -223,7 +223,7 @@ export type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareF
   physicsAgents?: Agents;
   couplingAgents?: Agents;
   resolveInput?: (name: string, root: string) => Promise<TurnInput> };
-export const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep, headCouplingStep].includes(step ?? '');
+const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep, headCouplingStep].includes(step ?? '');
 export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
   if (options.dryRun) return false;
   const target = options.step?.split('/')[0];

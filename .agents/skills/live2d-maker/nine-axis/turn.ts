@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 export { ffmpegPath } from '../shared/ffmpeg.ts';
 import { requireUpstream } from '../shared/upstream.ts';
@@ -14,7 +14,7 @@ import type { VideoApi } from '../shared/harness/environment.ts';
 
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
-export const profileAngle = 90, turnSeconds = '5';
+const profileAngle = 90, turnSeconds = '5';
 const background = 128, margin = 0.06, neckFaces = 0.5;
 const terminal = new Set(['completed','succeeded','failed','cancelled','expired']);
 
@@ -114,10 +114,10 @@ async function call(api: VideoApi, method: string, path: string, signal: AbortSi
   return response;
 }
 
-export type VideoResult = { id: string; status: Record<string, unknown>; bytes: Buffer };
+type VideoResult = { id: string; status: Record<string, unknown>; bytes: Buffer };
 export type VideoJob = { version: 1; id: string; requestHash: string };
 export type VideoJobStore = { read: () => Promise<VideoJob | undefined>; write: (job: VideoJob) => Promise<void> };
-export type VideoGenerationOptions = { signal?: AbortSignal; progress?: (message: string) => void;
+type VideoGenerationOptions = { signal?: AbortSignal; progress?: (message: string) => void;
   poll?: number; timeout?: number; retryDelay?: number; checkpoint?: VideoJobStore };
 function checkVideoJob(value: unknown): VideoJob | undefined {
   const job = value as Partial<VideoJob> | undefined;
@@ -204,17 +204,6 @@ function run(ffmpeg: string, args: string[], signal?: AbortSignal): Promise<stri
     child.on('close', code => code === 0 ? resolve(log) : reject(new Error(`ffmpeg 退出码 ${code}：${log.slice(-1500)}`)));
   });
 }
-// The turn is uniform from the first frame to the last, so frame k of N is at
-// k/(N-1) of the way to profile. Frames are counted by decoding, not from container metadata.
-export async function extractTurnFrame(ffmpeg: string, video: string, output: string, angle: number, signal?: AbortSignal) {
-  const log = await run(ffmpeg, ['-i', video, '-map', '0:v:0', '-f', 'null', '-'], signal);
-  const count = Number([...log.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1]);
-  if (!(count > 3)) throw new Error(`转头视频帧数无效：${video}`);
-  const index = Math.round((count - 1) * angle / profileAngle);
-  await run(ffmpeg, ['-y', '-i', video, '-vf', `select=eq(n\\,${index})`, '-frames:v', '1', '-update', '1', output], signal);
-  return { frameCount: count, frameIndex: index, angle: index / (count - 1) * profileAngle };
-}
-
 // The agent chooses an actual frame or time after viewing candidates.
 export async function extractVideoFrame(ffmpeg: string, video: string, output: string,
   position: { frameIndex?: number; timeSeconds?: number }, signal?: AbortSignal) {
@@ -322,19 +311,8 @@ async function clearVideoJobs(directory: string, names: readonly string[]) {
   await Promise.all(names.map(name => rm(join(directory, `${name}.job.json`), { force: true })));
 }
 
-// The frame of a video at a view's angle, brought to the upper body's square
-// and saved as <output>; the raw frame goes under frames/.
-export async function takeFrame(directory: string, output: string, video: string, angle: number, size: number, { signal, ffmpeg }: { signal?: AbortSignal; ffmpeg: string }) {
-  const frame = join(directory, 'frames', basename(output));
-  await rm(join(directory, output), { force: true }); await mkdir(dirname(frame), { recursive: true });
-  const taken = await extractTurnFrame(ffmpeg, video, frame, angle, signal);
-  const bytes = await normalizeView(frame, size);
-  await atomic(join(directory, output), bytes);
-  return { path: output, angle, frame: taken };
-}
-
-export const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
-export type VideoName = typeof videoNames[number];
+const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
+type VideoName = typeof videoNames[number];
 export const viewsY = ['up', 'down'] as const;
 export type ViewY = typeof viewsY[number];
 export type VideoPrompts = { turn: string } & Record<ViewY, string>;
@@ -407,8 +385,7 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
 // The reference frames are chosen by an agent from the left, up and down
 // videos and recorded in selected-frames.json; views.json is written from it.
 export const turnViews = ['left', ...viewsY] as const;
-export type TurnView = typeof turnViews[number];
-export const viewOutputs = (views: readonly string[]) => [...views.map(view => `${view}.png`), 'views.json'];
+type TurnView = typeof turnViews[number];
 // An agent picks each frame once; frames already delivered are kept as is.
 export async function runFrameSelection(directory: string, names: readonly string[], select: () => Promise<void>, videoDirectory = directory) {
   try { await checkSelectedFrames(directory, names, undefined, videoDirectory); return; }

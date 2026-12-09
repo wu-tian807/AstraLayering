@@ -1,16 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { checkSelectedFrames, runFrameSelection } from './turn.ts';
-import { join, resolve } from 'node:path';
+import { checkSelectedFrames } from './turn.ts';
+import { join } from 'node:path';
 import sharp from 'sharp';
-import { angleKey, angleScale, type AngleScale } from './angles.ts';
+import { angleScale, type AngleScale } from './angles.ts';
 import { writeBuilt, type Built } from './head.ts';
 import { buildContinuation, readUpstream, startContinuation } from './continuation.ts';
-export const cornerKey=(x:number,y:number)=>`${angleKey(x)},${angleKey(y)}`;
 export const corners=['left-up','left-down'] as const;
 export type Corner=typeof corners[number];
-// Frames are chosen once by an agent; delivered frames are kept as is.
-export const runFrames=(directory:string,run:()=>Promise<void>)=>runFrameSelection(directory,corners,run);
 // Selection belongs to the agent; completion only verifies that both fits
 // still refer to its recorded video frames and traces.
 export async function checkCornerReferences(directory:string,size:number,framesDirectory=directory,videoDirectory=framesDirectory) {

@@ -12,26 +12,26 @@ import type { Box } from './turn.ts';
 import { headMaterialSelection } from './materials.ts';
 
 type Bounds = [number, number, number, number];
-export type NeutralLayer = {
+type NeutralLayer = {
   id: string; group: string; textureBounds: Bounds; bbox: Bounds;
   uuid: string; layerName: string; nodeType: string; parentUuid: string;
   order: number; stackPath: number[]; visible: boolean; layerOpacity: number; blendingMode: string;
   scope?: 'face' | 'hair' | 'accessory'; partId?: string; materialRole?: 'shadow'; casterPartId?: string; receiverPartIds?: string[]; receiverLayerUuids?: string[]; follow?: string;
 };
-export type NeutralManifest = {
+type NeutralManifest = {
   version: 1; sourceKra: string; sourceColor: string;
   canvas: [number, number]; method: string; order: 'top-to-bottom'; parts: NeutralLayer[]; referenceLayers: NeutralLayer[];
   shadowLayers?: NeutralLayer[];
   preview?: { texture: string; textureBounds: Bounds };
 };
-export type NeutralPart = Omit<HeadDeformer, 'keyforms' | 'keyformsY'> & NeutralLayer & {
+type NeutralPart = Omit<HeadDeformer, 'keyforms' | 'keyformsY'> & NeutralLayer & {
   keyforms: Record<string, Point[]>; keyformsY: Record<string, Point[]>;
 };
-export type NeutralDocument = Omit<HeadNineAxis, 'parts' | 'source'> & {
+type NeutralDocument = Omit<HeadNineAxis, 'parts' | 'source'> & {
   axis: number; canvas: [number, number]; parts: NeutralPart[];
   source: { document: string };
 };
-export type NeutralBuilt = Omit<Built, 'doc'> & {
+type NeutralBuilt = Omit<Built, 'doc'> & {
   doc: NeutralDocument; directory: string; path: string; manifestPath: string; exportRecordPath: string; sourcePath: string;
   manifest: NeutralManifest; source: Record<string, string>;
 };

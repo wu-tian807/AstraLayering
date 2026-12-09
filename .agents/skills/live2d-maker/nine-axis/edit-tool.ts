@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import sharp from 'sharp';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { editNineAxis } from '../shared/nine-axis-edit.js';
