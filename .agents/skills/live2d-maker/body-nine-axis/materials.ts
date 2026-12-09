@@ -92,8 +92,10 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
     }
   }
 
-  const latest = await resolveLatestKra(root, upstreamKraDirs('body-nine-axis'));
-  document = latest?.path ?? document;
+  if (!document) {
+    const latest = await resolveLatestKra(root, upstreamKraDirs('body-nine-axis'));
+    document = latest?.path;
+  }
   const png = document && companionPng(document);
   const sourceColor = png && await exists(png) ? png : undefined;
   if (!document) throw Error('身体九轴准备缺少上游 KRA（需要头部九轴、阴影或穿戴组装的已保存工程）');

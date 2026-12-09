@@ -32,7 +32,7 @@ export const workflowGraph = {
   'clothing-raster-layering': { dependsOn: [{ id: 'clothing-part-layering' }], orchestrated: true, primaryArtwork: false },
   'character-assembly': { dependsOn: [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }], orchestrated: true },
   'shadow': { dependsOn: [{ id: 'character-assembly' }], orchestrated: true },
-  'normal-depth': { dependsOn: [{ id: 'character-assembly' }], orchestrated: true },
+  'normal-depth': { dependsOn: [{ id: 'character-assembly' }], orchestrated: true, primaryArtwork: false },
   'nine-axis': { dependsOn: [{ id: 'shadow' }], orchestrated: true },
   'body-nine-axis': { dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
 } as const;

@@ -1,6 +1,8 @@
 import { access, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { resolveLatestKra, stepFilePath, STEP_KRA_NAME } from '../shared/kra/document.ts';
 import { upstreamKraDirs } from '../shared/kra/workflow.ts';
+import { readStep } from '../shared/step-chain.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import type { HeadNineAxis } from '../shared/nine-axis-model.js';
 
@@ -17,8 +19,13 @@ export function modelDocument(root: string, doc: HeadNineAxis): string | undefin
 }
 
 export async function upstreamArtwork(root: string, step: string, model: HeadNineAxis) {
-  const latest = await resolveLatestKra(root, upstreamKraDirs('nine-axis', step));
-  return latest?.path ?? modelDocument(root, model);
+  const bound = modelDocument(root, model);
+  if (bound && await exists(bound, { ignoreErrors: true })) return bound;
+  const dirs = upstreamKraDirs('nine-axis', step);
+  const eligible = await Promise.all(dirs.map(async dir =>
+    !dir.startsWith('shadow/') || (await readStep(join(root, dir))).status === 'completed' ? dir : null));
+  const latest = await resolveLatestKra(root, eligible.filter(dir => dir !== null));
+  return latest?.path;
 }
 
 export function withDocument(doc: HeadNineAxis, root: string, document: string): HeadNineAxis {

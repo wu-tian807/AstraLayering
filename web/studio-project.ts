@@ -251,7 +251,11 @@ export async function studioProject(directory: string, name: string, dir: string
         if (!document.available) throw Error('九轴引用的 KRA 不可用：' + sourcePath);
         nineAxis = { ...nineAxis, version: await modelVersion(directory, model, nineAxis.version!) };
         files.document = document;
-        files.color = await file(webFilePath(companionPng(sourcePath)));
+        const canonicalStepKra = await projectStepKra(directory, posix.dirname(sourcePath));
+        const colorPath = webFilePath(companionPng(sourcePath));
+        files.color = !canonicalStepKra || canonicalStepKra === sourcePath
+          ? await file(colorPath)
+          : { path: colorPath, available: false, version: null, status: 'stale', error: '伴随预览图与所选旧画稿不匹配' };
         headDocument = sourcePath;
         nineAxisDocument = true;
       }
@@ -264,28 +268,35 @@ export async function studioProject(directory: string, name: string, dir: string
   // eligibility stays attached to the source version selected above.
   const latest = !preview && !nineStage ? await latestProjectKra(directory) : null;
   const latestKra = latest && webFilePath(relative(directory, latest.path));
+  let latestKraOverrode = false;
   if (latestKra && latestKra !== files.document.path && !(useDraft && latestKra === mask && !maskAvailable)) {
     const entry = await file(latestKra);
     if (entry.available) {
       files.document = entry;
       files.color = await file(webFilePath(companionPng(latestKra)));
       nineAxisDocument = false;
+      latestKraOverrode = true;
     }
   }
   const sourcePath = files.document.path;
+  const presented = files.document.available ? await safePath(directory, sourcePath) : null;
+  const matchesPresented = async (path: string) => {
+    if (!presented) return false;
+    if (path === sourcePath) return true;
+    try { return await sameArtwork(presented, await safePath(directory, path)); }
+    catch { return false; }
+  };
+  if (latestKraOverrode && nineAxis.available && !await matchesPresented(headDocument)) {
+    nineAxis = { ...nineAxis, available: false, status: 'stale', error: '模型与当前最新画稿版本不匹配' };
+  }
   const attachments = ['normal', 'depth', 'bindings'] as const;
   if (sourcePath !== baseFiles.document.path && attachments.some(key => files[key].available)) {
-    const presented = await safePath(directory, sourcePath);
-    const matches = async (path: string) => {
-      try { return await sameArtwork(presented, await safePath(directory, path)); }
-      catch { return false; }
-    };
-    const matchesBase = await matches(baseFiles.document.path);
+    const matchesBase = await matchesPresented(baseFiles.document.path);
     // Bindings belong to the native mask document. Maps may also match
     // an exact copy of the assembly from which they were generated.
     if (!matchesBase) {
       const matchesAssembly = baseFiles.document.path !== assembly &&
-        (files.normal.available || files.depth.available) && await matches(assembly);
+        (files.normal.available || files.depth.available) && await matchesPresented(assembly);
       for (const key of attachments) {
         if (files[key].available && (key === 'bindings' || !matchesAssembly)) {
           files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前九轴画稿版本不匹配' };
@@ -296,6 +307,9 @@ export async function studioProject(directory: string, name: string, dir: string
   async function headAttachment(path: string, sourcePath: string): Promise<Artifact> {
     const entry = await file(path);
     if (!entry.available) return entry;
+    if (!nineAxis.available && latestKraOverrode) {
+      return { ...entry, available: false, status: 'stale', error: '产物与当前最新画稿版本不匹配' };
+    }
     try {
       const record = await file(sourcePath);
       if (record.status === 'error') throw Error(record.error);
@@ -327,6 +341,11 @@ export async function studioProject(directory: string, name: string, dir: string
     // A malformed body draft is reported by its own materials endpoint.
     try {
       const source = JSON.parse(await readFile(await safePath(directory, path), 'utf8'))?.source;
+      const bodyDoc = typeof source?.document === 'string' ? webFilePath(relative(directory, fromTaskPath(directory, source.document))) : null;
+      if (latestKraOverrode && bodyDoc && !await matchesPresented(bodyDoc)) {
+        bodyNineAxis = { ...entry, stage, available: false, status: 'stale', error: '身体模型与当前最新画稿版本不匹配' };
+        break;
+      }
       bodyRecords = await bodyRecordManifest(directory, path);
       bodyGeometryVersion = await bodyGeometryRevision(directory, path, source);
       bodyNineAxis = { ...entry, stage, version: bodyPreviewRevision(bodyGeometryVersion, bodyRecords) };

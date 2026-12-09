@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { ensureStepKra, kraLayerCatalogFromXml, openKra, resolveLatestKra, resolveStepKra, STEP_KRA_NAME } from '../kra/index.ts';
+import { ensureStepKra, kraLayerCatalogFromXml, openKra, resolveLatestKra, resolveStepKra, STEP_KRA_NAME, stepFilePath } from '../kra/index.ts';
 
 async function workspace(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'kra-document-'));
@@ -147,7 +147,7 @@ test('XML catalog preserves native fields, masks, top-down order and all enclosi
   ]);
   assert.deepEqual(layers[2], {
     uuid: 'aa', parentUuid: 'in', nodeType: 'paintlayer', name: 'Ink & Paper', order: 2, stackPath: [0, 0, 0],
-    visible: true, effectiveVisible: false, opacity: 32 / 255, effectiveOpacity: (128 / 255) * (64 / 255) * (32 / 255),
+    visible: true, effectiveVisible: false, passthrough: false, opacity: 32 / 255, effectiveOpacity: (128 / 255) * (64 / 255) * (32 / 255),
     compositeOp: 'mul', blendMode: 'multiply', channelFlags: '1110', alphaInherit: true, alphaInheritedFrom: [], x: -2, y: 7,
   });
   assert.equal(layers[3].nodeType, 'transparencymask');
@@ -354,4 +354,28 @@ test('opening missing, invalid or incomplete archives surfaces errors', async t 
   await assert.rejects(handle.fingerprint(), /maindoc\.xml/);
   await writeFile(path, archive('<bad>'));
   await assert.rejects(handle.catalog());
+});
+
+test('symlinks are rejected, child masks inherit hidden paint visibility, and passthrough toggles surface in diff', async t => {
+  const root = await workspace(t);
+  const target = join(root, 'outside.kra');
+  await writeFile(target, archive(documentXml(paint('A'))));
+  const stepDir = join(root, 'step');
+  await mkdir(stepDir);
+  await symlink(target, join(stepDir, STEP_KRA_NAME));
+  await assert.rejects(resolveStepKra(stepDir), /符号链接/);
+  await assert.rejects(stepFilePath(stepDir, STEP_KRA_NAME), /符号链接/);
+
+  const xml = documentXml('<layer nodetype="paintlayer" uuid="{P}" visible="0"><masks><mask nodetype="transparencymask" uuid="{M}" visible="1"/></masks></layer>');
+  const { layers } = kraLayerCatalogFromXml(xml);
+  assert.equal(layers.find(l => l.uuid === 'm')!.effectiveVisible, false);
+
+  const docPath = join(root, 'pass.kra');
+  const handle = openKra(docPath);
+  await writeFile(docPath, archive(documentXml(group('G', paint('A'), 'passthrough="0"'))));
+  const before = await handle.catalog();
+  await writeFile(docPath, archive(documentXml(group('G', paint('A'), 'passthrough="1"'))));
+  const diff = await handle.diff(before);
+  assert.equal(diff.changed, true);
+  assert.deepEqual(diff.details.modifiedFields.g, ['passthrough']);
 });

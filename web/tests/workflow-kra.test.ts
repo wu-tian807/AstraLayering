@@ -80,7 +80,9 @@ for (const legacy of [false, true]) {
       assert.equal(await isStudioArtifact(f.root, jawStep + '/work.kra'), false);
       const current = await snapshot(f.root, f.name, f.dir);
       assert.equal(current.stepKras[jawStep], canonical);
-      assert.equal((await studioProject(f.root, f.name, f.dir, null, 'jaw')).files.document.path, jaw);
+      const explicitJaw = await studioProject(f.root, f.name, f.dir, null, 'jaw');
+      assert.equal(explicitJaw.files.document.path, jaw);
+      assert.equal(explicitJaw.files.color.available, false);
       const mixed = join(f.base, 'mixed');
       await exportCompletedRun({ name: f.name, dir: f.dir, output: mixed });
       assert.deepEqual(await readFile(join(mixed, jaw)), f.kra);
@@ -88,6 +90,24 @@ for (const legacy of [false, true]) {
     }
   });
 }
+
+test('default Studio marks an older model stale when a newer step KRA diverges in artwork bytes', async t => {
+  const f = await exportFixture(t, { legacy: false });
+  const jawStep = 'nine-axis/step07_jaw-line', bodyStep = 'body-nine-axis/step02_body-y';
+  const jaw = jawStep + '/character.kra', body = bodyStep + '/character.kra';
+  await f.put(jaw, f.kra);
+  await f.put(jawStep + '/character-nine-axis.png', f.png);
+  await f.put(jawStep + '/deformers.json', JSON.stringify({ source: { document: jaw } }));
+  await f.put(jawStep + '/.completed', '{}');
+  await f.put(body, 'edited body artwork bytes');
+  const overview = await studioProject(f.root, f.name, f.dir);
+  assert.equal(overview.files.document.path, body);
+  assert.equal(overview.nineAxis.available, false);
+  assert.equal(overview.nineAxis.status, 'stale');
+  const explicit = await studioProject(f.root, f.name, f.dir, null, 'jaw');
+  assert.equal(explicit.files.document.path, jaw);
+  assert.equal(explicit.nineAxis.available, true);
+});
 
 test('a saved lighting route retains its assembly while the default Studio opens the latest native artwork', async t => {
   const f = await exportFixture(t, { legacy: true });

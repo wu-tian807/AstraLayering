@@ -7,6 +7,7 @@ import { sectionDependencies, sectionIds, workflowGraph, workflowSectionIds } fr
 import { sectionDependencies as runnerDependencies } from '../../workflow/runner.ts';
 import { resolveLatestKra, STEP_KRA_NAME } from '../kra/document.ts';
 import { latestWorkflowKra, primaryArtworkSections, upstreamKraDirs } from '../kra/workflow.ts';
+import { upstreamArtwork } from '../../nine-axis/source.ts';
 
 test('workflowGraph is the single source of truth for orchestrator and in-progress sections', () => {
   assert.equal(runnerDependencies, sectionDependencies);
@@ -70,4 +71,12 @@ test('aggregation barrier blocks unmerged lanes while allowing skipped single-li
   // In-progress body-nine-axis advances task-level latest KRA automatically.
   const bodyY = await put('body-nine-axis/step02_body-y/' + STEP_KRA_NAME);
   assert.equal((await latestWorkflowKra(root))?.path, bodyY);
+
+  // Continuation preserves the upstream model's bound source.document even if an incomplete shadow KRA appears later.
+  const modelWithAssembly = { source: { document: 'character-assembly/step01/' + STEP_KRA_NAME } } as any;
+  assert.equal(await upstreamArtwork(root, 'step07_jaw-line', modelWithAssembly), assembled);
+  // Without source.document, fallback skips incomplete shadow and resolves assembly.
+  assert.equal(await upstreamArtwork(root, 'step07_jaw-line', {} as any), assembled);
+  await put('shadow/step01_mask/.completed');
+  assert.equal(await upstreamArtwork(root, 'step07_jaw-line', {} as any), shadowed);
 });

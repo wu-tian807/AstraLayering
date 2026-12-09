@@ -21,6 +21,8 @@ export async function resolveStepKra(stepDir: string): Promise<string | null> {
 }
 
 function selectStepKra(stepDir: string, entries: Dirent[]) {
+  const symlink = entries.find(entry => entry.isSymbolicLink() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name));
+  if (symlink) throw new Error('KRA 不能是符号链接：' + resolve(stepDir, symlink.name));
   const names = entries
     .filter(entry => entry.isFile() && /\.kra$/i.test(entry.name) && !entry.name.startsWith('.') && !/-autosave\.kra$/i.test(entry.name))
     .map(entry => entry.name);
@@ -98,6 +100,7 @@ export type KraLayerInfo = {
   stackPath: number[];
   visible: boolean;
   effectiveVisible: boolean;
+  passthrough: boolean;
   opacity: number;
   effectiveOpacity: number;
   compositeOp: string;
@@ -167,18 +170,19 @@ export function kraLayerCatalogFromXml(xml: string): Pick<KraCatalog, 'canvas' |
       const visible = child.getAttribute('visible') !== '0';
       const compositeOp = child.getAttribute('compositeop') ?? 'normal';
       const channelFlags = child.getAttribute('channelflags') ?? '';
+      const group = nodeType === 'grouplayer';
+      const passthrough = group && child.getAttribute('passthrough') === '1';
       const layer: KraLayerInfo = {
         uuid, nodeType, name: child.getAttribute('name') ?? '', parentUuid: parent?.uuid ?? null,
         order: layers.length, stackPath: [...(parent?.stackPath ?? []), index++],
-        visible, effectiveVisible: groupVisible && visible, opacity, effectiveOpacity: groupOpacity * opacity,
+        visible, effectiveVisible: groupVisible && visible, passthrough, opacity, effectiveOpacity: groupOpacity * opacity,
         compositeOp, blendMode: blendMode(compositeOp), channelFlags,
         alphaInherit: child.tagName === 'layer' && (child.getAttribute('alphainherit') === '1' || /^[01]*0$/.test(channelFlags)),
         alphaInheritedFrom: [], x: integer(child, 'x', 0), y: integer(child, 'y', 0),
       };
       layers.push(layer);
-      const group = nodeType === 'grouplayer';
-      if (group && child.getAttribute('passthrough') === '1') passThrough.add(uuid);
-      visit(child, layer, group ? layer.effectiveVisible : groupVisible, group ? layer.effectiveOpacity : groupOpacity);
+      if (passthrough) passThrough.add(uuid);
+      visit(child, layer, layer.effectiveVisible, group ? layer.effectiveOpacity : groupOpacity);
     }
   }
   visit(image, null, true, 1);
@@ -214,9 +218,11 @@ function readArtwork(bytes: Uint8Array, path: string) {
   // Read the central directory and inflate only XML. Large paint stacks can be many
   // times the archive size, so digest individual paint streams in bounded chunks.
   const members = new Set<string>();
-  const files = unzipSync(bytes, { filter: ({ name }) => {
+  const files = unzipSync(bytes, { filter: ({ name, originalSize }) => {
     if (name === 'mergedimage.png' || /(?:^|\/)(?:shape)?layers\/.*[^/]$/.test(name)) members.add(name);
-    return name === 'maindoc.xml';
+    if (name !== 'maindoc.xml') return false;
+    if (originalSize > 4_000_000) throw new Error('KRA 元数据或合成图过大');
+    return true;
   } });
   const xml = files['maindoc.xml'];
   if (!xml?.length) throw new Error('KRA 缺少 maindoc.xml：' + path);
@@ -278,7 +284,7 @@ async function readSnapshot(path: string) {
 }
 
 const properties = [
-  'name', 'nodeType', 'visible', 'effectiveVisible', 'opacity', 'effectiveOpacity', 'compositeOp',
+  'name', 'nodeType', 'visible', 'effectiveVisible', 'passthrough', 'opacity', 'effectiveOpacity', 'compositeOp',
   'blendMode', 'channelFlags', 'alphaInherit', 'alphaInheritedFrom', 'x', 'y',
 ] as const;
 type LayerProperty = typeof properties[number];
