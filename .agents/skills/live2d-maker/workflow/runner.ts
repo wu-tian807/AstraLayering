@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { createTaskLog, readTaskLog } from './log.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
-import { sectionIds, type SectionId } from '../shared/paths.ts';
+import { sectionDependencies, sectionIds, type SectionDependency, type SectionId } from '../shared/paths.ts';
+export { sectionDependencies };
 import { deliveryTargets, pendingDeliveries } from '../shared/artifact-plan.ts';
 import { characterReferencesAvailable, sectionDeliveryAvailable } from './readiness.ts';
 import { checkKrita, type KritaInstallation } from '../shared/raster/krita.ts';
@@ -37,19 +38,6 @@ export type SectionExecution = (id: SectionId, run: TaskRun, context: {
   // part-layering has its references: the sections waiting for them may start.
   prepared?(): void;
 }) => Promise<SectionResult>;
-
-type SectionDependency = { id: SectionId; prepared?: true };
-// The character and clothing lanes consume the same prepared character.
-export const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
-  'part-layering': [],
-  'raster-layering': [{ id: 'part-layering' }],
-  'clothing-part-layering': [{ id: 'part-layering', prepared: true }],
-  'clothing-raster-layering': [{ id: 'clothing-part-layering' }],
-  'character-assembly': [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }],
-  'shadow': [{ id: 'character-assembly' }],
-  'normal-depth': [{ id: 'character-assembly' }],
-  'nine-axis': [{ id: 'shadow' }],
-};
 
 function terminate(child: ChildProcess, force = false) {
   if (!child.pid) return;

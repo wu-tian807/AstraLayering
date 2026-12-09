@@ -1,4 +1,5 @@
 import { runWorkflow as shadow, help as shadowHelp, normalDepthHelp } from '../shadow/run.ts';
+import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { shadowArtifacts } from '../shared/shadow.ts';
 import { sectionSize, type SectionSize } from '../shared/section-size.ts';
 import { basename, dirname, join } from 'node:path';
@@ -97,9 +98,9 @@ function kritaSection(help: string, run: (options: SectionInvocation) => Promise
 export const sections = {
   'part-layering': partSection(personPart, '人物参考准备与分件。首次提供 --image，并明确选择 --standard 或 --no-standard。'),
   'clothing-part-layering': partSection(clothingPart, '衣服参考准备与分件。按任务名读取人物参考。'),
-  'raster-layering': kritaSection(characterRasterHelp, characterRaster, 'raster-layering/step03/character-dressup-base.kra'),
-  'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, 'clothing-raster-layering/step02/clothing-soft-edges.kra'),
-  'character-assembly': kritaSection(assemblyHelp, assemble, 'character-assembly/step01/character-assembled.kra'),
+  'raster-layering': kritaSection(characterRasterHelp, characterRaster, kraTaskPaths.characterDressupBase),
+  'clothing-raster-layering': kritaSection(clothingRasterHelp, clothingRaster, kraTaskPaths.clothingSoftEdges),
+  'character-assembly': kritaSection(assemblyHelp, assemble, kraTaskPaths.characterAssembled),
   shadow: kritaSection(shadowHelp, shadow, shadowArtifacts.maskDocument),
   'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), shadowArtifacts.draftNormal),
   'nine-axis': {

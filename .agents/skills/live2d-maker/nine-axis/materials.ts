@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
+import { kraFileNames } from '../shared/kra-paths.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { partPath } from './ownership.ts';
 import { normalizeUuid, readOptionalJson } from './internal.ts';
@@ -71,7 +72,7 @@ export async function readHeadShadowRelations(document: string, taskRoot: string
   const directory = resolve(taskRoot, 'shadow/step01_mask'), path = join(directory, 'shadows.json');
   const text = await readFile(path, 'utf8').catch(async error => {
     if (error.code !== 'ENOENT') throw error;
-    if (resolve(document) === join(directory, 'character-shadowed.kra') && (await readStep(directory)).status === 'completed') {
+    if (resolve(document) === join(directory, kraFileNames.characterShadowed) && (await readStep(directory)).status === 'completed') {
       throw new Error(`九轴准备缺少上游投影关系：${path}`, { cause: error });
     }
   });

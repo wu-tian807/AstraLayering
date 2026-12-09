@@ -47,6 +47,7 @@ import { prepareNeutral } from './neutral.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { KraMaterials, nativeMaterialExport, type MaterialLoader } from './kra-materials.ts';
 import { readHeadShadowRelations } from './materials.ts';
+import { kraFileNames } from '../shared/kra-paths.ts';
 import { exists, modelDocument, withDocument } from './source.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { mergeAxes, type AxisMergeManifest } from './axis-merge.ts';
@@ -572,7 +573,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const { input } = await getTurnInput();
       const hair=stepDocument(input,step.directory), upstream=join(directory,'step07_jaw-line');
       const round = pending[0].id;
-      if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', 'character-nine-axis.kra']);
+      if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', kraFileNames.characterNineAxis]);
       if (!saved?.plan) await saveHairPlan(step.directory, plan, completed);
       await (dependencies.prepareHair ?? prepareHair)(step.directory,upstream,task,materialize,scale,options.signal);
       builds[step.id]=()=>buildHair(step.directory,upstream,scale,materialize);

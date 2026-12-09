@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import sharp from 'sharp';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import type { ShadowMode } from '../shared/shadow.ts';
 import type { ShadowInput } from './input.ts';
 import { parseXml, xmlAttributes } from '../shared/xml.ts';
@@ -65,8 +66,8 @@ export async function validateDelivery(output: string, input: ShadowInput, mode:
     }
     return;
   }
-  const kra = kraContents(await readFile(join(output, 'character-shadowed.kra')));
-  const merged = await rgba(kra.merged), exported = await matchedPng(join(output, 'character-shadowed.png'), width, height);
+  const kra = kraContents(await readFile(join(output, kraFileNames.characterShadowed)));
+  const merged = await rgba(kra.merged), exported = await matchedPng(join(output, companionPngPath(kraFileNames.characterShadowed)), width, height);
   if (merged.info.width !== width || merged.info.height !== height || !merged.data.equals(exported.data)) {
     throw new Error('阴影 KRA 保存合成图与原尺寸 PNG 不一致，请重开工程并重新导出');
   }

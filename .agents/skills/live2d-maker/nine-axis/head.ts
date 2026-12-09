@@ -2,6 +2,7 @@ import { access, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import sharp from 'sharp';
 import { kraContents } from '../shadow/delivery.ts';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
 export async function artworkCanvas(input: HeadInput) {
   const image = await readFile(input.document).then(bytes => kraContents(bytes).merged, error => { if (error.code === 'ENOENT') return readFile(input.color); throw error; });
@@ -23,7 +24,7 @@ export type HeadInput = TurnInput & { document: string };
 
 // Only stages that actually edit artwork receive an owned document path.
 export const stepDocument = (turn: TurnInput, directory: string): HeadInput =>
-  ({ ...turn, document: join(directory, 'character-nine-axis.kra'), color: join(directory, 'character-nine-axis.png') });
+  ({ ...turn, document: join(directory, kraFileNames.characterNineAxis), color: join(directory, companionPngPath(kraFileNames.characterNineAxis)) });
 
 type Point = [number, number];
 export type Part = { level?: HeadLevel; mirror?: string; id: string; group: string; uuid?: string; partId?: string; material?: 'transparent'; texture?: string; textureBounds: number[]; bbox: number[];

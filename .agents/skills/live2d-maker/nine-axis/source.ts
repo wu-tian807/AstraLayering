@@ -1,9 +1,10 @@
 import { access, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { assertRegularKraFile, kraFileNames } from '../shared/kra-paths.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import type { HeadNineAxis } from '../shared/nine-axis-model.js';
 
-export const editableKra = (directory: string) => join(directory, 'character-nine-axis.kra');
+export const editableKra = (directory: string) => join(directory, kraFileNames.characterNineAxis);
 export const exists = (file: string, { probe = 'access', ignoreErrors = false }: { probe?: 'access' | 'stat'; ignoreErrors?: boolean } = {}) =>
   (probe === 'stat' ? stat(file) : access(file)).then(() => true, error => {
     if (ignoreErrors || error.code === 'ENOENT') return false;
@@ -26,6 +27,6 @@ export function withDocument(doc: HeadNineAxis, root: string, document: string):
 export async function modelVersion(root: string, doc: HeadNineAxis, version: string) {
   const document = modelDocument(root, doc);
   if (!document) return version;
-  const info = await stat(document);
+  const info = await assertRegularKraFile(document);
   return `${version}|${toTaskPath(root, document)}:${info.mtimeMs}:${info.ctimeMs}:${info.size}`;
 }

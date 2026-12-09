@@ -2,6 +2,7 @@ import { access, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
+import { companionPngPath, kraTaskPaths } from '../shared/kra-paths.ts';
 import { nineAxisArtifacts } from '../shared/nine-axis.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
@@ -96,8 +97,8 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   let sourceColor: string | undefined;
   if (!document) {
     for (const [kra, png] of [
-      ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/character-shadowed.png'],
-      ['character-assembly/step01/character-assembled.kra', 'character-assembly/step01/character-assembled.png'],
+      [kraTaskPaths.characterShadowed, companionPngPath(kraTaskPaths.characterShadowed)],
+      [kraTaskPaths.characterAssembled, companionPngPath(kraTaskPaths.characterAssembled)],
     ]) {
       const candidate = fromTaskPath(root, kra);
       if (await exists(candidate)) {
@@ -109,9 +110,9 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
     }
   } else {
     for (const png of [
-      'nine-axis/step09_head-accessories/character-nine-axis.png',
-      'shadow/step01_mask/character-shadowed.png',
-      'character-assembly/step01/character-assembled.png',
+      companionPngPath(kraTaskPaths.nineAxisAccessories),
+      companionPngPath(kraTaskPaths.characterShadowed),
+      companionPngPath(kraTaskPaths.characterAssembled),
     ]) {
       const color = fromTaskPath(root, png);
       if (await exists(color)) { sourceColor = color; break; }
