@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_lapel_fittings",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服图确认本组由图左翻领的斜方徽件和左右翻领折端各一枚椭圆件组成。联合叠加及逐件放大边缘对照覆盖图左徽件（约 x809–921、y1162–1315）、图左椭圆件（约 x770–864、y1324–1425）和图右椭圆件（约 x1885–1982、y1262–1368）。三件的位置、比例、实体外沿和间距与参考一致，翻领、拉链、衣片及投影均在附件轮廓范围之外。两枚椭圆件的灰紫中心在参考中呈连续内面，未露出下层红色翻领，实填覆盖符合参考。note 所述贴在翻领前表面及分别随本侧翻领运动的关系与图像一致。本节点为顶层组，parentGroup 为 null。",
+      "candidateHash": "771107dbdd8ff41d74a054e411b3bda7dff74141409245c2c0ef136b92a1a233",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/previews/2026-12-04T23-01-10-006Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/previews/2026-12-04T23-01-10-006Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/previews/2026-12-04T23-01-10-006Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/previews/2026-12-04T23-01-10-006Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:22:51.337Z"
+    }
+  ]
+}

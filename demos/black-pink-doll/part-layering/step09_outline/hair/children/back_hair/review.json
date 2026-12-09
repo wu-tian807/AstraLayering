@@ -1,0 +1,118 @@
+{
+  "groupId": "hair/back_hair",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。坐标为原图像素，左右按画面。候选三个露出区均在 hair 父稿内。参考、blend、edge 及同位置父稿叠图确认以下父内可修处：\n1. 右半头顶漏掉一整条贴头后发。自呆毛根右侧约 (1350,286)，银白宽侧发的细深蓝弧线外侧有连续的灰紫窄带。沿窄带对背景的外轮廓取足线宽，至约 (1637,455) 改沿褶边发饰内缘，收至约 (1668,550–560) 与宽侧发交会的细尖。内界顺银白宽侧发的遮挡线，保留宽侧发归属。这段在父稿内可修。左半深色宽发外侧的渐变亮边没有同样可靠的独立接缝，按已确认露出范围处理。\n2. 画面左耳后片 (1136–1194,888–971) 的左边应沿深色长侧发压住灰紫后发的黑弧，现有折线在中下段偏离弧。下端约 (1180–1194,948–971) 的尖和短折线切过暗灰接界，需顺可辨的遮挡转折收尖。沿下颌至颈侧约 (1210–1273,934–967)，上缘顺肤色下缘的红褐线，末端贴竖直颈边收止。下缘以可靠灰底露出为界，去掉跟随破碎底图的琐碎折点，保留真实空隙。\n3. 画面右耳下方约 (1545–1590,844–890)，候选用斜折线切过粉色耳缘。向耳下、后发侧退回到先横后上弯的耳下轮廓，保留粉色耳面。邻接白色侧发尖约 (1527–1583,879–939)，上下接缝均有几处用弦线代替参考弧线。贴住银白发的深色外线修圆，尤其保留 (1527,939) 左向尖和其上下两边。右后发对下方银白长侧发的接缝约 (1535–1577,925–980) 同样顺实际弧线弯回，保留短后发尖。\n4. 画面右下颌下方约 (1454–1520,941–959)，候选的多枚窄锯齿对应破碎底图，可靠的短发转角在约 (1512,947) 并向右下斜折，按清楚的灰紫色块边缘回收。紧靠颈的独立小片 (1420–1439,954–969) 上沿顺下颌，左沿贴颈，保留它与右主片之间的开口。父稿在此下方连接到遮挡区，其覆盖不能作为填平开口的依据。当前返修项未见需先扩父范围的明确外缘。",
+      "candidateHash": "667bf2ced53f31f061f52fa381637a3937f0252e97ded082ed15ab13e26af6bc",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-7.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T05-44-34-810Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:52:07.828Z",
+      "repairedCandidateHash": "692e9e2a92ec88cb160cbbff7ce3638e2ac926ab1d237ca546ba5ab5ad2db78d"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。坐标为原图像素，左右按画面。已核对头顶、双耳后、两侧下颌与颈侧开口的参考、blend、edge 和父稿叠图。候选四处露出区均在 hair 父范围内。左半头顶宽深色侧发的亮边没有可靠的独立后发接缝。其余需修如下。\n1. 右顶灰紫窄带已补齐。约 (1575–1600,362–393) 对背景的外弧仍有一小段深色边落在候选和父稿红线外，父稿叠图在同处也切过线宽。记作上游范围限制，可见外弧延至父界即可。父内可修的是褶边发饰前的收尖段，约 (1647–1668,482–559) 的右缘偏灰紫带内部，应朝右贴深色分界外缘取足线宽。窄带左缘约 (1575–1656,398–532) 贴银白宽侧发的连续深蓝弧检查，当前数段红边切在深线内或偏到灰紫侧，应顺线修弧后收尖。\n2. 左耳后片约 (1136–1170,888–945) 的左边部分偏在灰紫后发内，沿压在前面的深色侧发黑弧向左贴回。约 (1159–1210,886–930) 的脸侧边在耳下转入下颌时离开红褐轮廓，往脸缘贴回。约 (1182–1194,948–971) 的回钩在明确的暗灰色块内转得过早，父稿在此下方仍有余量，沿后发与深侧发的接界续到可辨尖端，保留向白底的缺口。近颈端约 (1272–1276,961–969) 仍留窄灰缝，沿红褐下颌线到竖直颈边，在父范围内收止。\n3. 右耳底的粉色已保留。约 (1527–1580,887–939) 白侧发尖上方的候选边仍偏进灰紫后发，应朝右下贴回银白发深线。尖端 (1527,939) 下方回弧约 (1531–1575,926–940) 也需向白发侧贴住深线，保留尖端。右主片下部约 (1511–1550,947–981) 把灰紫色块的斜折和短发收尖接成圆弯。沿清晰斜边收至约 (1532,968) 的转折，再顺深色弧收向左下，父稿在此仍有可修余量。下颌下约 (1466–1498,946–952) 的细阶和反折缺少清楚外缘，收到连续可辨的灰紫边，保留约 (1511,947) 的明确折角。紧贴右颈的小片保留与主片的开口，约 (1420–1439,954–962) 上缘贴住下颌深线，端点随颈界收止。",
+      "candidateHash": "692e9e2a92ec88cb160cbbff7ce3638e2ac926ab1d237ca546ba5ab5ad2db78d",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-7.png"
+        },
+        {
+          "source": "part-layering/parts/hair.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-8.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-9.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-10.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/back_hair/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/back_hair/previews/2026-12-05T06-01-02-949Z-11.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:12:35.059Z",
+      "repairedCandidateHash": "770493e8e4df4bae66260d43adae8b928cb9f383147ba651bddd6f0698698e50"
+    }
+  ]
+}

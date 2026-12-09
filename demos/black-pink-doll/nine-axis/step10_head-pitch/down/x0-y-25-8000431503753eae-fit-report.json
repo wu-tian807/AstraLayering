@@ -1,0 +1,116 @@
+{
+  "id": "pitch/6",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "inner-cheek",
+      "samples": 91,
+      "weight": 3,
+      "meanPixels": 54.553491041509815,
+      "maxPixels": 59.513760272898786
+    },
+    {
+      "id": "taper-outer",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 56.58486210578918,
+      "maxPixels": 59.622016607082166
+    },
+    {
+      "id": "temple-flow",
+      "samples": 52,
+      "weight": 1.2,
+      "meanPixels": 66.43271197717971,
+      "maxPixels": 68.02941310755348
+    },
+    {
+      "id": "tip-thread",
+      "samples": 39,
+      "weight": 1.5,
+      "meanPixels": 54.68710164783246,
+      "maxPixels": 58.999978280146294
+    },
+    {
+      "id": "temple-crown-join",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 57.035077904080815,
+      "maxPixels": 57.035077904080815
+    },
+    {
+      "id": "highlight-crest",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 72.02776776573305,
+      "maxPixels": 72.02776776573305
+    }
+  ],
+  "after": [
+    {
+      "id": "inner-cheek",
+      "samples": 91,
+      "weight": 3,
+      "meanPixels": 1.3065571537487386,
+      "maxPixels": 4.4400550678301824
+    },
+    {
+      "id": "taper-outer",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 1.3761792023599533,
+      "maxPixels": 4.048782187767296
+    },
+    {
+      "id": "temple-flow",
+      "samples": 52,
+      "weight": 1.2,
+      "meanPixels": 3.1658347776456726,
+      "maxPixels": 5.890943269968834
+    },
+    {
+      "id": "tip-thread",
+      "samples": 39,
+      "weight": 1.5,
+      "meanPixels": 1.7291077378138222,
+      "maxPixels": 2.5520937729283792
+    },
+    {
+      "id": "temple-crown-join",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.2049293778861656,
+      "maxPixels": 0.2049293778861656
+    },
+    {
+      "id": "highlight-crest",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.874309338529305,
+      "maxPixels": 2.874309338529305
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.6,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/short-dark.json",
+  "visibility": [
+    {
+      "id": "inner-cheek",
+      "visibility": "visible"
+    },
+    {
+      "id": "taper-outer",
+      "visibility": "visible"
+    },
+    {
+      "id": "temple-flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "tip-thread",
+      "visibility": "visible"
+    }
+  ]
+}

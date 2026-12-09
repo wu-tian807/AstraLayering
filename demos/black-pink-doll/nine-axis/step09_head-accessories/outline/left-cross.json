@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "landmarks": [
+    {
+      "id": "upright-top-left",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1561,
+        474
+      ],
+      "target": [
+        1443,
+        474
+      ],
+      "weight": 2
+    },
+    {
+      "id": "upright-top-right",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1586,
+        491
+      ],
+      "target": [
+        1472,
+        491
+      ],
+      "weight": 2
+    },
+    {
+      "id": "upright-bottom-right",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1543,
+        588
+      ],
+      "target": [
+        1403,
+        588
+      ],
+      "weight": 2
+    },
+    {
+      "id": "upright-bottom-left",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1518,
+        578
+      ],
+      "target": [
+        1376,
+        577
+      ],
+      "weight": 2
+    },
+    {
+      "id": "bar-top-left",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1515,
+        486
+      ],
+      "target": [
+        1384,
+        486
+      ],
+      "weight": 1
+    },
+    {
+      "id": "bar-bottom-left",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1501,
+        508
+      ],
+      "target": [
+        1364,
+        508
+      ],
+      "weight": 1
+    },
+    {
+      "id": "bar-top-right",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1607,
+        560
+      ],
+      "target": [
+        1487,
+        558
+      ],
+      "weight": 1
+    },
+    {
+      "id": "bar-bottom-right",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1593,
+        580
+      ],
+      "target": [
+        1467,
+        581
+      ],
+      "weight": 1
+    }
+  ]
+}

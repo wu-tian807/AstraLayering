@@ -1,0 +1,93 @@
+{
+  "groupId": "pelvis",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "按原图坐标逐段核对。上缘 y≈1730–1741 是连续浅色衣面上的躯干与骨盆分界，参考无横向线稿。当前组为顶层，无父稿限制。需修以下可见边界：① 画面左侧腰胯外缘 y≈1770–1850 局部伸入衣身与手臂之间的空隙，往右贴回衣身黑线的空隙侧外缘；同侧 y≈1900–1998 有贴入黑线的段落，向左补齐线宽，再接入左腿口。右侧腰胯外缘 y≈1730–1810 局部偏到空隙侧，往左收至黑线的空隙侧外缘，排除透明彩边。② 左腿口从 x≈1050 到 1285 的下弧局部压入裸露大腿，向衣料侧收回到黑线的肤色侧边缘，保留左上起弧的短转折。③ 右腿口从 x≈1480 至 1675 的上半弧有窄条黑线留在候选外，向大腿侧补到黑线外缘；外端约 (1682,1993) 贴合衣口与侧轮廓实际交点，收掉伸向大腿外侧的小尖角。④ 裆底 x≈1301–1373、y≈2308–2312，候选底边局部垫入两腿之间的空隙。沿浅色衣料与空隙交界的下缘贴回，保留短底边两端接腿口的转向以及下方开口。衣内缝线与普通明暗继续作为连续衣面覆盖。",
+      "candidateHash": "daab3d24f0305cbf29851bc5975d792a306a83704bac2a7f45ceee714b133e0c",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T22-57-31-782Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T22-57-31-782Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T22-57-31-782Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T22-57-31-782Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T22-57-31-782Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:05:29.790Z",
+      "repairedCandidateHash": "555322c0d9e5f7bcb12f0b64b58075e38c42d03e5fa1ba488bf44b2e0f3ec222"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已对照整图、局部原图、blend 和 edge，沿上腹分组接缝、两侧衣身外缘、两条腿口及裆底逐段核对。pelvis 是根组。上腹横边是同一片连续衣料上的分组接缝，参考没有横向实体线，可沿用该接缝高度。以下位置为原图坐标，左右按画面。\n1. 两侧衣身对背景的外缘以连续深色描边为准。画面左侧中下段（约 y 1880–1970）有局部红边浮在深线左侧，往右贴回。画面右侧上端（约 x 1565–1585、y 1730–1770）及接腿口前（约 x 1670–1681、y 1960–1991）有外飘，往左贴回深线的背景侧边缘。保留腿口与衣身相交的转向。\n2. 画面左腿口（约 x 1050–1280、y 2000–2230）多段红边越过黑线落入肤色，尤其是上段弧到中段斜边。向右上微收至黑线的肤色侧外缘，保留线宽，避开腿部粉色阴影。\n3. 画面右腿口中上段（约 x 1500–1650、y 1990–2110）红边局部切过深色描边，外侧仍可见细黑边。向肤色侧微扩，沿整条描边的肤色侧外缘接到外端转折。下斜段接裆底前也沿这条外缘调整，避免切进深线。\n4. 裆底（约 x 1300–1375、y 2309–2312）以衣料底部对两腿之间开口的可见外缘为准。右端红线在外缘真正汇入开口前就折上右腿口，留下一小截深色边。将右端接点略向下贴到实际交界，保留两腿间的开口。",
+      "candidateHash": "555322c0d9e5f7bcb12f0b64b58075e38c42d03e5fa1ba488bf44b2e0f3ec222",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-8.png"
+        },
+        {
+          "source": "part-layering/step09_outline/pelvis/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/pelvis/previews/2026-12-04T23-15-43-688Z-9.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:25:52.637Z",
+      "repairedCandidateHash": "cffe4040bb84f94a6af70045ad6d8bef4e123b2812b794efd8fea0c435bc760a"
+    }
+  ]
+}

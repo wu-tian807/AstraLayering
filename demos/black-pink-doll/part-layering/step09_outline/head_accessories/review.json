@@ -1,0 +1,113 @@
+{
+  "groupId": "head_accessories",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已逐件用参考图、blend 和 edge 核对双侧褶边、交叉夹及心形夹。本组无父稿。请按下列原图像素位置修整：\n1. 画面左侧褶边。上层黑边竖段接向内收的斜边（约 x810–861、y605–688），红线在靠近下方凹折处切进可辨认的深色外缘。沿连续深色线向画面左侧补出窄边，保留凹折。下摆从外尖端至浅紫长发露出点（约 x841–900、y710–755），部分红线落到深色下沿之外，向内收回到连续深色轮廓，接上长发分界。\n2. 画面右侧褶边。最外黑边由弧肩转向下方凹折（约 x1820–1870、y610–688），候选把转弯接成较直的斜段，红线在中段明显落到背景侧。沿参考的弯折向画面左侧收，保留下方凹角。下摆从外尖端绕到浅紫长发上沿（约 x1775–1838、y717–752）也有外扩，沿黑色下摆实际弧线向上、向内收回。贴白色侧发的下段（约 x1694–1698、y725–778）将红线贴回白发与深色饰边的分界，收掉接缝处留下的窄条深色饰边漏画。\n3. 深色交叉夹。靠下的长夹端（约 x1518–1544、y575–589）在 blend 中仍露出一条自身的黑色端线，端边下移到黑线外缘。左端下斜边和右端底斜边亦逐段贴齐黑色轮廓，保留交叉处凹角，止于夹体边缘，蓝灰投影留在刘海侧。\n4. 红心夹。左下收弧至底尖（约 x1534–1582、y638–682）有一条本件黑边露在候选外，下缘沿可见黑线向左下补齐，再按黑线的折转对齐尖端。尖端下方延续的刘海线及两侧蓝灰投影留在范围外。",
+      "candidateHash": "b3cbaa5ea0a36a0d708564b7e2d347b2127e86af939eea2532474642e8f51235",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T22-54-46-506Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:02:25.988Z",
+      "repairedCandidateHash": "1db946d8833d9fcaa071bfe9e6302709c2c5c17823e70a8e1507fb24b4588d72"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已逐件对照参考、blend 和 edge，核对双侧褶边的外缘、折角及与侧发和长发的接缝，并核对交叉发夹与红心的完整边界。本组无父组。请按原图坐标修正以下局部：\n1. 画面左侧褶边外上口（约 x810–855、y502–513），候选从外角到白褶上缘引出一段偏高的折线，包进背景。向下收贴深色布边对背景的实际缓弧，保留外角转向。\n2. 画面右侧褶边，靠银发的上角至深色顶边（约 x1636–1668、y448–456）切过窄背景楔，候选略高。向下贴合银发旁的布边外缘，再接顶弧。上层外缘内凹折点（约 x1818、y687）略偏外，朝饰件内侧收至深色布边与背景相交的折点。下层外尖（约 x1837、y708–711）仍有深色尖端露在候选外，向右补足并保留折角；下摆跨过长发的位置（约 x1750–1780、y752–765）有窄条发色被圈入，沿深色布边与淡紫长发的实线分界略上收。\n3. 红心左下斜弧（约 x1552–1576、y658–676）有一段候选向左下跨进蓝灰投影；沿红心黑描边的外缘向右上微收，保留黑线全宽及底尖的转折。交叉发夹已对照四个端头和内凹接角，范围沿深色描边，蓝灰投影在外。",
+      "candidateHash": "1db946d8833d9fcaa071bfe9e6302709c2c5c17823e70a8e1507fb24b4588d72",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-8.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-9.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-10.png"
+        },
+        {
+          "source": "part-layering/step09_outline/head_accessories/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/head_accessories/previews/2026-12-04T23-11-51-600Z-11.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:23:00.946Z",
+      "repairedCandidateHash": "8a1150bb2ab68c5a9aca0ab4ca93354a62573a4bf795688840ff7477d2869ddf"
+    }
+  ]
+}

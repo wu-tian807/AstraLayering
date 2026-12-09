@@ -1,0 +1,62 @@
+{
+  "groupId": "neck_band",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "需重画当前组的上半部覆盖。原图坐标约 x=1249–1498、y=842–896 的椭圆内区是可见的深色后幅内壁。放大原图可见该面由后侧上缘延伸至前幅上缘，在左右口角与带身连续。局部叠加显示这整面未被候选覆盖，独显也确认候选以 evenodd 路径将其挖空，仅留后缘细边。沿原图外缘恢复后幅内壁的实体覆盖，并保留现有前幅与白翻领相接的底弧及两枚固定圆饰所在的联合覆盖。同步澄清 note 中“领口保留开口”的表达：领口供颈部穿入，前幅在颈前并压住白翻领根部，椭圆内可见后壁在颈后，前后区域以可见前幅上缘及左右口角连续交接并共同随动。后续按这些区域安排前后深度，当前组的联合轮廓须包含可见后壁。参考、叠加及边缘对照均核对了两侧和整条下接缝。本节点为顶层组，无父范围限制。",
+      "candidateHash": "53bacaac35c63bd62f3fd631b6173776fcbad9ed16b550f94e6e2c8e6b4b6927",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-01-13-215Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-01-13-215Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-01-13-215Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-01-13-215Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:23:31.077Z",
+      "repairedCandidateHash": "fef0f71399003dde3a306bd2fb0ab7d513616bf175b8d72d0e572f825a2ce77d"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。独立查看纯衣服全图及原图坐标 [1205,825,335,195] 的 3 倍局部，并以整体叠加、同区 3 倍叠加和红边图、2 倍 SVG 独显核对。后缘上弧、左右侧壁和压在白翻领根部的前幅下弧均与参考的范围、位置、比例相符。下弧外的白翻领及中央门襟保留在组外。领口投影内由可见的深色后幅内壁衬满，前幅上缘的连续弧从左口角连至右口角，联合覆盖正确。两枚圆饰固定在前幅且完整落在联合范围内。全图未见归属本组的分离附件或薄纱。note 已交代白翻领接界、颈前和颈后区域的连续分界与深度关系，以及前后幅和圆饰共同随动。neck_band 为顶层 group，无父范围限制。",
+      "candidateHash": "fef0f71399003dde3a306bd2fb0ab7d513616bf175b8d72d0e572f825a2ce77d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-38-44-631Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-38-44-631Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-38-44-631Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/neck_band/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/neck_band/previews/2026-12-04T23-38-44-631Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:56:05.197Z"
+    }
+  ]
+}

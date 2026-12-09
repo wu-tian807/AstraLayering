@@ -1,0 +1,98 @@
+{
+  "id": "pitch/8",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "outside-arch",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 39.23109602126699,
+      "maxPixels": 46.46464170705685
+    },
+    {
+      "id": "hook",
+      "samples": 60,
+      "weight": 2,
+      "meanPixels": 14.834369445971326,
+      "maxPixels": 20.12461710887692
+    },
+    {
+      "id": "inside-arch",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 32.68738774570755,
+      "maxPixels": 44.30265076716805
+    },
+    {
+      "id": "attachment",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 59.00847374488145,
+      "maxPixels": 59.00847374488145
+    },
+    {
+      "id": "apex",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 28.16025555373164,
+      "maxPixels": 28.16025555373164
+    }
+  ],
+  "after": [
+    {
+      "id": "outside-arch",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 5.359947627127135,
+      "maxPixels": 12.700421965456693
+    },
+    {
+      "id": "hook",
+      "samples": 60,
+      "weight": 2,
+      "meanPixels": 2.6110342107863156,
+      "maxPixels": 6.675297219604691
+    },
+    {
+      "id": "inside-arch",
+      "samples": 128,
+      "weight": 2,
+      "meanPixels": 3.835583333807501,
+      "maxPixels": 7.264612404207329
+    },
+    {
+      "id": "attachment",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 6.324961126178752,
+      "maxPixels": 6.324961126178752
+    },
+    {
+      "id": "apex",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 8.635236798556011,
+      "maxPixels": 8.635236798556011
+    }
+  ],
+  "controls": 16,
+  "smoothness": 4,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/ahoge.json",
+  "visibility": [
+    {
+      "id": "outside-arch",
+      "visibility": "visible"
+    },
+    {
+      "id": "hook",
+      "visibility": "visible"
+    },
+    {
+      "id": "inside-arch",
+      "visibility": "visible"
+    }
+  ]
+}

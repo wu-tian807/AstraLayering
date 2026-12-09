@@ -1,0 +1,777 @@
+{
+  "version": 1,
+  "kind": "physics",
+  "fps": 60,
+  "gravity": [
+    0,
+    1
+  ],
+  "wind": [
+    0,
+    0
+  ],
+  "groups": [
+    {
+      "id": "bangs",
+      "name": "刘海与额前弧束",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 1
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.67
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.23
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 8,
+          "mobility": 0.52,
+          "delay": 0.48,
+          "acceleration": 1.36
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/bangs/lock_right",
+          "type": "sway",
+          "anchor": [
+            [
+              1235,
+              366
+            ],
+            [
+              1312,
+              334
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.42,
+          "segments": 1,
+          "maxAngle": 7,
+          "verticalAmplitude": 2.1,
+          "flare": 0.45,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/bangs/lock_left",
+          "type": "sway",
+          "anchor": [
+            [
+              1369,
+              362
+            ],
+            [
+              1442,
+              376
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.58,
+          "segments": 1,
+          "maxAngle": 6,
+          "verticalAmplitude": 1.6,
+          "flare": 0.38,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/bangs/lock_center/main_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              1336,
+              383
+            ],
+            [
+              1390,
+              385
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.4,
+          "segments": 1,
+          "maxAngle": 7,
+          "verticalAmplitude": 2,
+          "flare": 0.45,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/bangs/lock_center/arc_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              1301,
+              323
+            ],
+            [
+              1341,
+              321
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.37,
+          "segments": 1,
+          "maxAngle": 6,
+          "verticalAmplitude": 1.4,
+          "flare": 0.38,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "cheek-locks",
+      "name": "贴颊前侧发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 1.7
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.76
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.37
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 9.2,
+          "mobility": 0.55,
+          "delay": 0.52,
+          "acceleration": 1.36
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/front_side_hair/front_side_hair_right",
+          "type": "sway",
+          "anchor": [
+            [
+              1144,
+              382
+            ],
+            [
+              1220,
+              348
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.52,
+          "segments": 1,
+          "maxAngle": 10,
+          "verticalAmplitude": 3.3,
+          "flare": 0.7,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/front_side_hair/front_side_hair_left",
+          "type": "sway",
+          "anchor": [
+            [
+              1449,
+              346
+            ],
+            [
+              1549,
+              385
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.62,
+          "segments": 1,
+          "maxAngle": 9,
+          "verticalAmplitude": 2.9,
+          "flare": 0.55,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "side-locks",
+      "name": "贴头侧发下缘",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 3.05
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.84
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.52
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 13,
+          "mobility": 0.61,
+          "delay": 0.67,
+          "acceleration": 1.42
+        },
+        {
+          "length": 7.5,
+          "mobility": 0.63,
+          "delay": 0.85,
+          "acceleration": 1.22
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/side_hair/side_hair_right",
+          "type": "sway",
+          "anchor": [
+            [
+              1075,
+              413
+            ],
+            [
+              1194,
+              399
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.49,
+          "segments": 2,
+          "maxAngle": 14,
+          "verticalAmplitude": 5.4,
+          "flare": 1.15,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/side_hair/side_hair_left",
+          "type": "sway",
+          "anchor": [
+            [
+              1498,
+              396
+            ],
+            [
+              1604,
+              416
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.56,
+          "segments": 2,
+          "maxAngle": 13,
+          "verticalAmplitude": 5,
+          "flare": 1,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "back-curtain",
+      "name": "中央宽后发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 4.8
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.92
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 14,
+          "mobility": 0.64,
+          "delay": 0.74,
+          "acceleration": 1.5
+        },
+        {
+          "length": 9,
+          "mobility": 0.66,
+          "delay": 0.88,
+          "acceleration": 1.3
+        },
+        {
+          "length": 5.2,
+          "mobility": 0.65,
+          "delay": 1,
+          "acceleration": 1.19
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/back_hair",
+          "type": "sway",
+          "anchor": [
+            [
+              1080,
+              506
+            ],
+            [
+              1610,
+              506
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.36,
+          "segments": 3,
+          "maxAngle": 21,
+          "verticalAmplitude": 6.7,
+          "flare": 1.8,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ponytail-right",
+      "name": "右马尾主束与外束",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 12.75
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 1.05
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 17,
+          "mobility": 0.75,
+          "delay": 0.82,
+          "acceleration": 1.55
+        },
+        {
+          "length": 10,
+          "mobility": 0.8,
+          "delay": 0.97,
+          "acceleration": 1.35
+        },
+        {
+          "length": 6.2,
+          "mobility": 0.82,
+          "delay": 1.13,
+          "acceleration": 1.18
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/ponytail/ponytail_right/main_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              939,
+              637
+            ],
+            [
+              1028,
+              629
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.17,
+          "segments": 3,
+          "maxAngle": 36,
+          "verticalAmplitude": 13,
+          "flare": 2.65,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/ponytail/ponytail_right/outer_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              927,
+              646
+            ],
+            [
+              963,
+              641
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.22,
+          "segments": 3,
+          "maxAngle": 36,
+          "verticalAmplitude": 10.5,
+          "flare": 2.45,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ponytail-left",
+      "name": "左马尾主束与外束",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 13
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 1.02
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 18,
+          "mobility": 0.76,
+          "delay": 0.86,
+          "acceleration": 1.54
+        },
+        {
+          "length": 10.7,
+          "mobility": 0.8,
+          "delay": 1.02,
+          "acceleration": 1.32
+        },
+        {
+          "length": 6.5,
+          "mobility": 0.82,
+          "delay": 1.17,
+          "acceleration": 1.17
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/ponytail/ponytail_left/main_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              1674,
+              652
+            ],
+            [
+              1737,
+              657
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.16,
+          "segments": 3,
+          "maxAngle": 36,
+          "verticalAmplitude": 12.5,
+          "flare": 2.6,
+          "followShadows": true
+        },
+        {
+          "partId": "hair/ponytail/ponytail_left/outer_lock",
+          "type": "sway",
+          "anchor": [
+            [
+              1707,
+              666
+            ],
+            [
+              1745,
+              674
+            ]
+          ],
+          "direction": [
+            0,
+            1
+          ],
+          "fixedRatio": 0.22,
+          "segments": 3,
+          "maxAngle": 36,
+          "verticalAmplitude": 10.2,
+          "flare": 2.4,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ahoge",
+      "name": "头顶卷翘发",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 1.03
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.52
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.1
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 5.2,
+          "mobility": 0.53,
+          "delay": 0.34,
+          "acceleration": 1.35
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "hair/ahoge",
+          "type": "sway",
+          "anchor": [
+            [
+              1288,
+              294
+            ],
+            [
+              1317,
+              300
+            ]
+          ],
+          "direction": [
+            0,
+            -1
+          ],
+          "fixedRatio": 0.29,
+          "segments": 1,
+          "maxAngle": 10,
+          "verticalAmplitude": 2.1,
+          "flare": 0,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ruffle-right",
+      "name": "右结饰与褶边",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 2.15
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.95
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.13
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 6.9,
+          "mobility": 0.64,
+          "delay": 0.51,
+          "acceleration": 1.32
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/front_panel",
+          "type": "jelly",
+          "anchor": [
+            1064,
+            540
+          ],
+          "fixedRatio": 0.46,
+          "maxAngle": 6.4,
+          "verticalAmplitude": 2.4,
+          "squash": 0.075,
+          "followShadows": true
+        },
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+          "type": "jelly",
+          "anchor": [
+            1064,
+            540
+          ],
+          "fixedRatio": 0.29,
+          "maxAngle": 9.5,
+          "verticalAmplitude": 4.2,
+          "squash": 0.115,
+          "followShadows": true
+        },
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/rear_pleat",
+          "type": "jelly",
+          "anchor": [
+            1064,
+            540
+          ],
+          "fixedRatio": 0.4,
+          "maxAngle": 8.1,
+          "verticalAmplitude": 3.6,
+          "squash": 0.095,
+          "followShadows": true
+        }
+      ]
+    },
+    {
+      "id": "ruffle-left",
+      "name": "左结饰与褶边",
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "weight": 1,
+          "scale": 2.18
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "weight": 1,
+          "scale": 0.91
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "weight": 0.13
+        }
+      ],
+      "pendulum": [
+        {
+          "length": 7.2,
+          "mobility": 0.63,
+          "delay": 0.55,
+          "acceleration": 1.3
+        }
+      ],
+      "outputs": [],
+      "primitives": [
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+          "type": "jelly",
+          "anchor": [
+            1636,
+            538
+          ],
+          "fixedRatio": 0.46,
+          "maxAngle": 6.4,
+          "verticalAmplitude": 2.4,
+          "squash": 0.075,
+          "followShadows": true
+        },
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+          "type": "jelly",
+          "anchor": [
+            1636,
+            538
+          ],
+          "fixedRatio": 0.29,
+          "maxAngle": 9.5,
+          "verticalAmplitude": 4.2,
+          "squash": 0.115,
+          "followShadows": true
+        },
+        {
+          "partId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/rear_pleat",
+          "type": "jelly",
+          "anchor": [
+            1636,
+            538
+          ],
+          "fixedRatio": 0.4,
+          "maxAngle": 8.1,
+          "verticalAmplitude": 3.6,
+          "squash": 0.095,
+          "followShadows": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "space": "view",
+  "landmarks": [
+    {
+      "id": "upper-helix",
+      "part": "face/ears/ear_right",
+      "source": [
+        383,
+        703
+      ],
+      "target": [
+        394.51,
+        749.16
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "outer-helix",
+      "part": "face/ears/ear_right",
+      "source": [
+        371,
+        748
+      ],
+      "target": [
+        383.89,
+        788.32
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "inner-root",
+      "part": "face/ears/ear_right",
+      "source": [
+        419,
+        751
+      ],
+      "target": [
+        419.97,
+        794.87
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "root-at-lobe",
+      "part": "face/ears/ear_right",
+      "source": [
+        455,
+        831
+      ],
+      "target": [
+        444.33,
+        869.12
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "outer-lobe",
+      "part": "face/ears/ear_right",
+      "source": [
+        407,
+        829
+      ],
+      "target": [
+        408.21,
+        863.46
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    }
+  ]
+}

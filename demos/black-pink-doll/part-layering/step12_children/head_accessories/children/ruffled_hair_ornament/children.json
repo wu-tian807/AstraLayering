@@ -1,0 +1,18 @@
+{
+  "groupId": "head_accessories/ruffled_hair_ornament",
+  "groups": [
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left",
+      "kind": "group",
+      "name": "ruffled_hair_ornament_left",
+      "note": "角色左侧（画面右侧）马尾扎点处的整件褶边发饰，覆盖向外展开的浅色褶面及深色包边、靠头一侧的深色前饰片，以及伸入同侧侧发下的内缘搭接。侧发遮住发饰内缘，银灰马尾从发饰下缘之后露出。深色前饰片向上露出，沿可追踪的外缘压在褶面之前。整件随左侧扎点转动和俯仰，保留为 group，以便在下一层维持前饰片与褶面的叠压，并让外展褶面相对固定端局部变形。"
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right",
+      "kind": "group",
+      "name": "ruffled_hair_ornament_right",
+      "note": "角色右侧（画面左侧）马尾扎点处的整件褶边发饰，覆盖向外展开的浅色褶面及深色包边、靠头一侧的深色前饰片，以及伸入同侧侧发下的内缘搭接。侧发遮住发饰内缘，银灰马尾从发饰下缘之后露出。深色前饰片向上露出，沿可追踪的外缘压在褶面之前。整件随右侧扎点转动和俯仰，保留为 group，以便在下一层维持前饰片与褶面的叠压，并让外展褶面相对固定端局部变形。"
+    }
+  ],
+  "note": "当前节点已汇总同类褶边发饰。正面参考与完成 SVG 显示两个分离的整体轮廓，分别位于角色左右马尾扎点，本层按位置登记两件。两件外展部分均可见，内缘搭接各随本侧整件归属。每件的深色前饰片有可追踪的轮廓并覆盖浅色褶面，褶面与其包边同动。前后组成和局部变形留在单件组内判断。"
+}

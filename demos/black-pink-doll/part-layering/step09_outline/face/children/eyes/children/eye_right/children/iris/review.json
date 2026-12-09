@@ -1,0 +1,52 @@
+{
+  "groupId": "face/eyes/eye_right/iris",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已在整图定位画面左侧的角色右眼，并用参考、blend、edge 及同窗口父稿叠加核对整圈。原图坐标约 x=1248–1262、y=795–820 的右下回转，候选进入黑色外圈右侧的白色眼白，最明显处约 1–2 像素。请向左上收回，沿深色描线与眼白的交界保留整条黑边，再接到底弧。上缘中右段约 x=1214–1249、y=730–739，候选弧线偏上，略包入暗红上睫带；请向下贴到睫带下缘与红色虹膜主体的可辨接缝，保留两端接入侧缘的位置，遮住的延续留待补全。虹膜内部两个白色反光均为另行登记的前景高光，隐去高光时底下的虹膜应连续；请移除候选中对应的两个镂空子路径。左侧外圈和中央底弧已核对，瞳孔及内部明暗在联合范围内。父稿叠加和越界检查显示候选位于父组范围内，上述修改可在父组内完成。",
+      "candidateHash": "e74d2d62a5c1801821e20b143429855a15332cef25116441e66f5344ffd3dff6",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T10-48-30-280Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T10-48-30-280Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T10-48-30-280Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:04:23.606Z",
+      "repairedCandidateHash": "5e03bf6c8636bfea14445f267d46c97fc1a93d2e9652d8ee9dfac9200f55da2c"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "8 倍参考、blend 与 edge 对照确认画面左侧为角色右眼。虹膜左右沿深色外圈与灰紫阴影眼白、亮眼白的分界，左下转折及连续底弧沿深色线外缘收合，底弧中央贴肤色，保留了可见线宽。上缘沿上睑睫缘下方的可辨接缝，两端在眼白尖角处接入虹膜侧缘。瞳孔、内部明暗及叠放高光处保持连续。已在同一局部检查右眼父稿，候选在父范围内，未见父范围截断可确认的虹膜外缘。",
+      "candidateHash": "5e03bf6c8636bfea14445f267d46c97fc1a93d2e9652d8ee9dfac9200f55da2c",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T11-15-27-778Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T11-15-27-778Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/iris/previews/2026-12-05T11-15-27-778Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:26:00.488Z"
+    }
+  ]
+}

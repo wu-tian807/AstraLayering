@@ -1,0 +1,86 @@
+{
+  "id": "warp/xy/brow-left",
+  "x": -30,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "head",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 32.993581481332896,
+      "maxPixels": 32.993581481332896
+    },
+    {
+      "id": "arch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 35.72000628243204,
+      "maxPixels": 35.72000628243204
+    },
+    {
+      "id": "arch-lower",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 35.78484678178709,
+      "maxPixels": 35.78484678178709
+    },
+    {
+      "id": "tail",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 38.78527991634742,
+      "maxPixels": 38.78527991634742
+    },
+    {
+      "id": "upper-slope",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 37.54258081582118,
+      "maxPixels": 37.54258081582118
+    }
+  ],
+  "after": [
+    {
+      "id": "head",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.001215481783562444,
+      "maxPixels": 0.001215481783562444
+    },
+    {
+      "id": "arch",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0021770355248346947,
+      "maxPixels": 0.0021770355248346947
+    },
+    {
+      "id": "arch-lower",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.003696059893070798,
+      "maxPixels": 0.003696059893070798
+    },
+    {
+      "id": "tail",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0028073123087229684,
+      "maxPixels": 0.0028073123087229684
+    },
+    {
+      "id": "upper-slope",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.0066983136390928325,
+      "maxPixels": 0.0066983136390928325
+    }
+  ],
+  "controls": 4,
+  "smoothness": 0.002,
+  "occludedWeightScale": 1,
+  "corner": "left-down",
+  "trace": "nine-axis/step06_angle-xy/feature-traces/left-down-brow-left.json",
+  "visibility": []
+}

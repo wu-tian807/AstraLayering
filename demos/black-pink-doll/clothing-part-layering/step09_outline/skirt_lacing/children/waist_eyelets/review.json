@@ -1,0 +1,33 @@
+{
+  "groupId": "skirt_lacing/waist_eyelets",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考在裙腰前槽上方显示两枚固定眼圈，图左约 x1231–1279、y1693–1744，图右约 x1460–1508、y1692–1743。双圈同框叠加及 5 倍边缘图逐处核对了外缘、孔沿和横带出孔处，候选覆盖两枚独立环缘，孔心留空，左右靠结头的环段落在横带遮挡区内，符合参考中的穿插和 note 所述短搭接。眼圈固定在本侧裙腰前片并随腰部锚点变形和显隐，note 已明确环面与裙腰前片、横带出孔段及回入段的相对关系。两圈均在父完成 SVG 内，范围检查越界采样为 0。",
+      "candidateHash": "eafb42bf3d7311553859106d8c4f3df67123a60ad180808479737c6772eb770c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/previews/2026-12-05T05-53-19-669Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/previews/2026-12-05T05-53-19-669Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/previews/2026-12-05T05-53-19-669Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/waist_eyelets/previews/2026-12-05T05-53-19-669Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:41:43.138Z"
+    }
+  ]
+}

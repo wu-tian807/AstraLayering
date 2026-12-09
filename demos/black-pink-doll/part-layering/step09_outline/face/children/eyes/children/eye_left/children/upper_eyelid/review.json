@@ -1,0 +1,83 @@
+{
+  "groupId": "face/eyes/eye_left/upper_eyelid",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已对照参考整图及同坐标 6×、8× 局部。父范围检查为零越界。父内返修：① 画面左侧内眼角（约 x1409–1439、y728–755），三枚睫尖之间两道浅肤色缺口的回折画得偏直，尤其上方缺口在根部过早闭合。沿深红睫线与浅肤色的交界向右追回上方狭长缺口，按参考的收尖弧线校准中、下尖之间的缺口，并保持三尖与主弧连续。② 眼裂内缘（约 x1448–1504、y731–744）在虹膜顶部从深睫缘转入酒红虹膜的弧段偏高且中段偏平，留下一条可见暗睫缘。顺清楚的深浅交界稍向虹膜侧下移并恢复弧度，在约 x1503 接回右侧灰紫眼白的上边，不沿虹膜外圈下绕。③ 右侧近发束的外睫尖下方与眼尾勾接缝（约 x1566–1577、y745–749），候选用近水平短边加抬起的折线，局部包入黑睫下方的粉红邻接区。沿黑色睫尖下沿略向上收，转入深红勾与粉红区的真实交界，保留外睫尖和眼尾勾的连续连接。灰紫眼白侧与向下收尖的深红勾主体已对上，独立下睫标记及上方睑褶均应留在本件外。上游范围限制：同窗父稿 edge 显示，外侧上挑睫尖根部接向银发的黑睫上斜边（约 x1543–1573、y724–741）与候选共边，线落在黑色内部，肤色侧仍露出窄条清晰的黑睫外缘。该窄条位于父稿外，需上游沿黑睫对肤色的外缘放开；当前组可先完成上述父内修正。",
+      "candidateHash": "4b5fca6a9cebebdd1b54886fcf619a4b2e9bba82a10862f5f4325ff16a52210e",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T10-42-40-622Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T10-42-40-622Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T10-42-40-622Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T10-42-40-622Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T10-42-40-622Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:02:16.635Z",
+      "repairedCandidateHash": "61fd6332f0851024192783156bbd4ecc85a24d922be40064769567052f061bd7"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮已逐段对照画面右侧的角色左眼。上睑主弧连续，内眼角三枚睫尖及两道肤色尖隙可辨，朝上外睫尖、贴银发的横向睫尖及向下的深红眼尾勾均已登记。候选当前位于父稿内。\n父内可修：① 朝眼白的内缘约 x1504–1545、y733–752，从虹膜右侧的灰紫尖口到眼尾勾内侧折点，候选下缘压入灰紫眼白。将下缘向上收至黑睫缘与灰紫眼白的实际交界，保留尖口和折点。② 眼尾勾从折点往下约 x1537–1545、y752–784，候选的眼白侧边缘偏向左侧眼白，向右收至深红勾与眼白的分界，下尖仍沿参考收尖。③ 主弧靠内眼角的起弧约 x1430–1459，候选上缘略抬入浅色皮肤，向下贴回深红睫缘紧邻肤色的外缘，保留三枚尖端及其间隙。\n上游限制：在同一放大局部叠加父稿，朝上睫尖右下凹转及其通往银发的斜上缘约 x1534–1575、y721–742，父稿与候选沿同一曲线，落在黑睫缘内侧，可见的窄黑边在父范围外。应沿黑睫缘与浅肤色的交界向上补齐这段线宽，并保留凹转，需父范围先修正。",
+      "candidateHash": "61fd6332f0851024192783156bbd4ecc85a24d922be40064769567052f061bd7",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/upper_eyelid/previews/2026-12-05T11-12-34-455Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:24:00.391Z",
+      "repairedCandidateHash": "d819a1670425e0ff50a5e0fe17d73571cec0fd60851e8a992f1b552e86caf7bf"
+    }
+  ]
+}

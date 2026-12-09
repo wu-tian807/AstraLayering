@@ -1,0 +1,232 @@
+{
+  "id": "pitch/0",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "left-fringe-tip",
+      "samples": 45,
+      "weight": 1.55,
+      "meanPixels": 24.495711556183824,
+      "maxPixels": 27.000024383923574
+    },
+    {
+      "id": "second-tip",
+      "samples": 35,
+      "weight": 1.5,
+      "meanPixels": 29.153765328555796,
+      "maxPixels": 32.0000243821936
+    },
+    {
+      "id": "third-tip",
+      "samples": 45,
+      "weight": 1.5,
+      "meanPixels": 38.07260274392866,
+      "maxPixels": 40.00000182784879
+    },
+    {
+      "id": "middle-tip",
+      "samples": 29,
+      "weight": 1.65,
+      "meanPixels": 42.98695930429467,
+      "maxPixels": 44.00001045183319
+    },
+    {
+      "id": "highlight-flow",
+      "samples": 20,
+      "weight": 1,
+      "meanPixels": 18.345916657576275,
+      "maxPixels": 26.000012420168275
+    },
+    {
+      "id": "join-high",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 8.246211729860695,
+      "maxPixels": 8.246211729860695
+    },
+    {
+      "id": "root-flow",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 9.486835521284926,
+      "maxPixels": 9.486835521284926
+    },
+    {
+      "id": "outer-flow",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 4.4721408089791375,
+      "maxPixels": 4.4721408089791375
+    },
+    {
+      "id": "hair-flow-ridge",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 19.02630768240843,
+      "maxPixels": 19.02630768240843
+    },
+    {
+      "id": "left-center",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 26.999987894960782,
+      "maxPixels": 26.999987894960782
+    },
+    {
+      "id": "second-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 32.999987668179415,
+      "maxPixels": 32.999987668179415
+    },
+    {
+      "id": "third-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 40.012485946226946,
+      "maxPixels": 40.012485946226946
+    },
+    {
+      "id": "dark-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 42.011893438898106,
+      "maxPixels": 42.011893438898106
+    },
+    {
+      "id": "seam-hidden",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 34.00001247916242,
+      "maxPixels": 34.00001247916242
+    }
+  ],
+  "after": [
+    {
+      "id": "left-fringe-tip",
+      "samples": 45,
+      "weight": 1.55,
+      "meanPixels": 0.22713634529643065,
+      "maxPixels": 0.6502199060489461
+    },
+    {
+      "id": "second-tip",
+      "samples": 35,
+      "weight": 1.5,
+      "meanPixels": 1.2852787882391725,
+      "maxPixels": 4.002436522649058
+    },
+    {
+      "id": "third-tip",
+      "samples": 45,
+      "weight": 1.5,
+      "meanPixels": 0.9215896301945277,
+      "maxPixels": 1.4188631002007068
+    },
+    {
+      "id": "middle-tip",
+      "samples": 29,
+      "weight": 1.65,
+      "meanPixels": 0.29533757700617186,
+      "maxPixels": 0.7213446445908999
+    },
+    {
+      "id": "highlight-flow",
+      "samples": 20,
+      "weight": 1,
+      "meanPixels": 1.95673708612246,
+      "maxPixels": 3.8775150793975763
+    },
+    {
+      "id": "join-high",
+      "samples": 1,
+      "weight": 1.8,
+      "meanPixels": 0.3111882933938471,
+      "maxPixels": 0.3111882933938471
+    },
+    {
+      "id": "root-flow",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.5118926012483838,
+      "maxPixels": 0.5118926012483838
+    },
+    {
+      "id": "outer-flow",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.8263715532426795,
+      "maxPixels": 0.8263715532426795
+    },
+    {
+      "id": "hair-flow-ridge",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 0.28183357701942496,
+      "maxPixels": 0.28183357701942496
+    },
+    {
+      "id": "left-center",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.8144513788145769,
+      "maxPixels": 0.8144513788145769
+    },
+    {
+      "id": "second-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.559849684849028,
+      "maxPixels": 0.559849684849028
+    },
+    {
+      "id": "third-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 1.0411753148796306,
+      "maxPixels": 1.0411753148796306
+    },
+    {
+      "id": "dark-center",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.08490107975414175,
+      "maxPixels": 0.08490107975414175
+    },
+    {
+      "id": "seam-hidden",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 0.2981982788757822,
+      "maxPixels": 0.2981982788757822
+    }
+  ],
+  "controls": 25,
+  "smoothness": 0.85,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/up/outline/bang-dark.json",
+  "visibility": [
+    {
+      "id": "left-fringe-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "second-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "third-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "middle-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "highlight-flow",
+      "visibility": "visible"
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "id": "pitch/4",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "crown-apex",
+      "samples": 61,
+      "weight": 2,
+      "meanPixels": 0.4982039436885165,
+      "maxPixels": 1.0674064880179728
+    },
+    {
+      "id": "crown-upper",
+      "samples": 110,
+      "weight": 2,
+      "meanPixels": 1.2343210436626249,
+      "maxPixels": 2.5990953161541905
+    },
+    {
+      "id": "crown-shoulder",
+      "samples": 67,
+      "weight": 1.55,
+      "meanPixels": 1.7119892494296634,
+      "maxPixels": 4.799756435727087
+    },
+    {
+      "id": "long-tip",
+      "samples": 87,
+      "weight": 1.55,
+      "meanPixels": 1.8807572531020162,
+      "maxPixels": 5.510345092465148
+    },
+    {
+      "id": "inside-tip",
+      "samples": 58,
+      "weight": 1.45,
+      "meanPixels": 1.716919882482446,
+      "maxPixels": 3.511079849665877
+    },
+    {
+      "id": "part-underlap",
+      "samples": 80,
+      "weight": 1.95,
+      "meanPixels": 9.653808152048661,
+      "maxPixels": 14.55649030009741
+    },
+    {
+      "id": "crown-center",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 0.4027123306649331,
+      "maxPixels": 0.4027123306649331
+    },
+    {
+      "id": "flow-crown",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 2.4627126202697234,
+      "maxPixels": 2.4627126202697234
+    },
+    {
+      "id": "flow-mid",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 1.4605322176886282,
+      "maxPixels": 1.4605322176886282
+    },
+    {
+      "id": "outer-round",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 1.9032487847284243,
+      "maxPixels": 1.9032487847284243
+    },
+    {
+      "id": "outer-low-round",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 0.8573513823816854,
+      "maxPixels": 0.8573513823816854
+    },
+    {
+      "id": "ear-tip",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 0.5631649841480952,
+      "maxPixels": 0.5631649841480952
+    },
+    {
+      "id": "layer-flow",
+      "samples": 1,
+      "weight": 1.3,
+      "meanPixels": 2.298859065751006,
+      "maxPixels": 2.298859065751006
+    }
+  ],
+  "after": [
+    {
+      "id": "crown-apex",
+      "samples": 61,
+      "weight": 2,
+      "meanPixels": 2.2807038047887445,
+      "maxPixels": 3.3373230400014515
+    },
+    {
+      "id": "crown-upper",
+      "samples": 110,
+      "weight": 2,
+      "meanPixels": 1.009407984412239,
+      "maxPixels": 3.0171926523663704
+    },
+    {
+      "id": "crown-shoulder",
+      "samples": 67,
+      "weight": 1.55,
+      "meanPixels": 1.3365698066204874,
+      "maxPixels": 4.056238973912777
+    },
+    {
+      "id": "long-tip",
+      "samples": 87,
+      "weight": 1.55,
+      "meanPixels": 1.439433103328804,
+      "maxPixels": 5.005992294777395
+    },
+    {
+      "id": "inside-tip",
+      "samples": 58,
+      "weight": 1.45,
+      "meanPixels": 1.5731399963198764,
+      "maxPixels": 2.8573835219238117
+    },
+    {
+      "id": "part-underlap",
+      "samples": 80,
+      "weight": 1.95,
+      "meanPixels": 4.182666268647846,
+      "maxPixels": 7.582009761285979
+    },
+    {
+      "id": "crown-center",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 1.1078230661268424,
+      "maxPixels": 1.1078230661268424
+    },
+    {
+      "id": "flow-crown",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 2.2343528173066196,
+      "maxPixels": 2.2343528173066196
+    },
+    {
+      "id": "flow-mid",
+      "samples": 1,
+      "weight": 1.1,
+      "meanPixels": 0.22423171253152377,
+      "maxPixels": 0.22423171253152377
+    },
+    {
+      "id": "outer-round",
+      "samples": 1,
+      "weight": 1.5,
+      "meanPixels": 0.7805101156088518,
+      "maxPixels": 0.7805101156088518
+    },
+    {
+      "id": "outer-low-round",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 1.1755247409118659,
+      "maxPixels": 1.1755247409118659
+    },
+    {
+      "id": "ear-tip",
+      "samples": 1,
+      "weight": 1.4,
+      "meanPixels": 0.6985069964221576,
+      "maxPixels": 0.6985069964221576
+    },
+    {
+      "id": "layer-flow",
+      "samples": 1,
+      "weight": 1.3,
+      "meanPixels": 0.343316663139131,
+      "maxPixels": 0.343316663139131
+    }
+  ],
+  "controls": 25,
+  "smoothness": 0.8,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/up/outline/crown-silver.json",
+  "visibility": [
+    {
+      "id": "crown-apex",
+      "visibility": "visible"
+    },
+    {
+      "id": "crown-upper",
+      "visibility": "visible"
+    },
+    {
+      "id": "crown-shoulder",
+      "visibility": "visible"
+    },
+    {
+      "id": "long-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "inside-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "part-underlap",
+      "visibility": "visible"
+    }
+  ]
+}

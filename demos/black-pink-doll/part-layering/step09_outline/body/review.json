@@ -1,0 +1,88 @@
+{
+  "groupId": "body",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，body 为顶层组，无父稿。已逐段对照放大参考、blend 和 edge。以下坐标为原图坐标，左右按画面。① 两侧肩带上口接肩峰（左 x≈1013–1190，右 x≈1509–1678，y≈1077–1170）：红边局部浮在可见深色肩线外，混入透明底或发侧边缘，右肩带口至肩峰较明显。沿亮肩带、肤色与外侧背景或发束之间的深线外缘收回，保留肩带口小折点。肩头分割的外端对准本侧发束与肤色的交点，左端略向左下、右端略向右下，再接各自腋褶。② 两侧腋褶转入胸侧（左 x≈1075–1095，右 x≈1595–1620，y≈1295–1350）及胸侧下弧收向臂腰交点（左 x≈1080–1101，右 x≈1593–1615，y≈1410–1458）：红边与黑线之间可见粉肤窄带。左侧往右、右侧往左贴近各自黑线的肤侧外缘，保留腋褶折点和胸侧弧，向下准确收在上臂、衣片与臂腰空隙的交汇点。③ 画面左腰 y≈1470–1730 的多段红边压进衣片的灰黑外缘，尤其腰凹和下段转向，向左移至空隙侧，补齐可见线宽。画面右腰下段 y≈1695–1730 的红边略越入空隙，向左微收并让底部接缝止于实边。两侧臂腰空隙保持开放。颈根与肚脐附近为组间接缝，参考在其中央没有连续描线，按组说明的位置核对。浅色衣片、领口内肤色和锁骨在联合底形内连续覆盖。",
+      "candidateHash": "209b0fc19050fad3b9499fa26a0cc630f43fc4a6a561e09de8f991e38050c094",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T22-56-05-901Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:04:53.239Z",
+      "repairedCandidateHash": "f38c62d2f43c8a03aa1498a60caca5c81ba5fef6df4363c190c1a177c38c77a4"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，body 为顶层组。按画面左右记录，坐标为原图。① 双侧肩带上口到肩峰（左 x≈1011–1190、右 x≈1508–1678，y≈1077–1172），红边在肩带上口尖点和肩峰弧中段仍局部浮到深色轮廓的背景侧，右肩较明显。沿肤色或肩带与背景、发束之间的深线外缘向内微收，保留肩带口的小折点，肩弧止于本侧发肤交点。② 左腋褶下段及转入衣片处（x≈1088–1096，y≈1280–1320），红边与臂侧腋褶外缘及接续的衣片黑边之间仍夹着细条肤色，折点略提前。向右贴到腋褶的臂侧外缘，沿实际折点接入衣片黑线。左胸下弧末端（x≈1085–1100，y≈1420–1455）亦有细条肤色，向右微收至黑线肤侧，保留衣片、上臂和空隙的交点。③ 腰侧继续按各侧灰黑线的空隙侧核对。左腰下段回转至底缝端点（x≈1123–1141，y≈1670–1730）红边略伸入空隙，向右微收。右胸侧最外弧（x≈1616–1620，y≈1350–1395）及右腰凹（x≈1548–1555，y≈1610–1660）局部压在线宽内，向右微移至胸侧黑线的肤侧外缘及腰线的空隙侧外缘。两侧臂腰空隙应保持开放。已检查颈根及肚脐附近接缝，参考中央没有连续描线，候选接缝位于组说明的衔接区域。锁骨、领口内肤色与浅色衣片在躯干联合底形内连续。",
+      "candidateHash": "f38c62d2f43c8a03aa1498a60caca5c81ba5fef6df4363c190c1a177c38c77a4",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T23-14-40-566Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T23-14-40-566Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T23-14-40-566Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T23-14-40-566Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/previews/2026-12-04T23-14-40-566Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:24:07.359Z",
+      "repairedCandidateHash": "202c38d901e1e66c072ce6dd834c6aff48397fabcc5f7df6c32d7d2ddf19018d"
+    }
+  ]
+}

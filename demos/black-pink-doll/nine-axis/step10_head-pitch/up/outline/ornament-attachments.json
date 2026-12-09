@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "display-left-fold-bottom",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+      "source": "M842 711 Q904 766 977 779",
+      "target": "M841 754 Q903 810 976 822"
+    },
+    {
+      "id": "display-right-fold-bottom",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": "M1840 704 Q1787 755 1700 779",
+      "target": "M1840 746 Q1787 797 1700 821"
+    },
+    {
+      "id": "cross-long-edge",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": "M1564 474 L1523 577",
+      "target": "M1563 455 L1523 543"
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "upper-clip-cross",
+      "part": "head_accessories/hair_clip/hair_clip_upper",
+      "source": [
+        1557,
+        529
+      ],
+      "target": [
+        1556,
+        504
+      ]
+    },
+    {
+      "id": "heart-cleft",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1572,
+        609
+      ],
+      "target": [
+        1571,
+        581
+      ]
+    },
+    {
+      "id": "heart-tip",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1579,
+        686
+      ],
+      "target": [
+        1579,
+        660
+      ]
+    },
+    {
+      "id": "display-left-fold-crest",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+      "source": [
+        891,
+        493
+      ],
+      "target": [
+        892,
+        540
+      ]
+    },
+    {
+      "id": "display-right-fold-crest",
+      "part": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "source": [
+        1770,
+        490
+      ],
+      "target": [
+        1770,
+        537
+      ]
+    }
+  ]
+}

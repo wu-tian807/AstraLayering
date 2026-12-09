@@ -1,0 +1,33 @@
+{
+  "groupId": "left_hip_ring",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考局部（x=740–955，y=2070–2280）确认本组可见实体为图左红袖内缘与深色裙侧折边交界处的厚圆环，包含下侧及右侧可见环壁。整图叠加确认位置与比例，4 倍局部叠加及边缘图逐周核对外缘、环壁与内孔，候选覆盖完整圆环，并保留露出红底与斜线的真实开口。圆环与邻近红吊牌、白色扣件保持分离。本组无可见薄纱或其他应纳入的分离附件。note 的实体范围、环面在红袖及裙侧之前、固定端遮挡与裙侧随动基点均与可见关系相容。该节点为顶层 group，无父 SVG。无确定需要返修的事项。",
+      "candidateHash": "e3deb01ba286d42eb7c5b704afe3a0906e26d3625f436ca384b9233175c02ac6",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_hip_ring/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_hip_ring/previews/2026-12-04T23-20-25-237Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_hip_ring/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_hip_ring/previews/2026-12-04T23-20-25-237Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_hip_ring/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_hip_ring/previews/2026-12-04T23-20-25-237Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_hip_ring/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_hip_ring/previews/2026-12-04T23-20-25-237Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:37:46.275Z"
+    }
+  ]
+}

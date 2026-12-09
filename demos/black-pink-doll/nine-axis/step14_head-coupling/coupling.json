@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "kind": "head-coupling",
+  "secondaryCoupling": {
+    "headXYToZ": 0.72,
+    "curve": 1.04,
+    "headXToZ": 0.09,
+    "lagMs": 30
+  },
+  "reason": "娃娃头身比、含笑大眼与红黑服饰适合俏皮的斜向歪头。双马尾摆幅大、褶边结饰带弹性，采用近线性缓入与短随动，让过中线衔接平顺，平视只带一点顺向微歪。"
+}

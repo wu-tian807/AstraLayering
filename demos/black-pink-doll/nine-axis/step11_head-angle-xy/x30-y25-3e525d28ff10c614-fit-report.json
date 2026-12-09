@@ -1,0 +1,153 @@
+{
+  "id": "corners/0",
+  "x": 30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "temple-tip",
+      "samples": 81,
+      "weight": 1.1,
+      "meanPixels": 10.292217600320491,
+      "maxPixels": 13.838599699924037
+    },
+    {
+      "id": "second-tip",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 10.600405072386694,
+      "maxPixels": 13.838599699924037
+    },
+    {
+      "id": "deep-split",
+      "samples": 84,
+      "weight": 1,
+      "meanPixels": 11.621958041064422,
+      "maxPixels": 14.516227855981706
+    },
+    {
+      "id": "third-tip",
+      "samples": 94,
+      "weight": 1,
+      "meanPixels": 11.922889513133219,
+      "maxPixels": 14.516227855981706
+    },
+    {
+      "id": "center-tip",
+      "samples": 68,
+      "weight": 1,
+      "meanPixels": 11.110204320776411,
+      "maxPixels": 12.089478022913228
+    },
+    {
+      "id": "root-flow",
+      "samples": 128,
+      "weight": 1.2,
+      "meanPixels": 16.780265393509772,
+      "maxPixels": 17.766117152311793
+    },
+    {
+      "id": "outer-glint",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 15.627334921569174,
+      "maxPixels": 15.627334921569174
+    },
+    {
+      "id": "central-glint",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 15.118635813738676,
+      "maxPixels": 15.118635813738676
+    }
+  ],
+  "after": [
+    {
+      "id": "temple-tip",
+      "samples": 81,
+      "weight": 1.1,
+      "meanPixels": 0.4080332403674039,
+      "maxPixels": 0.5825075866241848
+    },
+    {
+      "id": "second-tip",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 0.7190815134395069,
+      "maxPixels": 1.2913166329300831
+    },
+    {
+      "id": "deep-split",
+      "samples": 84,
+      "weight": 1,
+      "meanPixels": 0.5066153551857373,
+      "maxPixels": 1.2913166329300831
+    },
+    {
+      "id": "third-tip",
+      "samples": 94,
+      "weight": 1,
+      "meanPixels": 0.9353049844927013,
+      "maxPixels": 2.2137798803784747
+    },
+    {
+      "id": "center-tip",
+      "samples": 68,
+      "weight": 1,
+      "meanPixels": 0.859001716104696,
+      "maxPixels": 2.143659752865756
+    },
+    {
+      "id": "root-flow",
+      "samples": 128,
+      "weight": 1.2,
+      "meanPixels": 0.5201794550312824,
+      "maxPixels": 1.0980899727550857
+    },
+    {
+      "id": "outer-glint",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.19909161472975975,
+      "maxPixels": 0.19909161472975975
+    },
+    {
+      "id": "central-glint",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.27623215759433706,
+      "maxPixels": 0.27623215759433706
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.8,
+  "occludedWeightScale": 1,
+  "corner": "right-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/right-up-00-bangs-dark.json",
+  "visibility": [
+    {
+      "id": "temple-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "second-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "deep-split",
+      "visibility": "visible"
+    },
+    {
+      "id": "third-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "center-tip",
+      "visibility": "visible"
+    },
+    {
+      "id": "root-flow",
+      "visibility": "visible"
+    }
+  ]
+}

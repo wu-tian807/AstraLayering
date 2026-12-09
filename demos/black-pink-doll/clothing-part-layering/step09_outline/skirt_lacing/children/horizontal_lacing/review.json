@@ -1,0 +1,33 @@
+{
+  "groupId": "skirt_lacing/horizontal_lacing",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考中，本 part 的可见实体是裙腰上部两枚眼圈与中央结头之间露出的左右两段扁横带。核对裙腰整体及原图坐标 [1222,1686,296,86] 的放大原图、叠加图和边缘图，两段带身的宽度、弧度及位置与参考相符。端部在眼圈内收圆，保留孔内其余可见区域；中央两侧短伸入结头下方，带身下缘与结环根部的遮挡相符。note 已交代孔唇与结头处的前后关系、短隐藏搭接及随动锚点。父稿范围检查越界样本为 0，无上游限制或确定需要修改的问题。",
+      "candidateHash": "1f583d0f5bb42f096463421894b9bc85ac78d0d7c3deee564fc96afe89ac02d7",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/previews/2026-12-05T05-54-02-289Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/previews/2026-12-05T05-54-02-289Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/previews/2026-12-05T05-54-02-289Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/horizontal_lacing/previews/2026-12-05T05-54-02-289Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:42:45.589Z"
+    }
+  ]
+}

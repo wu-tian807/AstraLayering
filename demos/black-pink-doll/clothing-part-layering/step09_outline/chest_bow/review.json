@@ -1,0 +1,52 @@
+{
+  "groupId": "chest_bow",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服图的局部与候选边缘叠加显示，中央结头、两侧展开片、阶梯叠片和深色垂尾、结下圆饰的联合轮廓可保留。此节点为顶层 group，无父范围限制。本轮修改 note，无需重画当前组。现有 note 写了结头对各根部的压叠，以及圆饰与门襟的关系，但缺少整组与白衬衣胸片的前后关系和连续分界。原图坐标约 x1022–1714、y1076–1560：两侧白展片上缘沿白翻领下缘向外展开，下方白叠片及垂尾覆盖在白衬衣胸片前，结下圆饰之下的中央长条露出衬衣门襟，一直延伸到腰线上方的衬衣圆纽。请在本节点 note 明确整组挂于领下、位于白衬衣胸片前，说明上缘与翻领下缘的相邻关系，并以圆饰下缘和两侧内缘标出蝴蝶结与露出门襟的分界，说明下方圆纽随白衬衣。保留现有各根部与结头的搭接以及各展片、垂尾的随动说明。",
+      "candidateHash": "1fd4706d45eac6eaed122d6f7d503f08c193417534fb986367f0d7be424466b5",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-20-30-067Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-20-30-067Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-20-30-067Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:38:49.617Z",
+      "repairedCandidateHash": "1fd4706d45eac6eaed122d6f7d503f08c193417534fb986367f0d7be424466b5"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。先从纯衣服图确认领下深色结头、左右白展片、下方阶梯白叠片与深色垂尾、结下白圆饰的可见归属，再以局部放大、叠加、红色边缘图和轮廓独显核对联合覆盖。原图坐标约 x1022–1714、y1032–1560：两侧展片从翻领下缘分开并收在各自外尖点，阶梯叠片的转角、下尖及内侧斜收与参考相符。中央圆饰下弧及两侧内缘留下贯通的衬衣门襟，腰线上方的固定圆纽在组外。翻领、肩侧深色细条和外套边缘均保留在组外。本组未见独立离散附件、薄纱或额外真实开口。更新后的 note 已明确翻领分界、胸片前后关系、门襟与下方圆纽归属，以及结头压叠和各片随动。顶层 group 无父 SVG。",
+      "candidateHash": "1fd4706d45eac6eaed122d6f7d503f08c193417534fb986367f0d7be424466b5",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-56-58-196Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-56-58-196Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/previews/2026-12-04T23-56-58-196Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:10:13.210Z"
+    }
+  ]
+}

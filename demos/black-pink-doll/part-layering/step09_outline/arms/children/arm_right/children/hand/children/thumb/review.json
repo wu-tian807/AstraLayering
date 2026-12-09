@@ -1,0 +1,58 @@
+{
+  "groupId": "arms/arm_right/hand/thumb",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "参考、blend 和 edge 放大核对了虎口、指根、朝躯干外缘及粉甲指尖。虎口尖点和掌内指根接合位置可保留，朝躯干一侧从指根到右侧凹口的外轮廓与手父稿一致，父范围检查为零越界。父内需修两侧遮挡边：① 画面左缘自虎口尖点下方约 (703,2220) 到 (703,2311)，候选切在暗线中间，部分暗线留在后方卷指一侧。保留尖点，沿暗线靠画面左侧的外缘重描，尤其注意约 y2230–2290 的弧度和下段向粉甲左侧转弯的位置。甲尖左下斜边（约 x706–713、y2322–2334）也应沿深色线的左下外缘接至尖端，保留与下方卷指交会的尖角。② 从右侧凹口约 (740,2296) 到粉甲尖端约 (713.5,2334)，候选弧线偏右下，尤其约 y2304–2324 吃入右下方卷指的棕粉色块。保留凹口，在右侧轮廓从背景边转为遮挡边后，向左上收回到拇指红棕分界的外缘，再沿粉甲右下侧深色线的外缘收至尖端，保留卷指接缝在该边的交会。上述修正均可在父范围内落实。",
+      "candidateHash": "b649b292c223a96991821e307ec18186d62a718e8fc44d75caa2c2fdb59ce8aa",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T10-53-14-047Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T10-53-14-047Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T10-53-14-047Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:07:40.383Z",
+      "repairedCandidateHash": "d9e8086e7ccc4ccf8ae6bffd059e9f1b331ec8d8d2b043c0d23458dc169963d9"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮核对了画面左手内缘的右拇指。指根从虎口上端接入连续掌面，根部闭合处没有独立线稿。虎口至甲面上方的左侧长弧、靠躯干的右侧手外缘及其向后方卷指接缝的转折、甲尖右弧与尖端均已对照。可修偏差位于粉甲左下缘至甲尖前一段（原图约 x=705–713、y=2323–2333）。该段内侧为粉甲，外侧为卷曲指身，参考中的深色分界线有清晰宽度。edge 和 blend 显示候选在这段切进深线，左侧仍露出一条属于拇指边缘的深色线宽。将该弧向画面左侧移至深线外缘，顺着原弧接回甲尖交点，保留尖角，勿沿交点下方的卷指分界继续。该修正位于 hand 父范围内。已用同裁区叠加父稿核对右侧外缘，候选未越出父范围。",
+      "candidateHash": "d9e8086e7ccc4ccf8ae6bffd059e9f1b331ec8d8d2b043c0d23458dc169963d9",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T11-19-34-795Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T11-19-34-795Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T11-19-34-795Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/thumb/previews/2026-12-05T11-19-34-795Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:29:15.400Z",
+      "repairedCandidateHash": "d69b966e1030c37c8e7c2ebe0f7f2b0c7dc4c5e2da4c3c18b738a8d152cce671"
+    }
+  ]
+}

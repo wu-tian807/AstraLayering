@@ -1,0 +1,38 @@
+{
+  "groupId": "right_skirt_buckle_tabs/lower_buckle_tab",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服原图确认本片为图右裙摆侧第二组扣带，从袖大扣底座下方的组间斜接边（约 x2052–2088、y2396–2447）起，包含下段斜向承托布、深色挂片及三道固定跨带扣件，至挂片下尖（约 x2000、y2855）。整体叠加及原坐标局部双倍叠加、边缘图核对了组间斜接、红袖相邻的承托布外缘、三道扣件的外凸折端、左侧弧边及下尖。三道扣件之间的深色区域有连续带面，未见需挖出的真实开口、薄纱或遗漏的分离附件。下尖左侧邻近的深色斜线在原图中延续至下方裙层，候选沿挂片自身端线收边。父完成稿范围检测为零越界采样。note 已交代与上段的斜接及隐藏短搭接、裙层与袖布的前后关系、扣件折回和共同随动。",
+      "candidateHash": "e3619e6a867a869534e0bf589ed8c859b09ec5d3b9cd7a83c391613c39b8e4fc",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/previews/2026-12-05T06-04-57-017Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/previews/2026-12-05T06-04-57-017Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/right_skirt_buckle_tabs.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/previews/2026-12-05T06-04-57-017Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/previews/2026-12-05T06-04-57-017Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/lower_buckle_tab/previews/2026-12-05T06-04-57-017Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:55:47.052Z"
+    }
+  ]
+}

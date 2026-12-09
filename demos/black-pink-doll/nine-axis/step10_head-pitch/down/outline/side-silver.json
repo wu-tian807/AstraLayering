@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "crown-silhouette",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M 1347 284 C 1469 247 1596 333 1650 449",
+      "target": "M 1347 277 C 1471 237 1597 320 1650 445",
+      "weight": 2
+    },
+    {
+      "id": "sweep-silhouette",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M 1650 449 C 1711 566 1723 738 1684 899 C 1661 965 1620 1012 1564 1040",
+      "target": "M 1650 445 C 1701 547 1721 733 1689 900 C 1668 980 1624 1056 1568 1085",
+      "weight": 2
+    },
+    {
+      "id": "long-tip",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M 1665 857 C 1637 931 1566 1013 1491 1036",
+      "target": "M 1666 907 C 1631 987 1556 1072 1490 1084",
+      "weight": 2
+    },
+    {
+      "id": "middle-tip",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M 1647 846 C 1607 911 1562 938 1528 942",
+      "target": "M 1651 900 C 1612 952 1571 976 1509 984",
+      "weight": 1.8
+    },
+    {
+      "id": "crown-flow",
+      "part": "hair/side_hair/side_hair_left",
+      "source": "M 1353 315 C 1381 264 1469 278 1533 317 C 1592 352 1627 405 1650 458",
+      "target": "M 1356 327 C 1390 299 1469 302 1535 341 C 1598 377 1627 418 1652 463",
+      "weight": 1.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "parting",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1348,
+        294
+      ],
+      "target": [
+        1349,
+        309
+      ],
+      "weight": 1.8
+    },
+    {
+      "id": "silver-streak",
+      "part": "hair/side_hair/side_hair_left",
+      "source": [
+        1614,
+        809
+      ],
+      "target": [
+        1614,
+        867
+      ],
+      "weight": 1.6
+    }
+  ]
+}

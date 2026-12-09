@@ -1,0 +1,68 @@
+{
+  "groupId": "arms/arm_left/hand/ring_finger",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已对照整图定位及同一手部局部的参考、blend、edge 和父稿 edge。候选在父组范围内，父范围检查无越界。请按原图坐标修正以下可见边界。① 指根上端约 (1948,2232) 的交点落在深线内侧。将交点向上贴到拇指侧弧线与右上斜线的明确交汇处；沿拇指浅色块右侧的深线外缘向画面左侧补足线宽，从上半段弧线 (1946,2240–2270) 追到约 (1952,2278) 的折角，再沿粉色拇指甲右侧近竖线下行至约 (1951,2321)，保留折角与甲尖交接。② 从指根斜向右下到 (1982,2279)，再沿小指内侧向下弯到 (1963,2352)，候选多处压在线心或内缘。把边界朝画面右侧微移至深线靠浅色相邻结构的一缘，逐段保留上斜线转近竖、再弯向左下的变化，勿扩进线外粉色阴影。③ 拇指甲尖约 (1942,2332) 以下，沿与中指指腹分开的深线向左下复核。紧邻甲尖的一小段应补足深线外缘，再沿已吻合的弧线下行。左下约 (1919,2383–2386) 的横向小台阶切断了连续的指缘，改为顺着深线转入圆钝指尖。④ 粉色甲面下侧从约 (1934,2388) 至 (1960,2358) 的斜弧应贴着甲缘深线靠外一缘，尤其甲尖右上方目前仍有可在父稿内补足的深线。保留下方约 (1930,2386) 的小凹口。父稿在最低端及凹口处也较参考的暗线软边略收，候选已贴近父边的区段以父稿允许范围为限。甲面内部折线和指身普通明暗继续纳入连续轮廓。",
+      "candidateHash": "0a320ff55fa45ed97ff438cb856b2b1cbaaba9f93203d6c67e19afa8efc3fc66",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T10-58-29-846Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T10-58-29-846Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T10-58-29-846Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:09:50.557Z",
+      "repairedCandidateHash": "1483a99a0247ddabc2c4d5fde20592dd2b2cb9f3c17bf99508277f488637d91b"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "已按整图定位，并以参考、blend、edge 和同坐标父稿 edge 核对。指根交点、拇指侧折角和甲尖接缝、小指侧长弧、与中指相接的左下弯均已贴合可见深线外缘，候选无父组越界。剩余可修处集中在指尖底缘：原图约 x=1920–1935、y=2386–2389，左下圆钝端与凹口右侧的粉甲尖最低处，候选比父稿允许边界向上收约半个原图像素，参考可见暗色指尖边缘仍露在候选下方。把两端沿暗线外缘向下补至父稿边界，保留 x≈1930 的小凹口，并顺接右上的甲缘斜弧。相同局部的父稿 edge 显示，最低端还有少量暗边落在父范围外，属上游范围限制，当前仅补足父内可见部分。",
+      "candidateHash": "1483a99a0247ddabc2c4d5fde20592dd2b2cb9f3c17bf99508277f488637d91b",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/ring_finger/previews/2026-12-05T11-21-24-212Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:32:22.613Z",
+      "repairedCandidateHash": "ff850cad94af9d232fe083973a030ad0eec4d884d4793d75f14701106abd766e"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "id": "corners/1",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "face-edge",
+      "samples": 116,
+      "weight": 1.6,
+      "meanPixels": 11.991449410968695,
+      "maxPixels": 16.68532639186877
+    },
+    {
+      "id": "split-flow",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 19.903604878463888,
+      "maxPixels": 32.79405300696377
+    },
+    {
+      "id": "fold-ridge",
+      "samples": 54,
+      "weight": 1,
+      "meanPixels": 13.006906309201504,
+      "maxPixels": 20.919242115941238
+    },
+    {
+      "id": "cross-bed",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 17.991837699613356,
+      "maxPixels": 17.991837699613356
+    },
+    {
+      "id": "heart-bed",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 16.05847061263611,
+      "maxPixels": 16.05847061263611
+    },
+    {
+      "id": "mid-highlight",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 21.493641821663932,
+      "maxPixels": 21.493641821663932
+    }
+  ],
+  "after": [
+    {
+      "id": "face-edge",
+      "samples": 116,
+      "weight": 1.6,
+      "meanPixels": 1.5889702154987184,
+      "maxPixels": 3.3067465625908654
+    },
+    {
+      "id": "split-flow",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 3.336710044958332,
+      "maxPixels": 13.492910104876161
+    },
+    {
+      "id": "fold-ridge",
+      "samples": 54,
+      "weight": 1,
+      "meanPixels": 2.3969410140806215,
+      "maxPixels": 4.297870172646994
+    },
+    {
+      "id": "cross-bed",
+      "samples": 1,
+      "weight": 0.7,
+      "meanPixels": 5.047615254238291,
+      "maxPixels": 5.047615254238291
+    },
+    {
+      "id": "heart-bed",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 1.1519425400070853,
+      "maxPixels": 1.1519425400070853
+    },
+    {
+      "id": "mid-highlight",
+      "samples": 1,
+      "weight": 0.65,
+      "meanPixels": 1.4195637588593475,
+      "maxPixels": 1.4195637588593475
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.9,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-up-01-bangs-silver.json",
+  "visibility": [
+    {
+      "id": "face-edge",
+      "visibility": "visible"
+    },
+    {
+      "id": "split-flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "fold-ridge",
+      "visibility": "visible"
+    }
+  ]
+}

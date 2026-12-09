@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "space": "view",
+  "landmarks": [
+    {
+      "id": "outer-lash",
+      "part": "face/eyes/eye_right/upper_eyelid",
+      "source": [
+        402,
+        692
+      ],
+      "target": [
+        343.1,
+        759.72
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "lash-crown",
+      "part": "face/eyes/eye_right/upper_eyelid",
+      "source": [
+        484,
+        658
+      ],
+      "target": [
+        393.1,
+        743.34
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "inner-lash",
+      "part": "face/eyes/eye_right/upper_eyelid",
+      "source": [
+        558,
+        696
+      ],
+      "target": [
+        451.4,
+        780.46
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "outer-white-turn",
+      "part": "face/eyes/eye_right/sclera",
+      "source": [
+        433,
+        722
+      ],
+      "target": [
+        370.22,
+        785.92
+      ],
+      "visibility": "occluded",
+      "weight": 1
+    },
+    {
+      "id": "inner-white-turn",
+      "part": "face/eyes/eye_right/sclera",
+      "source": [
+        558,
+        721
+      ],
+      "target": [
+        456.19,
+        799.35
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "white-lower-arc",
+      "part": "face/eyes/eye_right/sclera",
+      "source": [
+        520,
+        769
+      ],
+      "target": [
+        439.2,
+        831.32
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "white-lower-outer",
+      "part": "face/eyes/eye_right/sclera",
+      "source": [
+        446,
+        748
+      ],
+      "target": [
+        384.16,
+        807.04
+      ],
+      "visibility": "visible",
+      "weight": 1
+    },
+    {
+      "id": "crease",
+      "part": "face/eyes/eye_right/eyelid_crease",
+      "source": [
+        505,
+        641
+      ],
+      "target": [
+        404.32,
+        732.87
+      ],
+      "visibility": "visible",
+      "weight": 1
+    }
+  ]
+}

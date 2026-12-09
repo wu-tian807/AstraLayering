@@ -1,0 +1,33 @@
+{
+  "groupId": "chest_bow/right_lower_flap",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮，chest_bow/right_lower_flap。纯衣服原图放大确认角色右侧（画面左）的白色下叠片由上展片之下的阶梯外缘、深色垂尾底边下方的白斜摆及垂尾与门襟之间的内侧白尖组成。局部红边覆盖全片，约 (1075,1368) 至 (1126,1410) 的阶梯外缘、约 (1105,1449) 至 (1264,1543) 的外侧斜摆，以及约 (1272,1515) 至 (1335,1560) 的内侧尖区下缘均贴合参考分界。门襟保持露出，结头、上展片及垂尾交界保留少量隐藏搭接。本片无可见的独立附件、薄纱或实体开口。父稿叠加与包含检查通过，越界采样为 0。note 已说明胸片、上展片及垂尾的前后关系、与结头随动及搭接职责。无须返修。",
+      "candidateHash": "81556234e7bfca8d8802d78752be4154b383b0123b40b4ed04236e688f008542",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/previews/2026-12-05T05-44-35-829Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/previews/2026-12-05T05-44-35-829Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/previews/2026-12-05T05-44-35-829Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_lower_flap/previews/2026-12-05T05-44-35-829Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:09:52.460Z"
+    }
+  ]
+}

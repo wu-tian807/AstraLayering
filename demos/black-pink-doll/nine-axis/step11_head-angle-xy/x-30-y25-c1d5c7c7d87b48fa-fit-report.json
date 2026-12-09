@@ -1,0 +1,117 @@
+{
+  "id": "corners/6",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "inner-cheek",
+      "samples": 85,
+      "weight": 2.5,
+      "meanPixels": 7.371106719019585,
+      "maxPixels": 10.425723060899454
+    },
+    {
+      "id": "taper-outer",
+      "samples": 123,
+      "weight": 2,
+      "meanPixels": 10.670553253256317,
+      "maxPixels": 12.119597067183388
+    },
+    {
+      "id": "temple-flow",
+      "samples": 51,
+      "weight": 1,
+      "meanPixels": 4.417122845282456,
+      "maxPixels": 8.454340722511375
+    },
+    {
+      "id": "tip-thread",
+      "samples": 39,
+      "weight": 0.35,
+      "meanPixels": 7.015843703240874,
+      "maxPixels": 8.691210501880233
+    },
+    {
+      "id": "temple-crown-join",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 3.704152909107163,
+      "maxPixels": 3.704152909107163
+    },
+    {
+      "id": "highlight-crest",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 6.336342158581949,
+      "maxPixels": 6.336342158581949
+    }
+  ],
+  "after": [
+    {
+      "id": "inner-cheek",
+      "samples": 85,
+      "weight": 2.5,
+      "meanPixels": 0.7680885860723556,
+      "maxPixels": 1.0900045131656657
+    },
+    {
+      "id": "taper-outer",
+      "samples": 123,
+      "weight": 2,
+      "meanPixels": 0.973627563134686,
+      "maxPixels": 1.5461812701403497
+    },
+    {
+      "id": "temple-flow",
+      "samples": 51,
+      "weight": 1,
+      "meanPixels": 2.875737217714668,
+      "maxPixels": 7.51001352292076
+    },
+    {
+      "id": "tip-thread",
+      "samples": 39,
+      "weight": 0.35,
+      "meanPixels": 1.675279970248311,
+      "maxPixels": 2.7563062707349943
+    },
+    {
+      "id": "temple-crown-join",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.16204822861952042,
+      "maxPixels": 0.16204822861952042
+    },
+    {
+      "id": "highlight-crest",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.383467042482969,
+      "maxPixels": 2.383467042482969
+    }
+  ],
+  "controls": 25,
+  "smoothness": 1.4,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-up-06-short-dark.json",
+  "visibility": [
+    {
+      "id": "inner-cheek",
+      "visibility": "visible"
+    },
+    {
+      "id": "taper-outer",
+      "visibility": "visible"
+    },
+    {
+      "id": "temple-flow",
+      "visibility": "visible"
+    },
+    {
+      "id": "tip-thread",
+      "visibility": "visible"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "groupId": "chest_bow/left_lower_flap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。需修正遮挡搭接，可见轮廓无需重画。原图确认画面右侧的阶梯外缘、深色垂尾下方的斜下摆，以及垂尾与门襟之间的白尖区同属本片，候选均覆盖。父范围检查通过，以下返修可在父范围内完成。\n1. 垂尾背后缺少跨接。边缘图中，候选从根部约 (1395,1109) 沿垂尾外长边至 (1553,1447)，再沿斜底及内长边返回圆饰旁约 (1395,1184)，基本顺着深色垂尾的可见边把尾身整个挖掉。独显显示两侧白区只在尾底下方相连，结下与圆饰旁之间露出一条直通尾身的缺口。原图两侧白区是被前方垂尾遮开的同一叠片，且 note 明确要求隐藏搭接。请将两侧轮廓适度伸入尾身背后，并在近根部跨接，保留尾底两端的窄搭接，使垂尾相对摆动时接缝不会立即露空。保持中央露出的衬衣门襟。\n2. 结头根与上展片接缝贴边。4 倍根部边缘图显示，约 (1395,1109) 至 (1405,1105) 的短根端线贴着深色结瓣下沿，未形成 note 要求的结后短搭。自 (1405,1105) 至 (1594,1365) 的候选长斜线也基本贴着上展片黑色下缘，到约 (1641,1327) 转入阶梯外缘。请把短根向结瓣背后延伸，并沿这一斜接缝向上展片背后留连续窄搭接，保留阶梯外缘起点和可见尖角。",
+      "candidateHash": "43f6e747564a91d708520b25092a8f294730fd215bf596ccf61a4132d73a1ca0",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T05-44-35-854Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T05-44-35-854Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T05-44-35-854Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T05-44-35-854Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T05-44-35-854Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:25:33.982Z",
+      "repairedCandidateHash": "2ac761b3c379e97345ca881c3c764b16e260bc37f5204c7c1385ffb26549e186"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考及局部边缘叠加确认，画面右侧阶梯外缘、垂尾下方斜下摆和门襟旁白尖区均完整覆盖，中央门襟保留。约 (1390,1103) 的根部搭入结瓣后，上展片斜接缝具连续搭接。独显与边缘图确认，深色垂尾两侧及斜底均有窄搭接，两侧在圆饰旁约 (1397,1169) 上方跨接。独显的内孔完全落在前方垂尾的遮挡区内，对应后续补全的隐藏范围。note 明确本片的相邻分界、前后遮挡及随动关系。父稿边缘对照与包含检查通过，无越界样本。",
+      "candidateHash": "2ac761b3c379e97345ca881c3c764b16e260bc37f5204c7c1385ffb26549e186",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T07-06-52-408Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T07-06-52-408Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T07-06-52-408Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_lower_flap/previews/2026-12-05T07-06-52-408Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:27:07.849Z"
+    }
+  ]
+}

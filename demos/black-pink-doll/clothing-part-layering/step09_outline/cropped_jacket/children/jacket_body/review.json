@@ -1,0 +1,98 @@
+{
+  "groupId": "cropped_jacket/jacket_body",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。当前 part 的联合轮廓无需重画，返修 jacket_body 的 note。父范围检查通过，越界采样为 0。纯衣服图与整体叠加、左右边缘图、中央边缘图核对后，衣身可见范围由两肩红色回片、翻领、左右前襟、固定齿带及短摆构成。中央叠加覆盖来自父稿的隐藏后衣身，附在同一逻辑 part 内合理。袖体、独立附件及开襟露出的内搭按可见归属核对，未发现需要扩大父稿的可见缺漏。\n1. 两肩回片与前翻领的深度分界需落到可识别的图像边界。纯衣服图图左约 x=975–1132、图右约 x=1611–1766、y=980–1055，两侧各有一块较暗的红色回片。放大可见回片靠外沿弧形翻折线接入前翻领，靠内被白领和衬衣的深色肩横缘截住。候选两侧路径同时包含回片与前部，现有 note 的“肩侧回转边及腋下侧接处”没有标出从哪条可见边落到隐藏接续，直接按路径分配深度会把露出的回片放到衬衣前。请在本 part 的 note 中明确两侧沿上述可见弧形翻折线划分前后，分界进入衣片遮挡后连续接向袖山内的肩侧和腋下搭接处。保留父稿后领至后摆在躯干、衬衣和裙腰之后，前部自翻领沿齿带至短摆在衬衣及裙腰前，中央开襟从前部露出内搭，前后共用衣身控制。\n2. 将当前 part 在图右瓣形胸饰及两侧抽带处的遮挡和随动写完整。图右 x=1720–1935、y=1360–1525 的局部原图和叠加可见，瓣形胸饰叠在前襟布底上，其上缘贴入翻领和齿带下，靠开襟处的一段被抽带压住；另一侧同样可见抽带由翻领及齿带斜边下方出来。现 note 只交代胸饰及出带点随动，遗漏胸饰与翻领、齿带、抽带间的次序，以及两侧外露带尾的独立摆动。请写明图右胸饰固定随图右前襟，翻领和齿带盖住胸饰上缘，同侧外露抽带盖住胸饰相邻边；两侧抽带藏根随各自出带点，外露带尾在前襟前独立摆动，衣身布底在附件下保持连续。沿对应齿带斜边定位藏根到外露带身的分界。",
+      "candidateHash": "4d3b0408d923aa1a5b945772374f95d9d72ce59dd83823a35c88adde34876a91",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-7.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T05-44-35-858Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:29:28.355Z",
+      "repairedCandidateHash": "4d3b0408d923aa1a5b945772374f95d9d72ce59dd83823a35c88adde34876a91"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，局部返修。整体叠加及左右分区边缘图核对了肩口回片、翻领、前襟、齿带、短摆及袖山交界。中央叠加覆盖与父稿继承的隐藏后衣身一致，按当前 note 将后衣身置于内搭之后，前部开襟露出衬衣和裙腰。肩口前后分界及抽带随动已在本 part 的 note 中交代。父范围检查越界采样为 0。\n图右瓣形胸饰外侧轮廓遗漏，约 x=1888–1935、y=1380–1475。纯衣服图上白色瓣形胸饰从翻领下露出，向图右越过前襟与袖山之间的布面分界，再沿圆弧回到前襟。3 倍叠加和右侧边缘图显示，当前衣身的近竖直边直接切过胸饰，露在袖山前的右侧白瓣未纳入衣身。现有 note 已确认胸饰固定随图右前襟。请把越出布面的实际可见白瓣外轮廓并入衣身覆盖，沿白瓣与后方袖布交界的圆弧描边，在上端接入翻领下的遮挡，保留附件下连续的衣身布底及原袖山分界。该处在父组范围内，局部修正即可，无需重画整个衣身。",
+      "candidateHash": "4d3b0408d923aa1a5b945772374f95d9d72ce59dd83823a35c88adde34876a91",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/jacket_body/previews/2026-12-05T07-07-37-598Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:28:31.879Z",
+      "repairedCandidateHash": "4d3b0408d923aa1a5b945772374f95d9d72ce59dd83823a35c88adde34876a91"
+    }
+  ]
+}

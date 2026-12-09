@@ -1,0 +1,620 @@
+{
+  "version": 2,
+  "document": "nine-axis/step09_head-accessories/character-nine-axis.kra",
+  "parts": [
+    {
+      "id": "neck",
+      "uuid": "744d3b6b-6492-497d-a2e9-2b0feb89840c",
+      "textureBounds": [
+        1190,
+        874,
+        317,
+        223
+      ]
+    },
+    {
+      "id": "face/ears/ear_left",
+      "uuid": "22a97945-4cbd-4e80-9021-c84efbfa2c39",
+      "textureBounds": [
+        1519,
+        754,
+        96,
+        138
+      ]
+    },
+    {
+      "id": "face/ears/ear_right",
+      "uuid": "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b",
+      "textureBounds": [
+        1083,
+        757,
+        90,
+        131
+      ]
+    },
+    {
+      "id": "face/face_base",
+      "uuid": "6602669b-f0ef-4fa4-9927-8af912b80032",
+      "textureBounds": [
+        1106,
+        468,
+        484,
+        519
+      ]
+    },
+    {
+      "id": "face/mouth/mouth_interior",
+      "uuid": "d9adc1cf-8989-448b-9558-992dd2e1e21f",
+      "textureBounds": [
+        1309,
+        885,
+        74,
+        67
+      ]
+    },
+    {
+      "id": "face/mouth/tongue",
+      "uuid": "d4b06539-338d-4189-b21b-b98a26c9aa92",
+      "textureBounds": [
+        1316,
+        898,
+        60,
+        24
+      ]
+    },
+    {
+      "id": "face/mouth/lower_teeth",
+      "uuid": "8829ef52-671d-4376-839f-5ab6041e85dc",
+      "textureBounds": [
+        1320,
+        923,
+        53,
+        13
+      ]
+    },
+    {
+      "id": "face/mouth/upper_teeth",
+      "uuid": "b1d43188-5e51-4771-b702-9c42edef9e3a",
+      "textureBounds": [
+        1317,
+        878,
+        59,
+        15
+      ]
+    },
+    {
+      "id": "face/mouth/lower_lip",
+      "uuid": "527c273c-abc3-4b34-8283-eb6358a54f34",
+      "textureBounds": [
+        1310,
+        891,
+        72,
+        32
+      ]
+    },
+    {
+      "id": "face/mouth/upper_lip",
+      "uuid": "2d97a4df-f8f3-4373-8e80-b68166f92bfd",
+      "textureBounds": [
+        1310,
+        884,
+        72,
+        9
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/sclera",
+      "uuid": "3ea88526-af44-45ac-b4c1-0140ed68e56d",
+      "textureBounds": [
+        1411,
+        723,
+        142,
+        103
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/iris",
+      "uuid": "e7054177-841a-4096-aed4-f2e766f9bb3b",
+      "textureBounds": [
+        1428,
+        714,
+        88,
+        112
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/highlight",
+      "uuid": "739e64ad-e30b-4fcc-9045-a06956e12708",
+      "textureBounds": [
+        1441,
+        738,
+        13,
+        14
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/lower_eyelashes",
+      "uuid": "14a2848e-9087-4348-b714-472c347e860b",
+      "textureBounds": [
+        1512,
+        813,
+        11,
+        7
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/eyelid_crease",
+      "uuid": "e0d71e01-3114-43ef-bb29-d2b86bb2e65f",
+      "textureBounds": [
+        1415,
+        696,
+        97,
+        21
+      ]
+    },
+    {
+      "id": "face/eyes/eye_right/sclera",
+      "uuid": "de379739-4579-4e90-a7ac-5a070e7868bd",
+      "textureBounds": [
+        1144,
+        724,
+        130,
+        102
+      ]
+    },
+    {
+      "id": "face/eyes/eye_right/iris",
+      "uuid": "9c4c0b75-3806-4100-84d0-ed95427cabb5",
+      "textureBounds": [
+        1172,
+        720,
+        90,
+        111
+      ]
+    },
+    {
+      "id": "face/eyes/eye_right/highlight",
+      "uuid": "f74e8251-342a-488f-8c33-cd1221faba19",
+      "textureBounds": [
+        1189,
+        731,
+        67,
+        19
+      ]
+    },
+    {
+      "id": "face/eyes/eye_right/eyelid_crease",
+      "uuid": "fcdaeac2-ceae-410d-ab10-d240790917b5",
+      "textureBounds": [
+        1166,
+        695,
+        105,
+        25
+      ]
+    },
+    {
+      "id": "face/eyes/eye_right/upper_eyelid",
+      "uuid": "37352e3e-79a9-4647-ad28-23ac4cbd0081",
+      "textureBounds": [
+        1114,
+        710,
+        165,
+        89
+      ]
+    },
+    {
+      "id": "face/eyebrows/eyebrow_left",
+      "uuid": "92d04d71-7369-498e-b450-d300d50919a1",
+      "textureBounds": [
+        1420,
+        618,
+        109,
+        23
+      ]
+    },
+    {
+      "id": "face/eyebrows/eyebrow_right",
+      "uuid": "2ec446b2-7c45-4618-a2cc-4072317b5804",
+      "textureBounds": [
+        1135,
+        624,
+        129,
+        20
+      ]
+    },
+    {
+      "id": "face/eyes/eye_left/upper_eyelid",
+      "uuid": "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52",
+      "textureBounds": [
+        1409,
+        703,
+        174,
+        94
+      ]
+    },
+    {
+      "id": "face/jaw_line",
+      "uuid": "2d3251d0-a5cd-411f-9442-b27687819d26",
+      "textureBounds": [
+        1143,
+        829,
+        410,
+        158
+      ]
+    },
+    {
+      "id": "face/jaw_mask",
+      "uuid": "a6ee2982-a1ff-4e2d-bd09-d983e9cb092e",
+      "textureBounds": [
+        1141,
+        835,
+        409,
+        183
+      ]
+    },
+    {
+      "id": "face/chin_projection",
+      "uuid": "467ebc66-a82b-40df-aa70-90771ed3530e",
+      "textureBounds": [
+        1178,
+        884,
+        334,
+        154
+      ],
+      "shadow": {
+        "casters": [
+          "face/face_base"
+        ],
+        "receivers": [
+          "neck"
+        ]
+      }
+    },
+    {
+      "id": "hair/bangs/lock_right",
+      "uuid": "a72017ec-82d4-4c8c-88cb-c81e3987e151",
+      "textureBounds": [
+        1109,
+        308,
+        260,
+        433
+      ]
+    },
+    {
+      "id": "hair/bangs/lock_left",
+      "uuid": "f183a91e-910b-4592-92f0-78608a35f9d7",
+      "textureBounds": [
+        1354,
+        343,
+        251,
+        383
+      ]
+    },
+    {
+      "id": "hair/bangs/lock_center/main_lock",
+      "uuid": "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee",
+      "textureBounds": [
+        1309,
+        351,
+        136,
+        368
+      ]
+    },
+    {
+      "id": "hair/bangs/lock_center/arc_lock",
+      "uuid": "7d21ce68-f34f-4e68-be1b-066c61ff3b37",
+      "textureBounds": [
+        1267,
+        301,
+        101,
+        309
+      ]
+    },
+    {
+      "id": "hair/bangs/shadow_dark_face",
+      "uuid": "d07794e5-dc08-46d8-817f-5f8c85856386",
+      "textureBounds": [
+        1065,
+        435,
+        307,
+        319
+      ],
+      "shadow": {
+        "casters": [
+          "hair/bangs/lock_right"
+        ],
+        "receivers": [
+          "face/face_base"
+        ]
+      }
+    },
+    {
+      "id": "hair/bangs/shadow_center_face",
+      "uuid": "7cf0d454-581f-4593-84e8-a6a2b6a94203",
+      "textureBounds": [
+        1311,
+        438,
+        139,
+        294
+      ],
+      "shadow": {
+        "casters": [
+          "hair/bangs/lock_center/main_lock"
+        ],
+        "receivers": [
+          "face/face_base"
+        ]
+      }
+    },
+    {
+      "id": "hair/bangs/shadow_silver_face",
+      "uuid": "f18f2412-20b9-4ba1-be89-ae9f61ca2baf",
+      "textureBounds": [
+        1417,
+        431,
+        226,
+        326
+      ],
+      "shadow": {
+        "casters": [
+          "hair/bangs/lock_left"
+        ],
+        "receivers": [
+          "face/face_base"
+        ]
+      }
+    },
+    {
+      "id": "hair/side_hair/side_hair_right",
+      "uuid": "3c83e287-e525-4c9b-baf9-b60059b7deb1",
+      "textureBounds": [
+        983,
+        278,
+        361,
+        783
+      ]
+    },
+    {
+      "id": "hair/side_hair/side_hair_left",
+      "uuid": "20ad902d-83f1-4eae-bae8-78ef7c5b1121",
+      "textureBounds": [
+        1345,
+        278,
+        358,
+        765
+      ]
+    },
+    {
+      "id": "hair/back_hair",
+      "uuid": "72e46c61-1947-451b-9ced-c52f5104e21c",
+      "textureBounds": [
+        1000,
+        274,
+        683,
+        742
+      ]
+    },
+    {
+      "id": "hair/front_side_hair/front_side_hair_right",
+      "uuid": "082faa35-7954-4793-8873-83ad71ed13f9",
+      "textureBounds": [
+        1042,
+        299,
+        298,
+        584
+      ]
+    },
+    {
+      "id": "hair/front_side_hair/front_side_hair_left",
+      "uuid": "5179c156-476c-4f09-a1c3-845556c41085",
+      "textureBounds": [
+        1337,
+        280,
+        332,
+        606
+      ]
+    },
+    {
+      "id": "hair/front_side_hair/shadow_right_cheek",
+      "uuid": "78793aae-d473-41dc-b0b8-88b515be6b5c",
+      "textureBounds": [
+        1040,
+        666,
+        165,
+        236
+      ],
+      "shadow": {
+        "casters": [
+          "hair/front_side_hair/front_side_hair_right"
+        ],
+        "receivers": [
+          "face/face_base"
+        ]
+      }
+    },
+    {
+      "id": "hair/front_side_hair/shadow_left_cheek",
+      "uuid": "b60eb813-8887-4da1-b182-b15c43cae074",
+      "textureBounds": [
+        1478,
+        668,
+        194,
+        235
+      ],
+      "shadow": {
+        "casters": [
+          "hair/front_side_hair/front_side_hair_left"
+        ],
+        "receivers": [
+          "face/face_base"
+        ]
+      }
+    },
+    {
+      "id": "hair/ahoge",
+      "uuid": "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33",
+      "textureBounds": [
+        1234,
+        129,
+        270,
+        178
+      ]
+    },
+    {
+      "id": "hair/ponytail/ponytail_right/main_lock",
+      "uuid": "45aee463-4f15-4682-ab5a-fb63a93f2b1c",
+      "textureBounds": [
+        816,
+        570,
+        226,
+        1110
+      ]
+    },
+    {
+      "id": "hair/ponytail/ponytail_right/outer_lock",
+      "uuid": "8663bf4b-d654-40f1-acf6-39dec85c618b",
+      "textureBounds": [
+        745,
+        599,
+        228,
+        866
+      ]
+    },
+    {
+      "id": "hair/ponytail/ponytail_left/main_lock",
+      "uuid": "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68",
+      "textureBounds": [
+        1660,
+        621,
+        217,
+        1055
+      ]
+    },
+    {
+      "id": "hair/ponytail/ponytail_left/outer_lock",
+      "uuid": "b28e7bd9-759f-47b8-aafb-a6e9d698a551",
+      "textureBounds": [
+        1687,
+        625,
+        250,
+        833
+      ]
+    },
+    {
+      "id": "head_accessories/hair_clip/hair_clip_upper",
+      "uuid": "77fef9ef-da1c-4f8a-86bc-a2bd6d0ce686",
+      "textureBounds": [
+        1500,
+        473,
+        108,
+        116
+      ]
+    },
+    {
+      "id": "head_accessories/hair_clip/hair_clip_lower",
+      "uuid": "b6786b57-b967-4d8d-a8b7-2f0a85eadd23",
+      "textureBounds": [
+        1530,
+        593,
+        84,
+        95
+      ]
+    },
+    {
+      "id": "head_accessories/hair_clip/shadow_upper",
+      "uuid": "15c98617-2d46-459a-acb9-47dbbbcb2a04",
+      "textureBounds": [
+        1502,
+        477,
+        108,
+        119
+      ],
+      "shadow": {
+        "casters": [
+          "head_accessories/hair_clip/hair_clip_upper"
+        ],
+        "receivers": [
+          "hair/bangs/lock_left"
+        ]
+      }
+    },
+    {
+      "id": "head_accessories/hair_clip/shadow_lower",
+      "uuid": "03d59598-e66a-4a3b-a79c-aac886836272",
+      "textureBounds": [
+        1531,
+        597,
+        86,
+        93
+      ],
+      "shadow": {
+        "casters": [
+          "head_accessories/hair_clip/hair_clip_lower"
+        ],
+        "receivers": [
+          "hair/bangs/lock_left"
+        ]
+      }
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/front_panel",
+      "uuid": "30eaf6c2-b6cc-4143-8b00-7b6bc127afb6",
+      "textureBounds": [
+        936,
+        447,
+        148,
+        186
+      ]
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+      "uuid": "b77dab6f-d734-4587-ad9a-cd25e51f1b5c",
+      "textureBounds": [
+        795,
+        488,
+        290,
+        294
+      ]
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "uuid": "72f41971-0568-42e7-8788-32726f788d72",
+      "textureBounds": [
+        1605,
+        443,
+        141,
+        184
+      ]
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "uuid": "4788fb8f-96b0-46fa-acda-39b8c2f4bd41",
+      "textureBounds": [
+        1618,
+        482,
+        269,
+        299
+      ]
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/rear_pleat",
+      "uuid": "f5470601-7556-4156-b946-e84a7dc298e5",
+      "textureBounds": [
+        1666,
+        542,
+        159,
+        214
+      ]
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/rear_pleat",
+      "uuid": "e758a979-b9f1-4b3c-80cb-a199e2e745f2",
+      "textureBounds": [
+        866,
+        542,
+        159,
+        214
+      ]
+    }
+  ]
+}

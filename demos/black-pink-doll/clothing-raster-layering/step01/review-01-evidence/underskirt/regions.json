@@ -1,0 +1,62 @@
+{
+  "image": "clothing-raster-layering/step01/workspace/independent-review/evidence-underskirt.png",
+  "reference": "clothing-part-layering/references/clothing.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "clothing-raster-layering/step01/review-01-evidence/underskirt/marked.png",
+  "manifest": "clothing-raster-layering/step01/review-01-evidence/underskirt/regions.json",
+  "regions": [
+    {
+      "id": "R03",
+      "bounds": [
+        520,
+        2790,
+        1707,
+        339
+      ],
+      "layers": [
+        "038  underskirt",
+        "040  skirt_lower_tier"
+      ],
+      "description": "白裙褶上描出了深色长裙卷口的锯形横界，合成中部分白褶仍有重边。",
+      "crop": [
+        498,
+        2768,
+        1751,
+        383
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-01-evidence/underskirt/R03-current.png",
+        "reference": "clothing-raster-layering/step01/review-01-evidence/underskirt/R03-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-01-evidence/underskirt/R03-comparison.png"
+      }
+    },
+    {
+      "id": "R04",
+      "bounds": [
+        968,
+        2214,
+        806,
+        193
+      ],
+      "layers": [
+        "038  underskirt"
+      ],
+      "description": "补全的腰根边两端深厚，中间长段突然变成裸浅边，边线接不上。",
+      "crop": [
+        946,
+        2192,
+        850,
+        237
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-01-evidence/underskirt/R04-current.png",
+        "reference": "clothing-raster-layering/step01/review-01-evidence/underskirt/R04-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-01-evidence/underskirt/R04-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

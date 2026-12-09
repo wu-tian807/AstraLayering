@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "landmarks": [
+    {
+      "id": "cleft",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1573,
+        605
+      ],
+      "target": [
+        1622.31,
+        600.46
+      ],
+      "weight": 2
+    },
+    {
+      "id": "tip",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1580,
+        681
+      ],
+      "target": [
+        1616.84,
+        673.52
+      ],
+      "weight": 2
+    },
+    {
+      "id": "outer-left",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1532,
+        625
+      ],
+      "target": [
+        1593.88,
+        619.04
+      ],
+      "weight": 2
+    },
+    {
+      "id": "outer-right",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1613,
+        620
+      ],
+      "target": [
+        1645.56,
+        615.46
+      ],
+      "weight": 2
+    },
+    {
+      "id": "left-crown",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1553,
+        598
+      ],
+      "target": [
+        1610.62,
+        593.43
+      ],
+      "weight": 1
+    },
+    {
+      "id": "right-crown",
+      "part": "head_accessories/hair_clip/hair_clip_lower",
+      "source": [
+        1591,
+        595
+      ],
+      "target": [
+        1634.95,
+        591.12
+      ],
+      "weight": 1
+    }
+  ]
+}

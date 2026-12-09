@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_drawcords/right_drawcord",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服图确认角色右侧（图左）翻领下有前方长带尾及固定黄端头，靠开襟一侧有被长尾压住的短白尾，两尾均位于红色前襟前。原图局部及 4 倍边缘图覆盖 x=819–990、y=1415–1731，核对了齿带下沿的斜向出带边、两尾外缘、短尾底边、长尾及黄端头底角，以及短尾下方露出的红襟缺口。候选的联合轮廓覆盖两尾及端头，保留缺口，落在各自的外轮廓线上。父稿叠图确认翻领和齿带后有藏根范围，候选范围检查为零越界。note 已记录两尾的遮挡、随动及隐藏搭接关系。",
+      "candidateHash": "116208e9120ec1209a135927dee39165587f75a3c5be6e3190eafd672e120800",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/previews/2026-12-05T05-44-35-880Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/previews/2026-12-05T05-44-35-880Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_drawcords.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/previews/2026-12-05T05-44-35-880Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_drawcords/children/right_drawcord/previews/2026-12-05T05-44-35-880Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:34:11.234Z"
+    }
+  ]
+}

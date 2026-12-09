@@ -1,0 +1,18 @@
+{
+  "groupId": "head_accessories/hair_clip",
+  "groups": [
+    {
+      "id": "head_accessories/hair_clip/hair_clip_upper",
+      "kind": "part",
+      "name": "hair_clip_upper",
+      "note": "角色左侧（画面右侧）银白刘海表面上方的整件深色交叉发夹。两条夹片在中心叠压，叠压处无发丝穿过，下端与心形发饰之间露出刘海。两条夹片作为一个刚性单元，随所附着的刘海局部形变和头部转动、俯仰。"
+    },
+    {
+      "id": "head_accessories/hair_clip/hair_clip_lower",
+      "kind": "part",
+      "name": "hair_clip_lower",
+      "note": "同侧银白刘海表面下方的整件红色心形发饰，范围从上方双瓣到下方尖端，上缘与交叉发夹之间可见刘海间隙。心形本体、深色边缘和表面高光归在同一件内，随所附着的刘海局部形变和头部转动、俯仰。"
+    }
+  ],
+  "note": "父稿独显与正面参考叠加对应角色左侧（画面右侧）刘海上的两个完整轮廓。放大可见上方交叉发夹与下方心形发饰之间露出刘海，各自贴附于刘海表面，按上下登记为两件可见的整件 part。"
+}

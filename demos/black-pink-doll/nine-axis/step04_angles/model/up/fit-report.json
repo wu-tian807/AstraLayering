@@ -1,0 +1,340 @@
+{
+  "id": "warp/face_base_pitch",
+  "x": 0,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "chin-right",
+      "samples": 24,
+      "weight": 1.1,
+      "meanPixels": 6.119173403769121,
+      "maxPixels": 7.109822561512764
+    },
+    {
+      "id": "jaw-right-lower",
+      "samples": 53,
+      "weight": 1,
+      "meanPixels": 3.112623342276845,
+      "maxPixels": 4.890024893325308
+    },
+    {
+      "id": "jaw-right-outer",
+      "samples": 37,
+      "weight": 0.8,
+      "meanPixels": 3.6843244397565043,
+      "maxPixels": 4.127097579532939
+    },
+    {
+      "id": "cheek-right-lower",
+      "samples": 32,
+      "weight": 0.24,
+      "meanPixels": 2.3713468058905525,
+      "maxPixels": 3.233568921515735
+    },
+    {
+      "id": "cheek-right-upper",
+      "samples": 55,
+      "weight": 0.36,
+      "meanPixels": 2.0971129559776696,
+      "maxPixels": 4.471262099859157
+    },
+    {
+      "id": "temple-right",
+      "samples": 50,
+      "weight": 0.36,
+      "meanPixels": 4.724064998130576,
+      "maxPixels": 5.5110969550942785
+    },
+    {
+      "id": "forehead-corner-right",
+      "samples": 61,
+      "weight": 0.36,
+      "meanPixels": 9.967374334513337,
+      "maxPixels": 14.372747703158284
+    },
+    {
+      "id": "forehead-arc-right",
+      "samples": 52,
+      "weight": 0.36,
+      "meanPixels": 17.412583308773627,
+      "maxPixels": 19.69091915250084
+    },
+    {
+      "id": "forehead-crown",
+      "samples": 72,
+      "weight": 0.42,
+      "meanPixels": 19.920548842699343,
+      "maxPixels": 20.10499720291896
+    },
+    {
+      "id": "forehead-arc-left",
+      "samples": 50,
+      "weight": 0.36,
+      "meanPixels": 18.63435615635296,
+      "maxPixels": 19.89655228113884
+    },
+    {
+      "id": "forehead-corner-left",
+      "samples": 45,
+      "weight": 0.36,
+      "meanPixels": 17.244511148347986,
+      "maxPixels": 18.239696215072605
+    },
+    {
+      "id": "temple-left",
+      "samples": 65,
+      "weight": 0.36,
+      "meanPixels": 10.55711645291345,
+      "maxPixels": 18.239696215072605
+    },
+    {
+      "id": "cheek-left-upper",
+      "samples": 38,
+      "weight": 0.36,
+      "meanPixels": 1.6444211902950578,
+      "maxPixels": 2.5408278864324583
+    },
+    {
+      "id": "cheek-left-lower",
+      "samples": 51,
+      "weight": 0.24,
+      "meanPixels": 2.005275531976545,
+      "maxPixels": 3.563646293146065
+    },
+    {
+      "id": "ear-root-left-transition",
+      "samples": 16,
+      "weight": 0.13,
+      "meanPixels": 4.68525117083164,
+      "maxPixels": 6.546168589448715
+    },
+    {
+      "id": "jaw-left-outer",
+      "samples": 40,
+      "weight": 1,
+      "meanPixels": 2.5999765655753677,
+      "maxPixels": 4.355701543804857
+    },
+    {
+      "id": "jaw-left-lower",
+      "samples": 40,
+      "weight": 1,
+      "meanPixels": 3.155094988647183,
+      "maxPixels": 6.852302194355598
+    },
+    {
+      "id": "chin-left",
+      "samples": 21,
+      "weight": 1.1,
+      "meanPixels": 6.494433307930048,
+      "maxPixels": 7.109822561512764
+    }
+  ],
+  "after": [
+    {
+      "id": "chin-right",
+      "samples": 24,
+      "weight": 1.1,
+      "meanPixels": 0.6861052907532373,
+      "maxPixels": 1.2056944044953664
+    },
+    {
+      "id": "jaw-right-lower",
+      "samples": 53,
+      "weight": 1,
+      "meanPixels": 1.0224159960251067,
+      "maxPixels": 1.6364499885122936
+    },
+    {
+      "id": "jaw-right-outer",
+      "samples": 37,
+      "weight": 0.8,
+      "meanPixels": 0.8184050848029155,
+      "maxPixels": 1.1104474394257915
+    },
+    {
+      "id": "cheek-right-lower",
+      "samples": 32,
+      "weight": 0.24,
+      "meanPixels": 1.8377965310261057,
+      "maxPixels": 3.209382119120524
+    },
+    {
+      "id": "cheek-right-upper",
+      "samples": 55,
+      "weight": 0.36,
+      "meanPixels": 1.2111771510041986,
+      "maxPixels": 3.209382119120524
+    },
+    {
+      "id": "temple-right",
+      "samples": 50,
+      "weight": 0.36,
+      "meanPixels": 0.8396624737797163,
+      "maxPixels": 1.7085105528407873
+    },
+    {
+      "id": "forehead-corner-right",
+      "samples": 61,
+      "weight": 0.36,
+      "meanPixels": 0.6559189364276624,
+      "maxPixels": 1.4758181001179458
+    },
+    {
+      "id": "forehead-arc-right",
+      "samples": 52,
+      "weight": 0.36,
+      "meanPixels": 0.5195897814037457,
+      "maxPixels": 0.789081330799535
+    },
+    {
+      "id": "forehead-crown",
+      "samples": 72,
+      "weight": 0.42,
+      "meanPixels": 0.3047906645685146,
+      "maxPixels": 0.7740643027990227
+    },
+    {
+      "id": "forehead-arc-left",
+      "samples": 50,
+      "weight": 0.36,
+      "meanPixels": 0.722942125822336,
+      "maxPixels": 1.7360217384259218
+    },
+    {
+      "id": "forehead-corner-left",
+      "samples": 45,
+      "weight": 0.36,
+      "meanPixels": 1.3096196007190406,
+      "maxPixels": 3.1226870849639794
+    },
+    {
+      "id": "temple-left",
+      "samples": 65,
+      "weight": 0.36,
+      "meanPixels": 1.445282206578439,
+      "maxPixels": 3.1226870849639794
+    },
+    {
+      "id": "cheek-left-upper",
+      "samples": 38,
+      "weight": 0.36,
+      "meanPixels": 0.8041946548453032,
+      "maxPixels": 1.8309493385235713
+    },
+    {
+      "id": "cheek-left-lower",
+      "samples": 51,
+      "weight": 0.24,
+      "meanPixels": 1.3052205452702839,
+      "maxPixels": 3.795791989842636
+    },
+    {
+      "id": "ear-root-left-transition",
+      "samples": 16,
+      "weight": 0.13,
+      "meanPixels": 3.9707168277091576,
+      "maxPixels": 6.865278250862765
+    },
+    {
+      "id": "jaw-left-outer",
+      "samples": 40,
+      "weight": 1,
+      "meanPixels": 1.2824955975647412,
+      "maxPixels": 2.946528292129855
+    },
+    {
+      "id": "jaw-left-lower",
+      "samples": 40,
+      "weight": 1,
+      "meanPixels": 1.9098717963301097,
+      "maxPixels": 2.946528292129855
+    },
+    {
+      "id": "chin-left",
+      "samples": 21,
+      "weight": 1.1,
+      "meanPixels": 1.1557760325805684,
+      "maxPixels": 2.6970482328516576
+    }
+  ],
+  "controls": 25,
+  "smoothness": 0.9,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step04_angles/model/up/face-trace.json",
+  "visibility": [
+    {
+      "id": "chin-right",
+      "visibility": "visible"
+    },
+    {
+      "id": "jaw-right-lower",
+      "visibility": "visible"
+    },
+    {
+      "id": "jaw-right-outer",
+      "visibility": "visible"
+    },
+    {
+      "id": "cheek-right-lower",
+      "visibility": "occluded"
+    },
+    {
+      "id": "cheek-right-upper",
+      "visibility": "occluded"
+    },
+    {
+      "id": "temple-right",
+      "visibility": "occluded"
+    },
+    {
+      "id": "forehead-corner-right",
+      "visibility": "occluded"
+    },
+    {
+      "id": "forehead-arc-right",
+      "visibility": "occluded"
+    },
+    {
+      "id": "forehead-crown",
+      "visibility": "occluded"
+    },
+    {
+      "id": "forehead-arc-left",
+      "visibility": "occluded"
+    },
+    {
+      "id": "forehead-corner-left",
+      "visibility": "occluded"
+    },
+    {
+      "id": "temple-left",
+      "visibility": "occluded"
+    },
+    {
+      "id": "cheek-left-upper",
+      "visibility": "occluded"
+    },
+    {
+      "id": "cheek-left-lower",
+      "visibility": "occluded"
+    },
+    {
+      "id": "ear-root-left-transition",
+      "visibility": "occluded"
+    },
+    {
+      "id": "jaw-left-outer",
+      "visibility": "visible"
+    },
+    {
+      "id": "jaw-left-lower",
+      "visibility": "visible"
+    },
+    {
+      "id": "chin-left",
+      "visibility": "visible"
+    }
+  ]
+}

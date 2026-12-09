@@ -1,0 +1,128 @@
+{
+  "id": "corners/11",
+  "x": 30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "top-left",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.548852751096703,
+      "maxPixels": 12.548852751096703
+    },
+    {
+      "id": "top-right",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.238083746947941,
+      "maxPixels": 12.238083746947941
+    },
+    {
+      "id": "bottom-left",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.603459673174877,
+      "maxPixels": 12.603459673174877
+    },
+    {
+      "id": "bottom-right",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.575435978459158,
+      "maxPixels": 12.575435978459158
+    },
+    {
+      "id": "outside-top",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 11.795115865340383,
+      "maxPixels": 11.795115865340383
+    },
+    {
+      "id": "outside-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.007039884999958,
+      "maxPixels": 12.007039884999958
+    },
+    {
+      "id": "inside-top",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.056948061519487,
+      "maxPixels": 12.056948061519487
+    },
+    {
+      "id": "inside-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 11.759471161645227,
+      "maxPixels": 11.759471161645227
+    }
+  ],
+  "after": [
+    {
+      "id": "top-left",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.1717077914023396,
+      "maxPixels": 0.1717077914023396
+    },
+    {
+      "id": "top-right",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.06229545234861064,
+      "maxPixels": 0.06229545234861064
+    },
+    {
+      "id": "bottom-left",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.2302406648747194,
+      "maxPixels": 0.2302406648747194
+    },
+    {
+      "id": "bottom-right",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.09047186837929873,
+      "maxPixels": 0.09047186837929873
+    },
+    {
+      "id": "outside-top",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.10689060855411912,
+      "maxPixels": 0.10689060855411912
+    },
+    {
+      "id": "outside-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.1037605065299695,
+      "maxPixels": 0.1037605065299695
+    },
+    {
+      "id": "inside-top",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.5828401583927273,
+      "maxPixels": 0.5828401583927273
+    },
+    {
+      "id": "inside-bottom",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.42060569093814554,
+      "maxPixels": 0.42060569093814554
+    }
+  ],
+  "controls": 9,
+  "smoothness": 1.8,
+  "occludedWeightScale": 1,
+  "corner": "right-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/right-up-11-clip-cross.json",
+  "visibility": []
+}

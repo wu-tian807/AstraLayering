@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "露出发壳后向下的外缘",
+      "part": "hair/ponytail/ponytail_right/outer_lock",
+      "source": "M 883 908 C 869 958 842 1009 816 1060 C 776 1145 754 1212 747 1293",
+      "target": "M 1060 934 C 1049 985 1021 1041 1006 1097 C 985 1160 976 1238 970 1293",
+      "weight": 1.7,
+      "visibility": "visible"
+    },
+    {
+      "id": "长束色带朝末端延伸",
+      "part": "hair/ponytail/ponytail_right/outer_lock",
+      "source": "M 901 933 C 878 994 841 1064 813 1148 C 798 1200 792 1255 789 1300",
+      "target": "M 1080 947 C 1068 1011 1039 1074 1012 1148 C 1003 1199 992 1256 990 1300",
+      "weight": 0.9,
+      "visibility": "visible"
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "远侧扎点在发壳后",
+      "part": "hair/ponytail/ponytail_right/main_lock",
+      "source": [
+        1019,
+        584
+      ],
+      "target": [
+        1091,
+        606
+      ],
+      "weight": 1.5,
+      "visibility": "occluded"
+    },
+    {
+      "id": "外束藏根",
+      "part": "hair/ponytail/ponytail_right/outer_lock",
+      "source": [
+        959,
+        607
+      ],
+      "target": [
+        1061,
+        629
+      ],
+      "weight": 0.95,
+      "visibility": "occluded"
+    },
+    {
+      "id": "耳后束宽中点",
+      "part": "hair/ponytail/ponytail_right/main_lock",
+      "source": [
+        956,
+        748
+      ],
+      "target": [
+        1091,
+        753
+      ],
+      "weight": 0.95,
+      "visibility": "occluded"
+    },
+    {
+      "id": "主束落向肩后",
+      "part": "hair/ponytail/ponytail_right/main_lock",
+      "source": [
+        947,
+        992
+      ],
+      "target": [
+        1113,
+        994
+      ],
+      "weight": 1.05,
+      "visibility": "occluded"
+    },
+    {
+      "id": "画外主尖外推",
+      "part": "hair/ponytail/ponytail_right/main_lock",
+      "source": [
+        887,
+        1677
+      ],
+      "target": [
+        1108,
+        1677
+      ],
+      "weight": 1.05,
+      "visibility": "occluded"
+    },
+    {
+      "id": "画外内尖外推",
+      "part": "hair/ponytail/ponytail_right/main_lock",
+      "source": [
+        948,
+        1628
+      ],
+      "target": [
+        1167,
+        1628
+      ],
+      "weight": 0.84,
+      "visibility": "occluded"
+    },
+    {
+      "id": "画外外束终点",
+      "part": "hair/ponytail/ponytail_right/outer_lock",
+      "source": [
+        904,
+        1461
+      ],
+      "target": [
+        1125,
+        1461
+      ],
+      "weight": 0.8,
+      "visibility": "occluded"
+    }
+  ]
+}

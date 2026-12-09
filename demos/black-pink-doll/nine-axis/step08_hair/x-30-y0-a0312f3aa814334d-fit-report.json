@@ -1,0 +1,117 @@
+{
+  "id": "warp/remaining/ahoge",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "冷光上方的外弧",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 60.30057186214352,
+      "maxPixels": 63.17851146040194
+    },
+    {
+      "id": "弯钩外端",
+      "samples": 48,
+      "weight": 1.3,
+      "meanPixels": 44.41120920750377,
+      "maxPixels": 50.21952103385955
+    },
+    {
+      "id": "内弧回转",
+      "samples": 128,
+      "weight": 1.03,
+      "meanPixels": 65.63615003916578,
+      "maxPixels": 85.29491929233579
+    },
+    {
+      "id": "连到发旋的尾段",
+      "samples": 67,
+      "weight": 1.08,
+      "meanPixels": 60.80216726105934,
+      "maxPixels": 66.06810527915256
+    },
+    {
+      "id": "发冠锚点",
+      "samples": 1,
+      "weight": 2.4,
+      "meanPixels": 68.02936401722765,
+      "maxPixels": 68.02936401722765
+    },
+    {
+      "id": "顶部峰值",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 58.03449011864172,
+      "maxPixels": 58.03449011864172
+    }
+  ],
+  "after": [
+    {
+      "id": "冷光上方的外弧",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 1.562099574903338,
+      "maxPixels": 3.055314665365155
+    },
+    {
+      "id": "弯钩外端",
+      "samples": 48,
+      "weight": 1.3,
+      "meanPixels": 2.0454121392247306,
+      "maxPixels": 3.0369291713175035
+    },
+    {
+      "id": "内弧回转",
+      "samples": 128,
+      "weight": 1.03,
+      "meanPixels": 5.215363775809344,
+      "maxPixels": 14.357494853728136
+    },
+    {
+      "id": "连到发旋的尾段",
+      "samples": 67,
+      "weight": 1.08,
+      "meanPixels": 3.472694137064684,
+      "maxPixels": 4.64647271142742
+    },
+    {
+      "id": "发冠锚点",
+      "samples": 1,
+      "weight": 2.4,
+      "meanPixels": 0.9523586685363271,
+      "maxPixels": 0.9523586685363271
+    },
+    {
+      "id": "顶部峰值",
+      "samples": 1,
+      "weight": 1.2,
+      "meanPixels": 2.780130563276335,
+      "maxPixels": 2.780130563276335
+    }
+  ],
+  "controls": 16,
+  "smoothness": 2.4,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/remaining/left-ahoge.json",
+  "visibility": [
+    {
+      "id": "冷光上方的外弧",
+      "visibility": "visible"
+    },
+    {
+      "id": "弯钩外端",
+      "visibility": "visible"
+    },
+    {
+      "id": "内弧回转",
+      "visibility": "visible"
+    },
+    {
+      "id": "连到发旋的尾段",
+      "visibility": "visible"
+    }
+  ]
+}

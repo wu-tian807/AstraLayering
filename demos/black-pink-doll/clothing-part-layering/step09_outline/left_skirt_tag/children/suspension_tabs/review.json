@@ -1,0 +1,68 @@
+{
+  "groupId": "left_skirt_tag/suspension_tabs",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "两条吊接条的归属、整体走向和间距正确。独显确认两条之间的空隙保留，父范围检查为 0 越界。保留当前逻辑 part 和两条连续结构，无需整片重画。\n\n1. 收紧各可见段的外轮廓。纯衣服图与 6 倍边缘叠加显示，两条上方亮片的图左轮廓普遍外扩约 1–3 原图像素（左条约 x=961–974、y=2120–2144，右条约 x=1002–1017、y=2137–2166）。右条中部灰段与下方白片接合处，候选左缘形成外凸台阶（约 x=991–996、y=2189–2195），比参考条边更靠左。右条最下方露出的浅色尖端（约 x=982–995、y=2215–2237）向左收尖，候选连续底形在尖端左侧保留了较宽的实体。沿原图条边收回外扩，按参考处理右条末端的渐收，并把连续轮廓越过红牌上缘的部分留作短搭。\n\n2. 补正 note 中的遮挡范围。图左条的亮段在约 (956,2205) 已结束，至约 (937,2230) 的红牌上缘之间，参考仍露出深色裙面。候选连续轮廓跨过了这段间隔。现有 note 写带下露段在裙前，随后直接描述牌面遮住末端，缺少牌前这段不可见回接的交代。请以左条亮段下缘和牌缘定位，明确该段为隐藏搭接，控制为原姿态下不盖住这段可见裙面。右条在下道横带下缘至下方亮段之间仍有可辨识的窄灰条（约 x=995–1011、y=2168–2193），应在 note 中保留其可见范围，把横带后的搭接限定在确实被带缘截断的位置。",
+      "candidateHash": "0594ebe3ae65f9879237b4f0a5a289843e82069108f9a843265f12b2190c9c92",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T06-02-09-284Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T06-02-09-284Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T06-02-09-284Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T06-02-09-284Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:54:23.366Z",
+      "repairedCandidateHash": "e765bee213cd39202de3c26f796b924bae5bd9e7d3ee7147f28639fc1efe4a7a"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "需要局部返修，保留两条连续吊接条及当前逻辑 part。候选现状的父范围检查为 0 越界。\n\n图左吊接条上方白片下缘至下一处横带折角之间（约 x=959–976、y=2148–2178），纯衣服参考放大可见贴着亮窄边的灰色斜楔。其右缘与深色横带有清楚分界，并沿吊接条向下收至折角。候选的红色边缘从白片下缘内收后切入灰楔，局部遗漏可见实体，以上半段最明显。沿灰楔与横带的实际分界向图右补足父稿范围内的部分，并在 note 中明确该可见灰段及进入横带后的截断位置，保留原有隐藏搭接。\n\n上游限制：同一区域靠近上口的灰楔外缘（约 x=971–976、y=2151–2162）局部也超过父完成 SVG 的边缘。父稿边缘叠加显示，父稿比候选多覆盖一部分灰楔，但仍压在灰楔里。补齐父内范围即可完成本轮子件返修，剩余外缘需要上游扩父稿。",
+      "candidateHash": "e765bee213cd39202de3c26f796b924bae5bd9e7d3ee7147f28639fc1efe4a7a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T07-20-22-649Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T07-20-22-649Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/left_skirt_tag.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T07-20-22-649Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T07-20-22-649Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/children/suspension_tabs/previews/2026-12-05T07-20-22-649Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:58:34.225Z",
+      "repairedCandidateHash": "8636149882d2a1a0669e994dec486998efb0cddd00178fd64522639b76b19721"
+    }
+  ]
+}

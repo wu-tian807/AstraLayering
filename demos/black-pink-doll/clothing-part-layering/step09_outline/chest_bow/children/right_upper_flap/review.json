@@ -1,0 +1,67 @@
+{
+  "groupId": "chest_bow/right_upper_flap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服参考局部确认，本片是画面左侧自短结瓣下展开的连续白色宽片。整体叠加与局部边缘图核对了贴领上缘、外尖、下尖及与下叠片相接的长斜边，主体位置和比例正确，无需重画。独显为单一连续实体，本片无真实开口、薄纱或分离附件。父范围检查通过，以下两处均可在现有父范围内修正。\n\n1. 结下短根约在 x=1296–1335、y=1077–1105。原图放大可见深色短结瓣压在白片根部前，note 也明确要求在结头下留少量隐藏搭接。候选沿短结瓣的可见下缘内凹闭合，主要是贴边，缺少足以在独立弯曲时维持连接的搭接。将短根少量延伸入短结瓣实心覆盖区，保持露出的白片接缝与现有前后关系。\n2. 从外尖 (1022,1252) 到下叠片外缘交点约 (1097,1327) 的外斜边，中段在边缘图中偏出原图白片的深色缝线，进入下方灰紫投影一侧约 2–3 个原图像素；独显在交点附近也可见轻微折线。保留外尖与交点，微收中段使轮廓贴合真实斜边，并顺接交点至下尖的边段。",
+      "candidateHash": "3c8a754df85ca860e902c1b698bb12a4e658a8cdec9e397e314cd3297334130d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T05-44-35-838Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T05-44-35-838Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T05-44-35-838Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T05-44-35-838Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:12:02.311Z",
+      "repairedCandidateHash": "ae238c808a110fb9a9c8d77637698bfa750cab143509bcfa0b6b1fd0b74df121"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考确认，本片为画面左侧自深色短结瓣下展开的连续白色宽片。整体叠加确认位置与比例，局部边缘图覆盖贴领上缘、脱离领缘后的外弧、外尖 (1022,1252)、下叠片交会处约 (1097,1327)、下尖约 (1142,1363) 及回到结头的长斜边。外尖至交会处的曲线已收顺，与参考接缝相符。结下短根约 x=1295–1339、y=1073–1108，现有少量轮廓伸入短结瓣覆盖区，保留了可见接缝和隐藏搭接。独显确认本片为单一连续实体，参考中本片没有真实开口、薄纱或分离附件。note 所述的贴领分界、位于胸片及下叠片之前、短根位于结头之后，以及根部随结头和片身可独立弯曲，均与本片职责一致。父组范围检查通过，未发现需扩大父稿才能覆盖的可见缺漏。",
+      "candidateHash": "ae238c808a110fb9a9c8d77637698bfa750cab143509bcfa0b6b1fd0b74df121",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T07-05-47-282Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T07-05-47-282Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T07-05-47-282Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T07-05-47-282Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_upper_flap/previews/2026-12-05T07-05-47-282Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:25:57.306Z"
+    }
+  ]
+}

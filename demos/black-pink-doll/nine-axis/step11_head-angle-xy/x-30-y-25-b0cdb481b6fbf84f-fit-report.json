@@ -1,0 +1,81 @@
+{
+  "id": "corners/9",
+  "x": -30,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "outside-wave",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 10.697391912341946,
+      "maxPixels": 28.094748867571184
+    },
+    {
+      "id": "main-flow",
+      "samples": 128,
+      "weight": 0.4,
+      "meanPixels": 11.56130988797888,
+      "maxPixels": 25.7494748523394
+    },
+    {
+      "id": "tie-under-fold",
+      "samples": 1,
+      "weight": 1.25,
+      "meanPixels": 27.099566596841495,
+      "maxPixels": 27.099566596841495
+    },
+    {
+      "id": "split",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 6.567499873129676,
+      "maxPixels": 6.567499873129676
+    }
+  ],
+  "after": [
+    {
+      "id": "outside-wave",
+      "samples": 128,
+      "weight": 1,
+      "meanPixels": 1.9002553868546797,
+      "maxPixels": 3.5541599245575317
+    },
+    {
+      "id": "main-flow",
+      "samples": 128,
+      "weight": 0.4,
+      "meanPixels": 1.8204527474112209,
+      "maxPixels": 2.3463763964826683
+    },
+    {
+      "id": "tie-under-fold",
+      "samples": 1,
+      "weight": 1.25,
+      "meanPixels": 0.976432105873246,
+      "maxPixels": 0.976432105873246
+    },
+    {
+      "id": "split",
+      "samples": 1,
+      "weight": 0.6,
+      "meanPixels": 1.291346605787616,
+      "maxPixels": 1.291346605787616
+    }
+  ],
+  "controls": 15,
+  "smoothness": 1.4,
+  "occludedWeightScale": 1,
+  "corner": "left-down",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-down-09-tail-dark-side.json",
+  "visibility": [
+    {
+      "id": "outside-wave",
+      "visibility": "visible"
+    },
+    {
+      "id": "main-flow",
+      "visibility": "visible"
+    }
+  ]
+}

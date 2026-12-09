@@ -1,0 +1,68 @@
+{
+  "groupId": "arms/arm_right/hand/ring_finger",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "在原图 [655,2252,110,150] 的 7 倍参考、blend 和 edge 中，确认本件是小指右侧连续下弯的暗面，右缘经拇指粉甲尖下方接中指，下端包含偏红指尖。父范围检测通过。父内需修：① 左侧与浅色小指的长接缝，中下段约 y=2315–2353 的红边多处压在深褐线中，尤其约 (692,2353) 进入斜边的折点；向画面左侧贴到线的外缘，保留折角和下方小指间凹口。② 右侧约 (712,2332) 至 (734,2360)，沿拇指甲尖下方到中指接缝，复核红边与可见深线右缘的小幅偏移，贴线描出约 (734,2360) 处转入近直立末段的折转；近直立段下部有红边切进深线的地方，向右补到线外缘，保留右侧相邻指端。③ 指尖左下自约 (709,2386) 至 (725,2388)，沿粉红指尖与左下浅色楔形之间的斜线收向尖端，局部红边偏到浅色楔形一侧，向右上贴回线外缘；随后沿黑色底缘向下补足父内仍可覆盖的线宽，保留尖端转向。同框父稿 edge 显示父边在指尖最下缘也略切进黑色外线，父边以外的剩余线宽属上游限制。根部在竖向暗线起点附近收口，上方掌面过渡模糊，隐藏延续留待补全。",
+      "candidateHash": "281647457f39e22e002429d131234a94adec052cd1df872ea793de4ca4ae1cf5",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T10-54-05-282Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T10-54-05-282Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T10-54-05-282Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:08:38.333Z",
+      "repairedCandidateHash": "41da3d457f76c4c798a5127f3a370c41cd439448ce9d0dce30f5d9ea52ae55a1"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "放大参考、blend 和 edge 核对了根部收口、小指侧弧线、拇指尖下的交会、中指侧折转、下方斜缝和红色指尖。父内可修处在中指侧上段，约 x=685–700、y=2270–2316。红边从短暗线起点往下有一段压在线宽里面，线条画面右侧仍有可辨的深色窄边。沿这条连续暗线向画面右侧微调到线条外缘，保留起点的短收口和向右下弯到拇指尖交会处的转向。其余边界中，小指侧随暗色与浅色的分界下行，下段在交点转入斜缝并包住红色指尖，保持这段连续。候选在父范围内。用同一指尖局部叠加父稿确认，约 x=728–735、y=2389–2391 的底缘仍有极薄深色描边在父范围外，属于上游范围限制。",
+      "candidateHash": "41da3d457f76c4c798a5127f3a370c41cd439448ce9d0dce30f5d9ea52ae55a1",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_right/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_right/children/hand/children/ring_finger/previews/2026-12-05T11-20-07-881Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:31:16.634Z",
+      "repairedCandidateHash": "3561a7259dc2ab748ecf849b22934eff80fa5e4ac887f85a2dc3635b22933bd4"
+    }
+  ]
+}

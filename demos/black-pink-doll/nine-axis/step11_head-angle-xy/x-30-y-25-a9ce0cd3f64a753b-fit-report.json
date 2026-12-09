@@ -1,0 +1,67 @@
+{
+  "id": "corners/12",
+  "x": -30,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "left-lobe",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 46.742190461797556,
+      "maxPixels": 48.10355715687316
+    },
+    {
+      "id": "right-lobe",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 45.14627675360109,
+      "maxPixels": 46.099659902077946
+    },
+    {
+      "id": "specular",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 46.35886064293444,
+      "maxPixels": 46.35886064293444
+    }
+  ],
+  "after": [
+    {
+      "id": "left-lobe",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 1.2648489375001801,
+      "maxPixels": 3.0600907750828807
+    },
+    {
+      "id": "right-lobe",
+      "samples": 69,
+      "weight": 1,
+      "meanPixels": 0.819325506135735,
+      "maxPixels": 2.749987303461403
+    },
+    {
+      "id": "specular",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 0.31721672146862057,
+      "maxPixels": 0.31721672146862057
+    }
+  ],
+  "controls": 9,
+  "smoothness": 1.8,
+  "occludedWeightScale": 1,
+  "corner": "left-down",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-down-12-clip-heart.json",
+  "visibility": [
+    {
+      "id": "left-lobe",
+      "visibility": "visible"
+    },
+    {
+      "id": "right-lobe",
+      "visibility": "visible"
+    }
+  ]
+}

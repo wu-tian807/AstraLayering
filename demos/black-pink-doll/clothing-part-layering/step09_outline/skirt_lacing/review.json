@@ -1,0 +1,73 @@
+{
+  "groupId": "skirt_lacing",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。保留当前组，局部重画中央交叉穿带的联合覆盖，并修正 note。此节点为顶层 group，无父 SVG。已对照纯衣服全图、腰前原图放大、整体和局部叠加、局部边缘及独显。两枚眼圈及穿孔横带、中央结、两侧结环和长带尾的主体覆盖成立，眼孔和两侧环孔均已留出。\n1. 中槽最下格（原画布约 x1331–1410，y2110–2167）误包裙腰槽底。原图最下方斜带上方有一块仍露出、与其他格相同的槽底，候选将整块菱形内部填入系带。请逐边沿实体带宽重描这一格，留出露底面积，保留下方斜带露在低位横绕腰带上缘之前的可见段。\n2. 中槽交叉处出现假开口，尤见约 x1352–1392、y1898–1930 及 x1360–1405、y2040–2062。对照原图，斜带穿过交会处时仍连续；边缘图和独显可见候选在同一条连续带的拼接缘露出细长裂缝。请按前后带段的实际并集封合这些裂缝，保留相邻真正露出槽底的格孔和入槽短搭接。\n3. note 补明下端的前后关系。图中央约 y2185–2205，低位横绕腰带的上道带从中央斜穿带的末端前方经过，而左右长带尾继续覆盖在横绕腰带前方。请写明斜穿带末端在该交会处被横绕腰带盖住，并保留合理的短隐藏搭接。",
+      "candidateHash": "c6689610d096bd392c7b8835afdede0a0601a3568af86825559028e0d2659369",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-12-14-829Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-12-14-829Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-12-14-829Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-12-14-829Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:31:35.513Z",
+      "repairedCandidateHash": "a560201c2b22eff579dbe020b1db2d566d9e7ce8738dc0270d84d9eb5717e2bb"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已独立对照纯衣服全图、腰前原图放大、整体与局部叠加、分段边缘图及独显。本组为顶层 group，无父 SVG。两枚固定眼圈、穿孔横带、结头、左右结环及双长带尾的主体覆盖和位置成立，眼孔与环孔已保留。note 已写清中央穿带末端与双长带尾在低位横绕腰带处的前后关系。保留现有组结构，局部重画中央穿带的覆盖，无需重画整组。以下坐标均为原画布像素。\n1. 最下格靠图左的三角露底（约 x1335–1370、y2140–2185）仍被误填。原图可见槽侧近竖线、上方斜边及最下斜带上缘围出的深色槽底，局部叠加把它填成系带实体。请将这块三角露底从联合覆盖中去除，保留最下斜带的实际宽度及其在低位上道腰带后的短搭接。上一轮指出的上方大菱形露底本轮已打开。\n2. 中槽上半段的折回端漏描（约 x1371–1392、y1850–1868）。原图在交叉处下方可见一个由暗色描边围出的圆角折回端，边缘图中候选包络先行收口，露出折回端的下缘。请沿参考中的折回外缘补齐这段可见带体，保留其下方露出的槽底。\n3. 中槽右下接近右长带尾处（约 x1409–1417、y2132–2138），独显可见细三角裂口；局部边缘图显示裂口落在折回带段与最下斜带的接合边，原图在该处的带体连续进入右带尾遮挡。请使该接合处的联合覆盖连续，保留左邻大菱形的真实露底。",
+      "candidateHash": "a560201c2b22eff579dbe020b1db2d566d9e7ce8738dc0270d84d9eb5717e2bb",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/previews/2026-12-04T23-45-54-560Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:03:28.905Z",
+      "repairedCandidateHash": "9b627c0743b964370f9015b28ebae1a70bc9900ec62c7c66c6b13d9821ffdb86"
+    }
+  ]
+}

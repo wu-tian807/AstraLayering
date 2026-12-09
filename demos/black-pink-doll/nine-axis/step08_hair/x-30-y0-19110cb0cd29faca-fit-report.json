@@ -1,0 +1,235 @@
+{
+  "id": "warp/back-hair/yaw",
+  "x": -30,
+  "y": 0,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "顶弧向近侧的圆弧",
+      "samples": 128,
+      "weight": 1.6,
+      "meanPixels": 48.59617251924512,
+      "maxPixels": 68.0000342653391
+    },
+    {
+      "id": "近侧上半壳外缘",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 65.20957885332133,
+      "maxPixels": 68.25625715940792
+    },
+    {
+      "id": "近侧耳后外缘",
+      "samples": 105,
+      "weight": 1.45,
+      "meanPixels": 57.66013022829229,
+      "maxPixels": 60.03332894214726
+    },
+    {
+      "id": "耳后至低处收束",
+      "samples": 73,
+      "weight": 1.4,
+      "meanPixels": 41.603857318999054,
+      "maxPixels": 59.00004659302811
+    },
+    {
+      "id": "远侧轮廓藏入深发",
+      "samples": 128,
+      "weight": 0.85,
+      "meanPixels": 30.905605322738214,
+      "maxPixels": 57.384622769485624
+    },
+    {
+      "id": "远侧中段藏边",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 24.258950377575903,
+      "maxPixels": 31.955982953811684
+    },
+    {
+      "id": "头顶分缝向后带出的亮发流",
+      "samples": 128,
+      "weight": 1.05,
+      "meanPixels": 38.234464137815436,
+      "maxPixels": 56.43582331158986
+    },
+    {
+      "id": "发流靠耳后转折",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 81.52463223767565,
+      "maxPixels": 109.65855966758056
+    },
+    {
+      "id": "贴颈内侧收向末端",
+      "samples": 83,
+      "weight": 0.72,
+      "meanPixels": 41.95280807104017,
+      "maxPixels": 46.15167021490769
+    },
+    {
+      "id": "原画黑银分缝根部",
+      "samples": 1,
+      "weight": 2.5,
+      "meanPixels": 78.05767432923001,
+      "maxPixels": 78.05767432923001
+    },
+    {
+      "id": "后头上表面高点",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 26.17245838970193,
+      "maxPixels": 26.17245838970193
+    },
+    {
+      "id": "耳后发尾外侧尖",
+      "samples": 1,
+      "weight": 0.92,
+      "meanPixels": 12.165533870444174,
+      "maxPixels": 12.165533870444174
+    },
+    {
+      "id": "颊后承接侧发的底部尖",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 17.262666337777475,
+      "maxPixels": 17.262666337777475
+    }
+  ],
+  "after": [
+    {
+      "id": "顶弧向近侧的圆弧",
+      "samples": 128,
+      "weight": 1.6,
+      "meanPixels": 24.22217587678147,
+      "maxPixels": 64.95710748068754
+    },
+    {
+      "id": "近侧上半壳外缘",
+      "samples": 128,
+      "weight": 1.25,
+      "meanPixels": 6.425227978476091,
+      "maxPixels": 19.4278457156416
+    },
+    {
+      "id": "近侧耳后外缘",
+      "samples": 105,
+      "weight": 1.45,
+      "meanPixels": 3.205462340182966,
+      "maxPixels": 3.8995702990683405
+    },
+    {
+      "id": "耳后至低处收束",
+      "samples": 73,
+      "weight": 1.4,
+      "meanPixels": 3.1643393222987863,
+      "maxPixels": 4.924367753345326
+    },
+    {
+      "id": "远侧轮廓藏入深发",
+      "samples": 128,
+      "weight": 0.85,
+      "meanPixels": 6.9375813661923695,
+      "maxPixels": 12.071867060472107
+    },
+    {
+      "id": "远侧中段藏边",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 2.1112111509067573,
+      "maxPixels": 6.120940373811999
+    },
+    {
+      "id": "头顶分缝向后带出的亮发流",
+      "samples": 128,
+      "weight": 1.05,
+      "meanPixels": 36.15564971625399,
+      "maxPixels": 54.38334723736411
+    },
+    {
+      "id": "发流靠耳后转折",
+      "samples": 128,
+      "weight": 0.8,
+      "meanPixels": 14.026762135020064,
+      "maxPixels": 46.486576053307886
+    },
+    {
+      "id": "贴颈内侧收向末端",
+      "samples": 83,
+      "weight": 0.72,
+      "meanPixels": 16.998637593077664,
+      "maxPixels": 25.418895820717555
+    },
+    {
+      "id": "原画黑银分缝根部",
+      "samples": 1,
+      "weight": 2.5,
+      "meanPixels": 30.749723912068127,
+      "maxPixels": 30.749723912068127
+    },
+    {
+      "id": "后头上表面高点",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 50.11922787871659,
+      "maxPixels": 50.11922787871659
+    },
+    {
+      "id": "耳后发尾外侧尖",
+      "samples": 1,
+      "weight": 0.92,
+      "meanPixels": 5.761830534289437,
+      "maxPixels": 5.761830534289437
+    },
+    {
+      "id": "颊后承接侧发的底部尖",
+      "samples": 1,
+      "weight": 0.75,
+      "meanPixels": 10.773550482608236,
+      "maxPixels": 10.773550482608236
+    }
+  ],
+  "controls": 30,
+  "smoothness": 2.35,
+  "occludedWeightScale": 1,
+  "side": "left",
+  "trace": "nine-axis/step08_hair/outline/back/left-back.json",
+  "visibility": [
+    {
+      "id": "顶弧向近侧的圆弧",
+      "visibility": "visible"
+    },
+    {
+      "id": "近侧上半壳外缘",
+      "visibility": "occluded"
+    },
+    {
+      "id": "近侧耳后外缘",
+      "visibility": "visible"
+    },
+    {
+      "id": "耳后至低处收束",
+      "visibility": "visible"
+    },
+    {
+      "id": "远侧轮廓藏入深发",
+      "visibility": "occluded"
+    },
+    {
+      "id": "远侧中段藏边",
+      "visibility": "occluded"
+    },
+    {
+      "id": "头顶分缝向后带出的亮发流",
+      "visibility": "visible"
+    },
+    {
+      "id": "发流靠耳后转折",
+      "visibility": "visible"
+    },
+    {
+      "id": "贴颈内侧收向末端",
+      "visibility": "occluded"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "groupId": "blouse/right_collar_flap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服原图、整体 blend、全片 3× edge、中央领根 6× edge、纯色独显及父稿边缘对照均已核对。角色右侧（图左）白翻领及其固定方形贴面的覆盖完整，肩侧外缘、领尖、下折边与肩胸及胸结的分界总体对齐。父组包含检查为 0 越界像素。无需重画整片。\n\n父范围内局部返修：中央领根靠短缺口一端，原图坐标约 (1352–1356, 983–987)。6× edge 显示候选沿颈带下弧转入翻领斜内缘时先伸向右下方，再折回斜内缘，纯色独显也可见一枚细刺。纯衣服原图在此处为白领根向斜内缘的圆转，突出尖端落进中央缺口侧的灰色区域。请在父范围内把颈带下弧末端直接顺接白领斜内缘，修掉尖刺并保留中央短缺口。此项只需修正局部转折。\n\n上游范围限制：note 要求领根在独立颈带前幅下保留短搭接。父完成稿在领根上缘与颈带下弧共边（约 x=1229–1342），该段若要向颈带下增加实质隐藏搭接，需扩大父范围。当前可见轮廓已覆盖，此项独立于上述返修。",
+      "candidateHash": "5be67b3457b8fff6e1ec5accd553689da7231311d9e0d912197cca2c709a682a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T05-44-35-873Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T05-44-35-873Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T05-44-35-873Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T05-44-35-873Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T05-44-35-873Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:33:08.607Z",
+      "repairedCandidateHash": "1c646a755bafbf22c068d149f4c7f2f03aaa7d62f2a73580448bc34e2d93b78c"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服图独立确认本片为角色右侧（图左）从颈带下缘展开至肩前外端的白翻领，固定方形贴面随本片。整图叠加、全片 3× 原图与边缘对照及纯色独显覆盖肩侧上缘、外端圆角、下折边、胸结根部相邻处和领根斜内缘。可见范围完整，中央短缺口保留，本片范围内无真实开孔、薄纱或分离附件。中央领根约 (1352–1356, 983–987) 的 7× 边缘对照显示上一轮的细刺已消除，颈带下弧顺接斜内缘。父完成稿局部叠加及包含检查通过，越界采样为 0。note 已交代固定贴面、肩胸锚点、胸结相邻处的前后关系及领根隐藏搭接。\n\n上游范围限制：领根约 x=1229–1342 的候选上缘与父完成稿及颈带下弧基本共边。note 所述颈带前幅下的短隐藏搭接需要父范围向颈带下扩展才可落实，当前可见轮廓已覆盖。",
+      "candidateHash": "1c646a755bafbf22c068d149f4c7f2f03aaa7d62f2a73580448bc34e2d93b78c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T07-11-52-729Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T07-11-52-729Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T07-11-52-729Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T07-11-52-729Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/right_collar_flap/previews/2026-12-05T07-11-52-729Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:32:41.799Z"
+    }
+  ]
+}

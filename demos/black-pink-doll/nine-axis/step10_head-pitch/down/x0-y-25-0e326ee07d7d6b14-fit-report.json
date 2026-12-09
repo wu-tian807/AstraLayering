@@ -1,0 +1,66 @@
+{
+  "id": "pitch/12",
+  "x": 0,
+  "y": -25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "left-lobe",
+      "samples": 69,
+      "weight": 2,
+      "meanPixels": 75.63480609495262,
+      "maxPixels": 78.00640999302557
+    },
+    {
+      "id": "right-lobe",
+      "samples": 68,
+      "weight": 2,
+      "meanPixels": 72.83068418939136,
+      "maxPixels": 78.00640999302557
+    },
+    {
+      "id": "specular",
+      "samples": 1,
+      "weight": 0.9,
+      "meanPixels": 77.00649323271382,
+      "maxPixels": 77.00649323271382
+    }
+  ],
+  "after": [
+    {
+      "id": "left-lobe",
+      "samples": 69,
+      "weight": 2,
+      "meanPixels": 0.5991879170850791,
+      "maxPixels": 3.1593287066364977
+    },
+    {
+      "id": "right-lobe",
+      "samples": 68,
+      "weight": 2,
+      "meanPixels": 1.3705842214314379,
+      "maxPixels": 3.1593287066364977
+    },
+    {
+      "id": "specular",
+      "samples": 1,
+      "weight": 0.9,
+      "meanPixels": 0.6478808213646937,
+      "maxPixels": 0.6478808213646937
+    }
+  ],
+  "controls": 9,
+  "smoothness": 10,
+  "occludedWeightScale": 1,
+  "trace": "nine-axis/step10_head-pitch/down/outline/clip-heart.json",
+  "visibility": [
+    {
+      "id": "left-lobe",
+      "visibility": "visible"
+    },
+    {
+      "id": "right-lobe",
+      "visibility": "visible"
+    }
+  ]
+}

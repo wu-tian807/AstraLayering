@@ -1,0 +1,95 @@
+{
+  "id": "corners/5",
+  "x": -30,
+  "y": 25,
+  "units": "original canvas pixels",
+  "before": [
+    {
+      "id": "left-cap",
+      "samples": 128,
+      "weight": 0.55,
+      "meanPixels": 7.049905140735101,
+      "maxPixels": 18.234650333611
+    },
+    {
+      "id": "right-cap",
+      "samples": 128,
+      "weight": 1.3,
+      "meanPixels": 17.719538918226952,
+      "maxPixels": 32.86011186005845
+    },
+    {
+      "id": "center-cap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 12.009059199498369,
+      "maxPixels": 12.009059199498369
+    },
+    {
+      "id": "dark-nape-overlap",
+      "samples": 1,
+      "weight": 0.85,
+      "meanPixels": 13.540027971123056,
+      "maxPixels": 13.540027971123056
+    },
+    {
+      "id": "silver-nape-overlap",
+      "samples": 1,
+      "weight": 0.55,
+      "meanPixels": 15.496802457251656,
+      "maxPixels": 15.496802457251656
+    }
+  ],
+  "after": [
+    {
+      "id": "left-cap",
+      "samples": 128,
+      "weight": 0.55,
+      "meanPixels": 5.200842780249922,
+      "maxPixels": 10.63539445616286
+    },
+    {
+      "id": "right-cap",
+      "samples": 128,
+      "weight": 1.3,
+      "meanPixels": 7.573674501257626,
+      "maxPixels": 16.671499898832376
+    },
+    {
+      "id": "center-cap",
+      "samples": 1,
+      "weight": 1,
+      "meanPixels": 2.2779957834749847,
+      "maxPixels": 2.2779957834749847
+    },
+    {
+      "id": "dark-nape-overlap",
+      "samples": 1,
+      "weight": 0.85,
+      "meanPixels": 0.9651108052336743,
+      "maxPixels": 0.9651108052336743
+    },
+    {
+      "id": "silver-nape-overlap",
+      "samples": 1,
+      "weight": 0.55,
+      "meanPixels": 0.6736918431593512,
+      "maxPixels": 0.6736918431593512
+    }
+  ],
+  "controls": 25,
+  "smoothness": 2.5,
+  "occludedWeightScale": 1,
+  "corner": "left-up",
+  "trace": "nine-axis/step11_head-angle-xy/workspace/outline/left-up-05-back-crown.json",
+  "visibility": [
+    {
+      "id": "left-cap",
+      "visibility": "visible"
+    },
+    {
+      "id": "right-cap",
+      "visibility": "visible"
+    }
+  ]
+}

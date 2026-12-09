@@ -75,3 +75,36 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   assert.equal(bodyNineAxis.status, 'done');
   assert.ok(Object.values(bodyNineAxis.states).every(status => status === 'done'));
 });
+
+test('Black Pink Doll export opens completed head nine-axis through roll, physics, and coupling', async () => {
+  const base = 'demos/black-pink-doll';
+  const run = await json(base + '/run.json');
+  assert.equal(run.status, 'completed');
+  assert.equal(run.from, 'part-layering');
+  assert.equal(run.to, 'nine-axis');
+  assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
+  assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
+
+  const project = await studioProject(join(root, base), 'black-pink-doll', join(root, 'demos'), 'mask');
+  assert.equal(project.nineAxis.available, true);
+  assert.equal(project.nineAxis.stage, 'headRoll');
+  assert.equal(project.bodyNineAxis.available, false);
+
+  for (const file of [
+    'manifest.json', 'input/original.png',
+    'character-assembly/step01/character-assembled.kra',
+    'shadow/step01_mask/character-shadowed.kra',
+    'nine-axis/step09_head-accessories/character-nine-axis.kra',
+    'nine-axis/step12_head-roll/deformers.json',
+    'nine-axis/step13_head-physics/physics.json',
+    'nine-axis/step14_head-coupling/coupling.json',
+  ]) {
+    assert.ok((await stat(join(root, base, file))).size > 0, file);
+  }
+
+  const view = await snapshot(join(root, base), 'black-pink-doll', join(root, 'demos'));
+  assert.deepEqual(view.errors, []);
+  const nineAxis = view.sections.find(section => section.id === 'nine-axis');
+  assert.equal(nineAxis.status, 'done');
+  assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
+});

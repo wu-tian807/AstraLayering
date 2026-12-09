@@ -1,0 +1,63 @@
+{
+  "groupId": "right_sleeve_buckle_strap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。当前组无需重画。整体叠加及原图 [1980,1930,500,510] 的局部叠加、边缘图与独显共同确认，联合轮廓覆盖图右袖外绕宽束带、浅色矩形带袢及黑底多边形框扣。扣框内可见的是黑色带端，组轮廓应保留该实体覆盖。该组为顶层，无父范围限制。\n仅返修 note 的裙装遮挡关系。原图 [1982,2225,150,175] 四倍局部显示，框扣左下侧与带浅色横扣的斜向裙装件相交，框扣黑底的可见轮廓在该斜边处被截断；现有 note 只交代束带相对袖面和扣框的关系，遗漏了这一明确的前后分界。请补记框扣黑底在交界处位于斜向裙装件后方，以该斜边作为当前可见分界，完成隐藏形状时在裙装件下保留必要搭接；束带、带袢及框扣仍随图右袖共同运动。当前联合轮廓可保留。",
+      "candidateHash": "7d4255ee666455947b442c702ba68089b8f9b26a673b4442845100afc3c778a9",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-15-41-730Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-15-41-730Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-15-41-730Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-15-41-730Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:35:31.574Z",
+      "repairedCandidateHash": "7d4255ee666455947b442c702ba68089b8f9b26a673b4442845100afc3c778a9"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。整体叠加、独显及覆盖整个扣带的 2 倍边缘图核对了外侧回折、浅色矩形带袢、斜向带身、框口内带端及多边形框扣的联合覆盖。主形、位置和比例吻合，返修集中在扣底与裙侧斜件的交界，保留现有组结构及主体轮廓。该节点是顶层组，无父范围限制。\n1. 左侧上方露段遗漏，约 x1993–2011、y2251–2281。纯衣服图 4 倍局部可见，扣底直边左侧有一小块深色带身，外缘以短弧从红袖边接到斜向裙装件的前缘。候选沿扣底直边截断，局部叠加中该块完整露在填充之外。补入这段实体，沿短弧划分红袖，沿斜向裙装件前缘结束可见范围。\n2. 左下方露段遗漏，约 x2030–2098、y2318–2389。纯衣服图上，框扣左下转角至扣底下缘之间仍有深色内端可见，实体继续向左下延伸至同一条裙装件斜边，并在裙装件外缘与红袖交点处收住。候选从框扣转角直接斜切至扣底下缘，把这一楔形露段截掉。顺参考中的裙装件前缘补齐可见范围，保留裙装件的前景归属。以上两处用原图及局部叠加 [1975,2230,145,170]、4 倍核对。\n3. 请绘制 agent 同步修正本组 note。当前只交代框扣黑底左下侧的遮挡，应明确扣底内侧上、下两处可见的黑色内端都属于袖扣带，并沿同一斜向前缘进入带浅色横扣的裙装件后方。后续补全保留遮挡下的连续搭接，内端与带袢、框扣一起随图右袖运动。",
+      "candidateHash": "7d4255ee666455947b442c702ba68089b8f9b26a673b4442845100afc3c778a9",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-52-16-667Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-52-16-667Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-52-16-667Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_sleeve_buckle_strap/previews/2026-12-04T23-52-16-667Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:08:17.322Z",
+      "repairedCandidateHash": "fa1b43b1998c81ff0aa0921ec171a3bf39f34f1a7158bfeb93b2aad32215a4e4"
+    }
+  ]
+}

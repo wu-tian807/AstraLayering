@@ -1,0 +1,93 @@
+{
+  "groupId": "face/eyes/eye_right/upper_eyelid",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。整图定位为画面左侧的角色右眼。对照放大参考、blend、edge 及同裁切父稿，画面左侧上挑睫尖、上睫主弧、刘海尖压下形成的凹接和独立红色睑褶之间的留空基本对应，保留主弧连续及遮挡凹口。\n1. 画面左侧外眼角，红色眼尾勾从横向红色小舌下方转入下斜段（约 x1121–1140、y751–778）时，候选及父稿共用的斜边切进了红勾，皮肤侧仍露出一条红色线宽。外缘应沿红色与肤色的分界向画面左侧校正，保留远处贴脸发束和红勾之间的肤色，不沿发束走。父稿同位置也偏内，父范围以外的红色窄带是上游限制。外眼角贴发束的起点附近，候选短竖边可在父内顺着黑睫与发束的可辨交界收合，保留向下的转角。\n2. 红勾朝眼白一侧（约 x1144–1155、y758–794），候选靠勾内，特别是接上方灰紫眼白后的近竖段至转弯，留下细暗边。父内向眼白侧微调至深色轮廓与灰紫／白色眼白的分界，向下沿实际弧线收进原尖端。\n3. 画面右侧内眼角（约 x1258–1279、y727–758），第一、第二睫尖的肤色凹口转折需逐根贴边，尤其第二尖上斜缘切进可辨红色线宽，下斜缘又伸进浅肤色楔口。上斜缘往肤色侧补到红线外缘，下斜缘往睫尖实体侧收，按原图尖端位置汇合，保留两处开口。父稿同处也切过第二尖的上斜缘，父外缺少的红线宽度属上游限制。最下睫尖朝眼白的一边，约 x1253–1274、y741–754，沿深红与浅灰紫眼白的斜接缝校正，保留眼白从睫根伸入的尖口。候选当前通过父范围检查，仍有上述父内可修偏差。",
+      "candidateHash": "9422af68095ded37a0d0c7d652ad6fcc71b62679434a2550638efaec954209e7",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T10-49-35-620Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:05:35.849Z",
+      "repairedCandidateHash": "2fecf582100a002f2fe17c27f445321fa0e87ae18e7052b71fb9f66416d973d4"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。对照参考、6× blend/edge 和 8× 局部 edge，候选位于右眼父范围内。画面左侧上翘睫尖、主弧上缘和中央刘海发尖形成的凹口基本对齐，红色睑褶与本件之间的皮肤间隔已保留。需修正以下部位（原图坐标）：\n1. 左外眼角约 x1115–1124、y741–752，候选用近直立短边收口，局部截进黑睫缘和红色眼尾起点。在父内向左贴到深色贴脸发束与睫缘的可辨交界，沿该斜向接缝转入下勾，保留发束外侧。其下约 x1124–1140、y752–772，红勾朝皮肤的鲜红外缘仍有一条窄边露在候选外，父稿局部也沿候选同一条内切线。父内可覆盖处应贴红缘，父外窄边属上游范围限制。\n2. 左外眼角朝眼白的一侧约 x1143–1171、y734–795。灰紫眼白顶缘在转入近竖边前，候选切入了浅色眼白，向深色睫缘收回以贴合转折。沿红勾下行时，靠近下尖的候选又偏在深色一侧，向眼白侧补到深色线条的可见外缘，再汇入原尖端。\n3. 越过虹膜上部的睑内缘约 x1190–1254、y730–742，参考深色睫缘下缘沿红虹膜上方连续下弯，候选在 x1244 左右抄近后形成折点，并在右侧高光上方压入红虹膜。按可辨的深睫缘与红虹膜交界略向上收，沿原连续弧接回内侧眼白上沿。\n4. 右内眼角约 x1258–1279、y728–757。三束睫尖末端略短，尤其最上和中间两束仍露出可辨的红褐窄缘。父稿叠图显示尖端尚有余量，沿各自与皮肤或浅紫眼白的分界微量向右下延展，保留两个尖窄的皮肤开口。",
+      "candidateHash": "2fecf582100a002f2fe17c27f445321fa0e87ae18e7052b71fb9f66416d973d4",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/upper_eyelid/previews/2026-12-05T11-16-39-656Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:26:36.848Z",
+      "repairedCandidateHash": "6b383fb71973ed7d8e4f910b70f32617c1fb0a68b79f36e1c67e43122fd0392e"
+    }
+  ]
+}

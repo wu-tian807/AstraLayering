@@ -1,0 +1,103 @@
+{
+  "groupId": "cropped_jacket",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。对照纯衣服图核对了整体、独显、原图叠加和从肩口至两侧袖口的分区边缘。短外套的两侧主体、开襟、衣摆及鼓袖和收口的整体位置与比例成立。本轮局部修形并修订 note 即可，无需整组重画。原画布坐标以图左、图右标示。\n\n1. 两侧肩背回片在白衬衣肩线交点处有尖片。图左约 x1120–1136、y978–985，图右约 x1608–1616、y979–983。4 倍边缘图可见闭合线越出红布与白领的交点，挑到衣服外侧空白，独显可见极小的反向尖片。图左从该交点往下接衬衣肩线的一段（约 x1080–1123、y985–1007）还切掉贴着白领的可见暗红窄边。沿实见的红布与白领交界补足图左窄边，两端都在正确交点收合，保留白领遮挡下合理的短搭接。\n\n2. 补全 cropped_jacket 的 note 中影响后续分层的相邻关系。图左、图右袖内缘从短摆下方到收口均受裙侧遮挡，图右还见裙侧扣带挂片压袖，图左白环跨过红袖与裙侧交界。现有说明只写了前襟压高腰裙，应同时记明这些袖段位于裙侧和相应附件之后，袖内缘沿遮挡线留必要搭接。还应写明另组附件在本组上的相邻面和随动关系。两侧宽束带及扣件绕在各自鼓袖外且随本侧袖，翻领徽件和眼圈随本侧翻领，图右胸饰固定于前襟并被翻领和抽带局部覆盖，抽带从各自翻领下出带并独立摆动，图右拉头夹接本侧齿带且方环和坠片悬在短摆及裙腰前。保留固定附件下面连续的衣料、束带遮挡下的袖面及拉头处必要的搭接，无需在组轮廓中挖出附件内部形状。",
+      "candidateHash": "e13f3a5e204ffd333571203f876ca244ceff724229a5b410e41870600904a7b5",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-06-52-071Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:27:39.409Z",
+      "repairedCandidateHash": "9595d95486f9e6b05d4d7c8d934a88205595b0f9fc52afa651dc589a5e981c49"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已用纯衣服图、整体叠加、独显及两侧肩口、前襟、袖身、袖口的分区边缘图核对短外套的联合范围。cropped_jacket 为顶层组。开襟、双袖、收口和短摆的整体位置及比例成立，上一轮的肩口交点和 note 已修正。本轮需要局部补线，无需整组重画。\n\n图右短摆下方、右袖内缘与裙腰及上道横绕带交会处（原画布约 x1874–1940、y2090–2175）。4 倍边缘图可见，候选从短摆与裙腰相接处斜切进袖面，切掉贴着深色裙腰斜缘、并延伸到上道横绕带外弧上方的一片可见暗红袖布，最宽处约 18 px。请从短摆下缘的交点沿实见裙腰斜缘向下，再跟随上道横绕带外回弧接回下段袖内缘，补齐暗红布面，并在遮挡线内保留必要的短搭接。",
+      "candidateHash": "9595d95486f9e6b05d4d7c8d934a88205595b0f9fc52afa651dc589a5e981c49",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-7.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-8.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/previews/2026-12-04T23-40-25-741Z-9.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:00:30.737Z",
+      "repairedCandidateHash": "fdefe0cb2b20fcd7759a3d1a3e06209adabb7fe389dbd7a9506903c613516a44"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "outside-wave",
+      "part": "hair/ponytail/ponytail_left/outer_lock",
+      "source": "M 1782 745 C 1770 897 1838 1012 1892 1130 C 1923 1209 1935 1259 1937 1317",
+      "target": "M 1795 735 C 1780 889 1855 995 1912 1117 C 1943 1196 1954 1257 1956 1317",
+      "weight": 1.8
+    },
+    {
+      "id": "main-flow",
+      "part": "hair/ponytail/ponytail_left/main_lock",
+      "source": "M 1767 797 C 1720 834 1701 905 1700 979 C 1699 1050 1690 1121 1679 1185",
+      "target": "M 1778 780 C 1737 820 1716 898 1715 971 C 1713 1038 1702 1120 1690 1185",
+      "weight": 1.3
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "tie-under-fold",
+      "part": "hair/ponytail/ponytail_left/main_lock",
+      "source": [
+        1726,
+        752
+      ],
+      "target": [
+        1738,
+        743
+      ],
+      "weight": 2
+    },
+    {
+      "id": "split",
+      "part": "hair/ponytail/ponytail_left/outer_lock",
+      "source": [
+        1795,
+        1003
+      ],
+      "target": [
+        1810,
+        990
+      ],
+      "weight": 1.5
+    }
+  ]
+}

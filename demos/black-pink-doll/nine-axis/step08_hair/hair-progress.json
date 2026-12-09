@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "completed": [
+    "front",
+    "side",
+    "back",
+    "remaining"
+  ],
+  "next": "done",
+  "rounds": [
+    {
+      "id": "front",
+      "prompts": [
+        "prompts/前发制作.md"
+      ]
+    },
+    {
+      "id": "side",
+      "prompts": [
+        "prompts/侧发制作.md"
+      ]
+    },
+    {
+      "id": "back",
+      "prompts": [
+        "prompts/后发制作.md"
+      ]
+    },
+    {
+      "id": "remaining",
+      "prompts": [
+        "prompts/其余头发制作.md"
+      ]
+    }
+  ]
+}

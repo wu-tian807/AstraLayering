@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "kind": "parentCopy",
+  "groupId": "hair/bangs/lock_center/arc_lock",
+  "detectorVersion": 1,
+  "needsCompletion": true,
+  "reason": "uncertain-geometry"
+}

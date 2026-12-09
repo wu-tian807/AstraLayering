@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "space": "canvas",
+  "curves": [
+    {
+      "id": "arc-outside",
+      "part": "hair/bangs/lock_center/arc_lock",
+      "source": "M 1320 302 C 1261 321 1229 497 1322 576 C 1337 591 1354 603 1366 609",
+      "target": "M 1320 376 C 1263 397 1232 586 1320 681 C 1336 700 1355 713 1371 719",
+      "weight": 2
+    },
+    {
+      "id": "arc-inside",
+      "part": "hair/bangs/lock_center/arc_lock",
+      "source": "M 1354 352 C 1305 282 1298 423 1316 515 C 1327 558 1344 592 1366 609",
+      "target": "M 1354 418 C 1300 352 1295 515 1314 607 C 1327 662 1345 699 1371 719",
+      "weight": 1.5
+    },
+    {
+      "id": "main-flow",
+      "part": "hair/bangs/lock_center/main_lock",
+      "source": "M 1355 352 C 1405 381 1440 491 1441 549 C 1443 604 1430 663 1413 694",
+      "target": "M 1354 418 C 1406 452 1440 562 1442 634 C 1442 692 1434 759 1418 795",
+      "weight": 2
+    },
+    {
+      "id": "pink-taper",
+      "part": "hair/bangs/lock_center/main_lock",
+      "source": "M 1383 594 C 1367 645 1350 690 1319 714",
+      "target": "M 1384 693 C 1367 746 1353 791 1325 817",
+      "weight": 2
+    },
+    {
+      "id": "return-tip",
+      "part": "hair/bangs/lock_center/main_lock",
+      "source": "M 1410 602 C 1408 653 1391 720 1358 717",
+      "target": "M 1407 704 C 1404 756 1393 826 1362 822",
+      "weight": 1.5
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "shared-part",
+      "part": "hair/bangs/lock_center/main_lock",
+      "source": [
+        1355,
+        352
+      ],
+      "target": [
+        1354,
+        418
+      ],
+      "weight": 3
+    },
+    {
+      "id": "arc-thickest",
+      "part": "hair/bangs/lock_center/arc_lock",
+      "source": [
+        1271,
+        439
+      ],
+      "target": [
+        1270,
+        527
+      ],
+      "weight": 0.7
+    },
+    {
+      "id": "highlight-hook",
+      "part": "hair/bangs/lock_center/main_lock",
+      "source": [
+        1407,
+        511
+      ],
+      "target": [
+        1409,
+        614
+      ],
+      "weight": 0.8
+    }
+  ]
+}

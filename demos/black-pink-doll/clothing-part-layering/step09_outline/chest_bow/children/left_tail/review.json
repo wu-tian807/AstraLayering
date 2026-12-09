@@ -1,0 +1,38 @@
+{
+  "groupId": "chest_bow/left_tail",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服图确认本 part 为画面右侧从结头下方伸出的深色垂尾。整体叠加及 x=1365–1585、y=1090–1520 的放大边缘图核对了窄根、两条长边、两个下角和斜底边，轮廓贴合深色布料实体，保留了门襟侧白叠片和底边下方白叠片的露出范围。窄根在结头和圆饰右侧的少量重叠符合遮挡关系，两者的可见主体均独立。整个垂尾连续，无真实开口、薄纱或分离附件。note 对实体归属、胸片及白下叠片前后的关系、根部搭接和随结头运动的描述与参考一致。父范围检查为零越界，无须修改。",
+      "candidateHash": "2017b22b406e995eab76b18f8a05f96abf6eb40199fd52deb32d6add4cb00c09",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/previews/2026-12-05T05-44-35-845Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/previews/2026-12-05T05-44-35-845Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/previews/2026-12-05T05-44-35-845Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/previews/2026-12-05T05-44-35-845Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/left_tail/previews/2026-12-05T05-44-35-845Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:14:08.715Z"
+    }
+  ]
+}

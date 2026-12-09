@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_zipper_pull",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。先在纯衣服参考图上确认本组为图右开襟齿带末端的拉链头、方形拉环、短连接片和长矩形坠片。整体叠加确认候选仅落在该附件位置。原图坐标 x=1600–1780、y=1980–2400 的三倍局部原图、独显、叠加和边缘图覆盖其全部可见范围。上端与齿带末端衔接，拉链头两侧轮廓和下伸片吻合；方环保留中空及支点处的可见间隙，透出后方短摆与裙腰区域；短连接片覆盖方环下横边并接入长坠片，坠片倾斜方向、两侧及圆角底缘均与参考一致。未发现可见组件遗漏或将齿带、短摆、裙腰带及投影误纳入轮廓的情况。本组无薄纱、无父组。note 已说明拉链头与同侧齿带的前盖后扣关系，以及拉环和坠片位于短摆及裙腰带前并可绕支点摆动。无须返修。",
+      "candidateHash": "6e43a185304a4230bda3c7cb3257fef402b16ddff03ec3996a69db93f3f0f457",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/previews/2026-12-04T23-09-41-114Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/previews/2026-12-04T23-09-41-114Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/previews/2026-12-04T23-09-41-114Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_zipper_pull/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_zipper_pull/previews/2026-12-04T23-09-41-114Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:30:22.068Z"
+    }
+  ]
+}

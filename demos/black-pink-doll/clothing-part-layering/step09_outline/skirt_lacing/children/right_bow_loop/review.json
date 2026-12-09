@@ -1,0 +1,73 @@
+{
+  "groupId": "skirt_lacing/right_bow_loop",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服图确认本 part 为角色右侧（图左）完整回环。原图局部 [1170,1690,240,310] 与 3 倍边缘图、叠加图和 SVG 独显均核对了结头接缝、两臂、真实开口和下方折返。整体归属、位置和比例成立，保留现有单一回环结构与结头、横带后方的短搭接，无需重画。父范围检查越界采样为 0。\n\n当前可修：环孔靠结头一侧的右边界（原图约 y=1760–1800）向孔内偏左，红线位于参考图内臂交界的左侧，纯色占入一条本应透出下方衣片的窄区。将该段孔边向图右顺回参考中的实体交界，平滑接回孔尖与下行内弧，保留同侧尾根的遮接关系。\n\n上游范围限制：图左斜臂外缘中段（约 x=1210–1270、y=1775–1885）候选曲线比参考的实体外缘偏右数像素。斜臂靠结头侧的孔左缘（约 x=1290–1340、y=1750–1810）亦比参考边界偏左，漏掉一条窄带。父稿同位置叠加显示这两条窄带均在父联合范围之外，完整恢复需先扩父范围。本轮保持父稿只读，子稿仅修父范围内可处理的孔右边界。",
+      "candidateHash": "353cbe4593fc87ede41079174eaa91f883de59baf200a01b03c4636748a56547",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T05-59-42-107Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T05-59-42-107Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T05-59-42-107Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T05-59-42-107Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T05-59-42-107Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:46:51.592Z",
+      "repairedCandidateHash": "e59360675734266040f2180e4e0faaee094aa462f15991830e45707c21f51bf8"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。纯衣服图确认本片是图左完整回环，从横带及中央结头下方伸出，下弧压住贴腰横束，内孔透出裙腰，靠中槽一侧与同侧长尾分界。整体定位、比例、折返端和根部短搭接成立，未见整块漏件或错包。当前无需重画，只需局部修边。候选对父稿的包含检查通过，越界采样为 0。\n\n1. 当前 part 可修：内孔靠中槽一侧的下半斜边，约 x=1280–1302、y=1900–1944，5 倍边缘图中红线持续偏向孔内，偏离纯衣服图中回折带与透出裙面的黑色分界约 2–3 个原图像素，局部将一条裙面纳入回环。把孔右边缘向图右贴回实际分界，顺接下端圆角，保留长尾相接边和结头下的短搭接。\n2. 上游限制：图左外展臂中段约 x=1210–1280、y=1790–1885，候选与父稿共用的外边曲线偏向带身，原图外轮廓内侧仍可见连续细条未覆盖。另在同一臂的孔侧上段约 x=1290–1335、y=1755–1800，候选和父稿的孔缘同样切入带身，孔内侧可见窄条带料。两处在候选和父稿边缘叠图中重合，补齐需要分别向外扩父轮廓、向孔内收父孔缘。当前子稿按有效父范围保留，交上游修正后再同步边界。",
+      "candidateHash": "e59360675734266040f2180e4e0faaee094aa462f15991830e45707c21f51bf8",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T07-19-05-604Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T07-19-05-604Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T07-19-05-604Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T07-19-05-604Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/right_bow_loop/previews/2026-12-05T07-19-05-604Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:49:37.652Z",
+      "repairedCandidateHash": "913f005568dbabb7533745485050a644f6e3b6eade85c680e75bacb5c823f264"
+    }
+  ]
+}
