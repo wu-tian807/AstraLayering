@@ -1,0 +1,23 @@
+{
+  "source_project": "raster-layering/step02/character-soft-edges.kra",
+  "final_project": "raster-layering/step03/character-dressup-base.kra",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "format": "RGBA",
+  "transparent_background": true,
+  "node_types": {
+    "paintlayer": 86,
+    "transparencymask": 7,
+    "grouplayer": 1
+  },
+  "structure_matches_source": true,
+  "reopened_export_matches_kra_projection": true,
+  "changed_paint_layers": [
+    "legs/leg_left/thigh_band_front · 32.75",
+    "pelvis · 33",
+    "body/torso · 34",
+    "body/breast · 35"
+  ]
+}

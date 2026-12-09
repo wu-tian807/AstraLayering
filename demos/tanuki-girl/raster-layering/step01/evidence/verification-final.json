@@ -1,0 +1,12 @@
+{
+  "project": "raster-layering/step01/character-depth.kra",
+  "reopened": true,
+  "paint_layers": 88,
+  "transparency_masks": 11,
+  "groups": 1,
+  "same_tree_names_uuids_order_opacity_visibility": true,
+  "same_paint_bounds_and_raw_pixels": true,
+  "same_mask_pixels_full_canvas": true,
+  "reopened_mouth_toggle_passed": true,
+  "projection_sha256": "85dee0bdba6139e0ae25935281341927a589d8a9dcd84cc22472e8bdb958d86d"
+}

@@ -1,0 +1,114 @@
+{
+  "image": "raster-layering/step01/review-evidence/review-02/default/projection.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-02/default/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-02/default/regions.json",
+  "regions": [
+    {
+      "id": "R02",
+      "bounds": [
+        1170,
+        1515,
+        465,
+        77
+      ],
+      "layers": [
+        "body/torso · 34",
+        "body/breast · 35"
+      ],
+      "description": "胸片下弧露出一条细碎切边，和底体保留的弧形明暗带叠成双接边。",
+      "crop": [
+        1152,
+        1497,
+        501,
+        113
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/default/R02-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/default/R02-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/default/R02-comparison.png"
+      }
+    },
+    {
+      "id": "R03",
+      "bounds": [
+        1335,
+        1164,
+        166,
+        48
+      ],
+      "layers": [
+        "neck · 22",
+        "body/torso · 34"
+      ],
+      "description": "两耳罩之间出现横贯颈根的平直肤色断层，肩颈叠放可复现。",
+      "crop": [
+        1317,
+        1146,
+        202,
+        84
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/default/R03-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/default/R03-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/default/R03-comparison.png"
+      }
+    },
+    {
+      "id": "R12",
+      "bounds": [
+        1116,
+        472,
+        126,
+        139
+      ],
+      "layers": [
+        "face/ears/ear_right/ear_fur · 19",
+        "face/ears/ear_right/ear_shell · 21"
+      ],
+      "description": "画面左耳毛的可见锯齿轮廓断成点状残片，上缘在耳内面中被斜直切掉。",
+      "crop": [
+        1098,
+        454,
+        162,
+        175
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/default/R12-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/default/R12-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/default/R12-comparison.png"
+      }
+    },
+    {
+      "id": "R14",
+      "bounds": [
+        1690,
+        2326,
+        150,
+        218
+      ],
+      "layers": [
+        "tail · 0",
+        "legs/leg_left/leg · 23",
+        "legs/leg_left/thigh_band_front · 32.75"
+      ],
+      "description": "腿环下方的尾缘从一段直斜边折出横向台阶，丢失原图入首束尾毛的尖收转折。",
+      "crop": [
+        1672,
+        2308,
+        186,
+        254
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-02/default/R14-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-02/default/R14-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-02/default/R14-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

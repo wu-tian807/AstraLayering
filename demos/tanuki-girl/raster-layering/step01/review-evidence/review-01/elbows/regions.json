@@ -1,0 +1,63 @@
+{
+  "image": "raster-layering/step01/workspace/independent-review/elbows-canvas.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-01/elbows/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-01/elbows/regions.json",
+  "regions": [
+    {
+      "id": "R06",
+      "bounds": [
+        986,
+        1551,
+        116,
+        127
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm · 26",
+        "arms/arm_right/forearm · 32"
+      ],
+      "description": "画面左肘前臂补全帽盖外露，外轮廓在接点鼓起，内侧出现半圈凹凸边。",
+      "crop": [
+        959,
+        1524,
+        170,
+        181
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/elbows/R06-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/elbows/R06-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/elbows/R06-comparison.png"
+      }
+    },
+    {
+      "id": "R07",
+      "bounds": [
+        1724,
+        1573,
+        154,
+        112
+      ],
+      "layers": [
+        "arms/arm_left/upper_arm · 25",
+        "arms/arm_left/forearm · 31"
+      ],
+      "description": "画面右肘前臂补全端的弧形边和内侧小钩外露，打断上臂到前臂的连续边界。",
+      "crop": [
+        1697,
+        1546,
+        208,
+        166
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/elbows/R07-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/elbows/R07-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/elbows/R07-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

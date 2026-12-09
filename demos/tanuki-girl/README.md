@@ -1,13 +1,13 @@
-# 狸猫女孩：分层、阴影与头部九轴
+# 狸猫女孩：4K 人物分层与素体内衬（至组装前）
 
-头部工程覆盖脸、五官、头发和头饰的左右、上下、四角和 ±15° 歪头。
+本案例为 4K（`2752×4096`）新版狸猫女孩正式导出，包含完整人物部件拆分（`part-layering`）与人物光栅化分层、边缘柔化及素体内衬防穿帮优化（`raster-layering` `step01`–`step03`）。服装分层、角色组装、阴影与九轴工程暂空，可直接从本阶段继续推进。
 
-- [原始参考](input/original.png)
-- [组装 KRA](character-assembly/step01/character-assembled.kra) · [组装预览](character-assembly/step01/character-assembled.png)
-- [阴影成稿 KRA](shadow/step01_mask/character-shadowed.kra) · [成稿 PNG](shadow/step01_mask/character-shadowed.png) · [阴影报告](shadow/step01_mask/report.md)
-- [头部九轴 KRA](nine-axis/step09_head-accessories/character-nine-axis.kra) · [合成预览](nine-axis/step09_head-accessories/character-nine-axis.png) · [最终变形模型](nine-axis/step12_head-roll/deformers.json) · [头发与头饰物理](nine-axis/step13_head-physics/physics.json)
-- [早期头部歪头演示](head-roll.gif)
+- [原始参考（4K）](input/original.png)
+- [部件合并矢量预览](part-layering/preview.svg) · [遮挡深度预览](part-layering/step14_occlusion/preview.svg)
+- [光栅分层 KRA（step01）](raster-layering/step01/character-depth.kra) · [合成预览](raster-layering/step01/composite.png) · [报告](raster-layering/step01/report.md)
+- [边缘柔化 KRA（step02）](raster-layering/step02/character-soft-edges.kra) · [合成预览](raster-layering/step02/character-soft-edges.png) · [报告](raster-layering/step02/report.md)
+- [素体内衬 KRA（step03）](raster-layering/step03/character-dressup-base.kra) · [合成预览](raster-layering/step03/character-dressup-base.png) · [报告](raster-layering/step03/report.md)
 
-在工作台的「打开项目」中选择此案例查看。可编辑绘画层在 KRA 中，运行任务使用原任务目录。
+在工作台的「打开项目」中选择此案例查看。可编辑绘画层在 KRA 中。
 
-[文件清单](manifest.json) · [历史制作记录](https://github.com/wu-tian807/AstraLayering/blob/56f675920c404dee8611757357da9f0264cca9e4/demos/tanuki-girl/README.md) · [案例索引](../readme.md)
+[文件清单](manifest.json) · [案例索引](../readme.md)

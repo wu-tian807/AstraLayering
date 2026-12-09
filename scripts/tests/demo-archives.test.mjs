@@ -9,51 +9,42 @@ import { studioProject } from '../../web/studio-project.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const json = async path => JSON.parse(await readFile(join(root, path), 'utf8'));
 
-test('Tanuki reference archive contains finished assembly, shadow and head motion without live runner state', async () => {
+test('Tanuki 4K pre-assembly export contains finished part and raster layering without live runner state', async () => {
   const base = 'demos/tanuki-girl';
   const run = await json(base + '/run.json');
-  assert.equal(run.archive, true);
   assert.equal(run.status, 'completed');
-  assert.equal(run.from, 'part-layering'); assert.equal(run.to, 'nine-axis');
+  assert.equal(run.from, 'part-layering'); assert.equal(run.to, 'raster-layering');
+  assert.equal(run.size, '4K');
+  assert.deepEqual(Object.keys(run.sections).sort(), ['part-layering', 'raster-layering']);
   assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
   assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
-  assert.equal(run.sections['nine-axis'].status, 'completed');
-  const model = await json(base + '/nine-axis/step12_head-roll/deformers.json');
-  const roll = model.parameters.find(parameter => parameter.id === 'ParamAngleZ');
-  assert.deepEqual([roll.min, roll.max], [-15, 15]);
-  assert.equal(model.source.document, 'nine-axis/step09_head-accessories/character-nine-axis.kra');
-  assert.ok((await stat(join(root, base, model.source.document))).size > 0);
-  assert.ok((await stat(join(root, base, 'head-roll.gif'))).size > 0);
-  assert.ok((await stat(join(root, base, 'nine-axis/step12_head-roll/.completed'))).isFile());
-  for (const file of ['input/original.png', 'character-assembly/step01/character-assembled.kra',
-    'character-assembly/step01/character-assembled.png', 'shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/character-shadowed.png']) {
-    assert.ok((await stat(join(root, base, file))).size > 0);
+  for (const file of [
+    'manifest.json', 'input/original.png',
+    'part-layering/groups.json', 'part-layering/occlusion.json', 'part-layering/preview.svg',
+    'part-layering/step14_occlusion/preview.svg',
+    'raster-layering/step01/character-depth.kra', 'raster-layering/step01/composite.png',
+    'raster-layering/step02/character-soft-edges.kra', 'raster-layering/step02/character-soft-edges.png',
+    'raster-layering/step03/character-dressup-base.kra', 'raster-layering/step03/character-dressup-base.png',
+  ]) {
+    assert.ok((await stat(join(root, base, file))).size > 0, file);
   }
 });
 
-test('Tanuki exported completion markers survive omitted process images in the workbench', async () => {
+test('Tanuki 4K pre-assembly export opens cleanly in the workbench with downstream sections pending', async () => {
   const run = await json('demos/tanuki-girl/run.json');
   const value = await snapshot(join(root, 'demos/tanuki-girl'), 'tanuki-girl', join(root, 'demos'));
   assert.deepEqual(value.errors, []);
   const included = new Set(Object.keys(run.sections));
   assert.ok(value.sections.filter(section => included.has(section.id)).every(section => section.status === 'done'));
-  const bodyNineAxis = value.sections.find(section => section.id === 'body-nine-axis');
-  assert.equal(bodyNineAxis?.status, 'pending');
-  assert.equal(bodyNineAxis?.orchestrator, false);
-  const nineAxis = value.sections.find(section => section.id === 'nine-axis');
-  assert.equal(nineAxis.status, 'done');
-  assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
-  for (const id of ['raster-layering', 'character-assembly']) {
-    const section = value.sections.find(section => section.id === id);
-    for (const [step, status] of Object.entries(section.states)) {
-      assert.ok(status === 'done' || (/^(review|repair)-/.test(step) && status === 'skipped'));
-    }
-    assert.deepEqual(section.messages, {});
+  const raster = value.sections.find(section => section.id === 'raster-layering');
+  for (const [step, status] of Object.entries(raster.states)) {
+    assert.ok(status === 'done' || (/^(review|repair)-/.test(step) && status === 'skipped'), `${step}: ${status}`);
   }
-  const shadow = value.sections.find(section => section.id === 'shadow');
-  assert.equal(shadow.mode, 'mask');
-  assert.deepEqual(shadow.states, { mask: 'done', 'normal-depth-maps': 'pending', 'normal-depth': 'pending', step01: 'done' });
-  assert.deepEqual(shadow.messages, {});
+  assert.deepEqual(raster.messages, {});
+  for (const id of ['clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'nine-axis', 'body-nine-axis']) {
+    const section = value.sections.find(section => section.id === id);
+    assert.equal(section?.status, 'pending', `${id} should be pending before assembly`);
+  }
 });
 
 test('Pink Doll archive opens the completed head motion model with its own KRA', async () => {

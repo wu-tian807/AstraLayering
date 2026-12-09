@@ -1,0 +1,38 @@
+{
+  "image": "raster-layering/step01/workspace/independent-review/lower-lip-canvas.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-01/lower-lip/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-01/lower-lip/regions.json",
+  "regions": [
+    {
+      "id": "R21",
+      "bounds": [
+        1389,
+        982,
+        54,
+        60
+      ],
+      "layers": [
+        "face/mouth/upper_lip · 79",
+        "face/mouth/lower_lip · 78"
+      ],
+      "description": "当前下唇单显为肤色遮挡片，缺少上沿口线；上唇口线独立位于盖片内部，未与两层的实体开口边对应。",
+      "crop": [
+        1373,
+        966,
+        86,
+        92
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/lower-lip/R21-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/lower-lip/R21-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/lower-lip/R21-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

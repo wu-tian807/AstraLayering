@@ -1,0 +1,91 @@
+{
+  "hidden_geometry": {
+    "10": {
+      "difference_pixels_over_6": 0,
+      "max_channel_difference": 3,
+      "has_native_mask": false,
+      "occluder_layers": [
+        "legs/leg_left/leg · 23",
+        "legs/leg_left/thigh_band_front · 32.75"
+      ],
+      "rect": [
+        1400,
+        2305,
+        330,
+        125
+      ]
+    },
+    "37": {
+      "difference_pixels_over_6": 0,
+      "max_channel_difference": 2,
+      "has_native_mask": false,
+      "occluder_layers": [
+        "arms/arm_right/hand/ring_finger · 39",
+        "arms/arm_right/hand/middle_finger · 41",
+        "arms/arm_right/hand/thumb · 43",
+        "arms/arm_right/hand/index_finger · 45",
+        "arms/arm_right/hand/palm · 47"
+      ],
+      "rect": [
+        580,
+        2030,
+        162,
+        115
+      ]
+    },
+    "36": {
+      "difference_pixels_over_6": 0,
+      "max_channel_difference": 0,
+      "has_native_mask": false,
+      "occluder_layers": [
+        "arms/arm_left/hand/ring_finger · 38",
+        "arms/arm_left/hand/middle_finger · 40",
+        "arms/arm_left/hand/thumb · 42",
+        "arms/arm_left/hand/index_finger · 44",
+        "arms/arm_left/hand/palm · 46"
+      ],
+      "rect": [
+        2090,
+        2035,
+        155,
+        118
+      ]
+    },
+    "56": {
+      "difference_pixels_over_6": 86,
+      "max_channel_difference": 159,
+      "has_native_mask": false,
+      "occluder_layers": [
+        "hair/braid_right · 57",
+        "head_accessories/hair_tie_front · 88"
+      ],
+      "rect": [
+        1146,
+        1371,
+        89,
+        62
+      ]
+    }
+  },
+  "eye_openings": [
+    {
+      "depths": [
+        66,
+        68,
+        70
+      ],
+      "masks_enabled": true
+    },
+    {
+      "depths": [
+        65,
+        67,
+        69
+      ],
+      "masks_enabled": true
+    }
+  ],
+  "closed_mouth_pixels": 0,
+  "open_mouth_pixels": 1827,
+  "restored_projection_sha256": "8f878bcc1b356b723338a1deebb0cfeb428212d2035fb9ee2bbfc8fe2329b671"
+}

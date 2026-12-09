@@ -1,0 +1,13 @@
+{
+  "reopened": true,
+  "paint_layers": 88,
+  "masks": 7,
+  "groups": 1,
+  "same_full_mask_pixels": true,
+  "same_layer_uuid_order_geometry_and_pixels": true,
+  "reopened_mouth_toggle": true,
+  "projection_sha256": "e8d8fece50d23cd42d1d5ae9c62ddc85b5cb571d00a6fe422ff4e48c5214acc9",
+  "kra_sha256": "2ca7c8acaa88b5e9637b15678d9c8358197d2fdfc22cb4ee7f70763af7329d74",
+  "formal_path": "raster-layering/step01/character-depth.kra",
+  "formal_path_reopened_and_matching": true
+}

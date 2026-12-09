@@ -1,0 +1,216 @@
+{
+  "image": "raster-layering/step01/workspace/independent-review/default.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-01/default/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-01/default/regions.json",
+  "regions": [
+    {
+      "id": "R01",
+      "bounds": [
+        1064,
+        445,
+        162,
+        68
+      ],
+      "layers": [
+        "face/ears/ear_right/ear_interior · 17",
+        "face/ears/ear_right/ear_shell · 21"
+      ],
+      "description": "画面左耳内面的上弧及两侧与耳壳之间出现透底灰缝。",
+      "crop": [
+        1042,
+        423,
+        206,
+        112
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R01-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R01-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R01-comparison.png"
+      }
+    },
+    {
+      "id": "R02",
+      "bounds": [
+        1597,
+        438,
+        158,
+        88
+      ],
+      "layers": [
+        "face/ears/ear_left/ear_interior · 16",
+        "face/ears/ear_left/ear_shell · 20"
+      ],
+      "description": "画面右耳的上侧内沿出现贯通灰缝，耳内面未覆盖到耳壳之后。",
+      "crop": [
+        1575,
+        416,
+        202,
+        132
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R02-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R02-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R02-comparison.png"
+      }
+    },
+    {
+      "id": "R03",
+      "bounds": [
+        1296,
+        1071,
+        273,
+        102
+      ],
+      "layers": [
+        "headphones/headband · 13.5",
+        "headphones/headband · 22.25",
+        "neck · 22"
+      ],
+      "description": "两耳罩靠颈侧露出平顶深色接头断面，遮入颈面。",
+      "crop": [
+        1274,
+        1049,
+        317,
+        146
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R03-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R03-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R03-comparison.png"
+      }
+    },
+    {
+      "id": "R04",
+      "bounds": [
+        1169,
+        1286,
+        489,
+        310
+      ],
+      "layers": [
+        "body/breast · 35",
+        "body/torso · 34"
+      ],
+      "description": "同一胸部隆起和衣褶重复绘制，胸前露出双瓣补全边，小衣下缘出现交叉轮廓。",
+      "crop": [
+        1147,
+        1264,
+        533,
+        354
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R04-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R04-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R04-comparison.png"
+      }
+    },
+    {
+      "id": "R05",
+      "bounds": [
+        1157,
+        1787,
+        505,
+        104
+      ],
+      "layers": [
+        "body/torso · 34",
+        "body/torso · 32.5",
+        "pelvis · 33"
+      ],
+      "description": "腹部在 y1810 沿横向分片形成整条底色台阶，接边侧面有折点。",
+      "crop": [
+        1135,
+        1765,
+        549,
+        148
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R05-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R05-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R05-comparison.png"
+      }
+    },
+    {
+      "id": "R12",
+      "bounds": [
+        1135,
+        3506,
+        185,
+        122
+      ],
+      "layers": [
+        "legs/leg_right/anklet_back · 11",
+        "legs/leg_right/anklet_front · 90"
+      ],
+      "description": "踝饰前后段相接处露出后片的三角和尖耳形补全外缘。",
+      "crop": [
+        1113,
+        3484,
+        229,
+        166
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R12-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R12-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R12-comparison.png"
+      }
+    },
+    {
+      "id": "R13",
+      "bounds": [
+        1323,
+        2120,
+        157,
+        196
+      ],
+      "layers": [
+        "tail · 0",
+        "legs/leg_right/leg · 24",
+        "legs/leg_left/leg · 23"
+      ],
+      "description": "双腿之间尾部左缘变为宽圆弧，下端出现急转并由另一条腿盖住，原图为窄的斜切负形。",
+      "crop": [
+        1301,
+        2098,
+        201,
+        240
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R13-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R13-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R13-comparison.png"
+      }
+    },
+    {
+      "id": "R14",
+      "bounds": [
+        1659,
+        2260,
+        177,
+        274
+      ],
+      "layers": [
+        "tail · 0",
+        "legs/leg_left/leg · 23"
+      ],
+      "description": "画面右腿外侧的尾巴在腿环上方提前露头，并改变露出的首个毛束轮廓。",
+      "crop": [
+        1637,
+        2238,
+        221,
+        318
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/default/R14-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/default/R14-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/default/R14-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

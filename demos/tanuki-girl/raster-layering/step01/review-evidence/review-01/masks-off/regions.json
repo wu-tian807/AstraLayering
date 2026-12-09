@@ -1,0 +1,113 @@
+{
+  "image": "raster-layering/step01/workspace/independent-review/all-masks-off.png",
+  "reference": "part-layering/references/base-subject.png",
+  "canvas": [
+    2752,
+    4096
+  ],
+  "marked": "raster-layering/step01/review-evidence/review-01/masks-off/marked.png",
+  "manifest": "raster-layering/step01/review-evidence/review-01/masks-off/regions.json",
+  "regions": [
+    {
+      "id": "R17",
+      "bounds": [
+        1422,
+        2317,
+        281,
+        96
+      ],
+      "layers": [
+        "legs/leg_left/thigh_band_back · 10",
+        "legs/leg_left/leg · 23",
+        "legs/leg_left/thigh_band_front · 32.75"
+      ],
+      "description": "腿环后弧使用全闭蒙版。停用后通过真实腿层和前带承担遮挡，少量颜色仍透过腿面。",
+      "crop": [
+        1404,
+        2299,
+        317,
+        132
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/masks-off/R17-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/masks-off/R17-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/masks-off/R17-comparison.png"
+      }
+    },
+    {
+      "id": "R18",
+      "bounds": [
+        604,
+        2050,
+        101,
+        68
+      ],
+      "layers": [
+        "arms/arm_right/hand/little_finger · 37"
+      ],
+      "description": "画面左小指在自然叠指深度之外还挂有全闭蒙版，开关用于整件显隐。",
+      "crop": [
+        586,
+        2032,
+        137,
+        104
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/masks-off/R18-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/masks-off/R18-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/masks-off/R18-comparison.png"
+      }
+    },
+    {
+      "id": "R19",
+      "bounds": [
+        2106,
+        2054,
+        101,
+        69
+      ],
+      "layers": [
+        "arms/arm_left/hand/little_finger · 36"
+      ],
+      "description": "画面右小指在自然叠指深度之外还挂有全闭蒙版，开关用于整件显隐。",
+      "crop": [
+        2088,
+        2036,
+        137,
+        105
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/masks-off/R19-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/masks-off/R19-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/masks-off/R19-comparison.png"
+      }
+    },
+    {
+      "id": "R20",
+      "bounds": [
+        1158,
+        1375,
+        67,
+        55
+      ],
+      "layers": [
+        "head_accessories/hair_tie_back · 56",
+        "head_accessories/hair_tie_front · 88",
+        "hair/braid_right · 57"
+      ],
+      "description": "发绳后弧由全闭蒙版强制整件隐藏。",
+      "crop": [
+        1140,
+        1357,
+        103,
+        91
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-evidence/review-01/masks-off/R20-current.png",
+        "reference": "raster-layering/step01/review-evidence/review-01/masks-off/R20-reference.png",
+        "comparison": "raster-layering/step01/review-evidence/review-01/masks-off/R20-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

@@ -1,0 +1,95 @@
+{
+  "repaired_waist_core": [
+    1220,
+    1756,
+    366,
+    8
+  ],
+  "minimum_waist_core_alpha": 255,
+  "waist_alpha_rows": [
+    {
+      "y": 1755,
+      "span_at_half_alpha": [
+        1220,
+        1591
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1756,
+      "span_at_half_alpha": [
+        1220,
+        1592
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1757,
+      "span_at_half_alpha": [
+        1219,
+        1592
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1758,
+      "span_at_half_alpha": [
+        1219,
+        1593
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1759,
+      "span_at_half_alpha": [
+        1219,
+        1594
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1760,
+      "span_at_half_alpha": [
+        1218,
+        1594
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1761,
+      "span_at_half_alpha": [
+        1218,
+        1595
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1762,
+      "span_at_half_alpha": [
+        1217,
+        1595
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1763,
+      "span_at_half_alpha": [
+        1217,
+        1596
+      ],
+      "internal_zero_alpha": 0
+    },
+    {
+      "y": 1764,
+      "span_at_half_alpha": [
+        1217,
+        1596
+      ],
+      "internal_zero_alpha": 0
+    }
+  ],
+  "masks_checked": 7,
+  "closed_mouth_pixels": 0,
+  "open_mouth_pixels": 1827,
+  "restored_projection_sha256": "e8d8fece50d23cd42d1d5ae9c62ddc85b5cb571d00a6fe422ff4e48c5214acc9"
+}

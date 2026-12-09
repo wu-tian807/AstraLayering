@@ -1,0 +1,75 @@
+{
+  "head_accessories/tanuki_ornament/tanuki_body": {
+    "depths": [
+      "12",
+      "85.5"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "hair/braid_right": {
+    "depths": [
+      "13",
+      "57"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "headphones/headband": {
+    "depths": [
+      "13.5",
+      "22.25"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "pelvis": {
+    "depths": [
+      "22.5",
+      "33"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "body/torso": {
+    "depths": [
+      "24.75",
+      "32.5",
+      "34"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "face/eyes/eye_left/upper_eyelid": {
+    "depths": [
+      "71",
+      "84.31"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "face/eyes/eye_right/upper_eyelid": {
+    "depths": [
+      "72",
+      "84.32"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "face/eyebrows/eyebrow_left": {
+    "depths": [
+      "80",
+      "84.1"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  },
+  "face/eyebrows/eyebrow_right": {
+    "depths": [
+      "81",
+      "84.2"
+    ],
+    "before_holes_ge_6": [],
+    "after_holes_ge_6": []
+  }
+}
