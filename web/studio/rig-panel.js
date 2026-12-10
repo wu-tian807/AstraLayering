@@ -37,17 +37,15 @@ function axisMetadata(parameters, bindings) {
   return byParam;
 }
 
-function pickXYPair(parameters) {
+function pickHeadXYPair(parameters) {
   const byId = new Map(parameters.map(p => [p.id, p]));
-  const pairs = [
-    ['ParamAngleX', 'ParamAngleY'],
-    ['ParamBodyAngleX', 'ParamBodyAngleY'],
-  ];
-  for (const [xId, yId] of pairs) {
-    if (byId.has(xId) && byId.has(yId)) return [byId.get(xId), byId.get(yId)];
+  if (byId.has('ParamAngleX') && byId.has('ParamAngleY')) {
+    return [byId.get('ParamAngleX'), byId.get('ParamAngleY')];
   }
-  return parameters.length >= 2 ? [parameters[0], parameters[1]] : null;
+  return null;
 }
+
+const HEAD_ANGLE_PARAM_IDS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'];
 
 /**
  * Unified read-only Cubism Core Rig panel for Studio.
@@ -108,9 +106,18 @@ export class RigPanel {
     return this.snapshot.parameters.parameters.some(p => Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4);
   }
 
+  get hasHeadPose() {
+    if (!this.snapshot || !this.xyPair) return false;
+    const active = this.effectiveParams();
+    return this.snapshot.parameters.parameters.some(
+      p => HEAD_ANGLE_PARAM_IDS.includes(p.id) && Math.abs((active[p.id] ?? p.default) - p.default) > 1e-4,
+    );
+  }
+
   bindUI() {
     const { signal } = this.uiAbort;
     $('#rig-pose-reset')?.addEventListener('click', () => this.resetPose(), { signal });
+    $('#head-pose-reset')?.addEventListener('click', () => this.resetHeadPose(), { signal });
     $('#rig-wireframe')?.addEventListener('change', (e) => {
       this.showWireframe = e.target.checked;
       this.renderOverlay();
@@ -172,7 +179,12 @@ export class RigPanel {
     this.renderer.disposeMeshes();
     this.layers?.setRigLayerStates(null);
     $('#rig-controls').hidden = true;
+    $('#rig-pad-wrap').hidden = true;
     $('#rig-status').textContent = '打开含 Cubism v3 模型数据的项目后预览';
+    const headStatus = $('#head-nine-axis-status');
+    if (headStatus) headStatus.textContent = '打开含头部九轴参数（ParamAngleX / ParamAngleY）的项目后预览';
+    const headReset = $('#head-pose-reset');
+    if (headReset) headReset.disabled = true;
     $('#rig-meta').textContent = '';
     $('#rig-params-list').replaceChildren();
     const tree = $('#rig-tree');
@@ -283,6 +295,12 @@ export class RigPanel {
       this.buildDeformerTree();
       $('#rig-controls').hidden = false;
       $('#rig-status').textContent = `只读预览 · ${entry.stepDir}`;
+      const headStatus = $('#head-nine-axis-status');
+      if (headStatus) {
+        headStatus.textContent = this.xyPair
+          ? `只读预览 · ${entry.stepDir}`
+          : '当前模型未包含 ParamAngleX / ParamAngleY 参数';
+      }
       $('#rig-meta').textContent = `${parameters.parameters.length} 参数 · ${deformers.deformers.length} 变形器 · ${snapshot.layers.filter(l => l.nodeType === 'paintlayer').length} 图层`;
       this.toolbarChanged?.();
       this.requestDraw?.();
@@ -304,7 +322,7 @@ export class RigPanel {
   buildControls() {
     const specs = this.snapshot.parameters.parameters;
     const meta = axisMetadata(specs, this.snapshot.parameters.bindings);
-    this.xyPair = pickXYPair(specs);
+    this.xyPair = pickHeadXYPair(specs);
     $('#rig-pad-wrap').hidden = !this.xyPair;
     if (this.xyPair) {
       const [px, py] = this.xyPair;
@@ -388,6 +406,7 @@ export class RigPanel {
     this.padHandle = $('#rig-pad-handle');
     this.padReadout = $('#rig-pad-readout');
     this.resetBtn = $('#rig-pose-reset');
+    this.headResetBtn = $('#head-pose-reset');
     this.syncControlValues();
   }
 
@@ -463,6 +482,15 @@ export class RigPanel {
     this.requestDraw?.();
   }
 
+  resetHeadPose() {
+    if (!this.snapshot) return;
+    const patch = {};
+    for (const spec of this.snapshot.parameters.parameters) {
+      if (HEAD_ANGLE_PARAM_IDS.includes(spec.id)) patch[spec.id] = spec.default;
+    }
+    if (Object.keys(patch).length) this.setManualParams(patch);
+  }
+
   effectiveParams() {
     const out = { ...this.baseParams };
     if (this.following && this.mappedParams) {
@@ -507,6 +535,11 @@ export class RigPanel {
     if (resetBtn) {
       const disabled = !this.hasPose;
       if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
+    }
+    const headResetBtn = this.headResetBtn;
+    if (headResetBtn) {
+      const disabled = !this.hasHeadPose;
+      if (headResetBtn.disabled !== disabled) headResetBtn.disabled = disabled;
     }
   }
 

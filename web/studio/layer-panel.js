@@ -28,8 +28,8 @@ async function api(operation, data) {
   return value;
 }
 export class LayerPanel {
-  constructor({ composite, changed, busy, error, rendered, graphReady, gpu, canEdit }) {
-    this.callbacks = { composite, changed, busy, error, rendered, graphReady, gpu, canEdit };
+  constructor({ composite, changed, busy, error, rendered, graphReady, gpu, canEdit, manualEdit }) {
+    this.callbacks = { composite, changed, busy, error, rendered, graphReady, gpu, canEdit, manualEdit };
     this.epoch = 0;
     this.layers = [];
     this.original = [];
@@ -80,6 +80,7 @@ export class LayerPanel {
     $("#layer-redo").onclick = () => this.history(this.redo, this.undo);
     $("#layer-restore").onclick = () => {
       if (!this.editable) return;
+      this.callbacks.manualEdit?.();
       this.undo.push(layerState(this.layers));
       this.redo = [];
       this.assign(this.original);
@@ -309,11 +310,40 @@ export class LayerPanel {
     }
     return true;
   }
+  captureVisibilityMap() {
+    const out = new Map();
+    for (const layer of this.layers) {
+      if (layer.type === "selectionmask") continue;
+      const key = normalizeLayerUuid(layer.uuid ?? layer.id) || String(layer.id ?? "");
+      if (key) out.set(key, !!layer.visible);
+    }
+    return out;
+  }
+  applyVisibilityMap(visibilityByKey) {
+    if (!this.editable || !this.layers.length || !visibilityByKey?.size) return false;
+    let changed = false;
+    for (const layer of this.layers) {
+      if (layer.type === "selectionmask") continue;
+      const key = normalizeLayerUuid(layer.uuid ?? layer.id) || String(layer.id ?? "");
+      if (!key || !visibilityByKey.has(key)) continue;
+      const next = !!visibilityByKey.get(key);
+      if (layer.visible !== next) {
+        layer.visible = next;
+        changed = true;
+      }
+    }
+    if (changed) this.queue();
+    else this.render();
+    return changed;
+  }
   setVisible(id, visible) {
     const row = this.layers.find((layer) => layer.id === id);
     if (!this.canToggleEye(row)) return;
     if (row.visible === visible) this.render();
-    else this.change(id, "visible", visible);
+    else {
+      this.callbacks.manualEdit?.();
+      this.change(id, "visible", visible);
+    }
   }
   setVisibleByUuids(docId, targets) {
     if (!docId || this.owner?.docId !== docId || !this.layers.length || !targets?.size) return false;
@@ -370,6 +400,7 @@ export class LayerPanel {
   }
   history(from, to) {
     if (!from.length || !this.editable) return;
+    this.callbacks.manualEdit?.();
     to.push(layerState(this.layers));
     this.assign(from.pop());
     this.queue();

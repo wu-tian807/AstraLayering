@@ -5,6 +5,11 @@ import { presentationPlan } from './presentation.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
 import { normalizeLayerUuid, stateKey } from "./layer-model.js";
+import {
+  HEAD_COMPONENT_LABELS,
+  analyzeHeadVisibility,
+  buildPresetVisibilityMap,
+} from "./head-visibility.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
@@ -30,11 +35,11 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'rig'];
+const workspaces = ['mask', 'lighting', 'physics', 'head-nine-axis', 'rig'];
 const requestedWorkspace = requested.get('workspace');
-const normalizedWorkspace = requestedWorkspace === 'nine-axis' || requestedWorkspace === 'body-nine-axis'
-  ? 'rig'
-  : requestedWorkspace;
+const normalizeWorkspace = (value) =>
+  value === 'nine-axis' ? 'head-nine-axis' : value === 'body-nine-axis' ? 'rig' : value;
+const normalizedWorkspace = normalizeWorkspace(requestedWorkspace);
 const state = {
   settings: { ...presets.rightSoft.values },
   tool: "move",
@@ -53,9 +58,57 @@ const state = {
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, rig, motionPreview;
+let surfaces, projections, rig, motionPreview, layers;
 let projectionEditing = false;
 let plan = presentationPlan({});
+const headVisibility = { activeId: null, saved: null };
+function clearHeadVisibility() {
+  headVisibility.activeId = null;
+  headVisibility.saved = null;
+}
+function syncHeadVisibility() {
+  const analysis = analyzeHeadVisibility(layers?.layers ?? []);
+  const byId = new Map(analysis.presets.map(item => [item.id, item]));
+  if (headVisibility.activeId && !byId.get(headVisibility.activeId)?.available) {
+    clearHeadVisibility();
+  }
+  const canToggle = !!(layers?.editable && !state.busy && !state.layerBusy);
+  for (const button of document.querySelectorAll('[data-head-visibility]')) {
+    const preset = byId.get(button.dataset.headVisibility);
+    const available = !!preset?.available;
+    const active = available && headVisibility.activeId === preset.id;
+    button.disabled = !available || !canToggle;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.title = !preset
+      ? ''
+      : available
+        ? active
+          ? '再次点击恢复原图层显隐'
+          : `在内存中${preset.label}`
+        : `缺少图层组件：${preset.missing.map(c => HEAD_COMPONENT_LABELS[c]).join('、')}`;
+  }
+  return analysis;
+}
+function toggleHeadVisibility(presetId) {
+  if (!layers?.editable || state.busy || state.layerBusy) return;
+  if (headVisibility.activeId === presetId) {
+    const saved = headVisibility.saved;
+    clearHeadVisibility();
+    if (saved) layers.applyVisibilityMap(saved);
+    syncHeadVisibility();
+    return;
+  }
+  const analysis = analyzeHeadVisibility(layers.layers);
+  const preset = analysis.presets.find(item => item.id === presetId);
+  if (!preset?.available) return;
+  if (!headVisibility.saved) headVisibility.saved = layers.captureVisibilityMap();
+  const nextMap = buildPresetVisibilityMap(layers.layers, presetId, headVisibility.saved);
+  if (!nextMap) return;
+  headVisibility.activeId = presetId;
+  layers.applyVisibilityMap(nextMap);
+  syncHeadVisibility();
+}
 function toast(message) {
   if (pageState !== 'active') return;
   $("#toast").textContent = message;
@@ -347,7 +400,9 @@ function sync() {
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
+  $('#head-nine-axis-workspace').hidden = state.workspace !== 'head-nine-axis';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
+  syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
   $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
@@ -557,13 +612,20 @@ $("#framing").onclick = (e) => {
   if (button && !button.disabled) cameraFocus.select(button.dataset.framing);
 };
 $("#fit").onclick = () => cameraFocus.fit();
-const layers = new LayerPanel({
+layers = new LayerPanel({
   error: toast,
   gpu: () => plan.backend === 'rig' ? rig?.view : null,
   canEdit: () => plan.colorLayers && !surfaces?.active,
+  manualEdit() {
+    if (headVisibility.activeId) {
+      clearHeadVisibility();
+      syncHeadVisibility();
+    }
+  },
   rendered() {
     rig?.updateLayers();
     if (rig) syncPreviewEffects();
+    syncHeadVisibility();
     projections?.render();
   },
   busy(value) {
@@ -605,7 +667,7 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (state.workspace === 'rig' || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
+  if (state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -633,7 +695,7 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const following = !!(state.followHead && ready);
-  rig.activate(state.workspace === 'rig', !!motionPreview, following);
+  rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis', !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
     state.workspace === 'physics',
@@ -855,7 +917,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     }
     state.waitingProject = null;
     source.docId ??= Symbol("document");
-    if (source.docId !== state.source?.docId) { followInput.stop(); }
+    if (source.docId !== state.source?.docId) { followInput.stop(); clearHeadVisibility(); }
     source.layerKey = "baseline";
     source.originalColor = source.color;
     source.savedLayers = source.layers;
@@ -896,6 +958,7 @@ function closeDiscovery() {
 }
 $("#close-document").onclick = () => {
   closeDiscovery();
+  clearHeadVisibility();
   surfaces.clear();
   layers.clear();
   state.generation++;
@@ -1088,7 +1151,7 @@ async function openProject(folder, selection = {}) {
       const candidate = await prepareDocument(project, selection, !retry, pageLifetime.signal);
       if (id !== state.generation) return;
       const requested = new URLSearchParams(location.search).get('workspace');
-      const normalized = requested === 'nine-axis' || requested === 'body-nine-axis' ? 'rig' : requested;
+      const normalized = normalizeWorkspace(requested);
       const workspace = workspaces.includes(normalized) ? normalized : project.previewMode === 'mask' ? 'mask' : 'lighting';
       $('#task-dialog').close();
       commitProject(candidate, workspace);
@@ -1194,6 +1257,9 @@ for (const el of document.querySelectorAll('#open-task, [data-open-task]')) el.o
 $('#project-base-choose').onclick = () => void chooseProjectBase();
 $('#project-base-reset').onclick = () => { setProjectBase(''); void chooseProject(); };
 $("#retry-project").onclick = $("#refresh-project").onclick = () => void discovery.refresh();
+for (const button of document.querySelectorAll('[data-head-visibility]')) button.onclick = () => {
+  toggleHeadVisibility(button.dataset.headVisibility);
+};
 for (const button of document.querySelectorAll('[data-workspace]')) button.onclick = () => {
   const workspace = button.dataset.workspace;
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
@@ -1274,6 +1340,10 @@ window.studioDiagnostics = () => ({
   sample: state.source?.sample,
   project: state.source?.project?.name,
   workspace: state.workspace,
+  headVisibility: {
+    activeId: headVisibility.activeId,
+    presets: analyzeHeadVisibility(layers.layers).presets.map(({ id, available, missing }) => ({ id, available, missing })),
+  },
   previewMode: state.source?.project?.previewMode,
   previewDraft: !!state.source?.project?.previewDraft,
   projections: state.source?.shadowBindings?.shadows?.length || 0,
