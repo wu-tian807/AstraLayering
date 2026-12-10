@@ -1,7 +1,123 @@
 import { validateDeformerTree, validateFormGroup, validateParameters } from './validate.js';
-import { buildRegularMeshTopology, buildRestLattice, resolveRenderDensity, warpPoints, warpPointUV } from './uv-grid.js';
+import {
+  accumulateBlendedWarp,
+  accumulateBlendedWarpBbox,
+  accumulateTermWarp,
+  accumulateTermWarpBbox,
+  buildRegularMeshTopology,
+  buildRestLattice,
+  resolveRenderDensity,
+  warpPoints,
+  warpPointUV,
+} from './uv-grid.js';
 import { evaluateGlues } from './glue.js';
 import { createPhysicsRuntime } from './physics.js';
+
+let scratchA = new Float64Array(0);
+let scratchB = new Float64Array(0);
+function ensureScratch(len) {
+  if (scratchA.length < len) {
+    scratchA = new Float64Array(len);
+    scratchB = new Float64Array(len);
+  }
+}
+
+// Pre-blend active control-point lattices that share identical (cols, rows) dimensions
+// ONLY when blending the control grid is cheaper than sampling each term directly at `targetVerts`.
+function planTermEval(terms, targetVerts, pool) {
+  const buckets = new Map();
+  const direct = [];
+  for (const [form, weight] of terms) {
+    if (!form.points || weight === 0) continue;
+    const pts = form.points;
+    const ctrlVerts = (form.cols + 1) * (form.rows + 1);
+    const len = 2 * ctrlVerts;
+    const flat = pts.length === len && typeof pts[0] === 'number';
+    if (!flat) {
+      direct.push({ cols: form.cols, rows: form.rows, flat: false, form, weight });
+      continue;
+    }
+    // Pre-blending a control lattice takes ~1 linear FMA/vertex vs ~12x for bilinear warp lookup.
+    if (ctrlVerts > targetVerts * 10) {
+      direct.push({ cols: form.cols, rows: form.rows, flat: true, pts, weight });
+      continue;
+    }
+    const key = (form.cols << 16) | form.rows;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { cols: form.cols, rows: form.rows, count: 1, sumW: weight, firstPts: pts, sumP: null };
+      buckets.set(key, bucket);
+    } else {
+      if (!bucket.sumP) {
+        let sumP = pool?.get(key);
+        if (!sumP || sumP.length !== len) {
+          sumP = new Float64Array(len);
+          pool?.set(key, sumP);
+        }
+        const w0 = bucket.sumW, p0 = bucket.firstPts;
+        for (let i = 0; i < len; i++) sumP[i] = w0 * p0[i];
+        bucket.sumP = sumP;
+      }
+      const sumP = bucket.sumP;
+      for (let i = 0; i < len; i++) sumP[i] += weight * pts[i];
+      bucket.sumW += weight;
+      bucket.count++;
+    }
+  }
+  return { buckets, direct };
+}
+
+function applyPlannedUV(planned, uvs, quad, base, accum, len, sameCols, sameRows) {
+  for (const item of planned.direct) {
+    if (!item.flat) {
+      const posed = warpPoints(item.form.points, item.cols, item.rows, uvs, quad);
+      for (let i = 0; i < len; i++) accum[i] += item.weight * (posed[i] - base[i]);
+    } else if (item.cols === sameCols && item.rows === sameRows) {
+      const pts = item.pts, w = item.weight;
+      for (let i = 0; i < len; i++) accum[i] += w * (pts[i] - base[i]);
+    } else {
+      accumulateTermWarp(item.pts, item.cols, item.rows, uvs, quad, item.weight, base, accum, len);
+    }
+  }
+  for (const bucket of planned.buckets.values()) {
+    if (bucket.count === 1) {
+      if (bucket.cols === sameCols && bucket.rows === sameRows) {
+        const pts = bucket.firstPts, w = bucket.sumW;
+        for (let i = 0; i < len; i++) accum[i] += w * (pts[i] - base[i]);
+      } else {
+        accumulateTermWarp(bucket.firstPts, bucket.cols, bucket.rows, uvs, quad, bucket.sumW, base, accum, len);
+      }
+    } else if (bucket.cols === sameCols && bucket.rows === sameRows) {
+      const sumP = bucket.sumP, sw = bucket.sumW;
+      for (let i = 0; i < len; i++) accum[i] += sumP[i] - sw * base[i];
+    } else {
+      accumulateBlendedWarp(bucket.sumP, bucket.cols, bucket.rows, uvs, quad, bucket.sumW, base, accum, len);
+    }
+  }
+}
+
+function applyPlannedBbox(planned, left, top, invW, invH, quad, base, accum, len) {
+  for (const item of planned.direct) {
+    if (!item.flat) {
+      const uvs = new Float64Array(len);
+      for (let i = 0; i < len; i += 2) {
+        uvs[i] = (base[i] - left) * invW;
+        uvs[i + 1] = (base[i + 1] - top) * invH;
+      }
+      const posed = warpPoints(item.form.points, item.cols, item.rows, uvs, quad);
+      for (let i = 0; i < len; i++) accum[i] += item.weight * (posed[i] - base[i]);
+    } else {
+      accumulateTermWarpBbox(item.pts, item.cols, item.rows, left, top, invW, invH, quad, item.weight, base, accum, len);
+    }
+  }
+  for (const bucket of planned.buckets.values()) {
+    if (bucket.count === 1) {
+      accumulateTermWarpBbox(bucket.firstPts, bucket.cols, bucket.rows, left, top, invW, invH, quad, bucket.sumW, base, accum, len);
+    } else {
+      accumulateBlendedWarpBbox(bucket.sumP, bucket.cols, bucket.rows, left, top, invW, invH, quad, bucket.sumW, base, accum, len);
+    }
+  }
+}
 
 const WHITE = [1, 1, 1], BLACK = [0, 0, 0];
 const unit = value => Math.min(1, Math.max(0, value));
@@ -193,15 +309,15 @@ function sample(mix, rest, read) {
   return value;
 }
 
-function positions(grid, mix) {
-  if (!mix) return grid.rest.slice();
-  const result = Float64Array.from(grid.rest);
-  for (const [form, weight] of mix.terms) {
-    if (!form.points || weight === 0) continue;
-    const posed = warpPoints(form.points, form.cols, form.rows, grid.sampleUVs, grid.quad);
-    for (let i = 0; i < result.length; i++) result[i] += weight * (posed[i] - grid.rest[i]);
-  }
-  return Float32Array.from(result);
+function fillLocalPositions(grid, mix, pool, dst) {
+  const rest = grid.rest;
+  const len = rest.length;
+  for (let i = 0; i < len; i++) dst[i] = rest[i];
+  if (!mix) return false;
+  const planned = planTermEval(mix.terms, len >> 1, pool);
+  if (!planned.direct.length && !planned.buckets.size) return false;
+  applyPlannedUV(planned, grid.sampleUVs, grid.quad, rest, dst, len, grid.cols, grid.rows);
+  return true;
 }
 
 function rotationPose(def, mix) {
@@ -230,7 +346,6 @@ function evaluateLocal(plan, selections) {
   return {
     appearance,
     geometryMix: mixes.geometry,
-    points: plan.grid && !plan.def && positions(plan.grid, mixes.geometry),
     rotation: plan.def?.kind === 'rotation' && rotationPose(plan.def, mixes.geometry),
     drawOrder: layer && sample(mixes.drawOrder, layer.order * 100, f => f.drawOrder),
   };
@@ -248,11 +363,100 @@ function inherit(child, parent) {
   }
 }
 
-function transformPoints(points, parent) {
-  if (!parent || parent.identity) return points;
-  if (parent.transformBatch) return parent.transformBatch(points);
-  for (let i = 0; i < points.length; i += 2) points.set(parent.point(points[i], points[i + 1]), i);
-  return points;
+class IdentityWorld {
+  constructor(inheritedScale, appearance) {
+    this.identity = true;
+    this.inheritedScale = inheritedScale;
+    this.appearance = appearance;
+  }
+  point(x, y) { return [x, y]; }
+}
+
+class RotationWorld {
+  constructor(def, pose, parent, appearance) {
+    const world = parent ? parent.point(...pose.origin) : pose.origin;
+    const inheritedScale = (parent?.inheritedScale ?? 1) * pose.scale;
+    const parentAdj = parentAngleDegrees(parent, pose.origin, world);
+    const base = (def.baseAngle ?? 0) * Math.PI / 180;
+    const angle = (pose.angle + parentAdj) * Math.PI / 180 + base;
+    const sx = pose.reflectX ? -inheritedScale : inheritedScale;
+    const sy = pose.reflectY ? -inheritedScale : inheritedScale;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // Control points are authored in rest-canvas coordinates. Express their
+    // offsets in the pivot's rest axes before applying the posed rotation.
+    const matrix = composeMatrix([cos * sx, -sin * sy, sin * sx, cos * sy],
+      [Math.cos(base), Math.sin(base), -Math.sin(base), Math.cos(base)]);
+    this.identity = false;
+    this.matrix = matrix;
+    this.a = matrix[0]; this.b = matrix[1]; this.c = matrix[2]; this.d = matrix[3];
+    this.px0 = def.pivot[0]; this.py0 = def.pivot[1];
+    this.wx = world[0]; this.wy = world[1];
+    this.inheritedScale = inheritedScale;
+    this.appearance = appearance;
+  }
+  vectorPoint(dx, dy) { return [this.a * dx + this.b * dy, this.c * dx + this.d * dy]; }
+  point(x, y) {
+    const dx = x - this.px0, dy = y - this.py0;
+    return [this.a * dx + this.b * dy + this.wx, this.c * dx + this.d * dy + this.wy];
+  }
+  transformBuf(src, _dst, len) {
+    const { a, b, c, d, px0, py0, wx, wy } = this;
+    for (let i = 0; i < len; i += 2) {
+      const dx = src[i] - px0, dy = src[i + 1] - py0;
+      src[i] = a * dx + b * dy + wx;
+      src[i + 1] = c * dx + d * dy + wy;
+    }
+    return src;
+  }
+}
+
+class WarpWorld {
+  constructor(plan, terms, parent, appearance) {
+    this.identity = false;
+    this.grid = plan.grid;
+    this.pool = plan.pool;
+    this.childVerts = plan.childVerts;
+    this.terms = terms;
+    this.parent = parent;
+    this.inheritedScale = parent?.inheritedScale ?? 1;
+    this.appearance = appearance;
+    const [left, top, right, bottom] = plan.grid.bbox;
+    this.left = left; this.top = top;
+    this.invW = 1 / (right - left); this.invH = 1 / (bottom - top);
+    this.planned = null;
+  }
+  point(x, y) {
+    let ox = x, oy = y;
+    if (this.terms.length) {
+      const u = (x - this.left) * this.invW, v = (y - this.top) * this.invH;
+      const quad = this.grid.quad;
+      for (const [form, weight] of this.terms) {
+        const [px, py] = warpPointUV(form.points, form.cols, form.rows, u, v, quad);
+        ox += weight * (px - x);
+        oy += weight * (py - y);
+      }
+    }
+    return this.parent && !this.parent.identity ? this.parent.point(ox, oy) : [ox, oy];
+  }
+  transformBuf(src, dst, len) {
+    let cur = src, alt = dst;
+    let node = this;
+    while (node && !node.identity) {
+      if (node.terms) {
+        if (node.terms.length) {
+          node.planned ??= planTermEval(node.terms, node.childVerts, node.pool);
+          for (let i = 0; i < len; i++) alt[i] = cur[i];
+          applyPlannedBbox(node.planned, node.left, node.top, node.invW, node.invH, node.grid.quad, cur, alt, len);
+          const tmp = cur; cur = alt; alt = tmp;
+        }
+        node = node.parent;
+      } else {
+        cur = node.transformBuf(cur, alt, len);
+        break;
+      }
+    }
+    return cur;
+  }
 }
 
 // Match zipzi-core's rotation_parent_angle: probe along the local -Y axis and
@@ -280,31 +484,6 @@ function composeMatrix([a, b, c, d], [e, f, g, h]) {
   return [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h];
 }
 
-function rotationTransform(def, pose, parent) {
-  const world = parent ? parent.point(...pose.origin) : pose.origin;
-  const inheritedScale = (parent?.inheritedScale ?? 1) * pose.scale;
-  const parentAdj = parentAngleDegrees(parent, pose.origin, world);
-  const base = (def.baseAngle ?? 0) * Math.PI / 180;
-  const angle = (pose.angle + parentAdj) * Math.PI / 180 + base;
-  const sx = pose.reflectX ? -inheritedScale : inheritedScale;
-  const sy = pose.reflectY ? -inheritedScale : inheritedScale;
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  // Control points are authored in rest-canvas coordinates. Express their
-  // offsets in the pivot's rest axes before applying the posed rotation.
-  const matrix = composeMatrix([cos * sx, -sin * sy, sin * sx, cos * sy],
-    [Math.cos(base), Math.sin(base), -Math.sin(base), Math.cos(base)]);
-  const [a, b, c, d] = matrix;
-  return {
-    matrix,
-    inheritedScale,
-    vectorPoint(dx, dy) { return [a * dx + b * dy, c * dx + d * dy]; },
-    point(x, y) {
-      const dx = x - def.pivot[0], dy = y - def.pivot[1];
-      return [a * dx + b * dy + world[0], c * dx + d * dy + world[1]];
-    },
-  };
-}
-
 // Nested Warps compose continuously as parent(local(p)) so cross-density forms
 // and coarse child Warps never lose parent curvature. A future .moc3 exporter
 // targeting Cubism's control-point-only Warp nesting must subdivide any child
@@ -321,71 +500,49 @@ function worldTransform(plan, local, parent) {
     }
     const inheritedScale = parent?.inheritedScale ?? 1;
     if (neutralParent && !terms.length) {
-      return { identity: true, inheritedScale, point: (x, y) => [x, y], appearance: local.appearance };
+      return new IdentityWorld(inheritedScale, local.appearance);
     }
-    const grid = plan.grid;
-    const [left, top, right, bottom] = grid.bbox;
-    const invW = 1 / (right - left), invH = 1 / (bottom - top);
-    const localPoint = (x, y) => {
-      if (!terms.length) return [x, y];
-      const u = (x - left) * invW, v = (y - top) * invH;
-      let ox = x, oy = y;
-      for (const [form, weight] of terms) {
-        const [px, py] = warpPointUV(form.points, form.cols, form.rows, u, v, grid.quad);
-        ox += weight * (px - x);
-        oy += weight * (py - y);
-      }
-      return [ox, oy];
-    };
-    const transformBatch = points => {
-      let out;
-      if (!terms.length) {
-        out = points.slice();
-      } else {
-        const uvs = new Float64Array(points.length);
-        for (let i = 0; i < points.length; i += 2) {
-          uvs[i] = (points[i] - left) * invW;
-          uvs[i + 1] = (points[i + 1] - top) * invH;
-        }
-        const accum = Float64Array.from(points);
-        for (const [form, weight] of terms) {
-          const posed = warpPoints(form.points, form.cols, form.rows, uvs, grid.quad);
-          for (let i = 0; i < accum.length; i++) accum[i] += weight * (posed[i] - points[i]);
-        }
-        out = Float32Array.from(accum);
-      }
-      return transformPoints(out, parent);
-    };
-    return {
-      grid,
-      inheritedScale,
-      appearance: local.appearance,
-      transformBatch,
-      point(x, y) {
-        const p = localPoint(x, y);
-        return parent && !parent.identity ? parent.point(p[0], p[1]) : p;
-      },
-    };
+    return new WarpWorld(plan, terms, parent, local.appearance);
   }
   const pose = local.rotation;
   const rest = neutralParent && pose.angle === 0 && pose.scale === 1 && !pose.reflectX && !pose.reflectY &&
     pose.origin.every((v, i) => v === plan.def.pivot[i]);
-  if (rest) return { identity: true, inheritedScale: 1, point: (x, y) => [x, y], appearance: local.appearance };
-  return { ...rotationTransform(plan.def, local.rotation, parent), appearance: local.appearance };
+  if (rest) return new IdentityWorld(1, local.appearance);
+  return new RotationWorld(plan.def, local.rotation, parent, local.appearance);
 }
 
-function drawable(plan, local, parent, includeHidden) {
+function drawable(plan, local, parent, includeHidden, readonlyBuffers) {
   inherit(local.appearance, parent?.appearance);
   local.appearance.visible &&= local.appearance.opacity > 0;
   const { layer, override, grid } = plan;
   const { enabled, visible } = local.appearance;
-  const positions = enabled && visible || includeHidden
-    ? transformPoints(local.points, parent) : new Float32Array(grid.uvs.length);
+  let positions;
+  if (enabled && visible || includeHidden) {
+    const hasParent = parent && !parent.identity;
+    if (!local.geometryMix && !hasParent) {
+      positions = readonlyBuffers ? grid.rest : grid.rest.slice();
+    } else {
+      const len = grid.rest.length;
+      ensureScratch(len);
+      const localChanged = fillLocalPositions(grid, local.geometryMix, plan.pool, scratchA);
+      if (!localChanged && !hasParent) {
+        positions = readonlyBuffers ? grid.rest : grid.rest.slice();
+      } else {
+        const finalBuf = hasParent ? parent.transformBuf(scratchA, scratchB, len) : scratchA;
+        positions = new Float32Array(len);
+        for (let i = 0; i < len; i++) positions[i] = finalBuf[i];
+      }
+    }
+  } else {
+    positions = new Float32Array(grid.uvs.length);
+  }
   const clip = override?.clip ?? (layer.alphaInherit && layer.alphaInheritedFrom.length
     ? { by: layer.alphaInheritedFrom } : undefined);
   return {
     id: plan.id, ...local.appearance, drawOrder: local.drawOrder,
-    positions, uvs: grid.uvs.slice(), indices: grid.indices.slice(),
+    positions,
+    uvs: readonlyBuffers ? grid.uvs : grid.uvs.slice(),
+    indices: readonlyBuffers ? grid.indices : grid.indices.slice(),
     blendMode: override?.blendMode ?? (layer.blendMode === 'other' ? 'normal' : layer.blendMode),
     doubleSided: override?.doubleSided ?? false, textureRepeat: override?.textureRepeat ?? false,
     ...(clip && { clip: { ...clip, by: [...clip.by] } }),
@@ -401,21 +558,42 @@ function prepareEvaluator(snapshot, singleFrame) {
     forms.set(key, checked.get(doc));
   }
   const parameters = validateParameters(snapshot.parameters, { deformerTree: tree, formGroups: forms, layers });
+  // Pack validated flat numeric form.points into Float32Array once so per-frame blending stays monomorphic & zero-GC.
+  for (const doc of checked.values()) {
+    for (const pose of Object.values(doc.poses)) {
+      for (const node of Object.values(pose)) {
+        if (node.points && Array.isArray(node.points) && typeof node.points[0] === 'number') {
+          node.points = Float32Array.from(node.points);
+        }
+      }
+    }
+  }
   const runtime = snapshot.physics && createPhysicsRuntime(snapshot.physics, parameters);
   const { tracks, grids } = indexBindings(parameters.bindings, forms);
   const nodes = topologicalOrder(tree.deformers).map(def => ({
-    id: def.id, def, tracks: tracks.get(def.id) ?? [],
+    id: def.id, def, tracks: tracks.get(def.id) ?? [], pool: new Map(), childVerts: 0,
     grid: def.kind === 'warp' && prepareGrid(def.bbox, grids.get(def.id), def.quad),
   }));
+  const nodeById = new Map(nodes.map(n => [n.id, n]));
   const meshes = [];
   for (const layer of layers) {
     const bbox = layer.bbox;
     if (layer.nodeType !== 'paintlayer' || !bbox || bbox[2] <= bbox[0] || bbox[3] <= bbox[1]) continue;
     const id = layer.uuid;
+    const grid = prepareGrid([...bbox], grids.get(id));
+    const parent = own(tree.parents, id);
+    const verts = grid.rest.length >> 1;
+    let cur = parent;
+    while (cur) {
+      const node = nodeById.get(cur);
+      if (!node) break;
+      node.childVerts += verts;
+      cur = node.def.parent;
+    }
     meshes.push({
       id, layer: { ...layer, alphaInheritedFrom: [...layer.alphaInheritedFrom] },
-      parent: own(tree.parents, id), override: own(tree.layerOverrides, id),
-      grid: prepareGrid([...bbox], grids.get(id)), tracks: tracks.get(id) ?? [],
+      parent, override: own(tree.layerOverrides, id), pool: new Map(),
+      grid, tracks: tracks.get(id) ?? [],
     });
   }
   const glues = tree.glues ?? [];
@@ -431,7 +609,7 @@ function prepareEvaluator(snapshot, singleFrame) {
       const values = normalizeParameters(parameters.parameters, params);
       return runtime ? runtime.reset(values) : values;
     },
-    evaluate(params = {}, { dt, applyPhysics = true, includeHiddenGeometry = false, physicsRuntime } = {}) {
+    evaluate(params = {}, { dt, applyPhysics = true, includeHiddenGeometry = false, physicsRuntime, readonlyBuffers = false } = {}) {
       // 1. Resolve parameters, publishing angular outputs before selecting keyforms.
       if (dt !== undefined && (!Number.isFinite(dt) || dt < 0)) throw new RangeError('Expected a finite nonnegative dt');
       let values = normalizeParameters(parameters.parameters, params);
@@ -458,13 +636,15 @@ function prepareEvaluator(snapshot, singleFrame) {
 
       // 4. Apply each mesh's immediate parent to its local vertices exactly once.
       const drawables = meshes.map(plan =>
-        drawable(plan, locals.get(plan.id), worlds.get(plan.parent), includeHiddenGeometry));
+        drawable(plan, locals.get(plan.id), worlds.get(plan.parent), includeHiddenGeometry, readonlyBuffers && !glues.length));
 
       // 5. Pull seam pairs in world space after all meshes are available.
-      evaluateGlues(new Map(drawables.map(d => [d.id, d])), glues, {
-        intensityByGlueId: new Map(seams.map(plan => [plan.id, locals.get(plan.id).intensity])),
-        includeHidden: includeHiddenGeometry,
-      });
+      if (glues.length) {
+        evaluateGlues(new Map(drawables.map(d => [d.id, d])), glues, {
+          intensityByGlueId: new Map(seams.map(plan => [plan.id, locals.get(plan.id).intensity])),
+          includeHidden: includeHiddenGeometry,
+        });
+      }
       drawables.sort((a, b) => a.drawOrder - b.drawOrder);
       return { parameters: values, drawables };
     },

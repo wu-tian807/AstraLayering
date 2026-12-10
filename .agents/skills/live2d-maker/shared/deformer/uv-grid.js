@@ -130,12 +130,288 @@ export function warpPointUV(points, cols, rows, u, v, quad = true) {
 }
 export { warpPointUV as sampleGridUV };
 
+function isFlatNumericGrid(points, cols, rows) {
+  return points.length === 2 * (cols + 1) * (rows + 1) && typeof points[0] === 'number';
+}
+
+function computeCornerBasis(points, cols, rows) {
+  const stride = cols + 1;
+  const iA = 0;
+  const iB = cols * 2;
+  const iC = rows * stride * 2;
+  const iD = (rows * stride + cols) * 2;
+  const ax = points[iA], ay = points[iA + 1];
+  const bx = points[iB], by = points[iB + 1];
+  const ccx = points[iC], ccy = points[iC + 1];
+  const dx = points[iD], dy = points[iD + 1];
+  const diagX = dx - ax, crossX = bx - ccx;
+  const diagY = dy - ay, crossY = by - ccy;
+  return [
+    (ax + bx + ccx + dx) / 4 - diagX / 2,
+    (ay + by + ccy + dy) / 4 - diagY / 2,
+    (diagX + crossX) / 2,
+    (diagY + crossY) / 2,
+    (diagX - crossX) / 2,
+    (diagY - crossY) / 2,
+  ];
+}
+
+function sampleExtrapPoint(points, cols, rows, stride, u, v, basis) {
+  const cx = basis[0], cy = basis[1], dpduX = basis[2], dpduY = basis[3], dpdvX = basis[4], dpdvY = basis[5];
+  if (u <= -2 || u >= 3 || v <= -2 || v >= 3) {
+    return [cx + dpduX * u + dpdvX * v, cy + dpduY * u + dpdvY * v];
+  }
+  const atX = (c, r) => (c < 0 || c > cols || r < 0 || r > rows)
+    ? (cx + dpduX * (c / cols) + dpdvX * (r / rows))
+    : points[(r * stride + c) * 2];
+  const atY = (c, r) => (c < 0 || c > cols || r < 0 || r > rows)
+    ? (cy + dpduY * (c / cols) + dpdvY * (r / rows))
+    : points[(r * stride + c) * 2 + 1];
+  let left, right, fu;
+  if (u <= 0) { left = -2 * cols; right = 0; fu = (u + 2) / 2; }
+  else if (u >= 1) { left = cols; right = 3 * cols; fu = (u - 1) / 2; }
+  else { left = Math.min(cols - 1, Math.floor(u * cols)); right = left + 1; fu = u * cols - left; }
+  let top, bottom, fv;
+  if (v <= 0) { top = -2 * rows; bottom = 0; fv = (v + 2) / 2; }
+  else if (v >= 1) { top = rows; bottom = 3 * rows; fv = (v - 1) / 2; }
+  else { top = Math.min(rows - 1, Math.floor(v * rows)); bottom = top + 1; fv = v * rows - top; }
+  const bx = atX(right, top), by = atY(right, top);
+  const ccx = atX(left, bottom), ccy = atY(left, bottom);
+  if (fu + fv <= 1) {
+    const wa = 1 - fu - fv;
+    return [wa * atX(left, top) + fu * bx + fv * ccx, wa * atY(left, top) + fu * by + fv * ccy];
+  }
+  const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+  return [wa * atX(right, bottom) + wb * ccx + wc * bx, wa * atY(right, bottom) + wb * ccy + wc * by];
+}
+
+// Separate literal functions give V8 distinct SharedFunctionInfos so TypedArray
+// element-kind feedback stays strictly monomorphic at every hot call site.
+function warpLoopOut(points, cols, rows, uvs, quad, out, len) {
+  const stride = cols + 1;
+  const stride2 = stride * 2;
+  let basis = null;
+  for (let i = 0; i < len; i += 2) {
+    const u = uvs[i], v = uvs[i + 1];
+    let px, py;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      const x = u * cols, y = v * rows;
+      const col = u === 1 ? cols - 1 : (x | 0);
+      const row = v === 1 ? rows - 1 : (y | 0);
+      const fu = x - col, fv = y - row;
+      const i00 = row * stride2 + (col << 1);
+      const i10 = i00 + 2;
+      const i01 = i00 + stride2;
+      const i11 = i01 + 2;
+      if (quad) {
+        const ofu = 1 - fu, ofv = 1 - fv;
+        const wa = ofu * ofv, wb = fu * ofv, wc = ofu * fv, wd = fu * fv;
+        px = wa * points[i00] + wb * points[i10] + wc * points[i01] + wd * points[i11];
+        py = wa * points[i00 + 1] + wb * points[i10 + 1] + wc * points[i01 + 1] + wd * points[i11 + 1];
+      } else if (fu + fv <= 1) {
+        const wa = 1 - fu - fv;
+        px = wa * points[i00] + fu * points[i10] + fv * points[i01];
+        py = wa * points[i00 + 1] + fu * points[i10 + 1] + fv * points[i01 + 1];
+      } else {
+        const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+        px = wa * points[i11] + wb * points[i01] + wc * points[i10];
+        py = wa * points[i11 + 1] + wb * points[i01 + 1] + wc * points[i10 + 1];
+      }
+    } else {
+      basis ??= computeCornerBasis(points, cols, rows);
+      const p = sampleExtrapPoint(points, cols, rows, stride, u, v, basis);
+      px = p[0]; py = p[1];
+    }
+    out[i] = px;
+    out[i + 1] = py;
+  }
+}
+
 export function warpPoints(points, cols, rows, uvs, quad = true) {
   if (uvs.length % 2) throw new RangeError('Expected interleaved UV pairs');
-  const { sample } = warpGrid(points, cols, rows, quad);
   const out = new Float32Array(uvs.length);
+  if (isFlatNumericGrid(points, cols, rows)) {
+    assertGridCapacity(cols, rows);
+    if (!ArrayBuffer.isView(points)) {
+      for (let k = 0; k < points.length; k++) {
+        if (typeof points[k] !== 'number') throw new RangeError('Expected interleaved numeric coordinates');
+      }
+    }
+    warpLoopOut(points, cols, rows, uvs, quad, out, uvs.length);
+    return out;
+  }
+  const { sample } = warpGrid(points, cols, rows, quad);
   for (let i = 0; i < out.length; i += 2) out.set(sample(uvs[i], uvs[i + 1]), i);
   return out;
+}
+
+/**
+ * Evaluates a pre-blended linear combination of same-density control grids
+ * `sumP = sum(w_k * P_k)` and adds `Warp(sumP, uvs) - sumW * base` into `accum`.
+ */
+export function accumulateBlendedWarp(sumP, cols, rows, uvs, quad, sumW, base, accum, len = uvs.length) {
+  const stride = cols + 1;
+  const stride2 = stride * 2;
+  let basis = null;
+  for (let i = 0; i < len; i += 2) {
+    const u = uvs[i], v = uvs[i + 1];
+    let px, py;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      const x = u * cols, y = v * rows;
+      const col = u === 1 ? cols - 1 : (x | 0);
+      const row = v === 1 ? rows - 1 : (y | 0);
+      const fu = x - col, fv = y - row;
+      const i00 = row * stride2 + (col << 1);
+      const i10 = i00 + 2;
+      const i01 = i00 + stride2;
+      const i11 = i01 + 2;
+      if (quad) {
+        const ofu = 1 - fu, ofv = 1 - fv;
+        const wa = ofu * ofv, wb = fu * ofv, wc = ofu * fv, wd = fu * fv;
+        px = wa * sumP[i00] + wb * sumP[i10] + wc * sumP[i01] + wd * sumP[i11];
+        py = wa * sumP[i00 + 1] + wb * sumP[i10 + 1] + wc * sumP[i01 + 1] + wd * sumP[i11 + 1];
+      } else if (fu + fv <= 1) {
+        const wa = 1 - fu - fv;
+        px = wa * sumP[i00] + fu * sumP[i10] + fv * sumP[i01];
+        py = wa * sumP[i00 + 1] + fu * sumP[i10 + 1] + fv * sumP[i01 + 1];
+      } else {
+        const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+        px = wa * sumP[i11] + wb * sumP[i01] + wc * sumP[i10];
+        py = wa * sumP[i11 + 1] + wb * sumP[i01 + 1] + wc * sumP[i10 + 1];
+      }
+    } else {
+      basis ??= computeCornerBasis(sumP, cols, rows);
+      const p = sampleExtrapPoint(sumP, cols, rows, stride, u, v, basis);
+      px = p[0]; py = p[1];
+    }
+    accum[i] += px - sumW * base[i];
+    accum[i + 1] += py - sumW * base[i + 1];
+  }
+}
+
+/** Evaluates a single raw Float32Array control grid and adds `weight * (Warp(pts, uvs) - base)` into `accum`. */
+export function accumulateTermWarp(pts, cols, rows, uvs, quad, weight, base, accum, len = uvs.length) {
+  const stride = cols + 1;
+  const stride2 = stride * 2;
+  let basis = null;
+  for (let i = 0; i < len; i += 2) {
+    const u = uvs[i], v = uvs[i + 1];
+    let px, py;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      const x = u * cols, y = v * rows;
+      const col = u === 1 ? cols - 1 : (x | 0);
+      const row = v === 1 ? rows - 1 : (y | 0);
+      const fu = x - col, fv = y - row;
+      const i00 = row * stride2 + (col << 1);
+      const i10 = i00 + 2;
+      const i01 = i00 + stride2;
+      const i11 = i01 + 2;
+      if (quad) {
+        const ofu = 1 - fu, ofv = 1 - fv;
+        const wa = ofu * ofv, wb = fu * ofv, wc = ofu * fv, wd = fu * fv;
+        px = wa * pts[i00] + wb * pts[i10] + wc * pts[i01] + wd * pts[i11];
+        py = wa * pts[i00 + 1] + wb * pts[i10 + 1] + wc * pts[i01 + 1] + wd * pts[i11 + 1];
+      } else if (fu + fv <= 1) {
+        const wa = 1 - fu - fv;
+        px = wa * pts[i00] + fu * pts[i10] + fv * pts[i01];
+        py = wa * pts[i00 + 1] + fu * pts[i10 + 1] + fv * pts[i01 + 1];
+      } else {
+        const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+        px = wa * pts[i11] + wb * pts[i01] + wc * pts[i10];
+        py = wa * pts[i11 + 1] + wb * pts[i01 + 1] + wc * pts[i10 + 1];
+      }
+    } else {
+      basis ??= computeCornerBasis(pts, cols, rows);
+      const p = sampleExtrapPoint(pts, cols, rows, stride, u, v, basis);
+      px = p[0]; py = p[1];
+    }
+    accum[i] += weight * (px - base[i]);
+    accum[i + 1] += weight * (py - base[i + 1]);
+  }
+}
+
+/** Fused bbox UV + pre-blended warp accumulation directly from `base` into `accum`. */
+export function accumulateBlendedWarpBbox(sumP, cols, rows, left, top, invW, invH, quad, sumW, base, accum, len) {
+  const stride = cols + 1;
+  const stride2 = stride * 2;
+  let basis = null;
+  for (let i = 0; i < len; i += 2) {
+    const bx = base[i], by = base[i + 1];
+    const u = (bx - left) * invW, v = (by - top) * invH;
+    let px, py;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      const x = u * cols, y = v * rows;
+      const col = u === 1 ? cols - 1 : (x | 0);
+      const row = v === 1 ? rows - 1 : (y | 0);
+      const fu = x - col, fv = y - row;
+      const i00 = row * stride2 + (col << 1);
+      const i10 = i00 + 2;
+      const i01 = i00 + stride2;
+      const i11 = i01 + 2;
+      if (quad) {
+        const ofu = 1 - fu, ofv = 1 - fv;
+        const wa = ofu * ofv, wb = fu * ofv, wc = ofu * fv, wd = fu * fv;
+        px = wa * sumP[i00] + wb * sumP[i10] + wc * sumP[i01] + wd * sumP[i11];
+        py = wa * sumP[i00 + 1] + wb * sumP[i10 + 1] + wc * sumP[i01 + 1] + wd * sumP[i11 + 1];
+      } else if (fu + fv <= 1) {
+        const wa = 1 - fu - fv;
+        px = wa * sumP[i00] + fu * sumP[i10] + fv * sumP[i01];
+        py = wa * sumP[i00 + 1] + fu * sumP[i10 + 1] + fv * sumP[i01 + 1];
+      } else {
+        const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+        px = wa * sumP[i11] + wb * sumP[i01] + wc * sumP[i10];
+        py = wa * sumP[i11 + 1] + wb * sumP[i01 + 1] + wc * sumP[i10 + 1];
+      }
+    } else {
+      basis ??= computeCornerBasis(sumP, cols, rows);
+      const p = sampleExtrapPoint(sumP, cols, rows, stride, u, v, basis);
+      px = p[0]; py = p[1];
+    }
+    accum[i] += px - sumW * bx;
+    accum[i + 1] += py - sumW * by;
+  }
+}
+
+/** Fused bbox UV + single-term warp accumulation directly from `base` into `accum`. */
+export function accumulateTermWarpBbox(pts, cols, rows, left, top, invW, invH, quad, weight, base, accum, len) {
+  const stride = cols + 1;
+  const stride2 = stride * 2;
+  let basis = null;
+  for (let i = 0; i < len; i += 2) {
+    const bx = base[i], by = base[i + 1];
+    const u = (bx - left) * invW, v = (by - top) * invH;
+    let px, py;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      const x = u * cols, y = v * rows;
+      const col = u === 1 ? cols - 1 : (x | 0);
+      const row = v === 1 ? rows - 1 : (y | 0);
+      const fu = x - col, fv = y - row;
+      const i00 = row * stride2 + (col << 1);
+      const i10 = i00 + 2;
+      const i01 = i00 + stride2;
+      const i11 = i01 + 2;
+      if (quad) {
+        const ofu = 1 - fu, ofv = 1 - fv;
+        const wa = ofu * ofv, wb = fu * ofv, wc = ofu * fv, wd = fu * fv;
+        px = wa * pts[i00] + wb * pts[i10] + wc * pts[i01] + wd * pts[i11];
+        py = wa * pts[i00 + 1] + wb * pts[i10 + 1] + wc * pts[i01 + 1] + wd * pts[i11 + 1];
+      } else if (fu + fv <= 1) {
+        const wa = 1 - fu - fv;
+        px = wa * pts[i00] + fu * pts[i10] + fv * pts[i01];
+        py = wa * pts[i00 + 1] + fu * pts[i10 + 1] + fv * pts[i01 + 1];
+      } else {
+        const wa = fu + fv - 1, wb = 1 - fu, wc = 1 - fv;
+        px = wa * pts[i11] + wb * pts[i01] + wc * pts[i10];
+        py = wa * pts[i11 + 1] + wb * pts[i01 + 1] + wc * pts[i10 + 1];
+      }
+    } else {
+      basis ??= computeCornerBasis(pts, cols, rows);
+      const p = sampleExtrapPoint(pts, cols, rows, stride, u, v, basis);
+      px = p[0]; py = p[1];
+    }
+    accum[i] += weight * (px - bx);
+    accum[i + 1] += weight * (py - by);
+  }
 }
 
 export function evaluateWarpPoint(bbox, points, cols, rows, px, py, quad = true) {

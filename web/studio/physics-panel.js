@@ -239,10 +239,23 @@ export class PhysicsPanel {
     const dt = this.time === undefined ? 0 : Math.min(0.1, Math.max(0, (now - this.time) / 1000));
     this.time = now;
     if (dt <= 0) return false;
+    const prev = this.lastOutput;
     const output = this.runtime.step(this.driverParams(), dt);
     this.lastOutput = output;
-    if (this.inspecting) this.updateDiagnostics(output);
-    return true;
+    let moved = !prev;
+    if (!moved) {
+      for (const group of this.config.groups) {
+        for (const { param } of group.outputs) {
+          if (Math.abs((output[param] ?? 0) - (prev[param] ?? 0)) > 1e-5) {
+            moved = true;
+            break;
+          }
+        }
+        if (moved) break;
+      }
+    }
+    if (moved && this.inspecting) this.updateDiagnostics(output);
+    return moved;
   }
 
   updateDiagnostics(output = this.lastOutput) {

@@ -82,6 +82,9 @@ export class RigPanel {
     this.baseParams = {};
     this.mappedParams = null;
     this.lastFrame = null;
+    this.lastEvalEvaluator = null;
+    this.lastEvalHidden = false;
+    this.lastEvalParams = null;
     this.lastLayerSignature = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
@@ -152,6 +155,9 @@ export class RigPanel {
     this.baseParams = {};
     this.mappedParams = null;
     this.lastFrame = null;
+    this.lastEvalEvaluator = null;
+    this.lastEvalHidden = false;
+    this.lastEvalParams = null;
     this.lastLayerSignature = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
@@ -353,6 +359,7 @@ export class RigPanel {
       head.append(label, range, num);
       wrap.append(head);
 
+      const keyButtons = [];
       const keys = [...(info?.keys ?? [spec.default])].sort((a, b) => a - b);
       if (keys.length > 0) {
         const keyBar = document.createElement('div');
@@ -364,6 +371,7 @@ export class RigPanel {
           btn.textContent = formatValue(k);
           btn.dataset.key = String(k);
           btn.addEventListener('click', () => this.setManualParams({ [spec.id]: k }));
+          keyButtons.push({ btn, key: k });
           inner.append(btn);
         }
         keyBar.append(inner);
@@ -371,8 +379,11 @@ export class RigPanel {
       }
 
       container.append(wrap);
-      this.paramControls.set(spec.id, { spec, range, num, wrap });
+      this.paramControls.set(spec.id, { spec, range, num, wrap, keyButtons });
     }
+    this.padHandle = $('#rig-pad-handle');
+    this.padReadout = $('#rig-pad-readout');
+    this.resetBtn = $('#rig-pose-reset');
     this.syncControlValues();
   }
 
@@ -416,6 +427,7 @@ export class RigPanel {
 
   setManualParams(patch) {
     if (!this.snapshot) return;
+    const hadPose = this.hasPose;
     this.mappedParams = null;
     for (const [id, value] of Object.entries(patch)) {
       if (!Number.isFinite(value)) continue;
@@ -425,7 +437,7 @@ export class RigPanel {
     }
     this.manualPoseChanged?.();
     this.syncControlValues();
-    this.toolbarChanged?.();
+    if (!this.active || hadPose !== this.hasPose) this.toolbarChanged?.();
     this.requestDraw?.();
   }
 
@@ -465,8 +477,8 @@ export class RigPanel {
       ctrl.value = val;
       ctrl.range.value = String(val);
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);
-      for (const btn of ctrl.wrap.querySelectorAll('button[data-key]')) {
-        btn.classList.toggle('active', Math.abs(Number(btn.dataset.key) - val) <= 1e-4);
+      for (const { btn, key } of ctrl.keyButtons) {
+        btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
       }
     }
     if (this.xyPair) {
@@ -475,16 +487,23 @@ export class RigPanel {
       const vy = active[py.id] ?? py.default;
       const tx = px.max > px.min ? ((vx - px.min) / (px.max - px.min)) : 0.5;
       const ty = py.max > py.min ? (1 - (vy - py.min) / (py.max - py.min)) : 0.5;
-      const handle = $('#rig-pad-handle');
+      const handle = this.padHandle;
       if (handle) {
-        handle.style.left = `${tx * 100}%`;
-        handle.style.top = `${ty * 100}%`;
+        const lx = `${tx * 100}%`, ly = `${ty * 100}%`;
+        if (handle.style.left !== lx) handle.style.left = lx;
+        if (handle.style.top !== ly) handle.style.top = ly;
       }
-      const readout = $('#rig-pad-readout');
-      if (readout) readout.textContent = `${px.name || px.id}: ${formatValue(vx)} · ${py.name || py.id}: ${formatValue(vy)}`;
+      const readout = this.padReadout;
+      if (readout) {
+        const text = `${px.name || px.id}: ${formatValue(vx)} · ${py.name || py.id}: ${formatValue(vy)}`;
+        if (readout.textContent !== text) readout.textContent = text;
+      }
     }
-    const resetBtn = $('#rig-pose-reset');
-    if (resetBtn) resetBtn.disabled = !this.hasPose;
+    const resetBtn = this.resetBtn;
+    if (resetBtn) {
+      const disabled = !this.hasPose;
+      if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
+    }
   }
 
   activate(inspecting, active, following) {
@@ -544,13 +563,28 @@ export class RigPanel {
     if (!built) return;
     const params = this.effectiveParams();
     const solved = this.physics?.outputParams(params) ?? params;
-    const frame = built.evaluator.evaluate(solved, {
-      applyPhysics: false,
-      includeHiddenGeometry: this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry,
-    });
-    this.lastFrame = frame;
+    const includeHidden = this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry;
+    let frame = this.lastFrame;
+    const paramSpecs = this.snapshot?.parameters?.parameters;
+    const sameParams = !!(frame &&
+      paramSpecs?.length &&
+      this.lastEvalEvaluator === built.evaluator &&
+      this.lastEvalHidden === includeHidden &&
+      this.lastEvalParams &&
+      paramSpecs.every(p => (solved[p.id] ?? p.default) === (this.lastEvalParams[p.id] ?? p.default)));
+    if (!sameParams) {
+      frame = built.evaluator.evaluate(solved, {
+        applyPhysics: false,
+        includeHiddenGeometry: includeHidden,
+        readonlyBuffers: true,
+      });
+      this.lastFrame = frame;
+      this.lastEvalEvaluator = built.evaluator;
+      this.lastEvalHidden = includeHidden;
+      this.lastEvalParams = { ...solved };
+      this.syncLayerPanelState(built.baseLayers, frame);
+    }
     this.renderer.renderFrame(frame, this.stage.canvasFrame(), built.baseLayers, this.snapshot.deformers.layerOverrides);
-    this.syncLayerPanelState(built.baseLayers, frame);
     this.renderOverlay();
   }
 
@@ -560,9 +594,13 @@ export class RigPanel {
     let states = null;
     let sig = '';
     for (const d of frame.drawables) {
-      const uuid = normalizeLayerUuid(d.id);
-      const base = baseByUuid.get(uuid);
-      if (!base) continue;
+      let base = baseByUuid.get(d.id);
+      let uuid = d.id;
+      if (!base) {
+        uuid = normalizeLayerUuid(d.id);
+        base = baseByUuid.get(uuid);
+        if (!base) continue;
+      }
       const drivenVisible = d.visible !== base.effectiveVisible || !d.enabled;
       const drivenOpacity = Math.abs(d.opacity - base.opacity) > 0.005;
       if (drivenVisible || drivenOpacity) {

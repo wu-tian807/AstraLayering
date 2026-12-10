@@ -257,6 +257,7 @@ export class RigPreview {
       includeHiddenGeometry: this.wantMaskGeometry,
       applyPhysics: !!this.physicsRuntime,
       physicsRuntime: this.physicsRuntime ?? undefined,
+      readonlyBuffers: true,
     });
     this.renderer.renderFrame(frame, null, this.snapshot.layers, overrides);
     if (this.physicsRuntime || this.vtubeMapper) this.wake();

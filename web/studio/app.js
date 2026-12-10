@@ -503,7 +503,7 @@ for (const el of [$("#stage"), $("#light-handle")]) {
         pointer.pan[0] - (e.clientX - pointer.x) * s,
         pointer.pan[1] + (e.clientY - pointer.y) * s,
       ];
-      stage.render();
+      requestStudioDraw();
     }
   };
   el.onpointerup =
@@ -547,8 +547,7 @@ $("#drop-zone").addEventListener(
         0.25,
         Math.min(40, stage.zoom * Math.exp(-e.deltaY * 0.001)),
       );
-      stage.render();
-      sync();
+      requestStudioDraw();
     }
   },
   { passive: false },
