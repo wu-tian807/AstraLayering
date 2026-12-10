@@ -8,7 +8,7 @@ import { validateBodyNineAxis } from '../shared/body-nine-axis-model.js';
 import { bodyRigBindings, validateBodyYPose } from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
 import { toolDefinition } from '../shared/harness/tool-config.ts';
-import { bitmapPreview } from '../shared/part/bitmap-tool.ts';
+import { bitmapPreview } from '../shared/tools/view_bitmap/index.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { readBodyRig } from './rig-tool.ts';

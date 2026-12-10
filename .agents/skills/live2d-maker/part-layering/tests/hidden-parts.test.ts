@@ -6,7 +6,7 @@ import { decodeChildren } from '../../shared/part/svg-layer-agents.ts';
 import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { GroupStore, nodeSeed, normalizeGroups, writeAtomic } from '../../shared/part/groups.ts';
 import { readPartition } from '../../shared/part/layer-geometry.ts';
-import { validateGroupSvg } from '../../shared/part/svg-tools.ts';
+import { validateGroupSvg } from '../../shared/tools/svg-render.ts';
 import { fixture, seedInitialGroups, shape, workingTurn, runFixture } from './layering-fixture.ts';
 
 test('hidden 标签可选，类型验证保留；历史未知字段不参与语义', () => {

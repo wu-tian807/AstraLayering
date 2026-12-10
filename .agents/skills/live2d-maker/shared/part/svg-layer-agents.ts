@@ -15,7 +15,7 @@ import { beginStep, checkStep, completeStep, type StepStatus } from '../step-cha
 import { taskRootOf } from '../task-paths.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { artifactPath, readJson, readOptional, svgHash } from './artifact-facts.ts';
-import { createBitmapTool } from './bitmap-tool.ts';
+import { createBitmapTool } from '../tools/view_bitmap/index.ts';
 import { partKnowledge } from './group-prompts.ts';
 import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, writeAtomic, type GroupStore } from './groups.ts';
 import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts';
@@ -24,7 +24,9 @@ import type { PartProfile } from './profile.ts';
 import { groupStep } from './part-steps.ts';
 import { alignPartPngToCanvas, blankPartition, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
   type ImageAlignment } from './layer-geometry.ts';
-import { checkParentBounds, createSvgPreviewTool, createSvgReadTool, observedPath, validateGroupSvg, type Canvas } from './svg-tools.ts';
+import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
+import { createSvgPreviewTool, observedPath } from '../tools/preview_svg/index.ts';
+import { createReadSvgTool } from '../tools/read_svg/index.ts';
 
 export type LayerEntry = { group: GroupNode; parent?: GroupNode };
 export type PendingOutline = { entry: LayerEntry; status: StepStatus };
@@ -343,7 +345,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   }));
   await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
     task: task(context, 'outline', depth, layer, [...pending.keys()],
-      [imagegen, trace, edit, copy, preview, groupNote, submit, createSvgReadTool(context.directory),
+      [imagegen, trace, edit, copy, preview, groupNote, submit, createReadSvgTool(context.directory),
         createBitmapTool(context.directory, observationDirectory)], outputDirectory),
     check() {
       if (!pending.size) return;

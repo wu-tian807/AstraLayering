@@ -5,8 +5,7 @@
     ],
     "tools": [
       "view_bitmap",
-      "preview_svg",
-      "view_nine_axis"
+      "preview_svg"
     ]
   }
 }

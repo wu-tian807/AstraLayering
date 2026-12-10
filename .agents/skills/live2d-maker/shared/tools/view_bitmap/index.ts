@@ -1,10 +1,10 @@
-import { toolDefinition } from '../harness/tool-config.ts';
+import { toolDefinition } from '../../harness/tool-config.ts';
 import { mkdir, realpath, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import type { FunctionTool } from '../harness/function-tools.ts';
-import { fromTaskPath, taskRootOf, toAgentPath } from '../task-paths.ts';
+import type { FunctionTool } from '../../harness/function-tools.ts';
+import { fromTaskPath, taskRootOf, toAgentPath } from '../../task-paths.ts';
 
 export async function bitmapPreview(bytes: Buffer, selection: unknown, scale: number, signal: AbortSignal, format?: 'png') {
   const source = sharp(bytes);

@@ -1,12 +1,12 @@
 import { mkdir, readFile } from 'node:fs/promises';
-import { checkSelectedFrames } from './turn.ts';
+import { checkSelectedFrames, cornerViews as corners } from './turn.ts';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { writeAtomic } from '../shared/part/groups.ts';
 import { angleScale, type AngleScale } from './angles.ts';
 import { writeBuilt, type Built } from './head.ts';
 import { buildContinuation, readUpstream, startContinuation } from './continuation.ts';
-export const corners=['left-up','left-down'] as const;
+export { corners };
 export type Corner=typeof corners[number];
 // Selection belongs to the agent; completion only verifies that both fits
 // still refer to its recorded video frames and traces.

@@ -1,12 +1,12 @@
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { toolDefinition } from '../shared/harness/tool-config.ts';
-import type { FunctionTool } from '../shared/harness/function-tools.ts';
-import { textResult } from '../shared/harness/function-tools.ts';
-import { fromTaskPath } from '../shared/task-paths.ts';
-import { extractVideoFrame, frameOverlay, normalizeView, translateFrame } from './turn.ts';
+import { toolDefinition } from '../../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
+import { fromTaskPath } from '../../task-paths.ts';
+import { extractVideoFrame, normalizeView, translateFrame } from './frame.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 
-export function createFrameTool(options: { ffmpeg: string; taskRoot: string; directory: string; videos: string; names: readonly string[]; size: number }): FunctionTool {
+export function createFrameTool(options: { ffmpeg: string; taskRoot: string; directory: string; videos: string; names: readonly string[];
+  size: number; overlay?: (frame: Buffer, size: number) => Promise<Buffer> }): FunctionTool {
   const pngPath = (value: unknown, name: string) => {
     if (typeof value !== 'string' || !/\.png$/i.test(value)) throw Error(name + ' 须为 PNG 路径');
     const path = fromTaskPath(options.taskRoot, value), local = relative(options.directory, path);
@@ -19,14 +19,17 @@ export function createFrameTool(options: { ffmpeg: string; taskRoot: string; dir
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw Error(name + ' 须为整数像素');
     return value;
   };
+  const omitParameters = options.overlay ? [] : ['overlay'];
   return {
-    ...toolDefinition('extract_video_frame'),
+    ...toolDefinition('extract_video_frame', undefined, omitParameters),
+    omitParameters,
     async execute(value, signal) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('抽帧参数须为对象');
       const args = value as { video?: unknown; output?: unknown; frameIndex?: unknown; timeSeconds?: unknown;
         offsetX?: unknown; offsetY?: unknown; overlay?: unknown };
       if (typeof args.video !== 'string' || !options.names.includes(args.video)) throw new Error('video 须为本步骤的视频方向');
       const output = pngPath(args.output, 'output'), overlay = args.overlay === undefined ? undefined : pngPath(args.overlay, 'overlay');
+      if (overlay && !options.overlay) throw Error('本工具未配置 overlay');
       if (overlay && relative(output, overlay) === '') throw Error('overlay 须与 output 使用不同路径');
       const offsetX = offset(args.offsetX, 'offsetX'), offsetY = offset(args.offsetY, 'offsetY');
       const index = args.frameIndex, time = args.timeSeconds;
@@ -38,7 +41,7 @@ export function createFrameTool(options: { ffmpeg: string; taskRoot: string; dir
       const position = index !== undefined ? { frameIndex: index as number } : { timeSeconds: time as number };
       await extractVideoFrame(options.ffmpeg, video, rawFrame, position, signal);
       const bytes = await translateFrame(await normalizeView(rawFrame, options.size), offsetX, offsetY);
-      const comparison = overlay ? await frameOverlay(bytes, options.taskRoot, options.size) : undefined;
+      const comparison = overlay ? await options.overlay?.(bytes, options.size) : undefined;
       signal.throwIfAborted();
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, bytes);

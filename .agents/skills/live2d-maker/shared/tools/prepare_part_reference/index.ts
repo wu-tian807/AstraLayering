@@ -5,7 +5,7 @@ import { toolDefinition } from '../../harness/tool-config.ts';
 import { artifactPath, readJson } from '../../part/artifact-facts.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../../part/groups.ts';
 import { readPartition, type PartPartition, type Region } from '../../part/layer-geometry.ts';
-import type { Canvas } from '../../part/svg-tools.ts';
+import type { Canvas } from '../svg-render.ts';
 import type { PartLayeringInput } from '../../raster/input.ts';
 import { imagePath } from '../../task-paths.ts';
 
