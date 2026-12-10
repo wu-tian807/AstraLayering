@@ -203,7 +203,7 @@ test('failure notice includes the last model message and stays visibly stopped',
 
 for (const state of ['waiting', 'reserved', 'running']) test(`Krita ${state} updates while an unrelated input is focused`, async () => {
   const f = fixture('running', 'focus');
-  f.context.data.sections = [{ id: 'nine-axis', status: 'running', states: { step01_preparation: 'running' }, krita: null }];
-  f.next.sections = [{ id: 'nine-axis', status: 'running', states: { step01_preparation: 'running' }, krita: { state } }];
+  f.context.data.sections = [{ id: 'nine-axis', status: 'running', states: { step01_video: 'running' }, krita: null }];
+  f.next.sections = [{ id: 'nine-axis', status: 'running', states: { step01_video: 'running' }, krita: { state } }];
   await f.run(); assert.deepEqual(f.calls, ['apply', 'render']);
 });

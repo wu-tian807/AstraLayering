@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { svgSource } from '../xml.ts';
-import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from './svg-tools.ts';
+import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../tools/svg-render.ts';
 
 export type Region = 'preserve' | 'regenerate';
 type EditRegion = Region | 'erase';

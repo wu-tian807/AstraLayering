@@ -1,16 +1,18 @@
-import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { kraContents } from '../shadow/delivery.ts';
 export { ffmpegPath } from '../shared/ffmpeg.ts';
 import { requireUpstream } from '../shared/upstream.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
 import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
-import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
+import { toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
+import { videoFrameBackground as background } from '../shared/tools/extract_video_frame/frame.ts';
+export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tools/extract_video_frame/frame.ts';
 import type { VideoApi } from '../shared/harness/environment.ts';
 import { sha256 } from './internal.ts';
 import { exists } from './source.ts';
@@ -18,7 +20,7 @@ import { exists } from './source.ts';
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
 const profileAngle = 90, turnSeconds = '5';
-const background = 128, margin = 0.06, neckFaces = 0.5;
+const margin = 0.06, neckFaces = 0.5;
 const terminal = new Set(['completed','succeeded','failed','cancelled','expired']);
 const atomicWriteOptions = { cleanupTemporary: false };
 
@@ -60,21 +62,25 @@ async function alphaBounds(svg: string, width: number, height: number) {
 // A head close-up: from the top of the head to the shoulder line half a face
 // below the chin, centred on the face; the shoulders stay as the turn's reference. Long hair does
 // not widen it; only the face and head accessories must fit.
-export async function upperBodyBox(input: TurnInput, width: number, height: number): Promise<Box> {
+export async function upperBodyCrop(input: TurnInput, width: number, height: number): Promise<{ box: Box; axis: number }> {
   const [face, ...rest] = await Promise.all(input.parts.map(path => alphaBounds(path, width, height)));
   if (!face) throw new Error(`脸部形状为空：${input.parts[0]}`);
   const head = [face, ...rest].filter(b => !!b);
   const sides = [face, ...rest.filter((b, i) => b && !input.parts[i + 1].endsWith('/hair.svg'))].filter(b => !!b);
   const top = Math.min(...head.map(b => b.y0)), left = Math.min(...sides.map(b => b.x0)), right = Math.max(...sides.map(b => b.x1));
   // A bust drawn to the canvas edge has nothing below it; the crop stops at the canvas.
-  const bottom = Math.min(height, face.y1 + neckFaces * (face.y1 - face.y0)), cx = (face.x0 + face.x1) / 2;
-  const size = Math.ceil(Math.max(bottom - top, 2 * Math.max(cx - left, right - cx)) / (1 - 2 * margin));
-  return { x: Math.round(cx - size / 2), y: Math.round(top - size * margin), size };
+  const bottom = Math.min(height, face.y1 + neckFaces * (face.y1 - face.y0)), axis = (face.x0 + face.x1) / 2;
+  const size = Math.ceil(Math.max(bottom - top, 2 * Math.max(axis - left, right - axis)) / (1 - 2 * margin));
+  return { box: { x: Math.round(axis - size / 2), y: Math.round(top - size * margin), size }, axis };
+}
+
+export async function upperBodyBox(input: TurnInput, width: number, height: number): Promise<Box> {
+  return (await upperBodyCrop(input, width, height)).box;
 }
 
 // Outside the canvas and behind the character is plain grey, as the prompt says.
-export async function cropUpperBody(color: string | Buffer, box: Box): Promise<Buffer> {
-  const image = sharp(Buffer.isBuffer(color) ? color : await readFile(color)), { width = 0, height = 0 } = await image.metadata();
+export async function cropUpperBody(color: string | Uint8Array, box: Box): Promise<Buffer> {
+  const image = sharp(typeof color === 'string' ? await readFile(color) : color), { width = 0, height = 0 } = await image.metadata();
   const left = Math.max(0, box.x), top = Math.max(0, box.y);
   const right = Math.min(width, box.x + box.size), bottom = Math.min(height, box.y + box.size);
   if (right <= left || bottom <= top) throw new Error('上半身裁切框落在画布之外');
@@ -201,23 +207,6 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
   }catch(error){throw new Error(`生视频 ${id} 下载失败`,{cause:error});}
 }
 
-function run(ffmpeg: string, args: string[], signal?: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'ignore', 'pipe'], signal });
-    let log = ''; child.stderr.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-    child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve(log) : reject(new Error(`ffmpeg 退出码 ${code}：${log.slice(-1500)}`)));
-  });
-}
-// The agent chooses an actual frame or time after viewing candidates.
-export async function extractVideoFrame(ffmpeg: string, video: string, output: string,
-  position: { frameIndex?: number; timeSeconds?: number }, signal?: AbortSignal) {
-  const filter = position.frameIndex !== undefined ? ['-vf', `select=eq(n\\,${position.frameIndex})`] : ['-ss', String(position.timeSeconds)];
-  await mkdir(dirname(output), { recursive: true });
-  await rm(output, { force: true });
-  await run(ffmpeg, ['-y', '-i', video, ...filter, '-frames:v', '1', '-update', '1', output], signal);
-}
-
 export type GenerateVideo = (prompt: string, image: Buffer, options: VideoGenerationOptions) => Promise<VideoResult>;
 type Run = { signal?: AbortSignal; progress?: (message: string) => void };
 type VideoRecord = { path: string; bytes: number; first?: string; prompt?: string; videoId?: string; status?: Record<string, unknown> };
@@ -231,37 +220,15 @@ async function videoRecords(directory: string): Promise<(Partial<Record<VideoNam
   }
 }
 
-// A frame comes back at the video's size; it is brought to the upper body's square.
-export async function normalizeView(path: string, size: number): Promise<Buffer> {
-  const grey = { r: background, g: background, b: background };
-  return sharp(await sharp(await readFile(path)).flatten({ background: grey }).png().toBuffer())
-    .resize(size, size, { fit: 'contain', background: grey }).removeAlpha().png().toBuffer();
-}
-
-export async function translateFrame(frame: Buffer, x: number, y: number): Promise<Buffer> {
-  if (!x && !y) return frame;
-  const { data, info: { width, height } } = await sharp(frame).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const shifted = Buffer.alloc(data.length, background), row = width * 3;
-  const copyWidth = width - Math.abs(x), copyHeight = height - Math.abs(y);
-  if (copyWidth > 0 && copyHeight > 0) {
-    const fromX = Math.max(0, -x) * 3, toX = Math.max(0, x) * 3;
-    for (let j = 0; j < copyHeight; j++) {
-      const start = (j + Math.max(0, -y)) * row + fromX;
-      data.copy(shifted, (j + Math.max(0, y)) * row + toX, start, start + copyWidth * 3);
-    }
-  }
-  return sharp(shifted, { raw: { width, height, channels: 3 } }).png().toBuffer();
-}
-
 export async function frameOverlay(frame: Buffer, task: string, size: number): Promise<Buffer> {
-  const video = join(task, 'nine-axis/step02_video');
-  const [cropText, neutralText, front] = await Promise.all([
-    readFile(join(video, 'crop.json'), 'utf8'), readFile(join(task, 'nine-axis/step01_preparation/deformers.json'), 'utf8'),
+  const video = join(task, 'nine-axis/step01_video');
+  const [cropText, front] = await Promise.all([
+    readFile(join(video, 'crop.json'), 'utf8'),
     readFile(join(video, 'upper-body.png')),
   ]);
-  const { box } = JSON.parse(cropText) as { box: Box }, { axis } = JSON.parse(neutralText) as { axis: number };
+  const { box, axis } = JSON.parse(cropText) as { box: Box; axis: number };
   const axisX = Math.round(axis - box.x);
-  if (!Number.isFinite(axisX) || axisX < 0 || axisX >= size) throw Error('正面模型须提供裁框内的固定中轴');
+  if (!Number.isFinite(axis) || !Number.isFinite(axisX) || axisX < 0 || axisX >= size) throw Error('视频 crop.json 须提供裁框内的固定中轴');
   const pixels = (png: Buffer) => sharp(png).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const [base, candidate] = await Promise.all([pixels(front), pixels(frame)]);
   if ([base, candidate].some(({info}) => info.width !== size || info.height !== size)) throw Error('正面和候选帧须使用同一裁框尺寸');
@@ -309,10 +276,10 @@ async function clearVideoJobs(directory: string, names: readonly string[]) {
   await Promise.all(names.map(name => rm(join(directory, `${name}.job.json`), { force: true })));
 }
 
-const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
-type VideoName = typeof videoNames[number];
 export const viewsY = ['up', 'down'] as const;
 export type ViewY = typeof viewsY[number];
+export const cornerViews = viewsY.map(view => `left-${view}` as const);
+type VideoName = TurnView | typeof cornerViews[number];
 export type VideoPrompts = { turn: string } & Record<ViewY, string>;
 
 // Left owns the original crop, video and reference frame. Each video record
@@ -322,11 +289,13 @@ export async function produceLeftVideo(directory: string, loadInput: () => Promi
   const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
   if (!await exists(crop, { ignoreErrors: true }) || !await exists(upperBody, { ignoreErrors: true })) {
     const input = await loadInput(), task = dirname(dirname(directory));
-    const { width = 0, height = 0 } = await sharp(input.color).metadata();
-    const box = await upperBodyBox(input, width, height);
-    await writeAtomic(upperBody, await cropUpperBody(input.color, box), atomicWriteOptions);
-    await writeAtomic(crop, JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
-      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n', atomicWriteOptions);
+    const source = toTaskPath(task, input.document ?? input.color);
+    const composite = input.document === undefined ? await readFile(input.color) : kraContents(await readFile(input.document)).merged;
+    const { width = 0, height = 0 } = await sharp(composite).metadata();
+    const { box, axis } = await upperBodyCrop(input, width, height);
+    await writeAtomic(upperBody, await cropUpperBody(composite, box), atomicWriteOptions);
+    await writeAtomic(crop, JSON.stringify({ version: 1, source, ...(input.document ? { sourceDocument: source } : {}),
+      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, axis, background }, null, 2) + '\n', atomicWriteOptions);
   }
   const { box } = JSON.parse(await readFile(crop, 'utf8')) as { box: Box };
   const run = { signal, progress }, started = Date.now();
@@ -377,7 +346,7 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
   }));
   await writeAtomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     ...Object.fromEntries(records), elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n', atomicWriteOptions);
-  await clearVideoJobs(directory, viewsY.map(view => `left-${view}`));
+  await clearVideoJobs(directory, cornerViews);
 }
 
 // The reference frames are chosen by an agent from the left, up and down

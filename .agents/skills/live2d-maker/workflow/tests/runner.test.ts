@@ -515,13 +515,13 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
     calls.push(id);
     assert.equal(run.jobs, 3);
     assert.equal(context.slots?.limit, 3);
-    return { summary: 'nine-axis complete', output: 'nine-axis/step07_jaw-line/deformers.json' };
+    return { summary: 'nine-axis complete', output: 'nine-axis/step06_jaw-line/deformers.json' };
   };
   await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
   const saved = (await readRun(f.directory))!;
   assert.deepEqual(Object.keys(saved.sections), ['nine-axis']);
-  assert.equal(saved.output, 'nine-axis/step07_jaw-line/deformers.json');
+  assert.equal(saved.output, 'nine-axis/step06_jaw-line/deformers.json');
   calls.length = 0;
   await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
@@ -556,24 +556,24 @@ test('任务状态从人物和衣服的运行节点读取角色会话，参考�
 test('总入口状态读取九轴独立子会话，父步骤无会话时选择正在运行的 child', async t => {
   const f = await fixture(t), root = join(f.directory, 'nine-axis');
   await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
-  for (const [id, marker] of [['step02_video', '.completed'], ['step04_angles/model', '.running'],
-    ['step01_preparation', '.completed'], ['step04_angles/model/left', '.completed'],
-    ['step04_angles/model/up', '.running'], ['step04_angles/model/down', '.running']] as const) {
+  for (const [id, marker] of [['step01_video', '.completed'], ['step03_angles/model', '.running'],
+    ['step02_frames', '.completed'], ['step03_angles/model/left', '.completed'],
+    ['step03_angles/model/up', '.running'], ['step03_angles/model/down', '.running']] as const) {
     await mkdir(join(root, id), { recursive: true });
     await writeFile(join(root, id, marker), '');
   }
   for (const group of ['left', 'up', 'down']) {
-    const path = sessionPath(root, `step04_angles/model/${group}`);
+    const path = sessionPath(root, `step03_angles/model/${group}`);
     await mkdir(join(path, '..'), { recursive: true });
     await writeFile(path, JSON.stringify({ threadId: `${group}-thread` }));
   }
   const status = await taskStatus(f.options), nine = status.sections[0];
   assert.equal(nine.threadId, 'up-thread');
   assert.deepEqual(nine.steps.map(step => [step.name, step.status, step.threadId]), [
-    ['step01_preparation', 'completed', undefined], ['step02_video', 'completed', undefined], ['step04_angles', 'unmarked', undefined],
-    ['step04_angles/model', 'running', undefined],
-    ['step04_angles/model/left', 'completed', 'left-thread'], ['step04_angles/model/up', 'running', 'up-thread'],
-    ['step04_angles/model/down', 'running', 'down-thread'],
+    ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined], ['step03_angles', 'unmarked', undefined],
+    ['step03_angles/model', 'running', undefined],
+    ['step03_angles/model/left', 'completed', 'left-thread'], ['step03_angles/model/up', 'running', 'up-thread'],
+    ['step03_angles/model/down', 'running', 'down-thread'],
   ]);
 });
 
@@ -651,7 +651,7 @@ test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 
 test('a saved round with completed=false keeps the section and task unfinished without reporting a failure',async t=>{
   const f=await fixture(t);
   const result=await runTask({...f.options,standard:false,from:'part-layering',to:'part-layering'},{preflight,
-    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step08_hair/deformers.json'}),
+    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step07_hair/deformers.json'}),
   });
   assert.equal(result.status,'interrupted');assert.equal(result.sections['part-layering']?.status,'interrupted');
   assert.match(result.sections['part-layering']!.summary!,/前发已保存/);assert.equal(result.error,undefined);

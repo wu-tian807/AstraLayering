@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { checkParentBounds, createSvgPreviewTool, createSvgReadTool, taskObservation, validateGroupSvg, type SvgObservation } from '../../shared/part/svg-tools.ts';
-import { createBitmapTool } from '../../shared/part/bitmap-tool.ts';
+import { checkParentBounds, validateGroupSvg } from '../../shared/tools/svg-render.ts';
+import { createSvgPreviewTool, taskObservation, type SvgObservation } from '../../shared/tools/preview_svg/index.ts';
+import { createReadSvgTool } from '../../shared/tools/read_svg/index.ts';
+import { createBitmapTool } from '../../shared/tools/view_bitmap/index.ts';
 import type { ToolResult } from '../../shared/harness/function-tools.ts';
 
 const signal = new AbortController().signal;
@@ -92,7 +94,7 @@ test('真实 root 和 g 属性中的 > 不影响绑定、范围检查和裁剪�
 
 test('SVG 源码可按本地路径读取、跨目录及符号链接访问，分页保留原文', async t => {
   const f = await fixture(t), before = await readFile(f.path);
-  const tool = createSvgReadTool(f.directory);
+  const tool = createReadSvgTool(f.directory);
   const result = info(await tool.execute({ path: 'candidate.svg' }, signal));
   assert.equal(result.svg, before.toString('utf8'));
   assert.equal(result.bytes, before.length);
@@ -401,7 +403,7 @@ test('工具相对参数以任务根目录为基准、结果为绝对路径、�
   assert.deepEqual(await taskObservation(root, observed[0]), { ...observed[0], source: 'part-layering/groups/face/outline.svg', savedPath: relative(root, preview.savedPath).split(sep).join('/') });
   await assert.rejects(tool.execute({ path: 'groups/face/outline.svg' }, signal), { code: 'ENOENT' });
   await assert.rejects(tool.execute({ path: '../outside.svg' }, signal), Error);
-  const read = info(await createSvgReadTool(directory).execute({ path: 'part-layering/groups/face/outline.svg' }, signal));
+  const read = info(await createReadSvgTool(directory).execute({ path: 'part-layering/groups/face/outline.svg' }, signal));
   assert.equal(read.source, join(groupDirectory, 'outline.svg'));
   const viewed = info(await createBitmapTool(directory, join(directory, 'bitmaps')).execute({ path: 'part-layering/references/base.png' }, signal));
   assert.equal(viewed.path, reference);

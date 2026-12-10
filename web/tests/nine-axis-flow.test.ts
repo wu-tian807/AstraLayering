@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
 import { sectionSteps, statusLabel } from '../progress.js';
 
+const [angles, hair, pitch] = ['step03_angles', 'step07_hair', 'step09_head-pitch'].map(id => sectionSteps[6].find(step => step.id === id)!);
+
 const context = (products = new Set<string>(), collapsed = new Set<string>()) => ({
   esc: (value: unknown) => String(value).replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
   icon: (name: string) => `<i data-icon="${name}"></i>`,
@@ -11,7 +13,7 @@ const context = (products = new Set<string>(), collapsed = new Set<string>()) =>
 });
 
 test('the nine-axis plan retains real step IDs in flat rows with no nested cards or repeated preview links', () => {
-  for (const step of [sectionSteps[6][3], sectionSteps[6][9]]) {
+  for (const step of [angles, pitch]) {
     const before = JSON.stringify(step), html = nineAxisStepCard(step, context());
     assert.equal((html.match(/class="step-node /g) || []).length, 1);
     const children = step.children.flatMap(child => [child, ...child.children]);
@@ -24,19 +26,19 @@ test('the nine-axis plan retains real step IDs in flat rows with no nested cards
 });
 
 test('only rows with saved output expose disclosures, with independent direction and merge states', () => {
-  const step = structuredClone(sectionSteps[6][3]);
+  const step = structuredClone(angles);
   step.status = 'running'; step.children[0].status = 'running';
   step.children[0].children[0].status = 'done'; step.children[0].children[1].status = 'throttled';
-  const html = nineAxisStepCard(step, context(new Set(['step04_angles/model/left'])));
+  const html = nineAxisStepCard(step, context(new Set(['step03_angles/model/left'])));
   assert.equal((html.match(/<details/g) || []).length, 1);
-  assert.match(html, /class="nine-task done" data-node="6:step04_angles\/model\/left"/);
-  assert.match(html, /class="nine-task throttled" data-node="6:step04_angles\/model\/up"/);
-  assert.match(html, /class="nine-task running" data-node="6:step04_angles\/model"/);
+  assert.match(html, /class="nine-task done" data-node="6:step03_angles\/model\/left"/);
+  assert.match(html, /class="nine-task throttled" data-node="6:step03_angles\/model\/up"/);
+  assert.match(html, /class="nine-task running" data-node="6:step03_angles\/model"/);
   assert.doesNotMatch(html, /<details[^>]*\sopen/);
 });
 
 test('hair rounds use sequential display rows, one cumulative output and the parent recovery controls', () => {
-  const step = structuredClone(sectionSteps[6][7]);
+  const step = structuredClone(hair);
   step.status = 'interrupted'; step.rounds![0].status = 'done'; step.roundNotice = '继续后制作侧发';
   const html = nineAxisStepCard(step, context(new Set([step.id])));
   assert.deepEqual([...html.matchAll(/data-hair-round="([^"]+)"/g)].map(match => match[1]), ['front', 'side', 'back', 'remaining']);
@@ -46,7 +48,7 @@ test('hair rounds use sequential display rows, one cumulative output and the par
 
   assert.match(html, /class="nine-task done" data-hair-round="front"/);
   assert.match(html, /class="nine-task pending" data-hair-round="side"/);
-  assert.doesNotMatch(html, /<details|step08_hair\//);
+  assert.doesNotMatch(html, /<details|step07_hair\//);
   const closed = nineAxisStepCard(step, context(new Set([step.id]), new Set([`6:${step.id}`])));
   assert.doesNotMatch(closed, /data-hair-round/);
 });

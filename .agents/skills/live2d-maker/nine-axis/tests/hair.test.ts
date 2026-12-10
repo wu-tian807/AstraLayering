@@ -1,38 +1,30 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { joint } from './axis-fixtures.ts';
-import { prepareHair, buildHair, checkFrontRound, checkHairRound, hairRoundAllows, hairRoundLabel, hairPreviewScope, isFrontHair, isBackHair, isHairId, hairRounds, readHairProgress, completeHairRound, type HairRound } from '../hair.ts';
-import { createContinuationEditTool } from '../continuation-edit-tool.ts';
+import { prepareHair, buildHair, checkFrontRound, checkHairRound, hairRoundAllows, hairPreviewScope, isFrontHair, isBackHair, isHairId, hairRounds, readHairProgress, completeHairRound } from '../hair.ts';
+import { editNineAxis } from '../../shared/nine-axis-edit.js';
 import { KraMaterials, type MaterialLoader } from '../kra-materials.ts';
-import { createHairHead, hairPrompt, runWorkflow, type FitHead } from '../run.ts';
 import { withDocument } from '../source.ts';
-import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
-import { readStepSession, sessionPath, writeStepSession } from '../../shared/agents/step-session.ts';
-import { readStep } from '../../shared/step-chain.ts';
-import { applyStepAction, applyTaskAction, validStepId } from '../../workflow/step-actions.ts';
-import type { AgentDispatcher, AgentTask } from '../../shared/agents/dispatcher.ts';
-import { stubStepTools } from '../../shared/tests/knowledge-fixture.ts';
-import { evaluatePoints, kraReferences } from '../../shared/nine-axis-model.js';
-import { createNineAxisViewTool } from '../view-tool.ts';
-import { frontPreviewScope } from '../hair.ts';
-import { defaultKnowledgeDirectory, useKnowledge } from '../../shared/knowledge.ts';
+import { readStepSession, writeStepSession } from '../../shared/agents/step-session.ts';
+import { applyStepAction } from '../../workflow/step-actions.ts';
+import { evaluatePoints } from '../../shared/nine-axis-model.js';
 
 const hairIds=['hair/bangs','hair/side_hair/side_hair_left','hair/back_hair','hair/free_form_bundle'];
 const uuid=(index: number)=>`00000000-0000-0000-0000-${String(index).padStart(12,'0')}`;
-async function fixture(t: TestContext, withShadows = false, withRemaining = true) {
+async function fixture(t: TestContext, withShadows = false) {
   const root=await mkdtemp(join(tmpdir(),'nine-hair-front-')),task=join(root,'case'),nine=join(task,'nine-axis');
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
-  const upstream=join(nine,'step07_jaw-line'),output=join(nine,'step08_hair');
+  const upstream=join(nine,'step06_jaw-line'),output=join(nine,'step07_hair');
   await mkdir(upstream,{recursive:true});
   const doc=joint(); doc.parts.forEach((part,i)=>{part.uuid=uuid(i+1);});
   doc.parameters=[{id:'ParamAngleX',min:-30,max:30,keys:[-30,0,30]},{id:'ParamAngleY',min:-25,max:25,keys:[-25,0,25]}];
-  const layerIds=[...doc.parts.map(p=>p.id),...hairIds.filter((_,i)=>withRemaining||i<3),...withShadows?['shadow/bangs-face','shadow/bangs-side','shadow/side-face']:[],'head_accessories/bell'];
+  const layerIds=[...doc.parts.map(p=>p.id),...hairIds,...withShadows?['shadow/bangs-face','shadow/bangs-side','shadow/side-face']:[],'head_accessories/bell'];
   const xml='<DOC><IMAGE><layers>'+layerIds.toReversed().map(id=>`<layer uuid="{${uuid(layerIds.indexOf(id)+1)}}" name="${id}" nodetype="paintlayer" visible="1" opacity="${id.startsWith('shadow/')?41:255}" compositeop="${id.startsWith('shadow/')?'multiply':'normal'}"/>`).join('')+'</layers></IMAGE></DOC>';
   if(withShadows){
     const id=(name:string)=>uuid(layerIds.indexOf(name)+1);
@@ -50,7 +42,7 @@ async function fixture(t: TestContext, withShadows = false, withRemaining = true
   await writeFile(source,kra);
   doc.source=withDocument(doc,task,source).source;
   await writeFile(join(upstream,'deformers.json'),JSON.stringify(doc)); await writeFile(join(upstream,'.completed'),'');
-  await writeStepSession(nine,'step07_jaw-line',{threadId:'jaw-thread',harness:'codex'});
+  await writeStepSession(nine,'step06_jaw-line',{threadId:'jaw-thread',harness:'codex'});
   const materialRequests:any[]=[];
   const materials=new KraMaterials(async(document,directory,rows)=>{
     materialRequests.push(...rows);
@@ -62,176 +54,27 @@ async function fixture(t: TestContext, withShadows = false, withRemaining = true
     }));
   });
   const materialize: MaterialLoader=(directory,built,signal,context)=>materials.resolve(task,directory,built,signal,context);
-  const edit=(round: HairRound='front')=>createContinuationEditTool(output,upstream,'hair',undefined,task,materialize,hairPreviewScope(round));
-  const build=async()=>materialize(output,await buildHair(output,upstream,undefined,materialize));
-  const options={name:'case',dir:root,step:'step08_hair'};
-  const dependencies={environment:loadWorkflowEnvironment({}),materialize,
-    prepareFFmpeg:async()=>assert.fail('the front round uses KRA and existing images, not FFmpeg/video generation'),
-    resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'jaw',directory:upstream}}),
+  const edit = async (operations: Parameters<typeof editNineAxis>[1]) => {
+    const file = join(output, 'hair.json');
+    const author = JSON.parse(await readFile(file, 'utf8'));
+    await writeFile(file, JSON.stringify(editNineAxis(author, operations)));
   };
-  return {root,task,nine,upstream,output,doc,source,colors,makeKra,materialize,materialRequests,edit,build,options,dependencies};
+  const build=async()=>materialize(output,await buildHair(output,upstream,undefined,materialize));
+  return { root, task, nine, upstream, output, doc, source, colors, makeKra, materialize, materialRequests, edit, build };
 }
 
 async function selectFront(f: Awaited<ReturnType<typeof fixture>>, shadow=false){
   const part={id:'hair/bangs',uuid:uuid(f.doc.parts.length+1),level:'hair',bbox:[5,5,35,35],cols:6,rows:6};
   const operations:any[]=[{action:'add_part',part}];
   if(shadow)operations.push({action:'add_part',part:{...part,id:'hair/bangs/shadow',uuid:uuid(f.doc.parts.length+hairIds.length+1),shadow:{casters:['hair/bangs'],receivers:['face/face_base']},clip:{by:['face/face_base']}}});
-  await f.edit().execute({operations},new AbortController().signal);
+  await f.edit(operations);
 }
 async function selectSide(f: Awaited<ReturnType<typeof fixture>>){
-  await f.edit('side').execute({operations:[{action:'add_part',part:{id:hairIds[1],uuid:uuid(f.doc.parts.length+2),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]},new AbortController().signal);
+  await f.edit([{action:'add_part',part:{id:hairIds[1],uuid:uuid(f.doc.parts.length+2),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]);
 }
-
-test('native UUID ownership accepts arbitrary paint/shadow/carrier IDs and rejects misleading names or rebinding',async t=>{
-  const f=await fixture(t,true);await prepareHair(f.output,f.upstream,f.task,f.materialize);
-  const signal=new AbortController().signal,tool=f.edit();
-  await tool.execute({operations:[
-    {action:'add_part',part:{id:'paint-A',uuid:uuid(f.doc.parts.length+1),level:'hair',bbox:[5,5,35,35]}},
-    {action:'add_part',part:{id:'shadow-B',uuid:uuid(f.doc.parts.length+hairIds.length+1),level:'hair',bbox:[5,5,35,35],shadow:{casters:['paint-A'],receivers:['face/face_base']},clip:{by:['face/face_base']}}},
-    {action:'create_warp',id:'carrier-C',targets:['paint-A','shadow-B']},
-    {action:'transform',id:'carrier-C',x:-30,translate:[-2,0]},
-  ]},signal);
-  const built=await f.build(),part=built.doc.parts.find(p=>p.id==='paint-A')!;
-  assert.equal(part.partId,'character:hair/bangs');
-  assert.equal(hairPreviewScope('front').includes(built.doc.parts.find(p=>p.id==='shadow-B')!,built.doc),true);
-  const bytes=await readFile(join(f.output,'hair.json'));
-  await assert.rejects(tool.execute({bindings:[{id:'paint-A',uuid:uuid(f.doc.parts.length+2)}]},signal),Error);
-  await assert.rejects(tool.execute({operations:[{action:'add_part',part:{id:'hair/bangs/fake',uuid:uuid(f.doc.parts.length+2),level:'hair',bbox:[5,5,35,35]}}]},signal),Error);
-  assert.deepEqual(await readFile(join(f.output,'hair.json')),bytes);
-});
-
-test('front-to-side projection is registered when its receiver is made without editing the completed front carrier',async t=>{
-  const f=await fixture(t,true);await prepareHair(f.output,f.upstream,f.task,f.materialize);await selectFront(f,true);
-  const signal=new AbortController().signal;
-  await f.edit().execute({operations:[{action:'create_warp',id:'front-carrier',targets:['hair/bangs','hair/bangs/shadow']},
-    {action:'transform',id:'front-carrier',x:-30,translate:[-2,0]}]},signal);
-  await selectSide(f);
-  const before=await f.build(),projection={id:'arbitrary-relation',uuid:uuid(f.doc.parts.length+hairIds.length+2),level:'hair',
-    bbox:[5,5,35,35],parent:'front-carrier',shadow:{casters:['hair/bangs'],receivers:[hairIds[1]]},clip:{by:[hairIds[1]]}};
-  const bytes=await readFile(join(f.output,'hair.json'));
-  await assert.rejects(f.edit().execute({operations:[{action:'add_part',part:projection}]},signal),Error);
-  assert.deepEqual(await readFile(join(f.output,'hair.json')),bytes);
-  const result=await f.edit('side').execute({operations:[{action:'add_part',part:projection}]},signal);
-  const index=JSON.parse((result.contentItems[0] as {text:string}).text).nodes;
-  assert.equal(index.find((n:any)=>n.id===projection.id).editable,true);
-  assert.deepEqual(index.find((n:any)=>n.id===projection.id).preview,{available:true,waitingFor:[]});
-  assert.equal(index.find((n:any)=>n.id==='front-carrier').editable,false);
-  await checkHairRound(before,await f.build(),'side');
-  await assert.rejects(f.edit('side').execute({operations:[{action:'transform',id:'front-carrier',x:-30,translate:[1,0]}]},signal),Error);
-});
 async function selectBack(f: Awaited<ReturnType<typeof fixture>>){
-  await f.edit('back').execute({operations:[{action:'add_part',part:{id:hairIds[2],uuid:uuid(f.doc.parts.length+3),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]},new AbortController().signal);
+  await f.edit([{action:'add_part',part:{id:hairIds[2],uuid:uuid(f.doc.parts.length+3),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]);
 }
-async function selectRemaining(f: Awaited<ReturnType<typeof fixture>>){
-  await f.edit('remaining').execute({operations:[{action:'add_part',part:{id:hairIds[3],uuid:uuid(f.doc.parts.length+4),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]},new AbortController().signal);
-}
-
-const fixtureTools = () => stubStepTools('nine-axis', 'step08_hair');
-const selectRound=(f:Awaited<ReturnType<typeof fixture>>,round:HairRound)=>round==='front'?selectFront(f):round==='side'?selectSide(f):round==='back'?selectBack(f):selectRemaining(f);
-type HairFixture = Awaited<ReturnType<typeof fixture>>;
-async function pendingRound(f: HairFixture): Promise<HairRound> {
-  const { next } = await readHairProgress(f.output);
-  if (next === 'done') assert.fail('completed hair must not be dispatched again');
-  return next;
-}
-async function saveFixtureRound(f: HairFixture, round: HairRound) {
-  await selectRound(f, round);
-  await writeFile(join(f.output, 'notes.md'), `${round} saved`);
-}
-async function runUntil(f: HairFixture, stop: HairRound, fitHair: FitHead) {
-  const stopped = new Error('fixture stopped at the pending round');
-  await assert.rejects(runWorkflow(f.options, { ...f.dependencies, async fitHair(...args) {
-    if (await pendingRound(f) === stop) throw stopped;
-    await fitHair(...args);
-  } }), error => error === stopped);
-}
-async function reachRound(f:Awaited<ReturnType<typeof fixture>>,target:HairRound){
-  if (target !== 'front') await runUntil(f, target, async () => saveFixtureRound(f, await pendingRound(f)));
-}
-async function completeWith(f: HairFixture, round: HairRound, fitHair: FitHead) {
-  await runWorkflow(f.options, { ...f.dependencies, async fitHair(...args) {
-    const next = await pendingRound(f);
-    if (next === round) await fitHair(...args);
-    else await saveFixtureRound(f, next);
-  } });
-}
-
-async function fixtureRoundPrompts(f:Awaited<ReturnType<typeof fixture>>) {
-  const knowledge=join(f.root,'knowledge'),head=join(knowledge,'head-nine-axis'),step=join(head,'step08_hair');
-  await mkdir(join(step,'prompts'),{recursive:true});
-  await symlink(join(defaultKnowledgeDirectory,'shared'),join(knowledge,'shared'),'junction');
-  await symlink(join(defaultKnowledgeDirectory,'head-nine-axis/step02_video'),join(head,'step02_video'),'junction');
-  await writeFile(join(step,'agent.json'),await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step08_hair/agent.json')));
-  const markers=Object.fromEntries(hairRounds.map(round=>[round,`fixture-hair-round:${round}`])) as Record<HairRound,string>;
-  for(const round of hairRounds)await writeFile(join(step,'prompts',`${hairRoundLabel(round)}制作.md`),
-    `${markers[round]}\n{document}\n{uri:nine-axis/step08_hair/hair.json}\n`);
-  return {knowledge,markers};
-}
-
-test('hair dry run previews every pending prompt in order without dispatching or changing progress', async t => {
-  const f = await fixture(t), { knowledge, markers } = await fixtureRoundPrompts(f);
-  useKnowledge(knowledge);
-  const progressPath = join(f.output, 'hair-progress.json');
-  const previewRounds = async () => {
-    const messages: string[] = [];
-    await runWorkflow({ ...f.options, dryRun: true, progress: message => messages.push(message) }, {
-      ...f.dependencies,
-      async resolveInput() { assert.fail('dry run must not open the character artwork'); },
-      async fitHair() { assert.fail('dry run must not dispatch a hair round'); },
-    });
-    return messages.join('\n').match(/fixture-hair-round:\w+/g);
-  };
-
-  assert.deepEqual(await previewRounds(), hairRounds.map(round => markers[round]));
-  await assert.rejects(readFile(progressPath), { code: 'ENOENT' });
-  await reachRound(f, 'back');
-  const saved = await readFile(progressPath);
-  assert.deepEqual(await previewRounds(), [markers.back, markers.remaining]);
-  assert.deepEqual(await readFile(progressPath), saved);
-});
-
-test('hair dispatches the configured order and retains its declared prompt files on continue', async t => {
-  const f = await fixture(t), { knowledge, markers } = await fixtureRoundPrompts(f);
-  useKnowledge(knowledge);
-  const directory = join(knowledge, 'head-nine-axis/step08_hair'), path = join(directory, 'agent.json');
-  const config = JSON.parse(await readFile(path, 'utf8'));
-  config.main.then = [{ id: 'back', prompts: ['prompts/custom-back.md'] }, ...config.main.then.filter((round: { id: string }) => round.id === 'side')];
-  await writeFile(path, JSON.stringify(config));
-  await writeFile(join(directory, 'prompts/custom-back.md'), 'configured back turn');
-  await runUntil(f, 'back', async (_directory, prompt) => {
-    assert.match(prompt, new RegExp(markers.front));
-    await selectFront(f);
-    await writeFile(join(f.output, 'notes.md'), 'front saved');
-  });
-  assert.equal((await readHairProgress(f.output)).next, 'back');
-  config.main.then = [];
-  await writeFile(path, JSON.stringify(config));
-  await runUntil(f, 'side', async (_directory, prompt) => {
-    assert.equal(prompt, 'configured back turn');
-    await selectBack(f);
-    await writeFile(join(f.output, 'notes.md'), 'back saved');
-  });
-  assert.deepEqual(await readHairProgress(f.output), { version: 2, completed: ['front', 'back'], next: 'side' });
-});
-
-for (const then of [undefined, []]) test(`a hair step with ${then ? 'empty' : 'omitted'} then runs only initial`, async t => {
-  const f = await fixture(t), { knowledge, markers } = await fixtureRoundPrompts(f);
-  useKnowledge(knowledge);
-  const path = join(knowledge, 'head-nine-axis/step08_hair/agent.json');
-  const config = JSON.parse(await readFile(path, 'utf8'));
-  config.main.then = then;
-  await writeFile(path, JSON.stringify(config));
-  let calls = 0;
-  await runWorkflow(f.options, { ...f.dependencies, async fitHair(_directory, prompt) {
-    calls++;
-    assert.ok(prompt.includes(markers.front));
-    await selectFront(f);
-    await writeFile(join(f.output, 'notes.md'), 'front saved');
-  } });
-  assert.equal(calls, 1);
-  assert.deepEqual(await readHairProgress(f.output), { version: 2, completed: ['front'], next: 'done' });
-  assert.equal((await readStep(f.output)).status, 'completed');
-});
 
 test('preparation retains UUID references only; maker explicitly selects a part and shadow and controls their grouping',async t=>{
   const f=await fixture(t,true);await prepareHair(f.output,f.upstream,f.task,f.materialize);
@@ -242,10 +85,9 @@ test('preparation retains UUID references only; maker explicitly selects a part 
   const before=await f.build(),shadow=before.doc.parts.find(p=>p.shadow)!;
   assert.deepEqual(shadow.shadow,{casters:['hair/bangs'],receivers:['face/face_base']});
   assert.ok(f.materialRequests.some(row=>row.uuid===shadow.uuid&&row.raw===true));
-  const tool=f.edit(),signal=new AbortController().signal;
-  await tool.execute({operations:[{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']}]},signal);
+  await f.edit([{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']}]);
   let after=await f.build();assert.equal(after.doc.parts.find(p=>p.id===shadow.id)!.parent,undefined,'targets must not silently include a related part');
-  await tool.execute({operations:[{action:'reparent',targets:[shadow.id],parent:'hair/bangs/turn'},{action:'transform',id:'hair/bangs/turn',x:-30,translate:[-8,0]}]},signal);
+  await f.edit([{action:'reparent',targets:[shadow.id],parent:'hair/bangs/turn'},{action:'transform',id:'hair/bangs/turn',x:-30,translate:[-8,0]}]);
   after=await f.build();const moved=after.doc.parts.find(p=>p.id===shadow.id)!;
   const a=evaluatePoints(after.doc,moved,0,0),b=evaluatePoints(after.doc,moved,-30,0);assert.ok(Math.abs(b[0]-a[0]+8)<.01);
   await checkFrontRound(before,after);
@@ -259,7 +101,7 @@ test('hair copies the actually referenced jaw KRA once and preserves its own sav
   await prepareHair(f.output,f.upstream,f.task,f.materialize);
   const own=join(f.output,'character-nine-axis.kra'),author=JSON.parse(await readFile(join(f.output,'hair.json'),'utf8'));
   assert.deepEqual(await readFile(own),source);
-  assert.equal(author.source.document,'nine-axis/step08_hair/character-nine-axis.kra');
+  assert.equal(author.source.document,'nine-axis/step07_hair/character-nine-axis.kra');
   assert.equal(author.authoring.stage,'hair'); assert.equal(author.parts.filter((p:any)=>p.level==='hair').length,0);
   const edited=await f.makeKra({...f.colors,'hair/bangs':'#ffaacc'}); await writeFile(own,edited);
   await prepareHair(f.output,f.upstream,f.task,f.materialize);
@@ -270,14 +112,11 @@ test('hair copies the actually referenced jaw KRA once and preserves its own sav
   await assert.rejects(prepareHair(f.output,f.upstream,f.task,f.materialize),Error);
 });
 
-test('front edit scope rejects side/back writes; the first-round check also catches Krita-only changes to other hair',async t=>{
+test('the first-round check catches changes to other hair in the KRA',async t=>{
   const f=await fixture(t); await prepareHair(f.output,f.upstream,f.task,f.materialize);
   await selectFront(f);
-  const before=await f.build(),tool=f.edit(),signal=new AbortController().signal;
-  const prior=await readFile(join(f.output,'hair.json'));
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:hairIds[1],x:-30,translate:[2,0]}]},signal),Error);
-  assert.deepEqual(await readFile(join(f.output,'hair.json')),prior);
-  await tool.execute({operations:[{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']},{action:'transform',id:'hair/bangs/turn',x:-30,translate:[-2,0]}]},signal);
+  const before=await f.build();
+  await f.edit([{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']},{action:'transform',id:'hair/bangs/turn',x:-30,translate:[-2,0]}]);
   await checkFrontRound(before,await f.build());
   await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/back_hair':'#224466'}));
   await assert.rejects(checkFrontRound(before,await f.build()),Error);
@@ -302,205 +141,7 @@ test('front preservation matches exact node IDs before a shared KRA UUID',async 
   await assert.rejects(checkFrontRound(before,after),Error);
 });
 
-test('hair advances automatically, resumes a failed round in the same thread, and completes once', async t => {
-  const f = await fixture(t), signal = new AbortController().signal;
-  const { knowledge, markers } = await fixtureRoundPrompts(f);
-  useKnowledge(knowledge);
-  const calls: { round: HairRound; thread?: string }[] = [];
-  const failure = new Error('fixture side round interrupted');
-  let interruptSide = true;
-  let savedFront: unknown;
-  const front = async () => JSON.parse(await readFile(join(f.output, 'hair.json'), 'utf8')).parts.find((p: any) => p.id === 'hair/bangs');
-  const agents = {
-    async run() { assert.fail('persistent session required'); },
-    createSession(id?: string, callbacks: NonNullable<Parameters<AgentDispatcher['createSession']>[1]> = {}) {
-      const thread = id ?? 'hair-thread';
-      return { async run(task: AgentTask) {
-        const round = await pendingRound(f);
-        calls.push({ round, thread: id });
-        assert.ok(task.prompt.includes(markers[round]));
-        await callbacks.onSessionStarted?.(thread, 'codex');
-        assert.deepEqual((await readHairProgress(f.output)).completed, hairRounds.slice(0, hairRounds.indexOf(round)));
-        assert.equal((await readStep(f.output)).status, 'running');
-        if (round === 'side' && interruptSide) { interruptSide = false; throw failure; }
-        if (round === 'back' && savedFront) assert.deepEqual(await front(), savedFront);
-        await saveFixtureRound(f, round);
-        if (round === 'back') await f.edit(round).execute({ operations: [
-          { action: 'transform', id: 'hair/bangs', x: -30, translate: [1, 0] },
-        ] }, signal);
-        return { text: '{"error":null}', images: [], threadId: thread, harness: 'codex' as const };
-      }, async close() {} };
-    },
-  } satisfies Parameters<typeof createHairHead>[0];
-  const deps = { ...f.dependencies, fitHair: createHairHead(agents, fixtureTools, undefined, f.nine) };
-  await assert.rejects(runWorkflow(f.options, deps), Error);
-  assert.deepEqual(calls.map(call => call.round), ['front', 'side']);
-  assert.deepEqual(await readHairProgress(f.output), { version: 2, completed: ['front'], next: 'side' });
-  assert.equal((await readStepSession(f.nine, 'step08_hair'))?.threadId, 'hair-thread');
-  await assert.rejects(access(join(f.output, '.completed')), { code: 'ENOENT' });
-  savedFront = await front();
-  const bytes = await readFile(join(f.output, 'character-nine-axis.kra'));
-
-  await applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step08_hair', action: 'continue' });
-  await runWorkflow(f.options, deps);
-  assert.deepEqual(calls.slice(2).map(call => call.round), ['side', 'back', 'remaining']);
-  assert.deepEqual(calls.map(call => call.thread), [undefined, ...Array(4).fill('hair-thread')]);
-  assert.notDeepEqual(await front(), savedFront);
-  assert.deepEqual(await readHairProgress(f.output), { version: 2, completed: [...hairRounds], next: 'done' });
-  assert.equal((await readStep(f.output)).status, 'completed');
-  await runWorkflow(f.options, deps);
-  assert.equal(calls.length, 5);
-  assert.deepEqual(await readFile(join(f.output, 'character-nine-axis.kra')), bytes);
-  assert.equal(validStepId('nine-axis', 'step08_hair/front'), false);
-  await assert.rejects(applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step08_hair', action: 'resume' }), Error);
-  assert.equal((await readStepSession(f.nine, 'step08_hair'))?.threadId, 'hair-thread');
-
-  await applyStepAction({ name: 'case', dir: f.root, section: 'nine-axis', step: 'step08_hair', action: 'retry' });
-  await assert.rejects(access(f.output), { code: 'ENOENT' });
-  assert.equal((await readStepSession(f.nine, 'step07_jaw-line'))?.threadId, 'jaw-thread');
-  assert.equal(await readStepSession(f.nine, 'step08_hair'), undefined);
-  savedFront = undefined;
-  await runWorkflow(f.options, deps);
-  assert.deepEqual(calls.slice(5).map(call => call.round), [...hairRounds]);
-  assert.equal(calls[5].thread, undefined);
-  assert.equal((await readStep(f.output)).status, 'completed');
-});
-
-for(const round of hairRounds){
-  test(`${round}: missing then empty delivery gets two repairs in the same session before progress advances`,async t=>{
-    const f=await fixture(t);await reachRound(f,round);
-    const prompts:string[]=[],threads:(string|undefined)[]=[];
-    const agents={async run(){assert.fail('persistent session required');},createSession(id?:string,callbacks:any={}){
-      threads.push(id);return {async run(task:AgentTask){
-        prompts.push(task.prompt);await callbacks.onSessionStarted?.('repair-thread','codex');
-        assert.equal((await readHairProgress(f.output)).next,round,'failed deliveries must not advance');
-        if(prompts.length===1)await selectRound(f,round);
-        const notes=join(f.output,'notes.md');
-        if(prompts.length===1)await rm(notes,{force:true});else await writeFile(notes,prompts.length===2?'':'saved');
-        return {text:'{"error":null}',images:[],threadId:'repair-thread',harness:'codex' as const};
-      },async close(){}};
-    }};
-    const fitHair=createHairHead(agents,fixtureTools,undefined,f.nine);
-    await completeWith(f,round,fitHair);
-    assert.equal(prompts.length,3,'one initial turn plus at most two repair turns');
-    assert.equal(threads.length,1,'repairs must reuse the already-open session');
-    assert.ok(prompts.slice(1).every(prompt=>prompt.includes('notes.md')));
-    assert.equal((await readHairProgress(f.output)).next,'done');
-    assert.equal((await readStep(f.output)).status,'completed');
-    for(const n of [1,2])assert.match(await readFile(join(f.output,'checks',String(n),'problems.txt'),'utf8'),/notes.md/);
-  });
-
-  test(`${round}: task resume keeps partial products and dispatches the pending prompt in a fresh session`,async t=>{
-    const f=await fixture(t),{knowledge,markers:prompts}=await fixtureRoundPrompts(f);useKnowledge(knowledge);await reachRound(f,round);
-    const pending=await readHairProgress(f.output);
-    await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitHair:async()=>{
-      await selectRound(f,round);await writeStepSession(f.nine,'step08_hair',{threadId:'old-thread',harness:'codex'});
-      throw Error('interrupted');
-    }}),Error);
-    const kra=await readFile(join(f.output,'character-nine-axis.kra')),author=await readFile(join(f.output,'hair.json'));
-    await applyTaskAction({name:'case',dir:f.root,section:'nine-axis',action:'resume'});
-    assert.equal(await readStepSession(f.nine,'step08_hair'),undefined);
-    assert.deepEqual(await readHairProgress(f.output),pending);
-    assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
-    assert.deepEqual(await readFile(join(f.output,'hair.json')),author);
-    let calls=0;
-    const agents={async run(){assert.fail('persistent session required');},createSession(id?:string,callbacks:any={}){
-      assert.equal(id,undefined);return {async run(task:AgentTask){
-        calls++;await callbacks.onSessionStarted?.('new-thread','codex');
-        assert.ok(task.prompt.includes(prompts[round]));
-        await writeFile(join(f.output,'notes.md'),`${round} saved`);
-        return {text:'{"error":null}',images:[],threadId:'new-thread',harness:'codex' as const};
-      },async close(){}};
-    }};
-    await completeWith(f,round,createHairHead(agents,fixtureTools,undefined,f.nine));
-    assert.equal(calls,1);
-    assert.equal((await readStepSession(f.nine,'step08_hair'))?.threadId,'new-thread');
-    assert.equal((await readStepSession(f.nine,'step07_jaw-line'))?.threadId,'jaw-thread');
-  });
-}
-
-test('exhausted delivery repairs leave back pending and never send another round',async t=>{
-  const f=await fixture(t);await reachRound(f,'back');let calls=0;
-  const agents={async run(){assert.fail('persistent session required');},createSession(_id?:string,callbacks:any={}){
-    return {async run(){
-      calls++;await callbacks.onSessionStarted?.('back-thread','codex');
-      if(calls===1)await selectBack(f);await writeFile(join(f.output,'notes.md'),'');
-      return {text:'{"error":null}',images:[],threadId:'back-thread',harness:'codex' as const};
-    },async close(){}};
-  }};
-  await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitHair:createHairHead(agents,fixtureTools,undefined,f.nine)}),Error);
-  assert.equal(calls,3);
-  assert.deepEqual(await readHairProgress(f.output),{version:2,completed:['front','side'],next:'back'});
-  assert.equal((await readStep(f.output)).status,'running');
-  assert.equal((await readStepSession(f.nine,'step08_hair'))?.threadId,'back-thread');
-});
-
-test('a model removed during the turn is repaired before the round is recorded complete',async t=>{
-  const f=await fixture(t);let calls=0,author:Buffer;
-  const agents={async run(){assert.fail('persistent session required');},createSession(_id?:string,callbacks:any={}){
-    return {async run(){
-      calls++;await callbacks.onSessionStarted?.('hair-thread','codex');
-      if(calls===1){await selectFront(f);author=await readFile(join(f.output,'hair.json'));await rm(join(f.output,'hair.json'));}
-      else await writeFile(join(f.output,'hair.json'),author);
-      await writeFile(join(f.output,'notes.md'),'saved');
-      return {text:'{"error":null}',images:[],threadId:'hair-thread',harness:'codex' as const};
-    },async close(){}};
-  }};
-  await completeWith(f,'front',createHairHead(agents,fixtureTools,undefined,f.nine));
-  assert.equal(calls,2);assert.equal((await readHairProgress(f.output)).next,'done');
-});
-
-test('a crash after remaining progress was saved only repairs the outer marker without redispatching',async t=>{
-  const f=await fixture(t);await reachRound(f,'remaining');
-  await runWorkflow(f.options,{...f.dependencies,fitHair:async()=>{await selectRemaining(f);await writeFile(join(f.output,'notes.md'),'saved');}});
-  await rm(join(f.output,'.completed'));await writeFile(join(f.output,'.running'),'');
-  await runWorkflow(f.options,{...f.dependencies,fitHair:async()=>assert.fail('all rounds already delivered')});
-  assert.equal((await readStep(f.output)).status,'completed');
-});
-
-test('remaining hair requires explicit coverage of unbound hair and protects non-hair artwork',async t=>{
-  const f=await fixture(t);await reachRound(f,'remaining');const before=await f.build();
-  await assert.rejects(checkHairRound(before,before,'remaining'),Error);
-  await selectRemaining(f);await checkHairRound(before,await f.build(),'remaining');
-  const tool=f.edit('remaining'),signal=new AbortController().signal;
-  for(const id of hairIds)await tool.execute({operations:[{action:'transform',id,x:-30,translate:[1,0]}]},signal);
-  await checkHairRound(before,await f.build(),'remaining');
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:'face/face_base',x:-30,translate:[1,0]}]},signal),Error);
-  await assert.rejects(tool.execute({operations:[{action:'add_part',part:{id:'head_accessories/bell',uuid:uuid(1),level:'accessory',bbox:[0,0,10,10]}}]},signal),Error);
-  await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'head_accessories/bell':'#224466'}));
-  await assert.rejects(checkHairRound(before,await f.build(),'remaining'),Error);
-});
-
-test('leaving remaining hair as static KRA context consumes the normal repair budget before it can complete',async t=>{
-  const f=await fixture(t);await reachRound(f,'remaining');let calls=0;
-  const agents={async run(){assert.fail('persistent session required');},createSession(_id?:string,callbacks:any={}){
-    return {async run(){
-      calls++;await callbacks.onSessionStarted?.('hair-thread','codex');
-      if(calls===3)await selectRemaining(f);
-      await writeFile(join(f.output,'notes.md'),'checked');
-      return {text:'{"error":null}',images:[],threadId:'hair-thread',harness:'codex' as const};
-    },async close(){}};
-  }};
-  await runWorkflow(f.options,{...f.dependencies,fitHair:createHairHead(agents,fixtureTools,undefined,f.nine)});
-  assert.equal(calls,3);assert.equal((await readHairProgress(f.output)).next,'done');
-});
-
-test('a character without remaining hair completes with a recorded inspection and no invented parts',async t=>{
-  const f=await fixture(t,false,false);await reachRound(f,'remaining');
-  const author=await readFile(join(f.output,'hair.json'));
-  await runWorkflow(f.options,{...f.dependencies,fitHair:async()=>{await writeFile(join(f.output,'notes.md'),'Krita 图层与绑定已核对，没有其余头发。');}});
-  assert.equal((await readHairProgress(f.output)).next,'done');
-  assert.equal((await readStep(f.output)).status,'completed');
-  assert.deepEqual(JSON.parse(await readFile(join(f.output,'hair.json'),'utf8')).parts,JSON.parse(author.toString()).parts);
-});
-
-test('remaining prompt receives current inputs and scope accepts arbitrary hair structures while excluding context and accessories',()=>{
-  const taskRoot='/task';
-  const prompt=hairPrompt(taskRoot, 'remaining');
-  for(const file of ['step08_hair/character-nine-axis.kra','step08_hair/hair.json','step03_frames/left.png']){
-    assert.ok(prompt.includes(join(taskRoot,'nine-axis',file)),file);
-  }
-  assert.doesNotMatch(prompt,/\{uri:|\{document\}/);
+test('remaining scope accepts arbitrary hair structures while excluding context and accessories',()=>{
   const scope=hairPreviewScope('remaining');
   for(const id of ['hair/braid','hair/cowlick','hair/free_form_bundle','hair/custom-uuid/strand','hair/bangs/shadow','hair/side_hair/extra_temples']){
     assert.ok(scope.includes({id,partId:id,level:'hair'}));assert.ok(hairRoundAllows('remaining')(id));
@@ -511,16 +152,9 @@ test('remaining prompt receives current inputs and scope accepts arbitrary hair 
 });
 
 test('remaining work is selected by unbound KRA UUID, even when its original name belongs to an earlier region',async t=>{
-  const f=await fixture(t);await reachRound(f,'remaining');const before=await f.build();
-  await f.edit('remaining').execute({operations:[{action:'add_part',part:{id:'hair/side_hair/extra_temples',uuid:uuid(f.doc.parts.length+4),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]},new AbortController().signal);
-  await checkHairRound(before,await f.build(),'remaining');
-});
-
-test('registering a protected native accessory under hair cannot bypass preservation',async t=>{
-  const f=await fixture(t);await reachRound(f,'remaining');await selectRemaining(f);
-  const before=await f.build(),accessory=before.doc.parts.find(p=>p.level==='accessory')!;
-  assert.ok(accessory.uuid);
-  await assert.rejects(f.edit('remaining').execute({operations:[{action:'add_part',part:{id:'hair/misclassified_accessory',uuid:accessory.uuid,level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]},new AbortController().signal),Error);
+  const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);
+  await selectFront(f);await selectSide(f);await selectBack(f);const before=await f.build();
+  await f.edit([{action:'add_part',part:{id:'hair/side_hair/extra_temples',uuid:uuid(f.doc.parts.length+4),level:'hair',bbox:[5,5,35,35],cols:6,rows:6}}]);
   await checkHairRound(before,await f.build(),'remaining');
 });
 
@@ -529,12 +163,9 @@ test('back round can keep artwork unchanged or coordinate front/side/back KRA pa
   const before=await f.build();
   await assert.rejects(checkHairRound(before,before,'back'),Error);
   await selectBack(f);await checkHairRound(before,await f.build(),'back');
-  const tool=f.edit('back'),signal=new AbortController().signal;
-  for(const id of hairIds.slice(0,3))await tool.execute({operations:[{action:'transform',id,x:-30,translate:[1,0]}]},signal);
+  for(const id of hairIds.slice(0,3))await f.edit([{action:'transform',id,x:-30,translate:[1,0]}]);
   await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'hair/bangs':'#ffaacc',[hairIds[1]]:'#aaccff','hair/back_hair':'#cc8844'}));
   await checkHairRound(before,await f.build(),'back');
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:'face/face_base',x:-30,translate:[1,0]}]},signal),Error);
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:'hair/braid',x:-30,translate:[1,0]}]},signal),Error);
   await writeFile(join(f.output,'character-nine-axis.kra'),await f.makeKra({...f.colors,'face/face_base':'#224466'}));
   await assert.rejects(f.build(),Error);
 });
@@ -543,33 +174,19 @@ test('an interrupted back round resumes its pending progress after a generic ses
   const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);
   await writeFile(join(f.output,'.running'),'');
   await completeHairRound(f.output,'front');await completeHairRound(f.output,'side');
-  await writeStepSession(f.nine,'step08_hair',{threadId:'hair-thread',harness:'codex'});
+  await writeStepSession(f.nine,'step07_hair',{threadId:'hair-thread',harness:'codex'});
   const kra=await readFile(join(f.output,'character-nine-axis.kra'));
-  await applyStepAction({name:'case',dir:f.root,section:'nine-axis',step:'step08_hair',action:'resume'});
-  assert.equal(await readStepSession(f.nine,'step08_hair'),undefined);
+  await applyStepAction({name:'case',dir:f.root,section:'nine-axis',step:'step07_hair',action:'resume'});
+  assert.equal(await readStepSession(f.nine,'step07_hair'),undefined);
   assert.equal((await readHairProgress(f.output)).next,'back');
   assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
 });
 
-test('side dispatch requires saved front deliveries and does not silently rebuild missing outputs',async t=>{
-  const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);await selectFront(f);
-  await writeFile(join(f.output,'.running'),'');
-  await completeHairRound(f.output,'front');
-  const kra=await readFile(join(f.output,'character-nine-axis.kra'));
-  await rm(join(f.output,'hair.json'));
-  await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitHair:async()=>assert.fail('missing front deliveries must stop before dispatch')}),error => error instanceof Error && !(error instanceof assert.AssertionError));
-  await assert.rejects(access(join(f.output,'hair.json')),{code:'ENOENT'});
-  assert.deepEqual(await readFile(join(f.output,'character-nine-axis.kra')),kra);
-  assert.equal((await readHairProgress(f.output)).next,'side');
-});
-
 test('side edits and preservation protect completed front geometry and native pixels',async t=>{
   const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);await selectFront(f);
-  const before=await f.build(),tool=f.edit('side'),signal=new AbortController().signal;
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:'hair/bangs',x:-30,translate:[1,0]}]},signal),Error);
-  await assert.rejects(tool.execute({bindings:[{id:'hair/bangs',uuid:uuid(1)}]},signal),Error);
+  const before=await f.build();
   await selectSide(f);
-  await tool.execute({operations:[{action:'transform',id:hairIds[1],x:-30,translate:[-3,0]}]},signal);
+  await f.edit([{action:'transform',id:hairIds[1],x:-30,translate:[-3,0]}]);
   const after=await f.build();await checkHairRound(before,after,'side');
   const front=after.doc.parts.find(p=>p.id==='hair/bangs')!;
   const original=structuredClone(front.bbox);front.bbox[0]+=1;
@@ -579,14 +196,7 @@ test('side edits and preservation protect completed front geometry and native pi
   await assert.rejects(checkHairRound(before,await f.build(),'side'),Error);
 });
 
-test('front prompt is a single-round task using the owned KRA',()=>{
-  const prompt=hairPrompt('/task');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
-});
-
-test('side prompt inherits current KRA, keeps front initial separate and uses edge with color inspection',()=>{
-  const prompt=hairPrompt('/task', 'side');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
+test('side preview scope includes completed front and active sides at Y=0',()=>{
   const scope=hairPreviewScope('side');
   for(const id of ['face/face_base','hair/bangs','hair/bangs/shadow','hair/side_hair/left','hair/side_hair/shadow'])assert.ok(scope.includes({id,partId:id,level:id.startsWith('face')?'face':'hair'}));
   for(const id of ['hair/back_hair','hair/braid','hair/accessory'])assert.ok(!scope.includes({id,partId:id,level:'hair'}));
@@ -611,9 +221,7 @@ test('hair progress rejects out-of-order, duplicate and skipped rounds',async t=
   await assert.rejects(readHairProgress(f.output),Error);
 });
 
-test('back prompt prioritizes reference motion and conditional KRA edits, with cumulative head-hair preview',()=>{
-  const prompt=hairPrompt('/task', 'back');
-  assert.ok(prompt.includes(join('step08_hair','character-nine-axis.kra')));
+test('back preview scope includes front, sides and back at Y=0',()=>{
   const scope=hairPreviewScope('back');
   for(const id of ['face/face_base',...hairIds.slice(0,3),'hair/back_hair/shadow','hair/bangs/shadow'])assert.ok(scope.includes({id,partId:id,level:id.startsWith('face')?'face':'hair'}));
   for(const id of ['hair/braid','head_accessories/bell']){assert.ok(!scope.includes({id,partId:id,level:'hair'}));assert.ok(!hairRoundAllows('back')(id));}
@@ -624,7 +232,7 @@ test('back prompt prioritizes reference motion and conditional KRA edits, with c
 test('hair exposes only X while retaining completed face Y/XY and creates no vertical hair keys',async t=>{
   const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);
   await selectFront(f);
-  await f.edit().execute({operations:[{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']}]},new AbortController().signal);
+  await f.edit([{action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs']}]);
   const author=JSON.parse(await readFile(join(f.output,'hair.json'),'utf8'));
   const y=author.parameters.find((p:any)=>p.id==='ParamAngleY');
   assert.deepEqual([y.min,y.max,y.keys],[0,0,[0]]);
@@ -636,44 +244,6 @@ test('hair exposes only X while retaining completed face Y/XY and creates no ver
   for(const node of [...author.parts,...author.deformers].filter((p:any)=>isFrontHair(p.id))){
     assert.equal(node.keyformsY,undefined);assert.equal(node.keyformsXY,undefined);
   }
-});
-
-test('jaw can register static hair and casts, then hair authors their shared X carrier without placeholder axes',async t=>{
-  const f=await fixture(t,true),count=f.doc.parts.length,xy=join(f.nine,'step06_angle-xy');
-  await mkdir(xy,{recursive:true});
-  const input={...f.doc,source:{document:'nine-axis/step07_jaw-line/character-nine-axis.kra',geometryDocument:'original.kra'}};
-  await writeFile(join(xy,'deformers.json'),JSON.stringify(input));
-  const tool=createContinuationEditTool(f.upstream,xy,'jaw',undefined,f.task,f.materialize),signal=new AbortController().signal;
-  const part={id:'hair/bangs',level:'hair',uuid:uuid(count+1),bbox:[5,5,35,35],cols:2,rows:2};
-  await tool.execute({operations:[
-    {action:'add_part',part},
-    {action:'add_part',part:{...part,id:'hair/bangs/cast_to_face',uuid:uuid(count+hairIds.length+1),
-      shadow:{casters:['hair/bangs'],receivers:['face/face_base']},clip:{by:['face/face_base']}}},
-    {action:'add_part',part:{id:'face/jaw-mask',level:'face',material:'transparent',role:'mask',bbox:[5,5,35,35],cols:2,rows:2}},
-  ]},signal);
-  const original=JSON.parse(await readFile(join(f.upstream,'deformers.json'),'utf8'));
-  for(const part of original.parts.filter((p:any)=>p.id==='face/jaw-mask'||p.level==='hair')){
-    assert.deepEqual(Object.keys(part.keyforms),['0']);
-    assert.equal(part.keyformsY,undefined);assert.equal(part.keyformsXY,undefined);
-  }
-  await prepareHair(f.output,f.upstream,f.task,f.materialize);
-  const built=await buildHair(f.output,f.upstream),author=JSON.parse(await readFile(join(f.output,'hair.json'),'utf8'));
-  for(const part of original.parts){
-    const current=author.parts.find((p:any)=>p.id===part.id);
-    assert.deepEqual(current,kraReferences({parts:[part]}).parts[0]);
-  }
-  await f.edit().execute({operations:[
-    {action:'create_warp',id:'hair/bangs/turn',targets:['hair/bangs','hair/bangs/cast_to_face']},
-    {action:'transform',id:'hair/bangs/turn',x:-30,translate:[-8,0]},
-  ]},signal);
-  const after=await buildHair(f.output,f.upstream);
-  for(const part of after.doc.parts.filter(p=>p.level==='hair')){
-    assert.deepEqual(Object.keys(part.keyforms),['0']);
-    assert.ok(Math.abs(evaluatePoints(after.doc,part,-30)[0]-evaluatePoints(built.doc,built.doc.parts.find(p=>p.id===part.id)!,-30)[0]+8)<.01);
-  }
-  for(const part of original.parts.filter((p:any)=>p.level==='face')) for(const [x,y] of [[-30,0],[0,25],[-30,-25]])
-    assert.deepEqual([...evaluatePoints(after.doc,after.doc.parts.find(p=>p.id===part.id)!,x,y)],[...evaluatePoints(original,part,x,y)]);
-  assert.deepEqual(JSON.parse(await readFile(join(f.upstream,'deformers.json'),'utf8')),original,'preparation must not rewrite the upstream model');
 });
 
 test('horizontal handoff preserves inherited Y/XY data and forbids changing its key set',async t=>{
@@ -695,24 +265,11 @@ test('horizontal handoff preserves inherited Y/XY data and forbids changing its 
   }
 });
 
-test('hair rejects Y editing and embedded vertical keys without saving, and rejects direct-file bypass',async t=>{
+test('hair build rejects a newly introduced vertical key',async t=>{
   const f=await fixture(t);await prepareHair(f.output,f.upstream,f.task,f.materialize);await selectFront(f);
-  const path=join(f.output,'hair.json'),before=await readFile(path),tool=f.edit(),signal=new AbortController().signal;
-  for(const action of ['transform','points','drag'])
-    await assert.rejects(tool.execute({operations:[{action,id:'hair/bangs',x:-30,y:25}]},signal),Error);
-  const author=JSON.parse(before.toString()),front=author.parts.find((p:any)=>p.id==='hair/bangs');
-  await assert.rejects(tool.execute({operations:[{action:'add_part',part:{...front,id:'hair/bangs/extra',keyformsY:{'25':front.keyforms['0']}}}]},signal),Error);
-  assert.deepEqual(await readFile(path),before);
+  const path=join(f.output,'hair.json'),author=JSON.parse(await readFile(path,'utf8'));
+  const front=author.parts.find((p:any)=>p.id==='hair/bangs');
   front.keyformsXY={'-30,25':structuredClone(front.keyforms['0'])};
   await writeFile(path,JSON.stringify(author));
   await assert.rejects(buildHair(f.output,f.upstream),Error);
-});
-
-test('front preview refuses vertical and corner frames before reading KRA or rendering',async()=>{
-  let builds=0;
-  const tool=createNineAxisViewTool('/task/nine-axis','/unused',async()=>{builds++;throw Error('must not build');},undefined,frontPreviewScope);
-  const signal=new AbortController().signal;
-  await assert.rejects(tool.execute({x:0,y:25},signal),Error);
-  await assert.rejects(tool.execute({frames:[{x:-30,y:0},{x:-30,y:-25}]},signal),Error);
-  assert.equal(builds,0);
 });

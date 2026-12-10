@@ -1,0 +1,11 @@
+{
+  "main": {
+    "initial": [
+      "prompts/方向任务.md"
+    ],
+    "tools": [
+      "view_bitmap",
+      "preview_svg"
+    ]
+  }
+}

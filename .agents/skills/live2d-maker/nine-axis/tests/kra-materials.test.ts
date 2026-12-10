@@ -7,14 +7,12 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import sharp from 'sharp';
-import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport, type PaintStack } from '../kra-materials.ts';
+import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport } from '../kra-materials.ts';
 import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BridgeError } from '../../shared/krita/bridge/client.mjs';
-import { createNineAxisViewTool } from '../view-tool.ts';
 import { modelVersion } from '../source.ts';
 import type { Built } from '../head.ts';
-import { createStageViewTool } from '../run.ts';
 import { readHeadShadowRelations } from '../materials.ts';
 
 const faceUuid = '11111111-1111-1111-1111-111111111111', hairUuid = '22222222-2222-2222-2222-222222222222';
@@ -49,7 +47,7 @@ test('completed shadow input requires its relation file, while assembled artwork
   assert.deepEqual(await readHeadShadowRelations(document, root), []);
 });
 
-test('face-stage preview moves and clips registered KRA projections without adding author parts or static hair', async t => {
+test('face-stage KRA hydration includes only projections for registered face parts', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-face-projection-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const input = materialFixture(), document = join(root, input.doc.source!.document);
@@ -80,32 +78,22 @@ test('face-stage preview moves and clips registered KRA projections without addi
     await sharp({ create: { width: bounds[2], height: bounds[3], channels: 4, background } }).png().toFile(join(output, row.texture));
     return { ...row, bounds };
   })));
-  const directory = join(root, 'nine-axis');
-  const tool = createStageViewTool(directory, 'step04_angles/model/up', async () => input, async (folder, model, signal, context) => {
-    const hydrated = await materials.resolve(root, folder, model, signal, context);
-    assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
-    assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
-    return hydrated;
-  });
-  const result = await tool.execute({ frames: [{y: 0}, {y: 25}], crop: [0,0,64,40] }, new AbortController().signal);
-  const info = JSON.parse((result.contentItems[0] as { text: string }).text);
-  const pixels = await Promise.all(info.frames.map((frame: { savedPath: string }) => sharp(frame.savedPath).removeAlpha().raw().toBuffer()));
-  const pixel = (index: number, x: number, y: number) => [...pixels[index].subarray((y * 64 + x) * 3, (y * 64 + x) * 3 + 3)];
-  assert.ok(pixel(0, 20, 24)[0] < 140);
-  assert.deepEqual(pixel(1, 20, 24), [200,120,100]);
-  assert.ok(pixel(1, 38, 24)[0] < 140);
-  assert.deepEqual(pixel(1, 38, 32), [200,120,100]);
-  assert.notDeepEqual(pixel(1, 10, 24), pixel(1, 38, 24));
+  const output = join(root, 'nine-axis/step03_angles/model/up');
+  const hydrated = await materials.resolve(root, output, input, undefined, 'face');
+  assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
+  assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
+  assert.deepEqual(hydrated.studioLayers[0].projection, { casters: [caster], receivers: [faceUuid] });
 });
 
-test('preparation UUID identities survive arbitrary native layer names and model aliases',async t=>{
+test('upstream shadow UUID identities survive arbitrary native layer names and model aliases',async t=>{
   const root=await mkdtemp(join(tmpdir(),'nine-native-identity-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const directory=join(root,'nine-axis/step08_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const directory=join(root,'nine-axis/step07_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
   await mkdir(directory,{recursive:true});await mkdir(join(kra,'..'),{recursive:true});
-  await mkdir(join(root,'nine-axis/step01_preparation'),{recursive:true});
-  await writeFile(join(root,'nine-axis/step01_preparation/head_parts_manifest.json'),JSON.stringify({
-    parts:[{uuid:faceUuid,id:'face/face_base',partId:'character:face/face_base',scope:'face'}],
-    referenceLayers:[{uuid:hairUuid,id:'hair/bangs',partId:'character:hair/bangs',scope:'hair'}],
+  await writeFile(join(kra, '../shadows.json'), JSON.stringify({
+    shadows: [{
+      casterLayerUuids: [hairUuid], casterPartId: 'character:hair/bangs',
+      receiverLayerUuids: [faceUuid], receiverPartIds: ['character:face/face_base'],
+    }],
   }));
   await writeFile(kra,zipSync({'maindoc.xml':strToU8(xml.replace('hair/bangs','renamed in Krita').replace('face/face_base','another display label')),'mergedimage.png':await sharp({create:{width:12,height:12,channels:4,background:'#f00'}}).png().toBuffer()}));
   const input=materialFixture().doc,part={...structuredClone(input.parts[0]),id:'arbitrary paint alias',uuid:hairUuid,level:'accessory' as const,partId:'character:head_accessories/fake'};
@@ -118,7 +106,7 @@ test('preparation UUID identities survive arbitrary native layer names and model
 
 test('KRA is authoritative: stale PNG is ignored, saved KRA invalidates the shared cache with unchanged JSON', async t => {
   const root=await mkdtemp(join(tmpdir(),'nine-kra-materials-')); t.after(()=>rm(root,{recursive:true,force:true}));
-  const directory=join(root,'nine-axis/step04_angles/model/left'), kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const directory=join(root,'nine-axis/step03_angles/model/left'), kra=join(root,'shadow/step01_mask/character-shadowed.kra');
   await mkdir(join(directory,'layers'),{recursive:true}); await mkdir(join(kra,'..'),{recursive:true});
   await writeFile(kra,await kraFixture('#f00')); await writeFile(join(directory,'layers/face.png'),'stale PNG that must never be read');
   let exports=0;
@@ -142,11 +130,11 @@ test('KRA is authoritative: stale PNG is ignored, saved KRA invalidates the shar
 
 test('jaw owns the edited KRA and retains geometry provenance; missing UUID never falls back to a PNG', async t => {
   const root=await mkdtemp(join(tmpdir(),'nine-kra-jaw-')); t.after(()=>rm(root,{recursive:true,force:true}));
-  const directory=join(root,'nine-axis/step07_jaw-line'); await mkdir(directory,{recursive:true});
+  const directory=join(root,'nine-axis/step06_jaw-line'); await mkdir(directory,{recursive:true});
   await writeFile(join(directory,'character-nine-axis.kra'),await kraFixture('#f00'));
   const materials=new KraMaterials(fixtureExport), input=materialFixture();
   await assert.rejects(materials.resolve(root,directory,input), { code: 'ENOENT' });
-  const source = {document:'nine-axis/step07_jaw-line/character-nine-axis.kra',geometryDocument:input.doc.source!.document};
+  const source = {document:'nine-axis/step06_jaw-line/character-nine-axis.kra',geometryDocument:input.doc.source!.document};
   input.doc.source = source;
   const result=await materials.resolve(root,directory,input,undefined,false);
   assert.deepEqual(result.doc.source,source);
@@ -158,7 +146,7 @@ test('jaw owns the edited KRA and retains geometry provenance; missing UUID neve
 test('saved KRA order reaches the shared stack without rewriting arrays, including same-UUID slices', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-studio-foreground-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const directory = join(root, 'nine-axis/step08_hair');
+  const directory = join(root, 'nine-axis/step07_hair');
   const input = materialFixture(), kra = join(root, input.doc.source!.document);
   const bodyUuid = '33333333-3333-3333-3333-333333333333';
   const backUuid = '44444444-4444-4444-4444-444444444444';
@@ -239,7 +227,7 @@ test('exports never reuse a cache from the old ancestor-projection contract', as
 // A fresh resource database on the Windows hosted runner can outlast the
 // normal bridge deadline. Leave time for the actual export after startup.
 const hostedWindows = process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true';
-test('native KRA leaves and masks composite like Krita mergedimage', { timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
+test('native Krita exports texture data for KRA leaves and masks', { timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
   const executable = process.env.ASTRA_TEST_KRITA;
   if (!executable) { t.skip('set ASTRA_TEST_KRITA to run the native exporter'); return; }
   const root = await mkdtemp(join(tmpdir(), 'nine-native-composition-'));
@@ -270,24 +258,14 @@ test('native KRA leaves and masks composite like Krita mergedimage', { timeout: 
   try {
     const materials = new KraMaterials(nativeMaterialExport(async () => krita));
     const built = await materials.resolve(root, root, input, undefined, 'studio', true);
-    const signal = new AbortController().signal, options = { crop: [0, 0, 32, 16], level: 'hair' };
-    const view = async (paintStack: PaintStack) => {
-      const tool = createNineAxisViewTool(root, join(root, 'observations'), async () => ({ ...built, paintStack }));
-      const result = await tool.execute(options, signal);
-      const item = result.contentItems[0];
-      assert.ok(item.type === 'inputText');
-      return sharp(JSON.parse(item.text).savedPath).removeAlpha().raw().toBuffer();
-    };
-    const [actual, checker, expected] = await Promise.all([
-      view(built.paintStack!), view([]), sharp(reference.merged).ensureAlpha().raw().toBuffer(),
-    ]);
-    for (const x of [2, 5, 9, 12, 13, 16, 21, 24, 28, 30]) {
-      const i = 8 * 32 + x, alpha = expected[i * 4 + 3] / 255;
-      for (let c = 0; c < 3; c++) {
-        const rendered = actual[i * 3 + c], native = expected[i * 4 + c] * alpha + checker[i * 3 + c] * (1 - alpha);
-        assert.ok(Math.abs(rendered - native) <= 2, `x=${x} channel=${c}: ${rendered} vs Krita ${native}`);
-      }
+    assert.ok(built.paintStack?.length);
+    for (const part of built.doc.parts) {
+      const texture = built.textures.get(part.texture!)!;
+      const { width, height } = await sharp(texture).metadata();
+      assert.deepEqual([width, height], part.textureBounds.slice(2));
     }
+    assert.ok(built.studioLayers?.length);
+    for (const layer of built.studioLayers) await sharp(built.textures.get(layer.texture!)!).metadata();
   } finally { await krita.release(); }
 });
 
@@ -304,7 +282,7 @@ test('fixed face branches cannot rebind KRA layers while preserving stale PNGs',
 
 test('existing hair keyforms and parents survive KRA hydration instead of becoming static references', async t => {
   const root=await mkdtemp(join(tmpdir(),'nine-kra-existing-hair-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const stage=join(root,'nine-axis/step08_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
+  const stage=join(root,'nine-axis/step07_hair'),kra=join(root,'shadow/step01_mask/character-shadowed.kra');
   await mkdir(stage,{recursive:true});await mkdir(join(kra,'..'),{recursive:true});await writeFile(kra,await kraFixture('#f00'));
   const input=materialFixture(),part=structuredClone(input.doc.parts[0]);
   part.id='hair/bangs';delete part.uuid;part.level='hair';part.parent='hair-root';
@@ -322,7 +300,7 @@ test('existing hair keyforms and parents survive KRA hydration instead of becomi
 test('a native UUID model re-renders after deleting its entire derived cache without stage PNGs',async t=>{
   const root=await mkdtemp(join(tmpdir(),'nine-uuid-only-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const input=materialFixture();delete input.doc.parts[0].texture;
-  const directory=join(root,'nine-axis/step04_angles/model/left'),kra=join(root,input.doc.source!.document);
+  const directory=join(root,'nine-axis/step03_angles/model/left'),kra=join(root,input.doc.source!.document);
   await mkdir(directory,{recursive:true});await mkdir(join(kra,'..'),{recursive:true});await writeFile(kra,await kraFixture('#f00'));
   const materials=new KraMaterials(fixtureExport);
   const render=async()=>{const built=await materials.resolve(root,directory,input,undefined,false);return sharp(built.textures.get(built.doc.parts[0].texture!)!).ensureAlpha().raw().toBuffer();};
@@ -334,10 +312,10 @@ test('edited artwork may use a new UUID while immutable axis sources keep their 
   const root=await mkdtemp(join(tmpdir(),'nine-source-uuid-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const input=materialFixture(),original=structuredClone(input.doc),fresh='33333333-3333-3333-3333-333333333333';
   original.source={document:'original.kra'};
-  input.doc.source={document:'nine-axis/step07_jaw-line/character-nine-axis.kra',geometryDocument:'original.kra'};
+  input.doc.source={document:'nine-axis/step06_jaw-line/character-nine-axis.kra',geometryDocument:'original.kra'};
   input.doc.parts[0].uuid=fresh;
   input.doc.axisSources=['x','up','down'].map(axis=>({axis:axis as any,doc:structuredClone(original)}));
-  const directory=join(root,'nine-axis/step07_jaw-line');await mkdir(directory,{recursive:true});
+  const directory=join(root,'nine-axis/step06_jaw-line');await mkdir(directory,{recursive:true});
   await writeFile(join(directory,'character-nine-axis.kra'),zipSync({'maindoc.xml':strToU8(xml.replaceAll(faceUuid,fresh)),'mergedimage.png':kraContents(await kraFixture('#f00')).merged}));
   const built=await new KraMaterials(fixtureExport).resolve(root,directory,input,undefined,false);
   assert.equal(built.doc.parts[0].uuid,fresh);

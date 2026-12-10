@@ -6,7 +6,7 @@ import { groupStepId, parentGroupId, partSteps } from '../step-paths.js';
 import { artifactPath, readJson, readOptional, readSvg } from './artifact-facts.ts';
 import { GroupStore, normalizeGroups } from './groups.ts';
 import type { GroupProgress, GroupSeed } from './layering-types.ts';
-import { validateGroupSvg, type Canvas } from './svg-tools.ts';
+import { validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
 export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
 
 export const groupSteps = ['outline', 'children'] as const;

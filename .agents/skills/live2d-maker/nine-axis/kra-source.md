@@ -1,31 +1,32 @@
 # 九轴工程引用与预览
 
+本文记录旧版头部九轴的 KRA 与预览契约，供迁移和已有任务核对。
 Krita 保存决定画稿、原生层序、混合方式、不透明度和可见性。作者 JSON 绑定 UUID，保存网格、关键形、层级、动态裁切和部件关系。`textureBounds` 是原画布上的取样区域，`bbox` 是网格范围。KRA 保持静止画稿，渲染时应用一次九轴形变。
 
 ## 各阶段
 
 | 阶段 | 工程与制作范围 |
 | --- | --- |
-| step01_preparation | 引用 shadow，缺省 assembly；只查询图层 UUID、原始范围、顺序与投影关系，建立 neutral，不读取像素、不复制 KRA |
-| step04_angles/model/left、up、down | 各从 neutral 独立克隆几何与绑定，不复制素材；脸部画稿和图层绑定固定 |
-| step04_angles/model | 合并独立轴，保留三份作者函数，不读取或复制像素 |
-| step06_angle-xy | 继承合并模型，补组合关键形，保护单轴 |
-| step07_jaw-line | 首次建立本步可编辑 KRA；Krita 保存画稿，jaw.json 绑定真实 UUID |
-| step08_hair | left＋right，Y=0；首次复制上游实际 KRA，同一会话按操作依次派发前发、侧发、后发、其余头发与整体协调 |
-| step09_head-accessories | left＋right，Y=0；继承头发累计模型和实际 KRA，建立一份本步可编辑工程，保护已有脸发 |
-| step10_head-pitch/up、down | 两个独立上下文并发；直接引用 step09 的实际 KRA，各自协调完整头部的本方向 Y 形，程序合并 |
-| step11_head-angle-xy | 一个新会话完成四角；沿用 step10 累计模型与实际 KRA，只编辑程序准备的 XY 修正承载 |
-| step12_head-roll | 继承 step11 的模型与实际 KRA，程序追加 ±15° 的 Z 轴倾斜和 `secondaryCoupling.headXYToZ` |
+| step01_video | 直接读取 shadow KRA（缺省为 assembly）的合成图，保存带中轴的正面裁切；不复制 KRA |
+| step03_angles/model/left、up、down | 单轴模型正在向 Cubism 原生原语迁移，制作暂不可用 |
+| step03_angles/model | 合并独立轴，保留三份作者函数，不读取或复制像素 |
+| step05_angle-xy | 继承合并模型，补组合关键形，保护单轴 |
+| step06_jaw-line | 首次建立本步可编辑 KRA；Krita 保存画稿，jaw.json 绑定真实 UUID |
+| step07_hair | left＋right，Y=0；首次复制上游实际 KRA，同一会话按操作依次派发前发、侧发、后发、其余头发与整体协调 |
+| step08_head-accessories | left＋right，Y=0；继承头发累计模型和实际 KRA，建立一份本步可编辑工程，保护已有脸发 |
+| step09_head-pitch/up、down | 两个独立上下文并发；直接引用 step08 的实际 KRA，各自协调完整头部的本方向 Y 形，程序合并 |
+| step10_head-angle-xy | 一个新会话完成四角；沿用 step09 累计模型与实际 KRA，只编辑程序准备的 XY 修正承载 |
+| step11_head-roll | 继承 step10 的模型与实际 KRA，程序追加 ±15° 的 Z 轴倾斜和 `secondaryCoupling.headXYToZ` |
 
 调度绑定当前作者、上游模型、KRA 和编辑/预览范围，不按文件修改时间寻找工程。`source.document` 指定实际 KRA；切换画稿所有权时，`source.geometryDocument` 保留单轴几何的来源，`axisSources` 保留独立作者函数。
 
 上游引用文件按既有产物归属规范视为可信，不用整份上游 JSON 的指纹授权续作。后续作者的 `authoring` 只记录阶段；旧 `upstreamSha256` 可继续读取但不作为门槛，上游格式或说明变化不会要求重做。本步作者仍受画布、中轴、来源、绑定、已完成姿势及阶段编辑范围约束；本地编辑 revision 防止旧快照覆盖当前稿。
 
-左右头发使用 step08_hair 的一个持久化 thread。agent 在 Krita 确认画层与投影，显式注册 UUID，描边后用 fit 拟合，再用 edit 微调 X 轴形变。编辑与预览均限制 Y=0，上游脸部的 Y/XY 几何原样保留。
+左右头发使用 step07_hair 的一个持久化 thread。agent 在 Krita 确认画层与投影，显式注册 UUID，描边后用 fit 拟合，再用 edit 微调 X 轴形变。编辑与预览均限制 Y=0，上游脸部的 Y/XY 几何原样保留。
 
-完整头部上下在 step10_head-pitch 下使用 up／down 两个分支，各有作者文件、通用 session 和完成标记，沿用现有单轴并发流程。直接引用 step09 的画稿，不复制 KRA；程序准备同一套静止承载，两个 agent 只编辑各自半轴的 Y 形。头部部件与投影一起预览，脖子和身体固定。保留正面、X 和既有 XY 数据，合并只汇入两个半轴的关键形，任一方向重试不删除另一方向的成果。
+完整头部上下在 step09_head-pitch 下使用 up／down 两个分支，各有作者文件、通用 session 和完成标记，沿用现有单轴并发流程。直接引用 step08 的画稿，不复制 KRA；程序准备同一套静止承载，两个 agent 只编辑各自半轴的 Y 形。头部部件与投影一起预览，脖子和身体固定。保留正面、X 和既有 XY 数据，合并只汇入两个半轴的关键形，任一方向重试不删除另一方向的成果。
 
-完整头部斜角在 step11_head-angle-xy 的单个通用 session 中完成四角。程序保留上游数据，在头部叶节点与原父级之间插入静止修正承载，只编辑其非零 X/Y 组合。画稿沿用上游 KRA，对称结构可镜像起形。普通 continue／resume／retry 分别保留会话、替换会话、重做本步；交付缺失沿用两次修正。
+完整头部斜角在 step10_head-angle-xy 的单个通用 session 中完成四角。程序保留上游数据，在头部叶节点与原父级之间插入静止修正承载，只编辑其非零 X/Y 组合。画稿沿用上游 KRA，对称结构可镜像起形。普通 continue／resume／retry 分别保留会话、替换会话、重做本步；交付缺失沿用两次修正。
 
 `agent.json initial` 只派发前发。每轮验收通过后保存 `hair-progress.json`，随后向同一 thread 自动派发下一轮。中断后可从首个未完成的轮次继续。侧发只编辑自己的节点，保留前发与脸部；后发轮可协调前发、侧发、后发及关联阴影，保护脸部和其他内容。所有轮次允许在自己的编辑范围内按需修改 KRA，后发不强制改画稿；后发小幅形变与遮挡显露是拟合参考的优先方法。
 
@@ -47,7 +48,7 @@ KraMaterials 为 view、fit 的图像检查和工作台提供统一读取。只�
 
 已保存的 KRA 和作者 JSON 提供图层绑定，清空缓存后可重新生成预览。
 
-`source-composite.png`、视频输入和预览 PNG 是工具输出或参考，不是画稿来源。最终交付可保留检查图、视频和完整合成图。
+`upper-body.png`、视频和预览 PNG 是工具输出或参考，不是画稿来源。最终交付可保留检查图、视频和完整合成图。
 
 ## 预览与验收
 

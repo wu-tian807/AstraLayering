@@ -27,8 +27,8 @@ async function setImages(directory: string, enabled: boolean, step = 'raster-lay
 
 test('nine-axis steps use their own agent.json while sharing a model slot', async t => {
   const knowledge = await temporaryKnowledge(t);
-  const entries = [['step03_frames', ['nine_axis_view_frames']], ['step04_outline', ['nine_axis_outline']], ['step04_angles', ['nine_axis_head', 'nine_axis_head_y', 'nine_axis_head_down']],
-    ['step05_frames', ['nine_axis_frames']], ['step06_angle-xy', ['nine_axis_head_xy']], ['step07_jaw-line', ['nine_axis_head_jaw']], ['step08_hair',['nine_axis_head_hair']], ['step09_head-accessories',['nine_axis_head_accessories']]] as const;
+  const entries = [['step02_frames', ['nine_axis_view_frames']], ['step03_outline', ['nine_axis_outline']], ['step03_angles', ['nine_axis_head', 'nine_axis_head_y', 'nine_axis_head_down']],
+    ['step04_frames', ['nine_axis_frames']], ['step05_angle-xy', ['nine_axis_head_xy']], ['step06_jaw-line', ['nine_axis_head_jaw']], ['step07_hair',['nine_axis_head_hair']], ['step08_head-accessories',['nine_axis_head_accessories']]] as const;
   for (const [directory] of entries) await setImages(knowledge, false, 'head-nine-axis/' + directory);
   for (const [directory, identities] of entries) {
     await setImages(knowledge, true, 'head-nine-axis/' + directory);

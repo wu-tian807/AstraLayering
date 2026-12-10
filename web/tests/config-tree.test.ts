@@ -13,9 +13,8 @@ const files = [
   'shadow/prompts/mask.md',
   'shadow/tools/inspect_shadow_mask/description.md',
   'head-nine-axis/prompts/face-contour.md',
-  'head-nine-axis/tools/edit_nine_axis/description.md',
-  'head-nine-axis/tools/view_nine_axis/description.md',
-  'head-nine-axis/step08_hair/prompts/前发制作.md',
+  'head-nine-axis/tools/extract_video_frame/description.md',
+  'head-nine-axis/step07_hair/prompts/前发制作.md',
   'part-layering/prompts/groups/prompt.md',
   'part-layering/prompts/groups/face/prompt.md',
   'part-layering/prompts/groups/face/eye_left/prompt.md',
@@ -49,7 +48,7 @@ test('tools are folders holding their description', () => {
 });
 
 test('head-only prompts and tools belong to the head nine-axis family, distinct from common priors', () => {
-  const selected = 'head-nine-axis/tools/edit_nine_axis/description.md', html = render(selected);
+  const selected = 'head-nine-axis/tools/extract_video_frame/description.md', html = render(selected);
   const head = html.indexOf('data-config-folder="head-nine-axis"'), shared = html.indexOf('data-config-folder="shared"');
   assert.ok(head >= 0 && shared > head);
   for (const file of files.filter(file => file.startsWith('head-nine-axis/'))) {
@@ -57,8 +56,9 @@ test('head-only prompts and tools belong to the head nine-axis family, distinct 
     assert.ok(row > head && row < shared, file);
   }
   assert.match(folder(html, 'head-nine-axis'), / open>$/);
-  const search = render(selected, 'edit_nine_axis');
-
+  const search = render(selected, 'extract_video_frame');
+  assert.ok(search.includes(`data-config-file="${selected}"`));
+  assert.ok(!search.includes('data-config-folder="shared"'));
 });
 
 test('same-named prompts sit in their own nested folders; a folder with one folder shares its row', () => {

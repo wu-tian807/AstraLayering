@@ -23,11 +23,11 @@ test('pending overview lists every configured stage and child before any product
 });
 
 test('card headers allow selection and folding while pending, with the same controls in both states', () => {
-  const step = sectionSteps[6][1];
+  const step = sectionSteps[6][0];
   for (const closed of [true, false]) {
     const html = flowStepHeading(step, { ...context, closed });
-    assert.match(html, /data-step="6:step02_video"/);
-    assert.match(html, /data-step-toggle="6:step02_video"/);
+    assert.match(html, /data-step="6:step01_video"/);
+    assert.match(html, /data-step-toggle="6:step01_video"/);
     assert.ok(html.includes(`aria-expanded="${!closed}"`));
     assert.doesNotMatch(html, /disabled/);
   }

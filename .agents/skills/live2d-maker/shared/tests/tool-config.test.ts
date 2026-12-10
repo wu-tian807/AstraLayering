@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
+import { ToolCatalog, toolSchemaNames, toolsDirectory } from '../harness/tool-config.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
 const characterTools = fileURLToPath(new URL('../../part-layering/tools/', import.meta.url));
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { textResult } from '../harness/function-tools.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
-import { createSvgPreviewTool } from '../part/svg-tools.ts';
+import { createSvgPreviewTool } from '../tools/preview_svg/index.ts';
 
 test('人物与衣服共用分组与轮廓工具', () => {
   const shared = new ToolCatalog(), character = new ToolCatalog(toolsDirectory, characterTools), clothingCatalog = new ToolCatalog(toolsDirectory, clothing.toolsDirectory);
@@ -21,6 +21,17 @@ test('人物与衣服共用分组与轮廓工具', () => {
   for (const name of ['copy_parent_region', 'update_group_note', 'submit_part_svg', 'submit_layer_groups']) {
     assert.deepEqual(character.get(name), shared.get(name));
     assert.deepEqual(clothingCatalog.get(name), shared.get(name));
+  }
+});
+
+test('moved tools have shared schemas and the legacy head tools are absent from every catalog', () => {
+  const shared = new ToolCatalog();
+  for (const name of ['view_bitmap', 'preview_svg', 'read_svg', 'extract_video_frame']) {
+    assert.equal(shared.get(name).inputSchema.type, 'object');
+  }
+  const all = toolSchemaNames();
+  for (const name of ['edit_nine_axis', 'fit_nine_axis', 'view_nine_axis', 'edit_head_physics', 'view_head_physics', 'edit_head_coupling']) {
+    assert.ok(!all.includes(name), name);
   }
 });
 

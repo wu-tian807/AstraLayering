@@ -87,7 +87,7 @@ test('legacy settings.json and run.json containing stale ffmpeg load cleanly; ni
   // A legacy run.json carrying an obsolete ffmpeg field still resumes cleanly.
   const legacy = { ...JSON.parse(await readFile(record, 'utf8')), ffmpeg: '/opt/removed-ffmpeg' };
   await writeFile(record, JSON.stringify(legacy));
-  const step = join(b.dir, 'head', 'nine-axis', 'step03_frames'); await mkdir(step, { recursive: true });
+  const step = join(b.dir, 'head', 'nine-axis', 'step02_frames'); await mkdir(step, { recursive: true });
   await writeFile(join(step, '.running'), 'active');
   const resumed = await b.post('task-action', { name: 'head', action: 'resume', section: 'nine-axis' });
   assert.equal(resumed.status, 202);

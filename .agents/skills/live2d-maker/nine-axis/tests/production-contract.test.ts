@@ -1,21 +1,19 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createServer, type RequestListener } from 'node:http';
 import { once, getEventListeners } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { generateVideo, producePitchVideos, produceCornerVideos, runFrameSelection, ffmpegPath } from '../turn.ts';
-import { createFrameTool } from '../frame-tool.ts';
+import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
 import { runWorkflow } from '../run.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { missingDeliveries } from '../../shared/step-deliveries.ts';
-import { joint } from './axis-fixtures.ts';
 
 async function fixture(t:any){const root=await mkdtemp(join(tmpdir(),'nine-production-'));t.after(()=>rm(root,{recursive:true,force:true}));return root;}
 
@@ -23,11 +21,11 @@ const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https:
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
 const mockFFmpeg = async () => process.execPath;
 
-for (const step of ['step02_video', 'step03_frames', 'step07_jaw-line', 'step08_hair', 'step04_angles/video', 'step04_angles/model']) {
+for (const step of ['step01_video', 'step02_frames', 'step06_jaw-line', 'step07_hair', 'step03_angles/video', 'step03_angles/model']) {
   test(`completed ${step} is kept even when a delivery is missing`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');
-    if (step.includes('/')) await writeFile(join(root, 'case/nine-axis/step04_angles/.running'), '');
+    if (step.includes('/')) await writeFile(join(root, 'case/nine-axis/step03_angles/.running'), '');
     await runWorkflow({ name: 'case', dir: root, step }, {
       environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: async () => assert.fail('completed work must not read inputs'),
     });
@@ -36,41 +34,16 @@ for (const step of ['step02_video', 'step03_frames', 'step07_jaw-line', 'step08_
 }
 
 test('saved MP4s are reused without a video service or summary; empty files do not', async t => {
-  const root = await fixture(t), nine = join(root, 'case/nine-axis'), folder = join(nine, 'step02_video');
+  const root = await fixture(t), nine = join(root, 'case/nine-axis'), folder = join(nine, 'step01_video');
   await mkdir(folder, { recursive: true });
   for (const file of ['upper-body.png', 'crop.json', 'left.mp4', 'up.mp4', 'down.mp4']) await writeFile(join(folder, file), 'fixture bytes');
   await writeFile(join(folder, '.completed'), '');
-  assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step02_video'), []);
-  await runWorkflow({ name: 'case', dir: root, step: 'step02_video' }, {
+  assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), []);
+  await runWorkflow({ name: 'case', dir: root, step: 'step01_video' }, {
     environment: loadWorkflowEnvironment({}), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
   });
   await writeFile(join(folder, 'up.mp4'), '');
-  assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step02_video'), [join(folder, 'up.mp4')]);
-});
-
-test('a failed corner outline waits for its successful sibling before returning the failure', async t => {
-  const root = await fixture(t), model = join(root, 'case/nine-axis/step04_angles/model');
-  await mkdir(join(model, 'layers'), { recursive: true });
-  const doc = joint(); await writeFile(join(model, 'deformers.json'), JSON.stringify(doc));
-  const png = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toBuffer();
-  const frames = join(root, 'case/nine-axis/step05_frames');
-  await mkdir(frames, { recursive: true });
-  for (const view of ['left-up', 'left-down']) await writeFile(join(frames, view + '.png'), png);
-  for (const part of doc.parts) await writeFile(join(model, part.texture), png);
-  let entered = 0, siblingFinished = false;
-  const both = Promise.withResolvers<void>();
-  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step06_angle-xy' }, {
-    environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
-    fitAngleXY: async () => assert.fail('fit must not start after a failed outline'),
-    outlineHead: async directory => {
-      if (++entered === 2) both.resolve(); await both.promise;
-      if (directory.endsWith('left-up')) throw new Error('left-up failed');
-      await delay(30); await writeFile(join(directory, 'notes.md'), 'completed sibling'); siblingFinished = true;
-    },
-  }), error => error instanceof Error && !(error instanceof assert.AssertionError));
-  assert.equal(siblingFinished, true);
-  assert.equal(await readFile(join(root, 'case/nine-axis/step06_angle-xy/outline/left-down/notes.md'), 'utf8'), 'completed sibling');
-  await assert.rejects(readFile(join(root, 'case/nine-axis/step06_angle-xy/.completed')), { code: 'ENOENT' });
+  assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), [join(folder, 'up.mp4')]);
 });
 
 for(const kind of ['pitch','corner'])test(`${kind}: videos run concurrently and a failed branch does not discard or regenerate its sibling MP4`,{timeout:5000},async t=>{
@@ -146,7 +119,7 @@ test('an empty HTTP 200 download is refused',async t=>{
 test('frame tool uses the selected custom executable with spaces and returns actual frames',async t=>{
   if(process.platform==='win32'){t.skip('Linux executable wrapper; Windows runtime not claimed');return;}
   const actual=await ffmpegPath().catch(()=>undefined);if(!actual){t.skip('FFmpeg unavailable');return;}
-  const root=await fixture(t),step=join(root,'nine-axis/step03_frames'),videos=join(root,'nine-axis/step02_video');await mkdir(step,{recursive:true});await mkdir(videos);
+  const root=await fixture(t),step=join(root,'nine-axis/step02_frames'),videos=join(root,'nine-axis/step01_video');await mkdir(step,{recursive:true});await mkdir(videos);
   const video=join(videos,'left.mp4');
   await promisify(execFile)(actual,['-v','error','-y','-f','lavfi','-i','testsrc=size=16x16:rate=10','-frames:v','12','-pix_fmt','yuv420p',video]);
   const selected=join(root,'ffmpeg-custom name'),capture=join(root,'calls.jsonl');
@@ -156,7 +129,7 @@ test('frame tool uses the selected custom executable with spaces and returns act
   assert.equal((await sharp(output).metadata()).width,8);
   assert.equal((await sharp(join(step,'frames/left.png')).metadata()).width,16);
   assert.match(await readFile(capture,'utf8'),/eq\(n/);
-  await tool.execute({video:'left',timeSeconds:0.4,output:'nine-axis/step03_frames/candidate.png'},new AbortController().signal);
+  await tool.execute({video:'left',timeSeconds:0.4,output:'nine-axis/step02_frames/candidate.png'},new AbortController().signal);
   assert.equal((await sharp(join(step,'candidate.png')).metadata()).width,8);
   await assert.rejects(tool.execute({video:'left',frameIndex:0,timeSeconds:0,output},new AbortController().signal),Error);
 });

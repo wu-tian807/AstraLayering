@@ -55,6 +55,6 @@ export async function finishHeadCoupling(directory: string, rollDirectory: strin
     throw Error('头部联动的 source.json 缺少有效的上游模型、物理或 KRA 来源');
   }
   const coupling = await readHeadCoupling(directory);
-  if (!coupling) throw Error('头部联动缺少 coupling.json，请先调用 edit_head_coupling 保存配置');
+  if (!coupling) throw Error('头部联动缺少 coupling.json');
   return coupling;
 }
