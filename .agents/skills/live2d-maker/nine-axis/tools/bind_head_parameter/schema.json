@@ -1,0 +1,372 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/define_parameter"
+          },
+          {
+            "$ref": "#/$defs/update_parameter_range"
+          },
+          {
+            "$ref": "#/$defs/remove_parameter"
+          },
+          {
+            "$ref": "#/$defs/set_binding"
+          },
+          {
+            "$ref": "#/$defs/remove_binding"
+          },
+          {
+            "$ref": "#/$defs/insert_keyform"
+          },
+          {
+            "$ref": "#/$defs/expand_binding_axis"
+          },
+          {
+            "$ref": "#/$defs/remove_keyform"
+          }
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "revision",
+    "operations"
+  ],
+  "$defs": {
+    "define_parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "define_parameter"
+          ]
+        },
+        "parameter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            },
+            "repeat": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "min",
+            "max",
+            "default"
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "parameter"
+      ]
+    },
+    "update_parameter_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "update_parameter_range"
+          ]
+        },
+        "parameterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "patch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            },
+            "repeat": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "required": [
+        "op",
+        "parameterId",
+        "patch"
+      ]
+    },
+    "remove_parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "remove_parameter"
+          ]
+        },
+        "parameterId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "op",
+        "parameterId"
+      ]
+    },
+    "set_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_binding"
+          ]
+        },
+        "binding": {
+          "$ref": "#/$defs/binding"
+        }
+      },
+      "required": [
+        "op",
+        "binding"
+      ]
+    },
+    "remove_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "remove_binding"
+          ]
+        },
+        "bindingId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "op",
+        "bindingId"
+      ]
+    },
+    "insert_keyform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "insert_keyform"
+          ]
+        },
+        "bindingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axisIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keyValue": {
+          "type": "number"
+        },
+        "posePrefix": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "op",
+        "bindingId",
+        "axisIndex",
+        "keyValue"
+      ]
+    },
+    "expand_binding_axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "expand_binding_axis"
+          ]
+        },
+        "bindingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axis": {
+          "$ref": "#/$defs/axis"
+        },
+        "defaultKeyIndex": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "op",
+        "bindingId",
+        "axis"
+      ]
+    },
+    "remove_keyform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "remove_keyform"
+          ]
+        },
+        "bindingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "axisIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keyIndex": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "op",
+        "bindingId",
+        "axisIndex",
+        "keyIndex"
+      ]
+    },
+    "axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parameterId": {
+          "type": "string",
+          "enum": [
+            "ParamAngleX",
+            "ParamAngleY",
+            "ParamAngleZ"
+          ]
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2
+        },
+        "interpolation": {
+          "type": "string",
+          "enum": [
+            "linear"
+          ]
+        },
+        "outOfRange": {
+          "type": "string",
+          "enum": [
+            "disable",
+            "clamp"
+          ]
+        }
+      },
+      "required": [
+        "parameterId",
+        "keys"
+      ]
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "headXY",
+            "headRollZ"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "head-xy"
+          ]
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/axis"
+          },
+          "minItems": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "primary"
+          ]
+        },
+        "keyforms": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "mode",
+        "axes",
+        "keyforms"
+      ]
+    }
+  }
+}

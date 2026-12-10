@@ -15,3 +15,8 @@ export function validateParameters(doc: unknown, options?: {
 }): ParameterDocument;
 export function validatePhysics(doc: unknown, parameterDoc?: ParameterDocument): PhysicsDocument;
 export function validateVTube(doc: unknown, parameterDoc?: ParameterDocument): VTubeDocument;
+
+
+// Validate channel ownership for a draft form before a binding references it.
+export function validatePoseTarget(snapshot: import('./types.js').StepSnapshot, node: string,
+  form: import('./types.js').NodePoseForm): void;

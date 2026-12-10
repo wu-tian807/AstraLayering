@@ -1,0 +1,10 @@
+import type { EvaluatedDrawable, KraLayerSnapshot, LayerOverrideDef } from './types.js';
+
+export type PaintLayer = KraLayerSnapshot & { passThrough?: boolean; nativeBlend?: string };
+export type PaintEntry = { order: number; opacity: number; blend: string; inherit: boolean } & (
+  { id: string; children?: never; masks?: never; anchor?: never; inline?: never } |
+  { id?: never; children: PaintEntry[]; masks: PaintLayer[]; anchor: PaintLayer | null; inline: boolean }
+);
+export const blendNames: readonly string[];
+export function paintStack(layers: readonly PaintLayer[], byId: ReadonlyMap<string, EvaluatedDrawable>,
+  overrides?: Record<string, LayerOverrideDef> | null): PaintEntry[];

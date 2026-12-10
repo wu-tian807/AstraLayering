@@ -1,0 +1,487 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/create_warp"
+          },
+          {
+            "$ref": "#/$defs/create_rotation"
+          },
+          {
+            "$ref": "#/$defs/reparent"
+          },
+          {
+            "$ref": "#/$defs/remove_deformer"
+          },
+          {
+            "$ref": "#/$defs/set_layer_override"
+          },
+          {
+            "$ref": "#/$defs/set_glue"
+          },
+          {
+            "$ref": "#/$defs/remove_glue"
+          },
+          {
+            "$ref": "#/$defs/set_axis"
+          },
+          {
+            "$ref": "#/$defs/set_mirror_pair"
+          }
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "revision",
+    "operations"
+  ],
+  "$defs": {
+    "create_warp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "create_warp"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "preserveWorld": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "quad": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ]
+    },
+    "create_rotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "create_rotation"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "preserveWorld": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "pivot": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "baseAngle": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "pivot"
+      ]
+    },
+    "reparent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "reparent"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preserveWorld": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "op",
+        "targetId",
+        "parent"
+      ]
+    },
+    "remove_deformer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "remove_deformer"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cascade": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ]
+    },
+    "set_layer_override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_layer_override"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "override": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/override"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "targetId",
+        "override"
+      ]
+    },
+    "set_glue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_glue"
+          ]
+        },
+        "glue": {
+          "$ref": "#/$defs/glue"
+        }
+      },
+      "required": [
+        "op",
+        "glue"
+      ]
+    },
+    "remove_glue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "remove_glue"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cascade": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ]
+    },
+    "set_axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_axis"
+          ]
+        },
+        "axis": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "op",
+        "axis"
+      ]
+    },
+    "set_mirror_pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "set_mirror_pair"
+          ]
+        },
+        "first": {
+          "type": "string",
+          "minLength": 1
+        },
+        "second": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "op",
+        "first",
+        "second"
+      ]
+    },
+    "override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "doubleSided": {
+          "type": "boolean"
+        },
+        "textureRepeat": {
+          "type": "boolean"
+        },
+        "clip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "invert": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "by"
+          ]
+        },
+        "blendMode": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "multiply",
+            "add"
+          ]
+        },
+        "mirror": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "glue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "meshA": {
+          "type": "string",
+          "minLength": 1
+        },
+        "meshB": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gluePair"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "meshA",
+        "meshB",
+        "intensity",
+        "pairs"
+      ]
+    },
+    "gluePair": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uvA": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "uvB": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "weightA": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "weightB": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "id",
+        "uvA",
+        "uvB",
+        "weightA",
+        "weightB"
+      ]
+    }
+  }
+}
