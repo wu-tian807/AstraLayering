@@ -64,6 +64,6 @@ export async function prepareDocument(project, selection, retryConflict, signal)
 }
 
 export function fallbackProject(project, error) {
-  return { ...project, files: project.baseFiles, nineAxisDocument: false,
-    nineAxis: { ...project.nineAxis, available: false, status: 'error', error } };
+  return { ...project, files: project.baseFiles, rigDocument: false,
+    rig: { ...project.rig, available: false, status: 'error', error } };
 }

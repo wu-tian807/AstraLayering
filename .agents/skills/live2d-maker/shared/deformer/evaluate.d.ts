@@ -1,0 +1,22 @@
+import type { StepSnapshot, EvaluatedRigFrame } from './types.js';
+import type { PhysicsRuntime } from './physics.js';
+
+type Values = Record<string, number>;
+export interface EvaluateOptions {
+  /** Elapsed seconds. An omitted dt reads a persistent solver's current angles. */
+  dt?: number;
+  applyPhysics?: boolean;
+  /** Evaluate world positions for hidden or disabled meshes. Glue still requires visible, enabled ends. */
+  includeHiddenGeometry?: boolean;
+  physicsRuntime?: PhysicsRuntime;
+}
+export interface RigEvaluator {
+  /** Drawables are in ascending draw order with stable catalog order on ties. */
+  evaluate(params?: Values, options?: EvaluateOptions): EvaluatedRigFrame;
+  stabilize(params?: Values): Values;
+  resetPhysics(params?: Values): Values;
+}
+/** The persistent solver starts in equilibrium at the default parameters. */
+export function createRigEvaluator(snapshot: StepSnapshot): RigEvaluator;
+/** With its own solver a single frame starts at equilibrium for the supplied parameters, then advances by dt. */
+export function evaluateRig(snapshot: StepSnapshot, params?: Values, options?: EvaluateOptions): EvaluatedRigFrame;

@@ -138,6 +138,7 @@ export class LayerPanel {
     this.renderedLayers = [];
     this.layers = [];
     this.original = [];
+    this.rigLayerStates = null;
     this.ackFrame = null;
     this.renderedRevision = null;
     this.undo = [];
@@ -278,6 +279,10 @@ export class LayerPanel {
   assign(values) {
     const map = new Map(values.map((v) => [v.id, v]));
     this.layers = this.layers.map((l) => ({ ...l, ...map.get(l.id) }));
+  }
+  setRigLayerStates(states) {
+    this.rigLayerStates = states instanceof Map && states.size ? states : null;
+    this.render();
   }
   supportsLayer(layer) {
     return !this.isLivePreview || !!this.gpu?.supportedLayers?.has(normalizeLayerUuid(layer.uuid ?? layer.id));
@@ -509,7 +514,15 @@ export class LayerPanel {
       .filter((l) => l.shown)
       .map((l) => {
         const type = layerTypes[l.type] || l.type;
-        const status =
+        const uuid = normalizeLayerUuid(l.uuid ?? l.id);
+        const rigState = live ? this.rigLayerStates?.get(uuid) : null;
+        const paramDisabled = !!rigState && !rigState.enabled;
+        const paramHidden = !!rigState && rigState.enabled && !rigState.visible && l.visible && !l.inheritedHidden;
+        const paramShown = !!rigState && rigState.enabled && rigState.visible && (!l.visible || l.inheritedHidden);
+        const paramOpacity = !!rigState && rigState.enabled && rigState.visible && rigState.drivenOpacity
+          ? `${Math.round(rigState.opacity * 100)}%`
+          : "";
+        const baseStatus =
           l.type === "selectionmask"
             ? "选区，不参与合成"
             : !l.visible
@@ -521,10 +534,28 @@ export class LayerPanel {
                 : l.mask
                   ? "已启用"
                   : "可见";
-        return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}" title="${esc(l.name)} · ${type} · ${status}">
+        const status = paramDisabled
+          ? `${baseStatus} · 当前参数范围外隐藏`
+          : paramHidden
+            ? `${baseStatus} · 参数驱动隐藏`
+            : paramShown
+              ? `${baseStatus} · 参数驱动显示`
+              : paramOpacity
+                ? `${baseStatus} · 参数驱动不透明度 ${paramOpacity}`
+                : baseStatus;
+        const badge = paramDisabled
+          ? "范围外"
+          : paramHidden
+            ? "参数隐"
+            : paramShown
+              ? "参数显"
+              : paramOpacity
+                ? paramOpacity
+                : (l.mask ? "M" : l.group ? "组" : l.inheritAlpha ? "α" : "");
+        return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${paramDisabled ? "param-disabled" : ""} ${paramHidden ? "param-hidden" : ""} ${paramShown ? "param-shown" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}" title="${esc(l.name)} · ${type} · ${status}">
         <button class="layer-eye" data-eye aria-label="${esc((l.mask ? "启用蒙版 " : "显示图层 ") + l.name)}" aria-pressed="${l.visible}" ${!this.canToggleEye(l) ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
         <button class="layer-fold" data-fold aria-label="${this.collapsed.has(l.id) ? "展开" : "收起"} ${esc(l.name)}" ${l.hasChildren ? "" : "disabled"}>${l.hasChildren ? (this.collapsed.has(l.id) ? "▸" : "▾") : ""}</button>
-        <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge">${l.mask ? "M" : l.group ? "组" : l.inheritAlpha ? "α" : ""}</span></button></div>`;
+        <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge ${paramDisabled || paramHidden || paramShown || paramOpacity ? "param-badge" : ""}">${esc(badge)}</span></button></div>`;
       })
       .join("");
     list.scrollTop = scroll;

@@ -1,7 +1,6 @@
 import { LightingStage, loadImage } from "./renderer.js";
 import { ProjectSession, ProjectDiscovery, artifactResponse, consistentRead, revision } from './project-discovery.js';
 import { imageFromBlob, deliveries, prepareDocument, readMaps, fallbackProject } from './project-document.js';
-import { validateHeadCouplingDocument } from './nine-axis-model.js';
 import { presentationPlan } from './presentation.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
@@ -9,12 +8,10 @@ import { normalizeLayerUuid, stateKey } from "./layer-model.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
-import { HeadNineAxisPanel } from './nine-axis-panel.js';
-import { BodyNineAxisPanel } from './body-nine-axis-panel.js';
-import { refreshModelProjections } from './model-projections.js';
+import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
-import { HeadPoseState } from '../head-motion.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
+import { createVTubeMapper, validateVTube } from './deformer/index.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -33,8 +30,11 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'nine-axis', 'body-nine-axis'];
+const workspaces = ['mask', 'lighting', 'physics', 'rig'];
 const requestedWorkspace = requested.get('workspace');
+const normalizedWorkspace = requestedWorkspace === 'nine-axis' || requestedWorkspace === 'body-nine-axis'
+  ? 'rig'
+  : requestedWorkspace;
 const state = {
   settings: { ...presets.rightSoft.values },
   tool: "move",
@@ -46,15 +46,14 @@ const state = {
   projectOpening: false,
   waitingProject: null,
   generation: 0,
-  workspace: workspaces.includes(requestedWorkspace) ? requestedWorkspace : 'lighting',
+  workspace: workspaces.includes(normalizedWorkspace) ? normalizedWorkspace : 'lighting',
   lightingEnabled: true,
   shadowsEnabled: true,
   followHead: false,
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, nineAxis, bodyNineAxis, motionPreview, motionInput;
-let motionScene = {};
+let surfaces, projections, rig, motionPreview;
 let projectionEditing = false;
 let plan = presentationPlan({});
 function toast(message) {
@@ -240,25 +239,22 @@ function requestStudioDraw() {
 function updateStudio(time) {
   studioFrame = undefined;
   const posed = followInput.tick(time);
-  const leaned = bodyNineAxis?.tick(time);
   if (resolvePresentation().backend !== plan.backend) sync();
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
-  if (studioDirty || posed || leaned || moved || simulated) stage.render();
+  if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || bodyNineAxis?.animating || cameraFocus.moving || physics.ticking) wakeStudio();
+  if (followInput.pending || cameraFocus.moving || physics.ticking) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
-const headMotion = new HeadPoseState();
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
-  read: motionDrivers,
-  apply: ({ head, body, channels, bodyXToY }) => {
-    if (body) bodyNineAxis.receivePose(body, channels, bodyXToY);
-    if (head) nineAxis.receivePose(head);
-  },
-  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || nineAxis?.viewDrag || nineAxis?.padDrag),
+  readParameters: () => rig?.snapshot?.parameters?.parameters ?? [],
+  apply: (params) => rig?.receiveFollowParams(params),
+  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || rig?.padDrag),
+  createVTubeMapper,
+  validateVTube,
 });
 function overlay() {
   const active =
@@ -351,10 +347,9 @@ function sync() {
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
-  $('#nine-axis-workspace').hidden = state.workspace !== 'nine-axis';
-  $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
+  $('#rig-workspace').hidden = state.workspace !== 'rig';
   syncPreviewEffects();
-  const backendLabel = { head: '头部网格', body: '身体网格', static: '原生合成', surface: '部件试验' };
+  const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
   $('#engine').textContent = backendLabel[plan.backend] + (plan.lit ? ' · 光照' : '');
   for (const button of document.querySelectorAll('[data-workspace]')) {
     const selected = button.dataset.workspace === state.workspace;
@@ -565,13 +560,11 @@ $("#framing").onclick = (e) => {
 $("#fit").onclick = () => cameraFocus.fit();
 const layers = new LayerPanel({
   error: toast,
-  gpu: () => plan.backend === 'body' ? bodyNineAxis?.view : plan.backend === 'head' ? nineAxis?.view3 : null,
+  gpu: () => plan.backend === 'rig' ? rig?.view : null,
   canEdit: () => plan.colorLayers && !surfaces?.active,
-  graphReady: () => nineAxis?.applyLevelToLayers(),
   rendered() {
-    nineAxis?.updateLayers();
-    bodyNineAxis?.updateLayers();
-    if (nineAxis) syncPreviewEffects();
+    rig?.updateLayers();
+    if (rig) syncPreviewEffects();
     projections?.render();
   },
   busy(value) {
@@ -604,24 +597,19 @@ const layers = new LayerPanel({
   },
 });
 let baseImages, shadowPreview, shadowRequest, shadowFailure;
-function motionDrivers() {
-  return motionInput ? [motionInput.followDriver()] : [];
+
+function rigReady() {
+  const source = state.source;
+  return !!(source?.project?.folder && rig?.snapshot && rig.docId === source.docId);
 }
 
-// Select the pixels from installed geometry, the visible pose and explicit view intent.
-// The pointer transport may be stopped at any pose, including a neutral frame.
+// Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
-  const { headReady, bodyReady } = motionScene;
-  const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
-  const headPosed = Object.values(headMotion.pose).some(Boolean);
-  if (bodyReady) {
-    if (bodyEditor || bodyNineAxis.leanEngaged) return 'body';
-    const inspectingHead = headEditor && nineAxis.selected;
-    const bodyPosed = Object.values(bodyNineAxis.pose).some(Boolean);
-    if (!inspectingHead && (bodyPosed || (headPosed && motionInput === bodyNineAxis) ||
-        (!headReady && state.workspace === 'physics'))) return 'body';
+  if (!rigReady()) return null;
+  if (state.workspace === 'rig' || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
+    return 'rig';
   }
-  return headReady && (headEditor || bodyEditor || state.workspace === 'physics' || headPosed || physics.wantsMesh) ? 'head' : null;
+  return null;
 }
 
 function resolvePresentation() {
@@ -630,56 +618,36 @@ function resolvePresentation() {
 }
 
 function syncMotionPreview() {
-  if (!nineAxis || !bodyNineAxis) return;
-  const headEditor = state.workspace === 'nine-axis', bodyEditor = state.workspace === 'body-nine-axis';
-  const source = state.source, folder = source?.project?.folder;
-  const headReady = !!(folder && nineAxis.doc && nineAxis.docId === source.docId);
-  const bodyLoaded = !!(folder && bodyNineAxis.doc && bodyNineAxis.docId === source.docId);
-  const attachment = bodyNineAxis.headIdentity;
-  const wantsHead = source?.project?.nineAxis?.available || source?.selection?.nineStage;
-  const compatible = !wantsHead || (headReady && attachment?.path === nineAxis.project.nineAxis.path &&
-    attachment.version === nineAxis.version && !nineAxis.edits.changes.size);
-  const bodyReady = bodyLoaded && compatible;
-  const blockedMount = bodyLoaded && !compatible;
-  $('#mount-status').hidden = !blockedMount;
-  $('#mount-status').textContent = blockedMount ? '身体挂接的头部版本与当前头部不同，保留当前头部预览。' : '';
-  motionScene = { headReady, bodyReady };
-  const bodyAxes = bodyReady && bodyNineAxis.hasAuthoredAxes();
-  const mountedAxes = bodyReady && bodyNineAxis.headAxes;
-  const headAxes = headReady && nineAxis.axes;
-  const canTurn = axes => axes && (axes.x.min < axes.x.max || axes.y.min < axes.y.max);
-  const bodyCapable = bodyAxes || canTurn(mountedAxes);
-  const previousInput = motionInput;
-  motionInput = bodyCapable && (bodyAxes || !canTurn(headAxes) || bodyEditor) ? bodyNineAxis :
-    canTurn(headAxes) ? nineAxis : null;
+  if (!rig) return;
+  const source = state.source;
+  const ready = rigReady();
+
   const previous = plan;
   plan = resolvePresentation();
-  motionPreview = plan.mesh ? plan.backend : null;
-  const bodyOwns = motionPreview === 'body';
-  nineAxis.showShadows = bodyNineAxis.showShadows = state.shadowsEnabled;
-  stage.presentation = { backend: plan.backend, draw: bodyOwns ? presentBody : presentHead };
+  motionPreview = plan.mesh ? 'rig' : null;
+  stage.presentation = { backend: plan.backend, draw: presentRig };
   if (stage.mode !== plan.channel || stage.lightingEnabled !== plan.lit) {
     stage.lightingEnabled = plan.lit;
     stage.setMode(plan.channel, false);
     requestStudioDraw();
   }
   $('#split-line').hidden = plan.channel !== 'split';
-  const following = !!(state.followHead && motionInput);
-  nineAxis.activate(headEditor, !!motionPreview, state.workspace === 'physics', following, bodyOwns);
-  bodyNineAxis.activate(bodyEditor && bodyOwns, following && motionInput === bodyNineAxis, bodyOwns);
-  physics.setPresentation(plan.backend === 'head' || (bodyOwns && !!bodyNineAxis.view?.headDoc && (!bodyEditor || bodyNineAxis.showHead)), state.workspace === 'physics',
-    headReady && plan.backend === 'static' && ['auto', 'color'].includes(state.view));
+
+  const following = !!(state.followHead && ready);
+  rig.activate(state.workspace === 'rig', !!motionPreview, following);
+  physics.setPresentation(
+    plan.backend === 'rig',
+    state.workspace === 'physics',
+    ready && plan.backend === 'static' && ['auto', 'color'].includes(state.view),
+  );
   $('#nine-axis-view').hidden = !motionPreview;
 
   cameraFocus.configure(source?.docId, stage.source ? {
-    half: () => artworkHalfBodyRect(stage.source, bodyReady ? bodyNineAxis.framingHints() :
-      { headBounds: headReady ? nineAxis.doc?.view : undefined }),
+    half: () => artworkHalfBodyRect(stage.source, {}),
     full: () => artworkFullBodyRect(stage.source),
   } : {});
-  followInput.configure(motionInput?.doc, following);
-  $('#effect-nine-axis').disabled = !motionInput;
-  if (following && previousInput && previousInput !== motionInput && Object.values(headMotion.pointerXY).some(Boolean))
-    followInput.refreshCoupling();
+  followInput.configure(rig.snapshot, following);
+  $('#effect-nine-axis').disabled = !ready;
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
@@ -691,8 +659,7 @@ function syncPreviewEffects() {
   const bound = projectionLayers(source?.shadowBindings, layers.frameLayers).filter(item => item.layer);
   const baked = bound.some(item => item.layer.visible);
   const native = !!layers.session && layers.owner?.docId === source?.docId && !!bound.length;
-  const gpuShadows = plan.backend === 'head' ? nineAxis.doc.parts.some(part => part.shadow) || nineAxis.projections.length :
-    plan.backend === 'body' && bodyNineAxis.hasShadows();
+  const gpuShadows = plan.backend === 'rig' && bound.length > 0;
   const available = plan.colorLayers && (gpuShadows || (plan.backend === 'static' && native));
   const checked = plan.colorLayers && (available ? state.shadowsEnabled :
     plan.backend === 'surface' ? state.shadowsEnabled && baked : plan.backend === 'static' && baked);
@@ -708,17 +675,12 @@ function syncPreviewEffects() {
   const hidden = new Set(plan.backend === 'static' ? shadowPreview?.hidden : []);
   if (!state.shadowsEnabled && (plan.mesh || plan.backend === 'surface')) {
     for (const item of bound) hidden.add(normalizeLayerUuid(item.layer.uuid));
-    if (plan.mesh) {
-      for (const { userData: { part, layer } } of layers.gpu.meshes.values()) {
-        if (part?.shadow || layer?.projection) hidden.add(part?.uuid ?? layer?.uuid);
-      }
-    }
   }
   layers.hiddenByEffect = hidden;
   const gpu = layers.gpu;
   $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
   follow.checked = state.followHead;
-  if (nineAxis && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview();
+  if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview();
 }
 function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
@@ -790,31 +752,20 @@ surfaces = new SurfacePreview({ stage, source: () => state.source,
   } : null,
   restore() { if (baseImages) redrawStatic(shadowPreview ? { ...baseImages, color: shadowPreview.color } : baseImages); },
   error: toast, changed: () => sync() });
-nineAxis = new HeadNineAxisPanel({ headMotion, stage, layers,
+rig = new RigPanel({
+  stage,
+  layers,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
-  couplingChanged: options => followInput.refreshCoupling(options),
   manualPoseChanged: () => followInput.stop(),
-  levelChanged: level => {
-    const session = discovery.session;
-    if (session?.docId !== nineAxis.docId) return;
-    session.selection.nineLevel = level;
-    projectURL(session.project, session.selection);
-  } });
-bodyNineAxis = new BodyNineAxisPanel({ headMotion, stage, layers, headPanel: nineAxis, requestDraw: requestStudioDraw,
-  toolbarChanged: () => sync(), couplingChanged: () => followInput.refreshCoupling(), manualPoseChanged: () => followInput.stop(),
-  blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || surfaces?.active) });
-const physics = new PhysicsPanel(nineAxis, () => { sync(); requestStudioDraw(); });
-nineAxis.physics = physics;
-physics.setExternalDriver(() => bodyNineAxis.headPhysicsInput());
-const presentHead = () => nineAxis.present(), presentBody = () => bodyNineAxis.present();
+});
+const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
+rig.physics = physics;
+const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
   shadowFailure = null;
   state.shadowsEnabled = e.target.checked;
-  nineAxis.showShadows = state.shadowsEnabled;
-  bodyNineAxis.showShadows = state.shadowsEnabled;
-  if (nineAxis.active) nineAxis.draw({ reuseXY: true });
-  if (bodyNineAxis.active) bodyNineAxis.draw();
+  if (rig.active) requestStudioDraw();
   layers.render();
 };
 $('#effect-nine-axis').onchange = e => {
@@ -905,7 +856,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     }
     state.waitingProject = null;
     source.docId ??= Symbol("document");
-    if (source.docId !== state.source?.docId) { headMotion.reset(); followInput.stop(); }
+    if (source.docId !== state.source?.docId) { followInput.stop(); }
     source.layerKey = "baseline";
     source.originalColor = source.color;
     source.savedLayers = source.layers;
@@ -932,7 +883,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
   if (source.project) projectURL(source.project, source.selection);
   else {
     const u = new URL(location.href);
-    for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
+    for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'rigStep']) u.searchParams.delete(key);
     if (source.sample) u.searchParams.set("name", source.sample);
     history.replaceState(null, "", u);
   }
@@ -941,8 +892,8 @@ function install(source, images, { reset = true, workspace = state.workspace } =
 function closeDiscovery() {
   discovery.close();
   physics.clear();
-  void nineAxis.load(null, false, null);
-  void bodyNineAxis.load(null, null);
+  followInput.setVTube(null);
+  rig.clear();
 }
 $("#close-document").onclick = () => {
   closeDiscovery();
@@ -966,7 +917,7 @@ $("#close-document").onclick = () => {
   u.searchParams.delete("sample");
   u.searchParams.delete("project");
   u.searchParams.delete("folder");
-  for (const key of ['preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
+  for (const key of ['preview', 'rigStep']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
 // Files are not opened by dropping; keep a stray drop from navigating away from the editor.
@@ -994,88 +945,51 @@ async function openJianma() {
 let projectListGeneration = 0;
 function manifest(folder, selection, signal) {
   const query = new URLSearchParams({ folder });
-  for (const key of ['preview', 'nineStage']) if (selection[key]) query.set(key, selection[key]);
+  for (const key of ['preview', 'rigStep']) if (selection[key]) query.set(key, selection[key]);
   return get('./api/studio/project?' + query, signal);
 }
 
 function reloadBlocked() {
-  return layers.undo.length || layers.redo.length || layers.pending || nineAxis.editing;
+  return layers.undo.length || layers.redo.length || layers.pending;
 }
 
-async function deliverModels(session, project, force = false) {
+async function deliverModels(session, project) {
   const { docId } = session;
-  const bindings = session.artifacts.get('bindings');
-  const bindingsVersion = bindings?.status === 'ready' && bindings.key === revision(project.files?.bindings) ? project.files.bindings.version : null;
-  nineAxis.selectionIntent = session.selection;
-  async function head() {
-    await session.update('nineAxis', project.nineAxis, async entry => {
-      const current = nineAxis.docId === docId;
-      if (!force && current && !nineAxis.loadError && entry?.available && nineAxis.doc && nineAxis.project.nineAxis.path === entry.path && nineAxis.version === entry.version) return;
-      const retained = () => Object.assign(Error('头部有新版本，已保留当前编辑'), { artifactStatus: 'stale' });
-      if (!force && current && nineAxis.editing) throw retained();
-      const previous = nineAxis.doc;
-      const installed = await nineAxis.refresh(project, docId, force, bindingsVersion);
-      if (!session.active) return;
-      if (previous !== nineAxis.doc) physics.clear();
-      if (nineAxis.loadError) throw nineAxis.loadError;
-      if (entry?.available && !installed) throw retained();
-    });
+  await session.update('rig', project.rig, async entry => {
+    const previous = rig.snapshot;
+    await rig.load(project, docId, entry);
     if (!session.active) return;
-    const doc = nineAxis.doc;
-    const matchesHead = doc && nineAxis.project?.nineAxis?.path === project.nineAxis?.path && nineAxis.version === project.nineAxis?.version;
-    const attachment = entry => !matchesHead && entry?.available
-      ? { ...entry, available: false, status: 'stale', error: '等待匹配的头部模型' } : entry;
-    const coupling = session.update('headCoupling', attachment(project.headCoupling), async entry => {
-      let value = null;
-      try {
-        if (entry?.available) value = validateHeadCouplingDocument(await (await artifactResponse(project.folder, entry)).json());
-      } catch (error) {
-        if (session.active && nineAxis.doc === doc && nineAxis.couplingDoc) nineAxis.setCoupling(null);
-        throw error;
-      }
-      if (session.active && nineAxis.doc === doc) nineAxis.setCoupling(doc?.headRoll ? value : null);
-    }, doc);
-    await deliveries([coupling, session.update('physics', attachment(project.physics), entry => physics.load(project, doc, entry), doc)]);
-  }
-  async function body() {
-    const entry = project.bodyGeometryVersion ? { ...project.bodyNineAxis, version: project.bodyGeometryVersion } : project.bodyNineAxis;
-    const geometry = session.update('bodyNineAxis', entry, async () => {
-      await bodyNineAxis.load(project, docId, entry, bindingsVersion);
-      if (bodyNineAxis.loadError) throw bodyNineAxis.loadError;
-    });
-    const records = project.bodyRecords ?? {};
-    for (const key of session.artifacts.keys()) {
-      if (key.startsWith('body.') && !Object.hasOwn(records, key.slice(5))) session.artifacts.delete(key);
+    if (previous !== rig.snapshot) {
+      physics.clear();
+      followInput.setVTube(null);
     }
-    const loadRecord = async ([name, record]) => {
-      const result = await session.update('body.' + name, record, () => record.available
-        ? get('./api/studio/body-nine-axis/record?' + new URLSearchParams({
-            folder: project.folder, model: entry.path, key: name, version: record.version,
-          })) : undefined);
-      await geometry;
-      if (session.active && bodyNineAxis.doc && bodyNineAxis[name] !== result.value) {
-        bodyNineAxis.installRecord(name, result.value);
-        if (name === 'rig') cameraFocus.refit();
-      }
-    };
-    await deliveries([geometry, ...Object.entries(records).map(loadRecord)]);
-  }
-  await deliveries([head(), body()]);
-}
+    if (rig.loadError) throw rig.loadError;
+  });
+  if (!session.active) return;
+  const snapshot = rig.snapshot;
+  const matchesRig = !!(snapshot && rig.stepDir === project.rig?.stepDir && rig.version === project.rig?.version);
+  const attach = entry => !matchesRig && entry?.available
+    ? { ...entry, available: false, status: 'stale', error: '等待匹配的模型快照' }
+    : entry;
 
-async function updateProjectionLayers(session, project) {
-  const record = session.artifacts.get('bindings');
-  const version = record?.status === 'ready' ? project.files.bindings.version : null;
-  const body = { ...project.bodyNineAxis, version: project.bodyGeometryVersion ?? project.bodyNineAxis?.version };
-  await deliveries([[nineAxis, 'nine-axis', project.nineAxis], [bodyNineAxis, 'body-nine-axis', body]].map(([panel, kind, entry]) => {
-    if (panel.docId !== session.docId || !panel.doc || !entry?.available || panel.version !== entry.version) return;
-    return session.update(kind + '.projections', version ? project.files.bindings : null,
-      () => refreshModelProjections(panel, project, kind, entry, version), panel.doc);
-  }));
+  const vtubeTask = session.update('vtube', attach(project.vtube), async entry => {
+    if (!entry?.available) {
+      if (session.active && rig.snapshot === snapshot) followInput.setVTube(null);
+      return null;
+    }
+    const raw = await (await artifactResponse(project.folder, entry)).json();
+    if (session.active && rig.snapshot === snapshot) followInput.setVTube(raw, snapshot?.parameters);
+    return raw;
+  }, snapshot);
+
+  const physicsTask = session.update('physics', attach(project.physics), entry =>
+    physics.load(project, snapshot, entry), snapshot);
+
+  await deliveries([vtubeTask, physicsTask]);
 }
 
 function reportArtifacts(session) {
-  const labels = { nineAxis: '头部九轴', bodyNineAxis: '身体九轴', physics: '物理', headCoupling: '头部联动', normal: '法线', depth: '深度', bindings: '投影关系' };
+  const labels = { rig: '模型快照', physics: '物理', vtube: 'VTube 映射', normal: '法线', depth: '深度', bindings: '投影关系' };
   const issues = Object.entries(session.statuses())
     .filter(([, entry]) => ['error', 'stale'].includes(entry.status))
     .map(([key, entry]) => (labels[key] ?? key) + ' · ' + (entry.error || '产物已过期'));
@@ -1095,24 +1009,24 @@ function commitProject(candidate, workspace) {
 async function reconcile(session, project, retry) {
   if (state.projectOpening) return;
   const previous = session.project;
-  if (session.rejectedDocument === revision(project.files.document)) project = fallbackProject(project, previous.nineAxis.error);
+  if (session.rejectedDocument === revision(project.files.document)) project = fallbackProject(project, previous.rig?.error);
   if (!state.source || revision(previous.files.document) !== revision(project.files.document)) {
     session.deferred = !!state.source && !!reloadBlocked();
     reportArtifacts(session);
     if (session.deferred || !project.files.document.available) {
       if (state.source) {
-        const headMatches = revision(previous.nineAxis) === revision(project.nineAxis);
-        const bodyMatches = previous.bodyGeometryVersion === project.bodyGeometryVersion && previous.bodyNineAxis?.path === project.bodyNineAxis?.path;
-        await deliverModels(session, { ...previous,
-          physics: headMatches ? project.physics : previous.physics, headCoupling: headMatches ? project.headCoupling : previous.headCoupling,
-          bodyRecords: bodyMatches ? project.bodyRecords : previous.bodyRecords });
+        const rigMatches = revision(previous.rig) === revision(project.rig);
+        await deliverModels(session, {
+          ...previous,
+          physics: rigMatches ? project.physics : previous.physics,
+          vtube: rigMatches ? project.vtube : previous.vtube,
+        });
       }
       return;
     }
     const candidate = await prepareDocument(project, session.selection, !retry, pageLifetime.signal);
     if (!session.active || state.projectOpening || reloadBlocked()) return;
     if (state.source && revision(previous.files.document) === revision(candidate.source.project.files.document)) {
-      // A corrupt optional model KRA fell back to the already installed base.
       session.rejectedDocument = candidate.session.rejectedDocument;
       project = candidate.source.project;
     } else {
@@ -1141,7 +1055,6 @@ async function reconcile(session, project, retry) {
     }
   };
   await deliveries([updateMaps(), deliverModels(session, project)]);
-  if (session.active) await updateProjectionLayers(session, project);
   if (session.active) { reportArtifacts(session); showSource(); }
 }
 
@@ -1154,14 +1067,6 @@ const discovery = new ProjectDiscovery(async (session, signal) => {
   }
 }, reconcile,
   error => toast(error.message));
-nineAxis.restoreModel = async () => {
-  const session = discovery.session;
-  if (!session) return;
-  await session.pending;
-  if (!session.active) return;
-  session.artifacts.delete('nineAxis');
-  return discovery.refresh(() => deliverModels(session, session.project, true));
-};
 
 async function openProject(folder, selection = {}) {
   if (discovery.session?.project.folder === folder && state.source) {
@@ -1184,7 +1089,8 @@ async function openProject(folder, selection = {}) {
       const candidate = await prepareDocument(project, selection, !retry, pageLifetime.signal);
       if (id !== state.generation) return;
       const requested = new URLSearchParams(location.search).get('workspace');
-      const workspace = workspaces.includes(requested) ? requested : project.previewMode === 'mask' ? 'mask' : 'lighting';
+      const normalized = requested === 'nine-axis' || requested === 'body-nine-axis' ? 'rig' : requested;
+      const workspace = workspaces.includes(normalized) ? normalized : project.previewMode === 'mask' ? 'mask' : 'lighting';
       $('#task-dialog').close();
       commitProject(candidate, workspace);
     });
@@ -1195,10 +1101,10 @@ async function openProject(folder, selection = {}) {
 
 function projectURL(project, selection = {}) {
   const u = new URL(location.href);
-  for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'nineStage', 'nineLevel']) u.searchParams.delete(key);
+  for (const key of ['name', 'sample', 'project', 'folder', 'preview', 'rigStep']) u.searchParams.delete(key);
   if (project.inDirectory) u.searchParams.set('project', project.name);
   else u.searchParams.set('folder', project.folder);
-  for (const key of ['preview', 'nineStage', 'nineLevel']) if (selection[key]) u.searchParams.set(key, selection[key]);
+  for (const key of ['preview', 'rigStep']) if (selection[key]) u.searchParams.set(key, selection[key]);
   history.replaceState(null, '', u);
 }
 // The base folder the project list reads lives in this browser only; without one, or once
@@ -1305,7 +1211,7 @@ async function openRequested() {
   const name = requested.get('project') || (requested.get('name') !== 'jianma' && requested.get('name'));
   const folder = requested.get('folder') || (name && (await get('./api/settings')).directory.replace(/[\\/]$/, '') + '/' + name);
   if (pageState === 'closed') return;
-  if (folder) return openProject(folder, Object.fromEntries(['preview', 'nineStage', 'nineLevel'].map(key => [key, requested.get(key)])));
+  if (folder) return openProject(folder, Object.fromEntries(['preview', 'rigStep'].map(key => [key, requested.get(key)])));
   void chooseProject();
 }
 if (requested.get("name") === "jianma" || requested.get("sample") === "jianma") void openJianma();
@@ -1325,9 +1231,7 @@ window.addEventListener("pagehide", event => {
   frame = 0;
   followInput.stop();
   pointer = null;
-  nineAxis.viewDrag?.();
-  nineAxis.endPadDrag();
-  bodyNineAxis.clearLeanKeys();
+  rig.endPadDrag();
   physics.pauseClock();
   cancelAnimationFrame(studioFrame);
   studioFrame = undefined;
@@ -1352,14 +1256,14 @@ window.addEventListener("pageshow", event => {
   requestStudioDraw();
 });
 window.studioDiagnostics = () => ({
-  nineAxis: nineAxis.diagnostics(),
-  bodyNineAxis: bodyNineAxis.diagnostics(),
+  rig: rig.diagnostics(),
   motionPreview,
   presentation: plan.backend,
   artifacts: discovery.session?.statuses(),
   camera: { mode: cameraFocus.mode, focused: cameraFocus.focused, moving: cameraFocus.moving, zoom: stage.zoom, pan: [...stage.pan] },
   viewScale: stage.viewScale(),
   physics: physics.diagnostics(),
+  vtube: { loaded: !!followInput.vtubeDoc },
   surface: surfaces.diagnostics(),
   renderer: rendererVersion,
   document: state.source?.name,

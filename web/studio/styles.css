@@ -1101,3 +1101,20 @@ dialog select {
 #picker-dialog .form-error { margin: 0; padding: 6px 22px 0; font-size: 12px; color: #f0a0a8; white-space: pre-wrap; }
 #picker-dialog .modal-footer { display: flex; align-items: center; gap: 8px; padding: 14px 22px; margin-top: 12px; border-top: 1px solid var(--line); }
 #picker-dialog .modal-footer > span { flex: 1; min-width: 0; font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Unified Rig workspace & parameter-driven layer visibility badges */
+.rig-pad { position: relative; width: 100%; aspect-ratio: 1; background: rgba(128,128,128,.08); border: 1px solid var(--line, rgba(128,128,128,.25)); border-radius: 6px; cursor: crosshair; touch-action: none; margin: 6px 0; }
+.rig-pad-cross-h { position: absolute; left: 8%; right: 8%; top: 50%; height: 1px; background: rgba(128,128,128,.25); pointer-events: none; }
+.rig-pad-cross-v { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1px; background: rgba(128,128,128,.25); pointer-events: none; }
+.rig-pad-handle { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--accent, #2a8a78); transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 2px #fff; }
+.param-chip { display: inline-block; font-size: 10px; line-height: 1.4; padding: 0 4px; border-radius: 3px; background: rgba(128,128,128,.16); color: inherit; vertical-align: middle; }
+.param-chip.chip-step { background: rgba(217, 119, 6, .18); color: #b45309; }
+.param-chip.chip-oor { background: rgba(220, 38, 38, .14); color: #b91c1c; }
+.rig-tree { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.rig-tree-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; padding-left: calc(6px + var(--depth, 0) * 14px); font-size: 12px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.rig-tree-item.selected { background: rgba(42, 138, 120, .14); border-color: rgba(42, 138, 120, .35); }
+.rig-wireframe { fill: none; stroke: rgba(42, 138, 120, .65); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rig-wireframe.selected { stroke: #f59e0b; stroke-width: 1.5; }
+.layer-row.param-hidden .layer-name, .layer-row.param-disabled .layer-name { opacity: 0.55; text-decoration: line-through dotted; }
+.layer-badge.param-badge { background: rgba(42, 138, 120, .18); color: var(--accent, #2a8a78); padding: 0 4px; border-radius: 3px; font-size: 10px; }
+.layer-row.param-disabled .layer-badge.param-badge, .layer-row.param-hidden .layer-badge.param-badge { background: rgba(217, 119, 6, .18); color: #b45309; }

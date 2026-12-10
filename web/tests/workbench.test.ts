@@ -37,7 +37,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
   const task = join(f.dir, 'test');
   assert.equal((await readRun(task))!.size, '2K');
   await put(task, 'nine-axis/step01_preparation/author-note.txt', '保留已有作者内容');
-  const saved = await f.post('task-options', { name: 'test', jobs: 4, live: true });
+  const saved = await f.post('task-options', { name: 'test', jobs: 4, to: 'nine-axis' });
   assert.equal(saved.status, 200); assert.equal(saved.value.to, 'nine-axis'); assert.equal(saved.value.size, '2K');
   for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}]) {
     assert.equal((await f.post('task-options', { name: 'test', ...change })).status, 409);
@@ -51,7 +51,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
     await put(task, 'character-assembly/step01/.running', '');
     assert.equal((await f.post('task-action', { name: 'test', action })).status, 202);
     const run = starts.at(-1);
-    assert.equal(run.jobs, 4); assert.equal(run.live, true); assert.equal(run.to, 'nine-axis'); assert.equal(run.size, '2K');
+    assert.equal(run.jobs, 4); assert.equal(run.live, false); assert.equal(run.to, 'nine-axis'); assert.equal(run.size, '2K');
   }
 });
 
@@ -107,9 +107,9 @@ test('参数保存沿用现有范围，字段未提交时保留原值，明确�
   assert.equal(saved.value.live, false);
   const independent = await f.post('task-options', { name: 'test', from: 'nine-axis', to: 'nine-axis' });
   assert.equal(independent.status, 200);
-  assert.equal((await f.post('task-options', { name: 'test', live: true })).value.to, 'nine-axis');
-  const narrow = await f.post('task-options', { name: 'test', from: 'part-layering', to: 'shadow', live: true });
-  assert.equal(narrow.status, 200); assert.equal(narrow.value.to, 'shadow'); assert.equal(narrow.value.live, true);
+  assert.equal((await f.post('task-options', { name: 'test', live: true })).status, 400);
+  const narrow = await f.post('task-options', { name: 'test', from: 'part-layering', to: 'shadow', live: false });
+  assert.equal(narrow.status, 200); assert.equal(narrow.value.to, 'shadow'); assert.equal(narrow.value.live, false);
 });
 
 test('保存参数不要求当前 Krita 在线，仅在运行期间拒绝修改', async t => {
@@ -143,7 +143,7 @@ test('调整完成路线后只登记待启动步骤，不删除或倒退已完�
   const run = await configureRun({ name: 'test', dir: f.dir, standard: true }, task);
   run.status = 'completed'; for (const section of Object.values(run.sections)) section!.status = 'completed';
   await saveRun(task, run); await put(task, 'shadow/step01_mask/.completed', '已确认');
-  const saved = await f.post('task-options', { name: 'test', live: true });
+  const saved = await f.post('task-options', { name: 'test', to: 'nine-axis' });
   assert.equal(saved.status, 200); assert.equal(saved.value.status, 'ready');
   assert.equal((await readRun(task))!.sections.shadow!.status, 'completed');
   assert.equal(await readFile(join(task, 'shadow/step01_mask/.completed'), 'utf8'), '已确认');
@@ -550,15 +550,17 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   assert.equal(started.length, 1);
 });
 
-test('新建人物任务必须选择姿态，保留原姿态时拒绝自动九轴', async t => {
+test('新建人物任务必须选择姿态，且 --live 在内核迁移期暂不可用', async t => {
   const f = await fixture(t, async () => assert.fail('无效路线不能启动'));
   const name = 'pose-choice', upload = await imageUpload();
   const missing = await f.post('tasks', { name, upload });
   assert.equal(missing.status, 400);
   assert.match(missing.value.error, /--standard.*--no-standard/);
-  const incompatible = await f.post('tasks', { name, upload, standard: false, live: true });
-  assert.equal(incompatible.status, 400);
-  assert.match(incompatible.value.error, /--live.*--standard/);
+  for (const standard of [false, true]) {
+    const unavailable = await f.post('tasks', { name, upload, standard, live: true });
+    assert.equal(unavailable.status, 400);
+    assert.match(unavailable.value.error, /--live.*暂不可用/);
+  }
   await assert.rejects(readFile(join(f.dir, name, 'run.json')), { code: 'ENOENT' });
   assert.equal((await f.post('tasks', { name, upload, standard: false })).status, 201);
   assert.equal((await f.post('task-options', { name, live: true })).status, 400);
@@ -568,41 +570,41 @@ test('新建人物任务必须选择姿态，保留原姿态时拒绝自动九�
   assert.equal(recorded?.live, false);
 });
 
-test('web starts and recovers using the saved live setting; task options can change it', async t => {
+test('web rejects --live while allowing legacy live tasks to turn live off or run explicit routes', async t => {
   const starts: { options: any; live?: boolean }[] = [];
   const f = await fixture(t, async options => {
     const configured = await configureRun(options, join(f.dir, options.name), { execution: true });
     starts.push({ options, live: configured.live });
     return 456;
   });
-  for (const live of [false, true]) {
-    const name = live ? 'live-on' : 'live-off';
-    assert.equal((await f.post('tasks', { standard: live, name, upload: await imageUpload(), live })).status, 201);
-    const directory = join(f.dir, name);
-    const run = await readRun(directory);
-    assert.equal(run?.live, live); assert.equal(run?.to, live ? 'nine-axis' : 'shadow');
-    const previous = await readFile(join(directory, 'run.json'), 'utf8');
-    assert.equal((await f.post('start', { name, live: !live })).status, 409);
-    for (const action of ['continue', 'resume', 'retry']) {
-      await put(directory, 'raster-layering/step02/.running', '{}');
-      assert.equal((await f.post('task-action', { name, action, live: !live })).status, 409);
-      const recovery = await f.post('task-action', { name, action });
-      assert.equal(recovery.status, 202, recovery.value.error);
-      assert.equal(starts.at(-1)?.live, live);
-    }
-    assert.equal(await readFile(join(directory, 'run.json'), 'utf8'), previous);
-    assert.equal((await f.post('start', { name })).status, 202);
-    assert.equal(starts.at(-1)?.options.live, undefined);
-    assert.equal(starts.at(-1)?.live, live);
+  const name = 'live-off';
+  assert.equal((await f.post('tasks', { standard: true, name, upload: await imageUpload(), live: false })).status, 201);
+  const directory = join(f.dir, name);
+  const run = await readRun(directory);
+  assert.equal(run?.live, false); assert.equal(run?.to, 'shadow');
+  const previous = await readFile(join(directory, 'run.json'), 'utf8');
+  assert.equal((await f.post('start', { name, live: true })).status, 409);
+  for (const action of ['continue', 'resume', 'retry']) {
+    await put(directory, 'raster-layering/step02/.running', '{}');
+    assert.equal((await f.post('task-action', { name, action, live: true })).status, 409);
+    const recovery = await f.post('task-action', { name, action });
+    assert.equal(recovery.status, 202, recovery.value.error);
+    assert.equal(starts.at(-1)?.live, false);
   }
-  assert.equal((await f.post('start', { name: 'live-on', live: 'true' })).status, 400);
-  assert.equal((await f.post('start', { name: 'live-on', from: 'shadow', to: 'shadow' })).status, 202);
+  assert.equal(await readFile(join(directory, 'run.json'), 'utf8'), previous);
+  assert.equal((await f.post('start', { name })).status, 202);
+  assert.equal(starts.at(-1)?.options.live, undefined);
+  assert.equal(starts.at(-1)?.live, false);
+  assert.equal((await f.post('start', { name, live: 'true' })).status, 400);
+  // A legacy saved live:true run pointing to nine-axis cannot start until live is turned off or narrowed.
+  await saveRun(directory, { ...run!, to: 'nine-axis', live: true });
+  assert.equal((await f.post('start', { name })).status, 400);
+  assert.equal((await f.post('start', { name, from: 'shadow', to: 'shadow' })).status, 202);
   assert.equal(starts.at(-1)?.options.to, 'shadow');
-  assert.equal(starts.at(-1)?.live, true);
-  const saved = await f.post('task-options', { name: 'live-on', live: false });
+  const saved = await f.post('task-options', { name, live: false });
   assert.equal(saved.status, 200);
   assert.equal(saved.value.to, 'shadow');
-  assert.equal((await f.post('start', { name: 'live-on' })).status, 202);
+  assert.equal((await f.post('start', { name })).status, 202);
   assert.equal(starts.at(-1)?.live, false);
 });
 

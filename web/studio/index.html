@@ -51,7 +51,6 @@
               更新项目
             </button>
             <p id="artifact-status" class="muted" hidden></p>
-            <p id="mount-status" class="muted" hidden></p>
           </div>
         </section>
         <section class="panel" id="workspace-selector">
@@ -60,8 +59,7 @@
             <button data-workspace="mask" role="tab" aria-controls="projection-workspace">贴图投影</button>
             <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace">光照</button>
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
-            <button data-workspace="nine-axis" role="tab" aria-controls="nine-axis-workspace">头部九轴</button>
-            <button id="body-nine-axis-tab" data-workspace="body-nine-axis" role="tab" aria-controls="body-nine-axis-workspace">身体九轴</button>
+            <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
@@ -232,24 +230,21 @@
       <aside class="controls">
         <div id="physics-workspace" role="tabpanel" aria-labelledby="physics-tab" hidden>
           <div class="panel-heading"><h2>物理</h2><span id="physics-fps" class="muted"></span></div>
-          <p id="physics-status" class="muted">当前项目尚未生成物理数据，为 Live2D 摆锤物理预留。</p>
+          <p id="physics-status" class="muted">当前项目尚未生成物理数据（physics.json v2 / physics3）。</p>
           <div id="physics-controls" hidden>
             <section class="panel">
-              <h3>绑定部件</h3>
+              <h3>物理分组</h3>
               <label for="physics-group">分组</label>
               <select id="physics-group"></select>
-              <label class="toggle"><input id="physics-anchors" type="checkbox">显示锚点</label>
               <ul id="physics-bindings" class="muted"></ul>
             </section>
             <section id="physics-diagnostics" class="panel" hidden>
               <div class="panel-heading"><h3>物理摆锤</h3><button id="physics-reset" type="button">复位摆锤状态</button></div>
               <p id="physics-inputs" class="muted"></p>
               <svg id="physics-pendulum" viewBox="0 0 180 128" role="img" aria-label="摆锤实时轨迹"></svg>
-              <table class="physics-outputs"><thead><tr><th>输出</th><th>当前值</th><th>最大输出力 (%)</th></tr></thead><tbody id="physics-outputs"></tbody></table>
+              <table class="physics-outputs"><thead><tr><th>输出参数</th><th>当前值</th><th>峰值</th></tr></thead><tbody id="physics-outputs"></tbody></table>
             </section>
             <section id="physics-tuning" class="panel" hidden>
-              <h3>原语与参数</h3>
-              <ul id="physics-values" class="muted"></ul>
               <details>
                 <summary>临时试参（仅预览不保存）</summary>
                 <div id="physics-tuning-fields"></div>
@@ -258,165 +253,30 @@
             </section>
           </div>
         </div>
-        <div id="nine-axis-workspace" role="tabpanel" hidden>
-          <div class="panel-heading"><h2>头部九轴</h2><span class="muted">只预览头部</span></div>
+        <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>
+          <div class="panel-heading"><h2>模型参数</h2><button id="rig-pose-reset" class="text-button" type="button" disabled>归零</button></div>
           <section class="panel">
-            <p id="nine-axis-status" class="muted">打开含头部九轴数据的项目后预览</p>
-            <p id="nine-axis-notes" class="muted"></p>
+            <p id="rig-status" class="muted" role="status">打开含 Cubism v3 模型数据的项目后预览</p>
+            <p id="rig-meta" class="muted"></p>
           </section>
-          <div id="nine-axis-controls" hidden>
-            <section class="panel">
-              <h3>预览层级</h3>
-              <div class="segmented nine-levels">
-                <button data-nine-level="face" aria-label="脸＋五官" disabled>脸＋五官</button><button data-nine-level="hair" aria-label="脸＋五官＋头发" disabled>＋头发</button><button data-nine-level="accessory" aria-label="脸＋五官＋头发＋头饰" disabled>＋头饰</button>
+          <div id="rig-controls" hidden>
+            <section id="rig-pad-wrap" class="panel" hidden>
+              <div class="panel-heading"><h3 id="rig-pad-label">XY 姿态</h3></div>
+              <div id="rig-pad" class="rig-pad" tabindex="0" role="group" aria-label="二维参数面板">
+                <span class="rig-pad-cross-h" aria-hidden="true"></span>
+                <span class="rig-pad-cross-v" aria-hidden="true"></span>
+                <span id="rig-pad-handle" class="rig-pad-handle" aria-hidden="true"></span>
               </div>
-            </section>
-            <section id="nine-axis-pose-controls" class="panel">
-              <div class="panel-heading"><h3>参数</h3><button id="nine-axis-pose-reset" class="text-button" type="button" disabled>归零</button></div>
-              <div id="nine-axis-pad" data-region="horizontal" tabindex="0" role="group" aria-label="头部角度" aria-describedby="nine-axis-pad-hint" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home">
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  <path id="nine-axis-pad-plane" />
-                  <path class="nine-pad-axis" d="M10 50 H90" />
-                  <path id="nine-axis-pad-axis-y" class="nine-pad-axis" d="M50 50 V50" />
-                  <g id="nine-axis-pad-keys"></g>
-                </svg>
-                <span class="nine-pad-label nine-pad-left" aria-hidden="true">左</span><span class="nine-pad-label nine-pad-right" aria-hidden="true">右</span>
-                <span class="nine-pad-label nine-pad-up" aria-hidden="true">抬头</span><span class="nine-pad-label nine-pad-down" aria-hidden="true">低头</span>
-                <span id="nine-axis-pad-handle" aria-hidden="true"></span>
-              </div>
-              <output id="nine-axis-evaluated"></output>
-              <p id="nine-axis-pad-hint" class="muted"></p>
-              <div class="body-axis">
-                <div class="nine-param">
-                  <label for="nine-axis-angle-x">角度 X</label>
-                  <input id="nine-axis-angle-x" type="range" min="0" max="0" step="any" value="0" disabled>
-                  <input id="nine-axis-angle-number" class="axis-value-input" type="number" step="any" value="0" aria-label="角度 X 数值">
-                </div>
-                <div class="nine-keys"><div id="nine-axis-keys"></div></div>
-              </div>
-              <div id="nine-axis-y" class="body-axis" hidden>
-                <div class="nine-param">
-                  <label for="nine-axis-angle-y">角度 Y</label>
-                  <input id="nine-axis-angle-y" type="range" min="0" max="0" step="any" value="0" disabled>
-                  <input id="nine-axis-angle-y-number" class="axis-value-input" type="number" step="any" value="0" aria-label="角度 Y 数值">
-                </div>
-                <div class="nine-keys"><div id="nine-axis-keys-y"></div></div>
-              </div>
-              <div id="nine-axis-z" class="body-axis" hidden>
-                <div class="nine-param">
-                  <label for="nine-axis-angle-z">角度 Z</label>
-                  <input id="nine-axis-angle-z" type="range" min="0" max="0" step="any" value="0">
-                  <output id="nine-axis-angle-z-value" for="nine-axis-angle-z">0°</output>
-                </div>
-                <div class="nine-keys"><div id="nine-axis-keys-z"></div></div>
-                <label class="toggle"><input id="nine-axis-secondary-coupling" type="checkbox" checked disabled>次级联动 (X/Y→Z)</label>
-                <div id="nine-axis-coupling-tuning" class="lean-limits" hidden>
-                  <div class="panel-heading"><h4>头部联动参数</h4><button id="nine-axis-coupling-reset" class="text-button" type="button">默认</button></div>
-                  <p id="nine-axis-coupling-reason" class="muted" hidden></p>
-                  <div class="body-axis compact">
-                    <div class="nine-param"><label for="nine-axis-coupling-xy">斜向幅度</label><input id="nine-axis-coupling-xy" type="range" min="0" max="1" step="0.05" value="0"><output for="nine-axis-coupling-xy" id="nine-axis-coupling-xy-value">0</output></div>
-                  </div>
-                  <div class="body-axis compact">
-                    <div class="nine-param"><label for="nine-axis-coupling-curve" title="<1 起势更快（活泼）· 1 线性球面 · >1 中心缓入（端庄）">曲线平滑</label><input id="nine-axis-coupling-curve" type="range" min="0.5" max="2" step="0.05" value="0.65"><output for="nine-axis-coupling-curve" id="nine-axis-coupling-curve-value">0.65</output></div>
-                  </div>
-                  <div class="body-axis compact">
-                    <div class="nine-param"><label for="nine-axis-coupling-x" title="纯左右转头时的微歪头增益">水平微歪</label><input id="nine-axis-coupling-x" type="range" min="-0.3" max="0.3" step="0.02" value="0"><output for="nine-axis-coupling-x" id="nine-axis-coupling-x-value">0</output></div>
-                  </div>
-                  <div class="body-axis compact">
-                    <div class="nine-param"><label for="nine-axis-coupling-lag" title="诱导 Z 轴随动平滑时间（端庄角色可适当调高）">Z 轴平滑</label><input id="nine-axis-coupling-lag" type="range" min="0" max="150" step="5" value="0"><output for="nine-axis-coupling-lag" id="nine-axis-coupling-lag-value">0 ms</output></div>
-                  </div>
-                </div>
-              </div>
-              <p id="nine-axis-other-params" class="muted"></p>
+              <output id="rig-pad-readout" class="muted"></output>
             </section>
             <section class="panel">
-              <div class="panel-heading"><h3>变形器</h3></div>
-              <div id="nine-axis-tree" aria-label="变形器"></div>
-            </section>
-            <section class="panel" id="nine-axis-selection" hidden>
-              <h3 id="nine-axis-selected-name"></h3>
-              <p id="nine-axis-selected-info" class="muted"></p>
-              <label class="toggle"><input id="nine-axis-grid" type="checkbox" checked>显示变形网格</label>
-              <div class="nine-param"><span>软选择</span><input id="nine-axis-radius" type="range" min="0" max="160" step="2" value="40"><span id="nine-axis-radius-value">40 px</span></div>
-              <p id="nine-axis-edit-hint" class="muted"></p>
-              <button id="nine-axis-reset">还原该关键形</button>
+              <h3>参数滑杆</h3>
+              <p class="muted">滑杆调整手动基础值；开启「九轴随动」时走标准 .vtube.json 外部映射。</p>
+              <div id="rig-params-list"></div>
             </section>
             <section class="panel">
-              <p id="nine-axis-dirty" class="nine-dirty" hidden></p>
-              <div class="file-actions"><button id="nine-axis-restore">恢复项目数据</button></div>
-            </section>
-          </div>
-        </div>
-        <div id="body-nine-axis-workspace" role="tabpanel" aria-labelledby="body-nine-axis-tab" hidden>
-          <div class="panel-heading"><h2>身体九轴</h2><button id="body-nine-axis-reset" class="text-button" type="button" disabled>归零</button></div>
-          <section class="panel">
-            <p id="body-nine-axis-status" class="muted" role="status">打开含身体九轴数据的项目后预览</p>
-            <p id="body-nine-axis-notes" class="muted" hidden></p>
-          </section>
-          <div id="body-nine-axis-controls" hidden>
-            <section class="panel">
-              <h3>预览层级</h3>
-              <div class="segmented" aria-label="身体预览层级">
-                <button type="button" data-body-level="body" aria-pressed="false">素体＋脖子</button>
-                <button type="button" data-body-level="full" aria-pressed="true">完整身体＋衣物</button>
-              </div>
-              <label class="toggle"><input id="body-nine-axis-show-head" type="checkbox" checked>显示完整头部</label>
-              <label class="toggle"><input id="body-nine-axis-show-rig" type="checkbox" disabled>显示骨架</label>
-              <label class="toggle" title="Body X→Y/Z 与前倾屈膝联动"><input id="body-nine-axis-secondary-coupling" type="checkbox" checked disabled>身体次级联动</label>
-            </section>
-            <section class="panel">
-              <h3>参数</h3>
-              <p class="muted">滑杆设置手动基准，右侧数值显示当前姿态。</p>
-              <div class="body-axis">
-                <div class="nine-param"><label for="body-nine-axis-x">Body X</label><input id="body-nine-axis-x" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-x" id="body-nine-axis-x-value">0</output></div>
-                <div class="nine-keys"><div id="body-nine-axis-x-keys"></div></div>
-              </div>
-              <div class="body-axis">
-                <div class="nine-param"><label for="body-nine-axis-y">Body Y</label><input id="body-nine-axis-y" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-y" id="body-nine-axis-y-value">0</output></div>
-                <div class="nine-keys"><div id="body-nine-axis-y-keys"></div></div>
-              </div>
-              <div id="body-nine-axis-kneeInward-row" class="body-axis" hidden>
-                <div class="nine-param"><label for="body-nine-axis-kneeInward">腿内扣</label><input id="body-nine-axis-kneeInward" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-kneeInward" id="body-nine-axis-kneeInward-value">0</output></div>
-                <div class="nine-keys"><div id="body-nine-axis-kneeInward-keys"></div></div>
-              </div>
-              <div id="body-nine-axis-y-limits" class="lean-limits" hidden>
-                <div class="panel-heading"><h4>Body Y 应用极限与阻尼</h4><button id="body-nine-axis-y-limits-reset" class="text-button" type="button">默认</button></div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-y-down-max" title="满低头时实际应用到的下蹲极限值（-10..0）">下蹲极限</label><input id="body-nine-axis-y-down-max" type="range" min="-10" max="0" step="0.5" value="-6.8"><output for="body-nine-axis-y-down-max" id="body-nine-axis-y-down-max-value">-6.8</output></div>
-                </div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-y-up-max" title="满抬头时实际应用到的上提极限值（0..10）">上提极限</label><input id="body-nine-axis-y-up-max" type="range" min="0" max="10" step="0.5" value="6.8"><output for="body-nine-axis-y-up-max" id="body-nine-axis-y-up-max-value">6.8</output></div>
-                </div>
-                <div id="body-nine-axis-y-squat-knee-row" class="body-axis compact" hidden>
-                  <div class="nine-param"><label for="body-nine-axis-y-squat-knee" title="下蹲至下蹲极限时实际应用到的腿部内扣值（0 为直腿下蹲）">下蹲内扣</label><input id="body-nine-axis-y-squat-knee" type="range" min="0" max="10" step="0.5" value="0"><output for="body-nine-axis-y-squat-knee" id="body-nine-axis-y-squat-knee-value">0</output></div>
-                </div>
-                <div id="body-nine-axis-y-squat-shadow-row" class="body-axis compact" hidden>
-                  <div class="nine-param"><label for="body-nine-axis-y-squat-shadow" title="下蹲时腿部裙下与膝部弯折阴影显隐强度（0 为关闭）">下蹲阴影</label><input id="body-nine-axis-y-squat-shadow" type="range" min="0" max="1" step="0.05" value="0.4"><output for="body-nine-axis-y-squat-shadow" id="body-nine-axis-y-squat-shadow-value">0.4</output></div>
-                </div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-y-damping" title="小值 Q 弹有回弹 · ~0.95 沉稳无过冲">回弹阻尼</label><input id="body-nine-axis-y-damping" type="range" min="0.45" max="1.2" step="0.05" value="0.85"><output for="body-nine-axis-y-damping" id="body-nine-axis-y-damping-value">0.85</output></div>
-                </div>
-              </div>
-              <div class="body-axis">
-                <div class="nine-param"><label for="body-nine-axis-z">Body Z</label><input id="body-nine-axis-z" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-z" id="body-nine-axis-z-value">0</output></div>
-                <div class="nine-keys"><div id="body-nine-axis-z-keys"></div></div>
-              </div>
-              <div class="body-axis">
-                <div class="nine-param"><label for="body-nine-axis-lean">前倾 (W/S)</label><input id="body-nine-axis-lean" type="range" min="0" max="0" step="any" disabled><output for="body-nine-axis-lean" id="body-nine-axis-lean-value">0</output></div>
-                <div class="nine-keys"><div id="body-nine-axis-lean-keys"></div></div>
-              </div>
-              <div id="body-nine-axis-lean-limits" class="lean-limits" hidden>
-                <div class="panel-heading"><h4>前倾 / 后仰联动上限</h4><button id="body-nine-axis-lean-limits-reset" class="text-button" type="button">默认</button></div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-forward-max">前倾最大</label><input id="body-nine-axis-forward-max" type="range" min="0" max="10" step="0.5" value="10"><output for="body-nine-axis-forward-max" id="body-nine-axis-forward-max-value">10</output></div>
-                </div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-forward-y-max">前倾屈膝</label><input id="body-nine-axis-forward-y-max" type="range" min="-10" max="0" step="0.5" value="-5.5"><output for="body-nine-axis-forward-y-max" id="body-nine-axis-forward-y-max-value">-5.5</output></div>
-                </div>
-                <div class="body-axis compact">
-                  <div class="nine-param"><label for="body-nine-axis-backward-max">后仰最大</label><input id="body-nine-axis-backward-max" type="range" min="-10" max="0" step="0.5" value="-10"><output for="body-nine-axis-backward-max" id="body-nine-axis-backward-max-value">-10</output></div>
-                </div>
-              </div>
+              <div class="panel-heading"><h3>变形器树</h3><label class="toggle"><input id="rig-wireframe" type="checkbox">网格线框</label></div>
+              <div id="rig-tree" class="rig-tree" aria-label="变形器树"></div>
             </section>
           </div>
         </div>
