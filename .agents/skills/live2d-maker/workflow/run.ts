@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
-import { directoryFor, liveOptionsMessage, readRun, sectionId, taskExecutionRoute, taskStatus, type TaskOptions } from './state.ts';
+import { directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, sectionId, taskExecutionRoute, taskStatus, type TaskOptions } from './state.ts';
 import { lastLog, runTask } from './runner.ts';
 import { requestTaskStop } from './control.ts';
 import { preflightKrita } from './krita.ts';
@@ -35,8 +35,8 @@ export const help = [
   '--knowledge <目录> 用该目录完整替换 skill 自带的 knowledge/ 先验知识，不回退；记录在 run.json，续跑省略沿用。',
   '  启动、继续、恢复、重试前先检查其中全部文件，缺失则拒绝运行并写入 workflow.log。',
   '--from / --to <管线> 选择连续范围，默认从人物 part 到阴影制作；只制作一个管线时两者相同。',
-  '--live 在首次启动时开启阴影后的头部九轴，需要开启 --standard。首次省略时默认关闭。',
-  '  继续、恢复、重试沿用已保存的自动九轴设置。修改设置请用工作台的「执行参数」。',
+  '--live [暂不可用] 头部九轴流程正在迁移至新版 Cubism 原生原语内核，暂不支持通过 --live 自动接续。',
+  '  已有旧头部九轴任务请使用仓库根目录的 migrate-head-nine-axis.ts 批量迁移为新版原生原语格式预览。',
   '  九轴所需 FFmpeg 由管线自动准备，无需手动配置。',
   '  显式 --from / --to 仍优先限制本次范围。不会另启调度系统。',
   '管线：part-layering、raster-layering、clothing-part-layering、clothing-raster-layering、character-assembly、shadow、normal-depth、nine-axis',
@@ -76,7 +76,8 @@ export function parseArguments(args: string[]) {
   if (options.jobs !== undefined && (!Number.isSafeInteger(options.jobs) || options.jobs < 1)) throw new Error('--jobs 必须为正整数。');
   const actions = (['continue', 'resume', 'retry'] as const).filter(action => values[action]);
   if (actions.length > 1) throw new Error('--continue、--resume 和 --retry 只能选一个。');
-  if (actions.length && options.live) throw new Error(liveOptionsMessage);
+  if (actions.length && options.live) throw new Error(liveUnavailableMessage);
+  if (options.live) throw new Error(liveUnavailableMessage);
   if (actions.length && options.clothingMode !== undefined) throw new Error('继续、恢复和重试沿用已保存的衣服拆分设置。');
   if ((values.section !== undefined || values.step !== undefined) && !actions.length) throw new Error('--section / --step 需与 --continue、--resume 或 --retry 一起使用。');
   if (values.step !== undefined && values.section === undefined) throw new Error('--step 需同时提供 --section。');

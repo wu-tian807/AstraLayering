@@ -11,7 +11,7 @@ import { parseClothingMode } from '../.agents/skills/live2d-maker/shared/part/dr
 import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation.ts';
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
-import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
+import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { applyTaskAction } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
@@ -330,13 +330,13 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/start' || path === '/api/task-action') {
-          if (opts.live !== undefined) { json({ error: liveOptionsMessage }, 409); return; }
+          if (opts.live !== undefined) { json({ error: opts.live ? liveUnavailableMessage : liveOptionsMessage }, 409); return; }
           if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
           const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
           if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
           if (actionSection) opts.from = opts.to = actionSection;
-          taskPreparationRoute(opts, recorded);
+          taskExecutionRoute(opts, recorded);
           if (sectionSize(recorded?.size) !== '1K') {
             const availability = await upscale();
             if (!availability.supported) { json({ error: availability.reason + ' 此任务需要超分，无法启动。' }, 409); return; }

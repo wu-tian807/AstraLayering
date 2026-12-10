@@ -600,8 +600,8 @@ function laneRange(lane=state.lane) {
 }
 function nineAxisConnection(run) {
  const enabled=run?.live===true,serial=run?.to==='nine-axis'&&run?.from!=='nine-axis';
- const detail=!run?'尚未保存执行范围':run.from==='nine-axis'&&run.to==='nine-axis'?'本次独立九轴':serial?enabled?'阴影完成后继续':'按所选范围串行':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
- return {enabled,serial,label:`--live ${enabled?'开启':'关闭'}`,detail};
+ const detail=!run?'尚未保存执行范围':run.from==='nine-axis'&&run.to==='nine-axis'?'本次独立九轴':serial?enabled?'--live 暂不可用（内核迁移中）':'按所选范围串行':run.to==='shadow'?'本次止于阴影':'本次范围未含九轴';
+ return {enabled,serial,label:`--live ${enabled?'已保存（暂不可用）':'暂不可用'}`,detail};
 }
 function connectFlow() {
  const world=document.querySelector('.flow-world');
@@ -888,7 +888,7 @@ function executionFields(run) {
    <option value="false" ${run?.standard===false?'selected':''}>保留原姿态</option>
  </select>
  <p id="task-standard-note" class="pose-detail">标准化姿态时，模型会先判断是否需要调整，必要时重绘正面站姿、眼口开合或手部位置，立绘细节也可能变化。保留原姿态时按需去背景。如果输入是同一主体的多视图，两种选项都会先融合为一张正面参考。</p>
- <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴</b><p>${run?'保存后用于下次运行，需要开启姿态标准化。':'对应首次启动的 --live，需要开启姿态标准化。'}</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} role="switch" aria-label="阴影完成后自动制作头部九轴" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
+ <label class="standard-option live-option"><div><b>阴影完成后自动制作头部九轴（暂不可用）</b><p>内核已升级至 Cubism 原生原语，头部九轴流程迁移中；旧任务可用根目录迁移脚本转换预览。</p></div><input type="checkbox" name="live" ${run?.live?'checked':''} disabled role="switch" aria-label="阴影完成后自动制作头部九轴（暂不可用）" aria-describedby="task-live-note"></label><p id="task-live-note" class="live-detail" aria-live="polite"></p>
  <label class="field-label" for="task-clothing">衣服拆分</label>
  <select id="task-clothing" name="clothingMode" aria-describedby="task-clothing-note"><option value="auto">自动判断</option><option value="off" ${run?.clothingMode==='off'?'selected':''}>关闭</option></select>
  <p id="task-clothing-note" class="dialog-note">关闭后仍照常制作人物素体，组装直接交付人物线的分层稿。${data.clothingModeLocked&&run?' 任务已启动，设置已锁定。':' 启动前可调整。'}</p>
@@ -922,16 +922,13 @@ function bindExecutionFields(form,run) {
   const {standard,live}=form.elements;
   standard.disabled=startupLocked||from!=='part-layering';
   standard.required=!standard.disabled;
-  const standardEnabled=standard.value==='true'&&(startupLocked||!standard.disabled);
-  const continuingLive=run?.live===true&&live.checked;
   const created=form.id==='new-task-form'&&startupLocked;
   clothingMode.disabled=created||form.id==='task-options-form'&&data.clothingModeLocked===true;
-  live.disabled=created||!standardEnabled&&!continuingLive;
-  if(live.disabled&&!created)live.checked=false;
+  live.disabled=true;
+  if(!run?.live)live.checked=false;
   let to=form.elements.to.value;
   if(!rangeEdited){
-   const savedTo=run?.to||'shadow',changedLive=form.elements.live.checked!==(run?.live===true);
-   to=changedLive&&(savedTo==='shadow'||savedTo==='nine-axis'&&from!=='nine-axis')?(form.elements.live.checked?'nine-axis':'shadow'):savedTo;
+   to=run?.to||'shadow';
    form.elements.to.value=to;
   }
   for(const option of toField.options)option.disabled=routeIndex(option.value)<routeIndex(from)||clothesOff&&option.value.startsWith('clothing-');
@@ -942,10 +939,7 @@ function bindExecutionFields(form,run) {
   form.elements.normalDepth.disabled=!includesMask||to==='normal-depth';
   form.elements.size.disabled=startupLocked;
   const connection=nineAxisConnection({from,to,live:live.checked}).detail;
-  const unavailable=standard.value===''&&!standard.disabled
-   ?'选择标准化姿态后可开启自动接续头部九轴。'
-   :'当前姿态选项不能开启 --live 自动接续头部九轴。';
-  form.querySelector('.live-detail').textContent=created?'已保存自动九轴设置。'+connection+'。':live.disabled?unavailable+connection+'。':connection+'。';
+  form.querySelector('.live-detail').textContent='--live 暂不可用：头部九轴流程正在迁移至新版原生原语内核。'+connection+'。';
  };
  form.querySelectorAll('[name=from],[name=to]').forEach(select=>select.onchange=()=>{
   rangeEdited=true;
