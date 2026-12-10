@@ -4,6 +4,7 @@ import { readStep } from './step-chain.ts';
 import { clothingPreparationStep, groupStepId, partSteps, standardReferenceSteps } from './step-paths.js';
 import { artifactPath, reportPath } from './part/artifact-facts.ts';
 import { occlusionPath } from './part/occlusion-plan.ts';
+import { usesSvgLayers } from './part/svg-layer-route.ts';
 import { preparationOptionsPath } from './part/preparation-cache.ts';
 import type { SectionId } from './paths.ts';
 import { steps as personSteps } from '../raster-layering/steps.ts';
@@ -77,7 +78,12 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
     if (step === partSteps.simplified) return [references(root, 'simplified-subject.png')];
     if (step === partSteps.base) return [references(root, 'base-subject.png')];
   }
-  if (step === partSteps.outline && item) return [artifactPath(root, itemGroup(item), 'outline')];
+  if (step === partSteps.outline && item) {
+    if (section === 'part-layering' && usesSvgLayers(root)) {
+      return [artifactPath(root, itemGroup(item), 'completion'), artifactPath(root, itemGroup(item), 'outline'), join(root, id, 'geometry.json')];
+    }
+    return [artifactPath(root, itemGroup(item), 'outline')];
+  }
   if (step === partSteps.completion && item) {
     const group = itemGroup(item);
     return [artifactPath(root, group, 'completion'), reportPath(root, group, 'completion-check')];

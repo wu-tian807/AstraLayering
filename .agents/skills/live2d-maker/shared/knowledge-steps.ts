@@ -60,6 +60,8 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'part-layering', step: 'step06_base' },
   { section: 'clothing-part-layering', step: 'step01_preparation' },
   ...part('part-layering'),
+  { section: 'part-layering', step: 'step08_layer_groups', required: ['submit_layer_groups'] },
+  { section: 'part-layering', step: 'step09_svg_layer', required: ['imagegen', 'trace_part_alpha', 'edit_part_svg', 'submit_part_svg'] },
   ...part('clothing-part-layering'),
 ];
 

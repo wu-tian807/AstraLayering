@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTaskLog, readTaskLog } from './log.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
@@ -27,6 +27,7 @@ import { ensureUpscayl } from '../shared/upscayl.ts';
 import { sectionSize } from '../shared/section-size.ts';
 import { resolveUpscaleSize, type UpscaleEnvironmentCheck } from '../shared/upscale-environment.ts';
 import type { ReportPreparation } from '../shared/preparation-progress.ts';
+import { usesSvgLayers } from '../shared/part/svg-layer-route.ts';
 
 export type SectionExecution = (id: SectionId, run: TaskRun, context: {
   // The task directory, <runs root>/<task name>.
@@ -202,7 +203,8 @@ export async function runTask(options: TaskOptions, dependencies: {
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
     const steps = planned
       .filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'))
-      .flatMap(id => sectionAgentSteps(id, run!.standard))
+      .flatMap(id => sectionAgentSteps(id, run!.standard, id === 'part-layering' &&
+        usesSvgLayers(join(directory, id), !!environment?.stepImages.part_svg_layer)))
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,

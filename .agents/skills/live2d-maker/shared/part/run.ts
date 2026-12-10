@@ -16,6 +16,9 @@ import { agentWorkflowStep } from '../agent-knowledge.ts';
 import { partSteps, stepName, stepNumber } from '../step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from '../step-range.ts';
 import type { SectionStep } from '../step-section.ts';
+import { usesSvgLayers, svgLayerRoute, svgLayerRouteFile } from './svg-layer-route.ts';
+import { runSvgLayering } from './svg-layer-workflow.ts';
+import { writeAtomic } from './groups.ts';
 export type PartSection = {
   profile: PartProfile;
   getPreparationDirectory(name: string, root?: string): string;
@@ -42,31 +45,41 @@ export async function runPartSection(
   const task = taskDirectory(input.reference.runName, resolveRunsDirectory(input.reference.dir));
   await requireCurrentLayout(task);
   const directory = section.getPreparationDirectory(input.reference.runName, input.reference.dir);
+  const environment = agentOptions.environment ?? loadWorkflowEnvironment(agentOptions.env);
+  const layerDirectory = dirname(directory);
+  const useSvg = section.profile.id === 'part-layering' && !adapters.steps &&
+    usesSvgLayers(layerDirectory, !!environment.stepImages.part_svg_layer);
   const firstLayering = stepNumber(partSteps.initial)!;
+  const legacyOnly = new Set<string>([partSteps.reduce, partSteps.completion]);
   const range = input.selection && resolveStepRange([
     ...(await section.preparationRoute(input.reference)).map(step => stepName(step.number, step.note)),
-    ...Object.values(partSteps).filter(step => stepNumber(step)! >= firstLayering),
+    ...Object.values(partSteps).filter(step => stepNumber(step)! >= firstLayering && !(useSvg && legacyOnly.has(step))),
   ], input.selection);
   const savedReferences = input.groups !== null || (range?.from ?? 0) >= firstLayering
     ? await section.loadPreparedReferences(input.reference.runName, input.reference.dir, input.reference.standard) : undefined;
   toolCatalog(section.profile.toolsDirectory);
-  const environment = agentOptions.environment ?? loadWorkflowEnvironment(agentOptions.env);
+  if (useSvg && includesStep(range, partSteps.outline) && !environment.stepImages.part_svg_layer) {
+    throw new Error('此任务使用人物逐层 SVG 路线，请重新设置 part_svg_layer_image_model。');
+  }
   const normalization = { ...agentOptions.imageNormalization, runsRoot: input.reference.dir ?? agentOptions.imageNormalization?.runsRoot, progress: agentOptions.progress, env: agentOptions.imageNormalization?.env ?? environment.env };
   if (!adapters.steps) {
-    await preflightAgentSteps(environment, sectionAgentSteps(section.profile.id, input.reference.standard)
-      .filter(step => includesStep(range, agentWorkflowStep(step))), normalization);
+    await preflightAgentSteps(environment, sectionAgentSteps(section.profile.id, input.reference.standard, useSvg)
+      .filter(step => includesStep(range, step === 'part_layer_groups' ? partSteps.children : agentWorkflowStep(step))), normalization);
   }
+  if (useSvg) await writeAtomic(join(layerDirectory, svgLayerRouteFile), JSON.stringify({ route: svgLayerRoute }) + '\n');
   const agents = new AgentDispatcher({
     ...agentOptions, environment, imageNormalization: normalization, cwd: dirname(directory), logDirectory: agentOptions.logDirectory ?? join(dirname(directory), 'agents'),
   });
   const references = savedReferences ?? await section.prepare(input.reference, agents, agentOptions.progress, normalization, range, agentOptions.signal);
   if ((range?.to ?? Infinity) < firstLayering) return { references };
   adapters.prepared?.();
-  const layering = await runLayering({
-    profile: section.profile, directory: dirname(directory), references, groups: input.groups,
-    steps: adapters.steps ?? createLayeringSteps(agents), mergeSvg: adapters.mergeSvg,
+  const layerInput = {
+    profile: section.profile, directory: layerDirectory, references, groups: input.groups, mergeSvg: adapters.mergeSvg,
     maxDepth: input.maxDepth, range, maxRecursiveCounts: input.selection?.maxRecursiveCounts, progress: agentOptions.progress, signal: agentOptions.signal,
-  });
+  };
+  const layering = useSvg
+    ? await runSvgLayering(layerInput, agents, environment, normalization)
+    : await runLayering({ ...layerInput, steps: adapters.steps ?? createLayeringSteps(agents) });
   return { references, layering };
 }
 

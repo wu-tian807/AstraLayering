@@ -51,6 +51,7 @@
 | `gpt-image-2.6-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.5-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
 | `gpt-image-2.6-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
+| `gemini-nano-banana-3` | Nano Banana 3，Vertex `global`，支持原生透明 PNG |
 | `gemini-nano-banana-2.1` | Nano Banana 2.1，使用下述 Google 生图连接 |
 | `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite，使用同一连接 |
 | `gemini-3.1-flash-image` | Nano Banana 2，使用同一连接 |
@@ -63,7 +64,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 
 ### 全局默认与逐步骤覆盖
 
-**步骤键有值时使用该值，留空时继承 `default_image_model`。** 全局默认使用 `codex-native`。下表的“继承默认”表示该步骤键留空。
+**步骤键有值时使用该值，常规步骤留空时继承 `default_image_model`。** 全局默认使用 `codex-native`。实验性人物逐层 SVG 单独启用，留空时使用常规人物拆分流程。
 
 生图能力由各步骤 agent.json 的 tools 中是否声明 imagegen 决定，.env 只选择已授权步骤使用的模型与服务。默认 review、step02、人物 step03 和组装不声明生图，已有这些步骤的旧模型键不能开启工具。自定义 knowledge 增删 imagegen 后，下次启动按实际声明解析对应的生图模型（未填写则继承默认），无需改代码里的能力列表。
 
@@ -75,6 +76,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 人物素体参考 | `part_base_subject_image_model` | 继承默认 |
 | 纯衣服参考 | `clothing_preparation_image_model` | 继承默认 |
 | 人物 part 遮挡补全辅助参考 | `part_completion_image_model` | 继承默认 |
+| 实验性人物逐层 SVG 提取 | `part_svg_layer_image_model` | 留空 |
 | 衣服 part 遮挡补全辅助参考 | `clothing_completion_image_model` | 继承默认 |
 | 人物 raster step01 绘制 | `raster_step01_image_model` | 继承默认 |
 | 人物 raster step01 返修 | `raster_step01_repair_image_model` | 继承默认 |
@@ -185,6 +187,8 @@ AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商�
 ## 生图执行与透明处理
 
 Nano Banana 的 `google_image_protocol` 可选择 Gemini API Key、OpenAI 兼容 API Key 或 Vertex ADC。选择 `vertex` 时，使用 Vertex 的 `generateContent` 路径，本次请求以本机 ADC 鉴权。可沿用 `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（默认 `global`）和 `GOOGLE_APPLICATION_CREDENTIALS`。未明确指定项目时，可使用 ADC 文件中的项目或配额项目。配额设置由本机 Google 客户端处理。
+
+实验性人物 SVG 提取显式选择 `gemini-nano-banana-3` 且未设置 Google 生图连接时，使用本机 ADC。Vertex 请求使用 `global`，单张提取返回 2K 原生 RGBA PNG。 [Google Cloud Nano Banana 3](https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3)
 
 GPT Image API 的生成和编辑请求使用 `moderation: low`。Nano Banana 通过 Gemini 或 Vertex API 请求时，将 Google 四项可调内容过滤设为 `OFF`。通过 OpenAI 兼容协议调用 Nano Banana 时，内容过滤由网关决定。服务端内置保护继续生效。
 

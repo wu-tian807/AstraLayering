@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { snapshot } from '../snapshot.ts';
 import { acquireTaskLock, configureRun, saveRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
 import { svgHash } from '../../.agents/skills/live2d-maker/shared/part/artifact-facts.ts';
-import { groupSummary, groupStageNodes } from '../progress.js';
+import { groupArtifacts, groupStagePreviewArtifacts, groupSummary, groupStageNodes } from '../progress.js';
 
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L10 10Z"/></svg>');
 async function fixture(t: any, section = 'part-layering') {
@@ -25,6 +25,24 @@ async function fixture(t: any, section = 'part-layering') {
   const mark = (step: string, status: 'completed' | 'running' = 'completed') => put(`${step}/.${status}`, '');
   return { dir, task, put, get, mark };
 }
+
+test('experimental artwork progress shows the two layer stages and keeps PNG and SVG previews distinct', async t => {
+  const f = await fixture(t);
+  const draft = 'part-layering/step09_outline/body/workspace/outline.draft.svg';
+  const extract = 'part-layering/step09_outline/body/workspace/extracted.png';
+  await f.put('layering-route.json', { route: 'svg-layer-v1' });
+  await f.put('groups.json', { groups: [{ id: 'body', kind: 'part', groups: [] }] });
+  await f.mark('step09_outline/body', 'running');
+  await f.put(draft.slice('part-layering/'.length), svg);
+  await f.put(extract.slice('part-layering/'.length), Buffer.from('fixture PNG'));
+  const result = await f.get(), group = result.part.groups[0];
+  assert.ok('svgLayers' in result.part && result.part.svgLayers);
+  assert.equal(group.webPhases.outline, 'interrupted');
+  assert.deepEqual(groupStageNodes(group, result.part.id, group.id).map(stage => stage.id), ['outline', 'children']);
+  const artifacts = groupArtifacts(result.part.id, group, 0);
+  assert.ok(artifacts.outline.some(artifact => artifact.path === extract));
+  assert.equal(groupStagePreviewArtifacts('outline', artifacts, new Set(result.files), result.fileVersions)[0]?.path, draft);
+});
 
 for (const section of ['part-layering', 'clothing-part-layering']) test(`${section}: sibling completion remains authoritative despite missing previews and review findings`, async t => {
   const f = await fixture(t, section);

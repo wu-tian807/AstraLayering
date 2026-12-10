@@ -90,6 +90,17 @@ test('workbench selects Vertex through both existing protocol fields', async t =
  assert.equal(restored.connections.agv.mode,'api');
  assert.equal(loadWorkflowEnvironment(shell,f.directory).providers?.agv.apiKey,'stored-key');
 });
+test('workbench saves the experimental image selection independently of the general image model', async t => {
+ const fixtureProject={GOOGLE_CLOUD_PROJECT:'fixture-project'};
+ const f=await fixture(t,'default_image_model=codex-native\n',fixtureProject);
+ const before=await f.environment.read(), key='part_svg_layer_image_model';
+ assert.equal(before.fields.find(field=>field.key===key)?.effective,'');
+ assert.ok(before.imageModels.includes('gemini-nano-banana-3'));
+ const saved=await f.environment.save({revision:before.revision,changes:{[key]:'gemini-nano-banana-3'}});
+ assert.equal(saved.fields.find(field=>field.key===key)?.effective,'gemini-nano-banana-3');
+ assert.equal(saved.fields.find(field=>field.key==='default_image_model')?.effective,'codex-native');
+ assert.deepEqual(saved.issues,[]);
+});
 test('Codex is managed by the pipeline and no executable-path field can be saved', async t => {
  const f=await fixture(t,'# keep\n'),data=await f.environment.read();
  assert.equal(data.fields.some(field=>field.key==='codex_path'),false);

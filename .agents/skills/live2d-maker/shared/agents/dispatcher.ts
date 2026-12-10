@@ -246,7 +246,7 @@ export class AgentDispatcher {
           // agent.json is the capability source for every harness and image
           // provider. Model selection and old caller flags cannot grant access.
           if (original.step) {
-            original = { ...original, imageGeneration: agentImageGeneration(original.step) };
+            original = { ...original, imageGeneration: original.step !== 'part_svg_layer' && agentImageGeneration(original.step) };
           }
           const settings = this.options.environment!;
           const selected = this.options.selectedModel || (original.step ? settings.stepModels[original.step]
@@ -261,7 +261,7 @@ export class AgentDispatcher {
           selection = selected;
           const generated: GeneratedImage[] = [];
           const paths = executionPaths(original, this.options.cwd!);
-          const image = original.step && selected.harness !== 'codex' ? imageGenerationTool(settings, original.step,
+          const image = original.step && original.step !== 'part_svg_layer' && selected.harness !== 'codex' ? imageGenerationTool(settings, original.step,
             join(paths.workspace, 'generated', randomUUID()),
             this.options.imageNormalization) : undefined;
           if (image) {
@@ -325,7 +325,7 @@ export class AgentDispatcher {
   // One-shot turns share the app-server session path. A turn without function
   // tools stays shell-free unless the task asks otherwise.
   async run(task: AgentTask, signal?: AbortSignal): Promise<AgentResult> {
-    if (task.step) task = { ...task, imageGeneration: agentImageGeneration(task.step) };
+    if (task.step) task = { ...task, imageGeneration: task.step !== 'part_svg_layer' && agentImageGeneration(task.step) };
     const plain = !task.tools?.length;
     const session = this.createSession();
     let result: AgentResult;

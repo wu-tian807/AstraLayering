@@ -62,7 +62,7 @@ export function normalizeGroups(values: unknown, seen = new Set<string>()): Grou
       if (input[field] !== undefined && typeof input[field] !== 'string') throw new Error(`group.${field} must be a string`);
     }
     if (input.metadata !== undefined) record(input.metadata, 'group.metadata');
-    for (const field of ['hiddenInReference']) {
+    for (const field of ['hiddenInReference', 'outOfParent']) {
       if (input[field] !== undefined && typeof input[field] !== 'boolean') throw new Error(`group.${field} must be a boolean`);
     }
     if (input.kind !== undefined && input.kind !== 'group' && input.kind !== 'part') throw new Error('节点 kind 必须为 group 或 part');
@@ -122,9 +122,10 @@ export function nodeKind(group: GroupNode): 'group' | 'part' {
 }
 
 export function nodeSeed(group: GroupNode) {
-  const { id, kind, name, note, metadata, hiddenInReference } = group;
+  const { id, kind, name, note, metadata, hiddenInReference, outOfParent } = group;
   return { id, kind: kind ?? 'group', ...(name === undefined ? {} : { name }), ...(note === undefined ? {} : { note }),
-    ...(metadata === undefined ? {} : { metadata }), ...(hiddenInReference === undefined ? {} : { hiddenInReference }) };
+    ...(metadata === undefined ? {} : { metadata }), ...(hiddenInReference === undefined ? {} : { hiddenInReference }),
+    ...(outOfParent === undefined ? {} : { outOfParent }) };
 }
 
 export function setGroupProgress<S extends GroupStage>(

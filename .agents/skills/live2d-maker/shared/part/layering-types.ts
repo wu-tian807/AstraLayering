@@ -41,6 +41,7 @@ export type GroupSeed = {
   note?: string;
   metadata?: Record<string, unknown>;
   hiddenInReference?: boolean;
+  outOfParent?: boolean;
 };
 export type GroupInput = GroupSeed & { groups?: GroupInput[]; steps?: Partial<GroupProgress> };
 export type GroupNode = GroupSeed & { groups: GroupNode[]; steps: GroupProgress };

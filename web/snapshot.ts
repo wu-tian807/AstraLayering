@@ -124,6 +124,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     // Why the lane failed, for the step it left mid-way.
     const reason = !active && saved?.status === 'failed' && saved.summary ? saved.summary.split('\n')[0].slice(0, 400) : undefined;
     let groups: any[] = [];
+    let svgLayers = false;
     let stepCalls: Awaited<ReturnType<typeof currentAgentCalls>> = [];
     if (id === 'part-layering' || id === 'clothing-part-layering') {
       const document = await optional(id + '/groups.json');
@@ -132,13 +133,14 @@ export async function snapshot(directory: string, name: string, dir: string) {
       const all = flatten(groups);
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
       const progress = await partProgress(directory, id, groups, fileSet, optional, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed);
+      svgLayers = progress.svgLayers;
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
       if (id === 'part-layering' && subject?.mode === 'blocked') {
         states.subject = states.preparation = 'failed';
         messages.subject = subject.reason;
       }
       for (const phase of phases) states[phase] = aggregateStatus(all.map(node => node.webPhases[phase]));
-      states.layers = aggregateStatus(phases.map(phase => states[phase]));
+      states.layers = aggregateStatus((svgLayers ? ['outline', 'children'] : phases).map(phase => states[phase]));
     } else {
       stepCalls = active ? await currentAgentCalls(directory, id, fileSet, errors, record.run?.runner?.startedAt) : [];
       for (const step of workflowDefinitions[id]) {
@@ -234,7 +236,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     // The thread of the running step, else of the last step that kept one.
     const threadId = (await currentSession(join(directory, id), steps).catch(() => undefined))?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
-    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, feedback, reports, groups, steps,
+    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), ...(svgLayers && { svgLayers }), status, states, messages, products, previews, feedback, reports, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];

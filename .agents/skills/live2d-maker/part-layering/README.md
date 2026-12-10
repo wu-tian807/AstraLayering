@@ -33,9 +33,19 @@ pnpm section part-layering --name my-character --knowledge /绝对路径/knowled
 
 preparation 完成后，总控同时推进人物线（本管线逐层制作 → raster）与衣服线（[clothing-part-layering](../clothing-part-layering/README.md) → 衣服 raster），两线共用同一 `--jobs` agent 名额，见 [workflow](../workflow/README.md#总入口)。已完成的参考与选项直接沿用；选项切换与重试规则见 [workflow](../workflow/README.md#姿态与参考)。生成图后处理见 [shared](../shared/README.md#参考图后处理)。
 
+## 实验性逐层 SVG
+
+在工作台的生图模型设置中选择「人物 SVG 拆分提取（实验）」，或在 `.env` 设置 `part_svg_layer_image_model=gemini-nano-banana-3`。该键留空时走常规流程。已进入分层的任务沿用已登记的路线。Nano Banana 3 通过 Vertex 使用原生透明 PNG。
+
+首次分组沿用原提示和 `write_groups`。直属拆分从已登记的分组和部件职责出发，各层沿用同一个递归分组会话。一级 `face` 包含脸型、五官和双耳，耳部在递归后记为 `face/ears`。制作会话负责每一层的 SVG。`{layer_context}` 给出本层参考与部件数据，制作阶段由 `{extract_context}` 单独给出待制作部件的专项先验路径。分组沿用现有分组模型和思考力度，制作沿用原轮廓与补全两套配置中思考力度更高的一套，同等力度时沿用补全配置。
+
+简单部件可由 `edit_part_svg` 直接描绘，或从边界明确的父稿裁取。完全遮挡的部件直接绘制。其余部件由制作 Agent 根据 [本层任务](../knowledge/part-layering/step09_svg_layer/prompts/本层任务.md) 和当前件先验写英文提取指令，调用通用 `imagegen` 保存透明候选。追踪校验后保存提取图，从透明通道取得起稿外框和孔洞。已有候选或提取稿可在续跑时直接追踪。已有轮廓优先裁剪与补形，无法利用的提取结果可以改英文说明重新生成。支持独显、叠加和边线预览，也可用一条贯穿线和区内坐标借用已有边界切出选区。
+
+每件都通过 `submit_part_svg` 提交 SVG，供分组、合并和遮挡规划使用。提取 PNG 可直接用于绘制时，可提交核对过的追踪稿，并传 `reuseExtraction=true` 附带原 PNG 和配准。父组仍按 SVG 拆分，终止部件随附的 PNG 由 Raster Step01 按配准直接导入。需要修边或补绘的部件使用三态 SVG，以蓝色标记保留原图、橙色标记待重绘、透明标记空白。普通子组受父轮廓约束，经分组标注 `outOfParent` 的子组允许超出父轮廓。流程交付 `parts/*.svg`、`preview.svg` 和 `occlusion.json`。分层试跑用工作台单阶段执行或本节命令验证至遮挡规划。
+
 ## 逐层制作
 
-第一层按角色需要识别 face、hair、head_accessories、neck、body、arms、pelvis、legs；face 的范围为脸型和耳朵。完整树同深度的节点构成一层，固定本层名单后依次进行：
+第一层按角色需要识别 face、hair、head_accessories、neck、body、arms、pelvis、legs。face 的范围包括脸型、五官和耳朵。完整树同深度的节点构成一层，固定本层名单后依次进行：
 
 1. 各组轮廓绘制、自检、独立 review 与返修。
 2. 全层轮廓结束后统一去重。

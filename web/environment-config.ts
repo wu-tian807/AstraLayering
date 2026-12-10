@@ -16,7 +16,7 @@ import { configurationSources } from '../.agents/skills/live2d-maker/shared/conf
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
 const roles: Record<string,string> = { preparation:'主体判断与参考准备',part_draw:'轮廓绘制与返修',part_review:'轮廓审核',part_reduce:'同层去重',part_completion:'遮挡补全',part_completion_boundary_review:'补全越界评审',part_groups:'部件分组',part_depth:'深度分析',raster_step01:'分层绘制与返修',raster_step01_review:'分层绘制审核',raster_step02:'边缘精修',raster_step03:'人物换装素体',assembly:'穿戴组装',shadow:'阴影制作',nine_axis_head:'头部九轴制作',nine_axis_head_physics:'头部物理制作',nine_axis_head_coupling:'头部联动配置',body_nine_axis_plan:'身体九轴方案判断',body_nine_axis:'身体九轴制作' };
-const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',clothing_preparation:'纯衣服参考',part_completion:'人物补全辅助参考',clothing_completion:'衣服补全辅助参考',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度' };
+const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_svg_layer:'人物 SVG 拆分提取（实验）',clothing_preparation:'纯衣服参考',part_completion:'人物补全辅助参考',clothing_completion:'衣服补全辅助参考',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度' };
 const videoFields = ['video_provider','video_base_url','video_api_key','nine_axis_view_video_model'];
 export const secretKey = (key: string) => /(?:key|token|secret|password|credential|authorization)/i.test(key);
 const digest = (text: string, exists: boolean) => createHash('sha256').update(`${exists}\0${text}`).digest('hex');
@@ -154,7 +154,8 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       const key = imageModelKey(step), standard = key === 'part_standardize_image_model';
       imageFields.set(key, { key, label: standard ? images.part_standardize : images[step] ?? step, section: 'image',
         type: 'image', fallback: defaults[key] ?? '',
-        ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}) });
+        ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}),
+        ...(step === 'part_svg_layer' ? { hint: '选择 API 生图模型启用人物逐层 SVG 拆分。留空时新任务沿用旧路线。Nano Banana 3 可使用 Vertex ADC。' } : {}) });
     }
     return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与完整头部上下、斜角共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
   }
@@ -182,13 +183,18 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       const agvBudget=settings.imageBudgets?.agv;
       if(connections.agv.mode==='adc'&&(agvBudget?.images||agvBudget?.bytes||agvBudget?.deduplicate))issues.push('AGV 图片容量保护需要自定义 GenAI 网关。使用 Vertex ADC 时，请在图片容量保护中清空 AGV 阈值并关闭去重。');
       for(const [step,slot] of Object.entries(stepModelSlots)) {
+        if(step==='part_svg_layer')continue;
         const m=settings.stepModels[step as AgentStep],key=modelSlotKey(slot);effective[key]=`${m.model}-${m.effort}`;
         selectedSources[key]=configured([key,['raster_step01','raster_step02','raster_step01_review'].includes(slot)?'high_model':'medium_model']);
       }
       const globalImage=configured([defaultImageModelKey]),legacyImage=sources.effective.image_base_url?.trim()?configured(['image_model']):undefined;
       effective[defaultImageModelKey]=(globalImage&&sources.effective[globalImage])||(legacyImage&&sources.effective[legacyImage])||fields.find(field=>field.key===defaultImageModelKey)!.fallback!;
       selectedSources[defaultImageModelKey]=globalImage||legacyImage;
-      for(const step of imageSteps()) {const key=imageModelKey(step);effective[key]=settings.stepImages[step]!;selectedSources[key]=configured([key])||globalImage||legacyImage;}
+      for(const step of imageSteps()) {
+        const key=imageModelKey(step);
+        effective[key]=settings.stepImages[step]??'';
+        selectedSources[key]=configured([key])||(step==='part_svg_layer'?undefined:globalImage||legacyImage);
+      }
       for(const step of imageSteps())try{validateImageSelection(settings,step);}catch(error){issues.push((error as Error).message);}
       for(const slot of modelSlots){const step=Object.keys(stepModelSlots).find(s=>stepModelSlots[s as AgentStep]===slot)!;try{validateProviderModel(settings.providers,settings.stepModels[step as AgentStep],roles[slot]);}catch(error){issues.push((error as Error).message);}}
     }

@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "groupId"
+  ],
+  "properties": {
+    "groupId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "directReason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "preview": {
+      "enum": ["svg", "blend", "edge"]
+    },
+    "preserve": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "d"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "fillRule": {
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      }
+    },
+    "regenerate": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "d"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "fillRule": {
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      }
+    },
+    "erase": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "d"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "fillRule": {
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

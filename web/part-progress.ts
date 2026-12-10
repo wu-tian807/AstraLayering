@@ -9,6 +9,7 @@ import { partStages } from './part-stages.ts';
 import { partReviewRounds, partReviewSkip } from './part-review.ts';
 import { executionStatus, type ExecutionStatus } from './execution-state.js';
 import { statusLabel } from './progress.js';
+import { svgLayerRoute, svgLayerRouteFile } from '../.agents/skills/live2d-maker/shared/part/svg-layer-route.ts';
 
 export const phases = ['outline', 'review', 'reduction', 'completion', 'completionCheck', 'children'] as const;
 type Phase = typeof phases[number];
@@ -24,6 +25,7 @@ export async function stepStatus(directory: string, section: string, id: string)
 export async function partProgress(directory: string, section: string, groups: any[], files: Set<string>,
   json: (path: string) => Promise<any>, errors: string[], activeSince?: string, failedSince?: string, failed = !!failedSince) {
   const maxReviews = outlineReviewLimit(section);
+  const svgLayers = section === 'part-layering' && (await json(`${section}/${svgLayerRouteFile}`))?.route === svgLayerRoute;
   const bytes = new Map<string, Promise<Buffer | undefined>>();
   const read = (path: string) => {
     if (!bytes.has(path)) bytes.set(path, (async () => {
@@ -57,6 +59,20 @@ export async function partProgress(directory: string, section: string, groups: a
       node.webHasProducts[phase] = marker === 'running' && present;
       if (marker === 'completed' || present) node.webDetails[phase] = message;
     };
+    if (svgLayers) {
+      const [geometry, split] = await Promise.all([step(groupStepId(node.id, 'outline')), step(groupStepId(node.id, 'children'))]);
+      const artwork = files.has(path('completion')) || draft('outline');
+      node.webSvgLayer = true;
+      mark('outline', geometry, artwork, geometry === 'completed' ? '已保存三态轮廓' : '提取与修刻草稿');
+      mark('children', split, !!node.groups?.length, `直属节点 ${node.groups?.length ?? 0} 个`);
+      for (const [phase, marker] of [['outline', geometry], ['children', split]] as const) {
+        if (marker === 'running' && activeSince) {
+          node.webPhases[phase] = 'running';
+          node.webMessages[phase] = statusLabel('running');
+        }
+      }
+      return;
+    }
     const outline = await read(path('outline'));
     const reduced = await read(path('reduction'));
     const completed = await read(path('completion'));
@@ -98,6 +114,7 @@ export async function partProgress(directory: string, section: string, groups: a
   // request.json is created only after the agent obtains a concurrency slot.
   // A leftover draft or a queued group is not evidence that an agent is drawing.
   const calls = await currentAgentCalls(directory, section, files, errors, activeSince ?? failedSince, !!failedSince);
+  if (svgLayers) return { ...await partStages(section, calls, !!activeSince, step, failed, files, groups), svgLayers };
   const latest = new Map<string, { call: AgentCall; phase: Phase; targets: any[] }>();
   for (const call of calls) {
     const match = /^(组轮廓绘制|组轮廓返修|组轮廓review|正面遮挡补全|直属结构拆分|同层轮廓去重)-(.+)$/.exec(call.name);
@@ -159,5 +176,5 @@ export async function partProgress(directory: string, section: string, groups: a
       }
     }
   }
-  return partStages(section, calls, !!activeSince, step, failed, files, groups);
+  return { ...await partStages(section, calls, !!activeSince, step, failed, files, groups), svgLayers };
 }

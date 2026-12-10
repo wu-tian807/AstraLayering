@@ -1,5 +1,5 @@
 import { processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, groupLayers, groupPhases, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
+import { sectionSteps as stepTemplates, groupLayers, svgLayerPhases, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, reviewReportText, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
@@ -172,6 +172,11 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ if(data.sections[0]?.svgLayers) {
+  const layers=sectionSteps[0].find(step=>step.id==='layers');
+  layers.children=svgLayerPhases.map(([id,title])=>({id,title,status:'pending',children:[],note:''}));
+  layers.note='每层由同一制作会话提取和修刻 SVG，再由分组会话准备下一层。';
+ }
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
   sectionSteps[4][0].title='沿用人物线交付';
@@ -285,8 +290,9 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
 }
 function svgPreviewPanel(index,group,phase,phaseFiles) {
  const items=groupStagePreviewArtifacts(phase,phaseFiles,archivedFiles,data.fileVersions);
- const title=phase==='outline'?'轮廓 SVG 最新画面':'补全 SVG 最新画面';
- return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:${phase}" aria-label="${esc(group.id)} ${title}"><h3>${icon('layers')}${title}</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p>${items.length?artifacts(items,index,phase,'live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
+ const title=group.webSvgLayer?'三态 SVG':phase==='outline'?'轮廓 SVG 最新画面':'补全 SVG 最新画面';
+ const legend=group.webSvgLayer&&items.length?'<p class="preview-source">蓝色保留原图 · 橙色待重绘 · 透明留空</p>':'';
+ return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:${phase}" aria-label="${esc(group.id)} ${title}"><h3>${icon('layers')}${title}</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p>${legend}${items.length?artifacts(items,index,phase,'live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
 }
 // Task recovery: 继续 keeps products and sessions, 恢复 drops the sessions and keeps
 // products, 重试 deletes the step products, sessions and agent attempt records.
@@ -322,7 +328,7 @@ function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview=fal
 function groupDetailPhases(index,group,phaseFiles) {
  const steps=groupStageNodes(group,stages[index].id,group.id).map(step=>{
   const items=phaseFiles[step.id]??step.artifacts;
-  return {...step,artifacts:['outline','completion'].includes(step.id)?items.filter(item=>item.kind==='file'):items};
+  return {...step,artifacts:['outline','completion'].includes(step.id)?items.filter(item=>item.kind==='file'||(group.webSvgLayer&&!/\.svg$/i.test(item.path))):items};
  });
  return steps.map((step,i)=>{
   return (['outline','completion'].includes(step.id)?svgPreviewPanel(index,group,step.id,phaseFiles):'')

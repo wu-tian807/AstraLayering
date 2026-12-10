@@ -96,6 +96,8 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | `{group_id}`、`{group_dir}`、`{layer_depth}` | 当前组 ID、组在产物中的目录（含 `children/`）、层号。 |
 | `{review_round}` | 当前 review 轮次；返修据此读取对应 review 文件。 |
 | `{width}`、`{height}` | 画布尺寸。 |
+| `{layer_context}` | 逐层 SVG 路线本轮的参考、画布、分组和任务数据。 |
+| `{extract_context}` | 逐层 SVG 制作中待制作部件的专项先验路径，按组 ID 索引。 |
 
 其余路径一律写成相对任务根目录的 `{uri:…}`，渲染为绝对路径；框架写出的参考图都是固定的 `.png` 路径。`{reference:…}`、`{shared_reference:…}` 指向 knowledge 自带的参考文件。轮廓返修是绘制 thread 的下一轮，指向 `review.json` 中最后一条 review；raster 返修指向对应轮次的 `review-NN.md`。
 

@@ -61,7 +61,7 @@ function runtime(context: GroupContext, input: Awaited<ReturnType<typeof inputs>
   return { ...groupValues(context.group.id, input.canvas), ...(round ? { review_round: String(round) } : {}) };
 }
 
-function groupNoteTool(context: GroupContext): FunctionTool {
+export function groupNoteTool(context: Pick<GroupContext, 'group' | 'store'>): FunctionTool {
   const store = context.store;
   if (!store) throw new Error('轮廓绘制需要 GroupStore 才能修正本组 note');
   return {

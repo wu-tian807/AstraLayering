@@ -91,7 +91,8 @@ test('every image-capable agent rejects native imagegen with a different harness
     assert.equal(loadWorkflowEnvironment({}, root).stepImages[step], undefined);
   }
   for (const step of imageSteps()) {
-    const settings = loadWorkflowEnvironment({ [modelSlotKey(stepModelSlots[step])]: 'gemini-4-argon-high' }, root);
+    const settings = loadWorkflowEnvironment({ [modelSlotKey(stepModelSlots[step])]: 'gemini-4-argon-high',
+      ...(step === 'part_svg_layer' ? { part_svg_layer_image_model: 'codex-native' } : {}) }, root);
     assert.throws(() => validateImageSelection(settings, step), Error, step);
   }
   const settings = loadWorkflowEnvironment({ part_review_agent_model: 'gemini-4-argon-high' }, root);
@@ -133,7 +134,7 @@ test('template and code defaults resolve all role efforts and native images with
   assert.deepEqual(settings.imageApis, {});
   assert.deepEqual(settings.cliPaths, {});
   assert.equal(settings.imageCompactThreshold, undefined);
-  assert.ok(imageSteps().every(step => settings.stepImages[step] === 'codex-native'));
+  assert.ok(imageSteps().every(step => settings.stepImages[step] === (step === 'part_svg_layer' ? undefined : 'codex-native')));
 });
 
 test('explicit Codex and Claude roles preserve shared routing and per-step image overrides', async t => {
@@ -167,7 +168,8 @@ test('explicit Codex and Claude roles preserve shared routing and per-step image
   }
   const nanoSteps = new Set(['part_base_subject', 'part_completion', 'clothing_completion']);
   for (const step of imageSteps()) {
-    assert.equal(settings.stepImages[step], nanoSteps.has(step) ? 'gemini-nano-banana-2.1' : 'gpt-image-2.5-sunburst', step);
+    assert.equal(settings.stepImages[step], step === 'part_svg_layer' ? undefined :
+      nanoSteps.has(step) ? 'gemini-nano-banana-2.1' : 'gpt-image-2.5-sunburst', step);
     validateImageSelection(settings, step);
   }
   assert.equal(settings.imageCompactThreshold, undefined);
@@ -180,6 +182,19 @@ test('explicit Codex and Claude roles preserve shared routing and per-step image
   assert.equal(custom.stepImages.part_base_subject, 'gemini-nano-banana-2.1');
   assert.deepEqual(custom.stepModels.raster_step02, settings.stepModels.raster_step02);
   for (const step of imageSteps()) validateImageSelection(custom, step);
+});
+
+test('逐层 SVG 复用思考力度较高的整套绘制模型配置，逐层分组复用分组模型', async t => {
+  const root = await fixture(t);
+  const defaults = loadWorkflowEnvironment({}, root);
+  assert.deepEqual(defaults.stepModels.part_svg_layer, defaults.stepModels.part_completion);
+  const strongerOutline = loadWorkflowEnvironment({
+    part_draw_agent_model: 'gpt-6.2-astra-xhigh',
+    part_completion_agent_model: 'gpt-6.2-sol-high',
+    part_groups_agent_model: 'gpt-6.2-sol-medium',
+  }, root);
+  assert.deepEqual(strongerOutline.stepModels.part_svg_layer, strongerOutline.stepModels.part_outline);
+  assert.deepEqual(strongerOutline.stepModels.part_layer_groups, strongerOutline.stepModels.part_children);
 });
 
 test('legacy tier overrides keep their historical roles and explicit roles and nonempty local values win', async t => {

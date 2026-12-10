@@ -10,7 +10,7 @@ import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
 import { configurationSources } from '../configuration-sources.ts';
-import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
+import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, reasoningEfforts, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
 import { googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
@@ -37,6 +37,7 @@ export type WorkflowEnvironment = {
   stepModels: Record<AgentStep, AgentModel>;
   stepImages: Partial<Record<AgentStep, ImageModel>>;
   imageApis: { openai?: ApiKeyImageApi; google?: ImageApi };
+  partSvgImageApi?: ImageApi;
   imageRules?: ImageModelRules;
   // The video API of the nine-axis turn; without it that step cannot run.
   videoApi?: VideoApi;
@@ -126,6 +127,8 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   }
   const stepModels = Object.fromEntries(Object.entries(stepModelSlots)
     .map(([step, slot]) => [step, { ...slotModels[slot] }])) as WorkflowEnvironment['stepModels'];
+  const draw = slotModels.part_draw, completion = slotModels.part_completion;
+  stepModels.part_svg_layer = { ...(reasoningEfforts.indexOf(draw.effort) > reasoningEfforts.indexOf(completion.effort) ? draw : completion) };
   const imageRules=imageModelRules(defaults,sources.effective);
   const imageApis: WorkflowEnvironment['imageApis'] = {};
   for (const provider of ['openai', 'google'] as const) {
@@ -157,12 +160,15 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   const fallbackImage = defaultImage || (imageUrl ? imageModel : imageDefaults.model);
   for (const step of imageSteps()) {
     const key = imageModelKey(step);
+    if (step === 'part_svg_layer' && !sources.select([key])?.value) continue;
     // Empty values allow fallback. A configured global model overrides template step defaults.
     const value = sources.select([key])?.value || (defaultImage || imageUrl
       ? fallbackImage : imageDefaults.steps[step]);
     imageProvider(value,imageRules);
     stepImages[step] = value as ImageModel;
   }
+  const partSvgImageApi = stepImages.part_svg_layer === 'gemini-nano-banana-3' && !imageApis.google
+    ? { provider: 'google' as const, protocol: 'vertex' as const, adc: agvAdc ?? googleAdc(effective, directory) } : undefined;
   const cliPaths: WorkflowEnvironment['cliPaths'] = {};
   for (const harness of ['claude', 'agv'] as const) {
     const value = get(`${harness}_path`);
@@ -170,7 +176,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   }
   return {
     env: effective,
-    stepModels, stepImages, imageApis, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
+    stepModels, stepImages, imageApis, partSvgImageApi, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
     models: {
       medium: parseModel(get('medium_model'), tiers.medium, 'medium_model'),
       high: parseModel(get('high_model'), tiers.high, 'high_model'),

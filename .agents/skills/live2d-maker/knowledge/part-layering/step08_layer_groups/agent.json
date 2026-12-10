@@ -1,0 +1,13 @@
+{
+  "main": {
+    "initial": [
+      "prompts/本层任务.md"
+    ],
+    "tools": [
+      "view_bitmap",
+      "preview_svg",
+      "read_part_prior",
+      "submit_layer_groups"
+    ]
+  }
+}

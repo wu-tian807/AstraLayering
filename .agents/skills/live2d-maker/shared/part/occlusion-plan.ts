@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { artifactPath, readOptional, svgHash } from './artifact-facts.ts';
+import { usesSvgLayers } from './svg-layer-route.ts';
 import { walkGroups } from './groups.ts';
 import type { OcclusionContext } from './layering-types.ts';
 
@@ -22,6 +23,8 @@ export type OcclusionPlan = {
   layers: OcclusionLayer[];
 };
 export const terminalParts = (context: OcclusionContext) => walkGroups(context.groups).filter(({ group }) => !group.groups.length);
+export const occlusionOutline = (directory: string, id: string) =>
+  artifactPath(directory, id, usesSvgLayers(directory) ? 'outline' : 'reduction');
 
 export function depthRegions(row: OcclusionLayer): DepthRegion[] {
   return row.levels ?? [{ level: row.level!, region: '整个部件' }];
@@ -94,7 +97,7 @@ export async function occlusionSourceHash(context: OcclusionContext): Promise<st
   for (const { group, parent } of walkGroups(context.groups)) {
     inputs.push({ id: group.id, parent: parent?.id, kind: group.kind, name: group.name, note: group.note, metadata: group.metadata,
       children: group.groups.map(child => child.id) });
-    if (!group.groups.length) files.push(artifactPath(context.directory, group.id, 'reduction'), artifactPath(context.directory, group.id, 'completion'));
+    if (!group.groups.length) files.push(occlusionOutline(context.directory, group.id), artifactPath(context.directory, group.id, 'completion'));
   }
   const hashes = await Promise.all(files.map(async path => ({ path: prompts.includes(path) ? 'planning-prompt' : relative(context.directory, path),
     hash: createHash('sha256').update(await readFile(path)).digest('hex') })));

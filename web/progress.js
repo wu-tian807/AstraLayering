@@ -6,6 +6,8 @@ export const groupPhases = [
   ['outline', '轮廓绘制'], ['review', '轮廓复核'], ['reduction', '同层去重'],
   ['completion', '遮挡补全'], ['completionCheck', '补全检查'], ['children', '直属结构拆分'],
 ];
+export const svgLayerPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
+const partGroupPhases = group => group.webSvgLayer ? svgLayerPhases : groupPhases;
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
 // A summary stays running or throttled while any part still is, and only then shows a failure.
 export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', interrupted:'已中断', unconfirmed:'待续跑'};
@@ -14,7 +16,7 @@ export const displayStatus = (status, hasArtifacts = false) => status === 'skipp
 export const statusLabel = status => statusNames[displayStatus(status)];
 
 export function groupSummary(group) {
-  const values = groupPhases.map(([id]) => group.webPhases?.[id]);
+  const values = partGroupPhases(group).map(([id]) => group.webPhases?.[id]);
   // A collapsed parent represents its whole branch, including active or
   // stopped descendants, without changing the parent's own completed phases.
   for (const child of group.groups ?? []) {
@@ -26,7 +28,7 @@ export function groupSummary(group) {
 }
 
 function latestSvgArtifacts(items, files, versions) {
-  return items.filter(item => item.kind === 'image' && files.has(item.path))
+  return items.filter(item => item.kind === 'image' && /\.svg$/i.test(item.path) && files.has(item.path))
     .sort((a, b) => Number(versions[b.path]?.split(':')[0] ?? 0) - Number(versions[a.path]?.split(':')[0] ?? 0)).slice(0, 1);
 }
 export function groupPreviewArtifacts(group, phaseFiles, files, versions = {}) {
@@ -68,7 +70,7 @@ export function groupReviewSteps(group, section, groupId) {
 
 // One list of real stage nodes for both the collapsed and expanded group views.
 export function groupStageNodes(group, section, groupId) {
-  return groupPhases.flatMap(([id, title]) => id === 'review' ? groupReviewSteps(group, section, groupId)
+  return partGroupPhases(group).flatMap(([id, title]) => id === 'review' ? groupReviewSteps(group, section, groupId)
     : [{ id, title, status: group.webPhases?.[id] || 'pending', detail: group.webDetails?.[id] || '', artifacts: [] }]);
 }
 
@@ -275,6 +277,14 @@ export function groupArtifacts(section, group, depth) {
   image(path, `${label}图`),
  ];
  const step = name => groupStepPath(section, group.id, name);
+ if (group.webSvgLayer) return {
+  outline: [
+   ...svg(`${section}/parts/${group.id}.svg`, '三态 SVG', `${step('outline')}/workspace/outline.draft.svg`),
+   image(`${step('outline')}/workspace/extracted.png`, '生图提取稿'),
+  ],
+  review: [], reduction: [], completion: [], completionCheck: [],
+  children: [file(`${step('children')}/children.json`, '子组分析记录')],
+ };
  return {
   outline: svg(`${step('outline')}/outline.svg`, '轮廓', `${step('outline')}/workspace/outline.draft.svg`),
   review: [file(`${step('outline')}/review.json`, '复核 / 返修记录')],

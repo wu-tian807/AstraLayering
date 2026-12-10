@@ -10,7 +10,7 @@ import type { ImageProcessingOptions } from '../image-processing.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 
 export function usesPatchedImageTool(settings: WorkflowEnvironment, step?: AgentStep): boolean {
-  return !!step && agentImageGeneration(step) && settings.stepModels[step].harness === 'codex'
+  return !!step && step !== 'part_svg_layer' && agentImageGeneration(step) && settings.stepModels[step].harness === 'codex'
     && !!settings.stepImages[step] && settings.stepImages[step] !== 'codex-native';
 }
 

@@ -7,6 +7,7 @@ export interface ProgressGroup {
   webPhases?: Partial<Record<GroupPhase, string>>;
   groups?: ProgressGroup[];
   webReviewRounds?: PartReviewRound[];
+  webSvgLayer?: boolean;
 }
 export interface Artifact {
   path: string;
@@ -27,6 +28,7 @@ export interface ProgressStep {
   roundNotice?: string;
 }
 export const groupPhases: [GroupPhase, string][];
+export const svgLayerPhases: [GroupPhase, string][];
 export const statusNames: Record<ProgressStatus, string>;
 export function displayStatus(status?: string, hasArtifacts?: boolean): ProgressStatus;
 export function statusLabel(status?: string): string;
@@ -41,8 +43,8 @@ export function groupStageNodes(group: ProgressGroup, section: string, groupId: 
   { id: string; title: string; status: string; detail: string; artifacts: Artifact[] }[];
 export function reviewReportText(text: string, item: Artifact): string;
 export function groupLayers<T extends { groups?: T[] }>(groups: T[]): T[][];
-export function groupArtifacts(section: string, group: { id: string }, depth: number): Record<GroupPhase, Artifact[]>;
-export interface ArtifactGroup { id: string; groups?: ArtifactGroup[] }
+export function groupArtifacts(section: string, group: { id: string; webSvgLayer?: boolean }, depth: number): Record<GroupPhase, Artifact[]>;
+export interface ArtifactGroup { id: string; groups?: ArtifactGroup[]; webSvgLayer?: boolean }
 export function replacementGroupDraft(path: string, section: string, groups: ArtifactGroup[],
   files: Set<string>, versions?: Record<string, string>): Artifact | null | undefined;
 export const sectionSteps: ProgressStep[][];

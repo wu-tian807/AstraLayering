@@ -89,3 +89,31 @@ test('Nano sends the existing contents and image parts to the Vertex endpoint wi
   assert.equal((await sharp(result).metadata()).width, 1);
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test('人物 SVG 的 Nano Banana 3 使用独立 Vertex ADC 和原生透明输出', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'astra-nano3-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const settings = loadWorkflowEnvironment({
+    part_svg_layer_image_model: 'gemini-nano-banana-3', GOOGLE_CLOUD_PROJECT: 'fixture-project',
+    GOOGLE_CLOUD_LOCATION: 'us-central1',
+  }, directory);
+  const api = settings.partSvgImageApi!;
+  assert.equal(api.protocol, 'vertex');
+  assert.equal(settings.imageApis.google, undefined);
+  assert.equal(api.protocol === 'vertex' && api.adc.location, 'us-central1');
+  assert.equal(settings.stepImages.part_completion, 'codex-native');
+  const png = await sharp({ create: { width: 3, height: 3, channels: 4, background: '#0000' } }).png().toBuffer();
+  t.mock.method(GoogleAuth.prototype, 'getRequestHeaders', async () => new Headers({ authorization: 'Bearer fixture' }));
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
+    assert.match(target, /\/locations\/global\/publishers\/google\/models\/gemini-nano-banana-3:generateContent$/);
+    assert.deepEqual(JSON.parse(String(init.body)).generationConfig, {
+      responseModalities: ['IMAGE'],
+      imageConfig: { imageSize: '2K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
+    });
+    return Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: png.toString('base64') } }] } }] });
+  });
+  assert.equal((await sharp(await generateImage(api, 'gemini-nano-banana-3', {
+    prompt: 'fixture extraction', background: 'transparent', size: '2K',
+  }, [{ bytes: png, mime: 'image/png' }], new AbortController().signal)).stats()).isOpaque, false);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "groupId"
+  ],
+  "properties": {
+    "groupId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reuseExtraction": {
+      "type": "boolean",
+      "description": "附带当前部件已核对的提取 PNG 供光栅阶段直接复用。"
+    }
+  }
+}

@@ -13,15 +13,24 @@ import { recommendBackground, type BackgroundRecommendation } from './background
 import { imagePath } from '../task-paths.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 
+function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'openai' | 'google') {
+  return step === 'part_svg_layer' && provider === 'google' && settings.partSvgImageApi
+    ? settings.partSvgImageApi : settings.imageApis[provider];
+}
+
 export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep): void {
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
   if (!image) return;
   const provider = imageProvider(image,settings.imageRules), agent = settings.stepModels[step];
+  if (step === 'part_svg_layer' && provider === 'codex') {
+    throw new Error('人物 SVG 拆分需要可直接保存候选图的 API 生图连接，请选择 Nano Banana 或 GPT 生图 API 模型。');
+  }
   if (provider === 'codex' && agent.harness !== 'codex') {
     throw new Error(`${step}：生图步骤选取 Codex 内置 imagegen，harness 却选择 ${agent.harness}（${agent.model}）。请选择 Codex 模型或自定义生图模型。`);
   }
-  if (provider !== 'codex' && !settings.imageApis[provider]) {
+  const api = provider !== 'codex' ? imageApi(settings, step, provider) : undefined;
+  if (provider !== 'codex' && !api) {
     throw new Error(`${step}：${image} 缺少 ${provider} 生图 API URL / API key；请填写 live2d-maker/.env。`);
   }
 }
@@ -33,7 +42,7 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
   if (!model || model === 'codex-native') return;
   validateImageSelection(settings, step);
   const provider = imageProvider(model,settings.imageRules) as 'openai' | 'google';
-  const api = settings.imageApis[provider]!;
+  const api = imageApi(settings, step, provider)!;
   return {
     ...toolDefinition('imagegen'),
     async execute(raw, signal) {
@@ -70,6 +79,16 @@ export type ImageArguments = { prompt: string; background?: 'transparent' | 'aut
 export async function generateImage(api: ImageApi, model: ImageModel, args: ImageArguments,
   inputs: ImageInput[], signal: AbortSignal, processing?: ImageProcessingOptions & { directory: string }): Promise<Buffer> {
   const original = args;
+  const nativeNanoAlpha = model === 'gemini-nano-banana-3' && (api.protocol === 'gemini' || api.protocol === 'vertex');
+  if (nativeNanoAlpha) {
+    const request = { ...original, background: original.background ?? 'transparent' as const };
+    const endpoint = api.protocol === 'vertex' ? { ...api, adc: { ...api.adc, location: 'global' } } : api;
+    const png = await requestImage(endpoint, model, request, inputs, signal);
+    if (request.background === 'transparent' && (await sharp(png).stats()).isOpaque) {
+      throw new Error('Nano Banana 3 未返回带实际透明像素的 PNG。');
+    }
+    return png;
+  }
   const solidBackground = needsSolidBackground(model, original, api.provider);
   let selection: BackgroundRecommendation | undefined;
   if (solidBackground) {
@@ -144,12 +163,20 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
     url = api.protocol === 'vertex' ? `${base}:generateContent` : `${base}/models/${encodeURIComponent(model)}:generateContent`;
     headers = api.protocol === 'vertex' ? Object.fromEntries(await vertexAdcHeaders(api.adc, url)) : { 'x-goog-api-key': api.apiKey };
     headers['content-type'] = 'application/json';
+    const nano3 = model === 'gemini-nano-banana-3';
     body = JSON.stringify({
       contents: [{ role: 'user', parts: [
         { text: args.prompt }, ...inputs.map(i => ({ inlineData: { mimeType: i.mime, data: i.bytes.toString('base64') } })),
       ] }],
       safetySettings: geminiImageSafetySettings,
-      generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+      generationConfig: nano3 ? {
+        responseModalities: ['IMAGE'],
+        imageConfig: {
+          ...(args.size ? { imageSize: args.size } : {}),
+          ...(args.background && args.background !== 'auto' ? { background: args.background.toUpperCase() } : {}),
+          imageOutputOptions: { mimeType: 'image/png' },
+        },
+      } : { responseModalities: ['TEXT', 'IMAGE'] },
     });
   } else if (inputs.length) {
     url = `${base}/images/edits`; headers = { authorization: `Bearer ${api.apiKey}` };

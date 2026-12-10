@@ -23,7 +23,8 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
   const present = (path: string) => files.has(`${section}/${path}`);
   const latest = new Map<string, AgentCall>();
   for (const call of calls) {
-    const phase = call.name === '多视图融合' ? 'subject' : stepPhases[call.step] ?? namePhases[call.name];
+    const phase = call.name === '多视图融合' ? 'subject' : call.name === '人物逐层分组-0' && await step(partSteps.initial) === 'running'
+      ? 'initial' : stepPhases[call.step] ?? namePhases[call.name];
     if (phase) latest.set(phase, call);
   }
   const stage = async (phase: string, id: string, hasProducts: boolean) => {

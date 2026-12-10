@@ -7,6 +7,7 @@ import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
 import { occlusionPath } from '../shared/part/occlusion-plan.ts';
 import { artifactPath, draftPath } from '../shared/part/artifact-facts.ts';
+import { svgLayerSession, svgLayerSessionForStep, usesSvgLayers } from '../shared/part/svg-layer-route.ts';
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
@@ -68,6 +69,7 @@ function containsStep(section: SectionId, path: string): boolean {
 
 // Every marked or unmarked step directory of a section, in path order.
 export async function listSteps(root: string, section: SectionId): Promise<StepEntry[]> {
+  const svgLayers = section === 'part-layering' && usesSvgLayers(root);
   const ids = new Set<string>(), pending = [''];
   while (pending.length) {
     const parent = pending.pop()!;
@@ -84,7 +86,7 @@ export async function listSteps(root: string, section: SectionId): Promise<StepE
   for (const id of [...ids].sort()) {
     const { status } = await readStep(join(root, id));
     if (status === 'absent') continue;
-    const session = await readStepSession(root, id);
+    const session = await readStepSession(root, (svgLayers && svgLayerSessionForStep(id)) || id);
     const missing = status === 'completed' ? (await missingDeliveries(root, section, id)).map(path => relative(root, path).split(/[\\/]/).join('/')) : [];
     steps.push({ id, status, session: !!session?.threadId, ...(missing.length ? { missing } : {}) });
   }
@@ -163,6 +165,8 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   const { status } = await readStep(stepDirectory);
   if (status === 'absent') throw new Error(`步骤 ${section}/${step} 不存在，下次运行会直接执行。`);
   const part = partSections.includes(section);
+  const svgLayers = section === 'part-layering' && usesSvgLayers(root);
+  const sharedSession = svgLayers ? svgLayerSessionForStep(step) : undefined;
   if (action === 'continue') {
     if (status === 'completed') throw new Error(`步骤 ${step} 已完成；需要重做请选择重试。`);
     return `${step}：保留产物和会话，下次运行继续。`;
@@ -175,7 +179,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
       for (const child of children) messages.push(await actOnStep(root, section, child.id, action));
       return messages.join('\n') || `${step}：保留产物，下次运行继续未完成分支。`;
     }
-    const dropped = await clearStepSession(root, step, '网页恢复：清除会话，保留产物');
+    const dropped = await clearStepSession(root, sharedSession ?? step, '网页恢复：清除会话，保留产物');
     if (!dropped) return `${step} 没有保存的会话，恢复等同继续：下次运行沿用产物。`;
     return `${step}：已清除会话${dropped.threadId ? ' ' + dropped.threadId : ''}，保留产物；下次运行在新会话中继续。`;
   }
@@ -230,6 +234,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   if (part && step === partSteps.occlusion) outputs.push(occlusionPath(root));
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
+  if (svgLayers && sharedSession) await reopenSvgLayer(root, step);
   for (const path of outputs) await rm(path, { force: true });
   if (section === 'nine-axis' && (step === 'step11_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
     if (step === 'step11_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
@@ -243,6 +248,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     await clearAgentAttempts(root, join(root, headCouplingStep));
   }
   await rm(stepDirectory, { recursive: true, force: true });
+  if (sharedSession) await clearStepSession(root, sharedSession, '重试逐层拆分：换新会话');
   await rm(join(root, 'agents', 'steps', step), { recursive: true, force: true });
   const attempts = await clearAgentAttempts(root, stepDirectory);
   if (section === 'nine-axis' && nineAxisPitchSteps.includes(step)) await reopenHeadPitch(root);
@@ -250,6 +256,29 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   else if (section === 'nine-axis' && nineAxisBranchSteps.includes(step)) await reopenStage(root);
   if (section === 'part-layering' && step === 'step03_pose') return `${step}：已清除旧姿态记录，下次沿当前参考准备路线执行。`;
   return `${step}：已删除步骤产物、会话${attempts ? `和 ${attempts} 次 agent 尝试记录` : ''}；下次运行重做该步骤。`;
+}
+
+async function reopenSvgLayer(root: string, step: string) {
+  const [phase, ...items] = step.split('/');
+  const branch = items.join('/'), id = branch.split('/children/').join('/');
+  const upstream = phase === partSteps.initial
+    ? [partSteps.outline, partSteps.children, 'parts']
+    : phase === partSteps.outline
+      ? [join(partSteps.children, branch), join('parts', id), join('parts', id + '.svg')]
+      : [join(partSteps.outline, branch, 'children'), join('parts', id)];
+  const paths = [...upstream, partSteps.merge, partSteps.occlusion, 'preview.svg', 'preview.draft.svg', 'occlusion.json']
+    .map(path => join(root, path));
+  if (paths.some(path => !within(root, path))) throw new Error('逐层拆分的重试路径超出了任务目录。');
+  for (const path of paths) await rm(path, { recursive: true, force: true });
+  // Child definitions depend on the redone parent; the grouping session must
+  // also forget those decisions. Unaffected drawings and child records remain.
+  if (phase === partSteps.outline) {
+    await clearStepSession(root, svgLayerSession.groups, '父组 SVG 重试：重新分析直属结构');
+  }
+  if (phase === partSteps.initial) {
+    await clearStepSession(root, svgLayerSession.groups, '首次分组重试：使用新的父组清单');
+    await clearStepSession(root, svgLayerSession.draw, '首次分组重试：使用新的部件清单');
+  }
 }
 
 async function reopenHeadPitch(root: string): Promise<void> {

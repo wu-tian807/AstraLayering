@@ -50,6 +50,7 @@ export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
 export const isModelSlotKey = (key: string) => modelSlots.some(slot => modelSlotKey(slot) === key);
 export const defaultImageModelKey = 'default_image_model';
 export const imageModelKey = (step: string) => `${step === 'part_subject_selection' ? 'part_standardize' : step}_image_model`;
+export const partSvgImageModelKey = imageModelKey('part_svg_layer');
 export function resolveModelDefaults(configuration: DefaultConfiguration): Readonly<Record<ModelSlot, string>> {
   const catalog=Object.fromEntries((['codex','claude','agv'] as const).map(h=>[h,{models:parseModelPatterns(configuration[`${h}_models`]||'',`example.env:${h}_models`)}]));
   return Object.freeze(Object.fromEntries(modelSlots.map(slot => {
@@ -67,6 +68,7 @@ export const stepModelSlots = {
   part_outline_repair: 'part_draw', part_reduce: 'part_reduce', part_completion: 'part_completion',
   part_completion_boundary_review: 'part_completion_boundary_review',
   part_children: 'part_groups', part_occlusion: 'part_depth',
+  part_layer_groups: 'part_groups', part_svg_layer: 'part_completion',
   clothing_preparation: 'preparation', clothing_initial_groups: 'part_groups',
   clothing_outline: 'part_draw', clothing_outline_review: 'part_review', clothing_outline_repair: 'part_draw',
   clothing_reduce: 'part_reduce', clothing_completion: 'part_completion', clothing_completion_boundary_review: 'part_completion_boundary_review', clothing_children: 'part_groups', clothing_occlusion: 'part_depth',
@@ -113,6 +115,7 @@ export const imageModelProviders = {
   'gpt-image-2.6-sunburst': 'openai',
   'gpt-image-2.6-flare': 'openai',
   'gemini-nano-banana-2.1': 'google',
+  'gemini-nano-banana-3': 'google',
   'gemini-3.1-flash-lite-image': 'google',
   'gemini-3.1-flash-image': 'google',
   'gemini-3-pro-image': 'google',
