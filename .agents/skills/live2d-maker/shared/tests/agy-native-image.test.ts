@@ -33,7 +33,17 @@ test('AGY subscription native image route requires matching harness and no paid 
   assert.equal(imageGenerationToolName(codex, 'part_outline'), '`image_gen.imagegen`');
   assert.equal(imageGenerationToolName(loadWorkflowEnvironment({ part_outline_image_model: 'gemini-nano-banana-3' }, root), 'part_outline'), '`imagegen`');
   assert.throws(() => validateImageSelection(loadWorkflowEnvironment({ part_outline_image_model: 'agy-native' }, root), 'part_outline'), /Antigravity harness/);
-  assert.throws(() => validateImageSelection(loadWorkflowEnvironment({ ...configuration, AGY_ADC_AUTH: 'true' }, root), 'part_outline'), /订阅登录/);
+  const invalidProvider = [
+    { AGY_ADC_AUTH: 'true' },
+    { agv_protocol: 'vertex', GOOGLE_CLOUD_PROJECT: 'fixture-project' },
+    { agv_api_key: 'fixture', agv_base_url: 'https://fixture.invalid' },
+    { AGY_LLM_GATEWAY_API_KEY: 'fixture', AGY_LLM_GATEWAY_URL: 'https://fixture.invalid' },
+  ];
+  for (const credentials of invalidProvider) {
+    assert.throws(() => validateImageSelection(loadWorkflowEnvironment({ ...configuration, ...credentials }, root), 'part_outline'), /订阅登录/);
+  }
+  assert.throws(() => validateImageSelection(settings, 'part_outline', { harness: 'agv', model: 'vendor-model' }), /Gemini/);
+  assert.throws(() => validateImageSelection(codex, 'part_outline', { harness: 'agv', model: 'gemini-4-hydrogen' }), /Codex/);
 });
 
 test('native image handoff rejects outside, stale and mislabeled files, and is idempotent', async t => {

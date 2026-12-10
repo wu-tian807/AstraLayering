@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentStep, type Harness, type ImageApi, type ImageModel } from './models.ts';
+import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
@@ -28,21 +28,25 @@ export function imageGenerationToolName(settings: WorkflowEnvironment, step: Age
 }
 
 export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep,
-  harness: Harness = settings.stepModels[step].harness): void {
+  agent: Pick<AgentModel, 'harness' | 'model'> = settings.stepModels[step]): void {
+  const { harness } = agent;
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
   if (isPartOutlineImageStep(step) && !image) {
     throw new Error(`轮廓拆分需要生图模型，请设置 ${imageModelKey(step)} 或 default_image_model。`);
   }
   if (!image) return;
-  const provider = imageProvider(image, settings.imageRules), agent = settings.stepModels[step];
+  const provider = imageProvider(image, settings.imageRules);
   if (provider === 'codex' && harness !== 'codex') {
     throw new Error(`${step}：生图步骤选取 Codex 内置 imagegen，harness 却选择 ${agent.harness}（${agent.model}）。请选择 Codex 模型或自定义生图模型。`);
   }
   if (provider === 'agv') {
-    if (harness !== 'agv') throw new Error(`${step}：agy-native 需要 Antigravity harness。`);
+    if (harness !== 'agv' || !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
+      throw new Error(`${step}：agy-native 需要 Antigravity harness 上使用 Gemini 模型。`);
+    }
     const env = settings.env;
-    if (settings.agvAdc || /^(true|1)$/i.test(env.AGY_ADC_AUTH?.trim() || '') ||
+    if ((settings.providers?.agv.connection ?? 'inherited') !== 'inherited' || settings.agvAdc ||
+        /^(true|1)$/i.test(env.AGY_ADC_AUTH?.trim() || '') ||
         env.AGY_LLM_GATEWAY_URL?.trim() || env.AGY_LLM_GATEWAY_API_KEY?.trim()) {
       throw new Error(`${step}：agy-native 仅支持 AGY 的订阅登录，不使用 ADC 或自定义网关。`);
     }

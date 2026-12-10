@@ -251,7 +251,7 @@ export class AgentDispatcher {
           validateProviderModel(settings.providers, selected, original.step ?? original.name);
           if (original.step) {
             const step = original.step;
-            validateImageSelection(settings, step, selected.harness);
+            validateImageSelection(settings, step, selected);
             const permitted = agentImageGeneration(step);
             const name = imageGenerationToolName(settings, step, selected.harness);
             const render = (prompt: string) => prompt.replaceAll('{image_generation_tool_name}', name);

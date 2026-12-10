@@ -14,6 +14,7 @@ import { genaiGateway } from './agv-gateway.ts';
 import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
 import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
+import { validateImageSelection } from './images.ts';
 import { agyImageDelivery } from './agy-images.ts';
 import { AgvTurn } from './agv-turn.ts';
 import { createMcpBridge } from './mcp.ts';
@@ -92,6 +93,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
   validateProviderModel(settings.providers, model, task.step ?? task.name);
+  if (task.step && settings.stepImages[task.step] === 'agy-native') validateImageSelection(settings, task.step, model);
   const executable = await cliExecutable(settings, model.harness);
   const root = resolve(options.logDirectory || join(task.cwd || options.cwd!, 'agents'));
   const paths = await prepareWorkspace(task, options.cwd!);
