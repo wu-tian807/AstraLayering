@@ -196,8 +196,8 @@ function warpLoopOut(points, cols, rows, uvs, quad, out, len) {
     let px, py;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
       const x = u * cols, y = v * rows;
-      const col = u === 1 ? cols - 1 : (x | 0);
-      const row = v === 1 ? rows - 1 : (y | 0);
+      const col = x >= cols ? cols - 1 : (x | 0);
+      const row = y >= rows ? rows - 1 : (y | 0);
       const fu = x - col, fv = y - row;
       const i00 = row * stride2 + (col << 1);
       const i10 = i00 + 2;
@@ -258,8 +258,8 @@ export function accumulateBlendedWarp(sumP, cols, rows, uvs, quad, sumW, base, a
     let px, py;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
       const x = u * cols, y = v * rows;
-      const col = u === 1 ? cols - 1 : (x | 0);
-      const row = v === 1 ? rows - 1 : (y | 0);
+      const col = x >= cols ? cols - 1 : (x | 0);
+      const row = y >= rows ? rows - 1 : (y | 0);
       const fu = x - col, fv = y - row;
       const i00 = row * stride2 + (col << 1);
       const i10 = i00 + 2;
@@ -299,8 +299,8 @@ export function accumulateTermWarp(pts, cols, rows, uvs, quad, weight, base, acc
     let px, py;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
       const x = u * cols, y = v * rows;
-      const col = u === 1 ? cols - 1 : (x | 0);
-      const row = v === 1 ? rows - 1 : (y | 0);
+      const col = x >= cols ? cols - 1 : (x | 0);
+      const row = y >= rows ? rows - 1 : (y | 0);
       const fu = x - col, fv = y - row;
       const i00 = row * stride2 + (col << 1);
       const i10 = i00 + 2;
@@ -341,8 +341,8 @@ export function accumulateBlendedWarpBbox(sumP, cols, rows, left, top, invW, inv
     let px, py;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
       const x = u * cols, y = v * rows;
-      const col = u === 1 ? cols - 1 : (x | 0);
-      const row = v === 1 ? rows - 1 : (y | 0);
+      const col = x >= cols ? cols - 1 : (x | 0);
+      const row = y >= rows ? rows - 1 : (y | 0);
       const fu = x - col, fv = y - row;
       const i00 = row * stride2 + (col << 1);
       const i10 = i00 + 2;
@@ -383,8 +383,8 @@ export function accumulateTermWarpBbox(pts, cols, rows, left, top, invW, invH, q
     let px, py;
     if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
       const x = u * cols, y = v * rows;
-      const col = u === 1 ? cols - 1 : (x | 0);
-      const row = v === 1 ? rows - 1 : (y | 0);
+      const col = x >= cols ? cols - 1 : (x | 0);
+      const row = y >= rows ? rows - 1 : (y | 0);
       const fu = x - col, fv = y - row;
       const i00 = row * stride2 + (col << 1);
       const i10 = i00 + 2;

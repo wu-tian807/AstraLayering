@@ -237,11 +237,9 @@ function nodePose(value, path) {
       const src = pose.points;
       const out = new Array(length);
       for (let i = 0; i < length; i++) {
+        if (!Object.hasOwn(src, i)) fail('REQUIRED', path + '.points[' + i + ']', 'missing array element');
         const v = src[i];
-        if (!Number.isFinite(v)) {
-          if (!Object.hasOwn(src, i)) fail('REQUIRED', path + '.points[' + i + ']', 'missing array element');
-          fail('NUMBER', path + '.points[' + i + ']', 'expected a finite number');
-        }
+        if (!Number.isFinite(v)) fail('NUMBER', path + '.points[' + i + ']', 'expected a finite number');
         out[i] = v;
       }
       pose.points = out;

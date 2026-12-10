@@ -248,6 +248,10 @@ export class RigPanel {
         parameters,
         forms,
       };
+      this.lastFrame = null;
+      this.lastEvalEvaluator = null;
+      this.lastEvalHidden = false;
+      this.lastEvalParams = null;
       this.evaluator = null;
       this.evaluatorLayerKey = '';
       this.evaluatorLayers = null;

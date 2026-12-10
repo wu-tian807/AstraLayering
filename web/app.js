@@ -1206,7 +1206,13 @@ if(state.page==='preview')focusPreviewStep();
 fetch('./api/version').then(r=>r.ok?r.json():null).then(value=>{if(value){appVersion=value;render();}}).catch(()=>{});
 setInterval(()=>refreshTask().catch(error=>toast('同步失败：'+error.message)),4000);
 window.addEventListener('pagehide',event=>{
- if(event.persisted){headPreview.renderer?.disposeTargets?.();bodyPreview.renderer?.disposeTargets?.();return;}
+ if(event.persisted){
+  for(const p of[headPreview,bodyPreview]){cancelAnimationFrame(p.raf);p.raf=0;p.lastTime=undefined;p.renderer?.disposeTargets?.();}
+  return;
+ }
  headPreview.dispose();bodyPreview.dispose();
+});
+window.addEventListener('pageshow',event=>{
+ if(event.persisted){headPreview.wake();bodyPreview.wake();}
 });
 if(new URLSearchParams(location.search).get('dialog')==='new')showNew();

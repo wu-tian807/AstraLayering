@@ -38,6 +38,7 @@ export class PhysicsPanel {
       this.time = undefined;
       if (this.requested && this.runtime) {
         this.lastOutput = this.runtime.stabilize(this.driverParams());
+        this.lastRenderedOutput = null;
       }
       this.changed();
     };
@@ -77,6 +78,7 @@ export class PhysicsPanel {
     this.loaded = this.delivered = this.runtime = this.config = null;
     this.time = undefined;
     this.lastOutput = null;
+    this.lastRenderedOutput = null;
     this.trace = [];
     this.peaks.clear();
     this.enabled.checked = false;
@@ -135,6 +137,7 @@ export class PhysicsPanel {
   rebuildRuntime() {
     this.runtime = createPhysicsRuntime(this.config, this.rig?.snapshot?.parameters);
     this.lastOutput = this.runtime.stabilize(this.driverParams());
+    this.lastRenderedOutput = null;
     this.time = undefined;
     this.trace = [];
     this.peaks.clear();
@@ -143,6 +146,7 @@ export class PhysicsPanel {
   reset() {
     if (!this.runtime) return;
     this.lastOutput = this.runtime.stabilize(this.driverParams());
+    this.lastRenderedOutput = null;
     this.time = undefined;
     this.trace = [];
     this.peaks.clear();
@@ -239,14 +243,14 @@ export class PhysicsPanel {
     const dt = this.time === undefined ? 0 : Math.min(0.1, Math.max(0, (now - this.time) / 1000));
     this.time = now;
     if (dt <= 0) return false;
-    const prev = this.lastOutput;
+    const ref = this.lastRenderedOutput;
     const output = this.runtime.step(this.driverParams(), dt);
     this.lastOutput = output;
-    let moved = !prev;
+    let moved = !ref;
     if (!moved) {
       for (const group of this.config.groups) {
         for (const { param } of group.outputs) {
-          if (Math.abs((output[param] ?? 0) - (prev[param] ?? 0)) > 1e-5) {
+          if (Math.abs((output[param] ?? 0) - (ref[param] ?? 0)) > 1e-5) {
             moved = true;
             break;
           }
@@ -254,7 +258,10 @@ export class PhysicsPanel {
         if (moved) break;
       }
     }
-    if (moved && this.inspecting) this.updateDiagnostics(output);
+    if (moved) {
+      this.lastRenderedOutput = output;
+      if (this.inspecting) this.updateDiagnostics(output);
+    }
     return moved;
   }
 
