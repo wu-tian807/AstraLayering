@@ -1,5 +1,5 @@
 import { angleScale, type AngleScale } from './angles.ts';
-import type { Built } from './head.ts';
+import type { Built } from './legacy-head-geometry.ts';
 import { buildContinuation, syncAuthorAndExportRecord } from './continuation.ts';
 import type { MaterialLoader } from './kra-materials.ts';
 // The jaw continuation keeps the full authored hierarchy. Existing line/mask

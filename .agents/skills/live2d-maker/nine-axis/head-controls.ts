@@ -1,7 +1,7 @@
 import { editNineAxis } from '../shared/nine-axis-edit.js';
 import { nodes, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { ownsNode, partVisible, withinPart, type OwnershipScope } from './ownership.ts';
-import { pairId } from './head.ts';
+import { pairId } from './legacy-head-geometry.ts';
 
 export const wholeHeadPart = (id: string) => ['face', 'hair', 'head_accessories'].some(root => withinPart(id, root));
 export const wholeHeadScope: OwnershipScope = {

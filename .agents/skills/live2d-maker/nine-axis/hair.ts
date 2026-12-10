@@ -1,7 +1,7 @@
 import type { HeadDeformer, HeadNineAxis } from '../shared/nine-axis-model.js';
 import { angleScale, type AngleScale } from './angles.ts';
 import { buildContinuation, checkStageProtection, isHairNode, prepareEditableStage, syncAuthorAndExportRecord } from './continuation.ts';
-import type { Built } from './head.ts';
+import type { Built } from './legacy-head-geometry.ts';
 import type { MaterialBuilt, MaterialLoader } from './kra-materials.ts';
 import { hairRoundLabel, type HairRound } from './hair-progress.ts';
 import { withinPart, partVisible } from './ownership.ts';

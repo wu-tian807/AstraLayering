@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { stepDeliveries } from '../.agents/skills/live2d-maker/shared/step-deliveries.ts';
 import { readStepSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
-import { nineAxisSteps, nineAxisProgressSteps, nineAxisGroupSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { safePath } from './files.ts';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
 import { reportPreview, type ReportPreview } from './report.ts';
@@ -12,6 +12,7 @@ import { executionStatus, aggregateStatus } from './execution-state.js';
 import { modelDocument } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
 import { isStudioPath } from './studio-project.ts';
 import { hairRounds, hairRoundLabel, readHairState, type HairProgress, type HairRound } from '../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
+import { angleRounds, angleRoundLabel, readAngleProgress, type AngleProgress, type AngleRound } from '../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
 import { toTaskPathReal } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
 type Observation = { active?: boolean; failed?: boolean; since?: string; reason?: string };
@@ -62,7 +63,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
       } catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(model + ': ' + String(error)); }
     }
   }
-  const parents = [[model, nineAxisGroupSteps], ['step03_angles', [model, 'step03_angles/video']], ['step09_head-pitch', nineAxisPitchSteps]] as const;
+  const parents = [['step03_angles', [model, 'step03_angles/video']], ['step09_head-pitch', nineAxisPitchSteps]] as const;
   for (const [parent, children] of parents) if (states[parent] !== 'done') {
     // Children may explain an in-progress parent, but cannot complete its merge.
     const status = aggregateStatus(children.map(id => states[id]));
@@ -84,9 +85,24 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
         && ['interrupted', 'done'].includes(states.step07_hair) && rounds[progress.next] === 'pending' };
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(hairFile + ': ' + String(error)); }
   }
+  let angles: { rounds: Record<AngleRound, Status>; next: AngleProgress['next']; awaitingContinue: boolean } | undefined;
+  const angleFile = `nine-axis/${model}/angle-progress.json`;
+  if (files.has(angleFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states[model])) {
+    try {
+      const path = files.has(angleFile) ? dirname(await safePath(directory, angleFile)) : join(root, model);
+      const { completed, next } = await readAngleProgress(path);
+      const ownCalls = calls.filter(call => call.outputDirectory === `nine-axis/${model}`);
+      const call = ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
+      const current = next !== 'done' && call?.name === angleRoundLabel(next);
+      const rounds = Object.fromEntries(angleRounds.map(round => [round, completed.includes(round) ? 'done'
+        : round === next && current && states[model] !== 'done' ? states[model] : 'pending'])) as Record<AngleRound, Status>;
+      angles = { rounds, next, awaitingContinue: next !== 'done' && completed.length > 0
+        && states[model] === 'interrupted' && rounds[next] === 'pending' };
+    } catch (error) { errors.push(angleFile + ': ' + String(error)); }
+  }
   const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));
   const status: Status = summary === 'done' ? 'done' : observation.active ? summary === 'throttled' ? 'throttled' : 'running'
     : observation.failed ? 'failed' : summary;
   return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews,
-    feedback: {} as Record<string, string>, reports, hair, threadId: [...steps].reverse().find(step => step.threadId)?.threadId ?? null };
+    feedback: {} as Record<string, string>, reports, hair, angles, threadId: [...steps].reverse().find(step => step.threadId)?.threadId ?? null };
 }

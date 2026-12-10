@@ -12,7 +12,7 @@ import { headMaterialSelection, savedLayerVisible, type MaterialSelection, type 
 import { modelDocument, withDocument } from './source.ts';
 import { prepareKritaBridge } from '../shared/krita/prepare-bridge.ts';
 import { normalizeUuid, readOptionalJson, sha256 } from './internal.ts';
-import type { Built } from './head.ts';
+import type { Built } from './legacy-head-geometry.ts';
 
 type Bounds = [number, number, number, number];
 export type MaterialRow = { id: string; uuid?: string; partId?: string; bounds?: Bounds; transparent?: boolean; raw?: boolean; texture: string; scope?: 'face' | 'hair' | 'accessory'; shadowSource?: MaterialSelection; studio?: boolean; groupMask?: boolean; fingerprint?: boolean };

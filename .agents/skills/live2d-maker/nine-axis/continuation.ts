@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { angleKey, angleParameter, angleScale, type AngleScale } from './angles.ts';
-import { mirrorDocument, writeBuilt, type Built } from './head.ts';
+import { mirrorDocument, writeBuilt, type Built } from './legacy-head-geometry.ts';
 import { nodes, kraReferences, validateHeadNineAxis, checkWarpGeometry, evaluatePoints, type HeadDeformer, type HeadNineAxis, type WarpGrid } from '../shared/nine-axis-model.js';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';
 import { writeAtomic } from '../shared/part/groups.ts';

@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "layerUuid": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string"
+    },
+    "space": {
+      "type": "string",
+      "enum": [
+        "canvas",
+        "view"
+      ]
+    },
+    "reference": {
+      "type": "string"
+    },
+    "bounds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "scale"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number"
+        }
+      }
+    },
+    "simplifyPx": {
+      "type": "number",
+      "minimum": 0
+    },
+    "outputSvg": {
+      "type": "string"
+    }
+  }
+}

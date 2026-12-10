@@ -21,7 +21,7 @@ const videoEnvironment = () => loadWorkflowEnvironment({ video_base_url: 'https:
 const mockInput = async () => ({ color: '/unused/character.png', parts: [], source: { id: 'fixture', directory: '/unused' } });
 const mockFFmpeg = async () => process.execPath;
 
-for (const step of ['step01_video', 'step02_frames', 'step06_jaw-line', 'step07_hair', 'step03_angles/video', 'step03_angles/model']) {
+for (const step of ['step01_video', 'step02_frames', 'step06_jaw-line', 'step07_hair']) {
   test(`completed ${step} is kept even when a delivery is missing`, async t => {
     const root = await fixture(t), folder = join(root, 'case/nine-axis', step);
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, '.completed'), '');

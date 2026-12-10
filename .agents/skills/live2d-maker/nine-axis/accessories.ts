@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { angleScale, type AngleScale } from './angles.ts';
 import { buildContinuation, checkStageProtection, isAccessoryNode, prepareEditableStage, syncAuthorAndExportRecord } from './continuation.ts';
-import type { Built } from './head.ts';
+import type { Built } from './legacy-head-geometry.ts';
 import type { MaterialBuilt, MaterialLoader } from './kra-materials.ts';
 import { withinPart, partVisible } from './ownership.ts';
 import { normalizeUuid, readOptionalJson } from './internal.ts';

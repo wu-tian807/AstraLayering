@@ -553,27 +553,22 @@ test('任务状态从人物和衣服的运行节点读取角色会话，参考�
   }
 });
 
-test('总入口状态读取九轴独立子会话，父步骤无会话时选择正在运行的 child', async t => {
+test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', async t => {
   const f = await fixture(t), root = join(f.directory, 'nine-axis');
   await saveRun(f.directory, await configureRun({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, f.directory));
-  for (const [id, marker] of [['step01_video', '.completed'], ['step03_angles/model', '.running'],
-    ['step02_frames', '.completed'], ['step03_angles/model/left', '.completed'],
-    ['step03_angles/model/up', '.running'], ['step03_angles/model/down', '.running']] as const) {
+  for (const [id, marker] of [['step01_video', '.completed'], ['step02_frames', '.completed'],
+    ['step03_angles/model', '.running'], ['step03_angles/video', '.completed']] as const) {
     await mkdir(join(root, id), { recursive: true });
     await writeFile(join(root, id, marker), '');
   }
-  for (const group of ['left', 'up', 'down']) {
-    const path = sessionPath(root, `step03_angles/model/${group}`);
-    await mkdir(join(path, '..'), { recursive: true });
-    await writeFile(path, JSON.stringify({ threadId: `${group}-thread` }));
-  }
+  const path = sessionPath(root, 'step03_angles/model');
+  await mkdir(join(path, '..'), { recursive: true });
+  await writeFile(path, JSON.stringify({ threadId: 'model-thread' }));
   const status = await taskStatus(f.options), nine = status.sections[0];
-  assert.equal(nine.threadId, 'up-thread');
+  assert.equal(nine.threadId, 'model-thread');
   assert.deepEqual(nine.steps.map(step => [step.name, step.status, step.threadId]), [
     ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined], ['step03_angles', 'unmarked', undefined],
-    ['step03_angles/model', 'running', undefined],
-    ['step03_angles/model/left', 'completed', 'left-thread'], ['step03_angles/model/up', 'running', 'up-thread'],
-    ['step03_angles/model/down', 'running', 'down-thread'],
+    ['step03_angles/model', 'running', 'model-thread'], ['step03_angles/video', 'completed', undefined],
   ]);
 });
 

@@ -11,7 +11,7 @@ import { headRollStep } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
-import { prepareHeadRoll } from '../head-roll.ts';
+import { finishHeadRoll, prepareHeadRoll } from '../head-roll.ts';
 import { runWorkflow } from '../run.ts';
 import { grid, joint, pts } from './axis-fixtures.ts';
 
@@ -164,7 +164,7 @@ test('head roll follows diagonal X/Y and optional horizontal X->Z with configura
   assert.deepEqual(input, { x: 30, y: 25, z: 4 });
 });
 
-test('the deterministic roll step requires completed corners and can retry using the same saved KRA', async t => {
+test('the migration gate preserves delivered roll data and the old roll helper can still read legacy corners', async t => {
   const root = await mkdtemp(join(tmpdir(), 'head-roll-')), task = join(root, 'case'), nine = join(task, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
   const upstream = 'step10_head-angle-xy', marker = join(nine, upstream, '.completed'), output = join(nine, headRollStep);
@@ -182,8 +182,12 @@ test('the deterministic roll step requires completed corners and can retry using
     prepareFFmpeg: async () => assert.fail('roll does not require video'),
     fitHeadCorners: async () => assert.fail('roll does not dispatch a head agent'),
   };
-  await assert.rejects(runWorkflow(options, dependencies), Error);
+  const migrating = { message: `头部九轴步骤 ${headRollStep} 正在向 Cubism 原生原语迁移，暂不可用` };
+  await assert.rejects(runWorkflow(options, dependencies), migrating);
   await writeFile(marker, '');
+  await assert.rejects(runWorkflow(options, dependencies), migrating);
+  await finishHeadRoll(output, join(nine, upstream), task);
+  await writeFile(join(output, '.completed'), '');
   await runWorkflow(options, dependencies);
   assert.equal((await readStep(output)).status, 'completed');
   assert.deepEqual((await readdir(output)).sort(), ['.completed', 'deformers.json']);
@@ -194,9 +198,6 @@ test('the deterministic roll step requires completed corners and can retry using
   await runWorkflow(options, dependencies);
   assert.equal(await readFile(modelPath, 'utf8'), saved);
   await rename(join(nine, upstream, '.running'), marker);
-  await applyStepAction({ ...options, section: 'nine-axis', action: 'retry' });
-  await runWorkflow(options, dependencies);
-  assert.equal(await readFile(modelPath, 'utf8'), saved);
   assert.equal(await readFile(document, 'utf8'), 'saved KRA');
   assert.equal((await readStep(join(nine, upstream))).status, 'completed');
   await applyStepAction({ ...options, step: upstream, section: 'nine-axis', action: 'retry' });

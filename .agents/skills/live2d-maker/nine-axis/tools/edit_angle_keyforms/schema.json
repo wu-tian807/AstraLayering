@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["op", "value"],
+  "properties": {
+    "op": { "type": "string", "enum": ["insert_keyform", "remove_keyform"] },
+    "value": { "type": "number", "description": "Angle in degrees within the current round." },
+    "posePrefix": { "type": "string", "description": "Optional naming prefix when inserting a key." }
+  }
+}
