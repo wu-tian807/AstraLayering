@@ -16,6 +16,18 @@ async function fixture(t: TestContext) {
   return root;
 }
 
+async function executableFixture(root: string, name: string, script: string): Promise<string> {
+  const launcher = join(root, process.platform === 'win32' ? name + '.cmd' : name);
+  if (process.platform === 'win32') {
+    const scriptName = name + '.cjs';
+    await writeFile(join(root, scriptName), script);
+    await writeFile(launcher, '@echo off\r\n"' + process.execPath + '" "%~dp0' + scriptName + '" %*\r\n');
+  } else {
+    await writeFile(launcher, '#!' + process.execPath + '\n' + script, { mode: 0o700 });
+  }
+  return launcher;
+}
+
 const configuration = {
   part_draw_agent_model: 'gemini-4-argon-high',
   part_outline_image_model: 'agy-native',
@@ -88,12 +100,9 @@ test('native image handoff rejects outside, stale and mislabeled files, and is i
 });
 
 test('dispatcher resolves the tool-name variable and records the native AGY image through the CLI bridge', async t => {
-  if (process.platform === 'win32') return t.skip('POSIX executable fixture');
   const root = await fixture(t);
-  const executable = join(root, 'agy');
   const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="5" height="4"><rect width="3" height="2"/></svg>')).png().toBuffer();
-  await writeFile(executable, `#!${process.execPath}
-const fs = require('node:fs');
+  const executable = await executableFixture(root, 'agy', `const fs = require('node:fs');
 const path = require('node:path');
 if (process.argv.includes('login') && process.argv.includes('--status')) process.exit(0);
 (async () => {
@@ -101,22 +110,23 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
   for await (const chunk of process.stdin) line += chunk;
   const text = JSON.parse(line).message.content[0].text;
   if (!text.includes('invoke_subagent') || !text.includes('image-generator') || text.includes('{image_generation_tool_name}')) throw Error(text);
-  const directory = text.match(/请子代理把 PNG 保存到 ([^\\n]+?) 并返回绝对路径/)[1];
-  const artifact = path.join(directory, 'native.png');
-  fs.writeFileSync(artifact, Buffer.from('${png.toString('base64')}', 'base64'));
   const req = async (method, params) => (await (await fetch(process.env.LAYERING_MCP_URL, {
     method: 'POST', headers: { authorization: 'Bearer ' + process.env.LAYERING_MCP_TOKEN },
     body: JSON.stringify({ id: 1, method, params }),
   })).json()).result;
-  const names = (await req('tools/list')).tools.map(x => x.name);
-  if (names.join() !== 'deliver_agy_image') throw Error(names.join());
+  const tools = (await req('tools/list')).tools;
+  if (tools.length !== 1 || tools[0].name !== 'deliver_agy_image') throw Error(JSON.stringify(tools));
+  if (text.includes('TypeName') || text.includes('本轮指定交付目录：')) throw Error(text);
+  const directory = tools[0].description.split('本轮指定交付目录：').at(-1);
+  const artifact = path.join(directory, 'native.png');
+  fs.writeFileSync(artifact, Buffer.from('${png.toString('base64')}', 'base64'));
   const result = await req('tools/call', { name:'deliver_agy_image', arguments:{path: artifact} });
   if (result.isError) throw Error(result.content[0].text);
   console.log(JSON.stringify({ event:'init', conversation_id:'parent-id' }));
   console.log(JSON.stringify({ event:'step_update', step_update:{ conversation_id:'parent-id', step_index:2, state:'DONE', step_type:'tool', subagent_info:{conversation_id:'child-id'} } }));
   console.log(JSON.stringify({ event:'result', result:{ conversation_id:'parent-id', status:'SUCCESS', response:'done' } }));
 })().catch(error => { console.error(error);process.exitCode=1; });
-`, { mode: 0o700 });
+`);
   const settings = loadWorkflowEnvironment({ ...configuration, HOME: root, agv_path: executable }, root);
   const received: string[] = [];
   const agents = new AgentDispatcher({ cwd: root, environment: settings });
@@ -130,11 +140,9 @@ if (process.argv.includes('login') && process.argv.includes('--status')) process
 });
 
 test('AGY must actually be signed in on the effective CLI environment', async t => {
-  if (process.platform === 'win32') return t.skip('POSIX executable fixture');
-  const root = await fixture(t), executable = join(root, 'agy-login');
-  await writeFile(executable, `#!${process.execPath}
-process.exit(process.argv.slice(2).join(' ') === 'login --status' && process.env.FIXTURE_LOGIN === 'yes' ? 0 : 1);
-`, { mode: 0o700 });
+  const root = await fixture(t);
+  const executable = await executableFixture(root, 'agy-login', `process.exit(process.argv.slice(2).join(' ') === 'login --status' && process.env.FIXTURE_LOGIN === 'yes' ? 0 : 1);
+`);
   const signal = AbortSignal.timeout(5000);
   await verifyAgySubscriptionLogin(executable, root, { FIXTURE_LOGIN: 'yes' }, signal);
   await assert.rejects(verifyAgySubscriptionLogin(executable, root, {}, signal), /没有可验证的账号登录/);

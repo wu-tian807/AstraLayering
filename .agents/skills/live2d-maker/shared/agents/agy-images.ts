@@ -30,15 +30,12 @@ export async function agyImageDelivery(workspace: string, data: string, saved: (
   const directory = join(workspace, 'agy-image-delivery', randomUUID());
   await mkdir(directory, { recursive: true });
   const roots = await Promise.all([directory, data].map(path => realpath(path)));
-  const docs = join(defaultKnowledgeDirectory, 'shared/tools/deliver_agy_image');
-  const [description, usage] = await Promise.all(['description.md', 'native-usage.md'].map(file =>
-    readFile(join(docs, file), 'utf8')));
-  const instructions = `${usage.trim()}\n请子代理把 PNG 保存到 ${directory} 并返回绝对路径。`;
+  const description = (await readFile(join(defaultKnowledgeDirectory, 'shared/tools/deliver_agy_image/description.md'), 'utf8')).trim();
   const started = Date.now();
   const imported = new Map<string, Promise<string>>();
   const tool: FunctionTool = {
     name: 'deliver_agy_image',
-    description,
+    description: `${description}\n本轮指定交付目录：${directory}`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['path'], properties: {
       path: { type: 'string', description: 'image-generator 返回的本轮 PNG 绝对路径' },
     } },
@@ -69,5 +66,5 @@ export async function agyImageDelivery(workspace: string, data: string, saved: (
       catch (error) { if (imported.get(key) === delivery) imported.delete(key); throw error; }
     },
   };
-  return { directory, tool, instructions };
+  return { directory, tool };
 }

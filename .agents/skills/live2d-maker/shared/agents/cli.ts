@@ -297,8 +297,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       child.stderr!.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-16000); });
       child.stdin!.on('error', error => { spawnError ||= error; });
       const prompt = !resumed && requestedSession && (task.recoveryPrompt || task.resumeContext) ? freshPrompt(task) : task.prompt;
-      const imageInstructions = nativeImage ? `\n\n${nativeImage.instructions}` : '';
-      const input: any[] = [{ type: 'text', text: workspacePrompt(prompt + imageInstructions, paths) }];
+      const input: any[] = [{ type: 'text', text: workspacePrompt(prompt, paths) }];
       await writeFile(join(log.directory,'prompt.md'),input[0].text);
       child.stdin!.end(JSON.stringify(model.harness === 'agv' ? { event: 'user', message: { role: 'user', content: input } } : { type: 'user', message: { role: 'user', content: input } }) + '\n');
       for await (const line of createInterface({ input: child.stdout!, crlfDelay: Infinity })) {
