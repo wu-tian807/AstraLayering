@@ -3,8 +3,8 @@
     "initial": [
       "prompts/5-三态轮廓与补全.md",
       "prompts/5-关节胶水约定.md",
-      "prompts/5-部位先验.md",
       "prompts/5-操作与工具约定.md",
+      "@priors",
       "prompts/参考图片.md"
     ],
     "then": [
@@ -13,6 +13,7 @@
         "repeat": true,
         "prompts": [
           "prompts/5-下层续做.md",
+          "@priors",
           "prompts/参考图片.md"
         ]
       }
@@ -27,6 +28,59 @@
       "read_svg",
       "update_group_note",
       "submit_part_svg"
+    ],
+    "priors": [
+      {
+        "match": [
+          "face"
+        ],
+        "prompts": [
+          "prompts/priors/face.md"
+        ]
+      },
+      {
+        "match": [
+          "face/face_base"
+        ],
+        "prompts": [
+          "prompts/priors/face-base.md"
+        ]
+      },
+      {
+        "match": [
+          "hair"
+        ],
+        "prompts": [
+          "prompts/priors/hair.md"
+        ]
+      },
+      {
+        "match": [
+          "hair/back_hair"
+        ],
+        "prompts": [
+          "prompts/priors/back-hair.md"
+        ]
+      },
+      {
+        "match": [
+          "arms",
+          "body"
+        ],
+        "prompts": [
+          "prompts/priors/arms-body.md"
+        ]
+      },
+      {
+        "match": [
+          "arms/*/hand/palm",
+          "arms/*/hand/thumb",
+          "arms/*/hand/*_finger"
+        ],
+        "prompts": [
+          "prompts/priors/fingers.md"
+        ]
+      }
     ]
   }
 }

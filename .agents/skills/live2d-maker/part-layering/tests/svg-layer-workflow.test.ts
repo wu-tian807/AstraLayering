@@ -98,6 +98,15 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   });
   const environment = loadWorkflowEnvironment({ part_outline_image_model: 'gemini-nano-banana-3',
     google_image_base_url: 'https://fixture.invalid/v1beta', google_image_api_key: 'fixture' }, f.directory);
+  const outline = stepKnowledge('part-layering', 'step09_outline');
+  const shoulderBoard = outline.reference('shoulder/arm-body-joint.png');
+  const assertResumeContext = (task: AgentTask, depth: string) => {
+    const [initial] = outline.rounds('main');
+    assert.equal(task.resumeContext, outline.render('main', {
+      width: '100', height: '100', layer_depth: depth, layer_todo: '', layer_groups: '',
+    }, { taskRoot: dirname(f.directory), round: initial }));
+    assert.ok(!task.resumeContext?.includes(shoulderBoard));
+  };
   let sessions = 0, interrupt = true;
   const turns: [string, string][] = [];
   const bake = async (task: AgentTask, id: string, paths: unknown) => {
@@ -134,8 +143,8 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
             interrupt = false;
             throw new Error('fixture interrupted');
           }
-          assert.ok(task.resumeContext?.includes(stepKnowledge('part-layering', 'step09_outline').reference('face/complete-faces.png')));
-          assert.doesNotMatch(task.resumeContext!, /^- [a-z]/m);
+          assertResumeContext(task, '01');
+          assert.equal(task.prompt.split(shoulderBoard).length - 1, 1);
           await call(task, 'trace_part_alpha', { groupId: 'body' });
           assert.equal(fetchMock.mock.callCount(), 1);
           const revised = await generate(task, 'body', expectedGuidance[1]);
@@ -148,8 +157,8 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           await writeAtomic(staleImage, fixtureImage);
           await bake(task, 'body', { regenerate: [box(74, 18, 8, 32)], erase: [box(20, 21, 5, 6)] });
         } else {
-          assert.ok(task.resumeContext?.includes(stepKnowledge('part-layering', 'step09_outline').reference('face/complete-faces.png')));
-          assert.doesNotMatch(task.resumeContext!, /^- [a-z]/m);
+          assertResumeContext(task, '02');
+          assert.ok(!task.prompt.includes(shoulderBoard));
           await call(task, 'copy_parent_region', { groupId: 'body/torso', directReason: 'straight boundary across the parent', keep: [box(0, 0, 68, 100)] });
           await bake(task, 'body/torso', { erase: [box(32, 30, 2, 2)] });
           await assert.rejects(call(task, 'edit_part_svg', { groupId: 'body/seam', preserve: [box(54, 57, 6, 2)] }), /directReason/);
@@ -200,6 +209,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
     google_image_base_url: 'https://fixture.invalid/v1beta', google_image_api_key: 'fixture' }, f.directory);
   const outline = stepKnowledge('part-layering', 'step09_outline');
   const children = stepKnowledge('part-layering', 'step12_children');
+  const facePrior = (await readFile(join(children.directory, 'prompts/priors/face.md'), 'utf8')).trim();
   const hairBoard = children.reference('hair/01-发区组织与前侧发拆分-Milly.png');
   const guidance = 'Complete the forehead and cheek contours under the bangs.';
   const otherGuidance = 'The visible green badge is partly behind the fold.';
@@ -211,7 +221,8 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
             { name: 'face', groups: [], note: 'face' }, { name: 'badge', groups: [], note: 'badge' },
           ] });
         } else if (task.step === 'part_children') {
-          assert.ok(task.prompt.includes(hairBoard));
+          assert.equal(task.prompt.split(facePrior).length - 1, 1);
+          assert.ok(!task.prompt.includes(hairBoard));
           for (const id of ['face', 'badge']) {
             const path = artifactPath(f.directory, id, 'completion');
             await call(task, 'preview_svg', { path, mode: 'svg' });

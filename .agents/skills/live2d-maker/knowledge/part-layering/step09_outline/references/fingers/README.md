@@ -1,4 +1,4 @@
-[部位先验](../../prompts/5-部位先验.md)引用 `complete-fingers.png`，用于 Step 09 的手指提取、轮廓和掌指连接检查。按需用 `view_bitmap` 查看。
+[手掌与五指先验](../../prompts/priors/fingers.md)引用 `complete-fingers.png`，用于 Step 09 的手指提取、轮廓和掌指连接检查。按需用 `view_bitmap` 查看。
 
 上排从左到右是 Milly 的指4L、指3L、指2L、指1L、手掌L；下排是樱桃天使 ArtMesh378、379、380、382、383。参考板展示被遮指身、近端厚度和掌下搭接。樱桃裁片保留图集存储方向。当前角色及同侧掌片决定指名、位置、姿态、肤色、宽度和朝向。
 

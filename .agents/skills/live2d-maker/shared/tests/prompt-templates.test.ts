@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {appendFile,cp,mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve,sep} from 'node:path';
+import {dirname,join,resolve,sep} from 'node:path';
 import {test,type TestContext} from 'node:test';
 import {renderPrompt,renderPromptFile} from '../prompts/render.ts';
 import {checkKnowledge,defaultKnowledgeDirectory,renderKnowledge,runtimePrompt,stepKnowledge} from '../knowledge.ts';
@@ -71,15 +71,32 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
   }
 
   const outline=stepKnowledge('part-layering','step09_outline',root);
-  for (const [step, name] of [['step09_outline', '5-部位先验.md'], ['step12_children', '10-部位拆分先验.md']]) {
-    const prior=join(stepKnowledge('part-layering',step,root).directory,'prompts',name);
+  for (const [step, name] of [['step09_outline', 'fingers.md'], ['step12_children', 'shoes.md']]) {
+    const prior=join(stepKnowledge('part-layering',step,root).directory,'prompts/priors',name);
     const original=await readFile(prior);
+    await rename(prior,prior+'.saved');
+    assert.throws(()=>checkKnowledge(root),error=>String(error).includes(name));
+    await rename(prior+'.saved',prior);
     await writeFile(prior,' \n');
     assert.throws(()=>checkKnowledge(root),error=>String(error).includes(name));
     await writeFile(prior,'{reference:missing.png}');
     assert.throws(()=>checkKnowledge(root),/reference:missing\.png/);
     await writeFile(prior,original);
   }
+
+  const groupPrompt=join(root,'head-nine-axis/step04_angles/prompts/groups/fixture/nested/extra.md');
+  await mkdir(dirname(groupPrompt),{recursive:true});
+  await writeFile(groupPrompt,'{reference:missing-group.png}');
+  assert.throws(()=>checkKnowledge(root),/reference:missing-group\.png/);
+  await rm(groupPrompt);
+
+  const invalidConfigPath=join(outline.directory,'agent.json');
+  const originalConfig=await readFile(invalidConfigPath,'utf8');
+  const invalidConfig=JSON.parse(originalConfig);
+  invalidConfig.main.priors[0].match=['face//ears'];
+  await writeFile(invalidConfigPath,JSON.stringify(invalidConfig));
+  assert.throws(()=>checkKnowledge(root),/main\.priors/);
+  await writeFile(invalidConfigPath,originalConfig);
 
   const description=join(root,'shared/tools/copy_parent_region/description.md');
   const original=await readFile(description);
@@ -126,34 +143,58 @@ test('只接受已登记且位于 main.then 末尾的可重复轮次',async t=>{
   assert.throws(()=>raster.rounds('repair'),/repeat/);
 });
 
-test('只在 main 的分组先验路径接受 {group}',async t=>{
-  const root=await temporaryKnowledge(t);
-  const outline=stepKnowledge('part-layering','step09_outline',root);
-  await mkdir(outline.directory,{recursive:true});
-  const path=join(outline.directory,'agent.json');
-  for (const invalid of [
-    'prompts/{group}/prior.md',
-    'shared/prompts/groups/{group}/prior.md',
-    'prompts/groups/{group}/',
-    'prompts/groups/{group}/../prior.md',
-    'prompts/groups/{group}/nested\\..\\prior.md',
-    'prompts/groups/{group}/nested/{group}.md',
+test('main.priors 的规则、路径和插入位置必须有效', async t => {
+  const root = await temporaryKnowledge(t);
+  const outline = stepKnowledge('part-layering', 'step09_outline', root);
+  const path = join(outline.directory, 'agent.json');
+  await mkdir(outline.directory, { recursive: true });
+  const prior = { match: ['face'], prompts: ['prior.md'] };
+  for (const priors of [
+    null, {}, [], [null], [{ ...prior, extra: true }],
+    [{ match: prior.match }], [{ prompts: prior.prompts }],
+    ...[[], [''], [1], ['face//eyes'], ['/face'], ['face/'], ['face/../eyes'], ['face/eye?'], ['face.eyes'], ['face\\eyes']]
+      .map(match => [{ ...prior, match }]),
+    ...[[], [''], [1], ['@priors'], ['/prior.md'], ['C:\\prior.md'], ['C:prior.md'], ['../prior.md'], ['prompts\\..\\prior.md']]
+      .map(prompts => [{ ...prior, prompts }]),
   ]) {
-    for (const main of [
-      {initial:[invalid]},
-      {initial:['generic.md'],then:[{id:'layer',prompts:[invalid]}]},
-    ]) {
-      await writeFile(path,JSON.stringify({main}));
-      assert.throws(()=>outline.rounds('main'),/\{group\}/);
-    }
+    await writeFile(path, JSON.stringify({ main: { initial: ['@priors'], priors } }));
+    assert.throws(() => outline.rounds('main'), /main\.priors/, JSON.stringify(priors));
   }
-  const raster=stepKnowledge('raster-layering','step01',root);
-  await mkdir(raster.directory,{recursive:true});
-  await writeFile(join(raster.directory,'agent.json'),JSON.stringify({
-    main:{initial:['main.md']},
-    review:{initial:['prompts/groups/{group}/prior.md'],repair:{initial:['repair.md']}},
+  for (const main of [
+    { initial: ['@priors'] },
+    { initial: ['first.md'], then: [{ id: 'layer', prompts: ['@priors'] }] },
+    { initial: ['first.md'], priors: [prior] },
+  ]) {
+    await writeFile(path, JSON.stringify({ main }));
+    assert.throws(() => outline.rounds('main'), /main\.priors.*@priors/);
+  }
+  await writeFile(path, JSON.stringify({
+    main: { initial: ['first.md'], priors: [prior], then: [{ id: 'layer', prompts: ['@priors'] }] },
   }));
-  assert.throws(()=>raster.rounds('review'),/\{group\}/);
+  const [initial, layer] = outline.rounds('main');
+  assert.deepEqual(outline.files('main', ['face'], initial), [join(outline.directory, 'first.md')]);
+  assert.deepEqual(outline.files('main', ['face'], layer), [join(outline.directory, 'prior.md')]);
+});
+
+test('review 和 repair 拒绝 priors 声明和 @priors 插入位置', async t => {
+  const root = await temporaryKnowledge(t);
+  const raster = stepKnowledge('raster-layering', 'step01', root);
+  const path = join(raster.directory, 'agent.json');
+  await mkdir(raster.directory, { recursive: true });
+  const repair = { initial: ['repair.md'] };
+  const review = { initial: ['review.md'], repair };
+  const priors = [{ match: ['face'], prompts: ['prior.md'] }];
+  for (const value of [
+    { ...review, priors },
+    { ...review, repair: { ...repair, priors } },
+    { ...review, initial: ['@priors'] },
+    { ...review, tools: ['@priors'] },
+    { ...review, repair: { initial: ['@priors'] } },
+    { ...review, repair: { ...repair, then: [{ id: 'finish', prompts: ['@priors'] }] } },
+  ]) {
+    await writeFile(path, JSON.stringify({ main: { initial: ['main.md', '@priors'], priors }, review: value }));
+    assert.throws(() => raster.rounds('review'), /agent\.json/);
+  }
 });
 
 test('既有九轴单组覆盖仍解析到原有文件',()=>{

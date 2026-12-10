@@ -44,7 +44,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 `submit_part_svg` 要求独显和原图叠加检查当前草稿，并校验父边界。明确标注 `outOfParent` 的子节点可以超出父轮廓。形体与已配准提取图一致时可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
 
-两步分别在自己的角色会话中运行。`agent.json` 的 `main.initial` 用于首次调用，后续使用可重复的 `layer` 轮次。部位先验随初始规则载入，轮次中更换会话时与初始规则一并恢复。路径与参考见 [人物分件先验](../knowledge/part-layering/README.md)。
+两步分别在自己的角色会话中运行。`agent.json` 的 `main.initial` 用于首次调用，后续使用可重复的 `layer` 轮次。两种提示都在 `"@priors"` 处按 `main.priors` 匹配本轮待办节点，每个先验文件每轮载入一次。轮次中更换会话时，用通用初始规则恢复上下文，部位先验随当前轮次提供。路径与参考见 [人物分件先验](../knowledge/part-layering/README.md)。
 
 ## 输出与恢复
 

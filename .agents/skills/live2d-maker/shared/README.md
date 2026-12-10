@@ -84,7 +84,9 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 九轴头发的 `main` 和 raster 的 `review.repair` 可在 `initial` 后声明可选的 `then`。每项形如 `{ "id": "finish", "prompts": ["prompts/收尾.md"] }`，组内文件按顺序拼成一次指令。各轮使用同一制作会话，进度沿用本次开始时的文件列表和轮次顺序。Raster review 每次只读取 `review.initial`，独立启动会话。多轮返修的最后一轮交付正式返修结果。
 
-人物和衣服的轮廓、直属拆分步骤用 `main.initial` 开始角色会话并加载统一部位先验，以 `main.then` 最后一项的 `repeat: true` 声明可重复的逐层轮次。若自定义 knowledge 在 `agent.json` 中声明了 `prompts/groups/{group}/文件名.md`，则按当前待办 ID 展开并附加到通用正文，缺少专项文件时略过。
+人物和衣服的轮廓、直属拆分步骤用 `main.initial` 开始角色会话，以 `main.then` 最后一项的 `repeat: true` 声明可重复的逐层轮次。可选的 `main.priors` 由 `{ "match": ["arms/*/hand/*_finger"], "prompts": ["prompts/priors/fingers.md"] }` 这样的规则组成。规则中的任一模式命中本轮任一待办 ID 时，`"@priors"` 在声明位置按规则和文件顺序插入对应先验，同一文件路径每轮只插入一次。
+
+模式完整匹配节点 ID，`/` 分隔层级，`*` 仅匹配同一段内的零个或多个字符。`"@priors"` 可放在 `main.initial` 或 `main.then[].prompts` 中，并与 `main.priors` 配套声明。启动时检查所有声明的文件及其固定参考引用。没有待办 ID 时展开为空，恢复上下文因此只带通用初始规则。九轴仍可用 `prompts/groups/<组 ID>/` 为单组提供覆盖文件。
 
 每次调用绑定启动时的知识目录；同进程的其他调用不能改变它。Web 全局设置只提供新任务默认值，总控在任务根 run.json 保存本任务的 knowledge、Krita 等参数，已有任务可单独修改，section 每次接收这些启动值。
 
