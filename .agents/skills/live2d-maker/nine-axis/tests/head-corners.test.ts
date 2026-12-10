@@ -21,12 +21,12 @@ import { createContinuationEditTool } from '../continuation-edit-tool.ts';
 import { runWorkflow, createFitHead } from '../run.ts';
 import type { MaterialLoader } from '../kra-materials.ts';
 
-const step = 'step11_head-angle-xy';
+const step = 'step10_head-angle-xy';
 const tools = () => stubStepTools('nine-axis', step);
 function source(): HeadNineAxis & { axis: number } {
   const doc = joint() as HeadNineAxis & { axis: number };
   doc.parameters = [{ id: 'ParamAngleX', keys: [-30, 0, 30] }, { id: 'ParamAngleY', keys: [-25, 0, 25] }];
-  doc.source = { document: 'nine-axis/step09_head-accessories/character-nine-axis.kra', geometryDocument: 'original.kra' };
+  doc.source = { document: 'nine-axis/step08_head-accessories/character-nine-axis.kra', geometryDocument: 'original.kra' };
   doc.levels.push({ id: 'hair', includes: ['face', 'hair'] }, { id: 'accessory', includes: ['face', 'hair', 'accessory'] });
   const inherited = grid('corners/0'); // An upstream ID is never granted editing rights by its name.
   inherited.keyforms['-30'] = pts(inherited, (x, y) => [x - 3, y]);
@@ -95,11 +95,11 @@ test('corner validation protects original nodes and geometry independent of auth
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'head-corners-')), task = join(root, 'case'), nine = join(task, 'nine-axis'),
-    upstream = join(nine, 'step10_head-pitch'), output = join(nine, step), doc = source();
+    upstream = join(nine, 'step09_head-pitch'), output = join(nine, step), doc = source();
   t.after(() => rm(root, { recursive: true, force: true }));
   const put = async (path: string, value: unknown) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, typeof value === 'string' ? value : JSON.stringify(value)); };
-  for (const path of await stepDeliveries(nine, 'nine-axis', 'step10_head-pitch')) await put(path, path.endsWith('.json') ? doc : 'saved upstream');
-  for (const id of ['step10_head-pitch', 'step10_head-pitch/up', 'step10_head-pitch/down']) await put(join(nine, id, '.completed'), '');
+  for (const path of await stepDeliveries(nine, 'nine-axis', 'step09_head-pitch')) await put(path, path.endsWith('.json') ? doc : 'saved upstream');
+  for (const id of ['step09_head-pitch', 'step09_head-pitch/up', 'step09_head-pitch/down']) await put(join(nine, id, '.completed'), '');
   const document = join(task, doc.source!.document!); await put(document, 'saved KRA');
   const paint = async (folder: string) => {
     await put(join(folder, 'head-xy.json'), deform(JSON.parse(await readFile(join(folder, 'head-xy.json'), 'utf8')), doc));
@@ -230,7 +230,7 @@ test('official corners preserve upstream and consume the merged head-pitch model
 test('continue, resume and retry reuse normal single-step session recovery and retain all upstream artwork and authors', async t => {
   useKnowledge(defaultKnowledgeDirectory); const f = await fixture(t), seen: (string | undefined)[] = [], roles: string[] = [];
   await seedHeadCorners(f.output, f.upstream, f.task, scale); await f.put(join(f.output, '.running'), '');
-  await writeStepSession(f.nine, 'step10_head-pitch/up', { threadId: 'upstream-thread', harness: 'codex' });
+  await writeStepSession(f.nine, 'step09_head-pitch/up', { threadId: 'upstream-thread', harness: 'codex' });
   const agents = { async run() { assert.fail('saved step session required'); }, createSession(id?: string) {
     seen.push(id); const threadId = id ?? `corners-${seen.length}`;
     return { async run(task: { step: string }) { roles.push(task.step); return { text: '{"error":null}', images: [], threadId, harness: 'codex' as const }; }, async close() {} };
@@ -246,7 +246,7 @@ test('continue, resume and retry reuse normal single-step session recovery and r
   await assert.rejects(readFile(join(f.output, 'head-xy.json')), { code: 'ENOENT' });
   assert.equal(await readStepSession(f.nine, step), undefined);
   assert.deepEqual(await readFile(join(f.upstream, 'deformers.json')), upstream);
-  assert.equal((await readStepSession(f.nine, 'step10_head-pitch/up'))!.threadId, 'upstream-thread');
+  assert.equal((await readStepSession(f.nine, 'step09_head-pitch/up'))!.threadId, 'upstream-thread');
   assert.equal(await readFile(join(f.task, f.doc.source!.document!), 'utf8'), 'saved KRA');
 });
 

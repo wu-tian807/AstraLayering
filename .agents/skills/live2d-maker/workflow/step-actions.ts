@@ -36,8 +36,8 @@ const partSections: readonly SectionId[] = ['part-layering', 'clothing-part-laye
 const safeSegment = (segment: string) => !!segment && segment !== '.' && segment !== '..' && !/[\\\0]/.test(segment);
 // Step ids are the step directories relative to the section (see part-steps.ts and step-section.ts).
 const itemSteps: readonly string[] = [partSteps.outline, partSteps.completion, partSteps.children];
-const anglesStep = 'step04_angles/model';
-const headPitchStep = 'step10_head-pitch';
+const anglesStep = 'step03_angles/model';
+const headPitchStep = 'step09_head-pitch';
 const axisChild = (step: string) => nineAxisGroupSteps.includes(step);
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
@@ -144,7 +144,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         // The parent contains neutral and completed siblings. Recover the
         // selected children independently; they reopen the merge on retry.
         if (hasChild && step.id === anglesStep) continue;
-        if (section === 'nine-axis' && step.id === 'step04_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
+        if (section === 'nine-axis' && step.id === 'step03_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
         if (section === 'nine-axis' && step.id === headPitchStep && selected.some(child => nineAxisPitchSteps.includes(child.id))) continue;
         if (action === 'retry' && (await readStep(join(root, step.id))).status === 'absent') continue;
         messages.push(`${section}/` + await actOnStep(root, section, step.id, action));
@@ -186,7 +186,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     await reopenHeadPitch(root);
     return [...messages, `${step}：保留已完成方向，下次继续未完成方向并重新合并。`].join('\n');
   }
-  if (section === 'nine-axis' && step === 'step04_angles') {
+  if (section === 'nine-axis' && step === 'step03_angles') {
     const branches = (await listSteps(root, section)).filter(child => nineAxisBranchSteps.includes(child.id) && (child.status !== 'completed' || child.missing));
     const messages = [];
     for (const child of branches) messages.push(await actOnStep(root, section, child.id, action));
@@ -231,8 +231,8 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
-  if (section === 'nine-axis' && (step === 'step11_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
-    if (step === 'step11_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
+  if (section === 'nine-axis' && (step === 'step10_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
+    if (step === 'step10_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
     if (step !== headPhysicsStep) {
       await rm(join(root, headPhysicsStep), { recursive: true, force: true });
       await rm(join(root, 'agents', 'steps', headPhysicsStep), { recursive: true, force: true });
@@ -274,7 +274,7 @@ async function reopenAngles(root: string): Promise<void> {
 }
 
 async function reopenStage(root: string): Promise<void> {
-  const parent = join(root, 'step04_angles');
+  const parent = join(root, 'step03_angles');
   await mkdir(parent, { recursive: true });
   await rm(join(parent, '.completed'), { force: true });
   await writeFile(join(parent, '.running'), '', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });

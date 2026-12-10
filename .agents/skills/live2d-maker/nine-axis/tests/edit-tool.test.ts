@@ -104,7 +104,7 @@ test('mirror honors explicit pairs and writes only the matching positive-X corne
 test('hair mirror cannot write or borrow a counterpart outside the active round', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-mirror-scope-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const upstreamDirectory = join(root, 'nine-axis/step07_jaw-line'), directory = join(root, 'nine-axis/step08_hair');
+  const upstreamDirectory = join(root, 'nine-axis/step06_jaw-line'), directory = join(root, 'nine-axis/step07_hair');
   await Promise.all([upstreamDirectory, directory].map(d => mkdir(d, { recursive: true })));
   const face = { ...node('face/face_base', [10, 10, 90, 90], 0), material: 'transparent', textureBounds: [10, 10, 80, 80] };
   const upstream: any = { version: 2, kind: 'head-nine-axis', canvas: [100, 100], axis: 50, levels: [{ id: 'face', includes: ['face'] }],
@@ -124,7 +124,7 @@ test('hair mirror cannot write or borrow a counterpart outside the active round'
 });
 test('edit tool imports source textures, persists artist groups, previews revision, and rejects stale writes',async t=>{
   const root = await mkdtemp(join(tmpdir(),'astra-edit-tool-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const dir=join(root,'nine-axis/step04_angles');await mkdir(join(dir,'layers'),{recursive:true});
+  const dir=join(root,'nine-axis/step03_angles');await mkdir(join(dir,'layers'),{recursive:true});
   const color=join(root,'source.png'),document=join(root,'source.kra');await writeFile(document,'source');
   await sharp({create:{width:200,height:200,channels:4,background:'#fff'}}).png().toFile(color);
   await writeFile(document,zipSync({'maindoc.xml':strToU8('<DOC/>'),'mergedimage.png':await readFile(color)}));
@@ -149,7 +149,7 @@ test('edit tool imports source textures, persists artist groups, previews revisi
 test('jaw publishing mirrors new shapes and preserves the delivered right-side geometry', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-jaw-mirror-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const upstream = join(root, 'step06_angle-xy');
+  const upstream = join(root, 'step05_angle-xy');
   await mkdir(upstream);
   const bbox = [20, 20, 80, 80];
   const base = { ...node('face/face_base', bbox, -2), material: 'transparent', textureBounds: [20, 20, 60, 60] };
@@ -163,7 +163,7 @@ test('jaw publishing mirrors new shapes and preserves the delivered right-side g
   const author = startContinuation(doc, 'jaw');
   author.parts.push({ ...node('face/jaw', bbox, -3), material: 'transparent', textureBounds: [20, 20, 60, 60] });
 
-  const { doc: published } = await compileContinuation(join(root, 'step07_jaw-line'), upstream, author, 'jaw');
+  const { doc: published } = await compileContinuation(join(root, 'step06_jaw-line'), upstream, author, 'jaw');
 
   assert.deepEqual(published.parts[0], base);
   assert.deepEqual(published.parts[1].keyforms['30'], points(bbox, 3));

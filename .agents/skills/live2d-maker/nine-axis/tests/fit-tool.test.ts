@@ -87,8 +87,8 @@ test('trace fitting respects composed ancestors and descendants and preserves un
 
 test('trace inspection is read-only; SVG fitting persists real left geometry and reports curve residuals', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-fit-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const directory = join(root, 'nine-axis/step04_angles'); await mkdir(join(directory, 'layers'), { recursive: true }); await mkdir(join(root, 'nine-axis/step03_frames'), { recursive: true });
-  const color = join(root, 'source.png'), document = join(root, 'source.kra'), reference = join(root, 'nine-axis/step03_frames/left.png');
+  const directory = join(root, 'nine-axis/step03_angles'); await mkdir(join(directory, 'layers'), { recursive: true }); await mkdir(join(root, 'nine-axis/step02_frames'), { recursive: true });
+  const color = join(root, 'source.png'), document = join(root, 'source.kra'), reference = join(root, 'nine-axis/step02_frames/left.png');
   await writeFile(document, 'source'); await sharp({ create: { width: 200, height: 200, channels: 4, background: '#fff' } }).png().toFile(color);
   await writeFile(document,zipSync({'maindoc.xml':strToU8('<DOC/>'),'mergedimage.png':await readFile(color)}));
   await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toFile(reference);
@@ -129,8 +129,8 @@ test('trace inspection is read-only; SVG fitting persists real left geometry and
 async function hairFitFixture(t: TestContext) {
   const taskRoot = await mkdtemp(join(tmpdir(), 'nine-hair-fit-'));
   t.after(() => rm(taskRoot, { recursive: true, force: true }));
-  const upstreamDirectory = join(taskRoot, 'nine-axis/step07_jaw-line');
-  const directory = join(taskRoot, 'nine-axis/step08_hair'), referenceDirectory = join(taskRoot, 'nine-axis/step03_frames');
+  const upstreamDirectory = join(taskRoot, 'nine-axis/step06_jaw-line');
+  const directory = join(taskRoot, 'nine-axis/step07_hair'), referenceDirectory = join(taskRoot, 'nine-axis/step02_frames');
   await Promise.all([upstreamDirectory, directory, referenceDirectory].map(path => mkdir(path, { recursive: true })));
   const document = join(taskRoot, 'original.kra'), editable = join(directory, 'character-nine-axis.kra');
   const color = join(taskRoot, 'original.png'), left = join(referenceDirectory, 'left.png'), right = join(referenceDirectory, 'right.png');
@@ -347,12 +347,12 @@ test('right-corner inspection requires its own PNG and leaves the supplied image
 
 test('up and down trace fitting saves independent Y endpoints and preserves completed up and X', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-pitch-fit-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const xdir = join(root, 'nine-axis/step04_angles'); await mkdir(join(xdir, 'layers'), { recursive: true });
-  await mkdir(join(root, 'nine-axis/step03_frames'), { recursive: true });
+  const xdir = join(root, 'nine-axis/step03_angles'); await mkdir(join(xdir, 'layers'), { recursive: true });
+  await mkdir(join(root, 'nine-axis/step02_frames'), { recursive: true });
   const color = join(root, 'source.png'), document = join(root, 'source.kra'); await writeFile(document, 'source');
   await sharp({ create: { width: 200, height: 200, channels: 4, background: '#fff' } }).png().toFile(color);
   await writeFile(document,zipSync({'maindoc.xml':strToU8('<DOC/>'),'mergedimage.png':await readFile(color)}));
-  for (const direction of ['up', 'down']) await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toFile(join(root, `nine-axis/step03_frames/${direction}.png`));
+  for (const direction of ['up', 'down']) await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toFile(join(root, `nine-axis/step02_frames/${direction}.png`));
   await sharp({ create: { width: 80, height: 80, channels: 4, background: '#ffe4d2' } }).png().toFile(join(xdir, 'layers/base.png'));
   const input: any = { color, document }, box = { x: 50, y: 40, size: 100 }, signal = new AbortController().signal;
   await createHeadEditTool(xdir, input, box).execute({ importParts: [{ id: 'face/face_base', group: 'face', texture: 'layers/base.png', textureBounds: [60, 50, 80, 80], bbox: [60, 50, 140, 130], cols: 3, rows: 3 }] }, signal);
@@ -381,7 +381,7 @@ test('up and down trace fitting saves independent Y endpoints and preserves comp
 
 const xyFixture = async (t: TestContext) => {
   const root = await mkdtemp(join(tmpdir(), 'nine-xy-fit-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const directory = join(root, 'nine-axis/step06_angle-xy'), upstreamDirectory = join(root, 'nine-axis/step05_angle-down');
+  const directory = join(root, 'nine-axis/step05_angle-xy'), upstreamDirectory = join(root, 'nine-axis/step05_angle-down');
   await mkdir(join(upstreamDirectory, 'layers'), { recursive: true });
   const color = join(root, 'source.png'), document = join(root, 'source.kra'); await writeFile(document, 'source');
   await sharp({ create: { width: 200, height: 200, channels: 4, background: '#fff' } }).png().toFile(color);

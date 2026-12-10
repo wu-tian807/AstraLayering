@@ -11,7 +11,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
   { timeout: 30_000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const workspace = join(root, 'case/nine-axis/step07_jaw-line/workspace');
+    const workspace = join(root, 'case/nine-axis/step06_jaw-line/workspace');
     await mkdir(workspace, { recursive: true });
     await writeFile(join(root, 'case/run.json'), JSON.stringify({
       version: 1, from: 'nine-axis', to: 'nine-axis', status: 'ready', jobs: 1, sections: {},
@@ -41,7 +41,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step06_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };
@@ -93,13 +93,13 @@ test('selecting a part and expanding its group details preserve the flow viewpor
 test('nine-axis branches show flat task rows with one workbench entry and accessible outputs', { timeout: 20_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-layout-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const model = join(root, 'case/nine-axis/step04_angles/model');
+  const model = join(root, 'case/nine-axis/step03_angles/model');
   await mkdir(join(model, 'left'), { recursive: true });
   await mkdir(join(model, 'up'), { recursive: true });
   await writeFile(join(model, 'left/.completed'), '');
   await writeFile(join(model, 'left/deformers.json'), '{}');
   await writeFile(join(model, 'up/.running'), '');
-  const hair = join(root, 'case/nine-axis/step08_hair'), accessories = join(root, 'case/nine-axis/step09_head-accessories');
+  const hair = join(root, 'case/nine-axis/step07_hair'), accessories = join(root, 'case/nine-axis/step08_head-accessories');
   await mkdir(hair, { recursive: true }); await mkdir(accessories, { recursive: true });
   await writeFile(join(hair, '.running'), '');
   await writeFile(join(hair, 'hair-progress.json'), JSON.stringify({ version: 2, completed: ['front'], next: 'side' }));
@@ -112,28 +112,28 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
   await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: false }, rigSteps: [] } }));
   await page.goto(`${origin}/?name=case&page=preview&stage=6`);
-  const card = page.locator('[data-node="6:step04_angles"]'); await card.waitFor();
+  const card = page.locator('[data-node="6:step03_angles"]'); await card.waitFor();
   const section = page.locator('[data-section="6"]');
   const plan = section.locator('.preview-step-plan');
   const count = (steps: ProgressStep[]): number => steps.reduce((sum, step) => sum + 1 + count(step.children), 0);
   assert.equal(await plan.locator('[data-step]').count(), count(sectionSteps[6]), 'the pending group lists the complete execution tree');
   const sizes = await page.evaluate(() => {
     const common = document.querySelector('[data-node="0:initial"]') as HTMLElement;
-    const nine = document.querySelector('[data-node="6:step02_video"]') as HTMLElement;
+    const nine = document.querySelector('[data-node="6:step01_video"]') as HTMLElement;
     return { common: [common.clientWidth, common.clientHeight], nine: [nine.clientWidth, nine.clientHeight] };
   });
   assert.deepEqual(sizes.nine, sizes.common, 'pending nine-axis cards use the existing card geometry');
-  assert.equal(await plan.locator('[data-step="6:step01_preparation"]').count(), 1);
-  assert.equal(await plan.locator('[data-step="6:step04_angles/model/left"]').count(), 1);
-  assert.equal(await plan.locator('[data-step="6:step09_head-accessories"]').count(), 1);
-  const pendingToggle = section.locator('[data-step-toggle="6:step02_video"]');
+  assert.equal(await plan.locator('[data-step="6:step01_preparation"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 1);
+  assert.equal(await plan.locator('[data-step="6:step08_head-accessories"]').count(), 1);
+  const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'false');
   assert.equal(await plan.locator('[data-step]').count(), count(sectionSteps[6]), 'folding a card does not remove the plan');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'true');
   await page.locator('.flow-scroll').evaluate(element => {
-    const node = element.querySelector('[data-node="6:step04_angles"]')!;
+    const node = element.querySelector('[data-node="6:step03_angles"]')!;
     element.scrollLeft += node.getBoundingClientRect().left - element.getBoundingClientRect().left - 20;
   });
   assert.equal(await card.locator('.step-node').count(), 0);
@@ -141,8 +141,8 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.equal(await card.locator('.step-content').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false, 'an unavailable model does not reserve an empty canvas');
-  assert.equal(await card.locator('[data-node="6:step04_angles/model/up"].interrupted').count(), 1);
-  const row = card.locator('[data-node="6:step04_angles/model/left"]');
+  assert.equal(await card.locator('[data-node="6:step03_angles/model/up"].interrupted').count(), 1);
+  const row = card.locator('[data-node="6:step03_angles/model/left"]');
   assert.equal(await row.getAttribute('open'), null);
   await row.locator('summary').click();
   await row.locator('button[data-asset$="/deformers.json"]').click();
@@ -151,13 +151,13 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   await page.locator('[data-action="close-inspector"]').click();
   assert.equal(await row.evaluate(element => (element as HTMLDetailsElement).open), true, 'output disclosure survives a refresh');
   assert.equal(await card.locator('.nine-task-title').evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1)), false);
-  const hairCard = page.locator('[data-node="6:step08_hair"]');
+  const hairCard = page.locator('[data-node="6:step07_hair"]');
   assert.equal(await hairCard.locator('[data-hair-round]').count(), 4);
   assert.equal(await hairCard.locator('[data-hair-round="front"].done').count(), 1);
   assert.equal(await hairCard.locator('[data-hair-round="side"].pending').count(), 1);
   assert.equal(await hairCard.locator('.nine-task-group > .step-activity').count(), 1);
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
-  const accessoriesCard = page.locator('[data-node="6:step09_head-accessories"]');
+  const accessoriesCard = page.locator('[data-node="6:step08_head-accessories"]');
   assert.equal(await accessoriesCard.locator('button[data-asset$="/deformers.json"]').count(), 1);
   assert.equal(await accessoriesCard.locator('button[data-asset$="/notes.md"]').count(), 1);
   await writeFile(join(hair, 'hair-progress.json'), JSON.stringify({ version: 2, completed: ['front', 'side'], next: 'back' }));
@@ -165,7 +165,7 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.equal(await hairCard.locator('[data-hair-round="back"].pending').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   const cause = '请先在全局设置中选择 Krita';
-  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step04_angles', version: '1' }, rigSteps: ['nine-axis/step04_angles'] } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step03_angles', version: '1' }, rigSteps: ['nine-axis/step03_angles'] } }));
   await page.route('**/api/studio/rig/snapshot?*', route => route.fulfill({ status: 400, json: { error: cause } }));
   await page.locator('[data-head-status]').filter({ hasText: cause }).waitFor({ timeout: 8000 });
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false);

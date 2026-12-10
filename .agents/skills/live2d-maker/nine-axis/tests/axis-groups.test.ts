@@ -51,7 +51,7 @@ test('split brows keep their draw positions and share the same mirrored and pitc
 async function fixture(t: TestContext) {
   const section = await mkdtemp(join(tmpdir(), 'astra-axis-groups-'));
   t.after(() => rm(section, { recursive: true, force: true }));
-  const directory = join(section, 'step04_angles');
+  const directory = join(section, 'step03_angles');
   const preparations: string[] = [], seeded: AxisGroup[] = [];
   const prepare = async () => {
     const neutral = join(directory, 'neutral'), { status } = await readStep(neutral);
@@ -75,7 +75,7 @@ async function fixture(t: TestContext) {
 // Exercise the real section markers around the scheduler. merge is an injected
 // scheduling hook; these tests neither fit artwork nor claim visual acceptance.
 async function runParent(section: string, hooks: Hooks, options: Parameters<typeof runAxisGroups>[2] = {}) {
-  return runSection({ directory: section, steps: [{ number: 4, note: 'angles' }],
+  return runSection({ directory: section, steps: [{ number: 3, note: 'angles' }],
     async step(step, status) {
       if (status === 'completed') return;
       return async () => { await runAxisGroups(step.directory, hooks, options); };

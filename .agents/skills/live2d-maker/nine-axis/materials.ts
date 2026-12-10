@@ -73,7 +73,7 @@ export async function readHeadShadowRelations(document: string, taskRoot: string
   const text = await readFile(path, 'utf8').catch(async error => {
     if (error.code !== 'ENOENT') throw error;
     if (resolve(document) === join(directory, kraFileNames.characterShadowed) && (await readStep(directory)).status === 'completed') {
-      throw new Error(`九轴准备缺少上游投影关系：${path}`, { cause: error });
+      throw new Error(`头部九轴缺少上游投影关系：${path}`, { cause: error });
     }
   });
   if (text === undefined) return [];
@@ -93,29 +93,13 @@ export async function headMaterialSelection(document: string, taskRoot: string,
     if (scopeOf(name)) partIds.push('character:' + name);
   }
   const shadows = options.shadows ?? await readHeadShadowRelations(document, taskRoot);
-  const selected = new Map(selectHeadMaterials(layers, [...new Set(partIds)], shadows, options.includeHidden).map(row=>[row.uuid,row]));
-  // Preparation already resolved semantic parts to native UUIDs. That binding
-  // survives later display-name changes and regrouping in editable KRA files.
-  const manifest = await readOptionalJson(join(taskRoot,'nine-axis/step01_preparation/head_parts_manifest.json'));
-  for(const row of [...manifest?.parts??[],...manifest?.referenceLayers??[],...manifest?.shadowLayers??[]]) {
-    const key=normalizeUuid(row.uuid??'');if(!layers.has(key)||!row.partId||!row.scope)continue;
-    const previous=selected.get(key);
-    selected.set(key,{...previous,uuid:key,id:row.id,partId:row.partId,scope:row.scope,
-      ...(row.materialRole==='shadow'?{role:'shadow',casterPartId:row.casterPartId,receiverPartIds:row.receiverPartIds??[],receiverLayerUuids:row.receiverLayerUuids??[],follow:row.follow}:{})});
-  }
-  const selections = [...selected.values()];
+  const selections = selectHeadMaterials(layers, [...new Set(partIds)], shadows, options.includeHidden);
   const projectionBindings = new Map<string, ProjectionBinding>();
   for (const shadow of shadows) {
     if (!shadow.shadowLayerUuid) continue;
     projectionBindings.set(normalizeUuid(shadow.shadowLayerUuid), {
       casters: (shadow.casterLayerUuids ?? []).map(normalizeUuid),
       receivers: (shadow.receiverLayerUuids ?? []).map(normalizeUuid),
-    });
-  }
-  for (const row of selections) if (row.role === 'shadow' && !projectionBindings.has(row.uuid)) {
-    projectionBindings.set(row.uuid, {
-      casters: selections.filter(part => !part.role && part.partId === row.casterPartId).map(part => part.uuid),
-      receivers: (row.receiverLayerUuids ?? []).map(normalizeUuid),
     });
   }
   return { selections, shadowLayerUuids: [...projectionBindings.keys()], projectionBindings };

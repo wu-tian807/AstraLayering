@@ -81,7 +81,7 @@ export function createNineAxisFitTool(directory: string, input: HeadInput, box: 
     const stage = continuation?.stage, xy = stage === 'xy';
     const headStage = stage && stage !== 'up' && stage !== 'down' && stage !== 'xy' ? stage : undefined;
     if (xy && !['left-up', 'left-down'].includes(args.corner ?? '')) throw Error('xy 阶段 corner 必须为 left-up 或 left-down；右侧由组合形变镜像');
-    const frameDirectory = paths?.referenceDirectory ?? join(task, headStage === 'head-xy' ? 'nine-axis/step05_frames' : 'nine-axis/step03_frames');
+    const frameDirectory = paths?.referenceDirectory ?? join(task, headStage === 'head-xy' ? 'nine-axis/step04_frames' : 'nine-axis/step02_frames');
     const reference = xy ? join(paths?.referenceDirectory ?? directory, `${args.corner}.png`)
       : join(frameDirectory, `${stage ?? 'left'}.png`);
     const [x, y] = headStage ? headFitPose(headStage, args, scale) : [

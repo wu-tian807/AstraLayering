@@ -8,9 +8,9 @@ import { resolveBodyInput } from '../materials.ts';
 test('body preparation resolves saved head inputs under a task with spaces and Unicode', async t => {
   const root = await mkdtemp(join(tmpdir(), 'astra 身体 输入 '));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const savedDocument = 'nine-axis/step09_head-accessories/身体 画稿.kra';
+  const savedDocument = 'nine-axis/step08_head-accessories/身体 画稿.kra';
   const document = join(root, ...savedDocument.split('/'));
-  const model = join(root, 'nine-axis', 'step12_head-roll', 'deformers.json');
+  const model = join(root, 'nine-axis', 'step11_head-roll', 'deformers.json');
   await mkdir(dirname(document), { recursive: true });
   await mkdir(dirname(model), { recursive: true });
   await writeFile(document, '');

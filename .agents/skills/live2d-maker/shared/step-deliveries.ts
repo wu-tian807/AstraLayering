@@ -35,33 +35,32 @@ async function textureDeliveries(directory: string): Promise<string[]> {
 }
 async function nineAxisDeliveries(root: string, id: string, includeChildren: boolean): Promise<string[]> {
   const directory = join(root, id), files = (names: string[]) => names.map(name => join(directory, name));
-  if (id === 'step01_preparation') return [...files(['crop.json', 'deformers.json', 'source.json', 'export-record.json', 'head_parts_manifest.json']), ...await textureDeliveries(directory)];
-  if (id === 'step02_video') return files(['upper-body.png', 'crop.json', ...nineAxisGroups.map(g => `${g}.mp4`)]);
-  if (id === 'step03_frames' || id === 'step05_frames') return files(['selected-frames.json', ...id === 'step03_frames' ? ['views.json'] : [],
-    ...(id === 'step03_frames' ? nineAxisGroups : ['left-up', 'left-down']).flatMap(g => [`${g}.png`, `frames/${g}.png`])]);
-  if (id === 'step04_angles/video') return files(['left-up.mp4', 'left-down.mp4']);
-  if (id.startsWith('step04_angles/model/')) {
+  if (id === 'step01_video') return files(['upper-body.png', 'crop.json', ...nineAxisGroups.map(g => `${g}.mp4`)]);
+  if (id === 'step02_frames' || id === 'step04_frames') return files(['selected-frames.json', ...id === 'step02_frames' ? ['views.json'] : [],
+    ...(id === 'step02_frames' ? nineAxisGroups : ['left-up', 'left-down']).flatMap(g => [`${g}.png`, `frames/${g}.png`])]);
+  if (id === 'step03_angles/video') return files(['left-up.mp4', 'left-down.mp4']);
+  if (id.startsWith('step03_angles/model/')) {
     const group = id.split('/')[2];
     if ((nineAxisGroups as readonly string[]).includes(group)) return [...files(axisFiles(group)), ...await textureDeliveries(directory)];
   }
-  if (id === 'step04_angles/model') {
+  if (id === 'step03_angles/model') {
     const result = [...files(['deformers.json', 'axis-sources.json', 'source.json', 'merged/deformers.json', 'merged/axis-sources.json']), ...await textureDeliveries(directory), ...await textureDeliveries(join(directory, 'merged'))];
     if (includeChildren) for (const group of nineAxisGroups) result.push(...await nineAxisDeliveries(root, id + '/' + group, true));
     return [...new Set(result)];
   }
-  if (id === 'step04_angles') return includeChildren
+  if (id === 'step03_angles') return includeChildren
     ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
-  if (id === 'step06_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
-  if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];
-  if (id === 'step08_hair') return [...files(['hair.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step09_head-accessories') return [...files(['accessories.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step10_head-pitch/up' || id === 'step10_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
-  if (id === 'step10_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
+  if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
+  if (id === 'step06_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];
+  if (id === 'step07_hair') return [...files(['hair.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step08_head-accessories') return [...files(['accessories.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step09_head-pitch/up' || id === 'step09_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step09_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
     ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];
-  if (id === 'step14_head-coupling') return files(['coupling.json', 'source.json']);
-  if (id === 'step13_head-physics') return files(['physics.json', 'notes.md', 'source.json']);
-  if (id === 'step12_head-roll') return [...files(['deformers.json']), ...await textureDeliveries(directory)];
-  if (id === 'step11_head-angle-xy') return [...files(['head-xy.json', 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === 'step13_head-coupling') return files(['coupling.json', 'source.json']);
+  if (id === 'step12_head-physics') return files(['physics.json', 'notes.md', 'source.json']);
+  if (id === 'step11_head-roll') return [...files(['deformers.json']), ...await textureDeliveries(directory)];
+  if (id === 'step10_head-angle-xy') return [...files(['head-xy.json', 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   return [];
 }
 

@@ -107,9 +107,10 @@ export const sections = {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {
       const environment = loadWorkflowEnvironment();
-      const retryVideo = action === 'retry' && (!options.step || ['step02_video', 'step04_angles', 'step04_angles/video'].includes(options.step));
+      const retryVideo = action === 'retry' && (!options.step || ['step01_video', 'step03_angles', 'step03_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      if (options.krita && options.step !== headPhysicsStep && options.step !== headCouplingStep) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
+      const noKrita = ['step01_video', 'step02_frames', 'step03_angles/video', 'step04_frames', headPhysicsStep, headCouplingStep];
+      if (options.krita && !noKrita.includes(options.step ?? '')) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },
     async run(options) {
       const summary = await nineAxis(options);

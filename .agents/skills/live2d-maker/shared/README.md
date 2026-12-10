@@ -146,4 +146,4 @@ reviewer 每次新建、不保存；配置切换 harness 时丢弃原 thread，�
 - `outputX` 和 `outputY` 可使用本组的输出 ID 或 `groupId/outputId`。`sway` 从 `outputX` 所在的摆段或本组首段开始，未单独声明通道的段直接用摆角。`outputY` 与 `verticalAmplitude` 控制 Y 向起伏（像素）。锚点使用原画画布坐标，线段锚点使各发丝从各自发根平行摆动。
 - `rigid` 使用单点 `anchor` 作为枢轴。当前 X/Y 姿态下，部件及其随动投影绕该点旋转。指定的旋转通道按 `maxAngle` 缩放，默认使用本组首段。纵向通道为整件平移。
 - `checkPhysicsGeometry` 在九个 X/Y 姿态及相关通道的正负极值下，对比物理前后的网格，拒绝新增翻折并核对刚体网格边长。渲染顺序为 X/Y 关键形、随动原语、Z 轴旋转，原有投影裁切关系继续生效。
-- 工作台从 `nine-axis/step13_head-physics/physics.json` 只读加载配置。
+- 工作台从 `nine-axis/step12_head-physics/physics.json` 只读加载配置。
