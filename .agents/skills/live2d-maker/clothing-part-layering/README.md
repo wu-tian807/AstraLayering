@@ -27,7 +27,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
 
 1. 按 `--name` 读取同名人物 part 的 `references/simplified-subject.png` 与 `references/base-subject.png`，以及用于生成后处理的 `references/standard.png`。缺少时提示上游命令及放置路径。按穿衣图的画布、比例与位置提取换装衣物，输出透明 `references/clothing.png`。保留衣料、衣服自身附件、薄纱及正常开口，补全被遮住的衣料。 [preparation 提示词](../knowledge/clothing-part-layering/step01_preparation/prompts/preparation.md)
 2. `step08_initial` 查看纯衣服图与原穿衣角色，按外到内检查结构、建立顶层节点。纯衣服图是衣片轮廓与绘画标准，原角色用于判断穿插与随动关系。group 表示结构归属，绘制顺序由深度表表达。
-3. 每层沿用[人物分件的两步调度](../part-layering/README.md#逐层制作)。`step09_outline` 用衣服先验与纯衣服参考交付三态 SVG，完全遮挡的衣片直接绘制待重绘范围。已配准的透明提取图与正式 SVG 形体一致时可通过 `reuseExtraction=true` 交给衣服 Raster Step01 复用。`step12_children` 从已交付的 SVG 判断部件职责，登记直属子节点。绘制和拆分各自从 `main.initial` 开始，后续使用 `main.then` 的可重复 `layer` 轮次，并按待办 ID 加载 `prompts/groups/{group}/` 下存在的专项正文。
+3. 每层沿用[人物分件的两步调度](../part-layering/README.md#逐层制作)。`step09_outline` 用衣服先验与纯衣服参考交付三态 SVG，完全遮挡的衣片直接绘制待重绘范围。已配准的透明提取图与正式 SVG 形体一致时可通过 `reuseExtraction=true` 发布画布对齐的原生分辨率 `parts/<id>.png`，供衣服 Raster Step01 直接复用。`step12_children` 从已交付的 SVG 判断部件职责，登记直属子节点。绘制和拆分各自从 `main.initial` 开始，后续使用 `main.then` 的可重复 `layer` 轮次。
 4. 全树完成后，`step13_merge` 将终止衣片合成 `preview.svg`，按排序后的部件 ID 分配识别色。`step14_occlusion` 为全部终止衣片逐件、逐区域检查深度，保存 `occlusion.json` 和使用同一配色的深度预览。
 
 轮廓提取使用 `clothing_outline_image_model` 选择 API 生图模型，留空时可继承 API 类型的 `default_image_model`。Nano Banana 3 可通过 Vertex ADC 输出透明 PNG。轮廓工具可按需精确替换 `note` 中的原句，下一步读取更新后的职责说明。
@@ -50,6 +50,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
   step09_outline/<组>/         # 步骤标记与草稿 workspace/，子组嵌套为 <父>/children/<名>
   step12_children/<组>/        # children.json，使用同样的嵌套规则
   parts/<id>.svg               # 完整的三态 SVG，供绘画读取
+  parts/<id>.png               # 可选：批准复用时的画布对齐原生分辨率透明提取图
   step13_merge/                # 合并步骤标记
   step14_occlusion/preview.svg
   agents/sessions/<role>.json  # initial、draw、groups、occlusion

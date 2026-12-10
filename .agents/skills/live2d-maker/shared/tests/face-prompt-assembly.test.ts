@@ -26,9 +26,17 @@ for (const [step, initialFiles, continuation, assets, boards] of [
   assert.equal(layer.repeat, true);
   for (const [round, files] of [[initial, initialFiles], [layer, [continuation]]] as const) {
     assert.deepEqual(knowledge.files('main', groups, round), [...files, reference].map(file => join(knowledge.directory, 'prompts', file)));
-    const layerContext = 'fixture-layer-context';
-    const prompt = knowledge.render('main', { layer_context: layerContext }, { taskRoot, groups, round });
-    assert.equal(prompt.split(layerContext).length - 1, 1);
+    const values = {
+      width: '1086', height: '1448', layer_depth: '02',
+      layer_todo: 'face/face_base, hair/back_hair',
+      layer_groups: '- face/face_base (part, todo)\n- hair/back_hair (part, todo)',
+    };
+    const prompt = knowledge.render('main', values, { taskRoot, groups, round });
+    assert.equal(prompt.split(values.layer_todo).length - 1, 1);
+    assert.equal(prompt.split(values.layer_groups).length - 1, 1);
+    assert.ok(prompt.includes('1086'));
+    assert.ok(prompt.includes('1448'));
+    assert.ok(prompt.includes('depth02'));
     assert.ok(prompt.includes(join(taskRoot, 'part-layering/references/base-subject.png')));
     for (const path of [...assets.map(asset => join(taskRoot, asset)), ...boards.map(board => join(knowledge.directory, 'references', board))]) {
       assert.equal(prompt.split(path).length - 1, round === initial ? 1 : 0, path);
@@ -38,12 +46,20 @@ for (const [step, initialFiles, continuation, assets, boards] of [
 });
 
 test('衣服的初始与续轮均注入纯衣服与穿衣参考', () => {
-  const layerContext = 'fixture-layer-context';
+  const values = {
+    width: '1086', height: '1448', layer_depth: '01',
+    layer_todo: 'fixture-layer-todo',
+    layer_groups: '- jacket (group, todo)',
+  };
   for (const step of ['step09_outline', 'step12_children']) {
     const knowledge = stepKnowledge('clothing-part-layering', step);
     for (const round of knowledge.rounds('main')) {
-      const prompt = knowledge.render('main', { layer_context: layerContext }, { taskRoot, groups: ['jacket'], round });
-      assert.equal(prompt.split(layerContext).length - 1, 1);
+      const prompt = knowledge.render('main', values, { taskRoot, groups: ['jacket'], round });
+      assert.equal(prompt.split(values.layer_todo).length - 1, 1);
+      assert.equal(prompt.split(values.layer_groups).length - 1, 1);
+      assert.ok(prompt.includes('1086'));
+      assert.ok(prompt.includes('1448'));
+      assert.ok(prompt.includes('depth01'));
       for (const path of [
         join(taskRoot, 'clothing-part-layering/references/clothing.png'),
         join(taskRoot, 'part-layering/references/simplified-subject.png'),
@@ -72,7 +88,7 @@ test('组通配块按组展开，逐组值覆盖通用值，空匹配省略', as
   await write('prompts/generic.md', 'generic:{width}\n');
   await write('prompts/between.md', 'between:{height}\n');
   await write('prompts/groups/body/generic.md', 'legacy override\n');
-  await write('prompts/groups/body/one.md', '{group_id}|{width}|{height}|{uri:parts/{group_dir}/depth{layer_depth}.svg}\n');
+  await write('prompts/groups/body/one.md', '{group_id}|{width}|{height}|{uri:parts/{group_id}/depth{layer_depth}.svg}\n');
   await write('prompts/groups/body/nested/two.md', '{reference:step09_outline/references/one.png}\n');
   await write('prompts/groups/face/ears/nested/two.md', '{group_id}|{width}|{height}\n');
   await write('prompts/groups/body/last.md', 'last:{group_id}\n');
@@ -83,7 +99,7 @@ test('组通配块按组展开，逐组值覆盖通用值，空匹配省略', as
     'prompts/groups/face/ears/nested/two.md', 'prompts/between.md', 'prompts/groups/body/last.md',
   ].map(path => join(knowledge.directory, path)));
   const values = { width: '1086', height: '1448' };
-  const groupValues = (group: string) => ({ group_id: group, group_dir: group, layer_depth: '02', width: '320' });
+  const groupValues = (group: string) => ({ group_id: group, layer_depth: '02', width: '320' });
   const prompt = knowledge.render('main', values, { taskRoot, groups, groupValues });
   const path = join(taskRoot, 'parts/body/depth02.svg');
   assert.deepEqual(prompt.match(/^.+$/gm), [

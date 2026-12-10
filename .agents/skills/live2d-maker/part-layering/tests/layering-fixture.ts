@@ -63,11 +63,40 @@ export async function callTool(task: AgentTask, name: string, value: unknown) {
   return tool.execute(value, signal);
 }
 export function layerInputs(task: AgentTask) {
-  const block = task.prompt.match(/^\{(?:\n[\s\S]*?^\})?$/m);
-  if (!block) throw new Error('Missing layer_context');
-  return JSON.parse(block[0]) as {
-    reference: string; depth: number; todo?: string[];
-    groups: { id: string; draft: string; extraction: string; completedSvg: string; hiddenInReference: boolean; submitted: boolean }[];
+  const depthMatch = task.prompt.match(/depth(\d+)/);
+  if (!depthMatch) throw new Error('Missing layer depth');
+  const referenceMatch = task.prompt.match(/(?:[A-Za-z]:\\|\/)[^\r\n]*?(?:base-subject|clothing)\.png/);
+  const groups: {
+    id: string; draft: string; extraction: string; completedSvg: string;
+    hiddenInReference: boolean; outOfParent: boolean; submitted: boolean; todo: boolean;
+  }[] = [];
+  for (const line of task.prompt.split(/\r?\n/)) {
+    const header = /^- ([a-z][a-z0-9_]*(?:\/[a-z][a-z0-9_]*)*) \(([^)]+)\)$/.exec(line);
+    if (header) {
+      const flags = header[2].split(',').map(part => part.trim());
+      groups.push({
+        id: header[1], draft: '', extraction: '', completedSvg: '',
+        hiddenInReference: flags.includes('hiddenInReference'),
+        outOfParent: flags.includes('outOfParent'),
+        submitted: flags.includes('submitted'),
+        todo: flags.includes('todo'),
+      });
+      continue;
+    }
+    const field = /^  - ([a-zA-Z]+): (.*)$/.exec(line);
+    const current = groups.at(-1);
+    if (field && current) {
+      if (field[1] === 'draft') current.draft = field[2];
+      else if (field[1] === 'extraction') current.extraction = field[2];
+      else if (field[1] === 'completedSvg') current.completedSvg = field[2];
+    }
+  }
+  if (!groups.length) throw new Error('Missing layer groups');
+  return {
+    reference: referenceMatch ? referenceMatch[0].trim() : '',
+    depth: Number(depthMatch[1]) - 1,
+    todo: groups.filter(group => group.todo).map(group => group.id),
+    groups,
   };
 }
 async function observe(task: AgentTask, path: string, modes = ['svg', 'blend']) {

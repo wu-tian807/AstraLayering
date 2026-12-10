@@ -26,7 +26,7 @@
 | 共用工具说明 | `knowledge/shared/tools/<name>/description.md` |
 | 步骤专用说明 | `knowledge/<section>/<stepNN>/tools/<name>/description.md` |
 
-启动检查核对声明、schema 和实现；`write_outline_svg`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
+启动检查核对声明、schema 和实现；`submit_part_svg`、`submit_layer_groups`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
 
 生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。人物和衣服的轮廓步骤在各 harness 中直接注册 API 生图函数。其他生图步骤按 harness 注册共用函数或启用 Codex 原生工具，后者使用自定义服务时经补丁路由。
 
@@ -84,7 +84,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 九轴头发的 `main` 和 raster 的 `review.repair` 可在 `initial` 后声明可选的 `then`。每项形如 `{ "id": "finish", "prompts": ["prompts/收尾.md"] }`，组内文件按顺序拼成一次指令。各轮使用同一制作会话，进度沿用本次开始时的文件列表和轮次顺序。Raster review 每次只读取 `review.initial`，独立启动会话。多轮返修的最后一轮交付正式返修结果。
 
-人物和衣服的轮廓、直属拆分步骤用 `main.initial` 开始角色会话，以 `main.then` 最后一项的 `repeat: true` 声明可重复轮次。每次取当前层的待办节点，将 `prompts/groups/{group}/文件名.md` 按完整 ID 展开。匹配到的专项文件按声明顺序附加到通用正文，缺少专项文件时略过。
+人物和衣服的轮廓、直属拆分步骤用 `main.initial` 开始角色会话并加载统一部位先验，以 `main.then` 最后一项的 `repeat: true` 声明可重复的逐层轮次。若自定义 knowledge 在 `agent.json` 中声明了 `prompts/groups/{group}/文件名.md`，则按当前待办 ID 展开并附加到通用正文，缺少专项文件时略过。
 
 每次调用绑定启动时的知识目录；同进程的其他调用不能改变它。Web 全局设置只提供新任务默认值，总控在任务根 run.json 保存本任务的 knowledge、Krita 等参数，已有任务可单独修改，section 每次接收这些启动值。
 
@@ -95,10 +95,12 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | 变量 | 含义 |
 | --- | --- |
 | `{input}` | 用户上传的原图（扩展名不固定）。 |
-| `{group_id}`、`{group_dir}`、`{layer_depth}` | 当前组 ID、组在产物中的目录（含 `children/`）、层号。 |
+| `{group_id}` | 方向或单组作用域步骤的当前标识（如头部九轴的方向名）。 |
+| `{layer_depth}` | 分层循环当前层号（如 `01`、`02`）。 |
+| `{layer_todo}` | 本轮轮廓或直属拆分的待处理节点 ID 列表。 |
+| `{layer_groups}` | 本层各节点的明细列表（种类、状态标记、note 及相关路径）。 |
 | `{review_round}` | 当前 review 轮次；返修据此读取对应 review 文件。 |
 | `{width}`、`{height}` | 画布尺寸。 |
-| `{layer_context}` | 本轮轮廓或直属拆分的参考、画布、分组和待办数据。 |
 
 任务产物路径写成相对任务根目录的 `{uri:…}`，渲染为绝对路径。`{reference:…}`、`{shared_reference:…}` 指向 knowledge 自带的参考文件。Raster 返修指向对应轮次的 `review-NN.md`。
 

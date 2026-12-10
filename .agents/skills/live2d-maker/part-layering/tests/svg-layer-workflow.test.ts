@@ -135,7 +135,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
             throw new Error('fixture interrupted');
           }
           assert.ok(task.resumeContext?.includes(stepKnowledge('part-layering', 'step09_outline').reference('face/complete-faces.png')));
-          assert.doesNotMatch(task.resumeContext!, /^\{\s*$/m);
+          assert.doesNotMatch(task.resumeContext!, /^- [a-z]/m);
           await call(task, 'trace_part_alpha', { groupId: 'body' });
           assert.equal(fetchMock.mock.callCount(), 1);
           const revised = await generate(task, 'body', expectedGuidance[1]);
@@ -149,7 +149,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           await bake(task, 'body', { regenerate: [box(74, 18, 8, 32)], erase: [box(20, 21, 5, 6)] });
         } else {
           assert.ok(task.resumeContext?.includes(stepKnowledge('part-layering', 'step09_outline').reference('face/complete-faces.png')));
-          assert.doesNotMatch(task.resumeContext!, /^\{\s*$/m);
+          assert.doesNotMatch(task.resumeContext!, /^- [a-z]/m);
           await call(task, 'copy_parent_region', { groupId: 'body/torso', directReason: 'straight boundary across the parent', keep: [box(0, 0, 68, 100)] });
           await bake(task, 'body/torso', { erase: [box(32, 30, 2, 2)] });
           await assert.rejects(call(task, 'edit_part_svg', { groupId: 'body/seam', preserve: [box(54, 57, 6, 2)] }), /directReason/);

@@ -16,7 +16,7 @@ import { taskRootOf } from '../task-paths.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { artifactPath, readJson, readOptional, svgHash } from './artifact-facts.ts';
 import { createBitmapTool } from './bitmap-tool.ts';
-import { groupValues, partKnowledge } from './group-prompts.ts';
+import { partKnowledge } from './group-prompts.ts';
 import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, writeAtomic, type GroupStore } from './groups.ts';
 import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts';
 import type { PartRoleSession } from './role-session.ts';
@@ -50,24 +50,40 @@ function parameters(value: unknown, keys: readonly string[]): Record<string, unk
   return value as Record<string, unknown>;
 }
 
-function layerGroups(context: SvgLayerContext, entries: LayerEntry[], drawing = false) {
+function formatLayerGroups(context: SvgLayerContext, entries: LayerEntry[], pendingIds: readonly string[], drawing = false): string {
+  const pending = new Set(pendingIds);
   return entries.map(({ group, parent }) => {
     const { draft, incoming, output } = outlinePaths(context.directory, group.id);
-    return {
-      id: group.id, kind: group.kind ?? 'group', note: group.note,
-      hiddenInReference: group.hiddenInReference ?? false, outOfParent: group.outOfParent ?? false,
-      ...(parent && { parentId: parent.id, parentSvg: artifactPath(context.directory, parent.id, 'completion') }),
-      ...(drawing ? { draft, extraction: incoming, final: output,
-        submitted: group.steps.outline.status === 'completed' } : { completedSvg: output }),
-    };
-  });
+    const status = group.steps.outline.status === 'completed' ? ['submitted']
+      : pending.has(group.id) ? ['todo'] : [];
+    const flags = [
+      group.kind ?? 'group',
+      ...(drawing ? status : []),
+      ...(group.hiddenInReference ? ['hiddenInReference'] : []),
+      ...(group.outOfParent ? ['outOfParent'] : []),
+    ];
+    const lines = [`- ${group.id} (${flags.join(', ')})`];
+    if (group.note) lines.push(`  - note: ${group.note}`);
+    if (parent) {
+      lines.push(`  - parentId: ${parent.id}`);
+      lines.push(`  - parentSvg: ${artifactPath(context.directory, parent.id, 'completion')}`);
+    }
+    if (drawing) {
+      lines.push(`  - draft: ${draft}`);
+      lines.push(`  - extraction: ${incoming}`);
+      lines.push(`  - final: ${output}`);
+    } else {
+      lines.push(`  - completedSvg: ${output}`);
+    }
+    return lines.join('\n');
+  }).join('\n');
 }
 
 function knownTool(name: string, execute: FunctionTool['execute']): FunctionTool {
   return { ...toolDefinition(name), execute };
 }
 
-function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: number, values: object,
+function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: number, entries: LayerEntry[],
   pendingIds: string[], tools: FunctionTool[], outputDirectory: string): AgentTask {
   const knowledge = partKnowledge(context.profile, stage);
   const rounds = knowledge.rounds('main');
@@ -76,19 +92,19 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
   if (!round) throw new Error(`${context.profile.id}/${stage} 缺少分层提示词轮次`);
   const depthName = layerItem(depth);
   const baseValues = {
-    layer_context: JSON.stringify({ reference: context.reference, canvas: context.canvas, ...values }, null, 2),
     width: String(context.canvas.width),
     height: String(context.canvas.height),
     layer_depth: depthName.slice('depth'.length),
+    layer_todo: pendingIds.join(', '),
+    layer_groups: formatLayerGroups(context, entries, pendingIds, stage === 'outline'),
   };
   const taskRoot = taskRootOf(context.directory);
   return {
     step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory, shell: false,
     name: `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${depthName}`,
-    prompt: knowledge.render('main', baseValues, {
-      taskRoot, round, groups: pendingIds, groupValues: id => groupValues(id, context.canvas),
-    }),
-    ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_context: '' }, { taskRoot, round: rounds[0] }) }),
+    prompt: knowledge.render('main', baseValues, { taskRoot, round, groups: pendingIds }),
+    ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_todo: '', layer_groups: '' },
+      { taskRoot, round: rounds[0] }) }),
     tools: knowledge.tools('main', tools),
   };
 }
@@ -146,7 +162,7 @@ export async function groupSvgLayer(context: SvgLayerContext, entries: LayerEntr
     } finally { writing.delete(id); }
   });
   await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
-    task: task(context, 'children', depth, { depth, groups: layerGroups(context, entries) },
+    task: task(context, 'children', depth, entries,
       [...pending], [preview, createBitmapTool(context.directory, observationDirectory), submit], outputDirectory),
     check() {
       if (!pending.size) return;
@@ -325,9 +341,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     return textResult({ path: paths.output, reuseExtraction: !!approved,
       ...(approved && { reuseImagePath: paths.publishedImage }), remaining: [...pending.keys()] });
   }));
-  const groups = layerGroups(context, layer, true);
   await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
-    task: task(context, 'outline', depth, { depth, groups, todo: [...pending.keys()] }, [...pending.keys()],
+    task: task(context, 'outline', depth, layer, [...pending.keys()],
       [imagegen, trace, edit, copy, preview, groupNote, submit, createSvgReadTool(context.directory),
         createBitmapTool(context.directory, observationDirectory)], outputDirectory),
     check() {

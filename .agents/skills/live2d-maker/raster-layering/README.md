@@ -41,7 +41,7 @@ step01 交付时的结构诊断失败只记为“结构检查提示”，不阻�
 
 素体未换装（见 [总控](../workflow/README.md#姿态与参考)）时，step03 不调用 agent，直接把 step02 的 KRA 与 PNG 复制为 step03 成果，并标记为已完成。
 
-每步从上一步成果另存到自己的 stepNN 目录，保留原尺寸、各阶段工程和报告。step01 先检查工作区 `reused-parts/` 中经验证的上游 PNG，按清单定位并复用。需要补绘或重绘的部件用 `prepare_part_reference` 取得颜色参考和控制图，再生图、配准和修画。step01 对可见形体、画风、隐藏结构和接缝负责，使用 `edit_groups`、`edit_occlusion` 保存分组、归属与深度修正并同步对应上游和当前工程。一个逻辑 part 可有多个绘画深度，实际拆层与指纹同步见 [shared](../shared/README.md#多深度与上游修正)。
+每步从上一步成果另存到自己的 stepNN 目录，保留原尺寸、各阶段工程和报告。step01 启动时将上游已发布的终止部件 `parts/<id>.png` 直接预置到工作区 `reused-parts/<id>.png`，绘制时直接按同名文件检查并复用。需要补绘或重绘的部件用 `prepare_part_reference` 取得颜色参考和控制图，再生图、配准和修画。step01 对可见形体、画风、隐藏结构和接缝负责，使用 `edit_groups`、`edit_occlusion` 保存分组、归属与深度修正并同步对应上游和当前工程。一个逻辑 part 可有多个绘画深度，实际拆层与指纹同步见 [shared](../shared/README.md#多深度与上游修正)。
 
 step01 的优化主要依靠 reviewer 的框选结果：reviewer 看图确认确定问题，通过 `annotate_review_regions` 生成带编号框、图层说明与同坐标局部对照，返修按这些框逐项修复。可使用本部件自己的原图可见像素覆盖，补绘与覆盖区靠画笔修自然，其他部件的像素各自保留归属。
 

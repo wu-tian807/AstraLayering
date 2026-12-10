@@ -116,7 +116,7 @@ Gemini 4 Neon 和 Hydrogen 支持 `low`、`medium`、`high`、`xhigh`。Carbon �
 
 配置路径相对于 skill 根目录。三种 CLI 复用支持的本机登录；文件型登录改变后下一次调用同步，继续原会话。动态认证由 CLI 和认证命令自身取值，支持范围与升级行为见 [Harness 登录与会话契约](../shared/README.md#harness-登录与会话契约)。启动会报告缺失条件，由 agent 与用户确认安装、登录或改选模型的方案。
 
-例如，将人物和衣服的轮廓绘制与返修改为 Terra：
+例如，将人物和衣服的轮廓与补形改为 Terra：
 
 ```dotenv
 part_draw_agent_model=gpt-6.1-terra-medium
