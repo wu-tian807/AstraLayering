@@ -1,0 +1,66 @@
+{
+  "Version": "1.0",
+  "Name": "black-pink-doll",
+  "ParameterSettings": [
+    {
+      "Name": "Head Angle X",
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamAngleX",
+      "InputRangeLower": -30,
+      "InputRangeUpper": 30,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 2
+    },
+    {
+      "Name": "Head Angle Y",
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamAngleY",
+      "InputRangeLower": -30,
+      "InputRangeUpper": 30,
+      "OutputRangeLower": -25,
+      "OutputRangeUpper": 25,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 2
+    },
+    {
+      "Name": "Head Angle Z (coupled)",
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamAngleZ",
+      "InputRangeLower": -15,
+      "InputRangeUpper": 15,
+      "OutputRangeLower": -11.1,
+      "OutputRangeUpper": 11.1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 2
+    },
+    {
+      "Name": "ParamFollowYaw",
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamFollowYaw",
+      "InputRangeLower": -30,
+      "InputRangeUpper": 30,
+      "OutputRangeLower": -1,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 2
+    },
+    {
+      "Name": "ParamFollowDiagonal",
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamFollowDiagonal",
+      "InputRangeLower": -15,
+      "InputRangeUpper": 15,
+      "OutputRangeLower": -1,
+      "OutputRangeUpper": 1,
+      "ClampInput": true,
+      "ClampOutput": true,
+      "Smoothing": 2
+    }
+  ]
+}

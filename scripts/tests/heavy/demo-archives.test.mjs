@@ -71,11 +71,8 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   assert.equal(run.runner, undefined);
 
   const project = await studioProject(join(root, base), 'pink-doll', join(root, 'demos'), 'mask');
-  assert.equal(project.nineAxis.available, true);
-  assert.equal(project.nineAxis.stage, 'headRoll');
-  assert.equal(project.bodyNineAxis.available, true);
-  assert.equal(project.bodyNineAxis.stage, 'bodyZ');
-  const model = await json(base + '/' + project.nineAxis.path);
+  assert.equal(project.rig.available, false, 'unmigrated legacy Pink Doll archive is not loaded as Cubism v3 rig');
+  const model = await json(base + '/nine-axis/step12_head-roll/deformers.json');
   assert.deepEqual(model.parameters.filter(parameter => parameter.id === 'ParamAngleZ').map(({ min, max }) => [min, max]), [[-15, 15]]);
   assert.equal(model.secondaryCoupling?.headXYToZ, 0.9, 'Pink Doll archives the updated diagonal head roll gain');
   assert.equal(model.source.document, 'nine-axis/step09_head-accessories/character-nine-axis.kra');
@@ -94,7 +91,7 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   }
 });
 
-test('Black Pink Doll export opens completed head nine-axis through roll, physics, and coupling', async () => {
+test('Black Pink Doll export opens migrated Cubism Core v3 head nine-axis with physics3 and vtube.json', async () => {
   const base = 'demos/black-pink-doll';
   const run = await json(base + '/run.json');
   assert.equal(run.status, 'completed');
@@ -104,25 +101,34 @@ test('Black Pink Doll export opens completed head nine-axis through roll, physic
   assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
 
   const project = await studioProject(join(root, base), 'black-pink-doll', join(root, 'demos'), 'mask');
-  assert.equal(project.nineAxis.available, true);
-  assert.equal(project.nineAxis.stage, 'headRoll');
-  assert.equal(project.bodyNineAxis.available, false);
+  assert.equal(project.rig.available, true);
+  assert.equal(project.rig.path, 'nine-axis/step14_head-cubism-v3/deformers.json');
+  assert.equal(project.physics.available, true);
+  assert.equal(project.physics.path, 'nine-axis/step14_head-cubism-v3/physics.json');
+  assert.equal(project.vtube.available, true);
+  assert.equal(project.vtube.path, 'nine-axis/step14_head-cubism-v3/vtube.json');
 
   for (const file of [
     'manifest.json', 'input/original.png',
     'character-assembly/step01/character-assembled.kra',
     'shadow/step01_mask/character-shadowed.kra',
-    'nine-axis/step09_head-accessories/character-nine-axis.kra',
-    'nine-axis/step12_head-roll/deformers.json',
-    'nine-axis/step13_head-physics/physics.json',
-    'nine-axis/step14_head-coupling/coupling.json',
+    'nine-axis/step14_head-cubism-v3/character.kra',
+    'nine-axis/step14_head-cubism-v3/deformers.json',
+    'nine-axis/step14_head-cubism-v3/parameters.json',
+    'nine-axis/step14_head-cubism-v3/physics.json',
+    'nine-axis/step14_head-cubism-v3/vtube.json',
+    'nine-axis/step14_head-cubism-v3/forms/head-xy.json',
+    'nine-axis/step14_head-cubism-v3/forms/source-axes.json',
+    'nine-axis/step14_head-cubism-v3/forms/head-roll.json',
+    'nine-axis/step14_head-cubism-v3/forms/hair-physics.json',
   ]) {
     assert.ok((await stat(join(root, base, file))).size > 0, file);
   }
 
   const view = await snapshot(join(root, base), 'black-pink-doll', join(root, 'demos'));
   assert.deepEqual(view.errors, []);
-  const nineAxis = view.sections.find(section => section.id === 'nine-axis');
-  assert.equal(nineAxis.status, 'done');
-  assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
+  for (const id of ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow']) {
+    const section = view.sections.find(section => section.id === id);
+    assert.equal(section?.status, 'done', `${id} should remain done`);
+  }
 });

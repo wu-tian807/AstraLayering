@@ -1,0 +1,2593 @@
+{
+  "fps": 60,
+  "gravity": [
+    0,
+    1
+  ],
+  "wind": [
+    0,
+    0
+  ],
+  "version": 2,
+  "kind": "physics3",
+  "groups": [
+    {
+      "id": "fringe",
+      "name": "额前宽刘海与银白主束",
+      "normalization": {
+        "position": {
+          "minimum": -2.95,
+          "default": 0,
+          "maximum": 2.95
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 24.406779661016948
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 27.52293577981651
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 2.477064220183486
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "radius": 7,
+          "delay": 1,
+          "mobility": 0.8892516612571161,
+          "acceleration": 0.7142857142857143
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_fringe_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_fringe_0",
+      "name": "ParamLift_fringe_0",
+      "normalization": {
+        "position": {
+          "minimum": -0.72,
+          "default": 0,
+          "maximum": 0.72
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8512101360948167,
+          "acceleration": 2.251340150016432
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_fringe_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "fringe-arc",
+      "name": "中央银白窄弧刘海",
+      "normalization": {
+        "position": {
+          "minimum": -3.2,
+          "default": 0,
+          "maximum": 3.2
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 25.625
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 25.688073394495415
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 2.311926605504587
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            6
+          ],
+          "radius": 6,
+          "delay": 1,
+          "mobility": 0.9005721458766187,
+          "acceleration": 0.8437500000000001
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_fringe-arc_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_fringe-arc_0",
+      "name": "ParamLift_fringe-arc_0",
+      "normalization": {
+        "position": {
+          "minimum": -0.82,
+          "default": 0,
+          "maximum": 0.82
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8613332432246856,
+          "acceleration": 2.2644958105358626
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_fringe-arc_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "cheek-locks",
+      "name": "双侧贴颊发束",
+      "normalization": {
+        "position": {
+          "minimum": -6.05,
+          "default": 0,
+          "maximum": 6.05
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 14.214876033057852
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 46.78899082568807
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 4.211009174311926
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            12
+          ],
+          "radius": 12,
+          "delay": 1,
+          "mobility": 0.9043775759015692,
+          "acceleration": 0.4829931972789116
+        },
+        {
+          "position": [
+            0,
+            21.974411983485467
+          ],
+          "radius": 9.974411983485465,
+          "delay": 1,
+          "mobility": 0.8762118112919911,
+          "acceleration": 0.542624190340909
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_cheek-locks_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_cheek-locks_1",
+          "vertexIndex": 2,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_cheek-locks_0",
+      "name": "ParamLift_cheek-locks_0",
+      "normalization": {
+        "position": {
+          "minimum": -0.86,
+          "default": 0,
+          "maximum": 0.86
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8680632509186751,
+          "acceleration": 2.1200237693948054
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_cheek-locks_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_cheek-locks_1",
+      "name": "ParamLift_cheek-locks_1",
+      "normalization": {
+        "position": {
+          "minimum": -2.86,
+          "default": 0,
+          "maximum": 2.86
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 30.06993006993007,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_cheek-locks_0",
+          "type": "x",
+          "weight": 69.93006993006993,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8652839015123345,
+          "acceleration": 1.7890235528045793
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_cheek-locks_1",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "side-curtains",
+      "name": "外层宽侧发",
+      "normalization": {
+        "position": {
+          "minimum": -10.5,
+          "default": 0,
+          "maximum": 10.5
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 9.142857142857142
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 70.64220183486238
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 6.357798165137614
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9178236584551654,
+          "acceleration": 0.39181286549707606
+        },
+        {
+          "position": [
+            0,
+            27
+          ],
+          "radius": 11,
+          "delay": 1,
+          "mobility": 0.8290324193681942,
+          "acceleration": 0.635391626602564
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_side-curtains_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_side-curtains_1",
+          "vertexIndex": 2,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_side-curtains_0",
+      "name": "ParamLift_side-curtains_0",
+      "normalization": {
+        "position": {
+          "minimum": -0.96,
+          "default": 0,
+          "maximum": 0.96
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8884851049972651,
+          "acceleration": 1.7351274778699235
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_side-curtains_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_side-curtains_1",
+      "name": "ParamLift_side-curtains_1",
+      "normalization": {
+        "position": {
+          "minimum": -2.96,
+          "default": 0,
+          "maximum": 2.96
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 32.432432432432435,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_side-curtains_0",
+          "type": "x",
+          "weight": 67.56756756756756,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8897166856881059,
+          "acceleration": 1.4174315151688148
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_side-curtains_1",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "back-curtain",
+      "name": "贴头后发底与低垂自由梢",
+      "normalization": {
+        "position": {
+          "minimum": -12,
+          "default": 0,
+          "maximum": 12
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 8.75
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 91.74311926605503
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 8.256880733944953
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            18
+          ],
+          "radius": 18,
+          "delay": 1,
+          "mobility": 0.9197607779977071,
+          "acceleration": 0.35714285714285715
+        },
+        {
+          "position": [
+            0,
+            32.0625
+          ],
+          "radius": 14.0625,
+          "delay": 1,
+          "mobility": 0.8345367442241062,
+          "acceleration": 0.5752354452054795
+        },
+        {
+          "position": [
+            0,
+            37.5703125
+          ],
+          "radius": 5.5078125,
+          "delay": 1,
+          "mobility": 0.9055721458766187,
+          "acceleration": 0.3203125
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_back-curtain_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_back-curtain_1",
+          "vertexIndex": 2,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_back-curtain_2",
+          "vertexIndex": 3,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_back-curtain_0",
+      "name": "ParamLift_back-curtain_0",
+      "normalization": {
+        "position": {
+          "minimum": -1.05,
+          "default": 0,
+          "maximum": 1.05
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8937252358994757,
+          "acceleration": 1.5846127843132507
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_back-curtain_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_back-curtain_1",
+      "name": "ParamLift_back-curtain_1",
+      "normalization": {
+        "position": {
+          "minimum": -3.05,
+          "default": 0,
+          "maximum": 3.05
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 34.42622950819673,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_back-curtain_0",
+          "type": "x",
+          "weight": 65.57377049180329,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8959339953502935,
+          "acceleration": 1.3059911680495304
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_back-curtain_1",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_back-curtain_2",
+      "name": "ParamLift_back-curtain_2",
+      "normalization": {
+        "position": {
+          "minimum": -5.05,
+          "default": 0,
+          "maximum": 5.05
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 20.792079207920793,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_back-curtain_0",
+          "type": "x",
+          "weight": 39.603960396039604,
+          "reflect": false
+        },
+        {
+          "param": "ParamLift_back-curtain_1",
+          "type": "x",
+          "weight": 39.603960396039604,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.894078181334306,
+          "acceleration": 1.1338693156847057
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_back-curtain_2",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "tail-main",
+      "name": "双马尾贴臂长主束",
+      "normalization": {
+        "position": {
+          "minimum": -16,
+          "default": 0,
+          "maximum": 16
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 7.124999999999999
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 91.74311926605503
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 8.256880733944953
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            21
+          ],
+          "radius": 21,
+          "delay": 1,
+          "mobility": 0.9314696543423691,
+          "acceleration": 0.3697916666666667
+        },
+        {
+          "position": [
+            0,
+            37.421796875
+          ],
+          "radius": 16.421796875,
+          "delay": 1,
+          "mobility": 0.8455941113310403,
+          "acceleration": 0.6064943635844748
+        },
+        {
+          "position": [
+            0,
+            44.993141796874994
+          ],
+          "radius": 7.571344921874999,
+          "delay": 1,
+          "mobility": 0.9192825590312288,
+          "acceleration": 0.3440848859126984
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_tail-main_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_tail-main_1",
+          "vertexIndex": 2,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_tail-main_2",
+          "vertexIndex": 3,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-main_0",
+      "name": "ParamLift_tail-main_0",
+      "normalization": {
+        "position": {
+          "minimum": -1.14,
+          "default": 0,
+          "maximum": 1.14
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9012587480288994,
+          "acceleration": 1.6481714153408689
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-main_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-main_1",
+      "name": "ParamLift_tail-main_1",
+      "normalization": {
+        "position": {
+          "minimum": -3.1399999999999997,
+          "default": 0,
+          "maximum": 3.1399999999999997
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 36.30573248407643,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_tail-main_0",
+          "type": "x",
+          "weight": 63.69426751592357,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8997835960765924,
+          "acceleration": 1.3599395451530398
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-main_1",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-main_2",
+      "name": "ParamLift_tail-main_2",
+      "normalization": {
+        "position": {
+          "minimum": -5.14,
+          "default": 0,
+          "maximum": 5.14
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 22.17898832684825,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_tail-main_0",
+          "type": "x",
+          "weight": 38.91050583657588,
+          "reflect": false
+        },
+        {
+          "param": "ParamLift_tail-main_1",
+          "type": "x",
+          "weight": 38.91050583657588,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.899681033231313,
+          "acceleration": 1.1537878431739301
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-main_2",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "tail-outer",
+      "name": "双马尾外翻回弯束",
+      "normalization": {
+        "position": {
+          "minimum": -15.5,
+          "default": 0,
+          "maximum": 15.5
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 7.612903225806452
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 91.74311926605503
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 8.256880733944953
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            19
+          ],
+          "radius": 19,
+          "delay": 1,
+          "mobility": 0.9334355745429314,
+          "acceleration": 0.3333333333333333
+        },
+        {
+          "position": [
+            0,
+            33.2037
+          ],
+          "radius": 14.203700000000001,
+          "delay": 1,
+          "mobility": 0.8458972909177321,
+          "acceleration": 0.5673891552029914
+        },
+        {
+          "position": [
+            0,
+            40.54441095178008
+          ],
+          "radius": 7.340710951780078,
+          "delay": 1,
+          "mobility": 0.9167867442241062,
+          "acceleration": 0.32466404299525975
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_tail-outer_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_tail-outer_1",
+          "vertexIndex": 2,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSwing_tail-outer_2",
+          "vertexIndex": 3,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-outer_0",
+      "name": "ParamLift_tail-outer_0",
+      "normalization": {
+        "position": {
+          "minimum": -1.18,
+          "default": 0,
+          "maximum": 1.18
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9063744994815032,
+          "acceleration": 1.4882727129476905
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-outer_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-outer_1",
+      "name": "ParamLift_tail-outer_1",
+      "normalization": {
+        "position": {
+          "minimum": -3.1799999999999997,
+          "default": 0,
+          "maximum": 3.1799999999999997
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 37.106918238993714,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_tail-outer_0",
+          "type": "x",
+          "weight": 62.89308176100629,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.905770526275003,
+          "acceleration": 1.2474166451336828
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-outer_1",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_tail-outer_2",
+      "name": "ParamLift_tail-outer_2",
+      "normalization": {
+        "position": {
+          "minimum": -5.18,
+          "default": 0,
+          "maximum": 5.18
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 22.77992277992278,
+          "reflect": true
+        },
+        {
+          "param": "ParamLift_tail-outer_0",
+          "type": "x",
+          "weight": 38.610038610038615,
+          "reflect": false
+        },
+        {
+          "param": "ParamLift_tail-outer_1",
+          "type": "x",
+          "weight": 38.610038610038615,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9037774230432641,
+          "acceleration": 1.0741813666603122
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_tail-outer_2",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ahoge",
+      "name": "环形上翘呆毛",
+      "normalization": {
+        "position": {
+          "minimum": -7.2,
+          "default": 0,
+          "maximum": 7.2
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 14.444444444444445
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 19.266055045871557
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 1.73394495412844
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            7
+          ],
+          "radius": 7,
+          "delay": 1,
+          "mobility": 0.9334355745429314,
+          "acceleration": 0.7731481481481481
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_ahoge_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSide_ahoge_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ahoge_1",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_ahoge_0",
+      "name": "ParamLift_ahoge_0",
+      "normalization": {
+        "position": {
+          "minimum": -1.04,
+          "default": 0,
+          "maximum": 1.04
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8906815204087251,
+          "acceleration": 2.3023495000341683
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_ahoge_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamShapeLag_ahoge",
+      "name": "ParamShapeLag_ahoge",
+      "normalization": {
+        "position": {
+          "minimum": -2,
+          "default": 0,
+          "maximum": 2
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamLift_ahoge_0",
+          "type": "x",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9336929140719112,
+          "acceleration": 1.9037323091535825
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamShapeLag_ahoge",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamSideLag_ahoge",
+      "name": "ParamSideLag_ahoge",
+      "normalization": {
+        "position": {
+          "minimum": -0.5235987755982988,
+          "default": 0,
+          "maximum": 0.5235987755982988
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamSide_ahoge_0",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ahoge_1",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9336929140719112,
+          "acceleration": 1.9037323091535825
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideLag_ahoge",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ruffle-center",
+      "name": "褶边发饰近头前片",
+      "normalization": {
+        "position": {
+          "minimum": -4.5,
+          "default": 0,
+          "maximum": 4.5
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 18.22222222222222
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 11.926605504587155
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 1.0733944954128438
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            6
+          ],
+          "radius": 6,
+          "delay": 1,
+          "mobility": 0.9062863167146618,
+          "acceleration": 0.8088235294117646
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_ruffle-center_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSide_ruffle-center_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-center_1",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_ruffle-center_0",
+      "name": "ParamLift_ruffle-center_0",
+      "normalization": {
+        "position": {
+          "minimum": -0.82,
+          "default": 0,
+          "maximum": 0.82
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8664403603969449,
+          "acceleration": 2.2711133529843295
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_ruffle-center_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamShapeLag_ruffle-center",
+      "name": "ParamShapeLag_ruffle-center",
+      "normalization": {
+        "position": {
+          "minimum": -2,
+          "default": 0,
+          "maximum": 2
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamLift_ruffle-center_0",
+          "type": "x",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9171918510566915,
+          "acceleration": 1.8868890673020502
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamShapeLag_ruffle-center",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamSideLag_ruffle-center",
+      "name": "ParamSideLag_ruffle-center",
+      "normalization": {
+        "position": {
+          "minimum": -0.24434609527920614,
+          "default": 0,
+          "maximum": 0.24434609527920614
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamSide_ruffle-center_0",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-center_1",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9171918510566915,
+          "acceleration": 1.8868890673020502
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideLag_ruffle-center",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ruffle-wings",
+      "name": "褶边发饰托起的外翼",
+      "normalization": {
+        "position": {
+          "minimum": -8.2,
+          "default": 0,
+          "maximum": 8.2
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 12.682926829268293
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 16.513761467889907
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 1.4862385321100915
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            9
+          ],
+          "radius": 9,
+          "delay": 1,
+          "mobility": 0.925596701571042,
+          "acceleration": 0.5851851851851851
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_ruffle-wings_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSide_ruffle-wings_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-wings_1",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_ruffle-wings_0",
+      "name": "ParamLift_ruffle-wings_0",
+      "normalization": {
+        "position": {
+          "minimum": -1.04,
+          "default": 0,
+          "maximum": 1.04
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.883686306664598,
+          "acceleration": 2.2933649384629575
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_ruffle-wings_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamShapeLag_ruffle-wings",
+      "name": "ParamShapeLag_ruffle-wings",
+      "normalization": {
+        "position": {
+          "minimum": -2,
+          "default": 0,
+          "maximum": 2
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamLift_ruffle-wings_0",
+          "type": "x",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9289479752720629,
+          "acceleration": 1.8988990923592866
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamShapeLag_ruffle-wings",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamSideLag_ruffle-wings",
+      "name": "ParamSideLag_ruffle-wings",
+      "normalization": {
+        "position": {
+          "minimum": -0.4014257279586958,
+          "default": 0,
+          "maximum": 0.4014257279586958
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamSide_ruffle-wings_0",
+          "type": "x",
+          "weight": 50.00000000000001,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-wings_1",
+          "type": "x",
+          "weight": 50.00000000000001,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9289479752720629,
+          "acceleration": 1.8988990923592866
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideLag_ruffle-wings",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ruffle-rear-fold",
+      "name": "褶边发饰后折",
+      "normalization": {
+        "position": {
+          "minimum": -7.3,
+          "default": 0,
+          "maximum": 7.3
+        },
+        "angle": {
+          "minimum": -16.35,
+          "default": 0,
+          "maximum": 16.35
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleX",
+          "type": "x",
+          "reflect": true,
+          "weight": 100
+        },
+        {
+          "param": "ParamAngleY",
+          "type": "y",
+          "reflect": true,
+          "weight": 13.698630136986301
+        },
+        {
+          "param": "ParamAngleZ",
+          "type": "angle",
+          "reflect": true,
+          "weight": 15.596330275229356
+        },
+        {
+          "param": "ParamFollowYaw",
+          "type": "angle",
+          "reflect": true,
+          "weight": 1.403669724770642
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            8
+          ],
+          "radius": 8,
+          "delay": 1,
+          "mobility": 0.9197607779977071,
+          "acceleration": 0.5797101449275363
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSwing_ruffle-rear-fold_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100
+        },
+        {
+          "param": "ParamSide_ruffle-rear-fold_0",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-rear-fold_1",
+          "vertexIndex": 1,
+          "scale": 57.29577951308232,
+          "type": "angle",
+          "weight": 100,
+          "reflect": true
+        }
+      ]
+    },
+    {
+      "id": "ParamLift_ruffle-rear-fold_0",
+      "name": "ParamLift_ruffle-rear-fold_0",
+      "normalization": {
+        "position": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamAngleY",
+          "type": "x",
+          "weight": 100,
+          "reflect": true
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.8784763816626774,
+          "acceleration": 2.2866581050152632
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamLift_ruffle-rear-fold_0",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamShapeLag_ruffle-rear-fold",
+      "name": "ParamShapeLag_ruffle-rear-fold",
+      "normalization": {
+        "position": {
+          "minimum": -2,
+          "default": 0,
+          "maximum": 2
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamLift_ruffle-rear-fold_0",
+          "type": "x",
+          "weight": 100,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9254052531628498,
+          "acceleration": 1.8952851579683454
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamShapeLag_ruffle-rear-fold",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    },
+    {
+      "id": "ParamSideLag_ruffle-rear-fold",
+      "name": "ParamSideLag_ruffle-rear-fold",
+      "normalization": {
+        "position": {
+          "minimum": -0.3141592653589793,
+          "default": 0,
+          "maximum": 0.3141592653589793
+        },
+        "angle": {
+          "minimum": -1,
+          "default": 0,
+          "maximum": 1
+        }
+      },
+      "inputs": [
+        {
+          "param": "ParamSide_ruffle-rear-fold_0",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        },
+        {
+          "param": "ParamSide_ruffle-rear-fold_1",
+          "type": "x",
+          "weight": 50,
+          "reflect": false
+        }
+      ],
+      "vertices": [
+        {
+          "position": [
+            0,
+            0
+          ],
+          "mobility": 1,
+          "delay": 1,
+          "acceleration": 1,
+          "radius": 0
+        },
+        {
+          "position": [
+            0,
+            16
+          ],
+          "radius": 16,
+          "delay": 1,
+          "mobility": 0.9254052531628498,
+          "acceleration": 1.8952851579683454
+        }
+      ],
+      "outputs": [
+        {
+          "param": "ParamSideLag_ruffle-rear-fold",
+          "vertexIndex": 1,
+          "scale": 16,
+          "type": "angle",
+          "weight": 100
+        }
+      ]
+    }
+  ]
+}
