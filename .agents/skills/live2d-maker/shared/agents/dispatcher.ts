@@ -8,7 +8,7 @@ import { AgentCallError, AgentRuntime, withAgentToolScope, retryDelays, interrup
 import { blockedImagesPrompt, readBlockedImages, type BlockedImages } from '../codex/blocked-images.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { isPartOutlineImageStep, parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
+import { isContourImageStep, parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
 import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from './images.ts';
@@ -259,7 +259,7 @@ export class AgentDispatcher {
               recoveryPrompt: original.recoveryPrompt && render(original.recoveryPrompt),
               resumeContext: original.resumeContext && render(original.resumeContext),
               imageGeneration: permitted && (selected.harness === 'agv' ? settings.stepImages[step] === 'agy-native'
-                : selected.harness === 'codex' && (!isPartOutlineImageStep(step) || settings.stepImages[step] === 'codex-native')) };
+                : selected.harness === 'codex' && (!isContourImageStep(step) || settings.stepImages[step] === 'codex-native')) };
           }
           if ((selection?.harness || this.options.resumeHarness) && (selection?.harness || this.options.resumeHarness) !== selected.harness) {
             if (id) await this.options.onThreadReplacement?.(id, '模型配置切换到其他 CLI');
@@ -269,7 +269,7 @@ export class AgentDispatcher {
           selection = selected;
           const generated: GeneratedImage[] = [];
           const paths = executionPaths(original, this.options.cwd!);
-          const image = original.step && !isPartOutlineImageStep(original.step) && selected.harness !== 'codex' ? imageGenerationTool(settings, original.step,
+          const image = original.step && !isContourImageStep(original.step) && selected.harness !== 'codex' ? imageGenerationTool(settings, original.step,
             join(paths.workspace, 'generated', randomUUID()),
             this.options.imageNormalization) : undefined;
           if (image) {

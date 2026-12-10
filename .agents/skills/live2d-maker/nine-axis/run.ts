@@ -8,6 +8,7 @@ import { includesStep, resolveStepRange, type StepSelection } from '../shared/st
 import { agentWorkflowStep } from '../shared/agent-knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
+import { imageGenerationTool } from '../shared/agents/images.ts';
 import { CheckFailure, asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { preflightAgentSteps, sectionAgentSteps } from '../shared/agents/preflight.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
@@ -77,7 +78,7 @@ export const cornerFramesPrompt = (taskRoot: string) => framePrompt('step04_fram
 
 type Agents = Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
 type AgentTurn = { step: AgentStep; knowledge: string; name: string; checks?: string;
-  tools: FunctionTool[]; prompt: string; verify: () => Promise<unknown> };
+  tools: FunctionTool[]; prompt: string; verify: () => Promise<unknown>; onImageSaved?: AgentTask['onImageSaved'] };
 
 async function withStepSession<T>(agents: Agents, nine: string, id: string, run: (runner: Pick<Agents, 'run'>) => Promise<T>) {
   let saved = await readStepSession(nine, id) ?? {};
@@ -103,7 +104,8 @@ async function runAgentTurn(agents: Pick<Agents, 'run'>, nine: string, directory
   signal?.throwIfAborted();
   const paths = await prepareWorkspace({ cwd: nine, outputDirectory: directory }, nine);
   const task = { step: turn.step, name: turn.name, cwd: nine, outputDirectory: directory, outputSchema,
-    tools: stepKnowledge('nine-axis', turn.knowledge).tools('main', turn.tools), prompt: workspacePrompt(turn.prompt, paths) };
+    tools: stepKnowledge('nine-axis', turn.knowledge).tools('main', turn.tools), prompt: workspacePrompt(turn.prompt, paths),
+    ...(turn.onImageSaved ? { onImageSaved: turn.onImageSaved } : {}) };
   const checkResult = (result: AgentResult) => {
     let value: unknown;
     try { value = JSON.parse(result.text); } catch { throw new CheckFailure('bad-result', `${turn.name}没有返回结果`, { detail: '没有返回结果' }); }
@@ -261,15 +263,18 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           await requireStepInputs(angleModelStep, frames, [id + '.png']);
           const reference = join(frames, id + '.png');
           const previewTool = createSvgPreviewTool({ directory: angleModel, canvas, reference, observationDirectory, referenceAlignment: 'canvas' });
+          const imagegen = imageGenerationTool(environment, 'nine_axis_head', angleModel);
+          const nativeImages = new Set<string>();
           const tools = [createInspectRigTool(scope), createEditDeformerTool(scope), createEditFormTool(scope), createFitFormTool(scope),
-            createViewRigTool(scope), createTraceAlphaContourTool({ taskRoot: task, stepDir: angleModel, defaultCrop, rigContext: scope }),
+            createViewRigTool(scope), createTraceAlphaContourTool({ taskRoot: task, stepDir: angleModel, defaultCrop, rigContext: scope, nativeImages }),
             createEditContourSvgTool({ taskRoot: task, stepDir: angleModel, canvas, reference, observationDirectory, previewTool }),
             createEditAngleKeyformsTool(scope, { allowedAxis: id === 'left' ? 'x' : 'y', direction: id }),
-            createBitmapTool(directory, observationDirectory), previewTool];
+            createBitmapTool(directory, observationDirectory), previewTool, ...(imagegen ? [imagegen] : [])];
           await runAgentTurn(runner, directory, angleModel, {
             step: 'nine_axis_head', knowledge: 'step03_angles', name: angleRoundLabel(id),
             checks: join(angleModel, 'checks', id), tools,
             prompt: angleKnowledge().render('main', {}, { taskRoot: task, round }),
+            onImageSaved: async ({ savedPath }) => { nativeImages.add(savedPath); },
             async verify() {
               const checked = await verifyAngleRound(context, id, accepted);
               if (id === 'down') {

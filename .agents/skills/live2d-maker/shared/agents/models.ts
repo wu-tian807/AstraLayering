@@ -87,6 +87,7 @@ export const stepModelSlots = {
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const isPartOutlineImageStep = (step?: AgentStep) => step === 'part_outline' || step === 'clothing_outline';
+export const isContourImageStep = (step?: AgentStep) => isPartOutlineImageStep(step) || step === 'nine_axis_head';
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));
 export function parseAgentModel(value: string, key: string, catalog:ModelCatalog={}): AgentModel {
   const match = value.trim().match(/^(.+)-(low|medium|high|xhigh)$/);

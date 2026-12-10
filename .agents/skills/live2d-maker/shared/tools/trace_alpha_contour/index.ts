@@ -1,5 +1,8 @@
+import { isAbsolute } from 'node:path';
 import sharp from 'sharp';
+import { validatedNativePng } from '../../agents/agy-images.ts';
 import { normalizeUuid } from '../../deformer/materials.ts';
+import { fromTaskPath, toTaskPath } from '../../task-paths.ts';
 import type { Bbox } from '../../deformer/types.js';
 import { writeAtomic } from '../../write-atomic.ts';
 import { alignPartPngToCanvas, fitPartImage, simplifyClosedPath, traceAlpha, type ImageAlignment } from '../alpha-trace.ts';
@@ -17,7 +20,8 @@ type Args = {
   outputSvg?: string;
 };
 
-export function createTraceAlphaContourTool(options: ContourPaths & { defaultCrop?: Bbox; rigContext?: RigToolContext }) {
+export function createTraceAlphaContourTool(options: ContourPaths & { defaultCrop?: Bbox; rigContext?: RigToolContext;
+  nativeImages?: ReadonlySet<string> }) {
   return rigTool<Args>('trace_alpha_contour', async (args, signal) => {
     const { layerUuid, image, reference, alignment, outputSvg, space = 'canvas' } = args;
     if ((layerUuid === undefined) === (image === undefined)) throw Error('Provide exactly one of layerUuid and image');
@@ -33,7 +37,17 @@ export function createTraceAlphaContourTool(options: ContourPaths & { defaultCro
     const layer = uuid && rig?.layers.find(entry => entry.uuid === uuid);
     const texture = uuid && rig?.textures.get(uuid);
     if (uuid !== undefined && (!texture || !layer || !layer.bbox)) throw Error(`No drawable texture for KRA layer ${uuid}`);
-    const bytes = image !== undefined ? await contourInput(options, image) : undefined;
+    let bytes: Buffer | undefined;
+    if (image !== undefined) {
+      if (options.nativeImages?.has(image)) {
+        bytes = await validatedNativePng(image, true);
+      } else {
+        if (options.nativeImages && isAbsolute(toTaskPath(options.taskRoot, fromTaskPath(options.taskRoot, image)))) {
+          throw Error('只允许使用任务目录内图片，或本轮原生生图正式返回的透明 PNG 路径');
+        }
+        bytes = await contourInput(options, image);
+      }
+    }
     const source = sharp(bytes ?? texture!);
     const metadata = await source.metadata();
     const natural = metadata.autoOrient;

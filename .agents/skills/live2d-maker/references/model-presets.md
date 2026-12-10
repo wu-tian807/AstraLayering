@@ -57,7 +57,7 @@
 
 OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/generations` 或 `/images/edits`。Gemini 原生服务的 base URL 通常包含 `/v1beta`，程序追加 `/models/<模型>:generateContent`。使用 API 密钥时，按服务填写 `google_image_base_url` 和 `google_image_api_key`，并选择 `google_image_protocol=gemini` 或 `openai`。使用本机 ADC 时，选择 `google_image_protocol=vertex`。参见 [Google 生图模型列表](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-generation)和[模型生命周期](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions#gemini_image_models)。
 
-选具体 GPT／Nano API 生图模型时，Codex 非轮廓步骤通过补丁版 Codex 接入，要求原生 image provider v2（见 [setup](setup.md#codex-补丁构建与恢复)）；人物／衣服轮廓及 Claude／AGV 的 API 生图使用共享工具。`codex-native` 对应 Codex 步骤。
+选具体 GPT／Nano API 生图模型时，Codex 非轮廓步骤通过补丁版 Codex 接入，要求原生 image provider v2（见 [setup](setup.md#codex-补丁构建与恢复)）；人物／衣服轮廓、头部九轴单轴轮廓及 Claude／AGV 的 API 生图使用共享工具。`codex-native` 对应 Codex 步骤。
 
 ### 全局默认与逐步骤覆盖
 
@@ -79,6 +79,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 衣服 raster step01 绘制 | `clothing_raster_step01_image_model` | 继承默认 |
 | 衣服 raster step01 返修 | `clothing_raster_step01_repair_image_model` | 继承默认 |
 | 阴影法线／深度贴图 | `shadow_maps_image_model` | 继承默认 |
+| 头部九轴 `step03_angles` 单轴轮廓提取 | `nine_axis_head_image_model` | 留空，继承可用的 API 模型 |
 
 这些键只选择已声明生图能力的 agent 使用的模型，实际调用按对应步骤的任务要求执行，reviewer 仍只提交反馈。姿态标准化在开启 `standard` 且判断需要调整时执行；阴影 `mask` 分支在 Krita 制作原生蒙版，`shadow_maps_image_model` 用于 `normal-depth` 分支。法线／深度按数据纹理原样返回 RGB，完成时按原画恢复 alpha。
 
@@ -250,7 +251,7 @@ Web 为每个字段显示“本地 .env”“来自启动环境”或“使用�
 
 旧 `high_model` 对应两套 raster 的 step01、review／返修与 step02，`medium_model` 对应其余职责，这一兼容映射保持原有含义。
 
-人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤可显式选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。留空时继承配置的 `default_image_model`，但不会隐式启用 Codex 原生轮廓提取。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
+人物、衣服轮廓与头部九轴单轴轮廓分别使用 `part_outline_image_model`、`clothing_outline_image_model` 和 `nine_axis_head_image_model`。这些步骤可显式选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。留空时继承配置的 `default_image_model`，但不会隐式启用 Codex 原生轮廓提取。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
 
 独立 raster reviewer 使用 `raster_step01_review_agent_model`；返修与绘制共用 `raster_step01_agent_model`。原 `layering_agent_raster_step02_review_model` 配置需迁移为新的 step01 键；各自独立的生图键同样从 `raster_step02_review/repair` 改为 `raster_step01_review/repair`，衣服带 `clothing_` 前缀。模型、力度和生图选择保持可自定义，见 [example.env](../example.env)。
 
@@ -268,7 +269,7 @@ Codex 恢复 thread 时沿用创建时的工具定义。分件重试会清除受
 
 ### Antigravity 订阅生图
 
-将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native` 和/或 `clothing_outline_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式只接受 Antigravity 上的 Gemini 模型，复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。在实际隔离的 CLI 环境用 agy login --status 确认账号登录；这不查询会员档位、剩余额度或生图权限。
+将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high` 或 `nine_axis_head_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native`、`clothing_outline_image_model=agy-native` 或 `nine_axis_head_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式只接受 Antigravity 上的 Gemini 模型，复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。在实际隔离的 CLI 环境用 agy login --status 确认账号登录；这不查询会员档位、剩余额度或生图权限。
 
 `codex-native` 只允许 Codex 上的 GPT 模型，有效 provider 必须走 ChatGPT 账号登录。平台 API Key、自定义地址或网关覆盖会被拒绝；App Server 确认账号登录后才启动会话，不注入自定义生图补丁。
 

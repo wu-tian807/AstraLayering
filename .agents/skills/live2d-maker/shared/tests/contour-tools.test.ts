@@ -120,3 +120,19 @@ test('edit_contour_svg creates a draft, edits it, and returns edge and blend pre
   await symlink(join(options.taskRoot, 'other'), join(options.stepDir, 'outside'), 'junction');
   await assert.rejects(edit.execute({ path: 'outside/old.svg', add: [rect(5, 5, 1, 1)] }, signal), /plain directory/);
 });
+
+test('trace_alpha_contour accepts registered native-saved transparent PNGs outside taskRoot and rejects unregistered ones', async t => {
+  const options = await fixture(t);
+  const external = await mkdtemp(join(tmpdir(), 'native-contour-'));
+  t.after(() => rm(external, { recursive: true, force: true }));
+  const nativePng = join(external, 'face.png');
+  await sharp({ create: { width: 20, height: 20, channels: 4, background: '#0000' } })
+    .composite([{ input: { create: { width: 8, height: 10, channels: 4, background: '#f0b8a0ff' } }, left: 6, top: 5 }])
+    .png().toFile(nativePng);
+  const nativeImages = new Set<string>();
+  const trace = createTraceAlphaContourTool({ ...options, nativeImages });
+  await assert.rejects(trace.execute({ image: nativePng }, signal), /路径|outside|task/);
+  nativeImages.add(nativePng);
+  const traced = await call(trace, { image: nativePng, simplifyPx: 0 });
+  assert.deepEqual(traced.data.bounds, [6, 5, 14, 15]);
+});

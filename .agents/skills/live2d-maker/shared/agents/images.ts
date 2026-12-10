@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
+import { imageProvider, imageModelKey, isContourImageStep, isPartOutlineImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
@@ -14,14 +14,14 @@ import { imagePath } from '../task-paths.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 
 function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'openai' | 'google') {
-  return isPartOutlineImageStep(step) && provider === 'google' &&
+  return isContourImageStep(step) && provider === 'google' &&
     settings.stepImages[step] === 'gemini-nano-banana-3' && settings.vertexImageApi
     ? settings.vertexImageApi : settings.imageApis[provider];
 }
 
 export function imageGenerationToolName(settings: WorkflowEnvironment, step: AgentStep, harness = settings.stepModels[step].harness): string {
   if (settings.stepImages[step] === 'agy-native') return '`invoke_subagent`（`image-generator`）';
-  if (harness === 'codex' && (!isPartOutlineImageStep(step) || settings.stepImages[step] === 'codex-native')) {
+  if (harness === 'codex' && (!isContourImageStep(step) || settings.stepImages[step] === 'codex-native')) {
     return '`image_gen.imagegen`';
   }
   return '`imagegen`';
@@ -61,7 +61,7 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
   }
   const api = imageApi(settings, step, provider);
   if (!api) {
-    if (isPartOutlineImageStep(step) && image === 'gemini-nano-banana-3') {
+    if (isContourImageStep(step) && image === 'gemini-nano-banana-3') {
       throw new Error(`${imageModelKey(step)}：请配置 Google 生图 API，或设置 Vertex ADC 凭据和 GOOGLE_CLOUD_PROJECT。`);
     }
     throw new Error(`${step}：${image} 缺少 ${provider} 生图 API URL / API key；请填写 live2d-maker/.env。`);

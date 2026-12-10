@@ -10,7 +10,7 @@ import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
 import { configurationSources } from '../configuration-sources.ts';
-import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, isPartOutlineImageStep, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
+import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, isContourImageStep, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
 import { defaultAdcCredentialsFile, googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
@@ -162,11 +162,11 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     // Empty values allow fallback. A configured global model overrides template step defaults.
     const value = configured || (defaultImage || imageUrl
       ? fallbackImage : imageDefaults.steps[step]);
-    if (isPartOutlineImageStep(step) && !configured && value === 'codex-native') continue;
+    if (isContourImageStep(step) && !configured && value === 'codex-native') continue;
     imageProvider(value,imageRules);
     stepImages[step] = value as ImageModel;
   }
-  const usesVertexImage = !imageApis.google && [stepImages.part_outline, stepImages.clothing_outline].includes('gemini-nano-banana-3');
+  const usesVertexImage = !imageApis.google && [stepImages.part_outline, stepImages.clothing_outline, stepImages.nine_axis_head].includes('gemini-nano-banana-3');
   const vertexImageApi = usesVertexImage && (agvAdc || effective.GOOGLE_CLOUD_PROJECT || defaultAdcCredentialsFile(effective, directory))
     ? { provider: 'google' as const, protocol: 'vertex' as const, adc: agvAdc ?? googleAdc(effective, directory) } : undefined;
   const cliPaths: WorkflowEnvironment['cliPaths'] = {};
