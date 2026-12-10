@@ -1117,6 +1117,7 @@ dialog select {
 .rig-param-heading label { min-width: 0; overflow-wrap: anywhere; }
 .rig-param-row > input[type="range"] { width: 100%; min-width: 0; margin: 0; }
 .rig-param-row .nine-keys { margin: 0; }
+.param-chip.chip-face { background: rgba(14, 116, 144, .16); color: #0e7490; }
 .rig-tree { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
 .rig-tree-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; padding-left: calc(6px + var(--depth, 0) * 14px); font-size: 12px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .rig-tree-item.selected { background: rgba(42, 138, 120, .14); border-color: rgba(42, 138, 120, .35); }

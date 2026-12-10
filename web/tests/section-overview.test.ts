@@ -129,7 +129,7 @@ test('人物和衣服跳过的 review/repair 共用紧凑节点，明确为无�
 
 test('蒙版与贴图的过程文件分别读取各自目录，排除已展示文件', () => {
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
-  const mask = sectionSteps[5][0], maps = sectionSteps[8][0];
+  const mask = sectionSteps[5][0], maps = sectionSteps[9][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
     processFileList, stages: [{ id: section }], step, data: { files, sections: [{ reports: {} }] }, stepArtifacts: [known], shadowInspectionArtifacts,
     reportEvidence: () => '',
@@ -142,7 +142,7 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   assert.match(maskHtml, /<details/);
   assert.match(maskHtml, /inspection\/native-case\/clip-base\.png/);
   assert.doesNotMatch(maskHtml, /character-shadowed|relation-001-review|step01_normal-depth|\/agents\//);
-  const mapsHtml = render('normal-depth', maps, files, stepArtifacts[8]);
+  const mapsHtml = render('normal-depth', maps, files, stepArtifacts[9]);
   assert.match(mapsHtml, /<details/); assert.match(mapsHtml, /step01_normal-depth\/workspace\/draft\.png/);
   assert.doesNotMatch(mapsHtml, /shadow\/step01_mask/);
   assert.equal(render('shadow', mask, files.slice(0, 2), stepArtifacts[5]), '');

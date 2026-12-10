@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/笑眼绑定.md"],
+    "tools": ["inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
+  }
+}

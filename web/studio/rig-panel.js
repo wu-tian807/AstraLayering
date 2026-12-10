@@ -47,6 +47,11 @@ function pickHeadXYPair(parameters) {
 }
 
 const HEAD_ANGLE_PARAM_IDS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'];
+const FACE_PARAM_IDS = new Set([
+  'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY',
+  'ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm',
+  'ParamMouthOpenY', 'ParamMouthForm', 'ParamEyeLSmile', 'ParamEyeRSmile',
+]);
 
 /**
  * Unified read-only Cubism Core Rig panel for Studio.
@@ -342,6 +347,7 @@ export class RigPanel {
       wrap.dataset.paramId = spec.id;
 
       const badges = [];
+      if (FACE_PARAM_IDS.has(spec.id)) badges.push('<span class="param-chip chip-face" title="五官绑定参数，与头部姿态叠加">五官</span>');
       if (info?.modes.has('step')) badges.push('<span class="param-chip chip-step" title="该轴含阶跃突变关键帧">突变</span>');
       if (info?.modes.has('linear') && info?.modes.has('step')) badges.push('<span class="param-chip">混合</span>');
       if (info?.outOfRange.has('disable')) badges.push('<span class="param-chip chip-oor" title="超出关键帧范围自动隐藏绑定目标">范围外隐藏</span>');

@@ -174,6 +174,8 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };
+  // 五官绑定位于九轴之后，优先作为最终模型来源。
+  await scanSection('facial-rig');
   await scanSection('body-nine-axis');
   await scanSection('nine-axis');
   if (await isCubismStep(root, '.')) found.push('.');

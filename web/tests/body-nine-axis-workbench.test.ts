@@ -78,10 +78,10 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
 
   // Pending before any body-nine-axis artifacts exist.
   const emptySnap = await snapshot(taskDir, 'demo', root);
-  assert.equal(emptySnap.sections.at(-2)?.id, 'nine-axis');
-  assert.equal(emptySnap.sections.at(-1)?.id, 'body-nine-axis');
-  assert.equal(emptySnap.sections.at(-1)?.status, 'pending');
-  assert.deepEqual(emptySnap.sections.at(-1)?.steps, []);
+  const emptyBody = emptySnap.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(emptySnap.sections.some(section => section.id === 'nine-axis'), true);
+  assert.equal(emptyBody?.status, 'pending');
+  assert.deepEqual(emptyBody?.steps, []);
 
   // Completed step01_preparation reflects done status and resolves KRA preview from deformers.json.
   await put('body-nine-axis/step01_preparation/Deformers.JSON', {
@@ -133,10 +133,12 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   const release = await acquireBodyPlanLock(join(taskDir, planDir));
   try {
     const runningPlan = await snapshot(taskDir, 'demo', root);
-    assert.equal(runningPlan.sections.at(-1)?.states['step03_body-plan'], 'running');
-    assert.equal(runningPlan.sections.at(-1)?.krita, null);
+    const runningBody = runningPlan.sections.find(section => section.id === 'body-nine-axis');
+    assert.equal(runningBody?.states['step03_body-plan'], 'running');
+    assert.equal(runningBody?.krita, null);
   } finally { await release(); }
-  assert.equal((await snapshot(taskDir, 'demo', root)).sections.at(-1)?.states['step03_body-plan'], 'interrupted');
+  assert.equal((await snapshot(taskDir, 'demo', root)).sections
+    .find(section => section.id === 'body-nine-axis')?.states['step03_body-plan'], 'interrupted');
   await rm(join(taskDir, planDir, '.running'));
   await put(planDir + '/.completed');
   for (const [id, model, state] of [
@@ -160,9 +162,9 @@ test('bodyNineAxisProgress and snapshot expose read-only progress and KRA previe
   }
   const doneSnap = await snapshot(taskDir, 'demo', root);
   assert.deepEqual(errors, []);
-  assert.equal(doneSnap.sections.at(-1)?.id, 'body-nine-axis');
-  assert.equal(doneSnap.sections.at(-1)?.status, 'done');
-  assert.equal(doneSnap.sections.at(-1)?.states['step03_body-plan'], 'done');
+  const doneBody = doneSnap.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(doneBody?.status, 'done');
+  assert.equal(doneBody?.states['step03_body-plan'], 'done');
   assert.ok(doneSnap.files.includes(bodyNineAxisArtifacts.bodyPlan));
 });
 
@@ -174,7 +176,8 @@ test('body-nine-axis .running is active only while an independent Krita reservat
   const step = join(section, 'step01_preparation');
   await mkdir(step, { recursive: true });
   await writeFile(join(step, '.running'), '');
-  const status = async () => (await snapshot(directory, 'demo', root)).sections.at(-1)?.status;
+  const status = async () => (await snapshot(directory, 'demo', root)).sections
+    .find(section => section.id === 'body-nine-axis')?.status;
   assert.equal(await status(), 'interrupted');
   await writeFile(join(section, 'krita.json'), JSON.stringify({
     section, owner: process.pid, limit: 1, since: new Date().toISOString(), state: 'reserved',

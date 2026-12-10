@@ -20,7 +20,7 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
 
 export const isStudioPath = (path: string) => {
   const clean = posix.normalize(path.replace(/\\/g, '/'));
