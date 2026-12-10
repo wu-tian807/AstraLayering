@@ -1,4 +1,4 @@
-import { open } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { chromium } from 'playwright';
 import type { FitFeature } from '../../deformer/fit.js';
@@ -11,12 +11,15 @@ type Sample = FitFeature['samples'][number];
 type Feature = Omit<FitFeature, 'samples'>;
 type Curve = Feature & { source: string; target: string };
 type Landmark = Feature & { source: Vec2; target: Vec2 };
-type Completion = Pick<Curve, 'part' | 'source' | 'target'>;
+type Anchor = Omit<Feature, 'part'> & { part?: string; source: Vec2; target: Vec2 };
+type Completion = { part: string; source?: string; target?: string; sourceSvg?: string; targetSvg?: string };
+type ResolvedCompletion = Pick<Curve, 'part' | 'source' | 'target'>;
 type Trace = {
   space?: 'canvas' | 'view';
   features?: FitFeature[];
   curves?: Curve[];
   landmarks?: Landmark[];
+  anchors?: Anchor[];
   completion?: Completion;
 };
 export type TraceArgs = Trace & { traceFile?: string; featureIds?: string[]; reference?: Reference; crop?: Crop };
@@ -81,7 +84,69 @@ function checkPaths({ source, target }: Pick<Curve, 'source' | 'target'>, label:
   }
 }
 
-async function samplePaths(curves: Curve[], completion: Completion | undefined, canvasScale: number, signal: AbortSignal) {
+async function readSvgPath(context: RigToolContext, path: string, label: string): Promise<string> {
+  if (typeof path !== 'string' || !path.trim()) throw Error(label + ' must be an SVG file path');
+  const text = await readFile(fromTaskPath(context.taskRoot, path), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT' || isAbsolute(path)) throw error;
+    return readFile(fromTaskPath(stepPath(context), path), 'utf8');
+  });
+  const match = text.match(/\sd="([^"]+)"/);
+  if (!match) throw Error(label + ' does not contain an SVG path');
+  return match[1];
+}
+
+function sliceAnchors(
+  anchors: (Omit<Anchor, 'part'> & { part: string })[],
+  source: { points: Vec2[]; length: number },
+  target: { points: Vec2[]; length: number },
+): TraceFeature[] {
+  const nearest = (points: Vec2[], [x, y]: Vec2) => {
+    let best = 0, bestSq = Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const dx = points[i][0] - x, dy = points[i][1] - y, sq = dx * dx + dy * dy;
+      if (sq < bestSq) { bestSq = sq; best = i; }
+    }
+    return best;
+  };
+  const direction = (indices: number[], n: number) => {
+    let forward = 0, backward = 0;
+    for (let i = 0; i < indices.length; i++) {
+      const a = indices[i], b = indices[(i + 1) % indices.length];
+      forward += (b - a + n) % n;
+      backward += (a - b + n) % n;
+    }
+    return forward <= backward ? 1 : -1;
+  };
+  const srcIdx = anchors.map(a => nearest(source.points, a.source));
+  const dstIdx = anchors.map(a => nearest(target.points, a.target));
+  const srcDir = direction(srcIdx, source.points.length);
+  const dstDir = direction(dstIdx, target.points.length);
+  const pointAlong = (points: Vec2[], start: number, steps: number, dir: number, t: number): Vec2 => {
+    const n = points.length;
+    const pos = steps * t;
+    const i0 = Math.floor(pos), frac = pos - i0;
+    const a = points[((start + dir * i0) % n + n) % n];
+    const b = points[((start + dir * (i0 + 1)) % n + n) % n];
+    return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+  };
+  return anchors.map(({ source: _s, target: _t, ...metadata }, i) => {
+    const next = (i + 1) % anchors.length;
+    const sn = source.points.length, dn = target.points.length;
+    const srcSteps = srcDir > 0 ? (srcIdx[next] - srcIdx[i] + sn) % sn : (srcIdx[i] - srcIdx[next] + sn) % sn;
+    const dstSteps = dstDir > 0 ? (dstIdx[next] - dstIdx[i] + dn) % dn : (dstIdx[i] - dstIdx[next] + dn) % dn;
+    if (srcSteps === 0 || dstSteps === 0) throw Error(metadata.id + ': adjacent anchors collapse onto the same contour point');
+    const arc = Math.max(source.length * srcSteps / sn, target.length * dstSteps / dn);
+    const count = Math.max(16, Math.min(128, Math.ceil(arc / 2)));
+    const pair = (t: number): Sample => ({
+      from: pointAlong(source.points, srcIdx[i], srcSteps, srcDir, t),
+      to: pointAlong(target.points, dstIdx[i], dstSteps, dstDir, t),
+    });
+    const samples = Array.from({ length: count }, (_, k) => pair(k / (count - 1)));
+    return { feature: { ...metadata, samples }, markers: markerPositions.map(pair), closed: false };
+  });
+}
+
+async function samplePaths(curves: Curve[], completion: ResolvedCompletion | undefined, canvasScale: number, signal: AbortSignal) {
   signal.throwIfAborted();
   const browser = await chromium.launch();
   const abort = () => { void browser.close().catch(() => {}); };
@@ -115,6 +180,7 @@ async function samplePaths(curves: Curve[], completion: Completion | undefined, 
         const line = path(d, 'completion.' + side);
         const count = Math.max(16, Math.min(8192, Math.ceil(line.length * canvasScale * 4)));
         return { points: Array.from({ length: count }, (_, i) => line.point(i / count)),
+          length: line.length,
           maxStep: line.length / count * canvasScale };
       };
       return { sampled, contour: { source: contour(completion.source, 'source'), target: contour(completion.target, 'target') } };
@@ -155,10 +221,19 @@ export async function traceInput(context: RigToolContext, snapshot: StepSnapshot
   const toCanvas = ([x, y]: Vec2): Vec2 => [origin[0] + x * scale[0], origin[1] + y * scale[1]];
   const convert = ({ from, to }: Sample): Sample => ({ from: toCanvas(from), to: toCanvas(to) });
 
+  const rawCompletion = args.completion === undefined ? file.completion : args.completion;
+  let completion: ResolvedCompletion | undefined;
+  if (rawCompletion !== undefined) {
+    if (typeof rawCompletion?.part !== 'string' || !rawCompletion.part.trim()) throw Error('completion.part is required');
+    const sourcePath = rawCompletion.source ?? (rawCompletion.sourceSvg ? await readSvgPath(context, rawCompletion.sourceSvg, 'completion.sourceSvg') : '');
+    const targetPath = rawCompletion.target ?? (rawCompletion.targetSvg ? await readSvgPath(context, rawCompletion.targetSvg, 'completion.targetSvg') : '');
+    completion = { part: rawCompletion.part, source: sourcePath, target: targetPath };
+    checkPaths(completion, 'completion', true);
+  }
   const ids = new Set<string>();
   function check(feature: Feature) {
     if (typeof feature?.id !== 'string' || !feature.id.trim() || ids.has(feature.id)) {
-      throw Error('Feature IDs must be nonempty and unique across features, curves and landmarks: ' + (feature?.id ?? ''));
+      throw Error('Feature IDs must be nonempty and unique across features, curves, anchors and landmarks: ' + (feature?.id ?? ''));
     }
     if (typeof feature.part !== 'string' || !feature.part.trim()) throw Error(feature.id + ': part is required');
     if (feature.visibility !== undefined && feature.visibility !== 'visible' && feature.visibility !== 'occluded') {
@@ -171,6 +246,16 @@ export async function traceInput(context: RigToolContext, snapshot: StepSnapshot
   }
   function inputs(trace: Trace) {
     const curves = list(trace.curves, 'curves'), landmarks = list(trace.landmarks, 'landmarks'), features = list(trace.features, 'features');
+    const anchors = list(trace.anchors, 'anchors').map(anchor => ({ ...anchor, part: anchor.part ?? completion?.part ?? '' }));
+    if (anchors.length) {
+      if (!completion) throw Error('anchors require completion closed contours');
+      if (anchors.length < 3) throw Error('anchors require at least 3 ordered contour points');
+      for (const anchor of anchors) {
+        check(anchor);
+        checkPoint(anchor.source, anchor.id + '.source');
+        checkPoint(anchor.target, anchor.id + '.target');
+      }
+    }
     for (const curve of curves) {
       check(curve);
       checkPaths(curve, curve.id);
@@ -190,23 +275,19 @@ export async function traceInput(context: RigToolContext, snapshot: StepSnapshot
         checkPoint(sample?.to, feature.id + '.to');
       }
     }
-    return { curves, landmarks, features };
+    return { curves, landmarks, features, anchors };
   }
   const document = inputs(file);
   const fileIds = new Set(ids);
   const inline = inputs(args);
   const curves = [...document.curves, ...inline.curves];
-  if (curves.length > 128) throw Error('At most 128 curves are supported');
+  const anchorList = inline.anchors.length ? inline.anchors : document.anchors;
+  if (curves.length + anchorList.length > 128) throw Error('At most 128 curves and anchors are supported');
   const selection = args.featureIds;
   if (selection !== undefined && (!Array.isArray(selection) || !selection.length || selection.some(id => !fileIds.has(id)))) {
     throw Error('featureIds must select IDs from traceFile');
   }
   const selectedIds = new Set(selection);
-  const completion = args.completion === undefined ? file.completion : args.completion;
-  if (completion !== undefined) {
-    if (typeof completion?.part !== 'string' || !completion.part.trim()) throw Error('completion.part is required');
-    checkPaths(completion, 'completion', true);
-  }
   const raw: TraceFeature[] = [...document.features, ...inline.features].map(feature => ({
     feature,
     markers: feature.samples.length > 1
@@ -217,7 +298,9 @@ export async function traceInput(context: RigToolContext, snapshot: StepSnapshot
   }));
   const svg = curves.length || completion
     ? await samplePaths(curves, completion, Math.max(...scale), signal) : undefined;
-  const all = [...raw, ...(svg?.sampled ?? []), ...landmarks].map(({ feature, markers, closed }) => ({
+  const anchored = anchorList.length && svg?.contour
+    ? sliceAnchors(anchorList, svg.contour.source, svg.contour.target) : [];
+  const all = [...raw, ...(svg?.sampled ?? []), ...anchored, ...landmarks].map(({ feature, markers, closed }) => ({
     feature: { ...feature, samples: feature.samples.map(convert) },
     markers: markers?.map(convert),
     closed,

@@ -1,11 +1,34 @@
 {
   "main": {
     "initial": [
-      "prompts/方向任务.md"
+      "prompts/左右转头.md"
+    ],
+    "then": [
+      {
+        "id": "up",
+        "prompts": [
+          "prompts/抬头.md"
+        ]
+      },
+      {
+        "id": "down",
+        "prompts": [
+          "prompts/低头.md"
+        ]
+      }
     ],
     "tools": [
+      "inspect_rig",
+      "edit_deformer",
+      "edit_form",
+      "fit_form",
+      "view_rig",
+      "trace_alpha_contour",
+      "edit_contour_svg",
+      "edit_angle_keyforms",
       "view_bitmap",
-      "preview_svg"
+      "preview_svg",
+      "imagegen"
     ]
   }
 }

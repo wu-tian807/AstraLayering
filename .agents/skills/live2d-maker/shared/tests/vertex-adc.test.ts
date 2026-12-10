@@ -101,7 +101,7 @@ test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生�
   assert.equal(api.protocol, 'vertex');
   assert.equal(settings.imageApis.google, undefined);
   assert.equal(api.protocol === 'vertex' && api.adc.location, 'us-central1');
-  for (const step of ['part_outline', 'clothing_outline'] as const) {
+  for (const step of ['part_outline', 'clothing_outline', 'nine_axis_head'] as const) {
     assert.equal(settings.stepImages[step], 'gemini-nano-banana-3');
     validateImageSelection(settings, step);
   }
@@ -118,11 +118,11 @@ test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生�
   const input = join(directory, 'reference.png');
   await writeFile(input, png);
   const signal = new AbortController().signal;
-  for (const step of ['part_outline', 'clothing_outline'] as const) {
+  for (const step of ['part_outline', 'clothing_outline', 'nine_axis_head'] as const) {
     const tool = imageGenerationTool(settings, step, directory)!;
     const output_path = join(directory, step + '.png');
     await tool.execute({ prompt: 'fixture extraction', input_images: [input], background: 'transparent', output_path }, signal);
     assert.equal((await sharp(output_path).stats()).isOpaque, false);
   }
-  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(fetchMock.mock.callCount(), 3);
 });

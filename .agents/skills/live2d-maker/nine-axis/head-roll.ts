@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { HEAD_ROLL_LIMIT, validateHeadNineAxis, type HeadNineAxis } from '../shared/nine-axis-model.js';
 import { angleParameter } from './angles.ts';
 import { readUpstream } from './continuation.ts';
-import { writeBuilt } from './head.ts';
+import { writeBuilt } from './legacy-head-geometry.ts';
 import { wholeHeadScope } from './head-controls.ts';
 import { ownsNode, withinPart } from './ownership.ts';
 import { modelDocument } from './source.ts';

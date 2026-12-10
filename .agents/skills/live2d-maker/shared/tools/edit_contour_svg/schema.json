@@ -1,0 +1,89 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "path"
+  ],
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "add": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "d"
+        ],
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "fillRule": {
+            "type": "string",
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      },
+      "maxItems": 256
+    },
+    "erase": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "d"
+        ],
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "fillRule": {
+            "type": "string",
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      },
+      "maxItems": 256
+    },
+    "simplifyPx": {
+      "type": "number",
+      "minimum": 0
+    },
+    "preview": {
+      "type": "string",
+      "enum": [
+        "svg",
+        "blend",
+        "edge"
+      ]
+    },
+    "reference": {
+      "type": "string"
+    }
+  }
+}

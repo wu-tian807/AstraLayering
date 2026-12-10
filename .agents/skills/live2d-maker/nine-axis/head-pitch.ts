@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { angleParameter, angleScale, type AngleScale } from './angles.ts';
 import { authorFile, buildContinuation, readUpstream, type AuthoredHead } from './continuation.ts';
-import { writeBuilt, type Built } from './head.ts';
+import { writeBuilt, type Built } from './legacy-head-geometry.ts';
 import { exists, modelDocument } from './source.ts';
 import { ownsNode, type OwnershipScope } from './ownership.ts';
 import { initializeKeyforms } from '../shared/nine-axis-edit.js';

@@ -56,18 +56,16 @@ async function fixture(t: TestContext) {
 
 test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
   const { root, task } = await fixture(t);
-  const steps = ['step03_outline', 'step03_angles', 'step03_angles/model', 'step03_angles/model/left',
-    'step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch',
-    'step09_head-pitch/up', 'step10_head-angle-xy', 'step12_head-physics', 'step13_head-coupling'];
+  const steps = ['step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch',
+    'step09_head-pitch/up', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics', 'step13_head-coupling'];
   for (const step of steps) {
     const options = { name: 'case', dir: root };
-    const id = step === 'step03_angles' ? 'step03_angles/model' : step;
     const dependencies = {
       prepareFFmpeg: async () => assert.fail('legacy model dispatch must not prepare FFmpeg'),
       resolveInput: async () => assert.fail('legacy model dispatch must not read the upstream KRA'),
       generate: async () => assert.fail('legacy model dispatch must not generate videos'),
     };
-    const expected = { message: `头部九轴步骤 ${id} 正在向 Cubism 原生原语迁移，暂不可用` };
+    const expected = { message: `头部九轴步骤 ${step} 正在向 Cubism 原生原语迁移，暂不可用` };
     await assert.rejects(runWorkflow({ ...options, step }, dependencies), expected);
     if (!step.includes('/')) await assert.rejects(runWorkflow({
       ...options, selection: { fromStep: step },
@@ -284,25 +282,15 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
   };
 
   const axis = stepKnowledge('nine-axis', 'step03_angles');
-  const trace = stepKnowledge('nine-axis', 'step03_outline');
   const video = stepKnowledge('nine-axis', 'step03_angles/video');
-  for (const direction of ['left', 'up', 'down'] as const) {
-    const output = `step03_angles/model/${direction}`;
-    hasPaths(axis.render('main', { group_id: direction }, { taskRoot: root, group: direction }), [
-      `step02_frames/${direction}.png`,
-      `step01_video/${direction}.mp4`, `${output}/outline`, `${output}/face-${direction}.json`,
-    ]);
-    assert.deepEqual(axis.files('main', direction), [join(axis.directory, 'prompts/groups', direction, '方向任务.md')]);
-    assert.deepEqual(trace.files('main', direction), [join(trace.directory, 'prompts/描边.md')]);
-    hasPaths(trace.render('main', { group_id: direction }, { taskRoot: root, group: direction }), [
-      `step02_frames/${direction}.png`, `step01_video/${direction}.mp4`, `${output}/outline`,
+  const rounds = axis.rounds('main');
+  assert.deepEqual(rounds.map(round => round.id), ['initial', 'up', 'down']);
+  for (const [i, direction] of ['left', 'up', 'down'].entries()) {
+    hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[i] }), [
+      `step02_frames/${direction}.png`, `step01_video/${direction}.mp4`, 'step01_video/crop.json', 'step01_video/upper-body.png',
     ]);
   }
-
-  for (const corner of ['left-up', 'left-down'] as const) {
-    const prompt = trace.render('main', { group_id: corner }, { taskRoot: root, group: corner });
-    hasPaths(prompt, [`step04_frames/${corner}.png`, `step03_angles/video/${corner}.mp4`, `step05_angle-xy/outline/${corner}`]);
-    assert.deepEqual(trace.files('main', corner), [join(trace.directory, 'prompts/groups', corner, '描边.md')]);
+  for (const corner of ['left-up', 'left-down']) {
     assert.deepEqual(video.files('main', corner), [join(video.directory, 'prompts/groups', corner, '斜角视频.md')]);
   }
 

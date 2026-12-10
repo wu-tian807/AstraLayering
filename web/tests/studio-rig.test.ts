@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,6 +7,10 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
+import { isStudioPath, studioProject } from '../studio-project.ts';
+import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
+import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
+import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
@@ -184,6 +188,34 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
   assert.deepEqual(badge.bbox, [12, 16, 36, 36], 'offset layer bbox must be [x, y, x+w, y+h]');
   assert.equal(built.snapshot.physics?.kind, 'physics3');
   assert.equal(built.snapshot.vtube?.Name, 'DemoMapping');
+});
+
+test('Studio discovers the nested Step 03 model and loads it from the same completed upstream KRA', async t => {
+  const f = await createCubismFixture(t);
+  const step = 'nine-axis/step03_angles/model';
+  const assembly = join(f.project, kraTaskPaths.characterAssembled), shadow = join(f.project, kraTaskPaths.characterShadowed);
+  const shadowDir = join(shadow, '..');
+  await mkdir(join(assembly, '..'), { recursive: true });
+  await mkdir(shadowDir, { recursive: true });
+  await copyFile(contourKra, assembly);
+  await copyFile(contourKra, shadow);
+  await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
+  assert.deepEqual(await discoverRigSteps(f.project), [step, f.stepDir]);
+  assert.equal(isStudioPath(`${step}/forms/head-xy.json`), true);
+  const before = await studioProject(f.project, 'demo', f.dir, undefined, step);
+  assert.equal(before.rig.available, true);
+  assert.equal(before.files.document.path, kraTaskPaths.characterAssembled);
+  await writeFile(join(shadowDir, '.completed'), '');
+  const after = await studioProject(f.project, 'demo', f.dir, undefined, step);
+  assert.equal(after.rig.stepDir, step);
+  assert.equal(after.files.document.path, kraTaskPaths.characterShadowed);
+  assert.ok(after.rig.version?.includes('head-xy.json'));
+  const materials = new RigMaterials(() => undefined, exportContourLayer);
+  t.after(() => materials.dispose());
+  const built = await materials.get(f.project, step);
+  assert.equal(built.document, kraTaskPaths.characterShadowed);
+  assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
+  assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 0, ParamAngleY: 0 }).drawables.length, 1);
 });
 
 test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluateRig while preserving parameter step/linear control', async t => {

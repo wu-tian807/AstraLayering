@@ -7,7 +7,7 @@ import { toTaskPath } from '../shared/task-paths.ts';
 import { angleScale } from './angles.ts';
 import { authorFile, buildContinuation, readUpstream, type AuthoredHead } from './continuation.ts';
 import { prepareHeadControls, headEditableScope } from './head-controls.ts';
-import { writeBuilt } from './head.ts';
+import { writeBuilt } from './legacy-head-geometry.ts';
 import type { MaterialLoader } from './kra-materials.ts';
 import { ownsNode } from './ownership.ts';
 import { modelDocument } from './source.ts';

@@ -15,6 +15,7 @@ export interface RigToolContext extends RigMaterialOptions {
   writableForms?: readonly string[];
   upstream?: StepSnapshot;
   policy?: StepPolicy;
+  assertEdit?: (snapshot: StepSnapshot) => void;
 }
 
 function canonical(value: unknown): string {
@@ -78,6 +79,7 @@ export function editRig<T extends object>(context: RigToolContext, revision: str
     if (revision !== rig.revision) throw Error('Stale rig revision; call inspect_rig and retry');
     const { snapshot, result } = edit(rig);
     const checked = validateSnapshot(snapshot);
+    context.assertEdit?.(checked);
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();

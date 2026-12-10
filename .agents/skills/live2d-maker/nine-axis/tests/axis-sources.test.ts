@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createPointDeformer, deformPoints, evaluatePoints, inversePoint, keyformAt, lattice, nodes, parentPoint, reparent, validateHeadNineAxis, warpPoint, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 
 import { scale, pts, grid, independentAxes, joint } from './axis-fixtures.ts';
-import { mirrorDocument } from '../head.ts';
+import { mirrorDocument } from '../legacy-head-geometry.ts';
 import { editNineAxis } from '../../shared/nine-axis-edit.js';
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, epsilon = 1e-5) => {
   assert.equal(a.length, b.length);

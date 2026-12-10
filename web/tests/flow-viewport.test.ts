@@ -94,11 +94,10 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-layout-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const model = join(root, 'case/nine-axis/step03_angles/model');
-  await mkdir(join(model, 'left'), { recursive: true });
-  await mkdir(join(model, 'up'), { recursive: true });
-  await writeFile(join(model, 'left/.completed'), '');
-  await writeFile(join(model, 'left/deformers.json'), '{}');
-  await writeFile(join(model, 'up/.running'), '');
+  await mkdir(model, { recursive: true });
+  await writeFile(join(model, '.running'), '');
+  await writeFile(join(model, 'deformers.json'), '{}');
+  await writeFile(join(model, 'angle-progress.json'), JSON.stringify({ version: 1, order: ['left', 'up', 'down'], completed: ['left'], next: 'up' }));
   const hair = join(root, 'case/nine-axis/step07_hair'), accessories = join(root, 'case/nine-axis/step08_head-accessories');
   await mkdir(hair, { recursive: true }); await mkdir(accessories, { recursive: true });
   await writeFile(join(hair, '.running'), '');
@@ -124,7 +123,8 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   });
   assert.deepEqual(sizes.nine, sizes.common, 'pending nine-axis cards use the existing card geometry');
   assert.equal(await plan.locator('[data-step="6:step01_preparation"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 1);
+  assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step03_angles/model"]').count(), 1);
   assert.equal(await plan.locator('[data-step="6:step08_head-accessories"]').count(), 1);
   const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
@@ -141,8 +141,9 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.equal(await card.locator('.step-content').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false, 'an unavailable model does not reserve an empty canvas');
-  assert.equal(await card.locator('[data-node="6:step03_angles/model/up"].interrupted').count(), 1);
-  const row = card.locator('[data-node="6:step03_angles/model/left"]');
+  assert.equal(await card.locator('[data-angle-round="left"].done').count(), 1);
+  assert.equal(await card.locator('[data-angle-round="up"].pending').count(), 1);
+  const row = card.locator('[data-node="6:step03_angles/model"]');
   assert.equal(await row.getAttribute('open'), null);
   await row.locator('summary').click();
   await row.locator('button[data-asset$="/deformers.json"]').click();
@@ -165,7 +166,7 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.equal(await hairCard.locator('[data-hair-round="back"].pending').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   const cause = '请先在全局设置中选择 Krita';
-  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step03_angles', version: '1' }, rigSteps: ['nine-axis/step03_angles'] } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step03_angles/model', version: '1' }, rigSteps: ['nine-axis/step03_angles/model'] } }));
   await page.route('**/api/studio/rig/snapshot?*', route => route.fulfill({ status: 400, json: { error: cause } }));
   await page.locator('[data-head-status]').filter({ hasText: cause }).waitFor({ timeout: 8000 });
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false);

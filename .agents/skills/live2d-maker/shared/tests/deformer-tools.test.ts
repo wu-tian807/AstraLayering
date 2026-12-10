@@ -547,3 +547,121 @@ test('fit_form combines step-relative SVG traces, landmarks and samples, checks 
   assert.deepEqual(result.features.map((row: { id: string }) => row.id), ['raw', 'rim', 'hidden rim', 'corner']);
   assert.notEqual(result.revision, authored.revision);
 });
+
+test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mirror, brush, and fit_form anchor slicing', async t => {
+  const { taskRoot, context, step } = await fixture(t);
+  const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context);
+  const form = createEditFormTool(context), fit = createFitFormTool(context);
+  // Shift the right layer's bbox slightly in KRA? No: use two asymmetric warps around axis=64 to test exact asymmetry!
+  let rev = (await call(inspect, {})).revision;
+  const setup = await call(deform, { revision: rev, operations: [
+    { op: 'set_axis', axis: 64 },
+    { op: 'create_warp', id: 'curvedFace', bbox: [16, 12, 112, 108], targets: ['left'] },
+    { op: 'create_warp', id: 'eyeL', bbox: [20, 24, 52, 48] },
+    // Deliberately asymmetric opposite-side bbox (narrower by 4px and 3px lower than exact mirror [76, 24, 108, 48])
+    { op: 'create_warp', id: 'eyeR', bbox: [78, 27, 106, 51] },
+    { op: 'set_mirror_pair', first: 'eyeL', second: 'eyeR' },
+  ] });
+  rev = setup.revision;
+
+  // 1. Structural ArtMesh subdivision override in deformers.json applies across all poses without dummy layer poses
+  const curved = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
+    { op: 'transform', targetId: 'curvedFace', cols: 4, rows: 5, translate: [4, -2] },
+  ] });
+  rev = curved.revision;
+  const overridden = await call(deform, { revision: rev, operations: [
+    { op: 'set_layer_override', targetId: 'left', override: { mesh: [10, 12] } },
+  ] });
+  rev = overridden.revision;
+  const snap = await readSnapshot(context);
+  const explicitMesh = evaluateRig(snap, { ParamX: 0 }).drawables.find(d => d.id === 'left')!;
+  assert.equal(explicitMesh.positions.length, 2 * 11 * 13);
+  // edit_form automatically inherits structural layerOverrides.mesh when cols/rows are omitted
+  const inheritedEdit = await call(form, { revision: rev, source: 'head', pose: 'mesh-inherit', params: { ParamX: 0 }, operations: [
+    { op: 'transform', targetId: 'left', translate: [1, -1] },
+  ] });
+  rev = inheritedEdit.revision;
+  assert.equal(inheritedEdit.nodes[0].form.cols, 10);
+  assert.equal(inheritedEdit.nodes[0].form.rows, 12);
+
+  // 2. Decoupled mirror: explicit sourceTargetId without pairing, axis:'self', explicit origin + flip:'y', and chained transform after mirror
+  const freeSetup = await call(deform, { revision: rev, operations: [
+    { op: 'create_warp', id: 'freeA', bbox: [20, 24, 52, 48] },
+    { op: 'create_warp', id: 'freeB', bbox: [78, 27, 106, 51] },
+  ] });
+  rev = freeSetup.revision;
+  const asymSource = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
+    { op: 'transform', targetId: 'eyeL', cols: 2, rows: 2, translate: [-6, 2] },
+    { op: 'transform', targetId: 'freeA', cols: 2, rows: 2, translate: [-4, 3] },
+  ] });
+  rev = asymSource.revision;
+  const mirrored = await call(form, { revision: rev, source: 'head', pose: 'pose-b', params: { ParamX: 0 }, operations: [
+    { op: 'mirror', targetId: 'eyeR', sourcePose: 'pose-a', sourceParams: { ParamX: 1 } },
+    { op: 'mirror', targetId: 'curvedFace', sourcePose: 'pose-a', sourceParams: { ParamX: 1 } },
+    // Explicit sourceTargetId with NO set_mirror_pair, explicit canvas origin, followed immediately by transform adjustment!
+    { op: 'mirror', targetId: 'freeB', sourceTargetId: 'freeA', sourcePose: 'pose-a', sourceParams: { ParamX: 1 }, origin: [64, 40] },
+    { op: 'transform', targetId: 'freeB', translate: [2, -1] },
+    // Mirror around target's own center (axis: 'self') with vertical flip:'y'
+    { op: 'mirror', targetId: 'freeA', sourcePose: 'pose-a', sourceParams: { ParamX: 1 }, axis: 'self', flip: 'y' },
+  ] });
+  rev = mirrored.revision;
+  const eyeRPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'eyeR').form.points as Vec2[];
+  assert.ok(Math.hypot(eyeRPoints[0][0] - 84, eyeRPoints[0][1] - 29) < 1e-4, JSON.stringify(eyeRPoints[0]));
+  const selfFacePoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'curvedFace').form.points as Vec2[];
+  assert.ok(Math.hypot(selfFacePoints[0][0] - 12, selfFacePoints[0][1] - 10) < 1e-4, JSON.stringify(selfFacePoints[0]));
+  const freeBPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeB').form.points as Vec2[];
+  // freeA (-4, +3) mirrored across x=64 -> (+4, +3), then chained transform (+2, -1) -> (+6, +2) on rest [78, 27] => [84, 29]
+  assert.ok(Math.hypot(freeBPoints[0][0] - 84, freeBPoints[0][1] - 29) < 1e-4, JSON.stringify(freeBPoints[0]));
+  const freeAVert = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeA').form.points as Vec2[];
+  // freeA (-4, +3) flipped vertically around its own center -> (-4, -3) on rest [20, 24] => [16, 21]
+  assert.ok(Math.hypot(freeAVert[0][0] - 16, freeAVert[0][1] - 21) < 1e-4, JSON.stringify(freeAVert[0]));
+
+  // 3. Cubism-style brush: multi-target world elliptical stroke + contour-pinned interior sculpt
+  const contourPath = join(step, 'face-contour.svg');
+  await writeFile(contourPath, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M24 24 L48 24 L48 48 L24 48 Z"/></svg>');
+  const brushed = await call(form, { revision: rev, source: 'head', pose: 'brush-draft', params: { ParamX: 0 }, operations: [
+    // Shared horizontal band shift across two asymmetric targets with different bboxes
+    { op: 'brush', targetIds: ['eyeL', 'eyeR'], space: 'world', center: [64, 36], radius: [200, 10], delta: [0, 3], cols: 2, rows: 4 },
+    // Contour-pinned interior brush on 'left' (bbox [24, 24, 48, 48]): outer border stays frozen, interior center moves!
+    { op: 'brush', targetId: 'left', center: [36, 36], radius: [8, 8], delta: [0, -2.5], cols: 6, rows: 6,
+      pinEdge: 6, pinInset: 1, pinContour: { svg: 'face-contour.svg' } },
+  ] });
+  rev = brushed.revision;
+  const leftBrushPts = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'left').form.points as Vec2[];
+  // Corner (row=0, col=0) sits on boundary -> pinned at rest [24, 24]
+  assert.deepEqual(leftBrushPts[0], [24, 24]);
+  // Center (row=3, col=3, index 3*7+3=24) is 12px inside boundary -> full -2.5px shift from [36, 36] to [36, 33.5]
+  assert.ok(Math.abs(leftBrushPts[24][1] - 33.5) < 1e-4, JSON.stringify(leftBrushPts[24]));
+  // Both eyeL and eyeR vertices share the exact same world-space vertical brush field
+  const eyeLBrush = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'eyeL').form.points as Vec2[];
+  const eyeRBrush = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'eyeR').form.points as Vec2[];
+  const expectedEyeL = 36 + 3 * Math.exp(-0.5 * ((20 - 64) / 200) ** 2);
+  const expectedEyeR = 39 + 3 * Math.exp(-0.5 * (((78 - 64) / 200) ** 2 + (3 / 10) ** 2));
+  assert.ok(Math.abs(eyeLBrush[2 * 3][1] - expectedEyeL) < 1e-4);
+  assert.ok(Math.abs(eyeRBrush[2 * 3][1] - expectedEyeR) < 1e-4);
+
+  // 4. fit_form anchor-based contour slicing with sourceSvg/targetSvg & opposite contour winding (CW vs CCW)
+  await writeFile(join(step, 'src-loop.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M24 24 L48 24 L48 48 L24 48 Z"/></svg>');
+  // Target loop translated by (+5, +3) AND wound in reverse order (CCW)!
+  await writeFile(join(step, 'dst-loop.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M29 27 L29 51 L53 51 L53 27 Z"/></svg>');
+  const refPath = join(taskRoot, 'ref-anchor.png');
+  await writeFile(refPath, await sharp({ create: { width: 128, height: 128, channels: 4, background: '#444' } }).png().toBuffer());
+  const traceArgs = {
+    source: 'head', pose: 'anchor-fit', targetId: 'left', params: { ParamX: 0 },
+    reference: { path: refPath, bounds: [0, 0, 128, 128] as [number, number, number, number] },
+    completion: { part: 'left', sourceSvg: 'src-loop.svg', targetSvg: 'dst-loop.svg' },
+    anchors: [
+      { id: 'top', source: [24, 24] as Vec2, target: [29, 27] as Vec2, visibility: 'visible' as const },
+      { id: 'right', source: [48, 24] as Vec2, target: [53, 27] as Vec2, visibility: 'visible' as const },
+      { id: 'bottom', source: [48, 48] as Vec2, target: [53, 51] as Vec2, visibility: 'visible' as const },
+      { id: 'left-edge', source: [24, 48] as Vec2, target: [29, 51] as Vec2, visibility: 'occluded' as const, weight: 0.2 },
+    ],
+  };
+  const inspected = await call(fit, { ...traceArgs, action: 'inspect', size: 128 });
+  assert.deepEqual(inspected.completionMismatch, []);
+  const fitted = await call(fit, { ...traceArgs, action: 'fit', revision: inspected.revision, cols: 1, rows: 1 });
+  assert.ok(fitted.rmsError < 0.05, JSON.stringify(fitted));
+  assert.deepEqual(fitted.features.map((f: { id: string }) => f.id), ['top', 'right', 'bottom', 'left-edge']);
+});

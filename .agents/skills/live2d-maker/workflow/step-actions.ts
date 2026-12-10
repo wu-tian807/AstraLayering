@@ -10,7 +10,7 @@ import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByP
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
-import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -36,9 +36,7 @@ const partSections: readonly SectionId[] = ['part-layering', 'clothing-part-laye
 const safeSegment = (segment: string) => !!segment && segment !== '.' && segment !== '..' && !/[\\\0]/.test(segment);
 // Step ids are the step directories relative to the section (see part-steps.ts and step-section.ts).
 const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
-const anglesStep = 'step03_angles/model';
 const headPitchStep = 'step09_head-pitch';
-const axisChild = (step: string) => nineAxisGroupSteps.includes(step);
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
   if (section === 'nine-axis') return nineAxisProgressSteps.includes(id);
@@ -137,15 +135,10 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
       const root = sectionRoot(directory, section);
       const steps = await listSteps(root, section);
       const clearedRoles = new Set<PartSessionRole>();
-      const parentRunning = section === 'nine-axis' && steps.some(step => step.id === anglesStep && step.status === 'running');
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
       const selected = steps.filter(step => stepNeedsRecovery(step, action)
-        || parentRunning && axisChild(step.id) && step.status !== 'completed' || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
-      const hasChild = section === 'nine-axis' && selected.some(step => axisChild(step.id));
+        || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
       for (const step of selected) {
-        // The parent contains neutral and completed siblings. Recover the
-        // selected children independently; they reopen the merge on retry.
-        if (hasChild && step.id === anglesStep) continue;
         if (section === 'nine-axis' && step.id === 'step03_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
         if (section === 'nine-axis' && step.id === headPitchStep && selected.some(child => nineAxisPitchSteps.includes(child.id))) continue;
         if (action === 'retry' && (await readStep(join(root, step.id))).status === 'absent') continue;
@@ -172,8 +165,9 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   }
   if (action === 'resume') {
     if (status === 'completed') throw new Error(`步骤 ${step} 已完成；只能对中断或失败的步骤恢复。`);
-    if (section === 'nine-axis' && step === headPitchStep) {
-      const children = (await listSteps(root, section)).filter(child => nineAxisPitchSteps.includes(child.id) && child.status !== 'completed');
+    if (section === 'nine-axis' && ['step03_angles', headPitchStep].includes(step)) {
+      const branches = step === headPitchStep ? nineAxisPitchSteps : nineAxisBranchSteps;
+      const children = (await listSteps(root, section)).filter(child => branches.includes(child.id) && child.status !== 'completed');
       const messages = [];
       for (const child of children) messages.push(await actOnStep(root, section, child.id, action));
       return messages.join('\n') || `${step}：保留产物，下次运行继续未完成分支。`;
@@ -198,16 +192,6 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     for (const child of branches) messages.push(await actOnStep(root, section, child.id, action));
     await reopenStage(root);
     return [...messages, `${step}：保留已完成分支，下次运行继续未完成分支。`].join('\n');
-  }
-  if (section === 'nine-axis' && step === anglesStep) {
-    // A parent retry means unfinished children plus a fresh merge, not deletion
-    // of the enclosing directory or every child's session/attempt history.
-    const children = (await listSteps(root, section)).filter(child => axisChild(child.id) && child.id.startsWith(step + '/')
-      && (child.status !== 'completed' || child.missing));
-    const messages: string[] = [];
-    for (const child of children) messages.push(await actOnStep(root, section, child.id, action));
-    await reopenAngles(root);
-    return [...messages, `${step}：保留共享素材和已完成单轴，已清除联合投影；下次运行重新合并。`].join('\n');
   }
   if (part && (role || step === partSteps.merge)) {
     await invalidatePartArtifacts(root, step);
@@ -259,7 +243,6 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   await rm(join(root, 'agents', 'steps', step), { recursive: true, force: true });
   const attempts = await clearAgentAttempts(root, stepDirectory);
   if (section === 'nine-axis' && nineAxisPitchSteps.includes(step)) await reopenHeadPitch(root);
-  else if (section === 'nine-axis' && axisChild(step)) await reopenAngles(root);
   else if (section === 'nine-axis' && nineAxisBranchSteps.includes(step)) await reopenStage(root);
   if (section === 'part-layering' && step === 'step03_pose') return `${step}：已清除旧姿态记录，下次沿当前参考准备路线执行。`;
   return `${step}：已删除步骤产物、会话${attempts ? `和 ${attempts} 次 agent 尝试记录` : ''}；下次运行重做该步骤。`;
@@ -271,19 +254,6 @@ async function reopenHeadPitch(root: string): Promise<void> {
   await rm(join(parent, '.completed'), { force: true });
   await writeFile(join(parent, '.running'), '', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
   for (const file of ['deformers.json', 'source.json', 'notes.md']) await rm(join(parent, file), { force: true });
-}
-
-async function reopenAngles(root: string): Promise<void> {
-  await reopenStage(root);
-  const parent = join(root, anglesStep);
-  await mkdir(parent, { recursive: true });
-  await rm(join(parent, '.completed'), { force: true });
-  await writeFile(join(parent, '.running'), '', { flag: 'wx' }).catch(error => {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-  });
-  for (const file of ['merged', 'layers', 'deformers.json', 'axis-sources.json', 'source.json']) {
-    await rm(join(parent, file), { recursive: true, force: true });
-  }
 }
 
 async function reopenStage(root: string): Promise<void> {

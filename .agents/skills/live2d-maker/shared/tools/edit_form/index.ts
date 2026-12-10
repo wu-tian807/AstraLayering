@@ -1,23 +1,48 @@
+import { readFile } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
-import { buildRestLattice } from '../../deformer/uv-grid.js';
-import type { NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
-import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
+import { buildRestLattice, warpPointUV } from '../../deformer/uv-grid.js';
+import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
+import { fromTaskPath } from '../../task-paths.ts';
+import { editRig, operations, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
 import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
 type Space = { space?: 'local' | 'world' };
 type Density = { cols?: number; rows?: number };
 type GridUpdate = { row: number; col: number; to: Vec2 };
-type Operation = { targetId: string } & (
-  | (Space & Density & { op: 'set_points'; points?: Vec2[] | number[]; updates?: GridUpdate[] })
-  | (Space & Density & { op: 'drag'; row: number; col: number; delta: Vec2; radius?: number })
-  | (Space & Density & { op: 'transform'; translate?: Vec2; scale?: Vec2 | number; rotateDeg?: number; origin?: Vec2 })
-  | (Space & { op: 'set_rotation'; rotation: RotationPoseForm })
-  | { op: 'set_appearance'; appearance: Appearance }
-  | { op: 'resample'; cols: number; rows: number; exact?: boolean }
-  | { op: 'mirror'; sourcePose: string; sourceParams?: Record<string, number> }
-  | { op: 'remove_pose' }
-);
+type PinContour = { svg: string; bounds?: Bbox };
+type BrushOp = Space & Density & {
+  op: 'brush';
+  targetId?: string;
+  targetIds?: string[];
+  center: Vec2;
+  delta: Vec2;
+  radius: number | Vec2;
+  pinEdge?: number;
+  pinInset?: number;
+  pinContour?: PinContour;
+};
+type Operation =
+  | ({ targetId: string } & (
+    | (Space & Density & { op: 'set_points'; points?: Vec2[] | number[]; updates?: GridUpdate[] })
+    | (Space & Density & { op: 'drag'; row: number; col: number; delta: Vec2; radius?: number })
+    | (Space & Density & { op: 'transform'; translate?: Vec2; scale?: Vec2 | number; rotateDeg?: number; origin?: Vec2 })
+    | (Space & { op: 'set_rotation'; rotation: RotationPoseForm })
+    | { op: 'set_appearance'; appearance: Appearance }
+    | { op: 'resample'; cols: number; rows: number; exact?: boolean }
+    | {
+      op: 'mirror';
+      sourcePose: string;
+      sourceTargetId?: string;
+      sourceParams?: Record<string, number>;
+      axis?: number | 'self';
+      origin?: Vec2;
+      flip?: 'x' | 'y';
+    }
+    | { op: 'remove_pose' }
+  ))
+  | BrushOp;
 type Args = { revision: string; source: string; pose: string; params?: Record<string, number>; operations: Operation[] };
 type GridOperation = Extract<Operation, { op: 'set_points' | 'drag' | 'transform' }>;
 
@@ -30,7 +55,9 @@ function index(row: number, col: number, cols: number, rows: number) {
 
 function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previous: NodePoseForm) {
   const { bbox } = latticeTarget(snapshot, op.targetId);
-  const cols = op.cols ?? previous.cols ?? 2, rows = op.rows ?? previous.rows ?? 2;
+  const structuralMesh = own(snapshot.deformers.layerOverrides, op.targetId)?.mesh;
+  const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
+  const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
   const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
   if (previous.points && !old && !(op.op === 'set_points' && op.points)) throw Error('Use resample to change an existing lattice density');
   const space = op.space === 'world' ? mutate.rigGeometry(snapshot, args.params).parentSpace(op.targetId) : undefined;
@@ -80,30 +107,164 @@ function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previou
   return { ...previous, cols, rows, points };
 }
 
+function smoothstep(edge: number, inset: number, dist: number) {
+  const t = Math.max(0, Math.min(1, (dist - inset) / edge));
+  return t * t * (3 - 2 * t);
+}
+
+function pointInPolygon([px, py]: Vec2, polygon: Vec2[]) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
+    if (((yi > py) !== (yj > py)) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function signedContourDistance(point: Vec2, polygon: Vec2[]) {
+  const [px, py] = point;
+  let bestSq = Infinity;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [ax, ay] = polygon[j], [bx, by] = polygon[i];
+    const dx = bx - ax, dy = by - ay, lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0;
+    const dSq = (px - (ax + dx * t)) ** 2 + (py - (ay + dy * t)) ** 2;
+    if (dSq < bestSq) bestSq = dSq;
+  }
+  const dist = Math.sqrt(bestSq);
+  return pointInPolygon(point, polygon) ? dist : -dist;
+}
+
+async function loadContourPolygon(context: RigToolContext, pin: PinContour): Promise<Vec2[]> {
+  if (typeof pin.svg !== 'string' || !pin.svg.trim()) throw Error('pinContour.svg must be an SVG file path');
+  const text = await readFile(fromTaskPath(context.taskRoot, pin.svg), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT' || isAbsolute(pin.svg)) throw error;
+    return readFile(fromTaskPath(stepPath(context), pin.svg), 'utf8');
+  });
+  const dMatch = text.match(/\sd="([^"]+)"/);
+  if (!dMatch) throw Error('pinContour.svg does not contain a path');
+  const coords = [...dMatch[1].matchAll(/[ML]\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/gi)]
+    .map(([, x, y]): Vec2 => [Number(x), Number(y)]);
+  if (coords.length < 3) throw Error('pinContour.svg path requires at least 3 polygon vertices');
+  if (!pin.bounds) return coords;
+  const [b0, b1, b2, b3] = pin.bounds;
+  if (![b0, b1, b2, b3].every(Number.isFinite) || b2 <= b0 || b3 <= b1) throw Error('pinContour.bounds must be a valid bbox');
+  const vb = text.match(/viewBox="([^"]+)"/i)?.[1]?.trim().split(/[\s,]+/).map(Number);
+  const w = vb && vb.length === 4 && vb[2] > 0 ? vb[2] : b2 - b0;
+  const h = vb && vb.length === 4 && vb[3] > 0 ? vb[3] : b3 - b1;
+  const sx = (b2 - b0) / w, sy = (b3 - b1) / h;
+  return coords.map(([x, y]) => [b0 + x * sx, b1 + y * sy]);
+}
+
+function brushTargets(op: BrushOp): string[] {
+  const list = [
+    ...(op.targetId ? [op.targetId] : []),
+    ...(Array.isArray(op.targetIds) ? op.targetIds : []),
+  ];
+  if (!list.length) throw Error('brush requires targetId or targetIds');
+  return [...new Set(list)];
+}
+
+function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
+  const [cx, cy] = vector(op.center, 'center');
+  const [dx, dy] = vector(op.delta, 'delta');
+  const [rx, ry] = vector(typeof op.radius === 'number' ? [op.radius, op.radius] : op.radius, 'radius');
+  if (rx <= 0 || ry <= 0) throw Error('brush radius must be positive');
+  const pinEdge = op.pinEdge ?? 0, pinInset = op.pinInset ?? 0;
+  if (!Number.isFinite(pinEdge) || pinEdge < 0) throw Error('pinEdge must be finite and nonnegative');
+  if (!Number.isFinite(pinInset) || pinInset < 0) throw Error('pinInset must be finite and nonnegative');
+  const contour = contours.get(op);
+  const group = groupFor(snapshot, args.source);
+  let next = snapshot;
+  for (const targetId of brushTargets(op)) {
+    const previous = own(own(group.poses, args.pose), targetId) ?? {};
+    const { bbox } = latticeTarget(next, targetId);
+    const structuralMesh = own(next.deformers.layerOverrides, targetId)?.mesh;
+    const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
+    const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
+    const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
+    if (previous.points && !old) throw Error('Use resample to change an existing lattice density');
+    const space = op.space === 'world' ? mutate.rigGeometry(next, args.params).parentSpace(targetId) : undefined;
+    const rest = pairs(buildRestLattice(bbox, cols, rows));
+    const local = pairs(old ?? buildRestLattice(bbox, cols, rows));
+    const working = space ? local.map(space.point) : local;
+    const [x0, y0, x1, y1] = bbox;
+    const moved: Vec2[] = working.map(([x, y], i) => {
+      let weight = Math.exp(-0.5 * (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2));
+      if (pinEdge > 0) {
+        const [rxp, ryp] = rest[i];
+        const dist = contour
+          ? signedContourDistance([rxp, ryp], contour)
+          : Math.min(rxp - x0, x1 - rxp, ryp - y0, y1 - ryp);
+        weight *= smoothstep(pinEdge, pinInset, dist);
+      }
+      return [x + weight * dx, y + weight * dy];
+    });
+    const points = space ? moved.map(space.inverse) : moved;
+    next = putPose(next, args.source, args.pose, targetId, { ...previous, cols, rows, points });
+  }
+  return next;
+}
+
 function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, { op: 'mirror' }>) {
   const { source, params } = args, { targetId, sourcePose, sourceParams = params } = op, tree = snapshot.deformers;
-  const axis = tree.axis;
-  if (axis === undefined) throw Error('Set the rig mirror axis first');
+  const flip = op.flip ?? 'x';
+  if (flip !== 'x' && flip !== 'y') throw Error('mirror flip must be x or y');
   const target = tree.deformers.find(d => d.id === targetId);
-  const pair = target?.mirror ?? own(tree.layerOverrides, targetId)?.mirror;
-  if (!pair) throw Error('Missing mirror counterpart for ' + targetId);
+  const pair = op.sourceTargetId ?? target?.mirror ?? own(tree.layerOverrides, targetId)?.mirror ?? targetId;
   const form = poseAt(snapshot, source, sourcePose, pair);
   if (!form) throw Error('Missing mirror source form for ' + pair);
   const from = mutate.rigGeometry(snapshot, sourceParams).parentSpace(pair);
   const to = mutate.rigGeometry(snapshot, params).parentSpace(targetId);
-  const reflect = ([x, y]: Vec2): Vec2 => [2 * axis - x, y];
+
+  const resolveLine = (selfCenter: number): number => {
+    if (op.origin !== undefined) {
+      const [ox, oy] = vector(op.origin, 'origin');
+      return flip === 'x' ? ox : oy;
+    }
+    if (op.axis === 'self') return selfCenter;
+    if (op.axis !== undefined) {
+      if (!Number.isFinite(op.axis)) throw Error('mirror axis must be a finite number or "self"');
+      return op.axis;
+    }
+    if (flip === 'x' && tree.axis !== undefined) return tree.axis;
+    return selfCenter;
+  };
+  const makeReflect = (line: number) =>
+    flip === 'x'
+      ? ([x, y]: Vec2): Vec2 => [2 * line - x, y]
+      : ([x, y]: Vec2): Vec2 => [x, 2 * line - y];
+
   if (form.points) {
     const original = pairs(form.points), cols = form.cols!, rows = form.rows!;
-    const points: Vec2[] = [];
-    // Reverse each row when reflecting the world points, preserving winding and UV orientation.
-    for (let row = 0; row <= rows; row++) for (let col = cols; col >= 0; col--) {
-      points.push(to.inverse(reflect(from.point(original[index(row, col, cols, rows)]))));
+    const { bbox: srcBbox, quad: srcQuad } = latticeTarget(snapshot, pair);
+    const { bbox: dstBbox } = latticeTarget(snapshot, targetId);
+    const selfCenter = flip === 'x' ? (dstBbox[0] + dstBbox[2]) / 2 : (dstBbox[1] + dstBbox[3]) / 2;
+    const reflect = makeReflect(resolveLine(selfCenter));
+    const srcWorld = new Float64Array(original.length * 2);
+    for (let i = 0; i < original.length; i++) {
+      const [wx, wy] = from.point(original[i]);
+      srcWorld[2 * i] = wx;
+      srcWorld[2 * i + 1] = wy;
     }
+    const [sx0, sy0, sx1, sy1] = srcBbox;
+    const sw = sx1 - sx0, sh = sy1 - sy0;
+    const dstRest = pairs(buildRestLattice(dstBbox, cols, rows));
+    // Transfer the reflected world deformation field onto the target's own rest lattice
+    // so symmetric pairs match exactly while asymmetric left/right artwork keeps its own shape.
+    const points: Vec2[] = dstRest.map(([qx, qy]) => {
+      const [rx, ry] = reflect([qx, qy]);
+      const u = (rx - sx0) / sw, v = (ry - sy0) / sh;
+      const sampled = warpPointUV(srcWorld, cols, rows, u, v, srcQuad) as Vec2;
+      return to.inverse(reflect(sampled));
+    });
     return putPose(snapshot, source, args.pose, targetId, { ...form, points });
   }
   if (form.rotation) {
     const def = tree.deformers.find(d => d.id === pair);
-    if (def?.kind !== 'rotation' || target?.kind !== 'rotation') throw Error('Expected paired rotation deformers');
+    if (def?.kind !== 'rotation' || target?.kind !== 'rotation') throw Error('Expected rotation deformers for rotation mirror');
+    const selfCenter = flip === 'x' ? target.pivot[0] : target.pivot[1];
+    const reflect = makeReflect(resolveLine(selfCenter));
     const { origin, translate, angle = 0, scale = 1, reflectX, reflectY } = form.rotation;
     const pivot: Vec2 = origin ?? [def.pivot[0] + (translate?.[0] ?? 0), def.pivot[1] + (translate?.[1] ?? 0)];
     return mutate.setNodePoseWorld(snapshot, source, args.pose, targetId, {
@@ -115,7 +276,8 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   return putPose(snapshot, source, args.pose, targetId, form);
 }
 
-function apply(snapshot: StepSnapshot, args: Args, op: Operation): StepSnapshot {
+function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
+  if (op.op === 'brush') return applyBrush(snapshot, args, op, contours);
   const { source, pose, params } = args, { targetId } = op;
   const group = groupFor(snapshot, source);
   const previous = own(own(group.poses, pose), targetId) ?? {};
@@ -173,15 +335,24 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation): StepSnapshot 
 }
 
 export function createEditFormTool(context: RigToolContext) {
-  return rigTool<Args>('edit_form', (args, signal) => editRig(context, args.revision, signal, rig => {
-    if (typeof args.pose !== 'string' || !args.pose || args.pose === 'rest') throw Error('Choose a named pose other than rest');
+  return rigTool<Args>('edit_form', async (args, signal) => {
     const edits = operations(args.operations);
-    const snapshot = edits.reduce((state, op) => apply(state, args, op), rig.snapshot);
-    const nodes = [...new Set(edits.map(op => op.targetId))].map(targetId => {
-      const form = poseAt(snapshot, args.source, args.pose, targetId);
-      if (form) checkLattice(snapshot, targetId, form);
-      return { targetId, form: form ?? null };
+    const contours = new Map<BrushOp, Vec2[]>();
+    for (const op of edits) {
+      if (op.op === 'brush' && op.pinContour) {
+        contours.set(op, await loadContourPolygon(context, op.pinContour));
+      }
+    }
+    return editRig(context, args.revision, signal, rig => {
+      if (typeof args.pose !== 'string' || !args.pose || args.pose === 'rest') throw Error('Choose a named pose other than rest');
+      const snapshot = edits.reduce((state, op) => apply(state, args, op, contours), rig.snapshot);
+      const touched = [...new Set(edits.flatMap(op => op.op === 'brush' ? brushTargets(op) : [op.targetId]))];
+      const nodes = touched.map(targetId => {
+        const form = poseAt(snapshot, args.source, args.pose, targetId);
+        if (form) checkLattice(snapshot, targetId, form);
+        return { targetId, form: form ?? null };
+      });
+      return { snapshot, result: { source: args.source, pose: args.pose, nodes } };
     });
-    return { snapshot, result: { source: args.source, pose: args.pose, nodes } };
-  }));
+  });
 }

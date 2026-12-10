@@ -29,7 +29,7 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-可独立执行 `step01_video`、`step02_frames`、`step03_angles/video` 和 `step04_frames`。完成斜角视频后，使用 `--from-step step04_frames` 选取斜角参考帧。头部建模、物理与联动步骤在迁移期间暂不可执行。已有完整四角模型仍可作为程序化 `step11_head-roll` 的输入。
+可独立执行 `step01_video`、`step02_frames`、`step03_angles` 和 `step04_frames`。用 `--step step03_angles/model` 或 `--step step03_angles/video` 仅运行对应分支。完成斜角视频后，使用 `--from-step step04_frames` 选取斜角参考帧。Step 05 至 Step 13 等待迁移，`--live` 暂不可用。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -41,7 +41,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | --- | --- |
 | `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
 | `step02_frames` | 选择单轴参考帧 |
-| `step03_angles` | 单轴模型迁移中。左上、左下视频分别保持对应首帧的俯仰，匀速左转到侧面 |
+| `step03_angles` | 并行制作单轴模型与左上、左下视频。视频分别保持对应首帧的俯仰，匀速左转到侧面 |
 | `step04_frames` | 选择斜角参考帧 |
 | `step05_angle-xy` | 制作斜角模型 |
 | `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
@@ -55,7 +55,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
-KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 和 `step04_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 在 Cubism 原生原语迁移期间暂不可用。可用 `--step step03_angles/video` 单独生成斜角视频。
+KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 和 `step04_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 同样直接引用上游 KRA。单一会话依次制作左右转头、抬头、低头。工作台从 `angle-progress.json` 显示各轮进度。轴向姿势保存在 `forms/head-xy.json`，由 `parameters.json` 中的二维 `headXY` 主绑定与 `deformers.json` 一起驱动。最后一轮通过后由程序为所有非零 X/Y 组合合成关键形。制作与检查记录见本步 `notes.md`。
 
 以下段落记录旧版头部制作与续跑契约，供迁移和已有任务核对。
 
@@ -133,7 +133,7 @@ continue 保留本步产物和 thread，resume 保留产物并换新 thread，re
 
 在“流程预览”中播放视频、查看选帧和模型。从九轴卡片的“打开九轴工作台”进入角色工作台，可使用控制点、鼠标跟随和 Z 轴快捷键预览，也可编辑和保存关键形。完成后通过制作页的“导出成果”保存模型、贴图、工程和说明。[工作台操作](../../../../web/README.md#九轴预览与编辑)
 
-`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。可用 `--step step03_angles/video` 单独运行斜角视频。
+`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。重试 `step03_angles/model` 从左右转头轮重新开始，保留斜角视频；重试 `step03_angles/video` 保留单轴模型。
 
 已产出的非空 MP4 直接沿用，继续时补齐缺失的视频；并发分支失败时，保留已成功的文件。模型和选帧按实际交付文件检查，缺失时在对应步骤处理。[更多恢复操作](../workflow/README.md#故障恢复)。
 

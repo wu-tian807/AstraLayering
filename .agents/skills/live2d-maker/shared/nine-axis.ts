@@ -19,14 +19,13 @@ export const nineAxisSteps = [
   headPhysicsStep,
   headCouplingStep,
 ] as const;
-export const nineAxisGroups = ['left', 'up', 'down'] as const;
+export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
 export const nineAxisBranches = ['model', 'video'] as const;
 export const nineAxisHairRounds = ['front', 'side', 'back', 'remaining'] as const;
-export const nineAxisGroupSteps = nineAxisGroups.map(group => `step03_angles/model/${group}`);
 export const nineAxisBranchSteps = nineAxisBranches.map(branch => `step03_angles/${branch}`);
 export const nineAxisPitchSteps = ['up', 'down'].map(direction => `step09_head-pitch/${direction}`);
 export const nineAxisProgressSteps = nineAxisSteps.flatMap(id => id === 'step03_angles'
-  ? [id, nineAxisBranchSteps[0], ...nineAxisGroupSteps, nineAxisBranchSteps[1]]
+  ? [id, ...nineAxisBranchSteps]
   : id === 'step09_head-pitch' ? [id, ...nineAxisPitchSteps] : [id]);
 export const nineAxisArtifacts = {
   turnUpperBody: 'nine-axis/step01_video/upper-body.png',
@@ -34,9 +33,6 @@ export const nineAxisArtifacts = {
   turnLeftVideo: 'nine-axis/step01_video/left.mp4', turnUpVideo: 'nine-axis/step01_video/up.mp4', turnDownVideo: 'nine-axis/step01_video/down.mp4',
   turnRecord: 'nine-axis/step02_frames/views.json',
   headDeformers: 'nine-axis/step03_angles/model/deformers.json',
-  angleXDeformers: 'nine-axis/step03_angles/model/left/deformers.json',
-  angleUpDeformers: 'nine-axis/step03_angles/model/up/deformers.json', angleDownDeformers: 'nine-axis/step03_angles/model/down/deformers.json',
-  mergedDeformers: 'nine-axis/step03_angles/model/merged/deformers.json',
   cornerUpVideo: 'nine-axis/step03_angles/video/left-up.mp4', cornerDownVideo: 'nine-axis/step03_angles/video/left-down.mp4',
   cornerVideoRecord: 'nine-axis/step03_angles/video/videos.json',
   cornerUp: 'nine-axis/step04_frames/left-up.png', cornerDown: 'nine-axis/step04_frames/left-down.png',
@@ -61,7 +57,6 @@ export const nineAxisArtifacts = {
   headCouplingSource: `nine-axis/${headCouplingStep}/source.json`,
 } as const;
 export const nineAxisStages = {
-  x: nineAxisArtifacts.angleXDeformers, up: nineAxisArtifacts.angleUpDeformers, down: nineAxisArtifacts.angleDownDeformers,
   y: nineAxisArtifacts.headDeformers, xy: nineAxisArtifacts.angleXYDeformers, jaw: nineAxisArtifacts.jawLineDeformers, hair: nineAxisArtifacts.hairDeformers,
   accessories: nineAxisArtifacts.accessoriesDeformers,
   headPitch: nineAxisArtifacts.headPitchDeformers,

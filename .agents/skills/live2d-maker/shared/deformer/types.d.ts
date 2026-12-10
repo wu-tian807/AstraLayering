@@ -27,6 +27,7 @@ export interface LayerOverrideDef {
   clip?: ClipDef;
   blendMode?: BlendMode;
   mirror?: string;
+  mesh?: [number, number];
 }
 export interface GluePairDef {
   id: string;

@@ -9,7 +9,7 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { nineAxisGroups } from './nine-axis.ts';
+import { nineAxisAngleRounds } from './nine-axis.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
 
 // The files a completed step must still hold. A run refuses to keep a completed
@@ -24,7 +24,6 @@ const itemGroup = (item: string) => item.split('/children/').join('/');
 const present = (path: string) => lstat(path).then(info => info.isFile() && info.size > 0, () => false);
 
 // These are recoverable file contracts, not visual acceptance; the user still reviews the art.
-const axisFiles = (group: string) => [`face-${group}.json`, 'deformers.json', 'source.json', 'face-trace.json', 'fit-report.json'];
 async function textureDeliveries(directory: string): Promise<string[]> {
   let document;
   try { document = JSON.parse(await readFile(join(directory, 'deformers.json'), 'utf8')); }
@@ -34,19 +33,11 @@ async function textureDeliveries(directory: string): Promise<string[]> {
 }
 async function nineAxisDeliveries(root: string, id: string, includeChildren: boolean): Promise<string[]> {
   const directory = join(root, id), files = (names: string[]) => names.map(name => join(directory, name));
-  if (id === 'step01_video') return files(['upper-body.png', 'crop.json', ...nineAxisGroups.map(g => `${g}.mp4`)]);
+  if (id === 'step01_video') return files(['upper-body.png', 'crop.json', ...nineAxisAngleRounds.map(g => `${g}.mp4`)]);
   if (id === 'step02_frames' || id === 'step04_frames') return files(['selected-frames.json', ...id === 'step02_frames' ? ['views.json'] : [],
-    ...(id === 'step02_frames' ? nineAxisGroups : ['left-up', 'left-down']).flatMap(g => [`${g}.png`, `frames/${g}.png`])]);
+    ...(id === 'step02_frames' ? nineAxisAngleRounds : ['left-up', 'left-down']).flatMap(g => [`${g}.png`, `frames/${g}.png`])]);
   if (id === 'step03_angles/video') return files(['left-up.mp4', 'left-down.mp4']);
-  if (id.startsWith('step03_angles/model/')) {
-    const group = id.split('/')[2];
-    if ((nineAxisGroups as readonly string[]).includes(group)) return [...files(axisFiles(group)), ...await textureDeliveries(directory)];
-  }
-  if (id === 'step03_angles/model') {
-    const result = [...files(['deformers.json', 'axis-sources.json', 'source.json', 'merged/deformers.json', 'merged/axis-sources.json']), ...await textureDeliveries(directory), ...await textureDeliveries(join(directory, 'merged'))];
-    if (includeChildren) for (const group of nineAxisGroups) result.push(...await nineAxisDeliveries(root, id + '/' + group, true));
-    return [...new Set(result)];
-  }
+  if (id === 'step03_angles/model') return files(['deformers.json', 'parameters.json', 'forms/head-xy.json', 'angle-progress.json', 'notes.md']);
   if (id === 'step03_angles') return includeChildren
     ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
   if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];

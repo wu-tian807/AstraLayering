@@ -7,10 +7,10 @@ import { nineAxisProgress } from '../nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { snapshot } from '../snapshot.ts';
 import { sectionSteps, stepArtifacts } from '../progress.js';
-import { nineAxisSteps, nineAxisGroupSteps, nineAxisPitchSteps, nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
-import { applyStepAction, applyTaskAction } from '../../.agents/skills/live2d-maker/workflow/step-actions.ts';
-import { readStepSession, writeStepSession } from '../../.agents/skills/live2d-maker/shared/agents/step-session.ts';
+import { nineAxisSteps, nineAxisPitchSteps, nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { writeStepSession } from '../../.agents/skills/live2d-maker/shared/agents/step-session.ts';
 import { stepDeliveries } from '../../.agents/skills/live2d-maker/shared/step-deliveries.ts';
+import { angleRoundLabel, angleRounds } from '../../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
 import { hairRounds, hairRoundLabel } from '../../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
 
 async function fixture(t: any) {
@@ -38,8 +38,11 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   const [, , angles, , , , hair, , pitch, corners] = steps;
   assert.equal(angles.childrenMode, 'parallel');
   assert.deepEqual(angles.children.map(step => step.id), ['step03_angles/model','step03_angles/video']);
-  assert.deepEqual(angles.children[0].children.map(step => step.id), nineAxisGroupSteps);
-  for (const id of nineAxisGroupSteps) assert.ok(stepArtifacts[6][id].some(item => item.path === `nine-axis/${id}/deformers.json`));
+  assert.deepEqual(angles.children[0].children, []);
+  assert.deepEqual(angles.children[0].rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
+  for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {
+    assert.ok(stepArtifacts[6]['step03_angles/model'].some(item => item.path === `nine-axis/step03_angles/model/${file}`));
+  }
   assert.deepEqual(hair.children,[]);
   assert.deepEqual(hair.rounds?.map(round => [round.id, round.title]), hairRounds.map(round => [round, hairRoundLabel(round)]));
   assert.equal(pitch.childrenMode,'parallel');assert.deepEqual(pitch.children.map(step=>step.id),nineAxisPitchSteps);
@@ -172,161 +175,49 @@ test('hair and accessories preview the KRA bound by their cumulative model inste
   assert.deepEqual(f.errors, []);
 });
 
-test('independent waits and failures never mark running or completed siblings throttled', async t => {
+test('the current angle round uses its single model call and never changes the video status', async t => {
   const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
-  await f.put('step03_angles/model/.running');
-  await f.put('step03_angles/model/left/.completed'); await f.put('step03_angles/model/left/deformers.json', '{}');
-  await f.complete('step03_angles/model/left');
-  for (const group of ['up', 'down']) {
-    await f.put(`step03_angles/model/${group}/.running`);
-    await f.put(`agents/${group}/request.json`, { task: { step: 'nine_axis_head', name: `单轴 ${group}`,
-      outputDirectory: group === 'up' ? join(f.root, 'nine-axis/step03_angles/model/up') : 'nine-axis/step03_angles/model/down' } });
-  }
-  await f.put('agents/up/retry-wait.json', { until: new Date(Date.now() + 60000).toISOString(), error: '429 up only' });
-  let value = await f.get({ active: true, since });
-  assert.deepEqual(nineAxisGroupSteps.map(id => value.states[id]), ['done', 'throttled', 'running']);
-  assert.equal(value.states['step03_angles/model'], 'throttled');
-  assert.equal(value.messages['step03_angles/model/up'], '429 up only'); assert.equal(value.messages['step03_angles/model/down'], undefined);
-  await f.put('agents/down/result.json', { status: 'failed' });
-  value = await f.get({ active: true, since });
-  assert.deepEqual(nineAxisGroupSteps.map(id => value.states[id]), ['done', 'throttled', 'failed']);
-  assert.equal(value.status, 'throttled');
-  assert.deepEqual(f.errors, []);
-});
-
-test('a running axis with saved output and no current call is shown as available', async t => {
-  const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
-  await f.put('step03_angles/model/.running');
-  await f.put('step03_angles/model/left/.running');
-  await f.put('step03_angles/model/left/deformers.json', '{}');
-  await f.put('step03_angles/model/up/.running');
-  await f.put('step03_angles/model/up/deformers.json', '{}');
-  await f.put('agents/up/request.json', { task: { step: 'nine_axis_head', name: '单轴 up', outputDirectory: 'nine-axis/step03_angles/model/up' } });
-  const value = await f.get({ active: true, since });
-  assert.deepEqual(nineAxisGroupSteps.map(id => value.states[id]), ['available', 'running', 'pending']);
-  assert.equal(value.products['step03_angles/model/left'], true);
-  assert.deepEqual(f.errors, []);
-});
-
-test('a model merge call remains active when a child only has saved output', async t => {
-  const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
-  const parent = 'step03_angles/model', child = nineAxisGroupSteps[0];
-  await f.put(`${parent}/.running`);
-  await f.put(`${child}/.running`); await f.put(`${child}/deformers.json`, '{}');
-  await f.put('agents/merge/request.json', { task: { name: '模型合并', outputDirectory: `nine-axis/${parent}` } });
-  let value = await f.get({ active: true, since });
-  assert.equal(value.states[parent], 'running');
-  assert.equal(value.states[child], 'available');
-  await f.put('agents/merge/retry-wait.json', { until: new Date(Date.now() + 60000).toISOString(), error: '429 merge' });
-  value = await f.get({ active: true, since });
-  assert.equal(value.states[parent], 'throttled');
-  assert.equal(value.states[child], 'available');
-  assert.deepEqual(f.errors, []);
-});
-
-test('child retry marker layout keeps completed siblings; retained XY keeps its own completed result', async t => {
-  const f = await fixture(t);
-  for (const id of [...nineAxisGroupSteps, 'step03_angles/model', 'step05_angle-xy']) {
-    await f.put(`${id}/.completed`); await f.put(`${id}/deformers.json`, '{}');
-    await f.complete(id);
-  }
-  assert.equal((await f.get()).states['step03_angles/model'], 'done');
-  // This is the layout the workflow retry must leave, under its task lock.
-  await rm(join(f.root, 'nine-axis/step03_angles/model/up'), { recursive: true });
-  await rm(join(f.root, 'nine-axis/step03_angles/model/.completed'));
-  await f.put('step03_angles/model/.running');
-  const before = await readFile(join(f.root, 'nine-axis/step03_angles/model/down/deformers.json'));
-  let value = await f.get();
-  assert.equal(value.states['step03_angles/model'], 'interrupted'); assert.equal(value.states['step03_angles/model/left'], 'done');
-  assert.equal(value.states['step03_angles/model/down'], 'done'); assert.equal(value.states['step03_angles/model/up'], 'pending');
-  assert.equal(value.states['step05_angle-xy'], 'done');
-  assert.equal(value.messages['step05_angle-xy'], undefined);
-  assert.deepEqual(await readFile(join(f.root, 'nine-axis/step03_angles/model/down/deformers.json')), before);
-  await f.put('step03_angles/model/up/.completed'); await f.put('step03_angles/model/up/deformers.json', '{}');
-  await f.complete('step03_angles/model/up');
-  assert.equal((await f.get()).states['step03_angles/model'], 'interrupted', 'finished children still wait for the parent merge');
-  await rm(join(f.root, 'nine-axis/step03_angles/model/.running')); await f.put('step03_angles/model/.completed');
-  value = await f.get(); assert.equal(value.states['step03_angles/model'], 'done'); assert.equal(value.states['step05_angle-xy'], 'done');
-});
-
-test('completion markers remain authoritative when intermediate deliveries are missing', async t => {
-  const f = await fixture(t);
-  for (const id of [...nineAxisGroupSteps, 'step03_angles/model']) await f.complete(id);
-  await rm(join(f.root, 'nine-axis/step03_angles/model/up/deformers.json'));
-  const value = await f.get();
-  assert.equal(value.states['step03_angles/model'], 'done');
-  assert.equal(value.states['step03_angles/model/up'], 'done');
-  assert.deepEqual(value.messages, {});
-  const result = await snapshot(f.root, 'case', dirname(f.root));
-  assert.deepEqual(result.sections.find(section => section.id === 'nine-axis')!.steps.map(step => step.id), ['step03_angles', 'step03_angles/model', ...nineAxisGroupSteps]);
-});
-
-test('native child continue preserves its thread, resume keeps authors, retry reopens only its parent merge', async t => {
-  const f = await fixture(t), root = join(f.root, 'nine-axis');
-  await f.put('step03_angles/model/.completed'); await f.put('step03_angles/model/deformers.json', 'old merged');
-  for (const group of ['left', 'up', 'down']) {
-    await f.put(`step03_angles/model/${group}/.${group === 'up' ? 'running' : 'completed'}`);
-    await f.put(`step03_angles/model/${group}/deformers.json`, `author ${group}`);
-    await writeStepSession(root, `step03_angles/model/${group}`, { threadId: `thread-${group}` });
-  }
-  const act = (action: string) => applyStepAction({ name: basename(f.root), dir: dirname(f.root), section: 'nine-axis', step: 'step03_angles/model/up', action });
-  await act('continue');
-  assert.equal((await readStepSession(root, 'step03_angles/model/up'))!.threadId, 'thread-up');
-  assert.equal(await readFile(join(root, 'step03_angles/model/up/deformers.json'), 'utf8'), 'author up');
-  const progress = await f.get();
-  assert.deepEqual(nineAxisGroupSteps.map(id => progress.steps.find(step => step.id === id)!.threadId), ['thread-left', 'thread-up', 'thread-down']);
-  await act('resume');
-  assert.equal(await readStepSession(root, 'step03_angles/model/up'), undefined);
-  assert.equal(await readFile(join(root, 'step03_angles/model/up/deformers.json'), 'utf8'), 'author up');
-  await writeStepSession(root, 'step03_angles/model/up', { threadId: 'new-up-thread' });
-  await act('retry');
-  await assert.rejects(readFile(join(root, 'step03_angles/model/up/deformers.json')), { code: 'ENOENT' });
-  assert.equal(await readStepSession(root, 'step03_angles/model/up'), undefined);
-  await assert.rejects(readFile(join(root, 'step03_angles/model/.completed')), { code: 'ENOENT' });
-  assert.equal(await readFile(join(root, 'step03_angles/model/.running'), 'utf8'), '');
-  for (const group of ['left', 'down']) {
-    assert.equal(await readFile(join(root, `step03_angles/model/${group}/deformers.json`), 'utf8'), `author ${group}`);
-    assert.equal((await readStepSession(root, `step03_angles/model/${group}`))!.threadId, `thread-${group}`);
-    await readFile(join(root, `step03_angles/model/${group}/.completed`));
-  }
-});
-
-test('taskwide retry of a nested group never deletes its parent subtree or completed siblings', async t => {
-  const f = await fixture(t), root = join(f.root, 'nine-axis');
-  await f.put('step03_angles/model/.running');
-  await f.put('step01_video/crop.json', 'crop metadata');
-  for (const group of ['left', 'up', 'down']) {
-    await f.put(`step03_angles/model/${group}/.${group === 'up' ? 'running' : 'completed'}`);
-    await f.put(`step03_angles/model/${group}/deformers.json`, group);
-    if (group === 'left' || group === 'down') await f.complete(`step03_angles/model/${group}`);
-  }
-  await applyTaskAction({ name: basename(f.root), dir: dirname(f.root), action: 'retry' });
-  assert.equal(await readFile(join(root, 'step01_video/crop.json'), 'utf8'), 'crop metadata');
-  for (const group of ['left', 'down']) assert.equal(await readFile(join(root, `step03_angles/model/${group}/deformers.json`), 'utf8'), group);
-  await assert.rejects(readFile(join(root, 'step03_angles/model/up/deformers.json')), { code: 'ENOENT' });
-  await readFile(join(root, 'step03_angles/model/.running'));
-});
-
-
-test('staged progress shows draft model and generated video before branches complete independently', async t => {
-  const f = await fixture(t);
-  await f.put('step01_video/.running');
+  const model = 'step03_angles/model', video = 'step03_angles/video';
   await f.put('step03_angles/.running');
-  await f.put('step03_angles/model/.running');
-  await f.put('step03_angles/model/up/.running');
-  await f.put('step03_angles/model/up/deformers.json', { version: 3, kind: 'deformer-tree', deformers: [] });
-  await f.put('step03_angles/video/.running');
-  await f.put('step03_angles/video/left-up.mp4', 'generated video');
+  await f.put(model + '/.running');
+  await f.put(model + '/deformers.json', { version: 3, kind: 'deformer-tree', deformers: [] });
+  await f.put(model + '/angle-progress.json', { version: 1, order: angleRounds, completed: ['left'], next: 'up' });
+  await f.put('agents/00-left/request.json', { task: { name: '左右转头', outputDirectory: `nine-axis/${model}` } });
+  await f.put('agents/00-left/result.json', { status: 'completed' });
+  await f.complete(video);
+  let value = await f.get({ since });
+  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'pending', down: 'pending' }, next: 'up', awaitingContinue: true });
+  assert.equal(value.states[model], 'interrupted');
+  assert.equal(value.states[video], 'done');
+  await f.put('agents/01-up/request.json', { task: { name: '抬头', outputDirectory: join(f.root, 'nine-axis', model) } });
+  value = await f.get({ active: true, since });
+  assert.equal(value.angles!.rounds.up, 'running');
+  assert.equal(value.angles!.awaitingContinue, false);
+  await f.put('agents/01-up/retry-wait.json', { until: new Date(Date.now() + 60000).toISOString(), error: '429' });
+  value = await f.get({ active: true, since });
+  assert.equal(value.angles!.rounds.up, 'throttled');
+  assert.equal(value.states[video], 'done');
+  await rm(join(f.root, 'nine-axis/agents/01-up/retry-wait.json'));
+  await f.put('agents/01-up/result.json', { status: 'failed' });
+  value = await f.get({ failed: true, since });
+  assert.deepEqual(value.angles!.rounds, { left: 'done', up: 'failed', down: 'pending' });
+  assert.equal(value.states[video], 'done');
+  assert.deepEqual(f.errors, []);
+});
+
+test('three delivered rounds are visible before the model marker commits', async t => {
+  const f = await fixture(t), model = 'step03_angles/model';
+  await f.put(model + '/.running');
+  await f.put(model + '/angle-progress.json', { version: 1, order: angleRounds, completed: angleRounds, next: 'done' });
   let value = await f.get();
-  assert.equal(value.states['step03_angles/model/up'], 'interrupted');
-  assert.equal(value.states['step03_angles/video'], 'interrupted');
-  await f.complete('step03_angles/video');
-  value = await f.get({ active: true });
-  assert.equal(value.states['step03_angles/video'], 'done');
-  assert.equal(value.states['step03_angles/model/up'], 'available');
+  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'done', down: 'done' }, next: 'done', awaitingContinue: false });
+  assert.equal(value.states[model], 'interrupted');
+  assert.equal(value.states.step04_frames, 'pending');
+  await f.complete(model);
+  value = await f.get();
+  assert.equal(value.states[model], 'done');
   assert.equal(value.states.step03_angles, 'available');
 });
-
 
 test('empty tasks use the current staged progress and a live section reports startup before the first model call', async t => {
   const f = await fixture(t);

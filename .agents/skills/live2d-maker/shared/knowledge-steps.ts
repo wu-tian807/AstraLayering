@@ -1,4 +1,4 @@
-import { nineAxisGroups, nineAxisHairRounds } from './nine-axis.ts';
+import { nineAxisAngleRounds, nineAxisHairRounds } from './nine-axis.ts';
 import { bodyNineAxisRounds } from './body-nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
@@ -33,8 +33,9 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'shadow', step: 'step01_normal-depth' },
   { section: 'nine-axis', step: 'step01_video', references: ['angles.json'] },
   { section: 'nine-axis', step: 'step02_frames', required: ['extract_video_frame'] },
-  { section: 'nine-axis', step: 'step03_outline', required: ['preview_svg'] },
-  { section: 'nine-axis', step: 'step03_angles', promptGroups: nineAxisGroups, required: ['preview_svg'] },
+  { section: 'nine-axis', step: 'step03_angles', mainContinuation: nineAxisAngleRounds.slice(1),
+    required: ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig',
+      'trace_alpha_contour', 'edit_contour_svg', 'edit_angle_keyforms'] },
   { section: 'nine-axis', step: 'step03_angles/video', promptGroups: ['left-up', 'left-down'] },
   { section: 'nine-axis', step: 'step04_frames', required: ['extract_video_frame'] },
   { section: 'nine-axis', step: 'step05_angle-xy', required: ['preview_svg'] },

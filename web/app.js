@@ -182,14 +182,14 @@ function applySnapshot(next) {
   stage.status=data.sections[index]?.status||'pending';
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||'pending';
-   if(index===6&&step.id==='step07_hair') {
-    const hair=data.sections[index]?.hair;
-    if(hair) {
-     step.rounds=Object.keys(hair.rounds).flatMap(id=>{
+   if(index===6&&['step07_hair','step03_angles/model'].includes(step.id)) {
+    const progress=step.id==='step07_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
+    if(progress) {
+     step.rounds=Object.keys(progress.rounds).flatMap(id=>{
       const round=step.rounds.find(item=>item.id===id);
-      return round?[{...round,status:hair.rounds[id]}]:[];
+      return round?[{...round,status:progress.rounds[id]}]:[];
      });
-     if(hair.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===hair.next)?.title||'下一轮'}`;
+     if(progress.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===progress.next)?.title||'下一轮'}`;
     } else if(step.status==='done')step.rounds=[];
    }
    if(index===7&&step.id==='step02_body-y') {

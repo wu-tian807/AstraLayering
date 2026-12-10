@@ -988,7 +988,8 @@ dialog select {
 }
 .workspace-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
 .workspace-tabs button { grid-column: span 2; padding: 7px 4px; }
-.workspace-tabs [data-workspace$="nine-axis"] { grid-column: span 3; }
+.workspace-tabs [data-workspace$="nine-axis"],
+.workspace-tabs [data-workspace="rig"] { grid-column: span 3; }
 #physics-workspace > p { margin: 14px 16px; }
 .projection-row { display: flex; gap: 9px; align-items: center; padding: 8px 5px; border-radius: 4px; border: 1px solid transparent; }
 .projection-row.selected { background: #343e55; border-color: #657aa5; }
@@ -1118,3 +1119,7 @@ dialog select {
 .layer-row.param-hidden .layer-name, .layer-row.param-disabled .layer-name { opacity: 0.55; text-decoration: line-through dotted; }
 .layer-badge.param-badge { background: rgba(42, 138, 120, .18); color: var(--accent, #2a8a78); padding: 0 4px; border-radius: 3px; font-size: 10px; }
 .layer-row.param-disabled .layer-badge.param-badge, .layer-row.param-hidden .layer-badge.param-badge { background: rgba(217, 119, 6, .18); color: #b45309; }
+.head-visibility-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.head-visibility-btn { width: 100%; text-align: left; padding: 7px 10px; border-radius: 5px; transition: background-color .12s, border-color .12s; }
+.head-visibility-btn.active { background: #414b66; border-color: #657aa5; color: #e9f0ff; }
+.head-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }

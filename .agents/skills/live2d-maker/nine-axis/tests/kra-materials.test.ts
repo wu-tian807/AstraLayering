@@ -12,7 +12,7 @@ import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BridgeError } from '../../shared/krita/bridge/client.mjs';
 import { modelVersion } from '../source.ts';
-import type { Built } from '../head.ts';
+import type { Built } from '../legacy-head-geometry.ts';
 import { readHeadShadowRelations } from '../materials.ts';
 
 const faceUuid = '11111111-1111-1111-1111-111111111111', hairUuid = '22222222-2222-2222-2222-222222222222';

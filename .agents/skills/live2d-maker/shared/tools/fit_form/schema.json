@@ -50,6 +50,14 @@
         "$ref": "#/$defs/landmark"
       }
     },
+    "anchors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/anchor"
+      },
+      "minItems": 3,
+      "maxItems": 128
+    },
     "traceFile": {
       "type": "string",
       "minLength": 1
@@ -292,6 +300,43 @@
         "target"
       ]
     },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "part": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "visible",
+            "occluded"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/point"
+        },
+        "target": {
+          "$ref": "#/$defs/point"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target"
+      ]
+    },
     "completion": {
       "type": "object",
       "additionalProperties": false,
@@ -305,12 +350,18 @@
         },
         "target": {
           "$ref": "#/$defs/closedPath"
+        },
+        "sourceSvg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetSvg": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
-        "part",
-        "source",
-        "target"
+        "part"
       ]
     },
     "point": {

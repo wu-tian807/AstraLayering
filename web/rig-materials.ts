@@ -1,3 +1,4 @@
+import { angleArtwork } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLayerExporter, type RigTextureExport } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { lstat, readdir, readFile } from 'node:fs/promises';
@@ -22,6 +23,7 @@ export interface BuiltRigSnapshot {
 /** Find a step's associated KRA artwork without relying on legacy source.json indexes. */
 export async function resolveStepKraPath(root: string, stepDir: string): Promise<string> {
   const absStep = await safePath(root, stepDir);
+  if (stepDir === 'nine-axis/step03_angles/model') return angleArtwork(root);
   try {
     const entries = await readdir(absStep, { withFileTypes: true });
     const kras = entries.filter(e => e.isFile() && e.name.toLowerCase().endsWith('.kra')).map(e => e.name).sort();
@@ -68,6 +70,13 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
     const dirs = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
     for (const name of dirs) {
       const candidate = posix.join(section, name);
+      if (section === 'nine-axis') {
+        const children = await readdir(await safePath(root, candidate), { withFileTypes: true });
+        for (const entry of children.filter(e => e.isDirectory() && /^[\w.-]+$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name))) {
+          const nested = posix.join(candidate, entry.name);
+          if (await isCubismStep(root, nested)) found.push(nested);
+        }
+      }
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };

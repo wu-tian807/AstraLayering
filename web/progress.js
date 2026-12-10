@@ -79,10 +79,10 @@ export const sectionSteps = [
   [step('step01_video', '单轴视频生成', 'pending'),
     step('step02_frames', '单轴参考帧', 'pending'),
     { ...step('step03_angles', '单轴模型与斜角视频', 'pending', [
-      { ...step('step03_angles/model', '单轴模型制作与合并', 'pending', ['left', 'up', 'down'].map(group =>
-        step(`step03_angles/model/${group}`, { left: '左右转头', up: '抬头', down: '低头' }[group], 'pending'))), childrenMode: 'parallel' },
+      { ...step('step03_angles/model', '单轴模型', 'pending'),
+        rounds: ['left', 'up', 'down'].map(id => ({ id, title: { left: '左右转头', up: '抬头', down: '低头' }[id], status: 'pending' })) },
       step('step03_angles/video', '斜角视频生成', 'pending'),
-    ], '斜角视频可单独生成。单轴模型制作正在迁移至 Cubism 原生原语。'), childrenMode: 'parallel' },
+    ], '单轴模型在同一会话内分三轮制作，完成后合成斜角。'), childrenMode: 'parallel' },
     step('step04_frames', '斜角参考帧', 'pending', [], '使用上一步的视频。'),
     step('step05_angle-xy', '斜角模型', 'pending'),
     step('step06_jaw-line', '下颌与颈部衔接', 'pending'),
@@ -167,8 +167,12 @@ stepArtifacts.push({
   step01_video: ['left', 'up', 'down'].map(name => video(`nine-axis/step01_video/${name}.mp4`, `${viewName(name)}视频`)),
   step02_frames: nineFrameArtifacts('step02_frames', ['left', 'up', 'down']),
   step03_angles: [],
-  'step03_angles/model': [file('nine-axis/step03_angles/model/deformers.json', '合并单轴模型')],
-  ...Object.fromEntries(['left', 'up', 'down'].map(name => [`step03_angles/model/${name}`, [file(`nine-axis/step03_angles/model/${name}/deformers.json`, `${viewName(name)}模型`)]])),
+  'step03_angles/model': [
+    file('nine-axis/step03_angles/model/deformers.json', '变形器'),
+    file('nine-axis/step03_angles/model/parameters.json', '参数与绑定'),
+    file('nine-axis/step03_angles/model/forms/head-xy.json', '头部关键形'),
+    file('nine-axis/step03_angles/model/notes.md', '制作说明'),
+  ],
   'step03_angles/video': ['left-up', 'left-down'].map(name => video(`nine-axis/step03_angles/video/${name}.mp4`, `${viewName(name)}视频`)),
   step04_frames: nineFrameArtifacts('step04_frames', ['left-up', 'left-down']),
   'step05_angle-xy': [file('nine-axis/step05_angle-xy/deformers.json', '斜角模型')],

@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument,
   type GroupSeed, type GroupStage, type GroupStageOutputs, type StepProgress,
@@ -9,18 +8,8 @@ import { readStepTree } from './part-steps.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 
-export async function writeAtomic(path: string, content: string | Buffer,
-  { createParent = true, cleanupTemporary = true }: { createParent?: boolean; cleanupTemporary?: boolean } = {},
-): Promise<void> {
-  if (createParent) await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, content);
-    await rename(temporary, path);
-  } finally {
-    if (cleanupTemporary) await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
-  }
-}
+import { writeAtomic } from '../write-atomic.ts';
+export { writeAtomic } from '../write-atomic.ts';
 
 function record(value: unknown, name: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${name} must be an object`);
