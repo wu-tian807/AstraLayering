@@ -37,15 +37,16 @@ function cholesky(matrix, rhs) {
 
 function errors(values) {
   const squares = values.reduce((sum, error) => sum + error ** 2, 0);
-  return { rmsError: Math.sqrt(squares / values.length), maxError: Math.max(...values) };
+  const meanError = values.reduce((sum, error) => sum + error, 0) / values.length;
+  return { rmsError: Math.sqrt(squares / values.length), maxError: Math.max(...values), meanError };
 }
 
 function traceRows(features) {
   if (!Array.isArray(features) || !features.length) throw Error('At least one feature is required');
   const rows = [], names = new Set();
   for (const feature of features) {
-    const { id, part, samples, visibility = 'visible', weight = 1 } = feature;
-    if (typeof id !== 'string' || !id || names.has(id)) throw Error('Feature IDs must be nonempty and unique');
+    const { id, part, samples, visibility = 'visible', weight = visibility === 'occluded' ? 0.03 : 1 } = feature;
+    if (typeof id !== 'string' || !id.trim() || names.has(id)) throw Error('Feature IDs must be nonempty and unique');
     if (!['visible', 'occluded'].includes(visibility)) throw Error(id + ': unknown visibility');
     if (!Array.isArray(samples) || !samples.length || samples.length > 512) throw Error(id + ': expected 1–512 samples');
     if (!Number.isFinite(weight) || weight <= 0 || weight > 1000) throw Error(id + ': weight must be in (0, 1000]');
@@ -54,7 +55,8 @@ function traceRows(features) {
     for (const sample of samples) {
       rows.push({
         id, part, from: point(sample.from, id + '.from'), to: point(sample.to, id + '.to'),
-        occluded: visibility === 'occluded', weight: weight * Math.max(1, 64 / samples.length),
+        visibility, occluded: visibility === 'occluded', featureWeight: weight,
+        weight: weight * Math.max(1, 64 / samples.length),
       });
     }
   }
@@ -139,7 +141,10 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
 
   // Regularize incremental displacement. Uniform translation pays no
   // membrane or curvature penalty.
-  const penalties = [], membrane = Math.max(0.0005, smoothness * 0.2), stride = cols + 1;
+  const hasParent = Boolean(def ? def.parent : snapshot.deformers.parents?.[targetId]);
+  const isSecondary = fixed.length > 0;
+  const membrane = Math.max(0.0005, smoothness * (hasParent || isSecondary ? 0.3 : 0.2));
+  const penalties = [], stride = cols + 1;
   for (let row = 0; row <= rows; row++) for (let col = 0; col <= cols; col++) {
     const i = row * stride + col;
     for (const step of [col < cols ? 1 : 0, row < rows ? stride : 0]) if (step) {
@@ -262,6 +267,7 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
   }
   const visibleMax = values => Math.max(...residuals(values).filter((_, i) => !design[i].occluded));
   const solveAt = scale => refine(solve(scale), scale);
+  const beforeErrors = residuals(current);
   let occludedWeightScale = 1, fitted = solveAt(1);
   if (design.some(sample => sample.occluded)) {
     const visibleOnly = solveAt(0), visibleSafe = safe(visibleOnly);
@@ -278,12 +284,20 @@ export function fitFormToTraces(snapshot, { source, pose, targetId, params, feat
     if (visibleSafe && (!safe(fitted) || error > limit)) { occludedWeightScale = 0; fitted = visibleOnly; }
   }
   if (!safe(fitted)) throw Error('Fit would produce an inverted, folded or degenerate lattice: ' + targetId);
-  const allErrors = residuals(fitted), byFeature = new Map();
-  design.forEach((sample, i) => {
-    if (!byFeature.has(sample.id)) byFeature.set(sample.id, []);
-    byFeature.get(sample.id).push(allErrors[i]);
+  const afterErrors = residuals(fitted), before = errors(beforeErrors);
+  let startIndex = 0;
+  const byFeature = features.map(({ id, samples }) => {
+    const { visibility, featureWeight: weight } = design[startIndex];
+    const end = startIndex + samples.length;
+    const before = errors(beforeErrors.slice(startIndex, end));
+    const after = errors(afterErrors.slice(startIndex, end));
+    startIndex = end;
+    return { id, visibility, weight, samples: samples.length, sampleCount: samples.length,
+      beforeMeanError: before.meanError, beforeMaxError: before.maxError,
+      afterMeanError: after.meanError, afterMaxError: after.maxError, rmsError: after.rmsError, maxError: after.maxError };
   });
-  return { points: fitted, cols, rows, occludedWeightScale, ...errors(allErrors),
-    features: [...byFeature].map(([id, values]) => ({ id, samples: values.length, ...errors(values) })),
+  return { points: fitted, cols, rows, occludedWeightScale, ...errors(afterErrors),
+    beforeRmsError: before.rmsError, beforeMaxError: before.maxError, beforeMeanError: before.meanError,
+    features: byFeature,
   };
 }

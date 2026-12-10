@@ -1,13 +1,13 @@
 import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import lockfile from 'proper-lockfile';
-import { toolDefinition } from '../../harness/tool-config.ts';
-import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
-import { fromTaskPath, toTaskPath } from '../../task-paths.ts';
-import { loadRigMaterials, sha256, type RigMaterialOptions } from '../materials.ts';
-import { loadStepSnapshot, saveStepSnapshot } from '../snapshot.js';
-import { validateSnapshot } from '../mutate.js';
-import type { StepPolicy, StepSnapshot } from '../types.js';
+import { toolDefinition } from '../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
+import { fromTaskPath, toTaskPath } from '../task-paths.ts';
+import { loadRigMaterials, sha256, type RigMaterialOptions } from '../deformer/materials.ts';
+import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
+import { validateSnapshot } from '../deformer/mutate.js';
+import type { StepPolicy, StepSnapshot } from '../deformer/types.js';
 
 export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;

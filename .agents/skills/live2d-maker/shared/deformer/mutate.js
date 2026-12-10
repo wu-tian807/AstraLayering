@@ -754,7 +754,7 @@ function spacesAt(snapshot, values, termsAt = id => geometryTerms(snapshot, id, 
       parent = def.parent;
     }
     for (const def of pending.reverse()) {
-      const terms = geometryTerms(snapshot, def.id, values);
+      const terms = termsAt(def.id);
       const compose = def.kind === 'warp' ? warpSpace : rotationSpace;
       const parentSpace = cache.get(def.parent);
       cache.set(def.id, compose(def, terms, parentSpace));

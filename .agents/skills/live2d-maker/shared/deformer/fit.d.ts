@@ -19,11 +19,26 @@ export interface FitOptions {
   features: FitFeature[];
 }
 export interface FitErrors { rmsError: number; maxError: number }
+export interface FitFeatureErrors extends FitErrors {
+  id: string;
+  visibility: NonNullable<FitFeature['visibility']>;
+  weight: number;
+  samples: number;
+  sampleCount: number;
+  beforeMeanError: number;
+  beforeMaxError: number;
+  afterMeanError: number;
+  afterMaxError: number;
+}
 export interface FitResult extends FitErrors {
   points: number[];
   cols: number;
   rows: number;
-  features: (FitErrors & { id: string; samples: number })[];
+  beforeRmsError: number;
+  beforeMaxError: number;
+  beforeMeanError: number;
+  meanError: number;
+  features: FitFeatureErrors[];
   occludedWeightScale: number;
 }
 export function fitFormToTraces(snapshot: StepSnapshot, options: FitOptions): FitResult;

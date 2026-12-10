@@ -1,7 +1,7 @@
-import * as mutate from '../mutate.js';
-import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from '../types.js';
-import { editRig, operations, rigTool, type RigToolContext } from './context.ts';
-import { groupFor, withGroup } from './form-state.ts';
+import * as mutate from '../deformer/mutate.js';
+import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from '../deformer/types.js';
+import { editRig, operations, rigTool, type RigToolContext } from './rig-context.ts';
+import { groupFor, withGroup } from './rig-form-state.ts';
 
 export interface ParameterToolOptions {
   name: string;

@@ -1,6 +1,6 @@
-import { readShadowBindings } from '../materials.ts';
-import type { StepSnapshot } from '../types.js';
-import { layerPaths, matchesPath, readRig, rigTool, type RigToolContext } from './context.ts';
+import { readShadowBindings } from '../../deformer/materials.ts';
+import type { StepSnapshot } from '../../deformer/types.js';
+import { layerPaths, matchesPath, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 
 type Section = 'layers' | 'deformers' | 'parameters' | 'forms' | 'shadows';
 type InspectArgs = { pathPrefix?: string; bindingStatus?: 'all' | 'bound' | 'unbound'; include?: Section[] };

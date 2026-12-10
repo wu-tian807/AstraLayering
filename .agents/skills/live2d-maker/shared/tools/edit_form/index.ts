@@ -1,8 +1,8 @@
-import * as mutate from '../mutate.js';
-import { buildRestLattice } from '../uv-grid.js';
-import type { NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../types.js';
-import { editRig, operations, rigTool, type RigToolContext } from './context.ts';
-import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from './form-state.ts';
+import * as mutate from '../../deformer/mutate.js';
+import { buildRestLattice } from '../../deformer/uv-grid.js';
+import type { NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
+import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
+import { checkLattice, groupFor, latticeTarget, own, pairs, poseAt, putPose, vector, withGroup } from '../rig-form-state.ts';
 
 type Appearance = Pick<NodePoseForm, 'visible' | 'opacity' | 'drawOrder' | 'multiplyColor' | 'screenColor' | 'glueIntensity'>;
 type Space = { space?: 'local' | 'world' };

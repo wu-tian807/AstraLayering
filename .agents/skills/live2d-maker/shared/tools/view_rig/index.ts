@@ -1,12 +1,12 @@
 import sharp from 'sharp';
 import { escapeXml } from '../../preview-layout.ts';
-import { rigGeometry } from '../mutate.js';
-import { buildRestLattice, resolveRenderDensity } from '../uv-grid.js';
-import type { Bbox, StepSnapshot, Vec2 } from '../types.js';
-import { readRig, rigTool, type RigToolContext } from './context.ts';
-import { latticeTarget, pairs } from './form-state.ts';
+import { rigGeometry } from '../../deformer/mutate.js';
+import { buildRestLattice, resolveRenderDensity } from '../../deformer/uv-grid.js';
+import type { Bbox, StepSnapshot, Vec2 } from '../../deformer/types.js';
+import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
+import { latticeTarget, pairs } from '../rig-form-state.ts';
 import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewSize, project, readCrop, renderRigFrames,
-  savePreview, selectedLayers, svgOverlay, type Crop, type Reference, type RenderFrame } from './preview.ts';
+  savePreview, selectedLayers, svgOverlay, type Crop, type Reference, type RenderFrame } from '../rig-preview.ts';
 
 type Args = {
   frames: RenderFrame[];

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionKnowledgeDirectory } from '../../shared/knowledge.ts';
-import type { RigToolContext } from '../../shared/deformer/tools/context.ts';
-import { createParameterBindingTool } from '../../shared/deformer/tools/parameter-tool.ts';
+import type { RigToolContext } from '../../shared/tools/rig-context.ts';
+import { createParameterBindingTool } from '../../shared/tools/rig-parameter.ts';
 
 export function createBindHeadParameterTool(context: RigToolContext) {
   const tool = createParameterBindingTool(context, {

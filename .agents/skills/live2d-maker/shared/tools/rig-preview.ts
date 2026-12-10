@@ -4,10 +4,10 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { fromTaskPath, toTaskPathReal } from '../../task-paths.ts';
-import { contactSheet, contactSheetLayout, escapeXml } from '../../preview-layout.ts';
-import type { Bbox, StepSnapshot, Vec2 } from '../types.js';
-import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './context.ts';
+import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
+import { contactSheet, contactSheetLayout, escapeXml } from '../preview-layout.ts';
+import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
+import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
 
 export type Crop = 'head' | 'half' | 'full' | Bbox;
 export type Reference = string | { path: string; bounds?: Bbox };
@@ -17,7 +17,7 @@ export type Rig = Awaited<ReturnType<typeof readRig>>;
 const origin = 'http://rig-preview.local';
 const modules = new Map([
   ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js'].map(name =>
-    ['/' + name, new URL('../' + name, import.meta.url)] as const),
+    ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
   ...['three.module.js', 'three.core.js'].map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
 ]);

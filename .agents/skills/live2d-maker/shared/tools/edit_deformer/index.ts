@@ -1,8 +1,8 @@
-import { evaluateRig } from '../evaluate.js';
-import * as mutate from '../mutate.js';
-import type { Bbox, GlueDef, LayerOverrideDef, StepSnapshot, Vec2, WarpDeformerDef } from '../types.js';
-import { editRig, operations, rigTool, type RigToolContext } from './context.ts';
-import { deformerSummary } from './inspect-tool.ts';
+import { evaluateRig } from '../../deformer/evaluate.js';
+import * as mutate from '../../deformer/mutate.js';
+import type { Bbox, GlueDef, LayerOverrideDef, StepSnapshot, Vec2, WarpDeformerDef } from '../../deformer/types.js';
+import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
+import { deformerSummary } from '../inspect_rig/index.ts';
 
 type Options = { preserveWorld?: boolean; params?: Record<string, number> };
 type CreateFields = Options & { targets?: string[]; id: string; parent?: string | null; name?: string };

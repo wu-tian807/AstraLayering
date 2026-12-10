@@ -4,17 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
+import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { createBindHeadParameterTool } from '../../nine-axis/tools/bind-head-parameter.ts';
 import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
-  type RigToolContext } from '../deformer/tools/index.ts';
+  type RigToolContext } from '../tools/rig.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
 import { loadStepSnapshot } from '../deformer/snapshot.js';
 import { createFormGroup, rigGeometry } from '../deformer/mutate.js';
 import { evaluateRig } from '../deformer/evaluate.js';
 import { buildRestLattice } from '../deformer/uv-grid.js';
-import { ToolCatalog } from '../harness/tool-config.ts';
+import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
 
@@ -205,6 +206,11 @@ test('KRA-only rig authoring, parameter binding, fitting and Chromium rendering'
     params: x, features: viewFeatures, reference, space: 'view', cols: 1, rows: 1 });
   assert.ok(fitted.rmsError < 0.005, JSON.stringify(fitted));
   assert.ok(fitted.features[0].maxError < 0.01);
+  assert.equal(overlay.correspondence[0].source.length, 5);
+  assert.equal(overlay.correspondence[0].target.length, 5);
+  assert.ok(fitted.beforeRmsError > 4);
+  assert.ok(fitted.features[0].beforeMeanError > 4);
+  assert.ok(fitted.features[0].afterMeanError < 0.005);
   snap = await readSnapshot(context);
   for (const sample of samples) {
     const landed = rigGeometry(snap, x).point('right', sample.from);
@@ -362,4 +368,183 @@ test('Warp fitting follows the world-space tangent inherited by descendant rotat
     const [x, y] = target.point('left', p), [px, py] = projected.point('left', p);
     assert.ok(Math.hypot(x - px, y - py) < 0.025);
   }
+});
+
+test('shared rig implementations sit beside registered tool schemas', async () => {
+  const catalog = new ToolCatalog();
+  const entries = await readdir(toolsDirectory, { withFileTypes: true });
+  assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) {
+    assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
+    assert.equal(catalog.get(name).inputSchema.type, 'object');
+  }
+  for (const name of ['rig.ts', 'rig-context.ts', 'rig-form-state.ts', 'rig-preview.ts', 'rig-parameter.ts']) {
+    assert.ok(entries.some(entry => entry.isFile() && entry.name === name));
+  }
+});
+
+test('fit reports default weights and before/after canvas errors without launching Chromium for raw samples', async t => {
+  const { context } = await fixture(t);
+  const revision = (await call(createInspectRigTool(context), {})).revision;
+  const browser = t.mock.method(chromium, 'launch', () => { throw Error('Unexpected Chromium launch'); });
+  const features = [
+    { id: 'visible', part: 'left', samples: [{ from: [24, 24], to: [28, 27] }, { from: [48, 24], to: [52, 27] }] },
+    { id: 'hidden', part: 'left', visibility: 'occluded', samples: [{ from: [24, 48], to: [28, 51] }] },
+  ];
+  const report = await call(createFitFormTool(context), {
+    action: 'fit', revision, source: 'draft', pose: 'turn', targetId: 'left', features, cols: 1, rows: 1,
+  });
+  assert.equal(browser.mock.callCount(), 0);
+  const { beforeRmsError, beforeMaxError, beforeMeanError, meanError, rmsError, maxError } = report;
+  assert.deepEqual([beforeRmsError, beforeMaxError, beforeMeanError], [5, 5, 5]);
+  assert.ok(maxError < 0.003 && rmsError < 0.003 && meanError < 0.003);
+  const [visible, hidden] = report.features;
+  assert.deepEqual([visible.visibility, visible.weight, visible.samples, visible.sampleCount], ['visible', 1, 2, 2]);
+  assert.deepEqual([hidden.visibility, hidden.weight, hidden.samples, hidden.sampleCount], ['occluded', 0.03, 1, 1]);
+  for (const feature of report.features) {
+    assert.equal(feature.beforeMeanError, 5);
+    assert.equal(feature.beforeMaxError, 5);
+    assert.ok(feature.afterMeanError < 0.003 && feature.rmsError < 0.003);
+    assert.equal(feature.maxError, feature.afterMaxError);
+  }
+});
+
+test('fit uses the stronger membrane for child and secondary lattices', async t => {
+  const { context } = await fixture(t);
+  const base = await readSnapshot(context);
+  const bbox = boxes.left;
+  const rest = Array.from(buildRestLattice(bbox, 1, 1));
+  const features = [{ id: 'widen', part: 'left', samples: [
+    { from: [24, 24], to: [19, 24] }, { from: [48, 24], to: [53, 24] },
+    { from: [24, 48], to: [19, 48] }, { from: [48, 48], to: [53, 48] },
+  ] }] satisfies Parameters<typeof fitFormToTraces>[1]['features'];
+  const root: StepSnapshot = {
+    ...base,
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [{ id: 'warp', kind: 'warp', bbox, parent: null }],
+      parents: { left: 'warp' } },
+  };
+  const child: StepSnapshot = {
+    ...root,
+    deformers: { ...root.deformers, deformers: [
+      { id: 'parent', kind: 'rotation', parent: null, pivot: [0, 0] },
+      { id: 'warp', kind: 'warp', bbox, parent: 'parent' },
+    ] },
+  };
+  const secondary: StepSnapshot = {
+    ...root,
+    parameters: { version: 1, kind: 'parameters', parameters: [param('X'), param('Y')], bindings: [
+      { id: 'turn', source: 'draft', mode: 'primary', axes: [{ parameterId: 'X', keys: [0, 30] }],
+        keyforms: { 0: 'rest', 1: 'turn' } },
+      { id: 'fine', source: 'overlay', mode: 'blend', axes: [{ parameterId: 'Y', keys: [0, 30] }],
+        keyforms: { 0: 'rest', 1: 'fine' } },
+    ] },
+    forms: new Map([
+      ['draft', createFormGroup('draft', { turn: { warp: { cols: 1, rows: 1, points: rest } } })],
+      ['overlay', createFormGroup('overlay', { fine: { warp: { cols: 1, rows: 1, points: rest } } })],
+    ]),
+  };
+  const options = { source: 'draft', pose: 'turn', targetId: 'warp', cols: 1, rows: 1, smoothness: 10, features };
+  for (const [snapshot, membrane] of [[root, 2], [child, 3], [secondary, 3]] as const) {
+    const result = fitFormToTraces(snapshot, { ...options, params: snapshot === secondary ? { X: 30, Y: 30 } : undefined });
+    // Each corner has sample weight 16, and widening puts opposite displacements across each horizontal edge.
+    const expectedDisplacement = 5 * 16 / (16 + 2 * membrane + 0.0001);
+    assert.ok(Math.abs(rest[0] - result.points[0] - expectedDisplacement) < 1e-8, JSON.stringify(result));
+  }
+});
+
+test('fit_form combines step-relative SVG traces, landmarks and samples, checks completion, and saves a marked PNG', async t => {
+  const { context, taskRoot, step } = await fixture(t);
+  const exportLayers = context.exporter!;
+  context.exporter = async (...args) => {
+    const layers = await exportLayers(...args);
+    const hidden = layers.find(layer => layer.uuid === 'mask')!;
+    await sharp({ create: { width: 600, height: 600, channels: 4, background: '#00000000' } })
+      .composite([{ input: { create: { width: 300, height: 300, channels: 4, background: '#ffffff' } }, left: 150, top: 150 }])
+      .png().toFile(hidden.file);
+    return layers;
+  };
+  const inspect = createInspectRigTool(context), fit = createFitFormTool(context);
+  const initial = await call(inspect, {});
+  const authored = await call(createEditDeformerTool(context), { revision: initial.revision, operations: [
+    { op: 'create_warp', id: 'warp', bbox: [16, 12, 80, 108], targets: ['left', 'mask'] },
+  ] });
+  const reference = join(taskRoot, 'reference.png');
+  await sharp({ create: { width: 32, height: 32, channels: 4, background: '#444444' } }).png().toFile(reference);
+  const completion = { part: 'left', source: 'M4 4 H24 V17 H4 Z', target: 'M6 5 H26 V18 H6 z' };
+  const curve = { id: 'rim', part: 'left', source: 'M4 4 H5 H24', target: 'M6 5 H7 H26' };
+  const trace = {
+    version: 1, space: 'view', completion,
+    curves: [curve, { id: 'hidden rim', part: 'left', visibility: 'occluded', source: 'M4 17 H24', target: 'M6 18 H26' }],
+    landmarks: [{ id: 'corner', part: 'left', source: [4, 10], target: [6, 11] }],
+    features: [{ id: 'excluded', part: 'left', samples: [{ from: [14, 4], to: [16, 5] }] }],
+  };
+  await writeFile(join(step, 'trace.json'), JSON.stringify(trace));
+  const args = {
+    revision: authored.revision, source: 'draft', pose: 'turn', targetId: 'warp',
+    traceFile: 'trace.json', featureIds: ['rim', 'hidden rim', 'corner'], reference: { path: reference, bounds: [16, 12, 80, 108] },
+    features: [{ id: 'raw', part: 'left', samples: [8, 9, 10, 11, 12].map(y => ({ from: [24, y], to: [26, y + 1] })) }],
+  };
+  const preview = await call(fit, { ...args, action: 'inspect', size: [256, 384] });
+  assert.match(preview.webglVersion, /^WebGL 2\.0/);
+  assert.ok(preview.savedPath.startsWith(step));
+  assert.deepEqual(preview.crop, [16, 12, 80, 108]);
+  assert.deepEqual(preview.alphaParts.toSorted(), ['left', 'mask']);
+  assert.deepEqual(preview.completionMismatch, []);
+  const rim = preview.traces.filter((sample: { id: string }) => sample.id === 'rim');
+  assert.equal(rim.length, 16);
+  assert.deepEqual(rim[0].from, [24, 24]);
+  assert.deepEqual(rim.at(-1).to, [68, 27]);
+  const markers = preview.correspondence.find((row: { id: string }) => row.id === 'rim');
+  assert.deepEqual(markers.source, [[24, 24], [34, 24], [44, 24], [54, 24], [64, 24]]);
+  assert.deepEqual(markers.target, [[28, 27], [38, 27], [48, 27], [58, 27], [68, 27]]);
+  assert.deepEqual(preview.correspondence.find((row: { id: string }) => row.id === 'raw').source,
+    [[64, 36], [64, 39], [64, 42], [64, 45], [64, 48]]);
+  assert.ok(!preview.traces.some((sample: { id: string }) => sample.id === 'excluded'));
+
+  const { data, info } = await sharp(preview.savedPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [512, 408]);
+  const pixel = ([x, y]: Vec2, panel: number) => {
+    const offset = ((24 + Math.round((y - 12) * 4)) * info.width + Math.round((x - 16) * 4) + panel * 256) * 4;
+    return [...data.subarray(offset, offset + 3)];
+  };
+  const colors = [[255, 255, 255], [255, 176, 0], [0, 229, 255], [180, 138, 255], [112, 255, 112]];
+  assert.deepEqual(markers.source.map((point: Vec2) => pixel(point, 0)), colors);
+  assert.deepEqual(markers.target.map((point: Vec2) => pixel(point, 1)), colors);
+  assert.deepEqual(pixel([29, 24], 0), [255, 49, 93]);
+  assert.deepEqual(pixel([26, 63], 0), [84, 201, 255]);
+  assert.deepEqual(pixel([24, 42], 0), [255, 235, 85]);
+  assert.deepEqual(pixel([28, 45], 1), [255, 235, 85]);
+  assert.deepEqual(pixel([32.25, 34], 0), [0, 255, 200], 'hidden layer alpha interior edge');
+  assert.deepEqual(pixel([32.25, 34], 1), [68, 68, 68], 'alpha outline appears only on model');
+
+  const mismatch = { ...completion, target: 'M6 6 H26 V18 H6 Z' };
+  const loop = { id: 'loop', part: 'right', source: 'M20 20 H28 V24 H20 Z', target: 'M22 21 H30 V25 H22 z' };
+  const checked = await call(fit, { ...args, targetId: undefined, action: 'inspect', completion: mismatch, curves: [loop], size: 128 });
+  assert.deepEqual(checked.alphaParts.toSorted(), ['left', 'right']);
+  const loopSamples = checked.traces.filter((sample: { id: string }) => sample.id === loop.id);
+  assert.equal(loopSamples.length, 16);
+  assert.deepEqual(loopSamples[0].from, [56, 72]);
+  assert.deepEqual(loopSamples.at(-1).from, [56, 76.5]);
+  for (const id of ['rim', 'excluded']) {
+    const issue = checked.completionMismatch.find((row: { id: string }) => row.id === id);
+    assert.deepEqual(issue, { id, sourcePixels: 0, targetPixels: 3 });
+  }
+  await assert.rejects(call(fit, { ...args, action: 'fit', completion: mismatch }), /completionMismatch.*2 canvas pixels/);
+  assert.equal((await call(inspect, {})).revision, authored.revision);
+  await assert.rejects(call(fit, { ...args, action: 'fit', completion: { ...completion, target: 'M6 5 H26' } }), /closed.*paths/);
+  await assert.rejects(call(fit, { ...args, action: 'fit', curves: [curve] }), /IDs must be nonempty and unique/);
+  await assert.rejects(call(fit, { ...args, action: 'fit', featureIds: ['raw'] }), /featureIds.*traceFile/);
+  await assert.rejects(call(fit, { ...args, action: 'fit',
+    curves: Array.from({ length: 127 }, (_, i) => ({ ...curve, id: 'curve-' + i })),
+  }), /128 curves/);
+  await assert.rejects(call(fit, { ...args, action: 'fit',
+    curves: [{ ...curve, id: 'too long', source: 'M0 0' + ' '.repeat(31_996) }],
+  }), /32,000 characters/);
+  await writeFile(join(taskRoot, 'large.json'), 'é'.repeat(500_001));
+  await assert.rejects(call(fit, { ...args, action: 'fit', traceFile: 'large.json' }), /1,000,000 bytes/);
+  const result = await call(fit, { ...args, action: 'fit', traceFile: context.stepDir + '/trace.json', cols: 1, rows: 1 });
+  assert.ok(result.rmsError < 0.001, JSON.stringify(result));
+  assert.ok(Math.abs(result.beforeRmsError - 5) < 1e-5);
+  assert.deepEqual(result.features.map((row: { id: string }) => row.id), ['raw', 'rim', 'hidden rim', 'corner']);
+  assert.notEqual(result.revision, authored.revision);
 });

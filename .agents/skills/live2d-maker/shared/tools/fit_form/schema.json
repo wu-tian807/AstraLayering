@@ -35,8 +35,35 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/feature"
+      }
+    },
+    "curves": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/curve"
+      },
+      "maxItems": 128
+    },
+    "landmarks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/landmark"
+      }
+    },
+    "traceFile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "featureIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
       },
       "minItems": 1
+    },
+    "completion": {
+      "$ref": "#/$defs/completion"
     },
     "cols": {
       "type": "integer",
@@ -134,11 +161,7 @@
     }
   },
   "required": [
-    "action",
-    "source",
-    "pose",
-    "targetId",
-    "features"
+    "action"
   ],
   "$defs": {
     "feature": {
@@ -172,20 +195,10 @@
             "additionalProperties": false,
             "properties": {
               "from": {
-                "type": "array",
-                "items": {
-                  "type": "number"
-                },
-                "minItems": 2,
-                "maxItems": 2
+                "$ref": "#/$defs/point"
               },
               "to": {
-                "type": "array",
-                "items": {
-                  "type": "number"
-                },
-                "minItems": 2,
-                "maxItems": 2
+                "$ref": "#/$defs/point"
               }
             },
             "required": [
@@ -202,6 +215,122 @@
         "part",
         "samples"
       ]
+    },
+    "curve": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "part": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "visible",
+            "occluded"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/path"
+        },
+        "target": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "required": [
+        "id",
+        "part",
+        "source",
+        "target"
+      ]
+    },
+    "landmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "part": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "visible",
+            "occluded"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/point"
+        },
+        "target": {
+          "$ref": "#/$defs/point"
+        }
+      },
+      "required": [
+        "id",
+        "part",
+        "source",
+        "target"
+      ]
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "part": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "$ref": "#/$defs/closedPath"
+        },
+        "target": {
+          "$ref": "#/$defs/closedPath"
+        }
+      },
+      "required": [
+        "part",
+        "source",
+        "target"
+      ]
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 31999
+    },
+    "closedPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 31999,
+      "pattern": "[Zz]\\s*$"
     }
   }
 }

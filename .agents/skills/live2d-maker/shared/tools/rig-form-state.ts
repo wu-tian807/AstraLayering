@@ -1,7 +1,7 @@
-import { resolveGroup, setNodePose } from '../mutate.js';
-import { validatePoseTarget } from '../validate.js';
-import { buildRestLattice, checkGridSafety } from '../uv-grid.js';
-import type { Bbox, FormGroupDocument, NodePoseForm, StepSnapshot, Vec2 } from '../types.js';
+import { resolveGroup, setNodePose } from '../deformer/mutate.js';
+import { validatePoseTarget } from '../deformer/validate.js';
+import { buildRestLattice, checkGridSafety } from '../deformer/uv-grid.js';
+import type { Bbox, FormGroupDocument, NodePoseForm, StepSnapshot, Vec2 } from '../deformer/types.js';
 
 export function own<T>(entries: Record<string, T> | undefined, key: string): T | undefined {
   return entries && Object.hasOwn(entries, key) ? entries[key] : undefined;
