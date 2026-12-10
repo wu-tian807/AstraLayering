@@ -6,13 +6,13 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createBindHeadParameterTool } from '../../nine-axis/tools/bind-head-parameter.ts';
 import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
+import { editRig } from '../tools/rig-context.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
 import { loadStepSnapshot } from '../deformer/snapshot.js';
-import { createFormGroup, rigGeometry } from '../deformer/mutate.js';
+import { createFormGroup, defineParameter, expandBindingAxis, insertKeyform, rigGeometry, setBinding, updateParameterRange } from '../deformer/mutate.js';
 import { evaluateRig } from '../deformer/evaluate.js';
 import { buildRestLattice } from '../deformer/uv-grid.js';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
@@ -75,7 +75,7 @@ async function readSnapshot(context: RigToolContext) {
 
 const pose = 'headXY_key_1', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
-const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear', outOfRange: 'clamp' });
+const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
 
 async function alphaAt(path: string, x: number, y: number) {
@@ -83,10 +83,10 @@ async function alphaAt(path: string, x: number, y: number) {
   return [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
 }
 
-test('KRA-only rig authoring, parameter binding, fitting and Chromium rendering', async t => {
+test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const { taskRoot, context, step, kra, exports } = await fixture(t);
   const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context);
-  const form = createEditFormTool(context), bind = createBindHeadParameterTool(context);
+  const form = createEditFormTool(context);
   const fit = createFitFormTool(context), view = createViewRigTool(context);
   const shadowDir = join(taskRoot, 'shadow', 'step01_mask');
   await mkdir(shadowDir, { recursive: true });
@@ -124,22 +124,20 @@ test('KRA-only rig authoring, parameter binding, fitting and Chromium rendering'
   ] });
   // The unbound draft must reload from disk before the binding references it.
   assert.deepEqual((await call(inspect, { include: ['forms'] })).forms[0].poses, ['turn']);
-  const bound = await call(bind, { revision: draft.revision, operations: [
-    { op: 'define_parameter', parameter: param('ParamAngleX') },
-    { op: 'define_parameter', parameter: param('ParamAngleY') },
-    { op: 'set_binding', binding: {
-      id: 'headXY', mode: 'primary', axes: [axis('ParamAngleX', [0, 30])], keyforms: { '0': 'rest', '1': 'turn' },
-    } },
-    { op: 'insert_keyform', bindingId: 'headXY', axisIndex: 0, keyValue: 15 },
-    { op: 'expand_binding_axis', bindingId: 'headXY', axis: axis('ParamAngleY', [0, 30]) },
-  ] });
+  const bound = await editRig(context, draft.revision, signal, ({ snapshot }) => {
+    let parameters = defineParameter(snapshot.parameters, param('ParamAngleX'));
+    parameters = defineParameter(parameters, param('ParamAngleY'));
+    parameters = setBinding(parameters, {
+      id: 'headXY', source, mode: 'primary', axes: [axis('ParamAngleX', [0, 30])], keyforms: { '0': 'rest', '1': 'turn' },
+    }, { formGroups: snapshot.forms, deformerTree: snapshot.deformers, layers: snapshot.layers });
+    let next = insertKeyform({ ...snapshot, parameters }, 'headXY', 0, 15);
+    next = expandBindingAxis(next, 'headXY', axis('ParamAngleY', [0, 30]));
+    return { snapshot: next, result: next.parameters };
+  });
   assert.equal(bound.bindings[0].source, source);
   assert.deepEqual(bound.bindings[0].axes.map((a: { keys: number[] }) => a.keys), [[0, 15, 30], [0, 30]]);
   assert.equal(bound.bindings[0].keyforms['1,0'], pose);
   assert.equal(bound.bindings[0].keyforms['1,1'], pose);
-  await assert.rejects(call(bind, { revision: bound.revision, operations: [
-    { op: 'define_parameter', parameter: param('ParamBodyAngleX') },
-  ] }), /outside step scope/);
 
   const edited = await call(form, { revision: bound.revision, source, pose, params: x, operations: [
     { op: 'set_rotation', targetId: 'pivot', rotation: { angle: 10, translate: [2, 1] } },
@@ -287,11 +285,13 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   ({ revision } = await call(form, { revision, source, pose: 'turn', operations: [
     { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.8 } },
   ] }));
-  ({ revision } = await call(createBindHeadParameterTool(context), { revision, operations: [
-    { op: 'define_parameter', parameter: param('ParamAngleX') },
-    { op: 'set_binding', binding: { id: 'headXY', mode: 'primary', axes: [axis('ParamAngleX', [0, 30])],
-      keyforms: { '0': 'rest', '1': 'turn' } } },
-  ] }));
+  ({ revision } = await editRig(context, revision, signal, ({ snapshot }) => {
+    let parameters = defineParameter(snapshot.parameters, param('ParamAngleX'));
+    parameters = setBinding(parameters, {
+      id: 'headXY', source, mode: 'primary', axes: [axis('ParamAngleX', [0, 30])], keyforms: { '0': 'rest', '1': 'turn' },
+    }, { formGroups: snapshot.forms, deformerTree: snapshot.deformers, layers: snapshot.layers });
+    return { snapshot: { ...snapshot, parameters }, result: parameters };
+  }));
   const upstream = await readSnapshot(context);
   const locked = { ...context, upstream, policy: { allowedParameters: [], protectedFormSources: [source], protectedTargetIds: ['left'] } };
   const before = await readFile(join(step, 'deformers.json'), 'utf8');
@@ -299,9 +299,10 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
     { op: 'set_layer_override', targetId: 'left', override: { blendMode: 'multiply' } },
   ] }), /POLICY|protected content changed/);
   assert.equal(await readFile(join(step, 'deformers.json'), 'utf8'), before);
-  await assert.rejects(call(createBindHeadParameterTool({ ...context, upstream, policy: { allowedParameters: [] } }), { revision, operations: [
-    { op: 'update_parameter_range', parameterId: 'ParamAngleX', patch: { max: 40 } },
-  ] }), /parameter outside step scope/);
+  await assert.rejects(editRig({ ...context, upstream, policy: { allowedParameters: [] } }, revision, signal, ({ snapshot }) => ({
+    snapshot: { ...snapshot, parameters: updateParameterRange(snapshot.parameters, 'ParamAngleX', { max: 40 }) },
+    result: {},
+  })), /parameter outside step scope/);
   await assert.rejects(call(createEditFormTool({ ...context, upstream, policy: { protectedFormSources: [source] } }), { revision, source, pose: 'turn', operations: [
     { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.75 } },
   ] }), /protected content changed/);
@@ -310,9 +311,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  assert.equal(shared.names().includes('bind_head_parameter'), false);
   for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) assert.ok(shared.names().includes(name));
-  assert.equal(createBindHeadParameterTool(context).name, 'bind_head_parameter');
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -378,7 +377,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }
-  for (const name of ['rig.ts', 'rig-context.ts', 'rig-form-state.ts', 'rig-preview.ts', 'rig-parameter.ts']) {
+  for (const name of ['rig.ts', 'rig-context.ts', 'rig-form-state.ts', 'rig-preview.ts']) {
     assert.ok(entries.some(entry => entry.isFile() && entry.name === name));
   }
 });
