@@ -576,23 +576,45 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   const snap = await readSnapshot(context);
   const explicitMesh = evaluateRig(snap, { ParamX: 0 }).drawables.find(d => d.id === 'left')!;
   assert.equal(explicitMesh.positions.length, 2 * 11 * 13);
+  // edit_form automatically inherits structural layerOverrides.mesh when cols/rows are omitted
+  const inheritedEdit = await call(form, { revision: rev, source: 'head', pose: 'mesh-inherit', params: { ParamX: 0 }, operations: [
+    { op: 'transform', targetId: 'left', translate: [1, -1] },
+  ] });
+  rev = inheritedEdit.revision;
+  assert.equal(inheritedEdit.nodes[0].form.cols, 10);
+  assert.equal(inheritedEdit.nodes[0].form.rows, 12);
 
-  // 2. Asymmetric mirror preserves original rest asymmetry & transfers deformation cleanly; self-mirror works on unpaired warp
+  // 2. Decoupled mirror: explicit sourceTargetId without pairing, axis:'self', explicit origin + flip:'y', and chained transform after mirror
+  const freeSetup = await call(deform, { revision: rev, operations: [
+    { op: 'create_warp', id: 'freeA', bbox: [20, 24, 52, 48] },
+    { op: 'create_warp', id: 'freeB', bbox: [78, 27, 106, 51] },
+  ] });
+  rev = freeSetup.revision;
   const asymSource = await call(form, { revision: rev, source: 'head', pose: 'pose-a', params: { ParamX: 1 }, operations: [
     { op: 'transform', targetId: 'eyeL', cols: 2, rows: 2, translate: [-6, 2] },
+    { op: 'transform', targetId: 'freeA', cols: 2, rows: 2, translate: [-4, 3] },
   ] });
   rev = asymSource.revision;
   const mirrored = await call(form, { revision: rev, source: 'head', pose: 'pose-b', params: { ParamX: 0 }, operations: [
     { op: 'mirror', targetId: 'eyeR', sourcePose: 'pose-a', sourceParams: { ParamX: 1 } },
     { op: 'mirror', targetId: 'curvedFace', sourcePose: 'pose-a', sourceParams: { ParamX: 1 } },
+    // Explicit sourceTargetId with NO set_mirror_pair, explicit canvas origin, followed immediately by transform adjustment!
+    { op: 'mirror', targetId: 'freeB', sourceTargetId: 'freeA', sourcePose: 'pose-a', sourceParams: { ParamX: 1 }, origin: [64, 40] },
+    { op: 'transform', targetId: 'freeB', translate: [2, -1] },
+    // Mirror around target's own center (axis: 'self') with vertical flip:'y'
+    { op: 'mirror', targetId: 'freeA', sourcePose: 'pose-a', sourceParams: { ParamX: 1 }, axis: 'self', flip: 'y' },
   ] });
   rev = mirrored.revision;
   const eyeRPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'eyeR').form.points as Vec2[];
-  // Top-left rest corner of eyeR is [78, 27]; reflected source translation (-6, +2) -> (+6, +2) => [84, 29] (preserves asymmetric bbox!)
   assert.ok(Math.hypot(eyeRPoints[0][0] - 84, eyeRPoints[0][1] - 29) < 1e-4, JSON.stringify(eyeRPoints[0]));
   const selfFacePoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'curvedFace').form.points as Vec2[];
-  // Top-left rest corner of curvedFace [16, 12] mirrored from (+4, -2) -> (-4, -2) => [12, 10]
   assert.ok(Math.hypot(selfFacePoints[0][0] - 12, selfFacePoints[0][1] - 10) < 1e-4, JSON.stringify(selfFacePoints[0]));
+  const freeBPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeB').form.points as Vec2[];
+  // freeA (-4, +3) mirrored across x=64 -> (+4, +3), then chained transform (+2, -1) -> (+6, +2) on rest [78, 27] => [84, 29]
+  assert.ok(Math.hypot(freeBPoints[0][0] - 84, freeBPoints[0][1] - 29) < 1e-4, JSON.stringify(freeBPoints[0]));
+  const freeAVert = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeA').form.points as Vec2[];
+  // freeA (-4, +3) flipped vertically around its own center -> (-4, -3) on rest [20, 24] => [16, 21]
+  assert.ok(Math.hypot(freeAVert[0][0] - 16, freeAVert[0][1] - 21) < 1e-4, JSON.stringify(freeAVert[0]));
 
   // 3. Cubism-style brush: multi-target world elliptical stroke + contour-pinned interior sculpt
   const contourPath = join(step, 'face-contour.svg');

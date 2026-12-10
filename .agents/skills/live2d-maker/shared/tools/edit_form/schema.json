@@ -31,6 +31,9 @@
             "$ref": "#/$defs/drag"
           },
           {
+            "$ref": "#/$defs/brush"
+          },
+          {
             "$ref": "#/$defs/transform"
           },
           {
@@ -433,17 +436,158 @@
           "type": "string",
           "minLength": 1
         },
+        "sourceTargetId": {
+          "type": "string",
+          "minLength": 1
+        },
         "sourceParams": {
           "type": "object",
           "additionalProperties": {
             "type": "number"
           }
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "self"
+              ]
+            }
+          ]
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "flip": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y"
+          ]
         }
       },
       "required": [
         "op",
         "targetId",
         "sourcePose"
+      ]
+    },
+    "brush": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "brush"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "space": {
+          "type": "string",
+          "enum": [
+            "local",
+            "world"
+          ]
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "center": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "delta": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "pinEdge": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pinInset": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pinContour": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "svg": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bounds": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [
+            "svg"
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "center",
+        "delta",
+        "radius"
       ]
     },
     "remove_pose": {

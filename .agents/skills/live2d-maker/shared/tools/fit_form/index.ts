@@ -36,7 +36,11 @@ export function createFitFormTool(context: RigToolContext) {
       if (completionMismatch.length) throw Error('completionMismatch: contours differ by more than 2 canvas pixels: ' +
         JSON.stringify(completionMismatch));
       return editRig(context, rig.revision, signal, ({ snapshot }) => {
-        const fit = fitFormToTraces(snapshot, { ...args, source, pose, targetId, features });
+        const structuralMesh = Object.hasOwn(snapshot.deformers.layerOverrides ?? {}, targetId)
+          ? snapshot.deformers.layerOverrides![targetId]?.mesh : undefined;
+        const fitCols = args.cols ?? structuralMesh?.[0];
+        const fitRows = args.rows ?? structuralMesh?.[1];
+        const fit = fitFormToTraces(snapshot, { ...args, ...(fitCols !== undefined && { cols: fitCols }), ...(fitRows !== undefined && { rows: fitRows }), source, pose, targetId, features });
         const { points, cols, rows } = fit;
         const previous = poseAt(snapshot, source, pose, targetId);
         const next = putPose(snapshot, source, pose, targetId, { ...previous, points, cols, rows });

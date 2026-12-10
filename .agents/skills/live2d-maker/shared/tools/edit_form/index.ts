@@ -31,7 +31,15 @@ type Operation =
     | (Space & { op: 'set_rotation'; rotation: RotationPoseForm })
     | { op: 'set_appearance'; appearance: Appearance }
     | { op: 'resample'; cols: number; rows: number; exact?: boolean }
-    | { op: 'mirror'; sourcePose: string; sourceParams?: Record<string, number>; self?: boolean }
+    | {
+      op: 'mirror';
+      sourcePose: string;
+      sourceTargetId?: string;
+      sourceParams?: Record<string, number>;
+      axis?: number | 'self';
+      origin?: Vec2;
+      flip?: 'x' | 'y';
+    }
     | { op: 'remove_pose' }
   ))
   | BrushOp;
@@ -47,7 +55,9 @@ function index(row: number, col: number, cols: number, rows: number) {
 
 function gridEdit(snapshot: StepSnapshot, args: Args, op: GridOperation, previous: NodePoseForm) {
   const { bbox } = latticeTarget(snapshot, op.targetId);
-  const cols = op.cols ?? previous.cols ?? 2, rows = op.rows ?? previous.rows ?? 2;
+  const structuralMesh = own(snapshot.deformers.layerOverrides, op.targetId)?.mesh;
+  const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
+  const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
   const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
   if (previous.points && !old && !(op.op === 'set_points' && op.points)) throw Error('Use resample to change an existing lattice density');
   const space = op.space === 'world' ? mutate.rigGeometry(snapshot, args.params).parentSpace(op.targetId) : undefined;
@@ -169,7 +179,9 @@ function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: M
   for (const targetId of brushTargets(op)) {
     const previous = own(own(group.poses, args.pose), targetId) ?? {};
     const { bbox } = latticeTarget(next, targetId);
-    const cols = op.cols ?? previous.cols ?? 2, rows = op.rows ?? previous.rows ?? 2;
+    const structuralMesh = own(next.deformers.layerOverrides, targetId)?.mesh;
+    const cols = op.cols ?? previous.cols ?? structuralMesh?.[0] ?? 2;
+    const rows = op.rows ?? previous.rows ?? structuralMesh?.[1] ?? 2;
     const old = previous.cols === cols && previous.rows === rows ? previous.points : undefined;
     if (previous.points && !old) throw Error('Use resample to change an existing lattice density');
     const space = op.space === 'world' ? mutate.rigGeometry(next, args.params).parentSpace(targetId) : undefined;
@@ -196,19 +208,39 @@ function applyBrush(snapshot: StepSnapshot, args: Args, op: BrushOp, contours: M
 
 function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, { op: 'mirror' }>) {
   const { source, params } = args, { targetId, sourcePose, sourceParams = params } = op, tree = snapshot.deformers;
-  const axis = tree.axis;
-  if (axis === undefined) throw Error('Set the rig mirror axis first');
+  const flip = op.flip ?? 'x';
+  if (flip !== 'x' && flip !== 'y') throw Error('mirror flip must be x or y');
   const target = tree.deformers.find(d => d.id === targetId);
-  const pair = op.self ? targetId : (target?.mirror ?? own(tree.layerOverrides, targetId)?.mirror ?? targetId);
+  const pair = op.sourceTargetId ?? target?.mirror ?? own(tree.layerOverrides, targetId)?.mirror ?? targetId;
   const form = poseAt(snapshot, source, sourcePose, pair);
   if (!form) throw Error('Missing mirror source form for ' + pair);
   const from = mutate.rigGeometry(snapshot, sourceParams).parentSpace(pair);
   const to = mutate.rigGeometry(snapshot, params).parentSpace(targetId);
-  const reflect = ([x, y]: Vec2): Vec2 => [2 * axis - x, y];
+
+  const resolveLine = (selfCenter: number): number => {
+    if (op.origin !== undefined) {
+      const [ox, oy] = vector(op.origin, 'origin');
+      return flip === 'x' ? ox : oy;
+    }
+    if (op.axis === 'self') return selfCenter;
+    if (op.axis !== undefined) {
+      if (!Number.isFinite(op.axis)) throw Error('mirror axis must be a finite number or "self"');
+      return op.axis;
+    }
+    if (flip === 'x' && tree.axis !== undefined) return tree.axis;
+    return selfCenter;
+  };
+  const makeReflect = (line: number) =>
+    flip === 'x'
+      ? ([x, y]: Vec2): Vec2 => [2 * line - x, y]
+      : ([x, y]: Vec2): Vec2 => [x, 2 * line - y];
+
   if (form.points) {
     const original = pairs(form.points), cols = form.cols!, rows = form.rows!;
     const { bbox: srcBbox, quad: srcQuad } = latticeTarget(snapshot, pair);
     const { bbox: dstBbox } = latticeTarget(snapshot, targetId);
+    const selfCenter = flip === 'x' ? (dstBbox[0] + dstBbox[2]) / 2 : (dstBbox[1] + dstBbox[3]) / 2;
+    const reflect = makeReflect(resolveLine(selfCenter));
     const srcWorld = new Float64Array(original.length * 2);
     for (let i = 0; i < original.length; i++) {
       const [wx, wy] = from.point(original[i]);
@@ -230,7 +262,9 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   }
   if (form.rotation) {
     const def = tree.deformers.find(d => d.id === pair);
-    if (def?.kind !== 'rotation' || target?.kind !== 'rotation') throw Error('Expected paired rotation deformers');
+    if (def?.kind !== 'rotation' || target?.kind !== 'rotation') throw Error('Expected rotation deformers for rotation mirror');
+    const selfCenter = flip === 'x' ? target.pivot[0] : target.pivot[1];
+    const reflect = makeReflect(resolveLine(selfCenter));
     const { origin, translate, angle = 0, scale = 1, reflectX, reflectY } = form.rotation;
     const pivot: Vec2 = origin ?? [def.pivot[0] + (translate?.[0] ?? 0), def.pivot[1] + (translate?.[1] ?? 0)];
     return mutate.setNodePoseWorld(snapshot, source, args.pose, targetId, {
