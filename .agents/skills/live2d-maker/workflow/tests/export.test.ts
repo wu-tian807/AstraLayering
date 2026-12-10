@@ -84,12 +84,10 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   const pngHash = createHash('sha256').update(f.png).digest('hex');
   for (const section of ['part-layering', 'clothing-part-layering']) {
     const step = join(section, groupStepId('front', 'outline'));
-    const geometry = join(step, 'geometry.json');
-    const data = JSON.parse(await readFile(join(f.root, geometry), 'utf8'));
-    await f.put(geometry, JSON.stringify({ ...data, reuseImage: { sha256: pngHash, width: 8, height: 8, x: 0, y: 0, scale: 1 } }));
+    await f.put(join(step, 'geometry.json'), '{obsolete');
+    await f.put(join(step, 'outline.svg'), '<svg/>');
     const png = section + '/parts/front.png';
     await f.put(png, f.png);
-    await f.put(section + '/parts/rear.png', f.png); // Stale, absent from its geometry record.
     await f.put(join(step, 'workspace/extracted.png'), f.png);
     partPngs.push(png);
   }
@@ -102,6 +100,7 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   assert.doesNotMatch(await readFile(join(destination, 'raster-layering/step01/report.md'), 'utf8'), /cited\.png/);
   assert.ok(Object.keys(manifest.files).some(path => path.endsWith('/.completed')));
   assert.ok(!Object.keys(manifest.files).some(path => /workspace|agents|unused|orphan|workflow\.log|\.runtime|physics/.test(path)));
+  assert.ok(!Object.keys(manifest.files).some(path => /\/(?:geometry\.json|outline\.svg)$/.test(path)));
   for (const path of partPngs) {
     assert.deepEqual(await readFile(join(destination, path)), f.png);
     assert.equal(manifest.files[path].sha256, pngHash);
@@ -129,21 +128,22 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   const configured = await configureRun({ name: f.name, dir: f.base }, destination);
   assert.deepEqual(configured.sections, run.sections);
   await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: zipPath }), Error);
-  await f.put(partPngs[0], 'altered published PNG');
-  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'invalid-result') }), /请重试.*part-layering\/parts\/front\.png/);
+  const svg = partPngs[0].replace(/\.png$/, '.svg');
+  await rm(join(f.root, svg));
+  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'invalid-result') }), /请重试.*part-layering\/parts\/front\.svg/);
 });
 
 test('records naming the task through a symlinked runs root still export task-relative', async t => {
   const f = await exportFixture(t), link = join(f.base, 'linked-runs'), destination = join(f.base, 'result');
   await linkDirectory(f.dir, link);
   const lexical = join(link, f.name), cited = 'raster-layering/step01/workspace/inspect/cited.png';
-  const geometry = join('part-layering', groupStepId('front', 'outline'), 'geometry.json');
-  const value = JSON.parse(await readFile(join(f.root, geometry), 'utf8'));
+  const record = join('part-layering', groupStepId('front', 'children'), 'children.json');
+  const value = JSON.parse(await readFile(join(f.root, record), 'utf8'));
   value.observations = [join(lexical, cited), join(f.root, cited), '/outside/resource.png'];
-  await f.put(geometry, JSON.stringify(value));
+  await f.put(record, JSON.stringify(value));
   await f.put('raster-layering/step01/report.md', '结论：已完成\n![检查图](' + join(lexical, cited) + ')\n');
   await exportCompletedRun({ name: f.name, dir: link, output: destination });
-  const exported = JSON.parse(await readFile(join(destination, geometry), 'utf8'));
+  const exported = JSON.parse(await readFile(join(destination, record), 'utf8'));
   assert.deepEqual(exported.observations, [cited, cited, '/outside/resource.png']);
   const report = await readFile(join(destination, 'raster-layering/step01/report.md'), 'utf8');
   assert.doesNotMatch(report, /!\[检查图\]/);

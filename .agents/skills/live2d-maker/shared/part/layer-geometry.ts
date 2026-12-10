@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import type { Canvas } from './svg-tools.ts';
+import { svgSource } from '../xml.ts';
+import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from './svg-tools.ts';
 
 export type Region = 'preserve' | 'regenerate';
 type EditRegion = Region | 'erase';
@@ -72,6 +73,41 @@ export function fitPartImage(source: Canvas, canvas: Canvas): ImageAlignment {
   return { x: (canvas.width - source.width * scale) / 2, y: (canvas.height - source.height * scale) / 2, scale };
 }
 
+export async function alignPartPngToCanvas(image: Buffer, canvas: Canvas, { x, y, scale }: ImageAlignment): Promise<Buffer> {
+  if (![x, y, scale].every(Number.isFinite) || scale <= 0) throw new Error('提取图配准无效。');
+  const source = sharp(image);
+  const { format, hasAlpha, autoOrient } = await source.metadata();
+  if (format !== 'png' || !hasAlpha) throw new Error('提取图须为带透明通道的 PNG。');
+  const { width: srcWidth, height: srcHeight } = autoOrient;
+  if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && Math.abs(srcWidth * scale - canvas.width) < 1 &&
+      Math.abs(srcHeight * scale - canvas.height) < 1) return image;
+
+  const canvasUnitsPerPixel = Math.max(1, scale);
+  const width = Math.max(1, Math.round(canvas.width / canvasUnitsPerPixel));
+  const height = Math.max(1, Math.round(canvas.height / canvasUnitsPerPixel));
+  const left = Math.round(x * (width / canvas.width)), top = Math.round(y * (height / canvas.height));
+  const resizeScale = Math.min(1, scale);
+  const imageWidth = Math.max(1, Math.round(srcWidth * resizeScale));
+  const imageHeight = Math.max(1, Math.round(srcHeight * resizeScale));
+  const destLeft = Math.max(0, left), destTop = Math.max(0, top);
+  const clipWidth = Math.min(width, left + imageWidth) - destLeft;
+  const clipHeight = Math.min(height, top + imageHeight) - destTop;
+  const frame = sharp({ create: { width, height, channels: 4, background: '#00000000' } });
+  if (clipWidth <= 0 || clipHeight <= 0) return frame.png().toBuffer();
+
+  let aligned = source.autoOrient();
+  if (imageWidth !== srcWidth || imageHeight !== srcHeight) {
+    aligned = aligned.resize(imageWidth, imageHeight, { fit: 'fill' });
+  }
+  if (clipWidth !== imageWidth || clipHeight !== imageHeight) {
+    // Clip in aligned pixel coordinates, after the optional resize.
+    aligned = sharp(await aligned.png().toBuffer()).extract({
+      left: destLeft - left, top: destTop - top, width: clipWidth, height: clipHeight,
+    });
+  }
+  return frame.composite([{ input: await aligned.png().toBuffer(), left: destLeft, top: destTop }]).png().toBuffer();
+}
+
 export async function tracePartImage(image: string | Buffer, id: string, canvas: Canvas, alignment?: ImageAlignment): Promise<string> {
   const source = sharp(image);
   if (!(await source.metadata()).hasAlpha) throw new Error('提取图需要实际的透明通道。');
@@ -90,24 +126,44 @@ function alpha(svg: string) {
   return sharp(Buffer.from(svg)).ensureAlpha().extractChannel('alpha').raw().toBuffer();
 }
 
-export async function readPartition(path: string, canvas: Canvas): Promise<PartPartition> {
-  const svg = await readFile(path, 'utf8');
-  const masks = blankPartition(canvas);
-  if (!svg.includes('data-part-partition="1"')) throw new Error('该 SVG 缺少拆分区域标记。');
-  for (const region of Object.keys(partitionColors) as Region[]) {
-    const d = svg.match(new RegExp(`<path data-region="${region}" [^>]* d="([^"]+)"/>`))?.[1];
-    if (d) masks[region] = await pathMask([{ d, fillRule: 'evenodd' }], canvas);
+type PartitionFrame = { crop: Canvas & { left: number; top: number }; output: Canvas };
+
+export async function readPartition(path: string, canvas: Canvas, { legacyRegion, frame }: {
+  legacyRegion?: Region; frame?: PartitionFrame;
+} = {}): Promise<PartPartition> {
+  const { elements } = svgSource(await readFile(path, 'utf8'));
+  const paths: Record<Region, unknown[]> = { preserve: [], regenerate: [] };
+  for (const { element } of elements) {
+    const region = element.getAttribute('data-region');
+    if (element.localName === 'path' && (region === 'preserve' || region === 'regenerate')) {
+      paths[region].push({ d: element.getAttribute('d'), fillRule: element.getAttribute('fill-rule') ?? 'nonzero' });
+    }
   }
-  return masks;
+  const size = frame?.output ?? canvas;
+  if (!paths.preserve.length && !paths.regenerate.length) {
+    if (legacyRegion) {
+      const masks = blankPartition(size);
+      masks[legacyRegion] = frame ? await renderSvgCropAlpha(path, canvas, frame.crop, size) : await renderSvgAlpha(path, canvas);
+      return masks;
+    }
+    if (elements.some(({ element }) => element.getAttribute('data-part-partition') === '1')) return blankPartition(size);
+    throw new Error('该 SVG 缺少拆分区域标记。');
+  }
+  const [preserve, regenerate] = await Promise.all([
+    pathMask(paths.preserve, canvas, frame), pathMask(paths.regenerate, canvas, frame),
+  ]);
+  return { preserve, regenerate };
 }
 
-export async function pathMask(value: unknown, canvas: Canvas): Promise<Buffer> {
+export async function pathMask(value: unknown, canvas: Canvas, frame?: PartitionFrame): Promise<Buffer> {
   const paths = completionPaths(value);
-  if (!paths.length) return empty(canvas);
+  if (!paths.length) return empty(frame?.output ?? canvas);
   if (paths.some(({ d }) => !pathIsClosed(d))) {
     throw new Error('每段选区路径须以 Z 闭合。');
   }
-  return alpha(header(canvas) + paths.map(({ d, fillRule }) =>
+  const viewport = frame ? `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.output.width}" height="${frame.output.height}" ` +
+    `viewBox="${frame.crop.left} ${frame.crop.top} ${frame.crop.width} ${frame.crop.height}" preserveAspectRatio="none">` : header(canvas);
+  return alpha(viewport + paths.map(({ d, fillRule }) =>
     `<path d="${d}" fill-rule="${fillRule ?? 'nonzero'}"/>`).join('') + '</svg>');
 }
 

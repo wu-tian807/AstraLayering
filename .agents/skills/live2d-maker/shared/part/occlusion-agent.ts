@@ -12,7 +12,7 @@ import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { nodeSeed } from './groups.ts';
 import type { OcclusionContext, StepResult } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';
-import { depthRegions, occlusionOutline, occlusionSourceHash, terminalParts, validateOcclusionPlan, type DepthCheck, type OcclusionPlan } from './occlusion-plan.ts';
+import { depthRegions, occlusionSourceHash, terminalParts, validateOcclusionPlan, type DepthCheck, type OcclusionPlan } from './occlusion-plan.ts';
 import { createSvgPreviewTool, type SvgObservation } from './svg-tools.ts';
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 
@@ -28,7 +28,6 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
   const parts = await Promise.all(terminalParts(context).map(async ({ group, parent }) => ({
     ...nodeSeed(group), parent: parent?.id,
     full: await realpath(artifactPath(context.directory, group.id, 'completion')),
-    outline: await realpath(occlusionOutline(context.directory, group.id)),
   })));
   const root = taskRootOf(context.directory), task = (path: string) => toAgentPath(root, path);
   const observations: SvgObservation[] = [];

@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test';
 import sharp from 'sharp';
 import { zipSync } from 'fflate';
 import { sectionIds } from '../../shared/paths.ts';
-import { artifactPath, svgHash } from '../../shared/part/artifact-facts.ts';
+import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { groupStepId, groupSteps } from '../../shared/part/part-steps.ts';
 import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
 import { steps as personSteps } from '../../raster-layering/steps.ts';
@@ -41,9 +41,8 @@ export async function exportFixture(t: TestContext) {
     for (const reference of section === 'part-layering' ? ['standard', 'simplified-subject', 'base-subject'] : ['clothing']) await put(section + '/references/' + reference + '.png', png);
     for (const group of groups) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><g id="part-${group.id}" data-group-path="${group.id}"><path d="M1 1H7V7H1Z" fill="#aabbcc"/></g></svg>`;
-      for (const stage of ['outline', 'completion'] as const) await put(artifactPath(section, group.id, stage), svg);
+      await put(artifactPath(section, group.id, 'completion'), svg);
       for (const step of groupSteps) await mark(section + '/' + groupStepId(group.id, step));
-      await put(join(section, groupStepId(group.id, 'outline'), 'geometry.json'), JSON.stringify({ groupId: group.id, sha256: svgHash(svg) }));
       await put(join(section, groupStepId(group.id, 'children'), 'children.json'), JSON.stringify({ groupId: group.id, groups: [] }));
     }
   }

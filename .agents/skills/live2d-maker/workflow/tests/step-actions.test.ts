@@ -115,16 +115,16 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) {
     });
   }
 
-  test(`${section} lists an altered or missing published PNG as requiring retry`, async t => {
+  test(`${section} requires the formal SVG with or without a published PNG`, async t => {
     const f = await fixture(t), root = join(f.task, section);
     const id = 'head/eye', step = groupStepId(id, 'outline');
     const { published } = await seedReusablePart(root, id);
     const missing = async () => (await listSteps(root, section)).find(entry => entry.id === step)?.missing;
     assert.equal(await missing(), undefined);
-    await writeFile(published, 'altered PNG');
-    assert.deepEqual(await missing(), ['parts/head/eye.png']);
     await rm(published);
-    assert.deepEqual(await missing(), ['parts/head/eye.png']);
+    assert.equal(await missing(), undefined);
+    await rm(artifactPath(root, id, 'completion'));
+    assert.deepEqual(await missing(), ['parts/head/eye.svg']);
   });
 }
 

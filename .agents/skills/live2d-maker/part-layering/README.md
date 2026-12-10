@@ -42,7 +42,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 1. `step09_outline` 在一轮中制作本层各待办节点的完整三态 SVG。蓝色表示保留原图，橙色表示待绘制的形体，透明表示空白。轮廓明确的简单形状可直接描绘或从父稿裁取，完全遮挡的形体全部标为待绘制。需要生图提取时，`imagegen` 提取透明 PNG，`trace_part_alpha` 追踪并配准，`edit_part_svg` 修正草稿。用 `update_group_note` 可修订本组职责。
 2. `step12_children` 在本层轮廓交付后用 `submit_layer_groups` 登记直属节点。能够继续拆分的节点标为 `group`，终止节点标为 `part`。提交空列表可终止当前组，已标为 `part` 的节点由程序写入空的子节点记录。完成本层后按执行范围与回环次数处理下一层。
 
-`submit_part_svg` 要求独显和原图叠加检查当前草稿，并校验父边界。明确标注 `outOfParent` 的子节点可以超出父轮廓。形体与已配准提取图一致时可提交 `reuseExtraction=true`。批准的提取图发布为 `parts/<id>.png`，由 `geometry.json` 保存配准与校验值。Raster Step01 校验终止部件的交付并把可复用 PNG 预放入画稿工作区。需要重绘时，可随时通过三态 SVG 与可见轮廓生成绘画控制图。
+`submit_part_svg` 要求独显和原图叠加检查当前草稿，并校验父边界。明确标注 `outOfParent` 的子节点可以超出父轮廓。形体与已配准提取图一致时可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
 
 两步分别在自己的角色会话中运行。`agent.json` 的 `main.initial` 用于首次调用，后续使用可重复的 `layer` 轮次。部位先验随初始规则载入，轮次中更换会话时与初始规则一并恢复。路径与参考见 [人物分件先验](../knowledge/part-layering/README.md)。
 
@@ -51,7 +51,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 | 步骤 | 产物 |
 | --- | --- |
 | `step08_initial` 首次分组 | `step08_initial/groups.json` |
-| `step09_outline` 轮廓与补形 | `step09_outline/<组>/outline.svg`（可见轮廓）、同目录 `geometry.json`、正式三态 `parts/<id>.svg`、批准复用时的 `parts/<id>.png` |
+| `step09_outline` 轮廓与补形 | 正式三态 `parts/<id>.svg`、批准复用时的画布对齐原生分辨率 `parts/<id>.png`（草稿与提取中间文件位于 `step09_outline/<组>/workspace/`） |
 | `step12_children` 直属拆分 | `step12_children/<组>/children.json` |
 | `step13_merge` 整树合并 | 管线根目录的 `preview.svg` |
 | `step14_occlusion` 深度与逐件检查 | 管线根目录的 `occlusion.json`、`step14_occlusion/preview.svg` |

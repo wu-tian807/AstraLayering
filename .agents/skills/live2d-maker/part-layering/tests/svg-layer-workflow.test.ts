@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { basename, dirname, join } from 'node:path';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import type { AgentDispatcher, AgentTask } from '../../shared/agents/dispatcher.ts';
@@ -188,8 +188,8 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   assert.equal(await readRoleSession(f.directory, 'draw'), undefined);
 });
 
-test('提交首轮追踪稿可发布正式 PNG，坏图须重试且仍可准备重绘', async t => {
-  const f = await fixture(t);
+test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', async t => {
+  const f = await fixture(t), canvas = { width: 100, height: 100 };
   const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="20" y="20" width="60" height="60"/></svg>')).png().toBuffer();
   const sent: string[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
@@ -243,7 +243,10 @@ test('提交首轮追踪稿可发布正式 PNG，坏图须重试且仍可准备�
           assert.equal(face.path, artifactPath(f.directory, 'face', 'completion'));
           assert.equal(face.reuseExtraction, true);
           assert.equal(face.reuseImagePath, artifactPath(f.directory, 'face', 'image'));
-          assert.deepEqual(await readFile(face.reuseImagePath), png);
+          const { data, info } = await sharp(face.reuseImagePath).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+          assert.deepEqual([info.width, info.height], [100, 100]);
+          assert.equal(data[25 * 100 + 25], 255);
+          assert.equal(data[25 * 100 + 18], 0);
           assert.deepEqual(await readFile(face.path), await readFile(draft));
           await generate(task, 'badge', otherGuidance);
           const { path } = await call(task, 'trace_part_alpha', { groupId: 'badge' });
@@ -261,34 +264,34 @@ test('提交首轮追踪稿可发布正式 PNG，坏图须重试且仍可准备�
   const tool = createPartReferenceTool({ directory: f.directory, parts: join(f.directory, 'parts') }, f.references.baseSubject);
   const prepare = (name: string) => call({ tools: [tool] } as AgentTask, 'prepare_part_reference',
     { part_id: 'face', output_dir: join(f.directory, 'workspace', name) });
-  const reuse = await prepare('reused');
-  assert.deepEqual(reuse.reusedPlacement, [4, 1, 90, 90]);
+  const reference = await prepare('reused');
+  assert.deepEqual(Object.keys(reference).sort(), ['canvas', 'controlPath', 'crop', 'part_id', 'placement', 'referencePath']);
   const published = artifactPath(f.directory, 'face', 'image');
-  assert.equal(reuse.reusedPartPath, published);
-  assert.deepEqual(await readFile(published), png);
-  for (const path of [reuse.referencePath, reuse.controlPath]) assert.equal((await sharp(path).metadata()).format, 'png');
+  for (const path of [reference.referencePath, reference.controlPath]) assert.equal((await sharp(path).metadata()).format, 'png');
   const step = groupStep(f.directory, 'face', 'outline');
-  assert.deepEqual(await stepDeliveries(f.directory, 'part-layering', step.id), [
-    artifactPath(f.directory, 'face', 'completion'), artifactPath(f.directory, 'face', 'outline'),
-    join(step.directory, 'geometry.json'), published,
-  ]);
+  const formal = artifactPath(f.directory, 'face', 'completion');
+  assert.deepEqual((await readdir(step.directory)).sort(), ['.completed', 'workspace']);
+  assert.deepEqual(await stepDeliveries(f.directory, 'part-layering', step.id), [formal]);
   assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), []);
+  await writeFile(published, await sharp({ create: { ...canvas, channels: 3, background: 'white' } }).png().toBuffer());
+  await assert.rejects(runSvgLayering({ ...f, groups: null, range: { from: 9, to: 9 } }, agents, environment), /请对该步骤重试/);
   await rm(published);
-  assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), [published]);
-  await assert.rejects(reconcileLayer(f.directory, 'face'), /请对该步骤重试/);
-  await writeFile(published, Buffer.concat([png, Buffer.from('changed')]));
-  assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), [published]);
-  await assert.rejects(reconcileLayer(f.directory, 'face'), /请对该步骤重试/);
+  assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), []);
+  assert.deepEqual(await reconcileLayer(f.directory, 'face', canvas), { status: 'completed', complete: true });
   const tree = await readStepTree(f.directory, new Map());
-  assert.deepEqual((tree.groups.find((group: any) => group.id === 'face') as { steps: object }).steps, {});
-  const fallback = await prepare('redraw');
-  assert.equal(fallback.reusedPartPath, undefined);
-  for (const path of [fallback.referencePath, fallback.controlPath]) assert.equal((await sharp(path).metadata()).format, 'png');
-  await writeFile(published, png);
+  assert.deepEqual((tree.groups.find((group: any) => group.id === 'face') as { steps: object }).steps,
+    { outline: { status: 'completed', output: { path: formal } } });
+  const redraw = await prepare('redraw');
+  assert.deepEqual(await readFile(redraw.referencePath), await readFile(reference.referencePath));
+  assert.deepEqual(await readFile(redraw.controlPath), await readFile(reference.controlPath));
+  const svg = await readFile(formal, 'utf8');
+  await writeFile(formal, svg.replace('data-group-path="face"', 'data-group-path="badge"'));
+  await assert.rejects(reconcileLayer(f.directory, 'face', canvas), /请对该步骤重试/);
+  await rm(formal);
+  assert.deepEqual(await missingDeliveries(f.directory, 'part-layering', step.id), [formal]);
+  await assert.rejects(reconcileLayer(f.directory, 'face', canvas), /请对该步骤重试/);
+  await writeFile(formal, svg);
   const afterGrouping = await runSvgLayering({ ...f, groups: null, range: { from: 12, to: 12 } }, agents, environment);
   assert.deepEqual(afterGrouping.groups.find(group => group.id === 'face')?.groups.map(group => group.id), ['face/ears']);
-  const badge = await call({ tools: [tool] } as AgentTask, 'prepare_part_reference',
-    { part_id: 'badge', output_dir: join(f.directory, 'workspace', 'badge') });
-  assert.deepEqual(badge.reusedPlacement, [0, 0, 100, 100]);
-  assert.deepEqual(await readFile(badge.reusedPartPath), png);
+  assert.deepEqual(await readFile(artifactPath(f.directory, 'badge', 'image')), png);
 });

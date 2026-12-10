@@ -197,9 +197,7 @@ test('人物参考以完成标记判定成功，缺少展示图不会改变执�
 test('a completed merge step is complete before the whole part section finishes', async t => {
   const f = await fixture(t), group = { id: 'body', kind: 'part', groups: [] };
   await f.put('groups.json', { groups: [group] });
-  await f.put('step09_outline/body/outline.svg', svg);
   await f.put('parts/body.svg', svg);
-  await f.put('step09_outline/body/geometry.json', { groupId: 'body', sha256: svgHash(svg) });
   await f.put('step08_initial/groups.json', { groups: [group] });
   await f.put('step12_children/body/children.json', { groupId: 'body', groups: [] });
   for (const step of ['step08_initial', 'step09_outline/body', 'step12_children/body']) await f.mark(step);

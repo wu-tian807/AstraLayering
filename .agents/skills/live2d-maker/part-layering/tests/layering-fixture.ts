@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import sharp from 'sharp';
-import { artifactPath, svgHash } from '../../shared/part/artifact-facts.ts';
+import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { GroupStore, walkGroups, writeAtomic } from '../../shared/part/groups.ts';
 import type { GroupSeed } from '../../shared/part/layering-types.ts';
 import { partSteps } from '../../shared/step-paths.js';
@@ -127,8 +127,6 @@ export async function seedGeometry(directory: string, id: string, svg = shape(id
   const path = artifactPath(directory, id, 'completion');
   await beginStep(step, (await checkStep(step)).status);
   await writeAtomic(path, svg);
-  await writeAtomic(artifactPath(directory, id, 'outline'), svg);
-  await writeAtomic(join(step, 'geometry.json'), JSON.stringify({ groupId: id, sha256: svgHash(svg) }));
   if (complete) await completeStep(step);
   return path;
 }

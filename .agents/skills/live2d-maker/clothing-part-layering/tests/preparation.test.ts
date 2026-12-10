@@ -84,7 +84,7 @@ test('a missing clothing reference is reported by the consumer; removing its mar
   const f = await fixture(t);
   const refs = await prepareReferences({ runName: f.runName }, f.steps);
   const root = dirname(f.directory);
-  const prior = join(root, partSteps.outline, 'coat', 'geometry.json');
+  const prior = join(root, 'parts', 'coat.svg');
   await mkdir(dirname(prior), { recursive: true });
   await writeFile(prior, '{}');
   await writeRoleSession(root, 'draw', { threadId: 'prior-reference', harness: 'codex' });

@@ -127,30 +127,39 @@ test('只有待运行的衣服绘制会检查上游遮挡状态', async t => {
   await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('all kept') });
 });
 
-test('clothing Step 01 preserves an edited reusable PNG on resume and restores upstream bytes on retry', async t => {
+test('clothing Step 01 preserves edits and backfills missing reusable PNGs until retry restores upstream bytes', async t => {
   const f = await fixture(t);
   const part = await seedReusablePart(f.source, 'fixture');
-  await sharp({ create: { width: 32, height: 40, channels: 4, background: 'white' } }).png()
-    .toFile(join(f.source, 'references/clothing.png'));
+  const another = await seedReusablePart(f.source, 'front');
+  await writeFile(join(f.source, 'groups.json'), JSON.stringify({ groups: [
+    { id: 'fixture', kind: 'part' }, { id: 'front', kind: 'part' },
+  ] }));
   const output = join(f.output, 'step01/workspace/reused-parts');
-  const imagePath = join(output, 'fixture.png'), manifest = join(output, 'manifest.json');
+  const imagePath = join(output, 'fixture.png'), backfill = join(output, 'front.png');
   const options = { ...f.options, selection: { fromStep: 'step01' } };
   const action = (action: string) => applyStepAction({ name: options.name, dir: f.deps.runsDirectory,
     section: 'clothing-raster-layering', step: 'step01', action });
   const check = async (image: Buffer) => {
     assert.deepEqual(await readFile(imagePath), image);
-    assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), { version: 1, canvas: [32, 40], parts: [
-      { part_id: 'fixture', imagePath, placement: part.placement, size: part.size, sha256: part.sha256 },
-    ] });
+    assert.deepEqual(await readFile(backfill), another.png);
+    assert.deepEqual((await readdir(output)).sort(), ['fixture.png', 'front.png']);
   };
-  const modified = await sharp(part.png).resize(16, 20).png().toBuffer();
+  const modified = await sharp(part.png).resize(32, 40).png().toBuffer();
   await assert.rejects(runWorkflow(options, { ...f.deps, agent: async request => {
     assert.equal(request.step, 'clothing_raster_step01');
     await check(part.png);
     await request.onEvent({ type: 'thread.started', thread_id: 'clothing-draw' });
     await writeFile(imagePath, modified);
+    await rm(backfill);
     throw new Error('interrupted after upscaling');
   } }), /interrupted after upscaling/);
+  await action('continue');
+  await assert.rejects(runWorkflow(options, { ...f.deps, agent: async request => {
+    assert.equal(request.threadId, 'clothing-draw');
+    await check(modified);
+    await rm(backfill);
+    throw new Error('interrupted again');
+  } }), /interrupted again/);
   await action('resume');
   await runWorkflow(options, { ...f.deps, agent: async request => {
     if (request.step === 'clothing_raster_step01') {
@@ -160,7 +169,7 @@ test('clothing Step 01 preserves an edited reusable PNG on resume and restores u
     return deliver(request);
   } });
   await action('retry');
-  await assert.rejects(readFile(manifest), { code: 'ENOENT' });
+  await assert.rejects(readdir(output), { code: 'ENOENT' });
   await runWorkflow(options, { ...f.deps, agent: async request => {
     if (request.step === 'clothing_raster_step01') await check(part.png);
     return deliver(request);

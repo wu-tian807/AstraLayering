@@ -15,9 +15,9 @@ import type { GroupInput, InitialContext, LayeringResult, SvgMerger } from './la
 import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionDocument, validateOcclusionPlan } from './occlusion-plan.ts';
-import { groupStep, readChildren, readInitialGroups } from './part-steps.ts';
+import { groupStep, readChildren, readInitialGroups, reconcileLayer } from './part-steps.ts';
 import { openRoleSession, type PartRoleSession } from './role-session.ts';
-import { drawSvgLayer, groupSvgLayer, saveSvgChildren } from './svg-layer-agents.ts';
+import { drawSvgLayer, groupSvgLayer, saveSvgChildren, type PendingOutline } from './svg-layer-agents.ts';
 
 type LayerInput = InitialContext & {
   groups: GroupInput | GroupInput[] | null; mergeSvg?: SvgMerger;
@@ -94,16 +94,30 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
     });
     for (let depth = firstDepth; (mayDraw || mayGroup) && depth < limit; depth++) {
       signal?.throwIfAborted();
-      const layer = layerAt(depth);
+      let layer = layerAt(depth);
       if (!layer.length) break;
       let scoped = layer.filter(({ group }) => inScope(group.id));
+      const waiting: PendingOutline[] = [];
+      if (mayDraw) {
+        let promoted = false;
+        for (const entry of scoped) {
+          const { status, complete } = await reconcileLayer(directory, entry.group.id, canvas);
+          if (!complete) waiting.push({ entry, status });
+          else if (status !== 'completed') promoted = true;
+        }
+        if (promoted) {
+          await refresh();
+          layer = layerAt(depth);
+          scoped = layer.filter(({ group }) => inScope(group.id));
+        }
+      }
       if (scoped.every(({ group }) => groupCompleted(group))) continue;
       const nextLayer = loop.enter(depth).canLoop && depth + 1 < limit;
       if (mayDraw) {
         stoppedAt = partSteps.outline;
-        if (scoped.some(({ group }) => group.steps.outline.status !== 'completed')) {
+        if (waiting.length) {
           drawing ??= await openRoleSession(directory, agents, 'draw');
-          await drawSvgLayer(context(drawing), layer, scoped, depth, environment, normalization);
+          await drawSvgLayer(context(drawing), layer, waiting, depth, environment, normalization);
           await refresh();
           scoped = layerAt(depth).filter(({ group }) => inScope(group.id));
         }

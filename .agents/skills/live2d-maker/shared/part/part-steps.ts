@@ -1,10 +1,12 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { beginStep, completeStep, readStep, type ChainStep } from '../step-chain.ts';
 import { groupStepId, parentGroupId, partSteps } from '../step-paths.js';
-import { artifactPath, readJson, readPublishedPartImage, readSvg, svgHash } from './artifact-facts.ts';
+import { artifactPath, readJson, readOptional, readSvg } from './artifact-facts.ts';
 import { GroupStore, normalizeGroups } from './groups.ts';
 import type { GroupProgress, GroupSeed } from './layering-types.ts';
+import { validateGroupSvg, type Canvas } from './svg-tools.ts';
 export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
 
 export const groupSteps = ['outline', 'children'] as const;
@@ -40,39 +42,28 @@ export async function readInitialGroups(directory: string): Promise<{ groups: Gr
   return { groups: value.groups };
 }
 
-async function readLayerGeometry(directory: string, id: string) {
-  const step = groupStep(directory, id, 'outline');
-  const path = artifactPath(directory, id, 'completion');
-  const [full, visible, record] = await Promise.all([
-    readSvg(path), readSvg(artifactPath(directory, id, 'outline')), readJson(join(step.directory, 'geometry.json')),
-  ]);
-  if (!full || !visible || record?.groupId !== id || record.sha256 !== svgHash(full)) return;
-  if (record.reuseImage !== undefined && !await readPublishedPartImage(directory, id, record.reuseImage?.sha256)) return;
-  return { path };
-}
-
-async function checkedGeometry(directory: string, id: string, completed: boolean) {
-  try {
-    const output = await readLayerGeometry(directory, id);
-    if (output || !completed) return output;
-  } catch (error) {
-    if (!completed && (error instanceof SyntaxError || (error as Error).message.startsWith('Invalid SVG output:'))) return;
-    if (!completed) throw error;
-    throw new Error(`${id} 的分层几何损坏，请对该步骤重试。`, { cause: error });
-  }
-  throw new Error(`${id} 的分层几何缺失或改变，请对该步骤重试。`);
-}
-
-export async function reconcileLayer(directory: string, id: string) {
+export async function reconcileLayer(directory: string, id: string, canvas: Canvas) {
   const step = groupStep(directory, id, 'outline').directory;
   const { status } = await readStep(step);
   if (status === 'absent') return { status, complete: false };
-  const output = await checkedGeometry(directory, id, status === 'completed');
-  if (output && status !== 'completed') {
+  try {
+    await validateGroupSvg(artifactPath(directory, id, 'completion'), id, canvas);
+    const png = await readOptional(artifactPath(directory, id, 'image'));
+    if (png) {
+      const { format, hasAlpha } = await sharp(png).metadata();
+      if (format !== 'png' || !hasAlpha) throw new Error('正式部件 PNG 须有透明通道。');
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code && code !== 'ENOENT' && code !== 'EISDIR') throw error;
+    if (status !== 'completed') return { status, complete: false };
+    throw new Error(`${id} 的分层产物缺失或损坏，请对该步骤重试。`, { cause: error });
+  }
+  if (status !== 'completed') {
     await beginStep(step, status);
     await completeStep(step);
   }
-  return { status, complete: !!output };
+  return { status, complete: true };
 }
 
 // Rebuild the tree from completed per-node deliveries, using editable names
@@ -82,8 +73,11 @@ async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<stri
   const steps: Partial<GroupProgress> = {};
   let groups: unknown[] = [];
   if ((await readStep(groupStep(directory, id, 'outline').directory)).status === 'completed') {
-    const output = await checkedGeometry(directory, id, false);
-    if (output) steps.outline = { status: 'completed', output };
+    const path = artifactPath(directory, id, 'completion');
+    const svg = await readSvg(path).catch(error => {
+      if (!(error as Error).message.startsWith('Invalid SVG output:')) throw error;
+    });
+    if (svg) steps.outline = { status: 'completed', output: { path } };
   }
   if ((await readStep(groupStep(directory, id, 'children').directory)).status === 'completed') {
     const split = await readChildren(directory, id);

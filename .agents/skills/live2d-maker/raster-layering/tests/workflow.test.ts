@@ -420,32 +420,26 @@ test('Step 01 seeds only approved leaves, preserves drawing edits, and seeds fre
   const manifest = join(root, 'manifest.json');
   const leaf = (id: string) => ({ id, kind: 'part' });
   await writeFile(join(f.input, 'groups.json'), JSON.stringify({ groups: [
-    { id: 'body', groups: [leaf('body/hand'), leaf('body/sleeve'), leaf('body/bad'), leaf('body/unfinished')] },
+    { id: 'body', groups: [leaf('body/hand'), leaf('body/sleeve'), leaf('body/vector_only'), leaf('body/unfinished')] },
   ] }));
-  const [hand, sleeve, bad] = await Promise.all([
+  const [hand, sleeve, vectorOnly] = await Promise.all([
     seedReusablePart(f.input, 'body/hand'), seedReusablePart(f.input, 'body/sleeve'),
-    seedReusablePart(f.input, 'body/bad'), seedReusablePart(f.input, 'body/unfinished', 'running'),
+    seedReusablePart(f.input, 'body/vector_only'), seedReusablePart(f.input, 'body/unfinished', 'running'),
     seedReusablePart(f.input, 'body'),
   ]);
-  await writeFile(bad.published, Buffer.concat([bad.png, Buffer.from('changed')]));
-  await sharp({ create: { width: 32, height: 40, channels: 4, background: 'white' } }).png()
-    .toFile(join(f.input, 'references/base-subject.png'));
+  await rm(vectorOnly.published);
   const handPath = join(root, 'body/hand.png'), sleevePath = join(root, 'body/sleeve.png');
-  const expected = { version: 1, canvas: [32, 40], parts: [
-    { part_id: 'body/hand', imagePath: handPath, placement: hand.placement, size: hand.size, sha256: hand.sha256 },
-    { part_id: 'body/sleeve', imagePath: sleevePath, placement: sleeve.placement, size: sleeve.size, sha256: sleeve.sha256 },
-  ] };
   const check = async (handContents: Buffer | string = hand.png) => {
     assert.deepEqual(await readFile(handPath), Buffer.from(handContents));
     assert.deepEqual(await readFile(sleevePath), sleeve.png);
-    for (const id of ['body', 'body/bad', 'body/unfinished']) await absent(join(root, id + '.png'));
-    assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), expected);
+    for (const id of ['body', 'body/vector_only', 'body/unfinished']) await absent(join(root, id + '.png'));
+    await absent(manifest);
   };
   const action = (action: string) => applyStepAction({ name: f.options.name, dir: f.deps.runsDirectory,
     section: 'raster-layering', step: 'step01', action });
   const preview = await runWorkflow({ ...f.options, dryRun: true }, { ...f.deps, agent: forbidden });
   assert.ok(preview.includes(root));
-  await absent(manifest);
+  await absent(root);
   await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
     await check();
     await request.onEvent({ type: 'thread.started', thread_id: 'original-draw' });
@@ -470,7 +464,7 @@ test('Step 01 seeds only approved leaves, preserves drawing edits, and seeds fre
   await runWorkflow(f.options, { ...f.deps, agent: forbidden });
   await absent(sleevePath);
   await action('retry');
-  await absent(manifest);
+  await absent(root);
   await runWorkflow(f.options, { ...f.deps, agent: async request => {
     assert.equal(request.threadId, undefined);
     await check();
@@ -482,29 +476,27 @@ test('Step 01 seeds only approved leaves, preserves drawing edits, and seeds fre
 for (const status of ['running', 'unmarked', 'review-only'] as const) {
   test(`Step 01 workspace setup after ${status} interruption`, async t => {
     const f = await fixture(t);
-    const part = await seedReusablePart(f.input, 'fixture');
-    await sharp({ create: { width: 32, height: 40, channels: 4, background: 'white' } }).png()
-      .toFile(join(f.input, 'references/base-subject.png'));
+    await seedReusablePart(f.input, 'fixture');
     const output = join(f.output, 'step01');
     const reused = join(output, 'workspace/reused-parts');
     const seed = join(reused, 'fixture.png');
     const step = steps[0];
     await mkdir(reused, { recursive: true });
-    await writeFile(seed, 'partial copy made before manifest was published');
+    await writeFile(seed, 'agent edited this image');
     if (status !== 'unmarked') await writeFile(join(output, '.running'), '');
     if (status === 'review-only') {
       for (const file of step.requiredFiles) await writeFile(join(output, file), 'already drawn');
       await runWorkflow(f.options, { ...f.deps, steps: [step], agent: async request => {
         assert.equal(request.step, 'raster_step01_review');
-        assert.equal(await readFile(seed, 'utf8'), 'partial copy made before manifest was published');
+        assert.equal(await readFile(seed, 'utf8'), 'agent edited this image');
         await absent(join(reused, 'manifest.json'));
         await writeFile(join(output, 'review-01.md.tmp'), '结论：通过\n完整检查。');
         return complete;
       } });
     } else {
       await runWorkflow(f.options, { ...f.deps, agent: async request => {
-        assert.deepEqual(await readFile(seed), part.png);
-        assert.equal(JSON.parse(await readFile(join(reused, 'manifest.json'), 'utf8')).parts[0].part_id, 'fixture');
+        assert.equal(await readFile(seed, 'utf8'), 'agent edited this image');
+        await absent(join(reused, 'manifest.json'));
         return deliver(request);
       } });
     }

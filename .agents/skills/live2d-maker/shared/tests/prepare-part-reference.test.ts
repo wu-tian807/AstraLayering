@@ -6,13 +6,14 @@ import { test } from 'node:test';
 import sharp from 'sharp';
 import { artifactPath } from '../part/artifact-facts.ts';
 import { writeAtomic } from '../part/groups.ts';
+import { partitionSvg } from '../part/layer-geometry.ts';
 import { createPartReferenceTool } from '../tools/prepare_part_reference/index.ts';
 
 const signal = new AbortController().signal;
 const svg = (rectWidth: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100">
 <rect x="0" y="12" width="${rectWidth}" height="60" fill="#fff"/></svg>`;
 
-test('prepares an aligned pair from the visible outline and the completed SVG', async t => {
+test('prepares an aligned three-state pair from the formal SVG and source pixels', async t => {
   const root = await mkdtemp(join(tmpdir(), 'part-reference-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'part-layering'), parts = join(directory, 'parts');
@@ -21,8 +22,9 @@ test('prepares an aligned pair from the visible outline and the completed SVG', 
     writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{
       id: 'hair', groups: [{ id }, { id: 'hair/hidden', hiddenInReference: true }, { id: 'hair/tiny', hiddenInReference: true }],
     }] })),
-    writeAtomic(artifactPath(directory, id, 'outline'), svg(20)),
-    writeAtomic(artifactPath(directory, id, 'completion'), svg(80)),
+    writeAtomic(artifactPath(directory, id, 'completion'), partitionSvg(id, { width: 120, height: 100 }, {
+      preserve: 'M0 12H24V72H0Z', regenerate: 'M24 12H80V72H24Z',
+    })),
     writeAtomic(artifactPath(directory, 'hair/hidden', 'completion'), svg(80)),
     writeAtomic(artifactPath(directory, 'hair/tiny', 'completion'), svg(80).replace(/width="80" height="60"/, 'width="3" height="1"')),
     sharp({ create: { width: 120, height: 100, channels: 3, background: '#3c5ab4' } }).png().toFile(source),
@@ -78,13 +80,17 @@ test('prepares an aligned pair from the visible outline and the completed SVG', 
   assert.ok(Math.abs(sheer[3] - 128) <= 1, `expected translucent alpha ~128, got ${sheer[3]}`);
   assert.deepEqual(occluded, [128, 128, 128, 255]);
 
+  await sharp({ create: { width: 120, height: 100, channels: 4, background: '#00000000' } }).png().toFile(source);
+  const transparent = await prepare(id, join(root, 'workspace', 'transparent'));
+  assert.deepEqual(await sample(transparent.controlPath, canvas, points, 3), [[0, 255, 0], [255, 0, 0], [255, 255, 0]]);
+  assert.deepEqual(await sample(transparent.referencePath, canvas, points, 4), [[0, 0, 0, 0], [0, 0, 0, 0], [128, 128, 128, 255]]);
+
   // Curved unoccluded outer edge must not pick up a fake 1px yellow/gray halo;
   // interior occlusion seam trims the immediate occluder fringe while keeping outer edge intact.
   const circleSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><circle cx="60" cy="50" r="35" fill="#fff"/></svg>';
   await Promise.all([
     sharp({ create: { width: 120, height: 100, channels: 3, background: '#3c5ab4' } }).png().toFile(source),
     writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/clean' }] }] })),
-    writeAtomic(artifactPath(directory, 'hair/clean', 'outline'), circleSvg),
     writeAtomic(artifactPath(directory, 'hair/clean', 'completion'), circleSvg),
   ]);
   const clean = await prepare('hair/clean', join(root, 'workspace', 'clean'));
@@ -94,44 +100,46 @@ test('prepares an aligned pair from the visible outline and the completed SVG', 
     if (cleanCtrl[i] > 200 && cleanCtrl[i + 1] > 200 && cleanCtrl[i + 2] < 50) fakeYellow++;
   }
   assert.equal(fakeYellow, 0, `unoccluded curved part should have 0 yellow halo pixels, got ${fakeYellow}`);
-  // Interior red-yellow boundary on `hair/back` (visible ends at x = 77 + round(20/80 * 870) = 295):
-  // interior visible pixels within seamExpand (3px: x = 292..294) are trimmed to gray/yellow,
-  // while the outer left edge (x = 78), the intact outer contour next to the seam (y = 57..58, x = 294),
-  // and pixels beyond seamExpand (x = 291) stay red, and originally occluded outer edge (y = 57, x = 295) stays yellow.
+  // The seam starts at x = 77 + 24/80 * 870 = 338. The interior trim reaches
+  // x = 335, and the two outer contour rows retain the original partition.
   const seamCheck = await prepare(id, join(root, 'workspace', 'seam'));
   assert.deepEqual(
-    await sample(seamCheck.controlPath, canvas, [[78, 300], [291, 300], [292, 300], [294, 57], [294, 58], [295, 57]], 3),
+    await sample(seamCheck.controlPath, canvas, [[78, 300], [334, 300], [335, 300], [337, 57], [337, 58], [338, 57]], 3),
     [[255, 0, 0], [255, 0, 0], [255, 255, 0], [255, 0, 0], [255, 0, 0], [255, 255, 0]],
   );
   assert.deepEqual(
-    await sample(seamCheck.referencePath, canvas, [[78, 300], [291, 300], [292, 300], [294, 57], [295, 57]], 4),
+    await sample(seamCheck.referencePath, canvas, [[78, 300], [334, 300], [335, 300], [337, 57], [338, 57]], 4),
     [[60, 90, 180, 255], [60, 90, 180, 255], [128, 128, 128, 255], [60, 90, 180, 255], [128, 128, 128, 255]],
   );
 
   // When antialiased outer fringe trims bounds (< placement), post-mask framing must keep reference
   // and control strictly pixel-aligned with zero alpha bleed into green outside or gray ringing into red.
-  const haloFull = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><circle cx="60" cy="50" r="35" fill="#fff"/><rect x="20" y="10" width="80" height="80" fill="#fff" fill-opacity="0.2"/></svg>';
-  const haloVisible = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><defs><clipPath id="h"><rect x="0" y="0" width="60" height="100"/></clipPath></defs><circle cx="60" cy="50" r="35" fill="#fff" clip-path="url(#h)"/></svg>';
+  const halfCircle = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100">
+    <path d="M60 15.3A34.7 34.7 0 0 0 60 84.7Z" data-region="preserve"/>
+    <path d="M60 15.3A34.7 34.7 0 0 1 60 84.7Z" data-region="regenerate"/>
+  </svg>`;
   await Promise.all([
     writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{ id: 'hair', groups: [{ id }, { id: 'hair/aligned' }] }] })),
-    writeAtomic(artifactPath(directory, 'hair/aligned', 'outline'), haloVisible),
-    writeAtomic(artifactPath(directory, 'hair/aligned', 'completion'), haloFull),
+    writeAtomic(artifactPath(directory, 'hair/aligned', 'completion'), halfCircle),
   ]);
   const aligned = await prepare('hair/aligned', join(root, 'workspace', 'aligned'));
   const [alignedRef, alignedCtrl] = await Promise.all([
     sharp(aligned.referencePath).raw().toBuffer({ resolveWithObject: true }),
     sharp(aligned.controlPath).raw().toBuffer({ resolveWithObject: true }),
   ]);
-  let outsideBleed = 0, grayRingIntoRed = 0;
+  let outsideBleed = 0, grayRingIntoRed = 0, preservePixels = 0, regeneratePixels = 0;
   for (let i = 0; i < alignedRef.info.width * alignedRef.info.height; i++) {
     const r = alignedCtrl.data[i * 3], g = alignedCtrl.data[i * 3 + 1], b = alignedCtrl.data[i * 3 + 2];
     const isGreen = r === 0 && g === 255 && b === 0;
     const isRed = r === 255 && g === 0 && b === 0;
+    if (isRed) preservePixels++;
+    if (r === 255 && g === 255 && b === 0) regeneratePixels++;
     if (isGreen && alignedRef.data[i * 4 + 3] > 0) outsideBleed++;
     if (isRed && Math.abs(alignedRef.data[i * 4] - 60) > 2) grayRingIntoRed++;
   }
   assert.equal(outsideBleed, 0, `expected 0 alpha pixels bleeding into green outside, got ${outsideBleed}`);
   assert.equal(grayRingIntoRed, 0, `expected 0 gray ringing pixels inside red visible region, got ${grayRingIntoRed}`);
+  assert.ok(preservePixels > 0 && regeneratePixels > 0);
   await assert.rejects(tool.execute({ part_id: 'hair', output_dir: custom }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id }, signal), Error);
   await assert.rejects(tool.execute({ part_id: id, output_dir: 'refs/back' }, signal), Error);

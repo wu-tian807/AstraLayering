@@ -47,7 +47,7 @@ preparation 使用当前配置的生图工具，将两张参考按顺序放入�
     clothing.png
   groups.json                  # 归属树视图，可编辑名称与 part 职责说明
   step08_initial/groups.json
-  step09_outline/<组>/         # outline.svg、geometry.json，子组嵌套为 <父>/children/<名>
+  step09_outline/<组>/         # 步骤标记与草稿 workspace/，子组嵌套为 <父>/children/<名>
   step12_children/<组>/        # children.json，使用同样的嵌套规则
   parts/<id>.svg               # 完整的三态 SVG，供绘画读取
   step13_merge/                # 合并步骤标记

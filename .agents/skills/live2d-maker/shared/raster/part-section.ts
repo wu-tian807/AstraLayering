@@ -31,7 +31,7 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
     // occlusion is the last part step.
     upstreamStep: input => ({ id: `${definition.inputSection}/${partSteps.occlusion}`, directory: join(input.directory, partSteps.occlusion) }),
     prepareStepWorkspace: async (output, input, step, status) => {
-      if (step.id === 'step01') await seedReusedPartImages(output, input, sourceImage(input), status);
+      if (step.id === 'step01') await seedReusedPartImages(output, input, status);
     },
     tools: (output, input, step, phase) => step.id === 'step01' && phase.startsWith('review-')
       ? [createReviewAnnotationTool(dirname(output), dirname(dirname(output)), join(output, 'review-evidence'))]

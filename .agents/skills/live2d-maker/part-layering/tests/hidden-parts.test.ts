@@ -56,7 +56,7 @@ test('描边父边界始终生效，格式、画布、归属和非空检查保�
   ] as const) { await writeAtomic(child, content); await assert.rejects(validateGroupSvg(child, id, canvas, parent), error); }
 });
 
-test('完全遮挡部件交付全部待补全区域，可见稿为空，深度仍包含该件', async t => {
+test('完全遮挡部件交付全部待补全区域，深度仍包含该件', async t => {
   const f = await fixture(t), id = 'head/hidden';
   const run = workingTurn(f.directory, { children: { head: [
     { id, kind: 'part', hiddenInReference: true }, { id: 'head/visible', kind: 'part' },
@@ -67,6 +67,5 @@ test('完全遮挡部件交付全部待补全区域，可见稿为空，深度�
   const full = await readPartition(artifactPath(f.directory, id, 'completion'), canvas);
   assert.ok(full.regenerate.some(value => value));
   assert.ok(!full.preserve.some(value => value));
-  assert.doesNotMatch(await readFile(artifactPath(f.directory, id, 'outline'), 'utf8'), /<path/);
   assert.ok(JSON.parse(await readFile(result.occlusionPath!, 'utf8')).layers.some((row: { id: string }) => row.id === id));
 });

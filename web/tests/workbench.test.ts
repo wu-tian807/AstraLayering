@@ -558,7 +558,7 @@ test('single-step HTTP retry resets only the requested branch and refreshes the 
   assert.deepEqual(await readFile(hair.published), hair.png);
 });
 
-test('a completed outline with a missing published PNG can be retried from the workbench', { timeout: 45_000 }, async t => {
+test('a completed outline requires its formal SVG and shows the published PNG when present', { timeout: 45_000 }, async t => {
   const starts: string[] = [], f = await fixture(t, async options => { starts.push(options.name); return 321; });
   const task = join(f.dir, 'case'), root = join(task, 'part-layering');
   await seedInitialGroups(root, [{ id: 'hair', kind: 'part' }]);
@@ -574,7 +574,12 @@ test('a completed outline with a missing published PNG can be retried from the w
   assert.equal(await retry.isEnabled(), false);
 
   await rm(hair.published);
-  await phase.getByText('缺少交付产物：parts/hair.png', { exact: true }).waitFor();
+  await phase.getByAltText('已发布部件 PNG').waitFor({ state: 'hidden' });
+  assert.equal(await retry.isEnabled(), false);
+
+  await rm(join(root, 'parts/hair.svg'));
+  const missing = phase.getByText('缺少交付产物：parts/hair.svg', { exact: true });
+  await missing.waitFor();
   assert.equal(await retry.isEnabled(), true);
   assert.equal(await page.locator('[data-step-toolbar="resume"]').isEnabled(), false);
   let confirmation = '';
@@ -584,7 +589,7 @@ test('a completed outline with a missing published PNG can be retried from the w
   assert.equal((await response).status(), 202);
   assert.match(confirmation, /人物分块 step09_outline\/hair/);
   await phase.getByText('待执行', { exact: true }).waitFor();
-  assert.equal(await phase.getByText('缺少交付产物：parts/hair.png', { exact: true }).count(), 0);
+  assert.equal(await missing.count(), 0);
   await assert.rejects(readFile(join(root, 'step09_outline/hair/.completed')), { code: 'ENOENT' });
   assert.deepEqual(starts, ['case']);
 });

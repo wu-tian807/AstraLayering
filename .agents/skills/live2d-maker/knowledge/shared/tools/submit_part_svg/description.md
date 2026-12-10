@@ -1,1 +1,1 @@
-提交 `groupId` 对应、已独显和叠图检查的 SVG，发布为该管线的 `parts/<id>.svg`。传 `reuseExtraction=true` 时，程序核对本组提取 PNG 与所提交 SVG 的轮廓、孔洞和配准，发布 `parts/<id>.png`，在 `geometry.json` 记录配准与校验值。返回正式 SVG 路径及可选的 `reuseImagePath`。普通子组须满足父组边界，`outOfParent` 沿用已登记的越界依据。
+提交 `groupId` 对应、已独显并叠图核对的 SVG，正式发布为 `<section>/parts/<id>.svg`。传 `reuseExtraction=true` 时，校验当前提取 PNG 与所提交 SVG 的外框和孔洞一致，在不放大的前提下按已配准坐标裁齐到原画布比例，正式发布为 `<section>/parts/<id>.png`；未传或为 `false` 时清理旧的正式 PNG。返回正式 SVG 路径、可选的 `reuseImagePath` 与本层剩余待办 `remaining`。普通子组须在父组轮廓内，`outOfParent` 沿用已登记的越界依据。

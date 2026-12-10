@@ -12,6 +12,7 @@ import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts'
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
+import { artifactPath } from '../shared/part/artifact-facts.ts';
 import { publishDepthPreview } from '../shared/part/depth-preview.ts';
 import { groupStepId, groupSteps } from '../shared/part/part-steps.ts';
 import { partSteps } from '../shared/step-paths.js';
@@ -36,6 +37,7 @@ const inside = (root: string, path: string) => path === root || path.startsWith(
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
   ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.')
   || (name === 'observations' && path.startsWith('body-nine-axis/')));
+const retiredOutlineDelivery = /^(?:clothing-)?part-layering\/step09_outline\/.+\/(?:geometry\.json|outline\.svg)$/;
 // Relative PNG paths named anywhere inside a delivered JSON document.
 const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])
@@ -125,6 +127,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   await walk();
   const add = async (path: string, required = false) => {
     path = slash(path);
+    if (retiredOutlineDelivery.test(path)) return;
     if (excluded(path) && !path.endsWith('/.completed') && path !== '.web-project.json') {
       if (required) throw new Error('正式交付仍指向运行文件：' + path);
       return;
@@ -174,6 +177,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         }
         for (const path of await stepDeliveries(directory, section, id)) await add(relative(root, path), !archived);
       }
+      await add(artifactPath(section, group.id, 'image'));
     }
   }
   await add(shadowArtifacts.selection);

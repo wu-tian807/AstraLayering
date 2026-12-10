@@ -21,9 +21,6 @@ export type OcclusionPlan = {
   layers: OcclusionLayer[];
 };
 export const terminalParts = (context: OcclusionContext) => walkGroups(context.groups).filter(({ group }) => !group.groups.length);
-export const occlusionOutline = (directory: string, id: string) =>
-  artifactPath(directory, id, 'outline');
-
 export function depthRegions(row: OcclusionLayer): DepthRegion[] {
   return row.levels ?? [{ level: row.level!, region: '整个部件' }];
 }
@@ -87,7 +84,7 @@ export function validateOcclusionDocument(value: unknown): OcclusionPlan {
   return structuredClone(plan);
 }
 
-// 层级是独立的最后一步：绑定语义、两类轮廓、参考、已有预览及提示词，不改变上游事实。
+// 层级绑定分组语义、正式 SVG、参考、预览及提示词。
 export async function occlusionSourceHash(context: OcclusionContext): Promise<string> {
   const prompts = partKnowledge(context.profile, 'occlusion').files('main');
   const files = [resolve(context.directory, context.references.baseSubject), resolve(context.directory, context.preview.path), ...prompts];
@@ -95,7 +92,7 @@ export async function occlusionSourceHash(context: OcclusionContext): Promise<st
   for (const { group, parent } of walkGroups(context.groups)) {
     inputs.push({ id: group.id, parent: parent?.id, kind: group.kind, name: group.name, note: group.note, metadata: group.metadata,
       children: group.groups.map(child => child.id) });
-    if (!group.groups.length) files.push(occlusionOutline(context.directory, group.id), artifactPath(context.directory, group.id, 'completion'));
+    if (!group.groups.length) files.push(artifactPath(context.directory, group.id, 'completion'));
   }
   const hashes = await Promise.all(files.map(async path => ({ path: prompts.includes(path) ? 'planning-prompt' : relative(context.directory, path),
     hash: createHash('sha256').update(await readFile(path)).digest('hex') })));

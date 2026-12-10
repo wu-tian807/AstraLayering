@@ -101,7 +101,6 @@ test('真实适配器强制候选后逐件独显/叠加检查，修订清空检�
     for (const id of ids) {
       await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'svg' }, signal);
       await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'outline'), mode: 'blend' }, signal);
       await check.execute({ id, note: `${id} 的整体固定深度已核对` }, signal);
     }
     await propose.execute({ layers }, signal);
@@ -109,7 +108,6 @@ test('真实适配器强制候选后逐件独显/叠加检查，修订清空检�
     await preview.execute({ path: candidate, mode: 'blend' }, signal);
     for (const id of ids) {
       for (const mode of ['svg', 'blend']) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'outline'), mode: 'blend' }, signal);
       await check.execute({ id, note: '重新核对' }, signal);
     }
     await submit.execute({}, signal);

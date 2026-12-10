@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { clothingPreparationStep, partSteps, standardReferenceSteps } from './step-paths.js';
-import { artifactPath, readJson, readPublishedPartImage } from './part/artifact-facts.ts';
+import { artifactPath } from './part/artifact-facts.ts';
 import { occlusionPath } from './part/occlusion-plan.ts';
 import { preparationOptionsPath } from './part/preparation-cache.ts';
 import type { SectionId } from './paths.ts';
@@ -22,22 +22,6 @@ const rasterSteps: Partial<Record<SectionId, readonly { id: string; requiredFile
 const references = (root: string, name: string) => join(root, 'references', name);
 const itemGroup = (item: string) => item.split('/children/').join('/');
 const present = (path: string) => lstat(path).then(info => info.isFile() && info.size > 0, () => false);
-
-async function outlineDeliveries(root: string, section: SectionId, id: string) {
-  if (section !== 'part-layering' && section !== 'clothing-part-layering') return;
-  const [step, ...items] = id.split('/');
-  const item = items.join('/');
-  if (step !== partSteps.outline || !item) return;
-  const group = itemGroup(item);
-  const geometry = join(root, id, 'geometry.json');
-  const record = await readJson(geometry).catch(error => {
-    if (!(error instanceof SyntaxError)) throw error;
-  });
-  const paths = [artifactPath(root, group, 'completion'), artifactPath(root, group, 'outline'), geometry];
-  const image = record?.reuseImage !== undefined
-    ? { path: artifactPath(root, group, 'image'), sha256: record.reuseImage?.sha256 } : undefined;
-  return { group, paths, image };
-}
 
 // These are recoverable file contracts, not visual acceptance; the user still reviews the art.
 const axisFiles = (group: string) => [`face-${group}.json`, 'deformers.json', 'source.json', 'face-trace.json', 'fit-report.json'];
@@ -95,8 +79,7 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
   }
   if (section === 'part-layering' || section === 'clothing-part-layering') {
     if (id === partSteps.initial) return [join(root, id, 'groups.json')];
-    const outline = await outlineDeliveries(root, section, id);
-    if (outline) return outline.image ? [...outline.paths, outline.image.path] : outline.paths;
+    if (step === partSteps.outline && item) return [artifactPath(root, itemGroup(item), 'completion')];
     if (step === partSteps.children && item) return [join(root, id, 'children.json')];
     if (id === partSteps.merge) return [join(root, 'preview.svg')];
     if (id === partSteps.occlusion) return [occlusionPath(root)];
@@ -106,10 +89,8 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
 
 export async function missingDeliveries(root: string, section: SectionId, id: string, options?: Parameters<typeof stepDeliveries>[3]): Promise<string[]> {
   const missing: string[] = [];
-  const outline = await outlineDeliveries(root, section, id);
-  for (const path of outline?.paths ?? await stepDeliveries(root, section, id, options)) {
+  for (const path of await stepDeliveries(root, section, id, options)) {
     if (!await present(path)) missing.push(path);
   }
-  if (outline?.image && !await readPublishedPartImage(root, outline.group, outline.image.sha256)) missing.push(outline.image.path);
   return missing;
 }

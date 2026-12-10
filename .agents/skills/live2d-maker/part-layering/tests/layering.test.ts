@@ -73,15 +73,15 @@ test('历史未知进度键被忽略，根 groups.json 中的伪造进度不算�
   assert.equal(await readFile(unrelated, 'utf8'), 'broken');
 });
 
-test('完成标记保护正式几何，缺失或哈希变化时报告对应的组', async t => {
+test('完成标记要求有效的正式 SVG，缺失或组绑定错误时报告对应的组', async t => {
   const f = await fixture(t);
   await seedInitialGroups(f.directory, [{ id: 'neck' }, { id: 'head' }]);
   const path = await seedGeometry(f.directory, 'head');
-  await writeAtomic(path, shape('head', 15));
-  await assert.rejects(runFixture(f, noTurn), /head.*分层几何.*重试/);
+  await writeAtomic(path, shape('neck'));
+  await assert.rejects(runFixture(f, noTurn), /head.*分层产物.*重试/);
   assert.equal((await readStep(groupStep(f.directory, 'neck', 'outline').directory)).status, 'absent');
   await rm(path);
-  await assert.rejects(runFixture(f, noTurn), /head.*分层几何.*重试/);
+  await assert.rejects(runFixture(f, noTurn), /head.*分层产物.*重试/);
 });
 
 test('合并适配器可返回自己的草稿，正式结果只在有效交付后发布', async t => {
