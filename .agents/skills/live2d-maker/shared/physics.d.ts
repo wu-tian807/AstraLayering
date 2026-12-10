@@ -46,4 +46,8 @@ export class PhysicsSimulation {
   evaluator(): PhysicsEvaluator | undefined;
 }
 export function createPhysicsEvaluator(nineAxisDoc: HeadNineAxis, physicsDoc: PhysicsDocument, channels: Record<string, ChannelValues>): PhysicsEvaluator;
+export function physicsExportChannels(doc: HeadNineAxis, physicsDoc: PhysicsDocument): {
+  group: string; kind: 'lift' | 'squash' | 'joint' | 'output'; channel: string | number;
+  negative: PhysicsEvaluator; positive: PhysicsEvaluator;
+}[];
 export function checkPhysicsGeometry(nineAxisDoc: HeadNineAxis, physicsDoc: PhysicsDocument, options?: { poses?: Point[]; subdivision?: number }): true;

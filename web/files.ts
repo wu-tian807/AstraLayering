@@ -1,26 +1,16 @@
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { safeTaskPath as safePath } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
+
+export { safePath };
 
 // Task-relative keys exchanged with the browser always use '/', independent of
 // the native paths used by filesystem and workflow helpers.
 export const webFilePath = (path: string): string => path.replaceAll('\\', '/');
 
 export const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
-export async function safePath(root: string, path = ''): Promise<string> {
-  if (isAbsolute(path) || path.split(/[\\/]/).some(p => p === '..') || path.includes('\0')) throw new Error('无效的任务文件路径');
-  const canonical = await realpath(root), target = resolve(canonical, path);
-  if (!inside(canonical, target)) throw new Error('文件不在任务目录内');
-  // Reject symlinks (including parents) rather than follow aliases into another task.
-  let current = canonical;
-  for (const segment of relative(canonical, target).split(sep).filter(Boolean)) {
-    current = join(current, segment);
-    const info = await lstat(current);
-    if (info.isSymbolicLink()) throw new Error('任务文件不能通过符号链接访问');
-  }
-  return target;
-}
 export async function jsonFile<T = any>(root: string, path: string): Promise<T | undefined> {
   try { return JSON.parse(await readFile(await safePath(root, path), 'utf8')); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw new Error(path + '：' + (error as Error).message); }
