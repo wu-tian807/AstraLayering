@@ -89,6 +89,23 @@ async function syncMacKeychains(targetHome: string, sourceHome?: string): Promis
   await symlink(source, target, 'dir');
 }
 
+export async function verifyAgySubscriptionLogin(executable: string, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const check = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+  const child = spawn(executable, ['login', '--status'], { cwd, env, stdio: 'ignore', detached: process.platform !== 'win32' });
+  const abort = () => stopCliProcess(child, true);
+  check.addEventListener('abort', abort, { once: true });
+  try {
+    if (check.aborted) abort();
+    const signedIn = await new Promise<boolean>(resolve => {
+      child.once('error', () => resolve(false));
+      child.once('close', code => resolve(code === 0));
+    });
+    signal.throwIfAborted();
+    if (!signedIn || check.aborted) throw agentCallError('当前 AGY 环境没有可验证的账号登录；请用原版 agy 登录。', '原生生图未启动', 'invalidOutput');
+  } finally { check.removeEventListener('abort', abort); }
+}
+
 export async function runCliTask(task: AgentTask, model: AgentModel, settings: WorkflowEnvironment, options: AgentOptions,
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
@@ -173,6 +190,9 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         await syncCredential(data, join(sourceGemini, 'google_accounts.json'), join(env.ANTIGRAVITY_GEMINI_DIR, 'google_accounts.json'));
         await syncCredential(data, join(settings.env.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
       }
+    }
+    if (model.harness === 'agv' && task.step && agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native') {
+      await verifyAgySubscriptionLogin(executable, cwd, processEnv, signal);
     }
     const authSettings = join(log.directory, 'auth-settings.json');
     let userSettings: any = {};

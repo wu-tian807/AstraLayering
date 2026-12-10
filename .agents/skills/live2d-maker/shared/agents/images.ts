@@ -37,8 +37,15 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
   }
   if (!image) return;
   const provider = imageProvider(image, settings.imageRules);
-  if (provider === 'codex' && harness !== 'codex') {
-    throw new Error(`${step}：生图步骤选取 Codex 内置 imagegen，harness 却选择 ${agent.harness}（${agent.model}）。请选择 Codex 模型或自定义生图模型。`);
+  if (provider === 'codex') {
+    if (harness !== 'codex' || !/^gpt-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
+      throw new Error(`${step}：codex-native 需要 Codex harness 上的 GPT 模型。`);
+    }
+    if ((settings.providers?.codex.connection ?? 'inherited') !== 'inherited' ||
+        settings.env.OPENAI_API_KEY?.trim() || settings.env.CODEX_API_KEY?.trim()) {
+      throw new Error(`${step}：codex-native 仅支持 ChatGPT 账号订阅路线，不使用 API Key 或自定义 provider。`);
+    }
+    return;
   }
   if (provider === 'agv') {
     if (harness !== 'agv' || !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
@@ -52,8 +59,8 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
     }
     return;
   }
-  const api = provider !== 'codex' ? imageApi(settings, step, provider) : undefined;
-  if (provider !== 'codex' && !api) {
+  const api = imageApi(settings, step, provider);
+  if (!api) {
     if (isPartOutlineImageStep(step) && image === 'gemini-nano-banana-3') {
       throw new Error(`${imageModelKey(step)}：请配置 Google 生图 API，或设置 Vertex ADC 凭据和 GOOGLE_CLOUD_PROJECT。`);
     }

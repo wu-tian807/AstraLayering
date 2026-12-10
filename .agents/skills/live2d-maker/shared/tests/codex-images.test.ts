@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -259,4 +259,36 @@ test('构造会话后才解析的补丁路径传给实际 App Server，不沿用
     const protocol=(await readFile(server.capture,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
     assert.ok(protocol.some(event=>event.method==='thread/start'));
   } finally {await session.close();}
+});
+
+test('Codex native image starts only after the effective app server confirms ChatGPT account auth', async t => {
+  for (const [accountType, allowed] of [['chatgpt', true], ['apiKey', false], [null, false]] as const) {
+    const { root } = await fixture(t);
+    const server = await fakeAppServer(root, [], 'completed', [], { accountType });
+    const environment = loadWorkflowEnvironment({ CODEX_HOME: join(root, 'host-codex'), part_outline_image_model: 'codex-native' }, root);
+    const agent = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: root });
+    const session = agent.createSession();
+    try {
+      const run = session.run({ step: 'part_outline', name: 'image routed fixture', prompt: 'fixture' });
+      if (allowed) await run;
+      else await assert.rejects(run, /ChatGPT 账号登录/);
+    } finally { await session.close(); }
+    const calls = (await readFile(server.capture, 'utf8')).trim().split('\n').map(s => JSON.parse(s).method);
+    assert.ok(calls.includes('account/read'));
+    assert.equal(calls.includes('turn/start'), allowed);
+  }
+});
+
+test('Codex native blocks a provider inherited from the host even when a ChatGPT login exists', async t => {
+  const { root } = await fixture(t);
+  const home = join(root, 'host-codex');
+  await mkdir(home, { recursive: true });
+  await writeFile(join(home, 'config.toml'), 'model_provider = "bedrock"\n');
+  const server = await fakeAppServer(root, [], 'completed', [], { accountType: 'chatgpt' });
+  const environment = loadWorkflowEnvironment({ CODEX_HOME: home, part_outline_image_model: 'codex-native' }, root);
+  const agent = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: root });
+  const session = agent.createSession();
+  try { await assert.rejects(session.run({ step: 'part_outline', name: 'provider fixture', prompt: 'fixture' }), /订阅路线/); }
+  finally { await session.close(); }
+  await assert.rejects(readFile(server.capture), { code: 'ENOENT' });
 });

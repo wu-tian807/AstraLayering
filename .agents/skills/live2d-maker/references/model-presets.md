@@ -267,8 +267,8 @@ Codex 恢复 thread 时沿用创建时的工具定义。分件重试会清除受
 
 ### Antigravity 订阅生图
 
-将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native` 和/或 `clothing_outline_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式只接受 Antigravity 上的 Gemini 模型，复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。未登录或账号无能力时由原版 CLI 报错，配置通过不代表订阅权限已验证。
+将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native` 和/或 `clothing_outline_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式只接受 Antigravity 上的 Gemini 模型，复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。在实际隔离的 CLI 环境用 agy login --status 确认账号登录；这不查询会员档位、剩余额度或生图权限。
 
-`codex-native` 仅允许 Codex agent，使用当前 Codex 的原生 image_gen.imagegen 与其 provider/鉴权，不注入自定义生图补丁；它是工具来源，不是订阅计费承诺。
+`codex-native` 只允许 Codex 上的 GPT 模型，有效 provider 必须走 ChatGPT 账号登录。平台 API Key、自定义地址或网关覆盖会被拒绝；App Server 确认账号登录后才启动会话，不注入自定义生图补丁。
 
 原生图按参考比例生成，不硬卡 K 档。轮廓步骤只接本轮实际产出且含真实透明像素的 PNG，再核对形体与配准；生成图不合格时沿用现有返修／重绘流程。

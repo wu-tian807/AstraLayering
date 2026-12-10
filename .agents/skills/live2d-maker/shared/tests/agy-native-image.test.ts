@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
 import { agyImageDelivery, validatedNativePng } from '../agents/agy-images.ts';
+import { verifyAgySubscriptionLogin } from '../agents/cli.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from '../agents/images.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
@@ -44,6 +45,15 @@ test('AGY subscription native image route requires matching harness and no paid 
   }
   assert.throws(() => validateImageSelection(settings, 'part_outline', { harness: 'agv', model: 'vendor-model' }), /Gemini/);
   assert.throws(() => validateImageSelection(codex, 'part_outline', { harness: 'agv', model: 'gemini-4-hydrogen' }), /Codex/);
+  assert.throws(() => validateImageSelection(codex, 'part_outline', { harness: 'codex', model: 'vendor-model' }), /GPT/);
+  for (const config of [
+    { OPENAI_API_KEY: 'fixture' },
+    { codex_api_key: 'fixture', codex_base_url: 'https://fixture.invalid/v1' },
+  ]) {
+    assert.throws(() => validateImageSelection(loadWorkflowEnvironment({
+      part_outline_image_model: 'codex-native', ...config,
+    }, root), 'part_outline'), /订阅路线/);
+  }
 });
 
 test('native image handoff rejects outside, stale and mislabeled files, and is idempotent', async t => {
@@ -85,6 +95,7 @@ test('dispatcher resolves the tool-name variable and records the native AGY imag
   await writeFile(executable, `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
+if (process.argv.includes('login') && process.argv.includes('--status')) process.exit(0);
 (async () => {
   let line = '';
   for await (const chunk of process.stdin) line += chunk;
@@ -116,4 +127,15 @@ const path = require('node:path');
   assert.deepEqual(result.images.map(image => image.savedPath), received);
   assert.equal(received.length, 1);
   assert.deepEqual(await readFile(received[0]), png);
+});
+
+test('AGY must actually be signed in on the effective CLI environment', async t => {
+  if (process.platform === 'win32') return t.skip('POSIX executable fixture');
+  const root = await fixture(t), executable = join(root, 'agy-login');
+  await writeFile(executable, `#!${process.execPath}
+process.exit(process.argv.slice(2).join(' ') === 'login --status' && process.env.FIXTURE_LOGIN === 'yes' ? 0 : 1);
+`, { mode: 0o700 });
+  const signal = AbortSignal.timeout(5000);
+  await verifyAgySubscriptionLogin(executable, root, { FIXTURE_LOGIN: 'yes' }, signal);
+  await assert.rejects(verifyAgySubscriptionLogin(executable, root, {}, signal), /没有可验证的账号登录/);
 });

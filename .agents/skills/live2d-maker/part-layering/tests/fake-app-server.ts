@@ -5,7 +5,7 @@ import { fakeDebug } from '../../shared/tests/fake-codex.ts';
 export type FakeToolCall = { tool: string; arguments: unknown; threadId?: string; namespace?: string | null };
 
 export async function fakeAppServer(directory: string, calls: FakeToolCall[], mode = 'completed', completedItems: unknown[] = [],
-  behavior: { failedTurns?: number; blockedTurns?: number; errorInfo?: unknown; errorMessage?: string; nativeReconnect?: boolean; skipCallsAfterFailure?: boolean; finalText?: string } = {}) {
+  behavior: { failedTurns?: number; blockedTurns?: number; errorInfo?: unknown; errorMessage?: string; nativeReconnect?: boolean; skipCallsAfterFailure?: boolean; finalText?: string; accountType?: string | null } = {}) {
   const executable = join(directory, 'fake-app-server.mjs');
   const capture = join(directory, 'protocol.jsonl'), argv = join(directory, 'argv.json');
   await writeFile(executable, `#!${process.execPath}
@@ -60,6 +60,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   const msg = JSON.parse(line);
   await appendFile(capture, JSON.stringify(msg) + '\\n');
   if (msg.method === 'initialize') write({ id: msg.id, result: {} });
+  else if (msg.method === 'account/read') write({ id: msg.id, result: { account: behavior.accountType === null ? null : { type: behavior.accountType ?? 'chatgpt' } } });
   else if (msg.method === 'thread/start' && behavior.blockedTurns !== undefined) {
     // Each session is its own process; number threads by the rollouts already written.
     do rollout = ${JSON.stringify(directory)} + '/rollout-' + ++threads + '.jsonl'; while (existsSync(rollout));
