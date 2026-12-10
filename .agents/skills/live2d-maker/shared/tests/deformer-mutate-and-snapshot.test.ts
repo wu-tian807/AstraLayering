@@ -399,24 +399,31 @@ test('load and save reject traversal, linked ancestors, linked files and special
   const s = rig();
   drive(s, binding('face'), { on: { mesh: { opacity: .2 } } });
   await saveStepSnapshot(root, 'safe', s);
-  await symlink(outside, join(root, 'linked'));
+  // Directory junctions exercise the same path guard without Windows symlink privileges.
+  await symlink(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
   for (const bad of ['../outside', outside, 'linked/missing/step']) {
     await assert.rejects(saveStepSnapshot(root, bad, s), code('PATH'));
     await assert.rejects(loadStepSnapshot(root, bad, s.layers), code('PATH'));
   }
   assert.deepEqual(await readdir(outside), []);
-  const formFile = join(root, 'safe/forms/face.json');
-  await unlink(formFile);
-  await symlink(join(outside, 'missing'), formFile);
-  await assert.rejects(loadStepSnapshot(root, 'safe', s.layers), code('PATH'));
-  await assert.rejects(saveStepSnapshot(root, 'safe', s), code('PATH'));
-  await unlink(formFile);
-  await saveStepSnapshot(root, 'safe', s);
+  await t.test('load and save reject symlinked required and optional files', {
+    skip: process.platform === 'win32' && process.env.ASTRA_TEST_REQUIRE_FILE_SYMLINK !== '1'
+      ? 'Windows file symlinks require privileges; covered on Unix and in strict Windows CI.' : false,
+  }, async () => {
+    await saveStepSnapshot(root, 'file-links', s);
+    const formFile = join(root, 'file-links/forms/face.json');
+    await unlink(formFile);
+    await symlink(join(outside, 'missing'), formFile);
+    await assert.rejects(loadStepSnapshot(root, 'file-links', s.layers), code('PATH'));
+    await assert.rejects(saveStepSnapshot(root, 'file-links', s), code('PATH'));
+    await unlink(formFile);
+    await saveStepSnapshot(root, 'file-links', s);
+    const optional = join(root, 'file-links', STEP_FILES.physics);
+    await symlink(formFile, optional);
+    await assert.rejects(loadStepSnapshot(root, 'file-links', s.layers), code('PATH'));
+    await assert.rejects(saveStepSnapshot(root, 'file-links', s), code('PATH'));
+  });
   const optional = join(root, 'safe', STEP_FILES.physics);
-  await symlink(formFile, optional);
-  await assert.rejects(loadStepSnapshot(root, 'safe', s.layers), code('PATH'));
-  await assert.rejects(saveStepSnapshot(root, 'safe', s), code('PATH'));
-  await unlink(optional);
   await mkdir(optional);
   await assert.rejects(loadStepSnapshot(root, 'safe', s.layers), code('PATH'));
   await assert.rejects(saveStepSnapshot(root, 'safe', s), code('PATH'));
