@@ -14,11 +14,12 @@ import { genaiGateway } from './agv-gateway.ts';
 import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
 import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
+import { agyImageDelivery } from './agy-images.ts';
 import { AgvTurn } from './agv-turn.ts';
 import { createMcpBridge } from './mcp.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import { validateModelReasoningEffort, type AgentModel, type Harness } from './models.ts';
-import type { AgentTask, AgentResult, AgentOptions } from './dispatcher.ts';
+import type { AgentTask, AgentResult, AgentOptions, GeneratedImage } from './dispatcher.ts';
 import { AgentCallError } from './runtime.ts';
 import { agentCallError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from './errors.ts';
@@ -109,6 +110,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   let refusal: string | undefined;
   // Tool calls this turn made: Claude's tool_use items, AGV's tool steps.
   let toolCalls = 0;
+  const images: GeneratedImage[] = [];
   const agvTurn = model.harness === 'agv' ? new AgvTurn() : undefined;
   try {
     const records = await readSessions(root);
@@ -188,7 +190,13 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         throw new Error('统一 Claude 网关使用 Anthropic Messages，与当前启用的云平台路由不兼容；请清空统一连接配置以复用原路由，或关闭对应云平台设置。');
       }
     }
-    mcpServer = await createMcpBridge(task.tools || [], signal, event => log.recordProtocol(event));
+    const nativeImage = model.harness === 'agv' && task.step && agentImageGeneration(task.step) &&
+      settings.stepImages[task.step] === 'agy-native' ? await agyImageDelivery(workspace, data, async image => {
+        await task.onImageSaved?.(image);
+        images.push(image);
+      }) : undefined;
+    const turnTools = [...task.tools || [], ...(nativeImage ? [nativeImage.tool] : [])];
+    mcpServer = await createMcpBridge(turnTools, signal, event => log.recordProtocol(event));
     const layering = model.harness === 'claude' ? { ...mcpServer.config, alwaysLoad: true } : mcpServer.config;
     const mcp = { mcpServers: { layering } };
     const budget = imageBudget(env, model.harness);
@@ -267,7 +275,8 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       child.stderr!.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-16000); });
       child.stdin!.on('error', error => { spawnError ||= error; });
       const prompt = !resumed && requestedSession && (task.recoveryPrompt || task.resumeContext) ? freshPrompt(task) : task.prompt;
-      const input: any[] = [{ type: 'text', text: workspacePrompt(prompt, paths) }];
+      const imageInstructions = nativeImage ? `\n\n${nativeImage.instructions}` : '';
+      const input: any[] = [{ type: 'text', text: workspacePrompt(prompt + imageInstructions, paths) }];
       await writeFile(join(log.directory,'prompt.md'),input[0].text);
       child.stdin!.end(JSON.stringify(model.harness === 'agv' ? { event: 'user', message: { role: 'user', content: input } } : { type: 'user', message: { role: 'user', content: input } }) + '\n');
       for await (const line of createInterface({ input: child.stdout!, crlfDelay: Infinity })) {
@@ -331,8 +340,13 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         options.progress?.(`[${task.name}] 本轮最终已完成；此前错误与恢复过程已保留在记录中。`);
       }
       await options.onEvent?.({ type: 'item.completed', item: { type: 'agent_message', id: randomUUID(), text } });
-      await log.finish({ status: 'completed', threadId: threadId || null, usage: final.usage || null, finalResponse: text, images: [], processExitCode, cliStatus: final.status });
-      return { text, images: [], threadId, logDirectory: log.directory };
+      let delivered = images;
+      if (nativeImage && task.checkResult) {
+        try { delivered = task.checkResult(text, images); }
+        catch (error) { throw agentCallError(error, 'AGY 未交付有效生图产物', 'invalidOutput'); }
+      }
+      await log.finish({ status: 'completed', threadId: threadId || null, usage: final.usage || null, finalResponse: text, images: delivered, processExitCode, cliStatus: final.status });
+      return { text, images: delivered, threadId, logDirectory: log.directory };
     } finally { signal.removeEventListener('abort', abort); abort(); await close; if (killTimer) clearTimeout(killTimer); await nativeLog?.close(); }
   } catch (error) {
     const reported = error instanceof AgentCallError ? error : new AgentCallError(errorMessage(error, String(error)), 'localError', { cause: error });

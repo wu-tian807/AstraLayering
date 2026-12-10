@@ -11,7 +11,7 @@ import type { FunctionTool } from '../harness/function-tools.ts';
 import { isPartOutlineImageStep, parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
-import { imageGenerationTool, validateImageSelection } from './images.ts';
+import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from './images.ts';
 import { createCodexImageRoute, usesPatchedImageTool } from './codex-images.ts';
 import { randomUUID } from 'node:crypto';
 import type { ThreadEvent } from '@openai/codex-sdk';
@@ -245,14 +245,22 @@ export class AgentDispatcher {
         try { return await withAgentToolScope(original, async original => {
           // agent.json is the capability source for every harness and image
           // provider. Model selection and old caller flags cannot grant access.
-          if (original.step) {
-            original = { ...original, imageGeneration: !isPartOutlineImageStep(original.step) && agentImageGeneration(original.step) };
-          }
           const settings = this.options.environment!;
           const selected = this.options.selectedModel || (original.step ? settings.stepModels[original.step]
             : parseAgentModel(`${settings.models.medium.model}-${settings.models.medium.effort}`, '默认模型'));
           validateProviderModel(settings.providers, selected, original.step ?? original.name);
-          if (original.step) validateImageSelection(settings, original.step);
+          if (original.step) {
+            const step = original.step;
+            validateImageSelection(settings, step, selected.harness);
+            const permitted = agentImageGeneration(step);
+            const name = imageGenerationToolName(settings, step, selected.harness);
+            const render = (prompt: string) => prompt.replaceAll('{image_generation_tool_name}', name);
+            original = { ...original, prompt: render(original.prompt),
+              recoveryPrompt: original.recoveryPrompt && render(original.recoveryPrompt),
+              resumeContext: original.resumeContext && render(original.resumeContext),
+              imageGeneration: permitted && (selected.harness === 'agv' ? settings.stepImages[step] === 'agy-native'
+                : selected.harness === 'codex' && (!isPartOutlineImageStep(step) || settings.stepImages[step] === 'codex-native')) };
+          }
           if ((selection?.harness || this.options.resumeHarness) && (selection?.harness || this.options.resumeHarness) !== selected.harness) {
             if (id) await this.options.onThreadReplacement?.(id, '模型配置切换到其他 CLI');
             id = undefined;
@@ -325,11 +333,11 @@ export class AgentDispatcher {
   // One-shot turns share the app-server session path. A turn without function
   // tools stays shell-free unless the task asks otherwise.
   async run(task: AgentTask, signal?: AbortSignal): Promise<AgentResult> {
-    if (task.step) task = { ...task, imageGeneration: !isPartOutlineImageStep(task.step) && agentImageGeneration(task.step) };
+    const imageStep = task.step ? agentImageGeneration(task.step) : task.imageGeneration;
     const plain = !task.tools?.length;
     const session = this.createSession();
     let result: AgentResult;
-    try { return await session.run(plain ? { ...task, shell: task.shell ?? false, ...(task.imageGeneration ? { checkResult: nativeImageResult(task.name) } : {}) } : task, signal); }
+    try { return await session.run(plain ? { ...task, shell: task.shell ?? false, ...(imageStep ? { checkResult: nativeImageResult(task.name) } : {}) } : task, signal); }
     finally { await session.close(); }
   }
 }

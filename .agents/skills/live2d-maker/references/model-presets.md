@@ -71,8 +71,8 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 简化穿衣角色参考 | `part_simplify_image_model` | 继承默认 |
 | 人物素体参考 | `part_base_subject_image_model` | 继承默认 |
 | 纯衣服参考 | `clothing_preparation_image_model` | 继承默认 |
-| 人物 `step09_outline` 轮廓提取 | `part_outline_image_model` | 留空，继承可用的 API 模型 |
-| 衣服 `step09_outline` 轮廓提取 | `clothing_outline_image_model` | 留空，继承可用的 API 模型 |
+| 人物 `step09_outline` 轮廓提取 | `part_outline_image_model` | 留空，继承可用的默认生图模型 |
+| 衣服 `step09_outline` 轮廓提取 | `clothing_outline_image_model` | 留空，继承可用的默认生图模型 |
 | 人物 raster step01 绘制 | `raster_step01_image_model` | 继承默认 |
 | 人物 raster step01 返修 | `raster_step01_repair_image_model` | 继承默认 |
 | 衣服 raster step01 绘制 | `clothing_raster_step01_image_model` | 继承默认 |
@@ -249,7 +249,7 @@ Web 为每个字段显示“本地 .env”“来自启动环境”或“使用�
 
 旧 `high_model` 对应两套 raster 的 step01、review／返修与 step02，`medium_model` 对应其余职责，这一兼容映射保持原有含义。
 
-人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤均要求 API 生图模型。留空时继承 API 类型的 `default_image_model`。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
+人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤可显式选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。留空时继承配置的 `default_image_model`，但不会隐式启用 Codex 原生轮廓提取。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
 
 独立 raster reviewer 使用 `raster_step01_review_agent_model`；返修与绘制共用 `raster_step01_agent_model`。原 `layering_agent_raster_step02_review_model` 配置需迁移为新的 step01 键；各自独立的生图键同样从 `raster_step02_review/repair` 改为 `raster_step01_review/repair`，衣服带 `clothing_` 前缀。模型、力度和生图选择保持可自定义，见 [example.env](../example.env)。
 
@@ -264,3 +264,9 @@ Codex 恢复 thread 时沿用创建时的工具定义。分件重试会清除受
 同一 CLI 内改变模型或力度继续恢复原会话。Codex 的生图模型改变时，重启本请求的原生通道并恢复原 thread，已有产物保留。切换 CLI、以 `--resume`（网页“恢复”）清除会话或会话不可用时新建会话，旧请求记录与产物保留，ID 替换写入历史；不要手动删除会话 ID。新会话读取已有输入、产物及反馈继续。正常返回后若缺少交付或格式不正确，程序向当前会话反馈，最多追加两次修正；仍未通过时保留产物、会话和最后消息，等待继续、恢复或重试。
 
 旧 `image_compact_threshold` 仅作用于 Codex，沿用原生带图压缩补丁。新增各 CLI 独立的图片数和请求体 MiB 预算，可按实际路由开启；留空保持原行为。AGV／Claude 接入补丁复用同一视觉压缩模块，原生自动压缩仍保留。配置和恢复边界见 [图片容量保护](../patches/README.md#图片容量保护)。
+
+### Antigravity 订阅生图
+
+将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native` 和/或 `clothing_outline_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。
+
+原生图按参考比例生成，不硬卡 K 档。轮廓步骤只接本轮实际产出且含真实透明像素的 PNG，再核对形体与配准；生成图不合格时沿用现有返修／重绘流程。
