@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import sharp from 'sharp';
 import { writeAtomic } from '../../shared/part/groups.ts';
-export { shape, workingSteps, workingMerger, seedInitialGroups } from '../../part-layering/tests/layering-fixture.ts';
+export { shape, workingTurn, runFixture, seedInitialGroups } from '../../part-layering/tests/layering-fixture.ts';
 
 export async function fixture(t: TestContext) {
   // The task layout of a real run, so the prompt's task paths resolve.

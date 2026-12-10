@@ -12,7 +12,7 @@ import { referencePath } from '../.agents/skills/live2d-maker/shadow/preparation
 import { encodePng } from '../.agents/skills/live2d-maker/shared/png.ts';
 import { runsDirectory, sectionIds, workflowsDirectory } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { acquireTaskLock, configureRun, directoryFor, liveOptionsMessage, liveUnavailableMessage, readRun, saveRun, selectedSections, sectionId, observeRun, taskExecutionRoute, taskKrita, taskPreparationRoute, type TaskOptions } from '../.agents/skills/live2d-maker/workflow/state.ts';
-import { applyTaskAction } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
+import { applyStepAction, applyTaskAction, validStepId } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { configAPI, configRaw, streamMediaFile } from './config.ts';
 import { createEnvironmentConfig, EnvironmentConflict } from './environment-config.ts';
 import { atomicJSON, agentRecord, artifactExtensions, browse, inside, jsonFile, safePath } from './files.ts';
@@ -246,7 +246,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         if (path === '/api/studio/review') { json(await saveStudioReview(root, dirname(settingsPath), value), 201); return; }
-        if (!['/api/tasks', '/api/project-name', '/api/task-options', '/api/start', '/api/task-action', '/api/stop'].includes(path)) {
+        if (!['/api/tasks', '/api/project-name', '/api/task-options', '/api/start', '/api/task-action', '/api/step-action', '/api/stop'].includes(path)) {
           json({ error: 'Not found' }, 404); return;
         }
         const opts = options(value, requestDir), directory = directoryFor(opts), followSize = value.size === 'follow';
@@ -298,6 +298,17 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           return;
         }
         await task(opts.name, requestDir);
+        if (path === '/api/step-action') {
+          const section = sectionId(value.section), step = value.step;
+          if (!validStepId(section, step)) throw new Error(`${section} 没有步骤 ${step}`);
+          if (starts.has(directory)) { json({ error: '该任务正在启动，请等待启动结果' }, 409); return; }
+          await safePath(directory, section + '/' + step).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+          });
+          // Apply the targeted recovery under the task lock. Starting the next run is a separate request.
+          json({ message: await applyStepAction({ name: opts.name, dir: requestDir, section, step, action: value.action }) });
+          return;
+        }
         if (['/api/start', '/api/task-action', '/api/task-options'].includes(path)
           && (value.standard !== undefined || value.size !== undefined)) {
           json({ error: '标准化人物姿态和分辨率仅在新建任务时设置。' }, 409); return;
@@ -335,7 +346,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           if (opts.clothingMode !== undefined) { json({ error: '已有任务请先在「执行参数」中保存衣服拆分选项。' }, 409); return; }
           const recorded = await readRun(directory);
           const actionSection = path === '/api/task-action' && value.section !== undefined ? sectionId(value.section) : undefined;
-          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 CLI --section 与 --step；task-action 作用于管线内所有待恢复步骤');
+          if (path === '/api/task-action' && value.step !== undefined) throw new Error('单步骤操作请使用 /api/step-action；task-action 作用于所有待恢复步骤');
           if (actionSection) opts.from = opts.to = actionSection;
           taskExecutionRoute(opts, recorded);
           if (sectionSize(recorded?.size) !== '1K') {
@@ -345,7 +356,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           opts.krita = taskKrita(opts, recorded);
           opts.knowledge ??= recorded?.knowledge;
           // The same commands as pnpm start: plain start / continue, or --continue / --resume / --retry
-          // for every step still marked .running (task-action). One step is acted on from the CLI.
+          // for every step that needs recovery (task-action).
           if (starts.has(directory)) { json({ error: '该任务正在启动，请等待启动结果' }, 409); return; }
           starts.add(directory);
           try {
@@ -385,10 +396,11 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         }
         json({ directory: requestDir, tasks, sections: sectionIds }); return;
       }
-      if (path === '/api/task' || path === '/artifact' || path === '/api/export') {
+      const taskSnapshot = path === '/api/task' || path === '/api/snapshot';
+      if (taskSnapshot || path === '/artifact' || path === '/api/export') {
         if (url.searchParams.get('dir') !== requestDir) { json({ error: '追踪目录已改变' }, 409); return; }
         const name = url.searchParams.get('name') ?? '', directory = await task(name, requestDir);
-        if (path === '/api/task') { json(await snapshot(directory, name, requestDir)); return; }
+        if (taskSnapshot) { json(await snapshot(directory, name, requestDir)); return; }
         if (path === '/api/export') {
           const temporary = await mkdtemp(join(tmpdir(), 'live2d-download-'));
           const archive = join(temporary, name + '.zip');

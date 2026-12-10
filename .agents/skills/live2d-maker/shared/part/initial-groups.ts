@@ -1,7 +1,6 @@
 import { partStep } from '../agents/models.ts';
 import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
-import { partProfile } from './profile.ts';
 import { join } from 'node:path';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import { createBitmapTool } from './bitmap-tool.ts';
@@ -36,7 +35,7 @@ function decodeInitialGrouping(value: unknown): InitialGrouping {
 export async function recognizeInitialGroups(
   context: InitialContext, agents: Pick<AgentDispatcher, 'run'>,
 ): Promise<InitialGrouping> {
-  const profile = partProfile(context);
+  const profile = context.profile;
   const knowledge = partKnowledge(profile, 'initial');
   // The tool writes the step output directly, so a turn that fails after saving
   // continues from the saved grouping instead of asking again.
@@ -57,12 +56,14 @@ export async function recognizeInitialGroups(
     },
   };
   return checkedTurn({ agents, records: join(context.directory, partSteps.initial, 'checks'),
-    task: { step: partStep(partProfile(context).id, 'initial_groups'),
-      name: '首次分组识别', cwd: context.directory,
+    task: { step: partStep(context.profile.id, 'initial_groups'),
+      name: '首次分组识别', cwd: context.directory, outputDirectory: join(context.directory, partSteps.initial),
       prompt: knowledge.render('main', {}, { taskRoot: root }),
       tools: knowledge.tools('main', [createBitmapTool(context.directory, join(context.directory, 'observations', 'initial-groups')), writeGroups]) },
-    check: () => {
+    check: async () => {
       if (!submitted) throw missingSubmit('write_groups', '首次分组未通过 write_groups 保存');
-      return readInitialGroups(context.directory);
+      const stored = await readInitialGroups(context.directory);
+      if (!stored) throw missingSubmit('write_groups', '首次分组交付文件缺失');
+      return stored;
     } });
 }

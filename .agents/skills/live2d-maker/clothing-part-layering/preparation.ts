@@ -5,6 +5,7 @@ import { sectionDirectory, taskDirectory } from '../shared/paths.ts';
 import { inspectSection, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { clothingPreparationStep, partSteps, stepNumber } from '../shared/step-paths.js';
+import { clearPreparedParts } from '../shared/part/preparation-cache.ts';
 import { recordedReferenceBranch } from '../shared/part/preparation-steps.ts';
 import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
 import { randomUUID } from 'node:crypto';
@@ -121,6 +122,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
           await normalizeGeneratedReference(pending, standard, temporary, records, 'clothing', normalization);
           await checkImage(temporary, standard);
           normalization.signal?.throwIfAborted();
+          await clearPreparedParts(sectionOf(directory));
           await rename(temporary, refs.baseSubject);
           await rm(pending, { force: true });
         } finally { await rm(temporary, { force: true }); }

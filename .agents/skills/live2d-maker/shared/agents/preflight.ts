@@ -51,7 +51,7 @@ export async function checkAgentCli(settings: WorkflowEnvironment, harness: Harn
   }
 }
 
-export function sectionAgentSteps(section: SectionId, _standard = false): AgentStep[] {
+export function sectionAgentSteps(section: SectionId): AgentStep[] {
   return (Object.keys(stepModelSlots) as AgentStep[]).filter(step => {
     if (section === 'part-layering') return step.startsWith('part_');
     if (section === 'clothing-part-layering') return step.startsWith('clothing_') && !step.startsWith('clothing_raster_');

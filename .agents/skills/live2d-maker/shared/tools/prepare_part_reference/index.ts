@@ -1,11 +1,11 @@
-import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { artifactPath, readJson } from '../../part/artifact-facts.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../../part/groups.ts';
-import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../../part/svg-tools.ts';
+import { readPartition, type PartPartition, type Region } from '../../part/layer-geometry.ts';
+import type { Canvas } from '../../part/svg-tools.ts';
 import type { PartLayeringInput } from '../../raster/input.ts';
 import { imagePath } from '../../task-paths.ts';
 
@@ -18,6 +18,12 @@ const visibleColor = [255, 0, 0];
 const completionColor = [255, 255, 0];
 const outsideColor = Buffer.from([0, 255, 0]);
 const neutralGray = 128;
+
+function unionMask({ preserve, regenerate }: PartPartition): Buffer {
+  const union = Buffer.allocUnsafe(preserve.length);
+  for (let i = 0; i < union.length; i++) union[i] = Math.max(preserve[i], regenerate[i]);
+  return union;
+}
 
 function partCrop(mask: Buffer, { width, height }: Canvas, id: string, threshold = 1) {
   let left = width, top = height, right = -1, bottom = -1;
@@ -70,13 +76,6 @@ function scaleToLongEdge({ width, height }: Canvas, longEdge: number): Canvas {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-async function visibleOutline(directory: string, id: string) {
-  const reduced = artifactPath(directory, id, 'reduction');
-  try { await access(reduced); return reduced; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  return artifactPath(directory, id, 'outline');
-}
-
 export function createPartReferenceTool(input: PartLayeringInput, sourceImage: string): FunctionTool {
   return {
     ...toolDefinition('prepare_part_reference'),
@@ -96,17 +95,15 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
 
       const source = sharp(sourceImage);
       const { autoOrient: canvas } = await source.metadata();
-      const completed = join(input.parts, `${id}.svg`);
-      const crop = partCrop(await renderSvgAlpha(completed, canvas), canvas, id);
+      const completed = artifactPath(input.directory, id, 'completion');
+      const legacyRegion: Region = part.hiddenInReference ? 'regenerate' : 'preserve';
+      const crop = partCrop(unionMask(await readPartition(completed, canvas, { legacyRegion })), canvas, id);
       const sample = scaleToLongEdge(crop, referenceEdge * targetOccupancy);
       const { width, height } = sample;
-      const outline = part.hiddenInReference ? undefined : await visibleOutline(input.directory, id);
-      const [full, visible, pixels] = await Promise.all([
-        renderSvgCropAlpha(completed, canvas, crop, sample),
-        outline && renderSvgCropAlpha(outline, canvas, crop, sample),
-        outline && source.autoOrient().extract(crop).toColourspace('srgb').ensureAlpha()
-          .resize(width, height, { fit: 'fill', kernel: 'lanczos2' }).raw().toBuffer(),
-      ]);
+      const masks = await readPartition(completed, canvas, { legacyRegion, frame: { crop, output: sample } });
+      const full = unionMask(masks);
+      const pixels = masks.preserve.some(value => value > 0) ? await source.autoOrient().extract(crop).toColourspace('srgb')
+        .ensureAlpha().resize(width, height, { fit: 'fill', kernel: 'lanczos2' }).raw().toBuffer() : undefined;
       signal.throwIfAborted();
 
       // Use the enlarged SVG bounds with the same alpha threshold used for masking,
@@ -127,8 +124,7 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       for (let pos = 0; pos < full.length; pos++) {
         if (full[pos] < fullThreshold) continue;
         isFull[pos] = 1;
-        const alpha = pixels && visible && visible[pos] >= maskThreshold ? pixels[pos * 4 + 3] : 0;
-        if (alpha === 0) isCompletion[pos] = 1;
+        if (masks.regenerate[pos] >= fullThreshold) isCompletion[pos] = 1;
       }
       // Trim the occluder's dark outline/fringe along interior red-yellow seams without touching the part's own outer edge.
       const seamExpand = Math.min(maxSeamExpand, Math.floor(Math.min(bounds.width, bounds.height) / 16));

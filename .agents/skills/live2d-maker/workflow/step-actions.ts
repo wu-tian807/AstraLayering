@@ -5,9 +5,9 @@ import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts'
 import { fromTaskPath, taskRootOf } from '../shared/task-paths.ts';
 import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
-import { occlusionPath } from '../shared/part/occlusion-plan.ts';
-import { artifactPath, draftPath } from '../shared/part/artifact-facts.ts';
-import { clothingPreparationStep, partSteps, standardReferenceSteps, stepPattern } from '../shared/step-paths.js';
+import { invalidatePartArtifacts } from '../shared/part/part-steps.ts';
+import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByPartRetry, type PartSessionRole } from '../shared/part/role-session.ts';
+import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
@@ -35,7 +35,7 @@ export type StepEntry = { id: string; status: Exclude<StepStatus, 'absent'>; ses
 const partSections: readonly SectionId[] = ['part-layering', 'clothing-part-layering'];
 const safeSegment = (segment: string) => !!segment && segment !== '.' && segment !== '..' && !/[\\\0]/.test(segment);
 // Step ids are the step directories relative to the section (see part-steps.ts and step-section.ts).
-const itemSteps: readonly string[] = [partSteps.outline, partSteps.completion, partSteps.children];
+const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
 const anglesStep = 'step04_angles/model';
 const headPitchStep = 'step10_head-pitch';
 const axisChild = (step: string) => nineAxisGroupSteps.includes(step);
@@ -45,9 +45,9 @@ export function validStepId(section: SectionId, id: string): boolean {
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (!stepPattern.test(step)) return false;
   if (!partSections.includes(section)) return !items.length;
-  if (itemSteps.includes(step)) return /^[^/]+(\/children\/[^/]+)*$/.test(item);
-  if (step === partSteps.reduce) return /^depth\d{2}$/.test(item);
-  return !items.length;
+  if (itemSteps.includes(step)) return /^[\p{L}\p{N}_-]+(?:\/children\/[\p{L}\p{N}_-]+)*$/u.test(item);
+  return !items.length && (stepNumber(step)! < stepNumber(partSteps.initial)! ||
+    step === partSteps.initial || step === partSteps.merge || step === partSteps.occlusion);
 }
 
 export const sectionRoot = (directory: string, section: SectionId): string => join(directory, section);
@@ -60,7 +60,6 @@ function containsStep(section: SectionId, path: string): boolean {
   }
   if (!partSections.includes(section)) return false;
   const [step, ...items] = path.split('/');
-  if (step === partSteps.reduce) return !items.length;
   if (!itemSteps.includes(step)) return false;
   if (!items.length || validStepId(section, path)) return true;
   return path.endsWith('/children') && validStepId(section, path.slice(0, -'/children'.length));
@@ -75,6 +74,8 @@ export async function listSteps(root: string, section: SectionId): Promise<StepE
     try { entries = await readdir(join(root, parent), { withFileTypes: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
     for (const entry of entries) {
+      if (partSections.includes(section) && itemSteps.includes(parent) && entry.name === 'workspace'
+          && (await readStep(join(root, parent, entry.name))).status === 'unmarked') continue;
       const id = parent ? `${parent}/${entry.name}` : entry.name;
       if (validStepId(section, id)) ids.add(id);
       if (entry.isDirectory() && containsStep(section, id)) pending.push(id);
@@ -84,7 +85,8 @@ export async function listSteps(root: string, section: SectionId): Promise<StepE
   for (const id of [...ids].sort()) {
     const { status } = await readStep(join(root, id));
     if (status === 'absent') continue;
-    const session = await readStepSession(root, id);
+    const role = partSections.includes(section) ? roleForPartStep(id) : undefined;
+    const session = role ? await readRoleSession(root, role) : await readStepSession(root, id);
     const missing = status === 'completed' ? (await missingDeliveries(root, section, id)).map(path => relative(root, path).split(/[\\/]/).join('/')) : [];
     steps.push({ id, status, session: !!session?.threadId, ...(missing.length ? { missing } : {}) });
   }
@@ -134,10 +136,10 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
       }
       const root = sectionRoot(directory, section);
       const steps = await listSteps(root, section);
+      const clearedRoles = new Set<PartSessionRole>();
       const parentRunning = section === 'nine-axis' && steps.some(step => step.id === anglesStep && step.status === 'running');
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
-      const selected = steps.filter(step => step.status === 'running' || action === 'resume' && step.status === 'unmarked'
-        || action === 'retry' && step.missing
+      const selected = steps.filter(step => stepNeedsRecovery(step, action)
         || parentRunning && axisChild(step.id) && step.status !== 'completed' || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
       const hasChild = section === 'nine-axis' && selected.some(step => axisChild(step.id));
       for (const step of selected) {
@@ -147,7 +149,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         if (section === 'nine-axis' && step.id === 'step04_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
         if (section === 'nine-axis' && step.id === headPitchStep && selected.some(child => nineAxisPitchSteps.includes(child.id))) continue;
         if (action === 'retry' && (await readStep(join(root, step.id))).status === 'absent') continue;
-        messages.push(`${section}/` + await actOnStep(root, section, step.id, action));
+        messages.push(`${section}/` + await actOnStep(root, section, step.id, action, clearedRoles));
       }
     }
     if (!messages.length) {
@@ -158,11 +160,12 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
   } finally { await release(); }
 }
 
-async function actOnStep(root: string, section: SectionId, step: string, action: StepAction): Promise<string> {
+async function actOnStep(root: string, section: SectionId, step: string, action: StepAction, clearedRoles = new Set<PartSessionRole>()): Promise<string> {
   const stepDirectory = join(root, step);
   const { status } = await readStep(stepDirectory);
   if (status === 'absent') throw new Error(`步骤 ${section}/${step} 不存在，下次运行会直接执行。`);
   const part = partSections.includes(section);
+  const role = part ? roleForPartStep(step) : undefined;
   if (action === 'continue') {
     if (status === 'completed') throw new Error(`步骤 ${step} 已完成；需要重做请选择重试。`);
     return `${step}：保留产物和会话，下次运行继续。`;
@@ -175,7 +178,10 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
       for (const child of children) messages.push(await actOnStep(root, section, child.id, action));
       return messages.join('\n') || `${step}：保留产物，下次运行继续未完成分支。`;
     }
-    const dropped = await clearStepSession(root, step, '网页恢复：清除会话，保留产物');
+    if (role && clearedRoles.has(role)) return `${step}：共用的 ${role} 会话已清除，保留产物；下次运行在新会话中继续。`;
+    const reason = '网页恢复：清除会话，保留产物';
+    const dropped = role ? await clearRoleSession(root, role, reason) : await clearStepSession(root, step, reason);
+    if (role && dropped) clearedRoles.add(role);
     if (!dropped) return `${step} 没有保存的会话，恢复等同继续：下次运行沿用产物。`;
     return `${step}：已清除会话${dropped.threadId ? ' ' + dropped.threadId : ''}，保留产物；下次运行在新会话中继续。`;
   }
@@ -203,7 +209,18 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     await reopenAngles(root);
     return [...messages, `${step}：保留共享素材和已完成单轴，已清除联合投影；下次运行重新合并。`].join('\n');
   }
-  // retry: the step directory holds its session; some part products live outside it.
+  if (part && (role || step === partSteps.merge)) {
+    await invalidatePartArtifacts(root, step);
+    for (const affected of rolesInvalidatedByPartRetry(step)) {
+      await clearRoleSession(root, affected, '重试分层步骤：换新会话');
+    }
+    const attempts = [stepDirectory, ...(step === partSteps.initial
+      ? [join(root, partSteps.outline), join(root, partSteps.children)] : [])];
+    let removed = 0;
+    for (const directory of attempts) removed += await clearAgentAttempts(root, directory);
+    return `${step}：已删除步骤产物、会话${removed ? `和 ${removed} 次 agent 尝试记录` : ''}；下次运行重做该步骤。`;
+  }
+  // Some preparation products live outside the step directory.
   const outputs: string[] = [];
   if (section === 'part-layering') {
     if (standardReferenceSteps.some(id => id === step) || step === partSteps.simplified || step === partSteps.base) {
@@ -224,10 +241,6 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   if (section === 'clothing-part-layering' && step === clothingPreparationStep) {
     outputs.push(...await stepDeliveries(root, section, step));
   }
-  const group = step.startsWith(partSteps.completion + '/') ? step.slice(partSteps.completion.length + 1).split('/children/').join('/') : undefined;
-  if (part && group) outputs.push(artifactPath(root, group, 'completion'), draftPath(artifactPath(root, group, 'completion')));
-  if (part && step === partSteps.merge) outputs.push(join(root, 'preview.svg'), join(root, 'preview.draft.svg'));
-  if (part && step === partSteps.occlusion) outputs.push(occlusionPath(root));
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
@@ -296,7 +309,7 @@ async function clearAgentAttempts(root: string, stepDirectory: string): Promise<
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw error; }
   const removed: string[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === 'steps') continue;
+    if (!entry.isDirectory() || entry.name === 'steps' || entry.name === 'sessions') continue;
     let request;
     try { request = JSON.parse(await readFile(join(agents, entry.name, 'request.json'), 'utf8')); } catch { continue; }
     if (!inStep(request?.outputDirectory ?? request?.task?.outputDirectory)) continue;

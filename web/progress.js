@@ -1,11 +1,8 @@
 // Display-only definitions, matched to the existing preparation, part and raster runners.
 // Execution states are supplied by the read-only task snapshot; these are labels only.
-import { groupStepId, layerStepId } from './step-paths.js';
+import { groupStepId } from './step-paths.js';
 import { aggregateStatus } from './execution-state.js';
-export const groupPhases = [
-  ['outline', '轮廓绘制'], ['review', '轮廓复核'], ['reduction', '同层去重'],
-  ['completion', '遮挡补全'], ['completionCheck', '补全检查'], ['children', '直属结构拆分'],
-];
+export const groupPhases = [['outline', '提取与修刻 SVG'], ['children', '直属结构拆分']];
 // throttled: waiting to retry after a 429 or other temporary error; the agent keeps its slot and resumes on its own.
 // A summary stays running or throttled while any part still is, and only then shows a failure.
 export const statusNames = {pending:'待执行', running:'进行中', throttled:'限流等待', available:'已有产物', done:'已完成', failed:'执行失败', interrupted:'已中断', unconfirmed:'待续跑'};
@@ -26,60 +23,21 @@ export function groupSummary(group) {
 }
 
 function latestSvgArtifacts(items, files, versions) {
-  return items.filter(item => item.kind === 'image' && files.has(item.path))
+  return items.filter(item => item.kind === 'image' && /\.svg$/i.test(item.path) && files.has(item.path))
     .sort((a, b) => Number(versions[b.path]?.split(':')[0] ?? 0) - Number(versions[a.path]?.split(':')[0] ?? 0)).slice(0, 1);
 }
-export function groupPreviewArtifacts(group, phaseFiles, files, versions = {}) {
-  // A running phase can lag behind the saved artwork. Show the latest actual
-  // drawing across all three stages, including drafts, regardless of status.
-  return latestSvgArtifacts([...phaseFiles.completion, ...phaseFiles.reduction, ...phaseFiles.outline], files, versions);
+export function groupPreviewArtifacts(_group, phaseFiles, files, versions = {}) {
+  return groupStagePreviewArtifacts('outline', phaseFiles, files, versions);
 }
 
-// A stage panel shows its own latest drawing (draft or published); an earlier
-// stage stands in only until the stage has drawn anything, however recently the
-// earlier one was rewritten.
 export function groupStagePreviewArtifacts(phase, phaseFiles, files, versions = {}) {
-  const phases = phase === 'outline' ? ['outline'] : ['completion', 'reduction', 'outline'];
-  for (const id of phases) {
-    const latest = latestSvgArtifacts(phaseFiles[id], files, versions);
-    if (latest.length) return latest;
-  }
-  return [];
+  return latestSvgArtifacts(phaseFiles[phase], files, versions);
 }
 
-const groupStepPath = (section, id, step) => `${section}/${groupStepId(id, step)}`;
-const layerPath = (section, depth) => `${section}/${layerStepId(depth)}`;
-
-export function groupReviewSteps(group, section, groupId) {
-  const rounds = group.webReviewRounds ?? [];
-  const path = `${groupStepPath(section, groupId, 'outline')}/review.json`;
-  return rounds.flatMap(({ round, review, repair }) => {
-    const suffix = rounds.length > 1 ? ` ${round}` : '';
-    return [
-      { mode: 'review', record: review, title: '轮廓复核', label: '复核反馈' },
-      { mode: 'repair', record: repair, title: '返修', label: '返修记录' },
-    ].map(({ mode, record, title, label }) => ({
-      id: `${mode}-${round}`, title: title + suffix, status: record.status, detail: record.detail,
-      artifacts: record.reportIndex === undefined ? [] : [{ path, label: label + suffix, kind: 'file',
-        reviewIndex: record.reportIndex, reviewMode: mode }],
-    }));
-  });
-}
-
-// One list of real stage nodes for both the collapsed and expanded group views.
-export function groupStageNodes(group, section, groupId) {
-  return groupPhases.flatMap(([id, title]) => id === 'review' ? groupReviewSteps(group, section, groupId)
-    : [{ id, title, status: group.webPhases?.[id] || 'pending', detail: group.webDetails?.[id] || '', artifacts: [] }]);
-}
-
-export function reviewReportText(text, item) {
-  try {
-    const review = JSON.parse(text).reviews?.[item.reviewIndex];
-    if (!review) return '本轮记录尚未保存';
-    if (item.reviewMode === 'repair') return `${review.repairedCandidateHash ? '已按本轮意见返修并自检' : '尚无本轮返修完成记录'}\n\n${review.feedback}`;
-    const verdict = { pass: '通过', revise: '需要返修', blocked: '复核受阻' }[review.verdict] || review.verdict;
-    return `结论：${verdict}\n\n${review.feedback}`;
-  } catch { return text; }
+export function groupStageNodes(group) {
+  return groupPhases.map(([id, title]) => ({
+    id, title, status: group.webPhases?.[id] || 'pending', detail: group.webDetails?.[id] || '',
+  }));
 }
 
 export function latestKraPreview(previews = {}) {
@@ -95,7 +53,7 @@ const partSteps = clothing => [
       step('simplified', '判断并简化角色', 'pending'), step('base', '生成素体参考', 'pending')]),
   step('initial', '首次分组', 'pending'),
   step('layers', '逐层拆分', 'pending', groupPhases.map(([id, title]) => step(id, title, 'pending')),
-    '每层先完成轮廓和复核，再同层去重；补全、检查和直属结构拆分完成后进入下一层。终止 part 不再拆子组。'),
+    '每层先提取与修刻三态 SVG，再拆分直属结构并进入下一层。终止 part 不再拆子组。'),
   step('merge', '合成分块预览', 'pending'),
   step('occlusion', '遮挡深度规划', 'pending'),
 ];
@@ -268,40 +226,34 @@ for (const index of [1, 3]) {
     stepArtifacts[index][phase] = [file(`${section}/step01/${phase}.md`, phase + " 报告")];
 }
 
-export function groupArtifacts(section, group, depth) {
- const svg = (path, label, draft) => [
-  image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),
-  image(draft, `${label} · 中间产物`),
-  image(path, `${label}图`),
- ];
- const step = name => groupStepPath(section, group.id, name);
- return {
-  outline: svg(`${step('outline')}/outline.svg`, '轮廓', `${step('outline')}/workspace/outline.draft.svg`),
-  review: [file(`${step('outline')}/review.json`, '复核 / 返修记录')],
-  reduction: svg(`${layerPath(section, depth)}/${group.id}.svg`, '去重', `${layerPath(section, depth)}/workspace/${group.id}.draft.svg`),
-  completion: svg(`${section}/parts/${group.id}.svg`, '补全', `${step('completion')}/workspace/completion.draft.svg`),
-  completionCheck: [file(`${step('completion')}/check.json`, '补全检查记录')],
-  children: [file(`${step('children')}/children.json`, '子组分析记录')],
- };
+export function groupArtifacts(section, group, files = new Set()) {
+  const svg = (path, label, draft) => [
+    image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),
+    image(draft, `${label} · 中间产物`),
+    image(path, label),
+  ];
+  const step = phase => `${section}/${groupStepId(group.id, phase)}`;
+  const extracted = `${step('outline')}/workspace/extracted.png`;
+  const incoming = `${step('outline')}/workspace/extracted.incoming.png`;
+  return {
+    outline: [
+      ...svg(`${section}/parts/${group.id}.svg`, '三态 SVG', `${step('outline')}/workspace/outline.draft.svg`),
+      image(`${section}/parts/${group.id}.png`, '已发布部件 PNG'),
+      image(!files.has(extracted) && files.has(incoming) ? incoming : extracted, '提取草稿 PNG'),
+    ],
+    children: [file(`${step('children')}/children.json`, '子组分析记录')],
+  };
 }
 
-// A step publishes its workspace draft by moving it to its formal output.
-// Find the same group's available drawing when an open draft disappears.
+// Find the same group's available SVG when an open draft disappears.
 export function replacementGroupDraft(path, section, groups, files, versions = {}) {
- for (const [depth, nodes] of groupLayers(groups).entries()) for (const group of nodes) {
-  const artifacts = groupArtifacts(section, group, depth);
-  for (const phase of ['outline', 'reduction', 'completion']) {
-   if (!artifacts[phase].some(item => item.path === path)) continue;
-   const choices = phase === 'completion' ? ['completion', 'reduction', 'outline']
-    : phase === 'reduction' ? ['reduction', 'outline'] : ['outline'];
-   for (const choice of choices) {
-    const [item] = latestSvgArtifacts(artifacts[choice], files, versions);
-    if (item) return item;
-   }
-   return null;
+  for (const group of groupLayers(groups).flat()) {
+    const { outline } = groupArtifacts(section, group);
+    if (outline.some(item => item.path === path && /\.svg$/i.test(item.path))) {
+      return latestSvgArtifacts(outline, files, versions)[0] ?? null;
+    }
   }
- }
- return undefined;
+  return undefined;
 }
 
 stepArtifacts.push({

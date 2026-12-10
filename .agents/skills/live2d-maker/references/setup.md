@@ -62,7 +62,7 @@ macOS 12+（Metal）和 Windows 10+ x64（Vulkan 计算）通过检测后可用 
 
 ## 模型 CLI 与生图
 
-默认方案使用 GPT-6.2 Astra low 绘制轮廓并返修，GPT-6.1 Terra medium 评审补全越界，其余职责使用 GPT-6.2 Sol。生图使用 Codex 内置工具。配置已有登录认证或 API，再运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
+默认方案使用 GPT-6.2 Astra low 负责轮廓与补形，其余职责使用 GPT-6.2 Sol。默认生图使用 Codex 内置工具，人物与衣服轮廓需配置 API 生图模型。配置已有登录认证或 API，再运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
 
 ### CLI 准备与补丁构建
 

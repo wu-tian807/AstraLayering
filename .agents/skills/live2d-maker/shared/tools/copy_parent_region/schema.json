@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "groupId",
+    "keep"
+  ],
+  "properties": {
+    "groupId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "enum": [
+        "parent",
+        "candidate"
+      ]
+    },
+    "keep": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "d"
+        ],
+        "properties": {
+          "d": {
+            "type": "string"
+          },
+          "fillRule": {
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ]
+          }
+        }
+      }
+    },
+    "directReason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  }
+}

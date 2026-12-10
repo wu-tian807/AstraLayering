@@ -15,13 +15,9 @@
 | 职责 | 模型与力度 | `.env` 配置键 |
 | --- | --- | --- |
 | 主体判断与参考准备 | `gpt-6.2-sol-low` | `preparation_agent_model` |
-| part 轮廓绘制与返修 | `gpt-6.2-astra-low` | `part_draw_agent_model` |
-| part 轮廓 review | `gpt-6.2-sol-low` | `part_review_agent_model` |
-| 同层去重／重叠分析 | `gpt-6.2-sol-high` | `part_reduce_agent_model` |
-| SVG 遮挡补全 | `gpt-6.2-sol-high` | `part_completion_agent_model` |
-| 补全越界独立评审（按需） | `gpt-6.1-terra-medium` | `part_completion_boundary_review_agent_model` |
-| 首次分组与后续细分组 | `gpt-6.2-sol-high` | `part_groups_agent_model` |
-| 最终深度分析 | `gpt-6.2-sol-high` | `part_depth_agent_model` |
+| 轮廓与补形（`part_draw`，`step09_outline`） | `gpt-6.2-astra-low` | `part_draw_agent_model` |
+| 首次分组与直属拆分（`part_groups`，`step08_initial`、`step12_children`） | `gpt-6.2-sol-high` | `part_groups_agent_model` |
+| 深度规划（`part_depth`，`step14_occlusion`） | `gpt-6.2-sol-high` | `part_depth_agent_model` |
 | raster step01 绘制与返修 | `gpt-6.2-sol-xhigh` | `raster_step01_agent_model` |
 | raster step01 review | `gpt-6.2-sol-high` | `raster_step01_review_agent_model` |
 | raster step02 | `gpt-6.2-sol-medium` | `raster_step02_agent_model` |
@@ -34,7 +30,7 @@
 | 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
 | 身体九轴（Y、X、Z 与前倾后仰共用） | `gpt-6.2-sol-medium` | `body_nine_axis_agent_model` |
 
-生图设置为 `default_image_model=codex-native`，全部步骤的生图覆盖键留空，继承宿主 Codex 内置生图工具。具体图像模型版本由宿主决定，复用当前 Codex 登录和 provider。逐步骤键与自定义服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭，已有配置的启停与阈值保持原样。
+模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤继承宿主 Codex 内置工具，复用当前 Codex 登录和 provider。人物与衣服的 `step09_outline` 需要 API 生图配置，使用各自的覆盖键或全局 API 模型。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 
 新安装直接以 `example.env` 创建 `.env`。模板默认值更新不改写已有 `.env`；显式职责配置、兼容旧键和启动环境回退继续生效，优先级见[配置覆盖与旧键迁移](#配置覆盖与旧键迁移)。
 
@@ -51,6 +47,7 @@
 | `gpt-image-2.6-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.5-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
 | `gpt-image-2.6-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
+| `gemini-nano-banana-3` | Nano Banana 3，Vertex `global`，支持原生透明 PNG |
 | `gemini-nano-banana-2.1` | Nano Banana 2.1，使用下述 Google 生图连接 |
 | `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite，使用同一连接 |
 | `gemini-3.1-flash-image` | Nano Banana 2，使用同一连接 |
@@ -63,7 +60,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 
 ### 全局默认与逐步骤覆盖
 
-**步骤键有值时使用该值，留空时继承 `default_image_model`。** 全局默认使用 `codex-native`。下表的“继承默认”表示该步骤键留空。
+步骤键有值时使用该值。留空时按[配置覆盖顺序](#配置覆盖与旧键迁移)解析，轮廓步骤要求解析结果为已配置连接的 API 生图模型。全局值为 `codex-native` 时，请为需要运行的轮廓步骤填写对应覆盖键。
 
 生图能力由各步骤 agent.json 的 tools 中是否声明 imagegen 决定，.env 只选择已授权步骤使用的模型与服务。默认 review、step02、人物 step03 和组装不声明生图，已有这些步骤的旧模型键不能开启工具。自定义 knowledge 增删 imagegen 后，下次启动按实际声明解析对应的生图模型（未填写则继承默认），无需改代码里的能力列表。
 
@@ -74,8 +71,8 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 简化穿衣角色参考 | `part_simplify_image_model` | 继承默认 |
 | 人物素体参考 | `part_base_subject_image_model` | 继承默认 |
 | 纯衣服参考 | `clothing_preparation_image_model` | 继承默认 |
-| 人物 part 遮挡补全辅助参考 | `part_completion_image_model` | 继承默认 |
-| 衣服 part 遮挡补全辅助参考 | `clothing_completion_image_model` | 继承默认 |
+| 人物 `step09_outline` 轮廓提取 | `part_outline_image_model` | 留空，继承可用的 API 模型 |
+| 衣服 `step09_outline` 轮廓提取 | `clothing_outline_image_model` | 留空，继承可用的 API 模型 |
 | 人物 raster step01 绘制 | `raster_step01_image_model` | 继承默认 |
 | 人物 raster step01 返修 | `raster_step01_repair_image_model` | 继承默认 |
 | 衣服 raster step01 绘制 | `clothing_raster_step01_image_model` | 继承默认 |
@@ -119,16 +116,16 @@ Gemini 4 Neon 和 Hydrogen 支持 `low`、`medium`、`high`、`xhigh`。Carbon �
 
 配置路径相对于 skill 根目录。三种 CLI 复用支持的本机登录；文件型登录改变后下一次调用同步，继续原会话。动态认证由 CLI 和认证命令自身取值，支持范围与升级行为见 [Harness 登录与会话契约](../shared/README.md#harness-登录与会话契约)。启动会报告缺失条件，由 agent 与用户确认安装、登录或改选模型的方案。
 
-例如，将人物和衣服的轮廓绘制与返修改为 Terra：
+例如，将人物和衣服的轮廓与补形改为 Terra：
 
 ```dotenv
 part_draw_agent_model=gpt-6.1-terra-medium
 ```
 
-例如，将两套 part 的 review 改为 Argon：
+例如，两套 part 的分组可设置为 Argon。
 
 ```dotenv
-part_review_agent_model=gemini-4-argon-high
+part_groups_agent_model=gemini-4-argon-high
 ```
 
 ## 主模型连接与模型列表
@@ -186,11 +183,13 @@ AGV 的 GenAI 网关 base URL 可以包含 `/v1beta`，转发会保留供应商�
 
 Nano Banana 的 `google_image_protocol` 可选择 Gemini API Key、OpenAI 兼容 API Key 或 Vertex ADC。选择 `vertex` 时，使用 Vertex 的 `generateContent` 路径，本次请求以本机 ADC 鉴权。可沿用 `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（默认 `global`）和 `GOOGLE_APPLICATION_CREDENTIALS`。未明确指定项目时，可使用 ADC 文件中的项目或配额项目。配额设置由本机 Google 客户端处理。
 
+人物和衣服轮廓使用 `gemini-nano-banana-3` 且未设置 Google 生图连接时，使用本机 ADC。Vertex 请求使用 `global`，单张提取返回 2K 原生 RGBA PNG。 [Google Cloud Nano Banana 3](https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3)
+
 GPT Image API 的生成和编辑请求使用 `moderation: low`。Nano Banana 通过 Gemini 或 Vertex API 请求时，将 Google 四项可调内容过滤设为 `OFF`。通过 OpenAI 兼容协议调用 Nano Banana 时，内容过滤由网关决定。服务端内置保护继续生效。
 
 Codex 的自定义生图请求通过[原生补丁](../patches/README.md)接入；启动会核对补丁的 `image_provider_version: 2`，为本次请求准备本地生图路由。原生 imagegen 负责工具调用、保存图片与事件，路由复用共享 OpenAI／Google 适配器，模型与凭据通过运行配置传递。`codex-native` 直接使用宿主生图能力。
 
-Claude／AGV 注册与 Codex 原生工具同名的共享 `imagegen` 函数工具，其 [description.md](../knowledge/shared/tools/imagegen/description.md) 与 [schema.json](../shared/tools/imagegen/schema.json) 保持统一；Codex 使用原生工具定义。两条路径共用底层接口实现，绘图任务与验收要求由各管线自己的提示词约定。
+人物和衣服轮廓在所有 harness 上直接注册共享 `imagegen` 函数工具。其他生图步骤中的 Claude／AGV 也注册这个与 Codex 原生工具同名的函数，其 [description.md](../knowledge/shared/tools/imagegen/description.md) 与 [schema.json](../shared/tools/imagegen/schema.json) 保持统一。两条路径共用底层接口实现，绘图任务与验收要求由各管线自己的提示词约定。
 
 人物和衣服 Raster Step01 的部件参考图长边为 1024 像素，画幅跟随部件比例，部件最长边约占 85%。生图自动选画幅，配准时按实际生图尺寸等比贴回原画布。
 
@@ -250,7 +249,7 @@ Web 为每个字段显示“本地 .env”“来自启动环境”或“使用�
 
 旧 `high_model` 对应两套 raster 的 step01、review／返修与 step02，`medium_model` 对应其余职责，这一兼容映射保持原有含义。
 
-part 遮挡补全分别使用 `part_completion_image_model` 和 `clothing_completion_image_model`。已有配置从 `layering_part_outline_image_model`／`layering_part_outline_repair_image_model` 迁到人物补全键，衣服的对应旧键迁到衣服补全键，保留原选择的生图模型并删除旧键。旧绘制与返修值不一致时先确认补全使用哪一个，不自动替用户选择。
+人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤均要求 API 生图模型。留空时继承 API 类型的 `default_image_model`。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
 
 独立 raster reviewer 使用 `raster_step01_review_agent_model`；返修与绘制共用 `raster_step01_agent_model`。原 `layering_agent_raster_step02_review_model` 配置需迁移为新的 step01 键；各自独立的生图键同样从 `raster_step02_review/repair` 改为 `raster_step01_review/repair`，衣服带 `clothing_` 前缀。模型、力度和生图选择保持可自定义，见 [example.env](../example.env)。
 
@@ -258,9 +257,9 @@ part 遮挡补全分别使用 `part_completion_image_model` 和 `clothing_comple
 
 Codex、Claude／agv 共用 `<步骤>/workspace/` 工作区，中间文件在其内部自由组织。暂不设写入沙箱，各 CLI 均以完全访问权限运行，写入范围由提示词与工具路径约定管理。请求配置、日志和 CLI 私有会话数据在管线的 `agents/` 下；鉴权复用用户环境，不修改全局配置。同一步骤续跑复用工作区；恢复同一 session 时复用原私有会话数据，切换 CLI 或重建会话仍保留已有产物。Antigravity 的 GenAI 自定义网关会转发原始工具定义，并保留工具返回的图片。
 
-所有管线的 agent 步骤共用同一套会话记录：`<管线>/agents/steps/<步骤>/session.json` 保存 ID 和 harness，替换或清除时旧记录追加到同目录的 `session.json.history.jsonl`。part 轮廓绘制与返修共用 `agents/steps/step09_outline/<组路径>/session.json`，补全会反复修改草稿，记在 `agents/steps/step11_completion/<组路径>/session.json`（子组路径为 `<父>/children/<名>`）；raster、组装记在 `agents/steps/<stepNN>/session.json`，阴影记在 `shadow/agents/steps/step01_<模式>/session.json`，同一步骤的绘制与返修共用。独立 reviewer、去重和子组分析等一次性 agent 每次新建，不记录 ID。
+人物与衣服各自在管线目录下用 `agents/sessions/{initial,draw,groups,occlusion}.json` 保存首次分组、逐层绘制、直属拆分和深度规划的角色会话。被替换的记录写入对应的 `<role>.history.jsonl`。参考准备、绘画和后续阶段将步骤会话保存在 `agents/steps/<步骤>/session.json`。Raster 返修沿用绘画会话，独立 reviewer 每次新建。
 
-每个步骤新建自己的 thread：Codex 恢复 thread 时沿用创建时的工具定义，不接受新工具。重试步骤会连同 `agents/steps/<步骤>/` 一起清除会话。布局转换删除旧任务 `run.json` 中的 `threadId`／`threadHarness`／`threadStep`／`threadHandoff`，不迁移，转换前的会话不再续接；`.running`／`.completed`、两轮 review 和产物检查规则不变。
+Codex 恢复 thread 时沿用创建时的工具定义。分件重试会清除受影响的角色会话，其他步骤重试会清除对应的 `agents/steps/<步骤>/`。布局转换后，旧任务 `run.json` 中的 `threadId`、`threadHarness`、`threadStep` 和 `threadHandoff` 被移除，下一次制作从现有产物和步骤标记恢复。
 
 同一 CLI 内改变模型或力度继续恢复原会话。Codex 的生图模型改变时，重启本请求的原生通道并恢复原 thread，已有产物保留。切换 CLI、以 `--resume`（网页“恢复”）清除会话或会话不可用时新建会话，旧请求记录与产物保留，ID 替换写入历史；不要手动删除会话 ID。新会话读取已有输入、产物及反馈继续。正常返回后若缺少交付或格式不正确，程序向当前会话反馈，最多追加两次修正；仍未通过时保留产物、会话和最后消息，等待继续、恢复或重试。
 

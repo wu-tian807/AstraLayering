@@ -2,10 +2,15 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "groupId",
     "oldText",
     "newText"
   ],
   "properties": {
+    "groupId": {
+      "type": "string",
+      "minLength": 1
+    },
     "oldText": {
       "type": "string",
       "minLength": 1

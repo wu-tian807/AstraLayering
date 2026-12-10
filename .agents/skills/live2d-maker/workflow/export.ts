@@ -8,13 +8,13 @@ import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headCouplingStep, headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
-import { stepDeliveries } from '../shared/step-deliveries.ts';
+import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
-import { artifactPath, reportPath } from '../shared/part/artifact-facts.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
+import { artifactPath } from '../shared/part/artifact-facts.ts';
 import { publishDepthPreview } from '../shared/part/depth-preview.ts';
-import { groupStepId, groupDepth, groupSteps, layerStepId } from '../shared/part/part-steps.ts';
+import { groupStepId, groupSteps } from '../shared/part/part-steps.ts';
 import { partSteps } from '../shared/step-paths.js';
 import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
@@ -37,6 +37,7 @@ const inside = (root: string, path: string) => path === root || path.startsWith(
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
   ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.')
   || (name === 'observations' && path.startsWith('body-nine-axis/')));
+const retiredOutlineDelivery = /^(?:clothing-)?part-layering\/step09_outline\/.+\/(?:geometry\.json|outline\.svg)$/;
 // Relative PNG paths named anywhere inside a delivered JSON document.
 const pngReferences = (value: unknown): string[] => typeof value === 'string'
   ? (/\.png$/i.test(value) && !isAbsolute(value) && !value.split(/[\\/]/).includes('..') ? [value] : [])
@@ -126,6 +127,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   await walk();
   const add = async (path: string, required = false) => {
     path = slash(path);
+    if (retiredOutlineDelivery.test(path)) return;
     if (excluded(path) && !path.endsWith('/.completed') && path !== '.web-project.json') {
       if (required) throw new Error('正式交付仍指向运行文件：' + path);
       return;
@@ -157,15 +159,25 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   if (archived) await add('ARCHIVE.md');
   for (const section of ['part-layering', 'clothing-part-layering'] as const) {
     if (!deliverable.includes(section)) continue;
+    const directory = join(root, section);
     for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion]) await add(join(section, step, '.completed'), true);
     for (const path of ['groups.json', 'occlusion.json']) await add(join(section, path), true);
-    await add(join(section, 'preview.svg'), !archived);
+    for (const name of [partSteps.initial, partSteps.merge, partSteps.occlusion]) {
+      for (const path of await stepDeliveries(directory, section, name)) await add(relative(root, path), !archived);
+    }
+    await add(join(section, partSteps.occlusion, 'preview.svg'));
     const groups = normalizeGroups(JSON.parse(await readFile(join(root, section, 'groups.json'), 'utf8')).groups);
     for (const { group } of walkGroups(groups)) {
-      for (const step of groupSteps) await add(join(section, groupStepId(group.id, step), '.completed'), true);
-      await add(join(section, layerStepId(groupDepth(group.id)), '.completed'), true);
-      for (const stage of ['outline', 'reduction', 'completion'] as const) await add(artifactPath(section, group.id, stage), !archived);
-      for (const kind of ['review', 'completion-check', 'children'] as const) await add(reportPath(section, group.id, kind));
+      for (const step of groupSteps) {
+        const id = groupStepId(group.id, step);
+        await add(join(section, id, '.completed'), true);
+        if (!archived && step === 'outline') {
+          const missing = await missingDeliveries(directory, section, id);
+          if (missing.length) throw new Error(`正式交付缺失或改变，请重试：${missing.map(path => slash(relative(root, path))).join('、')}`);
+        }
+        for (const path of await stepDeliveries(directory, section, id)) await add(relative(root, path), !archived);
+      }
+      await add(artifactPath(section, group.id, 'image'));
     }
   }
   await add(shadowArtifacts.selection);

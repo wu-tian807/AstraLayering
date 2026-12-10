@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { copyAsPng, pngBytes } from '../shared/png.ts';
 import sharp from 'sharp';
 import { dirname, join, resolve } from 'node:path';
-import { readPreparationOptions, standardChoiceRequired } from '../shared/part/preparation-cache.ts';
+import { clearPreparedParts, readPreparationOptions, standardChoiceRequired } from '../shared/part/preparation-cache.ts';
 import { requireStepInputs, runSection, stepName } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
 import type { PreparationInput, PreparationReferences } from '../shared/part/preparation-types.ts';
@@ -136,6 +136,7 @@ export async function prepareReferences(input: PreparationInput, steps: Preparat
       }
       await normalizeGeneratedReference(pending, standard, temporary, records, stage, normalization);
       normalization.signal?.throwIfAborted();
+      if (stage === 'base') await clearPreparedParts(sectionOf(directory));
     });
     await rm(pending, { force: true });
   }

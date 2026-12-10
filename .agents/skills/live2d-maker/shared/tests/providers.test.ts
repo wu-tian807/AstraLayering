@@ -148,16 +148,18 @@ test('only selected steps are validated, and all validation finishes before any 
   const root = await fixture(t), cli = join(root, 'fixture-cli');
   await writeFile(cli, cliFixture, { mode: 0o700 });
   const settings = withCodex(loadWorkflowEnvironment({ claude_path: cli,
-    part_review_agent_model: 'claude-sonnet-5-5-high', codex_models: 'gpt-6-astra', claude_models: 'claude-sonnet-5-5' }, root), '/nonexistent/codex');
+    part_groups_agent_model: 'claude-sonnet-5-5-high', codex_models: 'gpt-6-astra', claude_models: 'claude-sonnet-5-5' }, root), '/nonexistent/codex');
   settings.providers!.codex.models=['gpt-6-astra'];
-  await preflightAgentSteps(settings, ['part_outline_review']);
+  await preflightAgentSteps(settings, ['part_children']);
   assert.throws(() => validateProviderModel(settings.providers, settings.stepModels.part_outline, 'part_outline'), Error);
-  await assert.rejects(preflightAgentSteps(settings, ['part_outline', 'part_outline_review']), Error);
+  await assert.rejects(preflightAgentSteps(settings, ['part_outline', 'part_children']), Error);
   const denied = withCodex(loadWorkflowEnvironment({ claude_path: '/nonexistent/claude',
-    codex_models: 'gpt-6.2-astra', part_review_agent_model: 'claude-sonnet-5-5-high', claude_models: 'claude-opus-5-5' }, root), '/nonexistent/codex');
+    codex_models: 'gpt-6.2-astra', part_groups_agent_model: 'claude-sonnet-5-5-high', claude_models: 'claude-opus-5-5',
+    part_outline_image_model: 'gpt-image-2.5-flare',
+    openai_image_base_url: 'https://fixture.invalid/v1', openai_image_api_key: 'fixture' }, root), '/nonexistent/codex');
   denied.providers!.claude.models=['claude-opus-5-5'];
   // First step passes its model list; second fails before probing the first CLI.
-  await assert.rejects(preflightAgentSteps(denied, ['part_outline', 'part_outline_review']), Error);
+  await assert.rejects(preflightAgentSteps(denied, ['part_outline', 'part_children']), Error);
   const task = { name: 'denied', prompt: 'fixture', cwd: root };
   const agents = new AgentDispatcher({ environment: settings, cwd: root });
   await assert.rejects(agents.run(task), Error);

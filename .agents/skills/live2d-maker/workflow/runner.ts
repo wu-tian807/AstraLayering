@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTaskLog, readTaskLog } from './log.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
@@ -190,7 +190,7 @@ export async function runTask(options: TaskOptions, dependencies: {
     const copyAssembly = run.clothingMode === 'off' || dressup?.dressed === false && dressup.source !== undefined;
     const steps = planned
       .filter(id => !(pendingBase || copyAssembly) || id !== 'character-assembly' && !id.startsWith('clothing-'))
-      .flatMap(id => sectionAgentSteps(id, run!.standard))
+      .flatMap(id => sectionAgentSteps(id))
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment && steps.length) {
       await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,

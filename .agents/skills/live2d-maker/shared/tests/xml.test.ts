@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseXml, svgSource, svgBody, updateSvgRoot } from '../xml.ts';
-import { composeCompletion, assertCompletionPreserves } from '../part/completion-svg.ts';
+import { completionPaths } from '../part/layer-geometry.ts';
 import { namespaceSvg } from '../part/merge-svg.ts';
 import { layerPartName, matchLayerPart } from '../layer-names.ts';
 
@@ -19,11 +19,12 @@ test('XML source ranges ignore quoted >, comment tags, CDATA and DOCTYPE; metada
   assert.throws(() => parseXml('<svg id="a" id="b"/>'), Error);
   assert.equal(updateSvgRoot('<svg data-note="a > b"/>', { width: '10' }), '<svg data-note="a > b" width="10"/>');
 });
-test('completion is inserted after the real root and preserves all original content', () => {
-  const candidate = composeCompletion(source, [{ d: 'M0 0H1V1H0Z' }]);
-  assert.equal(assertCompletionPreserves(source, candidate), 1);
-  assert.ok(svgBody(candidate).endsWith(body));
-  assert.throws(() => assertCompletionPreserves(source, candidate.replace('#123456', '#abcdef')), Error);
+test('region geometry accepts closed paths and fill rules while rejecting XML and arbitrary attributes', () => {
+  const paths = [{ d: 'M0 0H1V1H0Z', fillRule: 'evenodd' }];
+  assert.deepEqual(completionPaths(paths), paths);
+  for (const path of [{ d: '<path/>' }, { d: 'M0 0L10 10' }, { d: 'M0 0Z', fill: '#000' }]) {
+    assert.throws(() => completionPaths([path]));
+  }
 });
 test('merge namespaces real IDs and resource links without treating attribute text or comments as elements', () => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-note="a > b id='fake'" x='99' y='88'><defs><path id='shape' d='M1 1H9V9H1Z'/></defs><style data-note="a > b"><![CDATA[#shape > use {fill:red}]]></style><!-- id="fake" --><use data-note="a > b" href='#shape'/></svg>`;

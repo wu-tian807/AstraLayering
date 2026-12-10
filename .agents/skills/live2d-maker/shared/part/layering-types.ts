@@ -1,15 +1,10 @@
 import type { PartProfile } from './profile.ts';
 import type { PreparationReferences } from './preparation-types.ts';
-import type { GroupStore } from './groups.ts';
-import type { OcclusionPlan } from './occlusion-plan.ts';
-import type { InputDependency } from './completion-inputs.ts';
 
-export const groupStages = ['outline', 'review', 'reduction', 'completion', 'completionCheck', 'children'] as const;
+export const groupStages = ['outline', 'children'] as const;
 export type GroupStage = typeof groupStages[number];
 
-export type SvgArtifact = { path: string; note?: string; dependencies?: InputDependency[] };
-export type ReviewedSvgArtifact = SvgArtifact & { reviewOutcome?: 'pass' | 'repaired' };
-export type CompletionCheck = { passed: true; note?: string };
+export type SvgArtifact = { path: string; note?: string };
 export type StepProgress<T> = {
   status: 'pending' | 'running' | 'completed' | 'failed';
   output?: T;
@@ -22,17 +17,10 @@ export type StepResult<T> =
 
 export type GroupStageOutputs = {
   outline: SvgArtifact;
-  review: ReviewedSvgArtifact;
-  reduction: SvgArtifact;
-  completion: SvgArtifact;
-  completionCheck: CompletionCheck;
   children: { ids: string[] };
 };
 export type GroupProgress = { [S in GroupStage]: StepProgress<GroupStageOutputs[S]> };
 
-// copy_parent_region 的选取：同画布遮罩 SVG（规范化后的封闭形状）。
-export type ParentMask = { mask: string };
-export type ParentRegion = ParentMask;
 // 初始层仍只识别 group；后续直属节点明确区分可递归的 group 与终止的 part。
 export type GroupSeed = {
   id: string;
@@ -41,51 +29,20 @@ export type GroupSeed = {
   note?: string;
   metadata?: Record<string, unknown>;
   hiddenInReference?: boolean;
+  outOfParent?: boolean;
 };
 export type GroupInput = GroupSeed & { groups?: GroupInput[]; steps?: Partial<GroupProgress> };
 export type GroupNode = GroupSeed & { groups: GroupNode[]; steps: GroupProgress };
 export type InitialGrouping = { groups: GroupSeed[] };
-export type ChildrenAnalysis = { groups: GroupSeed[]; note?: string };
+export type ChildrenAnalysis = { groups: GroupSeed[]; note: string };
 export type GroupsDocument = {
   version: 1;
   groups: GroupNode[];
   merge: StepProgress<SvgArtifact>;
 };
 
-export type InitialContext = { profile?: PartProfile; directory: string; references: PreparationReferences; store?: GroupStore };
-export type GroupContext = InitialContext & {
-  group: GroupNode;
-  parent?: GroupNode;
-};
-// outputPath 提供默认草稿位置；也可返回其他 SVG 路径，由调度器验证后保存正式产物。
-// resumeDraft：继续中断的步骤（继续或恢复）时保留 outputPath 上已有的草稿，不先清除。
-export type DrawingContext = GroupContext & { outputPath: string; resumeDraft?: boolean };
-export type ReviewContext = GroupContext & { outline: SvgArtifact; reportPath: string };
-
-export type LayeringSteps = {
-  close?(): Promise<void>;
-  initialGroups(context: InitialContext): Promise<StepResult<InitialGrouping>>;
-  drawOutline(context: DrawingContext): Promise<StepResult<SvgArtifact>>;
-  reviewOutline(context: ReviewContext): Promise<StepResult<ReviewedSvgArtifact>>;
-  reduceOutlines?(context: OutlineReductionContext): Promise<StepResult<OutlineReduction>>;
-  completeOcclusion(context: DrawingContext & { reviewed: SvgArtifact }): Promise<StepResult<SvgArtifact>>;
-  checkCompletion(context: GroupContext & {
-    before: SvgArtifact; after: SvgArtifact;
-  }): Promise<StepResult<CompletionCheck>>;
-  splitChildren(context: GroupContext & { completed: SvgArtifact }): Promise<StepResult<ChildrenAnalysis>>;
-  planOcclusion?(context: OcclusionContext): Promise<StepResult<OcclusionPlan>>;
-};
-
+export type InitialContext = { profile: PartProfile; directory: string; references: PreparationReferences };
 export type OcclusionContext = InitialContext & { groups: GroupNode[]; preview: SvgArtifact };
-
-export type OutlineReductionContext = InitialContext & {
-  depth: number;
-  entries: { group: GroupNode; parent?: GroupNode; outline: SvgArtifact; outputPath: string }[];
-};
-export type OutlineReduction = {
-  changed: { groupId: string; path: string }[];
-  note?: string;
-};
 
 export type SvgMergeContext = {
   directory: string;

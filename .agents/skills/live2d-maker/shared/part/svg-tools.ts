@@ -170,7 +170,7 @@ export function createSvgPreviewTool(options: {
   allowGeneratedReference?: boolean;
   referenceAlignment?: 'content' | 'canvas';
   comparisonModes?: readonly ('blend' | 'edge')[];
-  observed?: (observation: SvgObservation) => void;
+  observed?: (observation: SvgObservation, sourceHash: string) => void;
 }): FunctionTool {
   let count = 0;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -300,7 +300,7 @@ export function createSvgPreviewTool(options: {
       const comparison = args.reference === undefined ? {} : { reference: referencePath,
         referenceHash: createHash('sha256').update(referenceBytes!).digest('hex') };
       const observation = { source, mode: mode as SvgObservation['mode'], savedPath, ...comparison };
-      options.observed?.(observation);
+      options.observed?.(observation, createHash('sha256').update(document.bytes).digest('hex'));
       const shown = await taskObservation(root, observation, toAgentPath);
       const shownBounds = bounds && { ...bounds, parent: await toAgentPath(root, bounds.parent) };
       return { success: true, contentItems: [

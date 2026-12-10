@@ -9,12 +9,12 @@ test('Windows and POSIX artifact paths resolve to the same inventory and version
   const root = await mkdtemp(join(tmpdir(), 'web-paths-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const keys = [
-    'part-layering/step09_outline/face/children/eye_left/children/iris/outline.svg',
+    'part-layering/parts/face/eye_left/iris.png',
     'part-layering/step09_outline/face/children/eye_left/children/iris/workspace/outline.draft.svg',
-    'part-layering/step10_reduce/depth03/face/eye_left/iris.svg',
-    'part-layering/step10_reduce/depth03/workspace/face/eye_left/iris.draft.svg',
+    'part-layering/step09_outline/face/children/eye_left/children/iris/workspace/extracted.png',
+    'clothing-part-layering/step09_outline/outer/children/sleeve/workspace/outline.draft.svg',
     'part-layering/parts/face/eye_left/iris.svg',
-    'part-layering/step09_outline/face/children/eye_left/children/iris/review.json',
+    'part-layering/step12_children/face/children/eye_left/children/iris/children.json',
     'raster-layering/step01/参考 对照.png',
   ];
   for (const key of keys) {
@@ -36,7 +36,7 @@ test('large directory trees keep all artifacts and versions in sorted order, inc
   const root = await mkdtemp(join(tmpdir(), 'web-inventory-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const paths = Array.from({ length: 37 }, (_, i) => [
-    `part-layering/step09_outline/group-${i}/outline.svg`,
+    `part-layering/parts/group-${i}.svg`,
     `part-layering/step09_outline/group-${i}/workspace/inspect/local.png`,
     `part-layering/observations/group-${i}/closeup.png`,
   ]).flat();

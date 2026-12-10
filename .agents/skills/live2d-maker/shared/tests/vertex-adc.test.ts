@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { GoogleAuth } from 'google-auth-library';
 import sharp from 'sharp';
 import { applyAgvAdc } from '../agents/google-adc.ts';
-import { generateImage } from '../agents/images.ts';
+import { generateImage, imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 
 test('AGV keeps subscription, gateway and explicit ADC routing distinct', async t => {
@@ -88,4 +88,41 @@ test('Nano sends the existing contents and image parts to the Vertex endpoint wi
     [{ bytes: pixel, mime: 'image/png' }], new AbortController().signal);
   assert.equal((await sharp(result).metadata()).width, 1);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生透明输出', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'astra-nano3-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const settings = loadWorkflowEnvironment({
+    default_image_model: 'gemini-nano-banana-3', GOOGLE_CLOUD_PROJECT: 'fixture-project',
+    GOOGLE_CLOUD_LOCATION: 'us-central1',
+  }, directory);
+  const api = settings.vertexImageApi!;
+  assert.equal(api.protocol, 'vertex');
+  assert.equal(settings.imageApis.google, undefined);
+  assert.equal(api.protocol === 'vertex' && api.adc.location, 'us-central1');
+  for (const step of ['part_outline', 'clothing_outline'] as const) {
+    assert.equal(settings.stepImages[step], 'gemini-nano-banana-3');
+    validateImageSelection(settings, step);
+  }
+  const png = await sharp({ create: { width: 3, height: 3, channels: 4, background: '#0000' } }).png().toBuffer();
+  t.mock.method(GoogleAuth.prototype, 'getRequestHeaders', async () => new Headers({ authorization: 'Bearer fixture' }));
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
+    assert.match(target, /\/locations\/global\/publishers\/google\/models\/gemini-nano-banana-3:generateContent$/);
+    assert.deepEqual(JSON.parse(String(init.body)).generationConfig, {
+      responseModalities: ['IMAGE'],
+      imageConfig: { imageSize: '2K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
+    });
+    return Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: png.toString('base64') } }] } }] });
+  });
+  const input = join(directory, 'reference.png');
+  await writeFile(input, png);
+  const signal = new AbortController().signal;
+  for (const step of ['part_outline', 'clothing_outline'] as const) {
+    const tool = imageGenerationTool(settings, step, directory)!;
+    const output_path = join(directory, step + '.png');
+    await tool.execute({ prompt: 'fixture extraction', input_images: [input], background: 'transparent', size: '2K', output_path }, signal);
+    assert.equal((await sharp(output_path).stats()).isOpaque, false);
+  }
+  assert.equal(fetchMock.mock.callCount(), 2);
 });

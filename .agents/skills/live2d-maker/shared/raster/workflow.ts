@@ -60,6 +60,7 @@ export type KritaSection<Input> = {
   // The upstream section's final step, which must be completed before this section runs.
   upstreamStep?(input: Input): ChainStep;
   prepareStep?(output: string, input: Input, step: StepDefinition, krita: KritaInstallation): Promise<void>;
+  prepareStepWorkspace?(output: string, input: Input, step: StepDefinition, status: StepStatus): Promise<void>;
   prepareDelivery?(output: string, input: Input, step: StepDefinition): Promise<void>;
   validateDelivery?(output: string, input: Input, step: StepDefinition, krita: KritaInstallation, dryRun?: boolean): Promise<void>;
   // Idempotent publication after validation. A failed publication can be resumed
@@ -258,6 +259,7 @@ export async function runWorkflow<Input>(section: KritaSection<Input>, options: 
       const resumeRepair = async (repair: string) => `${await section.buildPrompt(step, reference, output, previous)}\n\n${runtimePrompt('raster-repair-resume')}${repair}`;
       if (!fresh && phase !== 'draw' && !session.threadId) prompt = await resumeRepair(prompt);
       const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
+      if (phase === 'draw') await section.prepareStepWorkspace?.(output, reference, step, status);
       prompt = workspacePrompt(prompt, paths);
       await writeFile(join(records, phase === 'draw' ? 'prompt.md' : `${phase}.prompt.txt`), prompt);
       await appendFile(join(records, 'attempts.jsonl'), JSON.stringify({ attempt, phase, startedAt: new Date().toISOString(),

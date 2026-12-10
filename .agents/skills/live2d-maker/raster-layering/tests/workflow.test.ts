@@ -1,6 +1,6 @@
 import { linkDirectory } from '../../shared/tests/link-fixture.ts';
 import {staticPromptPrefix} from '../../shared/tests/prompt-prefix.ts';
-import { seedUpstream } from '../../shared/tests/upstream-fixture.ts';
+import { seedReusablePart, seedUpstream } from '../../shared/tests/upstream-fixture.ts';
 import { sectionDirectory } from '../../shared/paths.ts';
 const runDirectory = (name: string) => sectionDirectory(name, 'raster-layering');
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ import { readStepSession } from '../../shared/agents/step-session.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { steps, type StepDefinition } from '../steps.ts';
 import { runWorkflow } from '../run.ts';
+import { applyStepAction } from '../../workflow/step-actions.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
 const mainPrompt = (step: { knowledge: { section: string; step: string } }) => stepKnowledge(step.knowledge.section, step.knowledge.step).files('main')[0];
@@ -412,3 +413,92 @@ test('step02 拥有 edit_occlusion 与 krita，不持有生图或分件重划工
   });
   assert.deepEqual(stepTools.get('raster_step02'), ['edit_occlusion', 'krita']);
 });
+
+test('Step 01 seeds only approved leaves, preserves drawing edits, and seeds fresh copies on retry', async t => {
+  const f = await fixture(t);
+  const root = join(f.output, 'step01/workspace/reused-parts');
+  const manifest = join(root, 'manifest.json');
+  const leaf = (id: string) => ({ id, kind: 'part' });
+  await writeFile(join(f.input, 'groups.json'), JSON.stringify({ groups: [
+    { id: 'body', groups: [leaf('body/hand'), leaf('body/sleeve'), leaf('body/vector_only'), leaf('body/unfinished')] },
+  ] }));
+  const [hand, sleeve, vectorOnly] = await Promise.all([
+    seedReusablePart(f.input, 'body/hand'), seedReusablePart(f.input, 'body/sleeve'),
+    seedReusablePart(f.input, 'body/vector_only'), seedReusablePart(f.input, 'body/unfinished', 'running'),
+    seedReusablePart(f.input, 'body'),
+  ]);
+  await rm(vectorOnly.published);
+  const handPath = join(root, 'body/hand.png'), sleevePath = join(root, 'body/sleeve.png');
+  const check = async (handContents: Buffer | string = hand.png) => {
+    assert.deepEqual(await readFile(handPath), Buffer.from(handContents));
+    assert.deepEqual(await readFile(sleevePath), sleeve.png);
+    for (const id of ['body', 'body/vector_only', 'body/unfinished']) await absent(join(root, id + '.png'));
+    await absent(manifest);
+  };
+  const action = (action: string) => applyStepAction({ name: f.options.name, dir: f.deps.runsDirectory,
+    section: 'raster-layering', step: 'step01', action });
+  const preview = await runWorkflow({ ...f.options, dryRun: true }, { ...f.deps, agent: forbidden });
+  assert.ok(preview.includes(root));
+  await absent(root);
+  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
+    await check();
+    await request.onEvent({ type: 'thread.started', thread_id: 'original-draw' });
+    await writeFile(handPath, 'agent upscaled this image');
+    await rm(sleevePath);
+    throw new Error('paused drawing');
+  } }), /paused drawing/);
+
+  await action('continue');
+  await assert.rejects(runWorkflow(f.options, { ...f.deps, agent: async request => {
+    assert.equal(request.threadId, 'original-draw');
+    await check('agent upscaled this image');
+    throw new Error('paused again');
+  } }), /paused again/);
+  await action('resume');
+  await runWorkflow(f.options, { ...f.deps, agent: async request => {
+    assert.equal(request.threadId, undefined);
+    await check('agent upscaled this image');
+    return deliver(request);
+  } });
+  await rm(sleevePath);
+  await runWorkflow(f.options, { ...f.deps, agent: forbidden });
+  await absent(sleevePath);
+  await action('retry');
+  await absent(root);
+  await runWorkflow(f.options, { ...f.deps, agent: async request => {
+    assert.equal(request.threadId, undefined);
+    await check();
+    return deliver(request);
+  } });
+  assert.deepEqual(await readFile(hand.published), hand.png);
+});
+
+for (const status of ['running', 'unmarked', 'review-only'] as const) {
+  test(`Step 01 workspace setup after ${status} interruption`, async t => {
+    const f = await fixture(t);
+    await seedReusablePart(f.input, 'fixture');
+    const output = join(f.output, 'step01');
+    const reused = join(output, 'workspace/reused-parts');
+    const seed = join(reused, 'fixture.png');
+    const step = steps[0];
+    await mkdir(reused, { recursive: true });
+    await writeFile(seed, 'agent edited this image');
+    if (status !== 'unmarked') await writeFile(join(output, '.running'), '');
+    if (status === 'review-only') {
+      for (const file of step.requiredFiles) await writeFile(join(output, file), 'already drawn');
+      await runWorkflow(f.options, { ...f.deps, steps: [step], agent: async request => {
+        assert.equal(request.step, 'raster_step01_review');
+        assert.equal(await readFile(seed, 'utf8'), 'agent edited this image');
+        await absent(join(reused, 'manifest.json'));
+        await writeFile(join(output, 'review-01.md.tmp'), '结论：通过\n完整检查。');
+        return complete;
+      } });
+    } else {
+      await runWorkflow(f.options, { ...f.deps, agent: async request => {
+        assert.equal(await readFile(seed, 'utf8'), 'agent edited this image');
+        await absent(join(reused, 'manifest.json'));
+        return deliver(request);
+      } });
+    }
+  });
+}

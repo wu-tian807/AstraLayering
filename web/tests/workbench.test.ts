@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendFile, mkdir, mkdtemp, realpath, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, realpath, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { createWorkbench } from '../server.ts';
 import { startWorkbench, postTask, imageUpload } from './workbench-server.ts';
+import { openPage } from './browser-page.ts';
 import { preflightKrita } from '../../.agents/skills/live2d-maker/workflow/krita.ts';
 import { snapshot } from '../snapshot.ts';
 import { launch, runWebTask } from '../worker.ts';
@@ -13,6 +14,9 @@ import { atomicJSON, jsonFile } from '../files.ts';
 import { acquireTaskLock, configureRun, saveRun, readRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
 import { runTask } from '../../.agents/skills/live2d-maker/workflow/runner.ts';
 import { stopRequestPath } from '../../.agents/skills/live2d-maker/workflow/control.ts';
+import { seedGeometry, seedInitialGroups } from '../../.agents/skills/live2d-maker/part-layering/tests/layering-fixture.ts';
+import { seedReusablePart } from '../../.agents/skills/live2d-maker/shared/tests/upstream-fixture.ts';
+import { saveSvgChildren } from '../../.agents/skills/live2d-maker/shared/part/svg-layer-agents.ts';
 
 type WorkbenchOptions = NonNullable<Parameters<typeof createWorkbench>[0]>;
 async function fixture(t: any, start?: WorkbenchOptions['start'], preflight: WorkbenchOptions['preflight'] = async () => {}, initialKrita?: string,
@@ -277,11 +281,11 @@ test('task assets reject traversal and symlinks; SVG is served sandboxed; versio
   assert.doesNotThrow(() => JSON.parse(schema.text));
 });
 
-test('snapshots distinguish artifacts, real group states, missing outputs, review pass, two repairs and dead runners', async t => {
+test('snapshots distinguish part markers, raster review outcomes, missing outputs and dead runners', async t => {
   const f = await fixture(t), task = join(f.dir, 'test');
   await mkdir(task);
   await put(task, 'part-layering/groups.json', JSON.stringify({ groups: [{ id: 'body', groups: [] }] }));
-  await put(task, 'part-layering/step09_outline/body/outline.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  await put(task, 'part-layering/parts/body.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
   await put(task, 'part-layering/preview.svg');
   let value = await snapshot(task, 'test', f.dir);
   assert.equal(value.sections[0].states.merge, 'pending', 'a merge output without its step marker is a leftover');
@@ -291,8 +295,7 @@ test('snapshots distinguish artifacts, real group states, missing outputs, revie
   assert.equal(value.status, 'untracked');
   assert.equal(value.sections[0].states.standard, 'pending');
   assert.equal(value.sections[0].states.merge, 'interrupted');
-  assert.equal(value.sections[0].groups[0].webPhases.outline, 'done');
-  assert.equal(value.sections[0].groups[0].webPhases.review, 'done');
+  assert.deepEqual(value.sections[0].groups[0].webPhases, { outline: 'done', children: 'pending' });
   const prefix = 'clothing-raster-layering/step01/';
   for (const path of ['.completed', 'clothing-depth.kra', 'report.md']) await put(task, prefix + path);
   await put(task, prefix + 'review-01.md', '结论：通过\n逐层核对完毕。');
@@ -480,15 +483,15 @@ test('开始、继续、恢复、重试先检查 Krita：不可用则 409 且不
   const oldKrita = join(f.base, 'old-krita'), newKrita = join(f.base, 'good-krita');
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, krita: oldKrita }, task));
-  await put(task, 'part-layering/step11_completion/head/.running', JSON.stringify({ inputs: {} }));
-  await put(task, 'part-layering/agents/steps/step11_completion/head/session.json', JSON.stringify({ threadId: 'thread-1' }));
+  await put(task, 'part-layering/step09_outline/head/.running', JSON.stringify({ inputs: {} }));
+  await put(task, 'part-layering/agents/sessions/draw.json', JSON.stringify({ threadId: 'thread-1' }));
   for (const [path, value] of [['start', {}], ['task-action', { action: 'retry' }], ['task-action', { action: 'resume' }]] as const) {
     const refused = await f.post(path, { name: 'case', ...value });
     assert.equal(refused.status, 409, path); assert.deepEqual(refused.value.krita, { path: oldKrita });
     assert.ok(refused.value.error.includes(oldKrita));
   }
   assert.equal(started.length, 0);
-  assert.equal(JSON.parse(await readFile(join(task, 'part-layering/agents/steps/step11_completion/head/session.json'), 'utf8')).threadId, 'thread-1');
+  assert.equal(JSON.parse(await readFile(join(task, 'part-layering/agents/sessions/draw.json'), 'utf8')).threadId, 'thread-1');
   const resumed = await f.post('task-action', { name: 'case', action: 'resume', krita: newKrita });
   assert.equal(resumed.status, 202); assert.match(resumed.value.message, /thread-1/);
   assert.equal(started.length, 1); assert.equal(started[0].krita, newKrita);
@@ -500,31 +503,178 @@ test('任务操作接口：恢复、重试人物与衣服分块的未完成步�
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
   for (const section of ['part-layering', 'clothing-part-layering']) {
-    await put(task, `${section}/step11_completion/head/.running`, JSON.stringify({ inputs: {} }));
-    await put(task, `${section}/agents/steps/step11_completion/head/session.json`, JSON.stringify({ threadId: 'thread-' + section }));
+    await put(task, `${section}/step09_outline/head/.running`, JSON.stringify({ inputs: {} }));
+    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: 'thread-' + section }));
   }
   const sections = (await snapshot(task, 'case', f.dir)).sections;
   for (const id of ['part-layering', 'clothing-part-layering']) {
-    assert.deepEqual(sections.find(section => section.id === id)!.steps, [{ id: 'step11_completion/head', status: 'running', session: true }]);
+    assert.deepEqual(sections.find(section => section.id === id)!.steps, [{ id: 'step09_outline/head', status: 'running', session: true }]);
   }
   const resumed = await f.post('task-action', { name: 'case', action: 'resume' });
   assert.equal(resumed.status, 202); assert.equal(resumed.value.pid, 456);
   assert.match(resumed.value.message, /thread-part-layering/); assert.match(resumed.value.message, /thread-clothing-part-layering/);
   for (const section of ['part-layering', 'clothing-part-layering']) {
-    await assert.rejects(readFile(join(task, `${section}/agents/steps/step11_completion/head/session.json`)), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(task, `${section}/agents/sessions/draw.json`)), { code: 'ENOENT' });
   }
   const retried = await f.post('task-action', { name: 'case', action: 'retry' });
   assert.equal(retried.status, 202);
   for (const section of ['part-layering', 'clothing-part-layering']) {
-    await assert.rejects(readFile(join(task, `${section}/step11_completion/head/.running`)), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(task, `${section}/step09_outline/head/.running`)), { code: 'ENOENT' });
   }
   assert.equal(started.length, 2); assert.equal(started[0].name, 'case'); assert.equal(started[0].from, undefined);
   const refused = await f.post('task-action', { name: 'case', action: 'retry' });
   assert.equal(refused.status >= 400, true);
   assert.equal(started.length, 2);
-  // The removed single-step endpoint is gone; one step is acted on from the CLI.
-  assert.equal((await f.post('step-action', { name: 'case', section: 'part-layering', step: 'step11_completion/head', action: 'retry' })).status, 404);
 });
+
+test('single-step HTTP retry resets only the requested branch and refreshes the snapshot', async t => {
+  const f = await fixture(t, async () => assert.fail('single-step recovery must wait for an explicit start'));
+  const task = join(f.dir, 'case'), section = 'part-layering', root = join(task, section);
+  await seedInitialGroups(root, [{ id: 'face' }, { id: 'hair', kind: 'part' }]);
+  await seedGeometry(root, 'face');
+  await seedGeometry(root, 'face/eyes', undefined, false);
+  await saveSvgChildren(root, 'face', [{ id: 'face/eyes', kind: 'part' }], 'fixture');
+  const hair = await seedReusablePart(root, 'hair');
+  await put(root, 'agents/sessions/draw.json', JSON.stringify({ threadId: 'shared-draw', harness: 'codex' }));
+  const retry = (step: string) => f.post('step-action', { name: 'case', section, step, action: 'retry' });
+  const release = await acquireTaskLock(task);
+  try {
+    assert.equal((await retry('step09_outline/face')).status, 400);
+    assert.equal((await retry('step09_outline/../step08_initial')).status, 400);
+    await readFile(join(root, 'parts/face.svg'));
+  } finally { await release(); }
+
+  assert.deepEqual(await retry('step09_outline/face'), {
+    status: 200, value: { message: 'step09_outline/face：已删除步骤产物、会话；下次运行重做该步骤。' },
+  });
+  const response = await fetch(f.url + '/api/snapshot?' + new URLSearchParams({ dir: f.dir, name: 'case' }));
+  assert.equal(response.status, 200);
+  const current = await response.json() as Awaited<ReturnType<typeof snapshot>>;
+  const lane = current.sections.find(lane => lane.id === section)!;
+  assert.deepEqual(lane.groups.map(group => [group.id, group.groups.length, group.webPhases.outline]), [
+    ['face', 0, 'pending'], ['hair', 0, 'done'],
+  ]);
+  assert.equal(lane.threadId, null);
+  assert.deepEqual(await readFile(hair.published), hair.png);
+});
+
+test('a completed outline requires its formal SVG and shows the published PNG when present', { timeout: 45_000 }, async t => {
+  const starts: string[] = [], f = await fixture(t, async options => { starts.push(options.name); return 321; });
+  const task = join(f.dir, 'case'), root = join(task, 'part-layering');
+  await seedInitialGroups(root, [{ id: 'hair', kind: 'part' }]);
+  const hair = await seedReusablePart(root, 'hair');
+  await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering' }, task));
+  const page = await openPage(t);
+  if (!page) return;
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await page.goto(f.url + '/?name=case&page=preview&stage=0');
+  await page.locator('[data-cycle="0"] .cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
+  const phase = page.locator('[data-phase="0:outline"]'), retry = page.locator('[data-step-toolbar="retry"]');
+  await phase.getByAltText('已发布部件 PNG').waitFor();
+  assert.equal(await retry.isEnabled(), false);
+
+  await rm(hair.published);
+  await phase.getByAltText('已发布部件 PNG').waitFor({ state: 'hidden' });
+  assert.equal(await retry.isEnabled(), false);
+
+  await rm(join(root, 'parts/hair.svg'));
+  const missing = phase.getByText('缺少交付产物：parts/hair.svg', { exact: true });
+  await missing.waitFor();
+  assert.equal(await retry.isEnabled(), true);
+  assert.equal(await page.locator('[data-step-toolbar="resume"]').isEnabled(), false);
+  let confirmation = '';
+  page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.accept(); });
+  const response = page.waitForResponse(value => value.url().endsWith('/api/task-action'));
+  await retry.click();
+  assert.equal((await response).status(), 202);
+  assert.match(confirmation, /人物分块 step09_outline\/hair/);
+  await phase.getByText('待执行', { exact: true }).waitFor();
+  assert.equal(await missing.count(), 0);
+  await assert.rejects(readFile(join(root, 'step09_outline/hair/.completed')), { code: 'ENOENT' });
+  assert.deepEqual(starts, ['case']);
+});
+
+test('part snapshots select the current role thread and fall back to preparation sessions in both sections', async t => {
+  const f = await fixture(t), task = join(f.dir, 'case');
+  const sections = ['part-layering', 'clothing-part-layering'] as const;
+  const thread = async (section: typeof sections[number]) => (await snapshot(task, 'case', f.dir))
+    .sections.find(lane => lane.id === section)!.threadId;
+  for (const section of sections) {
+    const prep = section === 'part-layering' ? 'step06_base' : 'step01_preparation';
+    const marker = `${section}/${prep}/.running`;
+    await put(task, marker, '');
+    await put(task, `${section}/agents/steps/${prep}/session.json`, JSON.stringify({ threadId: `${section}-prep` }));
+    assert.equal(await thread(section), `${section}-prep`);
+
+    await rename(join(task, marker), join(task, `${section}/${prep}/.completed`));
+    await put(task, `${section}/step09_outline/body/.completed`, '');
+    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: `${section}-draw` }));
+    assert.equal(await thread(section), `${section}-draw`);
+
+    await put(task, `${section}/step12_children/body/.running`, '');
+    await put(task, `${section}/agents/sessions/groups.json`, JSON.stringify({ threadId: `${section}-groups` }));
+    assert.equal(await thread(section), `${section}-groups`);
+  }
+});
+
+for (const [section, index] of [['part-layering', 0], ['clothing-part-layering', 2]] as const) {
+  test(`${section}: the workbench displays the SVG, published PNG and extraction as separate artifacts`, { timeout: 45_000 }, async t => {
+    const f = await fixture(t), task = join(f.dir, 'case');
+    const outline = `${section}/step09_outline/body`, children = `${section}/step12_children/body`;
+    const draft = `${outline}/workspace/outline.draft.svg`, extracted = `${outline}/workspace/extracted.png`;
+    const incoming = `${outline}/workspace/extracted.incoming.png`;
+    const final = `${section}/parts/body.svg`, published = `${section}/parts/body.png`, childrenReport = `${children}/children.json`;
+    await put(task, `${section}/groups.json`, JSON.stringify({ groups: [{ id: 'body', kind: 'part' }] }));
+    await put(task, 'part-layering/step06_base/decision.json', JSON.stringify({ version: 1, dressed: true, reason: '衣服需要拆分', source: 'agent' }));
+    await put(task, 'part-layering/step06_base/.completed', '');
+    await put(task, `${outline}/.running`, '');
+    await put(task, `${section}/agents/sessions/draw.json`, JSON.stringify({ threadId: `thread-${section}`, harness: 'codex' }));
+    await put(task, childrenReport, JSON.stringify({ groupId: 'body', groups: [] }));
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="80" height="80" fill="blue"/></svg>';
+    await put(task, draft, svg);
+    await writeFile(join(task, incoming), Buffer.from(await imageUpload(), 'base64'));
+
+    const page = await openPage(t, { viewport: { width: 1500, height: 1000 } });
+    if (!page) return;
+    page.setDefaultTimeout(12_000);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+    await page.goto(`${f.url}/?name=case&page=preview&stage=${index}`);
+    const cycle = page.locator(`[data-cycle="${index}"]`);
+    await page.locator(`[data-section="${index}"] .thread-id`).getByText(`thread · thread-${section}`, { exact: true }).waitFor();
+    await cycle.locator('.cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
+    assert.deepEqual(await cycle.locator('[data-phase]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-phase'))),
+      [`${index}:outline`, `${index}:children`]);
+    const panel = cycle.locator(`[data-svg-preview="${index}:outline"]`);
+    assert.equal(await panel.locator('h3').textContent(), '三态 SVG');
+    assert.match((await panel.textContent()) ?? '', /蓝色保留原图 · 橙色待重绘 · 透明留空/);
+    const buttonFor = (path: string) => `button[data-asset="${path}"]`;
+    assert.equal(await panel.locator(buttonFor(incoming)).count(), 0);
+    const outlinePhase = cycle.locator(`[data-phase="${index}:outline"]`);
+    await outlinePhase.locator(buttonFor(incoming)).getByAltText('提取草稿 PNG').waitFor();
+    assert.equal(await outlinePhase.locator(buttonFor(published)).count(), 0);
+    assert.equal(await outlinePhase.locator(buttonFor(draft)).count(), 0);
+    assert.equal(await cycle.locator(`[data-phase="${index}:children"] ${buttonFor(childrenReport)}`).count(), 1);
+    await panel.locator(buttonFor(draft)).evaluate(button => (button as HTMLButtonElement).click());
+    const inspector = page.locator('.output-inspector');
+    await inspector.locator('img[data-svg-artifact]').waitFor({ state: 'attached' });
+
+    await mkdir(join(task, section, 'parts'), { recursive: true });
+    await rename(join(task, draft), join(task, final));
+    await writeFile(join(task, published), Buffer.from(await imageUpload(), 'base64'));
+    await writeFile(join(task, extracted), Buffer.from(await imageUpload(), 'base64'));
+    await rename(join(task, outline, '.running'), join(task, outline, '.completed'));
+    await panel.locator(buttonFor(final)).waitFor({ state: 'attached' });
+    await inspector.locator('.artifact-source').filter({ hasText: final }).waitFor();
+    await outlinePhase.locator('.phase-state.done').waitFor({ state: 'attached' });
+    await outlinePhase.locator(buttonFor(published)).getByAltText('已发布部件 PNG').waitFor();
+    assert.equal(await outlinePhase.locator(buttonFor(extracted)).getByAltText('提取草稿 PNG').count(), 1);
+    assert.equal(await outlinePhase.locator(buttonFor(incoming)).count(), 0);
+    assert.equal(await panel.locator(buttonFor(published)).count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
 
 test('existing task-action accepts the nine-axis section ID and keeps another lane untouched', async t => {
   const started: any[] = [];
@@ -535,13 +685,13 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   await put(task, 'nine-axis/step04_angles/model/up/.running', '');
   await put(task, 'nine-axis/step04_angles/model/up/deformers.json', 'up author');
   await put(task, 'nine-axis/agents/steps/step04_angles/model/up/session.json', JSON.stringify({ threadId: 'up-thread' }));
-  await put(task, 'part-layering/step11_completion/head/.running', '');
-  await put(task, 'part-layering/agents/steps/step11_completion/head/session.json', JSON.stringify({ threadId: 'part-thread' }));
+  await put(task, 'part-layering/step09_outline/head/.running', '');
+  await put(task, 'part-layering/agents/sessions/draw.json', JSON.stringify({ threadId: 'part-thread' }));
   const response = await f.post('task-action', { name: 'case', action: 'resume', section: 'nine-axis' });
   assert.equal(response.status, 202);
   assert.equal(started[0].from, 'nine-axis'); assert.equal(started[0].to, 'nine-axis');
   assert.equal(await readFile(join(task, 'nine-axis/step04_angles/model/up/deformers.json'), 'utf8'), 'up author');
-  assert.equal((await jsonFile(task, 'part-layering/agents/steps/step11_completion/head/session.json'))!.threadId, 'part-thread');
+  assert.equal((await jsonFile(task, 'part-layering/agents/sessions/draw.json'))!.threadId, 'part-thread');
   assert.equal(await jsonFile(task, 'nine-axis/agents/steps/step04_angles/model/up/session.json'), undefined);
   const wrongSection = await f.post('task-action', { name: 'case', action: 'retry', section: '6' });
   assert.equal(wrongSection.status, 400);

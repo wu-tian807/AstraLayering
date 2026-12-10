@@ -2,7 +2,6 @@ import { partSteps } from '../step-paths.js';
 import { partStep } from '../agents/models.ts';
 import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
-import { partProfile } from './profile.ts';
 import { partKnowledge } from './group-prompts.ts';
 import { readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -18,7 +17,7 @@ import { createSvgPreviewTool, type SvgObservation } from './svg-tools.ts';
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 
 export async function planPartOcclusion(context: OcclusionContext, agents: Pick<AgentDispatcher, 'run'>): Promise<StepResult<OcclusionPlan>> {
-  const profile = partProfile(context);
+  const profile = context.profile;
   const knowledge = partKnowledge(profile, 'occlusion');
   const sourceHash = await occlusionSourceHash(context);
   const reference = resolve(context.directory, context.references.baseSubject);
@@ -29,7 +28,6 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
   const parts = await Promise.all(terminalParts(context).map(async ({ group, parent }) => ({
     ...nodeSeed(group), parent: parent?.id,
     full: await realpath(artifactPath(context.directory, group.id, 'completion')),
-    outline: await realpath(artifactPath(context.directory, group.id, 'reduction')),
   })));
   const root = taskRootOf(context.directory), task = (path: string) => toAgentPath(root, path);
   const observations: SvgObservation[] = [];
@@ -105,7 +103,8 @@ export async function planPartOcclusion(context: OcclusionContext, agents: Pick<
     },
   };
   return checkedTurn({ agents, records: join(context.directory, partSteps.occlusion, 'checks'),
-    task: { step: partStep(partProfile(context).id, 'occlusion'), name: '最终遮挡层级规划', cwd: context.directory,
+    task: { step: partStep(context.profile.id, 'occlusion'), name: '最终遮挡层级规划', cwd: context.directory,
+      outputDirectory: join(context.directory, partSteps.occlusion),
       tools: knowledge.tools('main', [createSvgPreviewTool({ directory: context.directory, reference,
         canvas: { width: meta.autoOrient.width, height: meta.autoOrient.height }, observationDirectory: directory,
         observed: entry => observations.push(entry) }), propose, check, submit, problem]),
