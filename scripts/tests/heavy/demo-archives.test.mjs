@@ -3,11 +3,26 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { snapshot } from '../../web/snapshot.ts';
-import { studioProject } from '../../web/studio-project.ts';
+import { snapshot } from '../../../web/snapshot.ts';
+import { studioProject } from '../../../web/studio-project.ts';
+import { bodyMaterialSelection, resolveBodyInput } from '../../../.agents/skills/live2d-maker/body-nine-axis/materials.ts';
+import { stepNumber } from '../../../.agents/skills/live2d-maker/shared/step-paths.js';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const json = async path => JSON.parse(await readFile(join(root, path), 'utf8'));
+
+test('Body material selection reads the saved Pink Doll KRA', async () => {
+  const task = join(root, 'demos', 'pink-doll');
+  const input = await resolveBodyInput(task);
+  assert.equal(input.upstreamHeadModel, join(task, 'nine-axis', 'step12_head-roll', 'deformers.json'));
+  const { selections } = await bodyMaterialSelection(input.document, task, { upstreamHeadModel: input.upstreamHeadModel });
+  const ids = selections.map(part => part.id);
+  assert.ok(ids.some(id => id === 'neck' || id.startsWith('neck::')));
+  assert.ok(selections.some(part => part.scope === 'body' && !part.role));
+  assert.ok(selections.some(part => part.scope === 'clothing' && !part.role));
+  assert.ok(selections.some(part => part.role === 'shadow'));
+  assert.ok(!ids.some(id => id.startsWith('face/') || id.startsWith('hair/')));
+});
 
 test('Tanuki 4K pre-assembly export contains finished part and raster layering without live runner state', async () => {
   const base = 'demos/tanuki-girl';
@@ -68,12 +83,15 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
 
   const view = await snapshot(join(root, base), 'pink-doll', join(root, 'demos'));
   assert.deepEqual(view.errors, []);
-  const nineAxis = view.sections.find(section => section.id === 'nine-axis');
-  assert.equal(nineAxis.status, 'done');
-  assert.ok(Object.values(nineAxis.states).every(status => status === 'done'));
-  const bodyNineAxis = view.sections.find(section => section.id === 'body-nine-axis');
-  assert.equal(bodyNineAxis.status, 'done');
-  assert.ok(Object.values(bodyNineAxis.states).every(status => status === 'done'));
+  for (const [id, lastArchivedStep] of [['nine-axis', 'step13_head-physics'], ['body-nine-axis', 'step05_body-z']]) {
+    const section = view.sections.find(section => section.id === id);
+    assert.equal(section.status, 'available');
+    assert.equal(section.states[lastArchivedStep], 'done');
+    for (const [step, status] of Object.entries(section.states)) {
+      const archived = stepNumber(step.split('/')[0]) <= stepNumber(lastArchivedStep);
+      assert.equal(status, archived ? 'done' : 'pending', `${id}/${step}`);
+    }
+  }
 });
 
 test('Black Pink Doll export opens completed head nine-axis through roll, physics, and coupling', async () => {

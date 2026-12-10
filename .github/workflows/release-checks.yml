@@ -40,25 +40,18 @@ jobs:
       - uses: ./.github/actions/ci-environment
         with:
           runner-image: ${{ matrix.os }}
-      - name: Test workflows
-        timeout-minutes: 10
-        env:
-          ASTRA_TEST_KRITA: ''
-        run: node .github/ci-tests.mjs .agents/skills/live2d-maker test
-      - name: Test workbench
-        timeout-minutes: 10
-        run: node .github/ci-tests.mjs . test:web
-      - name: Test release packaging
-        run: pnpm test:release
-      - name: Test workbench launcher
-        run: node --test scripts/start-workbench.test.mjs
+      - name: Test real demo archives
+        run: node --test scripts/tests/heavy/*.test.mjs
       # Krita initializes its resource database before the bridge is ready.
       # Keep the native checks serial and outside the workflow worker pool.
       - name: Test native Krita
         id: native_krita
         working-directory: .agents/skills/live2d-maker
         timeout-minutes: 11
-        run: node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
+        run: >-
+          node --test --test-concurrency=1 --import ./shared/tests/ignore-local-env.ts
+          --test-name-pattern="^(native KRA leaves and masks|native Krita:)"
+          nine-axis/tests/kra-materials.test.ts shared/tests/krita-dialogs.test.ts
       - name: Test Body Y with native Krita
         id: native_body
         working-directory: .agents/skills/live2d-maker

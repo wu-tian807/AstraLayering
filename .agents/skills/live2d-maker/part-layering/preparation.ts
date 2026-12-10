@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { dirname, join, resolve } from 'node:path';
 import { readPreparationOptions, standardChoiceRequired } from '../shared/part/preparation-cache.ts';
 import { requireStepInputs, runSection, stepName } from '../shared/step-section.ts';
+import { readStep } from '../shared/step-chain.ts';
 import type { PreparationInput, PreparationReferences } from '../shared/part/preparation-types.ts';
 import { exists, findImage, preparationSteps, produce, publishStandardCanvas, reuseReference,
   sectionOf, stageNumber, stageStep, stepStage, writeJson, type PreparationStage, type PreparationStep } from './preparation-state.ts';
@@ -55,6 +56,10 @@ export async function loadPreparedReferences(runName: string, root?: string, sta
   const refs = await references(runName, root), directory = refs.directory;
   const saved = await readPreparationOptions(directory);
   if (standard !== undefined && saved !== undefined && standard !== saved) throw modeError(directory, saved);
+  const ready = join(sectionOf(directory), stageStep('ready'));
+  if ((await readStep(ready)).status !== 'completed') {
+    throw new Error(`人物参考尚未完成，请先运行 ${stageStep('ready')}（${ready}）。`);
+  }
   await requireStepInputs('part-layering 分组制作', directory, ['standard.png', refs.simplifiedSubject, refs.baseSubject]);
   return refs;
 }

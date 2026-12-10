@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { linkFile } from '../../.agents/skills/live2d-maker/shared/tests/link-fixture.ts';
 import {
   createSoftwareScan,
   defaultPlan,
@@ -161,7 +162,7 @@ test('macOS discovery extracts Info.plist versions, collects multiple *krita*.ap
   }
 });
 
-test('Windows Registry parsing handles InstallLocation, DisplayIcon, App Paths and deduplicates case-insensitively', async () => {
+test('Windows Registry parsing handles InstallLocation, DisplayIcon, App Paths and deduplicates case-insensitively', () => {
   const sampleReg = `
 HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Krita_x64
     DisplayName    REG_SZ    Krita (x64) 5.2.9
@@ -184,8 +185,9 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\kri
   assert.ok(lowerSet.has('d:\\portable\\krita51\\bin\\krita.exe'));
   assert.ok(lowerSet.has('e:\\apps\\krita\\bin\\krita.exe'));
   assert.equal(lowerSet.size, parsed.length, 'registry parser should deduplicate case-insensitively');
+});
 
-  // End-to-end Windows mode scan with mocked registry probe, AppData pruning, and case-insensitive dedup.
+test('Windows discovery skips AppData/Roaming and deduplicates registry aliases', async t => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'software-scan-win-')));
   try {
     const regInstall = await binary(join(base, 'ProgramFiles', 'Krita 5.3', 'bin'), 'krita.exe');
@@ -194,7 +196,7 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\kri
     const aliasDir = join(base, 'Alias');
     await mkdir(aliasDir, { recursive: true });
     const aliasPath = join(aliasDir, 'KRITA.EXE');
-    await symlink(regInstall, aliasPath);
+    if (!await linkFile(t, regInstall, aliasPath)) return;
 
     const found: ScanCandidate[] = [];
     await scan(
@@ -396,7 +398,7 @@ HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\kri
   }
 });
 
-test('symlinked Krita binaries probe version via resolved realpath (macOS Info.plist & Windows krita.com) with path fallback', async () => {
+test('symlinked Krita binaries probe version via resolved realpath (macOS Info.plist & Windows krita.com) with path fallback', async t => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'software-scan-symlink-')));
   try {
     // macOS Homebrew-style symlink: homebrew/bin/krita -> Applications/Krita.app/Contents/MacOS/krita
@@ -410,7 +412,7 @@ test('symlinked Krita binaries probe version via resolved realpath (macOS Info.p
     }
     await mkdir(brewBin, { recursive: true });
     const brewLink = join(brewBin, 'krita');
-    await symlink(macTarget, brewLink);
+    if (!await linkFile(t, macTarget, brewLink)) return;
 
     const macFound: ScanCandidate[] = [];
     await scan(
@@ -429,7 +431,7 @@ test('symlinked Krita binaries probe version via resolved realpath (macOS Info.p
     await binary(wingetPkgBin, 'krita.com', process.platform === 'win32' ? '' : '#!/bin/sh\necho "krita 5.3.2"\n');
     await mkdir(wingetLinks, { recursive: true });
     const wingetLink = join(wingetLinks, 'krita.exe');
-    await symlink(winTargetExe, wingetLink);
+    if (!await linkFile(t, winTargetExe, wingetLink)) return;
 
     const winProbedPaths: string[] = [];
     const winFound: ScanCandidate[] = [];
@@ -452,7 +454,7 @@ test('symlinked Krita binaries probe version via resolved realpath (macOS Info.p
     const plainTarget = await binary(join(base, 'plain'), 'krita');
     await mkdir(aliasDir, { recursive: true });
     const versionedAlias = join(aliasDir, 'krita-5.2.9.AppImage');
-    await symlink(plainTarget, versionedAlias);
+    if (!await linkFile(t, plainTarget, versionedAlias)) return;
     const fallbackFound: ScanCandidate[] = [];
     await scan(
       'krita',

@@ -1,24 +1,20 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { evaluateHeadMountPose, validateBodyNineAxis } from '../../shared/body-nine-axis-model.js';
 import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
-import { bodyMaterialSelection, resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
+import { resolveTestPython } from '../../shared/tests/python-fixture.ts';
+import { resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
 import { BodyKraMaterials } from '../kra-materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
-
-const repoRoot = resolve(fileURLToPath(new URL('../../../../..', import.meta.url)));
-const pythonExecutable = process.env.ASTRA_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3');
 
 test('resolveBodyInput skips an interrupted head-corners draft and uses completed head pitch', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-head-input-'));
@@ -73,6 +69,7 @@ test('body material selection excludes head ancestry and bound UUIDs while keepi
 type FakeLayer = { name: string; uuid?: string; bounds?: number[]; visible?: boolean; children?: FakeLayer[] };
 
 async function setupBodyFixture(t: TestContext, nodes: FakeLayer[], shadows: any[] = []) {
+  const pythonExecutable = await resolveTestPython(t.signal);
   const root = await mkdtemp(join(tmpdir(), 'body-prep-'));
   let stop = async () => {};
   t.after(async () => { await stop(); await rm(root, { recursive: true, force: true }); });
@@ -320,21 +317,4 @@ test('KRA material export attaches unmodeled head paint by UUID and ancestry, wh
   assert.equal(built.headDoc, undefined);
   assert.ok(built.doc.parts.some(part => part.uuid === neck));
   assert.deepEqual(built.studioLayers?.filter(layer => layer.headMounted).map(layer => layer.uuid).sort(), [eyebrow, headDetail]);
-});
-
-test('bodyMaterialSelection parses real demo KRA files (tanuki-girl & pink-doll) cleanly', async () => {
-  for (const demo of ['tanuki-girl', 'pink-doll']) {
-    const root = join(repoRoot, 'demos', demo);
-    const expectedHeadModel = join(root, 'nine-axis', 'step12_head-roll', 'deformers.json');
-    if (!existsSync(expectedHeadModel)) continue;
-    const input = await resolveBodyInput(root);
-    assert.equal(input.upstreamHeadModel, expectedHeadModel);
-    const selection = await bodyMaterialSelection(input.document, root, { upstreamHeadModel: input.upstreamHeadModel });
-    const ids = selection.selections.map(s => s.id);
-    assert.ok(ids.some(id => id === 'neck' || id.startsWith('neck::')), `${demo}: neck must be selected`);
-    assert.ok(selection.selections.some(s => s.scope === 'body' && !s.role), `${demo}: body parts expected`);
-    assert.ok(selection.selections.some(s => s.scope === 'clothing' && !s.role), `${demo}: clothing parts expected`);
-    assert.ok(selection.selections.some(s => s.role === 'shadow'), `${demo}: body cast shadows expected`);
-    assert.ok(!ids.some(id => id.startsWith('face/') || id.startsWith('hair/')), `${demo}: face/hair must not leak into body selection`);
-  }
 });

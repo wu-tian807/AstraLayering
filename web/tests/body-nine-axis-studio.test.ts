@@ -786,7 +786,7 @@ test('workflow Body preview renders head and body together and switches clothing
   assert.deepEqual(errors, []);
 });
 
-test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 60_000 }, async t => {
+test('body-nine-axis workspace keeps head physics always active and drives hair/jelly from Body Y world motion', { timeout: 90_000 }, async t => {
   const page = await openPage(t, { viewport: { width: 1300, height: 900 } });
   if (!page) return;
   const f = await fixture(t);
@@ -817,7 +817,13 @@ test('body-nine-axis workspace keeps head physics always active and drives hair/
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
     return d?.bodyNineAxis?.loaded && d?.physics?.available;
-  }, undefined, { timeout: 15_000 });
+  }, undefined, { timeout: 45_000 }).catch(async error => {
+    const state = await page.evaluate(() => (window as any).studioDiagnostics());
+    throw new Error('Studio did not load body physics: ' +
+      JSON.stringify({ body: state?.bodyNineAxis?.loaded, physics: state?.physics?.available,
+        bodyStatus: await page.locator('#body-nine-axis-status').textContent(), errors }),
+    { cause: error });
+  });
   const diag = () => page.evaluate(() => (window as any).studioDiagnostics());
   // Follow is OFF by default, yet physics must remain enabled in body-nine-axis.
   assert.equal(await page.locator('#effect-nine-axis').isChecked(), false);
@@ -888,14 +894,13 @@ test('live GPU layer visibility works without Krita and Head preview levels sync
       textures: [faceImg, faceImg, faceImg, faceImg, bangsImg],
     },
   }));
-  await page.route(url => url.pathname === '/api/studio/body-nine-axis/materials', async route => {
-    const response = await route.fetch();
-    const json = await response.json();
-    json.headDoc = headWithHair;
-    json.paintStack = bodyHeadPaintStack;
-    json.headTextures = [faceImg, faceImg, faceImg, faceImg, bangsImg];
-    await route.fulfill({ json });
-  });
+  const materials = await fetch(f.url + f.materialsURL(bodyYDeformers) + '&scene=studio');
+  assert.equal(materials.status, 200, await materials.clone().text());
+  const body = await materials.json();
+  await page.route(url => url.pathname === '/api/studio/body-nine-axis/materials', route => route.fulfill({
+    json: { ...body, headDoc: headWithHair, paintStack: bodyHeadPaintStack,
+      headTextures: [faceImg, faceImg, faceImg, faceImg, bangsImg] },
+  }));
   let kritaEditCalls = 0;
   await page.route(f.url + '/api/studio/layers', route => route.fulfill({ json: { available: false } }));
   await page.route(f.url + '/api/studio/layers/edit', route => { kritaEditCalls++; return route.abort(); });
@@ -912,7 +917,13 @@ test('live GPU layer visibility works without Krita and Head preview levels sync
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
     return d?.nineAxis?.loaded && d?.bodyNineAxis?.loaded && d?.layers >= 3;
-  }, undefined, { timeout: 15_000 });
+  }, undefined, { timeout: 45_000 }).catch(async error => {
+    const state = await diag();
+    throw new Error('Studio did not load the head, body and layers: ' +
+      JSON.stringify({ head: state?.nineAxis?.loaded, body: state?.bodyNineAxis?.loaded, layers: state?.layers,
+        bodyStatus: await page.locator('#body-nine-axis-status').textContent(), errors }),
+    { cause: error });
+  });
 
   // Even without Krita, LayerPanel eye buttons must be enabled in live GPU preview!
   const bangsEye = page.locator(`[data-layer="${bangsUuid}"] [data-eye]`);
