@@ -1,6 +1,6 @@
 import { readStepSession } from '../../shared/agents/step-session.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
-import { seedUpstream } from '../../shared/tests/upstream-fixture.ts';
+import { seedReusablePart, seedUpstream } from '../../shared/tests/upstream-fixture.ts';
 import { sectionDirectory } from '../../shared/paths.ts';
 const runDirectory = (name: string) => sectionDirectory(name, 'clothing-raster-layering');
 import assert from 'node:assert/strict';
@@ -13,6 +13,8 @@ import type { AgentRequest, StepResult } from '../../shared/raster/agent.ts';
 import { resolvePartInput } from '../../shared/raster/input.ts';
 import { parseSectionArguments as parseRunArguments } from '../../shared/section-options.ts';
 
+import sharp from 'sharp';
+import { applyStepAction } from '../../workflow/step-actions.ts';
 import { steps } from '../steps.ts';
 import { runWorkflow } from '../run.ts';
 
@@ -75,6 +77,7 @@ test('each drawing stage starts its own thread; review completes before step01 m
   assert.equal((await readStepSession(f.output, 'step02'))?.threadId, 'drawing-step02');
   await assert.rejects(readFile(join(f.output, 'run.json')), { code: 'ENOENT' });
   assert.equal((await readStepSession(f.output, 'step01'))?.threadId, 'drawing-1');
+  await assert.rejects(readdir(join(f.output, 'step01/workspace/reused-parts')), { code: 'ENOENT' });
   for (const step of steps) { await readFile(join(f.output, step.id, '.completed')); for (const file of step.requiredFiles) await readFile(join(f.output, step.id, file)); }
   await assert.rejects(readdir(join(f.output, 'step03')), { code: 'ENOENT' });
   await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('completed run must not invoke Codex') });
@@ -122,4 +125,54 @@ test('只有待运行的衣服绘制会检查上游遮挡状态', async t => {
   await rm(join(occlusion, '.running'));
   await writeFile(join(occlusion, '.completed'), '');
   await runWorkflow(f.options, { ...f.deps, agent: async () => assert.fail('all kept') });
+});
+
+test('clothing Step 01 preserves edits and backfills missing reusable PNGs until retry restores upstream bytes', async t => {
+  const f = await fixture(t);
+  const part = await seedReusablePart(f.source, 'fixture');
+  const another = await seedReusablePart(f.source, 'front');
+  await writeFile(join(f.source, 'groups.json'), JSON.stringify({ groups: [
+    { id: 'fixture', kind: 'part' }, { id: 'front', kind: 'part' },
+  ] }));
+  const output = join(f.output, 'step01/workspace/reused-parts');
+  const imagePath = join(output, 'fixture.png'), backfill = join(output, 'front.png');
+  const options = { ...f.options, selection: { fromStep: 'step01' } };
+  const action = (action: string) => applyStepAction({ name: options.name, dir: f.deps.runsDirectory,
+    section: 'clothing-raster-layering', step: 'step01', action });
+  const check = async (image: Buffer) => {
+    assert.deepEqual(await readFile(imagePath), image);
+    assert.deepEqual(await readFile(backfill), another.png);
+    assert.deepEqual((await readdir(output)).sort(), ['fixture.png', 'front.png']);
+  };
+  const modified = await sharp(part.png).resize(32, 40).png().toBuffer();
+  await assert.rejects(runWorkflow(options, { ...f.deps, agent: async request => {
+    assert.equal(request.step, 'clothing_raster_step01');
+    await check(part.png);
+    await request.onEvent({ type: 'thread.started', thread_id: 'clothing-draw' });
+    await writeFile(imagePath, modified);
+    await rm(backfill);
+    throw new Error('interrupted after upscaling');
+  } }), /interrupted after upscaling/);
+  await action('continue');
+  await assert.rejects(runWorkflow(options, { ...f.deps, agent: async request => {
+    assert.equal(request.threadId, 'clothing-draw');
+    await check(modified);
+    await rm(backfill);
+    throw new Error('interrupted again');
+  } }), /interrupted again/);
+  await action('resume');
+  await runWorkflow(options, { ...f.deps, agent: async request => {
+    if (request.step === 'clothing_raster_step01') {
+      assert.equal(request.threadId, undefined);
+      await check(modified);
+    }
+    return deliver(request);
+  } });
+  await action('retry');
+  await assert.rejects(readdir(output), { code: 'ENOENT' });
+  await runWorkflow(options, { ...f.deps, agent: async request => {
+    if (request.step === 'clothing_raster_step01') await check(part.png);
+    return deliver(request);
+  } });
+  assert.deepEqual(await readFile(part.published), part.png);
 });

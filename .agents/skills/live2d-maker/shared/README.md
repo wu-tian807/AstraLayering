@@ -14,7 +14,7 @@
 
 在 [section 注册表](../workflow/sections.ts) 添加入口，将收到的 `selection` 和运行选项传给 [runSection](step-section.ts)。步骤声明填写编号、名称与必需文件 `requiredFiles`，并提供具体工作函数。通用命令按注册表发现该 section，解析范围、读步骤标记并验证前置交付。若 section 要加入总路线，在总调度中声明顺序与上游依赖。
 
-同编号分支由 section 按配置和已有记录选定后交给执行器。有回环的流程用 [createStepLoop](step-range.ts) 声明回环两端，以首个待处理轮次起算。步内并发与交付规则沿用各步骤实现。
+同编号分支由 section 按配置和已有记录选定后交给执行器。有回环的流程用 [createStepLoop](step-range.ts) 声明回环两端，以首个待处理轮次起算。人物与衣服共用 [layer-scheduler.ts](part/layer-scheduler.ts)，逐层执行 `step09_outline` 和 `step12_children`，整树交付后合并并规划深度。节点进度从步骤标记及产物重建，角色会话由 [role-session.ts](part/role-session.ts) 独立维护。
 
 ## 工具与模型
 
@@ -26,13 +26,13 @@
 | 共用工具说明 | `knowledge/shared/tools/<name>/description.md` |
 | 步骤专用说明 | `knowledge/<section>/<stepNN>/tools/<name>/description.md` |
 
-启动检查核对声明、schema 和实现；`write_outline_svg`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
+启动检查核对声明、schema 和实现；`submit_part_svg`、`submit_layer_groups`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
 
-生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。Codex 原生工具按声明开启，GPT／Nano 自定义服务使用 patch 路由；其他 CLI 注册同一工具接口。
+生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。人物和衣服的轮廓步骤在各 harness 中直接注册 API 生图函数。其他生图步骤按 harness 注册共用函数或启用 Codex 原生工具，后者使用自定义服务时经补丁路由。
 
-review 使用独立 thread 和自己的工具；repair 续接 main 的绘制 thread 与工具，只单独配置提示词。模型与服务协议见 [模型方案](../references/model-presets.md)。
+Raster 的 review 使用独立 thread 和自己的工具。Repair 续接 main 的绘制 thread 与工具，单独配置提示词。模型与服务协议见 [模型方案](../references/model-presets.md)。
 
-`preview_svg` 的生成图对照参数只在补全阶段开放，section 定义覆盖后仍保留阶段限制。`referenceRegion` 使用生成图坐标选取对应部件，工具将裁片等比居中到 SVG 实际内容范围；`referenceOffset` 使用原图像素微调，各轴上限为部件尺寸的 10%。生成图用 `edge` 检查形状，省略 reference 参数后用默认参考图 `blend` 检查定位；`crop` 仅控制最终查看窗口。生成图对照默认聚焦部件，普通对照默认全画布，输入文件保持原样。
+人物与衣服的 `step09_outline` 使用 `trace_part_alpha` 将提取 PNG 追踪并配准到原画布。用 `preview_svg` 的 `svg`、`blend` 检查独显与默认参考图叠加，按需用 `edge` 核对外缘。`crop` 只控制预览窗口。`submit_part_svg` 要求独显和叠加对应当前草稿，改稿后须重新查看。
 
 读取与预览接受可读本地路径及符号链接，参考图沿用生图工具返回的位置。自定义生图工具 `imagegen` 的 `input_images` 与可选 `output_path` 只接受绝对路径，`output_path` 省略时使用默认生图目录；原生 Codex 生图保留自身保存位置并返回绝对 `savedPath`。两类生图返回或 agent 回复的相对 `savedPath` 直接报错，不按任何目录猜测。
 
@@ -82,7 +82,11 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 工作流自己提供的任务文字以 `knowledge/` 下的 Markdown 为来源，每步由 `agent.json` 声明拼接的文件与工具。代码不在正文后临时拼接制作要求；占位符单次替换，输入正文或 JSON 数据里的花括号不会再次求值。
 
-九轴头发的 `main` 和 raster、part 轮廓的 `review.repair` 可在 `initial` 后声明可选的 `then`。每项形如 `{ "id": "finish", "prompts": ["prompts/收尾.md"] }`，组内文件按顺序拼成一次指令。各轮使用同一制作会话，进度沿用本次开始时的文件列表和轮次顺序。Review 每次只读取 `review.initial`，独立启动会话。多轮返修的最后一轮交付正式返修结果。
+九轴头发的 `main` 和 raster 的 `review.repair` 可在 `initial` 后声明可选的 `then`。每项形如 `{ "id": "finish", "prompts": ["prompts/收尾.md"] }`，组内文件按顺序拼成一次指令。各轮使用同一制作会话，进度沿用本次开始时的文件列表和轮次顺序。Raster review 每次只读取 `review.initial`，独立启动会话。多轮返修的最后一轮交付正式返修结果。
+
+人物和衣服的轮廓、直属拆分步骤用 `main.initial` 开始角色会话，以 `main.then` 最后一项的 `repeat: true` 声明可重复的逐层轮次。可选的 `main.priors` 由 `{ "match": ["arms/*/hand/*_finger"], "prompts": ["prompts/priors/fingers.md"] }` 这样的规则组成。规则中的任一模式命中本轮任一待办 ID 时，`"@priors"` 在声明位置按规则和文件顺序插入对应先验，同一文件路径每轮只插入一次。
+
+模式完整匹配节点 ID，`/` 分隔层级，`*` 仅匹配同一段内的零个或多个字符。`"@priors"` 可放在 `main.initial` 或 `main.then[].prompts` 中，并与 `main.priors` 配套声明。启动时检查所有声明的文件及其固定参考引用。没有待办 ID 时展开为空，恢复上下文因此只带通用初始规则。九轴仍可用 `prompts/groups/<组 ID>/` 为单组提供覆盖文件。
 
 每次调用绑定启动时的知识目录；同进程的其他调用不能改变它。Web 全局设置只提供新任务默认值，总控在任务根 run.json 保存本任务的 knowledge、Krita 等参数，已有任务可单独修改，section 每次接收这些启动值。
 
@@ -93,11 +97,14 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | 变量 | 含义 |
 | --- | --- |
 | `{input}` | 用户上传的原图（扩展名不固定）。 |
-| `{group_id}`、`{group_dir}`、`{layer_depth}` | 当前组 ID、组在产物中的目录（含 `children/`）、层号。 |
+| `{group_id}` | 方向或单组作用域步骤的当前标识（如头部九轴的方向名）。 |
+| `{layer_depth}` | 分层循环当前层号（如 `01`、`02`）。 |
+| `{layer_todo}` | 本轮轮廓或直属拆分的待处理节点 ID 列表。 |
+| `{layer_groups}` | 本层各节点的明细列表（种类、状态标记、note 及相关路径）。 |
 | `{review_round}` | 当前 review 轮次；返修据此读取对应 review 文件。 |
 | `{width}`、`{height}` | 画布尺寸。 |
 
-其余路径一律写成相对任务根目录的 `{uri:…}`，渲染为绝对路径；框架写出的参考图都是固定的 `.png` 路径。`{reference:…}`、`{shared_reference:…}` 指向 knowledge 自带的参考文件。轮廓返修是绘制 thread 的下一轮，指向 `review.json` 中最后一条 review；raster 返修指向对应轮次的 `review-NN.md`。
+任务产物路径写成相对任务根目录的 `{uri:…}`，渲染为绝对路径。`{reference:…}`、`{shared_reference:…}` 指向 knowledge 自带的参考文件。Raster 返修指向对应轮次的 `review-NN.md`。
 
 ### 恢复与生图适配
 
@@ -108,7 +115,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | `visual-context-summary.md` | 图片历史压缩辅助模型的底层维护指令；缺失或为空时快速报错。 |
 | `agent-turn.md` | 所有 CLI 共用的路径约定与工作区说明，无变量。 |
 | `interrupted-task.md` | 会话仍可接上时只发这一句。 |
-| `outline-repair-resume.md`、`raster-repair-resume.md` | 原 thread 不可用时，代码拼接原绘制任务、这一句固定提示与返修任务。 |
+| `raster-repair-resume.md` | 原 thread 不可用时，代码拼接原绘制任务、这一句固定提示与返修任务。 |
 | `image-blocked-*.md` | agent 内部遇到图片被内容策略拦截时的恢复策略：`{images}`、`{count}`、`{stop}`、`{origin}`。 |
 
 生图 API 的外层模板在 `shared/prompts/`：[生图请求](prompts/image-request.md)与 [Nano 纯色背景](prompts/nano-solid-background.md)（`{drawing_prompt}`、`{background_instructions}`、`{background_hex}`）保留原始绘制要求，并为 Nano 透明后处理补充独立的背景要求；[Nano 仅换背景](prompts/nano-background-replacement.md)（`{background_hex}`、`{width}`、`{height}`）在第二次请求仅附第一张原始 RGB 图，保持前景与画布，用双背景差分恢复透明 PNG。
@@ -129,9 +136,9 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 各 CLI 使用同一运行目录约定：`<步骤>/workspace/` 保存中间文件，`<步骤>/` 保存完整交付、报告及报告引用的图片；工作区子目录由 agent 自行选择。CLI 当前目录为 `<步骤>/workspace/`；正文和工具结果给出绝对路径，工具参数及程序读取记录中的相对路径以任务根目录为基准。请求记录携带工作区与输出目录；同一步骤续跑或换 CLI 保留草稿，原生会话数据仍在 `agents/`。
 
-步骤调度记录在 `agents/steps/<步骤>/`；各管线的步骤会话统一保存在 `<管线>/agents/steps/<步骤>/session.json`，被替换或清除的会话追加到同目录 `session.json.history.jsonl`。
+人物和衣服分件各自使用管线目录下的 `agents/sessions/{initial,draw,groups,occlusion}.json`。绘制与直属拆分各自在自己的会话里跨层执行，被替换的会话追加到 `<role>.history.jsonl`。参考准备、绘画及后续步骤使用 `agents/steps/<步骤>/session.json` 和同目录的 `session.json.history.jsonl`。
 
-reviewer 每次新建、不保存；配置切换 harness 时丢弃原 thread，新会话按通用提示词接续。布局转换不改写 `agents/`，转换前的会话不再续接。
+Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话按通用提示词接续已有进度。布局转换后从现有产物和步骤标记接续。
 
 输入准备由 `shared/agents/inputs.ts` 共用：直接传入上下文的正文和图片不额外落盘；已有原图、上游产物与参考路径直接读取；程序需要生成的索引、说明与变换参考图放在 `workspace/references/`。`agents/` 下每个请求目录的 `prompt.md` 是实际请求的审计副本。工作区和部件层级路径也由共享模块解析，前端与迁移复用同一规则。
 

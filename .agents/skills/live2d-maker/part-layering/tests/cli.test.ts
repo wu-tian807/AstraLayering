@@ -12,8 +12,7 @@ import { getPreparationDirectory, loadPreparedReferences } from '../preparation.
 import { parseSectionArguments as parseRunArguments } from '../../shared/section-options.ts';
 import { GroupStore } from '../../shared/part/groups.ts';
 import { seedPreparedReferences } from './preparation-fixture.ts';
-import { seedInitialGroups, shape, workingSteps } from './layering-fixture.ts';
-import { runLayering } from '../../shared/part/layering.ts';
+import { seedInitialGroups, seedGeometry, outlineApi, runFixture } from './layering-fixture.ts';
 import { taskDirectory } from '../../shared/paths.ts';
 import { defaultKnowledgeDirectory } from '../../shared/knowledge.ts';
 
@@ -23,7 +22,7 @@ function runCli(args: string[], { knowledge = true } = {}) {
     '--import', new URL('./forbid-model-processes.ts', import.meta.url).href,
     fileURLToPath(new URL('../run.ts', import.meta.url)), ...args,
     ...(knowledge ? ['--knowledge', defaultKnowledgeDirectory] : []),
-  ], { timeout: 10000, env: { ...process.env, ASTRA_TEST_CODEX_EXECUTABLE: process.execPath, ASTRA_TEST_MANAGED_PYTHON: 'fixture' } });
+  ], { timeout: 30000, env: { ...process.env, ...outlineApi, ASTRA_TEST_CODEX_EXECUTABLE: process.execPath, ASTRA_TEST_MANAGED_PYTHON: 'fixture' } });
 }
 
 test('独立 section 每次启动都须提供 --knowledge；目录缺失文件时启动前即失败', async () => {
@@ -100,17 +99,15 @@ test('模拟步骤完成后实际入口复用完整事实且强制禁止模型�
   t.after(() => rm(taskDirectory(runName), { recursive: true, force: true }));
   await seedPreparedReferences(runName);
   await seedInitialGroups(directory, [{ id: 'head', note: '已有识别的组' }]);
-  const progress: string[] = [];
-  await runLayering({ profile, directory, references: await loadPreparedReferences(runName), groups: null,
-    steps: workingSteps([]), progress: message => progress.push(message) });
+  await runFixture({ profile, directory, references: await loadPreparedReferences(runName) });
   const first = await runCli(['--name', runName, '--from-step', 'step14', '-j', '2']);
   assert.match(await readFile(join(directory, 'preview.svg'), 'utf8'), /data-part-preview="1"/);
   await assert.rejects(readFile(join(directory, 'progress.json')), { code: 'ENOENT' });
   const second = await runCli(['--name', runName]);
   const secondState = (await GroupStore.open(directory)).snapshot();
   assert.equal(secondState.groups.length, 1);
-  assert.equal(secondState.groups[0].steps.review.status, 'completed');
-  assert.equal(secondState.groups[0].steps.completion.status, 'completed');
+  assert.equal(secondState.groups[0].steps.outline.status, 'completed');
+  assert.equal(secondState.groups[0].steps.children.status, 'completed');
   const tree = JSON.parse(await readFile(join(directory, 'groups.json'), 'utf8'));
   assert.ok(!('initial' in tree) && !('merge' in tree) && !('steps' in tree.groups[0]));
   assert.equal(tree.groups[0].note, '已有识别的组');
@@ -120,13 +117,15 @@ test('模拟步骤完成后实际入口复用完整事实且强制禁止模型�
   await assert.rejects(runCli(['--name', runName]), Error);
 });
 
-test('实际入口遇到组产物问题时报告组名、步骤和停止派发，不显示已完成', async t => {
+test('实际入口遇到组产物问题时报告组名和重试步骤，不显示已完成', async t => {
   const runName = `test-cli-${randomUUID()}`;
   const references = getPreparationDirectory(runName);
   const directory = dirname(references);
   t.after(() => rm(taskDirectory(runName), { recursive: true, force: true }));
   await seedPreparedReferences(runName);
   await seedInitialGroups(directory, [{ id: 'head_accessories' }]);
+  const geometry = await seedGeometry(directory, 'head_accessories');
+  await rm(geometry);
   await assert.rejects(runCli(['--name', runName]), error => {
     const failure = error as Error & { code: number; stderr: string };
     assert.equal(failure.code, 1);

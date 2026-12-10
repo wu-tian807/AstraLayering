@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "parentId",
+    "children",
+    "note"
+  ],
+  "properties": {
+    "parentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "children": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "note"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "group",
+              "part"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "hiddenInReference": {
+            "type": "boolean"
+          },
+          "outOfParent": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "string"
+    }
+  }
+}

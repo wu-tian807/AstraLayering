@@ -218,7 +218,7 @@ test('native routes share OpenAI/Gemini transports, preserve image bytes/alpha a
   await assert.rejects(fetch(openai.env.LAYERING_IMAGE_BASE_URL + '/images/generations'));
 });
 
-test('Codex completion uses native image events, resumes after changing image model and keeps products', async t => {
+test('Codex raster drawing uses native image events, resumes after changing image model and keeps products', async t => {
   const { root } = await fixture(t);
   const savedPath = join(root, 'existing.png'); await writeFile(savedPath, 'keep');
   const server = await fakeAppServer(root, [], 'completed', [{ type: 'imageGeneration', status: 'completed', savedPath }]);
@@ -227,13 +227,13 @@ test('Codex completion uses native image events, resumes after changing image mo
   source = source.replace('const calls =', `${fakeDebug(capabilities)}\nconst calls =`);
   await writeFile(server.executable, source);
   const settings = withCodex(loadWorkflowEnvironment({
-    part_completion_image_model: 'gpt-image-2.5-flare',
+    raster_step01_image_model: 'gpt-image-2.5-flare',
     openai_image_base_url: 'https://image.example/v1', openai_image_api_key: 'fixture' }, root), server.executable);
   const session = new AgentDispatcher({ environment: settings, cwd: root, logDirectory: join(root, 'logs') }).createSession();
   try {
-    const a = await session.run({ step: 'part_completion', name: 'complete', prompt: '原补全任务' });
-    settings.stepImages.part_completion = 'gpt-image-2.5-sunburst';
-    const b = await session.run({ step: 'part_completion', name: 'continue', prompt: '继续补全任务' });
+    const a = await session.run({ step: 'raster_step01', name: 'complete', prompt: '原绘制任务' });
+    settings.stepImages.raster_step01 = 'gpt-image-2.5-sunburst';
+    const b = await session.run({ step: 'raster_step01', name: 'continue', prompt: '继续绘制任务' });
     assert.equal(a.threadId, b.threadId); assert.deepEqual(b.images, [{ savedPath }]);
     assert.equal(await readFile(savedPath, 'utf8'), 'keep');
     const records = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));

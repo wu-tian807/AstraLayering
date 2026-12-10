@@ -3,7 +3,11 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { artifactPath, draftPath } from '../../shared/part/artifact-facts.ts';
+import { artifactPath } from '../../shared/part/artifact-facts.ts';
+import { readRoleSession, roleSessionPath, writeRoleSession } from '../../shared/part/role-session.ts';
+import { saveSvgChildren } from '../../shared/part/svg-layer-agents.ts';
+import { seedGeometry, seedInitialGroups } from '../../part-layering/tests/layering-fixture.ts';
+import { seedReusablePart } from '../../shared/tests/upstream-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
 import { readStep } from '../../shared/step-chain.ts';
@@ -54,86 +58,124 @@ test('重试历史姿态判断仍可清除所选参考分支及其交付', async
   assert.equal(await text(input), 'original');
 });
 
-for (const section of ['part-layering', 'clothing-part-layering']) {
-  test(`${section} enumerates nested steps without reading agent data or drawing workspaces`, async t => {
+for (const section of ['part-layering', 'clothing-part-layering'] as const) {
+  test(`${section} enumerates nested steps without descending into drawing workspaces`, async t => {
     const f = await fixture(t), root = join(f.task, section);
-    const parent = groupStepId('body', 'completion'), child = groupStepId('body/arm/hand', 'completion');
-    const reduce = 'step10_reduce/depth03';
-    for (const id of [parent, child, reduce]) await put(join(root, id, '.running'), '');
+    const parent = groupStepId('body', 'outline'), child = groupStepId('body/arm/hand', 'outline');
+    for (const id of [parent, child]) await put(join(root, id, '.running'), '');
     const ignored = [join(root, 'agents/attempt/cli-data'), join(root, parent, 'workspace')];
     for (const path of ignored) { await mkdir(path, { recursive: true }); await chmod(path, 0); }
     try {
-      assert.deepEqual((await listSteps(root, section as any)).map(step => step.id),
-        [reduce, parent, groupStepId('body/arm', 'completion'), child].sort());
+      assert.deepEqual((await listSteps(root, section)).map(step => step.id),
+        [parent, groupStepId('body/arm', 'outline'), child]);
     } finally {
       for (const path of ignored) await chmod(path, 0o700);
     }
   });
-}
 
-for (const section of ['part-layering', 'clothing-part-layering']) {
-  test(`${section} 补全步骤：继续不动，恢复只清会话，重试删除本步产物与草稿且不碰别组`, async t => {
-    const f = await fixture(t), root = join(f.task, section), step = join(root, groupStepId('head/eye', 'completion'));
-    const part = artifactPath(root, 'head/eye', 'completion'), other = artifactPath(root, 'body', 'completion');
-    await put(join(step, '.running'), JSON.stringify({ inputs: {} }));
-    const session = sessionPath(root, groupStepId('head/eye', 'completion'));
-    await put(session, JSON.stringify({ threadId: 'thread-1', harness: 'codex' }));
-    await put(part, 'part'); await put(draftPath(part), 'draft'); await put(other, 'body');
-    await put(join(root, groupStepId('body', 'completion'), '.completed'), completed({ '../../parts/body.svg': 'h' }));
-    // A child group's step nests in its completed parent's directory.
-    await put(join(root, groupStepId('head', 'completion'), '.completed'), completed({}));
-    assert.deepEqual((await listSteps(root, section as any)).map(entry => [entry.id, entry.status, entry.session]),
-      [[groupStepId('body', 'completion'), 'completed', false], [groupStepId('head', 'completion'), 'completed', false],
-        [groupStepId('head/eye', 'completion'), 'running', true]]);
+  for (const phase of ['outline', 'children'] as const) {
+    test(`${section} retry ${phase} prunes descendants and refreshes the tree while preserving siblings`, async t => {
+      const f = await fixture(t), root = join(f.task, section);
+      await seedInitialGroups(root, [{ id: 'head' }, { id: 'body' }]);
+      const headImage = await seedReusablePart(root, 'head');
+      const parent = artifactPath(root, 'head', 'completion');
+      const sibling = await seedGeometry(root, 'body');
+      const child = await seedGeometry(root, 'head/eye');
+      await saveSvgChildren(root, 'head', [{ id: 'head/eye', kind: 'part' }], 'eye');
+      await saveSvgChildren(root, 'head/eye', [], 'leaf');
+      await saveSvgChildren(root, 'body', [], 'leaf');
+      for (const step of [partSteps.merge, partSteps.occlusion]) await put(join(root, step, '.completed'), '');
+      for (const path of ['preview.svg', 'preview.draft.svg', 'occlusion.json']) await put(join(root, path), 'fixture');
+      for (const role of ['initial', 'draw', 'groups', 'occlusion'] as const) await writeRoleSession(root, role, { threadId: role });
+      const sideBefore = await readFile(sibling);
+      const id = groupStepId('head', phase);
+      await f.act(section, id, 'retry');
 
-    await f.act(section, groupStepId('head/eye', 'completion'), 'continue');
-    assert.equal(JSON.parse(await text(session)).threadId, 'thread-1');
+      assert.equal((await readStep(join(root, groupStepId('head/eye', 'outline')))).status, 'absent');
+      assert.equal((await readStep(join(root, groupStepId('head/eye', 'children')))).status, 'absent');
+      await gone(child);
+      const parentStatus = (await readStep(join(root, groupStepId('head', 'outline')))).status;
+      if (phase === 'outline') {
+        await gone(parent);
+        await gone(headImage.published);
+        assert.equal(parentStatus, 'absent');
+      } else {
+        await readFile(parent);
+        assert.deepEqual(await readFile(headImage.published), headImage.png);
+        assert.equal(parentStatus, 'completed');
+      }
+      assert.deepEqual(await readFile(sibling), sideBefore);
+      assert.equal((await readStep(join(root, groupStepId('body', 'children')))).status, 'completed');
+      assert.equal((await readStep(join(root, groupStepId('head', 'children')))).status, 'absent');
+      const tree = JSON.parse(await text(join(root, 'groups.json')));
+      assert.deepEqual(tree.groups.map((group: { id: string; groups: unknown[] }) => [group.id, group.groups]), [['head', []], ['body', []]]);
+      assert.equal((await readRoleSession(root, 'initial'))?.threadId, 'initial');
+      for (const role of ['draw', 'groups', 'occlusion'] as const) assert.equal(await readRoleSession(root, role), undefined);
+      for (const path of ['preview.svg', 'preview.draft.svg', 'occlusion.json']) await gone(join(root, path));
+    });
+  }
 
-    assert.match(await f.act(section, groupStepId('head/eye', 'completion'), 'resume'), /thread-1/);
-    await gone(session);
-    assert.equal(JSON.parse(await text(session + '.history.jsonl')).threadId, 'thread-1');
-    assert.equal(await text(part), 'part');
-    assert.equal(await text(draftPath(part)), 'draft');
-    await f.act(section, groupStepId('head/eye', 'completion'), 'resume');
-
-    await f.act(section, groupStepId('head/eye', 'completion'), 'retry');
-    assert.equal((await readStep(step)).status, 'absent');
-    await gone(part); await gone(draftPath(part));
-    assert.equal(await text(other), 'body');
-    assert.equal((await readStep(join(root, groupStepId('body', 'completion')))).status, 'completed');
+  test(`${section} requires the formal SVG with or without a published PNG`, async t => {
+    const f = await fixture(t), root = join(f.task, section);
+    const id = 'head/eye', step = groupStepId(id, 'outline');
+    const { published } = await seedReusablePart(root, id);
+    const missing = async () => (await listSteps(root, section)).find(entry => entry.id === step)?.missing;
+    assert.equal(await missing(), undefined);
+    await rm(published);
+    assert.equal(await missing(), undefined);
+    await rm(artifactPath(root, id, 'completion'));
+    assert.deepEqual(await missing(), ['parts/head/eye.svg']);
   });
 }
 
-test('任务级操作作用于全部中断或失败的步骤，已完成步骤不动', async t => {
-  const f = await fixture(t), task = (action: string) => applyTaskAction({ name: 'case', dir: f.dir, action });
+test('task-wide resume clears each shared role once and keeps interrupted artifacts across sections', async t => {
+  const f = await fixture(t);
+  const action = (action: string) => applyTaskAction({ name: 'case', dir: f.dir, action });
   const part = join(f.task, 'part-layering'), clothing = join(f.task, 'clothing-part-layering');
-  const faceId = groupStepId('face', 'children'), shirtId = groupStepId('shirt', 'completion');
-  const face = join(part, faceId), shirt = join(clothing, shirtId);
-  const faceSession = sessionPath(part, faceId), shirtSession = sessionPath(clothing, shirtId);
-  const done = join(part, groupStepId('body', 'completion')), shirtPart = artifactPath(clothing, 'shirt', 'completion');
-  for (const [step, session] of [[face, faceSession], [shirt, shirtSession]]) {
-    await put(join(step, '.running'), JSON.stringify({ inputs: {} }));
-    await put(session, JSON.stringify({ threadId: 'thread-' + step.length }));
-  }
-  const doneSession = sessionPath(part, groupStepId('body', 'completion'));
-  await put(join(done, '.completed'), completed({})); await put(doneSession, '{}');
-  // Its deliveries are intact, so retry leaves it.
-  await put(artifactPath(part, 'body', 'completion'), 'body'); await put(join(done, 'check.json'), '{}');
-  await put(draftPath(shirtPart), 'draft');
-
-  assert.match(await task('continue'), /step12_children\/face[\s\S]*step11_completion\/shirt/);
-  assert.equal((await readStep(face)).status, 'running');
-  await task('resume');
-  await gone(faceSession); await gone(shirtSession);
-  assert.equal(await text(doneSession), '{}');
-  assert.equal(await text(draftPath(shirtPart)), 'draft');
-  await task('retry');
-  assert.equal((await readStep(face)).status, 'absent'); assert.equal((await readStep(shirt)).status, 'absent');
-  await gone(draftPath(shirtPart));
-  assert.equal((await readStep(done)).status, 'completed');
-  await assert.rejects(task('resume'), Error);
-  await task('continue');
+  const face = groupStepId('face', 'outline'), neck = groupStepId('neck', 'outline'), shirt = groupStepId('shirt', 'children');
+  const draft = join(part, face, 'workspace', 'extracted.incoming.png');
+  for (const [root, id] of [[part, face], [part, neck], [clothing, shirt]]) await put(join(root, id, '.running'), '');
+  await put(draft, 'candidate');
+  await writeRoleSession(part, 'draw', { threadId: 'thread-person', harness: 'codex' });
+  await writeRoleSession(clothing, 'groups', { threadId: 'thread-clothing', harness: 'claude' });
+  await put(sessionPath(part, face), JSON.stringify({ threadId: 'legacy per-node' }));
+  await action('continue');
+  assert.equal((await readRoleSession(part, 'draw'))?.threadId, 'thread-person');
+  const summary = await action('resume');
+  assert.match(summary, /face.*thread-person/);
+  assert.match(summary, /neck.*共用.*已清除/);
+  assert.match(summary, /shirt.*thread-clothing/);
+  assert.doesNotMatch(summary, /没有保存的会话/);
+  assert.equal(await readRoleSession(part, 'draw'), undefined);
+  assert.equal(await readRoleSession(clothing, 'groups'), undefined);
+  const history = (await text(join(dirname(roleSessionPath(part, 'draw')), 'draw.history.jsonl'))).trim().split('\n');
+  assert.equal(history.length, 1);
+  assert.equal(JSON.parse(history[0]).threadId, 'thread-person');
+  assert.equal(await text(draft), 'candidate');
+  assert.equal((await listSteps(part, 'part-layering')).find(entry => entry.id === face)?.session, false);
 });
+
+for (const section of ['part-layering', 'clothing-part-layering'] as const) {
+  test(`${section} reports missing initial and child deliveries and retry clears dependent artifacts`, async t => {
+    const f = await fixture(t), root = join(f.task, section), child = groupStepId('head', 'children');
+    await put(join(root, partSteps.initial, '.completed'), '');
+    await put(join(root, child, '.completed'), '');
+    await put(join(root, 'groups.json'), '{"groups":[]}');
+    const ids = [partSteps.initial, child];
+    assert.deepEqual((await listSteps(root, section)).map(entry => [entry.id, entry.missing]),
+      ids.map((id, index) => [id, [id + (index ? '/children.json' : '/groups.json')]]));
+    for (const role of ['initial', 'draw', 'groups', 'occlusion'] as const) await writeRoleSession(root, role, { threadId: role });
+    for (const [name, step] of [['draw-attempt', partSteps.outline], ['groups-attempt', partSteps.children], ['sessions', partSteps.outline]]) {
+      await put(join(root, 'agents', name, 'request.json'), JSON.stringify({ outputDirectory: join(root, step) }));
+    }
+    await f.act(section, partSteps.initial, 'retry');
+    for (const id of ids) assert.equal((await readStep(join(root, id))).status, 'absent');
+    await gone(join(root, 'groups.json'));
+    for (const role of ['initial', 'draw', 'groups', 'occlusion'] as const) assert.equal(await readRoleSession(root, role), undefined);
+    for (const name of ['draw-attempt', 'groups-attempt']) await gone(join(root, 'agents', name, 'request.json'));
+    await readFile(join(root, 'agents', 'sessions', 'request.json'));
+  });
+}
 
 test('任务级重试也重做已标记完成但缺少交付的步骤；继续与恢复不碰它们', async t => {
   const f = await fixture(t), task = (action: string) => applyTaskAction({ name: 'case', dir: f.dir, action });
@@ -195,7 +237,7 @@ test('part 合并与遮挡重试删除步骤外的产物；已完成步骤只能
   await assert.rejects(f.act('part-layering', partSteps.merge, 'resume'), Error);
   await f.act('part-layering', partSteps.merge, 'retry');
   await gone(join(root, 'preview.svg')); await gone(join(root, 'preview.draft.svg'));
-  await f.act('part-layering', partSteps.occlusion, 'retry');
+  assert.equal((await readStep(join(root, partSteps.occlusion))).status, 'absent');
   await gone(join(root, 'occlusion.json'));
   await assert.rejects(f.act('part-layering', 'step09_outline/../step08_initial', 'retry'), Error);
   await assert.rejects(f.act('part-layering', partSteps.initial, 'retry'), Error);
@@ -277,7 +319,7 @@ test('运行中的任务持有锁时拒绝步骤操作', async t => {
 test('步骤 id 只接受管线自己的步骤目录', () => {
   assert.ok(validStepId('part-layering', 'step12_children/head/children/eye'));
   assert.ok(validStepId('part-layering', 'step05_simplified'));
-  assert.ok(validStepId('clothing-part-layering', 'step10_reduce/depth02'));
+  assert.ok(!validStepId('clothing-part-layering', 'step10_reduce/depth02'));
   assert.ok(validStepId('shadow', 'step01_mask'));
   assert.ok(!validStepId('part-layering', 'step11_completion'));
   assert.ok(!validStepId('part-layering', 'step11_completion/head/eye'));

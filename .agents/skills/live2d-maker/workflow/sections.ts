@@ -74,7 +74,7 @@ function partSection(section: PartSection, help: string): SectionDefinition {
       throw new Error('管线尚未完成：' + section.profile.id + '\n' + groups.join('\n') + '\n进度目录：' + layering.statePath);
     }
     const complete = layering.status === 'completed';
-    const detail = layering.stoppedAt ? '本次范围已完成，停在 ' + layering.stoppedAt
+    const detail = layering.stoppedAt ? '本次执行停在 ' + layering.stoppedAt
       : complete ? 'Layering 已完成：' + layering.output : 'Layering 未完成，正式产物与检查记录已保存';
     const summary = !standalone ? section.profile.id + ' 已完成' : [
       '参考输出：' + result.references.directory, '分组：' + layering.groupsPath, '事实产物目录：' + layering.statePath,

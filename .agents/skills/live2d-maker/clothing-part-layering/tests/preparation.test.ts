@@ -9,6 +9,7 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { createPreparationSteps, getPreparationDirectory, loadPreparedReferences, prepareReferences } from '../preparation.ts';
 import { taskDirectory, sectionDirectory } from '../../shared/paths.ts';
 import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
+import { readRoleSession, writeRoleSession } from '../../shared/part/role-session.ts';
 import { referencePaths } from '../../shared/tests/prompt-input.ts';
 
 // The person part steps the clothing preparation is built on.
@@ -82,13 +83,21 @@ test('2K 的衣服参考在交付前超分，后处理失败后沿用已生成�
 test('a missing clothing reference is reported by the consumer; removing its marker allows preparation', async t => {
   const f = await fixture(t);
   const refs = await prepareReferences({ runName: f.runName }, f.steps);
+  const root = dirname(f.directory);
+  const prior = join(root, 'parts', 'coat.svg');
+  await mkdir(dirname(prior), { recursive: true });
+  await writeFile(prior, '{}');
+  await writeRoleSession(root, 'draw', { threadId: 'prior-reference', harness: 'codex' });
   await rm(refs.baseSubject);
   await assert.rejects(loadPreparedReferences(f.runName), Error);
   await prepareReferences({ runName: f.runName }, f.steps);
   assert.equal(f.calls.length, 1);
+  assert.equal((await readRoleSession(root, 'draw'))?.threadId, 'prior-reference');
   await rm(join(dirname(f.directory), clothingPreparationStep, '.completed'));
   await prepareReferences({ runName: f.runName }, f.steps);
   assert.equal(f.calls.length, 2);
+  assert.equal(await readRoleSession(root, 'draw'), undefined);
+  await assert.rejects(readFile(prior), { code: 'ENOENT' });
   await loadPreparedReferences(f.runName);
 });
 

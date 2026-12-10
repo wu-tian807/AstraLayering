@@ -59,6 +59,8 @@ pnpm section raster-layering --name my-character --dir /绝对路径/运行根�
 - `--max-recursive-counts` 限制返回较早步骤的次数。`0` 只执行当前轮。线性 section 的回环次数为零。
 - 每次独立运行都读取 `--size`，省略时用 `1K`。续接已有高分辨率任务时，传入任务的档位。
 
+人物和衣服分件在 `step08_initial` 后逐层执行 `step09_outline`（轮廓与补形）和 `step12_children`（直属拆分）。整树完成后，`step13_merge` 合并彩色预览，`step14_occlusion` 交付深度表与深度预览。独立运行时，允许跨层回环的范围须同时包含轮廓和直属拆分。
+
 | 管线 | 用途 |
 | --- | --- |
 | [part-layering](../part-layering/README.md) | 人物参考准备与拆分 |
@@ -97,7 +99,7 @@ pnpm env:check
 └── nine-axis/                头部九轴
 ```
 
-默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。每个步骤的 `workspace/` 放草稿，步骤目录放正式产物与报告，`agents/steps/<步骤>/session.json` 保存绘制会话。
+默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。各步骤的 `workspace/` 用于草稿。人物和衣服在各自的管线目录下保存 `parts/<id>.svg`、批准复用时的 `parts/<id>.png`、`preview.svg`、`occlusion.json` 和分件角色会话 `agents/sessions/{initial,draw,groups,occlusion}.json`。参考准备、绘画及后续步骤会话在对应管线的 `agents/steps/<步骤>/session.json`。
 
 自定义运行根目录时，所有操作传同一个 `--dir`。更新程序时保留任务目录、`.web/settings.json` 和 `.env`。
 
@@ -125,7 +127,7 @@ pnpm web --port 4387
 | 重试／`--retry` | 删除所选步骤的产物与会话，重新制作 |
 | 停止／`--stop` | 停止制作，保留进度 |
 
-步骤目录已有文件但缺少标记时，执行器补写 `.running`，按本步实际产物继续。已有 `.completed` 的步骤直接跳过。下游步骤读取所需文件时检查输入，缺失时报告消费步骤及文件路径。
+分件恢复会清除相应角色的会话，保留各节点已交付的文件。分支重试清理受影响的后代、合并和深度产物，详见 [分件输出与恢复](../part-layering/README.md#输出与恢复)。步骤目录已有文件但缺少标记时，执行器补写 `.running`，按本步实际产物继续。续跑复用已完成且有效的交付。下游步骤读取所需文件时检查输入，缺失时报告消费步骤及文件路径。
 
 ```sh
 pnpm start --name my-character --resume --background

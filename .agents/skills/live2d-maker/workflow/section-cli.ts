@@ -1,8 +1,6 @@
 import { parseSectionArguments, sectionRangeHelp } from '../shared/section-options.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
-import { GroupExecutionError } from '../shared/part/layering.ts';
-import { formatLayeringSummary } from '../shared/part/run.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { acquireTaskLock, sectionId } from './state.ts';
 import { applyStepAction, applyTaskAction, validStepId } from './step-actions.ts';
@@ -100,11 +98,6 @@ export async function launchSection(alias?: string): Promise<void> {
     await runSectionCommand(alias ? [alias, ...args] : args);
   } catch (error) {
     console.error(formatAgentError(error));
-    if (error instanceof GroupExecutionError) {
-      console.error('Layering 未完成：停止派发新待办，已启动的组已结束；其余未启动的待办未执行。');
-      for (const line of formatLayeringSummary(error.groups)) console.error(line);
-      console.error('事实产物目录：' + error.statePath);
-    }
     process.exitCode = 1;
   }
 }

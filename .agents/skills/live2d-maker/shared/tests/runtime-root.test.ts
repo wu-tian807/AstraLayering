@@ -69,8 +69,9 @@ test('同名任务可在不同 root 独立准备、读取上游、按 name 续�
         '--import', new URL('../../part-layering/tests/forbid-model-processes.ts', import.meta.url).href,
         join(workflowsDirectory, 'workflow/section-cli.ts'), section,
         '--name', name, '--dir', dir, '--from-step', 'step09', '--knowledge', defaultKnowledgeDirectory,
-      ], { cwd: temporary, timeout: 10000 }), error => {
-        assert.ok(String(error).includes(prerequisite));
+      ], { cwd: temporary, timeout: 30000 }), error => {
+        const failure = error as Error & { stderr?: string };
+        assert.ok(failure.stderr?.includes(prerequisite), failure.message);
         return true;
       });
     }

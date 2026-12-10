@@ -13,10 +13,10 @@ test('effective configuration reports environment fallbacks and disabled/enabled
   const disabled = configurationReport({}, directory);
   assert.deepEqual(disabled.codex.imageCompaction, { enabled: false, threshold: null, childThreshold: null });
   assert.equal(disabled.codex.patchAutoBuild, true);
-  const enabled = configurationReport({ image_compact_threshold: '49', part_review_agent_model: 'gemini-4-argon-high' }, directory);
+  const enabled = configurationReport({ image_compact_threshold: '49', part_groups_agent_model: 'gemini-4-argon-high' }, directory);
   assert.deepEqual(enabled.codex.imageCompaction, { enabled: true, threshold: 49, childThreshold: '49' });
-  assert.deepEqual(enabled.environmentFallbacks, ['image_compact_threshold','part_review_agent_model']);
-  assert.equal(enabled.models.part_review.harness, 'agv');
+  assert.deepEqual(enabled.environmentFallbacks, ['image_compact_threshold','part_groups_agent_model']);
+  assert.equal(enabled.models.part_groups.harness, 'agv');
   assert.deepEqual(enabled.imageApis.google, { configured: true, protocol: 'gemini' });
   assert.doesNotMatch(JSON.stringify(enabled), /SECRET_PROVIDER|SECRET_IMAGE/);
   assert.equal(enabled.providers.codex.credentialsConfigured, true);

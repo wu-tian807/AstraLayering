@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { partSteps } from '../step-paths.js';
+import { invalidatePartArtifacts } from './part-steps.ts';
+import { clearAllRoleSessions } from './role-session.ts';
 
 export const preparationHash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
 export const fileHash = async (path: string): Promise<string> => preparationHash(await readFile(path));
@@ -20,12 +22,9 @@ export async function readPreparationOptions(directory: string): Promise<boolean
   return standard;
 }
 
-// The layering steps and what they build. Only the current part section owns
-// these files; raster/assembly markers and threads are untouched.
-export const layeringEntries = [partSteps.initial, partSteps.outline, partSteps.reduce, partSteps.completion, partSteps.children,
-  partSteps.merge, partSteps.occlusion, 'parts', 'preview.svg', 'occlusion.json'] as const;
+// A newly published reference resets the layering that depends on it.
 export async function clearPreparedParts(directory: string): Promise<void> {
-  for (const entry of ['groups.json', ...layeringEntries, 'stages', 'observations']) {
-    await rm(join(directory, entry), { recursive: true, force: true });
-  }
+  await invalidatePartArtifacts(directory, partSteps.initial);
+  await clearAllRoleSessions(directory, '参考图变化：重置分层会话');
+  await rm(join(directory, 'observations'), { recursive: true, force: true });
 }

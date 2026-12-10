@@ -10,9 +10,9 @@ import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
 import { configurationSources } from '../configuration-sources.ts';
-import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
+import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, isPartOutlineImageStep, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
-import { googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
+import { defaultAdcCredentialsFile, googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
 import type { ReportPreparation } from '../preparation-progress.ts';
 export type { VideoApi } from '../video.ts';
@@ -37,6 +37,7 @@ export type WorkflowEnvironment = {
   stepModels: Record<AgentStep, AgentModel>;
   stepImages: Partial<Record<AgentStep, ImageModel>>;
   imageApis: { openai?: ApiKeyImageApi; google?: ImageApi };
+  vertexImageApi?: ImageApi;
   imageRules?: ImageModelRules;
   // The video API of the nine-axis turn; without it that step cannot run.
   videoApi?: VideoApi;
@@ -121,7 +122,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   for (const [slot, fallback] of Object.entries(roleDefaults) as [ModelSlot, string][]) {
     const key = modelSlotKey(slot);
     const selection = sources.select([key])?.value;
-    const tier = slot === 'part_completion_boundary_review' ? undefined : selected(legacyHighModelSlots.includes(slot) ? 'high_model' : 'medium_model');
+    const tier = selected(legacyHighModelSlots.includes(slot) ? 'high_model' : 'medium_model');
     slotModels[slot] = parseAgentModel(selection || tier || fallback, key,providers);
   }
   const stepModels = Object.fromEntries(Object.entries(stepModelSlots)
@@ -157,12 +158,17 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   const fallbackImage = defaultImage || (imageUrl ? imageModel : imageDefaults.model);
   for (const step of imageSteps()) {
     const key = imageModelKey(step);
+    const configured = sources.select([key])?.value;
     // Empty values allow fallback. A configured global model overrides template step defaults.
-    const value = sources.select([key])?.value || (defaultImage || imageUrl
+    const value = configured || (defaultImage || imageUrl
       ? fallbackImage : imageDefaults.steps[step]);
+    if (isPartOutlineImageStep(step) && !configured && value === 'codex-native') continue;
     imageProvider(value,imageRules);
     stepImages[step] = value as ImageModel;
   }
+  const usesVertexImage = !imageApis.google && [stepImages.part_outline, stepImages.clothing_outline].includes('gemini-nano-banana-3');
+  const vertexImageApi = usesVertexImage && (agvAdc || effective.GOOGLE_CLOUD_PROJECT || defaultAdcCredentialsFile(effective, directory))
+    ? { provider: 'google' as const, protocol: 'vertex' as const, adc: agvAdc ?? googleAdc(effective, directory) } : undefined;
   const cliPaths: WorkflowEnvironment['cliPaths'] = {};
   for (const harness of ['claude', 'agv'] as const) {
     const value = get(`${harness}_path`);
@@ -170,7 +176,7 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
   }
   return {
     env: effective,
-    stepModels, stepImages, imageApis, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
+    stepModels, stepImages, imageApis, vertexImageApi, imageRules, cliPaths, imageBudgets, providers, ...(agvAdc ? { agvAdc } : {}), ...(videoApi ? { videoApi } : {}),
     models: {
       medium: parseModel(get('medium_model'), tiers.medium, 'medium_model'),
       high: parseModel(get('high_model'), tiers.high, 'high_model'),

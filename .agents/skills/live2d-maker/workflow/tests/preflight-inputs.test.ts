@@ -8,7 +8,6 @@ import { configureRun, saveRun } from '../state.ts';
 import { preflightTaskInputs } from '../preflight-inputs.ts';
 import { main } from '../run.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
-import { createWorkbench } from '../../../../../web/server.ts';
 
 async function fixture(t: any) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'astra-preflight-'))), task = join(dir, 'case');
@@ -36,19 +35,11 @@ test('video configuration is required only for a route containing nine-axis', as
   await preflightTaskInputs({ ...f.options, to: 'nine-axis' }, environment, { video: false });
 });
 
-test('web retry uses the saved task knowledge and preserves files when it is unavailable', async t => {
+test('workflow preflight resolves saved task knowledge before recovery can mutate files', async t => {
   const f = await fixture(t);
-  await saveRun(f.task, await configureRun({ ...f.options, knowledge: join(f.dir, 'missing') }, f.task));
-  const server = await createWorkbench({ defaultDir: f.dir, settingsPath: join(f.dir, 'settings.json'),
-    preflight: options => preflightTaskInputs(options),
-    start: async () => assert.fail('invalid knowledge must refuse before launch') });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const port = (server.address() as { port: number }).port;
-  const response = await fetch(`http://127.0.0.1:${port}/api/task-action`, { method: 'POST',
-    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dir: f.dir, name: 'case', action: 'retry' }) });
-  const result = await response.json() as { error: string };
-  assert.equal(response.status, 400, result.error);
+  const knowledge = join(f.dir, 'missing');
+  await saveRun(f.task, await configureRun({ ...f.options, knowledge }, f.task));
+  await assert.rejects(preflightTaskInputs({ name: 'case', dir: f.dir }), /missing/);
   assert.equal(await readFile(f.output, 'utf8'), 'existing output');
   assert.equal(await readFile(join(f.step, '.running'), 'utf8'), '');
 });

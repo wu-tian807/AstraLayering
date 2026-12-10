@@ -3,12 +3,189 @@
     "initial": [
       "prompts/10-直属结构拆分.md",
       "prompts/10-拆分操作约定.md",
+      "@priors",
       "prompts/参考图片.md"
+    ],
+    "then": [
+      {
+        "id": "layer",
+        "repeat": true,
+        "prompts": [
+          "prompts/10-下层续拆.md",
+          "@priors",
+          "prompts/参考图片.md"
+        ]
+      }
     ],
     "tools": [
       "view_bitmap",
       "preview_svg",
-      "submit_children"
+      "submit_layer_groups"
+    ],
+    "priors": [
+      {
+        "match": [
+          "face"
+        ],
+        "prompts": [
+          "prompts/priors/face.md"
+        ]
+      },
+      {
+        "match": [
+          "face/ears"
+        ],
+        "prompts": [
+          "prompts/priors/ears.md"
+        ]
+      },
+      {
+        "match": [
+          "face/eyebrows"
+        ],
+        "prompts": [
+          "prompts/priors/eyebrows.md"
+        ]
+      },
+      {
+        "match": [
+          "face/eyes"
+        ],
+        "prompts": [
+          "prompts/priors/eyes.md"
+        ]
+      },
+      {
+        "match": [
+          "face/eyes/eye_*",
+          "face/eyes/*_eye"
+        ],
+        "prompts": [
+          "prompts/priors/eye.md"
+        ]
+      },
+      {
+        "match": [
+          "face/nose"
+        ],
+        "prompts": [
+          "prompts/priors/nose.md"
+        ]
+      },
+      {
+        "match": [
+          "face/mouth"
+        ],
+        "prompts": [
+          "prompts/priors/mouth.md"
+        ]
+      },
+      {
+        "match": [
+          "hair"
+        ],
+        "prompts": [
+          "prompts/priors/hair.md"
+        ]
+      },
+      {
+        "match": [
+          "hair/bangs"
+        ],
+        "prompts": [
+          "prompts/priors/bangs.md"
+        ]
+      },
+      {
+        "match": [
+          "hair/side_hair"
+        ],
+        "prompts": [
+          "prompts/priors/side-hair.md"
+        ]
+      },
+      {
+        "match": [
+          "hair/back_hair"
+        ],
+        "prompts": [
+          "prompts/priors/back-hair.md"
+        ]
+      },
+      {
+        "match": [
+          "body"
+        ],
+        "prompts": [
+          "prompts/priors/body.md"
+        ]
+      },
+      {
+        "match": [
+          "neck"
+        ],
+        "prompts": [
+          "prompts/priors/neck.md"
+        ]
+      },
+      {
+        "match": [
+          "pelvis"
+        ],
+        "prompts": [
+          "prompts/priors/pelvis.md"
+        ]
+      },
+      {
+        "match": [
+          "arms"
+        ],
+        "prompts": [
+          "prompts/priors/arms.md"
+        ]
+      },
+      {
+        "match": [
+          "arms/arm_*",
+          "arms/*_arm"
+        ],
+        "prompts": [
+          "prompts/priors/arm.md"
+        ]
+      },
+      {
+        "match": [
+          "arms/*/hand"
+        ],
+        "prompts": [
+          "prompts/priors/hand.md"
+        ]
+      },
+      {
+        "match": [
+          "legs"
+        ],
+        "prompts": [
+          "prompts/priors/legs.md"
+        ]
+      },
+      {
+        "match": [
+          "legs/leg_*",
+          "legs/*_leg"
+        ],
+        "prompts": [
+          "prompts/priors/leg.md"
+        ]
+      },
+      {
+        "match": [
+          "legs/*/shoes"
+        ],
+        "prompts": [
+          "prompts/priors/shoes.md"
+        ]
+      }
     ]
   }
 }

@@ -13,12 +13,15 @@ import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { createSvgPreviewTool } from '../part/svg-tools.ts';
 
-test('人物与衣服共用 write_groups；管线自有工具不污染共享定义', () => {
+test('人物与衣服共用分组与轮廓工具', () => {
   const shared = new ToolCatalog(), character = new ToolCatalog(toolsDirectory, characterTools), clothingCatalog = new ToolCatalog(toolsDirectory, clothing.toolsDirectory);
   assert.deepEqual(character.get('write_groups'), shared.get('write_groups'));
   assert.deepEqual(clothingCatalog.get('write_groups'), shared.get('write_groups'));
   assert.ok(!('subject' in (shared.get('write_groups').inputSchema.properties as object)));
-  assert.ok(character.names().includes('copy_parent_region') && !shared.names().includes('copy_parent_region'));
+  for (const name of ['copy_parent_region', 'update_group_note', 'submit_part_svg', 'submit_layer_groups']) {
+    assert.deepEqual(character.get(name), shared.get(name));
+    assert.deepEqual(clothingCatalog.get(name), shared.get(name));
+  }
 });
 
 test('管线自有工具只出现在该管线的 catalog；缺文件明确报错', async t => {
@@ -47,7 +50,7 @@ test('修改本地配置在新 catalog 生效；已加载定义不被文件或�
   assert.equal(catalog().get('update_group_note').description, '修改后的工具说明');
   assert.equal(before.get('update_group_note').description, '初始说明');
   before.get('update_group_note').inputSchema.required = [];
-  assert.deepEqual(before.get('update_group_note').inputSchema.required, ['oldText', 'newText']);
+  assert.deepEqual(before.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
   await writeFile(join(dir, 'schema.json'), '{ broken');
   assert.throws(catalog, Error);
 });
