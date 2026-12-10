@@ -1,0 +1,68 @@
+{
+  "groupId": "skirt_right_overlay",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，skirt_right_overlay 为顶层 group，无父稿范围限制。需要重画本组主体的内侧覆盖，保留已对准的斜下摆及扣带处遮挡关系。纯衣服局部、放大叠加和边缘图共同显示，约 x1560–1753、y2330–2735，沿白色 L 形细边朝图左的一侧，有一条连续可见的深色覆片面。它在图左以短裙的斜褶边与卷口为遮挡界，向下延续到白边拐角和斜下缘左端。候选沿白边内侧直接折回，从腰带下到拐角都把这块深色片面留在填充外，令主轮廓的内侧大段过窄。请把这块深色实体和白细边、粉宽边、深色下包边并入同一覆盖，内缘沿短裙实际遮挡线略留搭接。约 x1664–1783、y2700–2837 的拐角与下包边应继续与长裙层分界；约 x1727–1901、y2290–2739 的扣带交界保持穿插，搭接留在扣带下。腰带上方和两道之间的小露段（约 x1568–1628、y2208–2306）是同一覆片穿过腰带遮挡时的可见部分。请绘制 agent 同步修正 note，明确这些露段与腰带下主体的连续归属、覆片在右髋前侧且共同随裙腰根部摆动，外套拉链坠与右侧扣带挂片压在覆片前，并指明双腰带及短裙下的隐藏搭接。",
+      "candidateHash": "c4a5ac31d2d1be2dd0f0e46875604008eb4e347aae756763b35a4e805c85cbe0",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-11-23-618Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-11-23-618Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-11-23-618Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-11-23-618Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:31:45.525Z",
+      "repairedCandidateHash": "d16de3a0f3825190b4ca6761f2fcc91474adec2b4ad4673aabde41e546dae1e2"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。右裙斜叠片为顶层 group，无父 SVG。需要重画当前组主体的上半段外侧轮廓，保留已补齐的白色 L 形细边内侧深色片面及已对准的卷口、粉色宽边和斜下包边。\n\n约 x1640–1880、y2290–2505，原图在粉宽边朝图右的一侧有一条窄白收边，从下道腰带下沿斜向右下连续走到右侧扣带挂片的左缘。腰带之间的露段也能看到同一条窄白边与粉边相邻。局部叠加显示，候选上缘沿腰带底部一直向右伸到第一枚白扣，随后沿几枚白扣的外形向下，跨过窄白收边，整块包入拉链坠下方与扣带之间露出的相邻深色裙面。请将该段外缘收回到窄白边的图右外沿，完整保留窄白收边，并在其进入扣带遮挡的位置保留窄幅隐藏搭接，再接回扣带下方重新露出的粉边及斜下包边。腰带上方及两道腰带间的小露段应保留。\n\n请绘制 agent 同步修正 note，明确白色 L 形细边位于片面侧，粉宽边图右另有一道窄白外收边，沿此收边与相邻深色裙面分界并进入扣带下方。拉链坠悬在该外收边图右的相邻裙面前方，请勿将拉链坠后这块可见深色裙面记为本覆片上段。保留双腰带、短裙卷口和右侧扣带处的隐藏搭接说明及同一裙腰根部随动关系。",
+      "candidateHash": "d16de3a0f3825190b4ca6761f2fcc91474adec2b4ad4673aabde41e546dae1e2",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-46-25-058Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-46-25-058Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-46-25-058Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-46-25-058Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_right_overlay/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_right_overlay/previews/2026-12-04T23-46-25-058Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:05:58.420Z",
+      "repairedCandidateHash": "807f36baaefcd7f0ca28a6c86716eb062da216f169ebd1fa8aeca1d092ac438a"
+    }
+  ]
+}

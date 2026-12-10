@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2736" height="4096" viewBox="0 0 2736 4096"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 1438 1075 C 1424 1068 1408 1063 1395 1063 C 1384 1063 1380 1073 1387 1084 C 1391.5 1091 1398.4 1098.2 1402 1103 L 1405 1107 C 1410 1111 1414 1111 1418 1110 C 1433 1107 1443 1098 1452 1088 Q 1448 1082 1442 1077 L 1438 1075 Z" fill-rule="nonzero"/></g>
+  <g id="chest_bow_left_upper_flap" data-group-path="chest_bow/left_upper_flap" fill="#448CA4" stroke="none">
+    <path transform="translate(1000 1000)" d="M438 75 L442 77 C491 97 551 123 602 157 Q672 203 714 252 Q687 282 641 327 Q618 350 594 366 C538 281 457 163 405 107 L402 103 Q426 97 438 75 Z"/>
+  </g>
+</svg>

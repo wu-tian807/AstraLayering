@@ -110,7 +110,7 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   if (!page) return;
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
-  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { nineAxis: { available: false } } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: false }, rigSteps: [] } }));
   await page.goto(`${origin}/?name=case&page=preview&stage=6`);
   const card = page.locator('[data-node="6:step04_angles"]'); await card.waitFor();
   const section = page.locator('[data-section="6"]');
@@ -165,8 +165,8 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.equal(await hairCard.locator('[data-hair-round="back"].pending').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   const cause = '请先在全局设置中选择 Krita';
-  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { nineAxis: { available: true, path: 'model.json', version: '1' } } }));
-  await page.route('**/api/studio/nine-axis/materials?*', route => route.fulfill({ status: 400, json: { error: cause } }));
+  await page.route('**/api/studio/project?*', route => route.fulfill({ json: { rig: { available: true, stepDir: 'nine-axis/step04_angles', version: '1' }, rigSteps: ['nine-axis/step04_angles'] } }));
+  await page.route('**/api/studio/rig/snapshot?*', route => route.fulfill({ status: 400, json: { error: cause } }));
   await page.locator('[data-head-status]').filter({ hasText: cause }).waitFor({ timeout: 8000 });
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false);
   assert.deepEqual(errors, []);

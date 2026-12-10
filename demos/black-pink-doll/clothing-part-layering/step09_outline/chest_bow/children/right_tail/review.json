@@ -1,0 +1,33 @@
+{
+  "groupId": "chest_bow/right_tail",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "纯衣服参考确认本片为角色右侧（画面左）的胸前深色垂尾。原图与 3 倍边缘图逐段核对了结头侧后窄根、约 (1334,1105) 至 (1177,1448) 的外长边、斜底边至约 (1274,1498) 的内角，以及回到圆饰左侧的内长边。候选覆盖完整可见尾身，边缘沿深色实体收束，保留门襟与垂尾之间露出的白叠片尖区，底边下方的投影留在轮廓之外。根部少量搭接位于结头及圆饰后方。该片连续，无真实开口、薄纱或应归入本片的分离附件。note 说明了实体边界、与白下叠片和衬衣胸片的前后关系，以及根部随结头移动与尾身独立变形。父稿叠加覆盖本片可见范围，范围检查越界样本为 0，无上游限制。",
+      "candidateHash": "abb74d9b7601d372642ddb012a0bbb163200d3f0bd625e350f44737068f4a760",
+      "observations": [
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/previews/2026-12-05T05-44-35-849Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/previews/2026-12-05T05-44-35-849Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/previews/2026-12-05T05-44-35-849Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/right_tail/previews/2026-12-05T05-44-35-849Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:14:23.433Z"
+    }
+  ]
+}

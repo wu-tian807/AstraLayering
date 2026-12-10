@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path';
 import { requireUpstream, simplifiedCharacter } from '../shared/upstream.ts';
 import { readClothingDecision } from '../shared/part/dressup.ts';
+import { kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
 
 // clothingKra is null when the base subject has no dress-up: the clothing lane
@@ -14,16 +15,18 @@ export function isAssemblyInput(value: unknown): value is AssemblyInput {
 }
 
 export async function resolveAssemblyInput(name: string, root: string): Promise<AssemblyInput> {
-  const character = await requireUpstream(name, 'raster-layering', [{ path: 'step03/character-dressup-base.kra' }], root);
+  const characterRelative = `step03/${kraFileNames.characterDressupBase}`;
+  const clothingRelative = `step02/${kraFileNames.clothingSoftEdges}`;
+  const character = await requireUpstream(name, 'raster-layering', [{ path: characterRelative }], root);
   // Older runs that drew the clothing lane anyway keep assembling it.
-  const entries = [{ path: 'step02/clothing-soft-edges.kra' }];
+  const entries = [{ path: clothingRelative }];
   const decision = await readClothingDecision(taskDirectory(name, root));
   const loadClothing = () => requireUpstream(name, 'clothing-raster-layering', entries, root);
   const clothing = decision?.dressed !== false ? await loadClothing()
     : decision.source ? undefined : await loadClothing().catch(() => undefined);
   return {
-    characterKra: join(character, 'step03/character-dressup-base.kra'),
-    clothingKra: clothing ? join(clothing, 'step02/clothing-soft-edges.kra') : null,
+    characterKra: join(character, characterRelative),
+    clothingKra: clothing ? join(clothing, clothingRelative) : null,
     ...(decision?.dressed === false && !clothing ? { copyReason: decision.reason } : {}),
     simplifiedCharacter: await simplifiedCharacter(name, root),
   };

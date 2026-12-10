@@ -1,0 +1,38 @@
+{
+  "groupId": "right_skirt_buckle_tabs/upper_buckle_tab",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考中，本 part 的可见范围为图右髋侧的上段斜向承托布、上方深色挂片及横跨其上的三道浅色扣件。整体叠加确认位置和比例。原图局部与两倍边缘图逐段核对了三道扣件的端部、带身的扣间侧缘及贴粉色斜叠片的斜底边（约 x1730–2020、y2285–2655），实体覆盖完整，扣间可见深色带面连续。三倍叠加检查腰侧根部、右袖大扣底座左下斜边及其下方再露出的承托布，并核对与下组的斜接界（约 x1880–2095、y2180–2450）。腰带下和袖扣底座下的搭接符合 note 所述前后关系。独显为连续轮廓，无误填真实开口或并入相邻衣片的情况。对照父完成 SVG，范围检查越界采样为 0。无确定需修改项。",
+      "candidateHash": "12eaa698a19ff66a8d49a8d2683237b902d98ef7c1798e1af47241b6f565683d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/previews/2026-12-05T06-05-56-490Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/previews/2026-12-05T06-05-56-490Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/right_skirt_buckle_tabs.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/previews/2026-12-05T06-05-56-490Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/previews/2026-12-05T06-05-56-490Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/children/upper_buckle_tab/previews/2026-12-05T06-05-56-490Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:00:42.149Z"
+    }
+  ]
+}

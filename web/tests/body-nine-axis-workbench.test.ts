@@ -205,9 +205,8 @@ test('Body flow card lists the real steps and links its separate live preview to
   });
   assert.match(html, /class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="available"/);
   assert.match(html, /data-step="7:step05_body-z"/);
-  assert.match(html, /data-body-level="body".*data-body-level="full"/);
-  assert.match(html, /<canvas aria-label="随鼠标运动的头身联动预览"><\/canvas>/);
-  assert.match(html, /href="\.\/studio\?project=case&workspace=body-nine-axis"/);
+  assert.match(html, /<canvas aria-label="随鼠标运动的模型预览"><\/canvas>/);
+  assert.match(html, /href="\.\/studio\?project=case&workspace=rig"/);
 
   const focus = source.slice(source.indexOf('function focusPreviewStep('), source.indexOf('function updateViewURL('));
   const viewport = { scrollLeft: 0, scrollTop: 0, getBoundingClientRect: () => ({ left: 10 }) };

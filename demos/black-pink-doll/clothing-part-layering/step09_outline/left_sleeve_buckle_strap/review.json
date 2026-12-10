@@ -1,0 +1,57 @@
+{
+  "groupId": "left_sleeve_buckle_strap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。SVG 联合轮廓通过，可保留当前路径，无需重画。整体参考与 2 倍叠加、边缘图逐段对照覆盖了外侧回折、矩形带袢四角、带身、白色扣框、黑色扣底及图右内端。扣框中央由本组带端占据，联合轮廓在此应保持实心。本组无父 SVG，无上游范围限制。\n请只补全 note 中的内侧接缝与深度说明。纯衣服参考在原图约 x=640–758、y=2250–2395 显示，扣底下方的黑色内端在图右上下各露出一段，两段都止于斜向深色裙侧叠片的同一条前缘。现 note 只交代了袖外侧回折与扣框搭接。请补写扣带内端沿这条斜边进入裙侧叠片后方，保留遮挡下所需的连续搭接，内端仍随图左袖及扣带装配共同移动。",
+      "candidateHash": "dfd4a09dddf6f04a91ea2941a0eb67e2028a58ea41654e4a20332262f242dd2c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-03-16-499Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-03-16-499Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-03-16-499Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:24:35.307Z",
+      "repairedCandidateHash": "dfd4a09dddf6f04a91ea2941a0eb67e2028a58ea41654e4a20332262f242dd2c"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。独立查看纯衣服参考后，以全画布叠加、局部 2 倍叠加和边缘图（原图 x=274–780、y=1930–2426）及 SVG 独显核对全部可见范围。图左袖外侧的束带回折、斜跨带身的矩形带袢、带端及多边形框扣和黑底均完整纳入联合轮廓。扣框中央由同组带端和扣底覆盖，轮廓正确保留周围露出的袖面凹口。扣底右侧上、下两处可见带身均覆盖至深色裙侧叠片的同一斜向前缘，裙侧叠片和红袖面留在组外。note 已说明袖前与袖后转折、带袢及扣框的搭接、内端进入裙侧叠片后方的连续隐藏搭接，以及整套装配随图左袖运动。本节点为顶层 group，无父 SVG。无须返修。",
+      "candidateHash": "dfd4a09dddf6f04a91ea2941a0eb67e2028a58ea41654e4a20332262f242dd2c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-39-22-000Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-39-22-000Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-39-22-000Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_sleeve_buckle_strap/previews/2026-12-04T23-39-22-000Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:58:15.787Z"
+    }
+  ]
+}

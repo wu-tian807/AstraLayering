@@ -1,0 +1,72 @@
+{
+  "groupId": "underskirt",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，当前 underskirt 为顶层 group。纯衣服图、整组叠加与左右中三段放大边缘对照确认，可见范围为较长深色外裙下连续露出的白褶及其折回面，两端与后垂片的交界清楚。轮廓无需重画。请当前绘制 agent 补齐 note 的共同随动关系：参考图约 x=550–2200、y=2885–3035 的衬裙上缘连续从较长外裙卷褶下露出，两条后垂片从白褶后方伸出。现有 note 写明了遮挡、搭接及独立变形和显隐，但没有交代与哪片共同随动。请明确衬裙整体随裙装共同运动，与较长深色外裙层共享整体裙装运动，衬裙摆局部可独立变形和显隐。隐藏固定点留待补全。",
+      "candidateHash": "bcbdeea776a9f62e0ee5b9b8cced6a605d37d49ae36bc66650e24d0c3bc1516a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-17-16-953Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-17-16-953Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-17-16-953Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-17-16-953Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-17-16-953Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:36:14.196Z",
+      "repairedCandidateHash": "bcbdeea776a9f62e0ee5b9b8cced6a605d37d49ae36bc66650e24d0c3bc1516a"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考中，本组的可见范围是较长深色外裙下方连续露出的白褶衬裙，包含浅灰紫的折回面。左右深色后垂片从白褶后方伸出。整体叠加与独显覆盖整条裙摆，分别放大左段（x490–1100）、中段（x1090–1690）和右段（x1680–2270）的边缘图后，白褶上缘沿深色卷褶遮挡边连续对齐，下缘各折回尖角与锯齿凹口均保留，两端与深色外裙及后垂片的交界一致。未见误包、漏片、封口或独立附件遗漏。note 已交代衬裙在较长外裙后、两条后垂片前，以及共同随动、局部变形和隐藏搭接。本组为顶层组，无父范围限制。",
+      "candidateHash": "bcbdeea776a9f62e0ee5b9b8cced6a605d37d49ae36bc66650e24d0c3bc1516a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-51-51-025Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-51-51-025Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-51-51-025Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-51-51-025Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/underskirt/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/underskirt/previews/2026-12-04T23-51-51-025Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:06:02.440Z"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "groupId": "blouse",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。blouse 为顶层 group。整体、独显与分区叠加核对后，主轮廓可保留，局部返修即可。\n1. 图左翻领下缘与领结结头左端之间（原图约 x=1230–1296、y=1071–1100），纯衣服图上斜向深色接缝上方的浅色衬衣连续延伸至结头，3 倍叠加图中这段呈未覆盖的细长浅边，候选在接缝上方提前收边。把这一段贴回实际斜接缝并接到结头遮挡边，同时修顺结头左半上缘附近的小段漏白（约 x=1315–1345、y=1056–1060）。保留领结独立归属和颈带正下方的短领口缺口。\n2. note 里的“领尖之间保留原开口”范围过宽。颈带下只有顶部的短缺口，缺口下直到结头上沿可见连续衬衣布面及中央门襟接线，胸结展开片、垂尾和上方圆饰随后遮住这块布。请明确缺口终点、胸结在门襟与胸片之前，并写明肩胸和门襟贴在躯干前随躯干，翻领根部随肩胸、领尖贴面随对应领片。胸结遮住的衣身接续由补全保留必要搭接，便于两组独立显隐。",
+      "candidateHash": "34bfa41ef50699201b1e623b2d61b0298dcebf02e44177494fcf43719c29e41a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-07-51-302Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:29:09.078Z",
+      "repairedCandidateHash": "8428a8897b2c326733a7e92ed9f840cfd7a70566e3be3ad615dfee5598b79f93"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，blouse 为顶层 group，无父稿范围限制。整体叠加、轮廓独显及上下两段 2 倍边缘对照已覆盖左右翻领、肩胸区、胸结周边、门襟、下方圆纽及裙腰接缝。可见归属、主要形状和位置比例成立，本组无需整体重画。需修正两处局部轮廓（坐标为原画布）：\n1. 颈带两侧白翻领抬起的外肩弧，图左约 x=1120–1230、图右约 x=1515–1600，y=910–970。2 倍边缘图中红线在两侧肩弧的部分区段走在原实体黑色外沿的外侧，叠加可见细窄色边伸向背景。把这两段外弧收回至白翻领实际外沿，顺接颈带侧缘及下方肩线。\n2. 胸结中央竖结头的上缘至右上圆角，约 x=1360–1391、y=1031–1057。2 倍叠加中，结头上沿偏右及右侧短边旁仍露出窄条未覆盖的白衬衣。沿深色竖结头实际顶缘和右上圆角收紧遮挡切边，补齐从领口短缺口底延伸到结头边的可见布面，保留结头及上方圆饰的独立归属。",
+      "candidateHash": "8428a8897b2c326733a7e92ed9f840cfd7a70566e3be3ad615dfee5598b79f93",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-41-08-690Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-41-08-690Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-41-08-690Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-41-08-690Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/previews/2026-12-04T23-41-08-690Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:01:53.572Z",
+      "repairedCandidateHash": "a1ceb59fb048973f1652e0561d948adfd9f443bf16076ad27e2035ff4e193681"
+    }
+  ]
+}

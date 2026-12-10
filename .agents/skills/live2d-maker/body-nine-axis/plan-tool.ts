@@ -1,7 +1,9 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { kraContents } from '../shadow/delivery.ts';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
+import { assertRegularKraFile } from '../shared/kra-paths.ts';
 import { validateBodyNineAxis } from '../shared/body-nine-axis-model.js';
 import { bodyRigBindings, validateBodyYPose } from './solver/index.js';
 import { textResult, type FunctionTool } from '../shared/harness/function-tools.ts';
@@ -59,13 +61,23 @@ async function sourceImage(taskRoot: string) {
   let source: unknown;
   try { source = JSON.parse(await readFile(path, 'utf8')); }
   catch (error) { throw Error('无法读取 Step01 的 source.json，无法定位完整角色合成图', { cause: error }); }
-  if (!isRecord(source) || typeof source.sourceColor !== 'string' || !source.sourceColor.trim()) {
-    throw Error('Step01 的 source.json 缺少 sourceColor，无法定位完整角色合成图');
+  if (!isRecord(source)) {
+    throw Error('Step01 的 source.json 无效，无法定位完整角色合成图');
+  }
+  const sourceColor = typeof source.sourceColor === 'string' && source.sourceColor.trim() ? source.sourceColor.trim() : undefined;
+  const sourceDocument = typeof source.document === 'string' && source.document.trim() ? source.document.trim() : undefined;
+  if (!sourceColor && !sourceDocument) {
+    throw Error('Step01 的 source.json 缺少 sourceColor 与 document，无法定位完整角色合成图');
   }
   try {
-    const [root, image] = await Promise.all([realpath(taskRoot), realpath(fromTaskPath(taskRoot, source.sourceColor))]);
-    if (isAbsolute(toTaskPath(root, image))) throw Error('sourceColor 必须指向任务目录内的文件');
-    return await readFile(image);
+    if (sourceColor) {
+      const [root, image] = await Promise.all([realpath(taskRoot), realpath(fromTaskPath(taskRoot, sourceColor))]);
+      if (isAbsolute(toTaskPath(root, image))) throw Error('sourceColor 必须指向任务目录内的文件');
+      return await readFile(image);
+    }
+    const documentPath = fromTaskPath(taskRoot, sourceDocument!);
+    await assertRegularKraFile(documentPath, taskRoot);
+    return Buffer.from(kraContents(await readFile(documentPath)).merged);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw Error('无法读取任务目录内的完整角色合成图：' + detail, { cause: error });

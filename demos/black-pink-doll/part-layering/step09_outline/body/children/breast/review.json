@@ -1,0 +1,78 @@
+{
+  "groupId": "body/breast",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "以原图坐标和画面左右为准。已核对参考图、候选 blend／edge 及同窗父稿 edge。左右外鼓弧主体贴合深色轮廓，候选在父组范围内，以下为本组可修处。\n1. 上缘两侧约 x1095–1220、x1460–1600，候选从腋侧向内画出两个在参考中无对应边界的隆起，横切连体服滚边，其中靠腋起点还短暂包进衣服黑线外侧的裸肤。两侧先退回各自衣料与裸肤之间的黑线外缘，保留线宽，到可确认的交点再转入衣面。上中部约 x1280–1410 紧贴黑色领口，而领口分隔的是领内裸肤和连体服，其下还有一条连续的滚边线。收回候选侵入领口滚边的范围，上缘以能确认的衣面分界保守收口，覆盖下的体积延续留给补全。\n2. 左下从腋下交点约 (1101,1454) 转入胸下时，候选过早离开向右下收尖的深线，包进线下的躯干过渡。右下约 (1593,1453) 的转折也需按本侧深线外缘与其向左下的尖端校准。分别沿各自仍清晰的深线外缘保留线宽和转向，线消退后再接下缘色块。\n3. 左下约 x1190–1295 和右下约 x1400–1505，候选浅色一侧仍露出一条属于胸下体积的灰紫色块，过纵向衣缝时尤其明显。将两段向下移到各自清晰的灰紫与浅色衣面交界，纵向衣缝保留为内部细节。中央约 (1347,1395) 的高圆拱伸进没有明确色块边缘的浅色衣面。按两侧内端各自可确认的斜边收束，缩回该段拱起，同时保留上方的联合范围及下方两侧之间的实际开口。",
+      "candidateHash": "eb363e229ab165e513cc504562a14cb44340c90a0d52cab7dedc23bbaa176147",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/body.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T05-45-33-462Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:57:25.166Z",
+      "repairedCandidateHash": "dbe8d55433f5a41d5f7f1bc93ee617c72ca357086284c98b20ac0039dd37027e"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，body/breast。已用素体参考、局部 blend、edge 和同区父稿核对。临时连体服覆盖胸面，左右为连续联合范围，纵缝保留在内部。候选父范围检查通过，主要返修均可在父内完成。\n1. 左右下缘均偏低。从画面左侧约 (1101,1455)、右侧约 (1593,1455) 的衣料与手臂交点转入胸下时，候选过早离开仍可辨认的深色线尾，包入线下躯干衣料。先贴住两侧线尾的外缘，再接胸部灰紫色块向下过渡到浅色躯干的明确边缘。左侧 x≈1130–1190、右侧 x≈1500–1565 最明显，最低处需上收约 10–15 px，分别核对横跨纵缝时的弧度和转向。内侧斜缘大体贴近参考，靠中央 x≈1329–1366、y≈1418 的短平顶处明暗渐隐，按两侧最后可确认的位置保守收口，避免把平顶当作可见开口轮廓。\n2. 两侧外弧逐侧微调。画面右侧 x≈1605–1618、y≈1325–1370 的部分边界压入黑线，局部需向皮肤侧贴到线宽外缘，同区按父稿先补足父内可用宽度。画面左侧上段 x≈1084–1094、y≈1307–1340 局部略进腋侧肤色，向内贴回衣料黑线最外缘。两侧中下段总体贴合，到衣料与手臂交点保留清楚的转向。\n3. 上缘 x≈1110–1585、y≈1296–1304 的轻微起伏和两端短平台横切连续衣面，参考只有更靠上的领口及两侧衣缝可辨，中间无对应横向线或清楚色块边界。以两侧已确认的腋侧转接为锚点，在清楚领口下方保守闭合，收掉无依据的起伏和小折点，隐藏延续交补全。",
+      "candidateHash": "dbe8d55433f5a41d5f7f1bc93ee617c72ca357086284c98b20ac0039dd37027e",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T06-07-49-432Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T06-07-49-432Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/body.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T06-07-49-432Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T06-07-49-432Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/body/children/breast/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/body/children/breast/previews/2026-12-05T06-07-49-432Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:31:53.998Z",
+      "repairedCandidateHash": "134171d2e8470716674714216466ee348d64fafaa901d160fa96f7326b3f2197"
+    }
+  ]
+}

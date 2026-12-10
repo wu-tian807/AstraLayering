@@ -1,0 +1,67 @@
+{
+  "groupId": "cropped_jacket/right_sleeve/cuff",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。局部返修，无需重画袖口。问题在鼓袖压住袖口的斜弧上缘，约从图左外折点 (274,2498) 至裙侧交点 (551,2631)。纯衣服局部图可沿黑色斜弧辨认鼓袖下缘，3 倍边缘叠图显示候选上缘中段落在该分界的袖口一侧，其余多处仅贴住分界，未实现本 part note 要求的连续短搭。请在父 SVG 内将这段上缘向鼓袖遮盖侧作连续的少量延伸，在外折点和裙侧交点平顺收合，让鼓袖覆盖搭接区，避免两片相对运动时沿接缝露缝。可见袖口外缘和裙侧遮挡分界以纯衣服图为准，保留父稿在裙片遮挡后预留的斜向腕口与必要回缘。父范围检查通过，无越界采样。",
+      "candidateHash": "9afccd979fcbfb2e069db1c2c50d045452e62cb476c2ccc53ef1aac579c4f39d",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T09-59-45-755Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T09-59-45-755Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T09-59-45-755Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket/right_sleeve.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T09-59-45-755Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T09-59-45-755Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T10:08:02.248Z",
+      "repairedCandidateHash": "da4d26bb707dc07f15cb32c5f4a705af028615340ca8bfb80316c825412ac72a"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服局部确认图左鼓袖下方的连续条纹布面属于右腕收口，其可见边界由外侧斜边、下缘弧线、鼓袖压边及深色裙片斜遮挡边围合。候选整体叠加的位置、比例和可见覆盖与参考相符。2 倍边缘图中，从外折点约 (274,2498) 到裙侧交点约 (551,2631) 的候选上缘已在鼓袖遮盖侧留出连续短搭，并在两端收合。独显和父稿局部叠加确认裙片遮挡后的斜向腕口保留透空与连续回缘，沿用父稿开口。父范围检查为零越界。note 已交代鼓袖与裙侧搭接、近缘覆腕前、远缘回到腕后及随右腕控制。无须返修。",
+      "candidateHash": "da4d26bb707dc07f15cb32c5f4a705af028615340ca8bfb80316c825412ac72a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T10-13-28-205Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T10-13-28-205Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T10-13-28-205Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket/right_sleeve.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/right_sleeve/children/cuff/previews/2026-12-05T10-13-28-205Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T10:19:41.081Z"
+    }
+  ]
+}

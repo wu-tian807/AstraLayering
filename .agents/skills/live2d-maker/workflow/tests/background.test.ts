@@ -154,13 +154,16 @@ test('取消总调度会终止实际管线子进程及其工具进程，保留�
   for (const path of Object.values(f.inputs)) assert.equal(await readFile(path, 'utf8'), 'upstream');
 });
 
-test('real background workers inherit the saved live setting without expanding a narrow range', { skip: process.platform === 'win32' }, async t => {
+test('real background workers reject --live and inherit a saved live setting without expanding a narrow range', { skip: process.platform === 'win32' }, async t => {
   const f = await fixture(t), previous = process.env.QT_QPA_PLATFORM;
-  await saveRun(f.task, await configureRun({ name: f.name, dir: f.dir, standard: true }, f.task));
+  const base = await configureRun({ name: f.name, dir: f.dir, standard: true }, f.task);
+  await saveRun(f.task, base);
   process.env.QT_QPA_PLATFORM = 'offscreen'; t.after(() => { if (previous === undefined) delete process.env.QT_QPA_PLATFORM; else process.env.QT_QPA_PLATFORM = previous; });
+  await assert.rejects(startBackground({ ...f.options, live: true }), /--live.*暂不可用/);
   for (const live of [true, false]) {
-    await saveRun(f.task, await configureRun({ ...f.options, live }, f.task));
-    await assert.rejects(startBackground({ ...f.options, live: !live }), /执行参数/);
+    const narrow = await configureRun(f.options, f.task);
+    await saveRun(f.task, { ...narrow, live });
+    await assert.rejects(startBackground({ ...f.options, live: !live }), live ? /执行参数/ : /--live.*暂不可用/);
     await startBackground(f.options);
     await until(async () => !(await taskStatus(f.options)).lockHeld);
     const status = await taskStatus(f.options);

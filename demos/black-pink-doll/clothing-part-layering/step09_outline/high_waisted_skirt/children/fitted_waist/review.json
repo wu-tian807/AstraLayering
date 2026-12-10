@@ -1,0 +1,38 @@
+{
+  "groupId": "high_waisted_skirt/fitted_waist",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。先以纯衣服原图确认贴腰片归属，再用整图叠加、局部叠加、2 倍边缘图及独显逐段核对。原图坐标约 x1084–1650、y1628–1640 的腰口沿白衬衣下缘，两侧沿短外套前襟内缘收束。约 y1993–2024 的左右下缘沿固定横向束边与短裙褶根的交界收住。前中约 x1278–1462 的下伸轮廓保留系带槽布底和两侧布边，槽侧在长带尾遮挡处连续，末端约 y2178–2218 与低位上道横绕带短搭。结环环内及交叉带间露出的是腰片布底，眼圈、结环、带尾及低位横绕带作为前方独立附件处理。未发现误包人体、可见衣片遗漏、需补开的真实开口或薄纱覆盖问题。note 已交代腰口、前后回转、槽边穿插、与外套及短裙褶根的关系和随动。父完成稿包含候选，范围检测越界样本为 0，无须扩大父稿。无返修项。",
+      "candidateHash": "eadcf33d2730db6794fe9ea54c6539b568caa9f397f1d67109e9977b2ea5eba7",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/previews/2026-12-05T05-47-48-312Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/previews/2026-12-05T05-47-48-312Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/high_waisted_skirt.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/previews/2026-12-05T05-47-48-312Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/previews/2026-12-05T05-47-48-312Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/fitted_waist/previews/2026-12-05T05-47-48-312Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:37:24.085Z"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "groupId": "hair/bangs/lock_right",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已按原图坐标放大核对深色右额发面与银白束下方单独露出的暗尖。父范围检测为零越界。父内可修处：① 根肩临近银白束的上弧（约 x1243–1292、y329–354），候选弧顶略低，留下一条可见根肩轮廓。沿黑弧靠侧发的一缘微向上、向画面左移，接在黑弧实际碰到银白束的位置。② 中央银白弯束左侧的长接缝（约 x1268–1327、y365–580），红边局部落在暗发一侧，留下紧贴银白的暗缘。把内凹曲线向银白方向贴回实际压叠分界。分界折到银白长尖背后时，顺沿暗发与银灰面相接的窄边到约 (1348,681)，保留折点，再沿银白长尖斜边收至约 (1315,722)。③ 银白尖下的独立暗尖（约 x1322–1368、y699–737），上缘画成近直斜线，局部漏掉紧贴银白下缘的暗色窄带。沿银白下轮廓向上贴回真实弧线并保留对角的尖点，底边沿暗色与肤色的交界，保留银白尖造成的分隔。上游范围限制：同位置叠父稿确认，画面左侧连续黑缝中段（约 y445–510）部分线宽在父线的侧发一侧。最左发尖在外眼角上方（约 x1115、y742），真实黑线继续下抵眼线交会处，父稿与子稿均提前收尖，真实尖端低于父范围。额前两道肤色开口与靠中线细尖根部也沿用父边（开口顶约 (1186,605)、(1239,567)，细缝顶约 (1274,669)），父边把开口顶略向下磨平，细尖斜边局部进到粉肤色。上游修范围时按两侧发线外缘和实际折角重定开口，尖端保留到真实交会，并排除粉色投影。当前返修先落实父内三处接缝与根肩偏差。",
+      "candidateHash": "fa126116402dd22bc4c16c2e75f61dfd98776fdead639e3c5cccc05792129503",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T08-29-59-823Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:05:28.502Z",
+      "repairedCandidateHash": "bdd6319e7236bcb9e7183fb917e8dd8e944f6525ea4d469247a5da4e3ab1f5c3"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "已按角色右额（画面左侧）核对连续深色主发面、眉眼上方各发尖及银白长尖下再次露出的独立深灰尖。候选四倍范围检查无父外采样。原图坐标下有以下返修处。\n1. 中央银白弯束左侧压缝，从根肩下方到下端交接（约 x1268–1330、y345–579），候选局部贴到黑边的银白侧，尤其中段 red edge 与黑线靠深色发面一侧的可辨边有间隔。向深色主面小幅收回，沿银白束遮住本件的实际分界走，转入下方银白宽束时保留折转。\n2. 银白长尖下方独立深灰尖的上接缝（约 x1323–1352、y698–718）被候选用较直的弧段接顺，局部扫入压在前面的银白束下沿黑线。沿参考中白束下缘朝深灰尖的一侧重走，保留两端交点与实际弧度。独立露出范围、深灰尖与粉肤的下缘及独立尖端应保留。\n3. 贴上睫毛的中间细梢（约 x1218–1231、y711–718），候选末端呈向画面右下伸出的折尖，参考在黑色上睫毛处为较钝的灰发收梢。收回末端右角，按灰发在睫毛上消失的弧线闭合。其左邻最外发尖至第一个肤色开口的下斜边（约 x1126–1161、y688–741）局部包入黑色轮廓外的粉肤阴影，应向发面收回到清晰黑线外缘。同块父稿 edge 显示后二处允许向内收。\n4. 上根与外侧深发的分界（约 x1240–1274、y331–350）有一小段清晰暗线从斜弧提前转平，候选与父稿用了更低、更顺的弧，漏掉上线靠外侧的宽度。已在同一 4× 局部叠加父稿，可靠暗线的外段在父轮廓之外，属上游范围限制。画面左侧长缝靠下段（约 x1112–1121、y565–675）同样有黑线外侧略超出父界。父外漏线应记录为上游限制，当前稿在父内先修上述遮挡缝与发尖。其余已核对两处眉部肤色开口、细长岔口、尖端及外侧长缝，保留各开口和连续根面，粉肤投影留在轮廓外。",
+      "candidateHash": "bdd6319e7236bcb9e7183fb917e8dd8e944f6525ea4d469247a5da4e3ab1f5c3",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/bangs/children/lock_right/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-7.png"
+        },
+        {
+          "source": "part-layering/parts/hair/bangs.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/bangs/children/lock_right/previews/2026-12-05T09-12-12-148Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:18:08.906Z",
+      "repairedCandidateHash": "345036baf55c792fde9f647d3f530f6e95a817e1cc4b197a1d9758db38981732"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "groupId": "skirt_lacing/left_bow_loop",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考局部显示，角色左侧（图右）结环由结头侧下方伸出的两臂及外下方折返段组成。环孔透出裙腰面，底端可见贴腰横束边。本片覆盖两臂和折返段，保留真实环孔。靠中槽的一侧沿回环与同侧长尾的交界收边，根部保留结头和横带下的短搭接。整体叠加及覆盖整个结环的三倍局部叠加、红色边缘图和独显均已核对。note 所述相邻分界、前后关系和随动与参考相符。父范围检查通过，越界采样为 0。\n上游限制：外展臂图右外缘中段，约 x=1480–1546、y=1805–1897，红边沿原图黑色轮廓的内侧，局部留有约 2–4 像素的窄边。父稿该段边缘与子稿同线，补齐需先将父稿该段外弧贴回参考轮廓，再同步子稿。此项不要求当前子稿越界返修。",
+      "candidateHash": "bb987c26fd69ebd4809b12db9885e575fe503a3c3cb8987ba9f261300e3d403a",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/previews/2026-12-05T05-57-21-598Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/previews/2026-12-05T05-57-21-598Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/previews/2026-12-05T05-57-21-598Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/previews/2026-12-05T05-57-21-598Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_loop/previews/2026-12-05T05-57-21-598Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:44:09.802Z"
+    }
+  ]
+}

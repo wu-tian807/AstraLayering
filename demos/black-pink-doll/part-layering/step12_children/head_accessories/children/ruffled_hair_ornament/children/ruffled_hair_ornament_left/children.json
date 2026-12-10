@@ -1,0 +1,18 @@
+{
+  "groupId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left",
+  "groups": [
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/front_flap",
+      "kind": "part",
+      "name": "front_flap",
+      "note": "靠角色左侧扎点的深色前饰片。上缘在外展褶面之上露出，外侧折线和下缘可连续追踪，压在浅色褶面前方，靠头一侧被侧发遮住。整片连同自身折痕和明暗跟随扎点转动、俯仰，在褶面局部弯曲时维持根部的覆盖。"
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_left/ruffled_panel",
+      "kind": "part",
+      "name": "ruffled_panel",
+      "note": "由同一扎点向画面右侧展开的整片褶面，包含上下翻折、浅色布面和贴随其外缘的深色包边。内缘在前饰片和同侧侧发之后，下缘位于马尾之前。外侧斜线与凹口对应同一褶面的翻折，褶面与包边共同随扎点转动和俯仰，外展区域可相对固定端用同一网格局部弯曲。"
+    }
+  ],
+  "note": "当前节点是角色左侧马尾扎点的一件完整发饰。放大参考可沿靠头深色饰片的折线和下缘辨认其与外展褶面的叠压分界，因此两者各承担一个直属制作单元。两件组成均有可见区域，局部被侧发遮住的内缘随各自实体保留搭接。"
+}

@@ -1,0 +1,39 @@
+{
+  "image": "clothing-raster-layering/step01/workspace/independent-review/evidence-right-tab.png",
+  "reference": "clothing-part-layering/references/clothing.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "clothing-raster-layering/step01/review-01-evidence/right-tab/marked.png",
+  "manifest": "clothing-raster-layering/step01/review-01-evidence/right-tab/regions.json",
+  "regions": [
+    {
+      "id": "R15",
+      "bounds": [
+        1880,
+        2175,
+        224,
+        258
+      ],
+      "layers": [
+        "033  right_skirt_buckle_tabs/upper_buckle_tab",
+        "073  right_skirt_buckle_tabs/upper_buckle_tab",
+        "034  right_sleeve_buckle_strap"
+      ],
+      "description": "同一承托片的短桥与前片拼成后，上部暗布仍能看见闭合多边形拼缝及明暗突变。",
+      "crop": [
+        1862,
+        2157,
+        260,
+        294
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-01-evidence/right-tab/R15-current.png",
+        "reference": "clothing-raster-layering/step01/review-01-evidence/right-tab/R15-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-01-evidence/right-tab/R15-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

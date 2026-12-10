@@ -9,6 +9,8 @@ if (typeof command !== 'string' || !command.startsWith('node --')) {
   throw new Error('Expected a Node test script in ' + join(cwd, 'package.json'));
 }
 const args = ['--test-timeout=120000', ...command.slice(5).split(/\s+/)];
+// Chromium software rendering can saturate a hosted runner across test files.
+if (script === 'test:web') args.unshift('--test-concurrency=2');
 // Keep Linux workflow cleanup. Node 24 can hit a libuv assertion when forced to exit on Windows.
 if (process.platform === 'linux' && script === 'test') args.unshift('--test-force-exit');
 const child = spawn(process.execPath, args, { cwd, stdio: 'inherit' });

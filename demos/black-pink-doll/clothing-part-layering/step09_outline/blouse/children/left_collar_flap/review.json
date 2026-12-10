@@ -1,0 +1,62 @@
+{
+  "groupId": "blouse/left_collar_flap",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "仅需局部返修左翻领靠中央缺口至胸结结头旁的内侧斜缘，保留现有整片轮廓和部件结构。纯衣服原图及 3 倍边缘叠加（裁区 [1355,895,350,275]）显示，约 x1405–1460、y1020–1085 段的红线向中央偏离白翻领的深色接缝，尤其在黑色结头右上方，把接缝外侧可见的灰紫色肩胸布面卷入了领片。请把这段曲线向领片内侧收回，沿原图中从中央短缺口斜向结头右上方的深色接缝走线，再顺接已有下弧。保留确实受遮挡处的短搭接。该修正位于父轮廓内，无上游限制。",
+      "candidateHash": "f8d713a4c0beb1ed6d9295857626b47f6c8328bfdacb568f89735635dc254504",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T05-44-35-869Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T05-44-35-869Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T05-44-35-869Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T05-44-35-869Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:30:51.735Z",
+      "repairedCandidateHash": "d14f8eb031476bfa0ea9dcdd9047051048f7c2cd2725aa9229f8ca96b8ce3495"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮，blouse/left_collar_flap。先在纯衣服参考确认图右白翻领从黑色颈带下弧接至肩前，外端圆收，固定方形贴面完整位于领片内部。整体叠加与 3 倍边缘图逐段核对了领根和中央短缺口（约 x1380–1516、y910–980）、外肩上缘及向下转折（约 x1512–1665、y910–1020）、外端和下弧（约 x1439–1690、y1059–1141）。候选覆盖可见领片及折边，中央短缺口保留，邻接的肩胸、颈带和胸结仍可辨。此片无独立附件、薄纱或内部真实开孔。独显为连续单片，父组包含检查为 0 个越界采样，无已确认的父内返修点或需扩大父稿的可见缺漏。note 已交代领根在颈带前幅后、下弧在肩胸与胸结展开片根部前，以及领根和贴面的随动关系、必要隐藏搭接。",
+      "candidateHash": "d14f8eb031476bfa0ea9dcdd9047051048f7c2cd2725aa9229f8ca96b8ce3495",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T07-12-00-615Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T07-12-00-615Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T07-12-00-615Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/left_collar_flap/previews/2026-12-05T07-12-00-615Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:33:23.141Z"
+    }
+  ]
+}

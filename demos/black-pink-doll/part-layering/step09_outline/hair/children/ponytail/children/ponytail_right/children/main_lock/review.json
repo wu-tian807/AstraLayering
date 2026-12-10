@@ -1,0 +1,108 @@
+{
+  "groupId": "hair/ponytail/ponytail_right/main_lock",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。已放大核对发饰下根部、粉挑染侧发遮挡、上段与后层外束接缝、中段长开隙、肩臂遮挡、外束回弯交接及下段开口和长梢。候选四倍范围检查无父外采样。以下坐标为原图像素。\n1. 发根约 x911–986、y759–778，顶部红边多处落在黑褶边线的银灰侧，沿褶边底部的实际弧线补足漏下的交界线宽，保留靠侧发处的小折口。上段左边约 x912–919、y780–1035，主束在右、后层外束在左，红边部分沿深色束间线中部走，向画面左侧对准该线外缘，接入开隙上端的尖角。\n2. 中段长开隙的右岸约 y1060–1310，参考中从其左侧的透明开隙到右侧的灰紫主束之间，还有一条连续、上宽下窄的可见灰紫边带；候选切在边带靠内的深色带上。相同裁区叠加父稿，父稿孔的右岸沿同一内切线，这段边带主要受上游范围限制。保留真实开隙，父内按确认的线外缘修足，父外欠覆随上游调整。\n3. 下方开口顶点目前约 (863,1427)，提前向上挖入连续发面，参考中约 (860,1448) 的短斜分界才是可见开口上端；候选在父内可将顶点下移到该短斜边，沿其向右下接回宽主束下缘，去掉当前尖高的窄楔和左岸折钩。开口右岸约 y1480–1598 的红边贴发色内侧，沿宽主束朝开口的一侧补足灰黑线宽至贴臂交点，仅补至父内可用范围；父稿的孔缘在这一段也有沿线内侧走的局部限制。开口左岸与回弯长梢底部约 y1510–1674，按参考深线朝孔或背景的外缘逐段复贴，保留长梢外弧及碰臂处收尖，避免把孔中的透明残色计入发面。贴肩臂一侧按银灰发面与皮肤的遮挡线收口，保持与下方两处交点的转向。",
+      "candidateHash": "7d2f263d57dc94accc516e5e89af25900962defe00f618334a265875c15d0f4c",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/hair/ponytail/ponytail_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/hair/ponytail/ponytail_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-8.png"
+        },
+        {
+          "source": "part-layering/parts/hair/ponytail/ponytail_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T10-52-10-750Z-9.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:07:36.160Z",
+      "repairedCandidateHash": "f2abd14651f7a1c7625d1c0fc13c4d8f68960e5cbfdde8bce89127421d223e5c"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。已放大核对画面左侧右马尾主束的褶边下根部、侧发遮挡、上段束间接缝、中段长开隙、贴肩臂遮挡、外束回弯交接、下方开口及长梢碰臂尖端。候选在父范围内，未检出父外采样。以下为原图像素。\n1. 发根靠侧发的小折口约 (986,761–768)。放大 edge 可见候选把灰紫发根的短凸起拉成细针尖，最高点扎进上方黑色遮挡线。把尖端下收约 3–4 px，到参考中灰紫凸起的圆折处，再接向下的侧发遮挡分界。褶边下弧和上段左侧与后层外束的线位已基本贴合，保留两处接缝的走向。\n2. 下方开口的顶角约 (863,1447)。候选已移到短斜线附近，但 4 倍叠图中顶点仍微微上探到斜线上方的连续发面，形成约 1–2 px 的尖刺。将顶点下收至短斜分界朝孔的一侧，保留向右下转入宽主束下缘的折角。开口两岸保持分离，贴臂处保留宽束收口与长梢尖端两个交点。\n3. 同区父稿叠图确认，中段长开隙右岸约 y1060–1310 仍有一条连续的灰紫外缘带落在父稿孔内，父稿与候选在该段共用偏内的边界。下孔右岸约 y1490–1590 及长梢下方外弧约 y1630–1668 也局部共用落在线宽内的父缘。以上为上游限制，父内修正前两处时保留真实开隙与回弯长梢，父外线宽随父范围修正。",
+      "candidateHash": "f2abd14651f7a1c7625d1c0fc13c4d8f68960e5cbfdde8bce89127421d223e5c",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/hair/ponytail/ponytail_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-7.png"
+        },
+        {
+          "source": "part-layering/parts/hair/ponytail/ponytail_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/hair/children/ponytail/children/ponytail_right/children/main_lock/previews/2026-12-05T11-18-28-270Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:29:44.417Z",
+      "repairedCandidateHash": "7334ab6f2011f38bf8831a0feb086207ff9c165fb1e7486f9e64d55cc882424c"
+    }
+  ]
+}

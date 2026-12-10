@@ -1,0 +1,1201 @@
+{
+  "version": 3,
+  "kind": "deformer-tree",
+  "deformers": [
+    {
+      "id": "headRoll",
+      "kind": "rotation",
+      "name": "头部滚转 Z",
+      "parent": null,
+      "pivot": [
+        1348.5,
+        874
+      ]
+    },
+    {
+      "id": "warp/xy/face-base",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1030,
+        438,
+        1653.3333333333333,
+        1109.8444444444444
+      ]
+    },
+    {
+      "id": "warp/xy/eye-right",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1040,
+        660,
+        1404.4444444444443,
+        915.5555555555555
+      ]
+    },
+    {
+      "id": "warp/xy/eye-left",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1300,
+        660,
+        1633.3333333333333,
+        915.5555555555555
+      ]
+    },
+    {
+      "id": "warp/xy/brow-right",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1055,
+        589,
+        1412,
+        734
+      ]
+    },
+    {
+      "id": "warp/xy/brow-left",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1268,
+        586,
+        1584.6666666666667,
+        734
+      ]
+    },
+    {
+      "id": "warp/xy/mouth",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1190,
+        830,
+        1496.6666666666667,
+        1005
+      ]
+    },
+    {
+      "id": "warp/xy/ear-right",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1075,
+        724,
+        1233.888888888889,
+        930.6666666666666
+      ]
+    },
+    {
+      "id": "warp/xy/ear-left",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1450,
+        720,
+        1616.111111111111,
+        936.6666666666666
+      ]
+    },
+    {
+      "id": "warp/character:face/eyes/eye_left/lower_eyelashes",
+      "kind": "warp",
+      "parent": "warp/xy/eye-left",
+      "bbox": [
+        1402,
+        774.8888888888889,
+        1568.2222222222222,
+        884.5555555555555
+      ]
+    },
+    {
+      "id": "warp/jaw/line",
+      "kind": "warp",
+      "parent": "warp/xy/face-base",
+      "bbox": [
+        1106,
+        468,
+        1590,
+        995.65
+      ]
+    },
+    {
+      "id": "warp/jaw/mask",
+      "kind": "warp",
+      "parent": "warp/xy/face-base",
+      "bbox": [
+        1125,
+        802,
+        1570,
+        1035
+      ]
+    },
+    {
+      "id": "warp/bangs/dark",
+      "kind": "warp",
+      "parent": "warp/bangs/yaw",
+      "bbox": [
+        902,
+        287.22222222222223,
+        1437.4444444444443,
+        862.2222222222222
+      ]
+    },
+    {
+      "id": "warp/bangs/silver",
+      "kind": "warp",
+      "parent": "warp/bangs/yaw",
+      "bbox": [
+        1298,
+        313.3888888888889,
+        1714.6666666666667,
+        844.6388888888889
+      ]
+    },
+    {
+      "id": "warp/bangs/center",
+      "kind": "warp",
+      "parent": "warp/bangs/yaw",
+      "bbox": [
+        1199.4444444444443,
+        272.55555555555554,
+        1488.3333333333333,
+        847
+      ]
+    },
+    {
+      "id": "warp/bangs/yaw",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        942.4166666666666,
+        260,
+        1691,
+        857.0370370370371
+      ]
+    },
+    {
+      "id": "warp/side-hair/dark",
+      "kind": "warp",
+      "parent": "warp/side-hair/yaw",
+      "bbox": [
+        682.5555555555555,
+        199.06666666666666,
+        1413.6666666666667,
+        1138.9333333333334
+      ]
+    },
+    {
+      "id": "warp/side-hair/silver",
+      "kind": "warp",
+      "parent": "warp/side-hair/yaw",
+      "bbox": [
+        1284.0555555555557,
+        252.66666666666666,
+        2000.888888888889,
+        1119.3333333333333
+      ]
+    },
+    {
+      "id": "warp/side-hair/yaw",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        676.0833333333334,
+        213.33333333333334,
+        2014.9166666666667,
+        1146.6666666666667
+      ]
+    },
+    {
+      "id": "warp/back-hair/yaw",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        930.75,
+        247.11111111111111,
+        1740.5,
+        1074.6666666666667
+      ]
+    },
+    {
+      "id": "warp/remaining/short-dark",
+      "kind": "warp",
+      "parent": "warp/side-hair/yaw",
+      "bbox": [
+        931.3333333333334,
+        291,
+        1406.4722222222222,
+        978.7777777777778
+      ]
+    },
+    {
+      "id": "warp/remaining/short-silver",
+      "kind": "warp",
+      "parent": "warp/side-hair/yaw",
+      "bbox": [
+        1260.75,
+        274,
+        1777.5,
+        979.5555555555555
+      ]
+    },
+    {
+      "id": "warp/remaining/ahoge",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1157.9259259259259,
+        114.96296296296296,
+        1569.7777777777778,
+        368.2962962962963
+      ]
+    },
+    {
+      "id": "warp/remaining/tail-right",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        688.3333333333334,
+        555,
+        1084.4444444444443,
+        1747.7777777777778
+      ]
+    },
+    {
+      "id": "warp/remaining/tail-left",
+      "kind": "warp",
+      "parent": "headRoll",
+      "bbox": [
+        1623.7777777777778,
+        555,
+        2002.6666666666667,
+        1747.7777777777778
+      ]
+    },
+    {
+      "id": "warp/accessory/clip-upper",
+      "kind": "warp",
+      "parent": "warp/bangs/silver",
+      "bbox": [
+        1455,
+        423.6666666666667,
+        1655,
+        689.6666666666666
+      ]
+    },
+    {
+      "id": "warp/accessory/clip-lower",
+      "kind": "warp",
+      "parent": "warp/bangs/silver",
+      "bbox": [
+        1481.888888888889,
+        540.4444444444445,
+        1643.5555555555557,
+        778.2222222222222
+      ]
+    },
+    {
+      "id": "warp/accessory/ruffle-right",
+      "kind": "warp",
+      "parent": "warp/side-hair/dark",
+      "bbox": [
+        722.8888888888889,
+        401.3333333333333,
+        1125.5555555555557,
+        865.3333333333334
+      ]
+    },
+    {
+      "id": "warp/accessory/ruffle-left",
+      "kind": "warp",
+      "parent": "warp/side-hair/silver",
+      "bbox": [
+        1598,
+        398.1111111111111,
+        1959.7777777777778,
+        864.7777777777778
+      ]
+    },
+    {
+      "id": "pitch/0",
+      "kind": "warp",
+      "parent": "warp/bangs/dark",
+      "bbox": [
+        902,
+        287.22222222222223,
+        1411.111111111111,
+        772.7777777777778
+      ]
+    },
+    {
+      "id": "pitch/1",
+      "kind": "warp",
+      "parent": "warp/bangs/silver",
+      "bbox": [
+        1298,
+        325.19444444444446,
+        1714.6666666666667,
+        762
+      ]
+    },
+    {
+      "id": "pitch/2",
+      "kind": "warp",
+      "parent": "warp/bangs/center",
+      "bbox": [
+        1199.4444444444443,
+        284.77777777777777,
+        1482.7777777777778,
+        749.2222222222222
+      ]
+    },
+    {
+      "id": "pitch/3",
+      "kind": "warp",
+      "parent": "warp/side-hair/dark",
+      "bbox": [
+        891.4444444444445,
+        181.33333333333331,
+        1403.2222222222222,
+        1090.1666666666667
+      ]
+    },
+    {
+      "id": "pitch/4",
+      "kind": "warp",
+      "parent": "warp/side-hair/silver",
+      "bbox": [
+        1284.0555555555557,
+        248.33333333333334,
+        1772.3333333333333,
+        1093.3333333333333
+      ]
+    },
+    {
+      "id": "pitch/5",
+      "kind": "warp",
+      "parent": "warp/back-hair/yaw",
+      "bbox": [
+        930.75,
+        242.88888888888889,
+        1740.5,
+        1066.2222222222222
+      ]
+    },
+    {
+      "id": "pitch/6",
+      "kind": "warp",
+      "parent": "warp/remaining/short-dark",
+      "bbox": [
+        939.9722222222222,
+        239.41666666666669,
+        1406.4722222222222,
+        927.1944444444445
+      ]
+    },
+    {
+      "id": "pitch/7",
+      "kind": "warp",
+      "parent": "warp/remaining/short-silver",
+      "bbox": [
+        1260.75,
+        256.3611111111111,
+        1767.75,
+        926.6388888888889
+      ]
+    },
+    {
+      "id": "pitch/8",
+      "kind": "warp",
+      "parent": "warp/remaining/ahoge",
+      "bbox": [
+        1168.2222222222222,
+        114.96296296296296,
+        1569.7777777777778,
+        319.037037037037
+      ]
+    },
+    {
+      "id": "pitch/9",
+      "kind": "warp",
+      "parent": "warp/remaining/tail-right",
+      "bbox": [
+        705.5555555555555,
+        523.6111111111111,
+        1084.4444444444443,
+        1716.388888888889
+      ]
+    },
+    {
+      "id": "pitch/10",
+      "kind": "warp",
+      "parent": "warp/remaining/tail-left",
+      "bbox": [
+        1606.5555555555557,
+        555,
+        1985.4444444444443,
+        1685
+      ]
+    },
+    {
+      "id": "pitch/11",
+      "kind": "warp",
+      "parent": "warp/accessory/clip-upper",
+      "bbox": [
+        1455,
+        453.22222222222223,
+        1648.3333333333333,
+        608.3888888888889
+      ]
+    },
+    {
+      "id": "pitch/12",
+      "kind": "warp",
+      "parent": "warp/accessory/clip-lower",
+      "bbox": [
+        1481.888888888889,
+        576.1111111111111,
+        1643.5555555555557,
+        695
+      ]
+    },
+    {
+      "id": "pitch/13",
+      "kind": "warp",
+      "parent": "warp/accessory/ruffle-right",
+      "bbox": [
+        722.8888888888889,
+        420.6666666666667,
+        1125.5555555555557,
+        807.3333333333334
+      ]
+    },
+    {
+      "id": "pitch/14",
+      "kind": "warp",
+      "parent": "warp/accessory/ruffle-left",
+      "bbox": [
+        1598,
+        417.55555555555554,
+        1959.7777777777778,
+        806.4444444444445
+      ]
+    },
+    {
+      "id": "corners/0",
+      "kind": "warp",
+      "parent": "pitch/0",
+      "bbox": [
+        1060,
+        300,
+        1376,
+        760
+      ]
+    },
+    {
+      "id": "corners/1",
+      "kind": "warp",
+      "parent": "pitch/1",
+      "bbox": [
+        1348,
+        337,
+        1648,
+        762
+      ]
+    },
+    {
+      "id": "corners/2",
+      "kind": "warp",
+      "parent": "pitch/2",
+      "bbox": [
+        1255,
+        297,
+        1455,
+        737
+      ]
+    },
+    {
+      "id": "corners/3",
+      "kind": "warp",
+      "parent": "pitch/3",
+      "bbox": [
+        975,
+        270,
+        1351,
+        1068
+      ]
+    },
+    {
+      "id": "corners/4",
+      "kind": "warp",
+      "parent": "pitch/4",
+      "bbox": [
+        1336,
+        270,
+        1710,
+        1050
+      ]
+    },
+    {
+      "id": "corners/5",
+      "kind": "warp",
+      "parent": "pitch/5",
+      "bbox": [
+        990,
+        264,
+        1701,
+        1024
+      ]
+    },
+    {
+      "id": "corners/6",
+      "kind": "warp",
+      "parent": "pitch/6",
+      "bbox": [
+        1035,
+        291,
+        1346,
+        910
+      ]
+    },
+    {
+      "id": "corners/7",
+      "kind": "warp",
+      "parent": "pitch/7",
+      "bbox": [
+        1329,
+        274,
+        1680,
+        909
+      ]
+    },
+    {
+      "id": "corners/8",
+      "kind": "warp",
+      "parent": "pitch/8",
+      "bbox": [
+        1230,
+        122,
+        1508,
+        312
+      ]
+    },
+    {
+      "id": "corners/9",
+      "kind": "warp",
+      "parent": "pitch/9",
+      "bbox": [
+        740,
+        555,
+        1050,
+        1685
+      ]
+    },
+    {
+      "id": "corners/10",
+      "kind": "warp",
+      "parent": "pitch/10",
+      "bbox": [
+        1641,
+        555,
+        1951,
+        1685
+      ]
+    },
+    {
+      "id": "corners/11",
+      "kind": "warp",
+      "parent": "pitch/11",
+      "bbox": [
+        1495,
+        468,
+        1615,
+        601
+      ]
+    },
+    {
+      "id": "corners/12",
+      "kind": "warp",
+      "parent": "pitch/12",
+      "bbox": [
+        1525,
+        588,
+        1622,
+        695
+      ]
+    },
+    {
+      "id": "corners/13",
+      "kind": "warp",
+      "parent": "pitch/13",
+      "bbox": [
+        739.6666666666666,
+        440,
+        1092,
+        788
+      ]
+    },
+    {
+      "id": "corners/14",
+      "kind": "warp",
+      "parent": "pitch/14",
+      "bbox": [
+        1598,
+        437,
+        1959.7777777777778,
+        787
+      ]
+    },
+    {
+      "id": "source/744d3b6b-6492-497d-a2e9-2b0feb89840c",
+      "kind": "warp",
+      "bbox": [
+        1191,
+        875,
+        1507,
+        1097
+      ],
+      "parent": null
+    },
+    {
+      "id": "source/22a97945-4cbd-4e80-9021-c84efbfa2c39",
+      "kind": "warp",
+      "bbox": [
+        1519,
+        754,
+        1615,
+        892
+      ],
+      "parent": "warp/xy/ear-left"
+    },
+    {
+      "id": "source/7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b",
+      "kind": "warp",
+      "bbox": [
+        1083,
+        757,
+        1173,
+        888
+      ],
+      "parent": "warp/xy/ear-right"
+    },
+    {
+      "id": "source/6602669b-f0ef-4fa4-9927-8af912b80032",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        468,
+        1590,
+        987
+      ],
+      "parent": "warp/xy/face-base"
+    },
+    {
+      "id": "source/d9adc1cf-8989-448b-9558-992dd2e1e21f",
+      "kind": "warp",
+      "bbox": [
+        1309,
+        885,
+        1383,
+        952
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/d4b06539-338d-4189-b21b-b98a26c9aa92",
+      "kind": "warp",
+      "bbox": [
+        1316,
+        898,
+        1376,
+        922
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/8829ef52-671d-4376-839f-5ab6041e85dc",
+      "kind": "warp",
+      "bbox": [
+        1320,
+        923,
+        1373,
+        936
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/b1d43188-5e51-4771-b702-9c42edef9e3a",
+      "kind": "warp",
+      "bbox": [
+        1317,
+        878,
+        1376,
+        893
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/527c273c-abc3-4b34-8283-eb6358a54f34",
+      "kind": "warp",
+      "bbox": [
+        1310,
+        891,
+        1382,
+        923
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/2d97a4df-f8f3-4373-8e80-b68166f92bfd",
+      "kind": "warp",
+      "bbox": [
+        1310,
+        884,
+        1382,
+        893
+      ],
+      "parent": "warp/xy/mouth"
+    },
+    {
+      "id": "source/3ea88526-af44-45ac-b4c1-0140ed68e56d",
+      "kind": "warp",
+      "bbox": [
+        1411,
+        723,
+        1553,
+        826
+      ],
+      "parent": "warp/xy/eye-left"
+    },
+    {
+      "id": "source/e7054177-841a-4096-aed4-f2e766f9bb3b",
+      "kind": "warp",
+      "bbox": [
+        1428,
+        714,
+        1516,
+        826
+      ],
+      "parent": "warp/xy/eye-left"
+    },
+    {
+      "id": "source/739e64ad-e30b-4fcc-9045-a06956e12708",
+      "kind": "warp",
+      "bbox": [
+        1441,
+        738,
+        1454,
+        752
+      ],
+      "parent": "warp/xy/eye-left"
+    },
+    {
+      "id": "source/14a2848e-9087-4348-b714-472c347e860b",
+      "kind": "warp",
+      "bbox": [
+        1512,
+        813,
+        1523,
+        820
+      ],
+      "parent": "warp/character:face/eyes/eye_left/lower_eyelashes"
+    },
+    {
+      "id": "source/e0d71e01-3114-43ef-bb29-d2b86bb2e65f",
+      "kind": "warp",
+      "bbox": [
+        1415,
+        696,
+        1512,
+        717
+      ],
+      "parent": "warp/xy/eye-left"
+    },
+    {
+      "id": "source/de379739-4579-4e90-a7ac-5a070e7868bd",
+      "kind": "warp",
+      "bbox": [
+        1144,
+        724,
+        1274,
+        826
+      ],
+      "parent": "warp/xy/eye-right"
+    },
+    {
+      "id": "source/9c4c0b75-3806-4100-84d0-ed95427cabb5",
+      "kind": "warp",
+      "bbox": [
+        1172,
+        720,
+        1262,
+        831
+      ],
+      "parent": "warp/xy/eye-right"
+    },
+    {
+      "id": "source/f74e8251-342a-488f-8c33-cd1221faba19",
+      "kind": "warp",
+      "bbox": [
+        1189,
+        731,
+        1256,
+        750
+      ],
+      "parent": "warp/xy/eye-right"
+    },
+    {
+      "id": "source/fcdaeac2-ceae-410d-ab10-d240790917b5",
+      "kind": "warp",
+      "bbox": [
+        1166,
+        695,
+        1271,
+        720
+      ],
+      "parent": "warp/xy/eye-right"
+    },
+    {
+      "id": "source/37352e3e-79a9-4647-ad28-23ac4cbd0081",
+      "kind": "warp",
+      "bbox": [
+        1114,
+        710,
+        1279,
+        799
+      ],
+      "parent": "warp/xy/eye-right"
+    },
+    {
+      "id": "source/92d04d71-7369-498e-b450-d300d50919a1",
+      "kind": "warp",
+      "bbox": [
+        1420,
+        618,
+        1529,
+        641
+      ],
+      "parent": "warp/xy/brow-left"
+    },
+    {
+      "id": "source/2ec446b2-7c45-4618-a2cc-4072317b5804",
+      "kind": "warp",
+      "bbox": [
+        1135,
+        624,
+        1264,
+        644
+      ],
+      "parent": "warp/xy/brow-right"
+    },
+    {
+      "id": "source/2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52",
+      "kind": "warp",
+      "bbox": [
+        1409,
+        703,
+        1583,
+        797
+      ],
+      "parent": "warp/xy/eye-left"
+    }
+  ],
+  "parents": {
+    "22a97945-4cbd-4e80-9021-c84efbfa2c39": "source/22a97945-4cbd-4e80-9021-c84efbfa2c39",
+    "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b": "source/7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b",
+    "6602669b-f0ef-4fa4-9927-8af912b80032": "source/6602669b-f0ef-4fa4-9927-8af912b80032",
+    "d9adc1cf-8989-448b-9558-992dd2e1e21f": "source/d9adc1cf-8989-448b-9558-992dd2e1e21f",
+    "d4b06539-338d-4189-b21b-b98a26c9aa92": "source/d4b06539-338d-4189-b21b-b98a26c9aa92",
+    "8829ef52-671d-4376-839f-5ab6041e85dc": "source/8829ef52-671d-4376-839f-5ab6041e85dc",
+    "b1d43188-5e51-4771-b702-9c42edef9e3a": "source/b1d43188-5e51-4771-b702-9c42edef9e3a",
+    "527c273c-abc3-4b34-8283-eb6358a54f34": "source/527c273c-abc3-4b34-8283-eb6358a54f34",
+    "2d97a4df-f8f3-4373-8e80-b68166f92bfd": "source/2d97a4df-f8f3-4373-8e80-b68166f92bfd",
+    "3ea88526-af44-45ac-b4c1-0140ed68e56d": "source/3ea88526-af44-45ac-b4c1-0140ed68e56d",
+    "e7054177-841a-4096-aed4-f2e766f9bb3b": "source/e7054177-841a-4096-aed4-f2e766f9bb3b",
+    "739e64ad-e30b-4fcc-9045-a06956e12708": "source/739e64ad-e30b-4fcc-9045-a06956e12708",
+    "14a2848e-9087-4348-b714-472c347e860b": "source/14a2848e-9087-4348-b714-472c347e860b",
+    "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": "source/e0d71e01-3114-43ef-bb29-d2b86bb2e65f",
+    "de379739-4579-4e90-a7ac-5a070e7868bd": "source/de379739-4579-4e90-a7ac-5a070e7868bd",
+    "9c4c0b75-3806-4100-84d0-ed95427cabb5": "source/9c4c0b75-3806-4100-84d0-ed95427cabb5",
+    "f74e8251-342a-488f-8c33-cd1221faba19": "source/f74e8251-342a-488f-8c33-cd1221faba19",
+    "fcdaeac2-ceae-410d-ab10-d240790917b5": "source/fcdaeac2-ceae-410d-ab10-d240790917b5",
+    "37352e3e-79a9-4647-ad28-23ac4cbd0081": "source/37352e3e-79a9-4647-ad28-23ac4cbd0081",
+    "92d04d71-7369-498e-b450-d300d50919a1": "source/92d04d71-7369-498e-b450-d300d50919a1",
+    "2ec446b2-7c45-4618-a2cc-4072317b5804": "source/2ec446b2-7c45-4618-a2cc-4072317b5804",
+    "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": "source/2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52",
+    "2d3251d0-a5cd-411f-9442-b27687819d26": "warp/jaw/line",
+    "a6ee2982-a1ff-4e2d-bd09-d983e9cb092e": "warp/jaw/mask",
+    "467ebc66-a82b-40df-aa70-90771ed3530e": "warp/xy/face-base",
+    "a72017ec-82d4-4c8c-88cb-c81e3987e151": "corners/0",
+    "f183a91e-910b-4592-92f0-78608a35f9d7": "corners/1",
+    "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee": "corners/2",
+    "7d21ce68-f34f-4e68-be1b-066c61ff3b37": "corners/2",
+    "d07794e5-dc08-46d8-817f-5f8c85856386": "corners/0",
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": "corners/2",
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": "corners/1",
+    "3c83e287-e525-4c9b-baf9-b60059b7deb1": "corners/3",
+    "20ad902d-83f1-4eae-bae8-78ef7c5b1121": "corners/4",
+    "72e46c61-1947-451b-9ced-c52f5104e21c": "corners/5",
+    "082faa35-7954-4793-8873-83ad71ed13f9": "corners/6",
+    "5179c156-476c-4f09-a1c3-845556c41085": "corners/7",
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": "corners/6",
+    "b60eb813-8887-4da1-b182-b15c43cae074": "corners/7",
+    "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33": "corners/8",
+    "45aee463-4f15-4682-ab5a-fb63a93f2b1c": "corners/9",
+    "8663bf4b-d654-40f1-acf6-39dec85c618b": "corners/9",
+    "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68": "corners/10",
+    "b28e7bd9-759f-47b8-aafb-a6e9d698a551": "corners/10",
+    "77fef9ef-da1c-4f8a-86bc-a2bd6d0ce686": "corners/11",
+    "b6786b57-b967-4d8d-a8b7-2f0a85eadd23": "corners/12",
+    "15c98617-2d46-459a-acb9-47dbbbcb2a04": "corners/11",
+    "03d59598-e66a-4a3b-a79c-aac886836272": "corners/12",
+    "30eaf6c2-b6cc-4143-8b00-7b6bc127afb6": "corners/13",
+    "b77dab6f-d734-4587-ad9a-cd25e51f1b5c": "corners/13",
+    "72f41971-0568-42e7-8788-32726f788d72": "corners/14",
+    "4788fb8f-96b0-46fa-acda-39b8c2f4bd41": "corners/14",
+    "f5470601-7556-4156-b946-e84a7dc298e5": "corners/14",
+    "e758a979-b9f1-4b3c-80cb-a199e2e745f2": "corners/13",
+    "744d3b6b-6492-497d-a2e9-2b0feb89840c": "source/744d3b6b-6492-497d-a2e9-2b0feb89840c",
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": "source/37352e3e-79a9-4647-ad28-23ac4cbd0081",
+    "ebf67992-7665-4775-a9d5-bbda09532d68": "source/2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52"
+  },
+  "layerOverrides": {
+    "2d3251d0-a5cd-411f-9442-b27687819d26": {
+      "clip": {
+        "by": [
+          "a6ee2982-a1ff-4e2d-bd09-d983e9cb092e"
+        ],
+        "invert": true
+      }
+    },
+    "467ebc66-a82b-40df-aa70-90771ed3530e": {
+      "clip": {
+        "by": [
+          "744d3b6b-6492-497d-a2e9-2b0feb89840c"
+        ]
+      }
+    },
+    "d07794e5-dc08-46d8-817f-5f8c85856386": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "b60eb813-8887-4da1-b182-b15c43cae074": {
+      "clip": {
+        "by": [
+          "6602669b-f0ef-4fa4-9927-8af912b80032"
+        ]
+      }
+    },
+    "15c98617-2d46-459a-acb9-47dbbbcb2a04": {
+      "clip": {
+        "by": [
+          "f183a91e-910b-4592-92f0-78608a35f9d7"
+        ]
+      }
+    },
+    "03d59598-e66a-4a3b-a79c-aac886836272": {
+      "clip": {
+        "by": [
+          "f183a91e-910b-4592-92f0-78608a35f9d7"
+        ]
+      }
+    },
+    "cf2d1cf5-344c-4da7-8151-4e18350f275e": {
+      "clip": {
+        "by": [
+          "f36c3fe2-08dd-4c53-a529-8cef571b38ea",
+          "65432093-19ab-489e-a45c-d5b5602c2ad2"
+        ]
+      }
+    },
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": {
+      "clip": {
+        "by": [
+          "de379739-4579-4e90-a7ac-5a070e7868bd",
+          "9c4c0b75-3806-4100-84d0-ed95427cabb5"
+        ]
+      }
+    },
+    "ebf67992-7665-4775-a9d5-bbda09532d68": {
+      "clip": {
+        "by": [
+          "3ea88526-af44-45ac-b4c1-0140ed68e56d",
+          "e7054177-841a-4096-aed4-f2e766f9bb3b"
+        ]
+      }
+    },
+    "1a62c8bd-b86b-434e-82a5-e88850257212": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "e12a19df-3ae9-4dbf-bc09-dfe951d76c01": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "fcc7c727-9431-4f6b-8bf3-8888c4b90ca5": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "f6162831-717b-4833-a7a0-a45b9a511736": {
+      "clip": {
+        "by": [
+          "8b3444e2-1936-435a-8fd5-e70b851ab341"
+        ]
+      }
+    },
+    "cd71f960-327a-45d1-88a1-8c8ee55f425f": {
+      "clip": {
+        "by": [
+          "17e06745-d235-456d-9d14-231f413a1a87"
+        ]
+      }
+    },
+    "d1daaf89-6ae8-4af8-8944-88154695bbd0": {
+      "clip": {
+        "by": [
+          "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+        ]
+      }
+    },
+    "8a054adb-c9c4-4d4b-a8bf-fac4c646eac3": {
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8",
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "ce7d6f74-9a62-4b73-8dbf-bc7feafdb067": {
+      "clip": {
+        "by": [
+          "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+          "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+          "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+          "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7",
+          "7cdfbe49-9b40-4e90-8155-a78b3a41aa7c",
+          "9adffade-7ef9-488f-b93c-c1daa3317239"
+        ]
+      }
+    },
+    "8a5d3ee4-336f-4b99-a02c-4aa3c09ea7bd": {
+      "clip": {
+        "by": [
+          "901b9a57-dae3-4b29-9f33-0c70fb657d11",
+          "bcfe87a1-cc17-4fad-ac9f-1b30fa1dac0d",
+          "d8efba0c-cdf4-40c1-8883-8140db95ce61",
+          "2bc15255-9c52-4a74-bf7e-0cf0e7a505e7"
+        ]
+      }
+    },
+    "a40320b5-2415-4d03-918b-bdef17d877de": {
+      "clip": {
+        "by": [
+          "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+          "76d2a9ea-485c-44d8-9133-d876f03316c4",
+          "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+          "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3",
+          "5d3e1ea6-bf6f-4f3b-99c9-fa07dc6ff058",
+          "269a9bed-a8dc-49e9-bf46-a0afd956d732"
+        ]
+      }
+    },
+    "4c41f111-b7ce-470e-a5b1-71cab0ca99f6": {
+      "clip": {
+        "by": [
+          "e01990fa-1b4a-4b11-ad9b-49ef60869460",
+          "76d2a9ea-485c-44d8-9133-d876f03316c4",
+          "0b199a52-e3f6-49c9-abae-3ab8689ff0b8",
+          "51441c0f-f0a9-47c0-9fe4-d4dbab6898d3"
+        ]
+      }
+    },
+    "ee5c5e09-29ea-4868-8081-7f4c38ca7769": {
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "cefe6437-2d69-4291-b824-0d846903f714": {
+      "clip": {
+        "by": [
+          "36db54c0-0470-4087-a62d-ccc6407e6c9a"
+        ]
+      }
+    },
+    "b10e3391-1c37-4ce3-9651-2826e0485b23": {
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8",
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "d727d3b2-4259-4332-a6d4-a1ddcf5d1acf": {
+      "clip": {
+        "by": [
+          "2637084f-cff0-45a2-9dba-201f517f45f8",
+          "16aa224e-de2f-4b54-947d-f208e19ce04f"
+        ]
+      }
+    },
+    "0cf11f68-754e-40b8-bf10-6b9203cc6c7a": {
+      "clip": {
+        "by": [
+          "8761c153-8060-4553-b2ff-29a90f99b90a"
+        ]
+      }
+    },
+    "a7ed4170-036c-4b07-bf94-4fe5ff151d81": {
+      "clip": {
+        "by": [
+          "17e06745-d235-456d-9d14-231f413a1a87"
+        ]
+      }
+    },
+    "59cfbcc7-8841-411a-99dd-9f083ef03187": {
+      "clip": {
+        "by": [
+          "b65ab275-910b-4b1c-9a67-dc1a1352e873"
+        ]
+      }
+    }
+  }
+}

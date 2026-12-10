@@ -170,6 +170,7 @@ export function taskKrita(options: Pick<TaskOptions, 'name' | 'dir' | 'krita'>, 
   return options.krita !== undefined ? options.krita ? resolveInput(options.name, options.krita, options.dir) : undefined : saved?.krita;
 }
 export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
+  if (options.live === true) throw new Error(liveUnavailableMessage);
   const route = taskRoute(options, saved);
   const preparesCharacter = route.from === 'part-layering';
   if (options.standard !== undefined && !preparesCharacter) {
@@ -181,17 +182,21 @@ export function taskPreparationRoute(options: TaskOptions, saved?: TaskRun) {
   const standard = options.standard ?? saved?.standard;
   if (preparesCharacter && standard === undefined) throw new Error(standardChoiceRequired);
   // Previously accepted live runs can resume on their recorded route.
-  if (route.live && standard !== true && (options.live === true || options.standard !== undefined)) {
+  if (route.live && standard !== true && options.standard !== undefined) {
     throw new Error('--live 自动接续头部九轴需要开启 --standard。保留原姿态时可单独指定九轴制作范围。');
   }
   return { ...route, standard };
 }
 
+export const liveUnavailableMessage = '--live 自动接续头部九轴暂不可用：内核已升级至 Cubism 原生原语，头部九轴流程正在迁移中。请先制作至阴影；已有旧任务可使用根目录迁移脚本转换为新版原生原语格式预览。';
 export const liveOptionsMessage = '已有任务请在工作台「执行参数」中保存自动九轴设置，续跑沿用保存值。';
 
 export function taskExecutionRoute(options: TaskOptions, saved?: TaskRun) {
+  if (options.live === true) throw new Error(liveUnavailableMessage);
   if (saved && options.live !== undefined) throw new Error(liveOptionsMessage);
-  return taskPreparationRoute(options, saved);
+  const route = taskPreparationRoute(options, saved);
+  if (route.live && route.to === 'nine-axis') throw new Error(liveUnavailableMessage);
+  return route;
 }
 
 export async function configureRun(options: TaskOptions, directory: string, { execution = false } = {}): Promise<TaskRun> {

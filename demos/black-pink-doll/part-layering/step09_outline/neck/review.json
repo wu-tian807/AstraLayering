@@ -1,0 +1,58 @@
+{
+  "groupId": "neck",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已核对整图、局部参考、blend 和 edge。neck 无父组。颈圈上下两块露出区域应保持分离。上块的下颌遮挡线、两侧发束接缝和颈圈上沿均已定位，下块上缘沿颈圈下沿。返修两处（原图坐标）：① 画面右侧颈圈下角至右肩带内角，约 x=1440–1506、y=1040–1083，红边在斜弧中段切进肤色，清晰的深色外轮廓留在候选外。将该弧向右上方移至靠发束和空隙一侧的线条外缘，保留颈圈下角及肩带内角的转折。② 两肩带内角之间约 x=1192–1506、y=1084–1101，候选下缘额外向胸侧下凹；blend 中可见该弧横穿连续肤色，参考在此只有渐变，没有对应线稿或色块断边。两端保留已确认的肩带内侧交点，收回中部下凹，以两交点之间的颈根接缝作最小闭合，勿沿阴影向胸侧扩张。",
+      "candidateHash": "9db5796f084cd0c5802aaeed47c8517c86b7e576497eb40730fbdb90efce0a39",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T22-59-39-057Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T22-59-39-057Z-2.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:09:21.812Z",
+      "repairedCandidateHash": "b3a7abaf678fcc71feb8b70c5e2a9292af6a90a137e804a98a589bbb83fee041"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，neck 为顶层组。参考局部与 3× blend、4×/8× edge 对照确认颈圈上下为两块独立露出的颈部。上段的下颌尖、双侧竖向遮挡交界及颈圈上沿弧线吻合。下段沿颈圈下沿的弧线吻合，无清晰线稿的颈根接缝以两侧肩带内缘交点定位。\n需修下露区两侧：画面右侧从颈圈右端转向肩带，约 x1465–1506、y1060–1084，候选逐渐向上脱离深色颈肩线，包入线外的浅色遮挡区，临近肩带时形成约 4–5 px 的多余竖段。把中后段向下贴回深线的外缘，保留线宽，终点沿线落到右肩带内缘的实际交角。画面左侧从颈圈左端下方朝左肩带走的弯段，约 x1220–1250、y1046–1070，红边局部穿入深线；沿深线靠外侧浅背景的一缘微调向左上，补足线宽并接回左肩带交角。",
+      "candidateHash": "b3a7abaf678fcc71feb8b70c5e2a9292af6a90a137e804a98a589bbb83fee041",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T23-19-07-219Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T23-19-07-219Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T23-19-07-219Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T23-19-07-219Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/neck/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/neck/previews/2026-12-04T23-19-07-219Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:28:49.603Z",
+      "repairedCandidateHash": "f9a8a9881296cdb0f1161e9d80c647d37c0686e5e60018baace7445519152bbd"
+    }
+  ]
+}

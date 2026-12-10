@@ -1,0 +1,52 @@
+{
+  "groupId": "face/mouth/tongue",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "8 倍参考、blend 与 edge 对照（原图裁窗 x=1310、y=880、宽78、高48）：舌面是上齿下方、深红口腔区下缘的一整片连续浅粉色块，两端止于与深色侧壁及下嘴缘的交点。上缘从中段到画面右端（约 x1340–1374、y900–906）有一段红色候选线落在浅粉色块上方的深红区，请沿粉红与深红的实际交界略向下贴回，并保留右端向下转折；左端沿粉红与深红的斜向交界接回下弧。下弧两端转下后至弧底（约 x1323–1370、y911–921），候选局部压入深红至偏红的下唇描线，弧底尤为明显。请沿粉红舌面与下唇描线靠口内一侧的交界朝舌面收回，保持连续圆弧，并在左右实际会合点收口。下唇描线属于遮挡舌面的嘴缘。已在同一裁窗叠加父稿，父组包住该接缝和可见舌面，范围检查无越界，上述修正均可在父内完成。",
+      "candidateHash": "d98a231d045736cbee3d211f72b6821ee6519d0bbf9426eeafdaf4982066cdea",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/tongue/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T08-37-11-357Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/tongue/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T08-37-11-357Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/mouth.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T08-37-11-357Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:09:36.717Z",
+      "repairedCandidateHash": "6bc13f50132c6ec0e8056811669ac0996d38e4fe59687e22848324633b56eca2"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮在原图 [1310,879,75,47] 区域以 8 倍参考、blend 和 edge 逐段核对。上缘从左侧接点斜升，经中段浅弧到右侧回落，贴合粉红舌面与深红口腔的色块分界。两端在色块分界碰到嘴缘处转入下弧，左右斜段和弧底连续贴合粉红舌面与下唇描线的遮挡接缝，深红至近黑的嘴缘线留在舌面轮廓外。可见舌面为单片连续区域。相同局部的父稿叠加确认可见范围落于父组嘴形内，范围检查无越界。",
+      "candidateHash": "6bc13f50132c6ec0e8056811669ac0996d38e4fe59687e22848324633b56eca2",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/tongue/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T09-16-26-797Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/mouth/children/tongue/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T09-16-26-797Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/mouth.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/mouth/children/tongue/previews/2026-12-05T09-16-26-797Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T09:21:59.908Z"
+    }
+  ]
+}

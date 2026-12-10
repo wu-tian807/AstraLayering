@@ -1,0 +1,73 @@
+{
+  "groupId": "skirt_lower_tier",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服参考独立确认本组是上层短裙下方、白褶内裙前方连续露出的深色长裙层。左侧线环、右侧斜叠片和带扣挂片均在本层前方。长层各卷褶的深色回折面与裙身连续，白褶露出的凹口保留。整体混合图及左右、中部 2 倍边缘图确认主幅宽、垂长及组件覆盖正确，局部返修即可，无需重画整组。本组是顶层节点，无父 SVG。\n1. 两端下摆与白褶交接前的斜弧需贴回参考。左端约 x430–550、y2810–2910，红边在纯衣服外剪影的深色边内侧提前收进，接向第一个卷褶后又略压进白褶。右端约 x2190–2305、y2820–2915，白褶起点至最右尖端之间也有同类偏差，红边斜切了深色外缘，靠卷褶尖又略落到白褶面。按参考的实体边重接两端外弧与深白交点，保留已对齐的中间卷褶和白褶凹口。\n2. 上缘遮挡搭接与 note 需落实。中部约 x1065–1415、y2630–2810 的边缘图中，候选几段沿上层短裙的可见卷边贴线闭合，左侧回钩还穿进参考中露出的深色裙面。右侧约 x1660–1890、y2715–2835，图中粉边下另有连续的深色包边，候选上缘沿粉／深交线穿过。沿参考露出边补齐仅被误切的窄带，并在上层短裙卷边、右侧叠片深色包边及挂片后留短而连续的遮挡搭接。由绘制 agent 在当前 note 补明左裙牌线环跨短裙口并压在本层前，以及本层上缘与上层短裙共用裙根随腰移动、长摆和自身回折面连续随动的关系。",
+      "candidateHash": "b660e162fd008149b9975914b6d7e947d2a91d1b0994503743c4ce476be4ce1e",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-14-42-074Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-14-42-074Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-14-42-074Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-14-42-074Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-14-42-074Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:34:17.270Z",
+      "repairedCandidateHash": "80370bc057853c272ef800bacad3a8a102dd1ed2dfa3200e01ec3a723314d187"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。先从纯衣服参考确认本组为短裙口下、白褶内裙上方横贯左右的深色长外裙，包含连续卷褶和回折面。整体原图叠加、独显及左中右三段 2 倍边缘图确认主幅宽、垂长、中段卷褶和白褶露出凹口正确。短裙卷边、左线环、右斜叠片深色包边及扣带挂片的前后关系与当前 note 一致。当前组无需重画，返修集中在两侧末端。本组无父 SVG。\n两侧外端漏掉了深色长裙在白褶侧边露出的窄回折。图左约 x508–550、y2888–2930，图右约 x2190–2225、y2888–2955。两处 4 倍纯衣服局部均见清楚的实体轮廓：深色窄面在最外卷褶下继续向下，外边直接构成衣服剪影，内边沿明确斜线接到白褶侧缘。2 倍边缘图的红线在这两处都沿前卷褶底部直接接向白褶，留下窄面未覆盖。请从两端的前卷褶下接入这两处窄回折，沿原图外剪影拐点和深白分界收口，保留中段已对齐的卷褶及白褶开露。同步在当前 note 补明两侧窄回折与长摆共同随动，以及它们从前卷褶之后露出、到白褶侧缘的连续分界和所需隐藏搭接。保留同一组控制。",
+      "candidateHash": "80370bc057853c272ef800bacad3a8a102dd1ed2dfa3200e01ec3a723314d187",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-51-37-471Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-51-37-471Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-51-37-471Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-51-37-471Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lower_tier/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lower_tier/previews/2026-12-04T23-51-37-471Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:06:15.846Z",
+      "repairedCandidateHash": "82bacd7fedd6aaa01ae06161f79053556601ae23026f4eea7c6230ffa268f3fb"
+    }
+  ]
+}

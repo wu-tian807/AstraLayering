@@ -1,0 +1,37 @@
+{
+  "image": "clothing-raster-layering/step01/workspace/review02/canvas-solo-038.png",
+  "reference": "clothing-part-layering/references/clothing.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "marked": "clothing-raster-layering/step01/review-02-evidence/underskirt/marked.png",
+  "manifest": "clothing-raster-layering/step01/review-02-evidence/underskirt/regions.json",
+  "regions": [
+    {
+      "id": "R02",
+      "bounds": [
+        570,
+        2226,
+        1600,
+        701
+      ],
+      "layers": [
+        "038  underskirt"
+      ],
+      "description": "白衬裙被盖布面是大段平直等值的灰紫条带，和褶唇不能一一接顺。",
+      "crop": [
+        554,
+        2210,
+        1632,
+        733
+      ],
+      "files": {
+        "current": "clothing-raster-layering/step01/review-02-evidence/underskirt/R02-current.png",
+        "reference": "clothing-raster-layering/step01/review-02-evidence/underskirt/R02-reference.png",
+        "comparison": "clothing-raster-layering/step01/review-02-evidence/underskirt/R02-comparison.png"
+      }
+    }
+  ],
+  "note": "问题及坐标由 reviewer 看图确认后提供；左参考、右当前，局部图含上下文，不改变问题 bounds。"
+}

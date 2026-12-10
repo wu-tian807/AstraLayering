@@ -1,0 +1,92 @@
+{
+  "project": "raster-layering/step01/character-depth.kra",
+  "export": "raster-layering/step01/character-depth.png",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "nodes": 72,
+  "paint_layers": 66,
+  "opening_groups": 3,
+  "native_opening_masks": 3,
+  "node_order_uuid_visibility_raster_and_aperture_equal": true,
+  "reopened_png_rgba_pixels_equal": true,
+  "rgba_sha256": "66a0ac570acf1ad7fc96fe63a90e7579e0ebcfa7e0efa6df650196656c340543",
+  "visible_masks": [
+    "face/mouth | 参考开口",
+    "face/eyes/eye_left | 参考睁眼",
+    "face/eyes/eye_right | 参考睁眼"
+  ],
+  "masks": [
+    {
+      "name": "face/mouth | 参考开口",
+      "type": "transparencymask",
+      "uuid": "{e91a5245-7416-42c4-a59f-85d1af90ad22}",
+      "visible": true,
+      "opacity": 255,
+      "parent": "face/mouth | 开合组",
+      "bounds": [
+        1310,
+        878,
+        73,
+        74
+      ],
+      "mask_box": [
+        1311,
+        887,
+        70,
+        35
+      ],
+      "mask_sha256": "a9f6dc7b344cec8d8ca17be7aae1a10f6238e8ba2f959f411bf84a7fc866dab2"
+    },
+    {
+      "name": "face/eyes/eye_left | 参考睁眼",
+      "type": "transparencymask",
+      "uuid": "{6eada706-6f3b-41d1-b15c-0b3e96499234}",
+      "visible": true,
+      "opacity": 255,
+      "parent": "face/eyes/eye_left | 开合组",
+      "bounds": [
+        1411,
+        714,
+        142,
+        113
+      ],
+      "mask_box": [
+        1411,
+        729,
+        137,
+        97
+      ],
+      "mask_sha256": "174d2e998cd13a15e8a351953c58207847947ccd6ff1dc8e36f2398fc82a341a"
+    },
+    {
+      "name": "face/eyes/eye_right | 参考睁眼",
+      "type": "transparencymask",
+      "uuid": "{504b8214-f69c-4ac4-a44b-9538b445a1db}",
+      "visible": true,
+      "opacity": 255,
+      "parent": "face/eyes/eye_right | 开合组",
+      "bounds": [
+        1144,
+        720,
+        136,
+        111
+      ],
+      "mask_box": [
+        1142,
+        726,
+        134,
+        100
+      ],
+      "mask_sha256": "4e77b2d4b22d58d781425fd308dd5714fc74c379f85b120fb737cc1456633152"
+    }
+  ],
+  "lower_teeth_bounds": [
+    1320,
+    923,
+    53,
+    13
+  ],
+  "local_report_views": 30
+}

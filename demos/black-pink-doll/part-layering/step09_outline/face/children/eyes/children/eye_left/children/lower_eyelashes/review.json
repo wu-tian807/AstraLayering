@@ -1,0 +1,33 @@
+{
+  "groupId": "face/eyes/eye_left/lower_eyelashes",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "在原图 [1499,790,44,44] 的 8 倍参考、blend 和 edge 中逐段核对。候选覆盖画面右侧左眼外下缘红弧的可辨宽度，贴眼白侧凹缘、左端回转、贴肤侧下弧及右端上翘收尖均与参考相符。右端外围为渐淡红晕，未见可确认的额外轮廓。与上睑相连的深色眼尾勾之间保留间隔。相同局部叠加父稿确认归属，范围检查为零越界样本。",
+      "candidateHash": "66af98086b56a9a548e3c650c2758d7456ec650a491fe0287203ce79370e1d3f",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/previews/2026-12-05T10-41-45-895Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/previews/2026-12-05T10-41-45-895Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/previews/2026-12-05T10-41-45-895Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_left.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_left/children/lower_eyelashes/previews/2026-12-05T10-41-45-895Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:00:42.483Z"
+    }
+  ]
+}

@@ -422,7 +422,7 @@ vec4 studioShadowCoord() {
     if (this.canvas.width !== w || this.canvas.height !== h)
       this.renderer.setSize(w, h, false);
     const plan = this.presentation;
-    this.posed = plan?.backend === 'head' || plan?.backend === 'body';
+    this.posed = plan?.backend === 'rig';
     if (this.posed) {
       this.configureCamera(w, h);
       plan.draw();

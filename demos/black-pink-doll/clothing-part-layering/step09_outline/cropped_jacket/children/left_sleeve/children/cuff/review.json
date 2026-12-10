@@ -1,0 +1,38 @@
+{
+  "groupId": "cropped_jacket/left_sleeve/cuff",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "已逐段核对纯衣服参考与候选。图右左腕收口从约 (2467,2499) 的袖外侧折点沿鼓袖斜弧下缘至约 (2196,2629) 的裙侧遮挡边，可见的深色上段、条纹段及红色下段均属于同一连续袖口布面。原图叠加和局部边缘图覆盖完整袖口，外侧收窄边、约 (2512,2615) 的外端转角、下方弧边以及约 (2280,2736) 的入裙点均与参考对应。相邻斜挂片和扣件位于遮挡侧，袖口无另行可见的分离附件或薄纱。独显确认斜向腕孔留空，叠加确认其整体位于裙侧与挂片遮挡之后，与父完成稿的开口一致。note 交代了鼓袖下和裙侧后的搭接、腕前近侧弧缘与腕后远侧回缘的连接和共同随动。父范围检查通过，越界采样为 0。无确定需要修改的问题。",
+      "candidateHash": "23ad1cb977069768180af5aa092d0c0ccc5b20f0f9372168ef5664847e66f117",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/previews/2026-12-05T10-00-59-961Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/previews/2026-12-05T10-00-59-961Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/previews/2026-12-05T10-00-59-961Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/cropped_jacket/left_sleeve.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/previews/2026-12-05T10-00-59-961Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/cropped_jacket/children/left_sleeve/children/cuff/previews/2026-12-05T10-00-59-961Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T10:11:07.382Z"
+    }
+  ]
+}

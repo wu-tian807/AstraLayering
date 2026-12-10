@@ -1,0 +1,97 @@
+{
+  "groupId": "face/eyes/eye_right/sclera",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "已放大参考、blend 和 edge 核对右眼眼白全周。虹膜背后的底形连续，红色外眼尾勾留在眼白之外。原图坐标下，父范围内修正两侧上睑接缝：画面左上 x≈1147–1183 的候选弧局部抬进黑睫缘，应略向下贴回黑睫缘与灰紫眼白的交界，接左侧 x≈1144–1146、y≈751–769 的竖弧时，向画面左侧微调至深红眼尾勾与灰紫眼白的接缝。画面右上 x≈1254–1272、y≈743–756 候选斜边切进浅灰紫眼白，沿深红睫尖下缘略向上贴回，保留睫尖下的浅灰紫窄带。外下方肤色尖缺口（约 x≈1181、y≈814）上唇局部压进粉肤，应向白侧微收并保留尖端。另有上游范围限制：同一局部叠加父稿，确认父下缘和候选一起把缺口下方约 x≈1165–1187、y≈821–828 与主体相连的浅白窄舌斜切掉，参考边界是浅白窄舌与下方粉红皮肤的弧形交界。虹膜底下约 x≈1205–1235、y≈825–827 的细浅缘也有局部位于两稿外侧。这两处补足须先调整父范围。当前候选四倍采样无越界。",
+      "candidateHash": "0c4ca7a6aded2af3134d18213734eb3991454ee2d10314bf9edbe6ca692aa353",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T10-50-26-124Z-8.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:05:51.384Z",
+      "repairedCandidateHash": "0eb24e5e3e61222008325d615511b9768a01cb3771f110963602453974c86a5a"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "按参考、blend 和 edge 逐段核对画面左侧的角色右眼。外侧灰紫眼白的上弧及回转贴合深色上睑朝向眼白的分界，向下跟至眼尾勾尖端，再沿眼白与肤色的色块外缘进入外下方尖缺口。内侧灰紫至白色的露出区沿内眼角睫缘下方接入白色与肤色交界的下弧，虹膜后方的眼白底形连续。下缘约 x1203–1231、y824–826 处，虹膜深色外圈外侧仍可见一条极窄的浅缘；同窗叠加父稿显示该浅缘在父组下界之外，候选与父稿沿该处共边，属上游范围限制。父范围检查无越界，当前组在允许范围内未见明确可修偏差。",
+      "candidateHash": "0eb24e5e3e61222008325d615511b9768a01cb3771f110963602453974c86a5a",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-6.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/sclera/previews/2026-12-05T11-16-39-749Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:27:48.543Z"
+    }
+  ]
+}

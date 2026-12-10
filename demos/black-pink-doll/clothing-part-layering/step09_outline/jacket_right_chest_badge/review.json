@@ -1,0 +1,33 @@
+{
+  "groupId": "jacket_right_chest_badge",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。以纯衣服原图确认图右翻领下的瓣形徽章归属，并核对原图局部、候选独显、区域叠加及 4 倍边缘叠加。主瓣、翻领尖下方的浅色小瓣与抽带图左的窄露出端均已覆盖；主瓣上侧贴合翻领及齿带遮挡边，抽带两侧的可见截口与原图一致，瓣间露出的红色前襟保持留空。相邻翻领眼圈、齿带、抽带与下方白色图案均未纳入。note 已说明徽章在红色前襟之前、受翻领和齿带及抽带遮挡、固定随右前襟运动，以及翻领下的隐藏支点。该组为顶层节点，无父 SVG 范围检查项。无确定需要返修的问题。",
+      "candidateHash": "a2d52a1f992d5cd617cc40318c42f477a89933a0b76a72aa1a4a33dd6386b029",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_right_chest_badge/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_right_chest_badge/previews/2026-12-04T23-00-40-124Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_right_chest_badge/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_right_chest_badge/previews/2026-12-04T23-00-40-124Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_right_chest_badge/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_right_chest_badge/previews/2026-12-04T23-00-40-124Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_right_chest_badge/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_right_chest_badge/previews/2026-12-04T23-00-40-124Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:22:16.223Z"
+    }
+  ]
+}

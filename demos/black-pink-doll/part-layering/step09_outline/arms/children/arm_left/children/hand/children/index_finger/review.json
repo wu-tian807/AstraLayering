@@ -1,0 +1,58 @@
+{
+  "groupId": "arms/arm_left/hand/index_finger",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。放大参考、blend 和 edge 核实本件是画面右手（角色左手）粉红拇指甲左侧、位于中指上方的连续暗色露缘。父内两段接缝需修：① 从上端（约 1917,2301）到拇指甲左下侧的接点（约 1928,2321），候选右边落在暗色食指内部，尤其上半段与拇指的深色斜线之间留有窄带。将右边向画面右侧贴合该遮挡分界，沿可辨线缘收至与下方叠边的交点，保留转角；清晰分界消失处收止，隐入虎口的部分留待补全。② 从该交点向左下至约（1907,2341），参考是暗色食指与下侧较浅中指之间的弧形叠线。当前下边多处压在线芯或食指侧，向下、朝中指侧贴到深线外缘，纳入可辨线宽；左下端沿叠线接回轮廓，去掉约（1907,2343）的尖钩。左侧对背景的外缘也偏内，尤其 x≈1900–1904、y≈2322–2338 的圆弧，参考本体的暗边在候选左侧。同窗父稿叠加确认该段父界与候选基本重合，可靠暗边有一部分在父外，属上游范围限制；本轮先修父内接缝和可达的端点，贴父界处保留限制，外侧彩色噪点不计入轮廓。",
+      "candidateHash": "0f873ee91b301c443f0f395947b6edff2fec45167b3ea1849ed4d5bfaacfa7b4",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-00-56-454Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-00-56-454Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-00-56-454Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:11:10.468Z",
+      "repairedCandidateHash": "e0e18ef97f9e2102aec820c709d8b3fef046853174c4956441ca0fc0dd935a6a"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，左手食指。放大原图、候选 blend/edge 及同一裁区的手父稿，确认本件为拇指甲左下、食指与中指斜叠线以上的连续暗色露出区，候选父范围检查为 0 越界样本。父内可修：右上拇指遮挡斜边（约 x1917–1929、y2298–2321）当前沿深线的食指侧甚至切进暗色指腹，留下一条线宽。将可辨段向画面右侧贴到深线靠拇指肤色的一缘，沿原弧收到与下方中指叠线的交会处，保留转向并避开粉甲和拇指色块；上端模糊处收在已确认的交接处。下方食指／中指叠边主体已沿深线下缘，下端约 (1908,2342) 的圆钩略滑入中指侧，向上收回到斜线接左外缘的短折，避免另造圆尖。上游范围限制：左外弧约 y2319–2338，参考中连续深色指缘外侧仍有窄线宽，父稿 blend/edge 与候选在主要段落共同内缩，尤其约 y2325–2336；父外缺口记录为手父范围限制，当前稿在父内贴住可用外缘，父外零散浅亮和彩色像素不计入食指。",
+      "candidateHash": "e0e18ef97f9e2102aec820c709d8b3fef046853174c4956441ca0fc0dd935a6a",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-22-34-980Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-22-34-980Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-22-34-980Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/arms/arm_left/hand.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/arms/children/arm_left/children/hand/children/index_finger/previews/2026-12-05T11-22-34-980Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:33:57.860Z",
+      "repairedCandidateHash": "2aad2e53991c8c451a0756b22ae7800e947d0a12c2a5b017e93162bf15e2f293"
+    }
+  ]
+}

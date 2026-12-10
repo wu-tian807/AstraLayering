@@ -1,0 +1,58 @@
+{
+  "groupId": "face/eyes/eye_right/highlight",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "角色右眼（画面左侧）虹膜上方两处白色反光归属正确，彼此由深红虹膜隔开。8 倍参考与 blend、edge 对照显示，候选多沿白芯与暗边的内界，漏了可辨的描边宽度。左侧大高光（约 x1189–1205、y736–751）右肩接右弧、下缘及左下回转处，白芯外可见一圈比外侧红褐虹膜更暗的窄边。将这些段落向外移到暗边与红褐虹膜相接处，保留上端收圆和左上斜弧。右侧小高光（约 x1241–1251、y742–751）沿下斜边到右下尖端及其右侧回转，红线也贴着白芯，外侧仍有可辨的深色窄边。沿该边外缘向下、向右补齐并保留斜向收尖，左上起点以白色与周围色块的清楚分界收口。两块之间的虹膜间隙保留。父稿叠加及范围检查确认两处均在父眼内，所列偏差可在当前组修正。",
+      "candidateHash": "e06fee572db2835fa9ed4b0db39ef7631677a75333a3da0610893e3ea0e0ab31",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T10-50-27-583Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T10-50-27-583Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T10-50-27-583Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T10-50-27-583Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:06:37.482Z",
+      "repairedCandidateHash": "35d4ecb2a57a2ac35394a9d3b621e0569d9f7acd1a8992c7c57e75442561971e"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "整图定位为画面左侧的角色右眼。8 倍参考、blend 和 edge 显示，两处高光均为深红虹膜内独立闭合的白色色块，与上睫缘及彼此之间均有可见间隔。大高光的顶端和左上斜弧基本贴合；右侧外鼓和下缘，尤其右下回弯（约 x1195–1204、y747–751），跨过亮色过渡包进了外侧深红暗边。右弧略向左收，下弧略向上提，沿白色反光转入深红虹膜的可见边界闭合。小高光的左上起点与上侧斜弧基本对位；左下斜边后半段至右下尖端（约 x1244–1251、y745–751）包进暗红阴影，下缘向上贴回白斑，尖端略向左上收并保留斜向收尖。父稿叠加和范围检查确认两处均在右眼父范围内，所列偏差均可在本组修正。",
+      "candidateHash": "35d4ecb2a57a2ac35394a9d3b621e0569d9f7acd1a8992c7c57e75442561971e",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T11-18-22-044Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T11-18-22-044Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face/eyes/eye_right.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/eyes/children/eye_right/children/highlight/previews/2026-12-05T11-18-22-044Z-3.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T11:27:50.176Z",
+      "repairedCandidateHash": "2bbc7ae454b8f7afa9f52cdad82e62a39a5eb1498712bd4d65e99362d799744c"
+    }
+  ]
+}

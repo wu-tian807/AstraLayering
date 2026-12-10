@@ -1,0 +1,88 @@
+{
+  "groupId": "face/ears",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。已逐侧以原图、8× blend／edge 和同窗父稿 edge 核对。双耳应各保留为独立露出片段。\n• 画面左（角色右耳，x1128–1161、y858–888）：上缘是黑色贴脸发尖压住粉色耳片的斜接缝，左缘是耳片与外侧深发的窄缝。候选两边均偏入粉色，收钝了上端交会，沿发侧推回实际接缝并保留尖角。下缘红线贴在粉色侧，向下补足粉色耳片与灰紫后发之间深线的可见宽度，保留浅弧。右缘沿耳片与脸颊之间向右下倾斜的深色分界，候选局部压在耳侧，补至线缘并保留上下交角。底缘靠脸侧约 x1157–1159、y886 附近父稿已贴住接缝，父线外的残余线宽按上游范围限制处理。\n• 画面右（角色左耳，x1523–1591、y841–891）：上缘为浅色侧发下的深色遮挡线，候选在窄尖提前闭合，沿实际发缝延至粉色逐渐消失的交点。外侧斜边应沿粉色耳片与灰紫后发间的深色外缘，候选上半段偏入耳片，向右外移并贴合实际弯转，父稿已经贴近外缘的区段以父界为限。下缘及其向斜边转折处有轻微误包，尤其中段红线落入灰紫后发，应向上收至红褐底线外缘并保留弧转。靠脸侧的短斜接缝局部落在深线的耳侧，贴回线缘，使上下交点分别落在浅发遮挡线与耳下缘的交会处。候选当前在父范围内，但上述父内轮廓偏差可修。",
+      "candidateHash": "babafe7be40c5beb7c57ad2987b802dc89dadb2b567d797df91705486f4c3206",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T05-44-34-815Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:52:24.778Z",
+      "repairedCandidateHash": "8f6cddd881c833da808bca358cfd0693afba321e9325aea7067edcd322424fc1"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。以 8× 原图、候选 blend/edge 及同窗父稿 edge 逐段对照，坐标为原画布。两侧应保留各自的独立露出片段。\n- 画面左（角色右耳）：(1127,857) 至 (1158,876) 的上沿贴着黑色贴脸发下缘的耳侧，(1127,857) 至 (1135,888) 的外侧几乎直连两端，局部也落在粉色内侧。沿两束深发实际相交处重定尖端，按发与耳的清晰接缝微调上沿及左沿，保留转向。下沿约 x1135–1156 目前沿粉色一侧，漏掉耳垂与灰紫后发之间的深色下缘，向下包到线外缘。右侧约 (1158,876)–(1163,886) 为耳与脸颊分界，沿斜线的实际弧度收口，避免以一段近直线接顺。父稿在下沿大部留有可修空间，但在约 x1158–1162 的下缘转入脸侧处贴近或切到深线，超出父界的线宽由上游处理。\n- 画面右（角色左耳）：从 (1528,878) 到 (1591,842) 的上沿应沿浅色贴脸发下方的黑色遮挡边，约 x1546–1583 中段的候选线跑到浅发亮面，向耳侧收回到清晰分界。右上端应收在浅发、耳尖与后发的实际交点。约 (1553,886)–(1591,843) 的后侧斜缘切进暗红耳肉，尤其上半段在红线外仍可见耳色和暗线。把斜缘往灰紫后发方向推到耳色与后发之间深线的外缘，再沿实际转弯接下缘。约 x1524–1553 的圆底目前局部压着深色线的上侧，向下纳入线宽。靠脸的短斜缝约 (1528,878)–(1522,890) 应顺黑色脸侧接缝，在与圆底相交处收口。父稿对圆底和后侧斜缘大部有可修空间，上半段若核到的线外缘超过父稿红边，仅将超出段记为上游范围限制。候选当前无越父采样。",
+      "candidateHash": "8f6cddd881c833da808bca358cfd0693afba321e9325aea7067edcd322424fc1",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/ears/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-4.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/ears/previews/2026-12-05T06-01-54-404Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:13:16.176Z",
+      "repairedCandidateHash": "c5748e407dcee8386a7144a0d0a31a9115a983c1aa047e4c14babd8cf1e266b4"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "groupId": "skirt_lacing/left_bow_tail",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。纯衣服参考确认本 part 是角色左侧（图右）的前腰长尾，从结头下沿中央交叉带右缘下垂，连续跨过低位两道横绕腰带，止于斜切带端。整体叠加与全段边缘图确认位置、长度、下段宽度、跨带关系和斜切带端成立。候选纯色独显为单片，父范围检测无越界。note 已交代归属、前后关系、根部随动及隐藏搭接。\n\n需局部返修图左侧根边，重点为原图 x≈1381–1407、y≈1758–1840。放大参考可见，长尾从结头右下出来后，朝中央系带的一侧沿较靠右的连续斜边走；结头正下方偏左另有短钩状线及其下方的中槽区域。局部叠加显示候选左缘从结头下沿短钩一侧向下走，跨入两者之间的中槽，直到长尾边逐渐转直处才并回。请从结头右下顺着长尾自身的连续斜边重描这段左缘，收掉结头外露区域内误包的短钩和槽底，并平滑接回下段。结头下与同侧回环后保留合理的短搭接。该处可在父范围内修正，保留现有整片结构和其余轮廓。",
+      "candidateHash": "a123714426bcd6c7ea8d717a94fb2f35a8c73518d57a706ce25d716260ab118c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T05-58-44-908Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:45:48.903Z",
+      "repairedCandidateHash": "aa080af0c93a871ae3224e9bb41ee13d6144ffd85ab7053c2f7322d479a8b57b"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。纯衣服参考确认本片是角色左侧（图右）的前腰长尾，从结头右下沿中央交叉带图右侧下垂，在低位两道横绕腰带前连续跨过，止于向图右略抬高的斜切尾端。整体叠加和局部边缘图核对了根部、回环相接边、两条长边、跨带位置及尾端。原图 x≈1381–1407、y≈1758–1840 的根部放大显示，修订后的图左边已沿长尾自身的斜边收束，结头下方偏左的短钩及槽底留在轮廓外。靠同侧回环保留短搭接，回环内的裙面和尾端投影保持在本片范围外。独显为连续单片，本片范围内无真实开口、薄纱或分离附件。父稿局部叠加和工具包含检查确认无越界。note 对本片归属、深度、邻片分界、根部搭接及随动关系的描述与参考一致。",
+      "candidateHash": "aa080af0c93a871ae3224e9bb41ee13d6144ffd85ab7053c2f7322d479a8b57b",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_lacing.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_lacing/children/left_bow_tail/previews/2026-12-05T07-17-22-238Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:49:40.126Z"
+    }
+  ]
+}

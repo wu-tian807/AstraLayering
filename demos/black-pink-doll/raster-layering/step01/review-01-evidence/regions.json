@@ -1,0 +1,877 @@
+{
+  "canvas": [
+    2736,
+    4096
+  ],
+  "regions": [
+    {
+      "id": "R01",
+      "bounds": [
+        1108,
+        694,
+        182,
+        143
+      ],
+      "layers": [
+        "face/eyes/eye_right/upper_eyelid",
+        "face/eyes/eye_right/sclera",
+        "face/eyes/eye_right/iris",
+        "face/eyes/eye_right/highlight",
+        "face/eyes/eye_right/eyelid_crease"
+      ],
+      "description": "画面左眼外侧眼白的灰紫斜面成为渐变，下沿尖缺口及与红晕的衔接变硬。主高光边缘多边化，外眼角红睫勾层次减弱。",
+      "crop": [
+        1088,
+        674,
+        222,
+        183
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R01-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R01-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R01-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R02",
+      "bounds": [
+        1395,
+        690,
+        192,
+        143
+      ],
+      "layers": [
+        "face/eyes/eye_left/upper_eyelid",
+        "face/eyes/eye_left/sclera",
+        "face/eyes/eye_left/iris",
+        "face/eyes/eye_left/highlight",
+        "face/eyes/eye_left/lower_eyelashes",
+        "face/eyes/eye_left/eyelid_crease"
+      ],
+      "description": "画面右眼外侧灰紫眼白转折变成雾化渐变，外眼尾的红棱与收针变弱，虹膜亮部和单高光边形变钝。",
+      "crop": [
+        1375,
+        670,
+        232,
+        183
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R02-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R02-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R02-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R03",
+      "bounds": [
+        1305,
+        880,
+        84,
+        47
+      ],
+      "layers": [
+        "face/mouth/upper_lip",
+        "face/mouth/lower_lip",
+        "face/mouth/upper_teeth",
+        "face/mouth/tongue",
+        "face/mouth/mouth_interior"
+      ],
+      "description": "嘴角向外伸出短黑台阶，下缘有近水平短截段，舌面上缘变成转折明显的色块。",
+      "crop": [
+        1285,
+        860,
+        124,
+        87
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R03-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R03-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R03-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R04",
+      "bounds": [
+        1316,
+        902,
+        62,
+        23
+      ],
+      "layers": [
+        "face/mouth/lower_teeth",
+        "face/mouth/lower_teeth | 参考态下唇遮挡",
+        "face/mouth | 参考开口",
+        "face/mouth/lower_lip",
+        "face/mouth/tongue"
+      ],
+      "description": "只关闭下齿子蒙版，主嘴口蒙版仍开启，亮色下齿出现在实际开口内并盖住舌面。",
+      "crop": [
+        1295,
+        881,
+        104,
+        65
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R04-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R04-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R04-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R04-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-teeth-off.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R05",
+      "bounds": [
+        1147,
+        878,
+        397,
+        125
+      ],
+      "layers": [
+        "face/face_base"
+      ],
+      "description": "参考中两侧沿脸颊到下巴的深轮廓被很浅的细红边替代，下巴转折附近边线发虚。",
+      "crop": [
+        1127,
+        858,
+        437,
+        165
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R05-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R05-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R05-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R06",
+      "bounds": [
+        1085,
+        833,
+        88,
+        67
+      ],
+      "layers": [
+        "face/ears/ear_right",
+        "face/face_base"
+      ],
+      "description": "画面左耳下缘变成三角截口。移去贴脸发后，耳根与脸颊之间有狭长透明缝。",
+      "crop": [
+        1065,
+        813,
+        128,
+        107
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R06-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R06-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R06-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R07",
+      "bounds": [
+        1092,
+        864,
+        185,
+        120
+      ],
+      "layers": [
+        "hair/back_hair",
+        "hair/front_side_hair/front_side_hair_right",
+        "hair/side_hair/side_hair_right"
+      ],
+      "description": "画面左耳下后发的短发缕分界不再可追踪，颌后露出一片宽紫发面和单枚长钩。",
+      "crop": [
+        1072,
+        844,
+        225,
+        160
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R07-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R07-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R07-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R08",
+      "bounds": [
+        1405,
+        862,
+        233,
+        136
+      ],
+      "layers": [
+        "hair/back_hair",
+        "hair/front_side_hair/front_side_hair_left",
+        "hair/side_hair/side_hair_left"
+      ],
+      "description": "画面右耳下短后发的横折轮廓被纵向发带取代，颌后露出连成大片的紫色下缘。",
+      "crop": [
+        1385,
+        842,
+        273,
+        176
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R08-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R08-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R08-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R09",
+      "bounds": [
+        1255,
+        272,
+        225,
+        153
+      ],
+      "layers": [
+        "hair/ahoge",
+        "hair/bangs/lock_center/arc_lock",
+        "hair/bangs/lock_center/main_lock",
+        "hair/bangs/lock_left",
+        "hair/side_hair/side_hair_left"
+      ],
+      "description": "分缝窄弧内侧短结构线消失，右侧原有深色弧界被淡灰线取代，头顶外缘叠出多条平行线。",
+      "crop": [
+        1235,
+        252,
+        265,
+        193
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R09-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R09-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R09-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R10",
+      "bounds": [
+        1250,
+        631,
+        191,
+        112
+      ],
+      "layers": [
+        "hair/bangs/lock_center/main_lock",
+        "hair/bangs/lock_right"
+      ],
+      "description": "中央银白下端细梢原有的回钩和深色下沿变成细直尖，深发中线端在交叠处出现小台阶。",
+      "crop": [
+        1230,
+        611,
+        231,
+        152
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R10-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R10-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R10-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R11",
+      "bounds": [
+        891,
+        705,
+        119,
+        157
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_right/main_lock",
+        "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle"
+      ],
+      "description": "画面左马尾主束根部有横穿发流的深灰紫宽带和短竖方块，发饰移开后仍留在发层。",
+      "crop": [
+        863,
+        677,
+        175,
+        213
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R11-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R11-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R11-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R11-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-ponytail-solo.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R12",
+      "bounds": [
+        696,
+        941,
+        310,
+        744
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_right/main_lock",
+        "hair/ponytail/ponytail_right/outer_lock"
+      ],
+      "description": "画面左马尾回弯与长梢交叉处外描边大段变浅，靠臂末端内分缕线消失。",
+      "crop": [
+        676,
+        921,
+        350,
+        784
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R12-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R12-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R12-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R13",
+      "bounds": [
+        1650,
+        941,
+        312,
+        743
+      ],
+      "layers": [
+        "hair/ponytail/ponytail_left/main_lock",
+        "hair/ponytail/ponytail_left/outer_lock"
+      ],
+      "description": "画面右马尾回弯细梢从交点下另伸硬尖，长圈外轮廓与靠臂分缕线变浅或断掉。",
+      "crop": [
+        1630,
+        921,
+        352,
+        783
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R13-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R13-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R13-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R14",
+      "bounds": [
+        1191,
+        979,
+        315,
+        133
+      ],
+      "layers": [
+        "neck",
+        "body/torso",
+        "choker/choker_front",
+        "choker/choker_back"
+      ],
+      "description": "隐藏颈圈后，颈根仍有横向终止的深粉带，两侧与锁骨皮面接出色台。",
+      "crop": [
+        1171,
+        959,
+        355,
+        173
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R14-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R14-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R14-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R15",
+      "bounds": [
+        925,
+        1093,
+        264,
+        267
+      ],
+      "layers": [
+        "body/torso",
+        "arms/arm_right/upper_arm",
+        "body/breast"
+      ],
+      "description": "画面左肩从肩外缘接向腋窝出现斜向暗弧，肩外有短重线，腋褶下缘留交界暗尖。",
+      "crop": [
+        905,
+        1073,
+        304,
+        307
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R15-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R15-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R15-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R16",
+      "bounds": [
+        1512,
+        1092,
+        274,
+        269
+      ],
+      "layers": [
+        "body/torso",
+        "arms/arm_left/upper_arm",
+        "body/breast"
+      ],
+      "description": "画面右肩有弧形明暗拼接和外缘双线，袖窿旁仍叠出与腋缝相连的暗尖。",
+      "crop": [
+        1492,
+        1072,
+        314,
+        309
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R16-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R16-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R16-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R17",
+      "bounds": [
+        1060,
+        1260,
+        580,
+        264
+      ],
+      "layers": [
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "单独显示底躯干仍出现独立胸片的两侧隆起描边及整对下胸暗弧，叠放画面左侧可见双线。",
+      "crop": [
+        1035,
+        1235,
+        630,
+        314
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R17-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R17-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R17-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R17-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-torso-solo.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R18",
+      "bounds": [
+        1162,
+        1170,
+        352,
+        153
+      ],
+      "layers": [
+        "body/torso",
+        "body/breast"
+      ],
+      "description": "领口第二条包边线在胸片上端叠压处大段褪成浅灰，独显躯干仍可看见完整线段。",
+      "crop": [
+        1142,
+        1150,
+        392,
+        193
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R18-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R18-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R18-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R19",
+      "bounds": [
+        1063,
+        1360,
+        567,
+        164
+      ],
+      "layers": [
+        "body/breast",
+        "body/torso"
+      ],
+      "description": "下胸自身的两片体积暗面被截成 W 形连续硬界，左侧纵缝穿过胸片接缝时出现小顿点。",
+      "crop": [
+        1043,
+        1340,
+        607,
+        204
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R19-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R19-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R19-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R20",
+      "bounds": [
+        1049,
+        1672,
+        585,
+        179
+      ],
+      "layers": [
+        "body/torso",
+        "pelvis"
+      ],
+      "description": "腰腹叠放后有横向色阶，侧描边在接头变浅、错接，纵向缝线出现轻折。",
+      "crop": [
+        1029,
+        1652,
+        625,
+        219
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R20-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R20-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R20-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R21",
+      "bounds": [
+        896,
+        1588,
+        171,
+        103
+      ],
+      "layers": [
+        "arms/arm_right/upper_arm",
+        "arms/arm_right/forearm"
+      ],
+      "description": "画面左肘内侧轮廓在交叠处短缩后接到浅色边，肤面留斜向浅色交界带。",
+      "crop": [
+        876,
+        1568,
+        211,
+        143
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R21-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R21-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R21-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R22",
+      "bounds": [
+        1638,
+        1602,
+        182,
+        90
+      ],
+      "layers": [
+        "arms/arm_left/upper_arm",
+        "arms/arm_left/forearm"
+      ],
+      "description": "画面右肘两层叠放时外轮廓有台阶，台阶下的外侧有脱离轮廓的残像素。",
+      "crop": [
+        1618,
+        1582,
+        222,
+        130
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R22-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R22-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R22-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R22-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-elbow-left.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R23",
+      "bounds": [
+        1849,
+        2084,
+        111,
+        74
+      ],
+      "layers": [
+        "arms/arm_left/forearm",
+        "arms/arm_left/hand/palm"
+      ],
+      "description": "画面右腕前臂末端独显有脱落点和细尾；与掌叠放时腕内侧的明暗过渡在接点短暂变平。",
+      "crop": [
+        1827,
+        2062,
+        155,
+        118
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R23-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R23-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R23-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R23-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-wrist-solo.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R24",
+      "bounds": [
+        623,
+        2162,
+        162,
+        233
+      ],
+      "layers": [
+        "arms/arm_right/hand/palm",
+        "arms/arm_right/hand/thumb",
+        "arms/arm_right/hand/index_finger",
+        "arms/arm_right/hand/middle_finger",
+        "arms/arm_right/hand/ring_finger",
+        "arms/arm_right/hand/little_finger"
+      ],
+      "description": "画面左手上掌与指根交界出现斜向色片，拇指外侧夹白；无名指和相邻指尖错开，出现比参考更大的三角缺口。",
+      "crop": [
+        603,
+        2142,
+        202,
+        273
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R24-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R24-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R24-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R25",
+      "bounds": [
+        1858,
+        2179,
+        177,
+        221
+      ],
+      "layers": [
+        "arms/arm_left/hand/palm",
+        "arms/arm_left/hand/thumb",
+        "arms/arm_left/hand/index_finger",
+        "arms/arm_left/hand/middle_finger",
+        "arms/arm_left/hand/ring_finger",
+        "arms/arm_left/hand/little_finger"
+      ],
+      "description": "画面右手虎口补色露出斜折，内侧两指变为分开的尖块，原图连续的叠指边线和指尖层次丢失。",
+      "crop": [
+        1838,
+        2159,
+        217,
+        261
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R25-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R25-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R25-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R26",
+      "bounds": [
+        665,
+        2200,
+        96,
+        144
+      ],
+      "layers": [
+        "arms/arm_right/hand/index_finger",
+        "arms/arm_right/hand/thumb"
+      ],
+      "description": "画面左手食指独显仍有跨近根到中段的三角暗斑和亮阶；拇指独显末端两侧另有一灰一亮的硬条。",
+      "crop": [
+        647,
+        2182,
+        132,
+        180
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R26-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R26-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R26-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R26-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-index-solo.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R27",
+      "bounds": [
+        1910,
+        2210,
+        83,
+        183
+      ],
+      "layers": [
+        "arms/arm_left/hand/ring_finger",
+        "arms/arm_left/hand/little_finger",
+        "arms/arm_left/hand/thumb"
+      ],
+      "description": "画面右手无名指独显有一条从相邻指界延伸到甲根的暗棱，末端出现方截和小折口。",
+      "crop": [
+        1892,
+        2192,
+        119,
+        219
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R27-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R27-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R27-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/R27-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/marked-ring-solo.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R28",
+      "bounds": [
+        928,
+        2361,
+        402,
+        1578
+      ],
+      "layers": [
+        "legs/leg_right"
+      ],
+      "description": "画面左腿袜面出现成片团状灰褐杂纹，覆盖参考里平顺的纵向体积明暗。",
+      "crop": [
+        908,
+        2341,
+        442,
+        1618
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R28-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R28-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R28-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R29",
+      "bounds": [
+        1341,
+        2361,
+        402,
+        1578
+      ],
+      "layers": [
+        "legs/leg_left"
+      ],
+      "description": "画面右腿袜面有云斑状杂纹，粉条的固有高低明度层次被颗粒打断。",
+      "crop": [
+        1321,
+        2341,
+        442,
+        1618
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R29-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R29-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R29-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    },
+    {
+      "id": "R30",
+      "bounds": [
+        1289,
+        2253,
+        116,
+        88
+      ],
+      "layers": [
+        "pelvis",
+        "legs/leg_left",
+        "legs/leg_right"
+      ],
+      "description": "两腿之间的布料底缘被裁成横直线，腿口包边的下端以直角钝停。",
+      "crop": [
+        1269,
+        2233,
+        156,
+        128
+      ],
+      "files": {
+        "current": "raster-layering/step01/review-01-evidence/R30-current.png",
+        "reference": "raster-layering/step01/review-01-evidence/R30-reference.png",
+        "comparison": "raster-layering/step01/review-01-evidence/R30-comparison.png"
+      },
+      "marked": "raster-layering/step01/review-01-evidence/full-marked.png",
+      "image": "raster-layering/step01/workspace/independent-review/full.png",
+      "reference": "part-layering/references/base-subject.png"
+    }
+  ]
+}

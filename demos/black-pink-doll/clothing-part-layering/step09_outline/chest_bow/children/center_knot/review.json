@@ -1,0 +1,38 @@
+{
+  "groupId": "chest_bow/center_knot",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮审查通过。纯衣服原图在 [1275,1000,190,215] 局部可辨认领下纵向束结、两侧短结瓣和结下实体圆饰，三者均由候选覆盖。整体叠加确认其位于两侧翻领内端之间及门襟上端。4 倍局部叠加和边缘图逐段核对了束结顶弧及两侧、左右结瓣与白展片和深色垂尾根部的分界，以及圆饰外缘与下方露出门襟的交界。圆饰内圈为实体表面的分界，圆饰下方的门襟露出区保持开放。相邻展片、叠片和垂尾根部的遮挡关系与 note 相符。父完成稿局部叠加确认中央结与父组相接，范围检查为 0 越界采样。未发现需要修改的问题或需要单列的上游范围限制。",
+      "candidateHash": "d4e257b0599ea7792eb76dd7d5b30d019113ea51da2bfb04f1cc95c22ab6c0f0",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/previews/2026-12-05T05-44-35-834Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/previews/2026-12-05T05-44-35-834Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/previews/2026-12-05T05-44-35-834Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/previews/2026-12-05T05-44-35-834Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/chest_bow.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/chest_bow/children/center_knot/previews/2026-12-05T05-44-35-834Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:11:59.162Z"
+    }
+  ]
+}

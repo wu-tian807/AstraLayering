@@ -1,0 +1,18 @@
+{
+  "groupId": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right",
+  "groups": [
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle",
+      "kind": "part",
+      "name": "ruffle",
+      "note": "右侧马尾扎点向外展开的整片褶边，包括上下相接的浅色褶面、沿外缘连续的深色包边及随形明暗。中间折线表现同片褶边的叠折，靠头端伸至深色前饰片与同侧侧发后方，下缘盖在马尾根前。褶边整体随右侧扎点转动和俯仰，外展部分可相对靠头固定端作局部形变。"
+    },
+    {
+      "id": "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/front_panel",
+      "kind": "part",
+      "name": "front_panel",
+      "note": "靠头一侧向上露出的完整深色前饰片，从高出褶面的上缘，经外侧折角延续至压在浅色褶面上的斜下缘，内缘被同侧侧发遮挡。其与褶面的叠压边界可追踪，饰片随右侧扎点转动和俯仰，与外展褶面的局部形变分别控制。"
+    }
+  ],
+  "note": "角色右侧（画面左侧）马尾扎点的一件发饰由外展褶边与靠头前饰片组成。原图可沿前饰片的外侧折角和斜下缘追踪它对褶面的覆盖，完成底形包含同侧侧发遮盖下的内缘搭接。两个组成均局部可见，共同随头部和扎点运动，分别保留前后叠压以及外展褶边相对固定端的形变。"
+}

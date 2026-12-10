@@ -1,0 +1,43 @@
+{
+  "groupId": "skirt_back_tails/left_tail",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考中，角色左后垂片位于图右，从白褶内裙后伸出，内侧短折回面与外侧长斜尖沿纵向折线相连。整体叠加与局部边缘图核对了白褶下缘的出露位置（约 x1910–2108、y3019–3055）、两侧下垂边、短折边与长片交点（约 x2074、y3514）及长尖（约 x2078、y3691）。两面覆盖连续，裙尾之间的空隙及短折边下方的外部缺口均保留，无薄纱、独立附件或真实内部开口遗漏。裙下遮挡根段连续搭接，候选与父稿图右的可见段及根段路径一致，范围检查无越界。note 已交代白褶与外裙的遮挡、左腿重叠时的深度关系、裙后根部随动和末段独立摆动。未发现确定需要返修的问题或上游范围限制。",
+      "candidateHash": "7117db48f29c9486c99846ad1c045fa0278ef3fb5d2d18668aad877fa0e88e47",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/skirt_back_tails.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/skirt_back_tails/children/left_tail/previews/2026-12-05T05-59-33-354Z-6.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:51:50.347Z"
+    }
+  ]
+}

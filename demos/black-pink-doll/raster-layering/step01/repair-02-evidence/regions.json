@@ -1,0 +1,673 @@
+{
+  "R01": {
+    "region": [
+      1389,
+      677,
+      211,
+      166
+    ],
+    "solo": [
+      "face/eyes/eye_left/eyelid_crease",
+      "face/eyes/eye_left/sclera",
+      "face/eyes/eye_left/iris",
+      "face/eyes/eye_left/highlight",
+      "face/eyes/eye_left/lower_eyelashes",
+      "face/eyes/eye_left/upper_eyelid"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_left | 开合组",
+      "face/eyes/eye_left/eyelid_crease",
+      "face/eyes/eye_left/lower_eyelashes",
+      "face/eyes/eye_left/upper_eyelid",
+      "face/face_base"
+    ]
+  },
+  "R02": {
+    "region": [
+      1176,
+      676,
+      113,
+      65
+    ],
+    "solo": [
+      "face/eyes/eye_right/eyelid_crease",
+      "hair/bangs/lock_right"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_right/eyelid_crease",
+      "face/face_base"
+    ]
+  },
+  "R03": {
+    "region": [
+      1198,
+      696,
+      80,
+      57
+    ],
+    "solo": [
+      "face/eyes/eye_right/upper_eyelid",
+      "hair/bangs/lock_right"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_right | 开合组",
+      "face/eyes/eye_right/upper_eyelid",
+      "face/face_base"
+    ]
+  },
+  "R04": {
+    "region": [
+      1124,
+      702,
+      173,
+      150
+    ],
+    "solo": [
+      "face/eyes/eye_right/sclera",
+      "face/eyes/eye_right/iris",
+      "face/eyes/eye_right/upper_eyelid"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_right | 开合组",
+      "face/eyes/eye_right/upper_eyelid",
+      "face/face_base"
+    ]
+  },
+  "R05": {
+    "region": [
+      1391,
+      701,
+      178,
+      146
+    ],
+    "solo": [
+      "face/eyes/eye_left/sclera",
+      "face/eyes/eye_left/iris",
+      "face/eyes/eye_left/lower_eyelashes",
+      "face/eyes/eye_left/upper_eyelid"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_left | 开合组",
+      "face/eyes/eye_left/lower_eyelashes",
+      "face/eyes/eye_left/upper_eyelid",
+      "face/face_base"
+    ]
+  },
+  "R06": {
+    "region": [
+      1155,
+      701,
+      123,
+      79
+    ],
+    "solo": [
+      "face/eyes/eye_right/iris",
+      "face/eyes/eye_right/highlight"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_right | 开合组",
+      "face/eyes/eye_right/upper_eyelid"
+    ]
+  },
+  "R07": {
+    "region": [
+      1412,
+      697,
+      122,
+      82
+    ],
+    "solo": [
+      "face/eyes/eye_left/iris",
+      "face/eyes/eye_left/highlight"
+    ],
+    "visible_without_occluders": [
+      "face/eyes/eye_left | 开合组",
+      "face/eyes/eye_left/upper_eyelid"
+    ]
+  },
+  "R08": {
+    "region": [
+      1288,
+      866,
+      118,
+      78
+    ],
+    "solo": [
+      "face/face_base",
+      "face/mouth/mouth_interior",
+      "face/mouth/tongue",
+      "face/mouth/lower_teeth",
+      "face/mouth/upper_teeth",
+      "face/mouth/lower_lip",
+      "face/mouth/upper_lip"
+    ],
+    "visible_without_occluders": [
+      "face/face_base"
+    ]
+  },
+  "R09": {
+    "region": [
+      1100,
+      824,
+      181,
+      153
+    ],
+    "solo": [
+      "face/face_base",
+      "hair/back_hair"
+    ],
+    "visible_without_occluders": [
+      "face/face_base",
+      "hair/back_hair"
+    ]
+  },
+  "R10": {
+    "region": [
+      1290,
+      861,
+      112,
+      110
+    ],
+    "solo": [
+      "face/mouth/mouth_interior",
+      "face/mouth/tongue",
+      "face/mouth/lower_teeth",
+      "face/mouth/upper_teeth",
+      "face/mouth/lower_lip",
+      "face/mouth/upper_lip"
+    ],
+    "visible_without_occluders": [
+      "face/face_base",
+      "face/mouth | 开合组",
+      "face/mouth/lower_lip",
+      "face/mouth/upper_lip"
+    ]
+  },
+  "R11": {
+    "region": [
+      1058,
+      739,
+      146,
+      198
+    ],
+    "solo": [
+      "face/ears/ear_right",
+      "face/face_base",
+      "hair/front_side_hair/front_side_hair_right"
+    ],
+    "visible_without_occluders": [
+      "face/ears/ear_right",
+      "face/face_base"
+    ]
+  },
+  "R12": {
+    "region": [
+      1501,
+      806,
+      133,
+      109
+    ],
+    "solo": [
+      "face/ears/ear_left",
+      "face/face_base",
+      "hair/front_side_hair/front_side_hair_left",
+      "hair/back_hair"
+    ],
+    "visible_without_occluders": [
+      "face/ears/ear_left",
+      "face/face_base"
+    ]
+  },
+  "R13": {
+    "region": [
+      1093,
+      810,
+      181,
+      179
+    ],
+    "solo": [
+      "hair/back_hair",
+      "face/ears/ear_right",
+      "face/face_base",
+      "hair/side_hair/side_hair_right",
+      "hair/front_side_hair/front_side_hair_right"
+    ],
+    "visible_without_occluders": [
+      "face/ears/ear_right",
+      "face/face_base",
+      "hair/back_hair",
+      "hair/front_side_hair/front_side_hair_right",
+      "hair/side_hair/side_hair_right",
+      "neck"
+    ]
+  },
+  "R14": {
+    "region": [
+      1406,
+      828,
+      247,
+      183
+    ],
+    "solo": [
+      "hair/back_hair",
+      "face/ears/ear_left",
+      "face/face_base",
+      "hair/side_hair/side_hair_left",
+      "hair/front_side_hair/front_side_hair_left"
+    ],
+    "visible_without_occluders": [
+      "face/ears/ear_left",
+      "face/face_base",
+      "hair/back_hair",
+      "hair/front_side_hair/front_side_hair_left",
+      "hair/side_hair/side_hair_left",
+      "neck"
+    ]
+  },
+  "R15": {
+    "region": [
+      1274,
+      262,
+      191,
+      183
+    ],
+    "solo": [
+      "hair/ahoge",
+      "hair/bangs/lock_center/arc_lock",
+      "hair/bangs/lock_center/main_lock",
+      "hair/back_hair",
+      "hair/side_hair/side_hair_left"
+    ],
+    "visible_without_occluders": [
+      "hair/ahoge",
+      "hair/back_hair",
+      "hair/bangs/lock_center/arc_lock",
+      "hair/bangs/lock_center/main_lock",
+      "hair/front_side_hair/front_side_hair_left",
+      "hair/side_hair/side_hair_left"
+    ]
+  },
+  "R16": {
+    "region": [
+      1328,
+      257,
+      313,
+      164
+    ],
+    "solo": [
+      "hair/side_hair/side_hair_left",
+      "hair/front_side_hair/front_side_hair_left",
+      "hair/bangs/lock_left",
+      "hair/back_hair"
+    ],
+    "visible_without_occluders": [
+      "hair/back_hair",
+      "hair/bangs/lock_left",
+      "hair/front_side_hair/front_side_hair_left",
+      "hair/side_hair/side_hair_left"
+    ]
+  },
+  "R17": {
+    "region": [
+      1525,
+      514,
+      73,
+      127
+    ],
+    "solo": [
+      "hair/bangs/lock_left",
+      "hair/front_side_hair/front_side_hair_left",
+      "head_accessories/hair_clip/hair_clip_upper",
+      "head_accessories/hair_clip/hair_clip_lower"
+    ],
+    "visible_without_occluders": [
+      "hair/bangs/lock_left",
+      "hair/front_side_hair/front_side_hair_left"
+    ]
+  },
+  "R18": {
+    "region": [
+      1276,
+      660,
+      117,
+      104
+    ],
+    "solo": [
+      "hair/bangs/lock_right",
+      "hair/bangs/lock_center/main_lock"
+    ],
+    "visible_without_occluders": [
+      "face/face_base",
+      "hair/bangs/lock_right"
+    ]
+  },
+  "R19": {
+    "region": [
+      1288,
+      572,
+      182,
+      179
+    ],
+    "solo": [
+      "hair/bangs/lock_center/main_lock",
+      "hair/bangs/lock_center/arc_lock",
+      "hair/bangs/lock_right"
+    ],
+    "visible_without_occluders": [
+      "face/face_base",
+      "hair/bangs/lock_center/arc_lock",
+      "hair/bangs/lock_center/main_lock",
+      "hair/bangs/lock_right"
+    ]
+  },
+  "R20": {
+    "region": [
+      821,
+      705,
+      196,
+      322
+    ],
+    "solo": [
+      "hair/ponytail/ponytail_right/outer_lock",
+      "hair/ponytail/ponytail_right/main_lock",
+      "head_accessories/ruffled_hair_ornament/ruffled_hair_ornament_right/ruffle"
+    ],
+    "visible_without_occluders": [
+      "hair/ponytail/ponytail_right/main_lock",
+      "hair/ponytail/ponytail_right/outer_lock"
+    ]
+  },
+  "R21": {
+    "region": [
+      726,
+      1186,
+      272,
+      508
+    ],
+    "solo": [
+      "hair/ponytail/ponytail_right/outer_lock",
+      "hair/ponytail/ponytail_right/main_lock"
+    ],
+    "visible_without_occluders": [
+      "hair/ponytail/ponytail_right/main_lock",
+      "hair/ponytail/ponytail_right/outer_lock"
+    ]
+  },
+  "R22": {
+    "region": [
+      1734,
+      1066,
+      224,
+      629
+    ],
+    "solo": [
+      "hair/ponytail/ponytail_left/outer_lock",
+      "hair/ponytail/ponytail_left/main_lock"
+    ],
+    "visible_without_occluders": [
+      "hair/ponytail/ponytail_left/main_lock",
+      "hair/ponytail/ponytail_left/outer_lock"
+    ]
+  },
+  "R23": {
+    "region": [
+      1174,
+      1027,
+      348,
+      127
+    ],
+    "solo": [
+      "neck",
+      "body/torso"
+    ],
+    "visible_without_occluders": [
+      "body/torso",
+      "face/face_base",
+      "neck"
+    ]
+  },
+  "R24": {
+    "region": [
+      1178,
+      1209,
+      340,
+      139
+    ],
+    "solo": [
+      "body/torso",
+      "body/breast"
+    ],
+    "visible_without_occluders": [
+      "body/breast",
+      "body/torso"
+    ]
+  },
+  "R25": {
+    "region": [
+      1006,
+      1075,
+      191,
+      285
+    ],
+    "solo": [
+      "arms/arm_right/upper_arm",
+      "body/torso",
+      "body/breast"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_right/upper_arm",
+      "body/torso"
+    ]
+  },
+  "R26": {
+    "region": [
+      1499,
+      1074,
+      212,
+      293
+    ],
+    "solo": [
+      "arms/arm_left/upper_arm",
+      "body/torso",
+      "body/breast"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_left/upper_arm",
+      "body/torso"
+    ]
+  },
+  "R27": {
+    "region": [
+      1047,
+      1266,
+      598,
+      277
+    ],
+    "solo": [
+      "body/torso",
+      "body/breast"
+    ],
+    "visible_without_occluders": [
+      "body/torso"
+    ]
+  },
+  "R28": {
+    "region": [
+      1093,
+      1582,
+      521,
+      228
+    ],
+    "solo": [
+      "body/torso",
+      "pelvis"
+    ],
+    "visible_without_occluders": [
+      "body/torso",
+      "legs/leg_left",
+      "legs/leg_right",
+      "pelvis"
+    ]
+  },
+  "R29": {
+    "region": [
+      1324,
+      2212,
+      117,
+      124
+    ],
+    "solo": [
+      "pelvis",
+      "legs/leg_left"
+    ],
+    "visible_without_occluders": [
+      "legs/leg_left",
+      "pelvis"
+    ]
+  },
+  "R30": {
+    "region": [
+      886,
+      1536,
+      194,
+      196
+    ],
+    "solo": [
+      "arms/arm_right/upper_arm",
+      "arms/arm_right/forearm",
+      "hair/ponytail/ponytail_right/main_lock"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_right/forearm",
+      "arms/arm_right/upper_arm"
+    ]
+  },
+  "R31": {
+    "region": [
+      1616,
+      1546,
+      179,
+      189
+    ],
+    "solo": [
+      "arms/arm_left/upper_arm",
+      "arms/arm_left/forearm"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_left/forearm",
+      "arms/arm_left/upper_arm"
+    ]
+  },
+  "R32": {
+    "region": [
+      1832,
+      2043,
+      141,
+      127
+    ],
+    "solo": [
+      "arms/arm_left/forearm",
+      "arms/arm_left/hand/palm"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_left/forearm",
+      "arms/arm_left/hand/palm"
+    ]
+  },
+  "R33": {
+    "region": [
+      611,
+      2189,
+      179,
+      225
+    ],
+    "solo": [
+      "arms/arm_right/hand/palm",
+      "arms/arm_right/hand/thumb",
+      "arms/arm_right/hand/little_finger",
+      "arms/arm_right/hand/ring_finger",
+      "arms/arm_right/hand/index_finger",
+      "arms/arm_right/hand/middle_finger"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_right/forearm",
+      "arms/arm_right/hand/index_finger",
+      "arms/arm_right/hand/little_finger",
+      "arms/arm_right/hand/middle_finger",
+      "arms/arm_right/hand/palm",
+      "arms/arm_right/hand/ring_finger",
+      "arms/arm_right/hand/thumb"
+    ]
+  },
+  "R34": {
+    "region": [
+      1859,
+      2199,
+      181,
+      215
+    ],
+    "solo": [
+      "arms/arm_left/hand/palm",
+      "arms/arm_left/hand/thumb",
+      "arms/arm_left/hand/little_finger",
+      "arms/arm_left/hand/ring_finger",
+      "arms/arm_left/hand/index_finger",
+      "arms/arm_left/hand/middle_finger"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_left/forearm",
+      "arms/arm_left/hand/index_finger",
+      "arms/arm_left/hand/little_finger",
+      "arms/arm_left/hand/middle_finger",
+      "arms/arm_left/hand/palm",
+      "arms/arm_left/hand/ring_finger",
+      "arms/arm_left/hand/thumb"
+    ]
+  },
+  "R35": {
+    "region": [
+      628,
+      2206,
+      159,
+      211
+    ],
+    "solo": [
+      "arms/arm_right/hand/middle_finger",
+      "arms/arm_right/hand/index_finger",
+      "arms/arm_right/hand/ring_finger",
+      "arms/arm_right/hand/little_finger",
+      "arms/arm_right/hand/thumb",
+      "arms/arm_right/hand/palm"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_right/hand/index_finger",
+      "arms/arm_right/hand/little_finger",
+      "arms/arm_right/hand/middle_finger",
+      "arms/arm_right/hand/palm",
+      "arms/arm_right/hand/ring_finger",
+      "arms/arm_right/hand/thumb"
+    ]
+  },
+  "R36": {
+    "region": [
+      1865,
+      2213,
+      136,
+      204
+    ],
+    "solo": [
+      "arms/arm_left/hand/middle_finger",
+      "arms/arm_left/hand/index_finger",
+      "arms/arm_left/hand/palm",
+      "arms/arm_left/hand/thumb"
+    ],
+    "visible_without_occluders": [
+      "arms/arm_left/hand/index_finger",
+      "arms/arm_left/hand/little_finger",
+      "arms/arm_left/hand/middle_finger",
+      "arms/arm_left/hand/palm",
+      "arms/arm_left/hand/ring_finger",
+      "arms/arm_left/hand/thumb"
+    ]
+  }
+}

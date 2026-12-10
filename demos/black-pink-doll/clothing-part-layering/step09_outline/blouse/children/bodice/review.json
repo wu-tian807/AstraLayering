@@ -1,0 +1,72 @@
+{
+  "groupId": "blouse/bodice",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮，blouse/bodice。需重画当前 part 在胸结遮挡区的接续轮廓，保留已对齐的主要可见外缘和现有拆分。\n\n1. 胸结两翼外端与外套开襟交点，原图坐标约 (1022,1252)、(1714,1252)。放大边缘图显示，两翼外端遮住了肩胸布面向下接续的位置，交点上方与下方均露出衣身。候选沿胸结展开片和垂尾的外形挖出两大片空区，使两侧上下布面在各自外端只于尖点相接；中央窄桥仅接续门襟，无法补足两侧肩胸搭接。请在父范围内重画这两处接续，使翼尖后方的侧边具有连续且有宽度的衣身覆盖，并沿展开片与垂尾的遮挡边缘保留必要的短搭接。完整隐藏形状可由补全延续。维持胸结在衣身前、翻领在衣身前、腰口压住衣身下缘的关系，保留中央短领口缺口。\n\n2. 同一接缝向两侧外套内缘延续（图左约 x=1022–1084、图右约 x=1648–1714，y=1252–1630）。放大边缘图中候选侧边沿外套遮挡边止住，侧边缺少 note 所述的外套翻领及前襟后的搭接。修正翼尖接续时，将两侧轮廓沿可见收腰趋势短延至外套前襟后方，在父稿的侧向补全带内平顺接入现有腰口搭接。\n\n父范围检查为 0 越界，父稿在上述区域有可用覆盖。已核对短领口缺口、两侧领下肩胸及深色饰条、中央门襟、腰线上方固定圆纽和腰口。上方圆饰的叠色位于门襟隐藏接续区，其归属仍为胸结。note 已描述相关遮挡与随动关系。\n\n图像证据：[候选独显](review-evidence/bodice-mask.png)、[原图放大边缘叠加](review-evidence/bodice-edge.png)、[父稿独显](review-evidence/parent-mask.png)。",
+      "candidateHash": "6fdce1d4249f6016476603ae9e7020269f16a5e35f738e490ba8e1ba386d9639",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T05-44-35-876Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T05-44-35-876Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T05-44-35-876Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T05-44-35-876Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T05-44-35-876Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:34:05.984Z",
+      "repairedCandidateHash": "5ce8e10560cd6dca83e453daff0e1e21191398624263f6457edcd612c557b24c"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮，blouse/bodice 通过。以纯衣服参考独立确认本片包含两侧肩胸布面及深色横缘、弧形饰条、中央门襟和腰线上方的下方固定圆纽。整体叠加及 2 倍边缘图覆盖两侧肩端、翻领下缘、胸结遮挡区、外套开襟和腰口。两翼外端（约 (1022,1252)、(1714,1252)）后方现有带宽的连续衣身，两侧沿外套前襟后方平顺延至腰口，腰缘压入高腰裙前腰片后方。中央领口经 4 倍边缘图核对，短缺口保留，缺口以下至结头上方连续覆盖，门襟通过结头与上方圆饰后方接到下方固定圆纽。胸结翼片与垂尾后的剩余空区位于遮挡内部，周边接续搭接已保留，完整隐藏形状交补全。本片可见范围内未发现薄纱缺口、分离附件遗漏或人体误包。note 已说明相邻分界、遮挡顺序、随动及必要搭接。父范围检查为 0 越界像素，无上游限制。",
+      "candidateHash": "5ce8e10560cd6dca83e453daff0e1e21191398624263f6457edcd612c557b24c",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T07-12-59-678Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T07-12-59-678Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T07-12-59-678Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/blouse.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T07-12-59-678Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/blouse/children/bodice/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/blouse/children/bodice/previews/2026-12-05T07-12-59-678Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:39:39.164Z"
+    }
+  ]
+}

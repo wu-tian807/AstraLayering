@@ -1,0 +1,103 @@
+{
+  "groupId": "face/face_base",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。按画面左右及原图坐标说明。脸底在双眼、口部及颊色下连续，耳和颈另属，父稿范围检查未见候选越界。父内需修：① 中央偏右细白刘海（约 x1394–1410、y620–728），窄发隙两侧应沿浅色束的下弧深线与细白发束的深色边界收尖。候选从下弧向上切过粉褐色面，又在细白发尖左侧绕入粉红投影并下探。将前一段贴回实际弧边，细白发尖左侧向右收回深线，尖端沿两侧可见边合拢，保留脸侧投影。② 左上两个眉上发隙及垂到上睫缘的深色发尖（约 x1155–1255、y560–720），局部红边落在皮肤侧或发尖中央，左眼外角下方到黑色贴脸发尖（约 x1114–1197、y745–884）也有一段把清晰深线留在脸底外。沿原深线向发侧补到线条外缘，保留两个上方窄尖、搭睫处的尖端及外眼角转折。③ 右上斜白发与额头的接缝、右侧外眼角下至贴脸白发尖（约 x1490–1582、y635–882），局部仍贴皮肤侧或穿过深线，沿白发侧线外缘补齐，眼角处连续衔接。右侧白发尖下方至耳前折点（约 x1494–1529、y878–883）红边则落在深线下方的粉色面，向上贴回发尖下缘，沿耳前斜深线转入下颌并保留折点。上游限制：相同下颌局部叠加父稿后，候选与父缘沿下颌至颏尖基本重合，尤其中央偏右约 x1350–1420、y962–986 的颈前分界，清晰深线下沿仍略露在两稿之外，此处须由父范围先补到深线外缘，当前轮父内修正不越界。",
+      "candidateHash": "1b73739328d7cd9a899a6394d27bbf062cb8b9fe2fe2fbb596d42c3e518fc6a2",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-2.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-3.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-5.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-7.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-8.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T05-44-34-834Z-9.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T05:55:42.831Z",
+      "repairedCandidateHash": "bf1b7a2047ba6749c6435ec9c23d9fef4164610b79e8f782a7ac967c1fa427c0"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮。按画面左右与原图坐标记录。双眼、眉、口与颊色下方的脸底连续，耳部在脸颊接缝外，候选四倍范围检查无越父。\n父内可修：① 额头中央 x≈1270–1410、y≈615–736。细黑刘海尖端约 (1296,735) 提前收口，旁边狭长肉色发隙的上端又伸进暗色发丝。沿实际肉色开口重描两侧，并保留黑发尖的完整收束。白色主刘海下方的深灰三角发尖约 (1367,734)，候选从发束内部抄近，罩住灰色下沿和尖端。沿灰发与粉肉色相接的下缘追到尖点，再沿右缘折回。相邻浅色细发束的底弧与右侧窄缝约 x≈1360–1410、y≈622–724，现有边界有小折线切离清楚的暗边，沿原弧及两束之间实际露出的肉色窄缝收齐。② 两颊贴脸发尖约 (1196,883) 和 (1495,881)，候选均提前转折并横切发尖。分别沿黑发和白发贴肤的两侧追到本侧尖点，再折回接下颌，耳片留在接缝外。\n上游范围限制：同窗叠加父稿确认，下颌中段偏画面右（约 x=1350–1435、y=963–987）候选与父稿共边，边界局部贴着深色描线中部，颈或后发一侧仍可见窄线宽。该处需先由上游补足至清晰线条外缘，再同步脸底。",
+      "candidateHash": "bf1b7a2047ba6749c6435ec9c23d9fef4164610b79e8f782a7ac967c1fa427c0",
+      "observations": [
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-1.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-2.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "blend",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-3.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-4.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-5.png"
+        },
+        {
+          "source": "part-layering/step09_outline/face/children/face_base/outline.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-6.png"
+        },
+        {
+          "source": "part-layering/parts/face.svg",
+          "mode": "edge",
+          "savedPath": "part-layering/step09_outline/face/children/face_base/previews/2026-12-05T06-06-23-596Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:34:18.230Z",
+      "repairedCandidateHash": "d3b94ae2c9331f7f40031d7777a900f2ac53a5072a4eba40df743b5f86c5fdce"
+    }
+  ]
+}

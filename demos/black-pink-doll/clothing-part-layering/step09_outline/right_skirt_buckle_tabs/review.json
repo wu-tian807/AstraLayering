@@ -1,0 +1,62 @@
+{
+  "groupId": "right_skirt_buckle_tabs",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "本轮仅需修订 note，无需重画候选 SVG。纯衣服原图、整体叠加、2 倍局部叠加和边缘图均已核对。右髋斜向承托布、上下两片深色挂带及每片三道浅色扣件的联合外轮廓齐全，两片间露出的裙面保持留空。本节点为顶层组，无父范围限制。\n说明缺漏位于上段承托布靠图右袖的斜边，原图约从 (2030,2320) 到 (2092,2392)。纯衣服图中右袖大扣的深色底座左下斜边截住承托布，承托布在底座下缘旁重新露出。现 note 只写「外侧临右袖」，缺少此处的局部遮挡顺序。请当前绘制 agent 在 note 中明确，上段承托布在该交界处从右袖大扣底座后方通过，补全时只在遮挡段内保留必要搭接。当前可见 SVG 轮廓已沿此交界收边。",
+      "candidateHash": "ae3a710cedb0ea6492c2a37a84f337db25442e929e2e0c9c3530bb968400dd85",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-17-42-534Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-17-42-534Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-17-42-534Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-17-42-534Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:36:29.578Z",
+      "repairedCandidateHash": "ae3a710cedb0ea6492c2a37a84f337db25442e929e2e0c9c3530bb968400dd85"
+    },
+    {
+      "verdict": "pass",
+      "feedback": "第 2 轮通过。先以纯衣服图确认归属，再核对整体叠加、覆盖全组的局部叠加与 2 倍边缘图，以及 SVG 独显。右髋斜向承托布、上下两片深色挂带和每片三道浅色跨带扣件的联合覆盖齐全，位置、比例及端部轮廓与参考吻合。两片之间露出的裙面保持留空，扣件之间可见的实体带面保持连续。原图约 (2030,2320) 至 (2092,2392) 的交界沿右袖大扣底座收边，未并入袖件。下挂片尖端约 (2000,2855) 的轮廓沿挂片实体边缘收束，与继续下行的裙褶边分开。note 已补明承托布在右袖大扣底座后通过、从下缘旁重新露出及补全时必要的隐藏搭接，并说明裙面前后关系、扣件包边和右髋随动。本节点为顶层 group，无父组 SVG。",
+      "candidateHash": "ae3a710cedb0ea6492c2a37a84f337db25442e929e2e0c9c3530bb968400dd85",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-52-36-169Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-52-36-169Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-52-36-169Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/right_skirt_buckle_tabs/previews/2026-12-04T23-52-36-169Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:08:52.173Z"
+    }
+  ]
+}

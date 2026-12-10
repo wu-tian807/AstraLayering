@@ -1,0 +1,48 @@
+{
+  "groupId": "high_waisted_skirt/upper_skirt_tier",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮。以纯衣服参考独立辨认短裙褶根、两侧及短裙摆的卷底，核对候选整体叠加和局部红边。腰束边下缘和前中系带槽两侧（约 x=1080–1660、y=1990–2230）与褶根衔接；图左白环、裙牌及吊线处（约 x=750–1080、y=2090–2770）保留裙布连贯及遮挡搭接，白环孔内的红袖可见区与裙侧斜边关系吻合，越过裙口的吊线仍独立。沿图左裙侧和短裙摆逐段核对（约 x=555–1675、y=2500–2810），各卷底与长裙层的交界对应参考，长裙层在两处上凹裙口可见。图右短外套下方、双道横带之间及斜叠片白粉边邻接处（约 x=1460–1930、y=1980–2790）保留可见贴髋面及带后连续范围，白粉边沿独立叠片延伸。本片可见范围内无须另补的薄纱或独立附件。父稿独显及包含检查通过，越界样本为 0。note 对应可见分界、前后穿插、附件遮挡、共同随动及隐藏搭接。未发现需修改的问题。",
+      "candidateHash": "38bcf27a30526a826ae34c7a3abdd2becb41e7025b5bd9c965d3fea2c3875706",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-5.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/high_waisted_skirt.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-6.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/high_waisted_skirt/children/upper_skirt_tier/previews/2026-12-05T06-09-35-332Z-7.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T07:05:58.009Z"
+    }
+  ]
+}

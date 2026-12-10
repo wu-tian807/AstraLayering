@@ -7,6 +7,7 @@ export { ffmpegPath } from '../shared/ffmpeg.ts';
 import { requireUpstream } from '../shared/upstream.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
+import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
@@ -28,18 +29,20 @@ export type Box = { x: number; y: number; size: number };
 // complete, otherwise the assembled character.
 export async function resolveTurnInput(name: string, root: string): Promise<TurnInput> {
   const task = taskDirectory(name, root), shadow = join(task, 'shadow/step01_mask');
-  const color = join(shadow, 'character-shadowed.png');
+  const shadowKra = kraFileNames.characterShadowed;
+  const assembledKra = kraFileNames.characterAssembled;
+  const color = join(shadow, companionPngPath(shadowKra));
   let source: ChainStep;
-  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, 'character-shadowed.kra'), { ignoreErrors: true })) {
+  if ((await readStep(shadow)).status === 'completed' && await exists(join(shadow, shadowKra), { ignoreErrors: true })) {
     source = { id: 'shadow/step01_mask', directory: shadow };
   } else {
-    const assembly = join(await requireUpstream(name, 'character-assembly', [{ path: 'step01/character-assembled.kra' }], root), 'step01');
+    const assembly = join(await requireUpstream(name, 'character-assembly', [{ path: `step01/${assembledKra}` }], root), 'step01');
     source = { id: 'character-assembly/step01', directory: assembly };
   }
   const parts = await requireUpstream(name, 'part-layering', [{ path: 'parts/face.svg' }], root);
   const optional = ['hair.svg', 'head_accessories.svg'].map(file => join(parts, 'parts', file));
-  return { document: join(source.directory, source.id.startsWith('shadow') ? 'character-shadowed.kra' : 'character-assembled.kra'),
-    color: source.id.startsWith('shadow') ? color : join(source.directory, 'character-assembled.png'), source,
+  return { document: join(source.directory, source.id.startsWith('shadow') ? shadowKra : assembledKra),
+    color: source.id.startsWith('shadow') ? color : join(source.directory, companionPngPath(assembledKra)), source,
     parts: [join(parts, 'parts/face.svg'), ...(await Promise.all(optional.map(async path => await exists(path, { ignoreErrors: true }) ? path : ''))).filter(Boolean)] };
 }
 

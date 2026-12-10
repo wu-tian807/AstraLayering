@@ -1,0 +1,38 @@
+{
+  "groupId": "jacket_lapel_fittings/right_lapel_fittings",
+  "reviews": [
+    {
+      "verdict": "pass",
+      "feedback": "第 1 轮通过。纯衣服参考确认本 part 为角色右侧（图左）翻领上的斜方徽件和折端椭圆眼圈。全图叠加、原图局部放大及边缘图覆盖两件配件的全部可见区域。徽件（约 x809–921、y1163–1315）的斜方外缘和右、下侧厚度均已覆盖，投影和相接黑条留在配件轮廓外。眼圈（约 x770–865、y1325–1426）保留完整椭圆和下侧厚度，中央灰紫内椭圆有连续底面，参考未见露出翻领红布或其他部件穿过，因此实体覆盖正确。两件之间的红布间隙、折端下缘、齿带及抽带均留在候选外。note 已说明两件分离的实体范围、各自贴合位置、相对上胸和衬衣的前后关系、随右翻领运动及底缘搭接。父稿中本侧两条路径与候选一致，范围检查越界样本为 0。未发现需要修改的问题。",
+      "candidateHash": "74f13db415febea85b3a48f3584fb2f1913c9b652b0ab0bbce987400edc725c3",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/previews/2026-12-05T05-48-48-118Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/previews/2026-12-05T05-48-48-118Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/previews/2026-12-05T05-48-48-118Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/previews/2026-12-05T05-48-48-118Z-4.png"
+        },
+        {
+          "source": "clothing-part-layering/parts/jacket_lapel_fittings.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/jacket_lapel_fittings/children/right_lapel_fittings/previews/2026-12-05T05-48-48-118Z-5.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T06:39:02.714Z"
+    }
+  ]
+}

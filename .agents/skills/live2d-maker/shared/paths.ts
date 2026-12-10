@@ -18,6 +18,32 @@ export function resolveRunsDirectory(dir = runsDirectory): string {
 export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', 'nine-axis'] as const;
 export type SectionId = typeof sectionIds[number];
 
+export type WorkflowSectionId = SectionId | 'body-nine-axis';
+export type SectionDependency<T extends string = SectionId> = { id: T; prepared?: true };
+export type WorkflowSectionNode = {
+  id: WorkflowSectionId;
+  dependsOn: readonly SectionDependency<WorkflowSectionId>[];
+  orchestrated: boolean;
+};
+
+// Single source of truth for cross-section workflow dependencies.
+// The character and clothing lanes consume the same prepared character.
+export const sectionDependencies: Record<SectionId, readonly SectionDependency[]> = {
+  'part-layering': [],
+  'raster-layering': [{ id: 'part-layering' }],
+  'clothing-part-layering': [{ id: 'part-layering', prepared: true }],
+  'clothing-raster-layering': [{ id: 'clothing-part-layering' }],
+  'character-assembly': [{ id: 'raster-layering' }, { id: 'clothing-raster-layering' }],
+  'shadow': [{ id: 'character-assembly' }],
+  'normal-depth': [{ id: 'character-assembly' }],
+  'nine-axis': [{ id: 'shadow' }],
+};
+
+export const workflowGraph: readonly WorkflowSectionNode[] = [
+  ...sectionIds.map(id => ({ id, dependsOn: sectionDependencies[id], orchestrated: true })),
+  { id: 'body-nine-axis', dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
+];
+
 export function taskDirectory(name: string, root = runsDirectory): string {
   if (!name || name === '.' || name === '..' || /[\\/:]/.test(name)) throw new Error('--name 必须是单个目录名。');
   if (name === '.runtime') throw new Error('--name 不能使用共享运行环境保留目录 .runtime。');

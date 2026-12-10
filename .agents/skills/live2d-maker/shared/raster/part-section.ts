@@ -7,6 +7,7 @@ import { taskRootOf } from '../task-paths.ts';
 import { createReviewAnnotationTool } from './review-annotation.ts';
 import { createStructureTools, validateRasterStructure } from './structure-tools.ts';
 import { readDressupDecision } from '../part/dressup.ts';
+import { companionPngPath, kraFileNames } from '../kra-paths.ts';
 import { copyDelivery } from './passthrough.ts';
 import { partSteps } from '../step-paths.js';
 import { createPartReferenceTool } from '../tools/prepare_part_reference/index.ts';
@@ -53,8 +54,8 @@ export function partRasterSection<T extends PartRasterDefinition>(definition: T)
       if (decision?.dressed !== false) return;
       const previous = join(dirname(output), 'step02');
       return copyDelivery(output, decision.reason || '素体换装沿用了简化参考，无需优化素体内衬', [
-        [join(previous, 'character-soft-edges.kra'), 'character-dressup-base.kra'],
-        [join(previous, 'character-soft-edges.png'), 'character-dressup-base.png'],
+        [join(previous, kraFileNames.characterSoftEdges), kraFileNames.characterDressupBase],
+        [join(previous, companionPngPath(kraFileNames.characterSoftEdges)), companionPngPath(kraFileNames.characterDressupBase)],
       ]);
     },
     buildPrompt,

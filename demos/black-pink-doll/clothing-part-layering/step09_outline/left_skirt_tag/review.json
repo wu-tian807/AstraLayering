@@ -1,0 +1,63 @@
+{
+  "groupId": "left_skirt_tag",
+  "reviews": [
+    {
+      "verdict": "revise",
+      "feedback": "第 1 轮。需要局部返修。纯衣服参考中的红底竖牌、右侧浅色支件、上方两条露出的吊接条、下方两个接头及垂下的线环均已纳入组的联合覆盖。整体叠加及分段边缘图中，主要位置和比例吻合，邻近外套圆扣、腰带及裙片保持在组外。本组为顶层节点，无父 SVG。\n线环右上自由端，原图坐标约 x=780–791、y=2673–2685。纯衣服图局部放大（裁片 [755,2655,54,53]，8 倍）可见白色自由端和右侧斜向线杆之间留有一条通向裙面的暗缝。边缘叠加及独显显示候选在约 (787,2676) 用窄桥将两边接成闭环，桥中仅留微小菱形孔。请沿参考的自由端和线杆边界去除窄桥及菱形孔，使暗缝连通环内外，并保留末端线环与主接头的连续轮廓。仅需修正此处真实开口，无需重画整组。",
+      "candidateHash": "6d427eed0880ab23f35e4008146106e6c4fe044df54828f62e64b9cb3c43df22",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-18-51-471Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-18-51-471Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-18-51-471Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-18-51-471Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-04T23:37:28.103Z",
+      "repairedCandidateHash": "1a28add17446243e8cfe2738bcee479cf33a950b68570953552c816050e494c1"
+    },
+    {
+      "verdict": "revise",
+      "feedback": "第 2 轮，left_skirt_tag 为顶层 group，无父 SVG。已用纯衣服原图、整体叠加、局部边缘叠加及 SVG 独显核对可见归属。牌身、牌后浅色支件、两条断续吊接条、牌下分离小接头及主接头与线环均已覆盖，邻接髋侧白环归属正确。仅需修线环局部，无需重画当前组。原图坐标 x≈686–694、y≈2679–2687 处，5 倍边缘叠加显示线环左上内缘有一处伸入环孔的折刺，纯衣服参考在这里是连续圆弧；环底 x≈710–741、y≈2752–2768 的内外边也有可见台阶，参考圆弧平滑。沿参考的实体边界顺接这两处曲线，保留稳定环宽、环孔和右上自由端与下垂线之间的真实窄缝。放大边缘证据见 previews/2026-12-04T23-53-32-884Z-4.png，完整局部边缘证据见 previews/2026-12-04T23-53-32-884Z-2.png。",
+      "candidateHash": "1a28add17446243e8cfe2738bcee479cf33a950b68570953552c816050e494c1",
+      "observations": [
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "blend",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-53-32-884Z-1.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-53-32-884Z-2.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "svg",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-53-32-884Z-3.png"
+        },
+        {
+          "source": "clothing-part-layering/step09_outline/left_skirt_tag/outline.svg",
+          "mode": "edge",
+          "savedPath": "clothing-part-layering/step09_outline/left_skirt_tag/previews/2026-12-04T23-53-32-884Z-4.png"
+        }
+      ],
+      "updatedAt": "2026-12-05T00:08:51.536Z",
+      "repairedCandidateHash": "23c1756e2e3f26eaaaa11b2be46266c594a25e2b10c875a61baa8f1f2220919d"
+    }
+  ]
+}
