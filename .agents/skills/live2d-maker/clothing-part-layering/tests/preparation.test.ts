@@ -46,7 +46,7 @@ test('preparation sends clothed and base references in order through one configu
   const f = await fixture(t);
   const refs = await prepareReferences({ runName: f.runName }, f.steps);
   assert.equal(f.calls.length, 1);
-  assert.match(f.calls[0].prompt, /image_gen\.imagegen/);
+  assert.match(f.calls[0].prompt, /\{image_generation_tool_name\}/);
   assert.deepEqual(referencePaths(f.calls[0].prompt), [refs.originalImage, f.base]);
   assert.equal(f.calls[0].step, 'clothing_preparation');
   assert.deepEqual(await readFile(refs.originalImage!), await readFile(f.input));
