@@ -1,6 +1,5 @@
 {
   "main": {
-    "initial": ["prompts/头部联动配置.md"],
-    "tools": ["edit_head_coupling"]
+    "initial": ["prompts/头部联动配置.md"]
   }
 }

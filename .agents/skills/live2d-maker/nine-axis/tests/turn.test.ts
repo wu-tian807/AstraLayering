@@ -8,27 +8,15 @@ import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
-import { cropUpperBody, extractVideoFrame, ffmpegPath, generateVideo, normalizeView, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox, type Box } from '../turn.ts';
-import { createFrameTool } from '../frame-tool.ts';
-import { angleXYPrompt, axisPrompt, viewFramesPrompt, cornerFramesPrompt, cornerVideoPrompts, createFitHead, hairPrompt, headCornersPrompt, headPitchPrompt, jawLinePrompt, needsNineAxisFFmpeg, outlinePrompt, runWorkflow, videoPrompt } from '../run.ts';
-import { writeFaceLeft } from './head.test.ts';
-import { buildHead, finishHead, writeBuilt, type FaceLeft, type HeadInput } from '../head.ts';
-import { axisGroups, seedAxis, type AxisGroup } from '../axis-groups.ts';
-import { finishAngleY } from '../angle-y.ts';
-import { mergeAxes } from '../axis-merge.ts';
-import { angleScale } from '../angles.ts';
+import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
+import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
+import { viewFramesPrompt, cornerFramesPrompt, needsNineAxisFFmpeg, runWorkflow, videoPrompt } from '../run.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
-import { evaluatePoints, type HeadNineAxis } from '../../shared/nine-axis-model.js';
 import { readStep } from '../../shared/step-chain.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
-import { createContinuationEditTool } from '../continuation-edit-tool.ts';
-import { readUpstream, startContinuation } from '../continuation.ts';
+import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { stepKnowledge } from '../../shared/knowledge.ts';
-import { stubStepTools } from '../../shared/tests/knowledge-fixture.ts';
 import { MissingDependencyError } from '../../shared/missing-dependency.ts';
-import { kraContents, kraLayers } from '../../shadow/delivery.ts';
-import { hairPreviewScope, hairRounds, readHairProgress, type HairRound } from '../hair.ts';
-import type { MaterialLoader } from '../kra-materials.ts';
 
 // Most tests inject production handlers; startup still receives a managed
 // FFmpeg hook so unit tests never hit the network.
@@ -39,8 +27,7 @@ const runWithFFmpeg: typeof runWorkflow = (options, dependencies = {}) => runWor
 const rect = (w: number, h: number, x: number, y: number, rw: number, rh: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${rw}" height="${rh}" fill="#000"/></svg>`;
 const originalLayers = ['face/face_base', 'face/eye_left', 'face/ear_right', 'face/ear_left', 'hair/bangs', 'hair/side_hair/left', 'hair/back_hair'];
-const jawLayers = ['face/jaw_mask', 'face/jaw_line'];
-const layerUuids = new Map([...originalLayers, ...jawLayers].map((id, i) =>
+const layerUuids = new Map(originalLayers.map((id, i) =>
   [id, `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`] as const));
 const layerUuid = (id: string) => {
   const uuid = layerUuids.get(id);
@@ -67,64 +54,26 @@ async function fixture(t: TestContext) {
   return { root, task };
 }
 
-// The synthetic KRA above is never sent to Krita. Build an identity version of
-// the same four original layers used by writeFaceLeft, with the merge contract.
-async function writeLegacyRestFixture(directory: string, input: HeadInput, box: Box, taskRoot: string) {
-  await writeFaceLeft(directory);
-  const face: FaceLeft = JSON.parse(await readFile(join(directory, 'face-left.json'), 'utf8'));
-  face.parts = face.parts.map((p, order) => ({ ...p, uuid: layerUuid(p.id), parentUuid: 'original-root',
-    layerName: p.id, nodeType: 'paintlayer', order, stackPath: [order], visible: true, blendingMode: 'normal',
-    keyforms: { '0': structuredClone(p.keyforms['0']), '-30': structuredClone(p.keyforms['0']) } }));
-  await writeFile(join(directory, 'face-left.json'), JSON.stringify(face));
-  const built = await buildHead(directory, input, box, undefined, taskRoot);
-  await writeBuilt(directory, built);
-  await writeFile(join(directory, 'export-record.json'), JSON.stringify({ version: 1, sourceKra: built.doc.source!.document,
-    canvas: built.doc.canvas, order: 'bottom-to-top', parts: built.doc.parts }));
-  await writeFile(join(directory, 'source.json'), JSON.stringify({ version: 1, ...built.source }));
-}
-
-// Overlay only the fitted left pose on the seeded author. Keep original rest,
-// metadata, drawing sequence and texture identities from neutral.
-async function writeSeededFaceLeft(directory: string) {
-  const seeded: FaceLeft = JSON.parse(await readFile(join(directory, 'face-left.json'), 'utf8'));
-  await writeFaceLeft(directory);
-  const fitted: FaceLeft = JSON.parse(await readFile(join(directory, 'face-left.json'), 'utf8'));
-  const byId = new Map(fitted.parts.map(p => [p.id, p]));
-  seeded.parts = seeded.parts.map(p => ({ ...p, keyforms: { ...p.keyforms, '-30': structuredClone(byId.get(p.id)!.keyforms['-30']) } }));
-  await writeFile(join(directory, 'face-left.json'), JSON.stringify(seeded));
-  await writeFile(join(directory, 'face-trace.json'), '{"fixture":"selected trace"}');
-  await writeFile(join(directory, 'fit-report.json'), '{"fixture":"injected fit"}');
-}
-
-async function writePitch(directory: string, group: 'up' | 'down') {
-  const path = join(directory, `face-${group}.json`), doc: HeadNineAxis = JSON.parse(await readFile(path, 'utf8'));
-  for (const p of doc.parts) p.keyformsY![group === 'up' ? '25' : '-25'] = p.keyforms['0'].map(([x, y]) => [x, y + (group === 'up' ? -3 : 5)]);
-  await writeFile(path, JSON.stringify(doc));
-  await writeFile(join(directory, 'face-trace.json'), '{"fixture":"selected trace"}');
-  await writeFile(join(directory, 'fit-report.json'), '{"fixture":"injected fit"}');
-}
-
-function assertPoseEqual(actual: HeadNineAxis, expected: HeadNineAxis, x: number, y: number) {
-  for (const p of expected.parts) {
-    const q = actual.parts.find(n => n.id === p.id)!;
-    assert.ok(q, `missing original layer ${p.id}`);
-    const a = evaluatePoints(actual, q, x, y, 3), b = evaluatePoints(expected, p, x, y, 3);
-    assert.equal(a.length, b.length);
-    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < .02), `${p.id} evaluated pose ${x},${y}`);
-  }
-}
-
-test('the legacy single-axis model reports the migration before reading inputs or calling tools', async t => {
+test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
   const { root, task } = await fixture(t);
-  for (const step of ['step03_angles', 'step03_angles/model', 'step03_angles/model/left']) {
-    await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {
-      environment: loadWorkflowEnvironment({}),
-      prepareFFmpeg: async () => assert.fail('model dispatch does not require FFmpeg'),
+  const steps = ['step03_outline', 'step03_angles', 'step03_angles/model', 'step03_angles/model/left',
+    'step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch',
+    'step09_head-pitch/up', 'step10_head-angle-xy', 'step12_head-physics', 'step13_head-coupling'];
+  for (const step of steps) {
+    const options = { name: 'case', dir: root };
+    const id = step === 'step03_angles' ? 'step03_angles/model' : step;
+    const dependencies = {
+      prepareFFmpeg: async () => assert.fail('legacy model dispatch must not prepare FFmpeg'),
       resolveInput: async () => assert.fail('legacy model dispatch must not read the upstream KRA'),
       generate: async () => assert.fail('legacy model dispatch must not generate videos'),
-    }), /step03_angles\/model 正在向 Cubism 原生原语迁移/);
+    };
+    const expected = { message: `头部九轴步骤 ${id} 正在向 Cubism 原生原语迁移，暂不可用` };
+    await assert.rejects(runWorkflow({ ...options, step }, dependencies), expected);
+    if (!step.includes('/')) await assert.rejects(runWorkflow({
+      ...options, selection: { fromStep: step },
+    }, dependencies), expected);
   }
-  for (const step of ['model', 'video']) assert.equal((await readStep(join(task, 'nine-axis/step03_angles', step))).status, 'absent');
+  await assert.rejects(access(join(task, 'nine-axis')), { code: 'ENOENT' });
 });
 
 test('头部特写从头顶截到肩线，以脸为中心并留边，长发不加宽', async t => {
@@ -215,26 +164,58 @@ async function testVideo(t: TestContext, path: string) {
   return ffmpeg;
 }
 
-async function writeSelectedFrame(directory: string, name: string, video: string, frameIndex: number, size: number, ffmpeg: string) {
-  const path = `${name}.png`, raw = join(directory, 'frames', path);
-  await extractVideoFrame(ffmpeg, join(directory, video), raw, { frameIndex });
-  await writeFile(join(directory, path), await normalizeView(raw, size));
-  return { video, path, frameIndex };
-}
-
-// Stands in for the frame-selection agent with explicit frame indices.
-const pickViews = (ffmpeg: string) => async (directory: string) => {
-  const videos = join(directory, '../step01_video');
-  const size = (await sharp(join(videos, 'upper-body.png')).metadata()).width!, frames: Record<string, unknown> = {};
-  const tool = createFrameTool({ ffmpeg, taskRoot: join(directory, '../..'), directory, videos, names: ['left', 'up', 'down'], size });
-  for (const [view, frameIndex] of [['left', 20], ['up', 17], ['down', 17]] as const) {
-    const path = view + '.png', overlay = join(directory, 'overlays', path);
-    await tool.execute({ video: view, frameIndex, output: join(directory, path), overlay }, new AbortController().signal);
-    assert.equal((await sharp(overlay).metadata()).width, size);
-    frames[view] = { path, frameIndex, video: `../step01_video/${view}.mp4`, reason: 'Fixture selects a fixed frame' };
+test('the two video and frame-selection stages run in sequence without the legacy model', async t => {
+  const { root, task } = await fixture(t), sample = join(root, 'sample.mp4');
+  const ffmpeg = await testVideo(t, sample);
+  if (!ffmpeg) return;
+  const clips = await readFile(sample), signal = new AbortController().signal;
+  const names = { nine_axis_view_frames: ['left', 'up', 'down'], nine_axis_frames: ['left-up', 'left-down'] } as const;
+  const dispatched: string[] = [];
+  let generated = 0;
+  const frameAgent = {
+    async run({ step, tools, outputDirectory }: AgentTask) {
+      assert.ok(step === 'nine_axis_view_frames' || step === 'nine_axis_frames');
+      assert.deepEqual(tools?.map(tool => tool.name), ['view_bitmap', 'extract_video_frame']);
+      dispatched.push(step);
+      const [bitmap, extract] = tools!;
+      const selected: Record<string, unknown> = {};
+      for (const [index, view] of names[step].entries()) {
+        const output = join(outputDirectory!, view + '.png'), overlay = join(outputDirectory!, 'overlays', view + '.png');
+        const frameIndex = 10 + index;
+        const result = await extract.execute({ video: view, frameIndex, output, overlay }, signal);
+        const item = result.contentItems[0];
+        assert.equal(item.type, 'inputText');
+        if (item.type !== 'inputText') assert.fail('missing extraction result');
+        const saved = JSON.parse(item.text);
+        assert.equal(saved.overlay, overlay);
+        const preview = await bitmap.execute({ path: overlay }, signal);
+        assert.equal(preview.contentItems[1].type, 'inputImage');
+        assert.notDeepEqual(await readFile(overlay), await readFile(output));
+        selected[view] = { video: saved.video, path: view + '.png', frameIndex, reason: 'Fixture frame' };
+      }
+      await writeFile(join(outputDirectory!, 'selected-frames.json'), JSON.stringify({ version: 1, frames: selected }));
+      return { text: '{"error":null}', images: [] };
+    },
+  };
+  const deps = {
+    environment: loadWorkflowEnvironment({}), prepareFFmpeg: async () => ffmpeg, frameAgent,
+    async generate() { return { id: String(++generated), status: { status: 'completed' }, bytes: clips }; },
+  };
+  const options = { name: 'case', dir: root };
+  for (const step of ['step01_video', 'step02_frames', 'step03_angles/video']) {
+    await runWorkflow({ ...options, step }, deps);
   }
-  await writeFile(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }));
-};
+  const nine = join(task, 'nine-axis');
+  assert.equal((await readStep(join(nine, 'step03_angles'))).status, 'running');
+  assert.equal((await readStep(join(nine, 'step03_angles/model'))).status, 'absent');
+  await runWorkflow({ ...options, selection: { fromStep: 'step04_frames' } }, deps);
+  for (const step of ['step01_video', 'step02_frames', 'step03_angles/video', 'step04_frames']) {
+    assert.equal((await readStep(join(nine, step))).status, 'completed');
+    await runWorkflow({ ...options, step }, deps);
+  }
+  assert.equal(generated, 5);
+  assert.deepEqual(dispatched, ['nine_axis_view_frames', 'nine_axis_frames']);
+});
 
 test('frame tool applies only explicit offsets, preserves raw video pixels and generates the registered overlay', async t => {
   const ffmpeg = await ffmpegPath().catch(() => undefined);
@@ -258,7 +239,7 @@ test('frame tool applies only explicit offsets, preserves raw video pixels and g
   const encoded = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', input, '-c:v', 'png', '-f', 'mov', video]);
   assert.equal(encoded.status, 0, encoded.stderr?.toString());
 
-  const tool = createFrameTool({ ffmpeg, taskRoot: task, directory, videos, names: ['left-up'], size });
+  const tool = createFrameTool({ ffmpeg, taskRoot: task, directory, videos, names: ['left-up'], size, overlay: (frame, size) => frameOverlay(frame, task, size) });
   const signal = new AbortController().signal, output = join(directory, 'left-up.png'), overlay = join(directory, 'overlays/left-up.png');
   for (const [offsetX, offsetY] of [[0, 0], [3, -4], [-5, 2], [size + 1, 0]]) {
     const args = { video: 'left-up', frameIndex: 0, output, overlay, ...(offsetX || offsetY ? { offsetX, offsetY } : {}) };
@@ -284,7 +265,7 @@ test('frame tool applies only explicit offsets, preserves raw video pixels and g
 
 test('frame tool validates offsets and keeps normalized frames and overlays in separate step paths', async () => {
   const root = join(tmpdir(), 'frame-invalid-args'), directory = join(root, 'step04_frames');
-  const tool = createFrameTool({ ffmpeg: 'unused', taskRoot: root, directory, videos: root, names: ['left-up'], size: 16 });
+  const tool = createFrameTool({ ffmpeg: 'unused', taskRoot: root, directory, videos: root, names: ['left-up'], size: 16, overlay: async () => assert.fail('invalid arguments') });
   const valid = { video: 'left-up', frameIndex: 0, output: 'step04_frames/left-up.png' };
   const signal = new AbortController().signal;
   for (const [args, error] of [
@@ -307,227 +288,26 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
   const video = stepKnowledge('nine-axis', 'step03_angles/video');
   for (const direction of ['left', 'up', 'down'] as const) {
     const output = `step03_angles/model/${direction}`;
-    hasPaths(axisPrompt(root, direction), [
+    hasPaths(axis.render('main', { group_id: direction }, { taskRoot: root, group: direction }), [
       `step02_frames/${direction}.png`,
       `step01_video/${direction}.mp4`, `${output}/outline`, `${output}/face-${direction}.json`,
     ]);
     assert.deepEqual(axis.files('main', direction), [join(axis.directory, 'prompts/groups', direction, '方向任务.md')]);
     assert.deepEqual(trace.files('main', direction), [join(trace.directory, 'prompts/描边.md')]);
-    hasPaths(outlinePrompt(root, direction), [
+    hasPaths(trace.render('main', { group_id: direction }, { taskRoot: root, group: direction }), [
       `step02_frames/${direction}.png`, `step01_video/${direction}.mp4`, `${output}/outline`,
     ]);
   }
 
   for (const corner of ['left-up', 'left-down'] as const) {
-    const prompt = outlinePrompt(root, corner);
+    const prompt = trace.render('main', { group_id: corner }, { taskRoot: root, group: corner });
     hasPaths(prompt, [`step04_frames/${corner}.png`, `step03_angles/video/${corner}.mp4`, `step05_angle-xy/outline/${corner}`]);
     assert.deepEqual(trace.files('main', corner), [join(trace.directory, 'prompts/groups', corner, '描边.md')]);
     assert.deepEqual(video.files('main', corner), [join(video.directory, 'prompts/groups', corner, '斜角视频.md')]);
   }
 
-  for (const pitch of ['up', 'down'] as const) hasPaths(headPitchPrompt(root, pitch), [
-    `step09_head-pitch/${pitch}/head-${pitch}.json`, `step02_frames/${pitch}.png`, `step01_video/${pitch}.mp4`,
-  ]);
-  hasPaths(headCornersPrompt(root), ['step10_head-angle-xy/head-xy.json', 'step09_head-pitch/notes.md']);
-  hasPaths(jawLinePrompt(root), ['step05_angle-xy/deformers.json', 'step06_jaw-line/character-nine-axis.kra']);
-  hasPaths(angleXYPrompt(root), ['step03_angles/model/deformers.json', 'step05_angle-xy/linear.json']);
   hasPaths(viewFramesPrompt(root), ['step01_video/left.mp4', 'step01_video/up.mp4', 'step01_video/down.mp4']);
   hasPaths(cornerFramesPrompt(root), ['step03_angles/video/left-up.mp4', 'step03_angles/video/left-down.mp4']);
-});
-
-test('视频和选帧接入已完成的单轴模型，接续制作斜角、下颌、四轮头发和头饰', { timeout: 60_000 }, async t => {
-  const { root, task } = await fixture(t);
-  const sample = join(root, 'sample.mp4'), ffmpeg = await testVideo(t, sample);
-  if (!ffmpeg) return;
-  const nine = join(task, 'nine-axis'), videos = join(nine, 'step01_video'), axes = join(nine, 'step03_angles/model'), rest = join(root, 'legacy-rest'), viewFrames = join(nine, 'step02_frames'), cornerFrames = join(nine, 'step04_frames'), cornerVideos = join(nine, 'step03_angles/video');
-  const prompts: string[] = [], firsts: Buffer[] = [];
-  const generate = async (prompt: string, image: Buffer) => {
-    prompts.push(prompt); firsts.push(image);
-    return { id: `v${prompts.length}`, status: { status: 'completed' }, bytes: await readFile(sample) };
-  };
-  const scale = angleScale();
-  const input = await resolveTurnInput('case', root);
-  const head = { ...input, document: input.document! };
-  const box = await upperBodyBox(input, 200, 400);
-  await writeLegacyRestFixture(rest, head, box, task);
-  const sources = { left: join(axes, 'left'), up: join(axes, 'up'), down: join(axes, 'down') };
-  for (const group of axisGroups) {
-    const directory = sources[group];
-    await seedAxis(directory, rest, group, scale);
-    if (group === 'left') {
-      await writeSeededFaceLeft(directory);
-      await finishHead(directory, head, box, scale, task);
-    } else {
-      await writePitch(directory, group);
-      await finishAngleY(directory, rest, group, scale);
-    }
-    await writeFile(join(directory, '.completed'), '');
-  }
-  const mergedFolder = join(axes, 'merged');
-  await writeBuilt(axes, await mergeAxes(mergedFolder, rest, sources, scale, task));
-  await copyFile(join(mergedFolder, 'axis-sources.json'), join(axes, 'axis-sources.json'));
-  await copyFile(join(rest, 'source.json'), join(axes, 'source.json'));
-  await writeFile(join(axes, '.completed'), '');
-  const fitAngleXY = async (directory: string) => {
-    assert.equal((await readStep(axes)).status, 'completed');
-    for (const group of axisGroups) assert.equal((await readStep(join(axes, group))).status, 'completed');
-    assert.deepEqual(await readFile(join(axes, 'deformers.json')), await readFile(join(axes, 'merged/deformers.json')));
-    const parent = await readUpstream(axes);
-    await createContinuationEditTool(directory, axes, 'xy', undefined, task).execute({}, new AbortController().signal);
-    const authored = JSON.parse(await readFile(join(directory, 'face-xy.json'), 'utf8'));
-    const linear = JSON.parse(await readFile(join(directory, 'linear.json'), 'utf8'));
-    assert.deepEqual(authored.authoring, { stage: 'xy' });
-    assert.deepEqual(linear.authoring, { stage: 'xy' });
-    assert.deepEqual(authored.axisSources, parent.doc.axisSources);
-    for (const c of ['left-up','left-down']) {
-      await writeFile(join(directory, `${c}-face-trace.json`), '{"fixture":"selected trace"}');
-      await writeFile(join(directory, `${c}-fit-report.json`), JSON.stringify({ corner:c }));
-    }
-  };
-  const pickCorners = async (directory: string) => {
-    const size = (await sharp(join(viewFrames, 'up.png')).metadata()).width!, frames: Record<string, unknown> = {};
-    for (const [corner, frameIndex] of [['left-up', 10], ['left-down', 30]] as const) {
-      const chosen = await writeSelectedFrame(directory, corner, `../step03_angles/video/${corner}.mp4`, frameIndex, size, ffmpeg);
-      frames[corner] = { ...chosen,
-        reason: 'Different frame choices by the injected test agent; no visual acceptance claimed' };
-    }
-    await writeFile(join(directory, 'selected-frames.json'), JSON.stringify({ version: 1, frames }));
-  };
-  const originalDocument = await readFile(join(task, 'character-assembly/step01/character-assembled.kra'));
-  const fitJawLine = async (directory: string) => {
-    const document = join(directory, 'character-nine-axis.kra');
-    assert.deepEqual(await readFile(document), originalDocument);
-    await writeFixtureKra(document, kraContents(originalDocument).merged, [...originalLayers, ...jawLayers]);
-    const doc = JSON.parse(await readFile(join(directory, 'jaw.json'), 'utf8')) as ReturnType<typeof startContinuation>;
-    assert.equal(doc.source?.document, 'nine-axis/step06_jaw-line/character-nine-axis.kra');
-    const base = doc.parts.find(p => p.id === 'face/face_base')!;
-    const fresh = (id: string, extra: object) => ({ ...structuredClone(base), id, uuid: layerUuid(id), group:'jaw', ...extra });
-    doc.parts.push(fresh('face/jaw_mask', { role: 'mask' }), fresh('face/jaw_line', { clip: { by: ['face/jaw_mask'], invert: true } }));
-    await writeFile(join(directory, 'jaw.json'), JSON.stringify(doc));
-  };
-  const materialize: MaterialLoader = async (_directory, built) => {
-    const doc = structuredClone(built.doc), textures = new Map<string, string>(), cache = join(task, '.test-materials');
-    await mkdir(cache, { recursive: true });
-    for (const [i, part] of doc.parts.entries()) {
-      const file = join(cache, `part-${i}.png`);
-      part.texture = `layers/part-${i}.png`;
-      await sharp({ create: { width: part.textureBounds[2], height: part.textureBounds[3], channels: 4, background: '#ffe4d2' } }).png().toFile(file);
-      textures.set(part.texture, file);
-    }
-    return { ...built, doc, textures };
-  };
-  const editHair = (directory: string, round: HairRound) =>
-    createContinuationEditTool(directory, join(nine, 'step06_jaw-line'), 'hair', undefined, task, materialize, hairPreviewScope(round));
-  const hairCalls: HairRound[] = [], hair = join(nine, 'step07_hair');
-  const hairLayers = { front: 'hair/bangs', side: 'hair/side_hair/left', back: 'hair/back_hair' };
-  let accessoryCalls = 0;
-  const deps = {
-    environment: loadWorkflowEnvironment({}), generate, viewFramesHead: pickViews(ffmpeg), framesHead: pickCorners, materialize,
-    fitHair: async (directory: string, prompt: string) => {
-      const { next, completed } = await readHairProgress(directory);
-      if (next === 'done') assert.fail('completed hair must not be dispatched');
-      assert.equal(directory, hair);
-      assert.deepEqual(completed, hairCalls);
-      assert.equal((await readStep(hair)).status, 'running');
-      assert.equal(prompt, hairPrompt(task, next));
-      hairCalls.push(next);
-      if (next !== 'remaining') {
-        const id = hairLayers[next];
-        await editHair(directory, next).execute({ operations: [
-          { action: 'add_part', part: { id, uuid: layerUuid(id), level: 'hair', bbox: [60, 30, 130, 100] } },
-          { action: 'transform', id, x: -30, translate: [-1, 0] },
-        ] }, new AbortController().signal);
-      }
-      await writeFile(join(directory, 'notes.md'), 'fixture hair delivery');
-    },
-    fitAccessories: async (directory: string) => {
-      accessoryCalls++;
-      assert.equal((await readStep(hair)).status, 'completed');
-      assert.deepEqual(await readHairProgress(hair), { version: 2, completed: [...hairRounds], next: 'done' });
-      await writeFile(join(directory, 'notes.md'), 'fixture accessory inspection');
-    },
-    fitAngleXY, fitJawLine,
-  };
-  await runWithFFmpeg({ name: 'case', dir: root, selection: { toStep: 'step08_head-accessories' } }, deps);
-  const size = (await sharp(join(videos, 'upper-body.png')).metadata()).width;
-  const record01 = JSON.parse(await readFile(join(videos, 'videos.json'), 'utf8'));
-  const views = JSON.parse(await readFile(join(viewFrames, 'views.json'), 'utf8'));
-  for (const [view, angle, frame] of [['left', 30, 20], ['up', 25, 17], ['down', 25, 17]] as const) {
-    await access(join(videos, `${view}.mp4`));
-    for (const name of [`${view}.png`, `frames/${view}.png`]) await access(join(viewFrames, name));
-    assert.equal(record01[view].first, 'upper-body.png');
-    const { info } = await sharp(join(viewFrames, `${view}.png`)).raw().toBuffer({ resolveWithObject: true });
-    assert.deepEqual([info.width, info.height, info.channels, views[view].angle, views[view].frame.frameIndex], [size, size, 3, angle, frame]);
-    assert.equal(views[view].video.path, `nine-axis/step01_video/${view}.mp4`);
-  }
-  assert.equal(views.input.path, 'nine-axis/step01_video/upper-body.png');
-  assert.deepEqual(firsts[1], firsts[0]); assert.deepEqual(firsts[2], firsts[0]);
-  const corners = join(nine, 'step05_angle-xy');
-  const recordCorners = JSON.parse(await readFile(join(cornerVideos, 'videos.json'), 'utf8'));
-  const selected = JSON.parse(await readFile(join(cornerFrames, 'selected-frames.json'), 'utf8'));
-  assert.deepEqual(['left-up', 'left-down'].map(c => selected.frames[c].frameIndex), [10, 30]);
-  assert.deepEqual([recordCorners['left-up'].first, recordCorners['left-down'].first], ['../../step02_frames/up.png', '../../step02_frames/down.png']);
-  const cornerInputs = new Map(prompts.slice(3).map((prompt, i) => [prompt, firsts[i + 3]]));
-  const cornerPrompts = cornerVideoPrompts();
-  assert.equal(cornerInputs.size, 2);
-  for (const view of ['up', 'down'] as const) {
-    assert.deepEqual(cornerInputs.get(cornerPrompts[view]), await readFile(join(viewFrames, `${view}.png`)));
-    assert.equal(recordCorners[`left-${view}`].prompt, cornerPrompts[view]);
-  }
-  for (const name of ['left-up', 'left-down', 'right']) await assert.rejects(access(join(videos, `${name}.png`)), { code: 'ENOENT' });
-  for (const step of ['step02_angle-x', 'step03_video-y', 'step04_angle-up', 'step05_angle-down', 'step01_preparation', 'step02_angles', 'step03_angle-xy', 'step04_jaw-line']) await assert.rejects(access(join(nine, step)), { code: 'ENOENT' });
-  for (const step of ['step01_video','step02_frames','step03_angles','step04_frames','step05_angle-xy','step06_jaw-line']) assert.equal((await readStep(join(nine, step))).status, 'completed');
-  assert.equal((await readStep(hair)).status, 'completed');
-  const source = JSON.parse(await readFile(join(axes, 'source.json'), 'utf8'));
-  assert.equal(source.sourceDocument, 'character-assembly/step01/character-assembled.kra');
-  assert.deepEqual(await readFile(join(task, source.sourceDocument)), originalDocument);
-  const jawDocument = join(nine, 'step06_jaw-line/character-nine-axis.kra');
-  const savedLayers = kraLayers(kraContents(await readFile(jawDocument)).xml);
-  for (const name of [...originalLayers, ...jawLayers]) assert.equal(savedLayers.get(layerUuid(name))?.name, name);
-  const neutral = await readUpstream(rest), merged = await readUpstream(axes);
-  const independent = Object.fromEntries(await Promise.all(axisGroups.map(async group => [group, (await readUpstream(join(axes, group))).doc]))) as Record<AxisGroup, HeadNineAxis>;
-  assert.deepEqual(merged.doc.parts.map(p => p.id), neutral.doc.parts.map(p => p.id));
-  assert.deepEqual(merged.doc.parts.map(p => p.id), ['face/ear_left', 'face/ear_right', 'face/eye_left', 'face/face_base']);
-  assert.deepEqual(merged.doc.axisSources!.map(s => s.axis), ['x', 'up', 'down']);
-  assert.deepEqual(merged.doc.parameters!.map(p => p.keys), [[-30, 0, 30], [-25, 0, 25]]);
-  assert.deepEqual(independent.up.parameters!.find(p => p.id === 'ParamAngleY')!.keys, [0, 25]);
-  assert.deepEqual(independent.down.parameters!.find(p => p.id === 'ParamAngleY')!.keys, [-25, 0]);
-  const base = (doc: HeadNineAxis) => doc.parts.find(p => p.id === 'face/face_base')!;
-  for (const [doc, x, y] of [[independent.left, -30, 0], [independent.up, 0, 25], [independent.down, 0, -25]] as const)
-    assert.notDeepEqual(evaluatePoints(doc, base(doc), x, y), evaluatePoints(neutral.doc, base(neutral.doc), 0, 0));
-  for (const doc of [independent.up, independent.down]) for (const x of [-30, -15, 0, 15, 30]) assertPoseEqual(doc, neutral.doc, x, 0);
-  assertPoseEqual(independent.up, neutral.doc, 0, -25);
-  assertPoseEqual(independent.down, neutral.doc, 0, 25);
-  const xy = (await readUpstream(corners)).doc, jaw = (await readUpstream(join(nine, 'step06_jaw-line'))).doc;
-  for (const [group, poses] of [['left', [-30, -15, 0, 15, 30]], ['up', [0, 12.5, 25]], ['down', [-25, -12.5, 0]]] as const) {
-    for (const angle of poses) {
-      const [x, y] = group === 'left' ? [angle, 0] : [0, angle];
-      assertPoseEqual(merged.doc, independent[group], x, y);
-      assertPoseEqual(xy, merged.doc, x, y);
-      assertPoseEqual(jaw, xy, x, y);
-    }
-  }
-  assert.deepEqual(xy.axisSources, merged.doc.axisSources);
-  for (const [x, y] of [[-30, 25], [-30, -25], [30, 25], [30, -25]]) {
-    assertPoseEqual(jaw, xy, x, y);
-    for (const p of xy.parts) {
-      const actual = evaluatePoints(xy, p, x, y, 3), rest = evaluatePoints(neutral.doc, neutral.doc.parts.find(n => n.id === p.id)!, 0, 0, 3);
-      const a = evaluatePoints(merged.doc, merged.doc.parts.find(n => n.id === p.id)!, x, 0, 3);
-      const b = evaluatePoints(merged.doc, merged.doc.parts.find(n => n.id === p.id)!, 0, y, 3);
-      assert.ok(actual.every((v, i) => Math.abs(v - (a[i] + b[i] - rest[i])) < .02), `${p.id} actual combined corner ${x},${y}`);
-    }
-  }
-  assert.deepEqual(jaw.parts.map(p => p.id).slice(-2), ['face/jaw_mask', 'face/jaw_line']);
-  assert.deepEqual(jaw.levels.map(l => l.name), ['脖子＋脸＋五官']);
-  assert.deepEqual(jaw.parts.at(-1)!.clip, { by: ['face/jaw_mask'], invert: true });
-  for (const output of [axes,corners,join(nine,'step06_jaw-line')]) {
-    const current=(await readUpstream(output)).doc;
-    for(const part of neutral.doc.parts){const next=current.parts.find(p=>p.id===part.id)!;assert.equal(next.uuid,part.uuid);assert.equal(next.texture,undefined);}
-  }
-  assert.deepEqual(hairCalls, [...hairRounds]);
-  assert.equal(accessoryCalls, 1);
-  assert.equal((await readStep(join(nine, 'step08_head-accessories'))).status, 'completed');
-  assert.equal(prompts.length, 5);
 });
 
 for (const useShadow of [false, true]) test(`step01_video crops the ${useShadow ? 'shadow' : 'assembly'} KRA without Krita or FFmpeg`, async t => {
@@ -683,20 +463,6 @@ test('斜向以实际 MP4 为准，模型与提示词改变不触发自动重生
   assert.equal(generated, 2, '暂不实现提示词变化触发重生成');
   await produceCornerVideos(corner, pitch, generate, changed, { model: 'changed-model' });
   assert.equal(generated, 2, '暂不实现模型变化触发重生成');
-});
-
-test('九轴停止信号传入真实绘制 agent，已取消时不再启动', async t => {
-  const { task } = await fixture(t), controller = new AbortController();
-  let started = 0;
-  const fit = createFitHead({ async run(_task, signal) {
-    started++; assert.equal(signal, controller.signal);
-    controller.abort(new Error('cancel face fitting')); signal!.throwIfAborted();
-    return { text: '{"error":null}', images: [] };
-  } }, () => stubStepTools('nine-axis', 'step05_angle-xy'), 'step05_angle-xy', '斜向', controller.signal);
-  await assert.rejects(fit(join(task, 'nine-axis/step05_angle-xy'), 'test'), Error);
-  assert.equal(started, 1);
-  await assert.rejects(fit(join(task, 'nine-axis/step05_angle-xy'), 'test'), Error);
-  assert.equal(started, 1);
 });
 
 test('视频失败时 step01 不完成', async t => {

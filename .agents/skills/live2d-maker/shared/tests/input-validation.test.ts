@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeGroups } from '../part/groups.ts';
-import { createSvgPreviewTool, type SvgObservation } from '../part/svg-tools.ts';
+import { createSvgPreviewTool, type SvgObservation } from '../tools/preview_svg/index.ts';
 import { decodeChildren } from '../part/svg-layer-agents.ts';
 import { runAgent } from '../raster/agent.ts';
 import { AgentRuntime } from '../agents/runtime.ts';

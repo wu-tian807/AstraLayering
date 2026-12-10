@@ -5,9 +5,7 @@
     ],
     "tools": [
       "krita",
-      "view_bitmap",
-      "view_nine_axis",
-      "edit_nine_axis"
+      "view_bitmap"
     ]
   }
 }

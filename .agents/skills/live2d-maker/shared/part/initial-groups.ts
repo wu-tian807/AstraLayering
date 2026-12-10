@@ -3,7 +3,7 @@ import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { join } from 'node:path';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
-import { createBitmapTool } from './bitmap-tool.ts';
+import { createBitmapTool } from '../tools/view_bitmap/index.ts';
 import { partKnowledge } from './group-prompts.ts';
 import { normalizeGroups, writeAtomic } from './groups.ts';
 import { readInitialGroups } from './part-steps.ts';

@@ -1,12 +1,10 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPointDeformer, deformPoints, evaluatePoints, inversePoint, keyformAt, lattice, nodes, parentPoint, reparent, validateHeadNineAxis, warpPoint,
-  type HeadNineAxis, type WarpGrid, type Point } from '../../shared/nine-axis-model.js';
+import { createPointDeformer, deformPoints, evaluatePoints, inversePoint, keyformAt, lattice, nodes, parentPoint, reparent, validateHeadNineAxis, warpPoint, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
 
-import { scale, pts, grid, baseline, independentAxes, joint } from './axis-fixtures.ts';
+import { scale, pts, grid, independentAxes, joint } from './axis-fixtures.ts';
 import { mirrorDocument } from '../head.ts';
-import { fitWarpToTraces, type FitFeature } from '../../shared/nine-axis-fit.js';
 import { editNineAxis } from '../../shared/nine-axis-edit.js';
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, epsilon = 1e-5) => {
   assert.equal(a.length, b.length);
@@ -205,63 +203,6 @@ test('new root-only artwork follows its own parent chain once without borrowing 
   for (const [x, y] of [[-30, 25], [-30, -25], [30, 25], [0, 0]]) {
     close(parentPoint(doc, p, x, y, 40, 50), parentPoint({ ...doc, axisSources: undefined }, p, x, y, 40, 50));
     close(evaluatePoints(doc, p, x, y, 3), evaluatePoints({ ...doc, axisSources: undefined }, p, x, y, 3));
-  }
-});
-
-function fitCase() {
-  const doc = joint(), outer = grid('root-outer'), group = grid('root-fit-group'); group.parent = outer.id;
-  for (const n of [outer, group]) {
-    n.keyforms = Object.fromEntries([-30, 0, 30].map(k => [String(k), pts(n)]));
-    n.keyformsY = Object.fromEntries([-25, 0, 25].map(k => [String(k), pts(n)]));
-    n.keyformsXY = { '-30,25': pts(n) };
-  }
-  outer.keyformsXY!['-30,25'] = pts(outer, (x, y) => [x * 1.002 + .6, y - .4]);
-  doc.deformers = [outer, group]; doc.parts[0].parent = group.id; doc.parts[1].parent = group.id;
-  doc.parts[0].keyformsXY!['-30,25'] = pts(doc.parts[0], (x, y) => [x + .3, y + x * .001]);
-  const truth = structuredClone(doc);
-  truth.deformers[1].keyformsXY!['-30,25'] = pts(group, (x, y) => [x - 1.2 + y * .005, y + .6]);
-  const position = (model: HeadNineAxis, id: string, p: Point) => {
-    const n = model.parts.find(n => n.id === id)!;
-    return parentPoint(model, n, -30, 25, ...warpPoint(n, keyformAt(n, -30, 25), ...p));
-  };
-  const features: FitFeature[] = doc.parts.slice(0, 2).map(part => {
-    const samples: { from: Point; to: Point }[] = [];
-    for (let y = 10; y <= 90; y += 20) for (let x = 10; x <= 90; x += 20) samples.push({ from: [x, y], to: position(truth, part.id, [x, y]) });
-    return { id: part.id + '-trace', part: part.id, samples };
-  });
-  return { doc, group, features, position };
-}
-
-test('fitWarpToTraces on merged leaf in a root parent group inverts nonlinear source T and preserves sources/other axes', () => {
-  const { doc, features, position } = fitCase(), before = JSON.stringify(doc);
-  const fitted = fitWarpToTraces(doc, { id: doc.parts[0].id, x: -30, y: 25, features: [features[0]], smoothness: 0 });
-  assert.ok(fitted.report.before[0].maxPixels > .5, 'target requires a real change');
-  assert.ok(fitted.report.after[0].maxPixels < .01, JSON.stringify(fitted.report));
-  for (const sample of features[0].samples) close(position(fitted.doc, features[0].part, sample.from), sample.to, .01);
-  assert.equal(JSON.stringify(doc), before);
-  assert.deepEqual(fitted.doc.axisSources, doc.axisSources);
-  assert.deepEqual(fitted.doc.deformers, doc.deformers);
-  for (const [x, y] of [[-30, 0], [30, 0], [0, -25], [0, 25], [-30, -25]]) for (const p of doc.parts) close(evaluatePoints(fitted.doc, fitted.doc.parts.find(n => n.id === p.id)!, x, y, 3), evaluatePoints(doc, p, x, y, 3));
-});
-
-test('fitWarpToTraces selected canvas group receives each descendant source pose and measures actual residual', () => {
-  const { doc, group, features, position } = fitCase();
-  const fitted = fitWarpToTraces(doc, { id: group.id, x: -30, y: 25, features, smoothness: 0 });
-  assert.ok(fitted.report.before.every(r => r.maxPixels > .5), 'both independently mapped leaves require real changes');
-  const actualErrors = features.map(f => Math.max(...f.samples.map(s => { const q = position(fitted.doc, f.part, s.from); return Math.hypot(q[0] - s.to[0], q[1] - s.to[1]); })));
-  assert.ok(Math.max(...actualErrors) < .01, JSON.stringify({ report: fitted.report, actualErrors }));
-  assert.deepEqual(fitted.doc.axisSources, doc.axisSources);
-  assert.deepEqual(fitted.doc.parts, doc.parts, 'only the selected group correction changes');
-  for (const [x, y] of [[-30, 0], [0, 25], [0, -25], [-30, -25]]) for (const p of doc.parts) close(evaluatePoints(fitted.doc, fitted.doc.parts.find(n => n.id === p.id)!, x, y, 3), evaluatePoints(doc, p, x, y, 3));
-  // Weight reduction and reported residuals include each complete leaf source
-  // pose, including independently grouped descendants.
-  const occluded = fitWarpToTraces(doc, { id: group.id, x: -30, y: 25, smoothness: 0, features: [...features,
-    { id: 'conflicting-hidden', part: features[0].part, visibility: 'occluded', weight: 100, samples: [{ from: [50, 50], to: [90, 90] }] }] });
-  assert.ok(occluded.report.occludedWeightScale < 1);
-  for (const [i, f] of features.entries()) {
-    const error = Math.max(...f.samples.map(s => { const q = position(occluded.doc, f.part, s.from); return Math.hypot(q[0] - s.to[0], q[1] - s.to[1]); }));
-    assert.ok(error < .11, 'conflicting hidden points do not displace the visible face');
-    assert.ok(Math.abs(error - occluded.report.after[i].maxPixels) < .001);
   }
 });
 

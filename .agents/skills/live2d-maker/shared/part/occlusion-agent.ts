@@ -13,7 +13,7 @@ import { nodeSeed } from './groups.ts';
 import type { OcclusionContext, StepResult } from './layering-types.ts';
 import { mergePartSvgs } from './merge-svg.ts';
 import { depthRegions, occlusionSourceHash, terminalParts, validateOcclusionPlan, type DepthCheck, type OcclusionPlan } from './occlusion-plan.ts';
-import { createSvgPreviewTool, type SvgObservation } from './svg-tools.ts';
+import { createSvgPreviewTool, type SvgObservation } from '../tools/preview_svg/index.ts';
 import { taskRootOf, toAgentPath } from '../task-paths.ts';
 
 export async function planPartOcclusion(context: OcclusionContext, agents: Pick<AgentDispatcher, 'run'>): Promise<StepResult<OcclusionPlan>> {

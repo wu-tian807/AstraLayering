@@ -16,7 +16,7 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts';
-import { createBitmapTool } from '../shared/part/bitmap-tool.ts';
+import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { bodyNineAxisSteps, bodyStepFiles } from '../shared/body-nine-axis.ts';
 import { resolveBodyInput, type BodyInput } from './materials.ts';
 import { defaultBodyScale, prepareBodyNeutral, type BodyScale } from './preparation.ts';

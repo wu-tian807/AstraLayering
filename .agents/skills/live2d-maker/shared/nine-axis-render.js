@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { createPointDeformer, rollEvaluatedPoints, refine, lattice, meshIndices, levelParts } from './nine-axis-model.js';
 
-// The head nine-axis drawing, shared by the workbench panel and the agents'
-// view_nine_axis tool, so an agent sees exactly what the workbench shows.
+// Shared rendering for legacy head models and body nine-axis previews.
 export const SUB = 5;
 export function renderMeshSamples(part) {
   // Retain the original refinement on coarse artwork. Dense authored cells
