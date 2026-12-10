@@ -30,7 +30,7 @@ test('the skill template drives missing .env, missing role keys, legacy tiers an
   }
   assert.deepEqual(first.models,{medium:{model:'gpt-6-astra',effort:'high'},high:{model:'gpt-6-astra',effort:'high'}});
   for(const step of imageSteps())assert.equal(first.stepImages[step],
-    step==='part_svg_layer'?undefined:step==='part_base_subject'?'gemini-nano-banana-2.1':'gpt-image-2.5-flare');
+    step==='part_base_subject'?'gemini-nano-banana-2.1':'gpt-image-2.5-flare');
   await assert.rejects(access(join(root,'.env')),{code:'ENOENT'});
   await writeFile(join(root,'.env'),template);
   assert.deepEqual(loadWorkflowEnvironment({},root).stepModels,first.stepModels);

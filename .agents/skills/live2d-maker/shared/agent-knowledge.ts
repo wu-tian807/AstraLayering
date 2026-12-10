@@ -5,11 +5,6 @@ import type { AgentStep } from './agents/models.ts';
 const part = (section: string) => ({
   initial_groups: { section, step: 'step08_initial' },
   outline: { section, step: 'step09_outline' },
-  outline_review: { section, step: 'step09_outline', role: 'review' as const },
-  outline_repair: { section, step: 'step09_outline', role: 'repair' as const },
-  reduce: { section, step: 'step10_reduce' },
-  completion: { section, step: 'step11_completion' },
-  completion_boundary_review: { section, step: 'step11_completion/boundary-review' },
   children: { section, step: 'step12_children' },
   occlusion: { section, step: 'step14_occlusion' },
 });
@@ -24,8 +19,6 @@ const prefixed = <P extends string, T extends object>(prefix: P, entries: T) =>
     { [K in keyof T as `${P}${K & string}`]: T[K] };
 const agents: Record<AgentStep, { section: string; step: string; role?: KnowledgeRole }> = {
   ...prefixed('part_', part('part-layering')),
-  part_layer_groups: { section: 'part-layering', step: 'step08_layer_groups' },
-  part_svg_layer: { section: 'part-layering', step: 'step09_svg_layer' },
   ...prefixed('clothing_', part('clothing-part-layering')),
   ...prefixed('raster_', raster('raster-layering')),
   ...prefixed('clothing_raster_', raster('clothing-raster-layering')),

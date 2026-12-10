@@ -41,7 +41,7 @@ export function modelHarness(model:string,catalog:ModelCatalog={},key='模型'):
 
 // Roles and model capabilities are structural; values come from the skill template.
 export const modelSlots = [
-  'preparation', 'part_draw', 'part_review', 'part_reduce', 'part_completion', 'part_completion_boundary_review',
+  'preparation', 'part_draw',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
   'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'nine_axis_head_coupling', 'body_nine_axis_plan', 'body_nine_axis',
 ] as const;
@@ -50,7 +50,6 @@ export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
 export const isModelSlotKey = (key: string) => modelSlots.some(slot => modelSlotKey(slot) === key);
 export const defaultImageModelKey = 'default_image_model';
 export const imageModelKey = (step: string) => `${step === 'part_subject_selection' ? 'part_standardize' : step}_image_model`;
-export const partSvgImageModelKey = imageModelKey('part_svg_layer');
 export function resolveModelDefaults(configuration: DefaultConfiguration): Readonly<Record<ModelSlot, string>> {
   const catalog=Object.fromEntries((['codex','claude','agv'] as const).map(h=>[h,{models:parseModelPatterns(configuration[`${h}_models`]||'',`example.env:${h}_models`)}]));
   return Object.freeze(Object.fromEntries(modelSlots.map(slot => {
@@ -64,14 +63,10 @@ export function resolveModelDefaults(configuration: DefaultConfiguration): Reado
 export const stepModelSlots = {
   part_subject_selection: 'preparation', part_standardize: 'preparation',
   part_simplify: 'preparation', part_base_subject: 'preparation',
-  part_initial_groups: 'part_groups', part_outline: 'part_draw', part_outline_review: 'part_review',
-  part_outline_repair: 'part_draw', part_reduce: 'part_reduce', part_completion: 'part_completion',
-  part_completion_boundary_review: 'part_completion_boundary_review',
+  part_initial_groups: 'part_groups', part_outline: 'part_draw',
   part_children: 'part_groups', part_occlusion: 'part_depth',
-  part_layer_groups: 'part_groups', part_svg_layer: 'part_completion',
   clothing_preparation: 'preparation', clothing_initial_groups: 'part_groups',
-  clothing_outline: 'part_draw', clothing_outline_review: 'part_review', clothing_outline_repair: 'part_draw',
-  clothing_reduce: 'part_reduce', clothing_completion: 'part_completion', clothing_completion_boundary_review: 'part_completion_boundary_review', clothing_children: 'part_groups', clothing_occlusion: 'part_depth',
+  clothing_outline: 'part_draw', clothing_children: 'part_groups', clothing_occlusion: 'part_depth',
   raster_step01: 'raster_step01', raster_step02: 'raster_step02', raster_step01_review: 'raster_step01_review', raster_step01_repair: 'raster_step01',
   raster_step03: 'raster_step03',
   clothing_raster_step01: 'raster_step01', clothing_raster_step02: 'raster_step02',
@@ -91,6 +86,7 @@ export const stepModelSlots = {
   body_nine_axis_lean: 'body_nine_axis',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
+export const isPartOutlineImageStep = (step?: AgentStep) => step === 'part_outline' || step === 'clothing_outline';
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));
 export function parseAgentModel(value: string, key: string, catalog:ModelCatalog={}): AgentModel {
   const match = value.trim().match(/^(.+)-(low|medium|high|xhigh)$/);

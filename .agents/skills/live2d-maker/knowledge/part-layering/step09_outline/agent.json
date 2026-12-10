@@ -1,31 +1,37 @@
 {
   "main": {
     "initial": [
-      "prompts/5-组轮廓.md"
+      "prompts/5-三态轮廓与补全.md",
+      "prompts/5-关节胶水约定.md",
+      "prompts/5-操作与工具约定.md",
+      "prompts/groups/{group}/5-三态轮廓与补全.md",
+      "prompts/groups/{group}/5-关节胶水约定.md",
+      "prompts/groups/{group}/参考图片.md",
+      "prompts/参考图片.md"
+    ],
+    "then": [
+      {
+        "id": "layer",
+        "repeat": true,
+        "prompts": [
+          "prompts/5-下层续做.md",
+          "prompts/groups/{group}/5-三态轮廓与补全.md",
+          "prompts/groups/{group}/5-关节胶水约定.md",
+          "prompts/groups/{group}/参考图片.md",
+          "prompts/参考图片.md"
+        ]
+      }
     ],
     "tools": [
-      "preview_svg",
-      "write_outline_svg",
+      "imagegen",
+      "trace_part_alpha",
+      "edit_part_svg",
       "copy_parent_region",
-      "read_svg",
-      "view_bitmap",
-      "update_group_note"
-    ]
-  },
-  "review": {
-    "initial": [
-      "prompts/6-轮廓review.md"
-    ],
-    "tools": [
       "preview_svg",
-      "submit_review",
+      "view_bitmap",
       "read_svg",
-      "view_bitmap"
-    ],
-    "repair": {
-      "initial": [
-        "prompts/7-轮廓返修.md"
-      ]
-    }
+      "update_group_note",
+      "submit_part_svg"
+    ]
   }
 }

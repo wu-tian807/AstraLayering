@@ -12,7 +12,7 @@ const signal = new AbortController().signal;
 const svg = (rectWidth: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100">
 <rect x="0" y="12" width="${rectWidth}" height="60" fill="#fff"/></svg>`;
 
-test('prepares an aligned pair from the reduced visible SVG and the completed SVG', async t => {
+test('prepares an aligned pair from the visible outline and the completed SVG', async t => {
   const root = await mkdtemp(join(tmpdir(), 'part-reference-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'part-layering'), parts = join(directory, 'parts');
@@ -21,8 +21,7 @@ test('prepares an aligned pair from the reduced visible SVG and the completed SV
     writeAtomic(join(directory, 'groups.json'), JSON.stringify({ groups: [{
       id: 'hair', groups: [{ id }, { id: 'hair/hidden', hiddenInReference: true }, { id: 'hair/tiny', hiddenInReference: true }],
     }] })),
-    writeAtomic(artifactPath(directory, id, 'outline'), svg(35)),
-    writeAtomic(artifactPath(directory, id, 'reduction'), svg(20)),
+    writeAtomic(artifactPath(directory, id, 'outline'), svg(20)),
     writeAtomic(artifactPath(directory, id, 'completion'), svg(80)),
     writeAtomic(artifactPath(directory, 'hair/hidden', 'completion'), svg(80)),
     writeAtomic(artifactPath(directory, 'hair/tiny', 'completion'), svg(80).replace(/width="80" height="60"/, 'width="3" height="1"')),

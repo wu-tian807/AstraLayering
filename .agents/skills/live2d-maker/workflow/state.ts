@@ -1,3 +1,4 @@
+import { currentPartRoleSession, roleForPartStep } from '../shared/part/role-session.ts';
 import { sectionSize, type SectionSize } from '../shared/section-size.ts';
 import { stepPattern } from '../shared/step-paths.js';
 import { randomUUID } from 'node:crypto';
@@ -251,7 +252,18 @@ export async function taskStatus(options: Pick<TaskOptions, 'name' | 'dir'>) {
             stat(join(path, name, '.running')).then(() => 'running', () => 'unmarked')),
         })));
         // The thread of the running step, else of the last step that kept one.
-        threadId = (await currentSession(path, steps.map(step => ({ id: step.name, status: step.status }))))?.threadId ?? null;
+        const statusEntries = steps.map(step => ({ id: step.name, status: step.status }));
+        if (id === 'part-layering' || id === 'clothing-part-layering') {
+          const { listSteps } = await import('./step-actions.ts');
+          const actual = await listSteps(path, id);
+          const running = actual.find(step => step.status === 'running');
+          const session = running && !roleForPartStep(running.id)
+            ? await readStepSession(path, running.id)
+            : await currentPartRoleSession(path, actual);
+          const preparation = !session && !running
+            ? await currentSession(path, actual.filter(step => !roleForPartStep(step.id))) : undefined;
+          threadId = session?.threadId ?? preparation?.threadId ?? null;
+        } else threadId = (await currentSession(path, statusEntries))?.threadId ?? null;
       }
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const saved = run.sections[id];

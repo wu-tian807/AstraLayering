@@ -11,6 +11,7 @@ import { checkKrita } from '../../shared/raster/krita.ts';
 import { MissingDependencyError } from '../../shared/missing-dependency.ts';
 import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selectedSections, taskStatus } from '../state.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
+import { writeRoleSession } from '../../shared/part/role-session.ts';
 import { main, parseArguments, startBackground } from '../run.ts';
 import { fakePatchedCodex } from '../../shared/tests/fake-codex.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -387,8 +388,8 @@ test('CLI 与网页操作对应：继续、恢复、重试、停止，可指定�
   assert.deepEqual([parse('--resume', '--background').mode, parse('--resume', '--background').action.action], ['background', 'resume']);
   assert.equal(parse('--continue', '--krita', '/opt/krita').options.krita, '/opt/krita');
   assert.equal(parse('--resume', '--knowledge', '/opt/knowledge').options.knowledge, '/opt/knowledge');
-  assert.deepEqual(parse('--retry', '--section', 'part-layering', '--step', 'step11_completion/head').action,
-    { action: 'retry', section: 'part-layering', step: 'step11_completion/head' });
+  assert.deepEqual(parse('--retry', '--section', 'part-layering', '--step', 'step09_outline/head').action,
+    { action: 'retry', section: 'part-layering', step: 'step09_outline/head' });
   assert.deepEqual(parse('--continue', '--section', 'shadow').action, { action: 'continue', section: 'shadow', step: '' });
   assert.equal(parse('--stop').mode, 'stop');
   assert.equal(parse().action, undefined);
@@ -401,16 +402,16 @@ test('CLI 与网页操作对应：继续、恢复、重试、停止，可指定�
 
 test('CLI 恢复与重试先检查 Krita，不可用则拒绝且不改动步骤', async t => {
   const f = await fixture(t), dir = f.options.dir!;
-  const session = join(f.directory, 'part-layering/agents/steps/step11_completion/head/session.json');
-  await mkdir(join(f.directory, 'part-layering/step11_completion/head'), { recursive: true });
-  await writeFile(join(f.directory, 'part-layering/step11_completion/head/.running'), JSON.stringify({ inputs: {} }));
+  const session = join(f.directory, 'part-layering/agents/sessions/draw.json');
+  await mkdir(join(f.directory, 'part-layering/step09_outline/head'), { recursive: true });
+  await writeFile(join(f.directory, 'part-layering/step09_outline/head/.running'), JSON.stringify({ inputs: {} }));
   await mkdir(join(session, '..'), { recursive: true }); await writeFile(session, JSON.stringify({ threadId: 'thread-1' }));
   for (const action of ['--resume', '--retry']) {
     await assert.rejects(main(['--name', 'case', '--dir', dir, action]), Error);
     await assert.rejects(main(['--name', 'case', '--dir', dir, action, '--krita', join(f.directory, 'missing-krita')]), Error);
   }
   assert.equal(JSON.parse(await readFile(session, 'utf8')).threadId, 'thread-1');
-  assert.equal(await readFile(join(f.directory, 'part-layering/step11_completion/head/.running'), 'utf8'), JSON.stringify({ inputs: {} }));
+  assert.equal(await readFile(join(f.directory, 'part-layering/step09_outline/head/.running'), 'utf8'), JSON.stringify({ inputs: {} }));
   await assert.rejects(main(['--name', 'case', '--dir', dir, '--stop']), Error);
 });
 
@@ -522,6 +523,32 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
   calls.length = 0;
   await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
+});
+
+test('任务状态从人物和衣服的运行节点读取角色会话，参考准备读取步骤会话', async t => {
+  const f = await fixture(t);
+  const run = await configureRun({ ...f.options, standard: false }, f.directory);
+  await saveRun(f.directory, run);
+  for (const section of ['part-layering', 'clothing-part-layering'] as const) {
+    const root = join(f.directory, section);
+    const node = join(root, 'step09_outline/torso/children/collar');
+    await mkdir(node, { recursive: true });
+    await writeFile(join(node, '.running'), '');
+    await writeRoleSession(root, 'draw', { threadId: section + '-draw', harness: 'codex' });
+    await writeRoleSession(root, 'groups', { threadId: section + '-groups', harness: 'codex' });
+    const split = join(root, 'step12_children/torso');
+    await mkdir(split, { recursive: true });
+    await writeFile(join(split, '.completed'), '');
+    const status = await taskStatus(f.options);
+    assert.equal(status?.sections.find(item => item.id === section)?.threadId, section + '-draw');
+    const prep = section === 'part-layering' ? partSteps.base : 'step01_preparation';
+    await mkdir(join(root, prep), { recursive: true });
+    await writeFile(join(root, prep, '.running'), '');
+    const stepSession = sessionPath(root, prep);
+    await mkdir(join(stepSession, '..'), { recursive: true });
+    await writeFile(stepSession, JSON.stringify({ threadId: section + '-prep' }));
+    assert.equal((await taskStatus(f.options))?.sections.find(item => item.id === section)?.threadId, section + '-prep');
+  }
 });
 
 test('总入口状态读取九轴独立子会话，父步骤无会话时选择正在运行的 child', async t => {

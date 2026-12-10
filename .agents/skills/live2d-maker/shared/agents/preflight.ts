@@ -51,13 +51,9 @@ export async function checkAgentCli(settings: WorkflowEnvironment, harness: Harn
   }
 }
 
-export function sectionAgentSteps(section: SectionId, _standard = false, svgLayers = false): AgentStep[] {
-  const legacyGeometry = /^(part_outline.*|part_reduce|part_completion.*|part_children)$/;
+export function sectionAgentSteps(section: SectionId): AgentStep[] {
   return (Object.keys(stepModelSlots) as AgentStep[]).filter(step => {
-    if (section === 'part-layering') {
-      if (step === 'part_layer_groups' || step === 'part_svg_layer') return svgLayers;
-      return step.startsWith('part_') && !(svgLayers && legacyGeometry.test(step));
-    }
+    if (section === 'part-layering') return step.startsWith('part_');
     if (section === 'clothing-part-layering') return step.startsWith('clothing_') && !step.startsWith('clothing_raster_');
     if (section === 'raster-layering') return step.startsWith('raster_');
     if (section === 'clothing-raster-layering') return step.startsWith('clothing_raster_');

@@ -9,7 +9,7 @@ const laneFailure = (section: unknown) => runInNewContext(helper + '\nlaneFailur
 
 test('a failed lane shows its reason unless a step already shows it', () => {
   // Part lanes mark failed calls with a generic message; the lane still says why it stopped.
-  assert.equal(laneFailure({ summary: 'ENAMETOOLONG\nstack', messages: { outline: '调用失败，请查看运行记录：组轮廓绘制-face' } }), 'ENAMETOOLONG');
+  assert.equal(laneFailure({ summary: 'ENAMETOOLONG\nstack', messages: { outline: '调用失败，请查看运行记录：分层SVG制作-depth01' } }), 'ENAMETOOLONG');
   // Shadow and other lanes without any step message.
   assert.equal(laneFailure({ summary: 'Krita 桥接就绪前退出', messages: {} }), 'Krita 桥接就绪前退出');
   assert.equal(laneFailure({ summary: 'ENAMETOOLONG', messages: { 'review-01': 'ENAMETOOLONG' } }), '');

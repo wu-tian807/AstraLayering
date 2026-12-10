@@ -1,6 +1,6 @@
 import { processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, groupLayers, svgLayerPhases, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
- groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, reviewReportText, replacementGroupDraft,
+import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
+ groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
 import { renderReport } from './report-markdown.js';
@@ -172,11 +172,6 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
- if(data.sections[0]?.svgLayers) {
-  const layers=sectionSteps[0].find(step=>step.id==='layers');
-  layers.children=svgLayerPhases.map(([id,title])=>({id,title,status:'pending',children:[],note:''}));
-  layers.note='每层由同一制作会话提取和修刻 SVG，再由分组会话准备下一层。';
- }
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
   sectionSteps[4][0].title='沿用人物线交付';
@@ -268,7 +263,7 @@ function artifacts(items, index, stepId, className='') {
  if(!list.length)return '';
  const view=item=>{
   if(item.path.endsWith('.kra')&&item.kind!=='image')return `<a class="artifact-file" href="${artifact(item.path).replace('&preview=kra','')}" target="_blank" rel="noopener">${icon('layers')}${esc(item.label)} ${icon('arrow')}</a>`;
-  const key=item.reviewIndex===undefined?item.path:`${item.path}#${item.reviewMode}-${item.reviewIndex}`;
+  const key=item.path;
   assetLookup.set(key,item);
   if(item.kind==='video'){
    const url=artifact(item.path),cover=videoCover(url);
@@ -288,11 +283,8 @@ function inlineTreeRows(nodes,index,depth=0,flatView=false) {
   return `<div class="tree-row ${view.selected===node.id?'selected':''}" style="--depth:${depth}" title="${esc(node.id+' · '+status.text)}">${branch&&!flatView?`<button class="tree-toggle" data-tree-expand="${esc(node.id)}" data-tree-stage="${index}" aria-label="${open?'收起':'展开'} ${esc(node.id)}" aria-expanded="${open}">${icon(open?'down':'chevron')}</button>`:'<span class="tree-toggle"></span>'}<button class="tree-label" data-tree-group="${esc(node.id)}" data-tree-stage="${index}">${statusMark(status.status)}<span>${esc(node.id.split('/').at(-1))}</span><small>${esc(status.text)}</small></button></div>${open?inlineTreeRows(node.groups,index,depth+1):''}`;
  }).join('');
 }
-function svgPreviewPanel(index,group,phase,phaseFiles) {
- const items=groupStagePreviewArtifacts(phase,phaseFiles,archivedFiles,data.fileVersions);
- const title=group.webSvgLayer?'三态 SVG':phase==='outline'?'轮廓 SVG 最新画面':'补全 SVG 最新画面';
- const legend=group.webSvgLayer&&items.length?'<p class="preview-source">蓝色保留原图 · 橙色待重绘 · 透明留空</p>':'';
- return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:${phase}" aria-label="${esc(group.id)} ${title}"><h3>${icon('layers')}${title}</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p>${legend}${items.length?artifacts(items,index,phase,'live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
+function svgPreviewPanel(index,group,items) {
+ return `<section class="kra-preview-panel svg-preview-panel" data-svg-preview="${index}:outline" aria-label="${esc(group.id)} 三态 SVG"><h3>${icon('layers')}三态 SVG</h3><p class="preview-source" title="${esc(items[0]?.path||group.id)}">${esc(items[0]?.label||group.id)}</p><p class="preview-source">蓝色保留原图 · 橙色待重绘 · 透明留空</p>${items.length?artifacts(items,index,'outline','live-kra-artifacts'):'<p class="archive-gap">等待首次保存 SVG</p>'}</section>`;
 }
 // Task recovery: 继续 keeps products and sessions, 恢复 drops the sessions and keeps
 // products, 重试 deletes the step products, sessions and agent attempt records.
@@ -326,25 +318,23 @@ function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview=fal
  return `<section class="cycle-phase ${status==='skipped'?'skipped-node':''} ${closed?'collapsed':''}" data-phase="${key}"><button data-phase-toggle="${key}" aria-expanded="${!closed}" aria-label="${closed?'展开':'收起'}${label}"><span class="cycle-number">${number}</span><b>${esc(label)}</b>${statusMark(status)}${icon(closed?'chevron':'down')}</button>${closed?'':`<p class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</p>${status==='throttled'?waitBox(detail):''}${artifacts(items,index,id,'phase-artifacts')}${status==='skipped'?'':hasPreview?'<span class="phase-explanation">SVG 见左侧预览</span>':!available(items).length?'<span class="phase-explanation">尚无本步骤产物</span>':''}`}</section>`;
 }
 function groupDetailPhases(index,group,phaseFiles) {
- const steps=groupStageNodes(group,stages[index].id,group.id).map(step=>{
-  const items=phaseFiles[step.id]??step.artifacts;
-  return {...step,artifacts:['outline','completion'].includes(step.id)?items.filter(item=>item.kind==='file'||(group.webSvgLayer&&!/\.svg$/i.test(item.path))):items};
- });
- return steps.map((step,i)=>{
-  return (['outline','completion'].includes(step.id)?svgPreviewPanel(index,group,step.id,phaseFiles):'')
-   +groupPhaseNode(index,step.id,step.title,step.status,step.detail,step.artifacts,i+1,
-    ['outline','completion'].includes(step.id)&&available(phaseFiles[step.id]).some(item=>item.kind==='image'));
+ const preview=groupStagePreviewArtifacts('outline',phaseFiles,archivedFiles,data.fileVersions);
+ return groupStageNodes(group).map(({id,title,status,detail},i)=>{
+  const outline=id==='outline';
+  const items=outline?phaseFiles.outline.filter(item=>!/\.svg$/i.test(item.path)):phaseFiles[id];
+  return (outline?svgPreviewPanel(index,group,preview):'')
+   +groupPhaseNode(index,id,title,status,detail,items,i+1,outline&&preview.length>0);
  }).join('');
 }
 function groupCycle(index) {
  const roots=sectionTree(index), view=groupViews[index], layers=groupLayers(roots), all=flat(roots);
  const group=all.find(node=>node.id===view.selected)||roots[0];
- if(!group)return '<p class="empty-tree">尚无分组记录。分组生成后，这里会展示实际树结构和各部件的六个处理环节。</p>';
+ if(!group)return '<p class="empty-tree">尚无分组记录。分组生成后，这里会展示部件树和各节点的制作进度。</p>';
  const prefix=stages[index].id;
- const depth=layers.findIndex(nodes=>nodes.includes(group)), phaseFiles=groupArtifacts(prefix,group,depth);
+ const depth=layers.findIndex(nodes=>nodes.includes(group)), phaseFiles=groupArtifacts(prefix,group);
  const candidates=view.depth>=0?layers[view.depth]||[]:view.search?all:roots;
  const nodes=view.search?candidates.filter(node=>node.id.toLowerCase().includes(view.search.toLowerCase())):candidates;
- return `<div class="group-cycle" data-cycle="${index}"><p class="cycle-rule">每层轮廓与复核齐备 → 同层去重 → 补全、检查、直属拆分 → 下一层</p>
+ return `<div class="group-cycle" data-cycle="${index}"><p class="cycle-rule">提取与修刻三态 SVG → 拆分直属结构 → 下一层</p>
  <div class="cycle-context"><span>第 ${depth+1} 层</span><b title="${esc(group.id)}">${esc(group.id)}</b><button class="button group-expand" data-group-toggle="${index}" aria-expanded="${view.open}">${icon(view.open?'chevron':'expand')}${view.open?'收起详情':'横向展开'}</button></div>
  <div class="group-workspace ${view.open?'expanded':''}">
  <div class="inline-tree"><div class="inline-tree-heading">${icon('branch')}group / part 树<small>${all.length} 个节点</small></div>
@@ -354,7 +344,7 @@ function groupCycle(index) {
  <p class="tree-note">点击部件切换预览；详情由“横向展开”控制。</p>
  ${artifacts([{path:`${prefix}/groups.json`,label:'完整 groups.json',kind:'file'}],index,'layers')}
  </div>
- ${view.open?`<div class="group-detail"><p class="group-note">${esc(group.note||'')}</p><div class="cycle-phases">${groupDetailPhases(index,group,phaseFiles)}</div></div>`:`<div class="group-compact"><p>${statusMark(groupSummary(group).status)}${esc(groupSummary(group).text)}</p><div class="compact-phases">${groupStageNodes(group,stages[index].id,group.id).map(({title,status})=>`<button data-group-toggle="${index}" aria-label="展开 ${esc(group.id)} 的${title}">${statusMark(status)}${title}</button>`).join('')}</div>${artifacts(groupPreviewArtifacts(group,phaseFiles,archivedFiles,data.fileVersions),index,'layers')}</div>`}
+ ${view.open?`<div class="group-detail"><p class="group-note">${esc(group.note||'')}</p><div class="cycle-phases">${groupDetailPhases(index,group,phaseFiles)}</div></div>`:`<div class="group-compact"><p>${statusMark(groupSummary(group).status)}${esc(groupSummary(group).text)}</p><div class="compact-phases">${groupStageNodes(group).map(({title,status})=>`<button data-group-toggle="${index}" aria-label="展开 ${esc(group.id)} 的${title}">${statusMark(status)}${title}</button>`).join('')}</div>${artifacts(groupPreviewArtifacts(group,phaseFiles,archivedFiles,data.fileVersions),index,'layers')}</div>`}
  </div></div>`;
 }
 function statusMark(status) {
@@ -511,7 +501,7 @@ function inspector() {
  const image=item?.kind==='image',video=item?.kind==='video';
  const report=item&&Object.values(data.sections[state.stage]?.reports||{}).find(report=>report.path===item.path);
  return `<aside class="output-inspector" aria-label="产物放大查看"><header class="output-heading"><div><small>${esc(stage.name)} · ${esc(step.title)}</small><h2>${esc(item?.label||step.title)}</h2></div><button class="icon-button" data-action="close-inspector" aria-label="关闭产物面板">${icon('close')}</button></header><div class="output-scroll">
- ${video?`<div class="output-video"><video controls autoplay playsinline preload="auto" src="${artifact(item.path)}" aria-label="${esc(item.label)}"></video></div>`:image?`<div class="output-caption"><span>当前任务产物</span><label><input type="checkbox" id="compare-reference" ${state.compare?'checked':''}>对照参考</label></div><div class="output-image ${state.compare?'compare':''}">${state.compare&&data.reference?`<figure><img src="${artifact(data.reference)}" alt="简化角色参考"><figcaption>简化角色参考</figcaption></figure>`:''}<figure><a href="${artifact(item.path)}" target="_blank" rel="noopener"><img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path)}" alt="${esc(item.label)}"></a><figcaption>点击打开原尺寸</figcaption></figure></div>`:item?item.reviewIndex!==undefined?`<article class="report-document">${renderReport(reviewReportText(item.text??'正在读取…',item))}</article>`:/\.md(?:\.tmp)?$/.test(item.path)?`<article class="report-document">${renderReport(item.text??'正在读取…',report?.images,path=>artifact(path))}</article>`:`<pre class="artifact-text">${esc(item.text??'正在读取…')}</pre>`:`<p class="step-note">${esc(step.note||'此步骤的过程和已有产物直接展示在画布中。')}</p>`}
+ ${video?`<div class="output-video"><video controls autoplay playsinline preload="auto" src="${artifact(item.path)}" aria-label="${esc(item.label)}"></video></div>`:image?`<div class="output-caption"><span>当前任务产物</span><label><input type="checkbox" id="compare-reference" ${state.compare?'checked':''}>对照参考</label></div><div class="output-image ${state.compare?'compare':''}">${state.compare&&data.reference?`<figure><img src="${artifact(data.reference)}" alt="简化角色参考"><figcaption>简化角色参考</figcaption></figure>`:''}<figure><a href="${artifact(item.path)}" target="_blank" rel="noopener"><img loading="lazy" ${/\.svg$/i.test(item.path)?'data-svg-artifact':''} src="${artifact(item.path)}" alt="${esc(item.label)}"></a><figcaption>点击打开原尺寸</figcaption></figure></div>`:item?/\.md(?:\.tmp)?$/.test(item.path)?`<article class="report-document">${renderReport(item.text??'正在读取…',report?.images,path=>artifact(path))}</article>`:`<pre class="artifact-text">${esc(item.text??'正在读取…')}</pre>`:`<p class="step-note">${esc(step.note||'此步骤的过程和已有产物直接展示在画布中。')}</p>`}
  ${item?`<a class="artifact-source" href="${artifact(item.path)}" target="_blank" rel="noopener">${esc(item.path)} ${icon('arrow')}</a>`:''}</div></aside>`;
 }
 function overviewCard(stage,index) {

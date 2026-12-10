@@ -17,11 +17,8 @@ export type KnowledgeStep = {
 
 const part = (section: string): KnowledgeStep[] => [
   { section, step: 'step08_initial', required: ['write_groups'] },
-  { section, step: 'step09_outline', required: ['write_outline_svg'], review: { required: ['submit_review'] } },
-  { section, step: 'step10_reduce', required: ['list_reduction_groups', 'write_reduction_svg', 'submit_reduction'] },
-  { section, step: 'step11_completion', required: ['set_completion_paths', 'submit_completion'] },
-  { section, step: 'step11_completion/boundary-review', required: ['submit_completion_boundary_review'] },
-  { section, step: 'step12_children', required: ['submit_children'] },
+  { section, step: 'step09_outline', mainContinuation: ['layer'], required: ['imagegen', 'trace_part_alpha', 'edit_part_svg', 'submit_part_svg'] },
+  { section, step: 'step12_children', mainContinuation: ['layer'], required: ['submit_layer_groups'] },
   { section, step: 'step14_occlusion', required: ['submit_occlusion'] },
 ];
 
@@ -60,8 +57,6 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'part-layering', step: 'step06_base' },
   { section: 'clothing-part-layering', step: 'step01_preparation' },
   ...part('part-layering'),
-  { section: 'part-layering', step: 'step08_layer_groups', required: ['submit_layer_groups'] },
-  { section: 'part-layering', step: 'step09_svg_layer', required: ['imagegen', 'trace_part_alpha', 'edit_part_svg', 'submit_part_svg'] },
   ...part('clothing-part-layering'),
 ];
 
@@ -69,7 +64,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
 export const runtimePrompts = [
   'agent-turn', 'interrupted-task',
   'image-blocked-multiple', 'image-blocked-placeholder', 'image-blocked-single', 'image-blocked-stop',
-  'outline-repair-resume', 'raster-repair-resume',
+  'raster-repair-resume',
   'visual-context-summary',
   'check-repair',
   'checks/missing-submit', 'checks/invalid-output', 'checks/missing-file', 'checks/bad-result',

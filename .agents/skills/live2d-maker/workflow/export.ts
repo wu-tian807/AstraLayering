@@ -11,10 +11,9 @@ import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
-import { artifactPath, reportPath } from '../shared/part/artifact-facts.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
 import { publishDepthPreview } from '../shared/part/depth-preview.ts';
-import { groupStepId, groupDepth, groupSteps, layerStepId } from '../shared/part/part-steps.ts';
+import { groupStepId, groupSteps } from '../shared/part/part-steps.ts';
 import { partSteps } from '../shared/step-paths.js';
 import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
@@ -159,13 +158,17 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     if (!deliverable.includes(section)) continue;
     for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion]) await add(join(section, step, '.completed'), true);
     for (const path of ['groups.json', 'occlusion.json']) await add(join(section, path), true);
-    await add(join(section, 'preview.svg'), !archived);
+    for (const name of [partSteps.initial, partSteps.merge, partSteps.occlusion]) {
+      for (const path of await stepDeliveries(section, section, name)) await add(path, !archived);
+    }
+    await add(join(section, partSteps.occlusion, 'preview.svg'));
     const groups = normalizeGroups(JSON.parse(await readFile(join(root, section, 'groups.json'), 'utf8')).groups);
     for (const { group } of walkGroups(groups)) {
-      for (const step of groupSteps) await add(join(section, groupStepId(group.id, step), '.completed'), true);
-      await add(join(section, layerStepId(groupDepth(group.id)), '.completed'), true);
-      for (const stage of ['outline', 'reduction', 'completion'] as const) await add(artifactPath(section, group.id, stage), !archived);
-      for (const kind of ['review', 'completion-check', 'children'] as const) await add(reportPath(section, group.id, kind));
+      for (const step of groupSteps) {
+        const id = groupStepId(group.id, step);
+        await add(join(section, id, '.completed'), true);
+        for (const path of await stepDeliveries(section, section, id)) await add(path, !archived);
+      }
     }
   }
   await add(shadowArtifacts.selection);

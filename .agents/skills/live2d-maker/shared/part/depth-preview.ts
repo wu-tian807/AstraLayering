@@ -20,7 +20,7 @@ export async function publishDepthPreview(directory: string, groups: GroupNode[]
     !depthRegions(row).length || depthRegions(row).some(region => !Number.isFinite(region.level) || region.level < 0))) throw new Error('深度预览需要有效的前后深度');
   const rows = [...plan.layers].sort((a, b) =>
     Math.min(...depthRegions(a).map(region => region.level)) - Math.min(...depthRegions(b).map(region => region.level)));
-  if (rows.length !== leaves.size || rows.some(row => !leaves.has(row.id))) throw new Error('深度预览的终止部件与当前分组不一致');
+  if (rows.length !== leaves.size || new Set(rows.map(row => row.id)).size !== rows.length || rows.some(row => !leaves.has(row.id))) throw new Error('深度预览的终止部件与当前分组不一致');
   const outputPath = depthPreviewPath(directory);
   await mergePartSvgs({ directory, outputPath, groups: rows.map(row => leaves.get(row.id)!),
     parts: rows.map(row => ({ groupId: row.id, svg: { path: artifactPath(directory, row.id, 'completion') } })) });

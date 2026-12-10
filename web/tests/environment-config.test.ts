@@ -27,7 +27,8 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  for(const secret of ['test-secret-value','file-claude-secret','shell-secret-value','first\\nsecond'])assert.ok(!serialized.includes(secret));
  assert.match(data.preview, /CUSTOM_TOKEN=/);
  assert.deepEqual(data.fields.filter(f=>f.section==='llm').map(f=>f.key), modelSlots.map(modelSlotKey));
- assert.equal(data.fields.find(f=>f.key==='part_completion_boundary_review_agent_model')?.effective,'gpt-6.1-terra-medium');
+ assert.equal(data.fields.find(f=>f.key==='part_draw_agent_model')?.label,'分层 SVG 提取与修刻');
+ assert.equal(data.fields.find(f=>f.key==='part_groups_agent_model')?.label,'部件分组与拆分');
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model','nine_axis_head_coupling_agent_model']);
  const bodyPlan=data.fields.find(f=>f.key==='body_nine_axis_plan_agent_model');
  assert.equal(bodyPlan?.label,'身体九轴方案判断');
@@ -90,16 +91,67 @@ test('workbench selects Vertex through both existing protocol fields', async t =
  assert.equal(restored.connections.agv.mode,'api');
  assert.equal(loadWorkflowEnvironment(shell,f.directory).providers?.agv.apiKey,'stored-key');
 });
-test('workbench saves the experimental image selection independently of the general image model', async t => {
- const fixtureProject={GOOGLE_CLOUD_PROJECT:'fixture-project'};
- const f=await fixture(t,'default_image_model=codex-native\n',fixtureProject);
- const before=await f.environment.read(), key='part_svg_layer_image_model';
- assert.equal(before.fields.find(field=>field.key===key)?.effective,'');
+test('outline image settings round-trip independently and inherit only an API default', async t => {
+ const shell={GOOGLE_CLOUD_PROJECT:'fixture-project',default_image_model:'gpt-image-2.5-flare'};
+ const f=await fixture(t,'default_image_model=codex-native\n',shell);
+ const keys=['part_outline_image_model','clothing_outline_image_model'];
+ const before=await f.environment.read();
+ for(const key of keys) {
+  const field=before.fields.find(field=>field.key===key)!;
+  assert.equal(field.effective,'');
+  assert.equal(field.source,'default');
+  assert.equal(field.sourceKey,undefined);
+  assert.ok(before.issues.some(issue=>issue.includes(key)));
+ }
  assert.ok(before.imageModels.includes('gemini-nano-banana-3'));
- const saved=await f.environment.save({revision:before.revision,changes:{[key]:'gemini-nano-banana-3'}});
- assert.equal(saved.fields.find(field=>field.key===key)?.effective,'gemini-nano-banana-3');
- assert.equal(saved.fields.find(field=>field.key==='default_image_model')?.effective,'codex-native');
- assert.deepEqual(saved.issues,[]);
+ const saved=await f.environment.save({revision:before.revision,changes:{
+  part_outline_image_model:'gemini-nano-banana-3',clothing_outline_image_model:'gpt-image-2.5-sunburst',
+  openai_image_base_url:'https://images.example/v1',openai_image_api_key:'test-image-key',
+ }});
+ const read=await f.environment.read();
+ for(const [index,key] of keys.entries()) {
+  const field=read.fields.find(field=>field.key===key)!;
+  assert.deepEqual(field,saved.fields.find(field=>field.key===key));
+  assert.equal(field.effective,index===0?'gemini-nano-banana-3':'gpt-image-2.5-sunburst');
+  assert.equal(field.sourceKey,key);
+  assert.equal(field.source,'file');
+ }
+ const actual=loadWorkflowEnvironment(shell,f.directory);
+ assert.equal(actual.stepImages.part_outline,'gemini-nano-banana-3');
+ assert.equal(actual.stepImages.clothing_outline,'gpt-image-2.5-sunburst');
+ assert.ok(actual.vertexImageApi?.protocol==='vertex');
+ assert.equal(actual.vertexImageApi.adc.project,'fixture-project');
+ assert.deepEqual(read.issues,[]);
+
+ const inherited=await f.environment.save({revision:read.revision,changes:{
+  default_image_model:'',part_outline_image_model:'',clothing_outline_image_model:'',
+ }});
+ for(const key of keys) {
+  const field=inherited.fields.find(field=>field.key===key)!;
+  assert.equal(field.value,'');
+  assert.equal(field.effective,'gpt-image-2.5-flare');
+  assert.equal(field.sourceKey,'default_image_model');
+  assert.equal(field.source,'environment');
+ }
+ assert.deepEqual(inherited.issues,[]);
+ const local=await f.environment.save({revision:inherited.revision,changes:{default_image_model:'gpt-image-2.5-sunburst'}});
+ for(const key of keys) {
+  const field=local.fields.find(field=>field.key===key)!;
+  assert.equal(field.effective,'gpt-image-2.5-sunburst');
+  assert.equal(field.source,'file');
+ }
+});
+
+test('removed part roles and image keys are absent from the configuration schema and cannot be edited', async t => {
+ const legacyKeys=['part_review_agent_model','part_reduce_agent_model','part_completion_agent_model',
+  'part_completion_boundary_review_agent_model','part_completion_image_model','clothing_completion_image_model','part_svg_layer_image_model'];
+ const local=legacyKeys.map(key=>`${key}=unused\n`).join('');
+ const f=await fixture(t,local),before=await f.environment.read();
+ for(const key of legacyKeys) {
+  assert.ok(!before.fields.some(field=>field.key===key),key);
+  await assert.rejects(f.environment.save({revision:before.revision,changes:{[key]:'unused'}}),/配置字段无效/);
+ }
+ assert.equal(await readFile(join(f.directory,'.env'),'utf8'),local);
 });
 test('Codex is managed by the pipeline and no executable-path field can be saved', async t => {
  const f=await fixture(t,'# keep\n'),data=await f.environment.read();
@@ -276,9 +328,9 @@ test('custom model IDs are offered and saved through the declared harness; unkno
 });
 
 test('workbench rejects unsupported effort in preview and save before checking the CLI',async t=>{
- const original='part_review_agent_model=gemini-4-argon-high\n';
+ const original='part_draw_agent_model=gemini-4-argon-high\n';
  const f=await fixture(t,original),initial=await f.environment.read();
- const draft={revision:initial.revision,changes:{part_review_agent_model:'gemini-4-argon-xhigh'}};
+ const draft={revision:initial.revision,changes:{part_draw_agent_model:'gemini-4-argon-xhigh'}};
  await assert.rejects(f.environment.preview(draft),Error);
  await assert.rejects(f.environment.save(draft),Error);
  assert.equal(await readFile(join(f.directory,'.env'),'utf8'),original);

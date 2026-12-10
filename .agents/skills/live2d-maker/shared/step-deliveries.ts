@@ -1,10 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readStep } from './step-chain.ts';
-import { clothingPreparationStep, groupStepId, partSteps, standardReferenceSteps } from './step-paths.js';
-import { artifactPath, reportPath } from './part/artifact-facts.ts';
+import { clothingPreparationStep, partSteps, standardReferenceSteps } from './step-paths.js';
+import { artifactPath } from './part/artifact-facts.ts';
 import { occlusionPath } from './part/occlusion-plan.ts';
-import { usesSvgLayers } from './part/svg-layer-route.ts';
 import { preparationOptionsPath } from './part/preparation-cache.ts';
 import type { SectionId } from './paths.ts';
 import { steps as personSteps } from '../raster-layering/steps.ts';
@@ -78,36 +76,16 @@ export async function stepDeliveries(root: string, section: SectionId, id: strin
     if (step === partSteps.simplified) return [references(root, 'simplified-subject.png')];
     if (step === partSteps.base) return [references(root, 'base-subject.png')];
   }
-  if (step === partSteps.outline && item) {
-    if (section === 'part-layering' && usesSvgLayers(root)) {
-      return [artifactPath(root, itemGroup(item), 'completion'), artifactPath(root, itemGroup(item), 'outline'), join(root, id, 'geometry.json')];
+  if (section === 'part-layering' || section === 'clothing-part-layering') {
+    if (id === partSteps.initial) return [join(root, id, 'groups.json')];
+    if (step === partSteps.outline && item) {
+      const group = itemGroup(item);
+      return [artifactPath(root, group, 'completion'), artifactPath(root, group, 'outline'), join(root, id, 'geometry.json')];
     }
-    return [artifactPath(root, itemGroup(item), 'outline')];
+    if (step === partSteps.children && item) return [join(root, id, 'children.json')];
+    if (id === partSteps.merge) return [join(root, 'preview.svg')];
+    if (id === partSteps.occlusion) return [occlusionPath(root)];
   }
-  if (step === partSteps.completion && item) {
-    const group = itemGroup(item);
-    return [artifactPath(root, group, 'completion'), reportPath(root, group, 'completion-check')];
-  }
-  if (step === partSteps.reduce && item) {
-    // A group split off later (drawing-stage edit_groups) had no outline when its layer was reduced.
-    const depth = Number(item.slice('depth'.length)) - 1, groups: string[] = [];
-    let document;
-    try { document = JSON.parse(await readFile(join(root, 'groups.json'), 'utf8')); } catch { return []; }
-    const walk = (nodes: any[], level: number): void => {
-      for (const node of Array.isArray(nodes) ? nodes : []) {
-        if (typeof node?.id === 'string' && level === depth) groups.push(node.id);
-        walk(node?.groups, level + 1);
-      }
-    };
-    walk(document?.groups, 0);
-    const delivered: string[] = [];
-    for (const group of groups) {
-      if ((await readStep(join(root, groupStepId(group, 'outline')))).status === 'completed') delivered.push(artifactPath(root, group, 'reduction'));
-    }
-    return delivered;
-  }
-  if (step === partSteps.merge) return [join(root, 'preview.svg')];
-  if (step === partSteps.occlusion) return [occlusionPath(root)];
   return [];
 }
 

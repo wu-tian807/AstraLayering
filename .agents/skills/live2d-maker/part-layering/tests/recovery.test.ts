@@ -1,62 +1,110 @@
 import assert from 'node:assert/strict';
-import { readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { artifactPath, readJson, reportPath } from '../../shared/part/artifact-facts.ts';
-import { writeAtomic } from '../../shared/part/groups.ts';
-import { runLayering } from '../../shared/part/layering.ts';
-import { groupStepId } from '../../shared/part/part-steps.ts';
+import sharp from 'sharp';
+import { artifactPath } from '../../shared/part/artifact-facts.ts';
+import { GroupStore, writeAtomic } from '../../shared/part/groups.ts';
+import { groupStep } from '../../shared/part/part-steps.ts';
+import { readRoleSession } from '../../shared/part/role-session.ts';
+import { saveSvgChildren } from '../../shared/part/svg-layer-agents.ts';
 import { readStep } from '../../shared/step-chain.ts';
-import { fixture, shape, workingMerger, workingSteps } from './layering-fixture.ts';
+import { applyStepAction } from '../../workflow/step-actions.ts';
+import {
+  callTool, fakeResult, fixture, fixtureEnvironment, layerInputs, mockAgents, runFixture, seedGeometry,
+  seedInitialGroups, submitDraft, workingTurn,
+} from './layering-fixture.ts';
+import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
 
-async function missing(paths: string[]) {
-  for (const path of paths) await assert.rejects(readFile(path), { code: 'ENOENT' }, path);
-}
-
-test('复核中断后续跑沿用同一轮廓与复核记录，不重画也不重置返修次数', async t => {
-  const f = await fixture(t), events: string[] = [], steps = workingSteps(events);
-  const report = { groupId: 'head', reviews: [{ verdict: 'revise', feedback: 'first', candidateHash: 'old' }] };
-  await assert.rejects(runLayering({ ...f, groups: null, steps: { ...steps, async reviewOutline(context) {
-    await writeAtomic(context.reportPath, JSON.stringify(report)); throw new Error('review interrupted');
-  } } }), Error);
-  assert.equal((await readStep(join(f.directory, groupStepId('head', 'outline')))).status, 'running');
-  events.length = 0;
-  await runLayering({ ...f, groups: null, steps: { ...steps, async reviewOutline(context) {
-    assert.deepEqual(await readJson(context.reportPath), report);
-    return steps.reviewOutline(context);
-  } } });
-  assert.ok(!events.includes('head:outline'));
-});
-
-for (const stage of ['outline', 'completion'] as const) {
-  test(`${stage} 中断后续跑沿用草稿；重试删除步骤后从空草稿重画`, async t => {
-    const f = await fixture(t), events: string[] = [];
-    const steps = workingSteps(events, [{ id: 'a' }, { id: 'b' }]);
-    const partial = Buffer.from(shape('a', 30, 70));
-    const draw = stage === 'outline' ? 'drawOutline' : 'completeOcclusion';
-    await assert.rejects(runLayering({ ...f, groups: null, mergeSvg: workingMerger(events), steps: { ...steps, async [draw](context: never) {
-      const { group, outputPath, resumeDraft } = context as { group: { id: string }; outputPath: string; resumeDraft?: boolean };
-      if (group.id !== 'a') return (steps[draw] as (c: never) => Promise<unknown>)(context);
-      assert.equal(resumeDraft, false);
-      await writeAtomic(outputPath, partial);
-      throw new Error('interrupted while drawing');
-    } } }), Error);
-    const resumed: (boolean | undefined)[] = [];
-    const resuming = { ...steps, async [draw](context: never) {
-      const { group, outputPath, resumeDraft } = context as { group: { id: string }; outputPath: string; resumeDraft?: boolean };
-      if (group.id === 'a') {
-        resumed.push(resumeDraft);
-        if (resumeDraft) assert.deepEqual(await readFile(outputPath), partial);
-        else await missing([outputPath]);
+for (const action of ['continue', 'resume'] as const) {
+  test(`${action} preserves a saved extraction and completes only the unfinished node in an interrupted batch`, async t => {
+    const f = await fixture(t), ids = ['face', 'neck'];
+    await seedInitialGroups(f.directory, ids.map(id => ({ id })));
+    const image = await sharp(Buffer.from('<svg width="100" height="100"><rect x="15" y="15" width="60" height="60"/></svg>')).png().toBuffer();
+    const directory = (id: string) => groupStep(f.directory, id, 'outline').directory;
+    const incoming = join(directory('neck'), 'workspace/extracted.incoming.png');
+    const options = { ...f, groups: null, range: { from: 9, to: 9 } };
+    let runs = 0;
+    const agents = mockAgents(async task => {
+      runs++;
+      if (runs === 1) {
+        for (const id of ids) assert.equal((await readStep(directory(id))).status, 'running');
+        assert.ok(task.tools?.some(tool => tool.name === 'imagegen'));
+        await submitDraft(task, f.directory, 'face');
+        await writeAtomic(incoming, image);
+        throw new Error('interrupted after imagegen');
       }
-      return (steps[draw] as (c: never) => Promise<unknown>)(context);
-    } };
-    await runLayering({ ...f, groups: null, steps: resuming, mergeSvg: workingMerger(events) });
-    assert.deepEqual(resumed, [true]);
-    // 重试：删掉步骤目录（及补全草稿）后不再沿用。
-    await rm(join(f.directory, groupStepId('a', stage)), { recursive: true });
-    if (stage === 'completion') await rm(artifactPath(f.directory, 'a', 'completion'));
-    await runLayering({ ...f, groups: null, steps: resuming, mergeSvg: workingMerger(events) });
-    assert.deepEqual(resumed, [true, false]);
+      assert.deepEqual(layerInputs(task).todo, ['neck']);
+      assert.equal(layerInputs(task).groups.find(group => group.id === 'face')?.submitted, true);
+      assert.equal(!!task.resumeContext, action === 'continue');
+      assert.deepEqual(await readFile(incoming), image);
+      const draft = join(directory('neck'), 'workspace/outline.draft.svg');
+      await callTool(task, 'trace_part_alpha', { groupId: 'neck' });
+      for (const mode of ['svg', 'blend']) await callTool(task, 'preview_svg', { path: draft, mode });
+      await callTool(task, 'submit_part_svg', { groupId: 'neck', reuseExtraction: true });
+      return fakeResult;
+    });
+    const environment = fixtureEnvironment(f.directory);
+    await assert.rejects(runSvgLayering(options, agents, environment), /interrupted after imagegen/);
+    assert.equal((await readStep(directory('face'))).status, 'completed');
+    const face = await readFile(artifactPath(f.directory, 'face', 'completion'));
+    const original = (await readRoleSession(f.directory, 'draw'))?.threadId;
+    const parent = dirname(f.directory);
+    await applyStepAction({ name: basename(parent), dir: dirname(parent), section: 'part-layering',
+      step: 'step09_outline/neck', action });
+    assert.deepEqual(await readFile(incoming), image);
+    await runSvgLayering(options, agents, environment);
+    assert.equal((await readStep(directory('neck'))).status, 'completed');
+    assert.deepEqual(await readFile(artifactPath(f.directory, 'face', 'completion')), face);
+    assert.deepEqual(await readFile(join(directory('neck'), 'workspace/extracted.png')), image);
+    assert.equal((await readRoleSession(f.directory, 'draw'))?.threadId === original, action === 'continue');
   });
 }
+
+test('valid geometry and children recover before .completed, even without a marker', async t => {
+  const f = await fixture(t);
+  await seedInitialGroups(f.directory, [{ id: 'head' }, { id: 'neck', kind: 'part' }]);
+  for (const id of ['head', 'neck']) await seedGeometry(f.directory, id, undefined, false);
+  const head = groupStep(f.directory, 'head', 'outline').directory;
+  await rm(join(head, '.running'));
+  await saveSvgChildren(f.directory, 'head', [], 'already submitted');
+  const split = groupStep(f.directory, 'head', 'children').directory;
+  await rm(join(split, '.completed'));
+  await runFixture(f, async () => assert.fail('valid saved outputs need no turn'), { range: { from: 9, to: 12 } });
+  assert.equal((await readStep(head)).status, 'completed');
+  assert.equal((await readStep(split)).status, 'completed');
+  for (const group of (await GroupStore.open(f.directory)).snapshot().groups) {
+    assert.equal(group.steps.outline.status, 'completed');
+    assert.equal(group.steps.children.status, 'completed');
+  }
+});
+
+test('an unmarked draft remains available on dispatch, and a child submission survives a turn failure', async t => {
+  const f = await fixture(t);
+  await seedInitialGroups(f.directory, [{ id: 'head' }, { id: 'neck' }]);
+  const step = groupStep(f.directory, 'head', 'outline');
+  const draft = join(step.directory, 'workspace/outline.draft.svg');
+  await mkdir(dirname(draft), { recursive: true });
+  await writeAtomic(draft, 'draft retained');
+  const run = workingTurn(f.directory);
+  await assert.rejects(runFixture(f, async task => {
+    if (task.step === 'part_outline') {
+      assert.equal((await readStep(step.directory)).status, 'running');
+      assert.equal(await readFile(draft, 'utf8'), 'draft retained');
+      // The turn may overwrite a draft once it has inspected it.
+      await rm(draft);
+    }
+    if (task.step === 'part_children') {
+      await callTool(task, 'preview_svg', { path: artifactPath(f.directory, 'head', 'completion'), mode: 'svg' });
+      await callTool(task, 'preview_svg', { path: artifactPath(f.directory, 'head', 'completion'), mode: 'blend' });
+      await callTool(task, 'submit_layer_groups', { parentId: 'head', children: [], note: 'terminal' });
+      throw new Error('after one split');
+    }
+    return run(task);
+  }), /after one split/);
+  const result = await runFixture(f, async task => {
+    assert.deepEqual(layerInputs(task).groups.map(group => group.id), ['neck']);
+    return run(task);
+  }, { range: { from: 12, to: 12 } });
+  assert.ok(result.groups.every(group => group.steps.children.status === 'completed'));
+});

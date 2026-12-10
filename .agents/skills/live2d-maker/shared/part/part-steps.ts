@@ -1,109 +1,127 @@
-import { readFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readStep, type ChainStep } from '../step-chain.ts';
+import { beginStep, completeStep, readStep, type ChainStep } from '../step-chain.ts';
+import { groupStepId, parentGroupId, partSteps } from '../step-paths.js';
+import { artifactPath, readJson, readSvg, svgHash } from './artifact-facts.ts';
+import { GroupStore, normalizeGroups } from './groups.ts';
 import type { GroupProgress, GroupSeed } from './layering-types.ts';
-import { groupDepth, groupStepId, layerStepId, parentGroupId, partSteps } from '../step-paths.js';
-import { usesSvgLayers } from './svg-layer-route.ts';
-export { groupDepth, groupStepId, layerStepId, parentGroupId } from '../step-paths.js';
+export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
 
-// Part section step graph after the preparation steps. Every node is a step
-// directory with the shared .running/.completed markers (see step-chain.ts):
-//   step08_initial                     first grouping -> groups.json
-//   step09_outline/<group>             outline + review -> outline.svg
-//   step10_reduce/depthNN              same-depth reduction -> <id>.svg per group
-//   step11_completion/<group>          completion + check -> ../../parts/<id>.svg
-//   step12_children/<group>            children split -> children.json
-//   step13_merge                       -> ../preview.svg
-//   step14_occlusion                   -> ../occlusion.json
-// A child group's item nests as <parent>/children/<name>. Step ids are these
-// relative directory paths; groups.json is only the tree with editable notes.
-const readPartStep = (directory: string, id: string) => readStep(join(directory, id));
-export type GroupStep = 'outline' | 'completion' | 'children';
-export const groupSteps: readonly GroupStep[] = ['outline', 'completion', 'children'];
+export const groupSteps = ['outline', 'children'] as const;
+export type GroupStep = typeof groupSteps[number];
 
 export function groupStep(directory: string, id: string, step: GroupStep): ChainStep {
   const stepId = groupStepId(id, step);
   return { id: stepId, directory: join(directory, stepId) };
 }
-export function layerStep(directory: string, depth: number): ChainStep {
-  const id = layerStepId(depth);
-  return { id, directory: join(directory, id) };
-}
 
-export const copiedOutlineNote = '轮廓经工具验证来自当前父组完成稿：跳过轮廓 review';
 type ChildrenFile = { groupId: string; groups: GroupSeed[]; note?: string };
-export async function readChildren(directory: string, id: string): Promise<ChildrenFile> {
-  const value = JSON.parse(await readFile(join(directory, groupStepId(id, 'children'), 'children.json'), 'utf8')) as ChildrenFile;
-  if (value?.groupId !== id || !Array.isArray(value.groups)) throw new Error(`子组记录损坏：${groupStepId(id, 'children')}/children.json`);
+export async function readChildren(directory: string, id: string): Promise<ChildrenFile | undefined> {
+  const path = join(directory, groupStepId(id, 'children'), 'children.json');
+  const value = await readJson(path) as ChildrenFile | null | undefined;
+  if (value === undefined) return;
+  if (value?.groupId !== id || !Array.isArray(value.groups) || (value.note !== undefined && typeof value.note !== 'string')) {
+    throw new Error(`子组记录损坏：${path}`);
+  }
+  for (const child of normalizeGroups(value.groups)) {
+    if (parentGroupId(child.id) !== id || child.groups.length) throw new Error(`子组记录必须只包含 ${id} 的直属子组：${path}`);
+  }
   return value;
 }
-export async function readInitialGroups(directory: string): Promise<{ groups: GroupSeed[] }> {
-  const value = JSON.parse(await readFile(join(directory, partSteps.initial, 'groups.json'), 'utf8'));
-  if (!value || !Array.isArray(value.groups)) throw new Error(`首次分组记录损坏：${partSteps.initial}/groups.json`);
-  // Older runs also saved an unused subject field; only the groups are read.
+
+export async function readInitialGroups(directory: string): Promise<{ groups: GroupSeed[] } | undefined> {
+  const path = join(directory, partSteps.initial, 'groups.json');
+  const value = await readJson(path);
+  if (value === undefined) return;
+  if (!Array.isArray(value?.groups) || !value.groups.length ||
+      normalizeGroups(value.groups).some(group => parentGroupId(group.id) !== undefined || group.groups.length)) {
+    throw new Error(`首次分组记录须包含非空的顶层分组：${path}`);
+  }
   return { groups: value.groups };
 }
 
-type LayerCache = Map<number, boolean>;
-// One group and its subtree, as the completed step markers describe it.
-// Notes and names edited in groups.json are kept.
-async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>,
-  layers: LayerCache, maxReviews: number, svgLayers: boolean): Promise<unknown> {
-  const { readReviewReport, reviewedArtifact, readJson, readSvg, svgHash, artifactPath, reportPath } = await import('./artifact-facts.ts');
-  const id = seed.id, kept = saved.get(id), depth = groupDepth(id);
+async function readLayerGeometry(directory: string, id: string) {
+  const step = groupStep(directory, id, 'outline');
+  const path = artifactPath(directory, id, 'completion');
+  const [full, visible, record] = await Promise.all([
+    readSvg(path), readSvg(artifactPath(directory, id, 'outline')), readJson(join(step.directory, 'geometry.json')),
+  ]);
+  if (full && visible && record?.groupId === id && record.sha256 === svgHash(full)) return { path };
+}
+
+async function checkedGeometry(directory: string, id: string, completed: boolean) {
+  try {
+    const output = await readLayerGeometry(directory, id);
+    if (output || !completed) return output;
+  } catch (error) {
+    if (!completed && (error instanceof SyntaxError || (error as Error).message.startsWith('Invalid SVG output:'))) return;
+    if (!completed) throw error;
+    throw new Error(`${id} 的分层几何损坏，请对该步骤重试。`, { cause: error });
+  }
+  throw new Error(`${id} 的分层几何缺失或改变，请对该步骤重试。`);
+}
+
+export async function reconcileLayer(directory: string, id: string) {
+  const step = groupStep(directory, id, 'outline').directory;
+  const { status } = await readStep(step);
+  if (status === 'absent') return { status, complete: false };
+  const output = await checkedGeometry(directory, id, status === 'completed');
+  if (output && status !== 'completed') {
+    await beginStep(step, status);
+    await completeStep(step);
+  }
+  return { status, complete: !!output };
+}
+
+// Rebuild the tree from completed per-node deliveries, using editable names
+// and notes from groups.json.
+async function readGroupTree(directory: string, seed: GroupSeed, saved: Map<string, GroupSeed>): Promise<unknown> {
+  const id = seed.id;
   const steps: Partial<GroupProgress> = {};
   let groups: unknown[] = [];
-  if (svgLayers) {
-    const step = groupStep(directory, id, 'outline');
-    const prepared = await readStep(step.directory);
-    const path = artifactPath(directory, id, 'completion');
-    if (prepared.status === 'completed') {
-      const [full, visible, record] = await Promise.all([
-        readSvg(path), readSvg(artifactPath(directory, id, 'outline')), readJson(join(step.directory, 'geometry.json')),
-      ]);
-      if (full && visible && record?.groupId === id && record.sha256 === svgHash(full)) {
-        const output = { path };
-        // The compatibility view feeds merge, occlusion and raster readers.
-        steps.outline = steps.review = steps.reduction = steps.completion = { status: 'completed', output };
-        steps.completionCheck = { status: 'completed', output: { passed: true } };
-      }
-    }
-  } else {
-    if (!layers.has(depth)) {
-      layers.set(depth, (await readPartStep(directory, layerStepId(depth))).status === 'completed');
-    }
-    const prepared = await readPartStep(directory, groupStepId(id, 'outline'));
-    const outline = artifactPath(directory, id, 'outline');
-    if (prepared.status === 'completed') {
-      const path = outline, bytes = await readSvg(path);
-      const skipped = seed.hiddenInReference ? { note: '原图不可见：跳过描边和轮廓 review' } : {};
-      steps.outline = { status: 'completed', output: { path, ...skipped } };
-      steps.review = { status: 'completed', output: (bytes && reviewedArtifact(bytes, path,
-        await readReviewReport(reportPath(directory, id, 'review'), id), maxReviews)) || { path, ...skipped } };
-    }
-    if (layers.get(depth) && steps.outline) steps.reduction = { status: 'completed', output: { path: artifactPath(directory, id, 'reduction') } };
-    const finished = await readPartStep(directory, groupStepId(id, 'completion'));
-    if (finished.status === 'completed') {
-      const check = await readJson(reportPath(directory, id, 'completion-check'));
-      steps.completion = { status: 'completed', output: { path: artifactPath(directory, id, 'completion') } };
-      steps.completionCheck = { status: 'completed', output: { passed: true, ...(check?.note ? { note: check.note } : {}) } };
+  if ((await readStep(groupStep(directory, id, 'outline').directory)).status === 'completed') {
+    const output = await checkedGeometry(directory, id, false);
+    if (output) steps.outline = { status: 'completed', output };
+  }
+  if ((await readStep(groupStep(directory, id, 'children').directory)).status === 'completed') {
+    const split = await readChildren(directory, id);
+    if (split) {
+      groups = await Promise.all(split.groups.map(child => readGroupTree(directory, child, saved)));
+      steps.children = { status: 'completed', output: { ids: split.groups.map(child => child.id) } };
     }
   }
-  if ((await readPartStep(directory, groupStepId(id, 'children'))).status === 'completed') {
-    groups = await Promise.all((await readChildren(directory, id)).groups.map(child => readGroupTree(directory, child, saved, layers, maxReviews, svgLayers)));
-    steps.children = { status: 'completed', output: { ids: groups.map(child => (child as GroupSeed).id) } };
-  }
-  const { id: _id, kind: _kind, ...edited } = kept ?? {};
+  const { id: _id, kind: _kind, ...edited } = saved.get(id) ?? {};
   return { ...seed, ...edited, groups, steps };
 }
 
-// Rebuilds the whole tree: the initial seeds, then each completed children split.
-export async function readStepTree(directory: string, saved: Map<string, GroupSeed>,
-  maxReviews: number): Promise<{ groups: unknown[]; merged: boolean }> {
-  if ((await readPartStep(directory, partSteps.initial)).status !== 'completed') return { groups: [], merged: false };
-  const initial = await readInitialGroups(directory), layers: LayerCache = new Map();
-  const svgLayers = usesSvgLayers(directory);
-  const groups = await Promise.all(initial.groups.map(seed => readGroupTree(directory, seed, saved, layers, maxReviews, svgLayers)));
-  const merged = (await readPartStep(directory, partSteps.merge)).status === 'completed';
+export async function readStepTree(directory: string, saved: Map<string, GroupSeed>): Promise<{ groups: unknown[]; merged: boolean }> {
+  if ((await readStep(join(directory, partSteps.initial))).status !== 'completed') return { groups: [], merged: false };
+  const initial = await readInitialGroups(directory);
+  if (!initial) throw new Error('首次分组缺少 groups.json，请对该步骤重试。');
+  const groups = await Promise.all(initial.groups.map(seed => readGroupTree(directory, seed, saved)));
+  const merged = (await readStep(join(directory, partSteps.merge))).status === 'completed';
   return { groups, merged };
+}
+
+export async function invalidatePartArtifacts(root: string, step: string): Promise<void> {
+  const merge = [partSteps.merge, 'preview.svg', 'preview.draft.svg', partSteps.occlusion, 'occlusion.json'];
+  const [phase, ...items] = step.split('/');
+  let paths: string[];
+  let refresh = false;
+  if (step === partSteps.initial) {
+    paths = [partSteps.initial, partSteps.outline, partSteps.children, 'parts', 'groups.json', ...merge];
+  } else if ((phase === partSteps.outline || phase === partSteps.children) && items.length &&
+      items.every((item, index) => index % 2 ? item === 'children' : /^[\p{L}\p{N}_-]+$/u.test(item)) && items.length % 2 === 1) {
+    const branch = items.join('/');
+    const id = items.filter((_, index) => index % 2 === 0).join('/');
+    paths = [step, join('parts', id), ...merge];
+    if (phase === partSteps.outline) paths.push(join(partSteps.children, branch), join('parts', id + '.svg'));
+    else paths.push(join(partSteps.outline, branch, 'children'));
+    refresh = true;
+  } else if (step === partSteps.merge) paths = merge;
+  else if (step === partSteps.occlusion) paths = [partSteps.occlusion, 'occlusion.json'];
+  else throw new Error(`不支持的分层重试步骤：${step}`);
+
+  for (const path of paths) await rm(join(root, path), { recursive: true, force: true });
+  if (refresh) await (await GroupStore.open(root)).update(() => {});
 }

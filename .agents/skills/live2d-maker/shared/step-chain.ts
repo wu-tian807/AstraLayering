@@ -8,8 +8,7 @@ import { join } from 'node:path';
 //   completed -> keep it
 //   unmarked  -> mark running and continue with the files already there
 // Markers are empty files. Older JSON markers read the same way.
-// Session identity (threadId) belongs to the step's own records, so deleting a
-// step always drops its session.
+// Session recovery is managed independently of the marker.
 export type ChainStep = { id: string; directory: string };
 export type StepStatus = 'absent' | 'unmarked' | 'running' | 'completed';
 export type StepAction = 'keep' | 'continue' | 'run';

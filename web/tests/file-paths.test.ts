@@ -11,10 +11,10 @@ test('Windows and POSIX artifact paths resolve to the same inventory and version
   const keys = [
     'part-layering/step09_outline/face/children/eye_left/children/iris/outline.svg',
     'part-layering/step09_outline/face/children/eye_left/children/iris/workspace/outline.draft.svg',
-    'part-layering/step10_reduce/depth03/face/eye_left/iris.svg',
-    'part-layering/step10_reduce/depth03/workspace/face/eye_left/iris.draft.svg',
+    'part-layering/step09_outline/face/children/eye_left/children/iris/workspace/extracted.png',
+    'clothing-part-layering/step09_outline/outer/children/sleeve/workspace/outline.draft.svg',
     'part-layering/parts/face/eye_left/iris.svg',
-    'part-layering/step09_outline/face/children/eye_left/children/iris/review.json',
+    'part-layering/step12_children/face/children/eye_left/children/iris/children.json',
     'raster-layering/step01/参考 对照.png',
   ];
   for (const key of keys) {

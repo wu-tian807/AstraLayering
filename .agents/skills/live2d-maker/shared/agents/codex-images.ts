@@ -5,12 +5,12 @@ import { resolve } from 'node:path';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { checkCodexCapabilities, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import { generateImage, validateImageSelection, type ImageArguments, type ImageInput } from './images.ts';
-import { imageProvider, type AgentStep } from './models.ts';
+import { isPartOutlineImageStep, imageProvider, type AgentStep } from './models.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 
 export function usesPatchedImageTool(settings: WorkflowEnvironment, step?: AgentStep): boolean {
-  return !!step && step !== 'part_svg_layer' && agentImageGeneration(step) && settings.stepModels[step].harness === 'codex'
+  return !!step && !isPartOutlineImageStep(step) && agentImageGeneration(step) && settings.stepModels[step].harness === 'codex'
     && !!settings.stepImages[step] && settings.stepImages[step] !== 'codex-native';
 }
 

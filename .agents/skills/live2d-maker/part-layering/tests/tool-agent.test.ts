@@ -11,8 +11,7 @@ import { AgentDispatcher } from '../../shared/agents/dispatcher.ts';
 import { workflowLogPath } from '../../shared/harness/agent-log.ts';
 import { AgentRuntime, interruptedTaskPrompt } from '../../shared/agents/runtime.ts';
 import { textResult, type FunctionTool } from '../../shared/harness/function-tools.ts';
-import { createLayeringSteps } from '../../shared/part/layering-steps.ts';
-import { runLayering } from '../../shared/part/layering.ts';
+import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
 import { fakeAppServer } from './fake-app-server.ts';
 import { nodeExecutables } from './node-executables.ts';
 
@@ -60,10 +59,8 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   ]);
   const agents = new AgentDispatcher({ environment: loadWorkflowEnvironment({}, f.directory), codexPathOverride: server.executable, cwd: f.directory, logDirectory: f.logDirectory,
     config: { custom_auth: 'test-secret-must-not-log' } });
-  const steps = { ...createLayeringSteps(agents), async drawOutline() {
-    return { status: 'pending' as const, message: '本测试仅验证首次分组' };
-  } };
-  const result = await runLayering({ profile, directory, references, groups: null, steps });
+  const result = await runSvgLayering({ profile, directory, references, groups: null, range: { from: 8, to: 8 } },
+    agents, loadWorkflowEnvironment({}, f.directory));
   assert.equal(result.groups[0].id, 'head');
   await assert.rejects(readFile(join(f.directory, 'progress.json')), { code: 'ENOENT' });
   const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
@@ -104,7 +101,7 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   const saved = JSON.parse(submission.contentItems[0].text).path;
   assert.equal(saved, join(directory, 'step08_initial/groups.json'));
   assert.deepEqual(JSON.parse(await readFile(saved, 'utf8')), {
-    groups: [{ id: 'head', kind: 'group', name: 'head', note: '头部' }],
+    groups: [{ id: 'head', name: 'head', note: '头部' }],
   });
   const logged = await log(f.logDirectory);
   assert.equal(logged.request.transport, 'app-server');
@@ -117,7 +114,8 @@ test('原生初始分组可裁剪放大回传图片、保存正式分组，开�
   for (const value of [logged.events, logged.transcript, JSON.stringify(logged.request)]) {
     assert.doesNotMatch(value, /test-secret-must-not-log/);
   }
-  await runLayering({ profile, directory, references, groups: null, steps });
+  await runSvgLayering({ profile, directory, references, groups: null, range: { from: 8, to: 8 } },
+    agents, loadWorkflowEnvironment({}, f.directory));
   assert.equal((await requestLogNames(f.logDirectory)).length, 1);
 });
 

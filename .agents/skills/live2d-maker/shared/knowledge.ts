@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -72,6 +72,15 @@ type AgentRole = { initial: string[]; tools?: string[] };
 type PromptPlan = { initial: string[]; then?: PromptRound[] };
 type AgentConfig = { main: AgentRole & PromptPlan; review?: AgentRole & { repair: PromptPlan } };
 
+function groupPromptSuffix(file: string, role: KnowledgeRole): string | undefined {
+  if (!file.includes('{group}')) return;
+  const suffix = /^prompts\/groups\/\{group\}\/([^{}\\]+)$/.exec(file)?.[1];
+  if (role !== 'main' || !suffix || win32.isAbsolute(suffix) || suffix.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error(`agent.json 的 {group} 提示词必须是 main 中 prompts/groups/{group}/ 下的相对路径：${file}`);
+  }
+  return suffix;
+}
+
 function parseAgent(path: string, declaration: KnowledgeStep): AgentConfig {
   let config: any;
   try { config = JSON.parse(read(path)); }
@@ -88,12 +97,23 @@ function parseAgent(path: string, declaration: KnowledgeStep): AgentConfig {
   if (mainRounds.some(round => !declaration.mainContinuation?.includes(round.id))) {
     throw new Error(`agent.json 中存在未登记的制作轮次：${path}`);
   }
+  if (mainRounds.slice(0, -1).some(round => round.repeat) ||
+      config.review?.repair.then?.some((round: PromptRound) => round.repeat)) {
+    throw new Error(`agent.json 仅允许在最后一个 main.then 轮次设置 repeat: true：${path}`);
+  }
   if (config.review && !declaration.review) throw new Error(`本步骤没有 review，agent.json 不能声明 review：${path}`);
   if (!config.review && declaration.review) throw new Error(`本步骤需要 review 与 repair：${path}`);
+  for (const file of [...config.main.initial, ...mainRounds.flatMap(round => round.prompts)]) groupPromptSuffix(file, 'main');
+  if (config.review) {
+    for (const file of config.review.initial) groupPromptSuffix(file, 'review');
+    const { initial, then = [] } = config.review.repair;
+    for (const file of [...initial, ...then.flatMap((round: PromptRound) => round.prompts)]) groupPromptSuffix(file, 'repair');
+  }
   return config;
 }
 
 const groupId = /^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u;
+type PromptFiles = { paths: string[]; group?: string };
 
 export function stepKnowledge(section: string, step: string, root = knowledgeDirectory()) {
   const sectionDirectory = sectionKnowledgeDirectory(section, root), directory = join(sectionDirectory, step);
@@ -124,8 +144,35 @@ export function stepKnowledge(section: string, step: string, root = knowledgeDir
     }
     return defaultPath;
   };
-  const files = (role: KnowledgeRole, group?: string, round?: PromptRound) =>
-    (round?.prompts ?? plan(role).initial).map(file => filePath(file, group));
+  const resolveFiles = (role: KnowledgeRole, group?: string | readonly string[], round?: PromptRound): PromptFiles[] => {
+    const singleGroup = typeof group === 'string' ? group : undefined;
+    const groups = typeof group === 'string' ? [group] : group ?? [];
+    const prompts = round?.prompts ?? plan(role).initial;
+    const suffixes = prompts.map(file => groupPromptSuffix(file, role));
+    if ((singleGroup === undefined || suffixes.some(suffix => suffix !== undefined)) &&
+        groups.some(id => !groupId.test(id))) throw new Error('Invalid group prompt id');
+    const result: PromptFiles[] = [];
+    for (let index = 0; index < prompts.length;) {
+      let suffix = suffixes[index];
+      if (suffix === undefined) {
+        result.push({ paths: [filePath(prompts[index++], singleGroup)] });
+        continue;
+      }
+      const block: string[] = [];
+      while (suffix !== undefined) {
+        block.push(suffix);
+        suffix = suffixes[++index];
+      }
+      for (const id of groups) {
+        const paths = block.map(name => join(directory, 'prompts', 'groups', id, name))
+          .filter(path => statSync(path, { throwIfNoEntry: false })?.isFile());
+        if (paths.length) result.push({ paths, group: id });
+      }
+    }
+    return result;
+  };
+  const files = (role: KnowledgeRole, group?: string | readonly string[], round?: PromptRound) =>
+    resolveFiles(role, group, round).flatMap(({ paths }) => paths);
   const toolNames = (role: KnowledgeRole): string[] => {
     const config = agent();
     // Repairs continue the drawing thread and use its original tool definitions.
@@ -138,12 +185,18 @@ export function stepKnowledge(section: string, step: string, root = knowledgeDir
     toolNames,
     imageGeneration: (role: KnowledgeRole) => toolNames(role).includes('imagegen'),
     reference: (name: string) => join(directory, 'references', name),
-    // Each file is rendered on its own; the results are joined byte for byte.
-    render(role: KnowledgeRole, values: KnowledgeValues, options: { taskRoot?: string; group?: string; round?: PromptRound } = {}): string {
-      return files(role, options.group, options.round).map(path => {
-        const text = read(path);
-        if (!text.trim()) throw new Error(`先验知识文件为空：${path}`);
-        return renderKnowledge(text, values, { taskRoot: options.taskRoot, section, knowledge: root });
+    render(role: KnowledgeRole, values: KnowledgeValues, options: {
+      taskRoot?: string; group?: string; groups?: readonly string[];
+      groupValues?: (group: string) => KnowledgeValues; round?: PromptRound;
+    } = {}): string {
+      return resolveFiles(role, options.groups ?? options.group, options.round).map(({ paths, group }) => {
+        const inputs = group === undefined ? values : { ...values, ...(options.groupValues?.(group) ?? {}) };
+        const body = paths.map(path => {
+          const text = read(path);
+          if (!text.trim()) throw new Error(`先验知识文件为空：${path}`);
+          return renderKnowledge(text, inputs, { taskRoot: options.taskRoot, section, knowledge: root });
+        }).join('');
+        return group === undefined ? body : `\n\n## 节点特殊先验：${group}\n\n${body}`;
       }).join('');
     },
     // agent.json decides which provided tools the agent sees and in what
@@ -211,18 +264,22 @@ export function checkKnowledge(directory = knowledgeDirectory()): void {
     for (const declared of knowledgeSteps) {
       const step = stepKnowledge(declared.section, declared.step);
       const config = parseAgent(join(step.directory, 'agent.json'), declared);
+      let hasGroupWildcards = false;
       for (const name of declared.references ?? []) if (!existsSync(step.reference(name))) throw new Error(`先验知识缺少程序读取的文件：${step.reference(name)}`);
       for (const role of ['main', 'review', 'repair'] as const) {
         if (role !== 'main' && !config.review) continue;
         const groups = declared.promptGroups ?? [undefined];
         const rounds = step.rounds(role);
+        hasGroupWildcards ||= rounds.some(round => round.prompts.some(file => file.includes('{group}')));
         for (const path of new Set(groups.flatMap(group => rounds.flatMap(round => step.files(role, group, round))))) {
           if (!read(path).trim()) throw new Error(`先验知识文件为空：${path}`);
           checkReferences(path, declared.section);
         }
       }
-      // Group priors replace step prompts when their group runs.
-      for (const path of markdownFiles(join(step.directory, 'prompts', 'groups'))) checkReferences(path, declared.section);
+      for (const path of markdownFiles(join(step.directory, 'prompts', 'groups'))) {
+        if (hasGroupWildcards && !read(path).trim()) throw new Error(`先验知识文件为空：${path}`);
+        checkReferences(path, declared.section);
+      }
       for (const [role, tools] of [['main', config.main.tools ?? []], ['review', config.review?.tools ?? []]] as const) {
         for (const name of tools) {
           if (!schemas.has(name)) throw new Error(`${declared.section}/${declared.step} 引用了未注册的工具：${name}`);

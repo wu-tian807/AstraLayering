@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   groupStages, type GroupInput, type GroupNode, type GroupProgress, type GroupsDocument,
   type GroupSeed, type GroupStage, type GroupStageOutputs, type StepProgress,
 } from './layering-types.ts';
 import { readStepTree } from './part-steps.ts';
-import { outlineReviewLimit } from './profile.ts';
+import { textResult, type FunctionTool } from '../harness/function-tools.ts';
+import { toolDefinition } from '../harness/tool-config.ts';
 
 export async function writeAtomic(path: string, content: string | Buffer,
   { createParent = true, cleanupTemporary = true }: { createParent?: boolean; cleanupTemporary?: boolean } = {},
@@ -36,13 +37,11 @@ function readProgress<T>(value: unknown, name: string): StepProgress<T> {
   return structuredClone(item) as StepProgress<T>;
 }
 
-function checkOutput(stage: GroupStage | 'merge', progress: StepProgress<unknown>): void {
+function checkOutput(stage: GroupStage, progress: StepProgress<unknown>): void {
   if (progress.status !== 'completed') return;
   const output = record(progress.output, `${stage}.output`);
-  if (['outline', 'review', 'reduction', 'completion', 'merge'].includes(stage)) {
+  if (stage === 'outline') {
     if (typeof output.path !== 'string' || !output.path) throw new Error(`${stage}.output requires an SVG path`);
-  } else if (stage === 'completionCheck') {
-    if (output.passed !== true) throw new Error('completionCheck must pass before being completed');
   } else if (!Array.isArray(output.ids) || output.ids.some(id => typeof id !== 'string')) {
     throw new Error(`${stage}.output requires group ids`);
   }
@@ -148,7 +147,7 @@ export class GroupStore {
 
   // The tree comes from the step records (part-steps.ts); groups.json only
   // contributes edited names, notes and metadata.
-  static async open(directory: string, maxReviews = outlineReviewLimit(basename(directory))): Promise<GroupStore> {
+  static async open(directory: string): Promise<GroupStore> {
     const path = join(directory, 'groups.json');
     const input = await readDocument(path) ?? { groups: [] };
     if (input.version !== undefined && input.version !== 1) throw new Error('Unsupported groups document version');
@@ -161,7 +160,7 @@ export class GroupStore {
         collect(groups ?? []);
       }
     })(input.groups);
-    const tree = await readStepTree(directory, saved, maxReviews);
+    const tree = await readStepTree(directory, saved);
     const document: GroupsDocument = {
       version: 1,
       groups: normalizeGroups(tree.groups),
@@ -203,4 +202,32 @@ function groupStructure(document: GroupsDocument) {
     return groups.map(({ steps, groups: children, ...group }) => ({ ...group, groups: tree(children) }));
   }
   return { groups: tree(document.groups) };
+}
+
+export function groupNoteTool(context: { group: GroupNode; store: GroupStore }): FunctionTool {
+  const store = context.store;
+  return {
+    ...toolDefinition('update_group_note'),
+    async execute(value, signal) {
+      signal.throwIfAborted();
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('仅提交 oldText 和 newText');
+      const args = value as Record<string, unknown>;
+      if (Object.keys(args).some(key => !['oldText', 'newText'].includes(key)) ||
+          typeof args.oldText !== 'string' || !args.oldText.trim() || typeof args.newText !== 'string' || !args.newText.trim()) {
+        throw new Error('仅提交非空 oldText 和 newText');
+      }
+      const before = context.group.note ?? '', index = before.indexOf(args.oldText);
+      if (index < 0 || before.indexOf(args.oldText, index + 1) >= 0) throw new Error('oldText 必须唯一匹配当前组 note');
+      const note = before.slice(0, index) + args.newText + before.slice(index + args.oldText.length);
+      await store.update(document => {
+        signal.throwIfAborted();
+        const group = findGroup(document, context.group.id);
+        if ((group.note ?? '') !== before) throw new Error('当前组 note 已变化，未覆盖其他修改');
+        group.note = note;
+      });
+      // 同一轮的后续工具读取最新说明。
+      context.group.note = note;
+      return textResult({ groupId: context.group.id, note });
+    },
+  };
 }

@@ -1,27 +1,27 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, realpath, rename, rm } from 'node:fs/promises';
+import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import type { AgentSession, AgentTask } from '../agents/dispatcher.ts';
+import type { AgentTask } from '../agents/dispatcher.ts';
+import { partStep } from '../agents/models.ts';
 import { imageGenerationTool } from '../agents/images.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import { checkedTurn, missingSubmit } from '../harness/checked-turn.ts';
 import { textResult, type FunctionTool } from '../harness/function-tools.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
-import { sectionKnowledgeDirectory, stepKnowledge, renderKnowledge } from '../knowledge.ts';
-import { beginStep, checkStep, completeStep } from '../step-chain.ts';
+import { layerItem, partSteps } from '../step-paths.js';
+import { beginStep, checkStep, completeStep, type StepStatus } from '../step-chain.ts';
 import { taskRootOf } from '../task-paths.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { artifactPath, readJson, readOptional, svgHash } from './artifact-facts.ts';
 import { createBitmapTool } from './bitmap-tool.ts';
-import { decodeChildren } from './children-agent.ts';
 import { groupValues, partKnowledge } from './group-prompts.ts';
-import { findGroup, normalizeGroups, setGroupProgress, writeAtomic, type GroupStore } from './groups.ts';
-import type { GroupNode, GroupSeed } from './layering-types.ts';
-import { groupNoteTool } from './outline-agent.ts';
-import { groupStep } from './part-steps.ts';
+import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, writeAtomic, type GroupStore } from './groups.ts';
+import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts';
+import type { PartRoleSession } from './role-session.ts';
+import type { PartProfile } from './profile.ts';
+import { groupStep, reconcileLayer } from './part-steps.ts';
 import { blankPartition, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
   type ImageAlignment } from './layer-geometry.ts';
 import { checkParentBounds, createSvgPreviewTool, createSvgReadTool, observedPath, validateGroupSvg, type Canvas } from './svg-tools.ts';
@@ -29,16 +29,13 @@ import { checkParentBounds, createSvgPreviewTool, createSvgReadTool, observedPat
 export type LayerEntry = { group: GroupNode; parent?: GroupNode };
 export type SvgLayerContext = {
   directory: string; reference: string; canvas: Canvas; store: GroupStore;
-  agents: AgentSession; signal?: AbortSignal; progress?: (message: string) => void;
+  profile: PartProfile; roleSession: PartRoleSession; signal?: AbortSignal; progress?: (message: string) => void;
 };
 
-const section = 'part-layering';
-const outlineStep = 'step09_svg_layer';
-const groupStepName = 'step08_layer_groups';
 const outlinePaths = (directory: string, id: string) => {
   const step = groupStep(directory, id, 'outline').directory, workspace = join(step, 'workspace');
   return {
-    step, workspace, image: join(workspace, 'extracted.png'), draft: join(workspace, 'outline.draft.svg'),
+    step, image: join(workspace, 'extracted.png'), draft: join(workspace, 'outline.draft.svg'),
     incoming: join(workspace, 'extracted.incoming.png'), traced: join(workspace, 'outline.extracted.svg'),
     traceInfo: join(workspace, 'outline.extracted.json'),
     output: artifactPath(directory, id, 'completion'), submission: join(step, 'geometry.json'),
@@ -46,10 +43,6 @@ const outlinePaths = (directory: string, id: string) => {
   };
 };
 
-const groupId = { type: 'string', minLength: 1 };
-function tool(name: string, properties: Record<string, unknown>, required: string[], execute: FunctionTool['execute']): FunctionTool {
-  return { name, description: name, inputSchema: { type: 'object', properties, required, additionalProperties: false }, execute };
-}
 function parameters(value: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))) {
     throw new Error('调用参数须匹配工具定义。');
@@ -57,63 +50,76 @@ function parameters(value: unknown, keys: readonly string[]): Record<string, unk
   return value as Record<string, unknown>;
 }
 
-function layerPriorTools(context: SvgLayerContext, entries: LayerEntry[], drawing: boolean) {
-  const knowledge = sectionKnowledgeDirectory(section);
-  const paths = new Map<string, string>();
-  const generic = drawing ? [] : partKnowledge({ id: section }, 'children').files('main')
-    .filter(path => path.endsWith('10-直属结构拆分.md') && existsSync(path));
-  for (const path of generic) paths.set(path, '');
-  const groups = entries.map(({ group, parent }) => {
-    const priorFiles = drawing
-      ? partKnowledge({ id: section }, 'completion').files('main', group.id)
-      : partKnowledge({ id: section }, 'children').files('main', group.id);
-    const priors = priorFiles.filter(path => path.startsWith(knowledge) && /[\\/]prompts[\\/]groups[\\/]/.test(path));
-    for (const path of priors) paths.set(path, group.id);
+function layerGroups(context: SvgLayerContext, entries: LayerEntry[], drawing?: { finished: ReadonlySet<string> }) {
+  return entries.map(({ group, parent }) => {
     const { draft, incoming, output } = outlinePaths(context.directory, group.id);
     return {
       id: group.id, kind: group.kind ?? 'group', note: group.note,
-      hiddenInReference: group.hiddenInReference ?? false, outOfParent: group.outOfParent ?? false, priorFiles: priors,
+      hiddenInReference: group.hiddenInReference ?? false, outOfParent: group.outOfParent ?? false,
       ...(parent && { parentId: parent.id, parentSvg: artifactPath(context.directory, parent.id, 'completion') }),
       ...(drawing ? { draft, extraction: incoming, final: output,
-        submitted: group.steps.completion.status === 'completed' } : { completedSvg: output }),
+        submitted: group.steps.outline.status === 'completed' || drawing.finished.has(group.id) } : { completedSvg: output }),
     };
   });
-  const read = knownTool('read_part_prior', async (value, signal) => {
-    signal.throwIfAborted();
-    const { path } = parameters(value, ['path']);
-    if (typeof path !== 'string' || !paths.has(path)) throw new Error('只读取当前层提供的部件先验路径。');
-    const text = await readFile(path, 'utf8');
-    const lines = text.split(/【本次输入】/)[0];
-    return textResult({ path, text: renderKnowledge(lines, paths.get(path) ? groupValues(paths.get(path)!, context.canvas) : {},
-      { section, taskRoot: taskRootOf(context.directory) }) });
-  });
-  return { groups, generic, read };
 }
 
 function knownTool(name: string, execute: FunctionTool['execute']): FunctionTool {
-  const directory = new URL('../../part-layering/tools/', import.meta.url);
-  return { ...toolDefinition(name, fileURLToPath(directory)), execute };
+  return { ...toolDefinition(name), execute };
 }
 
-function task(context: SvgLayerContext, step: 'part_layer_groups' | 'part_svg_layer', name: string, values: object,
-  tools: FunctionTool[], outputDirectory: string, priors?: Record<string, string[]>): AgentTask {
-  const knowledge = stepKnowledge(section, step === 'part_layer_groups' ? groupStepName : outlineStep);
+function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: number, values: object,
+  pendingIds: string[], tools: FunctionTool[], outputDirectory: string): AgentTask {
+  const knowledge = partKnowledge(context.profile, stage);
+  const rounds = knowledge.rounds('main');
+  const continued = context.roleSession.isContinued();
+  const round = continued ? rounds.find(round => round.repeat) : rounds[0];
+  if (!round) throw new Error(`${context.profile.id}/${stage} 缺少分层提示词轮次`);
+  const depthName = layerItem(depth);
+  const baseValues = {
+    layer_context: JSON.stringify({ reference: context.reference, canvas: context.canvas, ...values }, null, 2),
+    width: String(context.canvas.width),
+    height: String(context.canvas.height),
+    layer_depth: depthName.slice('depth'.length),
+  };
+  const taskRoot = taskRootOf(context.directory);
   return {
-    step, name, cwd: context.directory, outputDirectory, shell: false,
-    prompt: knowledge.render('main', { layer_context: JSON.stringify({
-      reference: context.reference, canvas: context.canvas, ...values,
-    }, null, 2), ...(priors && { extract_context: JSON.stringify(priors, null, 2) }) },
-    { taskRoot: taskRootOf(context.directory) }),
+    step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory, shell: false,
+    name: `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${depthName}`,
+    prompt: knowledge.render('main', baseValues, {
+      taskRoot, round, groups: pendingIds, groupValues: id => groupValues(id, context.canvas),
+    }),
+    ...(continued && { resumeContext: knowledge.render('main', baseValues, { taskRoot, round: rounds[0], groups: [] }) }),
     tools: knowledge.tools('main', tools),
   };
+}
+
+export function decodeChildren(parentId: string, value: unknown): ChildrenAnalysis {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('拆分结果必须是对象');
+  const raw = value as Record<string, unknown>;
+  if (Object.keys(raw).some(key => !['children', 'note'].includes(key)) || !Array.isArray(raw.children) || raw.children.length > 64 ||
+      typeof raw.note !== 'string' || !raw.note.trim()) throw new Error('须提交直属 children 和拆分或终止依据 note');
+  const groups: GroupSeed[] = raw.children.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('子节点必须是对象');
+    const child = item as Record<string, unknown>;
+    if (Object.keys(child).some(key => !['name', 'kind', 'note', 'hiddenInReference', 'outOfParent'].includes(key)) ||
+        typeof child.name !== 'string' || !/^[a-z][a-z0-9_]*$/.test(child.name) ||
+        (child.kind !== 'group' && child.kind !== 'part') || typeof child.note !== 'string' || !child.note.trim()) {
+      throw new Error('子节点须包含 snake_case name、group/part kind 和具体范围及独立性 note，不提交子树或进度');
+    }
+    return { id: `${parentId}/${child.name}`, name: child.name, kind: child.kind, note: child.note,
+      ...(child.hiddenInReference !== undefined ? { hiddenInReference: child.hiddenInReference as boolean } : {}),
+      ...(child.outOfParent !== undefined ? { outOfParent: child.outOfParent as boolean } : {}) };
+  });
+  normalizeGroups(groups);
+  if (groups.length === 1 && groups[0].kind === 'part') throw new Error('不要用 group 包装唯一 part；当前完整形体已不可再拆时提交空 children，并说明终止依据');
+  return { groups, note: raw.note };
 }
 
 export async function groupSvgLayer(context: SvgLayerContext, entries: LayerEntry[], depth: number): Promise<void> {
   const pending = new Set(entries.map(({ group }) => group.id));
   const observations = new Set<string>();
-  const prior = layerPriorTools(context, entries, false);
-  const outputDirectory = join(context.directory, 'step12_children');
-  const observationDirectory = join(outputDirectory, 'observations');
+  const outputDirectory = join(context.directory, partSteps.children);
+  const observationDirectory = join(outputDirectory, 'workspace', 'observations');
   const preview = createSvgPreviewTool({ directory: context.directory, reference: context.reference,
     canvas: context.canvas, observationDirectory, observed: entry => observations.add(entry.source + ':' + entry.mode) });
   const writing = new Set<string>();
@@ -124,51 +130,59 @@ export async function groupSvgLayer(context: SvgLayerContext, entries: LayerEntr
     if (typeof id !== 'string' || !pending.has(id) || writing.has(id)) throw new Error('父组不在本轮待提交名单中，或正在提交。');
     writing.add(id);
     try {
-      const result = decodeChildren(id, { children: args.children, note: args.note }, true);
+      const result = decodeChildren(id, { children: args.children, note: args.note });
       const source = await observedPath(artifactPath(context.directory, id, 'completion'));
       if (!observations.has(source + ':blend') || !observations.has(source + ':svg')) {
         throw new Error('提交前须独显和叠加查看当前父组 SVG。');
       }
-      await saveSvgChildren(context, id, result.groups, result.note);
+      await saveSvgChildren(context.directory, id, result.groups, result.note);
       pending.delete(id);
+      await context.store.update(document => {
+        const node = findGroup(document, id);
+        node.groups = normalizeGroups(result.groups);
+        setGroupProgress(node, 'children', { status: 'completed', output: { ids: result.groups.map(group => group.id) } });
+      });
       return textResult({ parentId: id, pending: [...pending] });
     } finally { writing.delete(id); }
   });
-  await checkedTurn({ agents: context.agents, signal: context.signal, records: join(outputDirectory, 'checks', `depth-${depth}`),
-    task: task(context, 'part_layer_groups', `人物逐层分组-${depth}`, { depth, groups: prior.groups,
-      commonPriors: prior.generic }, [prior.read, preview, createBitmapTool(context.directory, observationDirectory), submit], outputDirectory),
+  await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
+    task: task(context, 'children', depth, { depth, groups: layerGroups(context, entries) },
+      [...pending], [preview, createBitmapTool(context.directory, observationDirectory), submit], outputDirectory),
     check() {
       if (!pending.size) return;
       const detail = `本层仍有未提交的分组：${[...pending].join(', ')}`;
       throw missingSubmit('submit_layer_groups', detail, detail);
     },
   });
+  context.roleSession.markTurnComplete();
 }
 
-export async function saveSvgChildren(context: Pick<SvgLayerContext, 'directory' | 'store'>, id: string,
-  groups: GroupSeed[], note?: string) {
-  const step = groupStep(context.directory, id, 'children').directory;
-  const { status } = await checkStep(step);
-  await beginStep(step, status);
+export async function saveSvgChildren(directory: string, id: string, groups: GroupSeed[], note: string) {
+  const step = groupStep(directory, id, 'children').directory;
+  await beginStep(step, (await checkStep(step)).status);
   await writeAtomic(join(step, 'children.json'), JSON.stringify({ groupId: id, groups, note }, null, 2) + '\n');
   await completeStep(step);
-  await context.store.update(document => {
-    const node = findGroup(document, id);
-    node.groups = normalizeGroups(groups);
-    setGroupProgress(node, 'children', { status: 'completed', output: { ids: groups.map(group => group.id) } });
-  });
 }
 
 export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[], targets: LayerEntry[], depth: number,
   environment: WorkflowEnvironment, normalization?: ImageProcessingOptions) {
-  const pending = new Map(targets.map(entry => [entry.group.id, entry]));
-  const prior = layerPriorTools(context, layer, true);
+  const finished = new Set<string>();
+  const waiting: { entry: LayerEntry; status: StepStatus }[] = [];
+  for (const entry of targets) {
+    const { status, complete } = await reconcileLayer(context.directory, entry.group.id);
+    if (complete) finished.add(entry.group.id);
+    else waiting.push({ entry, status });
+  }
+  if (!waiting.length) return;
+  for (const { entry, status } of waiting) {
+    await beginStep(outlinePaths(context.directory, entry.group.id).step, status);
+  }
+  const pending = new Map(waiting.map(({ entry }) => [entry.group.id, entry]));
   const observations = new Map<string, Set<string>>();
   const active = new Set<string>();
-  const outputDirectory = join(context.directory, 'step09_outline');
-  const observationDirectory = join(outputDirectory, 'observations');
-  const imagegen = imageGenerationTool(environment, 'part_svg_layer', outputDirectory, normalization);
-  if (!imagegen) throw new Error('人物 SVG 拆分未配置 API 生图模型。');
+  const outputDirectory = join(context.directory, partSteps.outline);
+  const observationDirectory = join(outputDirectory, 'workspace', 'observations');
+  const imagegen = imageGenerationTool(environment, partStep(context.profile.id, 'outline'), outputDirectory, normalization)!;
   const preview = createSvgPreviewTool({ directory: context.directory, reference: context.reference, canvas: context.canvas,
     observationDirectory, observed: (entry, sourceHash) => {
       const modes = observations.get(entry.source) ?? new Set();
@@ -184,11 +198,8 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     if (!entry || active.has(id)) throw new Error('本层没有该待制作节点，或它正在执行另一个写入。');
     active.add(id);
     const paths = outlinePaths(context.directory, id);
-    try {
-      const { status } = await checkStep(paths.step);
-      await beginStep(paths.step, status);
-      return await action(entry, paths, input, signal);
-    } finally { active.delete(id); }
+    try { return await action(entry, paths, input, signal); }
+    finally { active.delete(id); }
   };
   const saveDraft = async (paths: Paths, svg: string) => {
     await writeAtomic(paths.draft, svg);
@@ -209,7 +220,6 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       throw new Error('可见部件请先提取并追踪。只有边界简单明确的部件可填写 directReason 直接起稿。');
     }
   };
-  const directReason = { type: 'string', minLength: 1, maxLength: 2000 };
   const trace = knownTool('trace_part_alpha', grouped(['alignment'], async ({ group }, paths, { alignment }) => {
     if (group.hiddenInReference) throw new Error('完全遮挡部件直接手描。');
     const incoming = await readOptional(paths.incoming);
@@ -265,9 +275,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     const shown = await preview.execute({ path: paths.draft, mode }, signal);
     return { ...shown, contentItems: [...textResult({ path: paths.draft, preview: mode }).contentItems, ...shown.contentItems] };
   }));
-  const keepPaths = { type: 'array', maxItems: 256, items: { type: 'object', additionalProperties: false,
-    properties: { d: { type: 'string' }, fillRule: { enum: ['nonzero', 'evenodd'] } }, required: ['d'] } };
-  const copy = tool('copy_parent_region', { groupId, source: { enum: ['parent', 'candidate'] }, keep: keepPaths, directReason }, ['groupId', 'keep'],
+  const copy = knownTool('copy_parent_region',
     grouped(['source', 'keep', 'directReason'], async ({ group, parent }, paths, { source = 'parent', keep, directReason }) => {
       if ((source !== 'parent' && source !== 'candidate') || source === 'parent' && !parent) throw new Error('须有可裁取的父稿或本组提取稿。');
       if (source === 'parent') checkDirect(group, paths, directReason);
@@ -279,8 +287,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       }
       return saveDraft(paths, tracePartition(group.id, context.canvas, base));
     }));
-  const groupNote = tool('update_group_note', { groupId, oldText: { type: 'string' }, newText: { type: 'string' } },
-    ['groupId', 'oldText', 'newText'], grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
+  const groupNote = knownTool('update_group_note', grouped(['oldText', 'newText'], (entry, _paths, { oldText, newText }, signal) =>
       groupNoteTool({ group: entry.group, store: context.store })
         .execute({ oldText, newText }, signal)));
   const submit = knownTool('submit_part_svg', grouped(['reuseExtraction'], async ({ group, parent }, paths, { reuseExtraction }, signal) => {
@@ -327,34 +334,16 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     return textResult({ path: paths.output, reuseExtraction: !!reuseImage,
       ...(reuseImage && { reuseImagePath: paths.image }), remaining: [...pending.keys()] });
   }));
-  for (const { group } of targets) {
-    const paths = outlinePaths(context.directory, group.id);
-    const { status } = await checkStep(paths.step);
-    const [record, svg, visible] = await Promise.all([readOptional(paths.submission), readOptional(paths.output), readOptional(paths.visible)]);
-    const saved = record && JSON.parse(record.toString());
-    if (!saved || !svg || !visible || saved.groupId !== group.id || saved.sha256 !== svgHash(svg)) {
-      if (status === 'completed') throw new Error(`${group.id} 的分层几何缺失或改变，请对该步骤重试。`);
-      continue;
-    }
-    if (status === 'absent') continue;
-    if (status !== 'completed') {
-      await beginStep(paths.step, status);
-      await completeStep(paths.step);
-    }
-    pending.delete(group.id);
-  }
-  if (!pending.size) return;
-  const groups = prior.groups.map(({ priorFiles, ...group }) => group);
-  const priors = Object.fromEntries(prior.groups.filter(group => pending.has(group.id) && group.priorFiles.length)
-    .map(group => [group.id, group.priorFiles]));
-  await checkedTurn({ agents: context.agents, signal: context.signal, records: join(outputDirectory, 'checks', `depth-${depth}`),
-    task: task(context, 'part_svg_layer', `人物逐层 SVG-${depth}`, { depth, groups, todo: [...pending.keys()] },
-      [imagegen, trace, edit, copy, preview, groupNote, prior.read, submit, createSvgReadTool(context.directory),
-        createBitmapTool(context.directory, observationDirectory)], outputDirectory, priors),
+  const groups = layerGroups(context, layer, { finished });
+  await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
+    task: task(context, 'outline', depth, { depth, groups, todo: [...pending.keys()] }, [...pending.keys()],
+      [imagegen, trace, edit, copy, preview, groupNote, submit, createSvgReadTool(context.directory),
+        createBitmapTool(context.directory, observationDirectory)], outputDirectory),
     check() {
       if (!pending.size) return;
       const detail = `本层仍有未提交的部件：${[...pending.keys()].join(', ')}`;
       throw missingSubmit('submit_part_svg', detail, detail);
     },
   });
+  context.roleSession.markTurnComplete();
 }

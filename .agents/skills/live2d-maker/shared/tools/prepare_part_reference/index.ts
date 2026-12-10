@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
@@ -6,11 +5,9 @@ import { toolDefinition } from '../../harness/tool-config.ts';
 import { artifactPath, matchesHash, readJson, readOptional } from '../../part/artifact-facts.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../../part/groups.ts';
 import { groupStep } from '../../part/part-steps.ts';
-import { usesSvgLayers } from '../../part/svg-layer-route.ts';
 import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../../part/svg-tools.ts';
 import type { PartLayeringInput } from '../../raster/input.ts';
 import { imagePath } from '../../task-paths.ts';
-import { readStep } from '../../step-chain.ts';
 
 const referenceEdge = 1024;
 const targetOccupancy = 0.85;
@@ -73,13 +70,6 @@ function scaleToLongEdge({ width, height }: Canvas, longEdge: number): Canvas {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-async function visibleOutline(directory: string, id: string) {
-  const reduced = artifactPath(directory, id, 'reduction');
-  try { await access(reduced); return reduced; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  return artifactPath(directory, id, 'outline');
-}
-
 export function createPartReferenceTool(input: PartLayeringInput, sourceImage: string): FunctionTool {
   return {
     ...toolDefinition('prepare_part_reference'),
@@ -100,28 +90,27 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       const source = sharp(sourceImage);
       const { autoOrient: canvas } = await source.metadata();
       const completed = join(input.parts, `${id}.svg`);
-      const svgLayers = usesSvgLayers(input.directory);
-      if (svgLayers) {
-        const { directory } = groupStep(input.directory, id, 'outline');
-        if ((await readStep(directory)).status === 'completed') {
-          const record = await readJson(join(directory, 'geometry.json'));
-          const reuse = record?.reuseImage;
-          if (record?.groupId === id && reuse && [reuse.x, reuse.y, reuse.width, reuse.height, reuse.scale].every(Number.isFinite) &&
-              reuse.width > 0 && reuse.height > 0 && reuse.scale > 0) {
-            const reuseImagePath = join(directory, 'workspace', 'extracted.png');
-            const [svg, png] = await Promise.all([readOptional(completed), readOptional(reuseImagePath)]);
-            if (svg && png && matchesHash(svg, record.sha256) && matchesHash(png, reuse.sha256)) {
-              return textResult({ part_id: id, reuseImagePath, canvas: [canvas.width, canvas.height],
-                reusePlacement: [reuse.x, reuse.y, reuse.width * reuse.scale, reuse.height * reuse.scale] });
-            }
+      const geometryStep = groupStep(input.directory, id, 'outline').directory;
+      const record = await readJson(join(geometryStep, 'geometry.json')).catch(error => {
+        if (!(error instanceof SyntaxError)) throw error;
+      });
+      const reuse = record?.reuseImage;
+      if (record?.groupId === id && reuse && [reuse.x, reuse.y, reuse.width, reuse.height, reuse.scale].every(Number.isFinite) &&
+          reuse.width > 0 && reuse.height > 0 && reuse.scale > 0) {
+        const reuseImagePath = join(geometryStep, 'workspace', 'extracted.png');
+        const [svg, png] = await Promise.all([readOptional(completed), readOptional(reuseImagePath)]);
+        if (svg && png && matchesHash(svg, record.sha256) && matchesHash(png, reuse.sha256)) {
+          const info = await sharp(png).metadata().catch(() => undefined);
+          if (info?.format === 'png' && info.autoOrient.width === reuse.width && info.autoOrient.height === reuse.height) {
+            return textResult({ part_id: id, reuseImagePath, canvas: [canvas.width, canvas.height],
+              reusePlacement: [reuse.x, reuse.y, reuse.width * reuse.scale, reuse.height * reuse.scale] });
           }
         }
       }
       const crop = partCrop(await renderSvgAlpha(completed, canvas), canvas, id);
       const sample = scaleToLongEdge(crop, referenceEdge * targetOccupancy);
       const { width, height } = sample;
-      const outline = part.hiddenInReference ? undefined
-        : svgLayers ? artifactPath(input.directory, id, 'outline') : await visibleOutline(input.directory, id);
+      const outline = part.hiddenInReference ? undefined : artifactPath(input.directory, id, 'outline');
       const [full, visible, pixels] = await Promise.all([
         renderSvgCropAlpha(completed, canvas, crop, sample),
         outline && renderSvgCropAlpha(outline, canvas, crop, sample),

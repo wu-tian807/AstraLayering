@@ -17,9 +17,39 @@ import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { createMcpBridge } from '../agents/mcp.ts';
 import { prepareGenaiTools } from '../agents/agv-gateway.ts';
+import { toolCatalog } from '../harness/tool-config.ts';
+import { stepKnowledge } from '../knowledge.ts';
 
 const signal = new AbortController().signal;
 const row = (id: string, level: number): OcclusionLayer => ({ id, level, note: '按当前工程确认层序', check: { passed: true, note: '已独显检查' } });
+
+test('人物和衣服的逐层步骤使用共享工具目录和当前参数', () => {
+  const catalog = toolCatalog();
+  const drawing = ['trace_part_alpha', 'edit_part_svg', 'copy_parent_region', 'preview_svg',
+    'view_bitmap', 'read_svg', 'update_group_note', 'submit_part_svg'];
+  const grouping = ['view_bitmap', 'preview_svg', 'submit_layer_groups'];
+  for (const section of ['part-layering', 'clothing-part-layering']) {
+    for (const [step, names] of [['step09_outline', drawing], ['step12_children', grouping]] as const) {
+      const knowledge = stepKnowledge(section, step);
+      assert.equal(knowledge.imageGeneration('main'), step === 'step09_outline');
+      const available = names.map(name => ({ ...catalog.get(name), execute: async () => assert.fail('schema fixture') }));
+      assert.deepEqual(knowledge.tools('main', available).map(tool => tool.name), names);
+    }
+  }
+  const copy = catalog.get('copy_parent_region').inputSchema;
+  assert.deepEqual(copy.required, ['groupId', 'keep']);
+  assert.deepEqual(copy.properties, {
+    groupId: { type: 'string', minLength: 1 },
+    source: { enum: ['parent', 'candidate'] },
+    keep: { type: 'array', maxItems: 256, items: {
+      type: 'object', additionalProperties: false, required: ['d'],
+      properties: { d: { type: 'string' }, fillRule: { enum: ['nonzero', 'evenodd'] } },
+    } },
+    directReason: { type: 'string', minLength: 1, maxLength: 2000 },
+  });
+  assert.deepEqual(catalog.get('update_group_note').inputSchema.required, ['groupId', 'oldText', 'newText']);
+});
+
 async function fixture(t: TestContext, section: typeof character | typeof clothing = character) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'structure-tools-')));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -188,7 +218,8 @@ test('编辑工具真实注册到 Codex App Server 并执行校验写入', async
   nodeExecutables(t);
   const f = await fixture(t);
   const server = await fakeAppServer(f.root, [{ tool: 'edit_occlusion', arguments: { layers: [row('fixture', 0.75)] } }]);
-  const agents = new AgentDispatcher({ cwd: f.root, codexPathOverride: server.executable, logDirectory: join(f.root, 'logs') });
+  const agents = new AgentDispatcher({ cwd: f.root, codexPathOverride: server.executable, environment: loadWorkflowEnvironment({}, f.root),
+    logDirectory: join(f.root, 'logs') });
   await agents.run({ name: 'controlled edit', prompt: '保存深度', tools: f.tools });
   const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(protocol.find(message => message.method === 'thread/start').params.dynamicTools.map((tool: any) => tool.name), f.tools.map(tool => tool.name));

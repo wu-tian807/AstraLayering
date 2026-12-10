@@ -1,10 +1,8 @@
-import { partProfile } from './profile.ts';
 import { partKnowledge } from './group-prompts.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { artifactPath, readOptional, svgHash } from './artifact-facts.ts';
-import { usesSvgLayers } from './svg-layer-route.ts';
 import { walkGroups } from './groups.ts';
 import type { OcclusionContext } from './layering-types.ts';
 
@@ -24,7 +22,7 @@ export type OcclusionPlan = {
 };
 export const terminalParts = (context: OcclusionContext) => walkGroups(context.groups).filter(({ group }) => !group.groups.length);
 export const occlusionOutline = (directory: string, id: string) =>
-  artifactPath(directory, id, usesSvgLayers(directory) ? 'outline' : 'reduction');
+  artifactPath(directory, id, 'outline');
 
 export function depthRegions(row: OcclusionLayer): DepthRegion[] {
   return row.levels ?? [{ level: row.level!, region: '整个部件' }];
@@ -91,7 +89,7 @@ export function validateOcclusionDocument(value: unknown): OcclusionPlan {
 
 // 层级是独立的最后一步：绑定语义、两类轮廓、参考、已有预览及提示词，不改变上游事实。
 export async function occlusionSourceHash(context: OcclusionContext): Promise<string> {
-  const prompts = partKnowledge(partProfile(context), 'occlusion').files('main');
+  const prompts = partKnowledge(context.profile, 'occlusion').files('main');
   const files = [resolve(context.directory, context.references.baseSubject), resolve(context.directory, context.preview.path), ...prompts];
   const inputs = [];
   for (const { group, parent } of walkGroups(context.groups)) {

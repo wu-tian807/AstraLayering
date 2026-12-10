@@ -67,11 +67,11 @@ test('preflight checks only selected harnesses once, and reports missing interpr
   const root = await fixture(t), executable = join(root, 'claude'), calls = join(root, 'calls');
   await writeFile(executable, `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(calls)},'version\\n');console.log('1.2.3');\n`, { mode: 0o700 });
   const settings = loadWorkflowEnvironment({ PATH: '', claude_path: executable, agv_path: join(root, 'absent-agv'),
-    part_review_agent_model: 'claude-sonnet-5-5-high' }, root);
-  await preflightAgentSteps(settings, ['part_outline_review', 'clothing_outline_review']);
+    part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
+  await preflightAgentSteps(settings, ['part_children', 'clothing_children']);
   assert.equal(await readFile(calls, 'utf8'), 'version\n');
   await writeFile(executable, '#!/usr/bin/env missing-layering-interpreter\n', { mode: 0o700 });
-  await assert.rejects(preflightAgentSteps(settings, ['part_outline_review']), error => {
+  await assert.rejects(preflightAgentSteps(settings, ['part_children']), error => {
     assert.ok(error instanceof Error);
     assert.match(error.message, /missing-layering-interpreter/);
     assert.ok(error.message.includes(executable));

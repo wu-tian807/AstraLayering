@@ -4,20 +4,22 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { artifactPath, readJson } from '../../shared/part/artifact-facts.ts';
 import { GroupStore, writeAtomic } from '../../shared/part/groups.ts';
-import { runLayering } from '../../shared/part/layering.ts';
+import { readStep } from '../../shared/step-chain.ts';
+import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import type { OcclusionContext } from '../../shared/part/layering-types.ts';
 import { planPartOcclusion } from '../../shared/part/occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionPlan } from '../../shared/part/occlusion-plan.ts';
-import { fixture, workingMerger, workingSteps } from './layering-fixture.ts';
+import { callTool, fakeResult, fixture, runFixture, workingTurn } from './layering-fixture.ts';
 
 const signal = new AbortController().signal;
 async function prepared(t: Parameters<typeof fixture>[0]) {
-  const f = await fixture(t), events: string[] = [];
-  const steps = workingSteps(events, [{ id: 'head' }, { id: 'neck' }], { head: [{ id: 'head/face', kind: 'part' }, { id: 'head/eye', kind: 'part' }] });
-  await runLayering({ ...f, groups: null, steps, mergeSvg: workingMerger(events) });
+  const f = await fixture(t), events: AgentTask[] = [];
+  const run = workingTurn(f.directory, { events, roots: [{ id: 'head' }, { id: 'neck' }],
+    children: { head: [{ id: 'head/face', kind: 'part' }, { id: 'head/eye', kind: 'part' }] } });
+  await runFixture(f, run);
   const document = (await GroupStore.open(f.directory)).snapshot();
   const context: OcclusionContext = { ...f, groups: document.groups, preview: document.merge.output! };
-  return { ...f, steps, events, context };
+  return { ...f, run, events, context };
 }
 
 test('独立深度表覆盖全部终止节点，拒绝重复、非法深度、漏检、旧版本和局部规则', async t => {
@@ -43,44 +45,43 @@ test('独立深度表覆盖全部终止节点，拒绝重复、非法深度、�
   assert.equal(tree.layers, undefined);
 });
 
-test('最后一步在 preview 后执行；已完成时跳过，缺标记时仅补当前步骤', async t => {
-  const f = await prepared(t), previewBefore = await readFile(f.context.preview.path), treePath = join(f.directory, 'groups.json');
-  const treeBefore = await readFile(treePath);
-  let calls = 0;
-  const steps = { ...f.steps, async planOcclusion(context: OcclusionContext) {
-    calls++;
-    assert.deepEqual(await readFile(context.preview.path), previewBefore);
-    return f.steps.planOcclusion!(context);
-  } };
+test('已交付深度表在完成标记前可恢复，缺失正式交付时报告错误', async t => {
+  const f = await prepared(t), preview = await readFile(f.context.preview.path);
+  const plan = await readFile(occlusionPath(f.directory));
+  const depth = join(f.directory, 'step14_occlusion');
   f.events.length = 0;
-  await runLayering({ ...f, groups: null, steps, mergeSvg: workingMerger(f.events) });
-  assert.equal(calls, 0);
-  await rm(occlusionPath(f.directory));
-  assert.equal((await runLayering({ ...f, groups: null, steps, mergeSvg: workingMerger(f.events) })).status, 'completed');
-  assert.equal(calls, 0);
-  await rm(join(f.directory, 'step14_occlusion/.completed'));
-  assert.equal((await runLayering({ ...f, groups: null, steps, mergeSvg: workingMerger(f.events) })).status, 'completed');
-  assert.equal(calls, 1);
+  await rm(join(depth, '.completed'));
+  await rm(join(depth, 'preview.svg'));
+  assert.equal((await runFixture(f, f.run)).status, 'completed');
+  assert.equal((await readStep(depth)).status, 'completed');
   assert.deepEqual(f.events, []);
-  assert.deepEqual(await readFile(treePath), treeBefore);
+  assert.deepEqual(await readFile(f.context.preview.path), preview);
+  assert.deepEqual(await readFile(occlusionPath(f.directory)), plan);
+  assert.match(await readFile(join(depth, 'preview.svg'), 'utf8'), /data-depth-plan-sha256/);
+  await rm(occlusionPath(f.directory));
+  await assert.rejects(runFixture(f, f.run), /层级表/);
+  assert.deepEqual(f.events, []);
 });
 
-test('已合并而最后一步待办、失败或中断时不冒充完成，恢复只执行最后一步', async t => {
+test('深度待办或失败保留合并结果，恢复只派发深度会话', async t => {
   const f = await prepared(t);
-  await rm(join(f.directory, 'step14_occlusion/.completed')); f.events.length = 0;
+  await rm(join(f.directory, 'step14_occlusion/.completed'));
   await rm(occlusionPath(f.directory));
-  const pending = await runLayering({ ...f, groups: null, steps: { ...f.steps,
-    async planOcclusion() { return { status: 'pending', message: 'head/face 深度待确认' }; } } });
+  f.events.length = 0;
+  const pending = await runFixture(f, async task => {
+    assert.equal(task.step, 'part_occlusion');
+    await callTool(task, 'report_occlusion_problem', { message: 'head/face 深度待确认' });
+    return fakeResult;
+  });
   assert.equal(pending.status, 'pending');
   assert.equal(pending.output, f.context.preview.path);
   assert.equal(pending.occlusionPath, undefined);
-  await assert.rejects(runLayering({ ...f, groups: null, steps: { ...f.steps,
-    async planOcclusion() { throw new Error('interrupted'); } } }), Error);
+  await assert.rejects(runFixture(f, async () => { throw new Error('interrupted'); }), /interrupted/);
   assert.equal(await readJson(occlusionPath(f.directory)), undefined);
-  const done = await runLayering({ ...f, groups: null, steps: f.steps });
+  const done = await runFixture(f, f.run);
   assert.equal(done.status, 'completed');
   assert.equal(done.occlusionPath, occlusionPath(f.directory));
-  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.events.map(task => task.step), ['part_occlusion']);
 });
 
 test('真实适配器强制候选后逐件独显/叠加检查，修订清空检查，保留跨 group 层序', async t => {
@@ -100,7 +101,7 @@ test('真实适配器强制候选后逐件独显/叠加检查，修订清空检�
     for (const id of ids) {
       await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'svg' }, signal);
       await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode: 'blend' }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'reduction'), mode: 'blend' }, signal);
+      await preview.execute({ path: artifactPath(f.directory, id, 'outline'), mode: 'blend' }, signal);
       await check.execute({ id, note: `${id} 的整体固定深度已核对` }, signal);
     }
     await propose.execute({ layers }, signal);
@@ -108,7 +109,7 @@ test('真实适配器强制候选后逐件独显/叠加检查，修订清空检�
     await preview.execute({ path: candidate, mode: 'blend' }, signal);
     for (const id of ids) {
       for (const mode of ['svg', 'blend']) await preview.execute({ path: artifactPath(f.directory, id, 'completion'), mode }, signal);
-      await preview.execute({ path: artifactPath(f.directory, id, 'reduction'), mode: 'blend' }, signal);
+      await preview.execute({ path: artifactPath(f.directory, id, 'outline'), mode: 'blend' }, signal);
       await check.execute({ id, note: '重新核对' }, signal);
     }
     await submit.execute({}, signal);

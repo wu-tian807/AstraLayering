@@ -1,8 +1,6 @@
 import { readRun, sectionId } from './state.ts';
 import { executeSection } from './sections.ts';
 import { formatAgentError } from '../shared/harness/diagnostics.ts';
-import { GroupExecutionError } from '../shared/part/layering.ts';
-import { formatLayeringSummary } from '../shared/part/run.ts';
 import { agentSlotsVariable, ipcAgentSlots } from './agent-slots.ts';
 import { releaseAllSectionKrita } from '../shared/krita/section-krita.ts';
 import { signalAgentProcesses } from '../shared/agents/cli.ts';
@@ -32,8 +30,7 @@ try {
   });
   process.send?.({ type: 'result', result });
 } catch (error) {
-  let message = formatAgentError(error);
-  if (error instanceof GroupExecutionError) message += '\n' + formatLayeringSummary(error.groups).join('\n');
+  const message = formatAgentError(error);
   console.error(message);
   process.send?.({ type: 'failure', message });
   process.exitCode = 1;

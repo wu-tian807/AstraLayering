@@ -2,35 +2,25 @@ import {staticPromptPrefix} from '../../shared/tests/prompt-prefix.ts';
 import { profile } from '../profile.ts';
 import { partKnowledge } from '../../shared/part/group-prompts.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { formatAgentError } from '../../shared/harness/diagnostics.ts';
 import { GroupStore } from '../../shared/part/groups.ts';
-import { createLayeringSteps } from '../../shared/part/layering-steps.ts';
-import { runLayering } from '../../shared/part/layering.ts';
+import { recognizeInitialGroups } from '../../shared/part/initial-groups.ts';
 import { readInitialGroups } from '../../shared/part/part-steps.ts';
 import { partSteps } from '../../shared/step-paths.js';
 import { readStep } from '../../shared/step-chain.ts';
 import type { InitialContext } from '../../shared/part/layering-types.ts';
 
-function initialSteps(agents: Parameters<typeof createLayeringSteps>[0]) {
-  return { ...createLayeringSteps(agents), async drawOutline() {
-    return { status: 'pending' as const, message: '本测试只验证首次分组' };
-  } };
-}
+import { fixture, runFixture } from './layering-fixture.ts';
 
-async function fixture(t: TestContext): Promise<InitialContext> {
-  const root = await mkdtemp(join(tmpdir(), 'part-layering-initial-')), directory = join(root, 'part-layering');
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(directory);
-  return { profile, directory, references: {
-    directory: join(directory, 'references'),
-    simplifiedSubject: join(directory, 'references/simplified-subject.png'), baseSubject: join(directory, 'references/base-subject.png'),
-  } };
-}
+const initialOnly = { range: { from: 8, to: 8 } };
+const initialSteps = (agents: Parameters<typeof recognizeInitialGroups>[1]) => ({
+  initialGroups: (context: InitialContext) => recognizeInitialGroups(context, agents),
+  run: agents.run,
+});
 
 const wingGroups = {
   groups: [
@@ -60,14 +50,13 @@ test('首次识别一次调用，write_groups 直接保存正式分组，忽略�
   assert.ok(calls[0].prompt.startsWith(staticPromptPrefix(await readFile(partKnowledge(profile, 'initial').files('main')[0], 'utf8'))));
   assert.ok(calls[0].prompt.includes(join(context.directory, 'references/base-subject.png')));
   assert.equal(calls[0].outputSchema, undefined);
-  assert.deepEqual(result, { status: 'completed', output: {
+  assert.deepEqual(result, {
     groups: [
       { id: 'left_wing', name: 'left_wing', note: '主体左翼' },
       { id: 'right_wing', name: 'right_wing' },
     ],
-  } });
-  assert.deepEqual(await readInitialGroups(context.directory), result.output);
-  assert.ok(!(await readdir(context.directory)).includes('initial-groups'));
+  });
+  assert.deepEqual(await readInitialGroups(context.directory), result);
 });
 
 test('null 且组为空接入真实识别适配器，结果原子保存，旧文件续跑不再识别', async t => {
@@ -78,7 +67,7 @@ test('null 且组为空接入真实识别适配器，结果原子保存，旧文
     await saveGrouping(task);
     return { text: 'ok', images: [] };
   } });
-  const result = await runLayering({ ...context, groups: null, steps });
+  const result = await runFixture(context, steps.run, initialOnly);
   assert.equal(calls, 1);
   assert.equal(result.status, 'pending');
   const state = (await GroupStore.open(context.directory)).snapshot();
@@ -89,7 +78,7 @@ test('null 且组为空接入真实识别适配器，结果原子保存，旧文
   const legacy = JSON.parse(await readFile(result.groupsPath, 'utf8'));
   legacy.mirror_pairs = [{ name: 'old_pair', members: ['left_wing', 'removed_group'] }];
   await writeFile(result.groupsPath, JSON.stringify(legacy));
-  await runLayering({ ...context, groups: null, steps });
+  await runFixture(context, steps.run, initialOnly);
   assert.equal(calls, 1);
   const resumed = (await GroupStore.open(context.directory)).snapshot();
   assert.deepEqual(resumed.groups, state.groups);
@@ -118,7 +107,7 @@ test('写入工具拒绝空组、深入拆分、part、进度、无效名称和�
     } });
     await assert.rejects(steps.initialGroups(context));
     assert.equal(calls, 1);
-    assert.deepEqual(await readdir(context.directory), []);
+    assert.equal(await readInitialGroups(context.directory), undefined);
   }
 });
 
@@ -128,14 +117,14 @@ test('首次分组失败不留下组，续跑仍可重新识别', async t => {
     await saveGrouping(task, { groups: [] });
     return { text: 'ok', images: [] };
   } });
-  await assert.rejects(runLayering({ ...context, groups: null, steps }), Error);
+  await assert.rejects(runFixture(context, steps.run, initialOnly), Error);
   const state = (await GroupStore.open(context.directory)).snapshot();
   assert.ok(!('initial' in state));
   assert.deepEqual(state.groups, []);
-  const resumed = await runLayering({ ...context, groups: null, steps: initialSteps({ async run(task) {
+  const resumed = await runFixture(context, async task => {
     await saveGrouping(task);
     return { text: 'ok', images: [] };
-  } }) });
+  }, initialOnly);
   assert.equal(resumed.groups.length, 2);
 });
 
@@ -145,7 +134,7 @@ test('只在最终回复给 JSON 仍失败，未调用写入工具不能记成�
     return { text: JSON.stringify(wingGroups), images: [] };
   } });
   await assert.rejects(steps.initialGroups(context), Error);
-  assert.deepEqual(await readdir(context.directory), ["step08_initial"]); // only the repair records
+  assert.equal(await readInitialGroups(context.directory), undefined);
 });
 
 test('part 缺少正式提交时展示模型的最后说明和 threadId', async t => {
@@ -158,7 +147,7 @@ test('part 缺少正式提交时展示模型的最后说明和 threadId', async 
     assert.match(message, /part-diagnostic-thread/);
     return true;
   });
-  assert.deepEqual(await readdir(context.directory), ["step08_initial"]); // only the repair records
+  assert.equal(await readInitialGroups(context.directory), undefined);
 });
 
 test('工具报错可修正参数后提交；重复提交不能覆盖已有组', async t => {
@@ -171,7 +160,7 @@ test('工具报错可修正参数后提交；重复提交不能覆盖已有组',
     assert.equal(await readFile(join(context.directory, partSteps.initial, 'groups.json'), 'utf8'), before);
     return { text: 'ok', images: [] };
   } });
-  const result = await runLayering({ ...context, groups: null, steps });
+  const result = await runFixture(context, steps.run, initialOnly);
   assert.deepEqual(result.groups.map(group => group.id), ['left_wing', 'right_wing']);
 });
 
@@ -181,8 +170,8 @@ test('工具已保存分组后回合失败，续跑仍跳过已完成识别', as
     await saveGrouping(task);
     throw new Error('回合中断');
   } });
-  await assert.rejects(runLayering({ ...context, groups: null, steps }), Error);
+  await assert.rejects(runFixture(context, steps.run, initialOnly), Error);
   assert.equal((await readStep(join(context.directory, partSteps.initial))).status, 'running');
-  assert.equal((await readInitialGroups(context.directory)).groups.length, 2);
-  await runLayering({ ...context, groups: null, steps: initialSteps({ async run() { assert.fail('不应重做首次识别'); } }) });
+  assert.equal((await readInitialGroups(context.directory))!.groups.length, 2);
+  await runFixture(context, async () => assert.fail('不应重做首次识别'), initialOnly);
 });

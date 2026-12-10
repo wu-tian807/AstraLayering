@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { imageProvider, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
+import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
@@ -14,23 +14,27 @@ import { imagePath } from '../task-paths.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 
 function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'openai' | 'google') {
-  return step === 'part_svg_layer' && provider === 'google' && settings.partSvgImageApi
-    ? settings.partSvgImageApi : settings.imageApis[provider];
+  return isPartOutlineImageStep(step) && provider === 'google' &&
+    settings.stepImages[step] === 'gemini-nano-banana-3' && settings.vertexImageApi
+    ? settings.vertexImageApi : settings.imageApis[provider];
 }
 
 export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep): void {
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
-  if (!image) return;
-  const provider = imageProvider(image,settings.imageRules), agent = settings.stepModels[step];
-  if (step === 'part_svg_layer' && provider === 'codex') {
-    throw new Error('人物 SVG 拆分需要可直接保存候选图的 API 生图连接，请选择 Nano Banana 或 GPT 生图 API 模型。');
+  if (isPartOutlineImageStep(step) && (!image || image === 'codex-native')) {
+    throw new Error(`轮廓拆分需要 API 生图模型，请设置 ${imageModelKey(step)} 或 API 类型的 default_image_model。`);
   }
+  if (!image) return;
+  const provider = imageProvider(image, settings.imageRules), agent = settings.stepModels[step];
   if (provider === 'codex' && agent.harness !== 'codex') {
     throw new Error(`${step}：生图步骤选取 Codex 内置 imagegen，harness 却选择 ${agent.harness}（${agent.model}）。请选择 Codex 模型或自定义生图模型。`);
   }
   const api = provider !== 'codex' ? imageApi(settings, step, provider) : undefined;
   if (provider !== 'codex' && !api) {
+    if (isPartOutlineImageStep(step) && image === 'gemini-nano-banana-3') {
+      throw new Error(`${imageModelKey(step)}：请配置 Google 生图 API，或设置 Vertex ADC 凭据和 GOOGLE_CLOUD_PROJECT。`);
+    }
     throw new Error(`${step}：${image} 缺少 ${provider} 生图 API URL / API key；请填写 live2d-maker/.env。`);
   }
 }
@@ -39,8 +43,8 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
   normalization: ImageProcessingOptions = {}): FunctionTool | undefined {
   if (!agentImageGeneration(step)) return;
   const model = settings.stepImages[step];
-  if (!model || model === 'codex-native') return;
   validateImageSelection(settings, step);
+  if (!model || model === 'codex-native') return;
   const provider = imageProvider(model,settings.imageRules) as 'openai' | 'google';
   const api = imageApi(settings, step, provider)!;
   return {

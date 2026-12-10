@@ -2,11 +2,12 @@ import { readSubjectChoice } from '../.agents/skills/live2d-maker/part-layering/
 import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapSteps, maskSteps } from '../.agents/skills/live2d-maker/shadow/steps.ts';
-import { shadowStep } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { clothingPreparationStep, partSteps, shadowStep, standardReferenceSteps } from '../.agents/skills/live2d-maker/shared/step-paths.js';
 import { clothingModeLocked, readClothingDecision } from '../.agents/skills/live2d-maker/shared/part/dressup.ts';
 import { sectionIds } from '../.agents/skills/live2d-maker/shared/paths.ts';
 import { listSteps } from '../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { currentSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
+import { currentPartRoleSession } from '../.agents/skills/live2d-maker/shared/part/role-session.ts';
 import { observeRun, readRun, type TaskRun } from '../.agents/skills/live2d-maker/workflow/state.ts';
 import { LayoutError } from '../.agents/skills/live2d-maker/workflow/layout.ts';
 import { steps as personSteps } from '../.agents/skills/live2d-maker/raster-layering/steps.ts';
@@ -38,6 +39,9 @@ export type Status = ExecutionStatus;
 export const statusOf = (value?: string): Status => value === 'completed' ? 'done' : value === 'ready' ? 'pending' : ['running', 'failed', 'interrupted'].includes(value ?? '') ? value as Status : 'pending';
 const workflowDefinitions = { ...rasterDefinitions, shadow: maskSteps, 'normal-depth': mapSteps };
 const flatten = (nodes: any[]): any[] => nodes.flatMap(node => [node, ...flatten(node.groups ?? [])]);
+const partPreparationSteps = new Set<string>([
+  partSteps.subject, ...standardReferenceSteps, partSteps.simplified, partSteps.base, clothingPreparationStep,
+]);
 // A raster step uses the same output directory for draw, review and repair.
 // Match the live call to the last phase started before its request was written.
 async function rasterCallPhase(directory: string, path: string, call: AgentCall, errors: string[]) {
@@ -124,23 +128,22 @@ export async function snapshot(directory: string, name: string, dir: string) {
     // Why the lane failed, for the step it left mid-way.
     const reason = !active && saved?.status === 'failed' && saved.summary ? saved.summary.split('\n')[0].slice(0, 400) : undefined;
     let groups: any[] = [];
-    let svgLayers = false;
     let stepCalls: Awaited<ReturnType<typeof currentAgentCalls>> = [];
-    if (id === 'part-layering' || id === 'clothing-part-layering') {
+    const isPart = id === 'part-layering' || id === 'clothing-part-layering';
+    if (isPart) {
       const document = await optional(id + '/groups.json');
       try { validateGroups(document?.groups ?? []); groups = document?.groups ?? []; }
       catch (error) { errors.push(id + ': ' + String(error)); }
       const all = flatten(groups);
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
-      const progress = await partProgress(directory, id, groups, fileSet, optional, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed);
-      svgLayers = progress.svgLayers;
+      const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
       if (id === 'part-layering' && subject?.mode === 'blocked') {
         states.subject = states.preparation = 'failed';
         messages.subject = subject.reason;
       }
       for (const phase of phases) states[phase] = aggregateStatus(all.map(node => node.webPhases[phase]));
-      states.layers = aggregateStatus((svgLayers ? ['outline', 'children'] : phases).map(phase => states[phase]));
+      states.layers = aggregateStatus(phases.map(phase => states[phase]));
     } else {
       stepCalls = active ? await currentAgentCalls(directory, id, fileSet, errors, record.run?.runner?.startedAt) : [];
       for (const step of workflowDefinitions[id]) {
@@ -215,7 +218,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
       }
     }
     // One agent runs a raster or shadow section at a time: while it waits out a 429, its running steps wait too.
-    const waiting = active && id !== 'part-layering' && id !== 'clothing-part-layering'
+    const waiting = active && !isPart
       ? stepCalls.find(call => throttled(call)) : undefined;
     if (waiting) for (const key of Object.keys(states)) if (states[key] === 'running') { states[key] = 'throttled'; messages[key] = waiting.retryError!; }
     const sectionSteps = shadowMode ? [states.step01] : id in rasterDefinitions
@@ -231,12 +234,15 @@ export async function snapshot(directory: string, name: string, dir: string) {
       for (const key of Object.keys(states)) if (states[key] === 'pending') states[key] = 'skipped';
     }
     // Every marked step, for the continue / resume / retry actions.
+    const sectionDirectory = join(directory, id);
     const steps = skipped || clothingMode === 'off' && id.startsWith('clothing-') ? []
-      : await listSteps(join(directory, id), id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
-    // The thread of the running step, else of the last step that kept one.
-    const threadId = (await currentSession(join(directory, id), steps).catch(() => undefined))?.threadId ?? null;
+      : await listSteps(sectionDirectory, id).catch(error => { errors.push(id + ': ' + String(error)); return []; });
+    // Layering shares role sessions. Preparation and other sections use step sessions.
+    const roleSession = isPart ? await currentPartRoleSession(sectionDirectory, steps).catch(() => undefined) : undefined;
+    const threadId = roleSession?.threadId ?? (await currentSession(sectionDirectory,
+      isPart ? steps.filter(step => partPreparationSteps.has(step.id)) : steps).catch(() => undefined))?.threadId ?? null;
     // The section's machine-wide Krita slot: queued for, held, or held with Krita running.
-    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), ...(svgLayers && { svgLayers }), status, states, messages, products, previews, feedback, reports, groups, steps,
+    sections.push({ id, ...(id === 'shadow' ? { mode: 'mask' } : {}), status, states, messages, products, previews, feedback, reports, groups, steps,
       threadId, summary: skipped ? clothing?.reason ?? saved?.summary : saved?.summary, ...(skipped ? { skipped: true } : {}) });
   }
   const nineSaved = record.run?.sections['nine-axis'];

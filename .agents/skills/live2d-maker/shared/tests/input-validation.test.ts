@@ -5,11 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { normalizeGroups } from '../part/groups.ts';
 import { createSvgPreviewTool, type SvgObservation } from '../part/svg-tools.ts';
-import { reviewGroupOutline } from '../part/outline-agent.ts';
+import { decodeChildren } from '../part/svg-layer-agents.ts';
 import { runAgent } from '../raster/agent.ts';
 import { AgentRuntime } from '../agents/runtime.ts';
-import { profile as character } from '../../part-layering/profile.ts';
-import { profile as clothing } from '../../clothing-part-layering/profile.ts';
 import { fixture, shape } from '../../part-layering/tests/layering-fixture.ts';
 
 test('分组进度拒绝数组状态', () => {
@@ -37,27 +35,18 @@ test('SVG 预览拒绝数组模式，不产生与请求不符的图片或观察�
   assert.equal(observations[0].mode, 'blend');
 });
 
-test('review 拒绝非字符串结论，允许修正参数后正常提交且不写坏报告', async t => {
-  for (const profile of [character, clothing]) {
-    const f = await fixture(t), path = join(f.directory, 'head.svg'), reportPath = join(f.directory, 'review.json');
-    await writeFile(path, shape('head'));
-    const group = normalizeGroups([{ id: 'head' }])[0];
-    const result = await reviewGroupOutline({ ...f, profile, group, outline: { path }, reportPath }, {
-      async run(task) {
-        const signal = new AbortController().signal;
-        await task.tools!.find(tool => tool.name === 'preview_svg')!.execute({ path, mode: 'blend' }, signal);
-        const submit = task.tools!.find(tool => tool.name === 'submit_review')!;
-        for (const verdict of ['pass', 'revise', 'blocked']) {
-          await assert.rejects(submit.execute({ verdict: [verdict], feedback: '已逐处核对' }, signal), Error);
-        }
-        await assert.rejects(readFile(reportPath), { code: 'ENOENT' });
-        await submit.execute({ verdict: 'pass', feedback: '已逐处核对' }, signal);
-        return { text: '完成', images: [] };
-      },
-    });
-    assert.equal(result.status, 'completed');
-    assert.deepEqual(JSON.parse(await readFile(reportPath, 'utf8')).reviews.map((item: { verdict: string }) => item.verdict), ['pass']);
-  }
+test('直属拆分拒绝无效结构，只生成当前父组的子 ID', () => {
+  const valid = [
+    { name: 'front', kind: 'part', note: 'front', hiddenInReference: false },
+    { name: 'back', kind: 'part', note: 'back', outOfParent: true },
+  ];
+  for (const children of [
+    ['not-an-object'], valid.slice(0, 1), [valid[0], valid[0]], [{ ...valid[0], name: '../other' }],
+    [{ ...valid[0], kind: ['part'] }], [{ ...valid[0], outOfParent: 'yes' }],
+  ]) assert.throws(() => decodeChildren('coat', { children, note: 'fixture' }));
+  assert.throws(() => decodeChildren('coat', { children: valid, note: ['fixture'] }));
+  assert.deepEqual(decodeChildren('coat', { children: valid, note: 'fixture' }).groups.map(group => group.id),
+    ['coat/front', 'coat/back']);
 });
 
 test('raster 拒绝数组完成状态，返回格式错误不进入临时服务重试', async t => {

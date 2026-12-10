@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { parseEnv } from 'node:util';
 import sharp from 'sharp';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
-import { modelHarnesses, resolveModelDefaults, modelSlotKey, imageModelKey, type ModelSlot, stepModelSlots, imageSteps, parseAgentModel } from '../agents/models.ts';
+import { modelHarnesses, resolveModelDefaults, modelSlotKey, imageModelKey, type ModelSlot, stepModelSlots, imageSteps, isPartOutlineImageStep, parseAgentModel } from '../agents/models.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { cliExecutable, runCliTask } from '../agents/cli.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
@@ -35,12 +35,10 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   assert.throws(() => parseAgentModel('unlisted-high', 'fixture'));
   assert.throws(() => parseAgentModel('constructor-high', 'fixture'));
   const root = await fixture(t);
-  await writeFile(join(root, '.env'), 'part_review_agent_model=gemini-4-argon-high\npart_draw_agent_model=claude-sonnet-5-5-low\npart_groups_agent_model=gemini-4-argon-high\n');
-  const settings = loadWorkflowEnvironment({ part_review_agent_model: 'claude-haiku-5-5-medium',
+  await writeFile(join(root, '.env'), 'part_draw_agent_model=claude-sonnet-5-5-low\npart_groups_agent_model=gemini-4-argon-high\n');
+  const settings = loadWorkflowEnvironment({ part_groups_agent_model: 'claude-haiku-5-5-medium',
     raster_step01_agent_model: 'claude-opus-5-5-medium', raster_step01_review_agent_model: 'gemini-4-argon-high' }, root);
-  assert.equal(settings.stepModels.part_outline_review.model, 'gemini-4-argon');
-  assert.deepEqual(settings.stepModels.clothing_outline_review, settings.stepModels.part_outline_review);
-  for (const step of ['part_outline', 'part_outline_repair', 'clothing_outline', 'clothing_outline_repair'] as const) {
+  for (const step of ['part_outline', 'clothing_outline'] as const) {
     assert.deepEqual(settings.stepModels[step], parseAgentModel('claude-sonnet-5-5-low', 'fixture'));
   }
   for (const step of ['part_initial_groups', 'part_children', 'clothing_initial_groups', 'clothing_children'] as const) {
@@ -66,8 +64,6 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   assert.ok(!sectionAgentSteps('clothing-part-layering').some(step => step.startsWith('clothing_raster_')));
   assert.ok(sectionAgentSteps('part-layering').includes('part_standardize'));
   assert.ok(sectionAgentSteps('part-layering').includes('part_subject_selection'));
-  assert.ok(sectionAgentSteps('part-layering', true).includes('part_standardize'));
-  assert.ok(sectionAgentSteps('part-layering', true).includes('part_subject_selection'));
 });
 
 test('unsupported Argon and Carbon effort is rejected before selecting or starting a CLI', async t => {
@@ -75,7 +71,7 @@ test('unsupported Argon and Carbon effort is rejected before selecting or starti
   const environment = loadWorkflowEnvironment({ agv_path: join(root, 'missing-cli') }, root);
   for (const model of ['gemini-4-argon', 'gemini-4-carbon']) {
     const configuration = model + '-xhigh';
-    assert.throws(() => loadWorkflowEnvironment({ part_review_agent_model: configuration }, root),
+    assert.throws(() => loadWorkflowEnvironment({ part_groups_agent_model: configuration }, root),
       Error);
     await assert.rejects(runCliTask({ name: 'fixture', prompt: 'unused' }, { model, harness: 'agv', effort: 'xhigh' },
       environment, { cwd: root, logDirectory }, new AbortController().signal), Error);
@@ -83,20 +79,19 @@ test('unsupported Argon and Carbon effort is rejected before selecting or starti
   await assert.rejects(stat(logDirectory), { code: 'ENOENT' });
 });
 
-test('every image-capable agent rejects native imagegen with a different harness; part review stays text-only', async t => {
+test('image-capable agents validate their provider while grouping stays text-only', async t => {
   const root = await fixture(t);
-  for (const step of ['part_completion', 'clothing_completion'] as const) assert.ok(imageSteps().includes(step));
-  for (const step of ['part_outline', 'part_outline_repair', 'clothing_outline', 'clothing_outline_repair', 'part_outline_review', 'clothing_outline_review', 'raster_step03'] as const) {
+  for (const step of ['part_outline', 'clothing_outline'] as const) assert.ok(imageSteps().includes(step));
+  for (const step of ['part_children', 'clothing_children', 'raster_step03'] as const) {
     assert.ok(!imageSteps().includes(step));
     assert.equal(loadWorkflowEnvironment({}, root).stepImages[step], undefined);
   }
   for (const step of imageSteps()) {
     const settings = loadWorkflowEnvironment({ [modelSlotKey(stepModelSlots[step])]: 'gemini-4-argon-high',
-      ...(step === 'part_svg_layer' ? { part_svg_layer_image_model: 'codex-native' } : {}) }, root);
+      [imageModelKey(step)]: 'codex-native' }, root);
     assert.throws(() => validateImageSelection(settings, step), Error, step);
   }
-  const settings = loadWorkflowEnvironment({ part_review_agent_model: 'gemini-4-argon-high' }, root);
-  validateImageSelection(settings, 'part_outline_review');
+  validateImageSelection(loadWorkflowEnvironment({}, root), 'part_children');
   await assert.rejects(cliExecutable(loadWorkflowEnvironment({ PATH: '' }, root), 'claude'), Error);
   const custom = loadWorkflowEnvironment({ part_simplify_image_model: 'gemini-nano-banana-2.1' }, root);
   assert.throws(() => validateImageSelection(custom, 'part_simplify'), Error);
@@ -117,9 +112,8 @@ test('template and code defaults resolve all role efforts and native images with
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.deepEqual(settings.stepModels, loadWorkflowEnvironment({}, await fixture(t)).stepModels);
   const expected: Record<keyof typeof modelSlotDefaults, string> = {
-    preparation: 'gpt-6.2-sol-low', part_draw: 'gpt-6.2-astra-low', part_review: 'gpt-6.2-sol-low',
-    part_groups: 'gpt-6.2-sol-high', part_reduce: 'gpt-6.2-sol-high', part_completion: 'gpt-6.2-sol-high',
-    part_completion_boundary_review: 'gpt-6.1-terra-medium', part_depth: 'gpt-6.2-sol-high',
+    preparation: 'gpt-6.2-sol-low', part_draw: 'gpt-6.2-astra-low',
+    part_groups: 'gpt-6.2-sol-high', part_depth: 'gpt-6.2-sol-high',
     raster_step01: 'gpt-6.2-sol-xhigh', raster_step01_review: 'gpt-6.2-sol-high', raster_step02: 'gpt-6.2-sol-medium',
     raster_step03: 'gpt-6.2-sol-medium', assembly: 'gpt-6.2-sol-high', shadow: 'gpt-6.2-sol-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
     nine_axis_head_physics: 'gpt-6.2-sol-medium', nine_axis_head_coupling: 'gpt-6.2-sol-low', body_nine_axis_plan: 'gpt-6.2-sol-low', body_nine_axis: 'gpt-6.2-sol-medium',
@@ -134,20 +128,19 @@ test('template and code defaults resolve all role efforts and native images with
   assert.deepEqual(settings.imageApis, {});
   assert.deepEqual(settings.cliPaths, {});
   assert.equal(settings.imageCompactThreshold, undefined);
-  assert.ok(imageSteps().every(step => settings.stepImages[step] === (step === 'part_svg_layer' ? undefined : 'codex-native')));
+  assert.ok(imageSteps().every(step => settings.stepImages[step] === (isPartOutlineImageStep(step) ? undefined : 'codex-native')));
 });
 
 test('explicit Codex and Claude roles preserve shared routing and per-step image overrides', async t => {
   const variables = {
     part_draw_agent_model: 'gpt-6.2-sol-xhigh',
-    part_review_agent_model: 'gpt-6.2-sol-xhigh',
-    part_completion_agent_model: 'claude-sonnet-5-5-xhigh',
+    part_groups_agent_model: 'gpt-6.2-sol-xhigh',
     raster_step01_agent_model: 'claude-opus-5-5-xhigh',
     default_image_model: 'gpt-image-2.5-sunburst',
     part_simplify_image_model: 'gpt-image-2.5-sunburst',
     part_base_subject_image_model: 'gemini-nano-banana-2.1',
-    part_completion_image_model: 'gemini-nano-banana-2.1',
-    clothing_completion_image_model: 'gemini-nano-banana-2.1',
+    part_outline_image_model: 'gemini-nano-banana-2.1',
+    clothing_outline_image_model: 'gemini-nano-banana-2.1',
     google_image_base_url: 'https://image.example/v1beta',
     google_image_api_key: 'fixture',
     openai_image_base_url: 'https://image.example/v1',
@@ -159,42 +152,27 @@ test('explicit Codex and Claude roles preserve shared routing and per-step image
   const expected: Record<keyof typeof modelSlotDefaults, string> = {
     ...modelSlotDefaults,
     part_draw: variables.part_draw_agent_model,
-    part_review: variables.part_review_agent_model,
-    part_completion: variables.part_completion_agent_model,
+    part_groups: variables.part_groups_agent_model,
     raster_step01: variables.raster_step01_agent_model,
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);
   }
-  const nanoSteps = new Set(['part_base_subject', 'part_completion', 'clothing_completion']);
+  const nanoSteps = new Set(['part_base_subject', 'part_outline', 'clothing_outline']);
   for (const step of imageSteps()) {
-    assert.equal(settings.stepImages[step], step === 'part_svg_layer' ? undefined :
-      nanoSteps.has(step) ? 'gemini-nano-banana-2.1' : 'gpt-image-2.5-sunburst', step);
+    assert.equal(settings.stepImages[step], nanoSteps.has(step) ? 'gemini-nano-banana-2.1' : 'gpt-image-2.5-sunburst', step);
     validateImageSelection(settings, step);
   }
   assert.equal(settings.imageCompactThreshold, undefined);
   assert.deepEqual(settings.codex.config, {});
-  const custom = loadWorkflowEnvironment({ part_review_agent_model: 'claude-sonnet-5-5-xhigh', part_simplify_image_model: 'gpt-image-2.5-flare',
+  const custom = loadWorkflowEnvironment({ part_groups_agent_model: 'claude-sonnet-5-5-xhigh', part_simplify_image_model: 'gpt-image-2.5-flare',
     openai_image_base_url: 'https://images.example/v1', openai_image_api_key: 'fixture' }, root);
-  assert.equal(custom.stepModels.part_outline_review.model, 'gpt-6.2-sol');
-  assert.deepEqual(custom.stepModels.clothing_outline_review, custom.stepModels.part_outline_review);
+  assert.equal(custom.stepModels.part_children.model, 'gpt-6.2-sol');
+  assert.deepEqual(custom.stepModels.clothing_children, custom.stepModels.part_children);
   assert.equal(custom.stepImages.part_simplify, 'gpt-image-2.5-sunburst');
   assert.equal(custom.stepImages.part_base_subject, 'gemini-nano-banana-2.1');
   assert.deepEqual(custom.stepModels.raster_step02, settings.stepModels.raster_step02);
   for (const step of imageSteps()) validateImageSelection(custom, step);
-});
-
-test('逐层 SVG 复用思考力度较高的整套绘制模型配置，逐层分组复用分组模型', async t => {
-  const root = await fixture(t);
-  const defaults = loadWorkflowEnvironment({}, root);
-  assert.deepEqual(defaults.stepModels.part_svg_layer, defaults.stepModels.part_completion);
-  const strongerOutline = loadWorkflowEnvironment({
-    part_draw_agent_model: 'gpt-6.2-astra-xhigh',
-    part_completion_agent_model: 'gpt-6.2-sol-high',
-    part_groups_agent_model: 'gpt-6.2-sol-medium',
-  }, root);
-  assert.deepEqual(strongerOutline.stepModels.part_svg_layer, strongerOutline.stepModels.part_outline);
-  assert.deepEqual(strongerOutline.stepModels.part_layer_groups, strongerOutline.stepModels.part_children);
 });
 
 test('legacy tier overrides keep their historical roles and explicit roles and nonempty local values win', async t => {
@@ -204,7 +182,7 @@ test('legacy tier overrides keep their historical roles and explicit roles and n
   const settings = loadWorkflowEnvironment({}, root);
   const highRoles = new Set(['raster_step01', 'raster_step01_review', 'raster_step02']);
   for (const [step, role] of Object.entries(stepModelSlots)) {
-    const expected = role === 'part_completion_boundary_review' ? 'gpt-6.1-terra-medium' : highRoles.has(role) ? 'gpt-6-astra-high' : 'gpt-6.1-sol-low';
+    const expected = highRoles.has(role) ? 'gpt-6-astra-high' : 'gpt-6.1-sol-low';
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected, 'fixture'), step);
   }
   await writeFile(join(root, '.env'), file + 'raster_step02_agent_model=claude-sonnet-5-5-medium\n');
@@ -374,7 +352,7 @@ test('unavailable CLI sessions are replaced once without deleting existing deliv
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   await writeFile(join(cwd, 'keep.svg'), 'existing');
-  const settings = loadWorkflowEnvironment({ claude_path: cli, part_review_agent_model: 'claude-sonnet-5-5-high' }, root);
+  const settings = loadWorkflowEnvironment({ claude_path: cli, part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
   await mkdir(join(cwd, 'agents'), { recursive: true });
   await mkdir(join(cwd, 'agents/old-data'), { recursive: true });
   await mkdir(join(cwd, 'agents/old-workspace'), { recursive: true });
@@ -384,7 +362,7 @@ test('unavailable CLI sessions are replaced once without deleting existing deliv
     onThreadReplacement: async () => { replacements++; } });
   const session = agents.createSession('missing');
   try {
-    const result = await session.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '继续任务' });
+    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务' });
     assert.notEqual(result.threadId, 'missing'); assert.equal(replacements, 1);
     assert.equal(await readFile(join(cwd, 'keep.svg'), 'utf8'), 'existing');
   } finally { await session.close(); }
@@ -393,7 +371,7 @@ test('unavailable CLI sessions are replaced once without deleting existing deliv
 test('a CLI session over its context window is replaced once from the recovery prompt', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
-  const settings = loadWorkflowEnvironment({ claude_path: cli, part_review_agent_model: 'claude-sonnet-5-5-high' }, root);
+  const settings = loadWorkflowEnvironment({ claude_path: cli, part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
   await mkdir(join(cwd, 'agents/old-data'), { recursive: true });
   await mkdir(join(cwd, 'agents/old-workspace'), { recursive: true });
   await writeFile(join(cwd, 'agents/sessions.json'), JSON.stringify({ full: { harness: 'claude', data: join(cwd, 'agents/old-data'), workspace: join(cwd, 'agents/old-workspace') } }));
@@ -403,7 +381,7 @@ test('a CLI session over its context window is replaced once from the recovery p
     onThreadReplacement: async (_id, reason) => { reasons.push(reason); } });
   const session = agents.createSession('full');
   try {
-    const result = await session.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
+    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
     assert.notEqual(result.threadId, 'full'); assert.deepEqual(reasons, ['上下文超出模型窗口']);
     const invocation = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
   } finally { await session.close(); }
@@ -413,7 +391,7 @@ for (const [harness, model, overflowed] of [['claude', 'claude-sonnet-5-5-high',
 test(`a new ${harness} session over its context window on its first turn fails; one that called tools is replaced again`, async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
-  const settings = loadWorkflowEnvironment({ claude_path: cli, agv_path: cli, part_review_agent_model: model }, root);
+  const settings = loadWorkflowEnvironment({ claude_path: cli, agv_path: cli, part_groups_agent_model: model }, root);
   await mkdir(join(cwd, 'agents/old-data'), { recursive: true });
   await mkdir(join(cwd, 'agents/old-workspace'), { recursive: true });
   await writeFile(join(cwd, 'agents/sessions.json'), JSON.stringify({ full: { harness, data: join(cwd, 'agents/old-data'), workspace: join(cwd, 'agents/old-workspace') } }));
@@ -424,7 +402,7 @@ test(`a new ${harness} session over its context window on its first turn fails; 
   // The original session is replaced; the new one overflows before any tool call, so the call fails.
   const failing = agents.createSession('full');
   try {
-    await assert.rejects(failing.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务，总是超窗' }),
+    await assert.rejects(failing.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务，总是超窗' }),
       overflowed);
     assert.deepEqual(reasons, ['上下文超出模型窗口']);
   } finally { await failing.close(); }
@@ -432,7 +410,7 @@ test(`a new ${harness} session over its context window on its first turn fails; 
   reasons.length = 0;
   const session = agents.createSession();
   try {
-    const result = await session.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '用工具后超窗', recoveryPrompt: '从头完成任务，用工具后超窗' });
+    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '用工具后超窗', recoveryPrompt: '从头完成任务，用工具后超窗' });
     assert.equal(result.text, '完成');
     assert.deepEqual(reasons, ['上下文超出模型窗口', '上下文超出模型窗口']);
   } finally { await session.close(); }
@@ -442,7 +420,7 @@ test('a CLI session refused by model safeguards is replaced once from the recove
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   await writeFile(join(cwd, 'keep.svg'), 'existing');
-  const settings = loadWorkflowEnvironment({ claude_path: cli, part_review_agent_model: 'claude-sonnet-5-5-high' }, root);
+  const settings = loadWorkflowEnvironment({ claude_path: cli, part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
   await mkdir(join(cwd, 'agents/old-data'), { recursive: true });
   await mkdir(join(cwd, 'agents/old-workspace'), { recursive: true });
   await writeFile(join(cwd, 'agents/sessions.json'), JSON.stringify({ refused: { harness: 'claude', data: join(cwd, 'agents/old-data'), workspace: join(cwd, 'agents/old-workspace') } }));
@@ -452,7 +430,7 @@ test('a CLI session refused by model safeguards is replaced once from the recove
     onThreadReplacement: async (_id, reason) => { reasons.push(reason); } });
   const session = agents.createSession('refused');
   try {
-    const result = await session.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
+    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
     assert.notEqual(result.threadId, 'refused'); assert.deepEqual(reasons, ['模型安全过滤拒绝了本会话']);
     const invocation = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
     assert.equal(await readFile(join(cwd, 'keep.svg'), 'utf8'), 'existing');
@@ -464,7 +442,7 @@ test('a CLI session refused by model safeguards is replaced once from the recove
     runtime: new AgentRuntime(1, async () => assert.fail('a refusal must not wait')),
     onThreadReplacement: async (_id, reason) => { again.push(reason); } }).createSession('refused');
   try {
-    await assert.rejects(retrying.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务，总是拒绝' }),
+    await assert.rejects(retrying.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务，总是拒绝' }),
       (error: AgentCallError) => /safeguards flagged/.test(error.message) && JSON.stringify(error.info) === JSON.stringify({ refusal: { category: 'reasoning_extraction', turns: 1 } }));
     assert.deepEqual(again, ['模型安全过滤拒绝了本会话']);
   } finally { await retrying.close(); }
@@ -473,7 +451,7 @@ test('a CLI session refused by model safeguards is replaced once from the recove
 test('a new session refused after working for a while is replaced again', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
-  const settings = loadWorkflowEnvironment({ claude_path: cli, part_review_agent_model: 'claude-sonnet-5-5-high' }, root);
+  const settings = loadWorkflowEnvironment({ claude_path: cli, part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
   const reasons: string[] = [];
   const agents = new AgentDispatcher({ environment: settings, cwd, logDirectory: join(cwd, 'agents'),
     runtime: new AgentRuntime(1, async () => assert.fail('a refusal must not wait')),
@@ -481,7 +459,7 @@ test('a new session refused after working for a while is replaced again', async 
   const session = agents.createSession();
   try {
     // The first two sessions each run 40 turns before a refusal; the third finishes.
-    const result = await session.run({ step: 'part_outline_review', name: 'review', cwd, prompt: '跑一阵被拒', recoveryPrompt: '从头完成任务，跑一阵被拒' });
+    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '跑一阵被拒', recoveryPrompt: '从头完成任务，跑一阵被拒' });
     assert.equal(result.text, '完成');
     assert.deepEqual(reasons, ['模型安全过滤拒绝了本会话', '模型安全过滤拒绝了本会话']);
   } finally { await session.close(); }
@@ -492,17 +470,17 @@ test('model/effort changes resume within a harness, switching harness creates a 
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   await writeFile(join(cwd, 'keep.svg'), 'existing');
   const settings = loadWorkflowEnvironment({ claude_path: cli, agv_path: cli,
-    part_draw_agent_model: 'claude-sonnet-5-5-high', part_completion_agent_model: 'claude-opus-5-5-xhigh',
-    part_review_agent_model: 'gemini-4-argon-high', default_image_model: 'gemini-nano-banana-2.1',
+    part_draw_agent_model: 'claude-sonnet-5-5-high', part_depth_agent_model: 'claude-opus-5-5-xhigh',
+    part_groups_agent_model: 'gemini-4-argon-high', default_image_model: 'gemini-nano-banana-2.1',
     google_image_base_url: 'https://image.example/v1beta', google_image_api_key: 'fixture' }, root);
   const replaced: string[] = [];
   const agent = new AgentDispatcher({ environment: settings, cwd, logDirectory: join(cwd, 'agents'), onThreadReplacement: async id => { replaced.push(id); } });
   const session = agent.createSession();
   try {
     const first = await session.run({ step: 'part_outline', name: 'drawing', cwd, prompt: 'draw' });
-    const repair = await session.run({ step: 'part_outline_repair', name: 'repair', cwd, prompt: 'repair' });
-    const differentModel = await session.run({ step: 'part_completion', name: 'completion', cwd, prompt: 'complete' });
-    const switched = await session.run({ step: 'part_outline_review', name: 'switched', cwd, prompt: 'continue from file' });
+    const repair = await session.run({ step: 'clothing_outline', name: 'repair', cwd, prompt: 'repair' });
+    const differentModel = await session.run({ step: 'part_occlusion', name: 'completion', cwd, prompt: 'complete' });
+    const switched = await session.run({ step: 'part_children', name: 'switched', cwd, prompt: 'continue from file' });
     assert.equal(first.threadId, repair.threadId); assert.notEqual(first.threadId, switched.threadId);
     assert.equal(first.threadId, differentModel.threadId);
     assert.deepEqual(replaced, [first.threadId]);

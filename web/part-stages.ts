@@ -11,7 +11,7 @@ const stepPhases: Record<string, string> = {
   part_occlusion: 'occlusion', clothing_occlusion: 'occlusion',
 };
 const namePhases: Record<string, string> = {
-  '姿态判断': 'standard', '标准姿态': 'standard', '参考判断': 'simplified', '参考判断与简化': 'simplified', '简化图片': 'simplified',
+  '多视图融合': 'subject', '姿态判断': 'standard', '标准姿态': 'standard', '参考判断': 'simplified', '参考判断与简化': 'simplified', '简化图片': 'simplified',
   '素体换装': 'base', '纯衣服参考准备': 'clothing', '首次分组识别': 'initial', '最终遮挡层级规划': 'occlusion',
 };
 
@@ -23,8 +23,7 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
   const present = (path: string) => files.has(`${section}/${path}`);
   const latest = new Map<string, AgentCall>();
   for (const call of calls) {
-    const phase = call.name === '多视图融合' ? 'subject' : call.name === '人物逐层分组-0' && await step(partSteps.initial) === 'running'
-      ? 'initial' : stepPhases[call.step] ?? namePhases[call.name];
+    const phase = stepPhases[call.step] ?? namePhases[call.name];
     if (phase) latest.set(phase, call);
   }
   const stage = async (phase: string, id: string, hasProducts: boolean) => {

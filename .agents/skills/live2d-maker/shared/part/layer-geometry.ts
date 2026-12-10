@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import { completionPaths } from './completion-svg.ts';
 import type { Canvas } from './svg-tools.ts';
 
 export type Region = 'preserve' | 'regenerate';
@@ -213,4 +212,21 @@ export function tracePartition(id: string, canvas: Canvas, masks: PartPartition)
     if (masks.regenerate[i] >= 128) masks.preserve[i] = 0;
   }
   return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
+}
+
+export type CompletionPath = { d: string; fillRule?: 'nonzero' | 'evenodd' };
+export function completionPaths(value: unknown): CompletionPath[] {
+  if (!Array.isArray(value) || value.length > 256) throw new Error('补全 paths 须为数组，最多 256 条');
+  let size = 0;
+  return value.map(raw => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(key => !['d', 'fillRule'].includes(key)) ||
+        typeof raw.d !== 'string' || !/^\s*[Mm]/.test(raw.d) || !/[Zz]\s*$/.test(raw.d) ||
+        !/^[MmLlHhVvCcSsQqTtAaZz\d\s.,+eE-]+$/.test(raw.d) ||
+        (raw.fillRule !== undefined && !['nonzero', 'evenodd'].includes(raw.fillRule))) {
+      throw new Error('补全只接受封闭路径 d 与 fillRule，禁止 XML、样式和原形修改');
+    }
+    size += raw.d.length;
+    if (size > 1_000_000) throw new Error('补全路径数据过大');
+    return { d: raw.d, ...(raw.fillRule ? { fillRule: raw.fillRule } : {}) };
+  });
 }

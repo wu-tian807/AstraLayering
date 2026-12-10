@@ -17,7 +17,7 @@ export const partSteps = {
   original: 'step01_original', options: 'step02_options', subject: 'step03_subject', standard: 'step04_standard',
   cutout: 'step04_cutout', passthrough: 'step04_passthrough',
   simplified: 'step05_simplified', base: 'step06_base', ready: 'step07_ready',
-  initial: 'step08_initial', outline: 'step09_outline', reduce: 'step10_reduce', completion: 'step11_completion',
+  initial: 'step08_initial', outline: 'step09_outline',
   children: 'step12_children', merge: 'step13_merge', occlusion: 'step14_occlusion',
 };
 export const standardReferenceSteps = [partSteps.standard, partSteps.cutout, partSteps.passthrough];
@@ -30,6 +30,5 @@ export const groupDepth = id => id.split('/').length - 1;
 export const groupItem = id => id.split('/').flatMap((segment, index) => index ? ['children', segment] : [segment]).join('/');
 export const layerItem = depth => `depth${String(depth + 1).padStart(2, '0')}`;
 export const parentGroupId = id => id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : undefined;
-// A group's own step and a depth's reduction step, as task-section-relative ids.
+// A group's own step, as a section-relative ID.
 export const groupStepId = (id, step) => stepPath(partSteps[step], groupItem(id));
-export const layerStepId = depth => stepPath(partSteps.reduce, layerItem(depth));

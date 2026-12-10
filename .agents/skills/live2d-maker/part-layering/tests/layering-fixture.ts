@@ -1,16 +1,18 @@
 import { profile } from '../profile.ts';
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { linkDirectory } from '../../shared/tests/link-fixture.ts';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import sharp from 'sharp';
-import { svgHash } from '../../shared/part/artifact-facts.ts';
-import { GroupStore, writeAtomic } from '../../shared/part/groups.ts';
-import type { GroupInput, GroupSeed, LayeringSteps, SvgMerger } from '../../shared/part/layering-types.ts';
+import { artifactPath, svgHash } from '../../shared/part/artifact-facts.ts';
+import { GroupStore, walkGroups, writeAtomic } from '../../shared/part/groups.ts';
+import type { GroupSeed } from '../../shared/part/layering-types.ts';
 import { partSteps } from '../../shared/step-paths.js';
-import { beginStep, completeStep } from '../../shared/step-chain.ts';
-import { occlusionSourceHash, terminalParts } from '../../shared/part/occlusion-plan.ts';
+import { beginStep, checkStep, completeStep } from '../../shared/step-chain.ts';
+import { groupStep } from '../../shared/part/part-steps.ts';
+import { runSvgLayering } from '../../shared/part/layer-scheduler.ts';
+import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
+import type { AgentDispatcher, AgentSession, AgentTask } from '../../shared/agents/dispatcher.ts';
 
 export function shape(id: string, left = 10, right = 90, empty = false) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g id="shape" data-group-path="${id}">${empty ? '' : `<path fill="#55b9ad" d="M${left} 10H${right}V90H${left}Z"/>`}</g></svg>`;
@@ -27,43 +29,6 @@ export async function fixture(t: TestContext) {
   await writeAtomic(references.simplifiedSubject, png);
   return { profile, directory, references };
 }
-// A task reached through a symlink: previews record realpaths, the program holds the linked path.
-export async function linkedFixture(t: TestContext, f: Awaited<ReturnType<typeof fixture>>) {
-  const parent = await mkdtemp(join(tmpdir(), 'part-layering-link-')), directory = join(parent, 'part-layering');
-  t.after(() => rm(parent, { recursive: true, force: true }));
-  await linkDirectory(f.directory, directory);
-  const at = (path: string) => join(directory, path.slice(f.directory.length + 1));
-  return { ...f, directory, references: { directory: at(f.references.directory),
-    simplifiedSubject: at(f.references.simplifiedSubject), baseSubject: at(f.references.baseSubject) } };
-}
-export function workingSteps(events: string[], roots: GroupSeed[] = [{ id: 'head' }], children: Record<string, GroupSeed[]> = {}): LayeringSteps {
-  return {
-    async initialGroups() { events.push('initial'); return { status: 'completed', output: { groups: roots } }; },
-    async drawOutline(context) { events.push(`${context.group.id}:outline`); await writeAtomic(context.outputPath, shape(context.group.id));
-      return { status: 'completed', output: { path: context.outputPath } }; },
-    async reviewOutline(context) { events.push(`${context.group.id}:review`);
-      await writeAtomic(context.reportPath, JSON.stringify({ groupId: context.group.id, reviews: [{ verdict: 'pass', feedback: 'checked',
-        candidateHash: svgHash(await readFile(context.outline.path)), observations: [], updatedAt: new Date().toISOString() }] }));
-      return { status: 'completed', output: context.outline }; },
-    async reduceOutlines(context) { events.push(`layer-${context.depth}:reduce`); return { status: 'completed', output: { changed: [], note: 'no duplicate objects' } }; },
-    async completeOcclusion(context) { events.push(`${context.group.id}:completion`); await writeAtomic(context.outputPath, await readFile(context.reviewed.path));
-      return { status: 'completed', output: { path: context.outputPath } }; },
-    async checkCompletion(context) { events.push(`${context.group.id}:check`); return { status: 'completed', output: { passed: true } }; },
-    async splitChildren(context) { events.push(`${context.group.id}:children`); return { status: 'completed', output: { groups: children[context.group.id] ?? [] } }; },
-    async planOcclusion(context) { return { status: 'completed', output: { version: 2, direction: 'back-to-front',
-      sourceHash: await occlusionSourceHash(context), layers: terminalParts(context).map(({ group }, level) => ({
-        id: group.id, level, note: 'fixture depth', check: { passed: true, note: 'fixture checked' },
-      })) } }; },
-  };
-}
-export function workingMerger(events: string[]): SvgMerger {
-  return async context => { events.push('merge'); await writeAtomic(context.outputPath, shape('character'));
-    return { status: 'completed', output: { path: context.outputPath } }; };
-}
-// groups.json as the scheduler publishes it, for steps called without the scheduler.
-export function publishGroups(directory: string, groups: GroupInput[]) {
-  return writeAtomic(join(directory, 'groups.json'), JSON.stringify({ version: 1, groups }, null, 2) + '\n');
-}
 // Records a finished first grouping, as if step08_initial had run.
 export async function seedInitialGroups(directory: string, groups: GroupSeed[]) {
   const step = join(directory, partSteps.initial);
@@ -72,4 +37,98 @@ export async function seedInitialGroups(directory: string, groups: GroupSeed[]) 
   await completeStep(step);
   // The scheduler publishes groups.json before any group agent runs; prompts name its nodes.
   await (await GroupStore.open(directory)).update(() => {});
+}
+
+export const signal = new AbortController().signal;
+export const fakeResult = { text: 'fixture', images: [] };
+export const outlineApi = {
+  part_outline_image_model: 'gpt-image-2.5-flare', clothing_outline_image_model: 'gpt-image-2.5-flare',
+  openai_image_base_url: 'https://fixture.invalid/v1', openai_image_api_key: 'fixture',
+};
+export const fixtureEnvironment = (directory: string) => loadWorkflowEnvironment(outlineApi, directory);
+type Run = AgentSession['run'];
+export function mockAgents(run: Run): Pick<AgentDispatcher, 'createSession' | 'run'> {
+  let count = 0;
+  return { run, createSession(saved, options) {
+    const threadId = saved ?? `fixture-thread-${++count}`;
+    return { async close() {}, async run(task, signal) {
+      await options?.onSessionStarted?.(threadId, 'codex');
+      return { ...await run(task, signal), threadId };
+    } };
+  } };
+}
+export async function callTool(task: AgentTask, name: string, value: unknown) {
+  const tool = task.tools?.find(tool => tool.name === name);
+  if (!tool) throw new Error(`Missing tool ${name}`);
+  return tool.execute(value, signal);
+}
+export function layerInputs(task: AgentTask) {
+  const block = task.prompt.match(/^\{(?:\n[\s\S]*?^\})?$/m);
+  if (!block) throw new Error('Missing layer_context');
+  return JSON.parse(block[0]) as {
+    reference: string; depth: number; todo?: string[];
+    groups: { id: string; draft: string; extraction: string; completedSvg: string; hiddenInReference: boolean; submitted: boolean }[];
+  };
+}
+async function observe(task: AgentTask, path: string, modes = ['svg', 'blend']) {
+  for (const mode of modes) await callTool(task, 'preview_svg', { path, mode });
+}
+export async function submitDraft(task: AgentTask, directory: string, id: string, hidden = false) {
+  const step = groupStep(directory, id, 'outline').directory;
+  const draft = join(step, 'workspace', 'outline.draft.svg');
+  const paths = { [hidden ? 'regenerate' : 'preserve']: [{ d: 'M10 10H90V90H10Z' }] };
+  await callTool(task, 'edit_part_svg', { groupId: id, ...paths, directReason: 'simple square edge' });
+  await observe(task, draft);
+  await callTool(task, 'submit_part_svg', { groupId: id });
+}
+export async function submitSplit(task: AgentTask, directory: string, parent: string, children: GroupSeed[]) {
+  await observe(task, artifactPath(directory, parent, 'completion'));
+  await callTool(task, 'submit_layer_groups', { parentId: parent, note: 'fixture split', children: children.map(
+    ({ id, name, kind, note, ...metadata }) => ({ name: name ?? id.split('/').at(-1), kind: kind ?? 'group', note: note ?? 'fixture range', ...metadata }),
+  ) });
+}
+export async function submitDepth(task: AgentTask, directory: string, order?: string[]) {
+  const groups = (await GroupStore.open(directory)).snapshot().groups;
+  const ids = order ?? walkGroups(groups).filter(({ group }) => !group.groups.length).map(({ group }) => group.id);
+  await observe(task, join(directory, 'preview.svg'), ['blend']);
+  await callTool(task, 'propose_occlusion', { layers: ids.map((id, level) => ({ id, level, note: 'fixture depth' })) });
+  await observe(task, join(directory, 'step14_occlusion/workspace/candidate.svg'), ['blend']);
+  for (const id of ids) {
+    await observe(task, artifactPath(directory, id, 'completion'), ['blend']);
+    await callTool(task, 'check_occlusion_part', { id, note: 'fixture checked' });
+  }
+  await callTool(task, 'submit_occlusion', {});
+}
+export function workingTurn(directory: string, {
+  events = [], roots = [{ id: 'head' }], children = {},
+}: { events?: AgentTask[]; roots?: GroupSeed[]; children?: Record<string, GroupSeed[]> } = {}): Run {
+  return async task => {
+    events.push(task);
+    if (task.step?.endsWith('_initial_groups')) {
+      await callTool(task, 'write_groups', { groups: roots.map(group => ({ name: group.id, note: group.note, groups: [] })) });
+    } else if (task.step?.endsWith('_outline')) {
+      const { groups, todo } = layerInputs(task);
+      for (const id of todo!) await submitDraft(task, directory, id, groups.find(group => group.id === id)?.hiddenInReference);
+    } else if (task.step?.endsWith('_children')) {
+      for (const { id } of layerInputs(task).groups) await submitSplit(task, directory, id, children[id] ?? []);
+    } else if (task.step?.endsWith('_occlusion')) await submitDepth(task, directory);
+    else throw new Error(`Unexpected fixture turn ${task.step}`);
+    return fakeResult;
+  };
+}
+
+export function runFixture(f: Pick<Awaited<ReturnType<typeof fixture>>, 'profile' | 'directory' | 'references'>,
+  run: Run = workingTurn(f.directory), options: Partial<Parameters<typeof runSvgLayering>[0]> = {}) {
+  return runSvgLayering({ ...f, groups: null, ...options }, mockAgents(run), fixtureEnvironment(f.directory));
+}
+
+export async function seedGeometry(directory: string, id: string, svg = shape(id), complete = true) {
+  const step = groupStep(directory, id, 'outline').directory;
+  const path = artifactPath(directory, id, 'completion');
+  await beginStep(step, (await checkStep(step)).status);
+  await writeAtomic(path, svg);
+  await writeAtomic(artifactPath(directory, id, 'outline'), svg);
+  await writeAtomic(join(step, 'geometry.json'), JSON.stringify({ groupId: id, sha256: svgHash(svg) }));
+  if (complete) await completeStep(step);
+  return path;
 }

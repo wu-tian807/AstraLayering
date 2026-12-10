@@ -6,8 +6,8 @@ import type { TestContext } from 'node:test';
 import sharp from 'sharp';
 import { zipSync } from 'fflate';
 import { sectionIds } from '../../shared/paths.ts';
-import { artifactPath, reportPath, svgHash } from '../../shared/part/artifact-facts.ts';
-import { groupStepId, groupSteps, layerStepId } from '../../shared/part/part-steps.ts';
+import { artifactPath, svgHash } from '../../shared/part/artifact-facts.ts';
+import { groupStepId, groupSteps } from '../../shared/part/part-steps.ts';
 import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
 import { steps as personSteps } from '../../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../../clothing-raster-layering/steps.ts';
@@ -33,20 +33,18 @@ export async function exportFixture(t: TestContext) {
       { id: 'front', levels: [{ level: 1, region: 'back' }, { level: 3, region: 'front' }], note: 'two slices',
         check: { passed: true, note: 'checked', regions: [{ level: 1, note: 'checked' }, { level: 3, note: 'checked' }] } },
     ] };
+    await put(join(section, partSteps.initial, 'groups.json'), JSON.stringify({ groups }));
     await put(section + '/groups.json', JSON.stringify({ groups })); await put(section + '/occlusion.json', JSON.stringify(plan));
     await put(section + '/preview.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0L8 8"/></svg>');
-    for (const step of [partSteps.initial, layerStepId(0), partSteps.merge, partSteps.occlusion,
+    for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion,
       ...(section === 'part-layering' ? [partSteps.standard, partSteps.simplified, partSteps.base] : [clothingPreparationStep])]) await mark(section + '/' + step);
     for (const reference of section === 'part-layering' ? ['standard', 'simplified-subject', 'base-subject'] : ['clothing']) await put(section + '/references/' + reference + '.png', png);
     for (const group of groups) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"><g id="part-${group.id}" data-group-path="${group.id}"><path d="M1 1H7V7H1Z" fill="#aabbcc"/></g></svg>`;
-      for (const stage of ['outline', 'reduction', 'completion'] as const) await put(artifactPath(section, group.id, stage), svg);
+      for (const stage of ['outline', 'completion'] as const) await put(artifactPath(section, group.id, stage), svg);
       for (const step of groupSteps) await mark(section + '/' + groupStepId(group.id, step));
-      await put(reportPath(section, group.id, 'review'), JSON.stringify({ groupId: group.id, reviews: [
-        { verdict: 'pass', candidateHash: svgHash(svg), feedback: '复核通过', observations: [], updatedAt: run.updatedAt },
-      ] }));
-      await put(reportPath(section, group.id, 'completion-check'), JSON.stringify({ passed: true }));
-      await put(reportPath(section, group.id, 'children'), JSON.stringify({ groupId: group.id, groups: [] }));
+      await put(join(section, groupStepId(group.id, 'outline'), 'geometry.json'), JSON.stringify({ groupId: group.id, sha256: svgHash(svg) }));
+      await put(join(section, groupStepId(group.id, 'children'), 'children.json'), JSON.stringify({ groupId: group.id, groups: [] }));
     }
   }
   for (const [section, steps] of [['raster-layering', personSteps], ['clothing-raster-layering', clothingSteps], ['character-assembly', assemblySteps], ['shadow', maskSteps]] as const) {

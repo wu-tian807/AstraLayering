@@ -49,16 +49,16 @@ if(kind==='parent'){
 }
 console.log(JSON.stringify(claude?{type:'result',session_id:id,result:'done'}:{event:'result',result:{conversation_id:id,status:'SUCCESS',response:'done'}}));
 `, { mode: 0o700 });
-    const environment = loadWorkflowEnvironment({ part_draw_agent_model: models[parent],
-      part_completion_boundary_review_agent_model: reviewer === 'codex' ? 'gpt-6.1-terra-medium' : models[reviewer],
+    const environment = loadWorkflowEnvironment({ part_groups_agent_model: models[parent],
+      raster_step01_review_agent_model: reviewer === 'codex' ? 'gpt-6.1-terra-medium' : models[reviewer],
       claude_path: cli, agv_path: cli }, f.directory);
     environment.codex.codexPathOverride = native;
     const agents = new AgentDispatcher({ environment, agentConcurrency: 1, cwd: f.directory, logDirectory: join(f.directory, 'agents') });
     let reviews = 0;
-    const result = await agents.run({ step: 'part_outline', name: 'transport-parent', prompt: 'NESTED_PARENT', shell: false,
+    const result = await agents.run({ step: 'part_children', name: 'transport-parent', prompt: 'NESTED_PARENT', shell: false,
       tools: [{ name: 'delegate_review', description: 'Await an independent review.', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         async execute(_, signal) {
-          const result = await withAgentSlotReleased(async signal => { reviews++; return agents.run({ step: 'part_completion_boundary_review', name: 'transport-review', prompt: 'NESTED_CHILD', shell: false }, signal); }, signal);
+          const result = await withAgentSlotReleased(async signal => { reviews++; return agents.run({ step: 'raster_step01_review', name: 'transport-review', prompt: 'NESTED_CHILD', shell: false }, signal); }, signal);
           return textResult(result.text);
         } }] }, t.signal);
     assert.equal(result.text, 'done'); assert.equal(reviews, 1);
