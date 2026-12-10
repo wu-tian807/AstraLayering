@@ -37,6 +37,7 @@ export class RigPreview {
     this.activePointer = false;
     this.available = false;
     this.epoch = 0;
+    this.listenerAbort = new AbortController();
 
     this.onMove = (e) => {
       if (!this.available || e.pointerType === 'touch') return;
@@ -52,8 +53,9 @@ export class RigPreview {
       this.wake();
     };
     if (typeof document !== 'undefined') {
-      document.addEventListener('pointermove', this.onMove, { passive: true });
-      document.documentElement?.addEventListener('mouseleave', this.onLeave, { passive: true });
+      const { signal } = this.listenerAbort;
+      document.addEventListener('pointermove', this.onMove, { passive: true, signal });
+      document.documentElement?.addEventListener('mouseleave', this.onLeave, { passive: true, signal });
     }
   }
 
@@ -68,6 +70,7 @@ export class RigPreview {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.snapshot = null;
+    this.evaluator = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
@@ -82,22 +85,44 @@ export class RigPreview {
     }
   }
 
+  dispose() {
+    this.clear();
+    this.listenerAbort.abort();
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.canvas = null;
+    this.panel = null;
+  }
+
   async update(panel, folder) {
     this.panel = panel ?? null;
     if (!panel || !folder) {
       this.clear();
       return;
     }
-    const canvas = panel.querySelector('canvas');
-    if (canvas && canvas !== this.canvas) {
-      this.renderer?.dispose();
-      this.canvas = canvas;
-      this.renderer = new RigRenderer(canvas);
+    const slot = panel.querySelector('canvas');
+    if (slot) {
+      if (this.canvas && this.renderer && slot !== this.canvas) {
+        // Reuse the live WebGL2 canvas across workbench DOM re-renders instead of leaking contexts & textures.
+        slot.replaceWith(this.canvas);
+      } else if (!this.canvas || !this.renderer) {
+        this.renderer?.dispose();
+        this.canvas = slot;
+        this.renderer = new RigRenderer(slot);
+      }
     }
 
     const epoch = ++this.epoch;
     this.controller?.abort();
     const controller = this.controller = new AbortController();
+    const decodedBitmaps = [];
+    let handedOff = false;
+    let closed = false;
+    const trackBitmap = (bmp) => {
+      if (closed) { bmp?.close?.(); return bmp; }
+      decodedBitmaps.push(bmp);
+      return bmp;
+    };
     try {
       const projRes = await fetch('./api/studio/project?' + new URLSearchParams({ folder }), { signal: controller.signal });
       if (!projRes.ok) return;
@@ -118,6 +143,8 @@ export class RigPreview {
         : project.rigStepVersions?.[matchingStep] ?? null;
       if (this.folder === folder && this.stepDir === matchingStep && expectedVersion && this.version === expectedVersion && this.snapshot) {
         panel.dataset.model = 'available';
+        const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
+        if (note) note.textContent = `预览就绪 · ${matchingStep}`;
         this.wake();
         return;
       }
@@ -137,12 +164,10 @@ export class RigPreview {
       const decoded = await Promise.all(Object.entries(data.textures ?? {}).map(async ([uuid, url]) => {
         const r = await fetch(url, { signal: controller.signal });
         if (!r.ok) throw Error('贴图读取失败');
-        return [uuid, await createRigBitmap(await r.blob())];
+        const bmp = trackBitmap(await createRigBitmap(await r.blob()));
+        return [uuid, bmp];
       }));
-      if (epoch !== this.epoch) {
-        for (const [, bmp] of decoded) bmp?.close?.();
-        return;
-      }
+      if (epoch !== this.epoch) return;
 
       this.snapshot = { canvas: data.canvas, layers: data.layers, deformers, parameters, forms };
       this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(data.layers) });
@@ -153,7 +178,10 @@ export class RigPreview {
         ? createVTubeMapper(validateVTube(data.vtube, parameters), { parameterDoc: parameters })
         : null;
 
-      this.renderer?.setTextures(data.canvas, new Map(decoded), data.layers);
+      if (this.renderer) {
+        this.renderer.setTextures(data.canvas, new Map(decoded), data.layers);
+        handedOff = true;
+      }
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip) || data.layers.some(l => l.nodeType === 'transparencymask');
       this.lastTime = undefined;
       this.folder = folder;
@@ -167,11 +195,17 @@ export class RigPreview {
     } catch (error) {
       if (controller.signal.aborted || epoch !== this.epoch) return;
       this.clear(error.message || '预览读取失败');
+    } finally {
+      if (!handedOff) {
+        closed = true;
+        for (const bmp of decodedBitmaps) bmp?.close?.();
+        decodedBitmaps.length = 0;
+      }
     }
   }
 
   wake() {
-    if (!this.available || this.raf) return;
+    if (!this.available || this.raf || !this.canvas?.isConnected) return;
     this.raf = requestAnimationFrame((now) => {
       this.raf = 0;
       this.draw(now);
@@ -199,6 +233,13 @@ export class RigPreview {
 
   draw(now) {
     if (!this.available || !this.snapshot || !this.renderer || !this.canvas) return;
+    if (!this.canvas.isConnected) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.renderer.disposeTargets();
+      this.lastTime = undefined;
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round((rect.width || 240) * dpr));

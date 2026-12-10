@@ -343,3 +343,158 @@ test('KRA masks, pass-through and isolated opacity reach the paint stack in sibl
   const built = await materials.get(f.project,f.stepDir);
   assert.deepEqual([...built.textures.keys()].sort(),ids.sort());
 });
+
+test('RigRenderer, RigPanel, and RigPreview release GPU targets, bitmaps, evaluators, and listeners without leaking', async t => {
+  const page = await openPage(t, { viewport: { width: 960, height: 640 } });
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true, withVTube: true });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded === true, null, { timeout: 15_000 });
+
+  const result = await page.evaluate(async (projectFolder: string) => {
+    const rigRendererUrl = '/studio/rig-renderer.js';
+    const rigPreviewUrl = '/rig-preview.js';
+    const { RigRenderer } = await import(rigRendererUrl);
+    const { RigPreview } = await import(rigPreviewUrl);
+
+    // 1. RigRenderer releases offscreen targets, maskLayouts, lastFrame on disposeMeshes, and calls forceContextLoss on dispose.
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    document.body.append(canvas);
+    const rr = new RigRenderer(canvas);
+    let lostCalled = 0;
+    const origLose = rr.renderer.forceContextLoss?.bind(rr.renderer);
+    rr.renderer.forceContextLoss = () => { lostCalled++; origLose?.(); };
+    const bmp = await createImageBitmap(new ImageData(4, 4));
+    let bmpClosed = 0;
+    const origClose = bmp.close.bind(bmp);
+    bmp.close = () => { bmpClosed++; origClose(); };
+    rr.setTextures([64, 64], new Map([['l1', bmp]]), []);
+    rr.renderFrame({
+      drawables: [{
+        id: 'l1',
+        enabled: true,
+        visible: true,
+        opacity: 1,
+        drawOrder: 0,
+        blendMode: 'normal',
+        doubleSided: true,
+        multiplyColor: [1, 1, 1],
+        screenColor: [0, 0, 0],
+        positions: new Float32Array([0, 0, 64, 0, 0, 64, 64, 64]),
+        uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
+        indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+      }],
+    });
+    const targetsBefore = rr.targets.size;
+    rr.disposeMeshes();
+    const afterDisposeMeshes = {
+      targetsBefore,
+      targetsAfter: rr.targets.size,
+      meshesAfter: rr.meshes.size,
+      texturesAfter: rr.textures.size,
+      maskLayoutsAfter: rr.maskLayouts.size,
+      lastFrameAfter: rr.lastFrame,
+      bmpClosed,
+    };
+    rr.dispose();
+    canvas.remove();
+
+    // 2. RigPreview reuses its live WebGL2 canvas across DOM re-renders, stops when detached, and cleans up on dispose.
+    const host = document.createElement('div');
+    host.innerHTML = '<section><canvas width="120" height="120"></canvas><p data-rig-status></p></section>';
+    document.body.append(host);
+    const preview = new RigPreview('nine-axis');
+    const folder = projectFolder;
+    await preview.update(host.firstElementChild, folder);
+    const liveCanvas = preview.canvas;
+    const liveRenderer = preview.renderer;
+    // Simulate workbench polling replacing panel DOM with a fresh <canvas>.
+    host.innerHTML = '<section><canvas width="120" height="120"></canvas><p data-rig-status></p></section>';
+    await preview.update(host.firstElementChild, folder);
+    const reusedCanvas = host.querySelector('canvas') === liveCanvas && preview.renderer === liveRenderer;
+    // Draw once while connected so targets are allocated, then detach and verify draw() halts & frees targets.
+    preview.draw(performance.now());
+    const previewTargetsConnected = preview.renderer.targets.size;
+    host.remove();
+    preview.draw(performance.now() + 16);
+    const previewTargetsDetached = preview.renderer.targets.size;
+    const rafAfterDetach = preview.raf;
+    preview.dispose();
+    const afterPreviewDispose = {
+      reusedCanvas,
+      previewTargetsConnected,
+      previewTargetsDetached,
+      rafAfterDetach,
+      evaluatorAfter: preview.evaluator,
+      rendererAfter: preview.renderer,
+      canvasAfter: preview.canvas,
+    };
+
+    // 3. Partial-decode ImageBitmap leak guard on mid-flight texture failure.
+    const origFetch = window.fetch.bind(window);
+    const origCreateBitmap = window.createImageBitmap.bind(window);
+    let partialCreated = 0;
+    let partialClosed = 0;
+    const host2 = document.createElement('div');
+    host2.innerHTML = '<section><canvas width="80" height="80"></canvas><p data-rig-status></p></section>';
+    document.body.append(host2);
+    const failingPreview = new RigPreview('nine-axis');
+    let texFetches = 0;
+    let firstDecoded!: () => void;
+    const firstDecodedReady = new Promise<void>(r => { firstDecoded = r; });
+    window.createImageBitmap = async (...args: any[]) => {
+      const b = await (origCreateBitmap as any)(...args);
+      partialCreated++;
+      const c = b.close.bind(b);
+      b.close = () => { partialClosed++; c(); };
+      firstDecoded();
+      return b;
+    };
+    window.fetch = async (input: any, init?: any) => {
+      const u = String(input);
+      if (u.includes('/api/studio/rig/texture')) {
+        texFetches++;
+        if (texFetches > 1) {
+          await firstDecodedReady;
+          return new Response('fail', { status: 500 });
+        }
+      }
+      return origFetch(input, init);
+    };
+    try {
+      await failingPreview.update(host2.firstElementChild, folder);
+      // Let any sibling in-flight createImageBitmap settle to verify closed-on-arrival too.
+      await new Promise(r => setTimeout(r, 40));
+    } finally {
+      window.fetch = origFetch;
+      window.createImageBitmap = origCreateBitmap;
+      failingPreview.dispose();
+      host2.remove();
+    }
+
+    return { afterDisposeMeshes, lostCalled, afterPreviewDispose, partialCreated, partialClosed };
+  }, f.project);
+
+  assert.ok(result.afterDisposeMeshes.targetsBefore >= 1);
+  assert.equal(result.afterDisposeMeshes.targetsAfter, 0);
+  assert.equal(result.afterDisposeMeshes.meshesAfter, 0);
+  assert.equal(result.afterDisposeMeshes.texturesAfter, 0);
+  assert.equal(result.afterDisposeMeshes.maskLayoutsAfter, 0);
+  assert.equal(result.afterDisposeMeshes.lastFrameAfter, null);
+  assert.equal(result.afterDisposeMeshes.bmpClosed, 1);
+  assert.equal(result.lostCalled, 1);
+
+  assert.equal(result.afterPreviewDispose.reusedCanvas, true);
+  assert.ok(result.afterPreviewDispose.previewTargetsConnected >= 1);
+  assert.equal(result.afterPreviewDispose.previewTargetsDetached, 0);
+  assert.equal(result.afterPreviewDispose.rafAfterDetach, 0);
+  assert.equal(result.afterPreviewDispose.evaluatorAfter, null);
+  assert.equal(result.afterPreviewDispose.rendererAfter, null);
+  assert.equal(result.afterPreviewDispose.canvasAfter, null);
+
+  assert.ok(result.partialCreated >= 1, 'at least one bitmap decoded before sibling texture failed');
+  assert.equal(result.partialClosed, result.partialCreated, 'every partially decoded ImageBitmap must be closed on error');
+});

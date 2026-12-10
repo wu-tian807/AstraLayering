@@ -87,7 +87,8 @@ export class PhysicsPanel {
   }
 
   async load(project, snapshot, entry = project?.physics) {
-    if (entry?.available && snapshot && this.loaded?.version === entry.version && this.loaded?.folder === project.folder && this.loaded?.snapshot === snapshot) {
+    const rigKey = snapshot ? `${this.rig?.stepDir ?? ''}:${this.rig?.version ?? ''}` : null;
+    if (entry?.available && snapshot && this.loaded?.version === entry.version && this.loaded?.folder === project.folder && this.loaded?.rigKey === rigKey) {
       return;
     }
     if (this.folder !== project?.folder) {
@@ -108,7 +109,7 @@ export class PhysicsPanel {
       if (epoch !== this.epoch) return;
       this.delivered = validatePhysics(raw, snapshot.parameters);
       this.install(structuredClone(this.delivered));
-      this.loaded = { version: entry.version, folder: project.folder, snapshot };
+      this.loaded = { version: entry.version, folder: project.folder, rigKey };
     } catch (error) {
       if (epoch === this.epoch) {
         this.clear();

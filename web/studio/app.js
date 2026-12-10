@@ -1235,11 +1235,16 @@ window.addEventListener("pagehide", event => {
   physics.pauseClock();
   cancelAnimationFrame(studioFrame);
   studioFrame = undefined;
-  if (event.persisted) return;
+  if (event.persisted) {
+    rig.renderer.disposeTargets();
+    return;
+  }
   state.generation++;
   projectListGeneration++;
   pageLifetime.abort();
   closeDiscovery();
+  rig.dispose();
+  followInput.dispose();
   surfaces.clear();
   layers.clear(true);
   state.source = baseImages = shadowPreview = shadowFailure = null;

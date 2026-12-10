@@ -92,23 +92,39 @@ function screenPass() {
 
 // Extend the anchor's UV lattice to the full KRA mask, carrying boundary
 // displacement outside the artwork. The eyes and mouth move with the group.
-function groupMaskDrawable(mask, anchor, mesh) {
+function groupMaskDrawable(mask, anchor, mesh, cache = null) {
   const b = mask.bbox, a = anchor?.bbox;
   const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
   const cols = firstRowEnd / 2;
   const rows = mesh ? mesh.uvs.length / (2 * (cols + 1)) - 1 : 1;
-  function axis(k, count) {
-    const coords = [b[k], b[k + 2]];
-    if (mesh)
-      for (let i = 0; i <= count; i++) {
-        const v = a[k] + i / count * (a[k + 2] - a[k]);
-        if (v > b[k] && v < b[k + 2]) coords.push(v);
+  const cacheKey = cache
+    ? `${mask.uuid}:${anchor?.uuid ?? ''}:${cols}x${rows}:${b.join(',')}:${a?.join(',') ?? ''}`
+    : null;
+  let layout = cacheKey ? cache.get(cacheKey) : null;
+  if (!layout) {
+    const axis = (k, count) => {
+      const coords = [b[k], b[k + 2]];
+      if (mesh)
+        for (let i = 0; i <= count; i++) {
+          const v = a[k] + i / count * (a[k + 2] - a[k]);
+          if (v > b[k] && v < b[k + 2]) coords.push(v);
+        }
+      return coords.sort((u, v) => u - v);
+    };
+    const X = axis(0, cols), Y = axis(1, rows);
+    const { uvs, indices } = buildRegularMeshTopology(X.length - 1, Y.length - 1);
+    const positions = new Float32Array(uvs.length);
+    let idx = 0;
+    for (const y of Y) {
+      for (const x of X) {
+        uvs[idx++] = (x - b[0]) / (b[2] - b[0]);
+        uvs[idx++] = (y - b[1]) / (b[3] - b[1]);
       }
-    return coords.sort((u, v) => u - v);
+    }
+    layout = { X, Y, uvs, indices, positions };
+    if (cacheKey) cache.set(cacheKey, layout);
   }
-  const X = axis(0, cols), Y = axis(1, rows);
-  const {uvs, indices} = buildRegularMeshTopology(X.length - 1, Y.length - 1);
-  const positions = new Float32Array(uvs.length);
+  const { X, Y, uvs, indices, positions } = layout;
   let i = 0;
   for (const y of Y)
     for (const x of X) {
@@ -120,10 +136,8 @@ function groupMaskDrawable(mask, anchor, mesh) {
         dx = px - (a[0] + u * (a[2] - a[0]));
         dy = py - (a[1] + v * (a[3] - a[1]));
       }
-      positions[i] = x + dx;
-      uvs[i++] = (x - b[0]) / (b[2] - b[0]);
-      positions[i] = y + dy;
-      uvs[i++] = (y - b[1]) / (b[3] - b[1]);
+      positions[i++] = x + dx;
+      positions[i++] = y + dy;
     }
   return {
     id: mask.uuid,
@@ -205,6 +219,9 @@ export class RigRenderer {
     this.blendWarnings = [];
     this.canvasSize = [1, 1];
     this.targets = new Map();
+    this.maskLayouts = new Map();
+    this._size = new THREE.Vector2();
+    this._clearColor = new THREE.Color();
     this.screen = screenPass();
     this.dummyMask = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.dummyMask.needsUpdate = true;
@@ -299,10 +316,9 @@ export class RigRenderer {
   renderFrame(frame, frameRect = null, layers = null, overrides = null) {
     this.lastFrame = frame;
     const renderer = this.renderer;
-    const size = new THREE.Vector2();
-    renderer.getDrawingBufferSize(size);
-    const width = Math.max(1, size.x);
-    const height = Math.max(1, size.y);
+    renderer.getDrawingBufferSize(this._size);
+    const width = Math.max(1, this._size.x);
+    const height = Math.max(1, this._size.y);
 
     const [cw, ch] = this.canvasSize;
     if (frameRect) {
@@ -345,7 +361,7 @@ export class RigRenderer {
     const savedScissor = renderer.getScissorTest();
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
-    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearColor = renderer.getClearColor(this._clearColor);
     const clearAlpha = renderer.getClearAlpha();
     const byId = new Map(ordered.map(d => [d.id, d]));
     const entries = layers ? paintStack(layers, byId, overrides) :
@@ -417,7 +433,7 @@ export class RigRenderer {
           for (const mask of node.masks) {
             const maskTarget = target('groupMask');
             const anchor = byId.get(node.anchor?.uuid);
-            const maskMesh = this.ensureMesh(groupMaskDrawable(mask, node.anchor, anchor));
+            const maskMesh = this.ensureMesh(groupMaskDrawable(mask, node.anchor, anchor, this.maskLayouts));
             if (!maskMesh) throw Error('缺少 KRA 组蒙版贴图：' + mask.name);
             clear(maskTarget);
             paint(maskMesh, maskTarget, 1, true);
@@ -449,6 +465,11 @@ export class RigRenderer {
     }
   }
 
+  disposeTargets() {
+    for (const rt of this.targets.values()) rt.dispose();
+    this.targets.clear();
+  }
+
   disposeMeshes() {
     for (const entry of this.meshes.values()) {
       entry.mesh.geometry.dispose();
@@ -461,15 +482,19 @@ export class RigRenderer {
     }
     this.textures.clear();
     this.supportedLayers.clear();
+    this.maskLayouts.clear();
+    this.lastFrame = null;
+    this.disposeTargets();
   }
 
   dispose() {
     this.disposeMeshes();
-    for (const rt of this.targets.values()) rt.dispose();
-    this.targets.clear();
     this.screen.quad.geometry.dispose();
     this.screen.quad.material.dispose();
     this.dummyMask?.dispose();
-    if (this.ownsRenderer) this.renderer.dispose();
+    if (this.ownsRenderer) {
+      this.renderer.dispose();
+      this.renderer.forceContextLoss?.();
+    }
   }
 }
