@@ -78,3 +78,5 @@ export function gridMinJacobian(restPoints: Grid, posedPoints: Grid, cols: numbe
 export function checkGridSafety(restPoints: Grid, posedPoints: Grid, cols: number, rows: number, minJacobian?: number, quad?: boolean): boolean;
 export function resolveRenderDensity(formsList: Iterable<NodePoseForm>, defaultCols?: number, defaultRows?: number): { cols: number; rows: number };
 export function buildRegularMeshTopology(cols: number, rows: number): { uvs: Float32Array; indices: Uint32Array };
+export function groupMaskGeometry(mask: Bbox, anchor?: Bbox, mesh?: { positions: Float32Array; uvs: Float32Array }):
+  { positions: Float32Array; uvs: Float32Array; indices: Uint32Array };

@@ -306,3 +306,38 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
   assert.deepEqual(afterGrouping.groups.find(group => group.id === 'face')?.groups.map(group => group.id), ['face/ears']);
   assert.deepEqual(await readFile(artifactPath(f.directory, 'badge', 'image')), png);
 });
+
+test('原生图片只接收已经登记的 PNG，每张只归一个部件', async t => {
+  const f = await fixture(t);
+  const png = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="20" y="20" width="60" height="60"/></svg>')).png().toBuffer();
+  const native = join(f.directory, 'native.png'), other = join(f.directory, 'other.png');
+  await Promise.all([writeFile(native, png), writeFile(other, png)]);
+  const environment = loadWorkflowEnvironment({
+    part_draw_agent_model: 'gemini-4-argon-high', part_outline_image_model: 'agy-native',
+  }, f.directory);
+  const agents: Pick<AgentDispatcher, 'createSession'> = {
+    createSession() {
+      return { async close() {}, async run(task) {
+        if (task.step === 'part_initial_groups') {
+          await call(task, 'write_groups', { groups: [
+            { name: 'face', groups: [], note: 'face' }, { name: 'badge', groups: [], note: 'badge' },
+          ] });
+        } else {
+          assert.equal(task.step, 'part_outline');
+          assert.ok(!task.tools?.some(tool => tool.name === 'imagegen'));
+          await assert.rejects(call(task, 'trace_part_alpha', { groupId: 'face', imagePath: native }), /此轮原生生图/);
+          for (const [id, imagePath] of [['face', native], ['badge', other]]) {
+            await task.onImageSaved?.({ savedPath: imagePath });
+            if (id === 'badge') await assert.rejects(call(task, 'trace_part_alpha', { groupId: id, imagePath: native }), /其他部件/);
+            const { path } = await call(task, 'trace_part_alpha', { groupId: id, imagePath });
+            for (const mode of ['svg', 'blend']) await call(task, 'preview_svg', { path, mode });
+            const approval = await call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true });
+            assert.deepEqual(await readFile(approval.reuseImagePath), png);
+          }
+        }
+        return { images: [], text: '' };
+      } };
+    },
+  };
+  await runSvgLayering({ ...f, groups: null, range: { from: 8, to: 9 } }, agents, environment);
+});

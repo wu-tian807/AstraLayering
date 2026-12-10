@@ -1,0 +1,586 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { strToU8, zipSync } from 'fflate';
+import sharp from 'sharp';
+import { lattice, meshIndices, type HeadNineAxis, type Point } from '../../shared/nine-axis-model.js';
+import type { PhysicsDocument } from '../../shared/physics.js';
+import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
+import type { TaskRun } from '../../workflow/state.ts';
+import { buildCubismIR } from '../ir-builder.ts';
+import { trimMesh } from '../mesh-trim.ts';
+import { bakePhysics } from '../physics-bake.ts';
+import { preparePoses } from '../poses.ts';
+import { readCubismSources } from '../sources.ts';
+import { packCubismTextures } from '../texture-atlas.ts';
+import { runCubismWasm } from '../wasm-runner.ts';
+
+type CubismIR = Parameters<typeof packCubismTextures>[0];
+
+function completedRun(to: 'shadow' | 'nine-axis'): TaskRun {
+  return {
+    version: 1,
+    from: 'part-layering',
+    to,
+    jobs: 1,
+    standard: false,
+    normalDepth: false,
+    clothingMode: 'auto',
+    status: 'completed',
+    createdAt: '',
+    updatedAt: '',
+    sections: { [to]: { status: 'completed', updatedAt: '' } },
+  };
+}
+
+function atlasTestIr(
+  assets: CubismIR['model']['assets'],
+  meshes: Partial<CubismIR['model']['meshes'][number]>[],
+  pngs: Map<string, Uint8Array>,
+): CubismIR {
+  return {
+    model: {
+      id: randomUUID(),
+      width: 512,
+      height: 512,
+      parameters: [],
+      parts: [],
+      offscreens: [],
+      deformers: [],
+      assets,
+      meshes: meshes.map((mesh, index) => ({
+        id: randomUUID(),
+        runtimeId: `ArtMesh${index}`,
+        name: `M${index}`,
+        partId: '',
+        parentId: '',
+        assetId: assets[0]?.id ?? '',
+        vertices: [[0, 0], [10, 0], [0, 10]],
+        uvs: [[0, 1], [1, 1], [0, 0]],
+        triangles: [[0, 1, 2]],
+        drawOrder: index,
+        opacity: 1,
+        blend: 'normal',
+        clipBy: [],
+        invertMask: false,
+        axes: [],
+        forms: [],
+        morphs: [],
+        ...mesh,
+      })),
+      physics: undefined,
+    },
+    pngs,
+    diagnostics: [],
+    physics: undefined,
+    vtube: undefined,
+  };
+}
+
+function gridPoints(bbox: [number, number, number, number], cols = 2, rows = 2): Point[] {
+  const raw = lattice({ id: '', level: 'face', keyforms: {}, bbox, cols, rows });
+  return Array.from({ length: raw.length / 2 }, (_, i) => [raw[i * 2], raw[i * 2 + 1]]);
+}
+
+function syntheticHeadFixture() {
+  const partUuid = randomUUID();
+  const bbox: [number, number, number, number] = [20, 20, 80, 100];
+  const rest = gridPoints(bbox, 2, 2);
+  const shift = (dx: number, dy: number) => rest.map(([x, y]): Point => [x + dx, y + dy]);
+  const head: HeadNineAxis = {
+    version: 2,
+    kind: 'head-nine-axis',
+    canvas: [128, 128],
+    axis: 64,
+    levels: [{ id: 'face', includes: ['face'] }],
+    parameters: [
+      { id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0, keys: [-30, 0, 30] },
+      { id: 'ParamAngleY', name: '角度 Y', min: -25, max: 25, default: 0, keys: [-25, 0, 25] },
+      { id: 'ParamAngleZ', name: '角度 Z', min: -15, max: 15, default: 0, keys: [-15, 0, 15] },
+    ],
+    headRoll: { pivot: [64, 90], parts: ['hair/bangs'] },
+    deformers: [{
+      id: 'warp/hair',
+      level: 'face',
+      bbox: [10, 10, 90, 110],
+      cols: 2,
+      rows: 2,
+      interpolation: 'linear',
+      keyforms: { '-30': gridPoints([10, 10, 90, 110], 2, 2).map(([x, y]): Point => [x - 4, y]), '0': gridPoints([10, 10, 90, 110], 2, 2), '30': gridPoints([10, 10, 90, 110], 2, 2).map(([x, y]): Point => [x + 4, y]) },
+    }],
+    parts: [{
+      id: 'hair/bangs',
+      level: 'face',
+      parent: 'warp/hair',
+      uuid: partUuid,
+      bbox,
+      textureBounds: [20, 20, 60, 80],
+      cols: 2,
+      rows: 2,
+      interpolation: 'linear',
+      keyforms: { '-30': shift(-2, 0), '0': rest, '30': shift(2, 0) },
+      keyformsY: { '-25': shift(0, 2), '25': shift(0, -2) },
+    }],
+  };
+  const physics: PhysicsDocument = {
+    version: 1,
+    kind: 'physics',
+    fps: 60,
+    gravity: [0, 1],
+    wind: [0, 0],
+    groups: [{
+      id: 'bangs',
+      name: 'Bangs',
+      inputs: [{ param: 'ParamAngleX', type: 'x', weight: 0.8 }],
+      pendulum: [{ length: 7.2, mobility: 0.76, delay: 0.68, acceleration: 1.3 }],
+      outputs: [],
+      primitives: [{
+        partId: 'hair/bangs',
+        type: 'sway',
+        anchor: [50, 20],
+        direction: [0, 1],
+        fixedRatio: 0.3,
+        segments: 1,
+        maxAngle: 14,
+      }],
+    }],
+  };
+  return { partUuid, head, physics };
+}
+
+test('transparent triangles are removed without changing the UVs of surviving vertices', () => {
+  const rgba = new Uint8Array(32 * 32 * 4);
+  rgba[(4 * 32 + 4) * 4 + 3] = 255;
+  const mesh = trimMesh(Float32Array.of(0, 0, 32, 0, 0, 32, 32, 32), meshIndices(1, 1), [0, 0, 32, 32], rgba);
+  assert.deepEqual(mesh.triangles, [[0, 1, 2]]);
+  assert.deepEqual(mesh.uvs, [[0, 1], [0, 0], [1, 1]]);
+});
+
+test('the shipped WASM encodes and reads both formats with editable mesh and BlendShape keys', async () => {
+  const png = await sharp({ create: { width: 24, height: 24, channels: 4, background: '#0ca5b9ff' } }).png().toBuffer();
+  const id = randomUUID(), assetId = randomUUID(), parameter = randomUUID(), morph = randomUUID();
+  const vertices = [[-12, 12], [-12, -12], [12, 12]];
+  const translated = vertices.map(([x, y]) => [x + 2, y]);
+  const model = {
+    id: randomUUID(), width: 24, height: 24,
+    parameters: [
+      { id: parameter, runtime_id: 'ParamAngleX', name: '角度 X', minimum: -30, maximum: 30, default_value: 0 },
+      { id: morph, runtime_id: 'ParamLift', name: '起伏', minimum: -1, maximum: 1, default_value: 0, kind: 'blend_shape' },
+    ],
+    assets: [{ id: assetId, name: 'Paint', width: 24, height: 24, bytes: png.length }],
+    parts: [], offscreens: [], deformers: [],
+    meshes: [{ id, runtimeId: 'ArtMeshPaint', name: 'Paint', partId: '', parentId: '', assetId, vertices,
+      uvs: [[0, 1], [0, 0], [1, 1]], triangles: [[0, 1, 2]], drawOrder: 0, opacity: 1, blend: 'normal',
+      clipBy: [], invertMask: false, axes: [{ parameter, keys: [0, 30] }],
+      forms: [{ keys: [0], positions: vertices }, { keys: [30], positions: translated }],
+      morphs: [{ parameter: morph, keys: [-1, 0, 1], baseIndex: 1,
+        positions: [-1, 0, 1].map(value => vertices.map(() => [0, value])) }],
+    }],
+  };
+  for (const format of ['cmo3', 'moc3'] as const) {
+    const packed = await runCubismWasm({ operation: 'encode', name: 'case', format, model, allowLoss: false }, [png]);
+    assert.equal(packed.bytes.toString('ascii', 0, 4), format === 'cmo3' ? 'CAFF' : 'MOC3');
+    const decoded = await runCubismWasm<{ meshes: number; parameters: number; blendShapes?: number }>(
+      { operation: 'roundtrip', name: '', format, allowLoss: false }, [packed.bytes]);
+    assert.equal(decoded.meshes, 1);
+    assert.equal(decoded.parameters, 2);
+    if (format === 'cmo3') assert.equal(decoded.blendShapes, 1);
+  }
+});
+
+test('physics export converts gravity to Y-up, derives radian-normalized scale, and passes WASM inspection', async () => {
+  const { partUuid, head, physics } = syntheticHeadFixture();
+  const params = [
+    { id: randomUUID(), runtime_id: 'ParamAngleX', name: '角度 X', minimum: -30, maximum: 30, default_value: 0 },
+  ];
+  const baked = bakePhysics(head, physics, params)!;
+  assert.ok(baked?.wire && baked.persistent);
+  assert.deepEqual(baked.wire.Meta.EffectiveForces.Gravity, { X: 0, Y: -1 });
+  assert.deepEqual(baked.wire.Meta.EffectiveForces.Wind, { X: 0, Y: 0 });
+  const expectedScale = 1 / (14 * Math.PI / 180);
+  assert.ok(Math.abs(baked.wire.PhysicsSettings[0].Output[0].Scale - expectedScale) < 1e-6);
+  const inspected = await runCubismWasm({
+    operation: 'inspect',
+    format: 'cmo3',
+    name: 'physics-check',
+    allowLoss: false,
+    model: {
+      id: randomUUID(),
+      width: 128,
+      height: 128,
+      parameters: params,
+      assets: [{ id: partUuid, name: 'bangs', width: 64, height: 64, bytes: 0 }],
+      parts: [],
+      offscreens: [],
+      deformers: [],
+      meshes: [{
+        id: randomUUID(), runtimeId: 'ArtMeshBangs', name: 'bangs', partId: '', parentId: '', assetId: partUuid,
+        vertices: [[-10, 10], [-10, -10], [10, 10]], uvs: [[0, 1], [0, 0], [1, 1]], triangles: [[0, 1, 2]],
+        drawOrder: 0, opacity: 1, blend: 'normal', clipBy: [], invertMask: false, axes: [], forms: [], morphs: [],
+      }],
+      physics: baked.persistent,
+    },
+  });
+  assert.equal(inspected.diagnostics?.some(item => item.code === 'PHYSICS_FORCES'), false);
+});
+
+test('selective Offscreen creation only targets groups needing isolation, masks, opacity, or blend', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'astra-cubism-offscreen-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const ids = {
+    plainGroup: randomUUID(), plainPaint: randomUUID(),
+    opGroup: randomUUID(), opPaint: randomUUID(),
+    maskGroup: randomUUID(), maskPaint: randomUUID(), maskLayer: randomUUID(),
+    inhGroup: randomUUID(), inhBase: randomUUID(), inhPaint: randomUUID(),
+    passGroup: randomUUID(), passPaint: randomUUID(), passMask: randomUUID(),
+    clippedGroup: randomUUID(), clippedBase: randomUUID(), clippedShadow: randomUUID(),
+  };
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${ids.plainGroup}}" name="PlainGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${ids.plainPaint}}" name="PlainPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+    </layers></layer>
+    <layer uuid="{${ids.opGroup}}" name="OpacityGroup" nodetype="grouplayer" visible="1" opacity="128" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${ids.opPaint}}" name="OpacityPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+    </layers></layer>
+    <layer uuid="{${ids.maskGroup}}" name="MaskGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${ids.maskPaint}}" name="MaskPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+      <layer uuid="{${ids.maskLayer}}" name="GroupMask" nodetype="transparencymask" visible="1" opacity="255"/>
+    </layers></layer>
+    <layer uuid="{${ids.inhGroup}}" name="InheritGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${ids.inhBase}}" name="InhBase" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+      <layer uuid="{${ids.inhPaint}}" name="InhPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" alphainherit="1"/>
+    </layers></layer>
+    <layer uuid="{${ids.passGroup}}" name="PassGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="1"><layers>
+      <layer uuid="{${ids.passPaint}}" name="PassPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+      <layer uuid="{${ids.passMask}}" name="IgnoredPassMask" nodetype="transparencymask" visible="1" opacity="255"/>
+    </layers></layer>
+    <layer uuid="{${ids.clippedGroup}}" name="ClippedShadowGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${ids.clippedBase}}" name="ClippedBase" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+      <layer uuid="{${ids.clippedShadow}}" name="ClippedShadow" nodetype="paintlayer" visible="1" opacity="255" compositeop="multiply" alphainherit="1"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
+  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
+  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({
+    version: 2,
+    shadows: [{ id: 's1', shadowLayerUuid: ids.clippedShadow, casterLayerUuids: [ids.clippedBase], receiverLayerUuids: [ids.clippedBase] }],
+  }));
+  const sources = await readCubismSources(root, completedRun('shadow'));
+  const ir = await buildCubismIR(sources, 'hybrid', false);
+  assert.deepEqual(ir.model.parts.map(p => p.name).sort(),
+    ['ClippedShadowGroup', 'InheritGroup', 'MaskGroup', 'OpacityGroup', 'PassGroup', 'PlainGroup']);
+  assert.deepEqual(ir.model.offscreens.map(o => o.name).sort(), ['InheritGroup', 'MaskGroup', 'OpacityGroup']);
+  assert.equal(ir.model.meshes.some(m => m.name === 'IgnoredPassMask'), false);
+  assert.equal(ir.diagnostics.some(d => d.objectId === ids.passMask), false);
+});
+
+test('readCubismSources emits physics approximation diagnostics when group.enabled is omitted', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'astra-cubism-physics-diag-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { partUuid, head, physics } = syntheticHeadFixture();
+  head.source = { document: 'shadow/step01_mask/character-shadowed.kra' };
+  physics.groups[0].inputs = [{ param: 'ParamAngleY', type: 'y', weight: 0.8, scale: 1.5 }];
+  delete physics.groups[0].enabled;
+  const xml = `<DOC><IMAGE width="128" height="128"><layers>
+    <layer uuid="{${partUuid}}" name="hair/bangs" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+  </layers></IMAGE></DOC>`;
+  const angleStep = dirname(nineAxisArtifacts.angleXYDeformers);
+  const physicsStep = dirname(nineAxisArtifacts.headPhysics);
+  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
+  await mkdir(join(root, angleStep), { recursive: true });
+  await mkdir(join(root, physicsStep), { recursive: true });
+  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
+  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
+  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, angleStep, '.completed'), '{}');
+  await writeFile(join(root, nineAxisArtifacts.angleXYDeformers), JSON.stringify(head));
+  await writeFile(join(root, physicsStep, '.completed'), '{}');
+  await writeFile(join(root, nineAxisArtifacts.headPhysics), JSON.stringify(physics));
+  const sources = await readCubismSources(root, completedRun('nine-axis'));
+  const codes = new Set(sources.diagnostics.map(d => d.code));
+  assert.equal(codes.has('PHYSICS_Y_APPROXIMATED'), true);
+  assert.equal(codes.has('PHYSICS_ENGINE_APPROXIMATED'), true);
+});
+
+test('deformer modes (bake vs fit) and parameter range options encode and roundtrip through WASM', async () => {
+  const { partUuid, head } = syntheticHeadFixture();
+  const sources = {
+    document: '',
+    width: 128,
+    height: 128,
+    layers: new Map([[partUuid, { uuid: partUuid, name: 'bangs', nodetype: 'paintlayer', visible: '1', opacity: '255', compositeop: 'normal', parent: '' }]]),
+    head,
+    body: undefined,
+    physics: undefined,
+    shadows: [],
+    diagnostics: [],
+  };
+
+  const standard = preparePoses(sources, 'fit', false);
+  const native = preparePoses(sources, 'fit', true);
+  const stdY = standard.params.find(p => p.runtime_id === 'ParamAngleY')!;
+  const stdZ = standard.params.find(p => p.runtime_id === 'ParamAngleZ')!;
+  const natY = native.params.find(p => p.runtime_id === 'ParamAngleY')!;
+  const natZ = native.params.find(p => p.runtime_id === 'ParamAngleZ')!;
+  assert.deepEqual([stdY.minimum, stdY.maximum, stdZ.minimum, stdZ.maximum], [-30, 30, -30, 30]);
+  assert.deepEqual([natY.minimum, natY.maximum, natZ.minimum, natZ.maximum], [-25, 25, -15, 15]);
+
+  const part = head.parts[0];
+  const samples = lattice(part);
+  const uvs = Array.from({ length: samples.length / 2 }, (_, i) => [
+    (samples[i * 2] - 20) / 60,
+    1 - (samples[i * 2 + 1] - 20) / 80,
+  ] as Point);
+  const idx = meshIndices(part.cols, part.rows);
+  const triangles = Array.from({ length: idx.length / 3 }, (_, i) => [idx[i * 3], idx[i * 3 + 1], idx[i * 3 + 2]] as [number, number, number]);
+  const png = await sharp({ create: { width: 60, height: 80, channels: 4, background: '#e06480ff' } }).png().toBuffer();
+
+  const fitGeo = standard.geometry({ kind: 'head', node: part }, samples, '', false, part.id);
+  const bakeGeo = preparePoses(sources, 'bake', false).geometry({ kind: 'head', node: part }, samples, '', false, part.id);
+  assert.equal(standard.deformers.some(d => d.kind === 'warp'), true);
+  assert.ok(fitGeo.parentId && fitGeo.axes.length === 0);
+  assert.ok(bakeGeo.axes.length > 0 && bakeGeo.forms.length > 0);
+
+  const assetId = randomUUID();
+  const model = {
+    id: randomUUID(),
+    width: 128,
+    height: 128,
+    parameters: standard.params,
+    assets: [{ id: assetId, name: 'bangs', width: 60, height: 80, bytes: png.length }],
+    parts: [],
+    offscreens: [],
+    deformers: standard.deformers,
+    meshes: [{
+      id: randomUUID(),
+      runtimeId: 'ArtMeshBangs',
+      name: 'bangs',
+      partId: '',
+      assetId,
+      ...fitGeo,
+      uvs,
+      triangles,
+      drawOrder: 0,
+      opacity: 1,
+      blend: 'normal',
+      clipBy: [],
+      invertMask: false,
+      morphs: [],
+    }],
+  };
+
+  for (const format of ['cmo3', 'moc3'] as const) {
+    const packed = await runCubismWasm({ operation: 'encode', name: 'fit-case', format, model, allowLoss: true }, [png]);
+    const stats = await runCubismWasm<{ deformers: number; warps?: number; meshes: number }>(
+      { operation: 'roundtrip', name: '', format, allowLoss: false }, [packed.bytes]);
+    assert.equal(stats.meshes, 1);
+    assert.ok(stats.deformers >= 2);
+    if (format === 'moc3') assert.ok((stats.warps ?? 0) >= 1);
+  }
+});
+
+test('packCubismTextures packs multiple textures into power-of-two atlas pages with valid UVs', async () => {
+  const a1 = randomUUID(), a2 = randomUUID(), a3 = randomUUID();
+  const png1 = await sharp({ create: { width: 100, height: 80, channels: 4, background: '#ff0000ff' } }).png().toBuffer();
+  const png2 = await sharp({ create: { width: 150, height: 120, channels: 4, background: '#00ff00ff' } }).png().toBuffer();
+  const png3 = await sharp({ create: { width: 90, height: 60, channels: 4, background: '#0000ffff' } }).png().toBuffer();
+  const ir = atlasTestIr(
+    [
+      { id: a1, name: 'A1', width: 100, height: 80, bytes: png1.length },
+      { id: a2, name: 'A2', width: 150, height: 120, bytes: png2.length },
+      { id: a3, name: 'A3', width: 90, height: 60, bytes: png3.length },
+    ],
+    [a1, a2, a3].map(assetId => ({ assetId })),
+    new Map<string, Uint8Array>([[a1, png1], [a2, png2], [a3, png3]]),
+  );
+
+  await packCubismTextures(ir);
+  assert.equal(ir.model.assets.length, 1);
+  const page = ir.model.assets[0];
+  assert.ok(page.width <= 4096 && page.height <= 4096);
+  assert.equal(page.width & (page.width - 1), 0);
+  assert.equal(page.height & (page.height - 1), 0);
+  assert.equal(ir.pngs.size, 1);
+  for (const mesh of ir.model.meshes) {
+    assert.equal(mesh.assetId, page.id);
+    for (const [u, v] of mesh.uvs) {
+      assert.ok(Number.isFinite(u) && u >= 0 && u <= 1);
+      assert.ok(Number.isFinite(v) && v >= 0 && v <= 1);
+    }
+  }
+});
+
+test('4K atlas with 60 2-axis meshes and BlendShape morphs encodes cleanly in WASM without OOM', async () => {
+  const atlas = await sharp({ create: { width: 4096, height: 4096, channels: 4, background: '#359c90ff' } }).png().toBuffer();
+  const assetId = randomUUID(), paramX = randomUUID(), paramY = randomUUID(), morphId = randomUUID();
+  const xKeys = [-30, 0, 30], yKeys = [-30, 0, 30];
+  const baseVertices: Point[] = [];
+  for (let r = 0; r <= 3; r++) {
+    for (let c = 0; c <= 3; c++) baseVertices.push([-100 + c * 60, -100 + r * 60]);
+  }
+  const idx = meshIndices(3, 3);
+  const triangles = Array.from({ length: idx.length / 3 }, (_, i) => [idx[i * 3], idx[i * 3 + 1], idx[i * 3 + 2]] as [number, number, number]);
+  const uvs = baseVertices.map(([x, y]): Point => [(x + 100) / 256, 1 - (y + 100) / 256]);
+  const forms = xKeys.flatMap(kx => yKeys.map(ky => ({
+    keys: [kx, ky],
+    positions: baseVertices.map(([x, y]): Point => [x + kx * 0.1, y + ky * 0.1]),
+  })));
+  const meshes = Array.from({ length: 60 }, (_, i) => ({
+    id: randomUUID(),
+    runtimeId: `ArtMeshStress_${i}`,
+    name: `Stress_${i}`,
+    partId: '',
+    parentId: '',
+    assetId,
+    vertices: baseVertices,
+    uvs,
+    triangles,
+    drawOrder: i,
+    opacity: 1,
+    blend: 'normal',
+    clipBy: [],
+    invertMask: false,
+    axes: [{ parameter: paramX, keys: xKeys }, { parameter: paramY, keys: yKeys }],
+    forms,
+    morphs: [{
+      parameter: morphId,
+      keys: [-1, 0, 1],
+      baseIndex: 1,
+      positions: [-2, 0, 2].map(value => baseVertices.map((): Point => [0, value])),
+    }],
+  }));
+  const model = {
+    id: randomUUID(),
+    width: 4096,
+    height: 4096,
+    parameters: [
+      { id: paramX, runtime_id: 'ParamAngleX', name: 'X', minimum: -30, maximum: 30, default_value: 0 },
+      { id: paramY, runtime_id: 'ParamAngleY', name: 'Y', minimum: -30, maximum: 30, default_value: 0 },
+      { id: morphId, runtime_id: 'ParamSway', name: 'Sway', minimum: -1, maximum: 1, default_value: 0, kind: 'blend_shape' },
+    ],
+    assets: [{ id: assetId, name: 'Atlas4K', width: 4096, height: 4096, bytes: atlas.length }],
+    parts: [],
+    offscreens: [],
+    deformers: [],
+    meshes,
+  };
+  for (const format of ['cmo3', 'moc3'] as const) {
+    const encoded = await runCubismWasm({ operation: 'encode', name: 'stress-4k', format, model, allowLoss: false }, [atlas]);
+    const stats = await runCubismWasm<{ meshes: number; parameters: number; blendShapes?: number }>(
+      { operation: 'roundtrip', name: '', format, allowLoss: false }, [encoded.bytes]);
+    assert.equal(stats.meshes, 60);
+    assert.equal(stats.parameters, 3);
+    if (format === 'cmo3') assert.equal(stats.blendShapes, 60);
+  }
+});
+
+test('shadows with hidden receivers or casters are hidden without spurious Offscreen isolation', async () => {
+  const [groupId, receiverId, casterId, shadowHiddenRecId, shadowHiddenCastId] = Array.from({ length: 5 }, () => randomUUID());
+  const row = (name: string, nodetype: string, visible: string, parent = '', extra: Record<string, string> = {}) => ({
+    name, nodetype, visible, opacity: '255', compositeop: 'normal', parent, ...extra,
+  });
+  const sources = {
+    document: '',
+    width: 64,
+    height: 64,
+    diagnostics: [],
+    head: undefined,
+    body: undefined,
+    physics: undefined,
+    shadows: [
+      { id: 's-hidden-rec', shadowLayerUuid: shadowHiddenRecId, casterLayerUuids: [casterId], receiverLayerUuids: [receiverId] },
+      { id: 's-hidden-cast', shadowLayerUuid: shadowHiddenCastId, casterLayerUuids: [receiverId], receiverLayerUuids: [casterId] },
+    ],
+    layers: new Map([
+      [receiverId, row('hiddenReceiver', 'paintlayer', '0')],
+      [casterId, row('visibleCaster', 'paintlayer', '1')],
+      [groupId, row('group', 'grouplayer', '1', '', { passthrough: '0' })],
+      [shadowHiddenRecId, row('shadowHiddenRec', 'paintlayer', '1', groupId, { alphainherit: '1', compositeop: 'multiply' })],
+      [shadowHiddenCastId, row('shadowHiddenCast', 'paintlayer', '1', '', { alphainherit: '1', compositeop: 'multiply' })],
+    ]),
+  };
+  const ir = await buildCubismIR(sources, 'bake', false);
+  const meshRec = ir.model.meshes.find(m => m.name === 'shadowHiddenRec')!;
+  const meshCast = ir.model.meshes.find(m => m.name === 'shadowHiddenCast')!;
+  assert.equal(meshRec.opacity, 0);
+  assert.deepEqual(meshRec.clipBy, []);
+  assert.equal(meshRec.rawBlend, undefined);
+  assert.equal(meshCast.opacity, 0);
+  assert.deepEqual(meshCast.clipBy, []);
+  assert.equal(ir.model.offscreens.length, 0);
+  assert.equal(ir.diagnostics.filter(d => d.code === 'EMPTY_CLIPPING_SOURCE').length, 2);
+});
+
+test('mask-only groups drop both their Part and orphan group mask without blocking inspection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'astra-cubism-mask-only-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const [outerId, emptyGroupId, hiddenPaintId, maskId] = Array.from({ length: 4 }, () => randomUUID());
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${outerId}}" name="OuterPaint" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal"/>
+    <layer uuid="{${emptyGroupId}}" name="MaskOnlyGroup" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" passthrough="0"><layers>
+      <layer uuid="{${hiddenPaintId}}" name="HiddenPaint" nodetype="paintlayer" visible="0" opacity="255" compositeop="normal"/>
+      <layer uuid="{${maskId}}" name="OrphanMask" nodetype="transparencymask" visible="1" opacity="255"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  await mkdir(join(root, 'shadow/step01_mask'), { recursive: true });
+  await writeFile(join(root, 'shadow/step01_mask/.completed'), '{}');
+  await writeFile(join(root, 'shadow/step01_mask/character-shadowed.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  await writeFile(join(root, 'shadow/step01_mask/shadows.json'), JSON.stringify({ version: 2, shadows: [] }));
+  const sources = await readCubismSources(root, completedRun('shadow'));
+  assert.equal(sources.diagnostics.some(d => d.code === 'KRA_GROUP_MASK_SAMPLED'), false);
+  const ir = await buildCubismIR(sources, 'bake', false);
+  assert.equal(ir.model.parts.length, 0);
+  assert.equal(ir.model.offscreens.length, 0);
+  assert.deepEqual(ir.model.meshes.map(m => m.name), ['OuterPaint']);
+  const inspected = await runCubismWasm({
+    operation: 'inspect', format: 'cmo3', name: 'mask-only-check', allowLoss: true, model: ir.model,
+  });
+  assert.equal(inspected.diagnostics?.some(d => d.severity === 'blocker'), false);
+});
+
+test('boundary-crossing triangles clip exactly in trimMesh and preserve UVs/morphs in packCubismTextures', async () => {
+  const trimmed = trimMesh(
+    Float32Array.of(-16, 16, 48, -16, 48, 48),
+    Uint32Array.of(0, 1, 2),
+    [0, 0, 32, 32],
+  );
+  assert.ok(trimmed.triangles.length >= 1);
+  for (let i = 0; i < trimmed.uvs.length; i++) {
+    const px = trimmed.samples[i * 2], py = trimmed.samples[i * 2 + 1];
+    const [u, v] = trimmed.uvs[i];
+    assert.ok(px >= 0 && px <= 32 && py >= 0 && py <= 32);
+    assert.ok(Math.abs(u - px / 32) < 1e-12 && Math.abs(v - (1 - py / 32)) < 1e-12);
+  }
+
+  const a1 = randomUUID();
+  const png1 = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#1188aaff' } }).png().toBuffer();
+  const ir = atlasTestIr(
+    [{ id: a1, name: 'Box', width: 100, height: 100, bytes: png1.length }],
+    [{
+      runtimeId: 'ArtMeshClip',
+      name: 'Clip',
+      assetId: a1,
+      vertices: [[0, 0], [100, 0], [100, 100]],
+      uvs: [[-0.5, 0.5], [0.5, 0.5], [0.5, 1]],
+      triangles: [[0, 1, 2]],
+      forms: [{ keys: [0], positions: [[0, 10], [100, 10], [100, 110]] }],
+      morphs: [{ parameter: 'm1', keys: [-1, 0, 1], baseIndex: 1,
+        positions: [[[0, -2], [0, -2], [0, -2]], [[0, 0], [0, 0], [0, 0]], [[0, 2], [4, 2], [4, 6]]] }],
+    }],
+    new Map<string, Uint8Array>([[a1, png1]]),
+  );
+  await packCubismTextures(ir);
+  const mesh = ir.model.meshes[0];
+  const page = ir.model.assets[0];
+  assert.equal(page.width, 128);
+  assert.equal(mesh.forms[0].positions.length, mesh.vertices.length);
+  assert.equal(mesh.morphs[0].positions[2].length, mesh.vertices.length);
+  const edgeIndex = mesh.vertices.findIndex(([px, py]: Point) => Math.abs(px - 50) < 1e-5 && Math.abs(py) < 1e-5);
+  assert.ok(edgeIndex >= 0);
+  assert.ok(Math.abs(mesh.uvs[edgeIndex][0] - 4 / page.width) < 1e-9);
+  assert.ok(Math.abs(mesh.morphs[0].positions[2][edgeIndex][0] - 2) < 1e-9);
+});

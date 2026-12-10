@@ -112,7 +112,7 @@ test('both routes recover dual backgrounds over Gemini/OpenAI protocols without 
         } finally { await route.close(); }
       } else {
         const tool = imageGenerationTool(settings, 'part_simplify', directory)!;
-        const result = await tool.execute({ prompt, input_images: edit ? [reference] : [] }, new AbortController().signal);
+        const result = await tool.execute({ prompt, input_images: edit ? [reference] : [], background: 'transparent' }, new AbortController().signal);
         output = await readFile(JSON.parse((result.contentItems[0] as { text: string }).text).savedPath);
       }
       const image = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -175,7 +175,7 @@ test('Nano fails explicitly with retained raw generation when no reliable solid 
     google_image_base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
     google_image_api_key: 'fixture', google_image_protocol: 'openai' }, root);
   const tool = imageGenerationTool(settings, 'part_simplify', root)!;
-  await assert.rejects(tool.execute({ prompt: '主体透明 PNG', input_images: [] }, new AbortController().signal), Error);
+  await assert.rejects(tool.execute({ prompt: '主体透明 PNG', input_images: [], background: 'transparent' }, new AbortController().signal), Error);
   const [id] = await readdir(join(root, 'image-processing'));
   assert.deepEqual(await sharp(join(root, 'image-processing', id, 'original.png')).raw().toBuffer(), await sharp(png).raw().toBuffer());
 });
@@ -193,7 +193,7 @@ test('second request failures preserve the first image and expose the provider e
     google_image_base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
     google_image_api_key: 'fixture-secret', google_image_protocol: 'openai' }, root);
   await assert.rejects(imageGenerationTool(settings, 'part_simplify', root)!.execute(
-    { prompt: '透明 PNG', input_images: [] }, new AbortController().signal), error => {
+    { prompt: '透明 PNG', input_images: [], background: 'transparent' }, new AbortController().signal), error => {
     assert.ok(error instanceof Error);
     assert.ok(!error.message.includes('fixture-secret'));
     return true;
@@ -221,7 +221,7 @@ test('cancellation during the second call retains the first image and request re
     google_image_api_key: 'fixture', google_image_protocol: 'openai' }, root);
   const controller = new AbortController();
   const rejected = assert.rejects(imageGenerationTool(settings, 'part_simplify', root)!.execute(
-    { prompt: '透明 PNG', input_images: [] }, controller.signal), Error);
+    { prompt: '透明 PNG', input_images: [], background: 'transparent' }, controller.signal), Error);
   await started; controller.abort(new Error('cancelled')); await rejected;
   assert.equal(calls, 2);
   const [id] = await readdir(join(root, 'image-processing')); const directory = join(root, 'image-processing', id);
@@ -271,4 +271,26 @@ test('原生半透明 alpha 原字节保留，不触发第二次请求或缩放'
   assert.ok(!(await readdir(root)).includes('.runtime'));
   const record = JSON.parse(await readFile(join(root, 'normalization.json'), 'utf8'));
   assert.equal(record.nativeAlphaPreserved, true);
+});
+
+test('custom imagegen omission equals explicit auto without invoking Nano 2.1 background processing', async t => {
+  const { root } = await fixture(t);
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#cc22bb' } }).png().toBuffer();
+  const calls: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls.push(JSON.parse(String(init.body)));
+    return Response.json({ data: [{ b64_json: png.toString('base64') }] });
+  });
+  const settings = loadWorkflowEnvironment({ part_simplify_image_model: 'gemini-nano-banana-2.1',
+    google_image_base_url: 'https://fixture.invalid/v1', google_image_api_key: 'fixture', google_image_protocol: 'openai' }, root);
+  const tool = imageGenerationTool(settings, 'part_simplify', root)!;
+  const signal = AbortSignal.timeout(5000);
+  for (const background of [undefined, 'auto']) {
+    const result = await tool.execute({ prompt: 'unaltered brief', input_images: [], ...(background ? { background } : {}) }, signal);
+    const path = JSON.parse((result.contentItems[0] as { text: string }).text).savedPath;
+    assert.deepEqual(await readFile(path), png);
+  }
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(calls[0], { model: 'gemini-nano-banana-2.1', prompt: 'unaltered brief', n: 1, background: 'auto', output_format: 'png' });
 });

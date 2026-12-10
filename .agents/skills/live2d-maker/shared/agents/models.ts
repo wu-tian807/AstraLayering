@@ -106,6 +106,7 @@ export function partStep(section: 'part-layering' | 'clothing-part-layering', ki
 
 export const imageModelProviders = {
   'codex-native': 'codex',
+  'agy-native': 'agv',
   'gpt-image-2.5-sunburst': 'openai',
   'gpt-image-2.5-flare': 'openai',
   'gpt-image-2.6-sunburst': 'openai',
@@ -124,7 +125,7 @@ export function imageModelRules(defaults:Readonly<Record<string,string>>,configu
   return Object.fromEntries(['openai','google'].map(provider=>{const key=`${provider}_image_models`;return [provider,[...new Set([...parseModelPatterns(defaults[key]||'',key),...parseModelPatterns(configured[key]||'',key)])]];})) as ImageModelRules;
 }
 export function imageProvider(model:string,rules?:ImageModelRules):ImageProvider {
-  if(model==='codex-native')return 'codex';
+  if(model==='codex-native'||model==='agy-native')return imageModelProviders[model];
   const selected=rules&&matchModelService<'openai'|'google'>(model,rules,'生图');
   if(selected)return selected;
   if(Object.hasOwn(imageModelProviders,model))return imageModelProviders[model as keyof typeof imageModelProviders];

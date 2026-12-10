@@ -30,6 +30,11 @@
           "maximum": 100
         }
       }
+    },
+    "imagePath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "可选：原生生图在本轮正式返回的 PNG 路径；自定义生图省略此参数"
     }
   }
 }

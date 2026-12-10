@@ -14,11 +14,13 @@ import { genaiGateway } from './agv-gateway.ts';
 import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
 import { claudeGateway } from '../../patches/claude/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
+import { validateImageSelection } from './images.ts';
+import { agyImageDelivery } from './agy-images.ts';
 import { AgvTurn } from './agv-turn.ts';
 import { createMcpBridge } from './mcp.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import { validateModelReasoningEffort, type AgentModel, type Harness } from './models.ts';
-import type { AgentTask, AgentResult, AgentOptions } from './dispatcher.ts';
+import type { AgentTask, AgentResult, AgentOptions, GeneratedImage } from './dispatcher.ts';
 import { AgentCallError } from './runtime.ts';
 import { agentCallError } from '../harness/diagnostics.ts';
 import { errorDetails, errorMessage } from './errors.ts';
@@ -87,10 +89,28 @@ async function syncMacKeychains(targetHome: string, sourceHome?: string): Promis
   await symlink(source, target, 'dir');
 }
 
+export async function verifyAgySubscriptionLogin(executable: string, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const check = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+  const child = spawn(executable, ['login', '--status'], { cwd, env, stdio: 'ignore', detached: process.platform !== 'win32' });
+  const abort = () => stopCliProcess(child, true);
+  check.addEventListener('abort', abort, { once: true });
+  try {
+    if (check.aborted) abort();
+    const signedIn = await new Promise<boolean>(resolve => {
+      child.once('error', () => resolve(false));
+      child.once('close', code => resolve(code === 0));
+    });
+    signal.throwIfAborted();
+    if (!signedIn || check.aborted) throw agentCallError('当前 AGY 环境没有可验证的账号登录；请用原版 agy 登录。', '原生生图未启动', 'invalidOutput');
+  } finally { check.removeEventListener('abort', abort); }
+}
+
 export async function runCliTask(task: AgentTask, model: AgentModel, settings: WorkflowEnvironment, options: AgentOptions,
   signal: AbortSignal, resumed?: string): Promise<AgentResult> {
   validateModelReasoningEffort(model, task.step ?? task.name);
   validateProviderModel(settings.providers, model, task.step ?? task.name);
+  if (task.step && settings.stepImages[task.step] === 'agy-native') validateImageSelection(settings, task.step, model);
   const executable = await cliExecutable(settings, model.harness);
   const root = resolve(options.logDirectory || join(task.cwd || options.cwd!, 'agents'));
   const paths = await prepareWorkspace(task, options.cwd!);
@@ -109,6 +129,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
   let refusal: string | undefined;
   // Tool calls this turn made: Claude's tool_use items, AGV's tool steps.
   let toolCalls = 0;
+  const images: GeneratedImage[] = [];
   const agvTurn = model.harness === 'agv' ? new AgvTurn() : undefined;
   try {
     const records = await readSessions(root);
@@ -170,6 +191,9 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         await syncCredential(data, join(settings.env.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
       }
     }
+    if (model.harness === 'agv' && task.step && agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native') {
+      await verifyAgySubscriptionLogin(executable, cwd, processEnv, signal);
+    }
     const authSettings = join(log.directory, 'auth-settings.json');
     let userSettings: any = {};
     try { if (model.harness === 'claude') userSettings = JSON.parse(await readFile(join(settings.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')); }
@@ -188,7 +212,13 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         throw new Error('统一 Claude 网关使用 Anthropic Messages，与当前启用的云平台路由不兼容；请清空统一连接配置以复用原路由，或关闭对应云平台设置。');
       }
     }
-    mcpServer = await createMcpBridge(task.tools || [], signal, event => log.recordProtocol(event));
+    const nativeImage = model.harness === 'agv' && task.step && agentImageGeneration(task.step) &&
+      settings.stepImages[task.step] === 'agy-native' ? await agyImageDelivery(workspace, data, async image => {
+        await task.onImageSaved?.(image);
+        images.push(image);
+      }) : undefined;
+    const turnTools = [...task.tools || [], ...(nativeImage ? [nativeImage.tool] : [])];
+    mcpServer = await createMcpBridge(turnTools, signal, event => log.recordProtocol(event));
     const layering = model.harness === 'claude' ? { ...mcpServer.config, alwaysLoad: true } : mcpServer.config;
     const mcp = { mcpServers: { layering } };
     const budget = imageBudget(env, model.harness);
@@ -331,8 +361,13 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         options.progress?.(`[${task.name}] 本轮最终已完成；此前错误与恢复过程已保留在记录中。`);
       }
       await options.onEvent?.({ type: 'item.completed', item: { type: 'agent_message', id: randomUUID(), text } });
-      await log.finish({ status: 'completed', threadId: threadId || null, usage: final.usage || null, finalResponse: text, images: [], processExitCode, cliStatus: final.status });
-      return { text, images: [], threadId, logDirectory: log.directory };
+      let delivered = images;
+      if (nativeImage && task.checkResult) {
+        try { delivered = task.checkResult(text, images); }
+        catch (error) { throw agentCallError(error, 'AGY 未交付有效生图产物', 'invalidOutput'); }
+      }
+      await log.finish({ status: 'completed', threadId: threadId || null, usage: final.usage || null, finalResponse: text, images: delivered, processExitCode, cliStatus: final.status });
+      return { text, images: delivered, threadId, logDirectory: log.directory };
     } finally { signal.removeEventListener('abort', abort); abort(); await close; if (killTimer) clearTimeout(killTimer); await nativeLog?.close(); }
   } catch (error) {
     const reported = error instanceof AgentCallError ? error : new AgentCallError(errorMessage(error, String(error)), 'localError', { cause: error });

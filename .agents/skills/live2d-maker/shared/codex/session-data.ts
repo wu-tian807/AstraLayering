@@ -58,6 +58,41 @@ export async function codexAuthenticationSource(source: NodeJS.ProcessEnv): Prom
     dynamic: typeof selected?.auth?.command === 'string' };
 }
 
+export async function verifyCodexSubscriptionProvider(
+  env: NodeJS.ProcessEnv, profile: NodeJS.ProcessEnv, config: Record<string, unknown>, overrides: readonly string[] = [],
+): Promise<void> {
+  const fail = () => { throw new Error('codex-native 需要有效的 ChatGPT 订阅路线；不得使用 API Key、网关或 provider 覆盖。'); };
+  if (['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CHATGPT_BASE_URL', 'LAYERING_IMAGE_BASE_URL', 'LAYERING_IMAGE_API_KEY']
+      .some(key => env[key]?.trim())) fail();
+  const blocked = (key: string, value: unknown) => {
+    key = key.replace(/['"]/g, '').trim();
+    if (key === 'model_provider') return value !== 'openai';
+    return ['openai_base_url', 'chatgpt_base_url', 'image_generation_provider', 'image_generation'].includes(key)
+      || key === 'model_providers' || key === 'model_providers.openai' || key.startsWith('model_providers.openai.')
+      || key.startsWith('model_providers[openai]')
+      || key.startsWith('image_generation.provider');
+  };
+  if (Object.entries(config).some(([key, value]) => blocked(key, value))) fail();
+  for (const arg of overrides) {
+    const index = arg.indexOf('=');
+    const key = index === -1 ? arg : arg.slice(0, index);
+    if (blocked(key, arg.slice(index + 1).trim().replace(/^['"]|['"]$/g, ''))) fail();
+  }
+  // The child runs with an isolated, copied profile. Guard the host profile too
+  // so a built-in alternate provider cannot be lost during that copy.
+  const homes = new Set([env.CODEX_HOME, profile.CODEX_HOME || join(homedir(), '.codex')]);
+  for (const home of homes) {
+    if (!home) continue;
+    let settings;
+    try { settings = parseToml(await readFile(join(home, 'config.toml'), 'utf8')); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
+    if (settings.model_provider !== undefined && settings.model_provider !== 'openai') fail();
+    if (settings.model_providers && typeof settings.model_providers === 'object' && 'openai' in settings.model_providers) fail();
+    if (settings.openai_base_url || settings.chatgpt_base_url || settings.image_generation_provider ||
+        (settings.image_generation && typeof settings.image_generation === 'object' && 'provider' in settings.image_generation)) fail();
+  }
+}
+
 export async function codexSessionEnvironment(data: string, source: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
   const directory = join(data, 'codex');
   await mkdir(directory, { recursive: true, mode: 0o700 });

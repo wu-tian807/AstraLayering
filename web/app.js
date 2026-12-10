@@ -12,6 +12,7 @@ import { RigPreview } from './rig-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
 import { groupStepId, stepNeedsRecovery } from './step-paths.js';
+import { openCubismExport } from './cubism-export-dialog.js';
 const headPreview = new RigPreview('nine-axis');
 const bodyPreview = new RigPreview('body-nine-axis');
 
@@ -306,7 +307,7 @@ const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(t
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
 function stepToolbar() {
  if(!state.name)return '';
- const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="下载正式产物、完整流程预览与报告；不包含过程文件">导出成果</a>`:'';
+ const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="下载正式产物、完整流程预览与报告；不包含过程文件">导出成果</a><button type="button" class="button" data-cubism-export>导出 Cubism</button>`:'';
  const targets=stepTargets(),busy=data.runnerAlive||data.lockHeld;
  if(busy)return `<div class="step-toolbar" role="group" aria-label="任务控制"><button class="button" data-action="stop" title="${data.canStop?'停止运行，保留产物与续跑记录（命令行 --stop）':'当前运行未提供可用的停止入口'}" ${data.canStop?'':'disabled'}>${icon('stop')}停止</button></div>`;
  const allowed=action=>action==='continue'||recoverySteps(targets,action).length>0;
@@ -1058,6 +1059,9 @@ function onText(x,y) {
  return [...range.getClientRects()].some(box=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom);
 }
 function bind() {
+ document.querySelectorAll('[data-cubism-export]').forEach(button => {
+  button.onclick = () => openCubismExport(taskParams(), state.name, toast);
+ });
  const select=document.querySelector('#task-select');
  if(select)select.onchange=async()=>{
   state.name=select.value;rememberTask(state.directory,state.name);

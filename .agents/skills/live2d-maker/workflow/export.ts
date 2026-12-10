@@ -70,7 +70,7 @@ type Entry = { source?: string; bytes?: Buffer };
 export type ExportManifest = { version: 1; format: 'live2d-export'; name: string; status: 'completed'; exportedAt: string;
   files: Record<string, { bytes: number; sha256: string }>; warnings: string[] };
 
-async function sourceFile(root: string, path: string): Promise<string | undefined> {
+export async function sourceFile(root: string, path: string): Promise<string | undefined> {
   const target = resolve(root, path);
   if (!inside(root, target)) throw new Error('导出文件不在任务目录内：' + path);
   let current = root;

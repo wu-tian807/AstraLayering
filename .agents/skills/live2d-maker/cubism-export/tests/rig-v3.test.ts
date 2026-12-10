@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { strToU8, zipSync } from 'fflate';
+import sharp from 'sharp';
+import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
+import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
+import { prepareRigPoses } from '../rig-poses.ts';
+import { readCubismSources, type Diagnostic } from '../sources.ts';
+import { runCubismWasm } from '../wasm-runner.ts';
+
+test('completed v3 KRA, group masking, native parameters and physics reach the Cubism encoder', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-v3-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const step = 'nine-axis/step14_head-cubism-v3';
+  const [group, hair, mask] = [randomUUID(), randomUUID(), randomUUID()];
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${group}}" name="Group" nodetype="grouplayer"><layers>
+      <layer uuid="{${mask}}" name="Group Mask" nodetype="transparencymask"/>
+      <layer uuid="{${hair}}" name="Hair" nodetype="paintlayer"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  const shift = (x: number): NodePoseForm => ({ cols: 1, rows: 1, points: [[x, 0], [64 + x, 0], [x, 64], [64 + x, 64]] });
+  const snapshot: StepSnapshot = {
+    ...parseRigCatalog(xml),
+    deformers: { version: 3, kind: 'deformer-tree',
+      deformers: [{ id: 'head', kind: 'warp', bbox: [0, 0, 64, 64], parent: null }],
+      parents: { [hair]: 'head' },
+    },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamAngleX', min: -30, max: 25, default: 0 },
+        { id: 'ParamHairSway', min: -2, max: 6, default: 1 },
+        { id: 'ParamHairLift', min: -2, max: 6, default: 0 },
+      ],
+      bindings: [
+        { id: 'turn', mode: 'primary', source: 'motion', axes: [{ parameterId: 'ParamAngleX', keys: [0, 25] }],
+          keyforms: { '0': 'rest', '1': 'turn' } },
+        { id: 'sway', mode: 'blend', source: 'motion', axes: [{ parameterId: 'ParamHairSway', keys: [-2, 1, 3, 6] }],
+          baseKeyIndex: 1, keyforms: { '0': 'left', '1': 'rest', '2': 'middle', '3': 'right' } },
+        { id: 'lift', mode: 'blend', source: 'motion', axes: [{ parameterId: 'ParamHairLift', keys: [-2, 0, 3, 6] }],
+          baseKeyIndex: 1, keyforms: { '0': 'left', '1': 'rest', '2': 'middle', '3': 'right' } },
+      ],
+    },
+    forms: new Map([['motion', { version: 1, kind: 'form-group', id: 'motion',
+      poses: { turn: { head: shift(4) }, left: { [hair]: shift(-3) }, middle: { [hair]: shift(2) }, right: { [hair]: shift(5) } },
+    }]]),
+    physics: {
+      version: 2, kind: 'physics3', fps: 60,
+      groups: [{
+        id: 'fringe', normalization: {
+          position: { minimum: -3, default: 0, maximum: 3 }, angle: { minimum: -20, default: 0, maximum: 20 },
+        },
+        inputs: [{ param: 'ParamAngleX', type: 'angle', weight: 60 }, { param: 'ParamAngleX', type: 'y', weight: 20 }],
+        outputs: [{ param: 'ParamHairSway', vertexIndex: 1, type: 'angle', scale: 3, weight: 80 }],
+        vertices: [
+          { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
+          { position: [0, 8], mobility: 0.8, delay: 1, acceleration: 0.7, radius: 8 },
+        ],
+      }],
+    },
+  };
+  await mkdir(join(root, step), { recursive: true });
+  const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
+  const document = join(root, step, 'character.kra');
+  await writeFile(document, zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
+  await saveStepSnapshot(root, step, snapshot);
+  const sources = await readCubismSources(root, {
+    version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
+    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
+  });
+  assert.equal(sources.document, document);
+  assert.ok(sources.rig);
+  const ir = await buildCubismIR(sources, 'hybrid', false);
+  const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
+  const maskMesh = ir.model.meshes.find(mesh => mesh.name === 'Group Mask')!;
+  assert.equal(ir.model.offscreens[0].masks[0], maskMesh.id);
+  const target = { bounds: [0, 0, 64, 64] as const, paintBounds: [0, 0, 64, 64] as const, hidden: false };
+  // Use the material pass with known KRA bounds, independent of a local Krita install.
+  const poses = prepareRigPoses(sources.rig, [], 'bake');
+  ir.model.parameters = poses.parameters;
+  ir.model.physics = poses.physics?.persistent;
+  poses.bake(new Map([
+    [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: hairMesh, groupMask: false }],
+    [mask, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: maskMesh, groupMask: true, anchor: hair, hidden: true }],
+  ]), true);
+  const angleAxis = hairMesh.axes.findIndex(axis => axis.parameter === poses.parameters[0].id);
+  const swayAxis = hairMesh.axes.findIndex(axis => axis.parameter === poses.parameters[1].id);
+  assert.equal(poses.parameters[1].default_value, 1);
+  assert.ok(swayAxis >= 0);
+  const turned = (form: { keys: number[] }) => form.keys[angleAxis] === 25 && form.keys[swayAxis] === 1;
+  const movedHair = hairMesh.forms.find(turned)!;
+  const movedMask = maskMesh.forms.find(turned)!;
+  assert.deepEqual(movedHair.positions[0], [-28, 32]);
+  assert.deepEqual(movedMask.positions[0], movedHair.positions[0]);
+  assert.deepEqual(hairMesh.morphs[0].keys, [-2, 0, 3, 6]);
+  assert.equal(hairMesh.morphs[0].baseIndex, 1);
+  assert.equal(poses.physics?.wire.PhysicsSettings[0].Input[1].Type, 'Y');
+  for (const asset of ir.model.assets) asset.bytes = png.length;
+  const textures = ir.model.assets.map(() => png);
+  const request = { name: 'physics', model: ir.model, allowLoss: true };
+  const cmo = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
+  assert.ok(cmo.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
+  const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number }>(
+    { operation: 'roundtrip', format: 'cmo3', name: '', allowLoss: false }, [cmo.bytes],
+  );
+  assert.deepEqual(cmoRead.physicsGroups, [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
+  assert.equal(cmoRead.blendShapes, 2);
+  const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
+  assert.ok(moc.bytes.length);
+});
+
+test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [0, 1000]', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-order-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const step = 'nine-axis/step14_head-cubism-v3';
+  const fillerIds = Array.from({ length: 13 }, () => randomUUID());
+  const [group, face, bangs] = [randomUUID(), randomUUID(), randomUUID()];
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${bangs}}" name="Bangs" nodetype="paintlayer"/>
+    <layer uuid="{${group}}" name="FaceGroup" nodetype="grouplayer" opacity="200"><layers>
+      <layer uuid="{${face}}" name="Face" nodetype="paintlayer"/>
+    </layers></layer>
+    ${fillerIds.map((id, i) => `<layer uuid="{${id}}" name="Base${i}" nodetype="paintlayer"/>`).join('\n    ')}
+  </layers></IMAGE></DOC>`;
+  const shift = (x: number): NodePoseForm => ({ cols: 1, rows: 1, points: [[x, 0], [64 + x, 0], [x, 64], [64 + x, 64]] });
+  const snapshot: StepSnapshot = {
+    ...parseRigCatalog(xml),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+        { id: 'ParamHairSway', min: -1, max: 1, default: 0 },
+      ],
+      bindings: [
+        { id: 'turn', mode: 'primary', source: 'motion', axes: [{ parameterId: 'ParamAngleX', keys: [0, 30] }],
+          keyforms: { '0': 'rest', '1': 'turn' } },
+        { id: 'sway', mode: 'blend', source: 'motion', axes: [{ parameterId: 'ParamHairSway', keys: [-1, 0, 1] }],
+          baseKeyIndex: 1, keyforms: { '0': 'swayNeg', '1': 'rest', '2': 'swayPos' } },
+      ],
+    },
+    forms: new Map([['motion', { version: 1, kind: 'form-group', id: 'motion',
+      poses: {
+        turn: { [bangs]: { ...shift(4), drawOrder: 2100 } },
+        swayNeg: { [bangs]: shift(-3) },
+        swayPos: { [bangs]: shift(3) },
+      },
+    }]]),
+  };
+  await mkdir(join(root, step), { recursive: true });
+  const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
+  await writeFile(join(root, step, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
+  await saveStepSnapshot(root, step, snapshot);
+  const sources = await readCubismSources(root, {
+    version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
+    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
+  });
+  const ir = await buildCubismIR(sources, 'hybrid', false);
+  const offscreenPart = ir.model.parts.find(part => part.name === 'FaceGroup')!;
+  const faceMesh = ir.model.meshes.find(mesh => mesh.name === 'Face')!;
+  const bangsMesh = ir.model.meshes.find(mesh => mesh.name === 'Bangs')!;
+  assert.ok(faceMesh.drawOrder < offscreenPart.draw_order && offscreenPart.draw_order < bangsMesh.drawOrder);
+  assert.ok([offscreenPart.draw_order, faceMesh.drawOrder, bangsMesh.drawOrder].every(
+    order => Number.isInteger(order) && order >= 0 && order <= 1000,
+  ));
+
+  const poses = prepareRigPoses(sources.rig!, [], 'bake');
+  ir.model.parameters = poses.parameters;
+  offscreenPart.draw_order = sources.rig!.layers.find(layer => layer.uuid === group)!.order * 100;
+  const targets = new Map(ir.model.meshes.map(mesh => {
+    const uuid = mesh.runtimeId.replace(/^ArtMesh_/, '').replace(
+      /^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5',
+    );
+    return [uuid, {
+      mesh, bounds: [0, 0, 64, 64] as [number, number, number, number],
+      paintBounds: [0, 0, 64, 64] as [number, number, number, number],
+      hidden: false, groupMask: false,
+    }];
+  }));
+  poses.bake(targets, true);
+  normalizeDrawOrders(ir.model.parts, ir.model.meshes, ir.diagnostics);
+
+  const turnedForm = bangsMesh.forms.find(form => form.keys[0] === 30)!;
+
+  for (const part of ir.model.parts) {
+    assert.ok(Number.isInteger(part.draw_order) && part.draw_order >= 0 && part.draw_order <= 1000);
+  }
+  for (const mesh of ir.model.meshes) {
+    assert.ok(Number.isInteger(mesh.drawOrder) && mesh.drawOrder >= 0 && mesh.drawOrder <= 1000);
+    for (const form of mesh.forms) {
+      assert.ok(form.drawOrder !== undefined && Number.isInteger(form.drawOrder) && form.drawOrder >= 0 && form.drawOrder <= 1000);
+    }
+  }
+  assert.ok(faceMesh.drawOrder < offscreenPart.draw_order);
+  assert.ok(offscreenPart.draw_order < bangsMesh.drawOrder);
+  assert.ok(bangsMesh.drawOrder < turnedForm.drawOrder!);
+
+  for (const asset of ir.model.assets) asset.bytes = png.length;
+  const textures = ir.model.assets.map(() => png);
+  const request = { name: 'order-check', model: ir.model, allowLoss: true };
+  const cmo = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
+  const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
+  assert.ok(!cmo.diagnostics?.some(item => item.code === 'FRACTIONAL_DRAW_ORDER'));
+  assert.ok(!moc.diagnostics?.some(item => item.code === 'FRACTIONAL_DRAW_ORDER'));
+});
+
+test('normalizeDrawOrders preserves in-range values, prevents affine collisions, and warns over 1001 distinct values', () => {
+  const diagnostics: Diagnostic[] = [];
+  const untouchedParts = [{ draw_order: 0 }, { draw_order: 500 }, { draw_order: 1000 }];
+  const untouchedMeshes = [{ drawOrder: 250, forms: [{ keys: [0], positions: [], drawOrder: 750 }] }];
+  normalizeDrawOrders(untouchedParts, untouchedMeshes, diagnostics);
+  assert.deepEqual(untouchedParts.map(p => p.draw_order), [0, 500, 1000]);
+  assert.equal(untouchedMeshes[0].drawOrder, 250);
+  assert.equal(untouchedMeshes[0].forms[0].drawOrder, 750);
+  assert.equal(diagnostics.length, 0);
+
+  const clusteredParts = [{ draw_order: 0 }, { draw_order: 10000 }];
+  const clusteredMeshes = [{ drawOrder: 10001, forms: [{ keys: [0], positions: [], drawOrder: 20000 }] }];
+  normalizeDrawOrders(clusteredParts, clusteredMeshes, diagnostics);
+  const clusteredOrders = [
+    clusteredParts[0].draw_order,
+    clusteredParts[1].draw_order,
+    clusteredMeshes[0].drawOrder,
+    clusteredMeshes[0].forms[0].drawOrder!,
+  ];
+  assert.ok(clusteredOrders.every(v => Number.isInteger(v) && v >= 0 && v <= 1000));
+  assert.ok(clusteredOrders.every((v, i) => i === 0 || v > clusteredOrders[i - 1]));
+  assert.equal(diagnostics.length, 0);
+
+  const denseParts = Array.from({ length: 1051 }, (_, i) => ({ draw_order: i }));
+  normalizeDrawOrders(denseParts, [], diagnostics);
+  const denseOrders = denseParts.map(p => p.draw_order);
+  assert.ok(denseOrders.every((v, i) => Number.isInteger(v) && v >= 0 && v <= 1000 && (i === 0 || v >= denseOrders[i - 1])));
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].code, 'DRAW_ORDER_COMPRESSED');
+  assert.equal(diagnostics[0].severity, 'loss');
+});

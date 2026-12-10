@@ -22,9 +22,10 @@ test('姿态与衣服提示词展开输入图片路径',()=>{
       join(root,'part-layering','references','base-subject.png'),
     ]],
   ] as const){
-    const prompt=stepKnowledge(section,step).render('main',{width:'24',height:'32',input:join(root,'input.png')},{taskRoot:root});
+    const prompt=stepKnowledge(section,step).render('main',{width:'24',height:'32',input:join(root,'input.png'),image_generation_tool_name:'fixture-image-tool'},{taskRoot:root});
     assert.doesNotMatch(prompt,/\{[a-z_]+\}/);
     for(const input of inputs) assert.ok(prompt.includes(input), input);
+    if (section === 'clothing-part-layering') assert.ok(prompt.includes('fixture-image-tool'));
   }
 });
 test('外层 CLI 与背景适配也由 Markdown 声明替换位置',()=>{

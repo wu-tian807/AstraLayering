@@ -159,3 +159,21 @@ pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "
 包内保留正式 KRA、PNG、流程预览、报告及完成标记。报告保留正文，内嵌的检查图从报告中移除，步骤指定的正式预览单独保留。`manifest.json` 记录包内成果路径、字节数和 SHA-256。`--json` 返回 `output`、`files`、`bytes` 和 `warnings`。`files` 计入清单，`bytes` 是清单所列成果的字节总数。
 
 解压后，把工作台追踪目录切到任务文件夹的上一级即可浏览。继续制作使用原任务目录。
+
+### 导出 Cubism
+
+在任务页选择「导出 Cubism」，或在本技能目录运行以下命令。编辑器工程和运行时包面向 Cubism 5.3 及以上版本。工作台使用全局设置中的 Krita，CLI 使用任务记录的 Krita，也可通过 `--krita` 指定。
+
+```sh
+pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --inspect-only --json
+pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --output "/绝对路径/my-character.cmo3"
+pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --format moc3 --output "/绝对路径/my-character.zip"
+```
+
+预检读取已完成的模型、物理和 KRA 元数据。出现转换损失时，核对诊断后用 `--allow-loss` 或工作台中的确认按钮继续。阻塞项须修正后才能导出。CLI 默认写入当前目录。`--format moc3` 的输出可指定 ZIP 或新目录。
+
+默认 `--deformer-mode hybrid` 保留旋转变形器，简单变形可拟合为 Warp，其余采样为 ArtMesh 关键形。`bake` 使用 ArtMesh 烘焙，`fit` 扩大 Warp 拟合范围。`--keep-native-ranges` 保留源参数区间。Cubism 工程保留可编辑部件、网格、变形器和参数。需要修改源画时使用任务内保存的 KRA。
+
+已完成的 v3 Rig 快照采用 ArtMesh 烘焙，保留源参数区间，并将摆锤配置写入 Cubism 的物理设置。预检会报告 `.cmo3` 中省略的 Y 平移通道。运行时 ZIP 附带完整的 `.physics3.json`，并随源快照交付可用的 `.vtube.json`。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
+
+物理摆锤、垂直运动、组蒙版和程序化阴影可能产生近似，见预检。动态光照和自动轴联动由原工作台预览提供。Cubism FREE 版的模型与图集数量上限也适用于导出的工程，超过上限的工程需要相应版本才能保存或再次导出。
