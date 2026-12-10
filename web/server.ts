@@ -185,6 +185,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
   const thumbnails = new SVGThumbnails();
   const kraPreviews = new KRAPreviews();
   const rigMaterials = new RigMaterials(studioKrita, rigExporter);
+  const rigSnapshotJson = new WeakMap<object, Buffer>();
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost'), path = url.pathname;
     const requestDir = settings.directory;
@@ -446,25 +447,31 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
         const { directory } = await studioFolder(url.searchParams.get('folder') ?? '');
         if (path.endsWith('/snapshot')) {
           const built = await rigMaterials.get(directory, url.searchParams.get('step') ?? '.');
-          json({
-            key: built.key,
-            version: built.version,
-            stepDir: built.stepDir,
-            document: built.document,
-            canvas: built.canvas,
-            layers: built.snapshot.layers,
-            deformers: built.snapshot.deformers,
-            parameters: built.snapshot.parameters,
-            forms: Object.fromEntries(built.snapshot.forms),
-            physics: built.snapshot.physics ?? null,
-            vtube: built.snapshot.vtube ?? null,
-            textures: Object.fromEntries(
-              [...built.textures.keys()].map(uuid => [
-                uuid,
-                './api/studio/rig/texture?' + new URLSearchParams({ folder: directory, key: built.key, uuid }),
-              ]),
-            ),
-          });
+          let body = rigSnapshotJson.get(built);
+          if (!body) {
+            body = Buffer.from(JSON.stringify({
+              key: built.key,
+              version: built.version,
+              stepDir: built.stepDir,
+              document: built.document,
+              canvas: built.canvas,
+              layers: built.snapshot.layers,
+              deformers: built.snapshot.deformers,
+              parameters: built.snapshot.parameters,
+              forms: Object.fromEntries(built.snapshot.forms),
+              physics: built.snapshot.physics ?? null,
+              vtube: built.snapshot.vtube ?? null,
+              textures: Object.fromEntries(
+                [...built.textures.keys()].map(uuid => [
+                  uuid,
+                  './api/studio/rig/texture?' + new URLSearchParams({ folder: directory, key: built.key, uuid }),
+                ]),
+              ),
+            }));
+            rigSnapshotJson.set(built, body);
+          }
+          response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.byteLength });
+          response.end(body);
           return;
         }
         const file = rigMaterials.texture(directory, url.searchParams.get('key') ?? '', url.searchParams.get('uuid') ?? '');

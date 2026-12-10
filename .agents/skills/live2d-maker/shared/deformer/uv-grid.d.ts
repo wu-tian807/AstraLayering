@@ -19,6 +19,56 @@ export function warpExtrapBasis(points: Grid, cols: number, rows: number): WarpB
 export function warpPointUV(points: Grid, cols: number, rows: number, u: number, v: number, quad?: boolean): Vec2;
 export { warpPointUV as sampleGridUV };
 export function warpPoints(points: Grid, cols: number, rows: number, uvs: ArrayLike<number>, quad?: boolean): Float32Array;
+export function accumulateBlendedWarp(
+  sumP: ArrayLike<number>,
+  cols: number,
+  rows: number,
+  uvs: ArrayLike<number>,
+  quad: boolean,
+  sumW: number,
+  base: ArrayLike<number>,
+  accum: Float64Array,
+  len?: number,
+): void;
+export function accumulateTermWarp(
+  pts: ArrayLike<number>,
+  cols: number,
+  rows: number,
+  uvs: ArrayLike<number>,
+  quad: boolean,
+  weight: number,
+  base: ArrayLike<number>,
+  accum: Float64Array,
+  len?: number,
+): void;
+export function accumulateBlendedWarpBbox(
+  sumP: ArrayLike<number>,
+  cols: number,
+  rows: number,
+  left: number,
+  top: number,
+  invW: number,
+  invH: number,
+  quad: boolean,
+  sumW: number,
+  base: ArrayLike<number>,
+  accum: Float64Array,
+  len: number,
+): void;
+export function accumulateTermWarpBbox(
+  pts: ArrayLike<number>,
+  cols: number,
+  rows: number,
+  left: number,
+  top: number,
+  invW: number,
+  invH: number,
+  quad: boolean,
+  weight: number,
+  base: ArrayLike<number>,
+  accum: Float64Array,
+  len: number,
+): void;
 export function evaluateWarpPoint(restBbox: Bounds, posedPoints: Grid, cols: number, rows: number, px: number, py: number, quad?: boolean): Vec2;
 /** With exact enabled, requires lossless piecewise reproduction across the [0, 1]^2 lattice domain. */
 export function resampleGrid(points: Grid, fromCols: number, fromRows: number, toCols: number, toRows: number, optionsOrQuad?: boolean | { quad?: boolean; exact?: boolean }): Float32Array;

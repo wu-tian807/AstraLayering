@@ -9,6 +9,8 @@ export interface EvaluateOptions {
   /** Evaluate world positions for hidden or disabled meshes. Glue still requires visible, enabled ends. */
   includeHiddenGeometry?: boolean;
   physicsRuntime?: PhysicsRuntime;
+  /** Caller guarantees it will not mutate returned uvs/indices or static rest positions. */
+  readonlyBuffers?: boolean;
 }
 export interface RigEvaluator {
   /** Drawables are in ascending draw order with stable catalog order on ties. */

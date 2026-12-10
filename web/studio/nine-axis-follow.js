@@ -29,18 +29,28 @@ export class NineAxisFollow {
     this.lastPointer = null;
     this.lastTime = undefined;
     this.blurred = false;
+    this.abortController = new AbortController();
+    const { signal } = this.abortController;
 
-    document.addEventListener('pointermove', event => this.pointerMove(event), { passive: true });
+    document.addEventListener('pointermove', event => this.pointerMove(event), { passive: true, signal });
     for (const event of ['pointerdown', 'pointercancel']) {
-      document.addEventListener(event, () => this.stop(), { capture: true, passive: true });
+      document.addEventListener(event, () => this.stop(), { capture: true, passive: true, signal });
     }
-    document.documentElement?.addEventListener('mouseleave', () => this.stop(), { passive: true });
+    document.documentElement?.addEventListener('mouseleave', () => this.stop(), { passive: true, signal });
     document.addEventListener('focusin', event => {
       if (headRollInputBlocked(event.target)) this.stop();
-    });
-    window.addEventListener('blur', () => { this.blurred = true; this.stop(); });
-    window.addEventListener('focus', () => { this.blurred = false; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); });
+    }, { signal });
+    window.addEventListener('blur', () => { this.blurred = true; this.stop(); }, { signal });
+    window.addEventListener('focus', () => { this.blurred = false; }, { signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.stop(); }, { signal });
+  }
+
+  dispose() {
+    this.stop();
+    this.abortController.abort();
+    this.owner = null;
+    this.vtubeDoc = null;
+    this.mapper = null;
   }
 
   setVTube(doc, parametersDoc = null) {

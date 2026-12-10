@@ -729,4 +729,20 @@ test('round-2 edge regressions: exact triangle resampling, inverse root disambig
     { ...params, bindings: [binding('rot', 'badRot')] },
     { formGroups: new Map([['badRot', group('badRot', { mesh: { rotation: { angle: 30 } } })]]), layers: ['mesh'] },
   ), 'TARGET_TYPE');
+
+  // 9. IEEE-754 boundary rounding (u < 1 where u * cols === cols) never reads out of bounds or emits NaN,
+  // and sparse flat pose.points never accept inherited Array.prototype elements.
+  const uNearOne = 1 - Number.EPSILON / 2;
+  const twoByTwo = buildRestLattice([0, 0, 100, 200], 2, 2);
+  const nearEdge = warpPoints(twoByTwo, 2, 2, new Float64Array([uNearOne, uNearOne]), true);
+  assert.ok(Number.isFinite(nearEdge[0]) && Number.isFinite(nearEdge[1]));
+  assert.ok(Math.abs(nearEdge[0] - 100) < 1e-4 && Math.abs(nearEdge[1] - 200) < 1e-4);
+  const sparseFlat: number[] = new Array(8);
+  sparseFlat[0] = 0; sparseFlat[2] = 1; sparseFlat[3] = 0; sparseFlat[4] = 0; sparseFlat[5] = 1; sparseFlat[6] = 1; sparseFlat[7] = 1;
+  Object.defineProperty(Array.prototype, 1, { value: 0, configurable: true });
+  try {
+    invalid(() => validateFormGroup(group('sparse', { a: { cols: 1, rows: 1, points: sparseFlat } })), 'REQUIRED', '$.poses["move"]["a"].points[1]');
+  } finally {
+    delete (Array.prototype as any)[1];
+  }
 });

@@ -634,4 +634,31 @@ test('Stage 3 review regressions: lossless cross-density parent Warp, blend out-
   const repPersistent = createRigEvaluator(repSnap).evaluate();
   const repOneShot = evaluateRig(repSnap);
   near(repPersistent.parameters.swing, repOneShot.parameters.swing);
+
+  // 8. readonlyBuffers matches default copy evaluation across nested Warps + Rotation and leaves static rest intact.
+  const ro = rig('p', 'q');
+  ro.layers.push(layer('static', [10, 20, 30, 40], 1));
+  ro.deformers.deformers = [
+    { id: 'rot', parent: null, kind: 'rotation', pivot: [5, 5] },
+    { id: 'warp', parent: 'rot', kind: 'warp', bbox: [0, 0, 10, 10] },
+  ];
+  ro.deformers.parents = { mesh: 'warp' };
+  drive(ro, 'rw', {
+    on: { warp: { ...grid(2, 2, (u, v) => [u * 10 + 1.5, v * 10 + u * 2]) }, rot: { rotation: { angle: 18 } } },
+  }, [axis('p')]);
+  drive(ro, 'rb', {
+    on: { warp: { ...grid(2, 2, (u, v) => [u * 10 - 0.5, v * 10 + 1]) } },
+  }, [axis('q')], undefined, {});
+  const roEv = createRigEvaluator(ro);
+  const fCopy = roEv.evaluate({ p: 0.6, q: 0.4 }, { readonlyBuffers: false });
+  const fReadonly = roEv.evaluate({ p: 0.6, q: 0.4 }, { readonlyBuffers: true });
+  for (const id of ['mesh', 'static']) {
+    const a = mesh(fCopy, id), b = mesh(fReadonly, id);
+    assert.equal(a.positions.length, b.positions.length);
+    for (let i = 0; i < a.positions.length; i++) near(b.positions[i], a.positions[i], 1e-4);
+    assert.deepEqual([...b.uvs], [...a.uvs]);
+    assert.deepEqual([...b.indices], [...a.indices]);
+  }
+  const fReadonly2 = roEv.evaluate({ p: 0.2, q: 0.8 }, { readonlyBuffers: true });
+  assert.equal(mesh(fReadonly, 'static').positions, mesh(fReadonly2, 'static').positions, 'static rest buffer is shared in readonlyBuffers mode');
 });

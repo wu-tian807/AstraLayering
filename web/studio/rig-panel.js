@@ -82,12 +82,20 @@ export class RigPanel {
     this.baseParams = {};
     this.mappedParams = null;
     this.lastFrame = null;
+    this.lastEvalEvaluator = null;
+    this.lastEvalHidden = false;
+    this.lastEvalParams = null;
     this.lastLayerSignature = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
+    this.evaluatorDirty = true;
+    this.evaluatorSourceLayers = null;
+    this.evaluatorHiddenByEffect = null;
+    this.baseByUuid = null;
     this.paramControls = new Map();
     this.xyPair = null;
+    this.uiAbort = new AbortController();
 
     this.bindUI();
   }
@@ -101,11 +109,12 @@ export class RigPanel {
   }
 
   bindUI() {
-    $('#rig-pose-reset')?.addEventListener('click', () => this.resetPose());
+    const { signal } = this.uiAbort;
+    $('#rig-pose-reset')?.addEventListener('click', () => this.resetPose(), { signal });
     $('#rig-wireframe')?.addEventListener('change', (e) => {
       this.showWireframe = e.target.checked;
       this.renderOverlay();
-    });
+    }, { signal });
     const pad = $('#rig-pad');
     if (pad) {
       const applyPointer = (event) => {
@@ -123,13 +132,13 @@ export class RigPanel {
         this.padDrag = true;
         pad.setPointerCapture?.(event.pointerId);
         applyPointer(event);
-      });
+      }, { signal });
       pad.addEventListener('pointermove', (event) => {
         if (this.padDrag) applyPointer(event);
-      });
+      }, { signal });
       const endDrag = () => { this.padDrag = false; };
-      pad.addEventListener('pointerup', endDrag);
-      pad.addEventListener('pointercancel', endDrag);
+      pad.addEventListener('pointerup', endDrag, { signal });
+      pad.addEventListener('pointercancel', endDrag, { signal });
     }
   }
 
@@ -146,10 +155,17 @@ export class RigPanel {
     this.baseParams = {};
     this.mappedParams = null;
     this.lastFrame = null;
+    this.lastEvalEvaluator = null;
+    this.lastEvalHidden = false;
+    this.lastEvalParams = null;
     this.lastLayerSignature = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
+    this.evaluatorDirty = true;
+    this.evaluatorSourceLayers = null;
+    this.evaluatorHiddenByEffect = null;
+    this.baseByUuid = null;
     this.xyPair = null;
     this.selectedDeformer = null;
     this.paramControls.clear();
@@ -159,8 +175,18 @@ export class RigPanel {
     $('#rig-status').textContent = '打开含 Cubism v3 模型数据的项目后预览';
     $('#rig-meta').textContent = '';
     $('#rig-params-list').replaceChildren();
-    $('#rig-tree').replaceChildren();
+    const tree = $('#rig-tree');
+    if (tree) {
+      tree.onclick = null;
+      tree.replaceChildren();
+    }
     $('#nine-axis-overlay').replaceChildren();
+  }
+
+  dispose() {
+    this.clear();
+    this.uiAbort.abort();
+    this.renderer.dispose();
   }
 
   async load(project, docId, entry = project?.rig) {
@@ -181,6 +207,14 @@ export class RigPanel {
     this.loadError = null;
     $('#rig-status').textContent = '正在加载模型快照与贴图…';
 
+    const decodedBitmaps = [];
+    let handedOff = false;
+    let closed = false;
+    const trackBitmap = (bitmap) => {
+      if (closed) { bitmap?.close?.(); return bitmap; }
+      decodedBitmaps.push(bitmap);
+      return bitmap;
+    };
     try {
       const response = await fetch(
         './api/studio/rig/snapshot?' + new URLSearchParams({ folder: project.folder, step: entry.stepDir }),
@@ -201,12 +235,10 @@ export class RigPanel {
       const decoded = await Promise.all(textureEntries.map(async ([uuid, url]) => {
         const res = await fetch(url, { signal: controller.signal });
         if (!res.ok) throw Error('图层贴图读取失败：' + uuid);
-        return [normalizeLayerUuid(uuid), await createRigBitmap(await res.blob())];
+        const bitmap = trackBitmap(await createRigBitmap(await res.blob()));
+        return [normalizeLayerUuid(uuid), bitmap];
       }));
-      if (epoch !== this.epoch) {
-        for (const [, bmp] of decoded) bmp?.close?.();
-        return false;
-      }
+      if (epoch !== this.epoch) return false;
 
       // Keep physics and vtube owned by their independent Studio streams (PhysicsPanel / NineAxisFollow).
       const snapshot = {
@@ -216,9 +248,17 @@ export class RigPanel {
         parameters,
         forms,
       };
+      this.lastFrame = null;
+      this.lastEvalEvaluator = null;
+      this.lastEvalHidden = false;
+      this.lastEvalParams = null;
       this.evaluator = null;
       this.evaluatorLayerKey = '';
       this.evaluatorLayers = null;
+      this.evaluatorDirty = true;
+      this.evaluatorSourceLayers = null;
+      this.evaluatorHiddenByEffect = null;
+      this.baseByUuid = null;
 
       const preserved = this.docId === docId ? { ...this.baseParams } : {};
       this.baseParams = {};
@@ -237,6 +277,7 @@ export class RigPanel {
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
         || snapshot.layers.some(layer => layer.nodeType === 'transparencymask');
       this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers);
+      handedOff = true;
 
       this.buildControls();
       this.buildDeformerTree();
@@ -251,6 +292,12 @@ export class RigPanel {
       this.loadError = error;
       $('#rig-status').textContent = error.message;
       throw error;
+    } finally {
+      if (!handedOff) {
+        closed = true;
+        for (const bmp of decodedBitmaps) bmp?.close?.();
+        decodedBitmaps.length = 0;
+      }
     }
   }
 
@@ -316,6 +363,7 @@ export class RigPanel {
       head.append(label, range, num);
       wrap.append(head);
 
+      const keyButtons = [];
       const keys = [...(info?.keys ?? [spec.default])].sort((a, b) => a - b);
       if (keys.length > 0) {
         const keyBar = document.createElement('div');
@@ -327,6 +375,7 @@ export class RigPanel {
           btn.textContent = formatValue(k);
           btn.dataset.key = String(k);
           btn.addEventListener('click', () => this.setManualParams({ [spec.id]: k }));
+          keyButtons.push({ btn, key: k });
           inner.append(btn);
         }
         keyBar.append(inner);
@@ -334,8 +383,11 @@ export class RigPanel {
       }
 
       container.append(wrap);
-      this.paramControls.set(spec.id, { spec, range, num, wrap });
+      this.paramControls.set(spec.id, { spec, range, num, wrap, keyButtons });
     }
+    this.padHandle = $('#rig-pad-handle');
+    this.padReadout = $('#rig-pad-readout');
+    this.resetBtn = $('#rig-pose-reset');
     this.syncControlValues();
   }
 
@@ -379,6 +431,7 @@ export class RigPanel {
 
   setManualParams(patch) {
     if (!this.snapshot) return;
+    const hadPose = this.hasPose;
     this.mappedParams = null;
     for (const [id, value] of Object.entries(patch)) {
       if (!Number.isFinite(value)) continue;
@@ -388,7 +441,7 @@ export class RigPanel {
     }
     this.manualPoseChanged?.();
     this.syncControlValues();
-    this.toolbarChanged?.();
+    if (!this.active || hadPose !== this.hasPose) this.toolbarChanged?.();
     this.requestDraw?.();
   }
 
@@ -428,8 +481,8 @@ export class RigPanel {
       ctrl.value = val;
       ctrl.range.value = String(val);
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);
-      for (const btn of ctrl.wrap.querySelectorAll('button[data-key]')) {
-        btn.classList.toggle('active', Math.abs(Number(btn.dataset.key) - val) <= 1e-4);
+      for (const { btn, key } of ctrl.keyButtons) {
+        btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
       }
     }
     if (this.xyPair) {
@@ -438,24 +491,33 @@ export class RigPanel {
       const vy = active[py.id] ?? py.default;
       const tx = px.max > px.min ? ((vx - px.min) / (px.max - px.min)) : 0.5;
       const ty = py.max > py.min ? (1 - (vy - py.min) / (py.max - py.min)) : 0.5;
-      const handle = $('#rig-pad-handle');
+      const handle = this.padHandle;
       if (handle) {
-        handle.style.left = `${tx * 100}%`;
-        handle.style.top = `${ty * 100}%`;
+        const lx = `${tx * 100}%`, ly = `${ty * 100}%`;
+        if (handle.style.left !== lx) handle.style.left = lx;
+        if (handle.style.top !== ly) handle.style.top = ly;
       }
-      const readout = $('#rig-pad-readout');
-      if (readout) readout.textContent = `${px.name || px.id}: ${formatValue(vx)} · ${py.name || py.id}: ${formatValue(vy)}`;
+      const readout = this.padReadout;
+      if (readout) {
+        const text = `${px.name || px.id}: ${formatValue(vx)} · ${py.name || py.id}: ${formatValue(vy)}`;
+        if (readout.textContent !== text) readout.textContent = text;
+      }
     }
-    const resetBtn = $('#rig-pose-reset');
-    if (resetBtn) resetBtn.disabled = !this.hasPose;
+    const resetBtn = this.resetBtn;
+    if (resetBtn) {
+      const disabled = !this.hasPose;
+      if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
+    }
   }
 
   activate(inspecting, active, following) {
+    const wasActive = this.active;
     this.inspecting = inspecting;
     this.active = active;
     this.following = following;
     if (!following) this.mappedParams = null;
     if (!active) {
+      if (wasActive) this.renderer.disposeTargets();
       this.layers?.setRigLayerStates(null);
       $('#nine-axis-overlay').replaceChildren();
     } else {
@@ -464,15 +526,26 @@ export class RigPanel {
   }
 
   updateLayers() {
+    this.evaluatorDirty = true;
     if (this.active && this.snapshot) this.requestDraw?.();
   }
 
   ensureEvaluator() {
     if (!this.snapshot) return null;
+    const sourceLayers = this.layers?.layers ?? null;
+    const hiddenByEffect = this.layers?.hiddenByEffect ?? null;
+    if (
+      this.evaluator &&
+      !this.evaluatorDirty &&
+      this.evaluatorSourceLayers === sourceLayers &&
+      this.evaluatorHiddenByEffect === hiddenByEffect
+    ) {
+      return { evaluator: this.evaluator, baseLayers: this.evaluatorLayers };
+    }
     const baseLayers = applyBaseLayersToSnapshot(
       this.snapshot.layers,
-      this.layers?.layers,
-      this.layers?.hiddenByEffect,
+      sourceLayers,
+      hiddenByEffect,
     );
     const key = JSON.stringify(baseLayers.map(l => [
       l.uuid, l.visible, l.opacity, l.effectiveVisible, l.nativeBlend, l.passThrough, l.alphaInherit,
@@ -481,7 +554,11 @@ export class RigPanel {
       this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(baseLayers) });
       this.evaluatorLayerKey = key;
       this.evaluatorLayers = baseLayers;
+      this.baseByUuid = new Map(baseLayers.map(l => [normalizeLayerUuid(l.uuid), l]));
     }
+    this.evaluatorDirty = false;
+    this.evaluatorSourceLayers = sourceLayers;
+    this.evaluatorHiddenByEffect = hiddenByEffect;
     return { evaluator: this.evaluator, baseLayers: this.evaluatorLayers };
   }
 
@@ -490,28 +567,48 @@ export class RigPanel {
     if (!built) return;
     const params = this.effectiveParams();
     const solved = this.physics?.outputParams(params) ?? params;
-    const frame = built.evaluator.evaluate(solved, {
-      applyPhysics: false,
-      includeHiddenGeometry: this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry,
-    });
-    this.lastFrame = frame;
+    const includeHidden = this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry;
+    let frame = this.lastFrame;
+    const paramSpecs = this.snapshot?.parameters?.parameters;
+    const sameParams = !!(frame &&
+      paramSpecs?.length &&
+      this.lastEvalEvaluator === built.evaluator &&
+      this.lastEvalHidden === includeHidden &&
+      this.lastEvalParams &&
+      paramSpecs.every(p => (solved[p.id] ?? p.default) === (this.lastEvalParams[p.id] ?? p.default)));
+    if (!sameParams) {
+      frame = built.evaluator.evaluate(solved, {
+        applyPhysics: false,
+        includeHiddenGeometry: includeHidden,
+        readonlyBuffers: true,
+      });
+      this.lastFrame = frame;
+      this.lastEvalEvaluator = built.evaluator;
+      this.lastEvalHidden = includeHidden;
+      this.lastEvalParams = { ...solved };
+      this.syncLayerPanelState(built.baseLayers, frame);
+    }
     this.renderer.renderFrame(frame, this.stage.canvasFrame(), built.baseLayers, this.snapshot.deformers.layerOverrides);
-    this.syncLayerPanelState(built.baseLayers, frame);
     this.renderOverlay();
   }
 
   syncLayerPanelState(baseLayers, frame) {
     if (!this.layers) return;
-    const baseByUuid = new Map(baseLayers.map(l => [normalizeLayerUuid(l.uuid), l]));
-    const states = new Map();
-    const sigParts = [];
+    const baseByUuid = this.baseByUuid ?? new Map(baseLayers.map(l => [normalizeLayerUuid(l.uuid), l]));
+    let states = null;
+    let sig = '';
     for (const d of frame.drawables) {
-      const uuid = normalizeLayerUuid(d.id);
-      const base = baseByUuid.get(uuid);
-      if (!base) continue;
+      let base = baseByUuid.get(d.id);
+      let uuid = d.id;
+      if (!base) {
+        uuid = normalizeLayerUuid(d.id);
+        base = baseByUuid.get(uuid);
+        if (!base) continue;
+      }
       const drivenVisible = d.visible !== base.effectiveVisible || !d.enabled;
       const drivenOpacity = Math.abs(d.opacity - base.opacity) > 0.005;
       if (drivenVisible || drivenOpacity) {
+        states ??= new Map();
         states.set(uuid, {
           enabled: d.enabled,
           visible: d.visible,
@@ -519,13 +616,12 @@ export class RigPanel {
           drivenVisible,
           drivenOpacity,
         });
-        sigParts.push(`${uuid}:${d.enabled ? 1 : 0}:${d.visible ? 1 : 0}:${Math.round(d.opacity * 100)}`);
+        sig += (sig ? '|' : '') + `${uuid}:${d.enabled ? 1 : 0}:${d.visible ? 1 : 0}:${Math.round(d.opacity * 100)}`;
       }
     }
-    const sig = sigParts.join('|');
     if (sig !== this.lastLayerSignature) {
       this.lastLayerSignature = sig;
-      this.layers.setRigLayerStates(states);
+      this.layers.setRigLayerStates(states ?? new Map());
     }
   }
 

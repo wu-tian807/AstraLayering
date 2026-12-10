@@ -231,7 +231,19 @@ function nodePose(value, path) {
     const pairs = Array.isArray(pose.points[0]);
     const length = pairs ? count : 2 * count;
     if (pose.points.length !== length) fail('LENGTH', path + '.points', 'expected lattice length ' + length);
-    pose.points = list(pairs ? vec2 : finite)(pose.points, path + '.points');
+    if (pairs) {
+      pose.points = list(vec2)(pose.points, path + '.points');
+    } else {
+      const src = pose.points;
+      const out = new Array(length);
+      for (let i = 0; i < length; i++) {
+        if (!Object.hasOwn(src, i)) fail('REQUIRED', path + '.points[' + i + ']', 'missing array element');
+        const v = src[i];
+        if (!Number.isFinite(v)) fail('NUMBER', path + '.points[' + i + ']', 'expected a finite number');
+        out[i] = v;
+      }
+      pose.points = out;
+    }
   }
   return pose;
 }
