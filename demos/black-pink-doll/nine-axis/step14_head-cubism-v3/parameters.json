@@ -1,0 +1,2870 @@
+{
+  "version": 1,
+  "kind": "parameters",
+  "parameters": [
+    {
+      "id": "ParamAngleX",
+      "name": "角度 X",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamAngleY",
+      "name": "角度 Y",
+      "min": -25,
+      "max": 25,
+      "default": 0
+    },
+    {
+      "id": "ParamAngleZ",
+      "name": "角度 Z",
+      "min": -15,
+      "max": 15,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_fringe_0",
+      "min": -9,
+      "max": 9,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_fringe_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_fringe-arc_0",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_fringe-arc_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_cheek-locks_0",
+      "min": -15,
+      "max": 15,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_cheek-locks_1",
+      "min": -15,
+      "max": 15,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_cheek-locks_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_cheek-locks_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_side-curtains_0",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_side-curtains_1",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_side-curtains_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_side-curtains_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_back-curtain_0",
+      "min": -23,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_back-curtain_1",
+      "min": -23,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_back-curtain_2",
+      "min": -23,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_back-curtain_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_back-curtain_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_back-curtain_2",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-main_0",
+      "min": -34,
+      "max": 34,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-main_1",
+      "min": -34,
+      "max": 34,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-main_2",
+      "min": -34,
+      "max": 34,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-main_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-main_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-main_2",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-outer_0",
+      "min": -35,
+      "max": 35,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-outer_1",
+      "min": -35,
+      "max": 35,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_tail-outer_2",
+      "min": -35,
+      "max": 35,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-outer_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-outer_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_tail-outer_2",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ahoge_0",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ahoge_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamShapeLag_ahoge",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ahoge_0",
+      "min": 0,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ahoge_1",
+      "min": 0,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamSideLag_ahoge",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ruffle-center_0",
+      "min": -14,
+      "max": 14,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ruffle-center_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamShapeLag_ruffle-center",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-center_0",
+      "min": 0,
+      "max": 14,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-center_1",
+      "min": 0,
+      "max": 14,
+      "default": 0
+    },
+    {
+      "id": "ParamSideLag_ruffle-center",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ruffle-wings_0",
+      "min": -23,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ruffle-wings_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamShapeLag_ruffle-wings",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-wings_0",
+      "min": 0,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-wings_1",
+      "min": 0,
+      "max": 23,
+      "default": 0
+    },
+    {
+      "id": "ParamSideLag_ruffle-wings",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ruffle-rear-fold_0",
+      "min": -18,
+      "max": 18,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ruffle-rear-fold_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamShapeLag_ruffle-rear-fold",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-rear-fold_0",
+      "min": 0,
+      "max": 18,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ruffle-rear-fold_1",
+      "min": 0,
+      "max": 18,
+      "default": 0
+    },
+    {
+      "id": "ParamSideLag_ruffle-rear-fold",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamFollowYaw",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamFollowDiagonal",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    }
+  ],
+  "bindings": [
+    {
+      "id": "headXY",
+      "source": "head-xy",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            -15,
+            0,
+            15,
+            24,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            -20,
+            -12.5,
+            0,
+            12.5,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "x0y0",
+        "1,0": "x1y0",
+        "2,0": "x2y0",
+        "3,0": "x3y0",
+        "4,0": "x4y0",
+        "5,0": "x5y0",
+        "0,1": "x0y1",
+        "1,1": "x1y1",
+        "2,1": "x2y1",
+        "3,1": "x3y1",
+        "4,1": "x4y1",
+        "5,1": "x5y1",
+        "0,2": "x0y2",
+        "1,2": "x1y2",
+        "2,2": "x2y2",
+        "3,2": "x3y2",
+        "4,2": "x4y2",
+        "5,2": "x5y2",
+        "0,3": "x0y3",
+        "1,3": "x1y3",
+        "2,3": "rest",
+        "3,3": "x3y3",
+        "4,3": "x4y3",
+        "5,3": "x5y3",
+        "0,4": "x0y4",
+        "1,4": "x1y4",
+        "2,4": "x2y4",
+        "3,4": "x3y4",
+        "4,4": "x4y4",
+        "5,4": "x5y4",
+        "0,5": "x0y5",
+        "1,5": "x1y5",
+        "2,5": "x2y5",
+        "3,5": "x3y5",
+        "4,5": "x4y5",
+        "5,5": "x5y5"
+      }
+    },
+    {
+      "id": "headRollZ",
+      "source": "head-roll",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -15,
+            0,
+            15
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "rollLeft",
+        "1": "rest",
+        "2": "rollRight"
+      }
+    },
+    {
+      "id": "sourceX",
+      "source": "source-axes",
+      "mode": "blend",
+      "baseKeyIndex": 8,
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            -26.25,
+            -22.5,
+            -18.75,
+            -15,
+            -11.25,
+            -7.5,
+            -3.75,
+            0,
+            3.75,
+            7.5,
+            11.25,
+            15,
+            18.75,
+            22.5,
+            26.25,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "X0",
+        "1": "X1",
+        "2": "X2",
+        "3": "X3",
+        "4": "X4",
+        "5": "X5",
+        "6": "X6",
+        "7": "X7",
+        "8": "rest",
+        "9": "X9",
+        "10": "X10",
+        "11": "X11",
+        "12": "X12",
+        "13": "X13",
+        "14": "X14",
+        "15": "X15",
+        "16": "X16"
+      }
+    },
+    {
+      "id": "sourceY",
+      "source": "source-axes",
+      "mode": "blend",
+      "baseKeyIndex": 8,
+      "axes": [
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            -21.875,
+            -18.75,
+            -15.625,
+            -12.5,
+            -9.375,
+            -6.25,
+            -3.125,
+            0,
+            3.125,
+            6.25,
+            9.375,
+            12.5,
+            15.625,
+            18.75,
+            21.875,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "Y0",
+        "1": "Y1",
+        "2": "Y2",
+        "3": "Y3",
+        "4": "Y4",
+        "5": "Y5",
+        "6": "Y6",
+        "7": "Y7",
+        "8": "rest",
+        "9": "Y9",
+        "10": "Y10",
+        "11": "Y11",
+        "12": "Y12",
+        "13": "Y13",
+        "14": "Y14",
+        "15": "Y15",
+        "16": "Y16"
+      }
+    },
+    {
+      "id": "warpX",
+      "source": "source-axes",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            -15,
+            0,
+            15,
+            24,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "warpX0",
+        "1": "warpX1",
+        "2": "rest",
+        "3": "warpX3",
+        "4": "warpX4",
+        "5": "warpX5"
+      }
+    },
+    {
+      "id": "warpY",
+      "source": "source-axes",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            -20,
+            -12.5,
+            0,
+            12.5,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "warpY0",
+        "1": "warpY1",
+        "2": "warpY2",
+        "3": "rest",
+        "4": "warpY4",
+        "5": "warpY5"
+      }
+    },
+    {
+      "id": "fringe_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_fringe_0",
+          "keys": [
+            -9,
+            -4.5,
+            0,
+            4.5,
+            9
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "fringe_swing_0",
+        "1": "fringe_swing_1",
+        "2": "rest",
+        "3": "fringe_swing_3",
+        "4": "fringe_swing_4"
+      }
+    },
+    {
+      "id": "fringe_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_fringe_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "fringe_lift_0",
+        "1": "fringe_lift_1",
+        "2": "rest",
+        "3": "fringe_lift_3",
+        "4": "fringe_lift_4"
+      }
+    },
+    {
+      "id": "fringe-arc_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_fringe-arc_0",
+          "keys": [
+            -10,
+            -5,
+            0,
+            5,
+            10
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "fringe-arc_swing_0",
+        "1": "fringe-arc_swing_1",
+        "2": "rest",
+        "3": "fringe-arc_swing_3",
+        "4": "fringe-arc_swing_4"
+      }
+    },
+    {
+      "id": "fringe-arc_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_fringe-arc_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "fringe-arc_lift_0",
+        "1": "fringe-arc_lift_1",
+        "2": "rest",
+        "3": "fringe-arc_lift_3",
+        "4": "fringe-arc_lift_4"
+      }
+    },
+    {
+      "id": "cheek-locks_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_cheek-locks_0",
+          "keys": [
+            -15,
+            -7.5,
+            0,
+            7.5,
+            15
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_cheek-locks_1",
+          "keys": [
+            -15,
+            0,
+            15
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "cheek-locks_swing_0_0",
+        "0,1": "cheek-locks_swing_0_1",
+        "0,2": "cheek-locks_swing_0_2",
+        "1,0": "cheek-locks_swing_1_0",
+        "1,1": "cheek-locks_swing_1_1",
+        "1,2": "cheek-locks_swing_1_2",
+        "2,0": "cheek-locks_swing_2_0",
+        "2,1": "rest",
+        "2,2": "cheek-locks_swing_2_2",
+        "3,0": "cheek-locks_swing_3_0",
+        "3,1": "cheek-locks_swing_3_1",
+        "3,2": "cheek-locks_swing_3_2",
+        "4,0": "cheek-locks_swing_4_0",
+        "4,1": "cheek-locks_swing_4_1",
+        "4,2": "cheek-locks_swing_4_2"
+      }
+    },
+    {
+      "id": "cheek-locks_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_cheek-locks_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_cheek-locks_1",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "cheek-locks_lift_0_0",
+        "0,1": "cheek-locks_lift_0_1",
+        "0,2": "cheek-locks_lift_0_2",
+        "0,3": "cheek-locks_lift_0_3",
+        "0,4": "cheek-locks_lift_0_4",
+        "1,0": "cheek-locks_lift_1_0",
+        "1,1": "cheek-locks_lift_1_1",
+        "1,2": "cheek-locks_lift_1_2",
+        "1,3": "cheek-locks_lift_1_3",
+        "1,4": "cheek-locks_lift_1_4",
+        "2,0": "cheek-locks_lift_2_0",
+        "2,1": "cheek-locks_lift_2_1",
+        "2,2": "rest",
+        "2,3": "cheek-locks_lift_2_3",
+        "2,4": "cheek-locks_lift_2_4",
+        "3,0": "cheek-locks_lift_3_0",
+        "3,1": "cheek-locks_lift_3_1",
+        "3,2": "cheek-locks_lift_3_2",
+        "3,3": "cheek-locks_lift_3_3",
+        "3,4": "cheek-locks_lift_3_4",
+        "4,0": "cheek-locks_lift_4_0",
+        "4,1": "cheek-locks_lift_4_1",
+        "4,2": "cheek-locks_lift_4_2",
+        "4,3": "cheek-locks_lift_4_3",
+        "4,4": "cheek-locks_lift_4_4"
+      }
+    },
+    {
+      "id": "side-curtains_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_side-curtains_0",
+          "keys": [
+            -22,
+            -11,
+            0,
+            11,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_side-curtains_1",
+          "keys": [
+            -22,
+            0,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "side-curtains_swing_0_0",
+        "0,1": "side-curtains_swing_0_1",
+        "0,2": "side-curtains_swing_0_2",
+        "1,0": "side-curtains_swing_1_0",
+        "1,1": "side-curtains_swing_1_1",
+        "1,2": "side-curtains_swing_1_2",
+        "2,0": "side-curtains_swing_2_0",
+        "2,1": "rest",
+        "2,2": "side-curtains_swing_2_2",
+        "3,0": "side-curtains_swing_3_0",
+        "3,1": "side-curtains_swing_3_1",
+        "3,2": "side-curtains_swing_3_2",
+        "4,0": "side-curtains_swing_4_0",
+        "4,1": "side-curtains_swing_4_1",
+        "4,2": "side-curtains_swing_4_2"
+      }
+    },
+    {
+      "id": "side-curtains_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_side-curtains_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_side-curtains_1",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "side-curtains_lift_0_0",
+        "0,1": "side-curtains_lift_0_1",
+        "0,2": "side-curtains_lift_0_2",
+        "0,3": "side-curtains_lift_0_3",
+        "0,4": "side-curtains_lift_0_4",
+        "1,0": "side-curtains_lift_1_0",
+        "1,1": "side-curtains_lift_1_1",
+        "1,2": "side-curtains_lift_1_2",
+        "1,3": "side-curtains_lift_1_3",
+        "1,4": "side-curtains_lift_1_4",
+        "2,0": "side-curtains_lift_2_0",
+        "2,1": "side-curtains_lift_2_1",
+        "2,2": "rest",
+        "2,3": "side-curtains_lift_2_3",
+        "2,4": "side-curtains_lift_2_4",
+        "3,0": "side-curtains_lift_3_0",
+        "3,1": "side-curtains_lift_3_1",
+        "3,2": "side-curtains_lift_3_2",
+        "3,3": "side-curtains_lift_3_3",
+        "3,4": "side-curtains_lift_3_4",
+        "4,0": "side-curtains_lift_4_0",
+        "4,1": "side-curtains_lift_4_1",
+        "4,2": "side-curtains_lift_4_2",
+        "4,3": "side-curtains_lift_4_3",
+        "4,4": "side-curtains_lift_4_4"
+      }
+    },
+    {
+      "id": "back-curtain_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_back-curtain_0",
+          "keys": [
+            -23,
+            -11.5,
+            0,
+            11.5,
+            23
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_back-curtain_1",
+          "keys": [
+            -23,
+            0,
+            23
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_back-curtain_2",
+          "keys": [
+            -23,
+            0,
+            23
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "back-curtain_swing_0_0_0",
+        "0,0,1": "back-curtain_swing_0_0_1",
+        "0,0,2": "back-curtain_swing_0_0_2",
+        "0,1,0": "back-curtain_swing_0_1_0",
+        "0,1,1": "back-curtain_swing_0_1_1",
+        "0,1,2": "back-curtain_swing_0_1_2",
+        "0,2,0": "back-curtain_swing_0_2_0",
+        "0,2,1": "back-curtain_swing_0_2_1",
+        "0,2,2": "back-curtain_swing_0_2_2",
+        "1,0,0": "back-curtain_swing_1_0_0",
+        "1,0,1": "back-curtain_swing_1_0_1",
+        "1,0,2": "back-curtain_swing_1_0_2",
+        "1,1,0": "back-curtain_swing_1_1_0",
+        "1,1,1": "back-curtain_swing_1_1_1",
+        "1,1,2": "back-curtain_swing_1_1_2",
+        "1,2,0": "back-curtain_swing_1_2_0",
+        "1,2,1": "back-curtain_swing_1_2_1",
+        "1,2,2": "back-curtain_swing_1_2_2",
+        "2,0,0": "back-curtain_swing_2_0_0",
+        "2,0,1": "back-curtain_swing_2_0_1",
+        "2,0,2": "back-curtain_swing_2_0_2",
+        "2,1,0": "back-curtain_swing_2_1_0",
+        "2,1,1": "rest",
+        "2,1,2": "back-curtain_swing_2_1_2",
+        "2,2,0": "back-curtain_swing_2_2_0",
+        "2,2,1": "back-curtain_swing_2_2_1",
+        "2,2,2": "back-curtain_swing_2_2_2",
+        "3,0,0": "back-curtain_swing_3_0_0",
+        "3,0,1": "back-curtain_swing_3_0_1",
+        "3,0,2": "back-curtain_swing_3_0_2",
+        "3,1,0": "back-curtain_swing_3_1_0",
+        "3,1,1": "back-curtain_swing_3_1_1",
+        "3,1,2": "back-curtain_swing_3_1_2",
+        "3,2,0": "back-curtain_swing_3_2_0",
+        "3,2,1": "back-curtain_swing_3_2_1",
+        "3,2,2": "back-curtain_swing_3_2_2",
+        "4,0,0": "back-curtain_swing_4_0_0",
+        "4,0,1": "back-curtain_swing_4_0_1",
+        "4,0,2": "back-curtain_swing_4_0_2",
+        "4,1,0": "back-curtain_swing_4_1_0",
+        "4,1,1": "back-curtain_swing_4_1_1",
+        "4,1,2": "back-curtain_swing_4_1_2",
+        "4,2,0": "back-curtain_swing_4_2_0",
+        "4,2,1": "back-curtain_swing_4_2_1",
+        "4,2,2": "back-curtain_swing_4_2_2"
+      }
+    },
+    {
+      "id": "back-curtain_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_back-curtain_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_back-curtain_1",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_back-curtain_2",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "back-curtain_lift_0_0_0",
+        "0,0,1": "back-curtain_lift_0_0_1",
+        "0,0,2": "back-curtain_lift_0_0_2",
+        "0,0,3": "back-curtain_lift_0_0_3",
+        "0,0,4": "back-curtain_lift_0_0_4",
+        "0,1,0": "back-curtain_lift_0_1_0",
+        "0,1,1": "back-curtain_lift_0_1_1",
+        "0,1,2": "back-curtain_lift_0_1_2",
+        "0,1,3": "back-curtain_lift_0_1_3",
+        "0,1,4": "back-curtain_lift_0_1_4",
+        "0,2,0": "back-curtain_lift_0_2_0",
+        "0,2,1": "back-curtain_lift_0_2_1",
+        "0,2,2": "back-curtain_lift_0_2_2",
+        "0,2,3": "back-curtain_lift_0_2_3",
+        "0,2,4": "back-curtain_lift_0_2_4",
+        "0,3,0": "back-curtain_lift_0_3_0",
+        "0,3,1": "back-curtain_lift_0_3_1",
+        "0,3,2": "back-curtain_lift_0_3_2",
+        "0,3,3": "back-curtain_lift_0_3_3",
+        "0,3,4": "back-curtain_lift_0_3_4",
+        "0,4,0": "back-curtain_lift_0_4_0",
+        "0,4,1": "back-curtain_lift_0_4_1",
+        "0,4,2": "back-curtain_lift_0_4_2",
+        "0,4,3": "back-curtain_lift_0_4_3",
+        "0,4,4": "back-curtain_lift_0_4_4",
+        "1,0,0": "back-curtain_lift_1_0_0",
+        "1,0,1": "back-curtain_lift_1_0_1",
+        "1,0,2": "back-curtain_lift_1_0_2",
+        "1,0,3": "back-curtain_lift_1_0_3",
+        "1,0,4": "back-curtain_lift_1_0_4",
+        "1,1,0": "back-curtain_lift_1_1_0",
+        "1,1,1": "back-curtain_lift_1_1_1",
+        "1,1,2": "back-curtain_lift_1_1_2",
+        "1,1,3": "back-curtain_lift_1_1_3",
+        "1,1,4": "back-curtain_lift_1_1_4",
+        "1,2,0": "back-curtain_lift_1_2_0",
+        "1,2,1": "back-curtain_lift_1_2_1",
+        "1,2,2": "back-curtain_lift_1_2_2",
+        "1,2,3": "back-curtain_lift_1_2_3",
+        "1,2,4": "back-curtain_lift_1_2_4",
+        "1,3,0": "back-curtain_lift_1_3_0",
+        "1,3,1": "back-curtain_lift_1_3_1",
+        "1,3,2": "back-curtain_lift_1_3_2",
+        "1,3,3": "back-curtain_lift_1_3_3",
+        "1,3,4": "back-curtain_lift_1_3_4",
+        "1,4,0": "back-curtain_lift_1_4_0",
+        "1,4,1": "back-curtain_lift_1_4_1",
+        "1,4,2": "back-curtain_lift_1_4_2",
+        "1,4,3": "back-curtain_lift_1_4_3",
+        "1,4,4": "back-curtain_lift_1_4_4",
+        "2,0,0": "back-curtain_lift_2_0_0",
+        "2,0,1": "back-curtain_lift_2_0_1",
+        "2,0,2": "back-curtain_lift_2_0_2",
+        "2,0,3": "back-curtain_lift_2_0_3",
+        "2,0,4": "back-curtain_lift_2_0_4",
+        "2,1,0": "back-curtain_lift_2_1_0",
+        "2,1,1": "back-curtain_lift_2_1_1",
+        "2,1,2": "back-curtain_lift_2_1_2",
+        "2,1,3": "back-curtain_lift_2_1_3",
+        "2,1,4": "back-curtain_lift_2_1_4",
+        "2,2,0": "back-curtain_lift_2_2_0",
+        "2,2,1": "back-curtain_lift_2_2_1",
+        "2,2,2": "rest",
+        "2,2,3": "back-curtain_lift_2_2_3",
+        "2,2,4": "back-curtain_lift_2_2_4",
+        "2,3,0": "back-curtain_lift_2_3_0",
+        "2,3,1": "back-curtain_lift_2_3_1",
+        "2,3,2": "back-curtain_lift_2_3_2",
+        "2,3,3": "back-curtain_lift_2_3_3",
+        "2,3,4": "back-curtain_lift_2_3_4",
+        "2,4,0": "back-curtain_lift_2_4_0",
+        "2,4,1": "back-curtain_lift_2_4_1",
+        "2,4,2": "back-curtain_lift_2_4_2",
+        "2,4,3": "back-curtain_lift_2_4_3",
+        "2,4,4": "back-curtain_lift_2_4_4",
+        "3,0,0": "back-curtain_lift_3_0_0",
+        "3,0,1": "back-curtain_lift_3_0_1",
+        "3,0,2": "back-curtain_lift_3_0_2",
+        "3,0,3": "back-curtain_lift_3_0_3",
+        "3,0,4": "back-curtain_lift_3_0_4",
+        "3,1,0": "back-curtain_lift_3_1_0",
+        "3,1,1": "back-curtain_lift_3_1_1",
+        "3,1,2": "back-curtain_lift_3_1_2",
+        "3,1,3": "back-curtain_lift_3_1_3",
+        "3,1,4": "back-curtain_lift_3_1_4",
+        "3,2,0": "back-curtain_lift_3_2_0",
+        "3,2,1": "back-curtain_lift_3_2_1",
+        "3,2,2": "back-curtain_lift_3_2_2",
+        "3,2,3": "back-curtain_lift_3_2_3",
+        "3,2,4": "back-curtain_lift_3_2_4",
+        "3,3,0": "back-curtain_lift_3_3_0",
+        "3,3,1": "back-curtain_lift_3_3_1",
+        "3,3,2": "back-curtain_lift_3_3_2",
+        "3,3,3": "back-curtain_lift_3_3_3",
+        "3,3,4": "back-curtain_lift_3_3_4",
+        "3,4,0": "back-curtain_lift_3_4_0",
+        "3,4,1": "back-curtain_lift_3_4_1",
+        "3,4,2": "back-curtain_lift_3_4_2",
+        "3,4,3": "back-curtain_lift_3_4_3",
+        "3,4,4": "back-curtain_lift_3_4_4",
+        "4,0,0": "back-curtain_lift_4_0_0",
+        "4,0,1": "back-curtain_lift_4_0_1",
+        "4,0,2": "back-curtain_lift_4_0_2",
+        "4,0,3": "back-curtain_lift_4_0_3",
+        "4,0,4": "back-curtain_lift_4_0_4",
+        "4,1,0": "back-curtain_lift_4_1_0",
+        "4,1,1": "back-curtain_lift_4_1_1",
+        "4,1,2": "back-curtain_lift_4_1_2",
+        "4,1,3": "back-curtain_lift_4_1_3",
+        "4,1,4": "back-curtain_lift_4_1_4",
+        "4,2,0": "back-curtain_lift_4_2_0",
+        "4,2,1": "back-curtain_lift_4_2_1",
+        "4,2,2": "back-curtain_lift_4_2_2",
+        "4,2,3": "back-curtain_lift_4_2_3",
+        "4,2,4": "back-curtain_lift_4_2_4",
+        "4,3,0": "back-curtain_lift_4_3_0",
+        "4,3,1": "back-curtain_lift_4_3_1",
+        "4,3,2": "back-curtain_lift_4_3_2",
+        "4,3,3": "back-curtain_lift_4_3_3",
+        "4,3,4": "back-curtain_lift_4_3_4",
+        "4,4,0": "back-curtain_lift_4_4_0",
+        "4,4,1": "back-curtain_lift_4_4_1",
+        "4,4,2": "back-curtain_lift_4_4_2",
+        "4,4,3": "back-curtain_lift_4_4_3",
+        "4,4,4": "back-curtain_lift_4_4_4"
+      }
+    },
+    {
+      "id": "tail-main_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_tail-main_0",
+          "keys": [
+            -34,
+            -17,
+            0,
+            17,
+            34
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_tail-main_1",
+          "keys": [
+            -34,
+            0,
+            34
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_tail-main_2",
+          "keys": [
+            -34,
+            0,
+            34
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "tail-main_swing_0_0_0",
+        "0,0,1": "tail-main_swing_0_0_1",
+        "0,0,2": "tail-main_swing_0_0_2",
+        "0,1,0": "tail-main_swing_0_1_0",
+        "0,1,1": "tail-main_swing_0_1_1",
+        "0,1,2": "tail-main_swing_0_1_2",
+        "0,2,0": "tail-main_swing_0_2_0",
+        "0,2,1": "tail-main_swing_0_2_1",
+        "0,2,2": "tail-main_swing_0_2_2",
+        "1,0,0": "tail-main_swing_1_0_0",
+        "1,0,1": "tail-main_swing_1_0_1",
+        "1,0,2": "tail-main_swing_1_0_2",
+        "1,1,0": "tail-main_swing_1_1_0",
+        "1,1,1": "tail-main_swing_1_1_1",
+        "1,1,2": "tail-main_swing_1_1_2",
+        "1,2,0": "tail-main_swing_1_2_0",
+        "1,2,1": "tail-main_swing_1_2_1",
+        "1,2,2": "tail-main_swing_1_2_2",
+        "2,0,0": "tail-main_swing_2_0_0",
+        "2,0,1": "tail-main_swing_2_0_1",
+        "2,0,2": "tail-main_swing_2_0_2",
+        "2,1,0": "tail-main_swing_2_1_0",
+        "2,1,1": "rest",
+        "2,1,2": "tail-main_swing_2_1_2",
+        "2,2,0": "tail-main_swing_2_2_0",
+        "2,2,1": "tail-main_swing_2_2_1",
+        "2,2,2": "tail-main_swing_2_2_2",
+        "3,0,0": "tail-main_swing_3_0_0",
+        "3,0,1": "tail-main_swing_3_0_1",
+        "3,0,2": "tail-main_swing_3_0_2",
+        "3,1,0": "tail-main_swing_3_1_0",
+        "3,1,1": "tail-main_swing_3_1_1",
+        "3,1,2": "tail-main_swing_3_1_2",
+        "3,2,0": "tail-main_swing_3_2_0",
+        "3,2,1": "tail-main_swing_3_2_1",
+        "3,2,2": "tail-main_swing_3_2_2",
+        "4,0,0": "tail-main_swing_4_0_0",
+        "4,0,1": "tail-main_swing_4_0_1",
+        "4,0,2": "tail-main_swing_4_0_2",
+        "4,1,0": "tail-main_swing_4_1_0",
+        "4,1,1": "tail-main_swing_4_1_1",
+        "4,1,2": "tail-main_swing_4_1_2",
+        "4,2,0": "tail-main_swing_4_2_0",
+        "4,2,1": "tail-main_swing_4_2_1",
+        "4,2,2": "tail-main_swing_4_2_2"
+      }
+    },
+    {
+      "id": "tail-main_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_tail-main_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_tail-main_1",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_tail-main_2",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "tail-main_lift_0_0_0",
+        "0,0,1": "tail-main_lift_0_0_1",
+        "0,0,2": "tail-main_lift_0_0_2",
+        "0,0,3": "tail-main_lift_0_0_3",
+        "0,0,4": "tail-main_lift_0_0_4",
+        "0,1,0": "tail-main_lift_0_1_0",
+        "0,1,1": "tail-main_lift_0_1_1",
+        "0,1,2": "tail-main_lift_0_1_2",
+        "0,1,3": "tail-main_lift_0_1_3",
+        "0,1,4": "tail-main_lift_0_1_4",
+        "0,2,0": "tail-main_lift_0_2_0",
+        "0,2,1": "tail-main_lift_0_2_1",
+        "0,2,2": "tail-main_lift_0_2_2",
+        "0,2,3": "tail-main_lift_0_2_3",
+        "0,2,4": "tail-main_lift_0_2_4",
+        "0,3,0": "tail-main_lift_0_3_0",
+        "0,3,1": "tail-main_lift_0_3_1",
+        "0,3,2": "tail-main_lift_0_3_2",
+        "0,3,3": "tail-main_lift_0_3_3",
+        "0,3,4": "tail-main_lift_0_3_4",
+        "0,4,0": "tail-main_lift_0_4_0",
+        "0,4,1": "tail-main_lift_0_4_1",
+        "0,4,2": "tail-main_lift_0_4_2",
+        "0,4,3": "tail-main_lift_0_4_3",
+        "0,4,4": "tail-main_lift_0_4_4",
+        "1,0,0": "tail-main_lift_1_0_0",
+        "1,0,1": "tail-main_lift_1_0_1",
+        "1,0,2": "tail-main_lift_1_0_2",
+        "1,0,3": "tail-main_lift_1_0_3",
+        "1,0,4": "tail-main_lift_1_0_4",
+        "1,1,0": "tail-main_lift_1_1_0",
+        "1,1,1": "tail-main_lift_1_1_1",
+        "1,1,2": "tail-main_lift_1_1_2",
+        "1,1,3": "tail-main_lift_1_1_3",
+        "1,1,4": "tail-main_lift_1_1_4",
+        "1,2,0": "tail-main_lift_1_2_0",
+        "1,2,1": "tail-main_lift_1_2_1",
+        "1,2,2": "tail-main_lift_1_2_2",
+        "1,2,3": "tail-main_lift_1_2_3",
+        "1,2,4": "tail-main_lift_1_2_4",
+        "1,3,0": "tail-main_lift_1_3_0",
+        "1,3,1": "tail-main_lift_1_3_1",
+        "1,3,2": "tail-main_lift_1_3_2",
+        "1,3,3": "tail-main_lift_1_3_3",
+        "1,3,4": "tail-main_lift_1_3_4",
+        "1,4,0": "tail-main_lift_1_4_0",
+        "1,4,1": "tail-main_lift_1_4_1",
+        "1,4,2": "tail-main_lift_1_4_2",
+        "1,4,3": "tail-main_lift_1_4_3",
+        "1,4,4": "tail-main_lift_1_4_4",
+        "2,0,0": "tail-main_lift_2_0_0",
+        "2,0,1": "tail-main_lift_2_0_1",
+        "2,0,2": "tail-main_lift_2_0_2",
+        "2,0,3": "tail-main_lift_2_0_3",
+        "2,0,4": "tail-main_lift_2_0_4",
+        "2,1,0": "tail-main_lift_2_1_0",
+        "2,1,1": "tail-main_lift_2_1_1",
+        "2,1,2": "tail-main_lift_2_1_2",
+        "2,1,3": "tail-main_lift_2_1_3",
+        "2,1,4": "tail-main_lift_2_1_4",
+        "2,2,0": "tail-main_lift_2_2_0",
+        "2,2,1": "tail-main_lift_2_2_1",
+        "2,2,2": "rest",
+        "2,2,3": "tail-main_lift_2_2_3",
+        "2,2,4": "tail-main_lift_2_2_4",
+        "2,3,0": "tail-main_lift_2_3_0",
+        "2,3,1": "tail-main_lift_2_3_1",
+        "2,3,2": "tail-main_lift_2_3_2",
+        "2,3,3": "tail-main_lift_2_3_3",
+        "2,3,4": "tail-main_lift_2_3_4",
+        "2,4,0": "tail-main_lift_2_4_0",
+        "2,4,1": "tail-main_lift_2_4_1",
+        "2,4,2": "tail-main_lift_2_4_2",
+        "2,4,3": "tail-main_lift_2_4_3",
+        "2,4,4": "tail-main_lift_2_4_4",
+        "3,0,0": "tail-main_lift_3_0_0",
+        "3,0,1": "tail-main_lift_3_0_1",
+        "3,0,2": "tail-main_lift_3_0_2",
+        "3,0,3": "tail-main_lift_3_0_3",
+        "3,0,4": "tail-main_lift_3_0_4",
+        "3,1,0": "tail-main_lift_3_1_0",
+        "3,1,1": "tail-main_lift_3_1_1",
+        "3,1,2": "tail-main_lift_3_1_2",
+        "3,1,3": "tail-main_lift_3_1_3",
+        "3,1,4": "tail-main_lift_3_1_4",
+        "3,2,0": "tail-main_lift_3_2_0",
+        "3,2,1": "tail-main_lift_3_2_1",
+        "3,2,2": "tail-main_lift_3_2_2",
+        "3,2,3": "tail-main_lift_3_2_3",
+        "3,2,4": "tail-main_lift_3_2_4",
+        "3,3,0": "tail-main_lift_3_3_0",
+        "3,3,1": "tail-main_lift_3_3_1",
+        "3,3,2": "tail-main_lift_3_3_2",
+        "3,3,3": "tail-main_lift_3_3_3",
+        "3,3,4": "tail-main_lift_3_3_4",
+        "3,4,0": "tail-main_lift_3_4_0",
+        "3,4,1": "tail-main_lift_3_4_1",
+        "3,4,2": "tail-main_lift_3_4_2",
+        "3,4,3": "tail-main_lift_3_4_3",
+        "3,4,4": "tail-main_lift_3_4_4",
+        "4,0,0": "tail-main_lift_4_0_0",
+        "4,0,1": "tail-main_lift_4_0_1",
+        "4,0,2": "tail-main_lift_4_0_2",
+        "4,0,3": "tail-main_lift_4_0_3",
+        "4,0,4": "tail-main_lift_4_0_4",
+        "4,1,0": "tail-main_lift_4_1_0",
+        "4,1,1": "tail-main_lift_4_1_1",
+        "4,1,2": "tail-main_lift_4_1_2",
+        "4,1,3": "tail-main_lift_4_1_3",
+        "4,1,4": "tail-main_lift_4_1_4",
+        "4,2,0": "tail-main_lift_4_2_0",
+        "4,2,1": "tail-main_lift_4_2_1",
+        "4,2,2": "tail-main_lift_4_2_2",
+        "4,2,3": "tail-main_lift_4_2_3",
+        "4,2,4": "tail-main_lift_4_2_4",
+        "4,3,0": "tail-main_lift_4_3_0",
+        "4,3,1": "tail-main_lift_4_3_1",
+        "4,3,2": "tail-main_lift_4_3_2",
+        "4,3,3": "tail-main_lift_4_3_3",
+        "4,3,4": "tail-main_lift_4_3_4",
+        "4,4,0": "tail-main_lift_4_4_0",
+        "4,4,1": "tail-main_lift_4_4_1",
+        "4,4,2": "tail-main_lift_4_4_2",
+        "4,4,3": "tail-main_lift_4_4_3",
+        "4,4,4": "tail-main_lift_4_4_4"
+      }
+    },
+    {
+      "id": "tail-outer_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_tail-outer_0",
+          "keys": [
+            -35,
+            -17.5,
+            0,
+            17.5,
+            35
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_tail-outer_1",
+          "keys": [
+            -35,
+            0,
+            35
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSwing_tail-outer_2",
+          "keys": [
+            -35,
+            0,
+            35
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "tail-outer_swing_0_0_0",
+        "0,0,1": "tail-outer_swing_0_0_1",
+        "0,0,2": "tail-outer_swing_0_0_2",
+        "0,1,0": "tail-outer_swing_0_1_0",
+        "0,1,1": "tail-outer_swing_0_1_1",
+        "0,1,2": "tail-outer_swing_0_1_2",
+        "0,2,0": "tail-outer_swing_0_2_0",
+        "0,2,1": "tail-outer_swing_0_2_1",
+        "0,2,2": "tail-outer_swing_0_2_2",
+        "1,0,0": "tail-outer_swing_1_0_0",
+        "1,0,1": "tail-outer_swing_1_0_1",
+        "1,0,2": "tail-outer_swing_1_0_2",
+        "1,1,0": "tail-outer_swing_1_1_0",
+        "1,1,1": "tail-outer_swing_1_1_1",
+        "1,1,2": "tail-outer_swing_1_1_2",
+        "1,2,0": "tail-outer_swing_1_2_0",
+        "1,2,1": "tail-outer_swing_1_2_1",
+        "1,2,2": "tail-outer_swing_1_2_2",
+        "2,0,0": "tail-outer_swing_2_0_0",
+        "2,0,1": "tail-outer_swing_2_0_1",
+        "2,0,2": "tail-outer_swing_2_0_2",
+        "2,1,0": "tail-outer_swing_2_1_0",
+        "2,1,1": "rest",
+        "2,1,2": "tail-outer_swing_2_1_2",
+        "2,2,0": "tail-outer_swing_2_2_0",
+        "2,2,1": "tail-outer_swing_2_2_1",
+        "2,2,2": "tail-outer_swing_2_2_2",
+        "3,0,0": "tail-outer_swing_3_0_0",
+        "3,0,1": "tail-outer_swing_3_0_1",
+        "3,0,2": "tail-outer_swing_3_0_2",
+        "3,1,0": "tail-outer_swing_3_1_0",
+        "3,1,1": "tail-outer_swing_3_1_1",
+        "3,1,2": "tail-outer_swing_3_1_2",
+        "3,2,0": "tail-outer_swing_3_2_0",
+        "3,2,1": "tail-outer_swing_3_2_1",
+        "3,2,2": "tail-outer_swing_3_2_2",
+        "4,0,0": "tail-outer_swing_4_0_0",
+        "4,0,1": "tail-outer_swing_4_0_1",
+        "4,0,2": "tail-outer_swing_4_0_2",
+        "4,1,0": "tail-outer_swing_4_1_0",
+        "4,1,1": "tail-outer_swing_4_1_1",
+        "4,1,2": "tail-outer_swing_4_1_2",
+        "4,2,0": "tail-outer_swing_4_2_0",
+        "4,2,1": "tail-outer_swing_4_2_1",
+        "4,2,2": "tail-outer_swing_4_2_2"
+      }
+    },
+    {
+      "id": "tail-outer_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_tail-outer_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_tail-outer_1",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamLift_tail-outer_2",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0,0": "tail-outer_lift_0_0_0",
+        "0,0,1": "tail-outer_lift_0_0_1",
+        "0,0,2": "tail-outer_lift_0_0_2",
+        "0,0,3": "tail-outer_lift_0_0_3",
+        "0,0,4": "tail-outer_lift_0_0_4",
+        "0,1,0": "tail-outer_lift_0_1_0",
+        "0,1,1": "tail-outer_lift_0_1_1",
+        "0,1,2": "tail-outer_lift_0_1_2",
+        "0,1,3": "tail-outer_lift_0_1_3",
+        "0,1,4": "tail-outer_lift_0_1_4",
+        "0,2,0": "tail-outer_lift_0_2_0",
+        "0,2,1": "tail-outer_lift_0_2_1",
+        "0,2,2": "tail-outer_lift_0_2_2",
+        "0,2,3": "tail-outer_lift_0_2_3",
+        "0,2,4": "tail-outer_lift_0_2_4",
+        "0,3,0": "tail-outer_lift_0_3_0",
+        "0,3,1": "tail-outer_lift_0_3_1",
+        "0,3,2": "tail-outer_lift_0_3_2",
+        "0,3,3": "tail-outer_lift_0_3_3",
+        "0,3,4": "tail-outer_lift_0_3_4",
+        "0,4,0": "tail-outer_lift_0_4_0",
+        "0,4,1": "tail-outer_lift_0_4_1",
+        "0,4,2": "tail-outer_lift_0_4_2",
+        "0,4,3": "tail-outer_lift_0_4_3",
+        "0,4,4": "tail-outer_lift_0_4_4",
+        "1,0,0": "tail-outer_lift_1_0_0",
+        "1,0,1": "tail-outer_lift_1_0_1",
+        "1,0,2": "tail-outer_lift_1_0_2",
+        "1,0,3": "tail-outer_lift_1_0_3",
+        "1,0,4": "tail-outer_lift_1_0_4",
+        "1,1,0": "tail-outer_lift_1_1_0",
+        "1,1,1": "tail-outer_lift_1_1_1",
+        "1,1,2": "tail-outer_lift_1_1_2",
+        "1,1,3": "tail-outer_lift_1_1_3",
+        "1,1,4": "tail-outer_lift_1_1_4",
+        "1,2,0": "tail-outer_lift_1_2_0",
+        "1,2,1": "tail-outer_lift_1_2_1",
+        "1,2,2": "tail-outer_lift_1_2_2",
+        "1,2,3": "tail-outer_lift_1_2_3",
+        "1,2,4": "tail-outer_lift_1_2_4",
+        "1,3,0": "tail-outer_lift_1_3_0",
+        "1,3,1": "tail-outer_lift_1_3_1",
+        "1,3,2": "tail-outer_lift_1_3_2",
+        "1,3,3": "tail-outer_lift_1_3_3",
+        "1,3,4": "tail-outer_lift_1_3_4",
+        "1,4,0": "tail-outer_lift_1_4_0",
+        "1,4,1": "tail-outer_lift_1_4_1",
+        "1,4,2": "tail-outer_lift_1_4_2",
+        "1,4,3": "tail-outer_lift_1_4_3",
+        "1,4,4": "tail-outer_lift_1_4_4",
+        "2,0,0": "tail-outer_lift_2_0_0",
+        "2,0,1": "tail-outer_lift_2_0_1",
+        "2,0,2": "tail-outer_lift_2_0_2",
+        "2,0,3": "tail-outer_lift_2_0_3",
+        "2,0,4": "tail-outer_lift_2_0_4",
+        "2,1,0": "tail-outer_lift_2_1_0",
+        "2,1,1": "tail-outer_lift_2_1_1",
+        "2,1,2": "tail-outer_lift_2_1_2",
+        "2,1,3": "tail-outer_lift_2_1_3",
+        "2,1,4": "tail-outer_lift_2_1_4",
+        "2,2,0": "tail-outer_lift_2_2_0",
+        "2,2,1": "tail-outer_lift_2_2_1",
+        "2,2,2": "rest",
+        "2,2,3": "tail-outer_lift_2_2_3",
+        "2,2,4": "tail-outer_lift_2_2_4",
+        "2,3,0": "tail-outer_lift_2_3_0",
+        "2,3,1": "tail-outer_lift_2_3_1",
+        "2,3,2": "tail-outer_lift_2_3_2",
+        "2,3,3": "tail-outer_lift_2_3_3",
+        "2,3,4": "tail-outer_lift_2_3_4",
+        "2,4,0": "tail-outer_lift_2_4_0",
+        "2,4,1": "tail-outer_lift_2_4_1",
+        "2,4,2": "tail-outer_lift_2_4_2",
+        "2,4,3": "tail-outer_lift_2_4_3",
+        "2,4,4": "tail-outer_lift_2_4_4",
+        "3,0,0": "tail-outer_lift_3_0_0",
+        "3,0,1": "tail-outer_lift_3_0_1",
+        "3,0,2": "tail-outer_lift_3_0_2",
+        "3,0,3": "tail-outer_lift_3_0_3",
+        "3,0,4": "tail-outer_lift_3_0_4",
+        "3,1,0": "tail-outer_lift_3_1_0",
+        "3,1,1": "tail-outer_lift_3_1_1",
+        "3,1,2": "tail-outer_lift_3_1_2",
+        "3,1,3": "tail-outer_lift_3_1_3",
+        "3,1,4": "tail-outer_lift_3_1_4",
+        "3,2,0": "tail-outer_lift_3_2_0",
+        "3,2,1": "tail-outer_lift_3_2_1",
+        "3,2,2": "tail-outer_lift_3_2_2",
+        "3,2,3": "tail-outer_lift_3_2_3",
+        "3,2,4": "tail-outer_lift_3_2_4",
+        "3,3,0": "tail-outer_lift_3_3_0",
+        "3,3,1": "tail-outer_lift_3_3_1",
+        "3,3,2": "tail-outer_lift_3_3_2",
+        "3,3,3": "tail-outer_lift_3_3_3",
+        "3,3,4": "tail-outer_lift_3_3_4",
+        "3,4,0": "tail-outer_lift_3_4_0",
+        "3,4,1": "tail-outer_lift_3_4_1",
+        "3,4,2": "tail-outer_lift_3_4_2",
+        "3,4,3": "tail-outer_lift_3_4_3",
+        "3,4,4": "tail-outer_lift_3_4_4",
+        "4,0,0": "tail-outer_lift_4_0_0",
+        "4,0,1": "tail-outer_lift_4_0_1",
+        "4,0,2": "tail-outer_lift_4_0_2",
+        "4,0,3": "tail-outer_lift_4_0_3",
+        "4,0,4": "tail-outer_lift_4_0_4",
+        "4,1,0": "tail-outer_lift_4_1_0",
+        "4,1,1": "tail-outer_lift_4_1_1",
+        "4,1,2": "tail-outer_lift_4_1_2",
+        "4,1,3": "tail-outer_lift_4_1_3",
+        "4,1,4": "tail-outer_lift_4_1_4",
+        "4,2,0": "tail-outer_lift_4_2_0",
+        "4,2,1": "tail-outer_lift_4_2_1",
+        "4,2,2": "tail-outer_lift_4_2_2",
+        "4,2,3": "tail-outer_lift_4_2_3",
+        "4,2,4": "tail-outer_lift_4_2_4",
+        "4,3,0": "tail-outer_lift_4_3_0",
+        "4,3,1": "tail-outer_lift_4_3_1",
+        "4,3,2": "tail-outer_lift_4_3_2",
+        "4,3,3": "tail-outer_lift_4_3_3",
+        "4,3,4": "tail-outer_lift_4_3_4",
+        "4,4,0": "tail-outer_lift_4_4_0",
+        "4,4,1": "tail-outer_lift_4_4_1",
+        "4,4,2": "tail-outer_lift_4_4_2",
+        "4,4,3": "tail-outer_lift_4_4_3",
+        "4,4,4": "tail-outer_lift_4_4_4"
+      }
+    },
+    {
+      "id": "ahoge_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ahoge_0",
+          "keys": [
+            -30,
+            -15,
+            0,
+            15,
+            30
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ahoge_swing_0",
+        "1": "ahoge_swing_1",
+        "2": "rest",
+        "3": "ahoge_swing_3",
+        "4": "ahoge_swing_4"
+      }
+    },
+    {
+      "id": "ahoge_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ahoge_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ahoge_lift_0",
+        "1": "ahoge_lift_1",
+        "2": "rest",
+        "3": "ahoge_lift_3",
+        "4": "ahoge_lift_4"
+      }
+    },
+    {
+      "id": "ahoge_yield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ahoge_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamShapeLag_ahoge",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "ahoge_yield_0_0",
+        "0,1": "ahoge_yield_0_1",
+        "0,2": "ahoge_yield_0_2",
+        "0,3": "ahoge_yield_0_3",
+        "0,4": "ahoge_yield_0_4",
+        "0,5": "ahoge_yield_0_5",
+        "0,6": "ahoge_yield_0_6",
+        "0,7": "ahoge_yield_0_7",
+        "0,8": "ahoge_yield_0_8",
+        "1,0": "ahoge_yield_1_0",
+        "1,1": "ahoge_yield_1_1",
+        "1,2": "ahoge_yield_1_2",
+        "1,3": "ahoge_yield_1_3",
+        "1,4": "ahoge_yield_1_4",
+        "1,5": "ahoge_yield_1_5",
+        "1,6": "ahoge_yield_1_6",
+        "1,7": "ahoge_yield_1_7",
+        "1,8": "ahoge_yield_1_8",
+        "2,0": "ahoge_yield_2_0",
+        "2,1": "ahoge_yield_2_1",
+        "2,2": "ahoge_yield_2_2",
+        "2,3": "ahoge_yield_2_3",
+        "2,4": "ahoge_yield_2_4",
+        "2,5": "ahoge_yield_2_5",
+        "2,6": "ahoge_yield_2_6",
+        "2,7": "ahoge_yield_2_7",
+        "2,8": "ahoge_yield_2_8",
+        "3,0": "ahoge_yield_3_0",
+        "3,1": "ahoge_yield_3_1",
+        "3,2": "ahoge_yield_3_2",
+        "3,3": "ahoge_yield_3_3",
+        "3,4": "ahoge_yield_3_4",
+        "3,5": "ahoge_yield_3_5",
+        "3,6": "ahoge_yield_3_6",
+        "3,7": "ahoge_yield_3_7",
+        "3,8": "ahoge_yield_3_8",
+        "4,0": "ahoge_yield_4_0",
+        "4,1": "ahoge_yield_4_1",
+        "4,2": "ahoge_yield_4_2",
+        "4,3": "ahoge_yield_4_3",
+        "4,4": "rest",
+        "4,5": "ahoge_yield_4_5",
+        "4,6": "ahoge_yield_4_6",
+        "4,7": "ahoge_yield_4_7",
+        "4,8": "ahoge_yield_4_8",
+        "5,0": "ahoge_yield_5_0",
+        "5,1": "ahoge_yield_5_1",
+        "5,2": "ahoge_yield_5_2",
+        "5,3": "ahoge_yield_5_3",
+        "5,4": "ahoge_yield_5_4",
+        "5,5": "ahoge_yield_5_5",
+        "5,6": "ahoge_yield_5_6",
+        "5,7": "ahoge_yield_5_7",
+        "5,8": "ahoge_yield_5_8",
+        "6,0": "ahoge_yield_6_0",
+        "6,1": "ahoge_yield_6_1",
+        "6,2": "ahoge_yield_6_2",
+        "6,3": "ahoge_yield_6_3",
+        "6,4": "ahoge_yield_6_4",
+        "6,5": "ahoge_yield_6_5",
+        "6,6": "ahoge_yield_6_6",
+        "6,7": "ahoge_yield_6_7",
+        "6,8": "ahoge_yield_6_8",
+        "7,0": "ahoge_yield_7_0",
+        "7,1": "ahoge_yield_7_1",
+        "7,2": "ahoge_yield_7_2",
+        "7,3": "ahoge_yield_7_3",
+        "7,4": "ahoge_yield_7_4",
+        "7,5": "ahoge_yield_7_5",
+        "7,6": "ahoge_yield_7_6",
+        "7,7": "ahoge_yield_7_7",
+        "7,8": "ahoge_yield_7_8",
+        "8,0": "ahoge_yield_8_0",
+        "8,1": "ahoge_yield_8_1",
+        "8,2": "ahoge_yield_8_2",
+        "8,3": "ahoge_yield_8_3",
+        "8,4": "ahoge_yield_8_4",
+        "8,5": "ahoge_yield_8_5",
+        "8,6": "ahoge_yield_8_6",
+        "8,7": "ahoge_yield_8_7",
+        "8,8": "ahoge_yield_8_8"
+      }
+    },
+    {
+      "id": "ahoge_sideYield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ahoge_0",
+          "keys": [
+            -30,
+            -15,
+            0,
+            15,
+            30
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSideLag_ahoge",
+          "keys": [
+            -1.5,
+            -0.6,
+            -0.25,
+            -0.1,
+            -0.04,
+            0,
+            0.04,
+            0.1,
+            0.25,
+            0.6,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "0,2": "ahoge_sideYield_0_2",
+        "0,3": "ahoge_sideYield_0_3",
+        "0,4": "ahoge_sideYield_0_4",
+        "0,5": "ahoge_sideYield_0_5",
+        "0,6": "ahoge_sideYield_0_6",
+        "0,7": "ahoge_sideYield_0_7",
+        "0,8": "ahoge_sideYield_0_8",
+        "0,9": "ahoge_sideYield_0_9",
+        "0,10": "ahoge_sideYield_0_10",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "ahoge_sideYield_1_2",
+        "1,3": "ahoge_sideYield_1_3",
+        "1,4": "ahoge_sideYield_1_4",
+        "1,5": "ahoge_sideYield_1_5",
+        "1,6": "ahoge_sideYield_1_6",
+        "1,7": "ahoge_sideYield_1_7",
+        "1,8": "ahoge_sideYield_1_8",
+        "1,9": "ahoge_sideYield_1_9",
+        "1,10": "ahoge_sideYield_1_10",
+        "2,0": "rest",
+        "2,1": "rest",
+        "2,2": "rest",
+        "2,3": "rest",
+        "2,4": "rest",
+        "2,5": "rest",
+        "2,6": "ahoge_sideYield_2_6",
+        "2,7": "ahoge_sideYield_2_7",
+        "2,8": "ahoge_sideYield_2_8",
+        "2,9": "ahoge_sideYield_2_9",
+        "2,10": "ahoge_sideYield_2_10",
+        "3,0": "rest",
+        "3,1": "rest",
+        "3,2": "ahoge_sideYield_3_2",
+        "3,3": "ahoge_sideYield_3_3",
+        "3,4": "ahoge_sideYield_3_4",
+        "3,5": "ahoge_sideYield_3_5",
+        "3,6": "ahoge_sideYield_3_6",
+        "3,7": "ahoge_sideYield_3_7",
+        "3,8": "ahoge_sideYield_3_8",
+        "3,9": "ahoge_sideYield_3_9",
+        "3,10": "ahoge_sideYield_3_10",
+        "4,0": "rest",
+        "4,1": "rest",
+        "4,2": "ahoge_sideYield_4_2",
+        "4,3": "ahoge_sideYield_4_3",
+        "4,4": "ahoge_sideYield_4_4",
+        "4,5": "ahoge_sideYield_4_5",
+        "4,6": "ahoge_sideYield_4_6",
+        "4,7": "ahoge_sideYield_4_7",
+        "4,8": "ahoge_sideYield_4_8",
+        "4,9": "ahoge_sideYield_4_9",
+        "4,10": "ahoge_sideYield_4_10"
+      }
+    },
+    {
+      "id": "ruffle-center_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-center_0",
+          "keys": [
+            -14,
+            -7,
+            0,
+            7,
+            14
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-center_swing_0",
+        "1": "ruffle-center_swing_1",
+        "2": "rest",
+        "3": "ruffle-center_swing_3",
+        "4": "ruffle-center_swing_4"
+      }
+    },
+    {
+      "id": "ruffle-center_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-center_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-center_lift_0",
+        "1": "ruffle-center_lift_1",
+        "2": "rest",
+        "3": "ruffle-center_lift_3",
+        "4": "ruffle-center_lift_4"
+      }
+    },
+    {
+      "id": "ruffle-center_yield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-center_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamShapeLag_ruffle-center",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "ruffle-center_yield_0_0",
+        "0,1": "ruffle-center_yield_0_1",
+        "0,2": "ruffle-center_yield_0_2",
+        "0,3": "ruffle-center_yield_0_3",
+        "0,4": "ruffle-center_yield_0_4",
+        "0,5": "ruffle-center_yield_0_5",
+        "0,6": "ruffle-center_yield_0_6",
+        "0,7": "ruffle-center_yield_0_7",
+        "0,8": "ruffle-center_yield_0_8",
+        "1,0": "ruffle-center_yield_1_0",
+        "1,1": "ruffle-center_yield_1_1",
+        "1,2": "ruffle-center_yield_1_2",
+        "1,3": "ruffle-center_yield_1_3",
+        "1,4": "ruffle-center_yield_1_4",
+        "1,5": "ruffle-center_yield_1_5",
+        "1,6": "ruffle-center_yield_1_6",
+        "1,7": "ruffle-center_yield_1_7",
+        "1,8": "ruffle-center_yield_1_8",
+        "2,0": "ruffle-center_yield_2_0",
+        "2,1": "ruffle-center_yield_2_1",
+        "2,2": "ruffle-center_yield_2_2",
+        "2,3": "ruffle-center_yield_2_3",
+        "2,4": "ruffle-center_yield_2_4",
+        "2,5": "ruffle-center_yield_2_5",
+        "2,6": "ruffle-center_yield_2_6",
+        "2,7": "ruffle-center_yield_2_7",
+        "2,8": "ruffle-center_yield_2_8",
+        "3,0": "ruffle-center_yield_3_0",
+        "3,1": "ruffle-center_yield_3_1",
+        "3,2": "ruffle-center_yield_3_2",
+        "3,3": "ruffle-center_yield_3_3",
+        "3,4": "ruffle-center_yield_3_4",
+        "3,5": "ruffle-center_yield_3_5",
+        "3,6": "ruffle-center_yield_3_6",
+        "3,7": "ruffle-center_yield_3_7",
+        "3,8": "ruffle-center_yield_3_8",
+        "4,0": "ruffle-center_yield_4_0",
+        "4,1": "ruffle-center_yield_4_1",
+        "4,2": "ruffle-center_yield_4_2",
+        "4,3": "ruffle-center_yield_4_3",
+        "4,4": "rest",
+        "4,5": "ruffle-center_yield_4_5",
+        "4,6": "ruffle-center_yield_4_6",
+        "4,7": "ruffle-center_yield_4_7",
+        "4,8": "ruffle-center_yield_4_8",
+        "5,0": "ruffle-center_yield_5_0",
+        "5,1": "ruffle-center_yield_5_1",
+        "5,2": "ruffle-center_yield_5_2",
+        "5,3": "ruffle-center_yield_5_3",
+        "5,4": "ruffle-center_yield_5_4",
+        "5,5": "ruffle-center_yield_5_5",
+        "5,6": "ruffle-center_yield_5_6",
+        "5,7": "ruffle-center_yield_5_7",
+        "5,8": "ruffle-center_yield_5_8",
+        "6,0": "ruffle-center_yield_6_0",
+        "6,1": "ruffle-center_yield_6_1",
+        "6,2": "ruffle-center_yield_6_2",
+        "6,3": "ruffle-center_yield_6_3",
+        "6,4": "ruffle-center_yield_6_4",
+        "6,5": "ruffle-center_yield_6_5",
+        "6,6": "ruffle-center_yield_6_6",
+        "6,7": "ruffle-center_yield_6_7",
+        "6,8": "ruffle-center_yield_6_8",
+        "7,0": "ruffle-center_yield_7_0",
+        "7,1": "ruffle-center_yield_7_1",
+        "7,2": "ruffle-center_yield_7_2",
+        "7,3": "ruffle-center_yield_7_3",
+        "7,4": "ruffle-center_yield_7_4",
+        "7,5": "ruffle-center_yield_7_5",
+        "7,6": "ruffle-center_yield_7_6",
+        "7,7": "ruffle-center_yield_7_7",
+        "7,8": "ruffle-center_yield_7_8",
+        "8,0": "ruffle-center_yield_8_0",
+        "8,1": "ruffle-center_yield_8_1",
+        "8,2": "ruffle-center_yield_8_2",
+        "8,3": "ruffle-center_yield_8_3",
+        "8,4": "ruffle-center_yield_8_4",
+        "8,5": "ruffle-center_yield_8_5",
+        "8,6": "ruffle-center_yield_8_6",
+        "8,7": "ruffle-center_yield_8_7",
+        "8,8": "ruffle-center_yield_8_8"
+      }
+    },
+    {
+      "id": "ruffle-center_sideYield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-center_0",
+          "keys": [
+            -14,
+            -7,
+            0,
+            7,
+            14
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSideLag_ruffle-center",
+          "keys": [
+            -1.5,
+            -0.6,
+            -0.25,
+            -0.1,
+            -0.04,
+            0,
+            0.04,
+            0.1,
+            0.25,
+            0.6,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "0,2": "rest",
+        "0,3": "ruffle-center_sideYield_0_3",
+        "0,4": "ruffle-center_sideYield_0_4",
+        "0,5": "ruffle-center_sideYield_0_5",
+        "0,6": "ruffle-center_sideYield_0_6",
+        "0,7": "ruffle-center_sideYield_0_7",
+        "0,8": "ruffle-center_sideYield_0_8",
+        "0,9": "ruffle-center_sideYield_0_9",
+        "0,10": "ruffle-center_sideYield_0_10",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "rest",
+        "1,3": "ruffle-center_sideYield_1_3",
+        "1,4": "ruffle-center_sideYield_1_4",
+        "1,5": "ruffle-center_sideYield_1_5",
+        "1,6": "ruffle-center_sideYield_1_6",
+        "1,7": "ruffle-center_sideYield_1_7",
+        "1,8": "ruffle-center_sideYield_1_8",
+        "1,9": "ruffle-center_sideYield_1_9",
+        "1,10": "ruffle-center_sideYield_1_10",
+        "2,0": "rest",
+        "2,1": "rest",
+        "2,2": "rest",
+        "2,3": "rest",
+        "2,4": "rest",
+        "2,5": "rest",
+        "2,6": "ruffle-center_sideYield_2_6",
+        "2,7": "ruffle-center_sideYield_2_7",
+        "2,8": "ruffle-center_sideYield_2_8",
+        "2,9": "ruffle-center_sideYield_2_9",
+        "2,10": "ruffle-center_sideYield_2_10",
+        "3,0": "rest",
+        "3,1": "rest",
+        "3,2": "rest",
+        "3,3": "ruffle-center_sideYield_3_3",
+        "3,4": "ruffle-center_sideYield_3_4",
+        "3,5": "ruffle-center_sideYield_3_5",
+        "3,6": "ruffle-center_sideYield_3_6",
+        "3,7": "ruffle-center_sideYield_3_7",
+        "3,8": "ruffle-center_sideYield_3_8",
+        "3,9": "ruffle-center_sideYield_3_9",
+        "3,10": "ruffle-center_sideYield_3_10",
+        "4,0": "rest",
+        "4,1": "rest",
+        "4,2": "rest",
+        "4,3": "ruffle-center_sideYield_4_3",
+        "4,4": "ruffle-center_sideYield_4_4",
+        "4,5": "ruffle-center_sideYield_4_5",
+        "4,6": "ruffle-center_sideYield_4_6",
+        "4,7": "ruffle-center_sideYield_4_7",
+        "4,8": "ruffle-center_sideYield_4_8",
+        "4,9": "ruffle-center_sideYield_4_9",
+        "4,10": "ruffle-center_sideYield_4_10"
+      }
+    },
+    {
+      "id": "ruffle-wings_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-wings_0",
+          "keys": [
+            -23,
+            -11.5,
+            0,
+            11.5,
+            23
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-wings_swing_0",
+        "1": "ruffle-wings_swing_1",
+        "2": "rest",
+        "3": "ruffle-wings_swing_3",
+        "4": "ruffle-wings_swing_4"
+      }
+    },
+    {
+      "id": "ruffle-wings_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-wings_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-wings_lift_0",
+        "1": "ruffle-wings_lift_1",
+        "2": "rest",
+        "3": "ruffle-wings_lift_3",
+        "4": "ruffle-wings_lift_4"
+      }
+    },
+    {
+      "id": "ruffle-wings_yield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-wings_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamShapeLag_ruffle-wings",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "ruffle-wings_yield_0_0",
+        "0,1": "ruffle-wings_yield_0_1",
+        "0,2": "ruffle-wings_yield_0_2",
+        "0,3": "ruffle-wings_yield_0_3",
+        "0,4": "ruffle-wings_yield_0_4",
+        "0,5": "ruffle-wings_yield_0_5",
+        "0,6": "ruffle-wings_yield_0_6",
+        "0,7": "ruffle-wings_yield_0_7",
+        "0,8": "ruffle-wings_yield_0_8",
+        "1,0": "ruffle-wings_yield_1_0",
+        "1,1": "ruffle-wings_yield_1_1",
+        "1,2": "ruffle-wings_yield_1_2",
+        "1,3": "ruffle-wings_yield_1_3",
+        "1,4": "ruffle-wings_yield_1_4",
+        "1,5": "ruffle-wings_yield_1_5",
+        "1,6": "ruffle-wings_yield_1_6",
+        "1,7": "ruffle-wings_yield_1_7",
+        "1,8": "ruffle-wings_yield_1_8",
+        "2,0": "ruffle-wings_yield_2_0",
+        "2,1": "ruffle-wings_yield_2_1",
+        "2,2": "ruffle-wings_yield_2_2",
+        "2,3": "ruffle-wings_yield_2_3",
+        "2,4": "ruffle-wings_yield_2_4",
+        "2,5": "ruffle-wings_yield_2_5",
+        "2,6": "ruffle-wings_yield_2_6",
+        "2,7": "ruffle-wings_yield_2_7",
+        "2,8": "ruffle-wings_yield_2_8",
+        "3,0": "ruffle-wings_yield_3_0",
+        "3,1": "ruffle-wings_yield_3_1",
+        "3,2": "ruffle-wings_yield_3_2",
+        "3,3": "ruffle-wings_yield_3_3",
+        "3,4": "ruffle-wings_yield_3_4",
+        "3,5": "ruffle-wings_yield_3_5",
+        "3,6": "ruffle-wings_yield_3_6",
+        "3,7": "ruffle-wings_yield_3_7",
+        "3,8": "ruffle-wings_yield_3_8",
+        "4,0": "ruffle-wings_yield_4_0",
+        "4,1": "ruffle-wings_yield_4_1",
+        "4,2": "ruffle-wings_yield_4_2",
+        "4,3": "ruffle-wings_yield_4_3",
+        "4,4": "rest",
+        "4,5": "ruffle-wings_yield_4_5",
+        "4,6": "ruffle-wings_yield_4_6",
+        "4,7": "ruffle-wings_yield_4_7",
+        "4,8": "ruffle-wings_yield_4_8",
+        "5,0": "ruffle-wings_yield_5_0",
+        "5,1": "ruffle-wings_yield_5_1",
+        "5,2": "ruffle-wings_yield_5_2",
+        "5,3": "ruffle-wings_yield_5_3",
+        "5,4": "ruffle-wings_yield_5_4",
+        "5,5": "ruffle-wings_yield_5_5",
+        "5,6": "ruffle-wings_yield_5_6",
+        "5,7": "ruffle-wings_yield_5_7",
+        "5,8": "ruffle-wings_yield_5_8",
+        "6,0": "ruffle-wings_yield_6_0",
+        "6,1": "ruffle-wings_yield_6_1",
+        "6,2": "ruffle-wings_yield_6_2",
+        "6,3": "ruffle-wings_yield_6_3",
+        "6,4": "ruffle-wings_yield_6_4",
+        "6,5": "ruffle-wings_yield_6_5",
+        "6,6": "ruffle-wings_yield_6_6",
+        "6,7": "ruffle-wings_yield_6_7",
+        "6,8": "ruffle-wings_yield_6_8",
+        "7,0": "ruffle-wings_yield_7_0",
+        "7,1": "ruffle-wings_yield_7_1",
+        "7,2": "ruffle-wings_yield_7_2",
+        "7,3": "ruffle-wings_yield_7_3",
+        "7,4": "ruffle-wings_yield_7_4",
+        "7,5": "ruffle-wings_yield_7_5",
+        "7,6": "ruffle-wings_yield_7_6",
+        "7,7": "ruffle-wings_yield_7_7",
+        "7,8": "ruffle-wings_yield_7_8",
+        "8,0": "ruffle-wings_yield_8_0",
+        "8,1": "ruffle-wings_yield_8_1",
+        "8,2": "ruffle-wings_yield_8_2",
+        "8,3": "ruffle-wings_yield_8_3",
+        "8,4": "ruffle-wings_yield_8_4",
+        "8,5": "ruffle-wings_yield_8_5",
+        "8,6": "ruffle-wings_yield_8_6",
+        "8,7": "ruffle-wings_yield_8_7",
+        "8,8": "ruffle-wings_yield_8_8"
+      }
+    },
+    {
+      "id": "ruffle-wings_sideYield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-wings_0",
+          "keys": [
+            -23,
+            -11.5,
+            0,
+            11.5,
+            23
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSideLag_ruffle-wings",
+          "keys": [
+            -1.5,
+            -0.6,
+            -0.25,
+            -0.1,
+            -0.04,
+            0,
+            0.04,
+            0.1,
+            0.25,
+            0.6,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "0,2": "ruffle-wings_sideYield_0_2",
+        "0,3": "ruffle-wings_sideYield_0_3",
+        "0,4": "ruffle-wings_sideYield_0_4",
+        "0,5": "ruffle-wings_sideYield_0_5",
+        "0,6": "ruffle-wings_sideYield_0_6",
+        "0,7": "ruffle-wings_sideYield_0_7",
+        "0,8": "ruffle-wings_sideYield_0_8",
+        "0,9": "ruffle-wings_sideYield_0_9",
+        "0,10": "ruffle-wings_sideYield_0_10",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "rest",
+        "1,3": "ruffle-wings_sideYield_1_3",
+        "1,4": "ruffle-wings_sideYield_1_4",
+        "1,5": "ruffle-wings_sideYield_1_5",
+        "1,6": "ruffle-wings_sideYield_1_6",
+        "1,7": "ruffle-wings_sideYield_1_7",
+        "1,8": "ruffle-wings_sideYield_1_8",
+        "1,9": "ruffle-wings_sideYield_1_9",
+        "1,10": "ruffle-wings_sideYield_1_10",
+        "2,0": "rest",
+        "2,1": "rest",
+        "2,2": "rest",
+        "2,3": "rest",
+        "2,4": "rest",
+        "2,5": "rest",
+        "2,6": "ruffle-wings_sideYield_2_6",
+        "2,7": "ruffle-wings_sideYield_2_7",
+        "2,8": "ruffle-wings_sideYield_2_8",
+        "2,9": "ruffle-wings_sideYield_2_9",
+        "2,10": "ruffle-wings_sideYield_2_10",
+        "3,0": "rest",
+        "3,1": "rest",
+        "3,2": "rest",
+        "3,3": "ruffle-wings_sideYield_3_3",
+        "3,4": "ruffle-wings_sideYield_3_4",
+        "3,5": "ruffle-wings_sideYield_3_5",
+        "3,6": "ruffle-wings_sideYield_3_6",
+        "3,7": "ruffle-wings_sideYield_3_7",
+        "3,8": "ruffle-wings_sideYield_3_8",
+        "3,9": "ruffle-wings_sideYield_3_9",
+        "3,10": "ruffle-wings_sideYield_3_10",
+        "4,0": "rest",
+        "4,1": "rest",
+        "4,2": "ruffle-wings_sideYield_4_2",
+        "4,3": "ruffle-wings_sideYield_4_3",
+        "4,4": "ruffle-wings_sideYield_4_4",
+        "4,5": "ruffle-wings_sideYield_4_5",
+        "4,6": "ruffle-wings_sideYield_4_6",
+        "4,7": "ruffle-wings_sideYield_4_7",
+        "4,8": "ruffle-wings_sideYield_4_8",
+        "4,9": "ruffle-wings_sideYield_4_9",
+        "4,10": "ruffle-wings_sideYield_4_10"
+      }
+    },
+    {
+      "id": "ruffle-rear-fold_swing",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-rear-fold_0",
+          "keys": [
+            -18,
+            -9,
+            0,
+            9,
+            18
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-rear-fold_swing_0",
+        "1": "ruffle-rear-fold_swing_1",
+        "2": "rest",
+        "3": "ruffle-rear-fold_swing_3",
+        "4": "ruffle-rear-fold_swing_4"
+      }
+    },
+    {
+      "id": "ruffle-rear-fold_lift",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-rear-fold_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            0,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ruffle-rear-fold_lift_0",
+        "1": "ruffle-rear-fold_lift_1",
+        "2": "rest",
+        "3": "ruffle-rear-fold_lift_3",
+        "4": "ruffle-rear-fold_lift_4"
+      }
+    },
+    {
+      "id": "ruffle-rear-fold_yield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ruffle-rear-fold_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamShapeLag_ruffle-rear-fold",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "ruffle-rear-fold_yield_0_0",
+        "0,1": "ruffle-rear-fold_yield_0_1",
+        "0,2": "ruffle-rear-fold_yield_0_2",
+        "0,3": "ruffle-rear-fold_yield_0_3",
+        "0,4": "ruffle-rear-fold_yield_0_4",
+        "0,5": "ruffle-rear-fold_yield_0_5",
+        "0,6": "ruffle-rear-fold_yield_0_6",
+        "0,7": "ruffle-rear-fold_yield_0_7",
+        "0,8": "ruffle-rear-fold_yield_0_8",
+        "1,0": "ruffle-rear-fold_yield_1_0",
+        "1,1": "ruffle-rear-fold_yield_1_1",
+        "1,2": "ruffle-rear-fold_yield_1_2",
+        "1,3": "ruffle-rear-fold_yield_1_3",
+        "1,4": "ruffle-rear-fold_yield_1_4",
+        "1,5": "ruffle-rear-fold_yield_1_5",
+        "1,6": "ruffle-rear-fold_yield_1_6",
+        "1,7": "ruffle-rear-fold_yield_1_7",
+        "1,8": "ruffle-rear-fold_yield_1_8",
+        "2,0": "ruffle-rear-fold_yield_2_0",
+        "2,1": "ruffle-rear-fold_yield_2_1",
+        "2,2": "ruffle-rear-fold_yield_2_2",
+        "2,3": "ruffle-rear-fold_yield_2_3",
+        "2,4": "ruffle-rear-fold_yield_2_4",
+        "2,5": "ruffle-rear-fold_yield_2_5",
+        "2,6": "ruffle-rear-fold_yield_2_6",
+        "2,7": "ruffle-rear-fold_yield_2_7",
+        "2,8": "ruffle-rear-fold_yield_2_8",
+        "3,0": "ruffle-rear-fold_yield_3_0",
+        "3,1": "ruffle-rear-fold_yield_3_1",
+        "3,2": "ruffle-rear-fold_yield_3_2",
+        "3,3": "ruffle-rear-fold_yield_3_3",
+        "3,4": "ruffle-rear-fold_yield_3_4",
+        "3,5": "ruffle-rear-fold_yield_3_5",
+        "3,6": "ruffle-rear-fold_yield_3_6",
+        "3,7": "ruffle-rear-fold_yield_3_7",
+        "3,8": "ruffle-rear-fold_yield_3_8",
+        "4,0": "ruffle-rear-fold_yield_4_0",
+        "4,1": "ruffle-rear-fold_yield_4_1",
+        "4,2": "ruffle-rear-fold_yield_4_2",
+        "4,3": "ruffle-rear-fold_yield_4_3",
+        "4,4": "rest",
+        "4,5": "ruffle-rear-fold_yield_4_5",
+        "4,6": "ruffle-rear-fold_yield_4_6",
+        "4,7": "ruffle-rear-fold_yield_4_7",
+        "4,8": "ruffle-rear-fold_yield_4_8",
+        "5,0": "ruffle-rear-fold_yield_5_0",
+        "5,1": "ruffle-rear-fold_yield_5_1",
+        "5,2": "ruffle-rear-fold_yield_5_2",
+        "5,3": "ruffle-rear-fold_yield_5_3",
+        "5,4": "ruffle-rear-fold_yield_5_4",
+        "5,5": "ruffle-rear-fold_yield_5_5",
+        "5,6": "ruffle-rear-fold_yield_5_6",
+        "5,7": "ruffle-rear-fold_yield_5_7",
+        "5,8": "ruffle-rear-fold_yield_5_8",
+        "6,0": "ruffle-rear-fold_yield_6_0",
+        "6,1": "ruffle-rear-fold_yield_6_1",
+        "6,2": "ruffle-rear-fold_yield_6_2",
+        "6,3": "ruffle-rear-fold_yield_6_3",
+        "6,4": "ruffle-rear-fold_yield_6_4",
+        "6,5": "ruffle-rear-fold_yield_6_5",
+        "6,6": "ruffle-rear-fold_yield_6_6",
+        "6,7": "ruffle-rear-fold_yield_6_7",
+        "6,8": "ruffle-rear-fold_yield_6_8",
+        "7,0": "ruffle-rear-fold_yield_7_0",
+        "7,1": "ruffle-rear-fold_yield_7_1",
+        "7,2": "ruffle-rear-fold_yield_7_2",
+        "7,3": "ruffle-rear-fold_yield_7_3",
+        "7,4": "ruffle-rear-fold_yield_7_4",
+        "7,5": "ruffle-rear-fold_yield_7_5",
+        "7,6": "ruffle-rear-fold_yield_7_6",
+        "7,7": "ruffle-rear-fold_yield_7_7",
+        "7,8": "ruffle-rear-fold_yield_7_8",
+        "8,0": "ruffle-rear-fold_yield_8_0",
+        "8,1": "ruffle-rear-fold_yield_8_1",
+        "8,2": "ruffle-rear-fold_yield_8_2",
+        "8,3": "ruffle-rear-fold_yield_8_3",
+        "8,4": "ruffle-rear-fold_yield_8_4",
+        "8,5": "ruffle-rear-fold_yield_8_5",
+        "8,6": "ruffle-rear-fold_yield_8_6",
+        "8,7": "ruffle-rear-fold_yield_8_7",
+        "8,8": "ruffle-rear-fold_yield_8_8"
+      }
+    },
+    {
+      "id": "ruffle-rear-fold_sideYield",
+      "source": "hair-physics",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ruffle-rear-fold_0",
+          "keys": [
+            -18,
+            -9,
+            0,
+            9,
+            18
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSideLag_ruffle-rear-fold",
+          "keys": [
+            -1.5,
+            -0.6,
+            -0.25,
+            -0.1,
+            -0.04,
+            0,
+            0.04,
+            0.1,
+            0.25,
+            0.6,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "0,2": "ruffle-rear-fold_sideYield_0_2",
+        "0,3": "ruffle-rear-fold_sideYield_0_3",
+        "0,4": "ruffle-rear-fold_sideYield_0_4",
+        "0,5": "ruffle-rear-fold_sideYield_0_5",
+        "0,6": "ruffle-rear-fold_sideYield_0_6",
+        "0,7": "ruffle-rear-fold_sideYield_0_7",
+        "0,8": "ruffle-rear-fold_sideYield_0_8",
+        "0,9": "ruffle-rear-fold_sideYield_0_9",
+        "0,10": "ruffle-rear-fold_sideYield_0_10",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "rest",
+        "1,3": "ruffle-rear-fold_sideYield_1_3",
+        "1,4": "ruffle-rear-fold_sideYield_1_4",
+        "1,5": "ruffle-rear-fold_sideYield_1_5",
+        "1,6": "ruffle-rear-fold_sideYield_1_6",
+        "1,7": "ruffle-rear-fold_sideYield_1_7",
+        "1,8": "ruffle-rear-fold_sideYield_1_8",
+        "1,9": "ruffle-rear-fold_sideYield_1_9",
+        "1,10": "ruffle-rear-fold_sideYield_1_10",
+        "2,0": "rest",
+        "2,1": "rest",
+        "2,2": "rest",
+        "2,3": "rest",
+        "2,4": "rest",
+        "2,5": "rest",
+        "2,6": "ruffle-rear-fold_sideYield_2_6",
+        "2,7": "ruffle-rear-fold_sideYield_2_7",
+        "2,8": "ruffle-rear-fold_sideYield_2_8",
+        "2,9": "ruffle-rear-fold_sideYield_2_9",
+        "2,10": "ruffle-rear-fold_sideYield_2_10",
+        "3,0": "rest",
+        "3,1": "rest",
+        "3,2": "rest",
+        "3,3": "ruffle-rear-fold_sideYield_3_3",
+        "3,4": "ruffle-rear-fold_sideYield_3_4",
+        "3,5": "ruffle-rear-fold_sideYield_3_5",
+        "3,6": "ruffle-rear-fold_sideYield_3_6",
+        "3,7": "ruffle-rear-fold_sideYield_3_7",
+        "3,8": "ruffle-rear-fold_sideYield_3_8",
+        "3,9": "ruffle-rear-fold_sideYield_3_9",
+        "3,10": "ruffle-rear-fold_sideYield_3_10",
+        "4,0": "rest",
+        "4,1": "rest",
+        "4,2": "ruffle-rear-fold_sideYield_4_2",
+        "4,3": "ruffle-rear-fold_sideYield_4_3",
+        "4,4": "ruffle-rear-fold_sideYield_4_4",
+        "4,5": "ruffle-rear-fold_sideYield_4_5",
+        "4,6": "ruffle-rear-fold_sideYield_4_6",
+        "4,7": "ruffle-rear-fold_sideYield_4_7",
+        "4,8": "ruffle-rear-fold_sideYield_4_8",
+        "4,9": "ruffle-rear-fold_sideYield_4_9",
+        "4,10": "ruffle-rear-fold_sideYield_4_10"
+      }
+    },
+    {
+      "id": "ParamFollowYaw",
+      "source": "head-roll",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamFollowYaw",
+          "keys": [
+            -1,
+            -0.875,
+            -0.75,
+            -0.625,
+            -0.5,
+            -0.375,
+            -0.25,
+            -0.125,
+            0,
+            0.125,
+            0.25,
+            0.375,
+            0.5,
+            0.625,
+            0.75,
+            0.875,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "ParamFollowYaw0",
+        "1": "ParamFollowYaw1",
+        "2": "ParamFollowYaw2",
+        "3": "ParamFollowYaw3",
+        "4": "ParamFollowYaw4",
+        "5": "ParamFollowYaw5",
+        "6": "ParamFollowYaw6",
+        "7": "ParamFollowYaw7",
+        "8": "rest",
+        "9": "ParamFollowYaw9",
+        "10": "ParamFollowYaw10",
+        "11": "ParamFollowYaw11",
+        "12": "ParamFollowYaw12",
+        "13": "ParamFollowYaw13",
+        "14": "ParamFollowYaw14",
+        "15": "ParamFollowYaw15",
+        "16": "ParamFollowYaw16"
+      },
+      "baseKeyIndex": 8
+    },
+    {
+      "id": "ParamFollowDiagonal",
+      "source": "head-roll",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamFollowDiagonal",
+          "keys": [
+            -1,
+            -0.765625,
+            -0.5625,
+            -0.390625,
+            -0.25,
+            -0.140625,
+            -0.0625,
+            -0.015625,
+            0,
+            0.015625,
+            0.0625,
+            0.140625,
+            0.25,
+            0.390625,
+            0.5625,
+            0.765625,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "ParamFollowDiagonal0",
+        "1": "ParamFollowDiagonal1",
+        "2": "ParamFollowDiagonal2",
+        "3": "ParamFollowDiagonal3",
+        "4": "ParamFollowDiagonal4",
+        "5": "ParamFollowDiagonal5",
+        "6": "ParamFollowDiagonal6",
+        "7": "ParamFollowDiagonal7",
+        "8": "rest",
+        "9": "ParamFollowDiagonal9",
+        "10": "ParamFollowDiagonal10",
+        "11": "ParamFollowDiagonal11",
+        "12": "ParamFollowDiagonal12",
+        "13": "ParamFollowDiagonal13",
+        "14": "ParamFollowDiagonal14",
+        "15": "ParamFollowDiagonal15",
+        "16": "ParamFollowDiagonal16"
+      },
+      "baseKeyIndex": 8
+    }
+  ]
+}
