@@ -13,10 +13,12 @@ import { trimMesh, type Bounds, type Triangle } from './mesh-trim.ts';
 import { bakePhysics, type Morph } from './physics-bake.ts';
 import { preparePoses, type Axis, type Form, type Mode, type Motion } from './poses.ts';
 import { inheritsAlpha, supportedPaint, uuidKey, type Diagnostic, type Sources } from './sources.ts';
+import { prepareRigPoses, type BakeTarget } from './rig-poses.ts';
 
 type Paint = {
   uuid: string; id: string; name: string; motion?: Motion; caster?: Motion;
   mask: boolean; groupMask: boolean; partId: string; assetId: string; groupScope: string; inheritAlpha: boolean;
+  maskAnchor?: string;
 };
 type GroupCandidate = {
   uuid: string; id: string; name: string; layer: Record<string, string>; masks: Paint[]; enclosingGroupId: string;
@@ -24,9 +26,10 @@ type GroupCandidate = {
 type Part = { id: string; parent_id: string; runtime_id: string; name: string; enabled: boolean; draw_order: number };
 type Offscreen = { id: string; runtime_id: string; name: string; part_id: string; enabled: boolean;
   blend_mode: number; flags: number; masks: string[]; part_keyform_indices: number[]; keyforms: { opacity: number }[] };
-type Mesh = { id: string; runtimeId: string; name: string; partId: string; assetId: string; parentId: string; vertices: Point[];
+export type Mesh = { id: string; runtimeId: string; name: string; partId: string; assetId: string; parentId: string; vertices: Point[];
   uvs: Point[]; triangles: Triangle[]; drawOrder: number; opacity: number; blend: string; rawBlend?: number; clipBy: string[];
-  invertMask: boolean; axes: Axis[]; forms: Form[]; morphs: Morph[] };
+  invertMask: boolean; axes: Pick<Axis, 'parameter' | 'keys'>[]; forms: Form[]; morphs: Morph[];
+  doubleSided?: boolean; multiplyColor?: [number, number, number]; screenColor?: [number, number, number] };
 type Asset = { id: string; name: string; width: number; height: number; bytes: number };
 // Cubism 5.3 packs alpha composition mode in bits 8..15 alongside color blend in bits 0..7.
 const ALPHA_COMPOSITION_ATOP = 1 << 8;
@@ -35,7 +38,7 @@ const runtimeId = (prefix: string, id: string) => prefix + id.replaceAll('-', ''
 const colorMode = (blend?: string) => blend === 'multiply' ? 2 : blend === 'add' || blend === 'linear_dodge' ? 1 : 0;
 const layerOpacity = (layer: Record<string, string>) => Number(layer.opacity ?? 255) / 255;
 
-function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
+function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType<typeof prepareRigPoses>) {
   const { layers, head, body, shadows } = sources;
   const bodyPaint: Motion[] = (body?.parts ?? []).map(node => ({ kind: 'body', node }));
   const headPaint: Motion[] = (head?.parts ?? []).map(node => ({ kind: 'head', node }));
@@ -50,6 +53,16 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
   const paints: Paint[] = [], parts: Part[] = [], offscreens: Offscreen[] = [], groupCandidates: GroupCandidate[] = [];
   const paintByLayer = new Map<string, Paint[]>(), paintByNode = new Map<string, Paint>();
   let order = 0;
+  function bottomPaint(parent: string): string | undefined {
+    for (const id of siblings.get(parent) ?? []) {
+      const type = layers.get(id)?.nodetype;
+      if (type === 'paintlayer') return id;
+      if (type === 'grouplayer') {
+        const child = bottomPaint(id);
+        if (child) return child;
+      }
+    }
+  }
   function walk(parent: string, parentPart: string, enclosingGroupId: string, inheritedAlpha = false) {
     const members: Paint[] = [];
     const parentLayer = parent ? layers.get(parent) : undefined;
@@ -58,7 +71,9 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
       const name = layer.name || uuid;
       if (layer.nodetype === 'grouplayer' && layer.visible !== '0') {
         const isPassthrough = layer.passthrough === '1';
-        const id = randomUUID(), drawOrder = order * 2;
+        const id = randomUUID();
+        const nativeOrder = rig?.layers.get(uuid)?.order;
+        const drawOrder = nativeOrder === undefined ? order * 2 : nativeOrder * 100;
         const part: Part = { id, parent_id: parentPart, runtime_id: runtimeId('Part_', id), name, enabled: true, draw_order: drawOrder };
         const partIndex = parts.length, paintIndex = paints.length, groupIndex = groupCandidates.length, orderStart = order;
         parts.push(part);
@@ -91,15 +106,17 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
       const groupMask = Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
       const bound = byLayer.get(uuid) ?? [];
       const motions = bound.some(item => item.kind === 'body') ? bound.filter(item => item.kind === 'body') : bound;
-      const mask = groupMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
-      if ((!groupMask && !supportedPaint.has(layer.nodetype)) || layer.visible === '0' && (!mask || groupMask)) continue;
+      const rigMask = layer.visible === '0' && Boolean(rig?.maskSources.has(uuid));
+      const mask = groupMask || rigMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
+      if ((!groupMask && !supportedPaint.has(layer.nodetype))
+        || layer.visible === '0' && (!mask || groupMask) && !rig?.animatedVisibility.has(uuid)) continue;
       const paintInheritAlpha = inheritedAlpha || inheritsAlpha(layer);
       const rows = (motions.length ? motions : [undefined]).map(motion => {
         const saved = shadowByLayer.get(uuid), authoredCaster = motion?.node.shadow?.casters[0];
         const caster = authoredCaster ? byNode[motion!.kind].get(authoredCaster)
           : saved?.casterLayerUuids.map(id => byLayer.get(uuidKey(id))?.[0]).find(Boolean);
         return { uuid, id: randomUUID(), assetId: randomUUID(), name: motion?.node.name ?? name, motion,
-          caster, mask: groupMask || motion?.node.role === 'mask', groupMask, partId: parentPart,
+          caster, mask: groupMask || rigMask && !rig?.animatedVisibility.has(uuid) || motion?.node.role === 'mask', groupMask, partId: parentPart,
           groupScope: enclosingGroupId, inheritAlpha: paintInheritAlpha };
       });
       for (const row of rows) {
@@ -110,13 +127,25 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
       paints.push(...rows);
       members.push(...rows);
     }
-    // Native group masks follow the first applicable painted layer.
-    const anchor = members.find(item => item.motion && !item.mask)?.motion;
-    if (anchor) for (const mask of members.filter(item => item.groupMask && layers.get(item.uuid)?.parent === parent)) mask.caster = anchor;
+    const masks = members.filter(item => item.groupMask && layers.get(item.uuid)?.parent === parent);
+    if (masks.length) {
+      if (rig) {
+        const anchor = bottomPaint(parent);
+        for (const mask of masks) mask.maskAnchor = anchor;
+      } else {
+        const anchor = members.find(item => item.motion && !item.mask)?.motion;
+        if (anchor) for (const mask of masks) mask.caster = anchor;
+      }
+    }
     return members;
   }
   walk('', '', '');
   function clip(paint: Paint): { by: string[]; declared: boolean; hidden: boolean } {
+    const override = sources.rig?.deformers.layerOverrides?.[paint.uuid]?.clip;
+    if (override) {
+      const by = override.by.flatMap(id => (paintByLayer.get(id) ?? []).map(item => item.id));
+      return { by, declared: true, hidden: by.length === 0 && !override.invert };
+    }
     const authored = paint.motion?.node.clip, shadow = shadowByLayer.get(paint.uuid);
     const casters = paint.motion?.node.shadow?.casters;
     if (casters?.length && paint.motion) {
@@ -154,7 +183,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[]) {
   const isolatedGroups = new Set<string>();
   for (const paint of paints) {
     const clipping = clippingByPaint.get(paint.id)!;
-    if (!paint.mask && paint.groupScope && paint.inheritAlpha && !clipping.declared && !clipping.hidden && clipping.by.length === 0) {
+    if (!paint.mask && paint.groupScope && paint.inheritAlpha && !clipping.hidden && (rig || !clipping.declared)) {
       isolatedGroups.add(paint.groupScope);
     }
   }
@@ -237,16 +266,18 @@ async function readMaterial(native: { path: string; bounds: Bounds }, groupMask:
   }).png().toBuffer();
   const rgba = await sharp(png).raw().toBuffer();
   const bounds: Bounds = [x - border, y - border, width + 2 * border, height + 2 * border];
-  return { png, rgba, bounds };
+  return { png, rgba, bounds, paintBounds: [x, y, width, height] as Bounds };
 }
 
 export async function buildCubismIR(
   sources: Sources, mode: Mode, keepRanges: boolean, material?: { directory: string; krita: string },
 ) {
   const diagnostics = [...sources.diagnostics];
-  const { paints, parts, offscreens, clip } = paintTree(sources, diagnostics);
+  const rig = sources.rig && prepareRigPoses(sources.rig, diagnostics, mode);
+  const { paints, parts, offscreens, clip } = paintTree(sources, diagnostics, rig);
   const paintOrder = new Map(paints.map((paint, index) => [paint.id, index * 2]));
   const poses = preparePoses(sources, mode, keepRanges), physics = bakePhysics(sources.head, sources.physics, poses.params);
+  const rigTargets = new Map<string, BakeTarget>();
   const pngs = new Map<string, Uint8Array>(), assets: Asset[] = [], meshes: Mesh[] = [];
   const exports = material && await exportMaterials(sources, paints, material.directory, material.krita);
   // Sequential decode keeps temporary RGBA memory bounded to a layer.
@@ -277,15 +308,24 @@ export async function buildCubismIR(
         diagnostics.push({ severity: 'info', code: 'EMPTY_CLIPPING_SOURCE', objectId: paint.id,
           message: `${paint.name} 的裁切来源或投影源不可见，已按预览规则隐藏` });
       }
-      const blend = colorMode(layer.compositeop);
+      const override = sources.rig?.deformers.layerOverrides?.[uuid];
+      const blend = colorMode(override?.blendMode ?? layer.compositeop);
       const clipBy = [...new Set(clipping.by)];
       const drawOrder = paintOrder.get(paint.id)!;
-      meshes.push({ ...geometry, id: paint.id, runtimeId: runtimeId('ArtMesh_', paint.id), name: paint.name,
+      const drawable: Mesh = { ...geometry, id: paint.id, runtimeId: runtimeId('ArtMesh_', rig ? uuid : paint.id), name: paint.name,
         partId: paint.partId, assetId: asset.id, drawOrder, opacity,
         blend: ['normal', 'additive', 'multiplicative'][blend],
-        rawBlend: !hidden && paint.inheritAlpha && !clipping.declared && !clipBy.length ? blend | ALPHA_COMPOSITION_ATOP : undefined,
-        clipBy, invertMask: Boolean(own?.node.clip?.invert), uvs: mesh.uvs, triangles: mesh.triangles, morphs,
-      });
+        rawBlend: !hidden && paint.inheritAlpha && (rig || !clipping.declared) ? blend | ALPHA_COMPOSITION_ATOP : undefined,
+        clipBy, invertMask: Boolean(override?.clip?.invert ?? own?.node.clip?.invert),
+        uvs: mesh.uvs, triangles: mesh.triangles, morphs, doubleSided: override?.doubleSided,
+      };
+      meshes.push(drawable);
+      if (rig && (layer.nodetype === 'paintlayer' || paint.groupMask)) {
+        rigTargets.set(uuid, {
+          mesh: drawable, bounds, paintBounds: content?.paintBounds ?? bounds, hidden: paint.mask || hidden,
+          groupMask: paint.groupMask, anchor: paint.maskAnchor,
+        });
+      }
       const squat = sources.body?.squatShadow;
       if (material && rgba && squat && own?.kind === 'body' && squat.parts.includes(own.node.id) && !paint.mask) {
         const id = randomUUID(), shadeAsset = randomUUID(), tint = squat.tint ?? [0.45, 0.36, 0.41];
@@ -308,6 +348,7 @@ export async function buildCubismIR(
     assets.push(asset);
     if (png) pngs.set(asset.id, png);
   }
+  rig?.bake(rigTargets, Boolean(material));
   // A mask whose sampled coverage is empty suppresses normal clipping and
   // leaves inverted clipping fully visible. Keep that coverage when no mask
   // drawable survived transparent-triangle trimming.
@@ -339,6 +380,7 @@ export async function buildCubismIR(
   if (hasFit) {
     diagnostics.push({ severity: 'loss', code: 'WARP_FITTED', message: 'Warp 通过采样格拟合，连续区间和原生插值可有偏差' });
   }
-  return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: poses.params, parts, offscreens,
-    assets, meshes, deformers: poses.deformers, physics: physics?.persistent }, pngs, physics: physics?.wire, diagnostics };
+  return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params, parts, offscreens,
+    assets, meshes, deformers: poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
+  pngs, physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics };
 }

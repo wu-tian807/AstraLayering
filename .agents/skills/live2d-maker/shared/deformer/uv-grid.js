@@ -1,3 +1,40 @@
+// Extend the anchor's UV lattice to the full KRA mask, carrying boundary
+// displacement outside the artwork. The eyes and mouth move with the group.
+export function groupMaskGeometry(b, a, mesh) {
+  const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
+  const cols = firstRowEnd / 2;
+  const rows = mesh ? mesh.uvs.length / (2 * (cols + 1)) - 1 : 1;
+  function axis(k, count) {
+    const coords = [b[k], b[k + 2]];
+    if (mesh)
+      for (let i = 0; i <= count; i++) {
+        const v = a[k] + i / count * (a[k + 2] - a[k]);
+        if (v > b[k] && v < b[k + 2]) coords.push(v);
+      }
+    return coords.sort((u, v) => u - v);
+  }
+  const X = axis(0, cols), Y = axis(1, rows);
+  const {uvs, indices} = buildRegularMeshTopology(X.length - 1, Y.length - 1);
+  const positions = new Float32Array(uvs.length);
+  let i = 0;
+  for (const y of Y)
+    for (const x of X) {
+      let dx = 0, dy = 0;
+      if (mesh) {
+        const u = Math.max(0, Math.min(1, (x - a[0]) / (a[2] - a[0])));
+        const v = Math.max(0, Math.min(1, (y - a[1]) / (a[3] - a[1])));
+        const [px, py] = warpPointUV(mesh.positions, cols, rows, u, v, false);
+        dx = px - (a[0] + u * (a[2] - a[0]));
+        dy = py - (a[1] + v * (a[3] - a[1]));
+      }
+      positions[i] = x + dx;
+      uvs[i++] = (x - b[0]) / (b[2] - b[0]);
+      positions[i] = y + dy;
+      uvs[i++] = (y - b[1]) / (b[3] - b[1]);
+    }
+  return { positions, uvs, indices };
+}
+
 function dimension(n) {
   if (!Number.isSafeInteger(n) || n < 1) throw new RangeError('Grid dimensions must be positive integers');
   return n;

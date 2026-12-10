@@ -75,6 +75,7 @@ function atlasTestIr(
     pngs,
     diagnostics: [],
     physics: undefined,
+    vtube: undefined,
   };
 }
 
@@ -174,7 +175,8 @@ test('the shipped WASM encodes and reads both formats with editable mesh and Ble
       uvs: [[0, 1], [0, 0], [1, 1]], triangles: [[0, 1, 2]], drawOrder: 0, opacity: 1, blend: 'normal',
       clipBy: [], invertMask: false, axes: [{ parameter, keys: [0, 30] }],
       forms: [{ keys: [0], positions: vertices }, { keys: [30], positions: translated }],
-      morphs: [{ parameter: morph, negative: vertices.map(() => [0, -1]), positive: vertices.map(() => [0, 1]) }],
+      morphs: [{ parameter: morph, keys: [-1, 0, 1], baseIndex: 1,
+        positions: [-1, 0, 1].map(value => vertices.map(() => [0, value])) }],
     }],
   };
   for (const format of ['cmo3', 'moc3'] as const) {
@@ -443,8 +445,9 @@ test('4K atlas with 60 2-axis meshes and BlendShape morphs encodes cleanly in WA
     forms,
     morphs: [{
       parameter: morphId,
-      negative: baseVertices.map((): Point => [0, -2]),
-      positive: baseVertices.map((): Point => [0, 2]),
+      keys: [-1, 0, 1],
+      baseIndex: 1,
+      positions: [-2, 0, 2].map(value => baseVertices.map((): Point => [0, value])),
     }],
   }));
   const model = {
@@ -562,7 +565,8 @@ test('boundary-crossing triangles clip exactly in trimMesh and preserve UVs/morp
       uvs: [[-0.5, 0.5], [0.5, 0.5], [0.5, 1]],
       triangles: [[0, 1, 2]],
       forms: [{ keys: [0], positions: [[0, 10], [100, 10], [100, 110]] }],
-      morphs: [{ parameter: 'm1', negative: [[0, -2], [0, -2], [0, -2]], positive: [[0, 2], [4, 2], [4, 6]] }],
+      morphs: [{ parameter: 'm1', keys: [-1, 0, 1], baseIndex: 1,
+        positions: [[[0, -2], [0, -2], [0, -2]], [[0, 0], [0, 0], [0, 0]], [[0, 2], [4, 2], [4, 6]]] }],
     }],
     new Map<string, Uint8Array>([[a1, png1]]),
   );
@@ -571,9 +575,9 @@ test('boundary-crossing triangles clip exactly in trimMesh and preserve UVs/morp
   const page = ir.model.assets[0];
   assert.equal(page.width, 128);
   assert.equal(mesh.forms[0].positions.length, mesh.vertices.length);
-  assert.equal(mesh.morphs[0].positive.length, mesh.vertices.length);
+  assert.equal(mesh.morphs[0].positions[2].length, mesh.vertices.length);
   const edgeIndex = mesh.vertices.findIndex(([px, py]: Point) => Math.abs(px - 50) < 1e-5 && Math.abs(py) < 1e-5);
   assert.ok(edgeIndex >= 0);
   assert.ok(Math.abs(mesh.uvs[edgeIndex][0] - 4 / page.width) < 1e-9);
-  assert.ok(Math.abs(mesh.morphs[0].positive[edgeIndex][0] - 2) < 1e-9);
+  assert.ok(Math.abs(mesh.morphs[0].positions[2][edgeIndex][0] - 2) < 1e-9);
 });

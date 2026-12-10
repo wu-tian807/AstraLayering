@@ -4,11 +4,20 @@ Cubism 导出面向 **Live2D Cubism 5.3+**，以只读方式读取已完成任�
 
 CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workflow/README.md#导出-cubism)。
 
+## v3 快照
+
+导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json` 组成。旧版任务继续使用旧九轴交付文件。
+
+v3 导出保留参数 ID、范围与默认值。变形树与组蒙版按原求值器采样成可编辑的 ArtMesh 关键形。单参数 BlendShape 保留采样键，多轴或带约束的 BlendShape 按独立参数采样。预检报告几何插值与物理叠加的近似。旧版的 Warp 拟合和参数范围重映射只适用于旧九轴模型。
+
+v3 物理使用源快照的摆锤、归一化、参数绑定和输出比例。可编辑 `.cmo3` 的物理设置包含 X 与 Angle 通道，编码器以 `PHYSICS_Y` 报告省略的 Y 平移通道。运行时 ZIP 的 `.physics3.json` 保留 Y 输入，并在存在源映射时附带同名 `.vtube.json`。
+
 ## 模块组成
 
 - [sources.ts](../.agents/skills/live2d-maker/cubism-export/sources.ts)：校验已完成产物、`maindoc.xml` 与绑定图层 UUID，生成阻塞与转换损失诊断。
 - [poses.ts](../.agents/skills/live2d-maker/cubism-export/poses.ts)：构建 `ParamAngleX/Y/Z`（默认重映射至 `±30`）、`ParamBodyAngleX/Y/Z`（默认 `±10`）及变形器映射（`hybrid` / `bake` / `fit`、`--keep-native-ranges`）。
-- [physics-bake.ts](../.agents/skills/live2d-maker/cubism-export/physics-bake.ts)：通过 `physicsExportChannels` 烘焙物理 `BlendShape` 极值并生成 Cubism 物理配置。
+- [rig-poses.ts](../.agents/skills/live2d-maker/cubism-export/rig-poses.ts) 复用 v3 求值器，将关键形和组蒙版映射到 ArtMesh。
+- [physics-bake.ts](../.agents/skills/live2d-maker/cubism-export/physics-bake.ts) 序列化 v3 原生物理配置，并为旧九轴模型通过 `physicsExportChannels` 生成物理 BlendShape。
 - [mesh-trim.ts](../.agents/skills/live2d-maker/cubism-export/mesh-trim.ts)：按像素覆盖裁剪透明三角形，并以 `clipPolygonToRect` 沿纹理包围盒精确裁剪跨边界三角形。
 - [ir-builder.ts](../.agents/skills/live2d-maker/cubism-export/ir-builder.ts)：组装图层树、投影裁切、选择性 `Offscreen` 离屏组及身体下蹲阴影。
 - [texture-atlas.ts](../.agents/skills/live2d-maker/cubism-export/texture-atlas.ts)：在映射至 2 的幂次图集页面（最大 `4096`，四周扩展 4px 边缘像素）前先将越界 UV 裁剪到 `[0, 1]`。
@@ -18,7 +27,7 @@ CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workfl
 ## 关键语义约定
 
 - **损失策略**：默认严格执行 `LossPolicy::Reject`；存在 `blocker` 一律拒导，存在 `loss` 诊断时须显式传 `--allow-loss` 或在工作台弹窗确认后才调用 Krita 导出原画。
-- **物理坐标系与单位**：AstraLayering `physics.json` 使用 Y 轴向下的重力和角度制上限，导出时重力与风力按 Y 轴向上取反（默认 `{ X: 0, Y: -1 }`），未显式配置 `scale` 的角度输出按 `1 / (maxAngleDeg * π / 180)` 换算为弧度比例。
+- **物理坐标系与单位**：重力与风力按 Y 轴向上转换，默认重力为 `{ X: 0, Y: -1 }`。旧版未显式配置 `scale` 的角度输出按 `1 / (maxAngleDeg * π / 180)` 换算为弧度比例。v3 输出比例直接沿用源配置。
 - **离屏与阴影可见性**：透传组不创建 `Offscreen`，仅当非透传组含组蒙版、组不透明度、非正常混合、组级透明继承或未裁切的继承透明子层时启用离屏；当阴影声明的接收层或投射源均不可见时，该阴影网格在导出结果中隐藏（`opacity = 0`）并记录 `EMPTY_CLIPPING_SOURCE`。
 - **仅含蒙版的空组**：若组内所有绘制层不可见，丢弃其 `Part` 时同步回滚孤立透明度蒙版与内部节点映射，并跳过误报的 `KRA_GROUP_MASK_*` 诊断。
 - **Cubism 版本与许可提示**：`.cmo3` / `.moc3` 使用 Cubism 5.3 的离屏绘制与扩展混合特性，须在 Cubism 5.3+ 中打开；含 4096 宽图集或 5.3 特性的工程在 Cubism FREE 版中可能触发纹理/功能限制提示，需要 PRO 或试用许可才能保存或二次导出。

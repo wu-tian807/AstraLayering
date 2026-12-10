@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { sectionIds } from './paths.ts';
 
 // One base for every task path: the task root <runs>/<name> (after export,
@@ -15,6 +15,20 @@ function inside(root: string, path: string): boolean {
   // Native relative() compares path components case-insensitively on Windows.
   const local = relative(root, path);
   return !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
+}
+
+export async function safeTaskPath(root: string, path = ''): Promise<string> {
+  if (isAbsolute(path) || path.split(/[\\/]/).some(part => part === '..') || path.includes('\0')) {
+    throw new Error('无效的任务文件路径');
+  }
+  const canonical = await realpath(root), target = resolve(canonical, path);
+  if (!inside(canonical, target)) throw new Error('文件不在任务目录内');
+  let current = canonical;
+  for (const segment of relative(canonical, target).split(sep).filter(Boolean)) {
+    current = join(current, segment);
+    if ((await lstat(current)).isSymbolicLink()) throw new Error('任务文件不能通过符号链接访问');
+  }
+  return target;
 }
 
 // The task root of a section directory. Every section directory is created

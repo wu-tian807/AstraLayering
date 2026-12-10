@@ -57,9 +57,14 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
         let stats = match format {
             Format::Cmo3 => {
                 let model = zipzi_cmo3::import_model(payload).map_err(|error| error.to_string())?.document;
+                let physics = model.physics();
+                let groups: Vec<_> = physics.iter().flat_map(|asset| asset.data.enabled_settings()).map(|rig|
+                    json!({ "id": rig.external_id, "inputs": rig.inputs.len(), "outputs": rig.outputs.len(),
+                        "vertices": rig.vertices.len() })
+                ).collect();
                 json!({ "meshes": model.mesh_order().len(), "parameters": model.parameter_order().len(),
                     "deformers": model.transform_order().len(), "blendShapes": model.blend_binding_order().len(),
-                    "physics": model.physics().is_some(), "offscreens": model.offscreen_order().len() })
+                    "physics": physics.is_some(), "physicsGroups": groups, "offscreens": model.offscreen_order().len() })
             }
             Format::Moc3 => {
                 let report = zipzi_moc3::inspect_moc3_safety(payload).map_err(convert::describe)?;

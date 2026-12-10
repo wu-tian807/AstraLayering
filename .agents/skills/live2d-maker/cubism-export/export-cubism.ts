@@ -102,6 +102,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
       ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
     files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
     if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
+    if (ir.vtube) files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(ir.vtube, null, 2));
     files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
     return { files, bytes: zipSync(files, { level: 0 }), report: final };
   } finally {

@@ -13,6 +13,9 @@ import { kraLayers } from '../shadow/delivery.ts';
 import { savedLayerVisible } from '../nine-axis/materials.ts';
 import { layerPartName } from '../shared/layer-names.ts';
 import { parseXml } from '../shared/xml.ts';
+import { kraTaskPaths } from '../shared/kra-paths.ts';
+import { discoverRigSteps, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
+import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
@@ -48,24 +51,32 @@ async function latestModel(root: string, paths: string[]) {
 }
 
 export async function readCubismSources(root: string, run: TaskRun) {
-  const [rawHead, rawBody, rawPhysics, rawCoupling] = await Promise.all([
+  let rigStep: string | undefined;
+  for (const step of await discoverRigSteps(root)) {
+    const headCompleted = step.startsWith('nine-axis/') && run.sections?.['nine-axis']?.status === 'completed';
+    if (step === '.' || headCompleted || await sourceFile(root, posix.join(step, '.completed'))) {
+      rigStep = step;
+      break;
+    }
+  }
+  const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
     latestModel(root, headModels), latestModel(root, bodyModels),
     officialJson(root, nineAxisArtifacts.headPhysics), officialJson(root, nineAxisArtifacts.headCoupling),
   ]);
   const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
   const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;
   const physics = rawPhysics ? validatePhysics(rawPhysics, head) : undefined;
-  if (run.to === 'nine-axis' && (!head || !physics && !run.archive)) {
+  if (!rigStep && run.to === 'nine-axis' && (!head || !physics && !run.archive)) {
     throw Error('头部九轴路线缺少已完成的九轴模型或物理产物');
   }
   if (rawCoupling && head) head.secondaryCoupling = validateHeadCouplingDocument(rawCoupling).secondaryCoupling;
-  const shadowDoc = await officialJson(root, shadowArtifacts.bindings);
+  const shadowDoc = rigStep ? undefined : await officialJson(root, shadowArtifacts.bindings);
   const shadows: Shadow[] = shadowDoc?.shadows ?? [];
-  const fallback = shadowDoc ? shadowArtifacts.maskDocument : 'character-assembly/step01/character-assembled.kra';
+  const fallback = shadowDoc ? shadowArtifacts.maskDocument : kraTaskPaths.characterAssembled;
   const locations = [head?.source?.document, body?.source?.document].filter((path): path is string => Boolean(path));
   const files = await Promise.all(locations.map(path => requireFile(root, relative(root, resolve(root, path)).split(sep).join('/'))));
   if (new Set(files).size > 1) throw Error('头部和身体九轴绑定了不同的 KRA，请从同一份已保存 KRA 交付');
-  const document = files[0] ?? await requireFile(root, fallback);
+  const document = files[0] ?? await requireFile(root, rigStep ? await resolveStepKraPath(root, rigStep) : fallback);
   // Read the ZIP directory and XML only. PNG and Krita decoding are deferred.
   const entry = unzipSync(await readFile(document), { filter: file => {
     if (file.name !== 'maindoc.xml') return false;
@@ -77,6 +88,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const width = Number(image?.getAttribute('width')), height = Number(image?.getAttribute('height'));
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) throw Error('KRA 画布尺寸无效');
   const layers = kraLayers(xml);
+  const rig = rigStep ? await loadStepSnapshot(root, rigStep, parseRigCatalog(xml, layers).layers, { canvas: [width, height] }) : undefined;
   const diagnostics: Diagnostic[] = [];
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });
@@ -126,7 +138,9 @@ export async function readCubismSources(root: string, run: TaskRun) {
   }
   for (const [id, layer] of layers) {
     if (!savedLayerVisible(layers, id)) continue;
-    if (!supportedBlend(layer.compositeop)) add('KRA_BLEND_UNSUPPORTED', `图层 ${layer.name} 的混合模式 ${layer.compositeop} 会改用普通混合`, id);
+    if (!rig?.deformers.layerOverrides?.[id]?.blendMode && !supportedBlend(layer.compositeop)) {
+      add('KRA_BLEND_UNSUPPORTED', `图层 ${layer.name} 的混合模式 ${layer.compositeop} 会改用普通混合`, id);
+    }
     const parentLayer = layers.get(layer.parent);
     const parentGroup = parentLayer?.nodetype === 'grouplayer' && parentLayer.passthrough !== '1' && hasVisiblePaint(layer.parent);
     if (parentGroup && layer.nodetype.endsWith('mask') && !['transparencymask', 'selectionmask'].includes(layer.nodetype)) {
@@ -135,11 +149,12 @@ export async function readCubismSources(root: string, run: TaskRun) {
     if (!supportedPaint.has(layer.nodetype) && !layer.nodetype.endsWith('mask') && layer.nodetype !== 'grouplayer') {
       add('KRA_LAYER_UNSUPPORTED', `图层 ${layer.name} 的类型 ${layer.nodetype} 会省略`, id);
     }
-    if (parentGroup && layer.nodetype === 'transparencymask') {
+    if (!rig && parentGroup && layer.nodetype === 'transparencymask') {
       add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id);
     }
   }
-  return { document, width, height, layers, head, body, physics, shadows, diagnostics };
+  return { document, width, height, layers, head, body, physics, shadows, diagnostics, rig };
 }
 
-export type Sources = Awaited<ReturnType<typeof readCubismSources>>;
+type TaskSources = Awaited<ReturnType<typeof readCubismSources>>;
+export type Sources = Omit<TaskSources, 'rig'> & { rig?: TaskSources['rig'] };

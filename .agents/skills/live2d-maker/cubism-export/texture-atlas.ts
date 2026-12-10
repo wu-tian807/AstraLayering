@@ -31,7 +31,7 @@ function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
   const remap = new Map<string, number>();
   const vertices: Point[] = [], uvs: Point[] = [], triangles: [number, number, number][] = [];
   const formPositions = mesh.forms.map(() => [] as Point[]);
-  const morphs = mesh.morphs.map(() => ({ negative: [] as Point[], positive: [] as Point[] }));
+  const morphs = mesh.morphs.map(morph => morph.positions.map(() => [] as Point[]));
 
   const addVertex = (tri: [number, number, number], item: BaryVertex) => {
     const pos = interp(mesh.vertices, tri, item.w);
@@ -42,10 +42,9 @@ function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
     vertices.push(pos);
     uvs.push([Math.max(0, Math.min(1, item.uv[0])), Math.max(0, Math.min(1, item.uv[1]))]);
     mesh.forms.forEach((form, fi) => formPositions[fi].push(interp(form.positions, tri, item.w)));
-    mesh.morphs.forEach((morph, mi) => {
-      morphs[mi].negative.push(interp(morph.negative, tri, item.w));
-      morphs[mi].positive.push(interp(morph.positive, tri, item.w));
-    });
+    mesh.morphs.forEach((morph, mi) => morph.positions.forEach((sample, si) => {
+      morphs[mi][si].push(interp(sample, tri, item.w));
+    }));
     remap.set(key, next);
     return next;
   };
@@ -72,10 +71,7 @@ function clipMeshToUnitUv(mesh: IR['model']['meshes'][number]) {
   mesh.uvs = uvs;
   mesh.triangles = triangles;
   mesh.forms.forEach((form, fi) => { form.positions = formPositions[fi]; });
-  mesh.morphs.forEach((morph, mi) => {
-    morph.negative = morphs[mi].negative;
-    morph.positive = morphs[mi].positive;
-  });
+  mesh.morphs.forEach((morph, mi) => { morph.positions = morphs[mi]; });
 }
 
 export async function packCubismTextures(ir: IR) {

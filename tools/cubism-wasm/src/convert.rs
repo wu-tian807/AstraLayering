@@ -41,6 +41,9 @@ struct Form {
     keys: Vec<f32>,
     positions: Vec<[f32; 2]>,
     opacity: Option<f32>,
+    draw_order: Option<f32>,
+    multiply_color: Option<[f32; 3]>,
+    screen_color: Option<[f32; 3]>,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +88,9 @@ pub struct Drawable {
     triangles: Vec<[u32; 3]>,
     draw_order: f32,
     opacity: f32,
+    multiply_color: Option<[f32; 3]>,
+    screen_color: Option<[f32; 3]>,
+    double_sided: Option<bool>,
     blend: BlendMode,
     raw_blend: Option<u32>,
     clip_by: Vec<String>,
@@ -95,10 +101,12 @@ pub struct Drawable {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Morph {
     parameter: String,
-    negative: Vec<[f32; 2]>,
-    positive: Vec<[f32; 2]>,
+    keys: Vec<f32>,
+    base_index: usize,
+    positions: Vec<Vec<[f32; 2]>>,
 }
 
 fn id() -> String {
@@ -199,16 +207,19 @@ fn build(model: Model) -> Result<DocumentState, Status> {
     }
     let mut masks = Vec::new();
     for item in model.meshes {
-        let appearance = Appearance { opacity: item.opacity, ..Default::default() };
-        let base_positions = item.forms.iter().find(|form| neutral(&form.keys))
-            .map_or_else(|| points(&item.vertices), |form| points(&form.positions));
+        let appearance = Appearance {
+            opacity: item.opacity,
+            multiply: item.multiply_color.unwrap_or([1.; 3]),
+            screen: item.screen_color.unwrap_or([0.; 3]),
+        };
         builder.create_mesh(Mesh {
             id: item.id.clone(), runtime_id: item.runtime_id, name: item.name,
             texture_asset_id: item.asset_id.into(), vertex_ids: (0..item.vertices.len() as u32).collect(),
-            base_positions, uvs: points(&item.uvs), triangles: item.triangles,
+            base_positions: points(&item.vertices), uvs: points(&item.uvs), triangles: item.triangles,
             part_id: item.part_id, parent_id: SpaceParentId::transform(item.parent_id),
             appearance, draw_order: Some(item.draw_order), blend_mode: item.blend,
             raw_blend_mode: item.raw_blend, inverted_mask: item.invert_mask,
+            double_sided: item.double_sided.unwrap_or(true),
             ..Default::default()
         })?;
         if !item.clip_by.is_empty() {
@@ -219,25 +230,27 @@ fn build(model: Model) -> Result<DocumentState, Status> {
                 id: id(), mesh_id: item.id.clone(), axes: axes(&item.axes),
                 keyforms: item.forms.into_iter().map(|form| MeshKeyform {
                     keys: form.keys, positions: points(&form.positions),
-                    appearance: Appearance { opacity: form.opacity.unwrap_or(item.opacity), ..appearance },
-                    draw_order: Some(item.draw_order), ..Default::default()
+                    appearance: Appearance {
+                        opacity: form.opacity.unwrap_or(item.opacity),
+                        multiply: form.multiply_color.unwrap_or(appearance.multiply),
+                        screen: form.screen_color.unwrap_or(appearance.screen),
+                    },
+                    draw_order: Some(form.draw_order.unwrap_or(item.draw_order)), ..Default::default()
                 }).collect(),
             })?;
         }
         for morph in item.morphs {
             let table = id();
             builder.create_blend_key_table(BlendShapeKeyTable {
-                id: table.clone(), parameter_id: morph.parameter, keys: vec![-1., 0., 1.], base_key_idx: 1,
+                id: table.clone(), parameter_id: morph.parameter, keys: morph.keys, base_key_idx: morph.base_index,
                 samples: Default::default(), base_sample_id: Default::default(),
             })?;
             builder.create_blend_binding(BlendShapeBinding {
                 id: id(), target_id: item.id.clone(), key_table_id: table,
                 target_kind: BlendShapeTargetKind::Mesh, constraint_ids: Vec::new(),
-                keyforms: DeltaKeyforms::Mesh(vec![
-                    DeltaMeshKeyform { positions: points(&morph.negative), ..Default::default() },
-                    DeltaMeshKeyform { positions: vec![Vec2::default(); morph.negative.len()], ..Default::default() },
-                    DeltaMeshKeyform { positions: points(&morph.positive), ..Default::default() },
-                ]),
+                keyforms: DeltaKeyforms::Mesh(morph.positions.iter().map(|sample| DeltaMeshKeyform {
+                    positions: points(sample), ..Default::default()
+                }).collect()),
             })?;
         }
     }
