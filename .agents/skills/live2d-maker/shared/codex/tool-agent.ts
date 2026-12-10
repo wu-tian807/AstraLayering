@@ -14,9 +14,10 @@ import type { ToolResult } from '../harness/function-tools.ts';
 import { validateProviderModel } from '../agents/providers.ts';
 import { executionPaths, prepareWorkspace, workspacePrompt, workspaceTools } from '../agents/workspace.ts';
 import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-paths.ts';
+import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { readSessions, rememberSession, resolveSession, type StoredSession } from '../agents/session-data.ts';
-import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig } from './session-data.ts';
+import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig, verifyCodexSubscriptionProvider } from './session-data.ts';
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
@@ -52,6 +53,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
   let nextId = 0, closed = false, busy = false, stderr = '';
   let activeTurnId: string | undefined;
   let startRequestId: number | undefined;
+  let accountReadId: number | undefined;
   let startEvents: Message[] = [];
   const endedTurns = new Set<string>();
   const turnEndWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
@@ -99,6 +101,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     const waiter = Promise.withResolvers<Record<string, any>>();
     pending.set(id, waiter);
     if (method === 'turn/start') { startRequestId = id; startEvents = []; }
+    if (method === 'account/read') accountReadId = id;
     void send({ id, method, params }).catch(fail);
     return waiter.promise;
   };
@@ -253,10 +256,18 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     if (saved?.harness === 'codex') try { previous = await resolveSession(root, paths.root, saved); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const directory = previous?.data ?? join(current!.log.directory, 'cli-data');
-    const sessionEnv = await codexSessionEnvironment(directory, options.env ?? process.env);
+    const profile = options.env ?? process.env;
+    const sessionEnv = await codexSessionEnvironment(directory, profile);
     const managedPython = await installedManagedPython();
     const env = managedPython ? managedPythonEnvironment(managedPython, sessionEnv) : sessionEnv;
     if (options.apiKey) env.CODEX_API_KEY = options.apiKey;
+    const task = current!.task;
+    const subscriptionRequired = task.imageGeneration && task.step && environment.stepImages[task.step] === 'codex-native';
+    if (subscriptionRequired) {
+      if (options.baseUrl) throw agentCallError('codex-native 不使用自定义 Codex base URL', '生图路线不匹配', 'invalidOutput');
+      await verifyCodexSubscriptionProvider(env, profile, flattenConfig(options.config ?? {}), options.configOverrides)
+        .catch(error => { throw agentCallError(error, '生图路线不匹配', 'invalidOutput'); });
+    }
     const configArgs = catalogConfigArgs(options);
     const catalog = await resolveCatalog(executable, options, env, paths.root, current!.log.directory);
     const args = [...executable.args, ...configArgs, '-c', `model_catalog_json=${JSON.stringify(catalog)}`];
@@ -283,7 +294,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     reader = (async () => {
       for await (const line of lines!) {
         const message = JSON.parse(line) as Message;
-        const description = await current?.log.recordProtocol(message);
+        const recorded = accountReadId !== undefined && message.id === accountReadId
+          ? { id: message.id, result: { accountType: message.result?.account?.type ?? null } } : message;
+        const description = await current?.log.recordProtocol(recorded);
         if (description && current) options.progress?.(`[${current.task.name}] ${description}`);
         await dispatch(message);
         // error(willRetry=true/false) 都是通知。等 turn/completed 的终态后才决定恢复，
@@ -296,6 +309,18 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       capabilities: { experimentalApi: true },
     });
     await send({ method: 'initialized', params: {} });
+    if (subscriptionRequired) {
+      let type: string | undefined;
+      try {
+        const result = await abortable(request('account/read', { refreshToken: false }),
+          AbortSignal.any([current!.signal, transportEnded.signal, AbortSignal.timeout(15000)]));
+        type = result.account?.type;
+      } catch (error) {
+        current!.signal.throwIfAborted();
+        throw agentCallError('不能验证当前 Codex 的 ChatGPT 账号登录', '原生生图未启动', 'invalidOutput');
+      }
+      if (type !== 'chatgpt') throw agentCallError('请在当前 Codex profile 使用 ChatGPT 账号登录，不能使用 API Key。', '原生生图未启动', 'invalidOutput');
+    }
     const started = await request(resumeThreadId ? 'thread/resume' : 'thread/start',
       resumeThreadId ? { ...threadOptions, threadId: resumeThreadId, ...(previous?.rollout ? { path: previous.rollout } : {}) } : threadOptions);
     threadId = started.thread?.id;
@@ -333,6 +358,9 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       // Named workflow steps must declare image capability. A caller or global
       // Codex config cannot enable native imagegen for a manual drawing step.
       const enableImageGeneration = permittedImages && task.imageGeneration === true;
+      if (enableImageGeneration && task.step && environment.stepImages[task.step] === 'codex-native') {
+        validateImageSelection(environment, task.step, { harness: 'codex', model: selectedModel.model });
+      }
       const enableShell = task.shell ?? true;
       if (threadId && (cwd !== workingDirectory || imageGeneration !== enableImageGeneration || shell !== enableShell ||
           toolDefinitions !== JSON.stringify(definitions))) {

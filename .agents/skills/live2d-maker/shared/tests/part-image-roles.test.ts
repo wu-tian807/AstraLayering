@@ -16,7 +16,7 @@ import { toolDefinition } from '../harness/tool-config.ts';
 
 const outlines = ['part_outline', 'clothing_outline'] as const;
 
-test('blank outline selections inherit API defaults and reject missing or native image models at preflight', async t => {
+test('blank outline selections inherit API defaults and require an explicit Codex native selection', async t => {
   const f = await fixture(t);
   const blank = loadWorkflowEnvironment({}, f.directory);
   for (const step of outlines) {
@@ -25,7 +25,8 @@ test('blank outline selections inherit API defaults and reject missing or native
     assert.throws(() => validateImageSelection(blank, step), new RegExp(key + '.*default_image_model'));
     await assert.rejects(preflightAgentSteps(blank, [step]), new RegExp(key + '.*default_image_model'));
     const native = loadWorkflowEnvironment({ [key]: 'codex-native' }, f.directory);
-    assert.throws(() => imageGenerationTool(native, step, f.directory), new RegExp(key));
+    validateImageSelection(native, step);
+    assert.equal(imageGenerationTool(native, step, f.directory), undefined);
     const inherited = loadWorkflowEnvironment({ default_image_model: 'gpt-image-2.5-flare', [key]: '',
       openai_image_base_url: 'https://fixture.invalid/v1', openai_image_api_key: 'fixture' }, f.directory);
     assert.equal(inherited.stepImages[step], 'gpt-image-2.5-flare');
@@ -52,6 +53,8 @@ test('Codex receives exactly one registered imagegen for each outline and the fu
     const agents = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: f.directory });
     const tool = imageGenerationTool(environment, step, f.directory)!;
     assert.deepEqual(tool.inputSchema, toolDefinition('imagegen').inputSchema);
+    assert.ok(!Object.hasOwn(tool.inputSchema.properties as object, 'size'));
+    await assert.rejects(tool.execute({ prompt: 'fixture', input_images: [], size: '2K' }, AbortSignal.timeout(5000)), /遵循工具 schema/);
     await agents.run({ step, name: step, prompt: 'fixture', tools: [tool] });
     const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const thread = protocol.find(message => message.method === 'thread/start');

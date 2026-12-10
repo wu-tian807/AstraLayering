@@ -30,7 +30,7 @@
 | 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
 | 身体九轴（Y、X、Z 与前倾后仰共用） | `gpt-6.2-sol-medium` | `body_nine_axis_agent_model` |
 
-模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤继承宿主 Codex 内置工具，复用当前 Codex 登录和 provider。人物与衣服的 `step09_outline` 需要 API 生图配置，使用各自的覆盖键或全局 API 模型。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
+模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物与衣服的 `step09_outline` 可以用 API，也可以显式选择符合订阅条件的原生生图。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 
 新安装直接以 `example.env` 创建 `.env`。模板默认值更新不改写已有 `.env`；显式职责配置、兼容旧键和启动环境回退继续生效，优先级见[配置覆盖与旧键迁移](#配置覆盖与旧键迁移)。
 
@@ -42,7 +42,8 @@
 
 | 生图模型 | 配套 `.env` 配置与使用条件 |
 | --- | --- |
-| `codex-native` | 对应步骤的 LLM 使用 Codex harness，复用其登录与宿主生图能力 |
+| `codex-native` | Codex + GPT，实际走 ChatGPT 订阅登录；不接受 API Key 或生效的自定义 provider |
+| `agy-native` | Antigravity + Gemini，实际走 Antigravity 订阅登录；不接受网关或 ADC |
 | `gpt-image-2.5-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.6-sunburst` | `openai_image_base_url`、`openai_image_api_key`；协议固定为 OpenAI Images |
 | `gpt-image-2.5-flare` | 与 Sunburst 共用上述 OpenAI 生图连接配置 |
@@ -56,11 +57,11 @@
 
 OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/generations` 或 `/images/edits`。Gemini 原生服务的 base URL 通常包含 `/v1beta`，程序追加 `/models/<模型>:generateContent`。使用 API 密钥时，按服务填写 `google_image_base_url` 和 `google_image_api_key`，并选择 `google_image_protocol=gemini` 或 `openai`。使用本机 ADC 时，选择 `google_image_protocol=vertex`。参见 [Google 生图模型列表](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/image-generation)和[模型生命周期](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions#gemini_image_models)。
 
-所有 Codex 步骤都使用补丁版 Codex（管线自动准备并复用缓存，构建见 [setup](setup.md#codex-补丁构建与恢复)）；Codex 步骤选具体 GPT／Nano 生图模型时，补丁还须具备原生 image provider v2。Claude／AGV 使用共享生图函数工具。为 Claude／AGV 步骤选择上述 GPT／Nano 服务，并准备对应 API；`codex-native` 对应 Codex 步骤。
+选具体 GPT／Nano API 生图模型时，Codex 非轮廓步骤通过补丁版 Codex 接入，要求原生 image provider v2（见 [setup](setup.md#codex-补丁构建与恢复)）；人物／衣服轮廓及 Claude／AGV 的 API 生图使用共享工具。`codex-native` 对应 Codex 步骤。
 
 ### 全局默认与逐步骤覆盖
 
-步骤键有值时使用该值。留空时按[配置覆盖顺序](#配置覆盖与旧键迁移)解析，轮廓步骤要求解析结果为已配置连接的 API 生图模型。全局值为 `codex-native` 时，请为需要运行的轮廓步骤填写对应覆盖键。
+步骤键有值时使用该值。留空时按[配置覆盖顺序](#配置覆盖与旧键迁移)解析，轮廓可使用已配置的 API 或符合条件的原生生图。全局值为 `codex-native` 时，轮廓不会隐式启用它；请用对应步骤的覆盖键显式选择路线。
 
 生图能力由各步骤 agent.json 的 tools 中是否声明 imagegen 决定，.env 只选择已授权步骤使用的模型与服务。默认 review、step02、人物 step03 和组装不声明生图，已有这些步骤的旧模型键不能开启工具。自定义 knowledge 增删 imagegen 后，下次启动按实际声明解析对应的生图模型（未填写则继承默认），无需改代码里的能力列表。
 
@@ -71,8 +72,8 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 简化穿衣角色参考 | `part_simplify_image_model` | 继承默认 |
 | 人物素体参考 | `part_base_subject_image_model` | 继承默认 |
 | 纯衣服参考 | `clothing_preparation_image_model` | 继承默认 |
-| 人物 `step09_outline` 轮廓提取 | `part_outline_image_model` | 留空，继承可用的 API 模型 |
-| 衣服 `step09_outline` 轮廓提取 | `clothing_outline_image_model` | 留空，继承可用的 API 模型 |
+| 人物 `step09_outline` 轮廓提取 | `part_outline_image_model` | 留空，继承可用的默认生图模型 |
+| 衣服 `step09_outline` 轮廓提取 | `clothing_outline_image_model` | 留空，继承可用的默认生图模型 |
 | 人物 raster step01 绘制 | `raster_step01_image_model` | 继承默认 |
 | 人物 raster step01 返修 | `raster_step01_repair_image_model` | 继承默认 |
 | 衣服 raster step01 绘制 | `clothing_raster_step01_image_model` | 继承默认 |
@@ -98,7 +99,7 @@ raster_step01_repair_image_model=gpt-image-2.5-flare
 
 以默认配置或已有配置为基础，选择要覆盖的 LLM 职责、模型和力度，或具体步骤的生图模型。仅修改选定的键；完整键与默认值见 [example.env](../example.env)，CLI、provider 与生图协议见[下方接入说明](#cli-与-provider)。其余职责沿用已有选择。
 
-生图选 `codex-native` 的步骤必须使用 Codex 模型；换成 Claude Code 或 Antigravity 时，该生图步骤也需要选择自定义生图服务。按最终配置检查实际所需的 CLI、登录和 API；入口或凭据缺失时展示具体问题，并请用户选择安装、登录或调整模型的方案。
+生图选 `codex-native` 的步骤必须使用 Codex + GPT 并走 ChatGPT 订阅。切换到 Antigravity + Gemini 并走订阅时可改选 `agy-native`；其他组合请选择 API 生图服务。按最终配置检查实际所需的 CLI、登录和 API；入口或凭据缺失时展示具体问题，并请用户选择安装、登录或调整模型的方案。
 
 新安装复制基础模板；已有配置只替换选定键，保持每个键唯一。API URL、协议与密钥使用用户确认的服务，密钥在本地填写，不写进提示词、报告或 Git。非空 `.env` 配置优先于启动环境中的同名变量；空值表示未单独配置，才回退到启动环境及默认值。检查生效配置时说明实际来源；不修改用户全局 CLI 配置。
 
@@ -249,7 +250,7 @@ Web 为每个字段显示“本地 .env”“来自启动环境”或“使用�
 
 旧 `high_model` 对应两套 raster 的 step01、review／返修与 step02，`medium_model` 对应其余职责，这一兼容映射保持原有含义。
 
-人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤均要求 API 生图模型。留空时继承 API 类型的 `default_image_model`。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
+人物和衣服轮廓分别使用 `part_outline_image_model` 和 `clothing_outline_image_model`。两个步骤可显式选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。留空时继承配置的 `default_image_model`，但不会隐式启用 Codex 原生轮廓提取。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
 
 独立 raster reviewer 使用 `raster_step01_review_agent_model`；返修与绘制共用 `raster_step01_agent_model`。原 `layering_agent_raster_step02_review_model` 配置需迁移为新的 step01 键；各自独立的生图键同样从 `raster_step02_review/repair` 改为 `raster_step01_review/repair`，衣服带 `clothing_` 前缀。模型、力度和生图选择保持可自定义，见 [example.env](../example.env)。
 
@@ -264,3 +265,11 @@ Codex 恢复 thread 时沿用创建时的工具定义。分件重试会清除受
 同一 CLI 内改变模型或力度继续恢复原会话。Codex 的生图模型改变时，重启本请求的原生通道并恢复原 thread，已有产物保留。切换 CLI、以 `--resume`（网页“恢复”）清除会话或会话不可用时新建会话，旧请求记录与产物保留，ID 替换写入历史；不要手动删除会话 ID。新会话读取已有输入、产物及反馈继续。正常返回后若缺少交付或格式不正确，程序向当前会话反馈，最多追加两次修正；仍未通过时保留产物、会话和最后消息，等待继续、恢复或重试。
 
 旧 `image_compact_threshold` 仅作用于 Codex，沿用原生带图压缩补丁。新增各 CLI 独立的图片数和请求体 MiB 预算，可按实际路由开启；留空保持原行为。AGV／Claude 接入补丁复用同一视觉压缩模块，原生自动压缩仍保留。配置和恢复边界见 [图片容量保护](../patches/README.md#图片容量保护)。
+
+### Antigravity 订阅生图
+
+将对应步骤的 agent 配为 Antigravity，例如 `part_draw_agent_model=gemini-4-argon-high`，再显式设置 `part_outline_image_model=agy-native` 和/或 `clothing_outline_image_model=agy-native`。也可用 `default_image_model=agy-native`，应先确认继承此设置的步骤都使用 Antigravity。此模式只接受 Antigravity 上的 Gemini 模型，复用原版 `agy` 的既有订阅登录与内置 image-generator，不使用 ADC、自定义网关或按量 API 作为回退。在实际隔离的 CLI 环境用 agy login --status 确认账号登录；这不查询会员档位、剩余额度或生图权限。
+
+`codex-native` 只允许 Codex 上的 GPT 模型，有效 provider 必须走 ChatGPT 账号登录。平台 API Key、自定义地址或网关覆盖会被拒绝；App Server 确认账号登录后才启动会话，不注入自定义生图补丁。
+
+原生图按参考比例生成，不硬卡 K 档。轮廓步骤只接本轮实际产出且含真实透明像素的 PNG，再核对形体与配准；生成图不合格时沿用现有返修／重绘流程。

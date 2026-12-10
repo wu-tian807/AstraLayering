@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { validatedNativePng } from '../agents/agy-images.ts';
 import type { AgentTask } from '../agents/dispatcher.ts';
 import { partStep } from '../agents/models.ts';
 import { imageGenerationTool } from '../agents/images.ts';
@@ -192,7 +193,9 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   const active = new Set<string>();
   const outputDirectory = join(context.directory, partSteps.outline);
   const observationDirectory = join(outputDirectory, 'workspace', 'observations');
-  const imagegen = imageGenerationTool(environment, partStep(context.profile.id, 'outline'), outputDirectory, normalization)!;
+  const step = partStep(context.profile.id, 'outline');
+  const imagegen = imageGenerationTool(environment, step, outputDirectory, normalization);
+  const nativeImages = new Map<string, string | undefined>();
   const preview = createSvgPreviewTool({ directory: context.directory, reference: context.reference, canvas: context.canvas,
     observationDirectory, observed: (entry, sourceHash) => {
       const modes = observations.get(entry.source) ?? new Set();
@@ -230,8 +233,20 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       throw new Error('可见部件请先提取并追踪。只有边界简单明确的部件可填写 directReason 直接起稿。');
     }
   };
-  const trace = knownTool('trace_part_alpha', grouped(['alignment'], async ({ group }, paths, { alignment }) => {
+  const trace = knownTool('trace_part_alpha', grouped(['alignment', 'imagePath'], async ({ group }, paths, { alignment, imagePath }) => {
     if (group.hiddenInReference) throw new Error('完全遮挡部件直接手描。');
+    if (imagePath !== undefined) {
+      if (typeof imagePath !== 'string' || !nativeImages.has(imagePath) ||
+          (nativeImages.get(imagePath) !== undefined && nativeImages.get(imagePath) !== group.id)) {
+        throw new Error('只允许使用此轮原生生图正式返回且未交给其他部件的路径。');
+      }
+      // Validate the source and keep the existing draft until the normal trace succeeds.
+      if (nativeImages.get(imagePath) === undefined) {
+        nativeImages.set(imagePath, group.id);
+        try { await writeAtomic(paths.incoming, await validatedNativePng(imagePath, true)); }
+        catch (error) { nativeImages.set(imagePath, undefined); throw error; }
+      }
+    }
     const incoming = await readOptional(paths.incoming);
     const image = incoming ?? await readOptional(paths.image);
     if (!image) throw new Error('请先保存本组透明提取图。');
@@ -344,9 +359,11 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       ...(approved && { reuseImagePath: paths.publishedImage }), remaining: [...pending.keys()] });
   }));
   await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
-    task: task(context, 'outline', depth, layer, [...pending.keys()],
-      [imagegen, trace, edit, copy, preview, groupNote, submit, createReadSvgTool(context.directory),
+    task: { ...task(context, 'outline', depth, layer, [...pending.keys()],
+      [...(imagegen ? [imagegen] : []), trace, edit, copy, preview, groupNote, submit, createReadSvgTool(context.directory),
         createBitmapTool(context.directory, observationDirectory)], outputDirectory),
+      onImageSaved: async ({ savedPath }) => { if (!nativeImages.has(savedPath)) nativeImages.set(savedPath, undefined); },
+    },
     check() {
       if (!pending.size) return;
       const detail = `本层仍有未提交的部件：${[...pending.keys()].join(', ')}`;

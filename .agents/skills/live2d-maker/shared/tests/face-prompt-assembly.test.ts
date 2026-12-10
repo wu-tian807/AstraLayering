@@ -47,6 +47,7 @@ for (const { knowledge, initialFiles, continuation, initialGroups, layerGroups, 
   ]) {
     assert.deepEqual(knowledge.files('main', groups, round), promptPaths([...files, ...priors.map(name => `priors/${name}.md`), reference]));
     const values = {
+      image_generation_tool_name: 'fixture-image-tool',
       width: '1086', height: '1448', layer_depth: depth,
       layer_todo: groups.join(', '), layer_groups: groups.map(id => `- ${id} (group, todo)`).join('\n'),
     };
@@ -72,6 +73,7 @@ for (const { knowledge, initialFiles, continuation, initialGroups, layerGroups, 
 
 test('衣服的初始与续轮均注入纯衣服与穿衣参考', () => {
   const values = {
+    image_generation_tool_name: 'fixture-image-tool',
     width: '1086', height: '1448', layer_depth: '01',
     layer_todo: 'fixture-layer-todo',
     layer_groups: '- jacket (group, todo)',

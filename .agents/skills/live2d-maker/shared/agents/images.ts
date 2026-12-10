@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
+import { imageProvider, imageModelKey, isPartOutlineImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
@@ -19,19 +19,48 @@ function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'ope
     ? settings.vertexImageApi : settings.imageApis[provider];
 }
 
-export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep): void {
+export function imageGenerationToolName(settings: WorkflowEnvironment, step: AgentStep, harness = settings.stepModels[step].harness): string {
+  if (settings.stepImages[step] === 'agy-native') return '`invoke_subagent`（`image-generator`）';
+  if (harness === 'codex' && (!isPartOutlineImageStep(step) || settings.stepImages[step] === 'codex-native')) {
+    return '`image_gen.imagegen`';
+  }
+  return '`imagegen`';
+}
+
+export function validateImageSelection(settings: WorkflowEnvironment, step: AgentStep,
+  agent: Pick<AgentModel, 'harness' | 'model'> = settings.stepModels[step]): void {
+  const { harness } = agent;
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
-  if (isPartOutlineImageStep(step) && (!image || image === 'codex-native')) {
-    throw new Error(`轮廓拆分需要 API 生图模型，请设置 ${imageModelKey(step)} 或 API 类型的 default_image_model。`);
+  if (isPartOutlineImageStep(step) && !image) {
+    throw new Error(`轮廓拆分需要生图模型，请设置 ${imageModelKey(step)} 或 default_image_model。`);
   }
   if (!image) return;
-  const provider = imageProvider(image, settings.imageRules), agent = settings.stepModels[step];
-  if (provider === 'codex' && agent.harness !== 'codex') {
-    throw new Error(`${step}：生图步骤选取 Codex 内置 imagegen，harness 却选择 ${agent.harness}（${agent.model}）。请选择 Codex 模型或自定义生图模型。`);
+  const provider = imageProvider(image, settings.imageRules);
+  if (provider === 'codex') {
+    if (harness !== 'codex' || !/^gpt-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
+      throw new Error(`${step}：codex-native 需要 Codex harness 上的 GPT 模型。`);
+    }
+    if ((settings.providers?.codex.connection ?? 'inherited') !== 'inherited' ||
+        settings.env.OPENAI_API_KEY?.trim() || settings.env.CODEX_API_KEY?.trim()) {
+      throw new Error(`${step}：codex-native 仅支持 ChatGPT 账号订阅路线，不使用 API Key 或自定义 provider。`);
+    }
+    return;
   }
-  const api = provider !== 'codex' ? imageApi(settings, step, provider) : undefined;
-  if (provider !== 'codex' && !api) {
+  if (provider === 'agv') {
+    if (harness !== 'agv' || !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {
+      throw new Error(`${step}：agy-native 需要 Antigravity harness 上使用 Gemini 模型。`);
+    }
+    const env = settings.env;
+    if ((settings.providers?.agv.connection ?? 'inherited') !== 'inherited' || settings.agvAdc ||
+        /^(true|1)$/i.test(env.AGY_ADC_AUTH?.trim() || '') ||
+        env.AGY_LLM_GATEWAY_URL?.trim() || env.AGY_LLM_GATEWAY_API_KEY?.trim()) {
+      throw new Error(`${step}：agy-native 仅支持 AGY 的订阅登录，不使用 ADC 或自定义网关。`);
+    }
+    return;
+  }
+  const api = imageApi(settings, step, provider);
+  if (!api) {
     if (isPartOutlineImageStep(step) && image === 'gemini-nano-banana-3') {
       throw new Error(`${imageModelKey(step)}：请配置 Google 生图 API，或设置 Vertex ADC 凭据和 GOOGLE_CLOUD_PROJECT。`);
     }
@@ -44,17 +73,17 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
   if (!agentImageGeneration(step)) return;
   const model = settings.stepImages[step];
   validateImageSelection(settings, step);
-  if (!model || model === 'codex-native') return;
+  if (!model || model === 'codex-native' || model === 'agy-native') return;
   const provider = imageProvider(model,settings.imageRules) as 'openai' | 'google';
   const api = imageApi(settings, step, provider)!;
   return {
     ...toolDefinition('imagegen'),
     async execute(raw, signal) {
-      const args = raw as { prompt?: unknown; input_images?: unknown; background?: string; size?: string; output_path?: unknown };
+      const args = raw as { prompt?: unknown; input_images?: unknown; background?: string; output_path?: unknown };
       if (!args || typeof args.prompt !== 'string' || !args.prompt.trim() || !Array.isArray(args.input_images)
-        || args.input_images.some(x => typeof x !== 'string') || Object.keys(args).some(key => !['prompt', 'input_images', 'background', 'size', 'output_path'].includes(key))
+        || args.input_images.some(x => typeof x !== 'string') || Object.keys(args).some(key => !['prompt', 'input_images', 'background', 'output_path'].includes(key))
         || args.output_path !== undefined && (typeof args.output_path !== 'string' || !args.output_path.trim())
-        || args.background !== undefined && !['transparent', 'auto'].includes(args.background) || args.size !== undefined && typeof args.size !== 'string') {
+        || args.background !== undefined && !['transparent', 'auto'].includes(args.background)) {
         throw new Error('生图参数必须包含 prompt 和 input_images，并遵循工具 schema。');
       }
       // Paths are checked before the paid generation call.
@@ -65,7 +94,7 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
         const bytes = await readFile(actual), meta = await sharp(bytes).metadata();
         inputs.push({ bytes, mime: meta.format === 'jpeg' ? 'image/jpeg' : meta.format === 'webp' ? 'image/webp' : 'image/png' });
       }
-      const png = await generateImage(api, model, step === 'shadow_maps' ? { ...args, background: 'opaque' } as ImageArguments : args as ImageArguments, inputs, signal,
+      const png = await generateImage(api, model, { ...args, background: step === 'shadow_maps' ? 'opaque' : args.background ?? 'auto' } as ImageArguments, inputs, signal,
         { ...normalization, env: normalization.env ?? settings.env, directory: output });
       const meta = await sharp(png).metadata();
       await mkdir(dirname(savedPath), { recursive: true });

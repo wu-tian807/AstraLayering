@@ -243,13 +243,13 @@ test('custom image edit transports original prompts and images over both protoco
     if (definition) assert.deepEqual(current, definition);
     else definition = current;
     assert.ok(!Object.hasOwn((tool.inputSchema as { properties: Record<string, unknown> }).properties, 'model'));
-    const result = await tool.execute({ prompt: '原样的绘制提示词', input_images: [source] }, new AbortController().signal);
+    const result = await tool.execute({ prompt: '原样的绘制提示词', input_images: [source], background: 'transparent' }, new AbortController().signal);
     const output = JSON.parse((result.contentItems[0] as { text: string }).text);
     assert.ok(isAbsolute(output.savedPath) && output.savedPath.startsWith(join(root, outputDirectory) + sep));
     assert.equal((await sharp(output.savedPath).metadata()).format, 'png');
     assert.deepEqual(await readFile(source), png);
     const custom = join(await fixture(t), `${provider}-${mode}.png`);
-    const requested = await tool.execute({ prompt: '原样的绘制提示词', input_images: [source], output_path: custom },
+    const requested = await tool.execute({ prompt: '原样的绘制提示词', input_images: [source], background: 'transparent', output_path: custom },
       new AbortController().signal, { root, directory: root, outputDirectory: root, workspace: root });
     assert.equal(JSON.parse((requested.contentItems[0] as { text: string }).text).savedPath, custom);
     assert.equal((await sharp(custom).metadata()).format, 'png');

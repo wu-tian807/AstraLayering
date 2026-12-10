@@ -111,7 +111,7 @@ test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生�
     assert.match(target, /\/locations\/global\/publishers\/google\/models\/gemini-nano-banana-3:generateContent$/);
     assert.deepEqual(JSON.parse(String(init.body)).generationConfig, {
       responseModalities: ['IMAGE'],
-      imageConfig: { imageSize: '2K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
+      imageConfig: { background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
     });
     return Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: png.toString('base64') } }] } }] });
   });
@@ -121,7 +121,7 @@ test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生�
   for (const step of ['part_outline', 'clothing_outline'] as const) {
     const tool = imageGenerationTool(settings, step, directory)!;
     const output_path = join(directory, step + '.png');
-    await tool.execute({ prompt: 'fixture extraction', input_images: [input], background: 'transparent', size: '2K', output_path }, signal);
+    await tool.execute({ prompt: 'fixture extraction', input_images: [input], background: 'transparent', output_path }, signal);
     assert.equal((await sharp(output_path).stats()).isOpaque, false);
   }
   assert.equal(fetchMock.mock.callCount(), 2);
