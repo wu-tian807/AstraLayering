@@ -40,7 +40,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
   assert.equal((await f.post('tasks', { standard: true, name: 'test', upload: await imageUpload(), jobs: 2, size: '2K' })).status, 201);
   const task = join(f.dir, 'test');
   assert.equal((await readRun(task))!.size, '2K');
-  await put(task, 'nine-axis/step01_preparation/author-note.txt', '保留已有作者内容');
+  await put(task, 'nine-axis/step01_video/author-note.txt', '保留已有作者内容');
   const saved = await f.post('task-options', { name: 'test', jobs: 4, to: 'nine-axis' });
   assert.equal(saved.status, 200); assert.equal(saved.value.to, 'nine-axis'); assert.equal(saved.value.size, '2K');
   for (const change of [{size:'3K'}, {size:'follow'}, {standard:true}]) {
@@ -50,7 +50,7 @@ test('已有任务保存参数不启动也不改产物，继续恢复重试读�
   assert.equal((await f.post('task-action', { name: 'test', action: 'retry', standard: true })).status, 409);
   assert.equal((await f.post('task-options', { name: 'test', size: 4096 })).status, 400);
   assert.equal(preflights, 1); assert.equal(starts.length, 0);
-  assert.equal(await readFile(join(task, 'nine-axis/step01_preparation/author-note.txt'), 'utf8'), '保留已有作者内容');
+  assert.equal(await readFile(join(task, 'nine-axis/step01_video/author-note.txt'), 'utf8'), '保留已有作者内容');
   for (const action of ['continue', 'resume', 'retry']) {
     await put(task, 'character-assembly/step01/.running', '');
     assert.equal((await f.post('task-action', { name: 'test', action })).status, 202);
@@ -681,21 +681,21 @@ test('existing task-action accepts the nine-axis section ID and keeps another la
   const f = await fixture(t, async options => { started.push(options); return 456; }), task = join(f.dir, 'case');
   await mkdir(task);
   await saveRun(task, await configureRun({ name: 'case', dir: f.dir, standard: false }, task));
-  await put(task, 'nine-axis/step04_angles/model/.running', '');
-  await put(task, 'nine-axis/step04_angles/model/up/.running', '');
-  await put(task, 'nine-axis/step04_angles/model/up/deformers.json', 'up author');
-  await put(task, 'nine-axis/agents/steps/step04_angles/model/up/session.json', JSON.stringify({ threadId: 'up-thread' }));
+  await put(task, 'nine-axis/step03_angles/model/.running', '');
+  await put(task, 'nine-axis/step03_angles/model/up/.running', '');
+  await put(task, 'nine-axis/step03_angles/model/up/deformers.json', 'up author');
+  await put(task, 'nine-axis/agents/steps/step03_angles/model/up/session.json', JSON.stringify({ threadId: 'up-thread' }));
   await put(task, 'part-layering/step09_outline/head/.running', '');
   await put(task, 'part-layering/agents/sessions/draw.json', JSON.stringify({ threadId: 'part-thread' }));
   const response = await f.post('task-action', { name: 'case', action: 'resume', section: 'nine-axis' });
   assert.equal(response.status, 202);
   assert.equal(started[0].from, 'nine-axis'); assert.equal(started[0].to, 'nine-axis');
-  assert.equal(await readFile(join(task, 'nine-axis/step04_angles/model/up/deformers.json'), 'utf8'), 'up author');
+  assert.equal(await readFile(join(task, 'nine-axis/step03_angles/model/up/deformers.json'), 'utf8'), 'up author');
   assert.equal((await jsonFile(task, 'part-layering/agents/sessions/draw.json'))!.threadId, 'part-thread');
-  assert.equal(await jsonFile(task, 'nine-axis/agents/steps/step04_angles/model/up/session.json'), undefined);
+  assert.equal(await jsonFile(task, 'nine-axis/agents/steps/step03_angles/model/up/session.json'), undefined);
   const wrongSection = await f.post('task-action', { name: 'case', action: 'retry', section: '6' });
   assert.equal(wrongSection.status, 400);
-  const wrongScope = await f.post('task-action', { name: 'case', action: 'retry', section: 'nine-axis', step: 'step04_angles/model/up' });
+  const wrongScope = await f.post('task-action', { name: 'case', action: 'retry', section: 'nine-axis', step: 'step03_angles/model/up' });
   assert.equal(wrongScope.status, 400);
   assert.equal(started.length, 1);
 });

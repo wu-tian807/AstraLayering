@@ -16,7 +16,7 @@ import {
   type BodyNineAxis,
 } from '../shared/body-nine-axis-model.js';
 import { kraReferences, type Point } from '../shared/nine-axis-model.js';
-import { prepareNeutralBridge } from '../nine-axis/neutral.ts';
+import { prepareKritaBridge } from '../shared/krita/prepare-bridge.ts';
 import { bodyMaterialSelection, type BodyInput } from './materials.ts';
 
 type Bounds = [number, number, number, number];
@@ -269,7 +269,7 @@ export async function prepareBodyNeutral(
   const materialSelection = await bodyMaterialSelection(document, root, {
     upstreamHeadModel: input.upstreamHeadModel ? fromTaskPath(root, input.upstreamHeadModel) : undefined,
   });
-  await prepareNeutralBridge(krita, signal);
+  await prepareKritaBridge(krita, signal);
   signal?.throwIfAborted();
 
   const temporary = await mkdtemp(join(tmpdir(), 'body-nine-axis-neutral-'));

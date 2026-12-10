@@ -62,7 +62,7 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
     'part-layering/step09_outline/references/face/complete-faces.png',
     'part-layering/step09_outline/references/shoulder/arm-body-joint.png',
     'part-layering/step12_children/references/hair/05-前发覆盖额角-后发外壳与呆毛-Ren-Haru-Tsumiki.png',
-    'head-nine-axis/step02_video/references/angles.json',
+    'head-nine-axis/step01_video/references/angles.json',
   ]) {
     const path=join(root,reference);
     await rename(path,path+'.saved');
@@ -84,7 +84,7 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
     await writeFile(prior,original);
   }
 
-  const groupPrompt=join(root,'head-nine-axis/step04_angles/prompts/groups/fixture/nested/extra.md');
+  const groupPrompt=join(root,'head-nine-axis/step03_angles/prompts/groups/fixture/nested/extra.md');
   await mkdir(dirname(groupPrompt),{recursive:true});
   await writeFile(groupPrompt,'{reference:missing-group.png}');
   assert.throws(()=>checkKnowledge(root),/reference:missing-group\.png/);
@@ -112,9 +112,9 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
 
 test('只接受已登记且位于 main.then 末尾的可重复轮次',async t=>{
   const root=await temporaryKnowledge(t);
-  const hair=stepKnowledge('nine-axis','step08_hair',root);
+  const hair=stepKnowledge('nine-axis','step07_hair',root);
   const agentPath=join(hair.directory,'agent.json');
-  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step08_hair/agent.json'),'utf8'));
+  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step07_hair/agent.json'),'utf8'));
   const originalRounds=config.main.then;
   await mkdir(hair.directory,{recursive:true});
   const write=(then: unknown[])=>writeFile(agentPath,JSON.stringify({main:{...config.main,then}}));
@@ -198,7 +198,7 @@ test('review 和 repair 拒绝 priors 声明和 @priors 插入位置', async t =
 });
 
 test('既有九轴单组覆盖仍解析到原有文件',()=>{
-  const axis=stepKnowledge('nine-axis','step04_angles/video');
+  const axis=stepKnowledge('nine-axis','step03_angles/video');
   const group='left-up';
   const files=axis.files('main',group);
   const [round]=axis.rounds('main');

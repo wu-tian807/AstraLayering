@@ -6,7 +6,7 @@ import { stepKnowledge } from '../shared/knowledge.ts';
 export type AngleScale = { x: [number, number]; y: [number, number] };
 
 export function angleScale(): AngleScale {
-  const path = stepKnowledge('nine-axis', 'step02_video').reference('angles.json');
+  const path = stepKnowledge('nine-axis', 'step01_video').reference('angles.json');
   let raw: Record<string, unknown>;
   try { raw = JSON.parse(readFileSync(path, 'utf8')); } catch (error) { throw new Error(`先验知识缺少角度：${path}`, { cause: error }); }
   const degrees = (view: string): number => {

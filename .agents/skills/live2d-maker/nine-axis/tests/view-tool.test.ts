@@ -62,7 +62,7 @@ test('face and jaw stages request face materials and only show authored face par
   const doc: Built['doc'] = { version: 2, kind: 'head-nine-axis', canvas: [100, 20], deformers: [],
     levels: [{ id: 'accessory', includes: ['face', 'hair', 'accessory'] }, { id: 'face', includes: ['face'] }], parts };
   const signal = new AbortController().signal;
-  for (const step of ['step04_angles/model/left', 'step06_angle-xy', 'step07_jaw-line']) {
+  for (const step of ['step03_angles/model/left', 'step05_angle-xy', 'step06_jaw-line']) {
     const tool = createStageViewTool(directory, step, async () => ({ doc, textures }), async (dir, built, _, context) => {
       assert.equal(dir, join(directory, step));
       assert.equal(context, 'face');

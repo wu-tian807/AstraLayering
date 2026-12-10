@@ -23,10 +23,9 @@ export const kraTaskPaths = {
   clothingSoftEdges: `clothing-raster-layering/step02/${kraFileNames.clothingSoftEdges}`,
   characterAssembled: `character-assembly/step01/${kraFileNames.characterAssembled}`,
   characterShadowed: `shadow/step01_mask/${kraFileNames.characterShadowed}`,
-  nineAxisPreparation: `nine-axis/step01_preparation/${kraFileNames.characterNineAxis}`,
-  nineAxisJawLine: `nine-axis/step07_jaw-line/${kraFileNames.characterNineAxis}`,
-  nineAxisHair: `nine-axis/step08_hair/${kraFileNames.characterNineAxis}`,
-  nineAxisAccessories: `nine-axis/step09_head-accessories/${kraFileNames.characterNineAxis}`,
+  nineAxisJawLine: `nine-axis/step06_jaw-line/${kraFileNames.characterNineAxis}`,
+  nineAxisHair: `nine-axis/step07_hair/${kraFileNames.characterNineAxis}`,
+  nineAxisAccessories: `nine-axis/step08_head-accessories/${kraFileNames.characterNineAxis}`,
 } as const;
 
 export function companionPngPath(kraPath: string): string {

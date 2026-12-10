@@ -14,7 +14,7 @@ const options = { poll: 1, retryDelay: 1 };
 for (const target of ['left', 'up', 'down', 'left-up', 'left-down']) test(`${target} resumes the persisted job after DNS retries exhaust, preserving completed siblings`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-recovery-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const front = join(root, 'nine-axis/step02_video'), corners = join(root, 'nine-axis/step04_angles/video');
+  const front = join(root, 'nine-axis/step01_video'), corners = join(root, 'nine-axis/step03_angles/video');
   await mkdir(front, { recursive: true }); await mkdir(corners, { recursive: true });
   const colour = join(root, 'original.png'), face = join(root, 'face.svg');
   await sharp({ create: { width: 64, height: 64, channels: 3, background: '#edb' } }).png().toFile(colour);

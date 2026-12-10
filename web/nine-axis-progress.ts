@@ -20,7 +20,7 @@ type Observation = { active?: boolean; failed?: boolean; since?: string; reason?
 // saved partial products remain available without implying completion.
 export async function nineAxisProgress(directory: string, files: Set<string>, errors: string[], observation: Observation = {}) {
   const root = join(directory, 'nine-axis'), states: Record<string, Status> = {}, messages: Record<string, string> = {};
-  const model = 'step04_angles/model';
+  const model = 'step03_angles/model';
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
   const steps = [], products: Record<string, boolean> = {}, previews: Record<string, { path: string; savedAt: string }> = {}, reports: Record<string, ReportPreview> = {};
   for (const id of nineAxisProgressSteps) {
@@ -62,26 +62,26 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
       } catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(model + ': ' + String(error)); }
     }
   }
-  const parents = [[model, nineAxisGroupSteps], ['step04_angles', [model, 'step04_angles/video']], ['step10_head-pitch', nineAxisPitchSteps]] as const;
+  const parents = [[model, nineAxisGroupSteps], ['step03_angles', [model, 'step03_angles/video']], ['step09_head-pitch', nineAxisPitchSteps]] as const;
   for (const [parent, children] of parents) if (states[parent] !== 'done') {
     // Children may explain an in-progress parent, but cannot complete its merge.
     const status = aggregateStatus(children.map(id => states[id]));
     if (status !== 'pending' && status !== 'done') states[parent] = aggregateStatus([states[parent], status]);
   }
   let hair: { rounds: Partial<Record<HairRound, Status>>; next: HairProgress['next']; awaitingContinue: boolean } | undefined;
-  const hairFile = 'nine-axis/step08_hair/hair-progress.json';
-  if (files.has(hairFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states.step08_hair)) {
+  const hairFile = 'nine-axis/step07_hair/hair-progress.json';
+  if (files.has(hairFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states.step07_hair)) {
     try {
       // Snapshot reads never migrate progress or change completion markers.
       const saved = files.has(hairFile) ? await readHairState(dirname(await safePath(directory, hairFile))) : undefined;
       const progress: Pick<HairProgress, 'completed' | 'next'> = saved?.progress ?? { completed: [], next: hairRounds[0] };
-      const ownCalls = calls.filter(call => call.outputDirectory === 'nine-axis/step08_hair');
+      const ownCalls = calls.filter(call => call.outputDirectory === 'nine-axis/step07_hair');
       const call = ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
       const currentCall = progress.next !== 'done' && call?.name === `${hairRoundLabel(progress.next)}左右制作`;
       const rounds = Object.fromEntries((saved?.order ?? hairRounds).map(round => [round, progress.completed.includes(round) ? 'done'
-        : round === progress.next && currentCall && states.step08_hair !== 'done' ? states.step08_hair : 'pending'])) as Partial<Record<HairRound, Status>>;
+        : round === progress.next && currentCall && states.step07_hair !== 'done' ? states.step07_hair : 'pending'])) as Partial<Record<HairRound, Status>>;
       hair = { rounds, next: progress.next, awaitingContinue: progress.next !== 'done' && progress.completed.length > 0
-        && ['interrupted', 'done'].includes(states.step08_hair) && rounds[progress.next] === 'pending' };
+        && ['interrupted', 'done'].includes(states.step07_hair) && rounds[progress.next] === 'pending' };
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(hairFile + ': ' + String(error)); }
   }
   const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));

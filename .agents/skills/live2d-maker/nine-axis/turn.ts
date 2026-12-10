@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { kraContents } from '../shadow/delivery.ts';
 export { ffmpegPath } from '../shared/ffmpeg.ts';
 import { requireUpstream } from '../shared/upstream.ts';
 import { readStep, type ChainStep } from '../shared/step-chain.ts';
@@ -60,21 +61,25 @@ async function alphaBounds(svg: string, width: number, height: number) {
 // A head close-up: from the top of the head to the shoulder line half a face
 // below the chin, centred on the face; the shoulders stay as the turn's reference. Long hair does
 // not widen it; only the face and head accessories must fit.
-export async function upperBodyBox(input: TurnInput, width: number, height: number): Promise<Box> {
+export async function upperBodyCrop(input: TurnInput, width: number, height: number): Promise<{ box: Box; axis: number }> {
   const [face, ...rest] = await Promise.all(input.parts.map(path => alphaBounds(path, width, height)));
   if (!face) throw new Error(`脸部形状为空：${input.parts[0]}`);
   const head = [face, ...rest].filter(b => !!b);
   const sides = [face, ...rest.filter((b, i) => b && !input.parts[i + 1].endsWith('/hair.svg'))].filter(b => !!b);
   const top = Math.min(...head.map(b => b.y0)), left = Math.min(...sides.map(b => b.x0)), right = Math.max(...sides.map(b => b.x1));
   // A bust drawn to the canvas edge has nothing below it; the crop stops at the canvas.
-  const bottom = Math.min(height, face.y1 + neckFaces * (face.y1 - face.y0)), cx = (face.x0 + face.x1) / 2;
-  const size = Math.ceil(Math.max(bottom - top, 2 * Math.max(cx - left, right - cx)) / (1 - 2 * margin));
-  return { x: Math.round(cx - size / 2), y: Math.round(top - size * margin), size };
+  const bottom = Math.min(height, face.y1 + neckFaces * (face.y1 - face.y0)), axis = (face.x0 + face.x1) / 2;
+  const size = Math.ceil(Math.max(bottom - top, 2 * Math.max(axis - left, right - axis)) / (1 - 2 * margin));
+  return { box: { x: Math.round(axis - size / 2), y: Math.round(top - size * margin), size }, axis };
+}
+
+export async function upperBodyBox(input: TurnInput, width: number, height: number): Promise<Box> {
+  return (await upperBodyCrop(input, width, height)).box;
 }
 
 // Outside the canvas and behind the character is plain grey, as the prompt says.
-export async function cropUpperBody(color: string | Buffer, box: Box): Promise<Buffer> {
-  const image = sharp(Buffer.isBuffer(color) ? color : await readFile(color)), { width = 0, height = 0 } = await image.metadata();
+export async function cropUpperBody(color: string | Uint8Array, box: Box): Promise<Buffer> {
+  const image = sharp(typeof color === 'string' ? await readFile(color) : color), { width = 0, height = 0 } = await image.metadata();
   const left = Math.max(0, box.x), top = Math.max(0, box.y);
   const right = Math.min(width, box.x + box.size), bottom = Math.min(height, box.y + box.size);
   if (right <= left || bottom <= top) throw new Error('上半身裁切框落在画布之外');
@@ -254,14 +259,14 @@ export async function translateFrame(frame: Buffer, x: number, y: number): Promi
 }
 
 export async function frameOverlay(frame: Buffer, task: string, size: number): Promise<Buffer> {
-  const video = join(task, 'nine-axis/step02_video');
-  const [cropText, neutralText, front] = await Promise.all([
-    readFile(join(video, 'crop.json'), 'utf8'), readFile(join(task, 'nine-axis/step01_preparation/deformers.json'), 'utf8'),
+  const video = join(task, 'nine-axis/step01_video');
+  const [cropText, front] = await Promise.all([
+    readFile(join(video, 'crop.json'), 'utf8'),
     readFile(join(video, 'upper-body.png')),
   ]);
-  const { box } = JSON.parse(cropText) as { box: Box }, { axis } = JSON.parse(neutralText) as { axis: number };
+  const { box, axis } = JSON.parse(cropText) as { box: Box; axis: number };
   const axisX = Math.round(axis - box.x);
-  if (!Number.isFinite(axisX) || axisX < 0 || axisX >= size) throw Error('正面模型须提供裁框内的固定中轴');
+  if (!Number.isFinite(axis) || !Number.isFinite(axisX) || axisX < 0 || axisX >= size) throw Error('视频 crop.json 须提供裁框内的固定中轴');
   const pixels = (png: Buffer) => sharp(png).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const [base, candidate] = await Promise.all([pixels(front), pixels(frame)]);
   if ([base, candidate].some(({info}) => info.width !== size || info.height !== size)) throw Error('正面和候选帧须使用同一裁框尺寸');
@@ -322,11 +327,13 @@ export async function produceLeftVideo(directory: string, loadInput: () => Promi
   const upperBody = join(directory, 'upper-body.png'), crop = join(directory, 'crop.json');
   if (!await exists(crop, { ignoreErrors: true }) || !await exists(upperBody, { ignoreErrors: true })) {
     const input = await loadInput(), task = dirname(dirname(directory));
-    const { width = 0, height = 0 } = await sharp(input.color).metadata();
-    const box = await upperBodyBox(input, width, height);
-    await writeAtomic(upperBody, await cropUpperBody(input.color, box), atomicWriteOptions);
-    await writeAtomic(crop, JSON.stringify({ version: 1, source: toTaskPath(task, input.color),
-      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, background }, null, 2) + '\n', atomicWriteOptions);
+    const source = toTaskPath(task, input.document ?? input.color);
+    const composite = input.document === undefined ? await readFile(input.color) : kraContents(await readFile(input.document)).merged;
+    const { width = 0, height = 0 } = await sharp(composite).metadata();
+    const { box, axis } = await upperBodyCrop(input, width, height);
+    await writeAtomic(upperBody, await cropUpperBody(composite, box), atomicWriteOptions);
+    await writeAtomic(crop, JSON.stringify({ version: 1, source, ...(input.document ? { sourceDocument: source } : {}),
+      parts: input.parts.map(path => toTaskPath(task, path)), canvas: [width, height], box, axis, background }, null, 2) + '\n', atomicWriteOptions);
   }
   const { box } = JSON.parse(await readFile(crop, 'utf8')) as { box: Box };
   const run = { signal, progress }, started = Date.now();

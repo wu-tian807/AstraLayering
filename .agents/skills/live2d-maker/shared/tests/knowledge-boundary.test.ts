@@ -16,7 +16,7 @@ async function fixture(t: any) {
   const put=async(path:string,text:string)=>{await mkdir(dirname(path),{recursive:true});await writeFile(path,text);};
   const prior=async(name:string)=>{
     const directory=join(root,name);
-    await put(join(directory,'head-nine-axis/step03_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['view_bitmap']}}));
+    await put(join(directory,'head-nine-axis/step02_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['view_bitmap']}}));
     await put(join(directory,'shared/prompts/main.md'),name+' {shared_reference:x.png}');
     await put(join(directory,'shared/prompts/runtime/agent-turn.md'),name);
     return directory;
@@ -26,7 +26,7 @@ async function fixture(t: any) {
 
 test('same-process calls retain their own knowledge handles and asynchronous runtime reads',async t=>{
   const f=await fixture(t),a=await f.prior('A'),b=await f.prior('B');
-  useKnowledge(a);const handle=stepKnowledge('nine-axis','step03_frames');
+  useKnowledge(a);const handle=stepKnowledge('nine-axis','step02_frames');
   const pending=(async()=>{await delay(10);return runtimePrompt('agent-turn');})();
   useKnowledge(b);
   assert.equal(runtimePrompt('agent-turn'),'B');
@@ -36,9 +36,9 @@ test('same-process calls retain their own knowledge handles and asynchronous run
 
 test('declared handlers are required while native imagegen remains an adapter capability',async t=>{
   const f=await fixture(t),root=await f.prior('A');useKnowledge(root);
-  const knowledge=stepKnowledge('nine-axis','step03_frames');
+  const knowledge=stepKnowledge('nine-axis','step02_frames');
   assert.throws(()=>knowledge.tools('main',[]),Error);
-  await f.put(join(root,'head-nine-axis/step03_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['imagegen']}}));
+  await f.put(join(root,'head-nine-axis/step02_frames/agent.json'),JSON.stringify({main:{initial:['shared/prompts/main.md'],tools:['imagegen']}}));
   assert.deepEqual(knowledge.tools('main',[]),[]);
 });
 
@@ -68,10 +68,10 @@ test('tool selection follows the active agent.json for each role', async t => {
 
 test('prompt filenames stay within the selected knowledge root',async t=>{
   const f=await fixture(t),root=await f.prior('A');useKnowledge(root);
-  const config=join(root,'head-nine-axis/step03_frames/agent.json');
+  const config=join(root,'head-nine-axis/step02_frames/agent.json');
   for(const path of ['../../../outside.md','/outside.md','C:\\outside.md']){
     await f.put(config,JSON.stringify({main:{initial:[path]}}));
-    assert.throws(()=>stepKnowledge('nine-axis','step03_frames').render('main',{}),Error);
+    assert.throws(()=>stepKnowledge('nine-axis','step02_frames').render('main',{}),Error);
   }
 
 });
@@ -98,26 +98,26 @@ test('a reviewer has only initial prompts while its repair can declare separate 
 test('head knowledge uses the explicit namespace, resolves its shared prompts and orders tool overrides', async t => {
   const f = await fixture(t), root = join(f.root, 'head-priors'); useKnowledge(root);
   const agent = JSON.stringify({ main: { initial: ['head-nine-axis/prompts/common.md', 'prompts/main.md'], tools: ['view_bitmap'] } });
-  await f.put(join(root, 'nine-axis/step03_frames/agent.json'), agent);
-  assert.throws(() => stepKnowledge('nine-axis', 'step03_frames').render('main', {}), Error);
-  await f.put(join(root, 'head-nine-axis/step03_frames/agent.json'), agent);
+  await f.put(join(root, 'nine-axis/step02_frames/agent.json'), agent);
+  assert.throws(() => stepKnowledge('nine-axis', 'step02_frames').render('main', {}), Error);
+  await f.put(join(root, 'head-nine-axis/step02_frames/agent.json'), agent);
   await f.put(join(root, 'head-nine-axis/prompts/common.md'), 'head common\n');
-  await f.put(join(root, 'head-nine-axis/step03_frames/prompts/main.md'), 'frame task');
-  const step = stepKnowledge('nine-axis', 'step03_frames');
+  await f.put(join(root, 'head-nine-axis/step02_frames/prompts/main.md'), 'frame task');
+  const step = stepKnowledge('nine-axis', 'step02_frames');
   assert.equal(step.render('main', {}), 'head common\nframe task');
-  assert.equal(renderKnowledge('{reference:step03_frames/references/source.png}', {}, { section: 'nine-axis' }), join(root, 'head-nine-axis/step03_frames/references/source.png'));
+  assert.equal(renderKnowledge('{reference:step02_frames/references/source.png}', {}, { section: 'nine-axis' }), join(root, 'head-nine-axis/step02_frames/references/source.png'));
   const provided = [{ ...toolDefinition('view_bitmap'), description: 'provided fallback', execute: async () => textResult('') }];
   await f.put(join(root, 'shared/tools/view_bitmap/description.md'), 'common tool');
   assert.equal(step.tools('main', provided)[0].description, 'common tool');
   await f.put(join(root, 'head-nine-axis/tools/view_bitmap/description.md'), 'head tool');
   assert.equal(step.tools('main', provided)[0].description, 'head tool');
-  await f.put(join(root, 'head-nine-axis/step03_frames/tools/view_bitmap/description.md'), 'step tool');
+  await f.put(join(root, 'head-nine-axis/step02_frames/tools/view_bitmap/description.md'), 'step tool');
   assert.equal(step.tools('main', provided)[0].description, 'step tool');
 });
 
 test('known prompt groups can supply every direction without a default file', async t => {
   const root = await temporaryKnowledge(t);
-  const step = stepKnowledge('nine-axis', 'step04_angles', root);
+  const step = stepKnowledge('nine-axis', 'step03_angles', root);
   const defaultPrompt = join(step.directory, 'prompts/方向任务.md');
   await assert.rejects(readFile(defaultPrompt), { code: 'ENOENT' });
 
@@ -140,7 +140,7 @@ test('head-only documents are registered from their migrated owner, with no copi
     assert.ok((await readFile(path, 'utf8')).trim());
     await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
   }
-  for (const step of ['step06_angle-xy', 'step07_jaw-line', 'step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy']) {
+  for (const step of ['step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);

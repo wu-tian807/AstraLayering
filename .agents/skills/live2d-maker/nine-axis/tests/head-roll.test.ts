@@ -167,7 +167,7 @@ test('head roll follows diagonal X/Y and optional horizontal X->Z with configura
 test('the deterministic roll step requires completed corners and can retry using the same saved KRA', async t => {
   const root = await mkdtemp(join(tmpdir(), 'head-roll-')), task = join(root, 'case'), nine = join(task, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
-  const upstream = 'step11_head-angle-xy', marker = join(nine, upstream, '.completed'), output = join(nine, headRollStep);
+  const upstream = 'step10_head-angle-xy', marker = join(nine, upstream, '.completed'), output = join(nine, headRollStep);
   const original = corners(), document = join(task, original.source!.document);
   await mkdir(task, { recursive: true });
   await writeFile(document, 'saved KRA');

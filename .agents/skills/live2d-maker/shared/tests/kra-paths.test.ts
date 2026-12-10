@@ -26,7 +26,6 @@ test('canonical KRA path constants stay aligned with artifact registries', () =>
   assert.equal(studioArtifacts.color, companionPngPath(kraTaskPaths.characterAssembled));
   assert.equal(shadowArtifacts.maskDocument, kraTaskPaths.characterShadowed);
   assert.equal(shadowArtifacts.maskColor, companionPngPath(kraTaskPaths.characterShadowed));
-  assert.equal(nineAxisArtifacts.headDocument, kraTaskPaths.nineAxisPreparation);
   assert.equal(nineAxisArtifacts.jawLineDocument, kraTaskPaths.nineAxisJawLine);
   assert.equal(nineAxisArtifacts.hairDocument, kraTaskPaths.nineAxisHair);
   assert.equal(nineAxisArtifacts.accessoriesDocument, kraTaskPaths.nineAxisAccessories);

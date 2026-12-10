@@ -17,7 +17,7 @@ video_api_key=<视频服务密钥>
 nine_axis_view_video_model=doubao-seedance-2-5-260628
 ```
 
-支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。开启 `--live` 或独立运行九轴时，启动前会检查这些配置。
+支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成单轴或斜角视频时使用这些配置。
 
 只制作到阴影时，按原流程配置 Krita 和绘图模型即可。
 
@@ -26,10 +26,10 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个制作方向或轮次的输入、先验、制作流程与验收直接写在自己的步骤提示词中，一次加载一份完整正文。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
 
 ```sh
-pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --krita /绝对路径/krita
+pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-独立 section 启动无状态，每次传入运行目录、knowledge 和软件路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
+独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
 选帧 agent 使用 `extract_video_frame` 工具提取参考帧，工具负责调用管线自动准备的 FFmpeg。
 
@@ -37,23 +37,23 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 | 步骤 | 内容 |
 | --- | --- |
-| `step01_preparation` | 整理 KRA 图层 UUID、几何范围与投影关系 |
-| `step02_video` | 生成左右转头、抬头和低头的参考视频 |
-| `step03_frames` | 选择单轴参考帧 |
-| `step04_angles` | 制作单轴模型。左上、左下视频分别保持对应首帧的俯仰，匀速左转到侧面 |
-| `step05_frames` | 选择斜角参考帧 |
-| `step06_angle-xy` | 制作斜角模型 |
-| `step07_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
-| `step08_hair` | left＋right，Y=0；同一 KRA、同一持续会话，按操作依次制作前发、侧发、后发、其余头发与整体协调 |
-| `step09_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
-| `step10_head-pitch` | 继承完整左右成果；up／down 两个独立分支并发制作整个头部，程序合并上下 |
-| `step11_head-angle-xy` | 继承完整左右、上下；一个新会话统一协调脸、头发、头饰与投影的四角 |
-| `step12_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜，并写入 `secondaryCoupling.headXYToZ` |
-| `step13_head-physics` | 制作头发和悬垂挂饰的被动随动 |
+| `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
+| `step02_frames` | 选择单轴参考帧 |
+| `step03_angles` | 单轴模型迁移中。左上、左下视频分别保持对应首帧的俯仰，匀速左转到侧面 |
+| `step04_frames` | 选择斜角参考帧 |
+| `step05_angle-xy` | 制作斜角模型 |
+| `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
+| `step07_hair` | left＋right，Y=0；同一 KRA、同一持续会话，按操作依次制作前发、侧发、后发、其余头发与整体协调 |
+| `step08_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
+| `step09_head-pitch` | 继承完整左右成果；up／down 两个独立分支并发制作整个头部，程序合并上下 |
+| `step10_head-angle-xy` | 继承完整左右、上下；一个新会话统一协调脸、头发、头饰与投影的四角 |
+| `step11_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜，并写入 `secondaryCoupling.headXYToZ` |
+| `step12_head-physics` | 制作头发和悬垂挂饰的被动随动 |
+| `step13_head-coupling` | 配置头部 X/Y → Z 次级联动 |
 
-素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step02_video/references/angles.json)。
+素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
-KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_preparation` 只读取上游 shadow（缺省为 assembly）KRA，记录实际来源和 UUID，记录 neutral 几何与原生图层绑定，不预导出像素，不复制未修改的 KRA。left／up／down 各自从 neutral 独立制作，程序合并后供 xy、jaw 继续；每步 JSON 已含上游效果，渲染时只应用一次。
+KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 和 `step04_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 在 Cubism 原生原语迁移期间暂不可用。可用 `--step step03_angles/video` 单独生成斜角视频。
 
 新增部件或 Warp 默认只有静止形；工具自动建立网格、计算默认范围、处理父级坐标反解，编辑某个方向时自动准备目标节点的插值关键形。agent 选择部件、承载关系和具体形变。静态子部件通过父级随动，不必重复九轴数据。阶段和编辑工具共用初始化：从当前形态取样、只补缺失键，保留继承的主关键形和局部修正；辅助修正只补当前交点。预览按实际部件和承载 Warp 判断可用方向，仅登记头发或头饰 UUID 不会解锁对应组合。
 
@@ -65,9 +65,9 @@ KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_prepa
 
 阶段权限、来源链、图层绑定和多帧预览的实现约定见 [KRA 引用与预览](kra-source.md)。
 
-`step08_hair` 只制作 left＋right（X 轴），编辑和预览固定 Y=0；上游已有的上下、四角几何保留。本步不新增 Y/XY 关键形，交付暴露的 Y 范围为 0。首次复制上游实际 KRA，同一个 agent 先用 Krita 确认发片及对应投影并显式绑定 UUID，再描边、用 edit 做左右形变，不提供 fit。
+`step07_hair` 只制作 left＋right（X 轴），编辑和预览固定 Y=0；上游已有的上下、四角几何保留。本步不新增 Y/XY 关键形，交付暴露的 Y 范围为 0。首次复制上游实际 KRA，同一个 agent 先用 Krita 确认发片及对应投影并显式绑定 UUID，再描边、用 edit 做左右形变，不提供 fit。
 
-`agent.json` 的 `initial` 只用于前发首轮。每轮验收通过后，程序更新 `hair-progress.json` 并在同一 `step08_hair` thread 自动派发下一轮。失败或手动停止后，继续从首个未完成的轮次开始。侧发轮使用 `prompts/侧发制作.md`，编辑自己的发片及本轮就绪的投影关系，预览包含已完成前发与脸部。投影在 caster 与 receiver 均已就绪、且至少一端属于当前轮次时接入；例如前发投侧发在侧发轮制作，可挂到前发只读 Warp 下，前发本体和已完成投脸阴影仍受保护。未就绪关系记录在 notes.md，交给接收部件轮次。
+`agent.json` 的 `initial` 只用于前发首轮。每轮验收通过后，程序更新 `hair-progress.json` 并在同一 `step07_hair` thread 自动派发下一轮。失败或手动停止后，继续从首个未完成的轮次开始。侧发轮使用 `prompts/侧发制作.md`，编辑自己的发片及本轮就绪的投影关系，预览包含已完成前发与脸部。投影在 caster 与 receiver 均已就绪、且至少一端属于当前轮次时接入；例如前发投侧发在侧发轮制作，可挂到前发只读 Warp 下，前发本体和已完成投脸阴影仍受保护。未就绪关系记录在 notes.md，交给接收部件轮次。
 
 后发轮使用 `prompts/后发制作.md`，开放前发、侧发、后发及关联投影的协调，脸部及其他未制作内容继续保护。目标是拟合左右参考动画，优先尝试较小形变与遮挡显露，并协调头顶的完整体积；KRA 是否需要改形、补绘或调纹理，由实际画稿和参考决定，不强制每例重画后发。预览包含三个发区与已完成脸部，叠加比较用 edge，纹理与明暗看原色。
 
@@ -77,13 +77,13 @@ KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_prepa
 
 四轮使用同一份 KRA 和通用 `session.json`，不中途新建 thread；中断仍继续当前轮次，不跳过未通过的产物。前三轮完成时保持头发步骤未完成；其余头发与整体协调通过且交付齐全后，进度记为 `next:"done"`，才完成整个头发步骤。
 
-整个步骤的 `.running`／`.completed`、轮次的 `hair-progress.json`、会话的 `agents/steps/step08_hair/session.json` 分别记录完成状态、待制作轮次和 thread。前发由 `agent.json` 的 `main.initial` 声明，后续轮次由 `main.then` 配置文件列表与顺序，轮次 ID 对应现有编辑和交付检查规则。默认顺序为 `front`、`side`、`back`、`remaining`。已开始任务沿用保存的轮次定义，每轮通过全部交付检查后才原子更新 `next`，新会话同样从 `next` 发本轮提示词。
+整个步骤的 `.running`／`.completed`、轮次的 `hair-progress.json`、会话的 `agents/steps/step07_hair/session.json` 分别记录完成状态、待制作轮次和 thread。前发由 `agent.json` 的 `main.initial` 声明，后续轮次由 `main.then` 配置文件列表与顺序，轮次 ID 对应现有编辑和交付检查规则。默认顺序为 `front`、`side`、`back`、`remaining`。已开始任务沿用保存的轮次定义，每轮通过全部交付检查后才原子更新 `next`，新会话同样从 `next` 发本轮提示词。
 
 | 操作 | 头发步骤中的行为 |
 | --- | --- |
 | continue | 保留 KRA、模型、轮次和 thread；本轮未通过就继续本轮，已通过就派发下一轮 |
 | resume | 保留 KRA、模型和轮次，只清除 thread；新会话仍收到 `next` 对应的前发、侧发、后发或其余头发提示词 |
-| retry | 删除整个 `step08_hair` 的产物、轮次、会话和对应尝试记录；从上游 KRA 重新制作前发，不是只重跑后发 |
+| retry | 删除整个 `step07_hair` 的产物、轮次、会话和对应尝试记录；从上游 KRA 重新制作前发，不是只重跑后发 |
 
 本轮返回后，作者模型可读、KRA 可读取、当前发片及保护检查、合成导出、非空说明和完整交付检查都在通用 `checkedTurn` 中执行。检查失败时，同一会话最多追加两次修正回合，即首次制作加两次修正；仍失败则保留当前轮次，不标记完成、不派发下一轮。每次手动继续／恢复开始新的操作，重新计算这两次检查修正预算。上轮已通过后丢失产物会在派发前拦截，不自动重做此前已完成的发片；agent 明确返回 error 或调用异常也不等同于交付检查失败。
 
@@ -91,7 +91,7 @@ KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_prepa
 
 头发轮次进度使用 `version:2`，照已保存的轮次顺序继续。旧格式会报告不支持，原文件保留。
 
-头发全部轮次通过后，`step09_head-accessories` 使用独立的通用 step 会话和一份工作 KRA，从头发实际来源继承累计模型；不复用头发的制作 thread，也不新增模型配置项。agent 在 Krita 确认真实饰品、UUID、拆分与投影，再描边和显式注册，通过 edit 制作左右，不提供 fit。作者为 `accessories.json`；原生部件的 `partId` 属于 `head_accessories/`，level=accessory，节点 ID 可独立命名。已完成脸和头发的画稿、绑定、形变及相对顺序保护。预览包括已完成脸发和已注册饰品，未注册静态饰品不混入。
+头发全部轮次通过后，`step08_head-accessories` 使用独立的通用 step 会话和一份工作 KRA，从头发实际来源继承累计模型；不复用头发的制作 thread，也不新增模型配置项。agent 在 Krita 确认真实饰品、UUID、拆分与投影，再描边和显式注册，通过 edit 制作左右，不提供 fit。作者为 `accessories.json`；原生部件的 `partId` 属于 `head_accessories/`，level=accessory，节点 ID 可独立命名。已完成脸和头发的画稿、绑定、形变及相对顺序保护。预览包括已完成脸发和已注册饰品，未注册静态饰品不混入。
 
 最终可见组合决定遮挡区域的质量要求：持续被挡住的区域保证覆盖余量，转头新露出的边缘和接触点仍需检查，不为裸头预览强制重画不可见顶弧。关联独立投影使用已注册的真实 caster/receiver 与动态 clip；未制作的身体或衣物依赖记录待接入，不越界新增。没有饰品时核对并记录后可完成。
 
@@ -101,17 +101,17 @@ KRA 是画稿依据，阶段 JSON 是累计变形与图层绑定。`step01_prepa
 
 ### 完整头部上下
 
-`step10_head-pitch` 从已完成的 `step09_head-accessories` 累计模型和实际 KRA 开始。沿用现有 up／down 视频、关键帧及 `nine_axis_head_agent_model` 共用模型配置，不新增配置字段。up 与 down 使用独立 session、作者文件和完成标记，复用单轴的 `runAxisGroups` 并发流程；每个 agent 一次协调完整头部，不再分前发、侧发、后发轮次。
+`step09_head-pitch` 从已完成的 `step08_head-accessories` 累计模型和实际 KRA 开始。沿用现有 up／down 视频、关键帧及 `nine_axis_head_agent_model` 共用模型配置，不新增配置字段。up 与 down 使用独立 session、作者文件和完成标记，复用单轴的 `runAxisGroups` 并发流程；每个 agent 一次协调完整头部，不再分前发、侧发、后发轮次。
 
-本阶段只制作形变，直接引用最新 KRA，不复制或修改画稿。程序按原生父级关系准备相同的静止承载；脸底、下颌、双耳与五官只读继承 step04／step06／step07；agent 仅编辑头发、头饰和关联投影的本方向 Y 关键形，保留正面、左右、另一方向和既有四角数据，脖子、身体固定。两边保留同一套层级和绑定，合并时直接汇入各自半轴的精确关键形，并为新承载未使用的半轴补齐静止形，不重采样，也不重复应用上游形变。
+本阶段只制作形变，直接引用最新 KRA，不复制或修改画稿。程序按原生父级关系准备相同的静止承载；脸底、下颌、双耳与五官只读继承 step03／step05／step06；agent 仅编辑头发、头饰和关联投影的本方向 Y 关键形，保留正面、左右、另一方向和既有四角数据，脖子、身体固定。两边保留同一套层级和绑定，合并时直接汇入各自半轴的精确关键形，并为新承载未使用的半轴补齐静止形，不重采样，也不重复应用上游形变。
 
-continue 保留分支产物和 thread，resume 为未完成分支换 thread。对 `step10_head-pitch/up` 或 `down` retry 只重做所选方向，并清理父级合并产物；父级 retry 保留已通过的方向，续做未完成方向并重新合并。每个 agent 沿用首次加最多两次交付修正，另一方向失败不清除已通过的成果。单独制作一个方向时，父级保持未完成。
+continue 保留分支产物和 thread，resume 为未完成分支换 thread。对 `step09_head-pitch/up` 或 `down` retry 只重做所选方向，并清理父级合并产物；父级 retry 保留已通过的方向，续做未完成方向并重新合并。每个 agent 沿用首次加最多两次交付修正，另一方向失败不清除已通过的成果。单独制作一个方向时，父级保持未完成。
 
 分支预览显示完整脸发饰品组合，允许本方向上下和已完成左右；端点与中间过程均需对照 edge 和原色。两个分支都通过且合并完成后，工作台与最新画面使用父级累计模型。脸、头发、头饰三个组合各自按有效单轴判断：左右、上下齐备即可预览 X＋Y 叠加的斜角，后续斜角制作在此基础上修正；预览继续遵守曲线禁区。步骤卡片沿用现有并发子项展示与恢复入口。
 
 ### 完整头部斜角
 
-`step11_head-angle-xy` 从 step10 的合并模型和其声明的最新 KRA 开始。使用一个新的通用 step session，一次完成左上、左下、右上、右下；模型沿用 `nine_axis_head_agent_model`。工具读取保存的 KRA，不另存画稿副本。
+`step10_head-angle-xy` 从 step09 的合并模型和其声明的最新 KRA 开始。使用一个新的通用 step session，一次完成左上、左下、右上、右下；模型沿用 `nine_axis_head_agent_model`。工具读取保存的 KRA，不另存画稿副本。
 
 程序仅按头发、头饰及关联投影叶节点的原有父级准备静止修正承载，脸底、下颌、双耳与五官只读继承上游。`head-xy.json` 只编辑这些承载的 XY 关键形及中间组合；原有网格、正面、左右、上下、绑定、顺序和脖子身体保持不变。左上、左下对照已有关键帧和视频；右侧沿用本侧的形变与不对称结构制作，不对整个头部自动镜像。检查 edge、原色、投影及连续运动后交付 `head-xy.json`、累计 `deformers.json`、`source.json` 和 `notes.md`。
 
@@ -119,17 +119,17 @@ continue 保留本步产物和 thread，resume 保留产物并换新 thread，re
 
 ### 头部 Z 轴
 
-`step12_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。程序同时保存 `secondaryCoupling.headXYToZ`（默认 `0.9`），工作台可在 Z 滑杆下切换 X/Y 对 Z 的次级联动。联动在斜向中段加强，默认增益在四角产生 ±13.5° 倾斜，单独转头或抬头时倾斜贡献为零。重试四角时一并清理其派生的 Z 轴和物理交付。
+`step11_head-roll` 从完整头部四角的 `deformers.json` 生成累计模型，并引用同一份 KRA。整头可绕固定颈部接点倾斜 ±15°，沿用已有 X/Y 形变与投影裁切。抬头的头颈落位由选帧叠图和显式配准决定。程序同时保存 `secondaryCoupling.headXYToZ`（默认 `0.9`），工作台可在 Z 滑杆下切换 X/Y 对 Z 的次级联动。联动在斜向中段加强，默认增益在四角产生 ±13.5° 倾斜，单独转头或抬头时倾斜贡献为零。重试四角时一并清理其派生的 Z 轴和物理交付。
 
 ### 头部物理
 
-`step13_head-physics` 读取已经完成的 Z 轴模型。交付 `physics.json`、`notes.md` 和程序写入的 `source.json`。九轴 X/Y、物理变形、整头 Z 旋转依次求值。运行物理步骤只需读取斜角交付时生成的原生 Studio 材质缓存。旧任务或清理过缓存的任务可先在角色工作台打开已完成的九轴模型，让工作台生成当前 KRA 版本的材质。
+`step12_head-physics` 读取已经完成的 Z 轴模型。交付 `physics.json`、`notes.md` 和程序写入的 `source.json`。九轴 X/Y、物理变形、整头 Z 旋转依次求值。运行物理步骤只需读取斜角交付时生成的原生 Studio 材质缓存。旧任务或清理过缓存的任务可先在角色工作台打开已完成的九轴模型，让工作台生成当前 KRA 版本的材质。
 
-单步可以用 `--from-step step13_head-physics` 运行。continue 复用草稿和会话，resume 保留草稿并开启新会话，retry 清理本步后重新制作。
+单步可以用 `--from-step step12_head-physics` 运行。continue 复用草稿和会话，resume 保留草稿并开启新会话，retry 清理本步后重新制作。
 
 在“流程预览”中播放视频、查看选帧和模型。从九轴卡片的“打开九轴工作台”进入角色工作台，可使用控制点、鼠标跟随和 Z 轴快捷键预览，也可编辑和保存关键形。完成后通过制作页的“导出成果”保存模型、贴图、工程和说明。[工作台操作](../../../../web/README.md#九轴预览与编辑)
 
-`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。可用 `--step step04_angles/model/up` 选择单个方向。
+`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。可用 `--step step03_angles/video` 单独运行斜角视频。
 
 已产出的非空 MP4 直接沿用，继续时补齐缺失的视频；并发分支失败时，保留已成功的文件。模型和选帧按实际交付文件检查，缺失时在对应步骤处理。[更多恢复操作](../workflow/README.md#故障恢复)。
 

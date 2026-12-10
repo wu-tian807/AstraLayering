@@ -59,15 +59,18 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 法线与深度 | `lighting/normal.png`、`lighting/depth.png` |
 | 阴影蒙版 | `shadow/step01_mask` |
 | 法线和深度贴图 | `normal-depth/step01_normal-depth` |
-| 九轴素材准备 | `nine-axis/step01_preparation/deformers.json` |
-| 九轴单轴模型 | `nine-axis/step04_angles/model/{left,up,down}/deformers.json` 及父合并 |
-| 九轴斜角 | `nine-axis/step06_angle-xy/deformers.json` |
-| 九轴下颌交付 | `nine-axis/step07_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
-| 九轴头发交付及分轮进度 | `nine-axis/step08_hair/deformers.json`、`character-nine-axis.kra`、`notes.md`、`hair-progress.json` |
-| 九轴头部饰品交付 | `nine-axis/step09_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
-| 完整头部上下 | `nine-axis/step10_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
-| 完整头部斜角 | `nine-axis/step11_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
-| 头部 Z 轴 | `nine-axis/step12_head-roll/deformers.json`；复用斜角模型引用的 KRA |
+| 头部单轴视频及裁切 | `nine-axis/step01_video/{left,up,down}.mp4`、`upper-body.png`、`crop.json` |
+| 九轴单轴参考帧 | `nine-axis/step02_frames/{left,up,down}.png`、`views.json` |
+| 九轴单轴模型（制作迁移中） | `nine-axis/step03_angles/model/{left,up,down}/deformers.json` 及父合并 |
+| 九轴斜角视频与选帧 | `nine-axis/step03_angles/video/{left-up,left-down}.mp4`、`nine-axis/step04_frames/{left-up,left-down}.png` |
+| 九轴斜角 | `nine-axis/step05_angle-xy/deformers.json` |
+| 九轴下颌交付 | `nine-axis/step06_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
+| 九轴头发交付及分轮进度 | `nine-axis/step07_hair/deformers.json`、`character-nine-axis.kra`、`notes.md`、`hair-progress.json` |
+| 九轴头部饰品交付 | `nine-axis/step08_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
+| 完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
+| 完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
+| 头部 Z 轴 | `nine-axis/step11_head-roll/deformers.json`；复用斜角模型引用的 KRA |
+| 头部物理与联动 | `nine-axis/step12_head-physics/physics.json`、`nine-axis/step13_head-coupling/coupling.json` |
 
 流程预览每 4 秒同步变化。过程文件按文件夹分配展示名额，上限为 1000 个；agent 请求与会话由服务器保留。九轴预览使用共享模型和渲染器，中间成果保存后即可读取。
 
@@ -75,13 +78,13 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 
 `nine-axis-flow.js` 只负责九轴内容中的紧凑任务行，执行树保留真实步骤 ID。阶段报告按需打开，交互预览集中在唯一的九轴工作台入口。调整九轴时以其他阶段现有样式为准，保留任务行展开状态与画布滚动位置。
 
-头发四轮是 `step08_hair` 卡片内的展示行。`nine-axis-progress.ts` 读取当前 `hair-progress.json`，把已通过轮次与实际调用对应。停在两轮之间时，下一轮保持待执行并提示继续。完成状态来自 `.completed`。下颌、头发和饰品的画面使用累计模型所引用的 KRA。
+头发四轮是 `step07_hair` 卡片内的展示行。`nine-axis-progress.ts` 读取当前 `hair-progress.json`，把已通过轮次与实际调用对应。停在两轮之间时，下一轮保持待执行并提示继续。完成状态来自 `.completed`。下颌、头发和饰品的画面使用累计模型所引用的 KRA。
 
 缩略头与角色工作台共用 `shared/nine-axis-preview.js`：按显示组合及真实父 Warp／裁切依赖分别计算角度，不把静态 KRA 上下文当作已制作部件。水平续作只限制本轮制作，预览脸部时从保留的已制作 Y／XY 形中恢复其独立范围，不改写作者参数。新组合首次可用时自动切换；普通文件更新保留手动选择，当前组合消失时回落到已有组合。工作台链接的 `nineLevel=face|hair|accessory` 可指定首次显示的组合。
 
-`step10_head-pitch` 用现有并发子步骤展示 up／down，分别显示状态、会话和恢复入口，不使用头发分轮状态。最新画面与工作台在父级 `.completed` 后切到合并模型，画稿仍来自 step09 KRA。完成时默认选择完整头部组合，普通保存保留手动选择。三个组合独立判断可用单轴；左右、上下齐备即开放叠加斜角，已有 XY 关键形用于修正，未制作 XY 不锁预览，曲线禁区继续生效。
+`step09_head-pitch` 用现有并发子步骤展示 up／down，分别显示状态、会话和恢复入口，不使用头发分轮状态。最新画面与工作台在父级 `.completed` 后切到合并模型，画稿仍来自 step08 的 KRA。完成时默认选择完整头部组合，普通保存保留手动选择。三个组合独立判断可用单轴；左右、上下齐备即开放叠加斜角，已有 XY 关键形用于修正，未制作 XY 不锁预览，曲线禁区继续生效。
 
-`step11_head-angle-xy` 为普通单会话步骤，没有并发子项或分轮进度。工作台优先读取其累计模型草稿，KRA 通过模型的 `source.document` 解析；最新画面与三种组合沿用同一读取和解锁规则。模型配置继续共用头部九轴选项。
+`step10_head-angle-xy` 为普通单会话步骤，没有并发子项或分轮进度。工作台优先读取其累计模型草稿，KRA 通过模型的 `source.document` 解析；最新画面与三种组合沿用同一读取和解锁规则。模型配置继续共用头部九轴选项。
 
 知识目录树按实际归属展示：`head-nine-axis/` 是“头部九轴”，其中 `prompts/` 和 `tools/` 是头部九轴内部共用先验；`shared/` 才归“公共先验”。运行管线标识 `nine-axis` 在知识读取层直接映射至 `head-nine-axis`，不回退旧知识目录。
 
@@ -89,7 +92,7 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 
 ## 角色工作台
 
-`?project=<name>` 打开运行目录中的任务，`?folder=<绝对路径>` 直接打开项目文件夹。`workspace=mask|lighting|physics|nine-axis` 指定打开的工作区。`nineStage=neutral|x|up|down|y|xy|jaw|hair|accessories|headPitch|headCorners|headRoll` 指定九轴模型阶段，省略时读取最新可用的累计模型。
+`?project=<name>` 打开运行目录中的任务，`?folder=<绝对路径>` 直接打开项目文件夹。`workspace=mask|lighting|physics|nine-axis` 指定打开的工作区。`nineStage=x|up|down|y|xy|jaw|hair|accessories|headPitch|headCorners|headRoll` 指定九轴模型阶段，省略时读取最新可用的累计模型。
 
 Krita 原生合成支持图层属性与已有蒙版。PSD 导入处理连续剪贴链、组不透明度和蒙版停用状态；高级效果、复合矢量蒙版及智能对象按 Krita 导入能力读取。无法完整映射结构时展示保存合成图，使用者可在 Krita 中另存 KRA 后打开。
 

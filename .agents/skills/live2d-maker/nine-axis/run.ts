@@ -19,8 +19,7 @@ import { createBitmapTool } from '../shared/part/bitmap-tool.ts';
 import { createSvgPreviewTool } from '../shared/part/svg-tools.ts';
 import type { FunctionTool } from '../shared/harness/function-tools.ts';
 import { finishViews, generateVideo, produceLeftVideo, producePitchVideos, produceCornerVideos, resolveTurnInput, runFrameSelection, checkSelectedFrames, turnViews, viewsY, type ViewY, type Box, type GenerateVideo, type TurnInput, type VideoPrompts } from './turn.ts';
-import { buildHead, finishHead, stepDocument, type Built, type HeadInput } from './head.ts';
-import { buildAngleY, finishAngleY } from './angle-y.ts';
+import { stepDocument, type Built, type HeadInput } from './head.ts';
 import { buildAngleXY, checkCornerReferences, corners, finishAngleXY, writeLinearCorners, type Corner } from './angle-xy.ts';
 import { buildJawLine, finishJawLine } from './jaw-line.ts';
 import { prepareHair, buildHair, finishHair, hairPreviewScope, hairRoundLabel, readHairProgress, completeHairRound, checkHairRound, type HairRound } from './hair.ts';
@@ -35,7 +34,6 @@ import { createEditHeadCouplingTool } from './head-coupling-tool.ts';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headCornerScope, seedHeadCorners, buildHeadCorners, finishHeadCorners } from './head-corners.ts';
 import { createNineAxisViewTool, type PreviewScope } from './view-tool.ts';
-import { createHeadEditTool } from './edit-tool.ts';
 import { createNineAxisFitTool, type HeadFitStage } from './fit-tool.ts';
 import type { OwnershipScope } from './ownership.ts';
 import { createContinuationEditTool } from './continuation-edit-tool.ts';
@@ -43,22 +41,16 @@ import { readUpstream, startContinuation } from './continuation.ts';
 import { angleScale } from './angles.ts';
 import { beginStep, completeStep, readStep, type ChainStep } from '../shared/step-chain.ts';
 import { writeBuilt } from './head.ts';
-import { prepareNeutral } from './neutral.ts';
 import { kraContents } from '../shadow/delivery.ts';
 import { KraMaterials, nativeMaterialExport, type MaterialLoader } from './kra-materials.ts';
-import { readHeadShadowRelations } from './materials.ts';
 import { kraFileNames } from '../shared/kra-paths.ts';
 import { exists, modelDocument, withDocument } from './source.ts';
-import { fromTaskPath } from '../shared/task-paths.ts';
-import { mergeAxes, type AxisMergeManifest } from './axis-merge.ts';
-import { axisGroups, checkAxisSource, runAxisGroups, seedAxis, type AxisGroup } from './axis-groups.ts';
+import { axisGroups, runAxisGroups, type AxisGroup } from './axis-groups.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { checkOutlineFiles, runOutline } from './outline.ts';
-import sharp from 'sharp';
-import { createStepDispatcher, runStepBatch } from '../shared/step-dispatch.ts';
+import { runStepBatch } from '../shared/step-dispatch.ts';
 import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches } from '../shared/nine-axis.ts';
-import { upperBodyBox } from './turn.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from './frame-tool.ts';
 import { missingDeliveries } from '../shared/step-deliveries.ts';
@@ -66,31 +58,30 @@ import { requireVideoApi } from '../shared/video.ts';
 export { requireVideoApi } from '../shared/video.ts';
 
 export const help = `nine-axis — 头部九轴
-pnpm nine-axis --name <任务名> --knowledge <先验知识目录> --krita <可执行文件> [--dir <绝对运行根目录>] [--dry-run]
-用 --from-step 选择单步，用 --step step04_angles/model/up 等路径选择步内分支或恢复目标。
-独立 section 启动无状态；每次启动及续跑显式传入软件路径与先验知识目录，不从步骤产物恢复配置。
-step01_preparation：从上游工程一次整理完整头部素材与独立投影，保留头发和头饰供后续制作。
-step02_video：生成 left/up/down 视频。
-step03_frames：从视频提取并选择单轴参考帧。
-step04_angles：并发制作独立单轴模型和斜角视频；单轴的描边、补全、拟合与五官指引沿用。
-step05_frames：从 step04 的视频提取并选择斜角参考帧。
-step06_angle-xy：基于 step04 单轴模型与 step05 参考帧制作斜角。
-step07_jaw-line：完成下颌与固定脖子连接，交付脸部＋五官九轴的中间成果。
-step08_hair：left/right，Y=0；同一 KRA、同一会话，依次制作并保存前发、侧发、后发、其余头发与整体协调。
-step09_head-accessories：基于已完成脸发制作 head_accessories 的 left/right，Y=0，连同关联投影检查最终遮挡。
-step10_head-pitch：从完整左右结果并发制作整个头部的 up/down；两个独立上下文，完成后由程序合并。可用 --step step10_head-pitch/up 或 down 选择分支。
-step11_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
-step12_head-roll：从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
-step13_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
-step14_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数与平滑曲线。
-部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step02_video/references/angles.json。
+pnpm nine-axis --name <任务名> --knowledge <先验知识目录> [--krita <可执行文件>] [--dir <绝对运行根目录>] [--dry-run]
+用 --from-step 选择单步，可加 --to-step 选择范围，用 --step step03_angles/video 等路径选择步内分支或恢复目标。
+独立 section 启动无状态；每次启动及续跑显式传入先验知识目录，按需传入 Krita 路径，不从步骤产物恢复配置。
+step01_video：直接读取上游 KRA，裁切正面参考并生成 left/up/down 视频。
+step02_frames：从视频提取并选择单轴参考帧。
+step03_angles：可独立生成斜角视频；单轴模型正在向 Cubism 原生原语迁移。
+step04_frames：从 step03 的视频提取并选择斜角参考帧。
+step05_angle-xy：基于 step03 单轴模型与 step04 参考帧制作斜角。
+step06_jaw-line：完成下颌与固定脖子连接，交付脸部＋五官九轴的中间成果。
+step07_hair：left/right，Y=0；同一 KRA、同一会话，依次制作并保存前发、侧发、后发、其余头发与整体协调。
+step08_head-accessories：基于已完成脸发制作 head_accessories 的 left/right，Y=0，连同关联投影检查最终遮挡。
+step09_head-pitch：从完整左右结果并发制作整个头部的 up/down；两个独立上下文，完成后由程序合并。可用 --step step09_head-pitch/up 或 down 选择分支。
+step10_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
+step11_head-roll：从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
+step12_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
+step13_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数与平滑曲线。
+部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step01_video/references/angles.json。
 `;
 
 // The turns use the step file; up and down replace it through their groups.
-export const videoPrompt = (view?: ViewY) => stepKnowledge('nine-axis', 'step02_video').render('main', {}, view ? { group: view } : {}).trim();
+export const videoPrompt = (view?: ViewY) => stepKnowledge('nine-axis', 'step01_video').render('main', {}, view ? { group: view } : {}).trim();
 const videoPrompts = (): VideoPrompts => ({ turn: videoPrompt(), ...Object.fromEntries(viewsY.map(view => [view, videoPrompt(view)])) as Record<ViewY, string> });
 export function cornerVideoPrompts(): Record<ViewY, string> {
-  const step = stepKnowledge('nine-axis', 'step04_angles/video');
+  const step = stepKnowledge('nine-axis', 'step03_angles/video');
   return Object.fromEntries(viewsY.map(view => [view, step.render('main', {}, { group: `left-${view}` }).trim()])) as Record<ViewY, string>;
 }
 const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
@@ -98,18 +89,18 @@ const outputSchema = { type: 'object', properties: { error: { type: ['string', '
 const stepPrompt = (step: string, taskRoot: string, group?: string) =>
   stepKnowledge('nine-axis', step).render('main', group === undefined ? {} : { group_id: group }, { taskRoot, group }).trim();
 
-export const axisPrompt = (taskRoot: string, group: AxisGroup) => stepPrompt('step04_angles', taskRoot, group);
-export const outlinePrompt = (taskRoot: string, group: AxisGroup | Corner) => stepPrompt('step04_outline', taskRoot, group);
-export const viewFramesPrompt = (taskRoot: string) => stepPrompt('step03_frames', taskRoot);
-export const cornerFramesPrompt = (taskRoot: string) => stepPrompt('step05_frames', taskRoot);
-export const angleXYPrompt = (taskRoot: string) => stepPrompt('step06_angle-xy', taskRoot);
-export const jawLinePrompt = (taskRoot: string) => stepPrompt('step07_jaw-line', taskRoot);
-export const accessoriesPrompt = (taskRoot: string) => stepPrompt('step09_head-accessories', taskRoot);
-export const headPitchPrompt = (taskRoot: string, group: HeadPitchDirection) => stepPrompt('step10_head-pitch', taskRoot, group);
-export const headCornersPrompt = (taskRoot: string) => stepPrompt('step11_head-angle-xy', taskRoot);
+export const axisPrompt = (taskRoot: string, group: AxisGroup) => stepPrompt('step03_angles', taskRoot, group);
+export const outlinePrompt = (taskRoot: string, group: AxisGroup | Corner) => stepPrompt('step03_outline', taskRoot, group);
+export const viewFramesPrompt = (taskRoot: string) => stepPrompt('step02_frames', taskRoot);
+export const cornerFramesPrompt = (taskRoot: string) => stepPrompt('step04_frames', taskRoot);
+export const angleXYPrompt = (taskRoot: string) => stepPrompt('step05_angle-xy', taskRoot);
+export const jawLinePrompt = (taskRoot: string) => stepPrompt('step06_jaw-line', taskRoot);
+export const accessoriesPrompt = (taskRoot: string) => stepPrompt('step08_head-accessories', taskRoot);
+export const headPitchPrompt = (taskRoot: string, group: HeadPitchDirection) => stepPrompt('step09_head-pitch', taskRoot, group);
+export const headCornersPrompt = (taskRoot: string) => stepPrompt('step10_head-angle-xy', taskRoot);
 
 function hairPromptPlan(): HairPromptRound[] {
-  const [initial, ...then] = stepKnowledge('nine-axis', 'step08_hair').rounds('main');
+  const [initial, ...then] = stepKnowledge('nine-axis', 'step07_hair').rounds('main');
   const plan = [{ ...initial, id: 'front' }, ...then];
   if (!isHairPromptPlan(plan)) throw Error('头发轮次必须使用已有的制作和检查规则');
   return plan;
@@ -118,7 +109,7 @@ function hairPromptPlan(): HairPromptRound[] {
 export const hairPrompt = (taskRoot: string, round: HairRound = 'front', plan: readonly HairPromptRound[] = hairPromptPlan()) => {
   const prompt = plan.find(item => item.id === round);
   if (!prompt) throw Error(`头发接续中没有轮次：${round}`);
-  const knowledge = stepKnowledge('nine-axis', 'step08_hair');
+  const knowledge = stepKnowledge('nine-axis', 'step07_hair');
   return knowledge.render('main', {}, { taskRoot, round: prompt }).trim();
 };
 
@@ -170,9 +161,9 @@ export type FitHead = (directory: string, prompt: string, verify?: () => Promise
 export function createFitHead(agents: Agents, tools: (step: string) => Promise<FunctionTool[]>, step: string, name: string, signal?: AbortSignal, sectionDirectory?: string): FitHead {
   return async (directory, prompt, verify) => {
     const group = step.split('/').length > 2 ? step.split('/').at(-1) : undefined;
-    const pitch=step.startsWith('step10_head-pitch/');
-    const agentStep = pitch?'nine_axis_head_pitch':step==='step11_head-angle-xy'?'nine_axis_head_corners':group || step === 'step04_angles' ? 'nine_axis_head' : step === 'step06_angle-xy' ? 'nine_axis_head_xy' : step==='step09_head-accessories'?'nine_axis_head_accessories':'nine_axis_head_jaw';
-    await runAgentTurn(agents, sectionDirectory ?? join(directory, '..'), directory, { step: agentStep, knowledge: pitch?'step10_head-pitch':group ? 'step04_angles' : step,
+    const pitch=step.startsWith('step09_head-pitch/');
+    const agentStep = pitch?'nine_axis_head_pitch':step==='step10_head-angle-xy'?'nine_axis_head_corners':group || step === 'step03_angles' ? 'nine_axis_head' : step === 'step05_angle-xy' ? 'nine_axis_head_xy' : step==='step08_head-accessories'?'nine_axis_head_accessories':'nine_axis_head_jaw';
+    await runAgentTurn(agents, sectionDirectory ?? join(directory, '..'), directory, { step: agentStep, knowledge: pitch?'step09_head-pitch':group ? 'step03_angles' : step,
       role: 'main', session: step, name, tools: await tools(step), prompt, verify }, signal);
   };
 }
@@ -183,7 +174,7 @@ export function createHairHead(agents: Agents, tools: (step: string) => Promise<
     const {next}=await readHairProgress(directory);
     if(next==='done')throw Error('头发轮次已全部完成');
     return runAgentTurn(agents,sectionDirectory ?? join(directory,'..'),directory,{
-      step:'nine_axis_head_hair',knowledge:'step08_hair',role:'main',session:'step08_hair',name:`${hairRoundLabel(next)}左右制作`,tools:await tools('step08_hair'),prompt,verify,
+      step:'nine_axis_head_hair',knowledge:'step07_hair',role:'main',session:'step07_hair',name:`${hairRoundLabel(next)}左右制作`,tools:await tools('step07_hair'),prompt,verify,
     },signal);
   };
 }
@@ -192,16 +183,16 @@ export function createHairHead(agents: Agents, tools: (step: string) => Promise<
 type OutlineHead = (directory: string, prompt: string) => Promise<void>;
 export function createOutlineHead(agents: Agents, tools: (directory: string) => Promise<FunctionTool[]>, session: string, name: string, signal?: AbortSignal, sectionDirectory?: string): OutlineHead {
   return async (directory, prompt) => runOutline(directory, async () => { await runAgentTurn(agents, sectionDirectory ?? join(directory, '../..'), directory, {
-    step: 'nine_axis_outline', knowledge: 'step04_outline', role: 'main', session, name, prompt, tools: await tools(directory),
+    step: 'nine_axis_outline', knowledge: 'step03_outline', role: 'main', session, name, prompt, tools: await tools(directory),
     verify: () => checkOutlineFiles(directory) }, signal); });
 }
 // Reference frames are chosen from the videos by their own agent, so the outline and fit start from them.
 type FramesHead = (directory: string, prompt: string) => Promise<void>;
-const frameAgents = { step03_frames: { agent: 'nine_axis_view_frames', knowledge: 'step03_frames', name: '单轴选帧', names: turnViews },
-  'step05_frames': { agent: 'nine_axis_frames', knowledge: 'step05_frames', name: '斜向选帧', names: corners } } as const;
+const frameAgents = { step02_frames: { agent: 'nine_axis_view_frames', knowledge: 'step02_frames', name: '单轴选帧', names: turnViews },
+  'step04_frames': { agent: 'nine_axis_frames', knowledge: 'step04_frames', name: '斜向选帧', names: corners } } as const;
 export function createFramesHead(agents: Agents, tools: (directory: string) => Promise<FunctionTool[]>, step: keyof typeof frameAgents, signal?: AbortSignal, sectionDirectory?: string): FramesHead {
   const { agent, knowledge, name, names } = frameAgents[step];
-  const videoDirectory = (directory: string) => join(sectionDirectory ?? join(directory, '..'), step === 'step03_frames' ? 'step02_video' : 'step04_angles/video');
+  const videoDirectory = (directory: string) => join(sectionDirectory ?? join(directory, '..'), step === 'step02_frames' ? 'step01_video' : 'step03_angles/video');
   return async (directory, prompt) => {
     const video = videoDirectory(directory);
     return runFrameSelection(directory, names, async () => {
@@ -215,9 +206,8 @@ export function createFramesHead(agents: Agents, tools: (directory: string) => P
 
 type NineAxisOptions = { name: string; dir?: string; krita?: string; step?: string; selection?: StepSelection;
   dryRun?: boolean; signal?: AbortSignal; progress?: (message: string) => void };
-type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?: typeof ensureFFmpeg; generate?: GenerateVideo; fitHead?: FitHead; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitUp?: FitHead; fitDown?: FitHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
+type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?: typeof ensureFFmpeg; generate?: GenerateVideo; outlineHead?: OutlineHead; viewFramesHead?: FramesHead; framesHead?: FramesHead; fitAngleXY?: FitHead; fitJawLine?: FitHead;
   materialize?: MaterialLoader;
-  prepareNeutral?: (directory: string, input: HeadInput, box: Box, taskRoot: string) => Promise<void>;
   prepareHair?: typeof prepareHair; fitHair?: FitHead;
   prepareAccessories?:typeof prepareAccessories;fitAccessories?:FitHead;
   fitHeadPitch?:Partial<Record<HeadPitchDirection,FitHead>>;
@@ -225,13 +215,12 @@ type NineAxisDependencies = { environment?: WorkflowEnvironment; prepareFFmpeg?:
   physicsAgents?: Agents;
   couplingAgents?: Agents;
   resolveInput?: (name: string, root: string) => Promise<TurnInput> };
-const isArtworkOnly = (step?: string) => ['step08_hair', 'step09_head-accessories', 'step10_head-pitch', 'step11_head-angle-xy', headRollStep, headPhysicsStep, headCouplingStep].includes(step ?? '');
 export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
   if (options.dryRun) return false;
   const target = options.step?.split('/')[0];
   const range = resolveStepRange(nineAxisSteps, options.selection);
   const selected = nineAxisSteps.filter(id => target ? id === target : includesStep(range, id));
-  return selected.length > 0 && !selected.every(isArtworkOnly);
+  return selected.some(id => id === 'step02_frames' || id === 'step04_frames');
 }
 
 const facePreviewScope: PreviewScope = { includes: part => part.level === 'face' && !part.context };
@@ -239,7 +228,7 @@ const facePreviewScope: PreviewScope = { includes: part => part.level === 'face'
 export function createStageViewTool(directory: string, stepId: string, build: () => Promise<Built>,
   materialize: MaterialLoader, signal?: AbortSignal, scope?: PreviewScope) {
   const output = join(directory, stepId);
-  const faceOnly = stepId.startsWith('step04_angles/model/') || stepId === 'step06_angle-xy' || stepId === 'step07_jaw-line';
+  const faceOnly = stepId.startsWith('step03_angles/model/') || stepId === 'step05_angle-xy' || stepId === 'step06_jaw-line';
   return createNineAxisViewTool(directory, join(output, 'observations'),
     async () => materialize(output, await build(), signal, faceOnly ? 'face' : undefined),
     undefined, faceOnly ? facePreviewScope : scope, faceOnly ? 'face' : undefined);
@@ -247,13 +236,6 @@ export function createStageViewTool(directory: string, stepId: string, build: ()
 
 type NineAxisStep = (typeof nineAxisSteps)[number];
 type StepHandler = (step: ChainStep) => Promise<void>;
-
-async function syncSourceComposite(input: TurnInput, head: HeadInput, preparation: string): Promise<void> {
-  if (!input.document) return;
-  head.color = join(preparation, 'source-composite.png');
-  await mkdir(preparation, { recursive: true });
-  await writeFile(head.color, kraContents(await readFile(head.document)).merged);
-}
 
 async function runAndVerify(fit: FitHead, directory: string, prompt: string, verify: () => Promise<void>): Promise<void> {
   let verified = false;
@@ -280,20 +262,19 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const range = resolveStepRange(nineAxisSteps, options.selection);
   const selectedIds = nineAxisSteps.filter(id => target ? id === target : includesStep(range, id));
   const requested = selectedIds.length === 1 ? selectedIds[0] : undefined;
-  if (branch && !(requested==='step10_head-pitch'&&!group&&(headPitchDirections as readonly string[]).includes(branch))
-    && (requested !== 'step04_angles' || !nineAxisBranches.includes(branch as 'model' | 'video') || group && (branch !== 'model' || !axisGroups.includes(group))))
-    throw Error('--step 子项支持 step04_angles/model、video、model/left|up|down，或 step10_head-pitch/up|down');
+  if (branch && !(requested==='step09_head-pitch'&&!group&&(headPitchDirections as readonly string[]).includes(branch))
+    && (requested !== 'step03_angles' || !nineAxisBranches.includes(branch as 'model' | 'video') || group && (branch !== 'model' || !axisGroups.includes(group))))
+    throw Error('--step 子项支持 step03_angles/model、video、model/left|up|down，或 step09_head-pitch/up|down');
   const singleStep = target ?? (requested === headPhysicsStep || requested === headCouplingStep ? requested : undefined);
   const steps = nineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7) }))
     .filter(step => !singleStep || stepName(step.number, step.note) === singleStep);
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
   const root = resolveRunsDirectory(options.dir), progress = options.progress ?? (() => {}), task = taskDirectory(options.name, root), directory = join(task, 'nine-axis');
-  const preparation = join(directory, 'step01_preparation'), videos = join(directory, 'step02_video'), frames = join(directory, 'step03_frames');
-  const angles = join(directory, 'step04_angles'), modelDirectory = join(angles, 'model'), cornerVideos = join(angles, 'video');
-  const cornerFrames = join(directory, 'step05_frames'), xyDirectory = join(directory, 'step06_angle-xy');
+  const videos = join(directory, 'step01_video'), frames = join(directory, 'step02_frames');
+  const angles = join(directory, 'step03_angles'), modelDirectory = join(angles, 'model'), cornerVideos = join(angles, 'video');
+  const cornerFrames = join(directory, 'step04_frames'), xyDirectory = join(directory, 'step05_angle-xy');
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
-  const artworkOnly = selectedIds.every(isArtworkOnly);
-  const ffmpeg = options.dryRun || artworkOnly ? undefined : await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal });
+  const ffmpeg = needsNineAxisFFmpeg(options) ? await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal }) : undefined;
   const environment = ffmpeg ? {
     ...baseEnvironment,
     env: ffmpegEnvironment(ffmpeg, baseEnvironment.env),
@@ -302,19 +283,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       ...(baseEnvironment.codex.env ? { env: ffmpegEnvironment(ffmpeg, baseEnvironment.codex.env) } : {}),
     },
   } : baseEnvironment;
-  let turnInput: Promise<{ input: TurnInput; head: HeadInput }> | undefined;
-  const getTurnInput = () => turnInput ??= (async () => {
-    const input = await (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
-    const head: HeadInput = { ...input, document: input.document ?? input.color.replace(/\.png$/, '.kra') };
-    // A resumed child uses the same saved KRA source as its siblings.
-    const neutralPath = join(preparation, 'deformers.json');
-    if (await exists(neutralPath, { ignoreErrors: true })) {
-      const neutral = JSON.parse(await readFile(neutralPath, 'utf8'));
-      if (neutral.source?.document) head.document = fromTaskPath(task, neutral.source.document);
-    }
-    if (input.document && await exists(join(preparation, 'source-composite.png'), { ignoreErrors: true })) head.color = join(preparation, 'source-composite.png');
-    return { input, head };
-  })();
+  let turnInput: Promise<TurnInput> | undefined;
+  const getTurnInput = () => turnInput ??= (dependencies.resolveInput ?? resolveTurnInput)(options.name, root);
   let summary = 'nine-axis 已完成（沿用已有结果）', sectionKrita: SectionKrita | undefined, agentPool: AgentDispatcher | undefined;
   const agents = (): Agents => {
     const pool = agentPool ??= new AgentDispatcher({ environment, cwd: directory, logDirectory: join(directory, 'agents'), progress, agentConcurrency: 3 });
@@ -323,13 +293,13 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   let preflightPromise: Promise<unknown> | undefined;
   const preflight = () => preflightPromise ??= preflightAgentSteps(environment,
     sectionAgentSteps('nine-axis').filter(step => selectedIds.some(id => agentWorkflowStep(step).split('/')[0] === id)
-      || selectedIds.includes('step04_angles') && step === 'nine_axis_outline'),
+      || selectedIds.includes('step03_angles') && step === 'nine_axis_outline'),
     { runsRoot: root, progress, env: environment.env });
   const video = () => {
     const generate: GenerateVideo = dependencies.generate ?? ((prompt, image, o) => generateVideo(requireVideoApi(environment), prompt, image, o));
     return { model: dependencies.generate ? 'injected' : environment.videoApi?.model, generate };
   };
-  const crop = async () => JSON.parse(await readFile(join(preparation, 'crop.json'), 'utf8')).box as Box;
+  const crop = async () => JSON.parse(await readFile(join(videos, 'crop.json'), 'utf8')).box as Box;
   const krita = async () => {
     if (!sectionKrita) {
       if (!options.krita?.trim()) throw Error('从原 KRA 导出需要 --krita <Krita 可执行文件路径>');
@@ -343,62 +313,59 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const materialize: MaterialLoader = dependencies.materialize ?? ((output, built, signal, context = true, protect) => materials.resolve(task, output, built, signal ?? options.signal, context, protect));
   const faceTools = async (stepId: string): Promise<FunctionTool[]> => {
     const output = join(directory, stepId), observations = join(output, 'observations');
-    const hairRound=stepId==='step08_hair'?(await readHairProgress(output)).next:undefined;
+    const hairRound=stepId==='step07_hair'?(await readHairProgress(output)).next:undefined;
     if(hairRound==='done')throw Error('头发轮次已全部完成');
-    const pitch=stepId.startsWith('step10_head-pitch/')?stepId.split('/')[1] as HeadPitchDirection:undefined;
-    const axis = stepId.startsWith('step04_angles/model/') ? stepId.split('/').at(-1) as AxisGroup : undefined;
-    const scope = stepId === 'step11_head-angle-xy' ? { includes: headCornerScope.includes!, label: headCornerScope.label }
+    const pitch=stepId.startsWith('step09_head-pitch/')?stepId.split('/')[1] as HeadPitchDirection:undefined;
+    const scope = stepId === 'step10_head-angle-xy' ? { includes: headCornerScope.includes!, label: headCornerScope.label }
       : pitch ? headPitchPreviewScope(pitch) : hairRound ? hairPreviewScope(hairRound)
-        : stepId === 'step09_head-accessories' ? accessoryPreviewScope : undefined;
+        : stepId === 'step08_head-accessories' ? accessoryPreviewScope : undefined;
     const bitmap = createBitmapTool(directory, observations);
     const view = createStageViewTool(directory, stepId, () => builds[stepId](), materialize, options.signal, scope);
-    const headFit = async (stage: HeadFitStage, upstreamDirectory: string, ownership: OwnershipScope) => {
-      const { head } = await getTurnInput();
+    const headFit = async (stage: HeadFitStage | 'xy', upstreamDirectory: string, ownership?: OwnershipScope) => {
+      const input = await getTurnInput();
+      const head: HeadInput = { ...input, document: input.document ?? input.color.replace(/\.png$/, '.kra') };
       return createNineAxisFitTool(output, head, await crop(), scale, { stage, upstreamDirectory, ownership,
         ...(stage === 'hair' || stage === 'accessories' ? { materialize } : {}) },
         { taskRoot: task, materialize, referenceDirectory: stage === 'head-xy' ? cornerFrames : frames });
     };
     if (pitch) {
-      const upstream = join(directory, 'step09_head-accessories'), stage = headPitchStage(pitch);
+      const upstream = join(directory, 'step08_head-accessories'), stage = headPitchStage(pitch);
       return [bitmap, view, createContinuationEditTool(output, upstream, stage, scale, task, materialize, headPitchScope),
         await headFit(stage, upstream, headPitchScope)];
     }
-    if (stepId === 'step11_head-angle-xy') {
-      const box = await crop(), upstream = join(directory, 'step10_head-pitch');
+    if (stepId === 'step10_head-angle-xy') {
+      const box = await crop(), upstream = join(directory, 'step09_head-pitch');
       const svg = createSvgPreviewTool({ directory: output, reference: join(cornerFrames, 'left-up.png'),
         canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] });
       return [bitmap, view, createContinuationEditTool(output, upstream, 'head-xy', scale, task, materialize, headCornerScope),
         await headFit('head-xy', upstream, headCornerScope),
         requireEdgeReference(svg, '斜角 edge 比较须指定实际参考帧')];
     }
-    const stage = axis === 'up' || axis === 'down' ? axis : undefined;
-    const upstream = axis ? preparation : stepId === 'step06_angle-xy' ? modelDirectory : xyDirectory;
-    if (stepId === 'step08_hair') {
-      const upstreamDirectory = join(directory, 'step07_jaw-line'), ownership = hairPreviewScope(hairRound!);
+    if (stepId === 'step07_hair') {
+      const upstreamDirectory = join(directory, 'step06_jaw-line'), ownership = hairPreviewScope(hairRound!);
       return [createKritaTool(await krita(), task), bitmap, view,
         createContinuationEditTool(output, upstreamDirectory, 'hair', scale, task, materialize, ownership),
         await headFit('hair', upstreamDirectory, ownership)];
     }
-    if(stepId==='step09_head-accessories') {
-      const upstream=join(directory,'step08_hair');
+    if(stepId==='step08_head-accessories') {
+      const upstream=join(directory,'step07_hair');
       return [createKritaTool(await krita(),task),bitmap,view,
         createContinuationEditTool(output,upstream,'accessories',scale,task,materialize,accessoryPreviewScope),
         await headFit('accessories', upstream, accessoryPreviewScope)];
     }
-    if (stepId === 'step07_jaw-line') return [createKritaTool(await krita(), task), bitmap, view, createContinuationEditTool(output, upstream, 'jaw', scale, task, materialize)];
-    const { head } = await getTurnInput();
-    const box=await crop();
-    const continuation = stage ? { stage, upstreamDirectory: preparation } : axis ? undefined : { stage: 'xy' as const, upstreamDirectory: upstream };
-    const edit = axis === 'left' ? createHeadEditTool(output, head, box, scale, task, preparation) : createContinuationEditTool(output, upstream, stage ?? 'xy', scale, task, materialize);
-    const referenceDirectory = axis ? frames : cornerFrames;
-    const svg = createSvgPreviewTool({ directory: output, reference: join(referenceDirectory, axis ? `${axis}.png` : 'left-up.png'), canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] });
-    return [bitmap, view, edit, createNineAxisFitTool(output, head, box, scale, continuation, { taskRoot: task, referenceDirectory, materialize }),
-      axis ? svg : requireEdgeReference(svg, '斜向 edge 必须指定所选 corner 参考帧')];
+    if (stepId === 'step06_jaw-line') return [createKritaTool(await krita(), task), bitmap, view, createContinuationEditTool(output, xyDirectory, 'jaw', scale, task, materialize)];
+    const box = await crop();
+    const svg = createSvgPreviewTool({ directory: output, reference: join(cornerFrames, 'left-up.png'),
+      canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] });
+    return [bitmap, view, createContinuationEditTool(output, modelDirectory, 'xy', scale, task, materialize),
+      await headFit('xy', modelDirectory), requireEdgeReference(svg, '斜向 edge 必须指定所选 corner 参考帧')];
   };
   const outlineTools = (reference: string) => async (output: string): Promise<FunctionTool[]> => {
     const observations = join(output, 'observations', 'outline'), box = await crop();
-    const neutralView=createNineAxisViewTool(directory,observations,async()=>materialize(preparation,{doc:(await readUpstream(preparation)).doc,textures:new Map()}));
-    return [createBitmapTool(directory, observations),neutralView, createSvgPreviewTool({ directory: output, reference, canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] })];
+    const modelView = createNineAxisViewTool(directory, observations,
+      async () => materialize(modelDirectory, { doc: (await readUpstream(modelDirectory)).doc, textures: new Map() }));
+    return [createBitmapTool(directory, observations), modelView, createSvgPreviewTool({ directory: output, reference,
+      canvas: { width: box.size, height: box.size }, observationDirectory: observations, referenceAlignment: 'canvas', comparisonModes: ['edge'] })];
   };
   const framesTools = async (output: string): Promise<FunctionTool[]> => [
     createBitmapTool(directory, join(output, 'observations', 'frames')),
@@ -410,117 +377,58 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const missing = await missingDeliveries(directory, 'nine-axis', id, { includeChildren: false });
     if (missing.length) throw new Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
   };
-  const rollUpstream = 'step11_head-angle-xy';
+  const rollUpstream = 'step10_head-angle-xy';
   const headUpstream: Record<string, string> = {
-    'step09_head-accessories': 'step08_hair',
-    'step10_head-pitch': 'step09_head-accessories',
-    'step11_head-angle-xy': 'step10_head-pitch',
+    'step08_head-accessories': 'step07_hair',
+    'step09_head-pitch': 'step08_head-accessories',
+    'step10_head-angle-xy': 'step09_head-pitch',
     [headRollStep]: rollUpstream,
     [headPhysicsStep]: headRollStep,
     [headCouplingStep]: headPhysicsStep,
   };
   const stepHandlers: Record<NineAxisStep, StepHandler> = {
-    async 'step01_preparation'() {
-      const { input, head } = await getTurnInput();
-      if (options.dryRun) return preview('从上游原工程整理头部素材与投影关系，导出统一 neutral。');
-      // Preparation only reads artwork. Keep the upstream KRA reference;
-      // the saved projection is a derived snapshot, never a second master.
-      await syncSourceComposite(input, head, preparation);
-      const { width = 0, height = 0 } = await sharp(head.color).metadata(), box = await upperBodyBox(head, width, height);
-      await writeFile(join(preparation, 'crop.json'), JSON.stringify({ canvas: [width, height], box }) + '\n');
-      if (dependencies.prepareNeutral) await dependencies.prepareNeutral(preparation, head, box, task);
-      else { const instance = await krita(); await prepareNeutral(preparation, head, instance, box, scale, options.signal, task); await instance.release(); sectionKrita = undefined; }
-      summary = 'nine-axis/step01_preparation 已完成：完整头部共享素材';
-    },
-    async 'step02_video'() {
+    async 'step01_video'() {
       const prompts = videoPrompts();
       if (options.dryRun) return preview([prompts.turn, prompts.up, prompts.down].join('\n\n'));
       const { model, generate } = video();
-      await produceLeftVideo(videos, async () => {
-        const { input, head } = await getTurnInput();
-        await syncSourceComposite(input, head, preparation);
-        return head;
-      }, generate, prompts.turn, { signal: options.signal, progress, model });
+      await produceLeftVideo(videos, getTurnInput, generate, prompts.turn, { signal: options.signal, progress, model });
       await producePitchVideos(videos, videos, generate, prompts, { signal: options.signal, progress, model });
-      summary = 'nine-axis/step02_video 已完成：三向视频';
+      summary = 'nine-axis/step01_video 已完成：三向视频';
     },
-    async 'step03_frames'() {
+    async 'step02_frames'() {
       if (options.dryRun) return preview(viewFramesPrompt(task));
-      const select = dependencies.viewFramesHead ?? (await preflight(), createFramesHead(agents(), framesTools, 'step03_frames', options.signal, directory));
+      const select = dependencies.viewFramesHead ?? (await preflight(), createFramesHead(agents(), framesTools, 'step02_frames', options.signal, directory));
       await select(frames, viewFramesPrompt(task));
       await finishViews(frames, { left: scale.x[1], up: scale.y[1], down: -scale.y[0] }, videos);
-      summary = 'nine-axis/step03_frames 已完成：单轴参考帧';
+      summary = 'nine-axis/step02_frames 已完成：单轴参考帧';
     },
-    async 'step04_angles'() {
-      const selected = branch ? [branch as 'model' | 'video'] : [...nineAxisBranches];
-      if (options.dryRun) return preview([
-        ...(selected.includes('model') ? (group ? [group] : axisGroups).flatMap(g => [outlinePrompt(task, g), axisPrompt(task, g)]) : []),
-        ...(selected.includes('video') ? Object.values(cornerVideoPrompts()) : []),
-      ].join('\n\n'));
-      if (selected.includes('model') && (await readStep(modelDirectory)).status !== 'completed') {
-        const { head } = await getTurnInput();
-        await readHeadShadowRelations(head.document, task);
+    async 'step03_angles'() {
+      const modelComplete = (await readStep(modelDirectory)).status === 'completed';
+      if (branch !== 'video' && !modelComplete) {
+        throw Error('step03_angles/model 正在向 Cubism 原生原语迁移，暂不可用。可单独执行 step03_angles/video 生成斜角视频。');
       }
-      async function runBranch(b: (typeof selected)[number]) {
-        const output = join(angles, b), { status } = await readStep(output);
-        await beginStep(output, status);
-        if (b === 'video') {
-          const { model, generate } = video();
-          await produceCornerVideos(output, frames, generate, cornerVideoPrompts(), { signal: options.signal, progress, model });
-        } else {
-          const finished = await runAxisGroups(output, {
-            seed: (g, folder) => seedAxis(folder, preparation, g, scale),
-            async run(g, folder) {
-              const id = `step04_angles/model/${g}`;
-              await requireStepInputs(id, frames, [g + '.png']);
-              const { head } = await getTurnInput(), box = await crop();
-              builds[id] = () => g === 'left' ? buildHead(folder, head, box, scale, task) : buildAngleY(folder, preparation, g, scale);
-              const injected = g === 'left' ? dependencies.fitHead : g === 'up' ? dependencies.fitUp : dependencies.fitDown;
-              const outline = dependencies.outlineHead ?? (injected ? undefined : (await preflight(), createOutlineHead(agents(), outlineTools(join(frames, `${g}.png`)), `${id}/outline`, `描边 ${g}`, options.signal, directory)));
-              if (outline) { const o = join(folder, 'outline'); await mkdir(o, { recursive: true }); await outline(o, outlinePrompt(task, g)); }
-              const fit = injected ?? (await preflight(), createFitHead(agents(), faceTools, id, `单轴 ${g}`, options.signal, directory));
-              await fit(folder, axisPrompt(task, g), async () => checkAxisSource(preparation, await builds[id]()));
-              if (g === 'left') await finishHead(folder, head, box, scale, task); else await finishAngleY(folder, preparation, g, scale);
-              await checkDelivery(id); progress(`${id} 已完成，其他分支独立继续`);
-            },
-            async merge() {
-              const mergedDirectory = join(output, 'merged');
-              const sources = Object.fromEntries(axisGroups.map(g => [g, join(output, g)])) as Record<AxisGroup, string>;
-              const manifestPath = join(mergedDirectory, 'axis-sources.json');
-              let merged: Built;
-              if (await exists(join(mergedDirectory, 'deformers.json'), { ignoreErrors: true })) {
-                const { doc } = await readUpstream(mergedDirectory);
-                const { textures } = JSON.parse(await readFile(manifestPath, 'utf8')) as AxisMergeManifest;
-                merged = { doc, textures: new Map(textures.map(({ texture }) => [texture, join(mergedDirectory, texture)])) };
-              } else merged = await mergeAxes(mergedDirectory, preparation, sources, scale, task);
-              await writeBuilt(output, merged);
-              await copyFile(manifestPath, join(output, 'axis-sources.json'));
-              await copyFile(join(preparation, 'source.json'), join(output, 'source.json'));
-            },
-          }, { group, signal: options.signal });
-          if (!finished) return;
-        }
+      if (options.dryRun) return preview(Object.values(cornerVideoPrompts()).join('\n\n'));
+      if (branch === 'model') return;
+      if (branch !== 'video') await checkDelivery('step03_angles/model');
+      const { status } = await readStep(cornerVideos);
+      if (status !== 'completed') {
+        await beginStep(cornerVideos, status);
+        const { model, generate } = video();
+        await produceCornerVideos(cornerVideos, frames, generate, cornerVideoPrompts(), { signal: options.signal, progress, model });
         options.signal?.throwIfAborted();
-        await checkDelivery(`step04_angles/${b}`);
-        await completeStep(output);
+        await checkDelivery('step03_angles/video');
+        await completeStep(cornerVideos);
       }
-      await createStepDispatcher().run(async () => {
-        const ready = await Promise.all(selected.map(async b => {
-          if ((await readStep(join(angles, b))).status === 'completed') return;
-          return { id: b, run: () => runBranch(b) };
-        }));
-        return ready.filter((item): item is NonNullable<typeof item> => !!item);
-      });
-      summary = group ? `nine-axis/step04_angles/model/${group} 已完成` : 'nine-axis/step04_angles 已完成：单轴模型与斜角视频';
+      summary = 'nine-axis/step03_angles/video 已完成：斜角视频';
     },
-    async 'step05_frames'() {
+    async 'step04_frames'() {
       if (options.dryRun) return preview(cornerFramesPrompt(task));
-      const select = dependencies.framesHead ?? (await preflight(), createFramesHead(agents(), framesTools, 'step05_frames', options.signal, directory));
+      const select = dependencies.framesHead ?? (await preflight(), createFramesHead(agents(), framesTools, 'step04_frames', options.signal, directory));
       await select(cornerFrames, cornerFramesPrompt(task));
       await checkSelectedFrames(cornerFrames, corners, (await crop()).size, cornerVideos);
-      summary = 'nine-axis/step05_frames 已完成：斜角参考帧';
+      summary = 'nine-axis/step04_frames 已完成：斜角参考帧';
     },
-    async 'step06_angle-xy'(step) {
+    async 'step05_angle-xy'(step) {
       if (options.dryRun) return preview([...corners.map(c => outlinePrompt(task, c)), angleXYPrompt(task)].join('\n\n'));
       await requireStepInputs(step.id, cornerFrames, corners.map(c => c + '.png'));
       await writeLinearCorners(xyDirectory, modelDirectory, scale); builds[step.id] = () => buildAngleXY(xyDirectory, modelDirectory, scale);
@@ -540,11 +448,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       }));
       const fit = dependencies.fitAngleXY ?? (await preflight(), createFitHead(agents(), faceTools, step.id, '脸部与双耳斜向', options.signal, directory));
       await fit(xyDirectory, angleXYPrompt(task), async () => { await checkCornerReferences(xyDirectory, (await crop()).size, cornerFrames, cornerVideos); await builds[step.id](); });
-      summary = `nine-axis/step06_angle-xy 已完成：${await finishAngleXY(xyDirectory, modelDirectory, scale, cornerFrames, cornerVideos)} 个原图层的斜向四角`;
+      summary = `nine-axis/step05_angle-xy 已完成：${await finishAngleXY(xyDirectory, modelDirectory, scale, cornerFrames, cornerVideos)} 个原图层的斜向四角`;
     },
-    async 'step07_jaw-line'(step) {
-      const { input } = await getTurnInput();
-      const jaw = stepDocument(input, step.directory);
+    async 'step06_jaw-line'(step) {
+      const jaw = stepDocument(await getTurnInput(), step.directory);
       if (options.dryRun) return preview(jawLinePrompt(task));
       const { doc: upstream } = await readUpstream(xyDirectory);
       if (!await exists(jaw.document, { ignoreErrors: true })) {
@@ -561,17 +468,17 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const fit = dependencies.fitJawLine ?? (await preflight(), createFitHead(agents(), faceTools, step.id, '下颌线与脖子', options.signal, directory));
       await fit(step.directory, jawLinePrompt(task), async () => { await builds[step.id](); });
       await writeFile(jaw.color, kraContents(await readFile(jaw.document)).merged);
-      summary = `nine-axis/step07_jaw-line 已完成：${await finishJawLine(step.directory, xyDirectory, scale, materialize)} 个部件的下颌线与脖子`;
+      summary = `nine-axis/step06_jaw-line 已完成：${await finishJawLine(step.directory, xyDirectory, scale, materialize)} 个部件的下颌线与脖子`;
     },
-    async 'step08_hair'(step) {
+    async 'step07_hair'(step) {
       const saved = await readHairState(step.directory);
       const completed = saved?.progress.completed ?? [];
       const plan = saved?.plan ?? hairPromptPlan();
       const pending = plan.slice(completed.length);
-      if (!pending.length) { summary='nine-axis/step08_hair：全部头发左右制作已完成'; return; }
+      if (!pending.length) { summary='nine-axis/step07_hair：全部头发左右制作已完成'; return; }
       if (options.dryRun) return preview(pending.map(({ id }) => hairPrompt(task, id, plan)).join('\n\n'));
-      const { input } = await getTurnInput();
-      const hair=stepDocument(input,step.directory), upstream=join(directory,'step07_jaw-line');
+      const input = await getTurnInput();
+      const hair=stepDocument(input,step.directory), upstream=join(directory,'step06_jaw-line');
       const round = pending[0].id;
       if (completed.length) await requireStepInputs(`${step.id}/${round}`, step.directory, ['hair.json', kraFileNames.characterNineAxis]);
       if (!saved?.plan) await saveHairPlan(step.directory, plan, completed);
@@ -591,14 +498,14 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         },
         async commit({ id }) {
           await completeHairRound(step.directory, id);
-          progress(`nine-axis/step08_hair：${hairRoundLabel(id)}轮次已完成并保存`);
+          progress(`nine-axis/step07_hair：${hairRoundLabel(id)}轮次已完成并保存`);
         },
       });
-      summary='nine-axis/step08_hair：全部头发左右制作已完成';
+      summary='nine-axis/step07_hair：全部头发左右制作已完成';
     },
-    async 'step09_head-accessories'(step) {
-      const { input } = await getTurnInput();
-      const accessories=stepDocument(input,step.directory),upstream=join(directory,'step08_hair');
+    async 'step08_head-accessories'(step) {
+      const input = await getTurnInput();
+      const accessories=stepDocument(input,step.directory),upstream=join(directory,'step07_hair');
       if(options.dryRun)return preview(accessoriesPrompt(task));
       await (dependencies.prepareAccessories??prepareAccessories)(step.directory,upstream,task,materialize,scale,options.signal);
       builds[step.id]=()=>buildAccessories(step.directory,upstream,scale,materialize);
@@ -610,10 +517,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         await writeFile(accessories.color,kraContents(await readFile(accessories.document)).merged);
         await finishAccessories(step.directory,upstream,scale,materialize);await checkDelivery(step.id);
       });
-      summary='nine-axis/step09_head-accessories：头部饰品左右形变与组合检查已完成';
+      summary='nine-axis/step08_head-accessories：头部饰品左右形变与组合检查已完成';
     },
-    async 'step10_head-pitch'(step) {
-      const upstream=join(directory,'step09_head-accessories');
+    async 'step09_head-pitch'(step) {
+      const upstream=join(directory,'step08_head-accessories');
       if(options.dryRun)return preview(headPitchDirections.filter(d=>!branch||d===branch).map(d=>headPitchPrompt(task, d)).join('\n\n'));
       const { doc } = await readUpstream(upstream);
       if (!modelDocument(task, doc)) throw Error('头部上下缺少最新 KRA 来源');
@@ -631,10 +538,10 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         },
         async merge() { await mergeHeadPitch(step.directory, upstream, scale); },
       },{groups:headPitchDirections,group:branch as HeadPitchDirection|undefined,signal:options.signal});
-      summary=finished?'nine-axis/step10_head-pitch：完整头部上下已完成并合并':`nine-axis/step10_head-pitch/${branch} 已完成，等待另一方向`;
+      summary=finished?'nine-axis/step09_head-pitch：完整头部上下已完成并合并':`nine-axis/step09_head-pitch/${branch} 已完成，等待另一方向`;
     },
-    async 'step11_head-angle-xy'(step) {
-      const upstream = join(directory, 'step10_head-pitch');
+    async 'step10_head-angle-xy'(step) {
+      const upstream = join(directory, 'step09_head-pitch');
       if (options.dryRun) return preview(headCornersPrompt(task));
       await seedHeadCorners(step.directory, upstream, task, scale);
       builds[step.id] = () => buildHeadCorners(step.directory, upstream, scale, materialize);
@@ -651,7 +558,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         const { doc } = await readUpstream(step.directory);
         await materialize(step.directory, { doc, textures: new Map() }, options.signal, 'studio');
       }
-      summary = 'nine-axis/step11_head-angle-xy：完整头部四角已完成';
+      summary = 'nine-axis/step10_head-angle-xy：完整头部四角已完成';
     },
     async [headRollStep](step) {
       if (options.dryRun) return preview(`从完整头部四角生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜`);
@@ -675,7 +582,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         tools: [createBitmapTool(directory, observations), createEditHeadPhysicsTool(task, step.directory, doc),
           createViewHeadPhysicsTool(task, step.directory, build)], verify,
       }, options.signal);
-      summary = 'nine-axis/step13_head-physics：头部物理已完成';
+      summary = 'nine-axis/step12_head-physics：头部物理已完成';
     },
     async [headCouplingStep](step) {
       const prompt = stepKnowledge('nine-axis', step.id).render('main', {}, { taskRoot: task }).trim();
@@ -704,9 +611,9 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         }
       },
       async finished(step) {
-        if(step.id==='step08_hair'&&(await readHairProgress(step.directory)).next!=='done') return false;
-        if (step.id === 'step04_angles' && !(await Promise.all(nineAxisBranches.map(async b => (await readStep(join(angles, b))).status === 'completed'))).every(Boolean)) return false;
-        if(step.id==='step10_head-pitch'&&!(await Promise.all(headPitchDirections.map(async d=>(await readStep(join(step.directory,d))).status==='completed'))).every(Boolean))return false;
+        if(step.id==='step07_hair'&&(await readHairProgress(step.directory)).next!=='done') return false;
+        if (step.id === 'step03_angles' && !(await Promise.all(nineAxisBranches.map(async b => (await readStep(join(angles, b))).status === 'completed'))).every(Boolean)) return false;
+        if(step.id==='step09_head-pitch'&&!(await Promise.all(headPitchDirections.map(async d=>(await readStep(join(step.directory,d))).status==='completed'))).every(Boolean))return false;
         await checkDelivery(step.id); return true;
       },
       async step(step, status) {

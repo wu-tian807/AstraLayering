@@ -10,7 +10,7 @@ import type { SectionKrita } from '../shared/krita/section-krita.ts';
 import { lattice, validateHeadNineAxis, type HeadDeformer } from '../shared/nine-axis-model.js';
 import { headMaterialSelection, savedLayerVisible, type MaterialSelection, type ProjectionBinding } from './materials.ts';
 import { modelDocument, withDocument } from './source.ts';
-import { prepareNeutralBridge } from './neutral.ts';
+import { prepareKritaBridge } from '../shared/krita/prepare-bridge.ts';
 import { normalizeUuid, readOptionalJson, sha256 } from './internal.ts';
 import type { Built } from './head.ts';
 
@@ -143,9 +143,9 @@ export function checkNativeProtection(before: MaterialBuilt, after: MaterialBuil
  * document: the saved KRA revision is the reproducible source of this preview. */
 export function nativeMaterialExport(
   krita: () => Promise<SectionKrita>,
-  dependencies: { prepare?: typeof prepareNeutralBridge; submit?: typeof submitJob } = {},
+  dependencies: { prepare?: typeof prepareKritaBridge; submit?: typeof submitJob } = {},
 ): MaterialExport {
-  const prepare = dependencies.prepare ?? prepareNeutralBridge;
+  const prepare = dependencies.prepare ?? prepareKritaBridge;
   const submit = dependencies.submit ?? submitJob;
   return async (document, directory, rows, shadows, signal) => {
     const instance = await krita();

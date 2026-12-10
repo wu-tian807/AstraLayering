@@ -15,7 +15,7 @@ const files = [
   'head-nine-axis/prompts/face-contour.md',
   'head-nine-axis/tools/edit_nine_axis/description.md',
   'head-nine-axis/tools/view_nine_axis/description.md',
-  'head-nine-axis/step08_hair/prompts/前发制作.md',
+  'head-nine-axis/step07_hair/prompts/前发制作.md',
   'part-layering/prompts/groups/prompt.md',
   'part-layering/prompts/groups/face/prompt.md',
   'part-layering/prompts/groups/face/eye_left/prompt.md',

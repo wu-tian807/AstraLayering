@@ -50,7 +50,6 @@ async function previewImage(root: string, doc: HeadNineAxis): Promise<Buffer> {
     fromTaskPath(root, nineAxisArtifacts.accessoriesColor),
     fromTaskPath(root, nineAxisArtifacts.hairColor),
     fromTaskPath(root, nineAxisArtifacts.jawLineColor),
-    fromTaskPath(root, nineAxisArtifacts.preparationPreview),
   ];
   for (const path of candidates) {
     try {

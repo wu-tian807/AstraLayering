@@ -25,9 +25,9 @@
 
 ## 当前管线中的位置
 
-- 角度控制刻度为 X=−30／0／+30，Y=−25／0／+25，配置见 [angles.json](../../../../.agents/skills/live2d-maker/knowledge/head-nine-axis/step02_video/references/angles.json)。刻度用于驱动模型，转头效果以关键帧为准。
-- 单轴视频在 `step02_video`，选帧在 `step03_frames`；单轴模型与斜向视频在 `step04_angles`，斜向选帧在 `step05_frames`。
-- `step06_angle-xy` 制作斜向，`step07_jaw-line` 处理下颌；`step08_hair` 依次制作四轮头发，`step09_head-accessories` 制作饰品。
+- 角度控制刻度为 X=−30／0／+30，Y=−25／0／+25，配置见 [angles.json](../../../../.agents/skills/live2d-maker/knowledge/head-nine-axis/step01_video/references/angles.json)。刻度用于驱动模型，转头效果以关键帧为准。
+- 单轴视频在 `step01_video`，选帧在 `step02_frames`；单轴模型与斜向视频在 `step03_angles`，斜向选帧在 `step04_frames`。
+- `step05_angle-xy` 制作斜向，`step06_jaw-line` 处理下颌；`step07_hair` 依次制作四轮头发，`step08_head-accessories` 制作饰品。
 - 素材以保存的 KRA 及其图层 UUID 为依据。模型累计已有形变，预览按最新 KRA 读取图像。
 
 原视频、关键帧和模型采样来源保存在各章节的 `sources/` 中。

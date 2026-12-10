@@ -23,14 +23,14 @@ const uuid=(i:number)=>`00000000-0000-0000-0000-${String(i).padStart(12,'0')}`;
 async function fixture(t:TestContext,withAccessory=true){
   const root=await mkdtemp(join(tmpdir(),'nine-accessories-')),task=join(root,'case'),nine=join(task,'nine-axis');
   t.after(()=>rm(root,{recursive:true,force:true}));
-  const upstream=join(nine,'step08_hair'),output=join(nine,'step09_head-accessories');await mkdir(upstream,{recursive:true});
+  const upstream=join(nine,'step07_hair'),output=join(nine,'step08_head-accessories');await mkdir(upstream,{recursive:true});
   const doc=joint();doc.parts.forEach((p,i)=>p.uuid=uuid(i+1));
   for(const a of doc.axisSources!)a.doc.parts.forEach((p,i)=>p.uuid=uuid(i+1));
   const hair=grid('hair/bangs',[10,10,90,90]);hair.level='hair';hair.keyforms=Object.fromEntries([-30,0,30].map(x=>[x,pts(hair)]));
   doc.deformers.push({...hair,id:'hair/turn'});
   doc.parts.push({...hair,uuid:uuid(5),parent:'hair/turn',textureBounds:[10,10,80,80]});doc.levels.push({id:'hair',includes:['face','hair']});
   doc.parameters=[{id:'ParamAngleX',min:-30,max:30,keys:[-30,0,30]},{id:'ParamAngleY',min:0,max:0,keys:[0]}];
-  doc.source={document:'nine-axis/step08_hair/character-nine-axis.kra',geometryDocument:'original.kra'};
+  doc.source={document:'nine-axis/step07_hair/character-nine-axis.kra',geometryDocument:'original.kra'};
   const layerIds=[...doc.parts.map(p=>p.id),...withAccessory?['head_accessories/object','accessory-shadow']:[]];
   const xml='<DOC><IMAGE><layers>'+layerIds.toReversed().map((id)=>`<layer uuid="{${uuid(layerIds.indexOf(id)+1)}}" name="${id}" nodetype="paintlayer" visible="1" opacity="${id==='accessory-shadow'?100:255}" compositeop="${id==='accessory-shadow'?'multiply':'normal'}"/>`).join('')+'</layers></IMAGE></DOC>';
   const colors=Object.fromEntries(layerIds.map(id=>[id,'#ddaa88']));
@@ -39,7 +39,7 @@ async function fixture(t:TestContext,withAccessory=true){
   for(const file of ['hair.json','deformers.json'])await writeFile(join(upstream,file),JSON.stringify(doc));
   for(const file of ['source.json','export-record.json','notes.md','character-nine-axis.png'])await writeFile(join(upstream,file),file.endsWith('.json')?'{}':'fixture');
   await writeFile(join(upstream,'.completed'),'');await writeFile(join(upstream,'hair-progress.json'),JSON.stringify({version:2,completed:['front','side','back','remaining'],next:'done'}));
-  await writeStepSession(nine,'step08_hair',{threadId:'accepted-hair',harness:'codex'});
+  await writeStepSession(nine,'step07_hair',{threadId:'accepted-hair',harness:'codex'});
   if(withAccessory){await mkdir(join(task,'shadow/step01_mask'),{recursive:true});await writeFile(join(task,'shadow/step01_mask/shadows.json'),JSON.stringify({shadows:[{id:'object-hair',casterPartId:'character:head_accessories/object',receiverPartIds:['character:hair/bangs'],casterLayerUuids:[uuid(6)],receiverLayerUuids:[uuid(5)],shadowLayerUuid:uuid(7)}]}));}
   const materials=new KraMaterials(async(document,dir,rows)=>{
     const paint=JSON.parse(strFromU8(unzipSync(await readFile(document))['colors.json']));
@@ -57,11 +57,11 @@ async function fixture(t:TestContext,withAccessory=true){
     if(shadow)operations.push({action:'add_part',part:{...part,id:'head_accessories/object/shadow',uuid:uuid(7),shadow:{casters:[part.id],receivers:['hair/bangs']},clip:{by:['hair/bangs']}}});
     await edit().execute({operations},new AbortController().signal);
   };
-  const options={name:'case',dir:root,step:'step09_head-accessories'};
+  const options={name:'case',dir:root,step:'step08_head-accessories'};
   const dependencies={environment:loadWorkflowEnvironment({}),materialize,prepareFFmpeg:async()=>assert.fail('artwork-only step must not require FFmpeg'),resolveInput:async()=>({document:source,color:join(upstream,'character-nine-axis.png'),parts:[],source:{id:'hair',directory:upstream}})};
   return {root,task,nine,upstream,output,source,doc,colors,makeKra,materialize,edit,build,select,options,dependencies};
 }
-const tools = () => stubStepTools('nine-axis', 'step09_head-accessories');
+const tools = () => stubStepTools('nine-axis', 'step08_head-accessories');
 
 test('accessories bind only UUIDs, preserve the owned KRA on continue, and inherit all face/hair axes',async t=>{
   const f=await fixture(t);await prepareAccessories(f.output,f.upstream,f.task,f.materialize);
@@ -116,7 +116,7 @@ test('preview includes completed face/hair and registered accessories, with no s
   const tool=createNineAxisViewTool('/task/nine-axis','/task/out',async()=>assert.fail('pose rejected before KRA load'),undefined,accessoryPreviewScope);
   await assert.rejects(tool.execute({x:0,y:5},new AbortController().signal),Error);
   const prompt = accessoriesPrompt('/task');
-  assert.ok(prompt.includes(join('/task','nine-axis','step09_head-accessories','character-nine-axis.kra')));
+  assert.ok(prompt.includes(join('/task','nine-axis','step08_head-accessories','character-nine-axis.kra')));
 });
 
 test('missing and empty accessory deliveries consume at most two repairs in one persistent step session',async t=>{
@@ -127,10 +127,10 @@ test('missing and empty accessory deliveries consume at most two repairs in one 
     if(calls>1)await writeFile(join(f.output,'notes.md'),calls===2?'':'verified accessories');
     return {text:'{"error":null}',images:[],threadId:'accessory-thread',harness:'codex' as const};
   },async close(){}};}};
-  await runWorkflow(f.options,{...f.dependencies,fitAccessories:createFitHead(agents,tools,'step09_head-accessories','饰品',undefined,f.nine)});
+  await runWorkflow(f.options,{...f.dependencies,fitAccessories:createFitHead(agents,tools,'step08_head-accessories','饰品',undefined,f.nine)});
   assert.equal(calls,3);assert.equal(sessions,1);assert.equal((await readStep(f.output)).status,'completed');
-  assert.equal((await readStepSession(f.nine,'step08_hair'))!.threadId,'accepted-hair');
-  assert.equal((await readStepSession(f.nine,'step09_head-accessories'))!.threadId,'accessory-thread');
+  assert.equal((await readStepSession(f.nine,'step07_hair'))!.threadId,'accepted-hair');
+  assert.equal((await readStepSession(f.nine,'step08_head-accessories'))!.threadId,'accessory-thread');
 });
 
 test('exhausted accessory delivery repairs leave only this step running',async t=>{
@@ -138,18 +138,18 @@ test('exhausted accessory delivery repairs leave only this step running',async t
   const agents={async run(){throw Error('persistent session required');},createSession(){return {async run(){
     if(++calls===1)await f.select();return {text:'{"error":null}',images:[],threadId:'accessory-thread',harness:'codex' as const};
   },async close(){}};}};
-  await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitAccessories:createFitHead(agents,tools,'step09_head-accessories','饰品',undefined,f.nine)}),Error);
+  await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitAccessories:createFitHead(agents,tools,'step08_head-accessories','饰品',undefined,f.nine)}),Error);
   assert.equal(calls,3);assert.equal((await readStep(f.output)).status,'running');assert.equal((await readStep(f.upstream)).status,'completed');
 });
 
 for(const action of ['continue','resume','retry'] as const)test(`accessory ${action} uses the normal step recovery contract`,async t=>{
   const f=await fixture(t);
   await assert.rejects(runWorkflow(f.options,{...f.dependencies,fitAccessories:async()=>{await f.select();throw Error('interrupted');}}),Error);
-  const old=await readFile(join(f.output,'accessories.json'));await writeStepSession(f.nine,'step09_head-accessories',{threadId:'old-accessory',harness:'codex'});
+  const old=await readFile(join(f.output,'accessories.json'));await writeStepSession(f.nine,'step08_head-accessories',{threadId:'old-accessory',harness:'codex'});
   await applyStepAction({...f.options,section:'nine-axis',action});
   if(action==='retry')await assert.rejects(access(join(f.output,'accessories.json')),{code:'ENOENT'});
   else assert.deepEqual(await readFile(join(f.output,'accessories.json')),old);
-  assert.equal((await readStepSession(f.nine,'step09_head-accessories'))?.threadId,action==='continue'?'old-accessory':undefined);
+  assert.equal((await readStepSession(f.nine,'step08_head-accessories'))?.threadId,action==='continue'?'old-accessory':undefined);
   await runWorkflow(f.options,{...f.dependencies,fitAccessories:async()=>{if(action==='retry')await f.select();await writeFile(join(f.output,'notes.md'),'checked');}});
   assert.equal((await readStep(f.output)).status,'completed');assert.equal((await readStep(f.upstream)).status,'completed');
 });
@@ -177,6 +177,6 @@ test('completed accessories are kept without rechecking the report',async t=>{
 
 test('a saved round that is still waiting stops the sequential chain before accessories',async t=>{
   const root=await mkdtemp(join(tmpdir(),'nine-accessory-order-'));t.after(()=>rm(root,{recursive:true,force:true}));let started=false;
-  await runSection({directory:root,steps:[{number:8,note:'hair'},{number:9,note:'head-accessories'}],async step(s){return async()=>{if(s.id==='step09_head-accessories')started=true;};},async finished(){return false;}});
-  assert.equal(started,false);assert.equal((await readStep(join(root,'step09_head-accessories'))).status,'absent');
+  await runSection({directory:root,steps:[{number:8,note:'hair'},{number:9,note:'head-accessories'}],async step(s){return async()=>{if(s.id==='step08_head-accessories')started=true;};},async finished(){return false;}});
+  assert.equal(started,false);assert.equal((await readStep(join(root,'step08_head-accessories'))).status,'absent');
 });
