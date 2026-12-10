@@ -1,44 +1,13 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createContinuationEditTool } from '../continuation-edit-tool.ts';
-import { startContinuation, checkContinuation, buildContinuation } from '../continuation.ts';
+import { startContinuation, checkContinuation } from '../continuation.ts';
 import { mirrorDocument } from '../head.ts';
 import { editNineAxis } from '../../shared/nine-axis-edit.js';
 import { evaluatePoints } from '../../shared/nine-axis-model.js';
-import { checkAxisSource } from '../axis-groups.ts';
 const box = [0,0,10,10], rest = [[0,0],[10,0],[0,10],[10,10]];
 const part = (id:string):any=>({id,level:'face',group:'test',texture:'layers/a.png',textureBounds:box,bbox:box,cols:1,rows:1,keyforms:{'0':structuredClone(rest),'-30':structuredClone(rest),'30':structuredClone(rest)}});
 const fixture=():any=>({version:2,kind:'head-nine-axis',axis:5,canvas:[20,20],source:{document:'source.kra',sha256:'x'},levels:[{id:'face',includes:['face']}],parameters:[{id:'ParamAngleX',keys:[-30,0,30]},{id:'ParamAngleY',keys:[0]}],deformers:[],parts:[part('a'),part('b'),part('neck')]});
-const signal=new AbortController().signal;
-const result=(r:any)=>JSON.parse(r.contentItems[0].text);
-test('independent pitch rejects changed shared clipping before saving; source completion also rejects clip and role changes', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'astra-pitch-source-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const neutral = join(root, 'neutral'); await mkdir(join(neutral, 'layers'), { recursive: true });
-  await writeFile(join(neutral, 'deformers.json'), JSON.stringify(fixture()));
-  await writeFile(join(neutral, 'layers/a.png'), 'original pixels');
-  for (const stage of ['up', 'down'] as const) {
-    const output = join(root, stage), tool = createContinuationEditTool(output, neutral, stage);
-    await tool.execute({}, signal);
-    const path = join(output, `face-${stage}.json`), before = await readFile(path);
-    await assert.rejects(tool.execute({ operations: [{ action: 'clip', id: 'a', by: ['b'] }] }, signal), Error);
-    assert.deepEqual(await readFile(path), before, 'rejected clip must not replace the author');
-    const built = await buildContinuation(output, neutral, stage);
-    await checkAxisSource(neutral, built);
-    for (const [field, value] of [['clip', { by: ['b'] }], ['role', 'mask']] as const) {
-      const changed = { ...built, doc: structuredClone(built.doc) };
-      Object.assign(changed.doc.parts[0], { [field]: value });
-      await assert.rejects(checkAxisSource(neutral, changed), new RegExp('原图层的 ' + field));
-    }
-    await tool.execute({ operations: [{ action: 'create_warp', id: 'chosen', targets: ['a', 'b'] },
-      { action: 'transform', id: 'chosen', y: stage === 'up' ? 25 : -25, translate: [1, 2] }] }, signal);
-    await checkAxisSource(neutral, await buildContinuation(output, neutral, stage));
-  }
-});
 test('Y parent movement and local correction preserve X and fixed neck; new warps author only the edited axis',()=>{
   const upstream=fixture(), y=startContinuation(upstream,'up');
   const doc=editNineAxis(y,[{action:'create_warp',id:'author-group',targets:['a','b']},{action:'create_warp',id:'local',parent:'author-group',targets:['a']},{action:'transform',id:'author-group',y:25,translate:[3,2]},{action:'transform',id:'local',y:25,translate:[1,0]}]);
@@ -112,29 +81,6 @@ test('continuation trusts referenced upstream metadata and legacy fingerprints w
   }
   const missing=structuredClone(doc);missing.parts.pop();
   assert.throws(()=>checkContinuation(missing,referenced,'up'),Error);
-});
-test('continuation tool initializes and writes source atomically, rejects stale revisions and missing completed jaw mask',async t=>{
-  const root=await mkdtemp(join(tmpdir(),'astra-continuation-'));t.after(()=>rm(root,{recursive:true,force:true}));
-  const x=join(root,'x'),y=join(root,'y');await mkdir(join(x,'layers'),{recursive:true});
-  await writeFile(join(x,'deformers.json'),JSON.stringify(fixture()));await writeFile(join(x,'layers/a.png'),'png');
-  const tool=createContinuationEditTool(y,x,'up'), first=result(await tool.execute({},signal));
-  await tool.execute({revision:first.revision,operations:[{action:'create_warp',id:'group',targets:['a','b']},{action:'transform',id:'group',y:25,translate:[2,0]}]},signal);
-  const saved=await readFile(join(y,'face-up.json'),'utf8');
-  await assert.rejects(tool.execute({revision:first.revision,notes:'stale'},signal),Error);
-  await assert.rejects(tool.execute({operations:[{action:'transform',id:'a',x:-30,translate:[2,0]}]},signal),Error);
-  assert.equal(await readFile(join(y,'face-up.json'),'utf8'),saved);
-  const ybuilt=await buildContinuation(y,x,'up');await writeFile(join(y,'deformers.json'),JSON.stringify(ybuilt.doc));await mkdir(join(y,'layers'),{recursive:true});await writeFile(join(y,'layers/a.png'),'png');
-  const down=join(root,'down');await createContinuationEditTool(down,y,'down').execute({},signal);
-  const downbuilt=await buildContinuation(down,y,'down');await writeFile(join(down,'deformers.json'),JSON.stringify(downbuilt.doc));await mkdir(join(down,'layers'),{recursive:true});await writeFile(join(down,'layers/a.png'),'png');
-  const xy=join(root,'xy');await createContinuationEditTool(xy,down,'xy').execute({},signal);
-  const xybuilt=await buildContinuation(xy,down,'xy');await writeFile(join(xy,'deformers.json'),JSON.stringify(xybuilt.doc));await mkdir(join(xy,'layers'),{recursive:true});await writeFile(join(xy,'layers/a.png'),'png');
-  const jaw=join(root,'jaw');await createContinuationEditTool(jaw,xy,'jaw').execute({},signal);
-  await assert.rejects(buildContinuation(jaw,xy,'jaw'),Error);
-  await writeFile(join(x,'deformers.json'),JSON.stringify({...fixture(),notes:'new upstream'},null,2));
-  const continued=result(await tool.execute({},signal));
-  assert.equal(continued.revision,result(await tool.execute({},signal)).revision);
-  assert.equal(await readFile(join(y,'face-up.json'),'utf8'),saved);
-  await buildContinuation(y,x,'up');
 });
 
  test('down is independent of up key edits and protects the completed up pose and fixed neck',()=>{

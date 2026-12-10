@@ -29,6 +29,8 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
+可独立执行 `step01_video`、`step02_frames`、`step03_angles/video` 和 `step04_frames`。完成斜角视频后，使用 `--from-step step04_frames` 选取斜角参考帧。头部建模、物理与联动步骤在迁移期间暂不可执行。已有完整四角模型仍可作为程序化 `step11_head-roll` 的输入。
+
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
 选帧 agent 使用 `extract_video_frame` 工具提取参考帧，工具负责调用管线自动准备的 FFmpeg。
@@ -54,6 +56,8 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
 KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 和 `step04_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 在 Cubism 原生原语迁移期间暂不可用。可用 `--step step03_angles/video` 单独生成斜角视频。
+
+以下段落记录旧版头部制作与续跑契约，供迁移和已有任务核对。
 
 新增部件或 Warp 默认只有静止形；工具自动建立网格、计算默认范围、处理父级坐标反解，编辑某个方向时自动准备目标节点的插值关键形。agent 选择部件、承载关系和具体形变。静态子部件通过父级随动，不必重复九轴数据。阶段和编辑工具共用初始化：从当前形态取样、只补缺失键，保留继承的主关键形和局部修正；辅助修正只补当前交点。预览按实际部件和承载 Warp 判断可用方向，仅登记头发或头饰 UUID 不会解锁对应组合。
 

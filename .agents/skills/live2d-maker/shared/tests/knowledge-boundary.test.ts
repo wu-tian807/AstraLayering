@@ -134,12 +134,11 @@ test('known prompt groups can supply every direction without a default file', as
   assert.ok(step.files('main', 'down').includes(defaultPrompt));
 });
 
-test('head-only documents are registered from their migrated owner, with no copies under shared', async () => {
-  for (const name of ['edit_nine_axis', 'fit_nine_axis', 'view_nine_axis', 'extract_video_frame']) {
-    const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
-    assert.ok((await readFile(path, 'utf8')).trim());
-    await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
-  }
+test('frame selection uses head-specific tool documentation and modeling prompts keep their original layout', async () => {
+  const name = 'extract_video_frame';
+  const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
+  assert.ok((await readFile(path, 'utf8')).trim());
+  await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
   for (const step of ['step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {

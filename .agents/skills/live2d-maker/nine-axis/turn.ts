@@ -1,5 +1,4 @@
-import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
@@ -10,8 +9,10 @@ import { readStep, type ChainStep } from '../shared/step-chain.ts';
 import { runStepBatch } from '../shared/step-dispatch.ts';
 import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import { taskDirectory } from '../shared/paths.ts';
-import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
+import { toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/part/groups.ts';
+import { videoFrameBackground as background } from '../shared/tools/extract_video_frame/frame.ts';
+export { extractVideoFrame, normalizeView, translateFrame } from '../shared/tools/extract_video_frame/frame.ts';
 import type { VideoApi } from '../shared/harness/environment.ts';
 import { sha256 } from './internal.ts';
 import { exists } from './source.ts';
@@ -19,7 +20,7 @@ import { exists } from './source.ts';
 // Video production and frame selection have separate step directories. Left crops
 // the front once; pitch and corners reuse that registration without recropping.
 const profileAngle = 90, turnSeconds = '5';
-const background = 128, margin = 0.06, neckFaces = 0.5;
+const margin = 0.06, neckFaces = 0.5;
 const terminal = new Set(['completed','succeeded','failed','cancelled','expired']);
 const atomicWriteOptions = { cleanupTemporary: false };
 
@@ -206,23 +207,6 @@ export async function generateVideo(api: VideoApi, prompt: string, image: Buffer
   }catch(error){throw new Error(`生视频 ${id} 下载失败`,{cause:error});}
 }
 
-function run(ffmpeg: string, args: string[], signal?: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'ignore', 'pipe'], signal });
-    let log = ''; child.stderr.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-    child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve(log) : reject(new Error(`ffmpeg 退出码 ${code}：${log.slice(-1500)}`)));
-  });
-}
-// The agent chooses an actual frame or time after viewing candidates.
-export async function extractVideoFrame(ffmpeg: string, video: string, output: string,
-  position: { frameIndex?: number; timeSeconds?: number }, signal?: AbortSignal) {
-  const filter = position.frameIndex !== undefined ? ['-vf', `select=eq(n\\,${position.frameIndex})`] : ['-ss', String(position.timeSeconds)];
-  await mkdir(dirname(output), { recursive: true });
-  await rm(output, { force: true });
-  await run(ffmpeg, ['-y', '-i', video, ...filter, '-frames:v', '1', '-update', '1', output], signal);
-}
-
 export type GenerateVideo = (prompt: string, image: Buffer, options: VideoGenerationOptions) => Promise<VideoResult>;
 type Run = { signal?: AbortSignal; progress?: (message: string) => void };
 type VideoRecord = { path: string; bytes: number; first?: string; prompt?: string; videoId?: string; status?: Record<string, unknown> };
@@ -234,28 +218,6 @@ async function videoRecords(directory: string): Promise<(Partial<Record<VideoNam
     if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
-}
-
-// A frame comes back at the video's size; it is brought to the upper body's square.
-export async function normalizeView(path: string, size: number): Promise<Buffer> {
-  const grey = { r: background, g: background, b: background };
-  return sharp(await sharp(await readFile(path)).flatten({ background: grey }).png().toBuffer())
-    .resize(size, size, { fit: 'contain', background: grey }).removeAlpha().png().toBuffer();
-}
-
-export async function translateFrame(frame: Buffer, x: number, y: number): Promise<Buffer> {
-  if (!x && !y) return frame;
-  const { data, info: { width, height } } = await sharp(frame).toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const shifted = Buffer.alloc(data.length, background), row = width * 3;
-  const copyWidth = width - Math.abs(x), copyHeight = height - Math.abs(y);
-  if (copyWidth > 0 && copyHeight > 0) {
-    const fromX = Math.max(0, -x) * 3, toX = Math.max(0, x) * 3;
-    for (let j = 0; j < copyHeight; j++) {
-      const start = (j + Math.max(0, -y)) * row + fromX;
-      data.copy(shifted, (j + Math.max(0, y)) * row + toX, start, start + copyWidth * 3);
-    }
-  }
-  return sharp(shifted, { raw: { width, height, channels: 3 } }).png().toBuffer();
 }
 
 export async function frameOverlay(frame: Buffer, task: string, size: number): Promise<Buffer> {
@@ -314,10 +276,10 @@ async function clearVideoJobs(directory: string, names: readonly string[]) {
   await Promise.all(names.map(name => rm(join(directory, `${name}.job.json`), { force: true })));
 }
 
-const videoNames = ['left', 'up', 'down', 'left-up', 'left-down'] as const;
-type VideoName = typeof videoNames[number];
 export const viewsY = ['up', 'down'] as const;
 export type ViewY = typeof viewsY[number];
+export const cornerViews = viewsY.map(view => `left-${view}` as const);
+type VideoName = TurnView | typeof cornerViews[number];
 export type VideoPrompts = { turn: string } & Record<ViewY, string>;
 
 // Left owns the original crop, video and reference frame. Each video record
@@ -384,7 +346,7 @@ export async function produceCornerVideos(directory: string, pitch: string, gene
   }));
   await writeAtomic(join(directory, 'videos.json'), JSON.stringify({ version: 1, model: model ?? cached?.model, seconds: turnSeconds, profileAngle,
     ...Object.fromEntries(records), elapsedSeconds: Math.round((Date.now() - started) / 100) / 10 }, null, 2) + '\n', atomicWriteOptions);
-  await clearVideoJobs(directory, viewsY.map(view => `left-${view}`));
+  await clearVideoJobs(directory, cornerViews);
 }
 
 // The reference frames are chosen by an agent from the left, up and down

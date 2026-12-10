@@ -142,7 +142,7 @@ export function mirrorHierarchy(face: FaceLeft): { deformers: WarpGrid[]; parts:
 }
 
 // A step's workbench document built from the delivery, and the file each texture
-// comes from: view_nine_axis renders it as it is, finish writes it into the step.
+// comes from and lets the delivery code write the model into the step.
 export type Built = { doc: HeadNineAxis; textures: Map<string, string> };
 export async function writeBuilt(directory: string, { doc, textures }: Built) {
   const references = kraReferences(doc);

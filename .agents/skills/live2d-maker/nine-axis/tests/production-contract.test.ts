@@ -1,21 +1,19 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createServer, type RequestListener } from 'node:http';
 import { once, getEventListeners } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { generateVideo, producePitchVideos, produceCornerVideos, runFrameSelection, ffmpegPath } from '../turn.ts';
-import { createFrameTool } from '../frame-tool.ts';
+import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
 import { runWorkflow } from '../run.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { missingDeliveries } from '../../shared/step-deliveries.ts';
-import { joint } from './axis-fixtures.ts';
 
 async function fixture(t:any){const root=await mkdtemp(join(tmpdir(),'nine-production-'));t.after(()=>rm(root,{recursive:true,force:true}));return root;}
 
@@ -46,31 +44,6 @@ test('saved MP4s are reused without a video service or summary; empty files do n
   });
   await writeFile(join(folder, 'up.mp4'), '');
   assert.deepEqual(await missingDeliveries(nine, 'nine-axis', 'step01_video'), [join(folder, 'up.mp4')]);
-});
-
-test('a failed corner outline waits for its successful sibling before returning the failure', async t => {
-  const root = await fixture(t), model = join(root, 'case/nine-axis/step03_angles/model');
-  await mkdir(join(model, 'layers'), { recursive: true });
-  const doc = joint(); await writeFile(join(model, 'deformers.json'), JSON.stringify(doc));
-  const png = await sharp({ create: { width: 100, height: 100, channels: 4, background: '#888' } }).png().toBuffer();
-  const frames = join(root, 'case/nine-axis/step04_frames');
-  await mkdir(frames, { recursive: true });
-  for (const view of ['left-up', 'left-down']) await writeFile(join(frames, view + '.png'), png);
-  for (const part of doc.parts) await writeFile(join(model, part.texture), png);
-  let entered = 0, siblingFinished = false;
-  const both = Promise.withResolvers<void>();
-  await assert.rejects(runWorkflow({ name: 'case', dir: root, step: 'step05_angle-xy' }, {
-    environment: videoEnvironment(), prepareFFmpeg: mockFFmpeg, resolveInput: mockInput,
-    fitAngleXY: async () => assert.fail('fit must not start after a failed outline'),
-    outlineHead: async directory => {
-      if (++entered === 2) both.resolve(); await both.promise;
-      if (directory.endsWith('left-up')) throw new Error('left-up failed');
-      await delay(30); await writeFile(join(directory, 'notes.md'), 'completed sibling'); siblingFinished = true;
-    },
-  }), error => error instanceof Error && !(error instanceof assert.AssertionError));
-  assert.equal(siblingFinished, true);
-  assert.equal(await readFile(join(root, 'case/nine-axis/step05_angle-xy/outline/left-down/notes.md'), 'utf8'), 'completed sibling');
-  await assert.rejects(readFile(join(root, 'case/nine-axis/step05_angle-xy/.completed')), { code: 'ENOENT' });
 });
 
 for(const kind of ['pitch','corner'])test(`${kind}: videos run concurrently and a failed branch does not discard or regenerate its sibling MP4`,{timeout:5000},async t=>{

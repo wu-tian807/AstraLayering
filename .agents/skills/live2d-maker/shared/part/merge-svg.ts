@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { nodeKind, walkGroups, writeAtomic } from './groups.ts';
 import type { SvgMerger } from './layering-types.ts';
-import { validateGroupSvg } from './svg-tools.ts';
+import { validateGroupSvg } from '../tools/svg-render.ts';
 import { editXmlAttributes, svgSource, xmlAttributes } from '../xml.ts';
 
 const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

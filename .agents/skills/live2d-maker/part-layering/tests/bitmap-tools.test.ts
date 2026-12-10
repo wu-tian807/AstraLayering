@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { createBitmapTool } from '../../shared/part/bitmap-tool.ts';
+import { createBitmapTool } from '../../shared/tools/view_bitmap/index.ts';
 import type { ToolResult } from '../../shared/harness/function-tools.ts';
 
 const signal = new AbortController().signal;

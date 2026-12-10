@@ -7,14 +7,12 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import sharp from 'sharp';
-import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport, type PaintStack } from '../kra-materials.ts';
+import { bindKraDocument, checkNativeProtection, KraMaterials, KRA_MATERIAL_CACHE_VERSION, nativeMaterialExport, type MaterialExport } from '../kra-materials.ts';
 import { kraContents, kraLayers } from '../../shadow/delivery.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { BridgeError } from '../../shared/krita/bridge/client.mjs';
-import { createNineAxisViewTool } from '../view-tool.ts';
 import { modelVersion } from '../source.ts';
 import type { Built } from '../head.ts';
-import { createStageViewTool } from '../run.ts';
 import { readHeadShadowRelations } from '../materials.ts';
 
 const faceUuid = '11111111-1111-1111-1111-111111111111', hairUuid = '22222222-2222-2222-2222-222222222222';
@@ -49,7 +47,7 @@ test('completed shadow input requires its relation file, while assembled artwork
   assert.deepEqual(await readHeadShadowRelations(document, root), []);
 });
 
-test('face-stage preview moves and clips registered KRA projections without adding author parts or static hair', async t => {
+test('face-stage KRA hydration includes only projections for registered face parts', async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-face-projection-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const input = materialFixture(), document = join(root, input.doc.source!.document);
@@ -80,22 +78,11 @@ test('face-stage preview moves and clips registered KRA projections without addi
     await sharp({ create: { width: bounds[2], height: bounds[3], channels: 4, background } }).png().toFile(join(output, row.texture));
     return { ...row, bounds };
   })));
-  const directory = join(root, 'nine-axis');
-  const tool = createStageViewTool(directory, 'step03_angles/model/up', async () => input, async (folder, model, signal, context) => {
-    const hydrated = await materials.resolve(root, folder, model, signal, context);
-    assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
-    assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
-    return hydrated;
-  });
-  const result = await tool.execute({ frames: [{y: 0}, {y: 25}], crop: [0,0,64,40] }, new AbortController().signal);
-  const info = JSON.parse((result.contentItems[0] as { text: string }).text);
-  const pixels = await Promise.all(info.frames.map((frame: { savedPath: string }) => sharp(frame.savedPath).removeAlpha().raw().toBuffer()));
-  const pixel = (index: number, x: number, y: number) => [...pixels[index].subarray((y * 64 + x) * 3, (y * 64 + x) * 3 + 3)];
-  assert.ok(pixel(0, 20, 24)[0] < 140);
-  assert.deepEqual(pixel(1, 20, 24), [200,120,100]);
-  assert.ok(pixel(1, 38, 24)[0] < 140);
-  assert.deepEqual(pixel(1, 38, 32), [200,120,100]);
-  assert.notDeepEqual(pixel(1, 10, 24), pixel(1, 38, 24));
+  const output = join(root, 'nine-axis/step03_angles/model/up');
+  const hydrated = await materials.resolve(root, output, input, undefined, 'face');
+  assert.deepEqual(hydrated.doc.parts.map(part => part.uuid), [faceUuid, caster]);
+  assert.deepEqual(hydrated.studioLayers.map(layer => layer.uuid), [shadow]);
+  assert.deepEqual(hydrated.studioLayers[0].projection, { casters: [caster], receivers: [faceUuid] });
 });
 
 test('upstream shadow UUID identities survive arbitrary native layer names and model aliases',async t=>{
@@ -240,7 +227,7 @@ test('exports never reuse a cache from the old ancestor-projection contract', as
 // A fresh resource database on the Windows hosted runner can outlast the
 // normal bridge deadline. Leave time for the actual export after startup.
 const hostedWindows = process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true';
-test('native KRA leaves and masks composite like Krita mergedimage', { timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
+test('native Krita exports texture data for KRA leaves and masks', { timeout: hostedWindows ? 300_000 : 240_000 }, async t => {
   const executable = process.env.ASTRA_TEST_KRITA;
   if (!executable) { t.skip('set ASTRA_TEST_KRITA to run the native exporter'); return; }
   const root = await mkdtemp(join(tmpdir(), 'nine-native-composition-'));
@@ -271,24 +258,14 @@ test('native KRA leaves and masks composite like Krita mergedimage', { timeout: 
   try {
     const materials = new KraMaterials(nativeMaterialExport(async () => krita));
     const built = await materials.resolve(root, root, input, undefined, 'studio', true);
-    const signal = new AbortController().signal, options = { crop: [0, 0, 32, 16], level: 'hair' };
-    const view = async (paintStack: PaintStack) => {
-      const tool = createNineAxisViewTool(root, join(root, 'observations'), async () => ({ ...built, paintStack }));
-      const result = await tool.execute(options, signal);
-      const item = result.contentItems[0];
-      assert.ok(item.type === 'inputText');
-      return sharp(JSON.parse(item.text).savedPath).removeAlpha().raw().toBuffer();
-    };
-    const [actual, checker, expected] = await Promise.all([
-      view(built.paintStack!), view([]), sharp(reference.merged).ensureAlpha().raw().toBuffer(),
-    ]);
-    for (const x of [2, 5, 9, 12, 13, 16, 21, 24, 28, 30]) {
-      const i = 8 * 32 + x, alpha = expected[i * 4 + 3] / 255;
-      for (let c = 0; c < 3; c++) {
-        const rendered = actual[i * 3 + c], native = expected[i * 4 + c] * alpha + checker[i * 3 + c] * (1 - alpha);
-        assert.ok(Math.abs(rendered - native) <= 2, `x=${x} channel=${c}: ${rendered} vs Krita ${native}`);
-      }
+    assert.ok(built.paintStack?.length);
+    for (const part of built.doc.parts) {
+      const texture = built.textures.get(part.texture!)!;
+      const { width, height } = await sharp(texture).metadata();
+      assert.deepEqual([width, height], part.textureBounds.slice(2));
     }
+    assert.ok(built.studioLayers?.length);
+    for (const layer of built.studioLayers) await sharp(built.textures.get(layer.texture!)!).metadata();
   } finally { await krita.release(); }
 });
 
