@@ -1,0 +1,259 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
+import { contactSheet, contactSheetLayout, escapeXml } from '../preview-layout.ts';
+import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
+import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
+
+export type Crop = 'head' | 'half' | 'full' | Bbox;
+export type Reference = string | { path: string; bounds?: Bbox };
+export type RenderFrame = { label?: string; params: Record<string, number> };
+export type Rig = Awaited<ReturnType<typeof readRig>>;
+
+const origin = 'http://rig-preview.local';
+const modules = new Map([
+  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js'].map(name =>
+    ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
+  ...['three.module.js', 'three.core.js'].map(name =>
+    ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
+]);
+const html = `<!doctype html><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+<canvas></canvas>
+<script type="module">
+import { RigRenderer, createRigBitmap } from '/render.js';
+import { createRigEvaluator } from '/evaluate.js';
+try {
+  const { snapshot, forms, ids, selection, crop, size } = await (await fetch('/rig.json')).json();
+  snapshot.forms = new Map(forms);
+  const canvas = document.querySelector('canvas');
+  const view = new RigRenderer(canvas);
+  view.renderer.setPixelRatio(1);
+  view.renderer.setSize(...size, false);
+  const bitmaps = await Promise.all(ids.map(async (id, i) =>
+    [id, await createRigBitmap(await (await fetch('/texture/' + i)).blob())]));
+  view.setTextures(snapshot.canvas, new Map(bitmaps), snapshot.layers);
+  const [x0, y0, right, bottom] = crop;
+  const shown = new Set(selection);
+  const evaluator = createRigEvaluator(snapshot);
+  window.drawRig = params => {
+    // Single-frame evaluation matches Studio at equilibrium and keeps each
+    // contact-sheet cell independent of the order of the sampled parameters.
+    const frame = evaluator.evaluate(evaluator.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
+    for (const drawable of frame.drawables) if (!shown.has(drawable.id)) drawable.visible = false;
+    view.renderFrame(frame, { x0, y0, width: right - x0, height: bottom - y0 }, snapshot.layers, snapshot.deformers.layerOverrides);
+    return {
+      png: canvas.toDataURL('image/png').split(',')[1],
+      parameters: frame.parameters,
+      drawnLayers: frame.drawables.filter(d => d.enabled && d.visible && d.opacity > 0 && view.supportedLayers.has(d.id)).map(d => d.id),
+      blendWarnings: [...view.blendWarnings],
+      webglVersion: view.renderer.getContext().getParameter(view.renderer.getContext().VERSION),
+    };
+  };
+  window.rigLoaded = true;
+} catch (error) { window.rigError = String(error?.stack ?? error); }
+</script>`;
+
+export function readCrop(snapshot: StepSnapshot, crop: Crop = 'full'): Bbox {
+  const [width, height] = snapshot.canvas;
+  if (Array.isArray(crop)) {
+    if (crop.length !== 4 || !crop.every(Number.isFinite) || crop[2] <= crop[0] || crop[3] <= crop[1]) {
+      throw Error('crop requires increasing canvas edges [left, top, right, bottom]');
+    }
+    return crop;
+  }
+  if (crop === 'full') return [0, 0, width, height];
+  if (crop === 'half') return [0, 0, width, height / 2];
+  if (crop !== 'head') throw Error('Unknown crop: ' + crop);
+  const paths = layerPaths(snapshot);
+  const headPaths = [...paths.values()].filter(path => /(?:^|\/)(?:head|face|头部|脸部)$/i.test(path));
+  const head = snapshot.layers.filter(l => l.nodeType === 'paintlayer' && l.bbox &&
+    headPaths.some(prefix => matchesPath(paths.get(l.uuid)!, prefix)));
+  if (!head.length) return [0, 0, width, height / 3];
+  const boxes = head.map(l => l.bbox!);
+  const result: Bbox = [Math.max(0, Math.min(...boxes.map(b => b[0])) - 12),
+    Math.max(0, Math.min(...boxes.map(b => b[1])) - 12), Math.min(width, Math.max(...boxes.map(b => b[2])) + 12),
+    Math.min(height, Math.max(...boxes.map(b => b[3])) + 12)];
+  return result[2] > result[0] && result[3] > result[1] ? result : [0, 0, width, height / 3];
+}
+
+export function previewSize(crop: Bbox, size: number | Vec2 = 640): Vec2 {
+  const w = crop[2] - crop[0], h = crop[3] - crop[1];
+  const dimensions: Vec2 = Array.isArray(size) ? size :
+    [Math.max(1, Math.round(size * w / Math.max(w, h))), Math.max(1, Math.round(size * h / Math.max(w, h)))];
+  if (dimensions.length !== 2 || dimensions.some(n => !Number.isInteger(n) || n < 1 || n > 2048) ||
+    dimensions[0] * dimensions[1] > 2_000_000 || (!Array.isArray(size) && (!Number.isInteger(size) || size < 1))) {
+    throw Error('Preview size must be positive, with up to 2048 pixels per side and 2 megapixels per frame');
+  }
+  return dimensions;
+}
+
+export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?: string[]) {
+  const paths = layerPaths(snapshot), byId = new Map(snapshot.layers.map(l => [l.uuid, l]));
+  function expand(tokens: string[] | undefined) {
+    if (tokens === undefined) return new Set<string>();
+    if (!Array.isArray(tokens) || tokens.some(token => typeof token !== 'string' || !token)) throw Error('Expected layer selections');
+    const ids = new Set<string>();
+    for (const token of tokens) {
+      if (!byId.has(token) && ![...paths.values()].some(path => matchesPath(path, token))) throw Error('Unknown layer selection: ' + token);
+      for (const layer of snapshot.layers) {
+        if (byId.has(token)) {
+          let current: string | null = layer.uuid;
+          while (current && current !== token) current = byId.get(current)?.parentUuid ?? null;
+          if (current) ids.add(layer.uuid);
+        } else if (matchesPath(paths.get(layer.uuid)!, token)) ids.add(layer.uuid);
+      }
+    }
+    return ids;
+  }
+  const visible = expand(only), excluded = expand(hidden);
+  return snapshot.layers.filter(layer => layer.nodeType === 'paintlayer' &&
+    (!only?.length || visible.has(layer.uuid)) && !excluded.has(layer.uuid)).map(layer => layer.uuid);
+}
+
+export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal) {
+  const textures = [...rig.textures.entries()];
+  const payload = JSON.stringify({
+    snapshot: rig.snapshot, forms: [...rig.snapshot.forms], ids: textures.map(([id]) => id), selection, crop, size,
+  });
+  signal.throwIfAborted();
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const abort = () => { void browser.close().catch(() => {}); };
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    signal.throwIfAborted();
+    const page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
+    await page.route(origin + '/**', async route => {
+      const path = new URL(route.request().url()).pathname, module = modules.get(path);
+      try {
+        if (path === '/') return await route.fulfill({ contentType: 'text/html', body: html });
+        if (path === '/rig.json') return await route.fulfill({ contentType: 'application/json', body: payload });
+        if (module) return await route.fulfill({ contentType: 'text/javascript', path: fileURLToPath(module) });
+        if (/^\/texture\/\d+$/.test(path)) {
+          const texture = textures[Number(path.slice(9))];
+          if (texture) return await route.fulfill({ contentType: 'image/png', path: texture[1] });
+        }
+        await route.fulfill({ status: 404 });
+      } catch {
+        await route.abort().catch(() => {});
+      }
+    });
+    await page.goto(origin);
+    type BrowserRig = {
+      rigLoaded?: boolean; rigError?: string;
+      drawRig(params: Record<string, number>): {
+        png: string; parameters: Record<string, number>; drawnLayers: string[]; blendWarnings: string[]; webglVersion: string;
+      };
+    };
+    await page.waitForFunction(() => {
+      const rig = globalThis as unknown as BrowserRig;
+      return rig.rigLoaded || rig.rigError;
+    });
+    const error = await page.evaluate(() => (globalThis as unknown as BrowserRig).rigError);
+    if (error) throw Error('WebGL rig preview failed: ' + error);
+    const rendered = [];
+    for (const frame of frames) {
+      signal.throwIfAborted();
+      const { png, ...metadata } = await page.evaluate(params => (globalThis as unknown as BrowserRig).drawRig(params), frame.params);
+      rendered.push({ png: Buffer.from(png, 'base64'), ...metadata });
+    }
+    return rendered;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    await browser.close();
+  }
+}
+
+export async function loadReference(context: RigToolContext, snapshot: StepSnapshot, reference: Reference, fallback?: Bbox) {
+  const path = fromTaskPath(context.taskRoot, typeof reference === 'string' ? reference : reference.path);
+  const bytes = await readFile(path), meta = await sharp(bytes).metadata();
+  if (meta.format !== 'png' || !meta.width || !meta.height) throw Error('Reference must be a PNG image');
+  const bounds = readCrop(snapshot, typeof reference === 'string' ? fallback : reference.bounds ?? fallback);
+  return { path, bytes, bounds, width: meta.width, height: meta.height };
+}
+
+export function project([x, y]: Vec2, [left, top, right, bottom]: Bbox, [w, h]: Vec2): Vec2 {
+  return [(x - left) * w / (right - left), (y - top) * h / (bottom - top)];
+}
+
+export async function alignedReference(reference: Awaited<ReturnType<typeof loadReference>>, crop: Bbox, size: Vec2) {
+  const [left, top, right, bottom] = reference.bounds;
+  const overlap: Bbox = [Math.max(left, crop[0]), Math.max(top, crop[1]), Math.min(right, crop[2]), Math.min(bottom, crop[3])];
+  const blank = () => sharp({ create: { width: size[0], height: size[1], channels: 4, background: '#00000000' } });
+  if (overlap[0] >= overlap[2] || overlap[1] >= overlap[3]) return blank().png().toBuffer();
+  const [x0, y0] = project([overlap[0], overlap[1]], crop, size).map(Math.round);
+  const [x1, y1] = project([overlap[2], overlap[3]], crop, size).map(Math.round);
+  if (x1 <= x0 || y1 <= y0) return blank().png().toBuffer();
+  const sourceSize: Vec2 = [reference.width, reference.height];
+  const [sx0, sy0] = project([overlap[0], overlap[1]], reference.bounds, sourceSize).map(Math.floor);
+  const [sx1, sy1] = project([overlap[2], overlap[3]], reference.bounds, sourceSize).map(Math.ceil);
+  const region = await sharp(reference.bytes).extract({ left: sx0, top: sy0, width: Math.min(sx1, reference.width) - sx0,
+    height: Math.min(sy1, reference.height) - sy0 }).resize(x1 - x0, y1 - y0, { fit: 'fill' }).png().toBuffer();
+  return blank().composite([{ input: region, left: x0, top: y0 }]).png().toBuffer();
+}
+
+export function svgOverlay(size: Vec2, body: string) {
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}">${body}</svg>`);
+}
+
+export async function edgeOverlay(model: Buffer, reference?: Buffer) {
+  const layers = [{ image: model, color: [38, 212, 255] }, ...(reference ? [{ image: reference, color: [255, 125, 82] }] : [])];
+  const [first, ...rest] = await Promise.all(layers.map(async ({ image, color }, layer) => {
+    const { data, info: { width, height } } = await sharp(image).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const pixels = Buffer.alloc(data.length);
+    const alpha = (i: number) => data[4 * i + 3];
+    const luminance = (i: number) => 0.2126 * data[4 * i] + 0.7152 * data[4 * i + 1] + 0.0722 * data[4 * i + 2];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (alpha(i) < 128) continue;
+      const neighbors = [x > 0 ? i - 1 : i, x < width - 1 ? i + 1 : i, y > 0 ? i - width : i, y < height - 1 ? i + width : i];
+      if (neighbors.some(n => alpha(n) < 128 || (layer > 0 && Math.abs(luminance(n) - luminance(i)) > 40))) {
+        pixels.set([...color, 255], 4 * i);
+      }
+    }
+    const png = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    return { png, width, height };
+  }));
+  return sharp({ create: { width: first.width, height: first.height, channels: 4, background: '#171c25' } })
+    .composite([...rest.map(l => ({ input: l.png })), { input: first.png, blend: 'screen' }]).png().toBuffer();
+}
+
+export function labeledSheet(images: Buffer[], labels: string[], size: Vec2) {
+  const columns = Math.ceil(Math.sqrt(images.length));
+  const layout = contactSheetLayout(...size, images.length, columns, 24);
+  return contactSheet(images, layout, () => svgOverlay([layout.width, layout.height],
+    labels.map((label, i) => {
+      const { left, top } = layout.position(i);
+      return `<svg x="${left}" y="${top}" width="${size[0]}" height="24"><text x="8" y="16" fill="#e6eaf0" font-size="12" font-family="sans-serif">${escapeXml(label)}</text></svg>`;
+    }).join('')).toString());
+}
+
+export async function savePreview(context: RigToolContext, png: Buffer, output: string | undefined, prefix: string, signal: AbortSignal) {
+  const path = output ? fromTaskPath(context.taskRoot, output) : join(stepPath(context), 'workspace', 'views', prefix + '-' + randomUUID() + '.png');
+  const lexical = await toTaskPathReal(context.taskRoot, path);
+  // Also check physical parent resolution for absolute paths under a symlink.
+  const parent = await toTaskPathReal(context.taskRoot, await physicalParent(dirname(path)));
+  if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.png')) throw Error('Output must be a PNG inside the task');
+  signal.throwIfAborted();
+  await mkdir(dirname(path), { recursive: true });
+  const tmp = path + '.tmp.' + randomUUID();
+  try {
+    await writeFile(tmp, png, { flag: 'wx' });
+    signal.throwIfAborted();
+    await rename(tmp, path);
+  } finally { await rm(tmp, { force: true }); }
+  return path;
+}
+
+async function physicalParent(path: string): Promise<string> {
+  const { realpath } = await import('node:fs/promises');
+  try { return await realpath(path); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(path) === path) throw error;
+    return physicalParent(dirname(path));
+  }
+}

@@ -5,7 +5,9 @@ import sharp from 'sharp';
 import { companionPngPath, kraFileNames } from '../shared/kra-paths.ts';
 import type { ShadowMode } from '../shared/shadow.ts';
 import type { ShadowInput } from './input.ts';
-import { parseXml, xmlAttributes } from '../shared/xml.ts';
+import { parseXml } from '../shared/xml.ts';
+import { kraLayers, normalizeKraUuid as uuid } from '../shared/kra-catalog.ts';
+export { kraLayers } from '../shared/kra-catalog.ts';
 
 // Decompress the document directory and saved composite only, never every paint tile.
 export function kraContents(bytes: Uint8Array) {
@@ -16,22 +18,6 @@ export function kraContents(bytes: Uint8Array) {
   } });
   if (!files['maindoc.xml'] || !files['mergedimage.png']) throw new Error('KRA 缺少 maindoc.xml 或 mergedimage.png');
   return { xml: strFromU8(files['maindoc.xml']), merged: files['mergedimage.png'] };
-}
-const uuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
-export function kraLayers(xml: string) {
-  const layers = new Map<string, Record<string, string>>(), ids = new Map<object, string>();
-  // Krita stores mask children as <mask>, rather than <layer>.
-  for (const node of Array.from(parseXml(xml).getElementsByTagName('*'))) {
-    if (!['layer', 'mask'].includes(node.tagName)) continue;
-    const attrs = xmlAttributes(node);
-    const id = uuid(attrs.uuid ?? '');
-    if (!id || layers.has(id)) throw new Error('KRA 图层 UUID 缺失或重复');
-    let parent = node.parentNode;
-    while (parent && !ids.has(parent)) parent = parent.parentNode;
-    layers.set(id, { ...attrs, parent: parent ? ids.get(parent)! : '', order: String(layers.size) });
-    ids.set(node, id);
-  }
-  return layers;
 }
 async function rgba(input: string | Uint8Array) {
   return sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });

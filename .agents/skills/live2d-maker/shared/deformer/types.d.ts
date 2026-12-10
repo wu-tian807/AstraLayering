@@ -212,6 +212,7 @@ export interface EvaluatedRigFrame {
   drawables: EvaluatedDrawable[];
 }
 export interface StepPolicy {
+  protectedTargetIds?: readonly string[];
   allowedParameters?: readonly string[];
   protectedBindingIds?: readonly string[];
   protectedFormSources?: readonly string[];

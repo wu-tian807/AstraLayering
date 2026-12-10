@@ -400,6 +400,21 @@ const allowedFields = {
   mesh: new Set([...latticeFields, ...appearance, 'drawOrder']),
 };
 
+function checkTargetFields(kind, fields, node, path) {
+  for (const field of Object.keys(fields)) {
+    if (!allowedFields[kind].has(field)) fail('TARGET_TYPE', path, kind + ' target ' + node + ' cannot write ' + field);
+  }
+}
+
+// Draft poses are editable before any binding references them.
+export function validatePoseTarget(snapshot, node, fields) {
+  const kind = snapshot.deformers.deformers.find(d => d.id === node)?.kind ??
+    (snapshot.deformers.glues?.some(g => g.id === node) ? 'glue' :
+      snapshot.layers.some(l => l.uuid === node && l.nodeType === 'paintlayer') ? 'mesh' : undefined);
+  if (!kind) fail('REFERENCE', node, 'unknown or non-drawable form target');
+  checkTargetFields(kind, fields, node, node);
+}
+
 function checkTargets(b, form, owners, targetKinds, layers, path) {
   for (const pose of new Set(Object.values(b.keyforms))) {
     if (pose === 'rest') continue;
@@ -408,13 +423,7 @@ function checkTargets(b, form, owners, targetKinds, layers, path) {
       if (targetKinds || layers) {
         const kind = targetKinds ? (targetKinds.get(node) ?? 'mesh') : (layers.has(node) ? 'mesh' : undefined);
         if (kind === 'mesh' && layers) requireRef(layers, node, path + '.keyforms');
-        if (kind) {
-          for (const field of Object.keys(fields)) {
-            if (!allowedFields[kind].has(field)) {
-              fail('TARGET_TYPE', path + '.keyforms', kind + ' target ' + node + ' cannot write ' + field + ' in ' + pose);
-            }
-          }
-        }
+        if (kind) checkTargetFields(kind, fields, node, path + '.keyforms.' + pose);
       }
       if (b.mode !== 'primary') continue;
       if (!owners.has(node)) owners.set(node, new Map());

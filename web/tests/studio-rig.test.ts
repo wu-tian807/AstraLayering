@@ -296,7 +296,7 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
 });
 
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {
-  const { paintStack } = await import('../studio/rig-paint.js');
+  const { paintStack } = await import('../../.agents/skills/live2d-maker/shared/deformer/paint.js');
   const { rigPaintLayers } = await import('../studio/layer-model.js');
   const xml = `<DOC><IMAGE width="8" height="8"><layers>
     <layer uuid="{pass}" nodetype="grouplayer" passthrough="1" opacity="128"><layers>

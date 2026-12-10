@@ -1,4 +1,4 @@
-import { constants, lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises';
+import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { assertStepPolicy, equalJson, resolveGroup, validateSnapshot } from './mutate.js';
@@ -85,25 +85,37 @@ function inferCanvas(layers) {
   return [width, height];
 }
 
-export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inferCanvas(layers) } = {}) {
+export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inferCanvas(layers), allowEmpty = false, includeLocalForms = false } = {}) {
   const paths = await layout(taskRoot, stepDir), { root, step } = paths;
-  await inspect(root, step, 'directory');
+  await inspect(root, step, 'directory', allowEmpty);
   const read = (key, optional) => readDocument(root, join(step, STEP_FILES[key]), optional);
   const [deformers, paramDoc, physics, vtube] = await Promise.all([
-    read('deformers'), read('parameters'), read('physics', true), read('vtube', true),
+    read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true),
   ]);
-  const parameters = validateParameters(paramDoc), forms = new Map(), byFile = new Map();
-  for (const { source } of parameters.bindings) {
-    const path = formPath(paths, source);
-    if (!byFile.has(path)) byFile.set(path, await readDocument(root, path));
-    forms.set(source, byFile.get(path));
+  const parameters = validateParameters(allowEmpty && !deformers && !paramDoc
+    ? { version: 1, kind: 'parameters', parameters: [], bindings: [] } : paramDoc);
+  const tree = allowEmpty && !deformers ? { version: 3, kind: 'deformer-tree', deformers: [] } : deformers;
+  const forms = new Map(), byFile = new Map();
+  const sources = new Set(parameters.bindings.map(b => b.source));
+  if (includeLocalForms && await inspect(root, paths.formsDir, 'directory', true)) {
+    const entries = await readdir(paths.formsDir);
+    const referenced = new Set(Array.from(sources, source => fileKey(formPath(paths, source))));
+    for (const name of entries.sort()) {
+      if (name.endsWith('.json') && !referenced.has(fileKey(join(paths.formsDir, name)))) sources.add(name.slice(0, -5));
+    }
   }
-  return validateSnapshot({ canvas: [...canvas], layers: structuredClone(layers), deformers, parameters, forms,
+  for (const source of sources) {
+    const path = formPath(paths, source);
+    const key = fileKey(path);
+    if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
+    forms.set(source, byFile.get(key));
+  }
+  return validateSnapshot({ canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,
     ...(physics !== undefined && { physics }), ...(vtube !== undefined && { vtube }),
   });
 }
 
-async function atomicWrite(root, path, json) {
+async function stageWrite(root, path, json) {
   await inspect(root, dirname(path), 'directory');
   await inspect(root, path, 'file', true);
   const temp = join(dirname(path), '.tmp.' + randomUUID());
@@ -111,16 +123,17 @@ async function atomicWrite(root, path, json) {
   try {
     try { await file.writeFile(json, 'utf8'); }
     finally { await file.close(); }
-    await rename(temp, path);
-  } finally {
-    await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    return temp;
+  } catch (error) {
+    await unlink(temp);
+    throw error;
   }
 }
 
 export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms, upstream, policy } = {}) {
   if (policy !== undefined && !upstream) fail('POLICY', 'policy', 'policy requires an upstream snapshot');
-  if (upstream && policy) assertStepPolicy(upstream, snapshot, policy);
   const checked = validateSnapshot(snapshot);
+  if (upstream && policy) assertStepPolicy(upstream, checked, policy);
   const paths = await layout(taskRoot, stepDir), { root, step, formsDir } = paths;
   await inspect(root, step, 'directory', true);
   const writes = new Map(), removals = [], byFile = new Map();
@@ -144,20 +157,37 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
       fail('REFERENCE', source, 'binding would resolve to a different or missing file on reload');
     }
   }
-  for (const key of ['deformers', 'parameters', 'physics', 'vtube']) {
+  for (const key of ['parameters', 'physics', 'vtube', 'deformers']) {
     const path = join(step, STEP_FILES[key]);
     const exists = await inspect(root, path, 'file', true);
     if (checked[key] !== undefined) writes.set(path, checked[key]);
     else if (exists) removals.push(path);
   }
   // Complete all permission checks and serialization before creating directories.
-  const files = Array.from(writes, ([path, doc]) => [path, JSON.stringify(doc, null, 2) + '\n']);
+  const files = [];
+  for (const [path, doc] of writes) {
+    const existing = await readDocument(root, path, true).catch(error => {
+      if (!(error instanceof SyntaxError)) throw error;
+    });
+    if (!equalJson(existing, doc)) files.push([path, JSON.stringify(doc, null, 2) + '\n']);
+  }
   for (const dir of new Set(files.map(([path]) => dirname(path)))) {
     if (!await inspect(root, dir, 'directory', true)) await mkdir(dir, { recursive: true });
     await inspect(root, dir, 'directory');
   }
-  for (const [path, json] of files) await atomicWrite(root, path, json);
-  for (const path of removals) {
-    if (await inspect(root, path, 'file', true)) await unlink(path);
+  const staged = new Map();
+  try {
+    for (const [path, json] of files) staged.set(path, await stageWrite(root, path, json));
+    for (const [path, temp] of staged) {
+      await rename(temp, path);
+      staged.delete(path);
+    }
+    for (const path of removals) {
+      if (await inspect(root, path, 'file', true)) await unlink(path);
+    }
+  } finally {
+    await Promise.all([...staged.values()].map(temp => unlink(temp).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    })));
   }
 }

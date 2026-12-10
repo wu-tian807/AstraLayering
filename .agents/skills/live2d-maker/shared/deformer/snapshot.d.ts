@@ -7,7 +7,7 @@ export const STEP_FILES: Readonly<{
 /** stepDir may be absolute or task-relative. Omitted canvas dimensions are the ceiling
  * of the largest layer right/bottom edges, each at least one pixel. */
 export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraLayerSnapshot[],
-  options?: { canvas?: Vec2 }): Promise<StepSnapshot>;
+  options?: { canvas?: Vec2; allowEmpty?: boolean; includeLocalForms?: boolean }): Promise<StepSnapshot>;
 /** Referenced forms outside the current forms directory are verified against disk.
  * Omitting an optional document clears its previous file when replacing a saved snapshot. */
 export function saveStepSnapshot(taskRoot: string, stepDir: string, snapshot: StepSnapshot,

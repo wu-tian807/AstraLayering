@@ -111,7 +111,7 @@ test('browser Back restores the installed Studio page and framing from the histo
 
 test('studio serves unified deformer browser ESM modules and returns 404 for removed legacy modules', async t => {
   const { base } = await fixture(t);
-  for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js']) {
+  for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js']) {
     const res = await fetch(`${base}/studio/deformer/${name}`);
     assert.equal(res.status, 200, name);
   }

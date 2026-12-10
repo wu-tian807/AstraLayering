@@ -95,10 +95,19 @@ export function resampleNodePose(group, poseName, nodeId, toCols, toRows, option
   return setNodePose(group, poseName, nodeId, { ...pose, points, cols: toCols, rows: toRows });
 }
 
-export function resolveGroup(forms, source) {
+export function resolveGroup(forms, source, { createLocal = false } = {}) {
+  if (typeof source !== 'string' || !source.trim()) fail('SOURCE', 'forms', 'expected a form source');
   let group = forms.get(source);
-  if (!group && !source.includes('/')) group = Array.from(forms.values()).find(g => g.id === source);
+  if (!group && !source.includes('/')) {
+    const matching = new Set(Array.from(forms.values()).filter(g => g.id === source));
+    if (matching.size > 1) fail('REFERENCE', source, 'ambiguous form group');
+    group = matching.values().next().value;
+  }
   if (!group && /^forms\/[^/]+\.json$/.test(source)) group = forms.get(source.slice(6, -5));
+  if (!group && createLocal) {
+    const id = source.startsWith('forms/') && source.endsWith('.json') ? source.slice(6, -5) : source;
+    if (id && id !== '.' && id !== '..' && !/[\\/\0]/.test(id) && !/^[A-Za-z]:/.test(id)) return createFormGroup(id);
+  }
   if (!group) fail('REFERENCE', source, 'missing form group');
   return group;
 }
@@ -233,6 +242,44 @@ export function assertStepPolicy(upstream, next, policy) {
   for (const source of policy.protectedFormSources ?? []) {
     const beforeGroup = tryResolveGroup(upstream.forms, source);
     if (beforeGroup) policyEqual(beforeGroup, tryResolveGroup(next.forms, source), 'forms.' + source);
+  }
+  function targetStructure(snapshot, id) {
+    const tree = snapshot.deformers;
+    const chain = [], seen = new Set();
+    let cursor = tree.deformers.find(d => d.id === id)?.id ?? own(tree.parents, id);
+    while (cursor) {
+      if (seen.has(cursor)) fail('CYCLE', cursor, 'deformer parent cycle');
+      seen.add(cursor);
+      const def = tree.deformers.find(d => d.id === cursor);
+      if (!def) fail('REFERENCE', cursor, 'missing parent deformer');
+      chain.push(def);
+      cursor = def?.parent;
+    }
+    return {
+      chain, override: own(tree.layerOverrides, id),
+      glues: (tree.glues ?? []).filter(g => g.id === id || g.meshA === id || g.meshB === id),
+    };
+  }
+  for (const id of policy.protectedTargetIds ?? []) {
+    const before = targetStructure(upstream, id), after = targetStructure(next, id);
+    policyEqual(before, after, 'targets.' + id);
+    const targets = new Set([id, ...before.chain.map(d => d.id), ...before.glues.map(glue => glue.id)]);
+    const extract = group => Object.fromEntries(Object.entries(group?.poses ?? {})
+      .map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([id]) => targets.has(id)))])
+      .filter(([, entries]) => Object.keys(entries).length));
+    for (const source of new Set([...upstream.forms.keys(), ...next.forms.keys()])) {
+      policyEqual(extract(tryResolveGroup(upstream.forms, source)), extract(tryResolveGroup(next.forms, source)),
+        'targets.' + id + '.forms.' + source);
+    }
+    const affectingBindings = snapshot => snapshot.parameters.bindings.filter(binding => {
+      const forms = extract(tryResolveGroup(snapshot.forms, binding.source));
+      return Object.values(binding.keyforms).some(name => Object.hasOwn(forms, name));
+    }).map(binding => ({
+      binding: normalizedBinding(binding),
+      specifications: [...binding.axes.map(a => a.parameterId), ...(binding.constraints ?? []).map(c => c.parameterId)]
+        .map(parameterId => snapshot.parameters.parameters.find(p => p.id === parameterId)),
+    }));
+    policyEqual(affectingBindings(upstream), affectingBindings(next), 'targets.' + id + '.bindings');
   }
   if (policy.allowedParameters === undefined) return;
   const allowed = new Set(policy.allowedParameters);
@@ -695,7 +742,7 @@ function frameParameters(snapshot, params) {
   }, params).parameters;
 }
 
-function spacesAt(snapshot, values) {
+function spacesAt(snapshot, values, termsAt = id => geometryTerms(snapshot, id, values)) {
   const defs = new Map(snapshot.deformers.deformers.map(d => [d.id, d])), cache = new Map([[null, identity]]);
   return function space(id) {
     const pending = [];
@@ -707,11 +754,69 @@ function spacesAt(snapshot, values) {
       parent = def.parent;
     }
     for (const def of pending.reverse()) {
-      const terms = geometryTerms(snapshot, def.id, values);
+      const terms = termsAt(def.id);
       const compose = def.kind === 'warp' ? warpSpace : rotationSpace;
-      cache.set(def.id, compose(def, terms, cache.get(def.parent)));
+      const parentSpace = cache.get(def.parent);
+      cache.set(def.id, compose(def, terms, parentSpace));
     }
     return cache.get(id);
+  };
+}
+
+/** Point transforms for authoring, using the same parameter resolution and
+ * composed warp/rotation semantics as the renderer (before Glue). */
+export function rigGeometry(snapshot, params, override) {
+  const values = frameParameters(snapshot, params), termsById = new Map();
+  function termsAt(id) {
+    if (!termsById.has(id)) termsById.set(id, id === override?.id
+      ? { terms: [[override.form, 1]], first: override.form } : geometryTerms(snapshot, id, values));
+    return termsById.get(id);
+  }
+  const space = spacesAt(snapshot, values, termsAt);
+  const targets = new Map([
+    ...snapshot.layers.map(layer => [layer.uuid, { layer, parent: own(snapshot.deformers.parents, layer.uuid) ?? null }]),
+    ...snapshot.deformers.deformers.map(def => [def.id, { def, parent: def.parent }]),
+  ]);
+  function target(id) {
+    if (!targets.has(id)) fail('REFERENCE', id, 'unknown geometry target');
+    return targets.get(id);
+  }
+  function bboxOf(entry, id) {
+    if (entry.def) return entry.def.bbox;
+    if (entry.layer.nodeType !== 'paintlayer' || !entry.layer.bbox) {
+      fail('TARGET_TYPE', id, 'expected a paint layer with bounds');
+    }
+    return entry.layer.bbox;
+  }
+  function localPoint(id, entry, rest) {
+    const bbox = bboxOf(entry, id), result = [...rest];
+    for (const [form, weight] of termsAt(id).terms) {
+      if (!form.points) continue;
+      const hit = evaluateWarpPoint(bbox, form.points, form.cols, form.rows, ...rest, entry.def?.quad);
+      for (let axis = 0; axis < 2; axis++) result[axis] += (hit[axis] - rest[axis]) * weight;
+    }
+    return result;
+  }
+  function point(id, rest) {
+    const entry = target(id);
+    return entry.def ? space(id).point(rest) : space(entry.parent).point(localPoint(id, entry, rest));
+  }
+  function pointBefore(id, ancestor, rest) {
+    let current = id, local = rest, throughRotation = false;
+    while (current !== ancestor && current !== null) {
+      const entry = target(current);
+      throughRotation ||= entry.def?.kind === 'rotation';
+      if (!throughRotation) local = localPoint(current, entry, local);
+      current = entry.parent;
+    }
+    if (current === null) fail('REFERENCE', id, 'trace source is not a descendant of ' + ancestor);
+    // A descendant Rotation is a world-oriented similarity. Recover its
+    // position relative to the ancestor with the ancestor's actual inverse.
+    return throughRotation ? space(ancestor).inverse(point(id, rest)) : local;
+  }
+  return {
+    point, parentSpace: id => space(target(id).parent), deformerSpace: space, pointBefore,
+    terms: id => termsAt(id).terms,
   };
 }
 

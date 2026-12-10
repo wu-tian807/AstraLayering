@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pathPrefix": {
+      "type": "string",
+      "minLength": 1
+    },
+    "bindingStatus": {
+      "type": "string",
+      "enum": [
+        "all",
+        "bound",
+        "unbound"
+      ]
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "layers",
+          "deformers",
+          "parameters",
+          "forms",
+          "shadows"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 5
+    }
+  }
+}

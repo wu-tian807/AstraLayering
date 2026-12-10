@@ -1,7 +1,7 @@
 import type {
   BindingAxis, DeformerTreeDocument, FormGroupDocument, GlueDef, LayerOverrideDef, NodePoseForm,
   ParameterBinding, ParameterDocument, ParameterSpec, PhysicsDocument, PhysicsGroupDef, RotationDeformerDef,
-  RotationPoseForm, StepPolicy, StepSnapshot, VTubeDocument, VTubeParameterSetting, WarpDeformerDef,
+  RotationPoseForm, Vec2, StepPolicy, StepSnapshot, VTubeDocument, VTubeParameterSetting, WarpDeformerDef,
 } from './types.js';
 import type { validateDeformerTree, validateParameters } from './validate.js';
 import type { resampleGrid } from './uv-grid.js';
@@ -59,6 +59,18 @@ export function assertStepPolicy(upstream: StepSnapshot, next: StepSnapshot, pol
 /** @internal Shared with the Node persistence boundary. */
 export function validateSnapshot(snapshot: StepSnapshot): StepSnapshot;
 /** @internal Uses the same source lookup rules as parameter validation. */
-export function resolveGroup(forms: ReadonlyMap<string, FormGroupDocument>, source: string): FormGroupDocument;
+export function resolveGroup(forms: ReadonlyMap<string, FormGroupDocument>, source: string,
+  options?: { createLocal?: boolean }): FormGroupDocument;
 /** @internal Structural JSON comparison independent of object key order. */
 export function equalJson(a: unknown, b: unknown): boolean;
+
+
+/** Parameter-resolved geometry before post-deformation Glue. */
+export function rigGeometry(snapshot: StepSnapshot, params?: Record<string, number>,
+  override?: { id: string; form: NodePoseForm }): {
+  point(id: string, rest: Vec2): Vec2;
+  pointBefore(id: string, ancestor: string, rest: Vec2): Vec2;
+  parentSpace(id: string): { point(p: Vec2): Vec2; inverse(p: Vec2): Vec2; angle(p: Vec2): number; scale: number };
+  deformerSpace(id: string | null): ReturnType<ReturnType<typeof rigGeometry>['parentSpace']>;
+  terms(id: string): [NodePoseForm, number][];
+};
