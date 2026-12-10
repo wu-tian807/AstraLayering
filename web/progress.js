@@ -226,17 +226,20 @@ for (const index of [1, 3]) {
     stepArtifacts[index][phase] = [file(`${section}/step01/${phase}.md`, phase + " 报告")];
 }
 
-export function groupArtifacts(section, group) {
+export function groupArtifacts(section, group, files = new Set()) {
   const svg = (path, label, draft) => [
     image(path.replace(/\.svg$/, '.draft.svg'), `${label} · 中间产物`),
     image(draft, `${label} · 中间产物`),
     image(path, label),
   ];
   const step = phase => `${section}/${groupStepId(group.id, phase)}`;
+  const extracted = `${step('outline')}/workspace/extracted.png`;
+  const incoming = `${step('outline')}/workspace/extracted.incoming.png`;
   return {
     outline: [
       ...svg(`${section}/parts/${group.id}.svg`, '三态 SVG', `${step('outline')}/workspace/outline.draft.svg`),
-      image(`${step('outline')}/workspace/extracted.png`, '生图提取稿'),
+      image(`${section}/parts/${group.id}.png`, '已发布部件 PNG'),
+      image(!files.has(extracted) && files.has(incoming) ? incoming : extracted, '提取草稿 PNG'),
     ],
     children: [file(`${step('children')}/children.json`, '子组分析记录')],
   };

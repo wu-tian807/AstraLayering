@@ -2,8 +2,8 @@
   "main": {
     "initial": [
       "prompts/10-直属结构拆分.md",
+      "prompts/10-部位拆分先验.md",
       "prompts/10-拆分操作约定.md",
-      "prompts/groups/{group}/10-直属结构拆分.md",
       "prompts/参考图片.md"
     ],
     "then": [
@@ -12,7 +12,6 @@
         "repeat": true,
         "prompts": [
           "prompts/10-下层续拆.md",
-          "prompts/groups/{group}/10-直属结构拆分.md",
           "prompts/参考图片.md"
         ]
       }

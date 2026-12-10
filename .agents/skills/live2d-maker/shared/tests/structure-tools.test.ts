@@ -72,6 +72,7 @@ test('人物与衣服的栅格绘制和返修按步骤提供分组与遮挡编�
         const review = phase.startsWith('review-');
         const canEdit = step.id === 'step01' && !review;
         assert.equal(tools.some(tool => tool.name === 'edit_groups'), canEdit);
+        assert.equal(tools.some(tool => tool.name === 'prepare_part_reference'), canEdit);
         assert.equal(tools.some(tool => tool.name === 'edit_occlusion'), canEdit || step.id === 'step02' && !review);
         assert.equal(tools.some(tool => tool.name === 'annotate_review_regions'), step.id === 'step01' && review);
       }

@@ -12,6 +12,7 @@ import { HeadPreview } from './head-preview.js';
 import { BodyPreview } from './body-preview.js';
 import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
+import { groupStepId, stepNeedsRecovery } from './step-paths.js';
 const headPreview = new HeadPreview();
 const bodyPreview = new BodyPreview();
 
@@ -288,8 +289,8 @@ function svgPreviewPanel(index,group,items) {
 }
 // Task recovery: 继续 keeps products and sessions, 恢复 drops the sessions and keeps
 // products, 重试 deletes the step products, sessions and agent attempt records.
-// Each acts on every interrupted or failed step of the task at once, then runs the
-// task again. Without any step record 继续 opens the run dialog instead. While the
+// Each acts on the matching steps of the task at once, then runs the task again.
+// Without any step record 继续 opens the run dialog instead. While the
 // task runs they cannot apply, so the toolbar holds the stop button in their place.
 const stepActionNames={continue:'继续',resume:'恢复',retry:'重试'};
 // Shown on hover and focus: what the button keeps or drops, and when to choose it.
@@ -300,30 +301,31 @@ const stepActionHelp={
 };
 function stepTargets() {
  return (data.sections||[]).flatMap((section,index)=>runnableStages.some(stage=>stage.id===section.id)?[
-  ...(section.steps||[]).map(step=>({index,id:step.id,status:step.status,session:step.session}))]:[]);
+  ...(section.steps||[]).map(step=>({...step,index}))]:[]);
 }
-const brokenSteps=(targets=stepTargets(),action='continue')=>targets.filter(target=>target.status==='running');
+const recoverySteps=(targets,action)=>targets.filter(target=>stepNeedsRecovery(target,action));
 const stepLabel=target=>`${stages[target.index].name} ${target.id}`;
 function stepToolbar() {
  if(!state.name)return '';
  const exportButton=data.canExport?`<a class="button" data-export href="./api/export?${taskParams()}" title="下载正式产物、完整流程预览与报告；不包含过程文件">导出成果</a>`:'';
  const targets=stepTargets(),busy=data.runnerAlive||data.lockHeld;
  if(busy)return `<div class="step-toolbar" role="group" aria-label="任务控制"><button class="button" data-action="stop" title="${data.canStop?'停止运行，保留产物与续跑记录（命令行 --stop）':'当前运行未提供可用的停止入口'}" ${data.canStop?'':'disabled'}>${icon('stop')}停止</button></div>`;
- const allowed=action=>action==='continue'||brokenSteps(targets,action).length>0;
- const scope=action=>{const steps=brokenSteps(targets,action);return steps.length?`作用于 ${steps.length} 个中断 / 失败步骤：${steps.map(stepLabel).join('、')}`:'没有中断或失败的步骤，从未完成处续跑';};
- return `<div class="step-toolbar" role="group" aria-label="任务恢复">${Object.keys(stepActionNames).map(action=>`<span class="step-action"><button class="${action==='continue'?'primary':'button'}" data-step-toolbar="${action}" aria-describedby="step-tip-${action}" ${!allowed(action)?'disabled':''}>${stepActionNames[action]}</button><span class="step-tip" role="tooltip" id="step-tip-${action}"><b>${stepActionNames[action]}</b>${!targets.length?'<span>使用保存的参数，从未完成处继续执行。</span>':stepActionHelp[action].map(line=>`<span>${line}</span>`).join('')}${!targets.length?'':!allowed(action)?'<small>当前没有中断或失败的步骤，不可用。</small>':`<small>${esc(scope(action))}。<span class="nowrap">命令行 --${action}</span></small>`}</span></span>`).join('')}${exportButton}</div>`;
+ const allowed=action=>action==='continue'||recoverySteps(targets,action).length>0;
+ const scope=action=>{const steps=recoverySteps(targets,action);return steps.length?`作用于 ${steps.length} 个步骤：${steps.map(stepLabel).join('、')}`:'从未完成处续跑';};
+ return `<div class="step-toolbar" role="group" aria-label="任务恢复">${Object.keys(stepActionNames).map(action=>`<span class="step-action"><button class="${action==='continue'?'primary':'button'}" data-step-toolbar="${action}" aria-describedby="step-tip-${action}" ${!allowed(action)?'disabled':''}>${stepActionNames[action]}</button><span class="step-tip" role="tooltip" id="step-tip-${action}"><b>${stepActionNames[action]}</b>${!targets.length?'<span>使用保存的参数，从未完成处继续执行。</span>':stepActionHelp[action].map(line=>`<span>${line}</span>`).join('')}${!targets.length?'':!allowed(action)?'<small>当前没有适用的步骤。</small>':`<small>${esc(scope(action))}。<span class="nowrap">命令行 --${action}</span></small>`}</span></span>`).join('')}${exportButton}</div>`;
 }
-function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview=false) {
+function groupPhaseNode(index,id,label,status,detail,items,number,hasPreview,missing) {
  const key=`${index}:${id}`,closed=state.collapsedPhases.has(key);
- return `<section class="cycle-phase ${status==='skipped'?'skipped-node':''} ${closed?'collapsed':''}" data-phase="${key}"><button data-phase-toggle="${key}" aria-expanded="${!closed}" aria-label="${closed?'展开':'收起'}${label}"><span class="cycle-number">${number}</span><b>${esc(label)}</b>${statusMark(status)}${icon(closed?'chevron':'down')}</button>${closed?'':`<p class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</p>${status==='throttled'?waitBox(detail):''}${artifacts(items,index,id,'phase-artifacts')}${status==='skipped'?'':hasPreview?'<span class="phase-explanation">SVG 见左侧预览</span>':!available(items).length?'<span class="phase-explanation">尚无本步骤产物</span>':''}`}</section>`;
+ return `<section class="cycle-phase ${status==='skipped'?'skipped-node':''} ${closed?'collapsed':''}" data-phase="${key}"><button data-phase-toggle="${key}" aria-expanded="${!closed}" aria-label="${closed?'展开':'收起'}${label}"><span class="cycle-number">${number}</span><b>${esc(label)}</b>${statusMark(status)}${icon(closed?'chevron':'down')}</button>${closed?'':`<p class="phase-state ${displayStatus(status)}" title="${esc(detail)}">${status==='skipped'?'无需执行':esc(statusLabel(status))}</p>${status==='throttled'?waitBox(detail):''}${missing?.length?errorBox('缺少交付产物：'+missing.join('、')):''}${artifacts(items,index,id,'phase-artifacts')}${status==='skipped'?'':hasPreview?'<span class="phase-explanation">SVG 见左侧预览</span>':!available(items).length?'<span class="phase-explanation">尚无本步骤产物</span>':''}`}</section>`;
 }
 function groupDetailPhases(index,group,phaseFiles) {
  const preview=groupStagePreviewArtifacts('outline',phaseFiles,archivedFiles,data.fileVersions);
  return groupStageNodes(group).map(({id,title,status,detail},i)=>{
   const outline=id==='outline';
   const items=outline?phaseFiles.outline.filter(item=>!/\.svg$/i.test(item.path)):phaseFiles[id];
+  const missing=data.sections[index]?.steps?.find(step=>step.id===groupStepId(group.id,id))?.missing;
   return (outline?svgPreviewPanel(index,group,preview):'')
-   +groupPhaseNode(index,id,title,status,detail,items,i+1,outline&&preview.length>0);
+   +groupPhaseNode(index,id,title,status,detail,items,i+1,outline&&preview.length>0,missing);
  }).join('');
 }
 function groupCycle(index) {
@@ -331,7 +333,7 @@ function groupCycle(index) {
  const group=all.find(node=>node.id===view.selected)||roots[0];
  if(!group)return '<p class="empty-tree">尚无分组记录。分组生成后，这里会展示部件树和各节点的制作进度。</p>';
  const prefix=stages[index].id;
- const depth=layers.findIndex(nodes=>nodes.includes(group)), phaseFiles=groupArtifacts(prefix,group);
+ const depth=layers.findIndex(nodes=>nodes.includes(group)), phaseFiles=groupArtifacts(prefix,group,archivedFiles);
  const candidates=view.depth>=0?layers[view.depth]||[]:view.search?all:roots;
  const nodes=view.search?candidates.filter(node=>node.id.toLowerCase().includes(view.search.toLowerCase())):candidates;
  return `<div class="group-cycle" data-cycle="${index}"><p class="cycle-rule">提取与修刻三态 SVG → 拆分直属结构 → 下一层</p>
@@ -494,7 +496,7 @@ function bodyThumbnail() {
 }
 function flowCard(index) {
  const stage=stages[index],status=observedDisplayStatus(index,stage.status),closed=state.collapsedSections.has(index),wide=!closed&&groupViews[index]?.open&&!state.collapsedSteps.has(`${index}:layers`);
- return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button><button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&stage.status==='failed'&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':stage.status==='failed'?laneFailure(data.sections[index]):'';return note?`<p class="${stage.status==='failed'?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():stage.id==='body-nine-axis'?bodyThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}</div>`}</section>`;
+ return `<section class="section-lane ${stage.status} ${closed?'collapsed':''} ${wide?'group-expanded':''} ${stage.id==='shadow'?'shadow-lane':''}" data-section="${index}"><div class="section-heading"><button data-stage="${index}" aria-label="查看${stage.name}交付"><span class="node-number">${String(index+1).padStart(2,'0')}</span><h2>${stage.name}</h2>${statusMark(status)}${kritaBadge(index)}</button>${data.sections[index]?.threadId?`<small class="thread-id" title="${esc(data.sections[index].threadId)}">thread · ${esc(data.sections[index].threadId)}</small>`:''}<button class="icon-button" data-section-toggle="${index}" aria-label="${closed?'展开':'收起'}${stage.name}栏目" aria-expanded="${!closed}">${icon(closed?'chevron':'down')}</button></div>${!closed&&stage.status==='skipped'?`<p class="lane-summary skipped-lane">${esc(data.sections[index]?.summary||'无需执行')}</p>`:''}${!closed&&stage.status==='failed'&&laneFailure(data.sections[index])?errorBox(laneFailure(data.sections[index]),'lane-error'):''}${closed?`<div class="lane-collapsed-body"><span>${stage.status==='skipped'?'无需执行':esc(statusLabel(status))}</span>${stage.status==='skipped'?'':`<small>${sectionSteps[index].filter(finished).length} / ${sectionSteps[index].length} 步</small>`}${(()=>{const note=stage.status==='skipped'?data.sections[index]?.summary||'无需执行':stage.status==='failed'?laneFailure(data.sections[index]):'';return note?`<p class="${stage.status==='failed'?'status-error':''}" title="${esc(note)}">${esc(note)}</p>`:'';})()}</div>`:`<div class="section-steps">${stage.id==='nine-axis'?headThumbnail():stage.id==='body-nine-axis'?bodyThumbnail():kraPreviewPanel(index)}${stage.id==='shadow'?'<div class="shadow-references"><a href="./shadow-reference/skirt.png" target="_blank" rel="noopener">裙影参考 ↗</a><a href="./shadow-reference/hair.png" target="_blank" rel="noopener">发影参考 ↗</a></div>':''}${sectionSteps[index].map(step=>stepNode(index,step)).join('')}</div>`}</section>`;
 }
 function inspector() {
  const stage=stages[state.stage],step=selectedStep(),item=state.asset;
@@ -1076,9 +1078,9 @@ function bind() {
   try{await refreshTask(true);}catch(error){toast('读取失败：'+error.message);}
  };
  document.querySelectorAll('[data-step-toolbar]').forEach(b=>b.onclick=async()=>{
-  const targets=stepTargets(),action=b.dataset.stepToolbar,broken=brokenSteps(targets,action);
+  const action=b.dataset.stepToolbar,targets=recoverySteps(stepTargets(),action);
   if(!data.run){if(action==='continue')showRunOptions();return;}
-  if(action==='retry'&&!confirm(`重试：删除以下步骤的产物、会话与 agent 尝试记录并重新运行。\n${broken.map(stepLabel).join('\n')}\n确定吗？`))return;
+  if(action==='retry'&&!confirm(`重试：删除以下步骤的产物、会话与 agent 尝试记录并重新运行。\n${targets.map(stepLabel).join('\n')}\n确定吗？`))return;
   b.disabled=true;
   try{const result=await settings.withSoftware(selected=>post('task-action',{name:state.name,action,...selected}));toast(result.message+' 已在后台重新运行。');await refreshTask(true);}
   catch(error){toast(error.message);b.disabled=false;}

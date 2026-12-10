@@ -6,57 +6,39 @@ import { test } from 'node:test';
 import { defaultKnowledgeDirectory, stepKnowledge } from '../knowledge.ts';
 
 const taskRoot = join(defaultKnowledgeDirectory, 'assembly-fixture');
-const outline = '5-三态轮廓与补全.md', joint = '5-关节胶水约定.md', reference = '参考图片.md';
-const finger = 'arms/arm_left/hand/index_finger';
+const reference = '参考图片.md';
 
-test('人物初始轮与续轮按节点加载脸部和手指先验，同一份通用输入只注入一次', () => {
-  const knowledge = stepKnowledge('part-layering', 'step09_outline');
-  const prompts = join(knowledge.directory, 'prompts');
-  const own = (group: string, ...files: string[]) => files.map(file => join(prompts, 'groups', group, file));
-  const groups = ['face/face_base', 'face/ears', 'face', finger];
+for (const [step, initialFiles, continuation, assets, boards] of [
+  ['step09_outline', ['5-三态轮廓与补全.md', '5-关节胶水约定.md', '5-部位先验.md', '5-操作与工具约定.md'],
+    '5-下层续做.md',
+    ['part-layering/parts/arms/arm_left/hand/palm.svg', 'part-layering/parts/arms/arm_right/hand/palm.svg'],
+    ['face/complete-faces.png', 'shoulder/arm-body-joint.png', 'fingers/complete-fingers.png']],
+  ['step12_children', ['10-直属结构拆分.md', '10-部位拆分先验.md', '10-拆分操作约定.md'],
+    '10-下层续拆.md', [],
+    ['hair/01-发区组织与前侧发拆分-Milly.png', 'hair/02-长发主束与细束的粒度对照-莉尔.png',
+      'hair/03-长卷发整束与多尖发面-樱桃蛋糕天使.png', 'hair/04-侧发与后发按脸前后深度区分-Hiyori-Mao.png',
+      'hair/05-前发覆盖额角-后发外壳与呆毛-Ren-Haru-Tsumiki.png']],
+] as const) test(`${step} 首轮加载完整部位先验，续轮只注入当层输入`, () => {
+  const knowledge = stepKnowledge('part-layering', step);
+  const groups = ['face/face_base', 'arms/arm_left/hand/index_finger', 'hair/back_hair'];
   const [initial, layer] = knowledge.rounds('main');
-
   assert.equal(layer.id, 'layer');
   assert.equal(layer.repeat, true);
-  for (const [round, generic] of [[initial, [outline, joint, '5-操作与工具约定.md']], [layer, ['5-下层续做.md']]] as const) {
-    assert.deepEqual(knowledge.files('main', groups, round), [
-      ...generic.map(file => join(prompts, file)),
-      ...own('face/face_base', outline),
-      ...own('face', outline, reference),
-      ...own(finger, outline, joint, reference),
-      join(prompts, reference),
-    ]);
+  for (const [round, files] of [[initial, initialFiles], [layer, [continuation]]] as const) {
+    assert.deepEqual(knowledge.files('main', groups, round), [...files, reference].map(file => join(knowledge.directory, 'prompts', file)));
     const layerContext = 'fixture-layer-context';
     const prompt = knowledge.render('main', { layer_context: layerContext }, { taskRoot, groups, round });
     assert.equal(prompt.split(layerContext).length - 1, 1);
-    for (const path of [
-      join(taskRoot, 'part-layering/references/base-subject.png'),
-      join(taskRoot, 'part-layering/parts/arms/arm_left/hand/palm.svg'),
-      join(knowledge.directory, 'references/face/complete-faces.png'),
-      join(knowledge.directory, 'references/fingers/complete-fingers.png'),
-    ]) assert.ok(prompt.includes(path), path);
+    assert.ok(prompt.includes(join(taskRoot, 'part-layering/references/base-subject.png')));
+    for (const path of [...assets.map(asset => join(taskRoot, asset)), ...boards.map(board => join(knowledge.directory, 'references', board))]) {
+      assert.equal(prompt.split(path).length - 1, round === initial ? 1 : 0, path);
+    }
     assert.doesNotMatch(prompt, /\{(?:uri:|reference:|[a-z_]+\})/);
   }
 });
 
-test('直属拆分保留发区参考，衣服两步均注入纯衣服与穿衣参考', () => {
+test('衣服的初始与续轮均注入纯衣服与穿衣参考', () => {
   const layerContext = 'fixture-layer-context';
-  const children = stepKnowledge('part-layering', 'step12_children');
-  const groups = ['hair/back_hair', 'hair/no-prior'];
-  const [, layer] = children.rounds('main');
-  assert.deepEqual(children.files('main', groups, layer), [
-    join(children.directory, 'prompts/10-下层续拆.md'),
-    join(children.directory, 'prompts/groups/hair/back_hair/10-直属结构拆分.md'),
-    join(children.directory, 'prompts', reference),
-  ]);
-  const split = children.render('main', { layer_context: layerContext }, { taskRoot, groups, round: layer });
-  for (const path of [
-    join(children.directory, 'references/hair/01-发区组织与前侧发拆分-Milly.png'),
-    join(taskRoot, 'part-layering/references/base-subject.png'),
-  ]) assert.ok(split.includes(path), path);
-  assert.equal(split.split(layerContext).length - 1, 1);
-  assert.doesNotMatch(split, /\{(?:uri:|reference:|[a-z_]+\})/);
-
   for (const step of ['step09_outline', 'step12_children']) {
     const knowledge = stepKnowledge('clothing-part-layering', step);
     for (const round of knowledge.rounds('main')) {

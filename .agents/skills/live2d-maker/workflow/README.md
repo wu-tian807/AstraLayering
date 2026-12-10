@@ -99,7 +99,7 @@ pnpm env:check
 └── nine-axis/                头部九轴
 ```
 
-默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。各步骤的 `workspace/` 用于草稿。人物和衣服在各自的管线目录下保存 `parts/<id>.svg`、`preview.svg`、`occlusion.json` 和分件角色会话 `agents/sessions/{initial,draw,groups,occlusion}.json`。参考准备、绘画及后续步骤会话在对应管线的 `agents/steps/<步骤>/session.json`。
+默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。各步骤的 `workspace/` 用于草稿。人物和衣服在各自的管线目录下保存 `parts/<id>.svg`、批准复用时的 `parts/<id>.png`、`preview.svg`、`occlusion.json` 和分件角色会话 `agents/sessions/{initial,draw,groups,occlusion}.json`。参考准备、绘画及后续步骤会话在对应管线的 `agents/steps/<步骤>/session.json`。
 
 自定义运行根目录时，所有操作传同一个 `--dir`。更新程序时保留任务目录、`.web/settings.json` 和 `.env`。
 

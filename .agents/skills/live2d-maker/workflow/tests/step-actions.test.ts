@@ -7,6 +7,7 @@ import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { readRoleSession, roleSessionPath, writeRoleSession } from '../../shared/part/role-session.ts';
 import { saveSvgChildren } from '../../shared/part/svg-layer-agents.ts';
 import { seedGeometry, seedInitialGroups } from '../../part-layering/tests/layering-fixture.ts';
+import { seedReusablePart } from '../../shared/tests/upstream-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { clothingPreparationStep, partSteps } from '../../shared/step-paths.js';
 import { readStep } from '../../shared/step-chain.ts';
@@ -76,7 +77,8 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) {
     test(`${section} retry ${phase} prunes descendants and refreshes the tree while preserving siblings`, async t => {
       const f = await fixture(t), root = join(f.task, section);
       await seedInitialGroups(root, [{ id: 'head' }, { id: 'body' }]);
-      const parent = await seedGeometry(root, 'head');
+      const headImage = await seedReusablePart(root, 'head');
+      const parent = artifactPath(root, 'head', 'completion');
       const sibling = await seedGeometry(root, 'body');
       const child = await seedGeometry(root, 'head/eye');
       await saveSvgChildren(root, 'head', [{ id: 'head/eye', kind: 'part' }], 'eye');
@@ -93,8 +95,15 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) {
       assert.equal((await readStep(join(root, groupStepId('head/eye', 'children')))).status, 'absent');
       await gone(child);
       const parentStatus = (await readStep(join(root, groupStepId('head', 'outline')))).status;
-      if (phase === 'outline') { await gone(parent); assert.equal(parentStatus, 'absent'); }
-      else { await readFile(parent); assert.equal(parentStatus, 'completed'); }
+      if (phase === 'outline') {
+        await gone(parent);
+        await gone(headImage.published);
+        assert.equal(parentStatus, 'absent');
+      } else {
+        await readFile(parent);
+        assert.deepEqual(await readFile(headImage.published), headImage.png);
+        assert.equal(parentStatus, 'completed');
+      }
       assert.deepEqual(await readFile(sibling), sideBefore);
       assert.equal((await readStep(join(root, groupStepId('body', 'children')))).status, 'completed');
       assert.equal((await readStep(join(root, groupStepId('head', 'children')))).status, 'absent');
@@ -105,6 +114,18 @@ for (const section of ['part-layering', 'clothing-part-layering'] as const) {
       for (const path of ['preview.svg', 'preview.draft.svg', 'occlusion.json']) await gone(join(root, path));
     });
   }
+
+  test(`${section} lists an altered or missing published PNG as requiring retry`, async t => {
+    const f = await fixture(t), root = join(f.task, section);
+    const id = 'head/eye', step = groupStepId(id, 'outline');
+    const { published } = await seedReusablePart(root, id);
+    const missing = async () => (await listSteps(root, section)).find(entry => entry.id === step)?.missing;
+    assert.equal(await missing(), undefined);
+    await writeFile(published, 'altered PNG');
+    assert.deepEqual(await missing(), ['parts/head/eye.png']);
+    await rm(published);
+    assert.deepEqual(await missing(), ['parts/head/eye.png']);
+  });
 }
 
 test('task-wide resume clears each shared role once and keeps interrupted artifacts across sections', async t => {

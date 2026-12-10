@@ -7,7 +7,7 @@ import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
 import { invalidatePartArtifacts } from '../shared/part/part-steps.ts';
 import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByPartRetry, type PartSessionRole } from '../shared/part/role-session.ts';
-import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNumber, stepPattern } from '../shared/step-paths.js';
+import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisGroupSteps, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
@@ -139,8 +139,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
       const clearedRoles = new Set<PartSessionRole>();
       const parentRunning = section === 'nine-axis' && steps.some(step => step.id === anglesStep && step.status === 'running');
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
-      const selected = steps.filter(step => step.status === 'running' || action === 'resume' && step.status === 'unmarked'
-        || action === 'retry' && step.missing
+      const selected = steps.filter(step => stepNeedsRecovery(step, action)
         || parentRunning && axisChild(step.id) && step.status !== 'completed' || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
       const hasChild = section === 'nine-axis' && selected.some(step => axisChild(step.id));
       for (const step of selected) {

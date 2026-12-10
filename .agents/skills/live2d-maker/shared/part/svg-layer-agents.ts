@@ -39,7 +39,7 @@ const outlinePaths = (directory: string, id: string) => {
     incoming: join(workspace, 'extracted.incoming.png'), traced: join(workspace, 'outline.extracted.svg'),
     traceInfo: join(workspace, 'outline.extracted.json'),
     output: artifactPath(directory, id, 'completion'), submission: join(step, 'geometry.json'),
-    visible: artifactPath(directory, id, 'outline'),
+    visible: artifactPath(directory, id, 'outline'), publishedImage: artifactPath(directory, id, 'image'),
   };
 };
 
@@ -88,7 +88,7 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
     prompt: knowledge.render('main', baseValues, {
       taskRoot, round, groups: pendingIds, groupValues: id => groupValues(id, context.canvas),
     }),
-    ...(continued && { resumeContext: knowledge.render('main', baseValues, { taskRoot, round: rounds[0], groups: [] }) }),
+    ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_context: '' }, { taskRoot, round: rounds[0] }) }),
     tools: knowledge.tools('main', tools),
   };
 }
@@ -296,7 +296,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     const modes = observations.get(await observedPath(paths.draft));
     const sourceHash = createHash('sha256').update(bytes).digest('hex');
     if (!modes?.has(sourceHash + ':svg') || !modes.has(sourceHash + ':blend')) throw new Error('请先独显并叠加查看当前草稿。');
-    let reuseImage: (ImageAlignment & Canvas & { sha256: string }) | undefined;
+    let approved: { image: Buffer; reuseImage: ImageAlignment & Canvas & { sha256: string } } | undefined;
     if (hasExtraction(paths)) {
       if (existsSync(paths.incoming)) throw new Error('已有新提取图，请追踪并核对后再提交。');
       const [source, edited] = await Promise.all([readPartition(paths.traced, context.canvas), readPartition(paths.draft, context.canvas)]);
@@ -316,7 +316,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
         }
         const { format, autoOrient } = await sharp(image).metadata();
         if (format !== 'png') throw new Error('提取图须为 PNG。');
-        reuseImage = { ...info.alignment, width: autoOrient.width, height: autoOrient.height, sha256 };
+        approved = { image, reuseImage: { ...info.alignment, width: autoOrient.width, height: autoOrient.height, sha256 } };
       }
     } else if (reuseExtraction) {
       throw new Error('附带原图须有当前部件的透明提取 PNG。');
@@ -327,12 +327,15 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     signal.throwIfAborted();
     await writeAtomic(paths.output, bytes);
     await writeAtomic(paths.visible, bytes.toString().replace(/<path data-region="regenerate" [^>]*\/>/g, ''));
+    if (approved) await writeAtomic(paths.publishedImage, approved.image);
+    else await rm(paths.publishedImage, { force: true });
+    const reuseImage = approved?.reuseImage;
     await writeAtomic(paths.submission, JSON.stringify({ groupId: group.id, sha256: svgHash(bytes), bounds, reuseImage }, null, 2) + '\n');
     await completeStep(paths.step);
     pending.delete(group.id);
     context.progress?.(`[${group.id}] ${reuseImage ? 'SVG 与 PNG' : '三态 SVG'}：完成`);
     return textResult({ path: paths.output, reuseExtraction: !!reuseImage,
-      ...(reuseImage && { reuseImagePath: paths.image }), remaining: [...pending.keys()] });
+      ...(reuseImage && { reuseImagePath: paths.publishedImage }), remaining: [...pending.keys()] });
   }));
   const groups = layerGroups(context, layer, { finished });
   await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),

@@ -36,7 +36,10 @@ test('服装正常入口运行首次分组、两层角色回合、合并及深�
     assert.equal(first.resumeContext, undefined);
     assert.ok(first.prompt.startsWith(await prefix(initial)));
     assert.ok(next.prompt.startsWith(await prefix(then)));
-    assert.ok(next.resumeContext?.startsWith(await prefix(initial)));
+    assert.equal(next.resumeContext, knowledge.render('main', {
+      layer_context: '', width: '100', height: '100', layer_depth: '02',
+    }, { taskRoot: task, round: initial }));
+    assert.doesNotMatch(next.resumeContext!, /^\{\s*$/m);
     assert.equal(layerInputs(next).depth, 1);
   }
   assert.equal(new Set(await Promise.all((['initial', 'draw', 'groups', 'occlusion'] as const)

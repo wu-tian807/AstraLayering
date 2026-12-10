@@ -8,7 +8,7 @@ import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headCouplingStep, headPhysicsStep, nineAxisArtifacts, nineAxisSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
-import { stepDeliveries } from '../shared/step-deliveries.ts';
+import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
@@ -156,10 +156,11 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   if (archived) await add('ARCHIVE.md');
   for (const section of ['part-layering', 'clothing-part-layering'] as const) {
     if (!deliverable.includes(section)) continue;
+    const directory = join(root, section);
     for (const step of [partSteps.initial, partSteps.merge, partSteps.occlusion]) await add(join(section, step, '.completed'), true);
     for (const path of ['groups.json', 'occlusion.json']) await add(join(section, path), true);
     for (const name of [partSteps.initial, partSteps.merge, partSteps.occlusion]) {
-      for (const path of await stepDeliveries(section, section, name)) await add(path, !archived);
+      for (const path of await stepDeliveries(directory, section, name)) await add(relative(root, path), !archived);
     }
     await add(join(section, partSteps.occlusion, 'preview.svg'));
     const groups = normalizeGroups(JSON.parse(await readFile(join(root, section, 'groups.json'), 'utf8')).groups);
@@ -167,7 +168,11 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       for (const step of groupSteps) {
         const id = groupStepId(group.id, step);
         await add(join(section, id, '.completed'), true);
-        for (const path of await stepDeliveries(section, section, id)) await add(path, !archived);
+        if (!archived && step === 'outline') {
+          const missing = await missingDeliveries(directory, section, id);
+          if (missing.length) throw new Error(`正式交付缺失或改变，请重试：${missing.map(path => slash(relative(root, path))).join('、')}`);
+        }
+        for (const path of await stepDeliveries(directory, section, id)) await add(relative(root, path), !archived);
       }
     }
   }

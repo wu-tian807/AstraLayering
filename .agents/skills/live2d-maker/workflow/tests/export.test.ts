@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { completeRun, exportCompletedRun } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
@@ -79,6 +80,19 @@ for (const mode of ['off', 'auto'] as const) test(`${mode} exports a finished ch
 
 test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {
   const f = await exportFixture(t), destination = join(f.base, 'result');
+  const partPngs = [];
+  const pngHash = createHash('sha256').update(f.png).digest('hex');
+  for (const section of ['part-layering', 'clothing-part-layering']) {
+    const step = join(section, groupStepId('front', 'outline'));
+    const geometry = join(step, 'geometry.json');
+    const data = JSON.parse(await readFile(join(f.root, geometry), 'utf8'));
+    await f.put(geometry, JSON.stringify({ ...data, reuseImage: { sha256: pngHash, width: 8, height: 8, x: 0, y: 0, scale: 1 } }));
+    const png = section + '/parts/front.png';
+    await f.put(png, f.png);
+    await f.put(section + '/parts/rear.png', f.png); // Stale, absent from its geometry record.
+    await f.put(join(step, 'workspace/extracted.png'), f.png);
+    partPngs.push(png);
+  }
   const result = await exportCompletedRun({ name: f.name, dir: f.dir, output: destination });
   assert.equal(result.warnings.length, 0);
   const manifest = JSON.parse(await readFile(join(destination, 'manifest.json'), 'utf8'));
@@ -88,6 +102,12 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   assert.doesNotMatch(await readFile(join(destination, 'raster-layering/step01/report.md'), 'utf8'), /cited\.png/);
   assert.ok(Object.keys(manifest.files).some(path => path.endsWith('/.completed')));
   assert.ok(!Object.keys(manifest.files).some(path => /workspace|agents|unused|orphan|workflow\.log|\.runtime|physics/.test(path)));
+  for (const path of partPngs) {
+    assert.deepEqual(await readFile(join(destination, path)), f.png);
+    assert.equal(manifest.files[path].sha256, pngHash);
+    assert.ok(manifest.files[path.replace(/\.png$/, '.svg')]);
+    assert.equal(manifest.files[path.replace('front.png', 'rear.png')], undefined);
+  }
   // Shadow inspection images are previewFiles declared by the step definition, so they stay.
   assert.ok(manifest.files['shadow/step01_mask/inspection/overview.png']);
   assert.ok(manifest.files['shadow/step01_mask/inspection/relation-000-review.png']);
@@ -102,12 +122,15 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   const zip = unzipSync(await readFile(zipPath));
   assert.deepEqual(Object.keys(zip).sort(), [...Object.keys(manifest.files), 'manifest.json'].map(path => f.name + '/' + path).sort());
   assert.deepEqual(Buffer.from(zip['case/raster-layering/step01/character-depth.kra']), f.kra);
+  for (const path of partPngs) assert.deepEqual(Buffer.from(zip[`case/${path}`]), f.png);
   // Source and workspace have not been moved, rewritten or deleted.
   assert.equal((JSON.parse(await readFile(join(f.root, 'run.json'), 'utf8'))).archive, undefined);
   assert.match(await readFile(join(f.root, 'raster-layering/step01/report.md'), 'utf8'), /workspace/);
   const configured = await configureRun({ name: f.name, dir: f.base }, destination);
   assert.deepEqual(configured.sections, run.sections);
   await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: zipPath }), Error);
+  await f.put(partPngs[0], 'altered published PNG');
+  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'invalid-result') }), /请重试.*part-layering\/parts\/front\.png/);
 });
 
 test('records naming the task through a symlinked runs root still export task-relative', async t => {

@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beginStep, completeStep, readStep, type ChainStep } from '../step-chain.ts';
 import { groupStepId, parentGroupId, partSteps } from '../step-paths.js';
-import { artifactPath, readJson, readSvg, svgHash } from './artifact-facts.ts';
+import { artifactPath, readJson, readPublishedPartImage, readSvg, svgHash } from './artifact-facts.ts';
 import { GroupStore, normalizeGroups } from './groups.ts';
 import type { GroupProgress, GroupSeed } from './layering-types.ts';
 export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
@@ -46,7 +46,9 @@ async function readLayerGeometry(directory: string, id: string) {
   const [full, visible, record] = await Promise.all([
     readSvg(path), readSvg(artifactPath(directory, id, 'outline')), readJson(join(step.directory, 'geometry.json')),
   ]);
-  if (full && visible && record?.groupId === id && record.sha256 === svgHash(full)) return { path };
+  if (!full || !visible || record?.groupId !== id || record.sha256 !== svgHash(full)) return;
+  if (record.reuseImage !== undefined && !await readPublishedPartImage(directory, id, record.reuseImage?.sha256)) return;
+  return { path };
 }
 
 async function checkedGeometry(directory: string, id: string, completed: boolean) {
@@ -115,7 +117,8 @@ export async function invalidatePartArtifacts(root: string, step: string): Promi
     const branch = items.join('/');
     const id = items.filter((_, index) => index % 2 === 0).join('/');
     paths = [step, join('parts', id), ...merge];
-    if (phase === partSteps.outline) paths.push(join(partSteps.children, branch), join('parts', id + '.svg'));
+    if (phase === partSteps.outline) paths.push(join(partSteps.children, branch),
+      artifactPath('', id, 'completion'), artifactPath('', id, 'image'));
     else paths.push(join(partSteps.outline, branch, 'children'));
     refresh = true;
   } else if (step === partSteps.merge) paths = merge;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {appendFile,cp,mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {dirname,join,resolve,sep} from 'node:path';
+import {join,resolve,sep} from 'node:path';
 import {test,type TestContext} from 'node:test';
 import {renderPrompt,renderPromptFile} from '../prompts/render.ts';
 import {checkKnowledge,defaultKnowledgeDirectory,renderKnowledge,runtimePrompt,stepKnowledge} from '../knowledge.ts';
@@ -59,6 +59,9 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
 
   for (const reference of [
     'part-layering/step09_outline/references/fingers/complete-fingers.png',
+    'part-layering/step09_outline/references/face/complete-faces.png',
+    'part-layering/step09_outline/references/shoulder/arm-body-joint.png',
+    'part-layering/step12_children/references/hair/05-前发覆盖额角-后发外壳与呆毛-Ren-Haru-Tsumiki.png',
     'head-nine-axis/step02_video/references/angles.json',
   ]) {
     const path=join(root,reference);
@@ -68,13 +71,15 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
   }
 
   const outline=stepKnowledge('part-layering','step09_outline',root);
-  const unusedPrior=join(outline.directory,'prompts/groups/unused/other.md');
-  await mkdir(dirname(unusedPrior),{recursive:true});
-  await writeFile(unusedPrior,' \n');
-  assert.throws(()=>checkKnowledge(root),/other\.md/);
-  await writeFile(unusedPrior,'{reference:missing.png}');
-  assert.throws(()=>checkKnowledge(root),/reference:missing\.png/);
-  await rm(unusedPrior);
+  for (const [step, name] of [['step09_outline', '5-部位先验.md'], ['step12_children', '10-部位拆分先验.md']]) {
+    const prior=join(stepKnowledge('part-layering',step,root).directory,'prompts',name);
+    const original=await readFile(prior);
+    await writeFile(prior,' \n');
+    assert.throws(()=>checkKnowledge(root),error=>String(error).includes(name));
+    await writeFile(prior,'{reference:missing.png}');
+    assert.throws(()=>checkKnowledge(root),/reference:missing\.png/);
+    await writeFile(prior,original);
+  }
 
   const description=join(root,'shared/tools/copy_parent_region/description.md');
   const original=await readFile(description);

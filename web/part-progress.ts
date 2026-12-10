@@ -44,6 +44,7 @@ export async function partProgress(directory: string, section: string, groups: a
     const [outline, children] = await Promise.all([step(outlineStep), step(childrenStep)]);
     const present = (path: string) => files.has(`${section}/${path}`);
     const finalSvg = present(`parts/${node.id}.svg`);
+    const publishedImage = present(`parts/${node.id}.png`);
     const outlineDraft = present(`${outlineStep}/workspace/outline.draft.svg`);
     const extraction = present(`${outlineStep}/workspace/extracted.png`)
       || present(`${outlineStep}/workspace/extracted.incoming.png`);
@@ -72,8 +73,9 @@ export async function partProgress(directory: string, section: string, groups: a
       node.webHasProducts[phase] = marker === 'running' && hasProduct;
       if (detail) node.webDetails[phase] = detail;
     };
-    mark('outline', outline, finalSvg || outlineDraft || extraction,
-      outline === 'completed' || finalSvg ? '已保存三态 SVG' : outlineDraft ? '提取与修刻草稿' : extraction ? '已保存生图提取稿' : '');
+    mark('outline', outline, finalSvg || publishedImage || outlineDraft || extraction,
+      publishedImage ? '已发布部件 PNG' : outline === 'completed' || finalSvg ? '已保存三态 SVG'
+        : outlineDraft ? '提取与修刻草稿' : extraction ? '提取草稿 PNG' : '');
     mark('children', children, split,
       node.kind === 'part' ? '终止 part，不再拆分' : children === 'completed' || split ? `直属节点 ${childCount} 个` : '');
   };

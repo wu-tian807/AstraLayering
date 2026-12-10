@@ -3,10 +3,8 @@
     "initial": [
       "prompts/5-三态轮廓与补全.md",
       "prompts/5-关节胶水约定.md",
+      "prompts/5-部位先验.md",
       "prompts/5-操作与工具约定.md",
-      "prompts/groups/{group}/5-三态轮廓与补全.md",
-      "prompts/groups/{group}/5-关节胶水约定.md",
-      "prompts/groups/{group}/参考图片.md",
       "prompts/参考图片.md"
     ],
     "then": [
@@ -15,9 +13,6 @@
         "repeat": true,
         "prompts": [
           "prompts/5-下层续做.md",
-          "prompts/groups/{group}/5-三态轮廓与补全.md",
-          "prompts/groups/{group}/5-关节胶水约定.md",
-          "prompts/groups/{group}/参考图片.md",
           "prompts/参考图片.md"
         ]
       }

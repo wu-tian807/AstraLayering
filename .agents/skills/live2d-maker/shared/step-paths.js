@@ -11,6 +11,11 @@ export const stepName = (number, note) => `step${String(number).padStart(2, '0')
 // A step that holds one record per item, such as one per group or per depth.
 export const stepPath = (name, ...items) => [name, ...items].join('/');
 
+// The coordinator and the recovery toolbar use the same ordinary step candidates.
+export const stepNeedsRecovery = ({ status, missing = [] }, action) => status === 'running'
+  || action === 'resume' && status === 'unmarked'
+  || action === 'retry' && !!missing?.length;
+
 // The part sections' steps. Clothing parts use the same numbers; their single
 // preparation step leaves 02–07 unused.
 export const partSteps = {

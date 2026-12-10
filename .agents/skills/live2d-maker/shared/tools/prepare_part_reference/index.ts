@@ -2,11 +2,11 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
 import { toolDefinition } from '../../harness/tool-config.ts';
-import { artifactPath, matchesHash, readJson, readOptional } from '../../part/artifact-facts.ts';
+import { artifactPath, readJson } from '../../part/artifact-facts.ts';
 import { normalizeGroups, walkGroups, writeAtomic } from '../../part/groups.ts';
-import { groupStep } from '../../part/part-steps.ts';
 import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../../part/svg-tools.ts';
 import type { PartLayeringInput } from '../../raster/input.ts';
+import { readReusedPartImage } from '../../raster/reused-parts.ts';
 import { imagePath } from '../../task-paths.ts';
 
 const referenceEdge = 1024;
@@ -90,23 +90,7 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       const source = sharp(sourceImage);
       const { autoOrient: canvas } = await source.metadata();
       const completed = join(input.parts, `${id}.svg`);
-      const geometryStep = groupStep(input.directory, id, 'outline').directory;
-      const record = await readJson(join(geometryStep, 'geometry.json')).catch(error => {
-        if (!(error instanceof SyntaxError)) throw error;
-      });
-      const reuse = record?.reuseImage;
-      if (record?.groupId === id && reuse && [reuse.x, reuse.y, reuse.width, reuse.height, reuse.scale].every(Number.isFinite) &&
-          reuse.width > 0 && reuse.height > 0 && reuse.scale > 0) {
-        const reuseImagePath = join(geometryStep, 'workspace', 'extracted.png');
-        const [svg, png] = await Promise.all([readOptional(completed), readOptional(reuseImagePath)]);
-        if (svg && png && matchesHash(svg, record.sha256) && matchesHash(png, reuse.sha256)) {
-          const info = await sharp(png).metadata().catch(() => undefined);
-          if (info?.format === 'png' && info.autoOrient.width === reuse.width && info.autoOrient.height === reuse.height) {
-            return textResult({ part_id: id, reuseImagePath, canvas: [canvas.width, canvas.height],
-              reusePlacement: [reuse.x, reuse.y, reuse.width * reuse.scale, reuse.height * reuse.scale] });
-          }
-        }
-      }
+      const reuse = await readReusedPartImage(input, id);
       const crop = partCrop(await renderSvgAlpha(completed, canvas), canvas, id);
       const sample = scaleToLongEdge(crop, referenceEdge * targetOccupancy);
       const { width, height } = sample;
@@ -196,7 +180,8 @@ export function createPartReferenceTool(input: PartLayeringInput, sourceImage: s
       return textResult({ part_id: id, referencePath, controlPath,
         canvas: [referenceCanvas.width, referenceCanvas.height],
         crop: [onSource.left, onSource.top, onSource.width, onSource.height],
-        placement: [left, top, placement.width, placement.height] });
+        placement: [left, top, placement.width, placement.height],
+        ...(reuse && { reusedPartPath: artifactPath(input.directory, id, 'image'), reusedPlacement: reuse.placement }) });
     },
   };
 }

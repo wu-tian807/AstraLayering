@@ -33,7 +33,7 @@ async function fixture(t: any, section = 'part-layering') {
   return { dir, task, put, get, mark, lock };
 }
 
-for (const section of partSections) test(`${section}: two stages expose the published SVG, workspace draft and extraction separately`, async t => {
+for (const section of partSections) test(`${section}: outline exposes published PNG and SVG separately from the workspace drafts`, async t => {
   const f = await fixture(t, section);
   const item = 'body/children/arm', outline = `step09_outline/${item}`, children = `step12_children/${item}`;
   const draft = `${outline}/workspace/outline.draft.svg`, extract = `${outline}/workspace/extracted.png`;
@@ -47,16 +47,22 @@ for (const section of partSections) test(`${section}: two stages expose the publ
   assert.equal(arm.webDetails.children, '终止 part，不再拆分');
   assert.deepEqual(groupStageNodes(arm).map(stage => stage.id), ['outline', 'children']);
   const artifacts = groupArtifacts(section, arm);
-  assert.ok(artifacts.outline.some(artifact => artifact.path === `${section}/${extract}` && artifact.kind === 'image'));
+  assert.deepEqual(artifacts.outline.filter(artifact => artifact.path.endsWith('.png')), [
+    { path: `${section}/parts/body/arm.png`, label: '已发布部件 PNG', kind: 'image' },
+    { path: `${section}/${extract}`, label: '提取草稿 PNG', kind: 'image' },
+  ]);
   assert.deepEqual(artifacts.children.map(artifact => artifact.path), [`${section}/${children}/children.json`]);
   assert.equal(groupStagePreviewArtifacts('outline', artifacts, new Set(value.files), value.fileVersions)[0]?.path, `${section}/${draft}`);
 
   await f.put('parts/body/arm.svg', svg);
+  await f.put('parts/body/arm.png', Buffer.from('published fixture PNG'));
   await f.mark(outline);
   await f.put(`${children}/children.json`, { groupId: 'body/arm', groups: [], note: '终止 part' });
   await f.mark(children);
   value = await f.get(); arm = value.part.groups[0].groups[0];
   assert.deepEqual(arm.webPhases, { outline: 'done', children: 'done' });
+  assert.equal(arm.webDetails.outline, '已发布部件 PNG');
+  assert.ok(value.files.includes(`${section}/parts/body/arm.png`));
   assert.equal(arm.webDetails.children, '终止 part，不再拆分');
   assert.deepEqual(groupStagePreviewArtifacts('children', artifacts, new Set(value.files)), []);
 });
