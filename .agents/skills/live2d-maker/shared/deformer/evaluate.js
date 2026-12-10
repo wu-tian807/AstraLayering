@@ -242,8 +242,10 @@ function topologicalOrder(defs) {
   return result;
 }
 
-function prepareGrid(bbox, forms, quad = true) {
-  const { cols, rows } = resolveRenderDensity(forms ?? []);
+function prepareGrid(bbox, forms, quad = true, mesh = null) {
+  const density = resolveRenderDensity(forms ?? []);
+  const cols = mesh ? Math.max(density.cols, mesh[0]) : density.cols;
+  const rows = mesh ? Math.max(density.rows, mesh[1]) : density.rows;
   const topology = buildRegularMeshTopology(cols, rows);
   // Keep rational vertex UVs at double precision for sampling large canvases.
   const sampleUVs = new Float64Array(topology.uvs.length);
@@ -580,8 +582,9 @@ function prepareEvaluator(snapshot, singleFrame) {
     const bbox = layer.bbox;
     if (layer.nodeType !== 'paintlayer' || !bbox || bbox[2] <= bbox[0] || bbox[3] <= bbox[1]) continue;
     const id = layer.uuid;
-    const grid = prepareGrid([...bbox], grids.get(id));
     const parent = own(tree.parents, id);
+    const override = own(tree.layerOverrides, id);
+    const grid = prepareGrid([...bbox], grids.get(id), true, override?.mesh ?? null);
     const verts = grid.rest.length >> 1;
     let cur = parent;
     while (cur) {
@@ -592,7 +595,7 @@ function prepareEvaluator(snapshot, singleFrame) {
     }
     meshes.push({
       id, layer: { ...layer, alphaInheritedFrom: [...layer.alphaInheritedFrom] },
-      parent, override: own(tree.layerOverrides, id), pool: new Map(),
+      parent, override, pool: new Map(),
       grid, tracks: tracks.get(id) ?? [],
     });
   }

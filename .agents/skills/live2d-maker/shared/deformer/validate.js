@@ -133,7 +133,7 @@ const nodeOptions = { name: text, mirror: id };
 const warp = shape({ ...nodeFields, kind: oneOf('warp'), bbox }, { ...nodeOptions, quad: bool });
 const rotation = shape({ ...nodeFields, kind: oneOf('rotation'), pivot: vec2 }, { ...nodeOptions, baseAngle: finite });
 const layerOverride = shape({}, {
-  doubleSided: bool, textureRepeat: bool, mirror: id,
+  doubleSided: bool, textureRepeat: bool, mirror: id, mesh: tuple(2, dimension),
   blendMode: oneOf('normal', 'multiply', 'add'), clip: shape({ by: list(id) }, { invert: bool }),
 });
 const pair = shape({ id, uvA: uv, uvB: uv, weightA: unit, weightB: unit });
@@ -196,6 +196,14 @@ export function validateDeformerTree(doc, { layers } = {}) {
     const path = '$.layerOverrides[' + JSON.stringify(layer) + ']';
     checkLayer(layer, path);
     if (override.mirror !== undefined) checkLayer(override.mirror, path + '.mirror');
+    if (override.mesh !== undefined) {
+      try {
+        assertGridCapacity(override.mesh[0], override.mesh[1]);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        fail('GRID', path + '.mesh', error.message);
+      }
+    }
     for (const [i, clip] of (override.clip?.by ?? []).entries()) {
       const field = path + '.clip.by[' + i + ']';
       if (clip === layer) fail('CONFLICT', field, 'layer cannot clip itself');
