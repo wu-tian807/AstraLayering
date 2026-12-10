@@ -38,6 +38,51 @@ const runtimeId = (prefix: string, id: string) => prefix + id.replaceAll('-', ''
 const colorMode = (blend?: string) => blend === 'multiply' ? 2 : blend === 'add' || blend === 'linear_dodge' ? 1 : 0;
 const layerOpacity = (layer: Record<string, string>) => Number(layer.opacity ?? 255) / 255;
 
+/** Normalize Part, ArtMesh, and form draw orders into Cubism's [0, 1000] integer range. */
+export function normalizeDrawOrders(
+  parts: { draw_order: number }[],
+  meshes: Pick<Mesh, 'drawOrder' | 'forms'>[],
+  diagnostics: Diagnostic[],
+) {
+  const values: number[] = [];
+  for (const part of parts) values.push(part.draw_order);
+  for (const mesh of meshes) {
+    values.push(mesh.drawOrder);
+    for (const form of mesh.forms) {
+      if (form.drawOrder !== undefined) values.push(form.drawOrder);
+    }
+  }
+  if (!values.length || values.every(value => Number.isInteger(value) && value >= 0 && value <= 1000)) return;
+  const unique = [...new Set(values)].sort((a, b) => a - b);
+  const mapping = new Map<number, number>();
+  if (unique.length === 1) {
+    mapping.set(unique[0], Math.min(1000, Math.max(0, Math.round(unique[0]))));
+  } else if (unique.length <= 1001) {
+    const min = unique[0], span = unique.at(-1)! - min;
+    const affine = unique.map(value => Math.round(((value - min) * 1000) / span));
+    const ordered = affine.every((value, index) => index === 0 || value > affine[index - 1]);
+    unique.forEach((value, index) => {
+      mapping.set(value, ordered ? affine[index] : Math.round((index * 1000) / (unique.length - 1)));
+    });
+  } else {
+    unique.forEach((value, index) => {
+      mapping.set(value, Math.min(1000, Math.floor((index * 1001) / unique.length)));
+    });
+    diagnostics.push({
+      severity: 'loss',
+      code: 'DRAW_ORDER_COMPRESSED',
+      message: '绘制顺序超过 Cubism 0–1000 上限，相邻顺序已压缩',
+    });
+  }
+  for (const part of parts) part.draw_order = mapping.get(part.draw_order)!;
+  for (const mesh of meshes) {
+    mesh.drawOrder = mapping.get(mesh.drawOrder)!;
+    for (const form of mesh.forms) {
+      if (form.drawOrder !== undefined) form.drawOrder = mapping.get(form.drawOrder)!;
+    }
+  }
+}
+
 function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType<typeof prepareRigPoses>) {
   const { layers, head, body, shadows } = sources;
   const bodyPaint: Motion[] = (body?.parts ?? []).map(node => ({ kind: 'body', node }));
@@ -311,7 +356,8 @@ export async function buildCubismIR(
       const override = sources.rig?.deformers.layerOverrides?.[uuid];
       const blend = colorMode(override?.blendMode ?? layer.compositeop);
       const clipBy = [...new Set(clipping.by)];
-      const drawOrder = paintOrder.get(paint.id)!;
+      const nativeOrder = rig?.layers.get(uuid)?.order;
+      const drawOrder = nativeOrder === undefined ? paintOrder.get(paint.id)! : nativeOrder * 100;
       const drawable: Mesh = { ...geometry, id: paint.id, runtimeId: runtimeId('ArtMesh_', rig ? uuid : paint.id), name: paint.name,
         partId: paint.partId, assetId: asset.id, drawOrder, opacity,
         blend: ['normal', 'additive', 'multiplicative'][blend],
@@ -349,6 +395,7 @@ export async function buildCubismIR(
     if (png) pngs.set(asset.id, png);
   }
   rig?.bake(rigTargets, Boolean(material));
+  normalizeDrawOrders(parts, meshes, diagnostics);
   // A mask whose sampled coverage is empty suppresses normal clipping and
   // leaves inverted clipping fully visible. Keep that coverage when no mask
   // drawable survived transparent-triangle trimming.
