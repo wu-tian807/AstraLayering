@@ -1,6 +1,6 @@
 import { createRigEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
-import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
+import { applyBaseLayersToSnapshot, normalizeLayerUuid, rigPaintLayers } from './layer-model.js';
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -234,7 +234,9 @@ export class RigPanel {
       this.stepDir = entry.stepDir;
       this.version = data.version;
       this.snapshot = snapshot;
-      this.renderer.setTextures(snapshot.canvas, new Map(decoded));
+      this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
+        || snapshot.layers.some(layer => layer.nodeType === 'transparencymask');
+      this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers);
 
       this.buildControls();
       this.buildDeformerTree();
@@ -394,7 +396,6 @@ export class RigPanel {
     if (!this.snapshot) return;
     this.mappedParams = params ? { ...params } : null;
     this.syncControlValues();
-    this.requestDraw?.();
   }
 
   resetPose() {
@@ -423,6 +424,8 @@ export class RigPanel {
     const active = this.effectiveParams();
     for (const [id, ctrl] of this.paramControls) {
       const val = active[id] ?? ctrl.spec.default;
+      if (ctrl.value === val && ctrl.num.value === formatValue(val)) continue;
+      ctrl.value = val;
       ctrl.range.value = String(val);
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);
       for (const btn of ctrl.wrap.querySelectorAll('button[data-key]')) {
@@ -472,10 +475,10 @@ export class RigPanel {
       this.layers?.hiddenByEffect,
     );
     const key = JSON.stringify(baseLayers.map(l => [
-      l.uuid, l.effectiveVisible, l.effectiveOpacity, l.blendMode, l.alphaInherit, l.alphaInheritedFrom,
+      l.uuid, l.visible, l.opacity, l.effectiveVisible, l.nativeBlend, l.passThrough, l.alphaInherit,
     ]));
     if (!this.evaluator || this.evaluatorLayerKey !== key) {
-      this.evaluator = createRigEvaluator({ ...this.snapshot, layers: baseLayers });
+      this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(baseLayers) });
       this.evaluatorLayerKey = key;
       this.evaluatorLayers = baseLayers;
     }
@@ -486,14 +489,13 @@ export class RigPanel {
     const built = this.ensureEvaluator();
     if (!built) return;
     const params = this.effectiveParams();
-    const physicsRuntime = this.physics?.activeRuntime ?? null;
-    const frame = built.evaluator.evaluate(params, {
-      applyPhysics: !!physicsRuntime,
-      physicsRuntime: physicsRuntime ?? undefined,
-      includeHiddenGeometry: this.showWireframe || !!this.selectedDeformer,
+    const solved = this.physics?.outputParams(params) ?? params;
+    const frame = built.evaluator.evaluate(solved, {
+      applyPhysics: false,
+      includeHiddenGeometry: this.showWireframe || !!this.selectedDeformer || this.wantMaskGeometry,
     });
     this.lastFrame = frame;
-    this.renderer.renderFrame(frame, this.stage.canvasFrame());
+    this.renderer.renderFrame(frame, this.stage.canvasFrame(), built.baseLayers, this.snapshot.deformers.layerOverrides);
     this.syncLayerPanelState(built.baseLayers, frame);
     this.renderOverlay();
   }
@@ -508,7 +510,7 @@ export class RigPanel {
       const base = baseByUuid.get(uuid);
       if (!base) continue;
       const drivenVisible = d.visible !== base.effectiveVisible || !d.enabled;
-      const drivenOpacity = Math.abs(d.opacity - base.effectiveOpacity) > 0.005;
+      const drivenOpacity = Math.abs(d.opacity - base.opacity) > 0.005;
       if (drivenVisible || drivenOpacity) {
         states.set(uuid, {
           enabled: d.enabled,

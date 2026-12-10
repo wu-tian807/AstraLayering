@@ -107,10 +107,35 @@ test('RigRenderer WebGL2 renders Cubism drawables with clip, inverted clip, opac
     const semiPixel = new Uint8Array(4);
     view.renderer.getContext().readPixels(8, 8, 1, 1, view.renderer.getContext().RGBA, view.renderer.getContext().UNSIGNED_BYTE, semiPixel);
 
+    // Both children overlap. Apply 1/2 opacity to the finished group once,
+    // then apply its transparency mask. An inherited foreground on empty
+    // destination cannot introduce alpha.
+    const layersGroup = [
+      {...layers[0], uuid:'base', parentUuid:'g', order:0},
+      {...layers[0], uuid:'coat', parentUuid:'g', order:1},
+      {...layers[0], uuid:'mask', nodeType:'transparencymask', parentUuid:'g', order:2},
+      {...layers[0], uuid:'g', nodeType:'grouplayer', opacity:.5, order:3},
+      {...layers[0], uuid:'ink', alphaInherit:true, order:4},
+    ];
+    view.setTextures([w,h],new Map([
+      ['base',await makeBitmap('blue')],['coat',await makeBitmap('red')],
+      ['mask',await makeBitmap('white',0,16)],['ink',await makeBitmap('rgba(0,255,0,.5)')],
+    ]));
+    const groupFrame=evaluateRig({...semiSnap,layers:layersGroup}, {});
+    view.renderFrame(groupFrame,{x0:0,y0:0,width:w,height:h},layersGroup,{});
+    const readPixel=(x:number)=>{
+      const gl=view.renderer.getContext(),rgba=new Uint8Array(4);
+      gl.readPixels(x,8,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+      return [...rgba];
+    };
+    const groupPixels=[readPixel(8),readPixel(24)];
+
     view.dispose();
-    return { stepHold, stepOff, semiPixel: [...semiPixel] };
+    return { stepHold, stepOff, groupPixels, semiPixel: [...semiPixel] };
   });
 
+  assert.deepEqual(result.groupPixels[1], [0,0,0,0]);
+  for (const [i, expected] of [64,64,0,128].entries()) assert.ok(Math.abs(result.groupPixels[0][i]-expected)<=2);
   assert.deepEqual(result.stepHold.left, [255, 0, 0, 255]);
   assert.deepEqual(result.stepHold.right, [0, 0, 255, 255]);
   assert.deepEqual(result.stepOff.left, [255, 255, 255, 255]);

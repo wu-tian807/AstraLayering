@@ -70,7 +70,7 @@ export const blends = {
 export const normalizeLayerUuid = (value) =>
   value ? String(value).replace(/[{}]/g, "").toLowerCase() : value;
 
-const RIG_BLEND_MAP = { normal: "normal", multiply: "multiply", add: "add" };
+const RIG_BLEND_MAP = { normal: "normal", multiply: "multiply", add: "add", addition: "add", linear_dodge: "add" };
 
 /**
  * Project LayerPanel's base KRA edits (eye toggles, opacity, blend, alphaInherit, passThrough)
@@ -106,7 +106,8 @@ export function applyBaseLayersToSnapshot(snapshotLayers, panelLayers, hiddenUui
       opacity,
       blendMode,
       alphaInherit,
-      _passThrough: edit?.passThrough ?? false,
+      nativeBlend: RIG_BLEND_MAP[edit?.blend] ?? edit?.blend ?? layer.nativeBlend ?? blendMode,
+      passThrough: edit?.passThrough ?? layer.passThrough ?? false,
     };
   });
 
@@ -147,15 +148,20 @@ export function applyBaseLayersToSnapshot(snapshotLayers, panelLayers, hiddenUui
       const parent = byUuid.get(cursor);
       if (!parent) break;
       if (!parent.visible) effectiveVisible = false;
-      if (!parent._passThrough) effectiveOpacity *= parent.opacity;
+      effectiveOpacity *= parent.opacity;
       cursor = parent.parentUuid;
     }
-    const { _passThrough, ...clean } = layer;
     return {
-      ...clean,
+      ...layer,
       effectiveVisible,
       effectiveOpacity,
       alphaInheritedFrom: layer.alphaInherit ? (inheritedMap.get(layer.uuid) ?? []) : [],
     };
   });
+}
+
+// Group opacity and alpha inheritance are framebuffer operations. Evaluate the
+// local paint once, then let the native group compositor apply its ancestors.
+export function rigPaintLayers(layers) {
+  return layers.map(l => ({ ...l, effectiveOpacity: l.opacity, alphaInheritedFrom: [] }));
 }

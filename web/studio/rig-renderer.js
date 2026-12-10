@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { paintStack, blendNames } from './rig-paint.js';
+import { buildRegularMeshTopology, warpPointUV } from './deformer/uv-grid.js';
 
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
@@ -48,7 +50,95 @@ void main() {
 }
 `;
 
-export const SUPPORTED_BLENDS = ['normal', 'multiply', 'add'];
+
+const compositeShader = `
+varying vec2 vUv;
+uniform sampler2D src, dst;
+uniform float opacity;
+uniform int operation;
+uniform bool inheritAlpha;
+void main() {
+  vec4 s = texture2D(src, vUv) * opacity;
+  vec4 d = texture2D(dst, vUv);
+  if (operation == -2) { gl_FragColor = d * s.a; return; }
+  if (operation == -1) { gl_FragColor = s; return; }
+  vec3 cs = s.rgb / max(s.a, 0.000001), cd = d.rgb / max(d.a, 0.000001);
+  vec3 mixed = cs;
+  if (operation == 1) mixed = cs * cd;
+  if (operation == 2) mixed = min(cs + cd, vec3(1.0));
+  if (operation == 3) mixed = cs + cd - cs * cd;
+  if (operation == 4) mixed = mix(2.0*cs*cd, 1.0-2.0*(1.0-cs)*(1.0-cd), step(vec3(0.5), cd));
+  if (operation == 5) mixed = min(cs, cd);
+  if (operation == 6) mixed = max(cs, cd);
+  vec3 rgb = d.rgb*(1.0-s.a) + mixed*(s.a*d.a);
+  gl_FragColor = inheritAlpha ? vec4(rgb,d.a) : vec4(rgb+s.rgb*(1.0-d.a),s.a+d.a*(1.0-s.a));
+}`;
+
+function screenPass() {
+  const uniforms =
+      Object.fromEntries(['src', 'dst', 'opacity', 'operation', 'inheritAlpha'].map(k => [k, {value: null}]));
+  const material = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: compositeShader,
+    uniforms,
+    blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  return {quad, uniforms, camera: new THREE.Camera()};
+}
+
+// Extend the anchor's UV lattice to the full KRA mask, carrying boundary
+// displacement outside the artwork. The eyes and mouth move with the group.
+function groupMaskDrawable(mask, anchor, mesh) {
+  const b = mask.bbox, a = anchor?.bbox;
+  const firstRowEnd = mesh?.uvs.indexOf(1) ?? 2;
+  const cols = firstRowEnd / 2;
+  const rows = mesh ? mesh.uvs.length / (2 * (cols + 1)) - 1 : 1;
+  function axis(k, count) {
+    const coords = [b[k], b[k + 2]];
+    if (mesh)
+      for (let i = 0; i <= count; i++) {
+        const v = a[k] + i / count * (a[k + 2] - a[k]);
+        if (v > b[k] && v < b[k + 2]) coords.push(v);
+      }
+    return coords.sort((u, v) => u - v);
+  }
+  const X = axis(0, cols), Y = axis(1, rows);
+  const {uvs, indices} = buildRegularMeshTopology(X.length - 1, Y.length - 1);
+  const positions = new Float32Array(uvs.length);
+  let i = 0;
+  for (const y of Y)
+    for (const x of X) {
+      let dx = 0, dy = 0;
+      if (mesh) {
+        const u = Math.max(0, Math.min(1, (x - a[0]) / (a[2] - a[0])));
+        const v = Math.max(0, Math.min(1, (y - a[1]) / (a[3] - a[1])));
+        const [px, py] = warpPointUV(mesh.positions, cols, rows, u, v, false);
+        dx = px - (a[0] + u * (a[2] - a[0]));
+        dy = py - (a[1] + v * (a[3] - a[1]));
+      }
+      positions[i] = x + dx;
+      uvs[i++] = (x - b[0]) / (b[2] - b[0]);
+      positions[i] = y + dy;
+      uvs[i++] = (y - b[1]) / (b[3] - b[1]);
+    }
+  return {
+    id: mask.uuid,
+    positions,
+    uvs,
+    indices,
+    doubleSided: true,
+    opacity: 1,
+    blendMode: 'normal',
+    multiplyColor: [1, 1, 1],
+    screenColor: [0, 0, 0]
+  };
+}
+
+export const SUPPORTED_BLENDS = blendNames;
 
 export async function createRigBitmap(blob) {
   if (typeof createImageBitmap === 'function') {
@@ -80,28 +170,14 @@ function makeTexture(image, repeat = false) {
   return texture;
 }
 
-function configureBlending(material, blendMode) {
+function configureBlending(material, inherit = false, multiply = false) {
   material.blending = THREE.CustomBlending;
   material.premultipliedAlpha = true;
-  material.blendEquation = THREE.AddEquation;
-  material.blendEquationAlpha = THREE.AddEquation;
-  if (blendMode === 'multiply') {
-    // Premultiplied multiply: outRGB = dstRGB * srcRGB + dstRGB * (1 - srcA)
-    material.blendSrc = THREE.DstColorFactor;
-    material.blendDst = THREE.OneMinusSrcAlphaFactor;
-    material.blendSrcAlpha = THREE.ZeroFactor;
-    material.blendDstAlpha = THREE.OneFactor;
-  } else if (blendMode === 'add') {
-    material.blendSrc = THREE.OneFactor;
-    material.blendDst = THREE.OneFactor;
-    material.blendSrcAlpha = THREE.OneFactor;
-    material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  } else {
-    material.blendSrc = THREE.OneFactor;
-    material.blendDst = THREE.OneMinusSrcAlphaFactor;
-    material.blendSrcAlpha = THREE.OneFactor;
-    material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  }
+  material.blendEquation = material.blendEquationAlpha = THREE.AddEquation;
+  material.blendSrc = multiply ? THREE.DstColorFactor : inherit ? THREE.DstAlphaFactor : THREE.OneFactor;
+  material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = inherit ? THREE.ZeroFactor : THREE.OneFactor;
+  material.blendDstAlpha = inherit ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
 }
 
 /**
@@ -122,23 +198,26 @@ export class RigRenderer {
       this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     }
     this.camera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1);
-    this.scene = new THREE.Scene();
     this.meshes = new Map();
     this.textures = new Map();
     this.supportedLayers = new Set();
     this.supportedBlends = SUPPORTED_BLENDS;
     this.blendWarnings = [];
     this.canvasSize = [1, 1];
-    this.maskTarget = null;
+    this.targets = new Map();
+    this.screen = screenPass();
     this.dummyMask = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     this.dummyMask.needsUpdate = true;
     this.lastFrame = null;
   }
 
   /** Install decoded layer bitmaps keyed by normalized layer UUID. */
-  setTextures(canvasSize, bitmapMap) {
+  setTextures(canvasSize, bitmapMap, layers = []) {
     this.disposeMeshes();
     this.canvasSize = [Math.max(1, canvasSize[0]), Math.max(1, canvasSize[1])];
+    for (const layer of layers) {
+      if (layer.nodeType === 'grouplayer') this.supportedLayers.add(layer.uuid);
+    }
     for (const [uuid, bitmap] of bitmapMap.entries()) {
       if (!bitmap) continue;
       this.textures.set(uuid, makeTexture(bitmap, false));
@@ -156,7 +235,6 @@ export class RigRenderer {
       if (entry) {
         entry.mesh.geometry.dispose();
         entry.mesh.material.dispose();
-        this.scene.remove(entry.mesh);
       }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
@@ -183,7 +261,6 @@ export class RigRenderer {
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
-      this.scene.add(mesh);
       entry = { mesh, uniforms, vertexCount, indexCount };
       this.meshes.set(drawable.id, entry);
     }
@@ -208,7 +285,6 @@ export class RigRenderer {
       texture.needsUpdate = true;
     }
     entry.mesh.material.side = drawable.doubleSided ? THREE.DoubleSide : THREE.FrontSide;
-    configureBlending(entry.mesh.material, drawable.blendMode);
     entry.uniforms.uOpacity.value = drawable.opacity;
     entry.uniforms.uMultiplyColor.value.set(
       drawable.multiplyColor[0], drawable.multiplyColor[1], drawable.multiplyColor[2],
@@ -219,21 +295,8 @@ export class RigRenderer {
     return entry;
   }
 
-  ensureMaskTarget(width, height) {
-    if (!this.maskTarget || this.maskTarget.width !== width || this.maskTarget.height !== height) {
-      this.maskTarget?.dispose();
-      this.maskTarget = new THREE.WebGLRenderTarget(width, height, {
-        depthBuffer: false,
-        stencilBuffer: false,
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-      });
-    }
-    return this.maskTarget;
-  }
-
   /** Render an EvaluatedRigFrame into the current WebGL renderer viewport. */
-  renderFrame(frame, frameRect = null) {
+  renderFrame(frame, frameRect = null, layers = null, overrides = null) {
     this.lastFrame = frame;
     const renderer = this.renderer;
     const size = new THREE.Vector2();
@@ -268,8 +331,7 @@ export class RigRenderer {
     }
     this.camera.updateProjectionMatrix();
 
-    const ordered = [...(frame?.drawables ?? [])]
-      .sort((a, b) => a.drawOrder - b.drawOrder);
+    const ordered = frame?.drawables ?? [];
     const entryById = new Map();
     for (const drawable of ordered) {
       const entry = this.ensureMesh(drawable);
@@ -280,71 +342,110 @@ export class RigRenderer {
       }
     }
 
-    const prevTarget = renderer.getRenderTarget();
-    const prevAutoClear = renderer.autoClear;
-    const prevClearColor = renderer.getClearColor(new THREE.Color());
-    const prevClearAlpha = renderer.getClearAlpha();
-
-    renderer.autoClear = false;
-    renderer.setRenderTarget(prevTarget);
-    renderer.setScissorTest(false);
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear(true, false, false);
-
-    const savedChildren = this.scene.children;
-    let currentClipKey = null;
-
-    const renderSingle = (entry, target, maskPass, clipMode) => {
-      entry.uniforms.uMaskPass.value = maskPass ? 1 : 0;
-      entry.uniforms.uClipMode.value = clipMode;
-      entry.uniforms.uMask.value = clipMode ? this.maskTarget.texture : this.dummyMask;
-      if (maskPass) {
-        entry.mesh.material.blending = THREE.CustomBlending;
-        entry.mesh.material.blendSrc = THREE.OneFactor;
-        entry.mesh.material.blendDst = THREE.OneMinusSrcAlphaFactor;
-        entry.mesh.material.blendSrcAlpha = THREE.OneFactor;
-        entry.mesh.material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-      } else {
-        configureBlending(entry.mesh.material, entry.drawable.blendMode);
+    const savedScissor = renderer.getScissorTest();
+    const previousTarget = renderer.getRenderTarget();
+    const previousAutoClear = renderer.autoClear;
+    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearAlpha = renderer.getClearAlpha();
+    const byId = new Map(ordered.map(d => [d.id, d]));
+    const entries = layers ? paintStack(layers, byId, overrides) :
+                             [...ordered]
+                                 .sort((a, b) => a.drawOrder - b.drawOrder)
+                                 .filter(d => d.enabled && d.visible && d.opacity > 0)
+                                 .map(d => ({id: d.id, opacity: d.opacity, blend: d.blendMode}));
+    const target = (key) => {
+      let rt = this.targets.get(key);
+      if (!rt) {
+        rt = new THREE.WebGLRenderTarget(width, height, {depthBuffer: false, stencilBuffer: false});
+        this.targets.set(key, rt);
       }
-      this.scene.children = [entry.mesh];
-      renderer.setRenderTarget(target);
-      renderer.render(this.scene, this.camera);
+      rt.setSize(width, height);
+      return rt;
     };
-
-    try {
-      for (const drawable of ordered) {
-        if (!drawable.enabled || !drawable.visible || drawable.opacity <= 0) continue;
-        const entry = entryById.get(drawable.id);
-        if (!entry) continue;
-
-        let clipMode = 0;
-        if (drawable.clip?.by?.length) {
-          const clipIds = drawable.clip.by;
-          const clipKey = clipIds.join(',');
-          if (clipKey !== currentClipKey) {
-            const maskTarget = this.ensureMaskTarget(width, height);
-            renderer.setRenderTarget(maskTarget);
-            renderer.setClearColor(0x000000, 0);
-            renderer.clear(true, false, false);
-            for (const maskId of clipIds) {
-              const maskEntry = entryById.get(maskId);
-              if (!maskEntry || !maskEntry.drawable.enabled || !maskEntry.drawable.visible || maskEntry.drawable.opacity <= 0) {
-                continue;
-              }
-              renderSingle(maskEntry, maskTarget, true, 0);
-            }
-            currentClipKey = clipKey;
+    const clear = rt => {
+      renderer.setRenderTarget(rt);
+      renderer.clear(true, false, false);
+    };
+    const blit = (src, dst, out, operation, opacity = 1, inherit = false) => {
+      const {quad, uniforms, camera} = this.screen;
+      uniforms.src.value = src.texture;
+      uniforms.dst.value = dst?.texture ?? this.dummyMask;
+      uniforms.opacity.value = opacity;
+      uniforms.operation.value = operation;
+      uniforms.inheritAlpha.value = inherit;
+      renderer.setRenderTarget(out);
+      renderer.render(quad, camera);
+    };
+    let lastClip = null;
+    const paint = (entry, rt, opacity, maskPass = false, clip = null, inherit = false, multiply = false) => {
+      if (!entry) return;
+      let mode = 0;
+      if (clip) {
+        const key = JSON.stringify(clip.by);
+        if (lastClip !== key) {
+          const buffer = target('clip');
+          clear(buffer);
+          for (const id of clip.by) {
+            const ref = entryById.get(id);
+            if (ref?.drawable.enabled) paint(ref, buffer, ref.drawable.opacity, true);
           }
-          clipMode = drawable.clip.invert ? 2 : 1;
+          lastClip = key;
         }
-        renderSingle(entry, prevTarget, false, clipMode);
+        mode = clip.invert ? 2 : 1;
       }
+      entry.uniforms.uMaskPass.value = Number(maskPass);
+      entry.uniforms.uClipMode.value = mode;
+      entry.uniforms.uMask.value = mode ? target('clip').texture : this.dummyMask;
+      entry.uniforms.uOpacity.value = opacity;
+      configureBlending(entry.mesh.material, inherit, multiply);
+      renderer.setRenderTarget(rt);
+      renderer.render(entry.mesh, this.camera);
+    };
+    const compose = (nodes, depth) => {
+      let dst = target(depth + 'a'), other;
+      clear(dst);
+      for (const node of nodes) {
+        const entry = entryById.get(node.id);
+        const clip = entry?.drawable.clip;
+        if (!node.children && (node.blend === 'normal' || (node.inherit && node.blend === 'multiply'))) {
+          paint(entry, dst, node.opacity, false, clip, node.inherit, node.blend === 'multiply');
+          continue;
+        }
+        let src;
+        if (node.children) {
+          src = compose(node.children, depth + 1);
+          for (const mask of node.masks) {
+            const maskTarget = target('groupMask');
+            const anchor = byId.get(node.anchor?.uuid);
+            const maskMesh = this.ensureMesh(groupMaskDrawable(mask, node.anchor, anchor));
+            if (!maskMesh) throw Error('缺少 KRA 组蒙版贴图：' + mask.name);
+            clear(maskTarget);
+            paint(maskMesh, maskTarget, 1, true);
+            const out = target(depth + (src === this.targets.get(depth + 'masked0') ? 'masked1' : 'masked0'));
+            blit(maskTarget, src, out, -2);
+            src = out;
+          }
+        } else {
+          src = target('source');
+          clear(src);
+          paint(entry, src, 1, false, clip);
+        }
+        other ??= target(depth + 'b');
+        blit(src, dst, other, Math.max(0, blendNames.indexOf(node.blend)), node.opacity, node.inherit);
+        [dst, other] = [other, dst];
+      }
+      return dst;
+    };
+    try {
+      renderer.autoClear = false;
+      renderer.setScissorTest(false);
+      renderer.setClearColor(0, 0);
+      blit(compose(entries, 0), null, previousTarget, -1);
     } finally {
-      this.scene.children = savedChildren;
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(prevClearColor, prevClearAlpha);
-      renderer.autoClear = prevAutoClear;
+      renderer.setRenderTarget(previousTarget);
+      renderer.setScissorTest(savedScissor);
+      renderer.setClearColor(clearColor, clearAlpha);
+      renderer.autoClear = previousAutoClear;
     }
   }
 
@@ -352,18 +453,22 @@ export class RigRenderer {
     for (const entry of this.meshes.values()) {
       entry.mesh.geometry.dispose();
       entry.mesh.material.dispose();
-      this.scene.remove(entry.mesh);
     }
     this.meshes.clear();
-    for (const tex of this.textures.values()) tex.dispose();
+    for (const tex of this.textures.values()) {
+      tex.image?.close?.();
+      tex.dispose();
+    }
     this.textures.clear();
     this.supportedLayers.clear();
   }
 
   dispose() {
     this.disposeMeshes();
-    this.maskTarget?.dispose();
-    this.maskTarget = null;
+    for (const rt of this.targets.values()) rt.dispose();
+    this.targets.clear();
+    this.screen.quad.geometry.dispose();
+    this.screen.quad.material.dispose();
     this.dummyMask?.dispose();
     if (this.ownsRenderer) this.renderer.dispose();
   }

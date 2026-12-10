@@ -37,7 +37,7 @@ export class PhysicsPanel {
       this.requested = this.enabled.checked;
       this.time = undefined;
       if (this.requested && this.runtime) {
-        this.runtime.stabilize(this.driverParams());
+        this.lastOutput = this.runtime.stabilize(this.driverParams());
       }
       this.changed();
     };
@@ -76,6 +76,7 @@ export class PhysicsPanel {
     this.epoch++;
     this.loaded = this.delivered = this.runtime = this.config = null;
     this.time = undefined;
+    this.lastOutput = null;
     this.trace = [];
     this.peaks.clear();
     this.enabled.checked = false;
@@ -132,7 +133,7 @@ export class PhysicsPanel {
 
   rebuildRuntime() {
     this.runtime = createPhysicsRuntime(this.config, this.rig?.snapshot?.parameters);
-    this.runtime.stabilize(this.driverParams());
+    this.lastOutput = this.runtime.stabilize(this.driverParams());
     this.time = undefined;
     this.trace = [];
     this.peaks.clear();
@@ -140,7 +141,7 @@ export class PhysicsPanel {
 
   reset() {
     if (!this.runtime) return;
-    this.runtime.stabilize(this.driverParams());
+    this.lastOutput = this.runtime.stabilize(this.driverParams());
     this.time = undefined;
     this.trace = [];
     this.peaks.clear();
@@ -223,9 +224,18 @@ export class PhysicsPanel {
     this.updateDiagnostics();
   }
 
+  outputParams(drivers) {
+    if (!this.activeRuntime || !this.lastOutput) return drivers;
+    const values = { ...drivers };
+    for (const group of this.config.groups) {
+      for (const { param } of group.outputs) values[param] = this.lastOutput[param];
+    }
+    return values;
+  }
+
   tick(now) {
     if (!this.activeRuntime) return false;
-    const dt = this.time === undefined ? 1 / 60 : Math.min(0.1, Math.max(0, (now - this.time) / 1000));
+    const dt = this.time === undefined ? 0 : Math.min(0.1, Math.max(0, (now - this.time) / 1000));
     this.time = now;
     if (dt <= 0) return false;
     const output = this.runtime.step(this.driverParams(), dt);

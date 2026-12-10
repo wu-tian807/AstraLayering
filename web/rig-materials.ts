@@ -12,7 +12,7 @@ import { loadStepSnapshot, STEP_FILES } from '../.agents/skills/live2d-maker/sha
 import type { Bbox, KraLayerSnapshot, StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
 
-export const RIG_CACHE_VERSION = 1;
+export const RIG_CACHE_VERSION = 2;
 
 const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
   normal: 'normal',
@@ -24,6 +24,14 @@ const BLEND_MAP: Record<string, KraLayerSnapshot['blendMode']> = {
 
 const normalizeUuid = (value: string) => value.replace(/[{}]/g, '').toLowerCase();
 const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
+
+type NativeLayer = KraLayerSnapshot & { passThrough: boolean; nativeBlend: string };
+
+function textureLayers(layers: readonly KraLayerSnapshot[]) {
+  const groups = new Set(layers.filter(l => l.nodeType === 'grouplayer').map(l => l.uuid));
+  return layers.filter(l => l.nodeType === 'paintlayer'
+    || (l.nodeType === 'transparencymask' && l.parentUuid && groups.has(l.parentUuid)));
+}
 
 export interface RigTextureExport {
   uuid: string;
@@ -48,7 +56,7 @@ export interface BuiltRigSnapshot {
 }
 
 /** Parse KRA maindoc.xml into canvas dimensions and native KraLayerSnapshot entries. */
-export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: KraLayerSnapshot[] } {
+export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: NativeLayer[] } {
   const { xml } = kraContents(bytes);
   const dom = parseXml(xml);
   const image = dom.getElementsByTagName('IMAGE')[0];
@@ -91,7 +99,7 @@ export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: KraL
     }
   }
 
-  const layers: KraLayerSnapshot[] = [];
+  const layers: NativeLayer[] = [];
   let drawOrder = 0;
   for (const id of allBottomUp) {
     const node = raw.get(id)!;
@@ -106,9 +114,7 @@ export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: KraL
       const p = raw.get(cursor);
       if (!p) break;
       if (p.visible === '0') effectiveVisible = false;
-      if (p.passthrough !== '1') {
-        effectiveOpacity *= Math.max(0, Math.min(1, Number(p.opacity ?? 255) / 255));
-      }
+      effectiveOpacity *= Math.max(0, Math.min(1, Number(p.opacity ?? 255) / 255));
       cursor = p.parent || null;
     }
     const alphaInherit = node.alphainherit === '1'
@@ -128,6 +134,8 @@ export function parseKraCatalog(bytes: Uint8Array): { canvas: Vec2; layers: KraL
       opacity,
       effectiveOpacity,
       blendMode,
+      nativeBlend: BLEND_MAP[compositeOp] ?? compositeOp,
+      passThrough: node.passthrough === '1',
       alphaInherit,
       alphaInheritedFrom: alphaInherit ? (paintByGroup.get(id) ?? []) : [],
       bbox: [
@@ -233,7 +241,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
   return parts.join('|');
 }
 
-function defaultKritaExporter(
+export function createKritaRigExporter(
   root: string,
   executable: () => string | undefined,
   onInstance: (instance: SectionKrita | undefined) => void,
@@ -244,8 +252,8 @@ function defaultKritaExporter(
     const instance = new SectionKrita({ section: join(root, '.cache', 'rig-preview-krita'), krita: exe });
     onInstance(instance);
     try {
-      const paintLayers = layers.filter(l => l.nodeType === 'paintlayer');
-      const rows = paintLayers.map(l => ({ uuid: l.uuid, file: `${l.uuid}.png` }));
+      const paintLayers = textureLayers(layers);
+      const rows = paintLayers.map(l => ({ uuid: l.uuid, mask: l.nodeType === 'transparencymask', file: `${l.uuid}.png` }));
       const script = join(cacheDir, 'export-rig-layers.py');
       const outputJson = join(cacheDir, 'export-result.json');
       await writeFile(script, `from krita import Krita
@@ -271,14 +279,31 @@ try:
     for row in config['rows']:
         node = nodes.get(row['uuid'])
         if node is None:
-            continue
+            raise RuntimeError("Missing KRA node: " + row["uuid"])
         b = node.bounds()
         x, y, w, h = b.x(), b.y(), b.width(), b.height()
+        if row['mask']:
+            x, y, w, h = 0, 0, doc.width(), doc.height()
         if w <= 0 or h <= 0:
             continue
-        raw = node.projectionPixelData(x, y, w, h)
+        has_masks = any(c.type().endswith('mask') and c.type() != 'selectionmask' and c.visible() for c in node.childNodes())
+        if row['mask']:
+            alpha = bytes(node.pixelData(x, y, w, h))
+            if len(alpha) != w * h:
+                raise RuntimeError("Invalid mask: " + row['uuid'])
+            rgba = bytearray(w * h * 4)
+            rgba[3::4] = alpha
+            raw = bytes(rgba)
+        elif has_masks:
+            if not node.visible():
+                node.setVisible(True)
+                doc.refreshProjection()
+                doc.waitForDone()
+            raw = node.projectionPixelData(x, y, w, h)
+        else:
+            raw = node.pixelData(x, y, w, h)
         if len(raw) != w * h * 4:
-            continue
+            raise RuntimeError("Invalid pixels: " + row["uuid"])
         image = QImage(raw, w, h, QImage.Format_ARGB32).copy()
         target = os.path.join(config['directory'], row['file'])
         if not image.save(target, 'PNG'):
@@ -290,6 +315,7 @@ finally:
     doc.setModified(False)
     doc.close()
 `, 'utf8');
+      await instance.reserve();
       const status = await instance.start();
       if (!status.bridge) throw Error('Krita 桥接服务未就绪');
       const result = await submitJob(status.bridge, script);
@@ -347,7 +373,7 @@ export class RigMaterials {
 
     // 1. Check step-local pre-exported layers/<uuid>.png (fast path + test fixtures)
     const stepLayersDir = join(await safePath(root, normalizedStep), 'layers');
-    const paintLayers = parsedLayers.filter(l => l.nodeType === 'paintlayer');
+    const paintLayers = textureLayers(parsedLayers);
     let allLocal = paintLayers.length > 0;
     for (const layer of paintLayers) {
       const candidate = join(stepLayersDir, `${layer.uuid}.png`);
@@ -389,7 +415,7 @@ export class RigMaterials {
 
       if (!cached) {
         await mkdir(cacheDir, { recursive: true });
-        const exporter = this.customExporter ?? defaultKritaExporter(root, this.executable, i => { this.active = i; });
+        const exporter = this.customExporter ?? createKritaRigExporter(root, this.executable, i => { this.active = i; });
         const exported = await exporter(kraAbs, cacheDir, parsedLayers);
         cached = exported.map(item => ({ uuid: item.uuid, file: relative(cacheDir, item.file), bbox: item.bbox }));
         const tmp = `${manifestPath}.tmp.${process.pid}`;
@@ -398,10 +424,9 @@ export class RigMaterials {
       }
 
       for (const item of cached) {
-        if (!textures.has(item.uuid)) {
-          textures.set(item.uuid, join(cacheDir, item.file));
-          boundsByUuid.set(item.uuid, item.bbox);
-        }
+        // One native export owns both coordinates and pixels for this revision.
+        textures.set(item.uuid, join(cacheDir, item.file));
+        boundsByUuid.set(item.uuid, item.bbox);
       }
     }
 

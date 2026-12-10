@@ -1,10 +1,11 @@
-import { followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
+import { constrainHeadPoint, followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
 
-function defaultTrackingInputs(nx, ny, timeSec) {
+export function defaultTrackingInputs(nx, ny, timeSec) {
+  const head = constrainHeadPoint({ x: nx, y: ny });
   return {
-    FaceAngleX: nx * 30,
+    FaceAngleX: head.x * 30,
     FaceAngleY: ny * 30,
-    FaceAngleZ: nx * ny * -10,
+    FaceAngleZ: head.x * ny * -15,
     FacePositionX: nx * 10,
     FacePositionY: ny * 10,
     Horizontal: nx,
@@ -25,7 +26,7 @@ export class NineAxisFollow {
     this.vtubeDoc = null;
     this.mapper = null;
     this.pointer = null;
-    this.lastPointer = { x: 0, y: 0 };
+    this.lastPointer = null;
     this.lastTime = undefined;
     this.blurred = false;
 
@@ -52,11 +53,18 @@ export class NineAxisFollow {
       ? this.validateVTube(doc, parametersDoc ?? undefined)
       : doc;
     this.vtubeDoc = valid;
+    this.lastMapped = null;
     this.mapper = this.createVTubeMapper(valid, parametersDoc ? { parameterDoc: parametersDoc } : undefined);
+    const start = this.lastPointer ?? { x: 0, y: 0 };
+    this.mapper.map(defaultTrackingInputs(start.x, start.y, 0));
   }
 
   configure(owner, following) {
-    if (owner !== this.owner || following !== this.following) this.stop();
+    if (owner !== this.owner || following !== this.following) {
+      this.stop();
+      this.mapper?.reset();
+      this.mapper?.map(defaultTrackingInputs(0, 0, 0));
+    }
     this.owner = owner;
     this.following = !!following;
     if (this.following && this.mapper) this.wake();
@@ -65,12 +73,13 @@ export class NineAxisFollow {
   stop() {
     this.pointer = null;
     this.lastTime = undefined;
-    this.mapper?.reset();
+    this.lastPointer = null;
+    this.lastMapped = null;
   }
 
   get pending() {
     if (!this.following) return false;
-    return !!(this.pointer || this.mapper);
+    return !!(this.pointer || (this.lastPointer && this.mapper));
   }
 
   inputBlocked(target) {
@@ -115,6 +124,7 @@ export class NineAxisFollow {
       return false;
     }
     const dtMs = followElapsedMs(now, this.lastTime);
+    if (dtMs <= 0) return false;
     this.lastTime = now;
     const pointer = this.pointer ?? this.lastPointer;
     this.pointer = null;
@@ -123,6 +133,13 @@ export class NineAxisFollow {
     const params = this.mapper
       ? this.mapper.map(defaultTrackingInputs(pointer.x, pointer.y, now / 1000), { dt: dtMs / 1000 })
       : this.fallbackMap(pointer);
+    // Keep sampling a held target only while a filter or a clock input moves.
+    if (this.mapper && this.lastMapped &&
+        Object.keys(params).every(id => Math.abs(params[id] - this.lastMapped[id]) < 1e-6)) {
+      if (!this.vtubeDoc.ParameterSettings.some(s => s.Input === 'Breath')) this.lastPointer = null;
+      return false;
+    }
+    this.lastMapped = params;
     this.apply(params);
     return true;
   }

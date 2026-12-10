@@ -11,18 +11,8 @@ import {
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs, headPointerPosition } from './head-motion.js';
 
-function defaultTracking(nx, ny, t) {
-  return {
-    FaceAngleX: nx * 30,
-    FaceAngleY: ny * 30,
-    FaceAngleZ: nx * ny * -10,
-    FacePositionX: nx * 10,
-    FacePositionY: ny * 10,
-    Horizontal: nx,
-    Vertical: ny,
-    Breath: (Math.sin(t * 1.8) + 1) * 0.5,
-  };
-}
+import { defaultTrackingInputs } from './studio/nine-axis-follow.js';
+import { rigPaintLayers } from './studio/layer-model.js';
 
 /**
  * Lightweight inline Cubism v3 preview canvas for workbench workflow cards.
@@ -35,6 +25,7 @@ export class RigPreview {
     this.version = null;
     this.stepDir = null;
     this.snapshot = null;
+    this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
     this.renderer = null;
@@ -42,7 +33,6 @@ export class RigPreview {
     this.panel = null;
     this.controller = null;
     this.raf = 0;
-    this.lastTime = undefined;
     this.pointer = { x: 0, y: 0 };
     this.activePointer = false;
     this.available = false;
@@ -78,6 +68,7 @@ export class RigPreview {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.snapshot = null;
+    this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
     this.version = null;
@@ -154,7 +145,7 @@ export class RigPreview {
       }
 
       this.snapshot = { canvas: data.canvas, layers: data.layers, deformers, parameters, forms };
-      this.evaluator = createRigEvaluator(this.snapshot);
+      this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(data.layers) });
       this.physicsRuntime = data.physics
         ? createPhysicsRuntime(validatePhysics(data.physics, parameters), parameters)
         : null;
@@ -162,7 +153,9 @@ export class RigPreview {
         ? createVTubeMapper(validateVTube(data.vtube, parameters), { parameterDoc: parameters })
         : null;
 
-      this.renderer?.setTextures(data.canvas, new Map(decoded));
+      this.renderer?.setTextures(data.canvas, new Map(decoded), data.layers);
+      this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip) || data.layers.some(l => l.nodeType === 'transparencymask');
+      this.lastTime = undefined;
       this.folder = folder;
       this.stepDir = matchingStep;
       this.version = data.version;
@@ -187,7 +180,7 @@ export class RigPreview {
 
   computeParams(now, dtSec) {
     if (this.vtubeMapper) {
-      return this.vtubeMapper.map(defaultTracking(this.pointer.x, this.pointer.y, now / 1000), { dt: dtSec });
+      return this.vtubeMapper.map(defaultTrackingInputs(this.pointer.x, this.pointer.y, now / 1000), { dt: dtSec });
     }
     const specs = this.snapshot?.parameters?.parameters ?? [];
     const byId = new Map(specs.map(p => [p.id, p]));
@@ -217,12 +210,14 @@ export class RigPreview {
     this.lastTime = now;
     const dtSec = Math.min(0.1, Math.max(0, dtMs / 1000));
     const params = this.computeParams(now, dtSec);
-    if (this.physicsRuntime && dtSec > 0) this.physicsRuntime.step(params, dtSec);
+    const overrides = this.snapshot.deformers.layerOverrides;
     const frame = this.evaluator.evaluate(params, {
+      dt: dtSec,
+      includeHiddenGeometry: this.wantMaskGeometry,
       applyPhysics: !!this.physicsRuntime,
       physicsRuntime: this.physicsRuntime ?? undefined,
     });
-    this.renderer.renderFrame(frame);
+    this.renderer.renderFrame(frame, null, this.snapshot.layers, overrides);
     if (this.physicsRuntime || this.vtubeMapper) this.wake();
   }
 }

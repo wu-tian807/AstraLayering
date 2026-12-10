@@ -262,9 +262,84 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   });
   assert.equal(await faceRow.locator('[data-eye]').getAttribute('aria-pressed'), 'false');
 
+  const clock = await page.evaluate(async () => {
+    const physicsPath = '/studio/physics-panel.js', rigPath = '/studio/rig-panel.js';
+    const { PhysicsPanel } = await import(physicsPath);
+    const { RigPanel } = await import(rigPath);
+    let steps = 0;
+    const panel = Object.assign(Object.create(PhysicsPanel.prototype), {
+      active: true, requested: true, config: {groups:[{outputs:[{param:'hair'}]}]},
+      rig: {effectiveParams:()=>({x:2})},
+      runtime: {step:(params: any)=>{ steps++; return {...params,hair:.4}; }},
+    });
+    panel.tick(984);
+    panel.tick(1000);
+    const received: any[] = [];
+    const rig = Object.assign(Object.create(RigPanel.prototype), {
+      physics:panel, effectiveParams:()=>({x:3}), ensureEvaluator:()=>({baseLayers:[],evaluator:{
+        evaluate:(params:any, opts:any)=>{received.push([params,opts.applyPhysics]);return {drawables:[]};},
+      }}), renderer:{renderFrame(){}}, stage:{canvasFrame(){}}, snapshot:{deformers:{}},
+      syncLayerPanelState(){}, renderOverlay(){},
+    });
+    rig.present();
+    rig.present();
+    const duplicateTime = panel.tick(1000);
+    return {steps,received,duplicateTime};
+  });
+  assert.deepEqual(clock,{steps:1,received:[[{x:3,hair:.4},false],[{x:3,hair:.4},false]],duplicateTime:false});
+
   // Switch to physics tab and confirm Cubism physics3 group is active
   await page.locator('[data-workspace="physics"]').click();
   await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'physics');
   assert.match((await page.locator('#physics-status').textContent()) ?? '', /physics3/);
   assert.equal(await page.locator('#physics-group option').count(), 1);
+});
+
+test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {
+  const { paintStack } = await import('../studio/rig-paint.js');
+  const { rigPaintLayers } = await import('../studio/layer-model.js');
+  const xml = `<DOC><IMAGE width="8" height="8"><layers>
+    <layer uuid="{pass}" nodetype="grouplayer" passthrough="1" opacity="128"><layers>
+      <layer uuid="{ink}" nodetype="paintlayer" alphainherit="1"/>
+    </layers></layer>
+    <layer uuid="{group}" nodetype="grouplayer" opacity="120" compositeop="multiply"><masks>
+      <mask uuid="{mask}" nodetype="transparencymask" visible="1"/>
+    </masks><layers><layer uuid="{top}" nodetype="paintlayer"/>
+      <layer uuid="{bottom}" nodetype="paintlayer"/></layers></layer>
+  </layers></IMAGE></DOC>`;
+  const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': await pngBytes('#000',8,8) });
+  const layers = parseKraCatalog(kra).layers;
+  const base = applyBaseLayersToSnapshot(layers, [{id:'top',depth:1,opacity:255} as any]);
+  const frame = evaluateRig({layers:rigPaintLayers(base),canvas:[8,8],
+    deformers:{version:3,kind:'deformer-tree',deformers:[]},
+    parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}, {});
+  const plan = paintStack(base, new Map(frame.drawables.map(d => [d.id,d])), {});
+  assert.equal(plan.length, 2);
+  assert.deepEqual(plan[0].children!.map((n: any) => n.id), ['bottom','top']);
+  assert.deepEqual(plan[0].masks!.map((m: any) => m.uuid), ['mask']);
+  assert.equal(plan[0].anchor!.uuid,'bottom');
+  assert.equal(plan[0].opacity,120/255);
+  assert.equal(plan[0].children![0].opacity,1);
+  assert.equal(plan[1].id,'ink');
+  assert.equal(plan[1].inherit,true);
+  assert.equal(plan[1].opacity,128/255);
+  // A child crossing another group's native order is still composited inside its own framebuffer.
+  const animated = new Map(frame.drawables.map(d => [d.id, { ...d, drawOrder: d.id === 'bottom' ? 9000 : d.drawOrder }]));
+  const reordered = paintStack(base, animated, {});
+  assert.deepEqual(reordered[0].children!.map(n => n.id), ['top', 'bottom']);
+  assert.equal(reordered[1].id, 'ink');
+  const nested = base.filter(l => l.uuid !== 'mask').map(l => l.uuid === 'group'
+    ? { ...l, parentUuid: 'pass', nativeBlend: 'normal', blendMode: 'normal' as const, opacity: 1 }
+    : l.uuid === 'pass' ? { ...l, opacity: 1 } : l);
+  assert.deepEqual(paintStack(nested, animated, {}).map(n => n.id), ['top', 'bottom', 'ink']);
+  const f = await createCubismFixture(t);
+  await writeFile(join(f.project,f.stepDir,'character.kra'),kra);
+  await writeFile(join(f.project,f.stepDir,'deformers.json'), JSON.stringify({version:3,kind:'deformer-tree',deformers:[]}));
+  await writeFile(join(f.project,f.stepDir,'parameters.json'), JSON.stringify({version:1,kind:'parameters',parameters:[],bindings:[]}));
+  const ids = ['mask','ink','top','bottom'];
+  for(const id of ids) await writeFile(join(f.project,f.stepDir,'layers',id+'.png'), await pngBytes('#fff',8,8));
+  const materials = new RigMaterials(()=>undefined);
+  t.after(()=>materials.dispose());
+  const built = await materials.get(f.project,f.stepDir);
+  assert.deepEqual([...built.textures.keys()].sort(),ids.sort());
 });

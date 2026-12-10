@@ -160,3 +160,23 @@ test('NineAxisFollow drives forward and reverse bindings through standard .vtube
   assert.ok(Math.abs(f.params().ParamAngleX - (-30)) < 1e-6);
   assert.ok(Math.abs(f.params().ParamBodyAngleX - 10) < 1e-6);
 });
+
+test('mapped follow freezes across interruption and resumes smoothing from the displayed value', t => {
+  const f = followFixture(t);
+  f.input.setVTube({ ParameterSettings: [{
+    Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -30, InputRangeUpper: 30,
+    OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 6,
+  }] });
+  f.move(500, 400);
+  f.input.tick(0);
+  f.move(968, 400);
+  f.input.tick(16);
+  const before = f.params().ParamAngleX;
+  assert.ok(before > 0 && before < 10);
+  f.doc.dispatchEvent(new Event('pointerdown'));
+  assert.equal(f.input.pending, false);
+  assert.equal(f.input.tick(200), false);
+  f.move(32, 400);
+  f.input.tick(216);
+  assert.ok(f.params().ParamAngleX > -10 && f.params().ParamAngleX < before);
+});
