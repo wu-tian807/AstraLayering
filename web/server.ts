@@ -588,7 +588,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
-      for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js']) {
+      for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'shadow-visibility.js']) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;
       }
       for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;

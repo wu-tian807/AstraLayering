@@ -8,6 +8,7 @@ import { normalizeLayerUuid, stateKey } from "./layer-model.js";
 import { HeadVisibility, headVisibilityButtons } from "./head-visibility.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
+import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
@@ -90,11 +91,13 @@ function syncHeadVisibility() {
   const id = headVisibility.activeId;
   if (!id) {
     if (appliedHeadVisibility) restoreHeadVisibility();
-  } else if (appliedHeadVisibility?.id !== id || appliedHeadVisibility.rows !== layers.layers) {
+  } else if (appliedHeadVisibility?.id !== id || appliedHeadVisibility.rows !== layers.layers ||
+      appliedHeadVisibility.bindings !== state.source?.shadowBindings) {
     const saved = layers.captureVisibilityMap();
     for (const [uuid, visible] of appliedHeadVisibility?.saved ?? []) saved.set(uuid, visible);
-    const map = headVisibility.visibilityMap(saved);
-    appliedHeadVisibility = { id, saved, epoch: layers.epoch, rows: layers.layers };
+    const bindings = state.source?.shadowBindings;
+    const map = includeVisibleShadows(layers.layers, bindings, headVisibility.visibilityMap(saved), saved);
+    appliedHeadVisibility = { id, saved, bindings, epoch: layers.epoch, rows: layers.layers };
     if (map) layers.applyVisibilityMap(map);
   }
 }
@@ -706,6 +709,8 @@ function syncPreviewEffects() {
   const source = state.source;
   const shadows = $('#effect-shadows'), follow = $('#effect-nine-axis');
   const bound = projectionLayers(source?.shadowBindings, layers.frameLayers).filter(item => item.layer);
+  const suppressed = createShadowVisibility(layers.frameLayers, source?.shadowBindings).hidden(undefined, state.shadowsEnabled);
+  rig?.setProjectionState(source?.shadowBindings, state.shadowsEnabled);
   const baked = bound.some(item => item.layer.visible);
   const native = !!layers.session && layers.owner?.docId === source?.docId && !!bound.length;
   const gpuShadows = plan.backend === 'rig' && bound.length > 0;
@@ -714,7 +719,8 @@ function syncPreviewEffects() {
     plan.backend === 'surface' ? state.shadowsEnabled && baked : plan.backend === 'static' && baked);
   const failed = plan.backend === 'static' && shadowFailure && shadowFailure.source === source &&
     shadowFailure.revision === layers.ackRevision && shadowFailure.session === layers.session;
-  const pending = !!(available && plan.backend === 'static' && !state.shadowsEnabled && !shadowPreview && !failed && baked);
+  const pending = !!(available && plan.backend === 'static' && !shadowPreview && !failed &&
+    bound.some(({ layer }) => layer.visible && suppressed.has(normalizeLayerUuid(layer.uuid))));
   projectionEditing = plan.colorLayers && (state.shadowsEnabled || !available || failed);
   shadows.disabled = !available || state.busy || state.layerBusy || !!surfaces?.fetchController;
   shadows.checked = failed ? !shadowPreview && baked : checked;
@@ -729,7 +735,7 @@ function syncPreviewEffects() {
   const gpu = layers.gpu;
   $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
   follow.checked = state.followHead;
-  if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview();
+  if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview(suppressed);
 }
 function redrawStatic(images) {
   const zoom = stage.zoom, pan = [...stage.pan];
@@ -738,14 +744,14 @@ function redrawStatic(images) {
   cameraFocus.refit();
   stage.render();
 }
-async function updateShadowPreview() {
+async function updateShadowPreview(suppressed) {
   const source = state.source;
   const posed = () => plan.backend !== 'static';
   if (pageState !== 'active' || !source || !baseImages || posed()) return;
   const { session, ackRevision: revision } = layers;
   if (layers.framePending) return;
-  const boundLayers = !state.shadowsEnabled && session ? projectionLayers(source.shadowBindings, layers.layers) : [];
-  const hidden = new Set(boundLayers.map(item => item.layer).filter(layer => layer?.visible).map(layer => layer.id));
+  const hidden = new Set(session ? layers.frameLayers
+    .filter(layer => layer.visible && suppressed.has(normalizeLayerUuid(layer.uuid))).map(layer => layer.id) : []);
   if (!hidden.size) {
     shadowRequest = shadowFailure = null;
     if (shadowPreview) {
@@ -766,7 +772,7 @@ async function updateShadowPreview() {
   if (!projectionOnlyEdit(source.shadowBindings, layers.layers, rows)) return;
   const request = shadowRequest = { source, session, revision, key, hidden };
   const current = () => shadowRequest === request && state.source === source && layers.session === session &&
-    layers.ackRevision === revision && !state.shadowsEnabled && !posed() && !surfaces?.active;
+    layers.ackRevision === revision && !posed() && !surfaces?.active;
   try {
     const response = await fetch('./api/studio/layers/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -794,11 +800,12 @@ async function updateShadowPreview() {
 }
 projections = new ProjectionPanel(layers, () => state.source, () => projectionEditing);
 surfaces = new SurfacePreview({ stage, source: () => state.source,
-  session: () => layers.session && !layers.framePending && !layers.hasLayerChanges ? {
-    session: layers.session, revision: layers.renderedRevision,
-    hidden: state.shadowsEnabled ? [] : projectionLayers(state.source?.shadowBindings, layers.layers)
-      .filter(item => item.layer?.visible).map(item => item.layer.id),
-  } : null,
+  session: () => {
+    if (!layers.session || layers.framePending || layers.hasLayerChanges) return null;
+    const suppressed = createShadowVisibility(layers.layers, state.source?.shadowBindings).hidden(undefined, state.shadowsEnabled);
+    const hidden = layers.layers.filter(layer => layer.visible && suppressed.has(normalizeLayerUuid(layer.uuid))).map(layer => layer.id);
+    return { session: layers.session, revision: layers.renderedRevision, hidden };
+  },
   restore() { if (baseImages) redrawStatic(shadowPreview ? { ...baseImages, color: shadowPreview.color } : baseImages); },
   error: toast, changed: () => sync() });
 rig = new RigPanel({

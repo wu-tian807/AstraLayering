@@ -1,0 +1,32 @@
+import type { EvaluatedRigFrame } from './types.js';
+
+export type ShadowRelation = {
+  shadowLayerUuid: string;
+  casterLayerUuids?: string[];
+  receiverLayerUuids?: string[];
+  clipBaseLayerUuid?: string;
+};
+
+type Layer = {
+  id?: string;
+  uuid?: string;
+  parentId?: string | null;
+  parentUuid?: string | null;
+  type?: string;
+  nodeType?: string;
+  group?: boolean;
+  mask?: boolean;
+  visible?: boolean;
+  opacity?: number;
+};
+
+export function shadowUuid(value: unknown): string;
+export function shadowRelations(document: unknown): ShadowRelation[];
+export function shadowLayerIds(document: unknown): Set<string>;
+export function createShadowVisibility(layers: readonly Layer[], document: unknown): {
+  hidden(isVisible?: (id: string) => boolean, enabled?: boolean): Set<string>;
+  apply(frame: EvaluatedRigFrame, options?: { selected?: ReadonlySet<string>; enabled?: boolean }): EvaluatedRigFrame;
+};
+export function includeVisibleShadows(
+  layers: readonly Layer[], document: unknown, visibility: Map<string, boolean> | null, baseline?: ReadonlyMap<string, boolean>,
+): Map<string, boolean> | null;

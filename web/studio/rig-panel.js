@@ -1,4 +1,5 @@
 import { createRigEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid, rigPaintLayers } from './layer-model.js';
 
@@ -563,6 +564,14 @@ export class RigPanel {
     if (this.active && this.snapshot) this.requestDraw?.();
   }
 
+  setProjectionState(bindings, enabled) {
+    if (this.shadowBindings === bindings && this.shadowsEnabled === enabled) return;
+    this.shadowBindings = bindings;
+    this.shadowsEnabled = enabled;
+    this.lastFrame = null;
+    this.updateLayers();
+  }
+
   ensureEvaluator() {
     if (!this.snapshot) return null;
     const sourceLayers = this.layers?.layers ?? null;
@@ -588,6 +597,15 @@ export class RigPanel {
       this.evaluatorLayerKey = key;
       this.evaluatorLayers = baseLayers;
       this.baseByUuid = new Map(baseLayers.map(l => [normalizeLayerUuid(l.uuid), l]));
+      const hiddenByPreview = baseLayers.some((layer, i) =>
+        !layer.effectiveVisible && this.snapshot.layers[i].effectiveVisible);
+      this.selectedLayers = hiddenByPreview ? new Set(baseLayers.filter((layer, i) =>
+        layer.effectiveVisible || !this.snapshot.layers[i].effectiveVisible).map(layer => layer.uuid)) : undefined;
+    }
+    if (this.projectionLayers !== this.evaluatorLayers || this.projectionBindings !== this.shadowBindings) {
+      this.projections = createShadowVisibility(this.evaluatorLayers, this.shadowBindings);
+      this.projectionLayers = this.evaluatorLayers;
+      this.projectionBindings = this.shadowBindings;
     }
     this.evaluatorDirty = false;
     this.evaluatorSourceLayers = sourceLayers;
@@ -610,16 +628,17 @@ export class RigPanel {
       this.lastEvalParams &&
       paramSpecs.every(p => (solved[p.id] ?? p.default) === (this.lastEvalParams[p.id] ?? p.default)));
     if (!sameParams) {
-      frame = built.evaluator.evaluate(solved, {
+      const evaluated = built.evaluator.evaluate(solved, {
         applyPhysics: false,
         includeHiddenGeometry: includeHidden,
         readonlyBuffers: true,
       });
+      frame = this.projections.apply(evaluated, { enabled: this.shadowsEnabled, selected: this.selectedLayers });
       this.lastFrame = frame;
       this.lastEvalEvaluator = built.evaluator;
       this.lastEvalHidden = includeHidden;
       this.lastEvalParams = { ...solved };
-      this.syncLayerPanelState(built.baseLayers, frame);
+      this.syncLayerPanelState(built.baseLayers, evaluated);
     }
     this.renderer.renderFrame(frame, this.stage.canvasFrame(), built.baseLayers, this.snapshot.deformers.layerOverrides);
     this.renderOverlay();

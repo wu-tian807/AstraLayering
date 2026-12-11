@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { fromTaskPath, toTaskPathReal } from '../task-paths.ts';
 import { contactSheet, contactSheetLayout, escapeXml } from '../preview-layout.ts';
+import { shadowLayerIds, shadowUuid } from '../deformer/shadow-visibility.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
 import { layerPaths, matchesPath, stepPath, type readRig, type RigToolContext } from './rig-context.ts';
 
@@ -16,7 +17,7 @@ export type Rig = Awaited<ReturnType<typeof readRig>>;
 
 const origin = 'http://rig-preview.local';
 const modules = new Map([
-  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js'].map(name =>
+  ...['render.js', 'paint.js', 'evaluate.js', 'uv-grid.js', 'validate.js', 'glue.js', 'physics.js', 'shadow-visibility.js'].map(name =>
     ['/' + name, new URL('../deformer/' + name, import.meta.url)] as const),
   ...['three.module.js', 'three.core.js'].map(name =>
     ['/' + name, new URL(name, import.meta.resolve('three'))] as const),
@@ -27,8 +28,9 @@ const html = `<!doctype html><meta charset="utf-8">
 <script type="module">
 import { RigRenderer, createRigBitmap } from '/render.js';
 import { createRigEvaluator } from '/evaluate.js';
+import { createShadowVisibility } from '/shadow-visibility.js';
 try {
-  const { snapshot, forms, ids, selection, crop, size } = await (await fetch('/rig.json')).json();
+  const { snapshot, forms, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
   snapshot.forms = new Map(forms);
   const canvas = document.querySelector('canvas');
   const view = new RigRenderer(canvas);
@@ -39,12 +41,13 @@ try {
   view.setTextures(snapshot.canvas, new Map(bitmaps), snapshot.layers);
   const [x0, y0, right, bottom] = crop;
   const shown = new Set(selection);
+  const projections = createShadowVisibility(snapshot.layers, shadows);
   const evaluator = createRigEvaluator(snapshot);
   window.drawRig = params => {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
-    const frame = evaluator.evaluate(evaluator.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
-    for (const drawable of frame.drawables) if (!shown.has(drawable.id)) drawable.visible = false;
+    const evaluated = evaluator.evaluate(evaluator.stabilize(params), { applyPhysics: false, includeHiddenGeometry: true, readonlyBuffers: true });
+    const frame = projections.apply(evaluated, { selected: shown });
     view.renderFrame(frame, { x0, y0, width: right - x0, height: bottom - y0 }, snapshot.layers, snapshot.deformers.layerOverrides);
     return {
       png: canvas.toDataURL('image/png').split(',')[1],
@@ -92,7 +95,7 @@ export function previewSize(crop: Bbox, size: number | Vec2 = 640): Vec2 {
   return dimensions;
 }
 
-export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?: string[]) {
+export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?: string[], shadows?: unknown) {
   const paths = layerPaths(snapshot), byId = new Map(snapshot.layers.map(l => [l.uuid, l]));
   function expand(tokens: string[] | undefined) {
     if (tokens === undefined) return new Set<string>();
@@ -110,15 +113,15 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
     }
     return ids;
   }
-  const visible = expand(only), excluded = expand(hidden);
+  const visible = expand(only), excluded = expand(hidden), projections = shadowLayerIds(shadows);
   return snapshot.layers.filter(layer => layer.nodeType === 'paintlayer' &&
-    (!only?.length || visible.has(layer.uuid)) && !excluded.has(layer.uuid)).map(layer => layer.uuid);
+    (!only?.length || visible.has(layer.uuid) || projections.has(shadowUuid(layer.uuid))) && !excluded.has(layer.uuid)).map(layer => layer.uuid);
 }
 
-export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal) {
+export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal, shadows?: unknown) {
   const textures = [...rig.textures.entries()];
   const payload = JSON.stringify({
-    snapshot: rig.snapshot, forms: [...rig.snapshot.forms], ids: textures.map(([id]) => id), selection, crop, size,
+    snapshot: rig.snapshot, forms: [...rig.snapshot.forms], ids: textures.map(([id]) => id), selection, crop, size, shadows,
   });
   signal.throwIfAborted();
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
