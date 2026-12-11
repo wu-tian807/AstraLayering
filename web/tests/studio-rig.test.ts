@@ -9,6 +9,7 @@ import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
+import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
@@ -216,6 +217,47 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(built.document, kraTaskPaths.characterShadowed);
   assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 0, ParamAngleY: 0 }).drawables.length, 1);
+});
+
+test('Studio and Cubism export select the same step03_angles/model and KRA while preserving export completion gate', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-export-parity-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'runs');
+  const project = join(dir, 'head-only');
+  const step = 'nine-axis/step03_angles/model';
+  const assembly = join(project, kraTaskPaths.characterAssembled);
+  const shadow = join(project, kraTaskPaths.characterShadowed);
+  await mkdir(join(assembly, '..'), { recursive: true });
+  await mkdir(join(shadow, '..'), { recursive: true });
+  await copyFile(contourKra, assembly);
+  await copyFile(contourKra, shadow);
+  await writeFile(join(project, 'run.json'), JSON.stringify({ version: 1, status: 'running', sections: {} }));
+  await saveStepSnapshot(project, step, initialAngleSnapshot([24, 20], []));
+
+  const runningRun: Parameters<typeof readCubismSources>[1] = {
+    version: 1, from: 'shadow', to: 'nine-axis', status: 'running', standard: false, jobs: 1,
+    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'running', updatedAt: '' } },
+  };
+  const studioBefore = await studioProject(project, 'head-only', dir);
+  assert.equal(studioBefore.rig.available, true);
+  assert.equal(studioBefore.rig.stepDir, step);
+  assert.equal(studioBefore.files.document.path, kraTaskPaths.characterAssembled);
+  await assert.rejects(
+    readCubismSources(project, runningRun),
+    /头部九轴路线缺少已完成的九轴模型或物理产物/,
+  );
+
+  await writeFile(join(project, step, '.completed'), '');
+  const exportAssembled = await readCubismSources(project, runningRun);
+  assert.equal(exportAssembled.document, join(project, studioBefore.files.document.path));
+  assert.equal(exportAssembled.rig?.parameters.bindings[0].id, 'headXY');
+
+  await writeFile(join(shadow, '..', '.completed'), '');
+  const studioAfter = await studioProject(project, 'head-only', dir);
+  const exportShadowed = await readCubismSources(project, runningRun);
+  assert.equal(studioAfter.rig.stepDir, step);
+  assert.equal(studioAfter.files.document.path, kraTaskPaths.characterShadowed);
+  assert.equal(exportShadowed.document, join(project, studioAfter.files.document.path));
 });
 
 test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluateRig while preserving parameter step/linear control', async t => {

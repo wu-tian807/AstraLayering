@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
+import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
@@ -241,4 +243,45 @@ test('normalizeDrawOrders preserves in-range values, prevents affine collisions,
   assert.equal(diagnostics.length, 1);
   assert.equal(diagnostics[0].code, 'DRAW_ORDER_COMPRESSED');
   assert.equal(diagnostics[0].severity, 'loss');
+});
+
+test('readCubismSources discovers nested step03_angles/model with completion gate and matching upstream KRA', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-rig-step03-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const step = 'nine-axis/step03_angles/model';
+  const face = randomUUID();
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${face}}" name="face/face_base" nodetype="paintlayer"/>
+  </layers></IMAGE></DOC>`;
+  const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
+  const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png });
+
+  const assembly = join(root, kraTaskPaths.characterAssembled);
+  const shadow = join(root, kraTaskPaths.characterShadowed);
+  await mkdir(join(assembly, '..'), { recursive: true });
+  await mkdir(join(shadow, '..'), { recursive: true });
+  await writeFile(assembly, kra);
+  await writeFile(shadow, kra);
+
+  const snapshot = initialAngleSnapshot([64, 64], parseRigCatalog(xml).layers);
+  await saveStepSnapshot(root, step, snapshot);
+
+  const runningHead: Parameters<typeof readCubismSources>[1] = {
+    version: 1, from: 'part-layering', to: 'nine-axis', status: 'running', standard: false, jobs: 1,
+    createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'running', updatedAt: '' } },
+  };
+  await assert.rejects(
+    readCubismSources(root, runningHead),
+    /头部九轴路线缺少已完成的九轴模型或物理产物/,
+  );
+
+  await writeFile(join(root, step, '.completed'), '');
+  const assembledSources = await readCubismSources(root, runningHead);
+  assert.equal(assembledSources.document, assembly);
+  assert.equal(assembledSources.rig?.parameters.bindings[0].id, 'headXY');
+
+  await writeFile(join(shadow, '..', '.completed'), '');
+  const shadowedSources = await readCubismSources(root, runningHead);
+  assert.equal(shadowedSources.document, shadow);
+  assert.equal(shadowedSources.rig?.parameters.bindings[0].id, 'headXY');
 });
