@@ -97,7 +97,8 @@ test('Step 03 exposes a model session and video branch, without executable round
   }
   const f = await fixture(t), steps = await listSteps(f.root, 'nine-axis');
   assert.deepEqual(steps.map(step => [step.id, step.session]), [
-    ['step01_video', false], ['step03_angles', false], ['step03_angles/model', true], ['step05_angle-xy', false],
+    ['step01_video', false], ['step03_angles', false], ['step03_angles/model', true],
+    [headMouseMappingStep, false], ['step05_angle-xy', false],
   ]);
   const before = await snapshot(f.root);
   await assert.rejects(f.act('step03_angles/model/up', 'retry'), Error);
