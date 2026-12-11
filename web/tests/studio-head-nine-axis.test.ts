@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
@@ -17,7 +17,7 @@ async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-test('head visibility naming convention matches top-level components and disables incomplete presets', () => {
+test('head visibility matches top-level components and excludes the neck from every preset', () => {
   const layers = [
     { id: 'g-face', uuid: '{g-face}', name: '投影裁切 / 脸底', parentId: null, group: true, mask: false, visible: true, type: 'grouplayer' },
     { id: 'sh-hair', uuid: '{sh-hair}', name: '投影 / 银色贴脸发 → 左颊', parentId: 'g-face', group: false, mask: false, visible: true, type: 'paintlayer' },
@@ -30,41 +30,40 @@ test('head visibility naming convention matches top-level components and disable
     { id: 'neck-band', uuid: '{neck-band}', name: '098  neck_band', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
     { id: 'hair', uuid: '{hair}', name: '00 hair/bangs/lock_left', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
     { id: 'body', uuid: '{body}', name: 'body/torso', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
+    { id: 'clip', uuid: '{clip}', name: 'head_accessories/hair_clip', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
   ];
 
   const byId = new Map(layers.map(l => [l.id, l]));
   assert.equal(classifyHeadComponent(layers[1], byId), null);
   assert.equal(classifyHeadComponent(layers[2], byId), 'face');
   assert.equal(classifyHeadComponent(layers[5], byId), 'face');
-  assert.equal(classifyHeadComponent(layers[7], byId), 'neck');
+  assert.equal(classifyHeadComponent(layers[7], byId), null);
   assert.equal(classifyHeadComponent(layers[8], byId), null);
   assert.equal(classifyHeadComponent(layers[9], byId), 'hair');
   assert.equal(classifyHeadComponent(layers[10], byId), null);
 
   const analysis = analyzeHeadVisibility(layers);
-  const byPreset = Object.fromEntries(analysis.presets.map(p => [p.id, p]));
-  assert.equal(byPreset['face-neck'].available, true);
-  assert.equal(byPreset['face-neck-hair'].available, true);
-  assert.equal(byPreset['face-neck-hair-accessories'].available, false);
-  assert.deepEqual(byPreset['face-neck-hair-accessories'].missing, ['head_accessories']);
+  for (const preset of analysis.presets) {
+    assert.equal(preset.available, true);
+    assert.equal(buildPresetVisibilityMap(layers, preset.id)?.get('neck'), false, preset.id);
+  }
 
-  const map = buildPresetVisibilityMap(layers, 'face-neck')!;
+  const map = buildPresetVisibilityMap(layers, 'face')!;
   assert.equal(map.get('g-face'), true, 'ancestor group of face stays visible');
   assert.equal(map.get('face-base'), true);
-  assert.equal(map.get('sh-hair'), false, 'hair shadow on face is hidden in face+neck isolation');
+  assert.equal(map.get('sh-hair'), false, 'hair shadow on face is hidden in face isolation');
   assert.equal(map.get('g-eye'), true);
   assert.equal(map.get('eye-mask'), true, 'transparencymask stays intact');
   assert.equal(map.get('eye-iris'), true);
-  assert.equal(map.get('g-neck'), true);
-  assert.equal(map.get('neck'), true);
-  assert.equal(map.get('neck-band'), false, 'neck_band does not false-match neck');
+  assert.equal(map.get('g-neck'), false);
+  assert.equal(map.get('neck-band'), false);
   assert.equal(map.get('hair'), false);
   assert.equal(map.get('body'), false);
 
-  assert.equal(buildPresetVisibilityMap(layers, 'face-neck-hair-accessories'), null);
+  assert.equal(buildPresetVisibilityMap(layers, 'face-hair-accessories')?.get('clip'), true);
 });
 
-test('head visibility disables all presets when neck is absent and supports nested group components', () => {
+test('head visibility supports nested groups and enables presets without a neck layer', () => {
   const layers = [
     { id: 'grp-face', uuid: '{grp-face}', name: 'face', parentId: null, group: true, mask: false, visible: true, type: 'grouplayer' },
     { id: 'leaf-skin', uuid: '{leaf-skin}', name: 'face_base', parentId: 'grp-face', group: false, mask: false, visible: true, type: 'paintlayer' },
@@ -72,8 +71,12 @@ test('head visibility disables all presets when neck is absent and supports nest
   ];
   const analysis = analyzeHeadVisibility(layers);
   assert.equal(analysis.byComponent.get('face')?.has('leaf-skin'), true);
-  assert.equal(analysis.presets.every(p => !p.available), true);
-  assert.deepEqual(analysis.presets[0].missing, ['neck']);
+  const byPreset = Object.fromEntries(analysis.presets.map(p => [p.id, p]));
+  assert.equal(byPreset.face.available, true);
+  assert.equal(byPreset['face-hair'].available, true);
+  assert.equal(byPreset['face-hair-accessories'].available, false);
+  assert.deepEqual(byPreset['face-hair-accessories'].missing, ['head_accessories']);
+  assert.equal(buildPresetVisibilityMap(layers, 'face-hair-accessories'), null);
 });
 
 async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }: { includeAccessories: boolean }) {
@@ -162,7 +165,7 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
   }, null, 2));
   await writeFile(join(rigStep, '.completed'), '');
 
-  return { root, dir, project };
+  return { root, dir, project, rigStep };
 }
 
 test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibility presets while Model Parameters stays slider-only', async t => {
@@ -187,36 +190,38 @@ test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibilit
   assert.equal(await page.locator('#head-nine-axis-workspace #rig-pad').isVisible(), true);
 
   // Verify disabled rule: head_accessories missing -> preset 3 disabled, presets 1 & 2 enabled
-  const btn1 = page.locator('[data-head-visibility="face-neck"]');
-  const btn2 = page.locator('[data-head-visibility="face-neck-hair"]');
-  const btn3 = page.locator('[data-head-visibility="face-neck-hair-accessories"]');
+  const btn1 = page.locator('[data-head-visibility="face"]');
+  const btn2 = page.locator('[data-head-visibility="face-hair"]');
+  const btn3 = page.locator('[data-head-visibility="face-hair-accessories"]');
+  await page.locator('[data-head-visibility="face"][aria-pressed="true"]').waitFor();
   assert.equal(await btn1.isDisabled(), false);
   assert.equal(await btn2.isDisabled(), false);
   assert.equal(await btn3.isDisabled(), true);
 
-  // Hide hair manually first so we can verify cancel restores exact prior visibility
+  // Cancel the automatic preset, then hide hair manually to set a custom baseline.
+  await btn1.click();
   const hairEye = page.locator('[data-layer="{hair-1}"], [data-layer="hair-1"]').first().locator('[data-eye]');
   await hairEye.click();
   await page.waitForFunction(() => (window as any).studioDiagnostics().layerStates.find((l: any) => l.name === 'hair/bangs')?.visible === false);
 
-  // Activate preset 1 (face + neck)
+  // Activate preset 1 (face)
   await btn1.click();
   assert.equal(await btn1.getAttribute('aria-pressed'), 'true');
   assert.equal(await btn2.getAttribute('aria-pressed'), 'false');
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics();
     const byName = Object.fromEntries(d.layerStates.map((l: any) => [l.name, l.visible]));
-    return byName['face/face_base'] === true && byName['neck'] === true && byName['hair/bangs'] === false && byName['body/torso'] === false;
+    return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === false && byName['body/torso'] === false;
   });
 
-  // Switch mutually exclusively to preset 2 (face + neck + hair)
+  // Switch mutually exclusively to preset 2 (face + hair)
   await btn2.click();
   assert.equal(await btn1.getAttribute('aria-pressed'), 'false');
   assert.equal(await btn2.getAttribute('aria-pressed'), 'true');
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics();
     const byName = Object.fromEntries(d.layerStates.map((l: any) => [l.name, l.visible]));
-    return byName['face/face_base'] === true && byName['neck'] === true && byName['hair/bangs'] === true && byName['body/torso'] === false;
+    return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
   });
 
   // Click active preset 2 again to cancel -> restores exact pre-preset visibility (body=true, hair=false)
@@ -234,4 +239,61 @@ test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibilit
   const bodyEye = page.locator('[data-layer="{body-1}"], [data-layer="body-1"]').first().locator('[data-eye]');
   await bodyEye.click();
   assert.equal(await btn1.getAttribute('aria-pressed'), 'false');
+});
+
+test('workflow and Studio use the same automatic head visibility as new rig steps become available', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(20_000);
+  const f = await makeStudioHeadFixture(t, { includeAccessories: true });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  const studioPage = await openPage(t);
+  if (!studioPage) return;
+  studioPage.setDefaultTimeout(20_000);
+  await Promise.all([
+    page.goto(`${url}/?name=head-demo&page=preview&stage=6`),
+    studioPage.goto(`${url}/studio?project=head-demo&workspace=head-nine-axis`),
+  ]);
+  const flow = page.locator('[data-head-preview]');
+  const studio = studioPage.locator('#head-visibility-controls');
+  const active = '[data-head-visibility][aria-pressed="true"]';
+  const autoFace = '[data-head-visibility="face"][aria-pressed="true"]';
+  await Promise.all([flow.locator(autoFace).waitFor(), studio.locator(autoFace).waitFor()]);
+
+  const headCanvas = flow.locator('canvas');
+  const pixel = async () => {
+    const image = sharp(await headCanvas.screenshot());
+    const { width, height } = await image.metadata();
+    return [...await image.extract({ left: Math.floor(width / 2), top: Math.floor(height / 2), width: 1, height: 1 }).raw().toBuffer()].slice(0, 3);
+  };
+  assert.deepEqual(await pixel(), [255, 224, 204], 'workflow renders the isolated face');
+  await flow.locator('[data-head-visibility="face-hair"]').click();
+  assert.deepEqual(await pixel(), [51, 68, 102], 'workflow renders hair when selected');
+  await page.waitForResponse(response => response.url().includes('/api/studio/project?') && response.ok());
+  assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
+
+  // Preserve the manual selection on the same revision in Studio too.
+  await studio.locator('[data-head-visibility="face-hair-accessories"]').click();
+  await studioPage.locator('#refresh-project').click();
+  assert.equal(await studio.locator(active).getAttribute('data-head-visibility'), 'face-hair-accessories');
+
+  const hairStep = join(f.project, 'nine-axis', 'step07_hair');
+  const pendingStep = join(f.root, 'pending-hair');
+  await cp(f.rigStep, pendingStep, { recursive: true, preserveTimestamps: true });
+  const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
+    new URL(response.url()).searchParams.get('step') === 'nine-axis/step07_hair');
+  await rename(pendingStep, hairStep);
+  const response = await hairSnapshot;
+  assert.ok(response.ok(), await response.text());
+  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step07_hair' }).waitFor(),
+    studio.locator('[data-head-visibility="face-hair"][aria-pressed="true"]').waitFor()]);
+  assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
+  await studioPage.waitForFunction(() => (window as any).studioDiagnostics().layerStates.some((layer: any) =>
+    layer.name === 'neck' && !layer.visible));
+
+  await flow.locator('[data-head-visibility="face"]').click();
+  const href = await flow.locator('[data-head-studio]').getAttribute('href');
+  assert.equal(new URL(href!, url).searchParams.get('headVisibility'), 'face');
+  await flow.locator('[data-head-studio]').click();
+  await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
 });

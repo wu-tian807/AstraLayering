@@ -5,11 +5,7 @@ import { presentationPlan } from './presentation.js';
 import { LayerPanel } from "./layer-panel.js";
 import { SurfacePreview } from "./surface-preview.js";
 import { normalizeLayerUuid, stateKey } from "./layer-model.js";
-import {
-  HEAD_COMPONENT_LABELS,
-  analyzeHeadVisibility,
-  buildPresetVisibilityMap,
-} from "./head-visibility.js";
+import { HeadVisibility, headVisibilityButtons } from "./head-visibility.js";
 import { openDocument } from "./document-loader.js";
 import { ProjectionPanel } from './projection-panel.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
@@ -61,53 +57,46 @@ const pageLifetime = new AbortController();
 let surfaces, projections, rig, motionPreview, layers;
 let projectionEditing = false;
 let plan = presentationPlan({});
-const headVisibility = { activeId: null, saved: null };
-function clearHeadVisibility() {
-  headVisibility.activeId = null;
-  headVisibility.saved = null;
+const headVisibility = new HeadVisibility();
+const headVisibilityControls = $('#head-visibility-controls');
+headVisibilityControls.innerHTML = headVisibilityButtons();
+let appliedHeadVisibility = null;
+let linkedHeadVisibility = requested.get('headVisibility');
+function restoreHeadVisibility() {
+  const applied = appliedHeadVisibility;
+  appliedHeadVisibility = null;
+  if (applied && applied.epoch === layers.epoch) layers.applyVisibilityMap(applied.saved);
 }
 function syncHeadVisibility() {
-  const analysis = analyzeHeadVisibility(layers?.layers ?? []);
-  const byId = new Map(analysis.presets.map(item => [item.id, item]));
-  if (headVisibility.activeId && !byId.get(headVisibility.activeId)?.available) {
-    clearHeadVisibility();
+  const ownsLayers = rigReady() && layers?.owner?.docId === rig.docId;
+  if (ownsLayers) {
+    const headStep = rig.stepDir?.startsWith('nine-axis/') ? rig.stepDir
+      : state.source.project.rigSteps?.find(step => step.startsWith('nine-axis/'));
+    headVisibility.update(layers.layers, headStep);
   }
-  const canToggle = !!(layers?.editable && !state.busy && !state.layerBusy);
-  for (const button of document.querySelectorAll('[data-head-visibility]')) {
-    const preset = byId.get(button.dataset.headVisibility);
-    const available = !!preset?.available;
-    const active = available && headVisibility.activeId === preset.id;
-    button.disabled = !available || !canToggle;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-    button.title = !preset
-      ? ''
-      : available
-        ? active
-          ? '再次点击恢复原图层显隐'
-          : `在内存中${preset.label}`
-        : `缺少图层组件：${preset.missing.map(c => HEAD_COMPONENT_LABELS[c]).join('、')}`;
+  const canToggle = !!(ownsLayers && state.workspace === 'head-nine-axis' && plan.mesh &&
+    layers.editable && !state.busy && !state.layerBusy);
+  if (canToggle && linkedHeadVisibility && headVisibility.presets.some(preset => preset.available)) {
+    headVisibility.select(linkedHeadVisibility === 'all' ? null : linkedHeadVisibility);
+    linkedHeadVisibility = null;
+    const url = new URL(location.href);
+    url.searchParams.delete('headVisibility');
+    history.replaceState(null, '', url);
   }
-  return analysis;
-}
-function toggleHeadVisibility(presetId) {
-  if (!layers?.editable || state.busy || state.layerBusy) return;
-  if (headVisibility.activeId === presetId) {
-    const saved = headVisibility.saved;
-    clearHeadVisibility();
-    if (saved) layers.applyVisibilityMap(saved);
-    syncHeadVisibility();
-    return;
+  headVisibility.syncButtons(headVisibilityControls, canToggle, id => {
+    if (headVisibility.toggle(id)) syncHeadVisibility();
+  });
+  if (!canToggle) return;
+  const id = headVisibility.activeId;
+  if (!id) {
+    if (appliedHeadVisibility) restoreHeadVisibility();
+  } else if (appliedHeadVisibility?.id !== id || appliedHeadVisibility.rows !== layers.layers) {
+    const saved = layers.captureVisibilityMap();
+    for (const [uuid, visible] of appliedHeadVisibility?.saved ?? []) saved.set(uuid, visible);
+    const map = headVisibility.visibilityMap(saved);
+    appliedHeadVisibility = { id, saved, epoch: layers.epoch, rows: layers.layers };
+    if (map) layers.applyVisibilityMap(map);
   }
-  const analysis = analyzeHeadVisibility(layers.layers);
-  const preset = analysis.presets.find(item => item.id === presetId);
-  if (!preset?.available) return;
-  if (!headVisibility.saved) headVisibility.saved = layers.captureVisibilityMap();
-  const nextMap = buildPresetVisibilityMap(layers.layers, presetId, headVisibility.saved);
-  if (!nextMap) return;
-  headVisibility.activeId = presetId;
-  layers.applyVisibilityMap(nextMap);
-  syncHeadVisibility();
 }
 function toast(message) {
   if (pageState !== 'active') return;
@@ -617,8 +606,9 @@ layers = new LayerPanel({
   gpu: () => plan.backend === 'rig' ? rig?.view : null,
   canEdit: () => plan.colorLayers && !surfaces?.active,
   manualEdit() {
-    if (headVisibility.activeId) {
-      clearHeadVisibility();
+    if (appliedHeadVisibility) {
+      headVisibility.select(null);
+      appliedHeadVisibility = null;
       syncHeadVisibility();
     }
   },
@@ -917,7 +907,11 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     }
     state.waitingProject = null;
     source.docId ??= Symbol("document");
-    if (source.docId !== state.source?.docId) { followInput.stop(); clearHeadVisibility(); }
+    if (source.docId !== state.source?.docId) {
+      followInput.stop();
+      appliedHeadVisibility = null;
+      if (!source.project || source.project.folder !== state.source?.project?.folder) headVisibility.reset();
+    }
     source.layerKey = "baseline";
     source.originalColor = source.color;
     source.savedLayers = source.layers;
@@ -958,7 +952,8 @@ function closeDiscovery() {
 }
 $("#close-document").onclick = () => {
   closeDiscovery();
-  clearHeadVisibility();
+  headVisibility.reset();
+  appliedHeadVisibility = null;
   surfaces.clear();
   layers.clear();
   state.generation++;
@@ -1257,14 +1252,12 @@ for (const el of document.querySelectorAll('#open-task, [data-open-task]')) el.o
 $('#project-base-choose').onclick = () => void chooseProjectBase();
 $('#project-base-reset').onclick = () => { setProjectBase(''); void chooseProject(); };
 $("#retry-project").onclick = $("#refresh-project").onclick = () => void discovery.refresh();
-for (const button of document.querySelectorAll('[data-head-visibility]')) button.onclick = () => {
-  toggleHeadVisibility(button.dataset.headVisibility);
-};
 for (const button of document.querySelectorAll('[data-workspace]')) button.onclick = () => {
   const workspace = button.dataset.workspace;
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
   selectTool('move');
   state.workspace = workspace;
+  if (workspace !== 'head-nine-axis' && appliedHeadVisibility) restoreHeadVisibility();
   if (workspace !== 'lighting' && (surfaces.active || surfaces.fetchController)) surfaces.close();
   const u = new URL(location.href); u.searchParams.set('workspace', workspace); history.replaceState(null, '', u);
   sync();
@@ -1342,7 +1335,7 @@ window.studioDiagnostics = () => ({
   workspace: state.workspace,
   headVisibility: {
     activeId: headVisibility.activeId,
-    presets: analyzeHeadVisibility(layers.layers).presets.map(({ id, available, missing }) => ({ id, available, missing })),
+    presets: headVisibility.presets.map(({ id, available, missing }) => ({ id, available, missing })),
   },
   previewMode: state.source?.project?.previewMode,
   previewDraft: !!state.source?.project?.previewDraft,

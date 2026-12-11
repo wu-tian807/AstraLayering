@@ -1,25 +1,91 @@
 import { normalizeLayerUuid } from './layer-model.js';
 
-export const HEAD_VISIBILITY_COMPONENTS = ['face', 'neck', 'hair', 'head_accessories'];
+export const HEAD_VISIBILITY_COMPONENTS = ['face', 'hair', 'head_accessories'];
 
 export const HEAD_COMPONENT_LABELS = {
   face: '脸 (face)',
-  neck: '脖子 (neck)',
   hair: '头发 (hair)',
   head_accessories: '头饰 (head_accessories)',
 };
 
 export const HEAD_VISIBILITY_PRESETS = [
-  { id: 'face-neck', label: '只显示脸 + 脖子', components: ['face', 'neck'] },
-  { id: 'face-neck-hair', label: '只显示脸 + 脖子 + 头发', components: ['face', 'neck', 'hair'] },
+  { id: 'face', label: '只显示脸', components: ['face'] },
+  { id: 'face-hair', label: '只显示脸 + 头发', components: ['face', 'hair'] },
   {
-    id: 'face-neck-hair-accessories',
-    label: '只显示脸 + 脖子 + 头发 + 头饰',
-    components: ['face', 'neck', 'hair', 'head_accessories'],
+    id: 'face-hair-accessories',
+    label: '只显示脸 + 头发 + 头饰',
+    components: ['face', 'hair', 'head_accessories'],
   },
 ];
 
 const COMPONENT_SET = new Set(HEAD_VISIBILITY_COMPONENTS);
+const presetIndex = id => HEAD_VISIBILITY_PRESETS.findIndex(preset => preset.id === id);
+
+export function headVisibilityButtons() {
+  return HEAD_VISIBILITY_PRESETS.map(({ id, label }) =>
+    `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${label}</button>`).join('');
+}
+
+// Both previews apply the same selection. The saved model step supplies the
+// automatic default because the KRA already contains artwork for later steps.
+export class HeadVisibility {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.layers = null;
+    this.presets = [];
+    this.activeId = null;
+    this.automaticId = null;
+  }
+
+  update(layers, stepDir) {
+    if (this.layers !== layers) {
+      this.layers = layers;
+      this.presets = analyzeHeadVisibility(layers).presets;
+    }
+    const step = Number(/^nine-axis\/step(\d\d)_/.exec(stepDir)?.[1]);
+    const limit = step >= 8 ? 2 : step >= 7 ? 1 : step >= 3 ? 0 : -1;
+    const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;
+    const previous = this.automaticId;
+    const lostSelection = this.activeId && !this.presets.some(preset => preset.available && preset.id === this.activeId);
+    if (presetIndex(latest) > presetIndex(previous) || lostSelection || (this.activeId === previous && latest !== previous)) {
+      this.activeId = latest;
+    }
+    this.automaticId = latest;
+  }
+
+  select(id) {
+    if (id !== null && !this.presets.some(preset => preset.available && preset.id === id)) return false;
+    this.activeId = id;
+    return true;
+  }
+
+  toggle(id) {
+    return this.select(id === this.activeId ? null : id);
+  }
+
+  visibilityMap(baseline = null) {
+    return this.activeId ? buildPresetVisibilityMap(this.layers, this.activeId, baseline) : null;
+  }
+
+  syncButtons(root, enabled, toggle) {
+    if (!root) return;
+    const byId = new Map(this.presets.map(preset => [preset.id, preset]));
+    for (const button of root.querySelectorAll('[data-head-visibility]')) {
+      const preset = byId.get(button.dataset.headVisibility);
+      const active = !!preset?.available && this.activeId === preset.id;
+      button.disabled = !enabled || !preset?.available;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.title = !preset ? '' : preset.available
+        ? active ? '再次点击恢复原图层显隐' : preset.label
+        : `缺少图层组件：${preset.missing.map(c => HEAD_COMPONENT_LABELS[c]).join('、')}`;
+      button.onclick = () => toggle(button.dataset.headVisibility);
+    }
+  }
+}
 
 function normalizedRoot(name) {
   const cleaned = String(name ?? '').trim().replace(/^\d+(?:\.\d+)?\s+/, '');
@@ -38,7 +104,7 @@ export function layerVisibilityKey(layer) {
 
 /**
  * Classify a content layer into one of the standard top-level head components
- * purely by part-layering naming convention (face / neck / hair / head_accessories).
+ * purely by part-layering naming convention (face / hair / head_accessories).
  */
 export function classifyHeadComponent(layer, byId = null) {
   if (!layer || layer.group || layer.mask) return null;

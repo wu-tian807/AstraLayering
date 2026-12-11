@@ -12,7 +12,8 @@ import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs, headPointerPosition } from './head-motion.js';
 
 import { defaultTrackingInputs } from './studio/nine-axis-follow.js';
-import { rigPaintLayers } from './studio/layer-model.js';
+import { applyBaseLayersToSnapshot, rigPaintLayers } from './studio/layer-model.js';
+import { HeadVisibility } from './studio/head-visibility.js';
 
 /**
  * Lightweight inline Cubism v3 preview canvas for workbench workflow cards.
@@ -21,10 +22,12 @@ import { rigPaintLayers } from './studio/layer-model.js';
 export class RigPreview {
   constructor(sectionPrefix = null) {
     this.sectionPrefix = sectionPrefix;
+    this.headVisibility = sectionPrefix === 'nine-axis' ? new HeadVisibility() : null;
     this.folder = null;
     this.version = null;
     this.stepDir = null;
     this.snapshot = null;
+    this.renderLayers = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
@@ -71,6 +74,7 @@ export class RigPreview {
     this.raf = 0;
     this.snapshot = null;
     this.evaluator = null;
+    this.renderLayers = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
@@ -78,6 +82,7 @@ export class RigPreview {
     this.stepDir = null;
     this.available = false;
     this.renderer?.disposeMeshes();
+    this.syncHeadVisibility();
     if (this.panel) {
       this.panel.dataset.model = 'pending';
       const note = this.panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
@@ -96,10 +101,15 @@ export class RigPreview {
 
   async update(panel, folder) {
     this.panel = panel ?? null;
-    if (!panel || !folder) {
+    if (folder && folder !== this.folder) {
+      this.folder = folder;
+      this.headVisibility?.reset();
       this.clear();
-      return;
+    } else if (!panel || !folder) {
+      this.clear();
     }
+    if (!panel || !folder) return;
+    this.syncHeadVisibility();
     const slot = panel.querySelector('canvas');
     if (slot) {
       if (this.canvas && this.renderer && slot !== this.canvas) {
@@ -145,6 +155,7 @@ export class RigPreview {
         panel.dataset.model = 'available';
         const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
         if (note) note.textContent = `预览就绪 · ${matchingStep}`;
+        this.syncHeadVisibility();
         this.wake();
         return;
       }
@@ -170,7 +181,20 @@ export class RigPreview {
       if (epoch !== this.epoch) return;
 
       this.snapshot = { canvas: data.canvas, layers: data.layers, deformers, parameters, forms };
-      this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(data.layers) });
+      if (this.headVisibility) {
+        const rows = data.layers.map(layer => ({
+          id: layer.uuid,
+          uuid: layer.uuid,
+          name: layer.name,
+          parentId: layer.parentUuid,
+          type: layer.nodeType,
+          group: layer.nodeType === 'grouplayer',
+          mask: layer.nodeType.endsWith('mask'),
+          visible: layer.visible,
+        }));
+        this.headVisibility.update(rows, matchingStep);
+      }
+      this.applyHeadVisibility();
       this.physicsRuntime = data.physics
         ? createPhysicsRuntime(validatePhysics(data.physics, parameters), parameters)
         : null;
@@ -188,6 +212,7 @@ export class RigPreview {
       this.stepDir = matchingStep;
       this.version = data.version;
       this.available = true;
+      this.syncHeadVisibility();
       panel.dataset.model = 'available';
       const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
       if (note) note.textContent = `预览就绪 · ${matchingStep}`;
@@ -201,6 +226,31 @@ export class RigPreview {
         for (const bmp of decodedBitmaps) bmp?.close?.();
         decodedBitmaps.length = 0;
       }
+    }
+  }
+
+  applyHeadVisibility() {
+    const layers = this.snapshot.layers;
+    const map = this.headVisibility?.visibilityMap();
+    this.renderLayers = map
+      ? applyBaseLayersToSnapshot(layers, [...map].map(([uuid, visible]) => ({ uuid, visible })))
+      : layers;
+    this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(this.renderLayers) });
+  }
+
+  syncHeadVisibility() {
+    if (!this.headVisibility || !this.panel) return;
+    this.headVisibility.syncButtons(this.panel, this.available, id => {
+      if (!this.available || !this.headVisibility.toggle(id)) return;
+      this.applyHeadVisibility();
+      this.syncHeadVisibility();
+      this.wake();
+    });
+    const link = this.panel.querySelector('[data-head-studio]');
+    if (link && this.available) {
+      const url = new URL(link.href);
+      url.searchParams.set('headVisibility', this.headVisibility.activeId ?? 'all');
+      link.href = url.href;
     }
   }
 
@@ -259,7 +309,7 @@ export class RigPreview {
       physicsRuntime: this.physicsRuntime ?? undefined,
       readonlyBuffers: true,
     });
-    this.renderer.renderFrame(frame, null, this.snapshot.layers, overrides);
+    this.renderer.renderFrame(frame, null, this.renderLayers, overrides);
     if (this.physicsRuntime || this.vtubeMapper) this.wake();
   }
 }
