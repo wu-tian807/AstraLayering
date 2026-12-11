@@ -1,4 +1,4 @@
-import { nineAxisAngleRounds, nineAxisHairRounds } from './nine-axis.ts';
+import { nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
 import { bodyNineAxisRounds } from './body-nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
@@ -33,12 +33,9 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'shadow', step: 'step01_normal-depth' },
   { section: 'nine-axis', step: 'step01_video', references: ['angles.json'] },
   { section: 'nine-axis', step: 'step02_frames', required: ['extract_video_frame'] },
-  { section: 'nine-axis', step: 'step03_angles', mainContinuation: nineAxisAngleRounds.slice(1),
+  { section: 'nine-axis', step: 'step03_angles', mainContinuation: nineAxisModelRounds.slice(1),
     required: ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig',
       'trace_alpha_contour', 'edit_contour_svg', 'edit_angle_keyforms'] },
-  { section: 'nine-axis', step: 'step03_angles/video', promptGroups: ['left-up', 'left-down'] },
-  { section: 'nine-axis', step: 'step04_frames', required: ['extract_video_frame'] },
-  { section: 'nine-axis', step: 'step05_angle-xy', required: ['preview_svg'] },
   { section: 'nine-axis', step: 'step06_jaw-line', required: ['krita'] },
   { section: 'nine-axis', step: 'step07_hair', mainContinuation: nineAxisHairRounds.slice(1), required: ['krita'] },
   { section: 'nine-axis', step: 'step08_head-accessories', required: ['krita'] },

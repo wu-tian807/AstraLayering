@@ -78,14 +78,11 @@ export const sectionSteps = [
   [{ ...step('step01', 'Live2D 蒙版', 'pending'), processDirectory: 'shadow/step01_mask' }],
   [step('step01_video', '单轴视频生成', 'pending'),
     step('step02_frames', '单轴参考帧', 'pending'),
-    { ...step('step03_angles', '单轴模型与斜角视频', 'pending', [
-      { ...step('step03_angles/model', '单轴模型', 'pending'),
-        rounds: ['left', 'up', 'down'].map(id => ({ id, title: { left: '左右转头', up: '抬头', down: '低头' }[id], status: 'pending' })) },
-      step('step03_angles/video', '斜角视频生成', 'pending'),
-    ], '单轴模型在同一会话内分三轮制作，完成后合成斜角。'), childrenMode: 'parallel' },
-    step('step04_mouse-mapping', '鼠标映射', 'pending', [], '根据单轴模型的 X/Y 范围生成全幅鼠标映射。'),
-    step('step04_frames', '斜角参考帧', 'pending', [], '使用 Step03 保存的斜角视频。'),
-    step('step05_angle-xy', '斜角模型', 'pending'),
+    { ...step('step03_angles', '头部二维模型', 'pending', [], '同一会话制作单轴和斜角，并检查整个二维参数表。'),
+      processDirectory: 'nine-axis/step03_angles/model',
+      rounds: Object.entries({ left: '左右转头', up: '抬头', down: '低头', xy: '二维关键形' })
+        .map(([id, title]) => ({ id, title, status: 'pending' })) },
+    step('step04_mouse-mapping', '鼠标映射', 'pending', [], '根据头部模型的 X/Y 范围生成全幅鼠标映射。'),
     step('step06_jaw-line', '下颌与颈部衔接', 'pending'),
     { ...step('step07_hair', '头发制作', 'pending', [], '制作左右转头，每轮保存后可查看累计效果。'),
       rounds: ['front', 'side', 'back', 'remaining'].map(id => ({ id, title: { front: '前发', side: '侧发', back: '后发', remaining: '其余头发' }[id], status: 'pending' })) },
@@ -167,17 +164,13 @@ const nineFrameArtifacts = (stepId, names) => [...names.flatMap(name => [image(`
 stepArtifacts.push({
   step01_video: ['left', 'up', 'down'].map(name => video(`nine-axis/step01_video/${name}.mp4`, `${viewName(name)}视频`)),
   step02_frames: nineFrameArtifacts('step02_frames', ['left', 'up', 'down']),
-  step03_angles: [],
-  'step03_angles/model': [
+  step03_angles: [
     file('nine-axis/step03_angles/model/deformers.json', '变形器'),
     file('nine-axis/step03_angles/model/parameters.json', '参数与绑定'),
     file('nine-axis/step03_angles/model/forms/head-xy.json', '头部关键形'),
     file('nine-axis/step03_angles/model/notes.md', '制作说明'),
   ],
-  'step03_angles/video': ['left-up', 'left-down'].map(name => video(`nine-axis/step03_angles/video/${name}.mp4`, `${viewName(name)}视频`)),
   'step04_mouse-mapping': [file('nine-axis/step04_mouse-mapping/vtube.json', '鼠标随动映射')],
-  step04_frames: nineFrameArtifacts('step04_frames', ['left-up', 'left-down']),
-  'step05_angle-xy': [file('nine-axis/step05_angle-xy/deformers.json', '斜角模型')],
   'step06_jaw-line': [file('nine-axis/step06_jaw-line/deformers.json', '脸部九轴模型'), image('nine-axis/step06_jaw-line/character-nine-axis.png', '合成图'), file('nine-axis/step06_jaw-line/character-nine-axis.kra', '分层 KRA'), file('nine-axis/step06_jaw-line/notes.md', '制作说明')],
   'step07_hair': [file('nine-axis/step07_hair/deformers.json','头发累计模型'),file('nine-axis/step07_hair/character-nine-axis.kra','分层 KRA'),file('nine-axis/step07_hair/notes.md','制作说明')],
   'step08_head-accessories': [file('nine-axis/step08_head-accessories/deformers.json','头部累计模型'),file('nine-axis/step08_head-accessories/character-nine-axis.kra','分层 KRA'),file('nine-axis/step08_head-accessories/notes.md','制作说明')],

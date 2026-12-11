@@ -17,7 +17,8 @@ async function put(path: string, value: string) {
   await mkdir(dirname(path), { recursive: true }); await writeFile(path, value);
 }
 
-for (const step of ['step02_frames', 'step04_frames'] as const) test(`${step} 单独选帧的会话归属本步，现有恢复可清除它并保留参考帧`, async t => {
+test('Step02 单独选帧的会话归属本步，现有恢复可清除它并保留参考帧', async t => {
+  const step = 'step02_frames';
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-sessions-')), previous = knowledgeDirectory();
   t.after(async () => { useKnowledge(previous); await rm(root, { recursive: true, force: true }); });
   const section = join(root, 'case/nine-axis'), knowledge = join(root, 'knowledge'), output = join(section, step);
@@ -26,8 +27,8 @@ for (const step of ['step02_frames', 'step04_frames'] as const) test(`${step} �
   await put(join(knowledge,'head-nine-axis',step,'agent.json'),JSON.stringify({main:{initial:['prompts/main.md'],tools:[]}}));
   await put(join(knowledge,'head-nine-axis',step,'prompts/main.md'),'choose frames');
   await put(join(output,'.running'),'');
-  const names=step==='step02_frames'?['left','up','down']:['left-up','left-down'];
-  const videos=join(section,step==='step02_frames'?'step01_video':'step03_angles/video');
+  const names=['left','up','down'];
+  const videos=join(section,'step01_video');
   for (const view of names) await put(join(videos, view + '.mp4'), 'fixture video');
   const png=await sharp({create:{width:4,height:4,channels:3,background:'#888'}}).png().toBuffer();
   const agents={
@@ -42,7 +43,7 @@ for (const step of ['step02_frames', 'step04_frames'] as const) test(`${step} �
       }, async close() {},
     };},
   };
-  await createFramesHead(agents,async()=>[],step,undefined,section)(output,'choose frames');
+  await createFramesHead(agents,async()=>[],undefined,section)(output,'choose frames');
   assert.equal((await readStepSession(section,step))?.threadId,'frames-thread');
   assert.equal(await readStepSession(section,step+'/frames'),undefined);
   await applyStepAction({name:'case',dir:root,section:'nine-axis',step,action:'resume'});

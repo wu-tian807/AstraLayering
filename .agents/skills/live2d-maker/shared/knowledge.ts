@@ -224,8 +224,8 @@ export function stepKnowledge(section: string, step: string, root = knowledgeDir
     },
     // agent.json decides which provided tools the agent sees and in what
     // order. Descriptions resolve step -> section -> shared -> provided tool.
-    tools<T extends FunctionTool>(role: KnowledgeRole, provided: readonly T[]): T[] {
-      const names = toolNames(role);
+    tools<T extends FunctionTool>(role: KnowledgeRole, provided: readonly T[], only?: readonly string[]): T[] {
+      const names = toolNames(role).filter(name => !only || only.includes(name));
       return names.flatMap(name => {
         const tool = provided.find(item => item.name === name);
         if (!tool) {

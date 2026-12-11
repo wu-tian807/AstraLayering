@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headCouplingStep, headPhysicsStep, nineAxisSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headPhysicsStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts';
 import { reportReferences } from '../shared/report-links.js';
@@ -29,7 +29,7 @@ const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
 const optionalSections = [
-  { id: 'nine-axis', steps: nineAxisSteps as readonly string[], readySteps: nineAxisSteps.slice(nineAxisSteps.indexOf('step06_jaw-line')) as readonly string[] },
+  { id: 'nine-axis', steps: [...nineAxisSteps, ...nineAxisLegacyCornerSteps.filter(id => !id.includes('/'))] as readonly string[], readySteps: nineAxisSteps.slice(nineAxisSteps.indexOf('step06_jaw-line')) as readonly string[] },
   { id: 'body-nine-axis', steps: bodyNineAxisSteps as readonly string[], readySteps: bodyNineAxisSteps.slice(1) as readonly string[] },
 ] as const;
 const optionalStepsById = new Map<string, readonly string[]>(optionalSections.map(section => [section.id, section.steps]));
@@ -226,7 +226,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     await add(`nine-axis/${headCouplingStep}/.completed`, true);
   }
   if (includedOptional.has('nine-axis')) {
-    for (const id of nineAxisSteps) {
+    for (const id of [...nineAxisSteps, ...nineAxisLegacyCornerSteps]) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
         await add(relative(root, delivery), requireHeadPhysics && (id === headPhysicsStep || id === headCouplingStep));

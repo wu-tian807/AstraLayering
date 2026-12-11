@@ -33,16 +33,14 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step04_frames','step05_angle-xy','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
-  const [, , angles, mapping, , , , hair, , pitch, corners] = steps;
+  const [, , angles, mapping, , hair, , pitch, corners] = steps;
   assert.deepEqual(stepArtifacts[6][mapping.id].map(item => item.path), ['nine-axis/step04_mouse-mapping/vtube.json']);
-  assert.equal(angles.childrenMode, 'parallel');
-  assert.deepEqual(angles.children.map(step => step.id), ['step03_angles/model','step03_angles/video']);
-  assert.deepEqual(angles.children[0].children, []);
-  assert.deepEqual(angles.children[0].rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
+  assert.deepEqual(angles.children, []);
+  assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {
-    assert.ok(stepArtifacts[6]['step03_angles/model'].some(item => item.path === `nine-axis/step03_angles/model/${file}`));
+    assert.ok(stepArtifacts[6].step03_angles.some(item => item.path === `nine-axis/step03_angles/model/${file}`));
   }
   assert.deepEqual(hair.children,[]);
   assert.deepEqual(hair.rounds?.map(round => [round.id, round.title]), hairRounds.map(round => [round, hairRoundLabel(round)]));
@@ -176,20 +174,21 @@ test('hair and accessories preview the KRA bound by their cumulative model inste
   assert.deepEqual(f.errors, []);
 });
 
-test('the current angle round uses its single model call and never changes the video status', async t => {
+test('the current angle round uses its single model call and ignores retired video status', async t => {
   const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
   const model = 'step03_angles/model', video = 'step03_angles/video';
   await f.put('step03_angles/.running');
   await f.put(model + '/.running');
   await f.put(model + '/deformers.json', { version: 3, kind: 'deformer-tree', deformers: [] });
-  await f.put(model + '/angle-progress.json', { version: 1, order: angleRounds, completed: ['left'], next: 'up' });
+  await f.put(model + '/angle-progress.json', { version: 2, order: angleRounds, completed: ['left'], next: 'up' });
   await f.put('agents/00-left/request.json', { task: { name: '左右转头', outputDirectory: `nine-axis/${model}` } });
   await f.put('agents/00-left/result.json', { status: 'completed' });
   await f.complete(video);
   let value = await f.get({ since });
-  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'pending', down: 'pending' }, next: 'up', awaitingContinue: true });
-  assert.equal(value.states[model], 'interrupted');
-  assert.equal(value.states[video], 'done');
+  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'pending', down: 'pending', xy: 'pending' }, next: 'up', awaitingContinue: true });
+  assert.equal(value.states.step03_angles, 'interrupted');
+  assert.equal(value.states[model], undefined);
+  assert.equal(value.states[video], undefined);
   await f.put('agents/01-up/request.json', { task: { name: '抬头', outputDirectory: join(f.root, 'nine-axis', model) } });
   value = await f.get({ active: true, since });
   assert.equal(value.angles!.rounds.up, 'running');
@@ -197,27 +196,38 @@ test('the current angle round uses its single model call and never changes the v
   await f.put('agents/01-up/retry-wait.json', { until: new Date(Date.now() + 60000).toISOString(), error: '429' });
   value = await f.get({ active: true, since });
   assert.equal(value.angles!.rounds.up, 'throttled');
-  assert.equal(value.states[video], 'done');
+  assert.equal(value.states[video], undefined);
   await rm(join(f.root, 'nine-axis/agents/01-up/retry-wait.json'));
   await f.put('agents/01-up/result.json', { status: 'failed' });
   value = await f.get({ failed: true, since });
-  assert.deepEqual(value.angles!.rounds, { left: 'done', up: 'failed', down: 'pending' });
-  assert.equal(value.states[video], 'done');
+  assert.deepEqual(value.angles!.rounds, { left: 'done', up: 'failed', down: 'pending', xy: 'pending' });
+  assert.equal(value.states[video], undefined);
   assert.deepEqual(f.errors, []);
 });
 
-test('three delivered rounds are visible before the model marker commits', async t => {
+test('four delivered rounds are visible before the model marker commits', async t => {
   const f = await fixture(t), model = 'step03_angles/model';
   await f.put(model + '/.running');
-  await f.put(model + '/angle-progress.json', { version: 1, order: angleRounds, completed: angleRounds, next: 'done' });
+  await f.put(model + '/angle-progress.json', { version: 2, order: angleRounds, completed: angleRounds, next: 'done' });
   let value = await f.get();
-  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'done', down: 'done' }, next: 'done', awaitingContinue: false });
-  assert.equal(value.states[model], 'interrupted');
-  assert.equal(value.states.step04_frames, 'pending');
+  assert.deepEqual(value.angles, { rounds: { left: 'done', up: 'done', down: 'done', xy: 'done' }, next: 'done', awaitingContinue: false });
+  assert.equal(value.states.step03_angles, 'interrupted');
+  assert.equal(value.states[model], undefined);
+  assert.equal(value.states['step04_mouse-mapping'], 'pending');
   await f.complete(model);
   value = await f.get();
-  assert.equal(value.states[model], 'done');
-  assert.equal(value.states.step03_angles, 'available');
+  assert.equal(value.states[model], undefined);
+  assert.equal(value.states.step03_angles, 'done');
+});
+
+test('a completed legacy model reports saved corner geometry without claiming the agent ran the new round', async t => {
+  const f = await fixture(t), model = 'step03_angles/model';
+  await f.complete(model);
+  await f.put(model + '/angle-progress.json', { version: 1, order: ['left', 'up', 'down'], completed: ['left', 'up', 'down'], next: 'done' });
+  const value = await f.get();
+  assert.equal(value.states.step03_angles, 'done');
+  assert.equal(value.angles!.rounds.xy, 'available');
+  assert.equal(value.angles!.next, 'done');
 });
 
 test('empty tasks use the current staged progress and a live section reports startup before the first model call', async t => {

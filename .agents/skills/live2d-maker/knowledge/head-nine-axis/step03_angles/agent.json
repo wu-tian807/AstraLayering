@@ -15,6 +15,12 @@
         "prompts": [
           "prompts/低头.md"
         ]
+      },
+      {
+        "id": "xy",
+        "prompts": [
+          "prompts/二维关键形.md"
+        ]
       }
     ],
     "tools": [

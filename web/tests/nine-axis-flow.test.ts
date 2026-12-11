@@ -25,16 +25,18 @@ test('the nine-axis plan retains real step IDs in flat rows with no nested cards
   }
 });
 
-test('the model has one disclosure and the three rounds are display rows', () => {
-  const step = structuredClone(angles), model = step.children[0];
-  step.status = 'running'; model.status = 'running';
-  model.rounds![0].status = 'done'; model.rounds![1].status = 'throttled';
-  const html = nineAxisStepCard(step, context(new Set([model.id])));
-  assert.equal((html.match(/<details/g) || []).length, 1);
+test('Step03 shows its four rounds and outputs directly with one workflow entry', () => {
+  const step = structuredClone(angles);
+  step.status = 'running';
+  step.rounds![0].status = 'done'; step.rounds![1].status = 'throttled';
+  const html = nineAxisStepCard(step, context(new Set([step.id])));
+  assert.equal((html.match(/data-test-artifact/g) || []).length, 1);
+  assert.equal((html.match(/data-node=/g) || []).length, 1);
+  assert.equal((html.match(/data-step=/g) || []).length, 1);
+  assert.deepEqual([...html.matchAll(/data-angle-round="([^"]+)"/g)].map(match => match[1]), ['left', 'up', 'down', 'xy']);
   assert.match(html, /class="nine-task done" data-angle-round="left"/);
   assert.match(html, /class="nine-task throttled" data-angle-round="up"/);
-  assert.match(html, /class="nine-task running" data-node="6:step03_angles\/model"/);
-  assert.doesNotMatch(html, /<details[^>]*\sopen|step03_angles\/model\/(left|up|down)/);
+  assert.doesNotMatch(html, /<details|step03_angles\/(model|video)/);
 });
 
 test('hair rounds use sequential display rows, one cumulative output and the parent recovery controls', () => {

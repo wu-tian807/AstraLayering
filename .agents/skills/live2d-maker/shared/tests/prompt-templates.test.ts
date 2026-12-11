@@ -199,8 +199,8 @@ test('review 和 repair 拒绝 priors 声明和 @priors 插入位置', async t =
 });
 
 test('既有九轴单组覆盖仍解析到原有文件',()=>{
-  const axis=stepKnowledge('nine-axis','step03_angles/video');
-  const group='left-up';
+  const axis=stepKnowledge('nine-axis','step01_video');
+  const group='up';
   const files=axis.files('main',group);
   const [round]=axis.rounds('main');
   assert.deepEqual(files,round.prompts.map(file=>join(axis.directory,'prompts/groups',group,file.slice('prompts/'.length))));

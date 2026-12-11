@@ -174,6 +174,7 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ if(state.stage===6&&state.selectedStep==='step03_angles/model')state.selectedStep='step03_angles';
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
   sectionSteps[4][0].title='沿用人物线交付';
@@ -183,7 +184,7 @@ function applySnapshot(next) {
   stage.status=data.sections[index]?.status||'pending';
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||'pending';
-   if(index===6&&['step07_hair','step03_angles/model'].includes(step.id)) {
+   if(index===6&&['step07_hair','step03_angles'].includes(step.id)) {
     const progress=step.id==='step07_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
      step.rounds=Object.keys(progress.rounds).flatMap(id=>{

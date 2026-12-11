@@ -11,7 +11,7 @@ import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
-import { nineAxisSteps } from '../../shared/nine-axis.ts';
+import { nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
 test('configured simulation publishes its maps alongside the mandatory mask in the export', async t => {
@@ -155,7 +155,7 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
   for (const step of ['step03_angles/model', 'step03_angles/model/merged', ...['left','up','down'].map(g => 'step03_angles/model/' + g), 'step05_angle-xy', jaw]) {
     await f.put(`nine-axis/${step}/deformers.json`, JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }));
   }
-  for (const id of nineAxisSteps) {
+  for (const id of [...nineAxisSteps, ...nineAxisLegacyCornerSteps]) {
     for (const path of await stepDeliveries(nine, 'nine-axis', id)) {
       try { await readFile(path); } catch { await f.put(relative(f.root, path), path.endsWith('.kra') ? f.kra : path.endsWith('.png') ? f.png : path.endsWith('.json') ? '{}' : 'delivery'); }
     }
@@ -178,6 +178,7 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
     'nine-axis/step01_video/upper-body.png',
     'nine-axis/step02_frames/left.png',
     'nine-axis/step04_frames/left-up.png',
+    'nine-axis/step03_angles/video/left-up.mp4',
     'nine-axis/step12_head-physics/physics.json',
     'shadow/selection.json',
     'shadow/step01_normal-depth/normal.png',

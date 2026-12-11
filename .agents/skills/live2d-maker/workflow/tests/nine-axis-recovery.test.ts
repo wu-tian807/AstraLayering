@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
   return { dir, task, root, act, all, deliver };
 }
 
-test('video receipts follow the normal continue, resume and retry behavior', async t => {
+test('retired corner video receipts are preserved during workflow recovery', async t => {
   const f = await fixture(t), step = 'step03_angles/video', video = join(f.root, step);
   const pending = { version: 1, submittedAt: '2026-11-23T01:43:12.000Z', requestHash: '1'.repeat(64) };
   const confirmed = { version: 1, requestHash: '2'.repeat(64), id: 'provider-original' };
@@ -70,10 +70,8 @@ test('video receipts follow the normal continue, resume and retry behavior', asy
   await f.all('resume');
   assert.deepEqual(await snapshot(video), before);
 
-  await f.all('retry');
-  await absent(join(video, 'left-up.job.json'));
-  await absent(join(video, 'left-down.job.json'));
-  await absent(join(video, 'left-down.mp4'));
+  await assert.rejects(f.all('retry'), /没有中断或失败的步骤/);
+  assert.deepEqual(await snapshot(video), before);
   assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'completed');
   assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'completed');
 });
@@ -89,16 +87,17 @@ test('video and frame recovery do not probe the saved Krita path', async t => {
   assert.equal(validStepId('nine-axis', 'step01_preparation'), false);
 });
 
-test('Step 03 exposes a model session and video branch, without executable round targets', async t => {
+test('Step 03 exposes its model session, without executable round or retired targets', async t => {
   for (const id of [...nineAxisSteps, ...nineAxisBranchSteps]) assert.equal(validStepId('nine-axis', id), true, id);
-  for (const id of ['step03_angles/model/left', 'step03_angles/model/up', 'step03_angles/model/down',
+  for (const id of ['step03_angles/model/left', 'step03_angles/model/up', 'step03_angles/model/down', 'step03_angles/model/xy',
+    'step03_angles/video', 'step04_frames', 'step05_angle-xy',
     'step03_angles/model/merged', 'step03_outline', 'step06_retired-xy', '../step03_angles/model']) {
     assert.equal(validStepId('nine-axis', id), false, id);
   }
   const f = await fixture(t), steps = await listSteps(f.root, 'nine-axis');
   assert.deepEqual(steps.map(step => [step.id, step.session]), [
     ['step01_video', false], ['step03_angles', false], ['step03_angles/model', true],
-    [headMouseMappingStep, false], ['step05_angle-xy', false],
+    [headMouseMappingStep, false],
   ]);
   const before = await snapshot(f.root);
   await assert.rejects(f.act('step03_angles/model/up', 'retry'), Error);
@@ -118,6 +117,17 @@ test('the parent resume clears the pending model session and preserves rounds, v
   await absent(sessionPath(f.root, 'step03_angles/model'));
   assert.deepEqual(await snapshot(join(f.root, 'step03_angles')), before);
   assert.match(await readFile(sessionPath(join(f.task, 'raster-layering'), 'step01'), 'utf8'), /raster-thread/);
+});
+
+test('retrying the completed Step03 card resets its model and keeps the saved legacy video', async t => {
+  const f = await fixture(t);
+  await f.deliver('step03_angles/video');
+  await put(join(f.root, 'step03_angles/.completed'), '');
+  await f.act('step03_angles', 'retry');
+  assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'absent');
+  assert.equal((await readStep(join(f.root, 'step03_angles/video'))).status, 'completed');
+  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'absent');
+  assert.equal((await readStep(join(f.root, 'step03_angles'))).status, 'running');
 });
 
 test('a missing completed model delivery is recoverable without regenerating its video sibling', async t => {
@@ -150,7 +160,7 @@ test('九轴独立 CLI 无 ongoing 时 continue 可新跑，resume/retry 要求�
   await assert.rejects(f.all('retry'), Error);
 });
 
-test('status reports the single model session alongside the video branch', async t => {
+test('status only reports the active Step03 model session', async t => {
   const f = await fixture(t);
   await rm(join(f.root, 'step03_angles/model/.completed'));
   for (const id of ['step03_angles', 'step03_angles/model', 'step03_angles/video']) await put(join(f.root, id, '.running'), '');
@@ -160,5 +170,5 @@ test('status reports the single model session alongside the video branch', async
   const value = await taskStatus({ name: 'case', dir: f.dir }), section = value.sections[0];
   assert.equal(section.threadId, 'model-thread');
   assert.deepEqual(section.steps.filter(step => step.name.startsWith('step03_angles')).map(step => step.name),
-    ['step03_angles', 'step03_angles/model', 'step03_angles/video']);
+    ['step03_angles', 'step03_angles/model']);
 });

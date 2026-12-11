@@ -17,7 +17,7 @@ video_api_key=<视频服务密钥>
 nine_axis_view_video_model=doubao-seedance-2-5-260628
 ```
 
-支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成单轴或斜角视频时使用这些配置。
+支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成 Step01 单轴视频时使用这些配置。
 
 只制作到阴影时，按原流程配置 Krita 和绘图模型即可。
 
@@ -29,7 +29,7 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-可独立执行 `step01_video` 至 `step04_frames`。用 `--step step03_angles/model` 或 `--step step03_angles/video` 仅运行对应分支。模型分支完成后可用 `--step step04_mouse-mapping` 生成映射，视频分支完成后可用 `--step step04_frames` 选取斜角参考帧。后续建模步骤等待迁移，`--live` 暂不可用。斜角选帧在流程中顺延为第 05 步，原有步骤 ID 与产物目录保留。
+当前制作流程执行 `step01_video` 至 `step04_mouse-mapping`。可用 `--step step03_angles/model` 单独制作模型，完成后可单独执行 `--step step04_mouse-mapping` 生成映射。后续建模步骤等待迁移，`--live` 暂不可用。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -41,10 +41,8 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | --- | --- |
 | `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
 | `step02_frames` | 选择单轴参考帧 |
-| `step03_angles` | 并行制作单轴模型与左上、左下视频。视频分别保持对应首帧的俯仰，匀速左转到侧面 |
-| `step04_mouse-mapping` | 程序按单轴模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，交付 `vtube.json`，供 Studio 和流程预览共用 |
-| `step04_frames` | 选择斜角参考帧 |
-| `step05_angle-xy` | 制作斜角模型 |
+| `step03_angles` | 同一 agent 制作左右转头、抬头、低头及整个 `headXY` 二维参数表 |
+| `step04_mouse-mapping` | 程序按头部模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，交付 `vtube.json`，供 Studio 和流程预览共用 |
 | `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
 | `step07_hair` | left＋right，Y=0；同一 KRA、同一持续会话，按操作依次制作前发、侧发、后发、其余头发与整体协调 |
 | `step08_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
@@ -56,7 +54,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
-KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 和 `step04_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 同样直接引用上游 KRA。单一会话依次制作左右转头、抬头、低头。工作台从 `angle-progress.json` 显示各轮进度。轴向姿势保存在 `forms/head-xy.json`，由 `parameters.json` 中的二维 `headXY` 主绑定与 `deformers.json` 一起驱动。最后一轮通过后由程序为所有非零 X/Y 组合合成关键形。制作与检查记录见本步 `notes.md`。
+KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 同样直接引用上游 KRA。单一会话依次制作左右转头、抬头、低头，再制作斜角及新增键对应的其他交点，并可微调整表。工作台从 `angle-progress.json` 显示各轮进度。各方向姿势保存在 `forms/head-xy.json`，由 `parameters.json` 中的二维 `headXY` 主绑定与 `deformers.json` 一起驱动。程序逐格检查非正面交点是否绑定形变，缺项会在同一会话中返修，最多两次。已完成的旧版模型可以直接沿用。制作与检查记录见本步 `notes.md`。
 
 以下段落记录旧版头部制作与续跑契约，供迁移和已有任务核对。
 
@@ -134,7 +132,7 @@ continue 保留本步产物和 thread，resume 保留产物并换新 thread，re
 
 在“流程预览”中播放视频、查看选帧和模型。从九轴卡片的“打开九轴工作台”进入角色工作台，可使用控制点、鼠标跟随和 Z 轴快捷键预览，也可编辑和保存关键形。完成后通过制作页的“导出成果”保存模型、贴图、工程和说明。[工作台操作](../../../../web/README.md#九轴预览与编辑)
 
-`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。重试 `step03_angles/model` 从左右转头轮重新开始，保留斜角视频；重试 `step03_angles/video` 保留单轴模型。
+`--continue` 保留产物与会话，`--resume` 保留产物并换会话，`--retry` 重做所选步骤。重试 `step03_angles/model` 从左右转头轮重新开始。旧斜角视频和参考帧保留在原目录。
 
 已产出的非空 MP4 直接沿用，继续时补齐缺失的视频；并发分支失败时，保留已成功的文件。模型和选帧按实际交付文件检查，缺失时在对应步骤处理。[更多恢复操作](../workflow/README.md#故障恢复)。
 

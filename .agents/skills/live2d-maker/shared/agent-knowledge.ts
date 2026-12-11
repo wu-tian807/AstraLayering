@@ -33,8 +33,6 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   shadow_maps: { section: 'shadow', step: 'step01_normal-depth' },
   nine_axis_view_frames: { section: 'nine-axis', step: 'step02_frames' },
   nine_axis_head: { section: 'nine-axis', step: 'step03_angles' },
-  nine_axis_frames: { section: 'nine-axis', step: 'step04_frames' },
-  nine_axis_head_xy: { section: 'nine-axis', step: 'step05_angle-xy' },
   nine_axis_head_jaw: { section: 'nine-axis', step: 'step06_jaw-line' },
   nine_axis_head_hair: { section: 'nine-axis', step: 'step07_hair' },
   nine_axis_head_accessories: { section: 'nine-axis', step: 'step08_head-accessories' },

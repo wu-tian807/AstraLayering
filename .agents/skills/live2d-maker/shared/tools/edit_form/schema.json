@@ -49,6 +49,9 @@
             "$ref": "#/$defs/mirror"
           },
           {
+            "$ref": "#/$defs/apply_deformation"
+          },
+          {
             "$ref": "#/$defs/remove_pose"
           }
         ]
@@ -588,6 +591,30 @@
         "center",
         "delta",
         "radius"
+      ]
+    },
+    "apply_deformation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "apply_deformation"
+          ]
+        },
+        "sourcePose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "op",
+        "sourcePose"
       ]
     },
     "remove_pose": {
