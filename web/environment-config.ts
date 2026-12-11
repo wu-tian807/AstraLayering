@@ -155,7 +155,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
       imageFields.set(key, { key, label: standard ? images.part_standardize : images[step] ?? step, section: 'image',
         type: 'image', fallback: defaults[key] ?? '',
         ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}),
-        ...(isPartOutlineImageStep(step) ? { hint: '支持 API 生图，或显式选择原生生图。codex-native 要求 Codex + GPT 走 ChatGPT 订阅，agy-native 要求 Antigravity + Gemini 走订阅；API 版 Nano Banana 3 支持 Vertex ADC。' } : {}) });
+        ...(isPartOutlineImageStep(step) ? { hint: '留空继承默认生图模型。codex-native 要求 Codex + GPT 走 ChatGPT 订阅，agy-native 要求 Antigravity + Gemini 走订阅；API 版 Nano Banana 3 支持 Vertex ADC。' } : {}) });
     }
     return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与完整头部上下、斜角共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
   }
