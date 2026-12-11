@@ -94,15 +94,16 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
   const extraLayer = includeAccessories
     ? '<layer name="head_accessories/hair_clip" uuid="{acc-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>'
     : '';
+  const canvasSize = includeAccessories ? 96 : 32;
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<DOC><IMAGE width="32" height="32"><layers>
+<DOC><IMAGE width="${canvasSize}" height="${canvasSize}"><layers>
   ${extraLayer}
   <layer name="hair/bangs" uuid="{hair-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>
   <layer name="face/face_base" uuid="{face-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>
   <layer name="neck" uuid="{neck-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>
   <layer name="body/torso" uuid="{body-1}" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="0" y="0"/>
 </layers></IMAGE></DOC>`;
-  const merged = await pngBytes('#ffddcc', 32, 32);
+  const merged = await pngBytes('#ffddcc', canvasSize, canvasSize);
   const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': merged });
   await writeFile(join(assembly, 'character-assembled.kra'), kra);
   await writeFile(join(assembly, 'character-assembled.png'), merged);

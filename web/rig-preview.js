@@ -15,6 +15,34 @@ import { defaultTrackingInputs } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot, rigPaintLayers } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
 
+// Fit the visible head across its authored poses once per preset. A stable
+// frame leaves the actual head movement visible during mouse follow.
+function headPreviewBounds(evaluator, parameters) {
+  const keys = id => {
+    const axis = parameters.find(parameter => parameter.id === id);
+    return axis ? [axis.min, axis.default, axis.max] : [0];
+  };
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const x of keys('ParamAngleX')) {
+    for (const y of keys('ParamAngleY')) {
+      const { drawables } = evaluator.evaluate({ ParamAngleX: x, ParamAngleY: y }, {
+        applyPhysics: false,
+        readonlyBuffers: true,
+      });
+      for (const { positions, visible, enabled, opacity } of drawables) {
+        if (!visible || !enabled || opacity <= 0) continue;
+        for (let i = 0; i < positions.length; i += 2) {
+          left = Math.min(left, positions[i]);
+          top = Math.min(top, positions[i + 1]);
+          right = Math.max(right, positions[i]);
+          bottom = Math.max(bottom, positions[i + 1]);
+        }
+      }
+    }
+  }
+  return right > left && bottom > top ? [left, top, right, bottom] : null;
+}
+
 /**
  * Lightweight inline Cubism v3 preview canvas for workbench workflow cards.
  * Uses the exact same shared/deformer/ evaluator + RigRenderer as Web Studio.
@@ -28,6 +56,7 @@ export class RigPreview {
     this.stepDir = null;
     this.snapshot = null;
     this.renderLayers = null;
+    this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
@@ -75,6 +104,7 @@ export class RigPreview {
     this.snapshot = null;
     this.evaluator = null;
     this.renderLayers = null;
+    this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
     this.vtubeMapper = null;
@@ -236,6 +266,7 @@ export class RigPreview {
       ? applyBaseLayersToSnapshot(layers, [...map].map(([uuid, visible]) => ({ uuid, visible })))
       : layers;
     this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(this.renderLayers) });
+    this.headBounds = map ? headPreviewBounds(this.evaluator, this.snapshot.parameters.parameters) : null;
   }
 
   syncHeadVisibility() {
@@ -309,7 +340,15 @@ export class RigPreview {
       physicsRuntime: this.physicsRuntime ?? undefined,
       readonlyBuffers: true,
     });
-    this.renderer.renderFrame(frame, null, this.renderLayers, overrides);
+    let frameRect = null;
+    if (this.headBounds) {
+      const [left, top, right, bottom] = this.headBounds;
+      const aspect = w / h;
+      const height = Math.max(bottom - top, (right - left) / aspect) * 1.2;
+      const width = height * aspect;
+      frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
+    }
+    this.renderer.renderFrame(frame, frameRect, this.renderLayers, overrides);
     if (this.physicsRuntime || this.vtubeMapper) this.wake();
   }
 }
