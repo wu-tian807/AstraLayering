@@ -33,9 +33,10 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_frames','step05_angle-xy','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step04_frames','step05_angle-xy','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
-  const [, , angles, , , , hair, , pitch, corners] = steps;
+  const [, , angles, mapping, , , , hair, , pitch, corners] = steps;
+  assert.deepEqual(stepArtifacts[6][mapping.id].map(item => item.path), ['nine-axis/step04_mouse-mapping/vtube.json']);
   assert.equal(angles.childrenMode, 'parallel');
   assert.deepEqual(angles.children.map(step => step.id), ['step03_angles/model','step03_angles/video']);
   assert.deepEqual(angles.children[0].children, []);

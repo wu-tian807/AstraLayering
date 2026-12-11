@@ -15,7 +15,7 @@ import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts'
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headCouplingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headCouplingStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -109,7 +109,7 @@ export const sections = {
       const environment = loadWorkflowEnvironment();
       const retryVideo = action === 'retry' && (!options.step || ['step01_video', 'step03_angles', 'step03_angles/video'].includes(options.step));
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      const noKrita = ['step01_video', 'step02_frames', 'step03_angles/video', 'step04_frames', headPhysicsStep, headCouplingStep];
+      const noKrita = ['step01_video', 'step02_frames', 'step03_angles/video', headMouseMappingStep, 'step04_frames', headPhysicsStep, headCouplingStep];
       if (options.krita && !noKrita.includes(options.step ?? '')) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },
     async run(options) {

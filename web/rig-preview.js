@@ -6,14 +6,14 @@ import {
   validateFormGroup,
   validateParameters,
   validatePhysics,
-  validateVTube,
 } from './studio/deformer/index.js';
 import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
-import { followElapsedMs, headPointerPosition } from './head-motion.js';
+import { followElapsedMs } from './head-motion.js';
 
-import { defaultTrackingInputs } from './studio/nine-axis-follow.js';
+import { NineAxisFollow } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot, rigPaintLayers } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
+import { artifactResponse } from './studio/project-discovery.js';
 
 // Fit the visible head across its authored poses once per preset. A stable
 // frame leaves the actual head movement visible during mouse follow.
@@ -53,42 +53,27 @@ export class RigPreview {
     this.headVisibility = sectionPrefix === 'nine-axis' ? new HeadVisibility() : null;
     this.folder = null;
     this.version = null;
+    this.vtubeVersion = null;
     this.stepDir = null;
     this.snapshot = null;
     this.renderLayers = null;
     this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
-    this.vtubeMapper = null;
+    this.trackedParams = {};
     this.renderer = null;
     this.canvas = null;
     this.panel = null;
     this.controller = null;
     this.raf = 0;
-    this.pointer = { x: 0, y: 0 };
-    this.activePointer = false;
     this.available = false;
     this.epoch = 0;
-    this.listenerAbort = new AbortController();
-
-    this.onMove = (e) => {
-      if (!this.available || e.pointerType === 'touch') return;
-      const w = window.innerWidth, h = window.innerHeight;
-      if (!w || !h) return;
-      this.pointer = headPointerPosition(e.clientX, e.clientY, w, h);
-      this.activePointer = true;
-      this.wake();
-    };
-    this.onLeave = () => {
-      this.pointer = { x: 0, y: 0 };
-      this.activePointer = false;
-      this.wake();
-    };
-    if (typeof document !== 'undefined') {
-      const { signal } = this.listenerAbort;
-      document.addEventListener('pointermove', this.onMove, { passive: true, signal });
-      document.documentElement?.addEventListener('mouseleave', this.onLeave, { passive: true, signal });
-    }
+    this.followInput = new NineAxisFollow({
+      wake: () => this.wake(),
+      apply: params => { this.trackedParams = params; },
+      blocked: () => !this.available || !this.canvas?.isConnected,
+      createVTubeMapper,
+    });
   }
 
   resize() {
@@ -107,8 +92,11 @@ export class RigPreview {
     this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
-    this.vtubeMapper = null;
+    this.followInput.configure(null, false);
+    this.followInput.setVTube(null);
+    this.trackedParams = {};
     this.version = null;
+    this.vtubeVersion = null;
     this.stepDir = null;
     this.available = false;
     this.renderer?.disposeMeshes();
@@ -122,7 +110,7 @@ export class RigPreview {
 
   dispose() {
     this.clear();
-    this.listenerAbort.abort();
+    this.followInput.dispose();
     this.renderer?.dispose();
     this.renderer = null;
     this.canvas = null;
@@ -181,7 +169,20 @@ export class RigPreview {
       const expectedVersion = matchingStep === project.rig?.stepDir
         ? project.rig?.version
         : project.rigStepVersions?.[matchingStep] ?? null;
-      if (this.folder === folder && this.stepDir === matchingStep && expectedVersion && this.version === expectedVersion && this.snapshot) {
+      const vtube = project.rigStepVTube?.[matchingStep];
+      const vtubeVersion = vtube?.available ? vtube.version : null;
+      const sameModel = this.folder === folder && this.stepDir === matchingStep && expectedVersion &&
+        this.version === expectedVersion && this.snapshot;
+      const trackingChanged = !sameModel || this.vtubeVersion !== vtubeVersion;
+      const trackingDoc = trackingChanged && vtube?.available
+        ? await (await artifactResponse(folder, vtube, controller.signal)).json() : null;
+      if (epoch !== this.epoch) return;
+      if (sameModel) {
+        if (trackingChanged) {
+          this.followInput.setVTube(trackingDoc, this.snapshot.parameters);
+          this.trackedParams = {};
+          this.vtubeVersion = vtubeVersion;
+        }
         panel.dataset.model = 'available';
         const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
         if (note) note.textContent = `预览就绪 · ${matchingStep}`;
@@ -228,9 +229,8 @@ export class RigPreview {
       this.physicsRuntime = data.physics
         ? createPhysicsRuntime(validatePhysics(data.physics, parameters), parameters)
         : null;
-      this.vtubeMapper = data.vtube
-        ? createVTubeMapper(validateVTube(data.vtube, parameters), { parameterDoc: parameters })
-        : null;
+      this.trackedParams = {};
+      this.followInput.setVTube(trackingDoc, parameters);
 
       if (this.renderer) {
         this.renderer.setTextures(data.canvas, new Map(decoded), data.layers);
@@ -241,7 +241,9 @@ export class RigPreview {
       this.folder = folder;
       this.stepDir = matchingStep;
       this.version = data.version;
+      this.vtubeVersion = vtubeVersion;
       this.available = true;
+      this.followInput.configure(this.snapshot, true);
       this.syncHeadVisibility();
       panel.dataset.model = 'available';
       const note = panel.querySelector('[data-rig-status], [data-head-status], [data-body-status]');
@@ -293,25 +295,6 @@ export class RigPreview {
     });
   }
 
-  computeParams(now, dtSec) {
-    if (this.vtubeMapper) {
-      return this.vtubeMapper.map(defaultTrackingInputs(this.pointer.x, this.pointer.y, now / 1000), { dt: dtSec });
-    }
-    const specs = this.snapshot?.parameters?.parameters ?? [];
-    const byId = new Map(specs.map(p => [p.id, p]));
-    const params = {};
-    for (const [id, norm] of [
-      ['ParamAngleX', this.pointer.x],
-      ['ParamAngleY', this.pointer.y],
-      ['ParamBodyAngleX', this.pointer.x],
-      ['ParamBodyAngleY', this.pointer.y],
-    ]) {
-      const spec = byId.get(id);
-      if (spec) params[id] = spec.min + ((norm + 1) / 2) * (spec.max - spec.min);
-    }
-    return params;
-  }
-
   draw(now) {
     if (!this.available || !this.snapshot || !this.renderer || !this.canvas) return;
     if (!this.canvas.isConnected) {
@@ -331,9 +314,9 @@ export class RigPreview {
     const dtMs = followElapsedMs(now, this.lastTime);
     this.lastTime = now;
     const dtSec = Math.min(0.1, Math.max(0, dtMs / 1000));
-    const params = this.computeParams(now, dtSec);
+    this.followInput.tick(now);
     const overrides = this.snapshot.deformers.layerOverrides;
-    const frame = this.evaluator.evaluate(params, {
+    const frame = this.evaluator.evaluate(this.trackedParams, {
       dt: dtSec,
       includeHiddenGeometry: this.wantMaskGeometry,
       applyPhysics: !!this.physicsRuntime,
@@ -349,6 +332,6 @@ export class RigPreview {
       frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
     }
     this.renderer.renderFrame(frame, frameRect, this.renderLayers, overrides);
-    if (this.physicsRuntime || this.vtubeMapper) this.wake();
+    if (this.physicsRuntime || this.followInput.pending) this.wake();
   }
 }

@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { readStep } from '../../shared/step-chain.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { missingDeliveries, stepDeliveries } from '../../shared/step-deliveries.ts';
-import { nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
+import { headMouseMappingStep, nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
 import { applyStepAction, applyTaskAction, listSteps, validStepId } from '../step-actions.ts';
 import { sections } from '../sections.ts';
 
@@ -42,6 +42,7 @@ async function fixture(t: TestContext) {
     await put(join(root, id, '.completed'), '');
   }
   await deliver('step03_angles/model');
+  await deliver(headMouseMappingStep);
   await deliver('step01_video');
   await deliver('step05_angle-xy');
   await put(join(root, 'step05_angle-xy/face-xy.json'), 'existing XY author');
@@ -74,6 +75,7 @@ test('video receipts follow the normal continue, resume and retry behavior', asy
   await absent(join(video, 'left-down.job.json'));
   await absent(join(video, 'left-down.mp4'));
   assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'completed');
+  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'completed');
 });
 
 test('video and frame recovery do not probe the saved Krita path', async t => {
@@ -126,6 +128,7 @@ test('a missing completed model delivery is recoverable without regenerating its
   assert.deepEqual(await missingDeliveries(f.root, 'nine-axis', 'step03_angles/model'), [join(model, 'forms/head-xy.json')]);
   await f.all('retry');
   assert.equal((await readStep(model)).status, 'absent');
+  assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'absent');
   assert.equal((await readStep(join(f.root, 'step03_angles'))).status, 'running');
   assert.deepEqual(await snapshot(video), preserved);
   await absent(sessionPath(f.root, 'step03_angles/model'));
