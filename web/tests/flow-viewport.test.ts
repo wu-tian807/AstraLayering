@@ -90,7 +90,7 @@ test('selecting a part and expanding its group details preserve the flow viewpor
   await assertPosition();
 });
 
-test('nine-axis branches show flat task rows with one workbench entry and accessible outputs', { timeout: 20_000 }, async t => {
+test('Step03 shows one card with four progress rows and direct outputs', { timeout: 20_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'nine-axis-layout-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const model = join(root, 'case/nine-axis/step03_angles/model');
@@ -124,7 +124,8 @@ test('nine-axis branches show flat task rows with one workbench entry and access
   assert.deepEqual(sizes.nine, sizes.common, 'pending nine-axis cards use the existing card geometry');
   assert.equal(await plan.locator('[data-step="6:step01_preparation"]').count(), 0);
   assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step03_angles/model"]').count(), 1);
+  assert.equal(await plan.locator('[data-step="6:step03_angles/model"]').count(), 0);
+  assert.equal(await plan.locator('[data-step="6:step03_angles/video"]').count(), 0);
   assert.equal(await plan.locator('[data-step="6:step08_head-accessories"]').count(), 1);
   const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
@@ -137,20 +138,17 @@ test('nine-axis branches show flat task rows with one workbench entry and access
     element.scrollLeft += node.getBoundingClientRect().left - element.getBoundingClientRect().left - 20;
   });
   assert.equal(await card.locator('.step-node').count(), 0);
-  assert.equal(await card.locator('.nine-task').count(), 5);
+  assert.equal(await card.locator('[data-angle-round]').count(), 4);
   assert.equal(await card.locator('.step-content').count(), 1);
   assert.equal(await page.locator('[data-section="6"] a[href*="studio?"]').count(), 1);
   assert.equal(await page.locator('[data-head-preview] canvas').isVisible(), false, 'an unavailable model does not reserve an empty canvas');
   assert.equal(await card.locator('[data-angle-round="left"].done').count(), 1);
   assert.equal(await card.locator('[data-angle-round="up"].pending').count(), 1);
-  const row = card.locator('[data-node="6:step03_angles/model"]');
-  assert.equal(await row.getAttribute('open'), null);
-  await row.locator('summary').click();
-  await row.locator('button[data-asset$="/deformers.json"]').click();
+  assert.equal(await card.locator('[data-node]').count(), 0);
+  await card.locator('button[data-asset$="/deformers.json"]').click();
   await page.waitForFunction(() => document.querySelector('.output-inspector .artifact-text')?.textContent === '{}');
   assert.equal(await page.locator('.output-inspector .artifact-text').textContent(), '{}');
   await page.locator('[data-action="close-inspector"]').click();
-  assert.equal(await row.evaluate(element => (element as HTMLDetailsElement).open), true, 'output disclosure survives a refresh');
   assert.equal(await card.locator('.nine-task-title').evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1)), false);
   const hairCard = page.locator('[data-node="6:step07_hair"]');
   assert.equal(await hairCard.locator('[data-hair-round]').count(), 4);

@@ -72,7 +72,7 @@ export const stepModelSlots = {
   clothing_raster_step01: 'raster_step01', clothing_raster_step02: 'raster_step02',
   clothing_raster_step01_review: 'raster_step01_review', clothing_raster_step01_repair: 'raster_step01',
   assembly: 'assembly', shadow_mask: 'shadow', shadow_maps: 'shadow', nine_axis_view_frames: 'nine_axis_head',
-  nine_axis_head: 'nine_axis_head', nine_axis_frames: 'nine_axis_head', nine_axis_head_xy: 'nine_axis_head', nine_axis_head_jaw: 'nine_axis_head',
+  nine_axis_head: 'nine_axis_head', nine_axis_head_jaw: 'nine_axis_head',
   nine_axis_head_hair: 'nine_axis_head',
   nine_axis_head_accessories: 'nine_axis_head',
   nine_axis_head_pitch: 'nine_axis_head',
@@ -141,7 +141,8 @@ export function resolveImageDefaults(configuration: DefaultConfiguration) {
     try { imageProvider(value,rules); } catch(error) { throw new Error(`example.env:${key} 需要选择支持的生图模型：${String(error)}`); }
     return value;
   };
-  const model = parse(requiredDefault(configuration, defaultImageModelKey), defaultImageModelKey);
+  const global = configuration[defaultImageModelKey]?.trim();
+  const model = global ? parse(global, defaultImageModelKey) : undefined;
   const legacy = parse(requiredDefault(configuration, 'image_model'), 'image_model');
   for(const step of Object.keys(stepModelSlots) as AgentStep[]) {
     const key=imageModelKey(step);
@@ -151,6 +152,6 @@ export function resolveImageDefaults(configuration: DefaultConfiguration) {
     const key = imageModelKey(step);
     const value = configuration[key]?.trim();
     return [step, value ? parse(value, key) : model];
-  })) as Record<AgentStep, ImageModel>;
+  })) as Partial<Record<AgentStep, ImageModel>>;
   return { model, legacy, steps };
 }

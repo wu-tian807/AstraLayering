@@ -13,11 +13,12 @@ import { followElapsedMs } from './head-motion.js';
 import { NineAxisFollow } from './studio/nine-axis-follow.js';
 import { applyBaseLayersToSnapshot, rigPaintLayers } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
+import { createShadowVisibility, includeVisibleShadows } from './studio/deformer/shadow-visibility.js';
 import { artifactResponse } from './studio/project-discovery.js';
 
 // Fit the visible head across its authored poses once per preset. A stable
 // frame leaves the actual head movement visible during mouse follow.
-function headPreviewBounds(evaluator, parameters) {
+function headPreviewBounds(evaluator, parameters, projections, selected) {
   const keys = id => {
     const axis = parameters.find(parameter => parameter.id === id);
     return axis ? [axis.min, axis.default, axis.max] : [0];
@@ -25,10 +26,11 @@ function headPreviewBounds(evaluator, parameters) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const x of keys('ParamAngleX')) {
     for (const y of keys('ParamAngleY')) {
-      const { drawables } = evaluator.evaluate({ ParamAngleX: x, ParamAngleY: y }, {
+      const frame = evaluator.evaluate({ ParamAngleX: x, ParamAngleY: y }, {
         applyPhysics: false,
         readonlyBuffers: true,
       });
+      const { drawables } = projections.apply(frame, { selected });
       for (const { positions, visible, enabled, opacity } of drawables) {
         if (!visible || !enabled || opacity <= 0) continue;
         for (let i = 0; i < positions.length; i += 2) {
@@ -176,8 +178,18 @@ export class RigPreview {
       const trackingChanged = !sameModel || this.vtubeVersion !== vtubeVersion;
       const trackingDoc = trackingChanged && vtube?.available
         ? await (await artifactResponse(folder, vtube, controller.signal)).json() : null;
+      const bindings = project.files?.bindings;
+      const shadowVersion = bindings?.available ? bindings.version : null;
+      const shadowsChanged = !sameModel || this.shadowVersion !== shadowVersion;
+      const shadows = shadowsChanged && bindings?.available
+        ? await (await artifactResponse(folder, bindings, controller.signal)).json() : null;
       if (epoch !== this.epoch) return;
+      if (shadowsChanged) {
+        this.shadows = shadows;
+        this.shadowVersion = shadowVersion;
+      }
       if (sameModel) {
+        if (shadowsChanged) this.applyHeadVisibility();
         if (trackingChanged) {
           this.followInput.setVTube(trackingDoc, this.snapshot.parameters);
           this.trackedParams = {};
@@ -263,12 +275,16 @@ export class RigPreview {
 
   applyHeadVisibility() {
     const layers = this.snapshot.layers;
-    const map = this.headVisibility?.visibilityMap();
+    const map = this.headVisibility
+      ? includeVisibleShadows(this.headVisibility.layers, this.shadows, this.headVisibility.visibilityMap())
+      : null;
     this.renderLayers = map
       ? applyBaseLayersToSnapshot(layers, [...map].map(([uuid, visible]) => ({ uuid, visible })))
       : layers;
     this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(this.renderLayers) });
-    this.headBounds = map ? headPreviewBounds(this.evaluator, this.snapshot.parameters.parameters) : null;
+    this.projections = createShadowVisibility(this.renderLayers, this.shadows);
+    this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
+    this.headBounds = map ? headPreviewBounds(this.evaluator, this.snapshot.parameters.parameters, this.projections, this.selectedLayers) : null;
   }
 
   syncHeadVisibility() {
@@ -331,7 +347,7 @@ export class RigPreview {
       const width = height * aspect;
       frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
     }
-    this.renderer.renderFrame(frame, frameRect, this.renderLayers, overrides);
+    this.renderer.renderFrame(this.projections.apply(frame, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
     if (this.physicsRuntime || this.followInput.pending) this.wake();
   }
 }

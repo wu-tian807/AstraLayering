@@ -10,7 +10,7 @@ import { kritaLimit, kritaLimitKey } from '../krita/section-krita.ts';
 import { withNodePath } from '../process-environment.ts';
 import { imageBudget, type ImageBudget } from '../../patches/shared/visual-context.ts';
 import { configurationSources } from '../configuration-sources.ts';
-import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, isContourImageStep, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
+import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey, resolveImageDefaults, stepModelSlots, imageSteps, imageProvider, imageModelRules, type ImageModelRules, parseAgentModel, type ModelSlot, type AgentModel, type AgentStep, type Harness, type ImageModel, type ImageApi, type ApiKeyImageApi } from '../agents/models.ts';
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
 import { defaultAdcCredentialsFile, googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
@@ -154,15 +154,12 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     videoApi = { provider:selectedVideoProvider,baseUrl: videoUrl, apiKey: videoKey, model:selectedVideoModel };
   }
   const stepImages: WorkflowEnvironment['stepImages'] = {};
-  const defaultImage = sources.select([defaultImageModelKey])?.value;
-  const fallbackImage = defaultImage || (imageUrl ? imageModel : imageDefaults.model);
+  const defaultImage = sources.select([defaultImageModelKey])?.value || (imageUrl ? imageModel : undefined);
   for (const step of imageSteps()) {
     const key = imageModelKey(step);
     const configured = sources.select([key])?.value;
-    // Empty values allow fallback. A configured global model overrides template step defaults.
-    const value = configured || (defaultImage || imageUrl
-      ? fallbackImage : imageDefaults.steps[step]);
-    if (isContourImageStep(step) && !configured && value === 'codex-native') continue;
+    const value = configured || defaultImage || imageDefaults.steps[step];
+    if (!value) continue;
     imageProvider(value,imageRules);
     stepImages[step] = value as ImageModel;
   }

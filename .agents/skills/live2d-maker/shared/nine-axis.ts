@@ -10,8 +10,6 @@ export const nineAxisSteps = [
   'step02_frames',
   'step03_angles',
   headMouseMappingStep,
-  'step04_frames',
-  'step05_angle-xy',
   'step06_jaw-line',
   'step07_hair',
   'step08_head-accessories',
@@ -22,9 +20,10 @@ export const nineAxisSteps = [
   headCouplingStep,
 ] as const;
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
-export const nineAxisBranches = ['model', 'video'] as const;
+export const nineAxisModelRounds = [...nineAxisAngleRounds, 'xy'] as const;
+export const nineAxisLegacyCornerSteps = ['step03_angles/video', 'step04_frames', 'step05_angle-xy'] as const;
 export const nineAxisHairRounds = ['front', 'side', 'back', 'remaining'] as const;
-export const nineAxisBranchSteps = nineAxisBranches.map(branch => `step03_angles/${branch}`);
+export const nineAxisBranchSteps: readonly string[] = ['step03_angles/model'];
 export const nineAxisPitchSteps = ['up', 'down'].map(direction => `step09_head-pitch/${direction}`);
 export const nineAxisProgressSteps = nineAxisSteps.flatMap(id => id === 'step03_angles'
   ? [id, ...nineAxisBranchSteps]

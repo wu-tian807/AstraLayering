@@ -21,15 +21,20 @@ type Observation = { active?: boolean; failed?: boolean; since?: string; reason?
 // saved partial products remain available without implying completion.
 export async function nineAxisProgress(directory: string, files: Set<string>, errors: string[], observation: Observation = {}) {
   const root = join(directory, 'nine-axis'), states: Record<string, Status> = {}, messages: Record<string, string> = {};
-  const model = 'step03_angles/model';
+  const angleStep = 'step03_angles', modelStep = 'step03_angles/model';
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
   const steps = [], products: Record<string, boolean> = {}, previews: Record<string, { path: string; savedAt: string }> = {}, reports: Record<string, ReportPreview> = {};
   for (const id of nineAxisProgressSteps) {
-    const prefix = `nine-axis/${id}`;
+    if (id === modelStep) continue;
+    const storageStep = id === angleStep ? modelStep : id;
+    const prefix = `nine-axis/${storageStep}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
-    try { status = (await readStep(await safePath(directory, prefix))).status; }
+    try {
+      status = (await readStep(await safePath(directory, prefix))).status;
+      if (id === angleStep && status === 'absent' && (await readStep(join(root, angleStep))).status === 'running') status = 'running';
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
-    const deliveries = await stepDeliveries(root, 'nine-axis', id);
+    const deliveries = await stepDeliveries(root, 'nine-axis', storageStep);
     const hasProducts = deliveries.some(path => files.has('nine-axis/' + relative(root, path).replaceAll('\\', '/')))
       || [...files].some(path => path.startsWith(prefix + '/') && !path.includes('/agents/'));
     products[id] = status === 'running' && hasProducts;
@@ -42,7 +47,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     if (states[id] === 'throttled') messages[id] = call!.retryError!;
     else if (['failed', 'interrupted'].includes(states[id]) && observation.reason) messages[id] = observation.reason;
     if (status !== 'absent') {
-      const session = await readStepSession(root, id).catch(error => { errors.push(prefix + ': ' + String(error)); return undefined; });
+      const session = await readStepSession(root, storageStep).catch(error => { errors.push(prefix + ': ' + String(error)); return undefined; });
       steps.push({ id, status, session: !!session?.threadId, ...(session?.threadId ? { threadId: session.threadId } : {}) });
     }
     for (const name of ['notes.md', 'report.md']) {
@@ -63,7 +68,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
       } catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(model + ': ' + String(error)); }
     }
   }
-  const parents = [['step03_angles', [model, 'step03_angles/video']], ['step09_head-pitch', nineAxisPitchSteps]] as const;
+  const parents = [['step09_head-pitch', nineAxisPitchSteps]] as const;
   for (const [parent, children] of parents) if (states[parent] !== 'done') {
     // Children may explain an in-progress parent, but cannot complete its merge.
     const status = aggregateStatus(children.map(id => states[id]));
@@ -86,18 +91,19 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(hairFile + ': ' + String(error)); }
   }
   let angles: { rounds: Record<AngleRound, Status>; next: AngleProgress['next']; awaitingContinue: boolean } | undefined;
-  const angleFile = `nine-axis/${model}/angle-progress.json`;
-  if (files.has(angleFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states[model])) {
+  const angleFile = `nine-axis/${modelStep}/angle-progress.json`;
+  if (files.has(angleFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states[angleStep])) {
     try {
-      const path = files.has(angleFile) ? dirname(await safePath(directory, angleFile)) : join(root, model);
-      const { completed, next } = await readAngleProgress(path);
-      const ownCalls = calls.filter(call => call.outputDirectory === `nine-axis/${model}`);
+      const path = files.has(angleFile) ? dirname(await safePath(directory, angleFile)) : join(root, modelStep);
+      const { completed, next } = await readAngleProgress(path, states[angleStep] === 'done');
+      const ownCalls = calls.filter(call => call.outputDirectory === `nine-axis/${modelStep}`);
       const call = ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
       const current = next !== 'done' && call?.name === angleRoundLabel(next);
       const rounds = Object.fromEntries(angleRounds.map(round => [round, completed.includes(round) ? 'done'
-        : round === next && current && states[model] !== 'done' ? states[model] : 'pending'])) as Record<AngleRound, Status>;
+        : next === 'done' ? 'available'
+        : round === next && current && states[angleStep] !== 'done' ? states[angleStep] : 'pending'])) as Record<AngleRound, Status>;
       angles = { rounds, next, awaitingContinue: next !== 'done' && completed.length > 0
-        && states[model] === 'interrupted' && rounds[next] === 'pending' };
+        && states[angleStep] === 'interrupted' && rounds[next] === 'pending' };
     } catch (error) { errors.push(angleFile + ': ' + String(error)); }
   }
   const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));

@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
 import { cropUpperBody, ffmpegPath, generateVideo, produceCornerVideos, producePitchVideos, resolveTurnInput, frameOverlay, upperBodyBox } from '../turn.ts';
 import { createFrameTool } from '../../shared/tools/extract_video_frame/index.ts';
-import { viewFramesPrompt, cornerFramesPrompt, needsNineAxisFFmpeg, runWorkflow, videoPrompt } from '../run.ts';
+import { viewFramesPrompt, needsNineAxisFFmpeg, runWorkflow, videoPrompt } from '../run.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
 
 test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
   const { root, task } = await fixture(t);
-  const steps = ['step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch',
+  const steps = ['step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch',
     'step09_head-pitch/up', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics', 'step13_head-coupling'];
   for (const step of steps) {
     const options = { name: 'case', dir: root };
@@ -162,22 +162,22 @@ async function testVideo(t: TestContext, path: string) {
   return ffmpeg;
 }
 
-test('the two video and frame-selection stages run in sequence without the legacy model', async t => {
+test('the single-axis videos and frame-selection stages run in sequence', async t => {
   const { root, task } = await fixture(t), sample = join(root, 'sample.mp4');
   const ffmpeg = await testVideo(t, sample);
   if (!ffmpeg) return;
   const clips = await readFile(sample), signal = new AbortController().signal;
-  const names = { nine_axis_view_frames: ['left', 'up', 'down'], nine_axis_frames: ['left-up', 'left-down'] } as const;
+  const names = ['left', 'up', 'down'];
   const dispatched: string[] = [];
   let generated = 0;
   const frameAgent = {
     async run({ step, tools, outputDirectory }: AgentTask) {
-      assert.ok(step === 'nine_axis_view_frames' || step === 'nine_axis_frames');
+      assert.equal(step, 'nine_axis_view_frames');
       assert.deepEqual(tools?.map(tool => tool.name), ['view_bitmap', 'extract_video_frame']);
       dispatched.push(step);
       const [bitmap, extract] = tools!;
       const selected: Record<string, unknown> = {};
-      for (const [index, view] of names[step].entries()) {
+      for (const [index, view] of names.entries()) {
         const output = join(outputDirectory!, view + '.png'), overlay = join(outputDirectory!, 'overlays', view + '.png');
         const frameIndex = 10 + index;
         const result = await extract.execute({ video: view, frameIndex, output, overlay }, signal);
@@ -200,19 +200,16 @@ test('the two video and frame-selection stages run in sequence without the legac
     async generate() { return { id: String(++generated), status: { status: 'completed' }, bytes: clips }; },
   };
   const options = { name: 'case', dir: root };
-  for (const step of ['step01_video', 'step02_frames', 'step03_angles/video']) {
+  for (const step of ['step01_video', 'step02_frames']) {
     await runWorkflow({ ...options, step }, deps);
   }
   const nine = join(task, 'nine-axis');
-  assert.equal((await readStep(join(nine, 'step03_angles'))).status, 'running');
-  assert.equal((await readStep(join(nine, 'step03_angles/model'))).status, 'absent');
-  await runWorkflow({ ...options, selection: { fromStep: 'step04_frames' } }, deps);
-  for (const step of ['step01_video', 'step02_frames', 'step03_angles/video', 'step04_frames']) {
+  for (const step of ['step01_video', 'step02_frames']) {
     assert.equal((await readStep(join(nine, step))).status, 'completed');
     await runWorkflow({ ...options, step }, deps);
   }
-  assert.equal(generated, 5);
-  assert.deepEqual(dispatched, ['nine_axis_view_frames', 'nine_axis_frames']);
+  assert.equal(generated, 3);
+  assert.deepEqual(dispatched, ['nine_axis_view_frames']);
 });
 
 test('frame tool applies only explicit offsets, preserves raw video pixels and generates the registered overlay', async t => {
@@ -282,20 +279,15 @@ test('九轴提示词按方向装配，并从任务根解析参考与交付路�
   };
 
   const axis = stepKnowledge('nine-axis', 'step03_angles');
-  const video = stepKnowledge('nine-axis', 'step03_angles/video');
   const rounds = axis.rounds('main');
-  assert.deepEqual(rounds.map(round => round.id), ['initial', 'up', 'down']);
+  assert.deepEqual(rounds.map(round => round.id), ['initial', 'up', 'down', 'xy']);
   for (const [i, direction] of ['left', 'up', 'down'].entries()) {
     hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[i] }), [
       `step02_frames/${direction}.png`, `step01_video/${direction}.mp4`, 'step01_video/crop.json', 'step01_video/upper-body.png',
     ]);
   }
-  for (const corner of ['left-up', 'left-down']) {
-    assert.deepEqual(video.files('main', corner), [join(video.directory, 'prompts/groups', corner, '斜角视频.md')]);
-  }
-
+  hasPaths(axis.render('main', {}, { taskRoot: root, round: rounds[3] }), []);
   hasPaths(viewFramesPrompt(root), ['step01_video/left.mp4', 'step01_video/up.mp4', 'step01_video/down.mp4']);
-  hasPaths(cornerFramesPrompt(root), ['step03_angles/video/left-up.mp4', 'step03_angles/video/left-down.mp4']);
 });
 
 for (const useShadow of [false, true]) test(`step01_video crops the ${useShadow ? 'shadow' : 'assembly'} KRA without Krita or FFmpeg`, async t => {
@@ -377,39 +369,6 @@ for (const action of ['continue', 'resume', 'retry'] as const) test(`step01_vide
   await assert.rejects(access(join(directory, 'down.job.json')), { code: 'ENOENT' });
 });
 
-for (const marked of [true, false]) test(`unmarked angle parent recovers copied corner videos with ${marked ? 'a completed marker' : 'only deliveries'}`, async t => {
-  const { root, task } = await fixture(t), nine = join(task, 'nine-axis');
-  const parent = join(nine, 'step03_angles'), directory = join(parent, 'video'), frames = join(nine, 'step02_frames');
-  await mkdir(directory, { recursive: true });
-  await mkdir(frames, { recursive: true });
-  await writeFile(join(frames, 'up.png'), 'up-first');
-  await writeFile(join(frames, 'down.png'), 'down-first');
-  let seeded = 0;
-  await produceCornerVideos(directory, frames, async () => {
-    const id = `saved-${++seeded}`;
-    return { id, status: { status: 'completed' }, bytes: Buffer.from(id) };
-  }, { up: 'up', down: 'down' }, { model: 'fixture' });
-  if (marked) await writeFile(join(directory, '.completed'), '');
-  await rm(join(frames, 'up.png'));
-  await rm(join(frames, 'down.png'));
-  await writeFile(join(parent, 'notes.txt'), 'retain unrelated notes');
-  const files = ['left-up.mp4', 'left-down.mp4'];
-  const before = await Promise.all(files.map(name => readFile(join(directory, name))));
-  const records = async () => JSON.parse(await readFile(join(directory, 'videos.json'), 'utf8'));
-  const savedRecords = await records();
-  await runWithFFmpeg({ name: 'case', dir: root, step: 'step03_angles/video' }, {
-    environment: loadWorkflowEnvironment({}),
-    resolveInput: async () => assert.fail('saved corner videos do not need the original artwork'),
-  });
-  const result = await records();
-  assert.deepEqual(await Promise.all(files.map(name => readFile(join(directory, name)))), before);
-  for (const direction of ['left-up', 'left-down']) assert.equal(result[direction].videoId, savedRecords[direction].videoId);
-  assert.equal((await readStep(directory)).status, 'completed');
-  assert.equal((await readStep(parent)).status, 'running');
-  assert.equal(await readFile(join(parent, 'notes.txt'), 'utf8'), 'retain unrelated notes');
-  assert.equal((await readStep(join(parent, 'model'))).status, 'absent');
-});
-
 test('俯仰以实际 MP4 为准，修改提示词不自动废弃已有视频', async t => {
   const { root, task } = await fixture(t), nine = join(task, 'nine-axis'), front = join(nine, 'step01_video'), pitch = join(nine, 'pitch');
   const sample = join(root, 'sample.mp4'), ffmpeg = await testVideo(t, sample);
@@ -465,12 +424,12 @@ test('没有生视频接口时 step01 报错', async t => {
   await assert.rejects(runWithFFmpeg({ name: 'case', dir: root, step: 'step01_video' }, { environment: loadWorkflowEnvironment({}) }), Error);
 });
 
-test('only the two frame-selection steps provision FFmpeg', async t => {
+test('only Step02 provisions FFmpeg', async t => {
   const { root, task } = await fixture(t);
-  for (const step of ['step01_video', 'step03_angles', 'step03_angles/video', 'step05_angle-xy', 'step13_head-coupling']) {
+  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step13_head-coupling']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
-  for (const step of ['step02_frames', 'step04_frames']) {
+  for (const step of ['step02_frames']) {
     assert.equal(needsNineAxisFFmpeg({ step }), true, step);
     assert.equal(needsNineAxisFFmpeg({ step, dryRun: true }), false, step);
     await assert.rejects(runWorkflow({ name: 'case', dir: root, step }, {

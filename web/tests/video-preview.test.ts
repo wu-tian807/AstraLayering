@@ -22,7 +22,7 @@ function assertPattern(pixels: number[]) {
 test('video covers decode real frames, and unscaled output playback survives zoom and progress polling', { timeout: 30_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'video-preview-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const [step, name] of [['step01_video', 'left'], ['step01_video', 'up'], ['step01_video', 'down'], ['step03_angles/video', 'left-up']]) {
+  for (const [step, name] of [['step01_video', 'left'], ['step01_video', 'up'], ['step01_video', 'down']]) {
     const directory = join(root, 'case/nine-axis', step);
     await mkdir(directory, { recursive: true });
     await copyFile(fixtureVideo, join(directory, name + '.mp4'));
@@ -38,7 +38,7 @@ test('video covers decode real frames, and unscaled output playback survives zoo
   await page.goto(`${origin}/?name=case&page=preview&stage=6`);
   await page.waitForFunction(() => {
     const images = [...document.querySelectorAll<HTMLImageElement>('[data-video-cover]')];
-    return images.length === 4 && images.every(image => image.complete && image.naturalWidth > 0);
+    return images.length === 3 && images.every(image => image.complete && image.naturalWidth > 0);
   });
   assert.equal(await page.locator('.flow-world video').count(), 0);
   const cover = page.locator('[data-node="6:step01_video"] [data-video-cover]').first();
@@ -71,10 +71,5 @@ test('video covers decode real frames, and unscaled output playback survives zoo
   assert.equal(playback.token, 'same-player'); assert.equal(playback.paused, false);
   assert.ok(playback.time > before + 1); assert.equal(playback.error, undefined);
   assertPattern(playback.pixels);
-  await page.getByRole('button', { name: '关闭产物面板', exact: true }).click();
-  await page.locator('[data-step="6:step03_angles/video"]').click();
-  await page.waitForFunction(() => (document.querySelector('.output-inspector video') as HTMLVideoElement)?.readyState >= 2);
-  assert.match(await player.getAttribute('src') ?? '', /left-up\.mp4/);
-  assert.equal(await page.locator('.output-inspector .artifact-text').count(), 0, 'step navigation opens the video player');
   assert.deepEqual(errors, []);
 });

@@ -568,7 +568,7 @@ test('总入口状态使用 Step 03 模型会话，轮次不生成子步骤', as
   assert.equal(nine.threadId, 'model-thread');
   assert.deepEqual(nine.steps.map(step => [step.name, step.status, step.threadId]), [
     ['step01_video', 'completed', undefined], ['step02_frames', 'completed', undefined], ['step03_angles', 'unmarked', undefined],
-    ['step03_angles/model', 'running', 'model-thread'], ['step03_angles/video', 'completed', undefined],
+    ['step03_angles/model', 'running', 'model-thread'],
   ]);
 });
 

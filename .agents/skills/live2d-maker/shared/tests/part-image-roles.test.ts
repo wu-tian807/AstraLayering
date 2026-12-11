@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { usesPatchedImageTool } from '../agents/codex-images.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
-import { imageModelKey } from '../agents/models.ts';
+import { imageModelKey, imageSteps } from '../agents/models.ts';
 import { preflightAgentSteps } from '../agents/preflight.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
@@ -16,22 +16,24 @@ import { toolDefinition } from '../harness/tool-config.ts';
 
 const outlines = ['part_outline', 'clothing_outline'] as const;
 
-test('blank outline selections inherit API defaults and require an explicit Codex native selection', async t => {
+test('image steps use their own model before the global model, and fail preflight without either', async t => {
   const f = await fixture(t);
+  const template = await readFile(new URL('../../example.env', import.meta.url), 'utf8');
+  await writeFile(join(f.directory, 'example.env'), template.replace(/^default_image_model=.*$/m, 'default_image_model='));
   const blank = loadWorkflowEnvironment({}, f.directory);
-  for (const step of outlines) {
+  const inherited = loadWorkflowEnvironment({ default_image_model: 'codex-native' }, f.directory);
+  for (const step of imageSteps()) {
     const key = imageModelKey(step);
     assert.equal(blank.stepImages[step], undefined);
-    assert.throws(() => validateImageSelection(blank, step), new RegExp(key + '.*default_image_model'));
     await assert.rejects(preflightAgentSteps(blank, [step]), new RegExp(key + '.*default_image_model'));
-    const native = loadWorkflowEnvironment({ [key]: 'codex-native' }, f.directory);
-    validateImageSelection(native, step);
-    assert.equal(imageGenerationTool(native, step, f.directory), undefined);
-    const inherited = loadWorkflowEnvironment({ default_image_model: 'gpt-image-2.5-flare', [key]: '',
-      openai_image_base_url: 'https://fixture.invalid/v1', openai_image_api_key: 'fixture' }, f.directory);
-    assert.equal(inherited.stepImages[step], 'gpt-image-2.5-flare');
+    assert.equal(inherited.stepImages[step], 'codex-native');
     validateImageSelection(inherited, step);
+    const overridden = loadWorkflowEnvironment({ default_image_model: 'codex-native', [key]: 'gpt-image-2.5-flare',
+      openai_image_base_url: 'https://fixture.invalid/v1', openai_image_api_key: 'fixture' }, f.directory);
+    assert.equal(overridden.stepImages[step], 'gpt-image-2.5-flare');
+    validateImageSelection(overridden, step);
   }
+  validateImageSelection(blank, 'part_children');
 });
 
 test('Codex receives exactly one registered imagegen for each outline and the function saves API output', async t => {

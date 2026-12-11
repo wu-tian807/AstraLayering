@@ -12,7 +12,7 @@ import { editRig } from '../tools/rig-context.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
 import { loadStepSnapshot } from '../deformer/snapshot.js';
-import { createFormGroup, defineParameter, expandBindingAxis, insertKeyform, rigGeometry, setBinding, updateParameterRange } from '../deformer/mutate.js';
+import { createFormGroup, defineParameter, expandBindingAxis, insertKeyform, resolveGroup, rigGeometry, setBinding, updateParameterRange } from '../deformer/mutate.js';
 import { evaluateRig } from '../deformer/evaluate.js';
 import { buildRestLattice } from '../deformer/uv-grid.js';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
@@ -264,6 +264,65 @@ test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
     const manifest = JSON.parse(await readFile(join(cache, dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.kraHash, dir.slice(3));
   }
+});
+
+test('view_rig selects linked shadows and removes them with either endpoint or an explicit hide', async t => {
+  const { taskRoot, context } = await fixture(t);
+  const directory = join(taskRoot, 'shadow/step01_mask');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'shadows.json'), JSON.stringify({
+    version: 2,
+    shadows: [{ id: 'fixture-shadow', shadowLayerUuid: 'right',
+      casterLayerUuids: ['left'], receiverLayerUuids: ['body'] }],
+  }));
+  const view = createViewRigTool(context);
+  const visible = async (hidden: string[]) => {
+    const result = await call(view, { frames: [{ params: {} }], only: ['left', 'body'], hidden, size: 64 });
+    return result.frames[0].drawnLayers;
+  };
+  assert.ok((await visible([])).includes('right'));
+  assert.ok(!(await visible(['left'])).includes('right'));
+  assert.ok(!(await visible(['body'])).includes('right'));
+  assert.ok(!(await visible(['right'])).includes('right'));
+});
+
+test('edit_form applies existing geometry to a pose before local refinements', async t => {
+  const { context } = await fixture(t);
+  const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context), form = createEditFormTool(context);
+  let { revision } = await call(inspect, {});
+  ({ revision } = await call(deform, { revision, operations: [
+    { op: 'create_rotation', id: 'pivot', pivot: [60, 40] },
+    { op: 'create_warp', id: 'warp', bbox: boxes.left, targets: ['left'] },
+  ] }));
+  ({ revision } = await call(form, { revision, source, pose: 'left-turn', operations: [
+    { op: 'transform', targetId: 'warp', cols: 2, rows: 2, translate: [-2, 0] },
+    { op: 'set_rotation', targetId: 'pivot', rotation: { translate: [2, 0], angle: 10, scale: 1.5 } },
+    { op: 'set_appearance', targetId: 'left', appearance: { opacity: 0.2 } },
+  ] }));
+  ({ revision } = await call(form, { revision, source, pose: 'up-tilt', operations: [
+    { op: 'transform', targetId: 'warp', cols: 1, rows: 1, translate: [0, -3] },
+    { op: 'set_rotation', targetId: 'pivot', rotation: { origin: [60, 39], angle: -3, scale: 2 } },
+  ] }));
+  const saved = async () => resolveGroup((await readSnapshot(context)).forms, source).poses;
+  const before = await saved();
+  const combined = await call(form, { revision, source, pose: 'left-up', operations: [
+    { op: 'apply_deformation', sourcePose: 'left-turn' },
+    { op: 'apply_deformation', sourcePose: 'up-tilt' },
+    { op: 'drag', targetId: 'warp', row: 0, col: 0, delta: [1, 0] },
+  ] });
+  assert.deepEqual(combined.nodes.map((node: { targetId: string }) => node.targetId).sort(), ['pivot', 'warp']);
+  const after = await saved(), corner = after['left-up'];
+  assert.deepEqual(after['left-turn'], before['left-turn']);
+  assert.deepEqual(after['up-tilt'], before['up-tilt']);
+  assert.equal(corner.left, undefined);
+  assert.deepEqual([corner.warp.cols, corner.warp.rows], [2, 2]);
+  assert.deepEqual(corner.warp.points!.flat().slice(0, 4), [23, 21, 34, 21]);
+  assert.deepEqual(corner.pivot.rotation, { origin: [62, 39], angle: 7, scale: 3, reflectX: false, reflectY: false });
+  const single = await call(form, { revision: combined.revision, source, pose: 'left-down', operations: [
+    { op: 'apply_deformation', sourcePose: 'left-turn', targetId: 'warp' },
+  ] });
+  assert.deepEqual(single.nodes.map((node: { targetId: string }) => node.targetId), ['warp']);
+  assert.deepEqual((await saved())['left-down'].warp, before['left-turn'].warp);
 });
 
 test('stale and concurrent writes, protected targets, parameters and forms, writable sources, and local catalog', async t => {

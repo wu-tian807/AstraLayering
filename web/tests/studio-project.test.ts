@@ -244,7 +244,8 @@ test('Explicit mixed preview requires matching mode provenance and preserves pro
   assert.equal(unified.previewMode, 'mixed');
   assert.deepEqual(unified.files, data.files);
   data = await (await f.get({ preview: 'normal-depth' })).json() as any;
-  assert.equal(data.files.document.path, studioArtifacts.document); assert.equal(data.files.bindings.available, false);
+  assert.equal(data.files.document.path, studioArtifacts.document);
+  assert.equal(data.files.bindings.available, true, 'projection relationships are project-level');
   assert.equal((await f.get({ preview: '../private' })).status, 400);
 });
 

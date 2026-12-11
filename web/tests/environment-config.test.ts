@@ -91,18 +91,18 @@ test('workbench selects Vertex through both existing protocol fields', async t =
  assert.equal(restored.connections.agv.mode,'api');
  assert.equal(loadWorkflowEnvironment(shell,f.directory).providers?.agv.apiKey,'stored-key');
 });
-test('outline image settings round-trip independently and inherit only an API default', async t => {
+test('outline image settings round-trip independently and inherit the global image model', async t => {
  const shell={GOOGLE_CLOUD_PROJECT:'fixture-project',default_image_model:'gpt-image-2.5-flare'};
  const f=await fixture(t,'default_image_model=codex-native\n',shell);
  const keys=['part_outline_image_model','clothing_outline_image_model'];
  const before=await f.environment.read();
  for(const key of keys) {
   const field=before.fields.find(field=>field.key===key)!;
-  assert.equal(field.effective,'');
-  assert.equal(field.source,'default');
-  assert.equal(field.sourceKey,undefined);
-  assert.ok(before.issues.some(issue=>issue.includes(key)));
+  assert.equal(field.effective,'codex-native');
+  assert.equal(field.source,'file');
+  assert.equal(field.sourceKey,'default_image_model');
  }
+ assert.deepEqual(before.issues,[]);
  assert.ok(before.imageModels.includes('gemini-nano-banana-3'));
  const saved=await f.environment.save({revision:before.revision,changes:{
   part_outline_image_model:'gemini-nano-banana-3',clothing_outline_image_model:'gpt-image-2.5-sunburst',

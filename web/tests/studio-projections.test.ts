@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createShadowVisibility, includeVisibleShadows } from '../../.agents/skills/live2d-maker/shared/deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from '../studio/projection-model.js';
 import { presets, validateSettings } from '../studio/lighting-model.js';
 
@@ -22,6 +23,37 @@ test('Production shadow UUIDs resolve native layers and only shadow color edits 
   assert.equal(projectionOnlyEdit(null, baseline, edited), false);
   assert.equal(projectionLayers(bindings, [])[0].layer, undefined);
 });
+test('linked projection visibility uses both endpoints, their parents and the saved shadow toggle', () => {
+  const bindings = {
+    shadows: [{ shadowLayerUuid: 'shade', casterLayerUuids: ['hair-group'],
+      receiverLayerUuids: ['skin', 'ear'], clipBaseLayerUuid: 'surface' }],
+  };
+  const layers = [
+    { id: 'h', uuid: 'hair-group', group: true, visible: true },
+    { id: 'lock', parentId: 'h', visible: true },
+    { id: 's', uuid: 'surface', group: true, visible: true },
+    { id: 'skin', parentId: 's', visible: true },
+    { id: 'ear', parentId: 's', visible: true },
+    { id: 'shade', parentId: 's', visible: true },
+  ];
+  const visibility = createShadowVisibility(layers, bindings);
+  assert.deepEqual([...visibility.hidden()], []);
+  assert.deepEqual([...visibility.hidden(id => id !== 'skin')], []);
+  assert.deepEqual([...visibility.hidden(id => id === 'lock')], ['shade']);
+  assert.deepEqual([...visibility.hidden(undefined, false)], ['shade']);
+  layers[0].visible = false;
+  assert.deepEqual([...createShadowVisibility(layers, bindings).hidden()], ['shade']);
+  layers[0].visible = true;
+
+  const face = new Map([['hair-group', false], ['lock', false], ['surface', true], ['skin', true], ['ear', true], ['shade', false]]);
+  const shown = includeVisibleShadows(layers, bindings, face)!;
+  assert.equal(shown.get('shade'), true, 'a preset preserves the own eye; the association controls drawing');
+  const selected = layers.map(l => ({ ...l, visible: shown.get(l.uuid ?? l.id) }));
+  assert.deepEqual([...createShadowVisibility(selected, bindings).hidden()], ['shade']);
+  face.set('hair-group', true); face.set('lock', true);
+  assert.equal(includeVisibleShadows(layers, bindings, face, new Map([['shade', false]]))?.get('shade'), false);
+});
+
 test('Lighting blend has bounded endpoints and old recipes keep full MToon lighting', () => {
   assert.equal(validateSettings({}).lightingMix, 1);
   assert.equal(validateSettings({ lightingMix: 0 }).lightingMix, 0);

@@ -175,11 +175,7 @@ export async function studioProject(
     color: useMask ? all.maskColor : all.color,
     normal: { ...normal, ...mapStatus, available: useMaps && normal.available },
     depth: { ...depth, ...mapStatus, available: useMaps && depth.available },
-    bindings: {
-      ...all.bindings,
-      ...(maskError ? { status: 'error' as const, error: maskError } : maskStale ? { status: 'stale' as const } : {}),
-      available: useMask && maskAvailable,
-    },
+    bindings: all.bindings,
   };
   const baseFiles = { ...files };
 
@@ -217,7 +213,7 @@ export async function studioProject(
         files.document = docEntry;
         files.color = await file(kraRel.replace(/\.kra$/i, '.png'));
         rigDocument = true;
-        const attachments = ['normal', 'depth', 'bindings'] as const;
+        const attachments = ['normal', 'depth'] as const;
         if (attachments.some(key => files[key].available)) {
           const presented = await safePath(directory, kraRel);
           const matches = async (path: string) => {
@@ -230,7 +226,7 @@ export async function studioProject(
               && (files.normal.available || files.depth.available)
               && await matches(studioArtifacts.document);
             for (const key of attachments) {
-              if (files[key].available && (key === 'bindings' || !matchesAssembly)) {
+              if (files[key].available && !matchesAssembly) {
                 files[key] = { ...files[key], available: false, status: 'stale', error: '产物与当前模型画稿版本不匹配' };
               }
             }

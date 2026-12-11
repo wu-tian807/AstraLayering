@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as mutate from '../../deformer/mutate.js';
-import { buildRestLattice, warpPointUV } from '../../deformer/uv-grid.js';
+import { buildRestLattice, resampleGrid, warpPointUV } from '../../deformer/uv-grid.js';
 import type { Bbox, NodePoseForm, RotationPoseForm, StepSnapshot, Vec2 } from '../../deformer/types.js';
 import { fromTaskPath } from '../../task-paths.ts';
 import { editRig, operations, rigTool, stepPath, type RigToolContext } from '../rig-context.ts';
@@ -23,7 +23,9 @@ type BrushOp = Space & Density & {
   pinInset?: number;
   pinContour?: PinContour;
 };
+type ApplyDeformationOp = { op: 'apply_deformation'; sourcePose: string; targetId?: string };
 type Operation =
+  | ApplyDeformationOp
   | ({ targetId: string } & (
     | (Space & Density & { op: 'set_points'; points?: Vec2[] | number[]; updates?: GridUpdate[] })
     | (Space & Density & { op: 'drag'; row: number; col: number; delta: Vec2; radius?: number })
@@ -276,9 +278,64 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   return putPose(snapshot, source, args.pose, targetId, form);
 }
 
-function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<BrushOp, Vec2[]>): StepSnapshot {
-  if (op.op === 'brush') return applyBrush(snapshot, args, op, contours);
+function applyDeformation(snapshot: StepSnapshot, args: Args, op: ApplyDeformationOp, touched: Set<string>) {
+  const { source, pose } = args;
+  const forms = own(groupFor(snapshot, source).poses, op.sourcePose);
+  if (!forms) throw Error('Unknown deformation source pose: ' + op.sourcePose);
+  const entries = Object.entries(forms).filter(([id, form]) =>
+    (op.targetId === undefined || op.targetId === id) && (form.points || form.rotation));
+  if (!entries.length) throw Error('No geometry in deformation source pose: ' + op.sourcePose + (op.targetId ? '/' + op.targetId : ''));
+
+  let next = snapshot;
+  for (const [id, from] of entries) {
+    const current = poseAt(next, source, pose, id) ?? {};
+    const form = from.points
+      ? addLatticeDeformation(snapshot, id, current, from)
+      : { ...current, rotation: addRotationDeformation(snapshot, id, current.rotation, from.rotation!) };
+    next = putPose(next, source, pose, id, form);
+    touched.add(id);
+  }
+  return next;
+}
+
+function addLatticeDeformation(snapshot: StepSnapshot, id: string, current: NodePoseForm, from: NodePoseForm): NodePoseForm {
+  if (!current.points) return { ...current, cols: from.cols, rows: from.rows, points: from.points };
+  const { bbox, quad } = latticeTarget(snapshot, id);
+  const cols = current.cols!, rows = current.rows!;
+  const sourcePoints = from.cols === cols && from.rows === rows ? pairs(from.points!)
+    : pairs(resampleGrid(from.points!, from.cols!, from.rows!, cols, rows, quad));
+  const rest = buildRestLattice(bbox, cols, rows);
+  const points = pairs(current.points).map(([x, y], i): Vec2 =>
+    [x + sourcePoints[i][0] - rest[2 * i], y + sourcePoints[i][1] - rest[2 * i + 1]]);
+  return { ...current, points };
+}
+
+function addRotationDeformation(snapshot: StepSnapshot, id: string, current: RotationPoseForm | undefined,
+  from: RotationPoseForm): RotationPoseForm {
+  if (!current) return from;
+  const deformer = snapshot.deformers.deformers.find(item => item.id === id);
+  if (deformer?.kind !== 'rotation') throw Error('Expected a rotation deformer: ' + id);
+  const [x, y] = deformer.pivot;
+  const offset = ({ origin, translate }: RotationPoseForm): Vec2 =>
+    origin ? [origin[0] - x, origin[1] - y] : translate ?? [0, 0];
+  const [ax, ay] = offset(current), [bx, by] = offset(from);
+  return {
+    ...(current.origin || from.origin ? { origin: [x + ax + bx, y + ay + by] } : { translate: [ax + bx, ay + by] }),
+    angle: (current.angle ?? 0) + (from.angle ?? 0),
+    scale: (current.scale ?? 1) * (from.scale ?? 1),
+    reflectX: Boolean(current.reflectX) !== Boolean(from.reflectX),
+    reflectY: Boolean(current.reflectY) !== Boolean(from.reflectY),
+  };
+}
+
+function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<BrushOp, Vec2[]>, touched: Set<string>): StepSnapshot {
+  if (op.op === 'apply_deformation') return applyDeformation(snapshot, args, op, touched);
+  if (op.op === 'brush') {
+    for (const id of brushTargets(op)) touched.add(id);
+    return applyBrush(snapshot, args, op, contours);
+  }
   const { source, pose, params } = args, { targetId } = op;
+  touched.add(targetId);
   const group = groupFor(snapshot, source);
   const previous = own(own(group.poses, pose), targetId) ?? {};
   switch (op.op) {
@@ -345,9 +402,9 @@ export function createEditFormTool(context: RigToolContext) {
     }
     return editRig(context, args.revision, signal, rig => {
       if (typeof args.pose !== 'string' || !args.pose || args.pose === 'rest') throw Error('Choose a named pose other than rest');
-      const snapshot = edits.reduce((state, op) => apply(state, args, op, contours), rig.snapshot);
-      const touched = [...new Set(edits.flatMap(op => op.op === 'brush' ? brushTargets(op) : [op.targetId]))];
-      const nodes = touched.map(targetId => {
+      const touched = new Set<string>();
+      const snapshot = edits.reduce((state, op) => apply(state, args, op, contours, touched), rig.snapshot);
+      const nodes = Array.from(touched, targetId => {
         const form = poseAt(snapshot, args.source, args.pose, targetId);
         if (form) checkLattice(snapshot, targetId, form);
         return { targetId, form: form ?? null };

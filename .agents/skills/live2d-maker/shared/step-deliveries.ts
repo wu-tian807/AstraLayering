@@ -39,7 +39,7 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (id === 'step03_angles/video') return files(['left-up.mp4', 'left-down.mp4']);
   if (id === 'step03_angles/model') return files(['deformers.json', 'parameters.json', 'forms/head-xy.json', 'angle-progress.json', 'notes.md']);
   if (id === 'step03_angles') return includeChildren
-    ? [...await nineAxisDeliveries(root, id + '/model', true), ...await nineAxisDeliveries(root, id + '/video', true)] : [];
+    ? nineAxisDeliveries(root, id + '/model', true) : [];
   if (id === headMouseMappingStep) return files(['vtube.json']);
   if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
   if (id === 'step06_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];

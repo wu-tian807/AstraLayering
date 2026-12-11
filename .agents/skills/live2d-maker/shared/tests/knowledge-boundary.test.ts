@@ -115,23 +115,18 @@ test('head knowledge uses the explicit namespace, resolves its shared prompts an
   assert.equal(step.tools('main', provided)[0].description, 'step tool');
 });
 
-test('known prompt groups can supply every direction without a default file', async t => {
+test('knowledge startup requires the Step03 full-table prompt and ignores retired corner steps', async t => {
   const root = await temporaryKnowledge(t);
-  const step = stepKnowledge('nine-axis', 'step03_angles/video', root);
-  const defaultPrompt = join(step.directory, 'prompts/斜角视频.md');
-  await assert.rejects(readFile(defaultPrompt), { code: 'ENOENT' });
-
+  for (const id of ['step03_angles/video', 'step04_frames', 'step05_angle-xy']) {
+    await rm(join(root, 'head-nine-axis', id), { recursive: true });
+  }
   checkKnowledge(root);
-  const down = join(step.directory, 'prompts/groups/left-down/斜角视频.md');
-  await rm(down);
-  assert.throws(() => checkKnowledge(root), error => error instanceof Error && error.message.includes(down));
-  assert.throws(() => step.render('main', {}, { taskRoot: '/task', group: 'left-down' }),
-    error => error instanceof Error && error.message.includes(down));
-  assert.doesNotThrow(() => step.render('main', {}, { taskRoot: '/task', group: 'left-up' }));
-
-  await writeFile(defaultPrompt, 'shared direction task');
-  checkKnowledge(root);
-  assert.ok(step.files('main', 'left-down').includes(defaultPrompt));
+  const step = stepKnowledge('nine-axis', 'step03_angles', root);
+  const round = step.rounds('main').find(round => round.id === 'xy');
+  assert.ok(round);
+  const [prompt] = step.files('main', undefined, round);
+  await rm(prompt);
+  assert.throws(() => checkKnowledge(root), error => error instanceof Error && error.message.includes(prompt));
 });
 
 test('frame selection uses head-specific tool documentation and modeling prompts keep their original layout', async () => {
@@ -139,7 +134,7 @@ test('frame selection uses head-specific tool documentation and modeling prompts
   const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
   assert.ok((await readFile(path, 'utf8')).trim());
   await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
-  for (const step of ['step03_angles', 'step05_angle-xy', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy']) {
+  for (const step of ['step03_angles', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);

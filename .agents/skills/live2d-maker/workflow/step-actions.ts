@@ -187,11 +187,10 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     return [...messages, `${step}：保留已完成方向，下次继续未完成方向并重新合并。`].join('\n');
   }
   if (section === 'nine-axis' && step === 'step03_angles') {
-    const branches = (await listSteps(root, section)).filter(child => nineAxisBranchSteps.includes(child.id) && (child.status !== 'completed' || child.missing));
-    const messages = [];
-    for (const child of branches) messages.push(await actOnStep(root, section, child.id, action));
+    const [model] = nineAxisBranchSteps;
+    if ((await readStep(join(root, model))).status !== 'absent') return actOnStep(root, section, model, action);
     await reopenStage(root);
-    return [...messages, `${step}：保留已完成分支，下次运行继续未完成分支。`].join('\n');
+    return `${step}：下次运行重新制作头部二维模型。`;
   }
   if (part && (role || step === partSteps.merge)) {
     await invalidatePartArtifacts(root, step);

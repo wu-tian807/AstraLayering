@@ -35,7 +35,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 ## 逐层制作
 
-人物轮廓使用 `part_outline_image_model` 选择 API 生图模型。留空时可继承 API 类型的 `default_image_model`。Nano Banana 3 可用 Google 生图 API 或 Vertex ADC 输出透明 PNG。绘制、分组和深度分别使用 `part_draw_agent_model`、`part_groups_agent_model` 和 `part_depth_agent_model`。
+人物轮廓使用 `part_outline_image_model` 选择生图模型。留空时继承 `default_image_model`。Nano Banana 3 可用 Google 生图 API 或 Vertex ADC 输出透明 PNG。绘制、分组和深度分别使用 `part_draw_agent_model`、`part_groups_agent_model` 和 `part_depth_agent_model`。
 
 `step08_initial` 从素体参考识别顶层结构。一级 `face` 包含脸型、五官和双耳，下一层可单独登记 `face/ears`。之后每层执行相同的两步。
 

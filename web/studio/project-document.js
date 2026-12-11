@@ -24,10 +24,10 @@ export async function readMaps(session, project, color, retryConflict) {
       if (name === 'bindings') {
         const value = await response.json();
         const strings = ids => Array.isArray(ids) && ids.every(id => typeof id === 'string');
-        if (value?.version !== 2 || !Array.isArray(value.shadows) || !value.shadows.every(s =>
-          s && typeof s.shadowLayerUuid === 'string' && strings(s.receiverPartIds) &&
+        if (![1, 2].includes(value?.version) || !Array.isArray(value.shadows) || !value.shadows.every(s =>
+          s && typeof s.shadowLayerUuid === 'string' && strings(s.receiverPartIds ?? [s.receiverPartId]) &&
           [s.casterLayerUuids, s.receiverLayerUuids].every(ids => ids == null || strings(ids)))) throw Error('投影关系产物无效');
-        return value;
+        return { ...value, shadows: value.shadows.map(s => ({ ...s, receiverPartIds: s.receiverPartIds ?? [s.receiverPartId] })) };
       }
       const blob = await response.blob(), image = await imageFromBlob(blob);
       if (image.width !== color.width || image.height !== color.height) throw Error('贴图与当前画稿尺寸必须完全一致');

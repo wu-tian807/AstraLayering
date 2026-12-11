@@ -1,3 +1,4 @@
+import { readShadowBindings } from '../../deformer/materials.ts';
 import sharp from 'sharp';
 import { escapeXml } from '../../preview-layout.ts';
 import { rigGeometry } from '../../deformer/mutate.js';
@@ -67,14 +68,15 @@ export function createViewRigTool(context: RigToolContext) {
     }
     if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
     const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-    const selection = selectedLayers(rig.snapshot, args.only, args.hidden);
+    const shadows = await readShadowBindings(context.taskRoot);
+    const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
     const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
     const refImage = reference && await alignedReference(reference, crop, size);
     const ids = args.overlayNodes ?? selection.slice(0, 8);
     if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
       throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
     }
-    const rendered = await renderRigFrames(rig, frames, selection, crop, size, signal);
+    const rendered = await renderRigFrames(rig, frames, selection, crop, size, signal, shadows);
     const images: Buffer[] = [], metadata = [];
     for (const [i, frame] of rendered.entries()) {
       signal.throwIfAborted();
