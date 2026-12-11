@@ -48,8 +48,3 @@ export declare function analyzeHeadVisibility(layers?: readonly StudioLayerLike[
   byComponent: Map<HeadVisibilityComponent, Set<string>>;
   presets: HeadVisibilityPresetState[];
 };
-export declare function buildPresetVisibilityMap(
-  layers?: readonly StudioLayerLike[],
-  presetId?: string,
-  baselineByKey?: Map<string, boolean> | null,
-): Map<string, boolean> | null;

@@ -67,7 +67,8 @@ export class HeadVisibility {
   }
 
   visibilityMap(baseline = null) {
-    return this.activeId ? buildPresetVisibilityMap(this.layers, this.activeId, baseline) : null;
+    const preset = this.presets.find(item => item.id === this.activeId);
+    return preset?.available ? buildPresetVisibilityMap(this.layers, preset, baseline) : null;
   }
 
   syncButtons(root, enabled, toggle) {
@@ -162,11 +163,7 @@ export function analyzeHeadVisibility(layers = []) {
  * showing only the layers belonging to the preset's components and their
  * ancestor groups, while preserving mask visibility so clipping masks stay intact.
  */
-export function buildPresetVisibilityMap(layers = [], presetId, baselineByKey = null) {
-  const analysis = analyzeHeadVisibility(layers);
-  const preset = analysis.presets.find(item => item.id === presetId);
-  if (!preset || !preset.available) return null;
-
+function buildPresetVisibilityMap(layers, preset, baselineByKey) {
   const byId = new Map(layers.map(layer => [layer.id, layer]));
   const visibleIds = new Set(preset.matchedIds);
   for (const id of preset.matchedIds) {

@@ -131,9 +131,9 @@ export class RigPreview {
 
   async update(panel, folder) {
     this.panel = panel ?? null;
-    if (folder && folder !== this.folder) {
+    if (this.headVisibility && folder && folder !== this.folder) {
       this.folder = folder;
-      this.headVisibility?.reset();
+      this.headVisibility.reset();
       this.clear();
     } else if (!panel || !folder) {
       this.clear();

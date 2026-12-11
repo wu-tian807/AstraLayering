@@ -7,8 +7,8 @@ import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import {
   analyzeHeadVisibility,
-  buildPresetVisibilityMap,
   classifyHeadComponent,
+  HeadVisibility,
 } from '../studio/head-visibility.js';
 import { startWorkbench } from './workbench-server.ts';
 import { openPage } from './browser-page.ts';
@@ -42,13 +42,16 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(classifyHeadComponent(layers[9], byId), 'hair');
   assert.equal(classifyHeadComponent(layers[10], byId), null);
 
-  const analysis = analyzeHeadVisibility(layers);
-  for (const preset of analysis.presets) {
+  const visibility = new HeadVisibility();
+  visibility.update(layers);
+  for (const preset of visibility.presets) {
     assert.equal(preset.available, true);
-    assert.equal(buildPresetVisibilityMap(layers, preset.id)?.get('neck'), false, preset.id);
+    assert.equal(visibility.select(preset.id), true);
+    assert.equal(visibility.visibilityMap()?.get('neck'), false, preset.id);
   }
 
-  const map = buildPresetVisibilityMap(layers, 'face')!;
+  assert.equal(visibility.select('face'), true);
+  const map = visibility.visibilityMap()!;
   assert.equal(map.get('g-face'), true, 'ancestor group of face stays visible');
   assert.equal(map.get('face-base'), true);
   assert.equal(map.get('sh-hair'), false, 'hair shadow on face is hidden in face isolation');
@@ -60,7 +63,8 @@ test('head visibility matches top-level components and excludes the neck from ev
   assert.equal(map.get('hair'), false);
   assert.equal(map.get('body'), false);
 
-  assert.equal(buildPresetVisibilityMap(layers, 'face-hair-accessories')?.get('clip'), true);
+  assert.equal(visibility.select('face-hair-accessories'), true);
+  assert.equal(visibility.visibilityMap()?.get('clip'), true);
 });
 
 test('head visibility supports nested groups and enables presets without a neck layer', () => {
@@ -76,7 +80,10 @@ test('head visibility supports nested groups and enables presets without a neck 
   assert.equal(byPreset['face-hair'].available, true);
   assert.equal(byPreset['face-hair-accessories'].available, false);
   assert.deepEqual(byPreset['face-hair-accessories'].missing, ['head_accessories']);
-  assert.equal(buildPresetVisibilityMap(layers, 'face-hair-accessories'), null);
+  const visibility = new HeadVisibility();
+  visibility.update(layers);
+  assert.equal(visibility.select('face-hair-accessories'), false);
+  assert.equal(visibility.visibilityMap(), null);
 });
 
 async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }: { includeAccessories: boolean }) {
