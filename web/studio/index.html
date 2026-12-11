@@ -74,6 +74,10 @@
             <h2>图层</h2>
             <span id="layer-count" class="muted">0</span>
           </div>
+          <section id="head-visibility-panel" hidden>
+            <h3>快速显隐</h3>
+            <div id="head-visibility-controls" class="head-visibility-list" role="group" aria-label="头部组件快速显隐"></div>
+          </section>
           <input
             id="layer-filter"
             type="search"
@@ -268,11 +272,6 @@
             </div>
             <output id="rig-pad-readout" class="muted"></output>
           </section>
-          <section id="head-visibility-panel" class="panel">
-            <h3>快速显隐</h3>
-            <p class="muted">按一级组件命名在工作台内存中临时显隐图层；再次点击取消，选项互斥。</p>
-            <div id="head-visibility-controls" class="head-visibility-list" role="group" aria-label="头部组件快速显隐"></div>
-          </section>
         </div>
         <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>
           <div class="panel-heading"><h2>模型参数</h2><button id="rig-pose-reset" class="text-button" type="button" disabled>归零</button></div>
@@ -283,7 +282,7 @@
           <div id="rig-controls" hidden>
             <section class="panel">
               <h3>参数滑杆</h3>
-              <p class="muted">滑杆调整手动基础值；开启「九轴随动」时走标准 .vtube.json 外部映射。</p>
+              <p class="muted">开启九轴随动时，滑杆显示映射后的数值。</p>
               <div id="rig-params-list"></div>
             </section>
             <section class="panel">

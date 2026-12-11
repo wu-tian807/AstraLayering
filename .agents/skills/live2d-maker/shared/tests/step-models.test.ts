@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { parseEnv } from 'node:util';
 import sharp from 'sharp';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
-import { modelHarnesses, resolveModelDefaults, modelSlotKey, imageModelKey, type ModelSlot, stepModelSlots, imageSteps, isContourImageStep, parseAgentModel } from '../agents/models.ts';
+import { modelHarnesses, resolveModelDefaults, modelSlotKey, imageModelKey, type ModelSlot, stepModelSlots, imageSteps, parseAgentModel } from '../agents/models.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { cliExecutable, runCliTask } from '../agents/cli.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
@@ -128,7 +128,7 @@ test('template and code defaults resolve all role efforts and native images with
   assert.deepEqual(settings.imageApis, {});
   assert.deepEqual(settings.cliPaths, {});
   assert.equal(settings.imageCompactThreshold, undefined);
-  assert.ok(imageSteps().every(step => settings.stepImages[step] === (isContourImageStep(step) ? undefined : 'codex-native')));
+  assert.ok(imageSteps().every(step => settings.stepImages[step] === 'codex-native'));
 });
 
 test('explicit Codex and Claude roles preserve shared routing and per-step image overrides', async t => {

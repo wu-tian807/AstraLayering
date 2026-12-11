@@ -187,7 +187,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
         selectedSources[key]=configured([key,['raster_step01','raster_step02','raster_step01_review'].includes(slot)?'high_model':'medium_model']);
       }
       const globalImage=configured([defaultImageModelKey]),legacyImage=sources.effective.image_base_url?.trim()?configured(['image_model']):undefined;
-      effective[defaultImageModelKey]=(globalImage&&sources.effective[globalImage])||(legacyImage&&sources.effective[legacyImage])||fields.find(field=>field.key===defaultImageModelKey)!.fallback!;
+      effective[defaultImageModelKey]=(globalImage&&sources.effective[globalImage])||(legacyImage&&sources.effective[legacyImage])||fields.find(field=>field.key===defaultImageModelKey)?.fallback||'';
       selectedSources[defaultImageModelKey]=globalImage||legacyImage;
       for(const step of imageSteps()) {
         const key=imageModelKey(step);

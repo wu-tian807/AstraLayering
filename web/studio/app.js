@@ -59,6 +59,7 @@ let surfaces, projections, rig, motionPreview, layers;
 let projectionEditing = false;
 let plan = presentationPlan({});
 const headVisibility = new HeadVisibility();
+const headVisibilityPanel = $('#head-visibility-panel');
 const headVisibilityControls = $('#head-visibility-controls');
 headVisibilityControls.innerHTML = headVisibilityButtons();
 let appliedHeadVisibility = null;
@@ -69,15 +70,18 @@ function restoreHeadVisibility() {
   if (applied && applied.epoch === layers.epoch) layers.applyVisibilityMap(applied.saved);
 }
 function syncHeadVisibility() {
-  const ownsLayers = rigReady() && layers?.owner?.docId === rig.docId;
+  const source = state.source;
+  const ownsLayers = source && layers?.owner?.docId === source.docId;
   if (ownsLayers) {
-    const headStep = rig.stepDir?.startsWith('nine-axis/') ? rig.stepDir
-      : state.source.project.rigSteps?.find(step => step.startsWith('nine-axis/'));
+    const activeStep = rigReady() ? rig.stepDir : null;
+    const headStep = activeStep?.startsWith('nine-axis/') ? activeStep
+      : source.project?.rigSteps?.find(step => step.startsWith('nine-axis/'));
     headVisibility.update(layers.layers, headStep);
   }
-  const canToggle = !!(ownsLayers && state.workspace === 'head-nine-axis' && plan.mesh &&
-    layers.editable && !state.busy && !state.layerBusy);
-  if (canToggle && linkedHeadVisibility && headVisibility.presets.some(preset => preset.available)) {
+  const hasPresets = ownsLayers && headVisibility.presets.some(preset => preset.available);
+  headVisibilityPanel.hidden = !hasPresets;
+  const canToggle = !!(hasPresets && layers.editable && !state.busy && !state.layerBusy);
+  if (canToggle && linkedHeadVisibility) {
     headVisibility.select(linkedHeadVisibility === 'all' ? null : linkedHeadVisibility);
     linkedHeadVisibility = null;
     const url = new URL(location.href);
@@ -1262,7 +1266,6 @@ for (const button of document.querySelectorAll('[data-workspace]')) button.oncli
   if (workspace === state.workspace || state.busy || state.layerBusy) return;
   selectTool('move');
   state.workspace = workspace;
-  if (workspace !== 'head-nine-axis' && appliedHeadVisibility) restoreHeadVisibility();
   if (workspace !== 'lighting' && (surfaces.active || surfaces.fetchController)) surfaces.close();
   const u = new URL(location.href); u.searchParams.set('workspace', workspace); history.replaceState(null, '', u);
   sync();

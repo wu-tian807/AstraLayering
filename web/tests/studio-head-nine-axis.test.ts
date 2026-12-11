@@ -176,7 +176,7 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
   return { root, dir, project, rigStep };
 }
 
-test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibility presets while Model Parameters stays slider-only', async t => {
+test('Studio shares layer visibility across workspaces and keeps the XY pad in Head Nine-Axis', async t => {
   const page = await openPage(t);
   if (!page) return;
   page.setDefaultTimeout(20_000);
@@ -191,6 +191,8 @@ test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibilit
   await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded);
   assert.equal(await page.locator('#rig-workspace #rig-pad').count(), 0);
   assert.equal(await page.locator('#rig-params-list .rig-param-row').count(), 3);
+
+  await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
 
   // Switch to Head Nine-Axis tab
   await page.locator('[data-workspace="head-nine-axis"]').click();
@@ -232,7 +234,17 @@ test('Studio Head Nine-Axis tab owns the XY pad and mutually exclusive visibilit
     return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
   });
 
-  // Click active preset 2 again to cancel -> restores exact pre-preset visibility (body=true, hair=false)
+  await page.locator('[data-workspace="rig"]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'rig');
+  assert.equal(await btn2.getAttribute('aria-pressed'), 'true');
+  assert.equal(await btn2.isVisible(), true);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics();
+    const byName = Object.fromEntries(d.layerStates.map((l: any) => [l.name, l.visible]));
+    return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
+  });
+
+  // Cancel the shared preset from Model Parameters and restore the layer visibility.
   await btn2.click();
   assert.equal(await btn2.getAttribute('aria-pressed'), 'false');
   await page.waitForFunction(() => {

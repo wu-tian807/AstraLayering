@@ -347,7 +347,7 @@ export class RigPanel {
       if (spec.repeat) badges.push('<span class="param-chip" title="循环参数">循环</span>');
 
       const head = document.createElement('div');
-      head.className = 'nine-param';
+      head.className = 'rig-param-heading';
       const label = document.createElement('label');
       const inputId = 'rig-param-' + spec.id.replace(/[^a-zA-Z0-9_-]/g, '_');
       label.htmlFor = inputId;
@@ -379,8 +379,8 @@ export class RigPanel {
         this.setManualParams({ [spec.id]: clamped });
       });
 
-      head.append(label, range, num);
-      wrap.append(head);
+      head.append(label, num);
+      wrap.append(head, range);
 
       const keyButtons = [];
       const keys = [...(info?.keys ?? [spec.default])].sort((a, b) => a - b);

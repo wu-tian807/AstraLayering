@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
-import { imageProvider, imageModelKey, isContourImageStep, isPartOutlineImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
+import { imageProvider, imageModelKey, isContourImageStep, type AgentModel, type AgentStep, type ImageApi, type ImageModel } from './models.ts';
 import { vertexAdcHeaders, vertexModelUrl } from './google-adc.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { needsSolidBackground, providerImageArguments, transparentGeneratedImage } from './image-background.ts';
@@ -32,10 +32,9 @@ export function validateImageSelection(settings: WorkflowEnvironment, step: Agen
   const { harness } = agent;
   if (!agentImageGeneration(step)) return;
   const image = settings.stepImages[step];
-  if (isPartOutlineImageStep(step) && !image) {
-    throw new Error(`轮廓拆分需要生图模型，请设置 ${imageModelKey(step)} 或 default_image_model。`);
+  if (!image) {
+    throw new Error(`${step} 声明了生图工具，请设置 ${imageModelKey(step)} 或 default_image_model。`);
   }
-  if (!image) return;
   const provider = imageProvider(image, settings.imageRules);
   if (provider === 'codex') {
     if (harness !== 'codex' || !/^gpt-[a-z0-9][a-z0-9.-]*$/.test(agent.model)) {

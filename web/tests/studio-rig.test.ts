@@ -347,8 +347,10 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
 
   const clock = await page.evaluate(async () => {
     const physicsPath = '/studio/physics-panel.js', rigPath = '/studio/rig-panel.js';
+    const shadowsPath = '/studio/deformer/shadow-visibility.js';
     const { PhysicsPanel } = await import(physicsPath);
     const { RigPanel } = await import(rigPath);
+    const { createShadowVisibility } = await import(shadowsPath);
     let steps = 0;
     const panel = Object.assign(Object.create(PhysicsPanel.prototype), {
       active: true, requested: true, config: {groups:[{outputs:[{param:'hair'}]}]},
@@ -362,6 +364,7 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
       physics:panel, effectiveParams:()=>({x:3}), ensureEvaluator:()=>({baseLayers:[],evaluator:{
         evaluate:(params:any, opts:any)=>{received.push([params,opts.applyPhysics]);return {drawables:[]};},
       }}), renderer:{renderFrame(){}}, stage:{canvasFrame(){}}, snapshot:{deformers:{}},
+      projections: createShadowVisibility([], null),
       syncLayerPanelState(){}, renderOverlay(){},
     });
     rig.present();

@@ -1111,6 +1111,12 @@ dialog select {
 .param-chip { display: inline-block; font-size: 10px; line-height: 1.4; padding: 0 4px; border-radius: 3px; background: rgba(128,128,128,.16); color: inherit; vertical-align: middle; }
 .param-chip.chip-step { background: rgba(217, 119, 6, .18); color: #b45309; }
 .param-chip.chip-oor { background: rgba(220, 38, 38, .14); color: #b91c1c; }
+.rig-param-row { display: grid; min-width: 0; gap: 7px; }
+.rig-param-row + .rig-param-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rig-param-heading { display: grid; grid-template-columns: minmax(0,1fr) 4.5rem; gap: 8px; align-items: center; }
+.rig-param-heading label { min-width: 0; overflow-wrap: anywhere; }
+.rig-param-row > input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+.rig-param-row .nine-keys { margin: 0; }
 .rig-tree { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
 .rig-tree-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; padding-left: calc(6px + var(--depth, 0) * 14px); font-size: 12px; border-radius: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .rig-tree-item.selected { background: rgba(42, 138, 120, .14); border-color: rgba(42, 138, 120, .35); }
@@ -1119,7 +1125,9 @@ dialog select {
 .layer-row.param-hidden .layer-name, .layer-row.param-disabled .layer-name { opacity: 0.55; text-decoration: line-through dotted; }
 .layer-badge.param-badge { background: rgba(42, 138, 120, .18); color: var(--accent, #2a8a78); padding: 0 4px; border-radius: 3px; font-size: 10px; }
 .layer-row.param-disabled .layer-badge.param-badge, .layer-row.param-hidden .layer-badge.param-badge { background: rgba(217, 119, 6, .18); color: #b45309; }
-.head-visibility-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#head-visibility-panel { margin: 0 4px 12px; }
+#head-visibility-panel h3 { margin-bottom: 6px; }
+.head-visibility-list { display: flex; flex-direction: column; gap: 6px; }
 .head-visibility-btn { width: 100%; text-align: left; padding: 7px 10px; border-radius: 5px; transition: background-color .12s, border-color .12s; }
 .head-visibility-btn.active { background: #414b66; border-color: #657aa5; color: #e9f0ff; }
 .head-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }

@@ -30,7 +30,7 @@
 | 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
 | 身体九轴（Y、X、Z 与前倾后仰共用） | `gpt-6.2-sol-medium` | `body_nine_axis_agent_model` |
 
-模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物与衣服的 `step09_outline` 可以用 API，也可以显式选择符合订阅条件的原生生图。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
+模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。
 
 新安装直接以 `example.env` 创建 `.env`。模板默认值更新不改写已有 `.env`；显式职责配置、兼容旧键和启动环境回退继续生效，优先级见[配置覆盖与旧键迁移](#配置覆盖与旧键迁移)。
 
@@ -251,7 +251,7 @@ Web 为每个字段显示“本地 .env”“来自启动环境”或“使用�
 
 旧 `high_model` 对应两套 raster 的 step01、review／返修与 step02，`medium_model` 对应其余职责，这一兼容映射保持原有含义。
 
-人物、衣服轮廓与头部九轴单轴轮廓分别使用 `part_outline_image_model`、`clothing_outline_image_model` 和 `nine_axis_head_image_model`。这些步骤可显式选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。留空时继承配置的 `default_image_model`，但不会隐式启用 Codex 原生轮廓提取。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
+人物、衣服轮廓与头部九轴单轴轮廓分别使用 `part_outline_image_model`、`clothing_outline_image_model` 和 `nine_axis_head_image_model`。这些步骤可选择与 harness 匹配的 `codex-native` 或 `agy-native`，也可使用 API 生图。所有声明生图工具的步骤优先读取步骤专属模型，再读取全局生图模型。两处都未配置时，启动检查直接报错。未配置 Google 生图 API 时，`gemini-nano-banana-3` 可使用 Vertex ADC。
 
 独立 raster reviewer 使用 `raster_step01_review_agent_model`；返修与绘制共用 `raster_step01_agent_model`。原 `layering_agent_raster_step02_review_model` 配置需迁移为新的 step01 键；各自独立的生图键同样从 `raster_step02_review/repair` 改为 `raster_step01_review/repair`，衣服带 `clothing_` 前缀。模型、力度和生图选择保持可自定义，见 [example.env](../example.env)。
 
