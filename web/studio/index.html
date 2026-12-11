@@ -271,11 +271,7 @@
           <section id="head-visibility-panel" class="panel">
             <h3>快速显隐</h3>
             <p class="muted">按一级组件命名在工作台内存中临时显隐图层；再次点击取消，选项互斥。</p>
-            <div class="head-visibility-list" role="group" aria-label="头部组件快速显隐">
-              <button type="button" class="head-visibility-btn" data-head-visibility="face-neck" aria-pressed="false" disabled>只显示脸 + 脖子</button>
-              <button type="button" class="head-visibility-btn" data-head-visibility="face-neck-hair" aria-pressed="false" disabled>只显示脸 + 脖子 + 头发</button>
-              <button type="button" class="head-visibility-btn" data-head-visibility="face-neck-hair-accessories" aria-pressed="false" disabled>只显示脸 + 脖子 + 头发 + 头饰</button>
-            </div>
+            <div id="head-visibility-controls" class="head-visibility-list" role="group" aria-label="头部组件快速显隐"></div>
           </section>
         </div>
         <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>

@@ -13,6 +13,7 @@ import { nineAxisStepCard } from './nine-axis-flow.js';
 import { flowStepHeading, flowStepList } from './flow-step-ui.js';
 import { groupStepId, stepNeedsRecovery } from './step-paths.js';
 import { openCubismExport } from './cubism-export-dialog.js';
+import { headVisibilityButtons } from './studio/head-visibility.js';
 const headPreview = new RigPreview('nine-axis');
 const bodyPreview = new RigPreview('body-nine-axis');
 
@@ -485,7 +486,7 @@ function processArtifacts(index, step) {
 // A skipped lane (no dress-up, nothing to make) counts as complete.
 const finished=stage=>stage.status==='done'||stage.status==='skipped';
 function headThumbnail() {
- return `<section class="kra-preview-panel head-preview-panel" data-head-preview data-model="${headPreview.folder===data.directory&&headPreview.available?'available':'pending'}" aria-label="头部九轴步骤与预览"><h3>${icon('layers')}九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[6],{index:6,esc,icon,statusMark,statusLabel})}</div><canvas aria-label="随鼠标运动的模型预览"></canvas><p data-head-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a></section>`;
+ return `<section class="kra-preview-panel head-preview-panel" data-head-preview data-model="${headPreview.folder===data.directory&&headPreview.available?'available':'pending'}" aria-label="头部九轴步骤与预览"><h3>${icon('layers')}九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[6],{index:6,esc,icon,statusMark,statusLabel})}</div><div class="head-preview-levels" role="group" aria-label="头部组件快速显隐">${headVisibilityButtons()}</div><canvas aria-label="随鼠标运动的模型预览"></canvas><p data-head-status role="status">等待模型保存</p><a data-head-studio href="./studio?${new URLSearchParams({project:state.name,workspace:'head-nine-axis'})}">${icon('eye')}打开头部九轴工作台</a></section>`;
 }
 function bodyThumbnail() {
  return `<section class="kra-preview-panel head-preview-panel body-preview-panel" data-body-preview data-model="${bodyPreview.folder===data.directory&&bodyPreview.available?'available':'pending'}" aria-label="身体九轴步骤与预览"><h3>${icon('layers')}身体九轴步骤</h3><div class="preview-step-plan">${flowStepList(sectionSteps[7],{index:7,esc,icon,statusMark,statusLabel})}</div><canvas aria-label="随鼠标运动的模型预览"></canvas><p data-body-status role="status">等待模型保存</p><a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a></section>`;
