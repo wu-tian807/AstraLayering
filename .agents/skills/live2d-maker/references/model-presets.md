@@ -79,7 +79,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 | 衣服 raster step01 绘制 | `clothing_raster_step01_image_model` | 继承默认 |
 | 衣服 raster step01 返修 | `clothing_raster_step01_repair_image_model` | 继承默认 |
 | 阴影法线／深度贴图 | `shadow_maps_image_model` | 继承默认 |
-| 头部九轴 `step03_angles` 单轴轮廓提取 | `nine_axis_head_image_model` | 留空，继承可用的 API 模型 |
+| 头部九轴 `step03_angles` 单轴轮廓提取 | `nine_axis_head_image_model` | 留空，继承可用的默认生图模型 |
 
 这些键只选择已声明生图能力的 agent 使用的模型，实际调用按对应步骤的任务要求执行，reviewer 仍只提交反馈。姿态标准化在开启 `standard` 且判断需要调整时执行；阴影 `mask` 分支在 Krita 制作原生蒙版，`shadow_maps_image_model` 用于 `normal-depth` 分支。法线／深度按数据纹理原样返回 RGB，完成时按原画恢复 alpha。
 
