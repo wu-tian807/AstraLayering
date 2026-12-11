@@ -1,11 +1,10 @@
-import { angleArtwork } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
+import { discoverRigSteps, isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
+export { discoverRigSteps, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLayerExporter, type RigTextureExport } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
-import { shadowArtifacts } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { loadStepSnapshot, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
@@ -18,72 +17,6 @@ export interface BuiltRigSnapshot {
   canvas: Vec2;
   snapshot: StepSnapshot;
   textures: Map<string, string>;
-}
-
-/** Find a step's associated KRA artwork without relying on legacy source.json indexes. */
-export async function resolveStepKraPath(root: string, stepDir: string): Promise<string> {
-  const absStep = await safePath(root, stepDir);
-  if (stepDir === 'nine-axis/step03_angles/model') return angleArtwork(root);
-  try {
-    const entries = await readdir(absStep, { withFileTypes: true });
-    const kras = entries.filter(e => e.isFile() && e.name.toLowerCase().endsWith('.kra')).map(e => e.name).sort();
-    if (kras.includes('character.kra')) return posix.join(stepDir, 'character.kra');
-    if (kras.length === 1) return posix.join(stepDir, kras[0]);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  for (const fallback of [shadowArtifacts.maskDocument, studioArtifacts.document]) {
-    try {
-      const info = await lstat(await safePath(root, fallback));
-      if (info.isFile() && info.size > 0) return fallback;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
-  throw Error('未找到与当前模型步骤匹配的 KRA 原画工程');
-}
-
-async function isCubismStep(root: string, stepDir: string): Promise<boolean> {
-  try {
-    const deformersPath = await safePath(root, posix.join(stepDir, STEP_FILES.deformers));
-    const paramsPath = await safePath(root, posix.join(stepDir, STEP_FILES.parameters));
-    const [dStat, pStat] = await Promise.all([lstat(deformersPath), lstat(paramsPath)]);
-    if (!dStat.isFile() || !pStat.isFile() || dStat.size === 0 || pStat.size === 0) return false;
-    const [dJson, pJson] = await Promise.all([
-      readFile(deformersPath, 'utf8').then(JSON.parse),
-      readFile(paramsPath, 'utf8').then(JSON.parse),
-    ]);
-    return dJson?.version === 3 && dJson?.kind === 'deformer-tree'
-      && pJson?.version === 1 && pJson?.kind === 'parameters';
-  } catch {
-    return false;
-  }
-}
-
-/** Discover all valid Cubism v3 step directories in a task folder, newest/deepest first. */
-export async function discoverRigSteps(root: string): Promise<string[]> {
-  const found: string[] = [];
-  const scanSection = async (section: string) => {
-    let entries;
-    try { entries = await readdir(await safePath(root, section), { withFileTypes: true }); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
-    const dirs = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
-    for (const name of dirs) {
-      const candidate = posix.join(section, name);
-      if (section === 'nine-axis') {
-        const children = await readdir(await safePath(root, candidate), { withFileTypes: true });
-        for (const entry of children.filter(e => e.isDirectory() && /^[\w.-]+$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name))) {
-          const nested = posix.join(candidate, entry.name);
-          if (await isCubismStep(root, nested)) found.push(nested);
-        }
-      }
-      if (await isCubismStep(root, candidate)) found.push(candidate);
-    }
-  };
-  await scanSection('body-nine-axis');
-  await scanSection('nine-axis');
-  if (await isCubismStep(root, '.')) found.push('.');
-  return found;
 }
 
 /** Compute a deterministic revision string covering deformers, parameters, referenced forms, and KRA. */

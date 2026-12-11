@@ -1,5 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
+import { angleArtwork } from '../../nine-axis/angle-artwork.ts';
 import { kraLayers } from '../../shadow/delivery.ts';
 import { parseXml } from '../xml.ts';
 import { studioArtifacts } from '../studio-artifacts.ts';
@@ -113,12 +114,14 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
 
 /** Find a step's associated KRA artwork without relying on legacy source.json indexes. */
 export async function resolveStepKraPath(root: string, stepDir: string): Promise<string> {
-  const absStep = await safeTaskPath(root, stepDir);
+  const normalizedStep = posix.normalize(stepDir.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.';
+  const absStep = await safeTaskPath(root, normalizedStep);
+  if (normalizedStep === 'nine-axis/step03_angles/model') return angleArtwork(root);
   try {
     const entries = await readdir(absStep, { withFileTypes: true });
     const kras = entries.filter(e => e.isFile() && e.name.toLowerCase().endsWith('.kra')).map(e => e.name).sort();
-    if (kras.includes('character.kra')) return posix.join(stepDir, 'character.kra');
-    if (kras.length === 1) return posix.join(stepDir, kras[0]);
+    if (kras.includes('character.kra')) return posix.join(normalizedStep, 'character.kra');
+    if (kras.length === 1) return posix.join(normalizedStep, kras[0]);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -160,6 +163,13 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
     const dirs = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
     for (const name of dirs) {
       const candidate = posix.join(section, name);
+      if (section === 'nine-axis') {
+        const children = await readdir(await safeTaskPath(root, candidate), { withFileTypes: true });
+        for (const entry of children.filter(e => e.isDirectory() && /^[\w.-]+$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name))) {
+          const nested = posix.join(candidate, entry.name);
+          if (await isCubismStep(root, nested)) found.push(nested);
+        }
+      }
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };
