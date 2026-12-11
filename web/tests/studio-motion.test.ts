@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { createVTubeMapper, validateVTube } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
+import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
 const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
 const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
@@ -84,35 +84,34 @@ function followFixture(t: TestContext) {
   let applied = 0;
   let lastParams: Record<string, number> = {};
   let blocked = false;
-  const specs = [
-    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
-    { id: 'ParamAngleY', min: -30, max: 30, default: 0 },
-    { id: 'ParamBodyAngleX', min: -10, max: 10, default: 0 },
-  ];
   const input = new NineAxisFollow({
     wake() {},
     blocked: () => blocked,
-    readParameters: () => specs,
     apply: (params: Record<string, number>) => { applied++; lastParams = params; },
     createVTubeMapper,
-    validateVTube,
   });
   input.configure(owner, true);
   const move = (x: number, y: number, extra = {}) => input.pointerMove({
     target: root, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y, ...extra,
   });
-  return { doc, root, win, input, move, owner, specs, count: () => applied, params: () => lastParams, block: () => { blocked = true; } };
+  return { doc, root, win, input, move, owner, count: () => applied, params: () => lastParams, block: () => { blocked = true; } };
 }
 
-test('NineAxisFollow falls back to ParamAngleX/Y without vtube.json and freezes on pointer interruption', t => {
+test('NineAxisFollow uses only the configured mouse mappings and freezes on pointer interruption', t => {
   const f = followFixture(t);
-  f.move(968, 400); // right inset -> x = +1, y = 0
+  f.move(968, 32);
+  assert.equal(f.input.tick(0), false);
+  f.input.setVTube({ ParameterSettings: [
+    { Input: 'MousePositionX', OutputLive2D: 'ParamAngleX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -30, OutputRangeUpper: 30 },
+    { Input: 'MousePositionY', OutputLive2D: 'ParamAngleY', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -25, OutputRangeUpper: 25 },
+  ] });
+  // At intermediate pitch a full mouse X input still reaches the X endpoint.
+  f.move(968, 216);
   assert.equal(f.count(), 0);
   assert.equal(f.input.tick(10), true);
   assert.equal(f.count(), 1);
   assert.ok(Math.abs(f.params().ParamAngleX - 30) < 1e-6);
-  assert.ok(Math.abs(f.params().ParamAngleY) < 1e-6);
-  // No pointer event on next tick without vtube mapper -> idle
+  assert.ok(Math.abs(f.params().ParamAngleY - 12.5) < 1e-6);
   assert.equal(f.input.tick(20), false);
   // Pointerdown interrupts follow
   f.move(32, 400);

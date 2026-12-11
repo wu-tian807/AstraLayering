@@ -12,7 +12,7 @@ import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
-import { createVTubeMapper, validateVTube } from './deformer/index.js';
+import { createVTubeMapper } from './deformer/index.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -292,11 +292,9 @@ function updateStudio(time) {
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
-  readParameters: () => rig?.snapshot?.parameters?.parameters ?? [],
   apply: (params) => rig?.receiveFollowParams(params),
   blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || rig?.padDrag),
   createVTubeMapper,
-  validateVTube,
 });
 function overlay() {
   const active =
@@ -684,7 +682,7 @@ function syncMotionPreview() {
   }
   $('#split-line').hidden = plan.channel !== 'split';
 
-  const following = !!(state.followHead && ready);
+  const following = !!(state.followHead && ready && followInput.mapper);
   rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis', !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
@@ -698,7 +696,7 @@ function syncMotionPreview() {
     full: () => artworkFullBodyRect(stage.source),
   } : {});
   followInput.configure(rig.snapshot, following);
-  $('#effect-nine-axis').disabled = !ready;
+  $('#effect-nine-axis').disabled = !ready || !followInput.mapper;
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();

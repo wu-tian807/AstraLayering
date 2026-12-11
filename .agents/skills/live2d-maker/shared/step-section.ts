@@ -2,16 +2,17 @@ import { deliveryTargets, pendingDeliveries } from './artifact-plan.ts';
 import { stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { readStep, runStep, type ChainStep, type StepStatus } from './step-chain.ts';
-import { stepName, stepNumber } from './step-paths.js';
+import { stepName } from './step-paths.js';
 import { includesStep, resolveStepRange, type StepRange, type StepSelection } from './step-range.ts';
 
 // A section is one part of the pipeline: a directory of steps stepNN or
 // stepNN_<note> (step-paths.js), each run by its own marker (step-chain.ts).
 // Numbers are fixed per step, so a step that a run does not use leaves a gap,
-// and steps sharing a number are alternatives a run picks one of.
+// and steps sharing a number are alternatives a run picks one of. An explicit
+// id keeps a saved directory stable when a new step is inserted before it.
 export { stepName };
-export type SectionStep = { number: number; note?: string; requiredFiles?: readonly string[]; needs?: readonly number[] };
-type PlannedStep = ChainStep & Pick<SectionStep, 'requiredFiles' | 'needs'>;
+export type SectionStep = { number: number; note?: string; id?: string; requiredFiles?: readonly string[]; needs?: readonly number[] };
+type PlannedStep = ChainStep & Pick<SectionStep, 'number' | 'requiredFiles' | 'needs'>;
 export type SectionPlan = { statuses: Map<string, StepStatus>; chain: PlannedStep[]; defined: Set<string> };
 export type SectionRunPlan = SectionPlan & { selected: PlannedStep[] };
 
@@ -23,16 +24,15 @@ export function sectionChain(directory: string, steps: readonly SectionStep[]): 
     }
     previous = step.number;
   }
-  return steps.map(({ number, note, requiredFiles, needs }) => {
-    const id = stepName(number, note);
-    return { id, directory: join(directory, id), ...(requiredFiles ? { requiredFiles } : {}), ...(needs ? { needs } : {}) };
+  return steps.map(({ number, note, id = stepName(number, note), requiredFiles, needs }) => {
+    return { id, number, directory: join(directory, id), ...(requiredFiles ? { requiredFiles } : {}), ...(needs ? { needs } : {}) };
   });
 }
 
 export async function inspectSection(directory: string, steps: readonly SectionStep[], through = Infinity): Promise<SectionPlan> {
   const chain = sectionChain(directory, steps), statuses = new Map<string, StepStatus>();
   for (const step of chain) {
-    if (stepNumber(step.id)! > through) break;
+    if (step.number > through) break;
     statuses.set(step.id, (await readStep(step.directory)).status);
   }
   return { statuses, chain, defined: new Set(chain.map(step => step.id)) };
@@ -82,13 +82,14 @@ async function requireDeliveries(step: PlannedStep): Promise<void> {
 
 // The one run loop: keep completed steps, continue running ones, start the rest.
 export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
-  const range = run.range ?? resolveStepRange(run.steps.map(step => stepName(step.number, step.note)), run.selection);
+  const range = run.range ?? resolveStepRange(run.steps.map(step => step.id ?? stepName(step.number, step.note)),
+    run.selection, run.steps.map(step => step.number));
   const inspected = await inspectSection(run.directory, run.steps, range?.to);
-  const requested = inspected.chain.filter(step => includesStep(range, step.id));
+  const requested = inspected.chain.filter(step => includesStep(range, step.number));
   const usesDeliveries = requested.length > 0 && requested.every(step => step.needs !== undefined);
   let selected = requested;
   if (usesDeliveries) {
-    const byNumber = new Map(inspected.chain.map(step => [stepNumber(step.id)!, step]));
+    const byNumber = new Map(inspected.chain.map(step => [step.number, step]));
     const needs = (step: PlannedStep) => step.needs!.map(number => {
       const source = byNumber.get(number);
       if (!source) throw new Error(`${step.id} 缺少已声明的输入步骤 ${number}`);
@@ -110,7 +111,7 @@ export async function runSection(run: SectionRun): Promise<SectionRunPlan> {
     }
   }
   const plan = { ...inspected, selected };
-  const prefix = range && !usesDeliveries ? plan.chain.filter(step => stepNumber(step.id)! < range.from) : [];
+  const prefix = range && !usesDeliveries ? plan.chain.filter(step => step.number < range.from) : [];
   for (const step of prefix) {
     if (plan.statuses.get(step.id) !== 'completed') {
       throw new Error(`前置步骤 ${step.id} 尚未完成：${step.directory}`);

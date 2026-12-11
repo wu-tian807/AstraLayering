@@ -1,6 +1,7 @@
 // Task-relative paths for the current pipeline.
 // Models name their saved KRA source; PNG snapshots are derived data.
 import { companionPngPath, kraTaskPaths } from './kra-paths.ts';
+export const headMouseMappingStep = 'step04_mouse-mapping';
 export const headRollStep = 'step11_head-roll';
 export const headPhysicsStep = 'step12_head-physics';
 export const headCouplingStep = 'step13_head-coupling';
@@ -8,6 +9,7 @@ export const nineAxisSteps = [
   'step01_video',
   'step02_frames',
   'step03_angles',
+  headMouseMappingStep,
   'step04_frames',
   'step05_angle-xy',
   'step06_jaw-line',
@@ -33,6 +35,7 @@ export const nineAxisArtifacts = {
   turnLeftVideo: 'nine-axis/step01_video/left.mp4', turnUpVideo: 'nine-axis/step01_video/up.mp4', turnDownVideo: 'nine-axis/step01_video/down.mp4',
   turnRecord: 'nine-axis/step02_frames/views.json',
   headDeformers: 'nine-axis/step03_angles/model/deformers.json',
+  headMouseMapping: `nine-axis/${headMouseMappingStep}/vtube.json`,
   cornerUpVideo: 'nine-axis/step03_angles/video/left-up.mp4', cornerDownVideo: 'nine-axis/step03_angles/video/left-down.mp4',
   cornerVideoRecord: 'nine-axis/step03_angles/video/videos.json',
   cornerUp: 'nine-axis/step04_frames/left-up.png', cornerDown: 'nine-axis/step04_frames/left-down.png',

@@ -29,7 +29,7 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-可独立执行 `step01_video`、`step02_frames`、`step03_angles` 和 `step04_frames`。用 `--step step03_angles/model` 或 `--step step03_angles/video` 仅运行对应分支。完成斜角视频后，使用 `--from-step step04_frames` 选取斜角参考帧。Step 05 至 Step 13 等待迁移，`--live` 暂不可用。
+可独立执行 `step01_video` 至 `step04_frames`。用 `--step step03_angles/model` 或 `--step step03_angles/video` 仅运行对应分支。模型分支完成后可用 `--step step04_mouse-mapping` 生成映射，视频分支完成后可用 `--step step04_frames` 选取斜角参考帧。后续建模步骤等待迁移，`--live` 暂不可用。斜角选帧在流程中顺延为第 05 步，原有步骤 ID 与产物目录保留。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -42,6 +42,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
 | `step02_frames` | 选择单轴参考帧 |
 | `step03_angles` | 并行制作单轴模型与左上、左下视频。视频分别保持对应首帧的俯仰，匀速左转到侧面 |
+| `step04_mouse-mapping` | 程序按单轴模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，交付 `vtube.json`，供 Studio 和流程预览共用 |
 | `step04_frames` | 选择斜角参考帧 |
 | `step05_angle-xy` | 制作斜角模型 |
 | `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |

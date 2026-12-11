@@ -10,7 +10,7 @@ import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByP
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
-import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headMouseMappingStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -238,6 +238,9 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
     await rm(join(root, headCouplingStep), { recursive: true, force: true });
     await rm(join(root, 'agents', 'steps', headCouplingStep), { recursive: true, force: true });
     await clearAgentAttempts(root, join(root, headCouplingStep));
+  }
+  if (section === 'nine-axis' && step === 'step03_angles/model') {
+    await rm(join(root, headMouseMappingStep), { recursive: true, force: true });
   }
   await rm(stepDirectory, { recursive: true, force: true });
   await rm(join(root, 'agents', 'steps', step), { recursive: true, force: true });

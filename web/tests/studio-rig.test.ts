@@ -9,9 +9,11 @@ import { openPage } from './browser-page.ts';
 import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
+import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
+import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
@@ -217,6 +219,13 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(built.document, kraTaskPaths.characterShadowed);
   assert.equal(built.snapshot.parameters.bindings[0].id, 'headXY');
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 0, ParamAngleY: 0 }).drawables.length, 1);
+  await writeFile(join(f.project, step, '.completed'), '');
+  await writeHeadMouseMapping(join(f.project, 'nine-axis'));
+  const mapped = await studioProject(f.project, 'demo', f.dir, undefined, step);
+  assert.equal(mapped.rig.version, after.rig.version);
+  assert.equal(mapped.vtube.path, nineAxisArtifacts.headMouseMapping);
+  assert.equal(mapped.vtube.available, true);
+  assert.equal(mapped.rigStepVTube[step].version, mapped.vtube.version);
 });
 
 test('Studio and Cubism export select the same step03_angles/model and KRA while preserving export completion gate', async t => {

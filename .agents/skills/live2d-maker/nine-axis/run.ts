@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { taskDirectory, resolveRunsDirectory } from '../shared/paths.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
-import { rangeSummary, requireStepInputs, runSection, stepName } from '../shared/step-section.ts';
+import { rangeSummary, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { includesStep, resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { agentWorkflowStep } from '../shared/agent-knowledge.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
@@ -20,7 +20,7 @@ import { angleScale } from './angles.ts';
 import { beginStep, completeStep, readStep, type ChainStep } from '../shared/step-chain.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import type { AgentStep, Harness } from '../shared/agents/models.ts';
-import { headCouplingStep, headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches, nineAxisProgressSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headMouseMappingStep, headPhysicsStep, headRollStep, nineAxisSteps, nineAxisBranches, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
 import { missingDeliveries } from '../shared/step-deliveries.ts';
@@ -34,6 +34,7 @@ import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeform
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
 import { angleModelStep, protectNextAngleRound, readAcceptedAngles, seedAngleModel, synthesizeHeadCorners,
   verifyAngleProtection, verifyAngleRound } from './angles-step.ts';
+import { writeHeadMouseMapping } from './mouse-mapping.ts';
 import { angleRoundLabel, angleRounds, completeAngleRound, readAngleProgress } from './angle-progress.ts';
 import { createEditAngleKeyformsTool } from './tools/edit-angle-keyforms.ts';
 import { angleArtwork } from './angle-artwork.ts';
@@ -47,9 +48,10 @@ pnpm nine-axis --name <任务名> --knowledge <先验知识目录> [--krita <可
 step01_video：直接读取上游 KRA，裁切正面参考并生成 left/up/down 视频。
 step02_frames：从视频提取并选择单轴参考帧。
 step03_angles：并行生成斜角视频和 Cubism 单轴模型（左右转头、抬头、低头，完成后合成斜角）。
-step04_frames：从 step03 的视频提取并选择斜角参考帧。
+step04_mouse-mapping：按已完成模型的 X/Y 参数范围生成全幅鼠标映射。
+第 05 步（step04_frames）：从 step03 的视频提取并选择斜角参考帧。后续原有步骤保留已保存的目录名。
 以下建模、物理及联动步骤正在迁移，暂不可用。
-step05_angle-xy：基于 step03 单轴模型与 step04 参考帧制作斜角。
+step05_angle-xy：基于 step03 单轴模型与 step04_frames 的参考帧制作斜角。
 step06_jaw-line：完成下颌与固定脖子连接，交付脸部＋五官九轴的中间成果。
 step07_hair：left/right，Y=0；同一 KRA、同一会话，依次制作并保存前发、侧发、后发、其余头发与整体协调。
 step08_head-accessories：基于已完成脸发制作 head_accessories 的 left/right，Y=0，连同关联投影检查最终遮挡。
@@ -152,12 +154,19 @@ type NineAxisDependencies = {
   resolveInput?: (name: string, root: string) => Promise<TurnInput>;
 };
 
+const orderedSteps = nineAxisSteps.map((id, index) => ({ id, number: index + 1 }));
+const stepOrders = orderedSteps.map(step => step.number);
+
+function selectNineAxisSteps(options: Pick<NineAxisOptions, 'step' | 'selection'>) {
+  const [target, branch] = options.step?.split('/') ?? [];
+  const range = resolveStepRange(nineAxisSteps, options.selection, stepOrders);
+  const selected = orderedSteps.filter(step => target ? step.id === target : includesStep(range, step.number));
+  return { target, branch, range, selected };
+}
+
 export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'selection' | 'dryRun'>): boolean {
   if (options.dryRun) return false;
-  const target = options.step?.split('/')[0];
-  const range = resolveStepRange(nineAxisSteps, options.selection);
-  const selected = nineAxisSteps.filter(id => target ? id === target : includesStep(range, id));
-  return selected.some(id => id === 'step02_frames' || id === 'step04_frames');
+  return selectNineAxisSteps(options).selected.some(({ id }) => id === 'step02_frames' || id === 'step04_frames');
 }
 
 const migratingSteps = new Set([
@@ -170,15 +179,12 @@ type StepHandler = (step: ChainStep) => Promise<void>;
 
 export async function runWorkflow(options: NineAxisOptions, dependencies: NineAxisDependencies = {}): Promise<string> {
   if (options.step && !nineAxisProgressSteps.includes(options.step)) throw Error('--step 须为已定义的九轴步骤或分支');
-  const [target, branch] = options.step?.split('/') ?? [];
-  const range = resolveStepRange(nineAxisSteps, options.selection);
-  const selectedIds = nineAxisSteps.filter(id => target ? id === target : includesStep(range, id));
+  const { target, branch, range, selected } = selectNineAxisSteps(options);
+  const selectedIds = selected.map(step => step.id);
   const requested = selectedIds.length === 1 ? selectedIds[0] : undefined;
-  // Corner frames consume the video branch, so an explicit frame step can run
-  // while the model branch (and therefore the parent marker) is still pending.
-  const singleStep = target ?? (requested && (migratingSteps.has(requested) || requested === 'step04_frames') ? requested : undefined);
-  const steps = nineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7) }))
-    .filter(step => !singleStep || stepName(step.number, step.note) === singleStep);
+  // Mouse mapping and corner frames each need only one Step 03 branch.
+  const singleStep = target ?? (requested && (migratingSteps.has(requested) || requested === headMouseMappingStep || requested === 'step04_frames') ? requested : undefined);
+  const steps = singleStep ? orderedSteps.filter(step => step.id === singleStep) : orderedSteps;
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
   const root = resolveRunsDirectory(options.dir), progress = options.progress ?? (() => {}), task = taskDirectory(options.name, root), directory = join(task, 'nine-axis');
   const videos = join(directory, 'step01_video'), frames = join(directory, 'step02_frames');
@@ -334,6 +340,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       }
       summary = `nine-axis/step03_angles${branch ? '/' + branch : ''} 已完成`;
     },
+    async [headMouseMappingStep]() {
+      if (options.dryRun) return preview('按 Step 03 的参数范围生成鼠标 X/Y 到头部 X/Y 的全幅映射');
+      await writeHeadMouseMapping(directory);
+      summary = `nine-axis/${headMouseMappingStep} 已完成：鼠标 X/Y 映射`;
+    },
     async 'step04_frames'() {
       if (options.dryRun) return preview(cornerFramesPrompt(task));
       const select = dependencies.framesHead ?? (await preflight(), createFramesHead(dependencies.frameAgent ?? agents(), framesTools, 'step04_frames', options.signal, directory));
@@ -351,6 +362,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
     async step(step, status) {
       if (status === 'completed') {
+        if (step.id === headMouseMappingStep && !options.dryRun) await checkDelivery(step.id);
         if (step.id === 'step03_angles' && !options.dryRun) {
           if (branch !== 'video') await checkDelivery(angleModelStep);
           if (branch !== 'model') await checkDelivery('step03_angles/video');

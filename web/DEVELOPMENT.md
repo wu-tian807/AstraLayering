@@ -62,6 +62,7 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 头部单轴视频及裁切 | `nine-axis/step01_video/{left,up,down}.mp4`、`upper-body.png`、`crop.json` |
 | 九轴单轴参考帧 | `nine-axis/step02_frames/{left,up,down}.png`、`views.json` |
 | 九轴单轴模型 | `nine-axis/step03_angles/model/{deformers.json,parameters.json,forms/head-xy.json,angle-progress.json,notes.md}` |
+| 九轴鼠标映射 | `nine-axis/step04_mouse-mapping/vtube.json` |
 | 九轴斜角视频与选帧 | `nine-axis/step03_angles/video/{left-up,left-down}.mp4`、`nine-axis/step04_frames/{left-up,left-down}.png` |
 | 九轴斜角 | `nine-axis/step05_angle-xy/deformers.json` |
 | 九轴下颌交付 | `nine-axis/step06_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |

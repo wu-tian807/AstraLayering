@@ -1,24 +1,24 @@
-import { stepNumber } from './step-paths.js';
+import { stepName, stepNumber } from './step-paths.js';
 
 export type StepSelection = { fromStep?: string; toStep?: string; maxRecursiveCounts?: number };
 export type StepRange = { from: number; to: number };
 
-export function resolveStepRange(ids: readonly string[], selection?: StepSelection): StepRange | undefined {
+export function resolveStepRange(ids: readonly string[], selection?: StepSelection, order = ids.map(id => stepNumber(id)!)): StepRange | undefined {
   if (!selection || (selection.fromStep === undefined && selection.toStep === undefined)) return;
   function endpoint(option: string, name: string): number {
-    const id = ids.find(step => step === name || step.slice(0, 6) === name);
-    if (!id) throw new Error(`${option} 不在本次步骤路线中：${name}。可选：${ids.join('、')}`);
-    return stepNumber(id)!;
+    const index = ids.findIndex((id, i) => id === name || stepName(order[i]) === name);
+    if (index < 0) throw new Error(`${option} 不在本次步骤路线中：${name}。可选：${ids.join('、')}`);
+    return order[index];
   }
-  const from = selection.fromStep === undefined ? stepNumber(ids[0])! : endpoint('--from-step', selection.fromStep);
+  const from = selection.fromStep === undefined ? order[0] : endpoint('--from-step', selection.fromStep);
   const to = selection.toStep === undefined ? from : endpoint('--to-step', selection.toStep);
   if (from > to) throw new Error('--from-step 必须不晚于 --to-step');
   return { from, to };
 }
 
-export function includesStep(range: StepRange | undefined, id: string): boolean {
+export function includesStep(range: StepRange | undefined, step: string | number): boolean {
   if (!range) return true;
-  const number = stepNumber(id.split('/')[0]);
+  const number = typeof step === 'number' ? step : stepNumber(step.split('/')[0]);
   return number !== undefined && number >= range.from && number <= range.to;
 }
 

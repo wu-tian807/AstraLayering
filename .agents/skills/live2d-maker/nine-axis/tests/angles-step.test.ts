@@ -6,13 +6,15 @@ import { test, type TestContext } from 'node:test';
 import { resolveGroup, setNodePose } from '../../shared/deformer/mutate.js';
 import { evaluateRig } from '../../shared/deformer/evaluate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { evaluateVTubeMapping } from '../../shared/deformer/vtube.js';
 import { buildRestLattice, checkGridSafety } from '../../shared/deformer/uv-grid.js';
-import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import type { NodePoseForm, StepSnapshot, VTubeDocument } from '../../shared/deformer/types.js';
 import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { readStepSession } from '../../shared/agents/step-session.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import type { FunctionTool } from '../../shared/harness/function-tools.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
+import { headMouseMappingStep } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { contourBounds, contourComposite, contourKra, exportContourLayer } from '../../shared/tests/contour-fixture.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
@@ -22,7 +24,7 @@ import { angleRoundLabel, angleRounds, readAngleProgress } from '../angle-progre
 import { angleModelStep, headAngleSource, headBinding, initialAngleSnapshot, seedAngleModel, synthesizeHeadCorners,
   verifyAngleRound } from '../angles-step.ts';
 import { angleScale } from '../angles.ts';
-import { runWorkflow } from '../run.ts';
+import { needsNineAxisFFmpeg, runWorkflow } from '../run.ts';
 import { createEditAngleKeyformsTool } from '../tools/edit-angle-keyforms.ts';
 
 const signal = new AbortController().signal;
@@ -221,6 +223,34 @@ test('continue resumes the current round with its thread, resume detaches the th
   assert.equal((await readAngleProgress(f.context.stepDir)).next, 'left');
   assert.equal(await readStepSession(f.nine, angleModelStep), undefined);
   assert.equal(await readFile(join(f.video, 'left-up.mp4'), 'utf8'), 'completed video');
+});
+
+test('Step 04 writes full mouse mapping from the completed model branch without requiring video', async t => {
+  const f = await fixture(t);
+  await seedAngleModel(f.context, f.crop);
+  await put(join(f.context.stepDir, '.completed'), '');
+  const parameters = join(f.context.stepDir, 'parameters.json');
+  const original = await readFile(parameters, 'utf8');
+  const deps = { environment: loadWorkflowEnvironment({}) };
+  assert.equal(needsNineAxisFFmpeg({ selection: { fromStep: 'step04' } }), false);
+  assert.equal(needsNineAxisFFmpeg({ selection: { fromStep: 'step05' } }), true);
+  assert.equal(needsNineAxisFFmpeg({ selection: { fromStep: 'step04_frames' } }), true);
+  await runWorkflow({ ...f.options, selection: { fromStep: 'step04' } }, deps);
+  await runWorkflow({ ...f.options, step: headMouseMappingStep }, deps);
+
+  const mapping: VTubeDocument = JSON.parse(await readFile(join(f.nine, headMouseMappingStep, 'vtube.json'), 'utf8'));
+  const scale = angleScale();
+  assert.deepEqual(mapping.ParameterSettings.map(({ Input, OutputLive2D }) =>
+    [Input, OutputLive2D]), [['MousePositionX', 'ParamAngleX'], ['MousePositionY', 'ParamAngleY']]);
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) {
+    const expectedX = x === 0 ? 0 : scale.x[x === -1 ? 0 : 1];
+    const expectedY = y === 0 ? 0 : scale.y[y === -1 ? 0 : 1];
+    assert.deepEqual(evaluateVTubeMapping(mapping, { MousePositionX: x, MousePositionY: y }),
+      { ParamAngleX: expectedX, ParamAngleY: expectedY });
+  }
+  assert.equal((await readStep(join(f.nine, headMouseMappingStep))).status, 'completed');
+  assert.equal((await readStep(f.video)).status, 'absent');
+  assert.equal(await readFile(parameters, 'utf8'), original);
 });
 
 test('delivery checks reject missing, identity and folded primary deformations', async t => {

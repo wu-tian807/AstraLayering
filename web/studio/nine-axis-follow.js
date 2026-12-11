@@ -3,6 +3,8 @@ import { constrainHeadPoint, followElapsedMs, headPointerPosition, headRollInput
 export function defaultTrackingInputs(nx, ny, timeSec) {
   const head = constrainHeadPoint({ x: nx, y: ny });
   return {
+    MousePositionX: nx,
+    MousePositionY: ny,
     FaceAngleX: head.x * 30,
     FaceAngleY: ny * 30,
     FaceAngleZ: head.x * ny * -15,
@@ -19,8 +21,8 @@ export function defaultTrackingInputs(nx, ny, timeSec) {
  * Strictly sits outside evaluateRig() so manual slider input and outer tracking never collide.
  */
 export class NineAxisFollow {
-  constructor({ wake, readParameters, apply, blocked, createVTubeMapper, validateVTube }) {
-    Object.assign(this, { wake, readParameters, apply, blocked, createVTubeMapper, validateVTube });
+  constructor({ wake, apply, blocked, createVTubeMapper }) {
+    Object.assign(this, { wake, apply, blocked, createVTubeMapper });
     this.following = false;
     this.owner = null;
     this.vtubeDoc = null;
@@ -54,19 +56,11 @@ export class NineAxisFollow {
   }
 
   setVTube(doc, parametersDoc = null) {
-    if (!doc || !this.createVTubeMapper) {
-      this.vtubeDoc = null;
-      this.mapper = null;
-      return;
-    }
-    const valid = this.validateVTube
-      ? this.validateVTube(doc, parametersDoc ?? undefined)
-      : doc;
-    this.vtubeDoc = valid;
+    this.mapper = doc ? this.createVTubeMapper(doc, { parameterDoc: parametersDoc ?? undefined }) : null;
     this.lastMapped = null;
-    this.mapper = this.createVTubeMapper(valid, parametersDoc ? { parameterDoc: parametersDoc } : undefined);
+    this.vtubeDoc = doc ?? null;
     const start = this.lastPointer ?? { x: 0, y: 0 };
-    this.mapper.map(defaultTrackingInputs(start.x, start.y, 0));
+    this.mapper?.map(defaultTrackingInputs(start.x, start.y, 0));
   }
 
   configure(owner, following) {
@@ -88,8 +82,7 @@ export class NineAxisFollow {
   }
 
   get pending() {
-    if (!this.following) return false;
-    return !!(this.pointer || (this.lastPointer && this.mapper));
+    return !!(this.following && this.mapper && (this.pointer || this.lastPointer));
   }
 
   inputBlocked(target) {
@@ -97,7 +90,7 @@ export class NineAxisFollow {
   }
 
   pointerMove(event) {
-    if (!this.following || event.pointerType === 'touch') return;
+    if (!this.following || !this.mapper || event.pointerType === 'touch') return;
     if (event.buttons || this.inputBlocked(event.target)) {
       this.stop();
       return;
@@ -107,24 +100,6 @@ export class NineAxisFollow {
     this.pointer = headPointerPosition(event.clientX, event.clientY, width, height);
     this.lastPointer = this.pointer;
     this.wake();
-  }
-
-  fallbackMap(pointer) {
-    const specs = this.readParameters?.() ?? [];
-    const byId = new Map(specs.map(p => [p.id, p]));
-    const params = {};
-    const mapAxis = (id, norm) => {
-      const spec = byId.get(id);
-      if (!spec) return false;
-      params[id] = spec.min + ((norm + 1) / 2) * (spec.max - spec.min);
-      return true;
-    };
-    const hasHead = mapAxis('ParamAngleX', pointer.x) | mapAxis('ParamAngleY', pointer.y);
-    if (!hasHead) {
-      mapAxis('ParamBodyAngleX', pointer.x);
-      mapAxis('ParamBodyAngleY', pointer.y);
-    }
-    return params;
   }
 
   tick(now) {
@@ -140,13 +115,11 @@ export class NineAxisFollow {
     this.pointer = null;
     if (!pointer) return false;
 
-    const params = this.mapper
-      ? this.mapper.map(defaultTrackingInputs(pointer.x, pointer.y, now / 1000), { dt: dtMs / 1000 })
-      : this.fallbackMap(pointer);
+    const params = this.mapper.map(defaultTrackingInputs(pointer.x, pointer.y, now / 1000), { dt: dtMs / 1000 });
     // Keep sampling a held target only while a filter or a clock input moves.
-    if (this.mapper && this.lastMapped &&
+    if (this.lastMapped &&
         Object.keys(params).every(id => Math.abs(params[id] - this.lastMapped[id]) < 1e-6)) {
-      if (!this.vtubeDoc.ParameterSettings.some(s => s.Input === 'Breath')) this.lastPointer = null;
+      if (!this.vtubeDoc.ParameterSettings.some(setting => setting.Input === 'Breath')) this.lastPointer = null;
       return false;
     }
     this.lastMapped = params;
