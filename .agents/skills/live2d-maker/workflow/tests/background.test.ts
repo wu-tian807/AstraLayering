@@ -12,10 +12,10 @@ import { steps } from '../../character-assembly/steps.ts';
 import { startBackground } from '../run.ts';
 import { runTask } from '../runner.ts';
 import { configureRun, processAlive, saveRun, taskStatus } from '../state.ts';
-import { fakeModelCatalog, fakePatchedCodex, patchedCodexCapabilities } from '../../shared/tests/fake-codex.ts';
+import { fakeModelCatalog, fakeCodexCli } from '../../shared/tests/fake-codex.ts';
 
 // Real background workers inherit this and pass the Codex startup check without a build.
-process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
+process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakeCodexCli();
 process.env.ASTRA_TEST_UPSCAYL = 'fixture';
 process.env.ASTRA_TEST_MANAGED_PYTHON = 'fixture';
 process.env.ASTRA_TEST_FFMPEG = 'fixture';
@@ -34,15 +34,12 @@ async function fixture(t: TestContext, state: 'completed' | 'pending' | 'slow' =
   const krita = join(task, 'krita-fixture');
   // The light Krita check only needs an executable file; Krita itself is never started here.
   await writeFile(krita, '#!' + process.execPath + '\n', { mode: 0o755 });
-  // The worker's Codex startup check stands in for a tool process of its agent
-  // call: the parent's capability check (the first) answers, the worker's hangs.
+  // Let preflight and the catalog probe finish, then hang the worker's actual app-server.
   if (state === 'slow') {
-    const codex = join(task, 'slow-codex.cjs'), seen = join(task, 'codex-checked');
+    const codex = join(task, 'slow-codex.cjs');
     await writeFile(codex, '#!' + process.execPath + '\nconst fs = require("node:fs");\n'
-      + 'if (process.argv[2] !== "debug") console.log("codex-cli 0.161.0");\n'
+      + 'if (process.argv[2] === "--version") console.log("codex-cli 0.177.3");\n'
       + 'else if (process.argv[3] === "models") console.log(' + JSON.stringify(JSON.stringify(fakeModelCatalog)) + ');\n'
-      + 'else if (!fs.existsSync(' + JSON.stringify(seen) + ')) { fs.writeFileSync(' + JSON.stringify(seen) + ', ""); '
-      + 'console.log(' + JSON.stringify(JSON.stringify(patchedCodexCapabilities)) + '); }\n'
       + 'else { fs.writeFileSync(' + JSON.stringify(join(task, 'probe.pid')) + ', String(process.pid)); setTimeout(() => {}, 60000); }\n', { mode: 0o755 });
     const previous = process.env.ASTRA_TEST_CODEX_EXECUTABLE;
     process.env.ASTRA_TEST_CODEX_EXECUTABLE = codex;

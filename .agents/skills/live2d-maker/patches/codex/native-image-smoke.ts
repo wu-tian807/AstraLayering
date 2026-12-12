@@ -1,4 +1,4 @@
-// Real patched CLI + simulated models/APIs. No account, key or paid generation.
+// Real official CLI + simulated models/APIs. No account, key or paid generation.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -15,8 +15,7 @@ import { toolDefinition } from '../../shared/harness/tool-config.ts';
 import { readDefaultConfiguration } from '../../shared/default-configuration.ts';
 
 const { values } = parseArgs({ options: { codex: { type: 'string' }, case: { type: 'string' } } });
-if (!values.codex) throw new Error('请用 --codex 指定构建返回的实际二进制路径');
-if (values.case && !['disabled', 'repair', 'openai', 'gemini'].includes(values.case)) throw new Error('--case 必须为 disabled、repair、openai 或 gemini');
+if (values.case && !['disabled', 'repair', 'openai', 'gemini', 'sse', 'budget'].includes(values.case)) throw new Error('--case 必须为 disabled、repair、openai、gemini、sse 或 budget');
 const root = await mkdtemp(join(tmpdir(), 'layering-native-image-smoke-'));
 const png = await sharp({ create: { width: 32, height: 48, channels: 4, background: '#d1479580' } }).png().toBuffer();
 function nanoObservation(background: string) {
@@ -37,6 +36,27 @@ const server = createServer(async (req, res) => {
       const body = JSON.parse(bytes.toString());
       const modelTools = [...body.tools ?? [], ...body.input?.flatMap((item: { type: string; tools?: unknown[] }) =>
         item.type === 'additional_tools' ? item.tools ?? [] : []) ?? []];
+      if (protocol === 'sse') {
+        turn++;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: {"type":"response.failed","response":{"status":"failed","error":null}}\n\n');
+        res.end('data: {"type":"error","error":{"code":"content_policy_violation","type":"invalid_request_error","message":"Image processing blocked due to content policy violation. fixture-marker"}}\n\n');
+        return;
+      }
+      if (protocol === 'budget') {
+        const index = ++turn;
+        const count = (JSON.stringify(body.input).match(/"type":"input_image"/g) ?? []).length;
+        assert.equal(count, [0, 48, 4, 4][index - 1]);
+        if (index === 2) assert.equal(body.tools, undefined);
+        if (index >= 3) assert.ok(JSON.stringify(body.input).includes('summary-marker'));
+        const item = index === 1
+          ? { type: 'function_call', name: 'pictures', call_id: 'batch', arguments: '{}' }
+          : { type: 'message', id: 'msg-' + index, role: 'assistant', content: [{ type: 'output_text', text: index === 2 ? 'summary-marker' : 'done' }] };
+        const response = { id: 'resp-' + index, status: 'completed', output: [item] };
+        const events = [{ type: 'response.created', response: { id: response.id } }, { type: 'response.output_item.done', item }, { type: 'response.completed', response }];
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(events.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join('')); return;
+      }
       if (protocol === 'disabled' || protocol === 'repair') {
         if (protocol === 'disabled') assert.ok(!JSON.stringify(modelTools).includes('imagegen'), 'undeclared native image tool reached the model request');
         else {
@@ -54,11 +74,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Namespace tool definitions may be rendered into system instructions by Codex.
-      if (turn === 0) assert.ok(JSON.stringify(body).includes('imagegen'), 'native tool definition missing from the model request');
+      assert.equal(modelTools.flatMap(tool => tool.tools ?? [tool]).filter(tool => tool.name === 'imagegen').length, 1, JSON.stringify(modelTools.map(t => [t.type,t.name])));
+      assert.ok(!modelTools.some(tool => tool.name === 'image_gen' || tool.type === 'image_generation'));
       const index = ++turn, id = `resp_${protocol}_${index}`;
-      const item = index <= 2 ? { type: 'function_call', namespace: 'image_gen', name: 'imagegen',
+      const item = index <= 2 ? { type: 'function_call', name: 'imagegen',
         call_id: `image-${protocol}-${index}`, arguments: JSON.stringify({ prompt: 'Original image prompt',
-          transparent_background: true, ...(index === 2 ? { referenced_image_paths: [picture] } : {}) }) }
+          background: 'transparent', input_images: index === 2 ? [picture] : [] }) }
         : { type: 'message', id: `msg-${protocol}-${index}`, role: 'assistant', content: [{ type: 'output_text', text: 'done' }] };
       const events = [{ type: 'response.created', response: { id } }, { type: 'response.output_item.done', item },
         { type: 'response.completed', response: { id, usage: { input_tokens: 30, output_tokens: 10, total_tokens: 40 } } }];
@@ -103,16 +124,18 @@ server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const configuration = readDefaultConfiguration();
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 try {
-  for (protocol of values.case ? [values.case] : ['disabled', 'repair', 'openai', 'gemini']) {
-    turn = 0; generation = 0;
+  for (protocol of values.case ? [values.case] : ['disabled', 'repair', 'openai', 'gemini', 'sse', 'budget']) {
+    turn = 0; generation = 0; imageCalls.length = 0;
     const directory = join(root, protocol), home = join(directory, 'codex-home'); await mkdir(home, { recursive: true });
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !Object.hasOwn(configuration, key) && !key.startsWith('layering_') && !key.startsWith('LAYERING_')));
     const settings = loadWorkflowEnvironment({ ...env, CODEX_HOME: home,
+      codex_repair_sse: ['gemini', 'disabled', 'sse'].includes(protocol) ? 'true' : 'false',
+      codex_image_compact_threshold: protocol === 'budget' ? '49' : '',
       custom_provider: 'true', provider_base_url: base + '/chat/v1', provider_api_key: 'chat-fixture',
-      part_simplify_image_model: protocol === 'openai' ? 'gpt-image-2.5-flare' : 'gemini-nano-banana-2.1',
+      default_image_model: protocol === 'openai' ? 'gpt-image-2.5-flare' : 'gemini-nano-banana-2.1',
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_base_url`]: base + (protocol === 'openai' ? '/images/v1' : '/images/v1beta'),
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_api_key`]: 'image-fixture' }, directory);
-    settings.codex.codexPathOverride = resolve(values.codex!);
+    if (values.codex) settings.codex.codexPathOverride = resolve(values.codex);
     if (protocol === 'disabled') settings.codex.config = { ...settings.codex.config, 'features.image_generation': true };
     const session = new AgentDispatcher({ environment: settings, cwd: directory, logDirectory: join(directory, 'agents') }).createSession();
     try {
@@ -121,7 +144,7 @@ try {
         const knowledge = stepKnowledge('raster-layering', 'step01');
         const tools = [{ name: 'krita', description: 'Local drawing fixture.', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
           execute: async () => { painted++; return textResult('painted'); } },
-          ...['edit_groups', 'edit_occlusion'].map(name => ({
+          ...knowledge.toolNames('main').filter(name => name !== 'krita' && name !== 'imagegen').map(name => ({
             ...toolDefinition(name),
             execute: async () => assert.fail('unexpected tool invocation: ' + name),
           }))];
@@ -139,6 +162,28 @@ try {
         console.log(JSON.stringify({ protocol, passed: true, sameThread: true, sameTools: true, kritaCalls: painted }));
         continue;
       }
+      if (protocol === 'sse') {
+        await assert.rejects(session.run({ step: 'raster_step03', name: 'failed stream', prompt: 'Fixture.', timeoutMs: 15000 }),
+          /fixture-marker/);
+        assert.equal(turn, 1);
+        console.log(JSON.stringify({ protocol, passed: true, turn }));
+        continue;
+      }
+      if (protocol === 'budget') {
+        const task = { step: 'raster_step03' as const, name: 'budget fixture', prompt: 'Inspect.', timeoutMs: 20000,
+          tools: [{ name: 'pictures', description: 'fixture', inputSchema: { type: 'object' },
+            execute: async () => ({ success: true, contentItems: Array.from({ length: 52 }, () => ({
+              type: 'inputImage' as const, imageUrl: 'data:image/png;base64,' + png.toString('base64'),
+            })) }) }] };
+        const first = await session.run(task);
+        await session.close();
+        assert.ok(first.threadId);
+        const next = new AgentDispatcher({ environment: settings, cwd: directory, logDirectory: join(directory, 'agents') }).createSession(first.threadId);
+        try { assert.equal((await next.run(task)).threadId, first.threadId); } finally { await next.close(); }
+        assert.equal(turn, 4);
+        console.log(JSON.stringify({ protocol, passed: true, turn, resumed: true }));
+        continue;
+      }
       if (protocol === 'disabled') {
         const task = { step: 'raster_step03' as const, name: 'manual fixture', prompt: 'Return done.', imageGeneration: true, timeoutMs: 30_000 };
         const first = await session.run(task);
@@ -153,8 +198,10 @@ try {
         console.log(JSON.stringify({ protocol, passed: true, nativeToolAbsent: true, turns: turn }));
         continue;
       }
-      const result = await session.run({ step: 'part_simplify', name: 'native fixture', prompt: 'Run the simulated image fixture.',
-        imageGeneration: true, timeoutMs: 90_000 });
+      const saved: string[] = [];
+      const result = await session.run({ step: 'part_simplify', name: 'dynamic fixture', prompt: 'Run the simulated image fixture.',
+        imageGeneration: true, timeoutMs: 90_000, onImageSaved: async image => { saved.push(image.savedPath); } });
+      assert.deepEqual(saved, result.images.map(image => image.savedPath));
       assert.equal(generation, protocol === 'gemini' ? 4 : 2); assert.equal(result.images.length, 2);
       for (const image of result.images) {
         const output = relative(join(directory, 'step05_simplified/workspace/generated'), image.savedPath);

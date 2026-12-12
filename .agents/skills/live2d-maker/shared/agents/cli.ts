@@ -12,7 +12,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { genaiGateway } from './agv-gateway.ts';
 import { applyAgvAdc, defaultAdcCredentialsFile } from './google-adc.ts';
-import { claudeGateway } from '../../patches/claude/gateway.ts';
+import { modelGateway } from '../../patches/shared/gateway.ts';
 import { VisualContext, imageBudget } from '../../patches/shared/visual-context.ts';
 import { validateImageSelection } from './images.ts';
 import { agyImageDelivery } from './agy-images.ts';
@@ -191,7 +191,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         await syncCredential(data, join(settings.env.ANTIGRAVITY_APP_DATA_DIR || join(sourceGemini, 'antigravity-cli'), 'jetski_state.pbtxt'), join(env.ANTIGRAVITY_APP_DATA_DIR, 'jetski_state.pbtxt'));
       }
     }
-    if (model.harness === 'agv' && task.step && agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native') {
+    if (model.harness === 'agv' && task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) && agentImageGeneration(task.step) && settings.stepImages[task.step] === 'agy-native') {
       await verifyAgySubscriptionLogin(executable, cwd, processEnv, signal);
     }
     const authSettings = join(log.directory, 'auth-settings.json');
@@ -212,7 +212,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
         throw new Error('统一 Claude 网关使用 Anthropic Messages，与当前启用的云平台路由不兼容；请清空统一连接配置以复用原路由，或关闭对应云平台设置。');
       }
     }
-    const nativeImage = model.harness === 'agv' && task.step && agentImageGeneration(task.step) &&
+    const nativeImage = model.harness === 'agv' && task.step && (!task.onlyTools || task.onlyTools.includes('imagegen')) && agentImageGeneration(task.step) &&
       settings.stepImages[task.step] === 'agy-native' ? await agyImageDelivery(workspace, data, async image => {
         await task.onImageSaved?.(image);
         images.push(image);
@@ -242,7 +242,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       }
       const upstream = String(nativeEnv.ANTHROPIC_BASE_URL || 'https://api.anthropic.com');
       const secrets = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'].map(key => nativeEnv[key]).filter((value): value is string => !!value);
-      bridge = await claudeGateway(upstream, visual, signal, text => secrets.reduce((value, secret) => value.replaceAll(String(secret), '[redacted]'), text));
+      bridge = await modelGateway(upstream, visual, signal, text => secrets.reduce((value, secret) => value.replaceAll(String(secret), '[redacted]'), text));
       Object.assign(env, { ANTHROPIC_BASE_URL: bridge.url });
       inherited.env.ANTHROPIC_BASE_URL = bridge.url;
     }
@@ -333,13 +333,12 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
       signal.throwIfAborted();
       const recoveredError = code === 0 && final && agvTurn?.recoveredError(final, threadId);
       const successfulStatus = model.harness === 'agv' ? final?.status === 'SUCCESS' || recoveredError : final?.status !== 'ERROR';
-      if (code !== 0 || !final || final.is_error || !successfulStatus) {
+      if (final?.stop_reason === 'refusal') refusal ??= final.stop_details?.category ?? 'unknown';
+      if (code !== 0 || !final || final.is_error || !successfulStatus || final.stop_reason === 'refusal') {
         // Name the failure from structured signals: the API status Claude reports, the upstream status AGV's
         // response carried through our gateway, a CLI killed before any result, or one of AGV's two Go
         // transport timeouts, which it reports only as the terminal error string.
         const status = final?.api_error_status ?? (model.harness === 'agv' ? upstreamStatus : undefined);
-        // Claude's safeguards refused the turn (stop_reason refusal), often a false flag on its own compacted history.
-        if (final?.stop_reason === 'refusal') refusal ??= final.stop_details?.category ?? 'unknown';
         const info = refusal ? { refusal: { category: refusal, turns: final?.num_turns ?? null } }
           : typeof status === 'number' ? { apiError: { httpStatusCode: status, code: final?.api_error_code ?? null } }
           : code === null && !final ? 'processKilled'
@@ -347,7 +346,7 @@ export async function runCliTask(task: AgentTask, model: AgentModel, settings: W
           // Any other terminal failure the CLI reported: unknown, so it waits and retries unless the text or subtype says otherwise.
           : { cliFailed: { subtype: final?.subtype ?? null, cliStatus: final?.status ?? null, exitCode: code } };
         // Claude puts the upstream error ("API Error: …") in result and leaves stderr with an unrelated line.
-        const reported = final?.is_error && typeof final.result === 'string' && final.result.trim() ? final.result : undefined;
+        const reported = (final?.is_error || refusal) && typeof final?.result === 'string' && final.result.trim() ? final.result : undefined;
         const error = agentCallError(final?.error || final?.errors || reported || stderr || eventErrors, 'CLI 未返回成功终态', info);
         error.details = errorDetails({ error: final?.error, errors: final?.errors, events: eventErrors,
           stderr, processExitCode, cliStatus: final?.status, subtype: final?.subtype });

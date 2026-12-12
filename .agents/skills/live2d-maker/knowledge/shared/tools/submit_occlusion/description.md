@@ -1,1 +1,1 @@
-提交当前完整深度表。必须先提案、查看当前候选，并完成全部终止 part 及多深度区域的检查；缺项不能结束。输出 occlusion.json v3；保留逻辑 part ID，不拆分组树或 SVG。
+全部终止部件及其多深度区域检查完成后，提交当前候选。无需再次传入深度表。成功返回 completed 和部件数 parts，流程据此保存 occlusion.json v3。若提示缺项，用 check_occlusion_part 补齐列出的部件后再提交。

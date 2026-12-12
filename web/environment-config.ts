@@ -26,6 +26,7 @@ export class EnvironmentConflict extends Error { }
 
 const scalarDescriptions: Record<string,{label?:string;hint:string}> = {
   agv_protocol:{label:'Antigravity 连接协议',hint:'Vertex ADC 使用本机 Google Cloud 凭据。GenAI 和 OpenAI 兼容协议使用网关地址及密钥，二者均留空时沿用 agy 登录及订阅。'},
+  codex_repair_sse:{label:'Codex SSE 分段错误兼容',hint:'仅在自定义 Responses 服务先报空 response.failed、再返回错误详情时开启。默认关闭，订阅直连时不生效。'},
   agv_slow_response_redirect:{label:'Antigravity 延长响应头等待',hint:'GenAI 自定义网关可选。慢请求经本地同源重定向接续等待，默认关闭。'},
   codex_home:{hint:'Codex 登录 profile 来源；复用 auth.json 和当前 provider（含 auth.command），留空使用 CODEX_HOME 或用户目录下的 .codex。'},
   openai_image_base_url:{hint:'GPT 生图接口的基础地址，通常以 /v1 结尾；与语言模型服务分别配置。'},
@@ -68,7 +69,7 @@ function scalarFields(defaults: Record<string,string>): Field[] {
   }
   const labels: Record<string,string> = {codex_home:'Codex 认证来源目录',openai_image_base_url:'GPT 生图服务地址',openai_image_api_key:'GPT 生图 API 密钥',google_image_base_url:'Nano 生图服务地址',google_image_api_key:'Nano 生图 API 密钥',google_image_protocol:'Nano 生图协议',image_compact_threshold:'Codex 图片数量预算（兼容键）',krita_max_instances:'本机 Krita 并发上限',update_check:'检查新版本'};
   const choices: Record<string,string[]> = {agv_protocol:['genai','openai','vertex'],google_image_protocol:['gemini','openai','vertex']};
-  const connectionKeys = new Set(['agv_protocol', 'agv_slow_response_redirect']);
+  const connectionKeys = new Set(['agv_protocol', 'agv_slow_response_redirect', 'codex_repair_sse']);
   const optionLabels: Record<string, Record<string, string>> = {
     agv_protocol:{genai:'GenAI',openai:'OpenAI 兼容',vertex:'Vertex ADC'},
     google_image_protocol: {gemini:'Gemini API Key',openai:'OpenAI 兼容 API Key',vertex:'Vertex ADC'},
@@ -79,7 +80,7 @@ function scalarFields(defaults: Record<string,string>): Field[] {
   for (const key of Object.keys(defaults)) {
     if(key==='codex_path'||key==='layering_codex_path')continue;
     if (result.some(f=>f.key===key)||isModelSlotKey(key)||key.endsWith('_image_model')||key==='image_model') continue;
-    const boolean = /deduplicate$|slow_response_redirect$|update_check$/.test(key);
+    const boolean = /deduplicate$|codex_repair_sse$|slow_response_redirect$|update_check$/.test(key);
     const type = key==='nine_axis_view_video_model'?'video':secretKey(key)?'secret':choices[key]?'select':boolean?'boolean':/compact_threshold$|compact_mib$|_max_instances$/.test(key)?'number':'text';
     const video=videoFields.includes(key);
     result.push({ key,label:labels[key]??key.replaceAll('_',' '), section:video?(key==='nine_axis_view_video_model'?'video':'video-api'):connectionKeys.has(key)?'connection':key.includes('compact')||key.includes('deduplicate')?'budget':key.includes('_image_')?'image-api':'advanced',type,options:choices[key],...(optionLabels[key]?{optionLabels:optionLabels[key]}:{}),fallback:defaults[key],...(key==='video_api_key'?{hint:'填写视频服务的 API 密钥'}:{}) });
@@ -127,9 +128,9 @@ function redactedPreview(text: string) {
   return Object.entries(envValues(text)).map(([key,value])=>`${key}=${secretKey(key)&&value?'[已隐藏]':quoted(value)}`).join('\n');
 }
 
-// Probe executable versions only. Never install CLIs, build Codex, or contact a model.
+// Probe executable versions only. Never install CLIs or contact a model.
 export async function probeEnvironmentCli(harness: Harness, values: Record<string,string>, env: NodeJS.ProcessEnv, directory: string) {
-  if (harness === 'codex') return {available:true,detail:'使用管线内置补丁版 Codex，任务启动时自动准备',path:''};
+  if (harness === 'codex') return {available:true,detail:'使用固定版本的官方 Codex，启动任务时校验版本',path:''};
   const explicit=values[`${harness}_path`]?.trim()||env[`${harness}_path`]?.trim();
   let path: string;
   try {

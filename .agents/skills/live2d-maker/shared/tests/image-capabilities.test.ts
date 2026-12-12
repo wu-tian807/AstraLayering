@@ -11,7 +11,6 @@ import { checkKnowledge, stepKnowledge } from '../knowledge.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { imageSteps, stepModelSlots } from '../agents/models.ts';
 import { imageGenerationTool } from '../agents/images.ts';
-import { createCodexImageRoute, usesPatchedImageTool } from '../agents/codex-images.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { fakeAppServer } from '../../part-layering/tests/fake-app-server.ts';
@@ -78,7 +77,7 @@ test('new imagegen capabilities inherit global defaults without changing the sel
 });
 
 for (const model of ['codex-native', 'gpt-image-2.5-flare', 'gemini-nano-banana-2.1'] as const) {
-  test(`Codex ${model}: agent.json controls start/resume and closes custom image routes`, async t => {
+  test(`Codex ${model}: agent.json controls start/resume and selects only one image tool`, async t => {
     const knowledge = await temporaryKnowledge(t);
     await setImages(knowledge, true);
     nodeExecutables(t);
@@ -93,15 +92,16 @@ for (const model of ['codex-native', 'gpt-image-2.5-flare', 'gemini-nano-banana-
     const session = agents.createSession();
     try {
       await session.run({ step: 'raster_step02', name: 'declared', prompt: 'done' });
+      await session.run({ step: 'raster_step02', name: 'restricted', prompt: 'done', onlyTools: ['krita'] });
       await setImages(knowledge, false); // settings deliberately retain the old model selection.
       assert.equal(imageGenerationTool(settings, 'raster_step02', knowledge), undefined);
-      assert.equal(usesPatchedImageTool(settings, 'raster_step02'), false);
-      await assert.rejects(createCodexImageRoute(settings, 'raster_step02', knowledge), Error);
       await session.run({ step: 'raster_step02', name: 'manual', prompt: 'done', imageGeneration: true,
         tools: [{ name: 'imagegen', description: 'stale', inputSchema: { type: 'object' }, execute: async () => assert.fail('removed tool ran') }] });
     } finally { await session.close(); }
     const calls = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-    assert.equal(calls.find(call => call.method === 'thread/start').params.config['features.image_generation'], true);
+    const started = calls.find(call => call.method === 'thread/start').params;
+    assert.equal(started.config['features.image_generation'], model === 'codex-native');
+    assert.equal(started.dynamicTools.filter((tool: any) => tool.name === 'imagegen').length, model === 'codex-native' ? 0 : 1);
     const resumed = calls.find(call => call.method === 'thread/resume');
     assert.equal(resumed.params.config['features.image_generation'], false);
     assert.ok(!resumed.params.dynamicTools.some((tool: any) => tool.name === 'imagegen'));

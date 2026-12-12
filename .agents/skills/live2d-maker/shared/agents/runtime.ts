@@ -13,7 +13,6 @@ export class AgentCallError extends Error {
   details?: unknown;
   logDirectory?: string;
   threadId?: string;
-  threadPath?: string;
   finalResponse?: string;
   // Work the failed attempt got done (tool calls), counted by the harness; 0 when it did none.
   progress = 0;
@@ -27,7 +26,7 @@ export class AgentCallError extends Error {
 }
 
 const imageBlocked = /image (?:processing |input )?blocked|blocked due to content policy|content[\s_-]*policy[\s_-]*violation/i;
-// 内容策略拦截图片：重连只会重发同一张图，要换掉历史里的图片再继续。
+// Preserve the provider's refusal and the original thread. Reconnecting would repeat the request.
 export function blockedAgentError(error: unknown): boolean {
   const seen = new Set<unknown>();
   for (let current = error; current instanceof Error && !seen.has(current); current = current.cause) {
@@ -61,16 +60,14 @@ function imageCountLimit(message: string): boolean {
 }
 
 // Known errors with a remedy: the caller fixes the session and calls again at once, without waiting.
-// blockedImages swaps blocked images for text; the others start a new session from the recovery prompt.
-// A model refusal can come from anything in the history, its own reasoning included, so it gets a new session too.
-export type RecoverableAgentError = 'blockedImages' | 'modelRefusal' | 'unavailableSession' | 'contextWindow' | 'imageOverflow' | 'sessionProtocol';
+export type RecoverableAgentError = 'unavailableSession' | 'contextWindow' | 'imageOverflow' | 'sessionProtocol';
 export function recoverableAgentError(error: unknown): RecoverableAgentError | undefined {
   const code = error instanceof AgentCallError ? errorCode(error.info) : undefined;
   if (code === 'localError' || code === 'invalidOutput') return undefined;
-  if (blockedAgentError(error)) return 'blockedImages';
-  if (error instanceof AgentCallError && error.info && typeof error.info === 'object' &&
-      (error.info as { refusal?: { category?: string } }).refusal?.category === 'content_filter') return 'blockedImages';
-  if (error instanceof AgentCallError && errorCode(error.info) === 'refusal') return 'modelRefusal';
+  if (blockedAgentError(error) || code === 'refusal' || (code && fatalCodes.has(code))) return undefined;
+  const status = error instanceof AgentCallError && code ? httpStatus(error.info, code) : undefined;
+  if (status === 401 || status === 403) return undefined;
+  if (status === 429 && error instanceof AgentCallError && fatalText.test(error.message)) return undefined;
   if (code === 'unavailableSession' || unavailableSessionText.test(String(error instanceof Error ? error.message : error))) return 'unavailableSession';
   if (!(error instanceof AgentCallError)) return undefined;
   if (code === 'sessionProtocol') return 'sessionProtocol';
@@ -101,10 +98,10 @@ function explicitFatalDetails(details: unknown): boolean {
 // Unknown agent errors use bounded backoff; known local and fatal errors fail at once.
 // Known errors with a remedy are left to recoverableAgentError.
 export function retryableAgentError(error: unknown): boolean {
-  if (!(error instanceof AgentCallError) || recoverableAgentError(error)) return false;
+  if (!(error instanceof AgentCallError) || blockedAgentError(error) || recoverableAgentError(error)) return false;
   const info = error.info;
   const code = errorCode(info);
-  if (code === 'localError' || code === 'invalidOutput' || (code && fatalCodes.has(code))) return false;
+  if (code === 'refusal' || code === 'localError' || code === 'invalidOutput' || (code && fatalCodes.has(code))) return false;
   if (code === 'cliFailed' && fatalCliSubtype.test((info as { cliFailed: { subtype?: string } }).cliFailed?.subtype ?? '')) return false;
   // 文本只能否决重试：结构化 429 也可能是额度耗尽，重试要等很久。
   if (fatalText.test(error.message) || explicitFatalDetails(error.details)) return false;

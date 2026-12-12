@@ -1,5 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { once } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { gatewayRequestUrl, registerGatewayRoute, upstreamHeaders } from '../../patches/shared/gateway.ts';
 import { readFile, realpath } from 'node:fs/promises';
 import { relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,16 +14,6 @@ const resultMarker = /ASTRA_TOOL_RESULT:([^\s"'\\]+)/;
 export type GatewayEvent = { type: 'agv.gateway'; requestId: string; phase: 'started' | 'prepared' | 'redirected' | 'headers' | 'first_body' | 'completed' | 'failed';
   path: string; elapsedMs: number; status?: number; upstreamRequestId?: string; aborted?: boolean; errorName?: string;
   upstreamPath?: string; requestBytes?: number; inputImages?: number };
-
-export function gatewayRequestUrl(base: string, request: string): URL {
-  const target = new URL(base), incoming = new URL(request, 'http://localhost');
-  const prefix = target.pathname.split('/').filter(Boolean), suffix = incoming.pathname.split('/').filter(Boolean);
-  let overlap = Math.min(prefix.length, suffix.length);
-  while (overlap && prefix.slice(-overlap).join('/') !== suffix.slice(0, overlap).join('/')) overlap--;
-  target.pathname = '/' + [...prefix, ...suffix.slice(overlap)].join('/');
-  for (const [key, value] of incoming.searchParams) target.searchParams.append(key, value);
-  return target;
-}
 
 function imageCount(value: any): number {
   if (!value || typeof value !== 'object') return 0;
@@ -147,7 +137,7 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
       let body = JSON.parse(payload.toString());
       if (body.contents) await prepareGenaiTools(body, tools, logsRoot);
       const target = gatewayRequestUrl(upstream, req.url || '/');
-      const headers = Object.fromEntries(Object.entries(req.headers).filter(([key, value]) => !['host', 'content-length', 'connection'].includes(key) && typeof value === 'string')) as Record<string, string>;
+      const headers = upstreamHeaders(req);
       body = await visual.prepare(body, async summary => readVisualSummary(await fetch(target, { method: 'POST', headers,
         body: JSON.stringify(summary), signal: requestSignal }), 'genai'));
       const serialized = JSON.stringify(body);
@@ -157,7 +147,7 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
     return { controller, result, trace, redirects: 0 };
   };
 
-  const server = createServer(async (req, res) => {
+  return registerGatewayRoute(signal, async (req, res, prefix) => {
     const path = new URL(req.url || '/', 'http://localhost').pathname; // Exclude credentials in the query from logs.
     const continuation = path.startsWith(continuationPrefix) ? path.slice(continuationPrefix.length) : '';
     const held = req.method === 'POST' ? continuations.get(continuation) : undefined;
@@ -214,7 +204,7 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
         continuations.set(ticket, { request: pending, timer });
         res.off('close', cancel);
         redirected = true;
-        res.writeHead(307, { location: continuationPrefix + ticket, 'cache-control': 'no-store' });
+        res.writeHead(307, { location: prefix + continuationPrefix + ticket, 'cache-control': 'no-store' });
         res.end();
         return;
       }
@@ -228,14 +218,9 @@ export async function genaiGateway(env: NodeJS.ProcessEnv, tools: readonly Funct
     } finally {
       if (!redirected) { controllers.delete(controller); controller.abort(); }
     }
+  }, () => {
+    for (const { timer } of continuations.values()) clearTimeout(timer);
+    continuations.clear();
+    for (const controller of controllers) controller.abort();
   });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
-    async close() {
-      for (const { timer } of continuations.values()) clearTimeout(timer);
-      continuations.clear();
-      for (const controller of controllers) controller.abort();
-      server.closeAllConnections();
-      await new Promise<void>(done => server.close(() => done()));
-    } };
 }

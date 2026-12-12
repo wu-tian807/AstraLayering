@@ -38,3 +38,29 @@ test('repeated workbench renders keep one preview/save action and enable discard
   await save.click();
   assert.equal(posts.filter(path=>path==='config/environment').length,1);
 });
+
+test('the connection editor groups optional API compatibility flags and exposes enabled overrides', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const tab = { dataset: { envSection: 'connection' }, onclick: () => {} };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    querySelector: (selector: string) => selector === '.env-main' ? {} : null,
+    querySelectorAll: (selector: string) => selector === '[data-env-section]' ? [tab] : [],
+  } });
+  t.after(() => original ? Object.defineProperty(globalThis, 'document', original) : Reflect.deleteProperty(globalThis, 'document'));
+  for (const enabled of [false, true]) {
+    const fields = ['codex_repair_sse', 'agv_slow_response_redirect'].map(key => ({
+      key, section: 'connection', type: 'boolean', value: '', effective: String(enabled), fallback: 'false',
+    }));
+    const editor = createEnvEditor({ get: async () => ({ fields, cli: {}, issues: [], models: [] }),
+      post: assert.fail, toast: assert.fail, render: () => {} });
+    await editor.load(); editor.bind(); tab.onclick();
+    const html = editor.view();
+    const group = html.match(/<details[^>]+data-env-advanced-api([^>]*)>([\s\S]*?)<\/details>/);
+    assert.ok(group);
+    assert.equal(group[1].includes('open'), enabled);
+    for (const { key } of fields) {
+      const attr = 'data-env-value="' + key + '"';
+      assert.ok(group[2].includes(attr)); assert.equal(html.split(attr).length, 2);
+    }
+  }
+});

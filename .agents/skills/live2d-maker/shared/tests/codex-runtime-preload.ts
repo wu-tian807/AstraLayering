@@ -1,9 +1,9 @@
 import { registerHooks } from 'node:module';
 
 // Only test processes import this hook. Subprocess fixtures can substitute the
-// runtime builder without a production environment variable or a real build.
-const build = new URL('../../patches/codex/build.ts', import.meta.url).href;
-const marker = 'export async function ensurePatchedCodex(options: Options = {}, services: Services = {}): Promise<string> {';
+// runtime resolver without a production environment variable or a real build.
+const build = new URL('../codex/runtime.ts', import.meta.url).href;
+const marker = 'export async function ensureOfficialCodex(progress: (message: string) => void = console.warn): Promise<string> {';
 const upscale = new URL('../upscayl.ts', import.meta.url).href;
 const upscaleMarker = '}: InstallServices = {}): Promise<string> {';
 const ffmpeg = new URL('../ffmpeg.ts', import.meta.url).href;
@@ -45,7 +45,7 @@ registerHooks({
       return { ...result, source: source.replace(ffmpegMarker, ffmpegMarker +
         '\n  if (process.env.ASTRA_TEST_FFMPEG) return process.env.ASTRA_TEST_FFMPEG;') };
     }
-    if (!source.includes(marker)) throw new Error('Codex test runtime builder signature changed');
+    if (!source.includes(marker)) throw new Error('Codex test runtime resolver signature changed');
     return { ...result, source: source.replace(marker, marker + '\n  if (process.env.ASTRA_TEST_CODEX_EXECUTABLE) return process.env.ASTRA_TEST_CODEX_EXECUTABLE;') };
   },
 });

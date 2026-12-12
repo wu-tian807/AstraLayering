@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
 import type { CodexOptions, ThreadOptions } from '@openai/codex-sdk';
 import { workflowsDirectory } from '../paths.ts';
 import { readDefaultConfiguration } from '../default-configuration.ts';
@@ -14,7 +12,7 @@ import { resolveModelDefaults, modelSlotKey, defaultImageModelKey, imageModelKey
 import { resolveHarnessProviders, validateApiUrl, type HarnessProviders } from '../agents/providers.ts';
 import { defaultAdcCredentialsFile, googleAdc, type GoogleAdc } from '../agents/google-adc.ts';
 import { videoModel, videoProvider, type VideoApi } from '../video.ts';
-import type { ReportPreparation } from '../preparation-progress.ts';
+import { ensureOfficialCodex } from '../codex/runtime.ts';
 export type { VideoApi } from '../video.ts';
 export { validateApiUrl } from '../agents/providers.ts';
 
@@ -109,15 +107,14 @@ export function parseWorkflowEnvironment(source: string, shell: NodeJS.ProcessEn
     if (!imageUrl || !imageKey) throw new Error('自定义生图需要同时填写 image_base_url 和 image_api_key。');
     validateApiUrl(imageUrl, 'image_base_url');
   }
-  // The old image keys feed the same per-step API settings below. Only the
-  // request's native route may set extension variables in a Codex child.
-  for (const key of ['LAYERING_IMAGE_BASE_URL', 'LAYERING_IMAGE_API_KEY', 'LAYERING_IMAGE_MODEL', 'LAYERING_IMAGE_OUTPUT_DIR']) delete effective[key];
+  const repairSse = get('codex_repair_sse');
+  if (repairSse && !['true', 'false'].includes(repairSse)) throw new Error('codex_repair_sse 只能为 true 或 false。');
+  if (repairSse) effective.codex_repair_sse = repairSse;
+  // Never pass legacy Rust extension settings to the official CLI.
+  for (const key of ['LAYERING_IMAGE_BASE_URL', 'LAYERING_IMAGE_API_KEY', 'LAYERING_IMAGE_MODEL', 'LAYERING_IMAGE_OUTPUT_DIR',
+    'LAYERING_IMAGE_COMPACT_THRESHOLD', 'LAYERING_REQUEST_COMPACT_BYTES']) delete effective[key];
   const imageBudgets = Object.fromEntries((['codex', 'claude', 'agv'] as const).map(harness => [harness, imageBudget(effective, harness)])) as Record<Harness, ImageBudget>;
   const threshold = imageBudgets.codex.images;
-  if (threshold !== undefined) effective.LAYERING_IMAGE_COMPACT_THRESHOLD = String(threshold);
-  else delete effective.LAYERING_IMAGE_COMPACT_THRESHOLD;
-  if (imageBudgets.codex.bytes) effective.LAYERING_REQUEST_COMPACT_BYTES = String(imageBudgets.codex.bytes);
-  else delete effective.LAYERING_REQUEST_COMPACT_BYTES;
   const slotModels = {} as Record<ModelSlot, AgentModel>;
   for (const [slot, fallback] of Object.entries(roleDefaults) as [ModelSlot, string][]) {
     const key = modelSlotKey(slot);
@@ -200,37 +197,9 @@ export function mergeEnvironment(...layers: Array<Record<string, string | undefi
   return result;
 }
 
-const checkedCapabilities = new Map<string, Promise<void>>();
-export async function checkCodexCapabilities(settings: WorkflowEnvironment, options = settings.codex,
-  needs: { image?: boolean; progress?: (message: string) => void; building?: () => void; report?: ReportPreparation } = {},
-  prepare?: () => Promise<string>): Promise<void> {
-  const env = mergeEnvironment(settings.env, settings.codex.env, options === settings.codex ? undefined : options.env);
-  const ensure = prepare ?? (async () => (await import('../../patches/codex/build.ts')).ensurePatchedCodex({ env, progress: needs.progress, building: needs.building, report: needs.report }));
-  const needsBytes = settings.imageBudgets?.codex.bytes !== undefined;
-  // Every Codex run needs the patched build: it reads the failure detail LiteLLM
-  // sends after an empty response.failed, so blocked input is reported, not retried.
-  const executable = options.codexPathOverride ?? settings.codex.codexPathOverride ?? await ensure();
-  const needsVisualCompaction = settings.imageCompactThreshold !== undefined || needsBytes;
-  const cacheKey = `${executable}\0${needs.image ? 'image-provider-v2' : ''}\0${needsVisualCompaction ? 'visual-compaction-v2' : ''}\0${needsBytes ? 'request-compaction-v1' : ''}`;
-  let check = checkedCapabilities.get(cacheKey);
-  if (!check) {
-    check = (async () => {
-      try {
-        const { stdout } = await promisify(execFile)(executable, ['debug', 'layering-capabilities'],
-          { env, timeout: 10_000, maxBuffer: 64 * 1024 });
-        const value = JSON.parse(stdout);
-        if (value.version !== 1 || value.failed_error_event_version !== 1) throw new Error('unsupported');
-        if (needs.image && (value.image_provider !== true || value.image_provider_version !== 2)) throw new Error('native image provider v2 required');
-        if (needsVisualCompaction && (value.image_compaction !== true || value.image_compaction_version !== 2)) {
-          throw new Error('visual compaction v2 required');
-        }
-        if (needsBytes && value.request_compaction_version !== 1) throw new Error('request compaction v1 required');
-      } catch { throw new Error('管线 Codex 未通过 Layering 补丁能力检查，请检查补丁构建日志。'); }
-    })();
-    checkedCapabilities.set(cacheKey, check);
-    void check.catch(() => checkedCapabilities.delete(cacheKey));
-  }
-  await check;
+export async function prepareCodexRuntime(settings: WorkflowEnvironment, options = settings.codex,
+  progress?: (message: string) => void, prepare = ensureOfficialCodex): Promise<void> {
+  const executable = options.codexPathOverride ?? settings.codex.codexPathOverride ?? await prepare(progress);
   options.codexPathOverride = executable;
   settings.codex.codexPathOverride = executable;
 }

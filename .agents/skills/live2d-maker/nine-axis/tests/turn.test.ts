@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test';
 import { access, chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { zipSync, strToU8 } from 'fflate';
@@ -442,19 +442,17 @@ test('only Step02 provisions FFmpeg', async t => {
   assert.equal(needsNineAxisFFmpeg({ selection: { toStep: 'step02_frames' } }), true);
 });
 
-test('nine-axis clones codex options without mutating baseEnvironment.codex and preserves FFmpeg PATH precedence', { skip: process.platform === 'win32' }, async t => {
+test('nine-axis preflight keeps Node and managed FFmpeg ahead of the inherited Codex PATH without mutating the base options', async t => {
   const { root, task } = await fixture(t);
   await mkdir(join(task, 'nine-axis', 'step01_video'), { recursive: true });
   await writeFile(join(task, 'nine-axis', 'step01_video', '.completed'), JSON.stringify({ stamp: 'v1', inputs: {} }));
   const ffmpegDir = join(root, 'managed-ffmpeg-bin'), seenPath = join(root, 'codex-path.txt');
   await mkdir(ffmpegDir, { recursive: true });
   const fakeCodex = join(root, 'fake-codex.mjs');
-  await writeFile(fakeCodex, `#!${process.execPath}
+  await writeFile(fakeCodex, `#!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
-if (process.argv.includes('layering-capabilities')) {
+if (process.argv.includes('--version')) {
   writeFileSync(${JSON.stringify(seenPath)}, process.env.PATH ?? '');
-  console.log(JSON.stringify({ version: 1, failed_error_event_version: 1 }));
-} else if (process.argv.includes('--version')) {
   console.log('codex 1.0.0');
 } else {
   process.exit(1);
@@ -478,6 +476,5 @@ if (process.argv.includes('layering-capabilities')) {
   assert.equal(baseEnvironment.codex.codexPathOverride, undefined);
   assert.equal(baseEnvironment.codex.env.PATH, '/codex/bin');
   const probedEntries = (await readFile(seenPath, 'utf8')).split(delimiter);
-  assert.equal(probedEntries[0], ffmpegDir);
-  assert.ok(probedEntries.includes('/codex/bin'));
+  assert.deepEqual(probedEntries, [dirname(process.execPath), ffmpegDir, '/codex/bin']);
 });
