@@ -430,6 +430,12 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
     return { snapshot: { ...snapshot, parameters }, result: parameters };
   }));
   const upstream = await readSnapshot(context);
+  assert.ok(!JSON.stringify(deform.inputSchema).includes('insert_keyform'));
+  await assert.rejects(call(deform, { revision, operations: [
+    { op: 'set_axis', axis: 12 },
+    { op: 'insert_keyform', bindingId: 'headXY', axisIndex: 0, value: 15 },
+  ] }), /Unknown deformer operation/);
+  assert.equal((await call(inspect, {})).revision, revision);
   const locked = { ...context, upstream, policy: { allowedParameters: [], protectedFormSources: [source], protectedTargetIds: ['left'] } };
   const before = await readFile(join(step, 'deformers.json'), 'utf8');
   await assert.rejects(call(createEditDeformerTool(locked), { revision, operations: [

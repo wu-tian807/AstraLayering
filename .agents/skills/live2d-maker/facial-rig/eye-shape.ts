@@ -1,12 +1,14 @@
 import type { ParameterBinding, Vec2 } from '../shared/deformer/types.js';
 
+export const blinkKeys = [0, 0.06, 0.25, 0.5, 0.75, 1] as const;
+
 export function smileCorrection(left: boolean): ParameterBinding {
   const id = 'eye-' + (left ? 'l' : 'r') + '-smile-closed-correction';
   const eye = left ? 'ParamEyeL' : 'ParamEyeR';
   return {
     id, source: left ? 'facial-eye-left' : 'facial-eye-right', mode: 'blend',
     axes: [
-      { parameterId: eye + 'Open', keys: [0, 0.06, 0.25, 0.5, 0.75, 1], interpolation: 'linear', outOfRange: 'clamp' },
+      { parameterId: eye + 'Open', keys: [...blinkKeys], interpolation: 'linear', outOfRange: 'clamp' },
       { parameterId: eye + 'Smile', keys: [0, 1], interpolation: 'linear', outOfRange: 'clamp' },
     ],
     keyforms: { '0,0': 'rest', '0,1': id, '1,0': 'rest', '1,1': id + '-near',

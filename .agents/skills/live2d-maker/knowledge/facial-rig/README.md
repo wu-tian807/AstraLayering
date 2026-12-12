@@ -1,16 +1,16 @@
 # 五官绑定先验
 
-每个制作步骤一份提示词，工具与上游九轴共用 `inspect_rig`、`edit_deformer`、`edit_form`、`view_rig`、`view_bitmap`。
+各步的 `agent.json` 选择本轮提示词和可用工具。提示词说明制作范围、素材判断和验收要求。角色左右、图层 UUID 和父级关系以原画、候选清单和当前快照为准。
 
-提示词只写工作流目标、素材判断和验收动作；工具字段与调用语法统一由 `knowledge/shared/tools/*/description.md` 提供。上游变形器节点不假设固定 ID，一律按 `facial_parts_manifest.json` 的父级字段与 `inspect_rig` 确认。
+与上游九轴共用的查询、结构、姿势和预览工具见 [shared/tools](../shared/tools/)。五官专用的[开合与表情拟合](tools/fit_facial_aperture/description.md)和[姿势对照](tools/review_facial_pose/description.md)只在本管线提供。眉毛步骤只使用后者及共用工具。
 
 | 目录 | 内容 |
 | --- | --- |
-| `step02_eyes` | 左眼闭合、右眼闭合、视线三个可接续轮次。每轮先定位局部，再用同裁切组检查。 |
+| `step02_eyes` | 左右眼闭合共用开合要求，各自补充本侧范围。视线轮独立检查双眼方向与遮挡。 |
 | `step03_brows` | 眉高度、角度、形状的分工与刘海遮挡检查。 |
 | `step04_mouth` | 唇线窄带、牙齿/舌头/口腔语义、开合 × 形状六形。 |
 | `step05_smile` | 笑眼的下眼睑与眼角处理，以及与闭眼、视线的组合。 |
 
-默认参数对应原画，步骤不得改写。遇到缺眼白、上唇残留白牙等素材缺陷时，在 `notes.md` 记录后返回错误结果中止，不用形变掩盖。
+默认参数对应原画，步骤不得改写。素材不满足自动拟合条件时可手工塑形。确有缺画等无法在本轮解决的缺陷时，在 `notes.md` 记录涉及图层和现象并返回错误。
 
 `step01_preparation` 与 `step06_verify` 由程序完成，不需要提示词。

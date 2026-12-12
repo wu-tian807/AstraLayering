@@ -1,21 +1,23 @@
 import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { outerSpur } from './eye-shape.ts';
+import { blinkKeys, outerSpur } from './eye-shape.ts';
 import { evaluateRig } from '../shared/deformer/evaluate.js';
 import { buildRestLattice, gridMinJacobian } from '../shared/deformer/uv-grid.js';
 import { pairs } from '../shared/tools/rig-form-state.ts';
 import { equalJson, resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import type { FacialDiagnostic } from './verify.ts';
-import type { FacialPartsManifest } from './preparation.ts';
+import { openingLayers, type FacialPartsManifest } from './preparation.ts';
 import type { FacialBindingPlan } from '../shared/facial-rig.ts';
 import { readRig, rigTool, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { labeledSheet, previewSize, renderRigFrames, savePreview, selectedLayers, type RenderFrame, type Rig } from '../shared/tools/rig-preview.ts';
 import { alphaEdge, ApertureMaterialError, eyeAperture, isHighlight, mouthAperture } from './aperture.ts';
+import { hasFacialDraft } from './params.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 
-const blinkSamples = [1, 0.75, 0.5, 0.25, 0.06, 0];
+const blinkSamples = blinkKeys.toReversed();
 
 function expressionFrames(): RenderFrame[] {
   function face(label: string, open: number, smile: number, mouth: number, form: number, brow: number, angle: number,
@@ -309,7 +311,7 @@ function checkSmileGaze(snapshot: StepSnapshot, ids: ReadonlySet<string>): Facia
     if (!iris.bbox || !/(?:^|\/)(?:iris|虹膜)$/i.test(iris.name)) continue;
     const mask = snapshot.deformers.layerOverrides?.[iris.uuid]?.clip?.by;
     const white = snapshot.layers.find(l => ids.has(l.uuid) && mask?.includes(l.uuid) &&
-      /(?:^|\/)(?:sclera|eye[ _-]?white|眼白)$/i.test(l.name));
+      openingLayers.sclera.test(l.name));
     if (!white?.bbox) continue;
     const [l, t, r, b] = iris.bbox, [left, top, right, bottom] = white.bbox;
     const relative = (g: ReturnType<typeof rigGeometry>) => {
@@ -391,7 +393,7 @@ async function checkSmile(rig: Rig, ids: ReadonlySet<string>): Promise<FacialDia
 function checkGaze(rig: Rig, ids: ReadonlySet<string>): FacialDiagnostic[] {
   const selected = rig.snapshot.layers.filter(layer => layer.bbox && ids.has(layer.uuid) && rig.textures.has(layer.uuid));
   const irises = selected.filter(layer => /(?:^|\/)(?:iris|虹膜)$/i.test(layer.name));
-  const whites = selected.filter(layer => /(?:^|\/)(?:sclera|eye[ _-]?white|眼白)$/i.test(layer.name));
+  const whites = selected.filter(layer => openingLayers.sclera.test(layer.name));
   if (irises.length !== 2 || whites.length !== 2) return [{ severity: 'warning', code: 'GAZE_MOTION_UNMEASURED',
     message: '双眼的独立虹膜或眼白未能唯一识别，需用视线预览核对。' }];
   const issues: FacialDiagnostic[] = [];
@@ -450,10 +452,7 @@ export function createFacialReview(context: RigToolContext, plans: readonly Faci
   async function review(signal: AbortSignal) {
     const rig = await readRig(context);
     if (cached?.revision === rig.revision) return cached;
-    const blank = plans.every(plan => {
-      const group = resolveGroup(rig.snapshot.forms, plan.source);
-      return plan.poses.every(pose => !Object.keys(group.poses[pose] ?? {}).length);
-    });
+    const blank = !plans.some(plan => hasFacialDraft(rig.snapshot, plan.id));
     if (blank) return { revision: rig.revision, diagnostics: [{ severity: 'warning' as const, code: 'FACIAL_FORMS_EMPTY',
       message: '当前轮次还没有关键形。先制作本轮关键形，再查看运动对照。' }] };
     const frames = framesFor(plans);
@@ -482,7 +481,8 @@ export function createFacialReview(context: RigToolContext, plans: readonly Faci
     cached = evidence;
     return cached;
   }
-  const tool = rigTool<Record<string, never>>('review_facial_pose', (_args, signal) => review(signal));
+  const tool = rigTool<Record<string, never>>('review_facial_pose', (_args, signal) => review(signal),
+    fileURLToPath(new URL('./tools/', import.meta.url)));
   return { review, tool: { ...tool, async execute(args: unknown, signal: AbortSignal) {
     const result = await tool.execute(args, signal);
     const metadata = result.contentItems[0];

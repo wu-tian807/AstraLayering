@@ -15,7 +15,7 @@ import { outerSpur, retractSpur, smileCorrection } from '../eye-shape.ts';
 import { rigGeometry } from '../../shared/deformer/mutate.js';
 import { facialEditScope } from '../scope.ts';
 import { verifyFacialRig } from '../verify.ts';
-import { checkEyeContact, facialMeasurements, highlightDiagnostics, rejectContactRegression } from '../visual-review.ts';
+import { checkEyeContact, createFacialReview, facialMeasurements, highlightDiagnostics, rejectContactRegression } from '../visual-review.ts';
 
 const signal = new AbortController().signal;
 
@@ -25,7 +25,7 @@ async function fixture(t: TestContext) {
   const stepDir = 'facial-rig/step02_eyes';
   const layers: Record<string, { name: string; color: string; bbox: Bbox }> = {
     brow: { name: 'eyebrow_left', color: '#141219', bbox: [90, 20, 140, 26] },
-    eye: { name: 'sclera', color: '#fff', bbox: [20, 42, 72, 62] },
+    eye: { name: 'eyeWhite', color: '#fff', bbox: [20, 42, 72, 62] },
     lid: { name: 'upper_eyelid', color: '#141219', bbox: [20, 36, 72, 43] },
     iris: { name: 'iris', color: '#8e1220', bbox: [35, 41, 57, 62] },
     glint: { name: 'highlight_1', color: '#fff', bbox: [39, 44, 43, 48] },
@@ -99,6 +99,45 @@ test('one aperture fit creates neutral-preserving blink forms and validates cont
     pose: binding.keyforms['2'], operations: [{ op: 'transform', targetId: 'lid', translate: [0, 15] }],
   }, signal), /开口向睫毛上方漏出/);
   assert.equal((await readRig(context)).revision, rig.revision);
+});
+
+test('manual blink interpolation fills only the current side and preserves authored poses on repeat', async t => {
+  const { context, plans } = await fixture(t);
+  const ids = new Set(['lid']);
+  const tool = createFitFacialApertureTool(context, 'eye-l-open', ids, async () => ({ success: true, contentItems: [] }));
+  const initial = await readRig(context);
+  const interpolate = (revision: string) => tool.execute({ revision, blinkSource: 'poses' }, signal);
+  await assert.rejects(interpolate(initial.revision), /闭眼形/);
+  const edit = createEditFormTool(context);
+  const source = plans[0].source;
+  const move = (revision: string, pose: string, dy: number) => edit.execute({ revision, source, pose,
+    operations: [{ op: 'transform', targetId: 'lid', translate: [0, dy] }] }, signal);
+  await move(initial.revision, 'eye-l-closed', 12);
+  const closed = await readRig(context);
+  await assert.rejects(interpolate(initial.revision), /Stale rig revision/);
+  await assert.rejects(tool.execute({ blinkSource: 'poses' }, signal), /revision/);
+  const result = await interpolate(closed.revision);
+  const item = result.contentItems[0];
+  assert.equal(item.type, 'inputText');
+  const { poses, revision } = JSON.parse(item.text);
+  const middle = await readRig(context);
+  assert.equal(middle.revision, revision);
+  assert.deepEqual(middle.snapshot.parameters.bindings.find(b => b.id === 'eye-l-open')!.axes[0].keys,
+    [0, 0.06, 0.25, 0.5, 0.75, 1]);
+  assert.deepEqual(middle.snapshot.deformers, closed.snapshot.deformers);
+  assert.deepEqual(middle.snapshot.forms.get('facial-eye-right'), closed.snapshot.forms.get('facial-eye-right'));
+  assert.deepEqual(middle.snapshot.parameters.bindings.filter(b => b.id !== 'eye-l-open'),
+    closed.snapshot.parameters.bindings.filter(b => b.id !== 'eye-l-open'));
+  for (const open of [0, 0.06, 0.25, 0.5, 0.75, 1]) {
+    const point = (snapshot: StepSnapshot) => rigGeometry(snapshot, { ParamEyeLOpen: open }).point('lid', [46, 39]);
+    assert.ok(Math.abs(point(middle.snapshot)[1] - point(closed.snapshot)[1]) < 1e-5);
+  }
+  await move(revision, poses['0.5'], 1);
+  const refined = await readRig(context);
+  await interpolate(refined.revision);
+  assert.equal((await readRig(context)).revision, refined.revision);
+  const gaze = createFitFacialApertureTool(context, 'gaze', ids, async () => ({ success: true, contentItems: [] }));
+  await assert.rejects(gaze.execute({ blinkSource: 'poses', revision: refined.revision }, signal), /开合轮次/);
 });
 
 test('highlight checks normalize each eye and detect early loss, asymmetric travel and leaks', () => {
@@ -203,6 +242,15 @@ test('smile tool adds a visible arch on both sides and preserves inherited blink
   assert.deepEqual(after.snapshot.forms.get('facial-eye-left')!.poses['eye-l-closed'],
     before.snapshot.forms.get('facial-eye-left')!.poses['eye-l-closed']);
   await assert.rejects(tool.execute({}, signal), /已有笑眼/);
+
+  const partial = structuredClone(after.snapshot);
+  for (const plan of plans) partial.forms.get(plan.source)!.poses[plan.poses[0]] = {};
+  await saveStepSnapshot(context.taskRoot, context.stepDir, partial);
+  const revision = (await readRig(smile)).revision;
+  await assert.rejects(tool.execute({}, signal), /已有笑眼/);
+  assert.equal((await readRig(smile)).revision, revision);
+  const review = createFacialReview(smile, plans, layers, 'initial');
+  assert.ok((await review.review(signal)).savedPath);
 });
 
 test('visual gate rejects a translating lash gap and a wide closed opening that pass the displacement check', async t => {

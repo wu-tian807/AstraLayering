@@ -2,6 +2,7 @@ import { assertStepPolicy, equalJson, resolveGroup } from '../shared/deformer/mu
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { assertFacialContract, facialMouthRest, type FacialBindingPlan } from '../shared/facial-rig.ts';
 import { checkLattice } from '../shared/tools/rig-form-state.ts';
+import { openingLayers } from './preparation.ts';
 import { smileCorrection } from './eye-shape.ts';
 
 /** Use the same scope for tool edits, round recovery and final disk checks. */
@@ -11,13 +12,16 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
   const bindings = new Set(plans.map(plan => plan.id));
   const corrections = plans.filter(p => p.stage === 'smile').map(p => smileCorrection(p.id === 'eye-l-smile'));
   for (const correction of corrections) bindings.add(correction.id);
-  const aperture = plans.some(plan => plan.id === 'eye-l-open' || plan.id === 'eye-r-open')
-    ? /sclera|eye.white|眼白/i : plans.some(plan => plan.stage === 'mouth') ? /mouth.interior|oral.cavity|口腔/i : undefined;
+  const aperture = bindings.has('eye-l-open') || bindings.has('eye-r-open') ? openingLayers.sclera
+    : bindings.has('mouth-shape') ? openingLayers.interior : undefined;
   const latticeJacobianFloors = new Map(base.layers.filter(layer => layerIds.has(layer.uuid) && aperture?.test(layer.name))
     .map(layer => [layer.uuid, 0.02]));
+  // Authoring a pose does not grant permission to remap its binding.
+  const refinable = new Set(['eye-l-open', 'eye-r-open', 'mouth-shape'].filter(id => bindings.has(id)));
+  const mutableBindings = new Set([...refinable, ...corrections.map(c => c.id)]);
   const policy = {
     allowedParameters: [...plans, ...corrections].flatMap(plan => plan.axes.map(axis => axis.parameterId)),
-    protectedBindingIds: base.parameters.bindings.filter(binding => !bindings.has(binding.id)).map(binding => binding.id),
+    protectedBindingIds: base.parameters.bindings.filter(binding => !mutableBindings.has(binding.id)).map(binding => binding.id),
     protectedFormSources: [...base.forms.keys()].filter(source => !sources.has(resolveGroup(base.forms, source).id)),
   };
   const originalDeformers = new Map(base.deformers.deformers.map(node => [node.id, node]));
@@ -42,6 +46,18 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
     assertEdit(next: StepSnapshot) {
       assertStepPolicy(base, next, policy);
       assertFacialContract(next, facialMouthRest(base));
+      if (!equalJson(base.parameters.parameters, next.parameters.parameters)) throw Error('五官制作不能改写参数定义');
+      for (const id of refinable) {
+        const before = base.parameters.bindings.find(b => b.id === id)!;
+        const after = next.parameters.bindings.find(b => b.id === id)!;
+        if (!equalJson(before.axes.slice(1), after.axes.slice(1)) || !equalJson(before.constraints, after.constraints)
+          || before.baseKeyIndex !== after.baseKeyIndex) throw Error('只能细分开合轴：' + id);
+        for (const [slot, pose] of Object.entries(before.keyforms)) {
+          const [index, ...other] = slot.split(',');
+          const key = after.axes[0].keys.indexOf(before.axes[0].keys[Number(index)]);
+          if (key < 0 || after.keyforms[[key, ...other].join(',')] !== pose) throw Error('不能改写已有开合键：' + id);
+        }
+      }
       const kept = next.deformers.deformers.filter(node => originalDeformers.has(node.id));
       if (kept.length !== originalDeformers.size || kept.some(node => !equalJson(originalDeformers.get(node.id), node))
         || !equalJson(next.deformers.parents ?? {}, parents ?? {}) || !equalJson(next.deformers.glues ?? [], glues ?? [])
@@ -58,10 +74,6 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
           keyforms: { '0,0': 'rest', '0,1': correction.id, '1,0': 'rest', '1,1': correction.id,
             '2,0': 'rest', '2,1': 'rest', '3,0': 'rest', '3,1': 'rest' } };
         if ((actual || original) && !equalJson(actual, correction) && !equalJson(actual, legacy)) throw Error('不能改写笑眼修正轴');
-        const open = correction.axes[0].parameterId;
-        if (!equalJson(base.parameters.parameters.find(p => p.id === open), next.parameters.parameters.find(p => p.id === open))) {
-          throw Error('笑眼修正不能改写开合参数');
-        }
       }
       if (next.parameters.bindings.some(binding => !base.parameters.bindings.some(item => item.id === binding.id)
         && !corrections.some(c => c.id === binding.id))) {
@@ -80,11 +92,17 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
         const owned = new Set(next.parameters.bindings.filter(binding => bindings.has(binding.id) && binding.source === group.id)
           .flatMap(binding => Object.values(binding.keyforms)));
         owned.delete('rest');
+        for (const binding of base.parameters.bindings) {
+          if (bindings.has(binding.id) || binding.source !== group.id) continue;
+          for (const pose of Object.values(binding.keyforms)) {
+            if (owned.has(pose)) throw Error('不能引用其他绑定的姿势：' + group.id + '/' + pose);
+          }
+        }
         for (const pose of new Set([...Object.keys(oldGroup.poses), ...Object.keys(group.poses)])) {
           if (!owned.has(pose) && !equalJson(oldGroup.poses[pose], group.poses[pose])) {
             throw Error('不能改写本轮范围外的姿势：' + group.id + '/' + pose);
           }
-          if (!owned.has(pose) || !layerIds.size) continue;
+          if (!owned.has(pose)) continue;
           const oldTargets = oldGroup.poses[pose] ?? {}, nextTargets = group.poses[pose] ?? {};
           for (const id of new Set([...Object.keys(oldTargets), ...Object.keys(nextTargets)])) {
             if (equalJson(oldTargets[id], nextTargets[id])) continue;

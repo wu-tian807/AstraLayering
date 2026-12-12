@@ -12,7 +12,6 @@ type Operation =
   | (Options & { op: 'reparent'; targetId: string; parent: string | null })
   | { op: 'remove_deformer'; id: string; cascade?: boolean }
   | { op: 'set_layer_override'; targetId: string; override: LayerOverrideDef | null }
-  | { op: 'insert_keyform'; bindingId: string; axisIndex: number; value: number }
   | { op: 'set_glue'; glue: GlueDef }
   | { op: 'remove_glue'; id: string; cascade?: boolean }
   | { op: 'set_axis'; axis: number }
@@ -107,13 +106,6 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
       ? mutate.removeLayerOverride(tree, operation.targetId)
       : mutate.setLayerOverride(tree, operation.targetId, operation.override, validation) };
     case 'set_glue': return { ...snapshot, deformers: mutate.setGlue(tree, operation.glue, validation) };
-    case 'insert_keyform': {
-      const axis = snapshot.parameters.bindings.find(binding => binding.id === operation.bindingId)?.axes[operation.axisIndex];
-      if (!axis || !(operation.value > axis.keys[0] && operation.value < axis.keys.at(-1)!)) {
-        throw Error('Choose an intermediate value on an existing binding axis');
-      }
-      return mutate.insertKeyform(snapshot, operation.bindingId, operation.axisIndex, operation.value);
-    }
     case 'remove_glue': return mutate.removeGlue(snapshot, operation.id, operation);
     case 'set_axis': return { ...snapshot, deformers: { ...tree, axis: operation.axis } };
     case 'set_mirror_pair': return { ...snapshot, deformers: mirrorPair(snapshot, operation.first, operation.second) };
@@ -126,9 +118,7 @@ export function createEditDeformerTool(context: RigToolContext) {
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
       const snapshot = edits.reduce(edit, rig.snapshot);
-      const bindingIds = new Set(edits.flatMap(operation => operation.op === 'insert_keyform' ? [operation.bindingId] : []));
       const result = context.compactEditResults ? { applied: edits.map(operation => operation.op) } : deformerSummary(snapshot);
-      return { snapshot, result: { ...result, ...(bindingIds.size
-        ? { bindings: snapshot.parameters.bindings.filter(binding => bindingIds.has(binding.id)) } : {}) } };
+      return { snapshot, result };
     }));
 }

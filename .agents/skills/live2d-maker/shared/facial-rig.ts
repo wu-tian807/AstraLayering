@@ -272,7 +272,7 @@ export function seedFacialRig(upstream: StepSnapshot, mouthRest = facialMouthRes
 
 /**
  * 判断边界键是否按顺序包含在实际键中。
- * 允许 agent 在边界之间追加中间关键形，但不能删除或移动边界键。
+ * 拟合可在开合轴上补齐中间关键形，已有边界键的位置保持不变。
  */
 function containsBoundaryKeys(actual: readonly number[], boundary: readonly number[]): boolean {
   let cursor = 0;

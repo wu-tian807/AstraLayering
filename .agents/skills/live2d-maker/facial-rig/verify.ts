@@ -4,6 +4,7 @@ import {
   assertFacialContract, facialBindingsForStage, facialMouthRest, type FacialBindingPlan, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import type { EvaluatedDrawable, NodePoseForm, StepSnapshot } from '../shared/deformer/types.js';
+import { openingLayers } from './preparation.ts';
 
 /** 验收诊断；warning 不阻断，error 由调用方转为检查失败。 */
 export type FacialDiagnostic = { severity: 'info' | 'warning' | 'error'; code: string; message: string; objectId?: string };
@@ -96,7 +97,7 @@ function maxDelta(a: Frame, b: Frame, ids: ReadonlySet<string>): number {
 function checkBlinkOpacity(snapshot: StepSnapshot, plan: FacialBindingPlan, ids: ReadonlySet<string>,
   rest: Frame, frame: Frame, open: number) {
   for (const layer of snapshot.layers) {
-    if (!ids.has(layer.uuid) || !/iris|sclera|pupil|虹膜|眼白|瞳孔/i.test(layer.name)) continue;
+    if (!ids.has(layer.uuid) || !(openingLayers.sclera.test(layer.name) || /iris|sclera|pupil|虹膜|眼白|瞳孔/i.test(layer.name))) continue;
     const original = rest.get(layer.uuid), current = frame.get(layer.uuid);
     if (!original?.visible || original.opacity <= 0) continue;
     if (!current?.visible || current.opacity < original.opacity * 0.9) {

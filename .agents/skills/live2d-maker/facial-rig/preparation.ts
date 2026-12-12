@@ -69,6 +69,12 @@ function pathMap(layers: readonly KraLayerSnapshot[]): Map<string, string> {
   return paths;
 }
 
+/** 开口拟合与网格压缩检查使用相同的图层名称。 */
+export const openingLayers = {
+  sclera: /(?:^|\/)\s*(?:sclera|eye[ _-]?white|眼白)\s*$/i,
+  interior: /(?:^|\/)\s*(?:mouth[ _-]?interior|oral[ _-]?cavity|口腔)\s*$/i,
+};
+
 /** 按路径判断左右；无法判断时保持未指定，由 agent 结合原画确认。 */
 function sideOf(path: string): FacialLayerCandidate['side'] {
   if (/(^|[^a-z])left([^a-z]|$)|左/i.test(path)) return 'left';
@@ -100,8 +106,10 @@ export function facialCandidates(layers: readonly KraLayerSnapshot[],
     };
     // 先判断眉毛：eyebrow 同时包含 eye 与 brow，必须避免归入眼部。
     if (/brow|眉/i.test(path)) groups.brow.push(candidate);
-    else if (/(?:^|[^a-z])(?:eyes?|eyelids?|eyelash(?:es)?|iris|sclera|pupil)(?=$|[^a-z])|眼|睫毛/i.test(path)) groups.eye.push(candidate);
-    else if (/(?:^|[^a-z])(?:mouth|lips?|teeth|tongue|oral)(?=$|[^a-z])|嘴|唇|口腔|口型|牙|舌/i.test(path)) groups.mouth.push(candidate);
+    else if (openingLayers.sclera.test(layer.name)
+      || /(?:^|[^a-z])(?:eyes?|eyelids?|eyelash(?:es)?|iris|sclera|pupil)(?=$|[^a-z])|眼|睫毛/i.test(path)) groups.eye.push(candidate);
+    else if (openingLayers.interior.test(layer.name)
+      || /(?:^|[^a-z])(?:mouth|lips?|teeth|tongue|oral)(?=$|[^a-z])|嘴|唇|口腔|口型|牙|舌/i.test(path)) groups.mouth.push(candidate);
   }
   return groups;
 }

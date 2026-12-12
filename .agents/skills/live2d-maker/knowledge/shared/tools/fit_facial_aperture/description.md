@@ -1,3 +1,0 @@
-During smile binding, fit both smile poses together on the inherited meshes. The optional strength (0.5 to 1.5, default 1) controls the arch. Inspect the returned sheet before changing strength with an explicit revision.
-
-Fit the current eye's eyelid and aperture from their KRA layers, or the current mouth's lips and native opening mask. Writes the step's opening keyforms in one edit and returns a fixed comparison sheet. The eye's `meeting` controls where the edges meet from the upper edge toward the lower edge and defaults to 0.82. An empty draft can be fitted without an inspection. Pass the current `revision` only when you intend to refit existing keyforms. If the source art is unsuitable, use the reported layer issue to guide manual editing inside the step's scope.

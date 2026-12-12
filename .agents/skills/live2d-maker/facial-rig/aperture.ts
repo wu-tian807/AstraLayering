@@ -1,7 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { outerSpur, retractSpur, smileCorrection } from './eye-shape.ts';
+import { hasFacialDraft, prepareBlinkKeys, prepareMouthKeys, type BlinkBinding } from './params.ts';
+import { openingLayers } from './preparation.ts';
 import { warpPointUV } from '../shared/deformer/uv-grid.js';
-import { insertKeyform, removeNodePose, resolveGroup, rigGeometry, setLayerOverride } from '../shared/deformer/mutate.js';
+import { removeNodePose, resolveGroup, rigGeometry, setLayerOverride } from '../shared/deformer/mutate.js';
 import type { Bbox, KraLayerSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { facialMouthRest } from '../shared/facial-rig.ts';
 import { editRig, readRig, rigTool, type RigToolContext } from '../shared/tools/rig-context.ts';
@@ -9,7 +12,7 @@ import { checkLattice, groupFor, poseAt, putPose, withGroup } from '../shared/to
 import type { ToolResult } from '../shared/harness/function-tools.ts';
 import type { Rig } from '../shared/tools/rig-preview.ts';
 
-export type FacialAperture = 'eye-l-open' | 'eye-r-open' | 'mouth-shape' | 'smile' | 'gaze';
+export type FacialAperture = BlinkBinding | 'mouth-shape' | 'smile' | 'gaze';
 export class ApertureMaterialError extends Error {}
 type Sample = { x: number; upper: number; lower: number };
 type Edge = { samples: Sample[]; at(x: number): Sample };
@@ -20,10 +23,11 @@ const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 const leaf = (name: string) => name.split('/').at(-1)!.trim().toLowerCase();
 export const isHighlight = (name: string) => /^(highlight|高光)(?:[ _-]?\d+)?$/.test(leaf(name));
 const layerNames = {
-  sclera: /^(sclera|eye[ _-]?white|眼白)$/, lid: /^(upper[ _-]?eyelid|upper[ _-]?lash|上眼睑|上睫毛)$/,
+  ...openingLayers,
+  lid: /^(upper[ _-]?eyelid|upper[ _-]?lash|上眼睑|上睫毛)$/,
   lowerLash: /^(lower[ _-]?eyelashes|lower[ _-]?lash|下睫毛)$/,
   innerEye: /^(iris|pupil|highlight|虹膜|瞳孔|高光)(?:[ _-]?\d+)?$/,
-  interior: /^(mouth[ _-]?interior|oral[ _-]?cavity|口腔)$/, upperLip: /^(upper[ _-]?lip|上唇)$/,
+  upperLip: /^(upper[ _-]?lip|上唇)$/,
   lowerLip: /^(lower[ _-]?lip|下唇)$/, tongue: /^(tongue|舌头|舌)$/, upperTeeth: /^(upper[ _-]?teeth|上牙)$/,
   lowerTeeth: /^(lower[ _-]?teeth|下牙)$/,
 };
@@ -90,7 +94,8 @@ function setLattice(snapshot: StepSnapshot, source: string, pose: string, layer:
   }
   const form = { ...poseAt(snapshot, source, pose, layer.uuid), cols, rows, points,
     ...(opacity === undefined ? {} : { opacity, visible: true }) };
-  checkLattice(snapshot, layer.uuid, form, opacity !== undefined || layerNames.interior.test(leaf(layer.name)) ? 0.02 : 0.28);
+  const opening = openingLayers.sclera.test(layer.name) || openingLayers.interior.test(layer.name);
+  checkLattice(snapshot, layer.uuid, form, opening ? 0.02 : undefined);
   return putPose(snapshot, source, pose, layer.uuid, form);
 }
 
@@ -230,21 +235,15 @@ export function fitHighlightGaze(rig: Rig, sides: ReadonlyMap<string, ReadonlySe
   return { snapshot, result: { binding: 'gaze', targets } };
 }
 
-async function fitEye(rig: Rig, id: FacialAperture, ids: ReadonlySet<string>, meeting: number) {
+async function fitEye(rig: Rig, id: BlinkBinding, ids: ReadonlySet<string>, meeting: number) {
   const eye = await eyeAperture(rig, ids);
   if (!eye) throw Error('需要独立的眼白和上睫毛图层。请先确认当前侧眼的拆层。');
   const { sclera, lid, lowerLash, inner, edge } = eye;
   const spur = outerSpur(edge, await alphaEdge(rig, lid), id === 'eye-l-open');
   const creases = rig.snapshot.layers.filter((l): l is Layer => ids.has(l.uuid) && layerWithBounds(l)
     && l.nodeType === 'paintlayer' && /^(eyelid[ _-]crease|双眼皮|眼皮褶线)$/.test(leaf(l.name)));
-  let snapshot = rig.snapshot;
+  let { snapshot, binding } = prepareBlinkKeys(rig.snapshot, id);
   for (const layer of inner) snapshot = layerOverride(snapshot, layer, { clip: { by: [sclera.uuid] } });
-  for (const value of [0.06, 0.25, 0.5, 0.75]) {
-    if (!snapshot.parameters.bindings.find(binding => binding.id === id)!.axes[0].keys.includes(value)) {
-      snapshot = insertKeyform(snapshot, id, 0, value);
-    }
-  }
-  const binding = snapshot.parameters.bindings.find(binding => binding.id === id)!;
   for (const [index, open] of binding.axes[0].keys.entries()) {
     const pose = binding.keyforms[String(index)];
     if (pose === 'rest') continue;
@@ -359,16 +358,9 @@ export async function refineClosedLips(rig: Rig, ids: ReadonlySet<string>) {
   const mouth = await mouthAperture(rig, ids);
   if (!mouth) throw Error('需要口腔蒙版和独立唇线。');
   const { upperLip, lowerLip, interior, tongue, upperTeeth, lowerTeeth, edge } = mouth;
-  let snapshot = rig.snapshot;
-  const binding = () => snapshot.parameters.bindings.find(b => b.id === 'mouth-shape')!;
-  // Preserve existing open poses and restore full colour before normal speech.
-  const restore = Math.min(0.14, facialMouthRest(snapshot));
-  if (!binding().axes[0].keys.includes(restore)) snapshot = insertKeyform(snapshot, 'mouth-shape', 0, restore);
+  let { snapshot, binding } = prepareMouthKeys(rig.snapshot, Boolean(tongue || lowerTeeth));
   const rest = facialMouthRest(snapshot);
-  if ((tongue || lowerTeeth) && rest / 2 > restore && !binding().axes[0].keys.includes(rest / 2)) {
-    snapshot = insertKeyform(snapshot, 'mouth-shape', 0, rest / 2);
-  }
-  const { source, axes, keyforms } = binding();
+  const { source, axes, keyforms } = binding;
   const line = await alphaEdge(rig, upperLip);
   const [left, lipY, right] = upperLip.bbox;
   const { data, info } = await sharp(rig.textures.get(upperLip.uuid)!).toColourspace('srgb').ensureAlpha()
@@ -501,10 +493,17 @@ async function fitMouth(rig: Rig, ids: ReadonlySet<string>) {
   return { snapshot, result: { binding: binding.id, opening: mask.uuid, samples: edge.samples.length } };
 }
 
-export function createFitFacialApertureTool(context: RigToolContext, id: FacialAperture | undefined, ids: ReadonlySet<string>,
+export function createFitFacialApertureTool(context: RigToolContext, id: FacialAperture, ids: ReadonlySet<string>,
   review: (signal: AbortSignal) => Promise<ToolResult>, sides?: ReadonlyMap<string, ReadonlySet<string>>) {
-  const fit = rigTool<{ revision?: string; meeting?: number; strength?: number }>('fit_facial_aperture', async (args, signal) => {
-    if (!id) throw Error('当前轮次不制作眼部开合或嘴形。');
+  type FitArgs = { revision?: string; meeting?: number; strength?: number; blinkSource?: 'artwork' | 'poses' };
+  const fit = rigTool<FitArgs>('fit_facial_aperture', async (args, signal) => {
+    const blink = id === 'eye-l-open' || id === 'eye-r-open';
+    if (!blink && (args.blinkSource !== undefined || args.meeting !== undefined)) throw Error('只有眼部开合轮次可选择开合来源或闭合线。');
+    if (id !== 'smile' && args.strength !== undefined) throw Error('只有笑眼轮次可设定笑眼强度。');
+    if (args.blinkSource !== undefined && !['artwork', 'poses'].includes(args.blinkSource)) throw Error('未知的开合来源。');
+    if (args.blinkSource === 'poses' && (!args.revision || args.meeting !== undefined)) {
+      throw Error('从已有姿势插值需要当前 revision，不能重新指定闭合线。');
+    }
     const meeting = args.meeting ?? 0.82;
     if (!Number.isFinite(meeting) || meeting < 0.5 || meeting > 0.95) throw Error('闭合线位置需在 0.5 至 0.95 之间。');
     const revision = args.revision ?? (await readRig(context)).revision;
@@ -517,22 +516,27 @@ export function createFitFacialApertureTool(context: RigToolContext, id: FacialA
         if (!sides?.has('left') || !sides.has('right')) throw Error('需要左右眼候选。');
         const strength = args.strength ?? 1;
         if (!Number.isFinite(strength) || strength < 0.5 || strength > 1.5) throw Error('笑眼强度范围为 0.5 至 1.5。');
-        for (const side of sides.keys()) {
-          const group = resolveGroup(rig.snapshot.forms, 'facial-eye-' + side);
-          const pose = side === 'left' ? 'eye-l-smile' : 'eye-r-smile';
-          if (!args.revision && Object.keys(group.poses[pose] ?? {}).length) throw Error('已有笑眼，请核对 revision 后再拟合。');
+        if (!args.revision && ['eye-l-smile', 'eye-r-smile'].some(key => hasFacialDraft(rig.snapshot, key))) {
+          throw Error('已有笑眼，请核对 revision 后再拟合。');
         }
         return fitSmiles(rig, sides, strength);
       }
       const binding = rig.snapshot.parameters.bindings.find(entry => entry.id === id);
       if (!binding) throw Error(`缺少绑定 ${id}`);
-      const group = resolveGroup(rig.snapshot.forms, binding.source);
-      if (!args.revision && Object.values(binding.keyforms).some(pose => Object.keys(group.poses[pose] ?? {}).length)) {
+      if (blink && args.blinkSource === 'poses') {
+        const group = resolveGroup(rig.snapshot.forms, binding.source);
+        const closed = group.poses[binding.keyforms['0']];
+        if (!Object.values(closed ?? {}).some(form => form.points || form.rotation)) throw Error('需要本侧已制作的闭眼形。');
+        const prepared = prepareBlinkKeys(rig.snapshot, id);
+        const poses = Object.fromEntries(prepared.binding.axes[0].keys.map((open, i) => [open, prepared.binding.keyforms[i]]));
+        return { snapshot: prepared.snapshot, result: { binding: id, poses } };
+      }
+      if (!args.revision && hasFacialDraft(rig.snapshot, id)) {
         throw Error('已有关键形。需要重新拟合时，请先检查 revision 并明确传入。');
       }
       return id === 'mouth-shape' ? fitMouth(rig, ids) : fitEye(rig, id, ids, meeting);
     });
-  });
+  }, fileURLToPath(new URL('./tools/', import.meta.url)));
   return { ...fit, async execute(args: unknown, signal: AbortSignal) {
     const result = await fit.execute(args, signal);
     const preview = await review(signal);

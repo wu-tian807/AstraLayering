@@ -14,6 +14,8 @@ import {
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
 import { mouthReveal } from '../aperture.ts';
+import { prepareMouthKeys } from '../params.ts';
+import { facialEditScope } from '../scope.ts';
 import { inheritSnapshot } from '../run.ts';
 import { facialTracking, verifyFacialRig } from '../verify.ts';
 import { evaluateVTubeMapping } from '../../shared/deformer/vtube.js';
@@ -189,11 +191,13 @@ test('按图层路径归类五官候选', () => {
     { uuid: 'e', name: 'eyebrow_right', parentUuid: null, nodeType: 'paintlayer', bbox: [0, 0, 1, 1] },
     { uuid: 'f', name: '投影 / 中央细发 → 眉心', parentUuid: null, nodeType: 'paintlayer', bbox: [0, 0, 1, 1] },
     { uuid: 'g', name: '投影 / 上眼睑 → 眼白与虹膜 left', parentUuid: null, nodeType: 'paintlayer', bbox: [0, 0, 1, 1] },
+    { uuid: 'h', name: 'eyeWhite', parentUuid: null, nodeType: 'paintlayer', bbox: [0, 0, 1, 1] },
+    { uuid: 'i', name: 'MouthInterior', parentUuid: null, nodeType: 'paintlayer', bbox: [0, 0, 1, 1] },
   ] as KraLayerSnapshot[];
   const groups = facialCandidates(layers);
-  assert.deepEqual(groups.eye.map(item => item.uuid), ['a']);
+  assert.deepEqual(groups.eye.map(item => item.uuid), ['a', 'h']);
   assert.deepEqual(groups.brow.map(item => item.uuid), ['b', 'e'], 'eyebrow 必须归入眉部');
-  assert.deepEqual(groups.mouth.map(item => item.uuid), ['c']);
+  assert.deepEqual(groups.mouth.map(item => item.uuid), ['c', 'i']);
 });
 
 test('候选清单带出包围盒、父级变形器、裁切来源与网格密度', () => {
@@ -229,6 +233,37 @@ test('阶段写入范围只开放本阶段的 form 与参数', () => {
   assert.deepEqual([...smile.allowedParameters].sort(), ['ParamEyeLSmile', 'ParamEyeRSmile']);
   assert.ok(smile.protectedBindingIds.includes('eye-l-open'), '笑眼阶段不能改写开合绑定');
   assert.deepEqual([...smile.writableForms].sort(), ['facial-eye-left', 'facial-eye-right']);
+});
+
+test('本轮没有候选时不能把动作写到其他部位，笑眼不能借中间键接管闭眼姿势', () => {
+  const base = seedFacialRig(baseSnapshot());
+  const right = facialBindingsForStage('eyes').filter(plan => plan.id === 'eye-r-open');
+  const wrong = author(base, 'facial-eye-right', 'eye-r-closed', 'mouth', mesh([40, 80, 110, 120], { tl: [0, 8] }));
+  assert.throws(() => facialEditScope(base, right, new Set()).assertEdit(wrong), /之外的目标/);
+
+  const closed = author(base, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 3] }));
+  const scope = facialEditScope(closed, facialBindingsForStage('smile'), new Set(['eye-left']));
+  const changed = author(closed, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 9] }));
+  const alias = insertKeyform(changed, 'eye-l-smile', 0, 0.5);
+  alias.parameters.bindings.find(b => b.id === 'eye-l-smile')!.keyforms['1'] = 'eye-l-closed';
+  assert.throws(() => scope.assertEdit(validateSnapshot(alias)), /bindings.eye-l-smile/);
+  const blink = facialBindingsForStage('eyes').filter(plan => plan.id === 'eye-l-open');
+  const reverse = insertKeyform(closed, 'eye-l-open', 0, 0.5);
+  reverse.parameters.bindings.find(b => b.id === 'eye-l-open')!.keyforms['1'] = 'eye-l-smile';
+  assert.throws(() => facialEditScope(base, blink, new Set(['eye-left'])).assertEdit(validateSnapshot(reverse)), /其他绑定/);
+});
+
+test('口腔过渡键按中性开度与下牙舌头生成，只细分开合轴', () => {
+  const base = seedFacialRig(baseSnapshot(), 0.5);
+  const scope = facialEditScope(base, facialBindingsForStage('mouth', 0.5), new Set(['mouth']));
+  const plain = prepareMouthKeys(base, false);
+  assert.deepEqual(plain.binding.axes[0].keys, [0, 0.14, 0.5, 1]);
+  const details = prepareMouthKeys(plain.snapshot, true);
+  assert.deepEqual(details.binding.axes[0].keys, [0, 0.14, 0.25, 0.5, 1]);
+  assert.equal(details.binding.keyforms['3,1'], 'rest');
+  scope.assertEdit(details.snapshot);
+  assert.equal(prepareMouthKeys(details.snapshot, true).snapshot, details.snapshot);
+  assert.throws(() => scope.assertEdit(insertKeyform(base, 'mouth-shape', 1, 0.5)), /只能细分开合轴/);
 });
 
 test('契约允许边界之间追加中间关键形，但边界姿势不可改写', () => {

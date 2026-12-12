@@ -348,10 +348,13 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         const visual = createFacialReview(context, plans, editableLayers, round.id, faceIds);
         const provided = [
           createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context), createViewRigTool(context),
-          createBitmapTool(task, observation), visual.tool, createFitFacialApertureTool(context, aperture, editableLayers,
-            signal => visual.tool.execute({}, signal), new Map(['left', 'right'].map(side =>
-              [side, new Set(candidates.filter(layer => layer.side === side).map(layer => layer.uuid))]))),
+          createBitmapTool(task, observation), visual.tool,
         ];
+        if (aperture) {
+          provided.push(createFitFacialApertureTool(context, aperture, editableLayers,
+            signal => visual.tool.execute({}, signal), new Map(['left', 'right'].map(side =>
+              [side, new Set(candidates.filter(layer => layer.side === side).map(layer => layer.uuid))]))));
+        }
         const title = multi ? `${config.title} · ${round.id}` : config.title;
         const agentTask: AgentTask = {
           step: config.agent, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
