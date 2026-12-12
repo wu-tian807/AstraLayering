@@ -22,7 +22,7 @@ export const angleModelStep = headAngleModelStep;
 export { headAngleSource };
 const xId = 'ParamAngleX', yId = 'ParamAngleY';
 const bindingId = 'headXY';
-const named = {
+export const headPoseNames = {
   '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down',
   '0,1': 'left', '1,1': 'rest', '2,1': 'right',
   '0,2': 'left-up', '1,2': 'up', '2,2': 'right-up',
@@ -61,10 +61,10 @@ export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], a
     parameters: {
       version: 1, kind: 'parameters',
       parameters: dimensions.map(({ parameterId: id, keys: [min, , max] }) => ({ id, min, max, default: 0 })),
-      bindings: [{ id: bindingId, source: headAngleSource, mode: 'primary', axes: dimensions, keyforms: { ...named } }],
+      bindings: [{ id: bindingId, source: headAngleSource, mode: 'primary', axes: dimensions, keyforms: { ...headPoseNames } }],
     },
     forms: new Map([[headAngleSource, createFormGroup(headAngleSource,
-      Object.fromEntries(Object.values(named).filter(name => name !== 'rest').map(name => [name, {}])))]]),
+      Object.fromEntries(Object.values(headPoseNames).filter(name => name !== 'rest').map(name => [name, {}])))]]),
   });
 }
 
@@ -111,7 +111,7 @@ function verifyHeadTable(snapshot: StepSnapshot) {
     }
   }
   const [x, y] = binding.axes.map(axis => axis.keys);
-  const fixed = Object.entries(named);
+  const fixed = Object.entries(headPoseNames);
   if (fixed.some(([slot, pose]) => {
     const [i, j] = slot.split(',').map(Number);
     return binding.keyforms[`${x.indexOf(expected[0].keys[i])},${y.indexOf(expected[1].keys[j])}`] !== pose;

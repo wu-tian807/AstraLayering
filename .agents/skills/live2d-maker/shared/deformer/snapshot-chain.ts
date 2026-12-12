@@ -137,6 +137,8 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
       }
       return publish(next, stage.writableForms);
     },
+    // For an explicit schema migration, the caller first compares the old and new groups.
+    seedUpgrade: (next: StepSnapshot) => publish(next, stage.writableForms),
     repairTables: (next: StepSnapshot) => publish(next, []),
   };
 }

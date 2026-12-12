@@ -3,7 +3,7 @@ import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { sourceFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
-import { headModelSteps, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headModelCandidates, headSnapshotSteps, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
 import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
 import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
@@ -27,9 +27,7 @@ export const inheritsAlpha = (layer: Record<string, string>) =>
 export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 'clonelayer', 'generatorlayer']);
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
-const headModels = [nineAxisArtifacts.headRollDeformers, nineAxisArtifacts.headCornersDeformers,
-  nineAxisArtifacts.headPitchDeformers, nineAxisArtifacts.accessoriesDeformers,
-  nineAxisArtifacts.hairDeformers, nineAxisArtifacts.jawLineDeformers, nineAxisArtifacts.angleXYDeformers];
+const headModels = [...headModelCandidates, nineAxisArtifacts.angleXYDeformers];
 const bodyModels = [bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyZDeformers,
   bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyYDeformers];
 
@@ -55,7 +53,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   let rigStep: string | undefined;
   for (const step of await discoverRigSteps(root)) {
     const headCompleted = step.startsWith('nine-axis/') && run.sections?.['nine-axis']?.status === 'completed'
-      && !headModelSteps.some(id => step === 'nine-axis/' + id);
+      && !headSnapshotSteps.some(id => step === 'nine-axis/' + id);
     if (step === '.' || headCompleted || await sourceFile(root, posix.join(step, '.completed'))) {
       rigStep = step;
       break;
@@ -64,7 +62,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   // Discovery skips broken table pairs. Never silently fall back to an older
   // face-only model if a later completed native head snapshot lost a table.
   const nine = join(root, 'nine-axis');
-  for (const id of headModelSteps.toReversed()) {
+  for (const id of headSnapshotSteps.toReversed()) {
     const path = 'nine-axis/' + id;
     if (rigStep && rigStep !== '.' && (!rigStep.startsWith('nine-axis/') || rigStep > path)) break;
     if (rigStep !== path && !await sourceFile(root, path + '/.completed')) continue;
@@ -75,7 +73,8 @@ export async function readCubismSources(root: string, run: TaskRun) {
   }
   const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
     latestModel(root, headModels), latestModel(root, bodyModels),
-    officialJson(root, nineAxisArtifacts.headPhysics), officialJson(root, nineAxisArtifacts.headCoupling),
+    latestModel(root, [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
+    latestModel(root, [nineAxisArtifacts.headCoupling, previousHeadPath(nineAxisArtifacts.headCoupling)]),
   ]);
   const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
   const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;

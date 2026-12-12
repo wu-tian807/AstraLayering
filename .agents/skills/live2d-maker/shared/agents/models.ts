@@ -76,8 +76,6 @@ export const stepModelSlots = {
   nine_axis_head: 'nine_axis_head', nine_axis_head_jaw: 'nine_axis_head',
   nine_axis_head_hair: 'nine_axis_head',
   nine_axis_head_accessories: 'nine_axis_head',
-  nine_axis_head_pitch: 'nine_axis_head',
-  nine_axis_head_corners: 'nine_axis_head',
   nine_axis_head_physics: 'nine_axis_head_physics',
   nine_axis_head_coupling: 'nine_axis_head_coupling',
   body_nine_axis_y: 'body_nine_axis',
@@ -88,7 +86,7 @@ export const stepModelSlots = {
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const isPartOutlineImageStep = (step?: AgentStep) => step === 'part_outline' || step === 'clothing_outline';
-export const isContourImageStep = (step?: AgentStep) => isPartOutlineImageStep(step) || step === 'nine_axis_head';
+export const isContourImageStep = (step?: AgentStep) => isPartOutlineImageStep(step) || step === 'nine_axis_head' || step === 'nine_axis_head_hair';
 export const imageSteps = (): AgentStep[] => (Object.keys(stepModelSlots) as AgentStep[]).filter(step => agentImageGeneration(step));
 export function parseAgentModel(value: string, key: string, catalog:ModelCatalog={}): AgentModel {
   const match = value.trim().match(/^(.+)-(low|medium|high|xhigh)$/);

@@ -215,6 +215,9 @@ test('hair progress rejects out-of-order, duplicate and skipped rounds',async t=
   assert.deepEqual(await readHairProgress(f.output),{version:2,completed:['front','side','back'],next:'remaining'});
   await assert.rejects(completeHairRound(f.output,'back'),Error);
   await completeHairRound(f.output,'remaining');
+  assert.equal((await readHairProgress(f.output)).next, 'up');
+  await assert.rejects(completeHairRound(f.output,'xy'),Error);
+  for (const id of ['up','down','xy'] as const) await completeHairRound(f.output,id);
   assert.deepEqual(await readHairProgress(f.output),{version:2,completed:[...hairRounds],next:'done'});
   await assert.rejects(completeHairRound(f.output,'remaining'),Error);
   await writeFile(join(f.output,'hair-progress.json'),JSON.stringify({version:2,completed:['side'],next:'back'}));

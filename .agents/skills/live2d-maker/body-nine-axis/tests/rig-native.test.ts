@@ -44,7 +44,7 @@ test('native Body Y solves and renders the saved Pink Doll and Tanuki Girl KRA f
       const upstream = join(task, 'body-nine-axis', 'step01_preparation');
       const step = join(task, 'body-nine-axis', 'step02_body-y');
       for (const path of inputs) {
-        const dst = join(task, path.replace('step12_head-roll/', 'step11_head-roll/'));
+        const dst = join(task, path.replace('step12_head-roll/', 'step08_head-roll/'));
         await mkdir(dirname(dst), { recursive: true });
         await cp(join(demos, name, path), dst);
       }

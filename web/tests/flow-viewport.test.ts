@@ -11,7 +11,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
   { timeout: 30_000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const workspace = join(root, 'case/nine-axis/step06_jaw-line/workspace');
+    const workspace = join(root, 'case/nine-axis/step07_jaw-line/workspace');
     await mkdir(workspace, { recursive: true });
     await writeFile(join(root, 'case/run.json'), JSON.stringify({
       version: 1, from: 'nine-axis', to: 'nine-axis', status: 'ready', jobs: 1, sections: {},
@@ -41,7 +41,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step06_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };
@@ -98,7 +98,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   await writeFile(join(model, '.running'), '');
   await writeFile(join(model, 'deformers.json'), '{}');
   await writeFile(join(model, 'angle-progress.json'), JSON.stringify({ version: 1, order: ['left', 'up', 'down'], completed: ['left'], next: 'up' }));
-  const hair = join(root, 'case/nine-axis/step07_hair'), accessories = join(root, 'case/nine-axis/step08_head-accessories');
+  const hair = join(root, 'case/nine-axis/step05_hair'), accessories = join(root, 'case/nine-axis/step06_head-accessories');
   await mkdir(hair, { recursive: true }); await mkdir(accessories, { recursive: true });
   await writeFile(join(hair, '.running'), '');
   await writeFile(join(hair, 'hair-progress.json'), JSON.stringify({ version: 2, completed: ['front'], next: 'side' }));
@@ -115,10 +115,10 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   const section = page.locator('[data-section="6"]');
   const plan = section.locator('.preview-step-plan');
   const count = (steps: ProgressStep[]): number => steps.reduce((sum, step) => sum + 1 + count(step.children), 0);
-  const currentPlan = sectionSteps[6].filter(step => step.id !== 'step06_jaw-line');
+  const currentPlan = sectionSteps[6];
   const steps = await plan.locator('[data-step]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-step')));
   assert.equal(steps.length, count(currentPlan));
-  assert.equal(steps[steps.indexOf('6:step04_mouse-mapping') + 1], '6:step07_hair');
+  assert.equal(steps[steps.indexOf('6:step04_mouse-mapping') + 1], '6:step05_hair');
   const sizes = await page.evaluate(() => {
     const common = document.querySelector('[data-node="0:initial"]') as HTMLElement;
     const nine = document.querySelector('[data-node="6:step01_video"]') as HTMLElement;
@@ -129,7 +129,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await plan.locator('[data-step="6:step03_angles/model/left"]').count(), 0);
   assert.equal(await plan.locator('[data-step="6:step03_angles/model"]').count(), 0);
   assert.equal(await plan.locator('[data-step="6:step03_angles/video"]').count(), 0);
-  assert.equal(await plan.locator('[data-step="6:step08_head-accessories"]').count(), 1);
+  assert.equal(await plan.locator('[data-step="6:step06_head-accessories"]').count(), 1);
   const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'false');
@@ -153,13 +153,16 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   assert.equal(await page.locator('.output-inspector .artifact-text').textContent(), '{}');
   await page.locator('[data-action="close-inspector"]').click();
   assert.equal(await card.locator('.nine-task-title').evaluateAll(elements => elements.some(element => element.scrollWidth > element.clientWidth + 1)), false);
-  const hairCard = page.locator('[data-node="6:step07_hair"]');
-  assert.equal(await hairCard.locator('[data-hair-round]').count(), 4);
+  const hairCard = page.locator('[data-node="6:step05_hair"]');
+  assert.equal(await hairCard.locator('[data-hair-round]').count(), 7);
+  for (const id of ['up', 'down', 'xy']) {
+    assert.equal(await hairCard.locator(`[data-hair-round="${id}"].pending`).count(), 1);
+  }
   assert.equal(await hairCard.locator('[data-hair-round="front"].done').count(), 1);
   assert.equal(await hairCard.locator('[data-hair-round="side"].pending').count(), 1);
   assert.equal(await hairCard.locator('.nine-task-group > .step-activity').count(), 1);
   assert.equal(await hairCard.locator('[data-node]').count(), 0, 'rounds are not executable children');
-  const accessoriesCard = page.locator('[data-node="6:step08_head-accessories"]');
+  const accessoriesCard = page.locator('[data-node="6:step06_head-accessories"]');
   assert.equal(await accessoriesCard.locator('button[data-asset$="/deformers.json"]').count(), 1);
   assert.equal(await accessoriesCard.locator('button[data-asset$="/notes.md"]').count(), 1);
   await writeFile(join(hair, 'hair-progress.json'), JSON.stringify({ version: 2, completed: ['front', 'side'], next: 'back' }));

@@ -14,7 +14,7 @@ const files = [
   'shadow/tools/inspect_shadow_mask/description.md',
   'head-nine-axis/prompts/face-contour.md',
   'head-nine-axis/tools/extract_video_frame/description.md',
-  'head-nine-axis/step07_hair/prompts/前发制作.md',
+  'head-nine-axis/step05_hair/prompts/前发制作.md',
   'part-layering/prompts/groups/prompt.md',
   'part-layering/prompts/groups/face/prompt.md',
   'part-layering/prompts/groups/face/eye_left/prompt.md',

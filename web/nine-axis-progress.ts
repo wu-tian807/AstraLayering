@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { readStepSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
-import { headHairStep, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { legacyHeadSteps, headHairStep, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { safePath } from './files.ts';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
 import { reportPreview, type ReportPreview } from './report.ts';
@@ -11,7 +11,7 @@ import { executionStatus, aggregateStatus } from './execution-state.js';
 import { modelDocument } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
 import { isStudioPath } from './studio-project.ts';
 import { resolveStepKraPath } from './rig-materials.ts';
-import { hairRounds, hairRoundLabel, readHairState, type HairProgress, type HairRound } from '../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
+import { hairRounds, hairCallName, readHairState, type HairProgress, type HairRound } from '../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
 import { angleRounds, angleRoundLabel, readAngleProgress, type AngleProgress, type AngleRound } from '../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
 import { toTaskPathReal } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
@@ -24,9 +24,17 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
   const angleStep = 'step03_angles', modelStep = 'step03_angles/model';
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
   const steps = [], products: Record<string, boolean> = {}, previews: Record<string, { path: string; savedAt: string }> = {}, reports: Record<string, ReportPreview> = {};
-  for (const id of nineAxisProgressSteps) {
+  const directories = new Set([...files].filter(path => path.startsWith('nine-axis/')).map(path => path.split('/')[1]));
+  const aliases: Record<string, string> = {};
+  const storageId = (id: string) => {
+    const old = legacyHeadSteps[id as keyof typeof legacyHeadSteps];
+    if (old && !directories.has(id) && directories.has(old)) aliases[id] = old;
+    return aliases[id] ?? id;
+  };
+  const historical = ['step09_head-pitch', ...nineAxisPitchSteps, 'step10_head-angle-xy'];
+  for (const id of [...nineAxisProgressSteps, ...historical]) {
     if (id === modelStep) continue;
-    const storageStep = id === angleStep ? modelStep : id;
+    const storageStep = id === angleStep ? modelStep : storageId(id);
     const prefix = `nine-axis/${storageStep}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
     try {
@@ -74,7 +82,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     if (status !== 'pending' && status !== 'done') states[parent] = aggregateStatus([states[parent], status]);
   }
   let hair: { rounds: Partial<Record<HairRound, Status>>; next: HairProgress['next']; awaitingContinue: boolean } | undefined;
-  const hairDirectory = `nine-axis/${headHairStep}`;
+  const hairDirectory = `nine-axis/${storageId(headHairStep)}`;
   const hairFile = hairDirectory + '/hair-progress.json';
   if (files.has(hairFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states[headHairStep])) {
     try {
@@ -83,7 +91,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
       const progress: Pick<HairProgress, 'completed' | 'next'> = saved?.progress ?? { completed: [], next: hairRounds[0] };
       const ownCalls = calls.filter(call => call.outputDirectory === hairDirectory);
       const call = ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
-      const currentCall = progress.next !== 'done' && call?.name === `${hairRoundLabel(progress.next)}左右制作`;
+      const currentCall = progress.next !== 'done' && call?.name === hairCallName(progress.next);
       const rounds = Object.fromEntries((saved?.order ?? hairRounds).map(round => [round, progress.completed.includes(round) ? 'done'
         : round === progress.next && currentCall && states[headHairStep] !== 'done' ? states[headHairStep] : 'pending'])) as Partial<Record<HairRound, Status>>;
       hair = { rounds, next: progress.next, awaitingContinue: progress.next !== 'done' && progress.completed.length > 0
@@ -109,6 +117,6 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
   const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));
   const status: Status = summary === 'done' ? 'done' : observation.active ? summary === 'throttled' ? 'throttled' : 'running'
     : observation.failed ? 'failed' : summary;
-  return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews,
+  return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews, aliases,
     feedback: {} as Record<string, string>, reports, hair, angles, threadId: [...steps].reverse().find(step => step.threadId)?.threadId ?? null };
 }

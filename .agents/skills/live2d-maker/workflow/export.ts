@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headCouplingStep, headModelSteps, headPhysicsStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
@@ -30,7 +30,8 @@ const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
 const optionalSections = [
-  { id: 'nine-axis', steps: [...nineAxisSteps, ...nineAxisLegacyCornerSteps.filter(id => !id.includes('/'))] as readonly string[], readySteps: nineAxisSteps.slice(nineAxisSteps.indexOf('step06_jaw-line')) as readonly string[] },
+  { id: 'nine-axis', steps: headDeliverySteps.filter(id => !id.includes('/')) as readonly string[],
+    readySteps: [...nineAxisSteps.slice(4), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
   { id: 'body-nine-axis', steps: bodyNineAxisSteps as readonly string[], readySteps: bodyNineAxisSteps.slice(1) as readonly string[] },
 ] as const;
 const optionalStepsById = new Map<string, readonly string[]>(optionalSections.map(section => [section.id, section.steps]));
@@ -92,8 +93,8 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const entries = new Map<string, Entry>(), files: string[] = [], steps = new Set<string>(), warnings: string[] = [];
   const includedOptional = new Set<string>();
   const nine = join(root, 'nine-axis');
-  const snapshots: (typeof headModelSteps[number])[] = [];
-  for (const id of headModelSteps) {
+  const snapshots: (typeof headSnapshotSteps[number])[] = [];
+  for (const id of headSnapshotSteps) {
     if (await sourceFile(root, 'nine-axis/' + id + '/.completed') && await nativeHeadStep(nine, id)) snapshots.push(id);
   }
   if (snapshots.length) includedOptional.add('nine-axis');
@@ -227,10 +228,16 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   // Keep the deliverables: KRA, JSON, Markdown, SVG and video, formal reference frames,
   // each step's character-nine-axis.png preview, and layer textures (layers/*.png, plus
   // any texture a deformers.json names). Check and review images stay out of the export.
+  const requiredHeadSteps = new Set<string>();
   if (requireHeadPhysics) {
     await add(`nine-axis/${nineAxisSteps[0]}/.completed`, true);
-    await add(`nine-axis/${headPhysicsStep}/.completed`, true);
-    await add(`nine-axis/${headCouplingStep}/.completed`, true);
+    const legacy = !steps.has('nine-axis/' + headPhysicsStep) && !steps.has('nine-axis/' + headCouplingStep)
+      && steps.has('nine-axis/' + legacyHeadSteps[headPhysicsStep]);
+    for (const step of [headPhysicsStep, headCouplingStep] as const) {
+      const id = legacy ? legacyHeadSteps[step] : step;
+      requiredHeadSteps.add(id);
+      await add(`nine-axis/${id}/.completed`, true);
+    }
   }
   if (includedOptional.has('nine-axis')) {
     for (const id of snapshots) {
@@ -239,10 +246,10 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       for (const file of await headSnapshotFiles(nine, id, true)) await add(relative(root, file), true);
       await add(await resolveStepKraPath(root, step), true);
     }
-    for (const id of [...nineAxisSteps, ...nineAxisLegacyCornerSteps]) {
+    for (const id of headDeliverySteps) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
-        await add(relative(root, delivery), requireHeadPhysics && (id === headPhysicsStep || id === headCouplingStep));
+        await add(relative(root, delivery), requiredHeadSteps.has(id));
       }
     }
     for (const path of files) {

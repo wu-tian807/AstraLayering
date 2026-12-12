@@ -515,13 +515,13 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
     calls.push(id);
     assert.equal(run.jobs, 3);
     assert.equal(context.slots?.limit, 3);
-    return { summary: 'nine-axis complete', output: 'nine-axis/step06_jaw-line/deformers.json' };
+    return { summary: 'nine-axis complete', output: 'nine-axis/step07_jaw-line/deformers.json' };
   };
   await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
   const saved = (await readRun(f.directory))!;
   assert.deepEqual(Object.keys(saved.sections), ['nine-axis']);
-  assert.equal(saved.output, 'nine-axis/step06_jaw-line/deformers.json');
+  assert.equal(saved.output, 'nine-axis/step07_jaw-line/deformers.json');
   calls.length = 0;
   await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
@@ -646,7 +646,7 @@ test('总调度仅在路线包含九轴时自动准备 FFmpeg，拒绝 --ffmpeg 
 test('a saved round with completed=false keeps the section and task unfinished without reporting a failure',async t=>{
   const f=await fixture(t);
   const result=await runTask({...f.options,standard:false,from:'part-layering',to:'part-layering'},{preflight,
-    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step07_hair/deformers.json'}),
+    execute:async()=>({summary:'前发已保存，等待同一会话的侧发提示词',completed:false,output:'nine-axis/step05_hair/deformers.json'}),
   });
   assert.equal(result.status,'interrupted');assert.equal(result.sections['part-layering']?.status,'interrupted');
   assert.match(result.sections['part-layering']!.summary!,/前发已保存/);assert.equal(result.error,undefined);

@@ -200,7 +200,13 @@ test('the migration gate preserves delivered roll data and the old roll helper c
   await rename(join(nine, upstream, '.running'), marker);
   assert.equal(await readFile(document, 'utf8'), 'saved KRA');
   assert.equal((await readStep(join(nine, upstream))).status, 'completed');
+  const previous = join(nine, 'step11_head-roll');
+  await mkdir(previous);
+  await writeFile(join(previous, '.completed'), '');
   await applyStepAction({ ...options, step: upstream, section: 'nine-axis', action: 'retry' });
+  assert.equal((await readStep(previous)).status, 'absent');
+  assert.equal(await readFile(modelPath, 'utf8'), saved, 'retired corners do not own the new roll');
+  await applyStepAction({ ...options, section: 'nine-axis', action: 'retry' });
   assert.equal((await readStep(output)).status, 'absent');
   assert.equal(await readFile(document, 'utf8'), 'saved KRA');
 });

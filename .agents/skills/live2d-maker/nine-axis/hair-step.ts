@@ -11,28 +11,31 @@ import { verifyHeadMouseMapping } from './mouse-mapping.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { layerPaths, readRig, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-import { hairSource, headAngleSource, headModels, headHairStep } from '../shared/nine-axis.ts';
+import { hairBindingId, hairSource, headAngleSource, headModels, headHairStep } from '../shared/nine-axis.ts';
 import { safeTaskPath } from '../shared/task-paths.ts';
-import { hairRoundLabel, hairRounds, type HairRound } from './hair-progress.ts';
-
-const hairBindingId = 'hairX';
+import { hairRoundLabel, hairRounds, isYawRound, readHairState, type HairRound } from './hair-progress.ts';
+import { headPoseNames } from './angles-step.ts';
 
 function initialHairSnapshot(upstream: StepSnapshot): StepSnapshot {
   const head = upstream.parameters.bindings.find(binding => binding.id === 'headXY' && binding.mode === 'primary');
-  const xAxis = head?.axes.find(axis => axis.parameterId === 'ParamAngleX');
-  const spec = upstream.parameters.parameters.find(p => p.id === xAxis?.parameterId);
-  if (!xAxis || !spec || !upstream.vtube) throw Error('Step04 缺少 headXY 的 X 轴或鼠标映射。');
+  if (!head || !upstream.vtube) throw Error('Step04 缺少 headXY 或鼠标映射。');
+  const axes = ['ParamAngleX', 'ParamAngleY'].map(parameterId => {
+    const axis = head.axes.find(a => a.parameterId === parameterId);
+    const spec = upstream.parameters.parameters.find(p => p.id === parameterId);
+    if (!axis || !spec) throw Error('Step04 缺少头部参数 ' + parameterId);
+    return { ...axis, keys: [spec.min, spec.default, spec.max] };
+  });
+  const poses = Object.fromEntries(Object.values(headPoseNames).filter(p => p !== 'rest').map(p => [p, {}]));
   return {
     ...upstream,
     parameters: {
       ...upstream.parameters,
       bindings: [...upstream.parameters.bindings, {
         id: hairBindingId, source: hairSource, mode: 'primary',
-        axes: [{ ...xAxis, keys: [spec.min, spec.default, spec.max] }],
-        keyforms: { '0': 'left', '1': 'rest', '2': 'right' },
+        axes, keyforms: { ...headPoseNames },
       }],
     },
-    forms: new Map([...upstream.forms, [hairSource, createFormGroup(hairSource, { left: {}, right: {} })]]),
+    forms: new Map([...upstream.forms, [hairSource, createFormGroup(hairSource, poses)]]),
   };
 }
 
@@ -41,12 +44,12 @@ function initialHairSnapshot(upstream: StepSnapshot): StepSnapshot {
 export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapshot, artwork: string,
   mode: 'start' | 'resume' | 'verify') {
   const stage = headModels.stage(headHairStep), stepDir = join(taskRoot, stage.path);
-  const { base, check, seed, repairTables } = await openSnapshotStage(taskRoot, stage, mapping,
+  const { base, check, seed, repairTables, seedUpgrade } = await openSnapshotStage(taskRoot, stage, mapping,
     saved => verifyHeadMouseMapping(saved, mapping));
   const expected = initialHairSnapshot(base);
   const assertEdit = (next: StepSnapshot) => {
     check(next);
-    if (!equalJson(next.parameters, expected.parameters)) throw Error('Step07 须沿用上游参数和左右绑定。');
+    if (!equalJson(next.parameters, expected.parameters)) throw Error('Step05 须沿用上游参数与头发二维绑定。');
   };
   const kraPath = join(taskRoot, stage.artwork!);
   const saved = await readStepTable(taskRoot, stage.path, 'deformers') !== undefined;
@@ -62,9 +65,16 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
     return context;
   }
   const current = await loadStepSnapshot(taskRoot, stage.path, layers, { canvas });
+  const progress = (await readHairState(stepDir))?.progress;
+  if (progress?.completed.includes('xy') && hairRoundScopes(current, 'xy', undefined).required.size) {
+    const poses = current.forms.get(hairSource)?.poses;
+    for (const name of Object.keys(expected.forms.get(hairSource)!.poses)) {
+      if (!Object.keys(poses?.[name] ?? {}).length) throw Error('已完成的头发缺少关键形 ' + name);
+    }
+  }
   const duplicate = await readStepForm(taskRoot, stage.path, headAngleSource);
   if (mode === 'verify') {
-    if (duplicate) throw Error('Step07 不应另存上游的 forms/head-xy.json。');
+    if (duplicate) throw Error('Step05 不应另存上游的 forms/head-xy.json。');
     assertEdit(current);
     return context;
   }
@@ -73,7 +83,7 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
   // A crash after changing the binding can also leave a loose duplicate.
   const head = base.parameters.bindings.find(binding => binding.id === 'headXY')!;
   if (duplicate && !equalJson(duplicate, base.forms.get(head.source))) {
-    throw Error('Step07 的 forms/head-xy.json 与上游不一致，已保留原文件。');
+    throw Error('Step05 的 forms/head-xy.json 与上游不一致，已保留原文件。');
   }
   const forms = new Map(current.forms);
   const bindings = current.parameters.bindings.map(binding => {
@@ -83,14 +93,38 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
     forms.set(head.source, duplicate);
     return { ...binding, source: head.source };
   });
+  // Promote the original horizontal group once. Never infer a new pose from missing data.
+  const old = await readStepForm(taskRoot, stage.path, 'hair-x');
+  const oldIndex = bindings.findIndex(binding => binding.id === 'hairX');
+  if (oldIndex >= 0) {
+    const target = expected.parameters.bindings.at(-1)!;
+    if (!old || !equalJson(bindings[oldIndex], { id: 'hairX', source: 'hair-x', mode: 'primary',
+      axes: [target.axes[0]], keyforms: { '0': 'left', '1': 'rest', '2': 'right' } }) ||
+      !equalJson(Object.keys(old.poses).sort(), ['left', 'right'])) throw Error('旧头发左右绑定异常，已保留原模型。');
+    const promoted = createFormGroup(hairSource, { ...expected.forms.get(hairSource)!.poses, ...old.poses });
+    const existing = await readStepForm(taskRoot, stage.path, hairSource);
+    if (existing && !equalJson(existing, promoted)) throw Error('头发关键形冲突，已保留两个文件。');
+    forms.delete('hair-x');
+    forms.set(hairSource, promoted);
+    bindings[oldIndex] = target;
+  }
   const next = { ...current, forms, parameters: { ...current.parameters, bindings },
     vtube: current.vtube ?? base.vtube, physics: current.physics ?? base.physics };
   assertEdit(next);
-  if (duplicate || !current.vtube || (!current.physics && base.physics)) {
-    assertEdit(await repairTables(next));
+  if (old || duplicate || !current.vtube || (!current.physics && base.physics)) {
+    const saved = oldIndex >= 0 ? await seedUpgrade(next) : await repairTables(next);
+    assertEdit(saved);
+    if (old) {
+      const promoted = saved.forms.get(hairSource)!;
+      if (!equalJson(old.poses, { left: promoted.poses.left, right: promoted.poses.right }) ||
+          !equalJson(old, await readStepForm(taskRoot, stage.path, 'hair-x'))) {
+        throw Error('旧头发关键形与二维表不一致，已保留文件。');
+      }
+      await unlink(join(stepDir, STEP_FILES.formsDir, 'hair-x.json'));
+    }
     if (duplicate) {
       if (!equalJson(await readStepForm(taskRoot, stage.path, headAngleSource), duplicate)) {
-        throw Error('修复期间 Step07 的 forms/head-xy.json 已变化，停止清理。');
+        throw Error('修复期间 Step05 的 forms/head-xy.json 已变化，停止清理。');
       }
       await unlink(join(stepDir, STEP_FILES.formsDir, headAngleSource + '.json'));
     }
@@ -150,27 +184,50 @@ export async function prepareHairRound(context: RigToolContext, round: HairRound
   const [{ snapshot }, shadows] = await Promise.all([readRig(context), readShadowBindings(context.taskRoot)]);
   const { required, shown, protectedIds } = hairRoundScopes(snapshot, round, shadows);
   const policy = { protectedTargetIds: protectedIds, protectedFormSources: [...snapshot.forms.keys()].filter(source => source !== hairSource) };
-  const scoped: RigToolContext = { ...context, upstream: snapshot, policy };
-  return { scope: scoped, shown, async verify() {
+  const allowed = isYawRound(round) ? ['left', 'right'] : round === 'xy'
+    ? ['left-up', 'right-up', 'left-down', 'right-down'] : [round];
+  const assertEdit = (next: StepSnapshot) => {
+    context.assertEdit?.(next);
+    const before = snapshot.forms.get(hairSource)!.poses, after = next.forms.get(hairSource)!.poses;
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (!allowed.includes(key) && !equalJson(before[key], after[key])) throw Error('本轮不能修改头发姿势 ' + key);
+    }
+    if (!isYawRound(round) && !equalJson(snapshot.deformers, next.deformers)) throw Error('上下和斜角沿用左右轮的绑定与层级。');
+  };
+  const scoped: RigToolContext = { ...context, upstream: snapshot, policy, assertEdit };
+  return { scope: scoped, canvas: snapshot.canvas, shown, async verify() {
     const { snapshot: output } = await readRig(scoped);
-    scoped.assertEdit?.(output);
+    assertEdit(output);
     assertStepPolicy(snapshot, output, policy);
     if ((await readFile(join(context.stepDir, 'notes.md'), 'utf8')).trim() === '') throw Error('notes.md 缺少制作记录');
-    const evaluator = createRigEvaluator(output);
-    const spec = output.parameters.parameters.find(p => p.id === 'ParamAngleX')!;
-    const [rest, left, right] = [spec.default, spec.min, spec.max].map(value =>
-      new Map(evaluator.evaluate({ [spec.id]: value }, { includeHiddenGeometry: true }).drawables.map(drawable => [drawable.id, drawable.positions])));
-    const moved = (id: string, pose: typeof rest) => {
-      const neutral = rest.get(id);
-      return !!neutral && pose.get(id)?.some((coordinate, i) => Math.abs(coordinate - neutral[i]) > 0.01);
+    verifyHairPoses(output, required, round === 'xy' ? Object.values(headPoseNames).filter(p => p !== 'rest') : allowed,
+      hairRoundLabel(round));
+  } };
+}
+
+export function verifyHairPoses(snapshot: StepSnapshot, required: Set<string>, poses: string[], label: string) {
+  if (!required.size) return;
+  const evaluator = createRigEvaluator(snapshot);
+  const binding = snapshot.parameters.bindings.find(b => b.id === hairBindingId)!;
+  const sample = (pose: string) => {
+    const slot = Object.entries(binding.keyforms).find(([, name]) => name === pose)![0].split(',');
+    const params = Object.fromEntries(binding.axes.map((axis, i) => [axis.parameterId, axis.keys[Number(slot[i])]]));
+    return new Map(evaluator.evaluate(params, { includeHiddenGeometry: true, applyPhysics: false }).drawables
+      .filter(d => required.has(d.id)).map(d => [d.id, d.positions]));
+  };
+  const rest = sample('rest');
+  for (const pose of poses) {
+    const result = sample(pose);
+    const different = (a: typeof rest, id: string) => {
+      const prev = a.get(id);
+      return prev && result.get(id)?.some((v, i) => Math.abs(v - prev[i]) > 0.01);
     };
     for (const id of required) {
-      if (!moved(id, left) && !moved(id, right)) {
-        throw Error(`${hairRoundLabel(round)}的发片缺少实际左右形变：${snapshot.layers.find(layer => layer.uuid === id)?.name ?? id}`);
-      }
+      if (!different(rest, id)) throw Error(`${label}缺少 ${pose} 形变：${snapshot.layers.find(l => l.uuid === id)?.name ?? id}`);
     }
-    for (const [pose, label] of [[left, '左转'], [right, '右转']] as const) {
-      if (required.size && ![...required].some(id => moved(id, pose))) throw Error(`头发缺少${label}形变。`);
+    if (pose.includes('-')) for (const single of pose.split('-')) {
+      const axis = sample(single);
+      if (![...required].some(id => different(axis, id))) throw Error(`头发 ${pose} 与 ${single} 完全相同，请核对斜角。`);
     }
-  } };
+  }
 }

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
 import { companionPngPath, kraTaskPaths } from '../shared/kra-paths.ts';
-import { nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headModelCandidates, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
 import { partPath, withinPart } from '../nine-axis/ownership.ts';
@@ -49,15 +49,6 @@ function headOwnership(layers: ReturnType<typeof kraLayers>, id: string, bound: 
   }
   return head && !neck;
 }
-
-const headModelCandidates = [
-  nineAxisArtifacts.headRollDeformers,
-  nineAxisArtifacts.headCornersDeformers,
-  nineAxisArtifacts.headPitchDeformers,
-  nineAxisArtifacts.accessoriesDeformers,
-  nineAxisArtifacts.hairDeformers,
-  nineAxisArtifacts.jawLineDeformers,
-];
 
 async function* completedHeadModels(root: string) {
   for (const relative of headModelCandidates) {
@@ -110,7 +101,9 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
     }
   } else {
     for (const png of [
+      companionPngPath(document),
       companionPngPath(kraTaskPaths.nineAxisAccessories),
+      previousHeadPath(companionPngPath(kraTaskPaths.nineAxisAccessories)),
       companionPngPath(kraTaskPaths.characterShadowed),
       companionPngPath(kraTaskPaths.characterAssembled),
     ]) {
@@ -121,7 +114,8 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
 
   if (!document) throw Error('身体九轴准备缺少上游 KRA（需要头部九轴、阴影或穿戴组装的已保存工程）');
   const physicsPath = fromTaskPath(root, nineAxisArtifacts.headPhysics);
-  const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : undefined;
+  const legacyPhysics = fromTaskPath(root, previousHeadPath(nineAxisArtifacts.headPhysics));
+  const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : await exists(legacyPhysics) ? legacyPhysics : undefined;
   return { document, sourceColor, upstreamHeadModel, upstreamHeadPhysics, headAxis, headPivot, headBounds };
 }
 

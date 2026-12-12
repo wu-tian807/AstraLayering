@@ -12,7 +12,8 @@ import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByP
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
-import { headCouplingStep, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { migrateHairDirectory } from '../nine-axis/hair-migration.ts';
+import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headCouplingStep, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -41,7 +42,7 @@ const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
 const headPitchStep = 'step09_head-pitch';
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
-  if (section === 'nine-axis') return nineAxisProgressSteps.includes(id);
+  if (section === 'nine-axis') return nineAxisProgressSteps.includes(id) || legacyHeadArtifacts.some(step => step === id) || nineAxisPitchSteps.includes(id);
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (!stepPattern.test(step)) return false;
   if (!partSections.includes(section)) return !items.length;
@@ -56,7 +57,7 @@ export const sectionRoot = (directory: string, section: SectionId): string => jo
 // particular, agent CLI data and step workspaces are not step directories.
 function containsStep(section: SectionId, path: string): boolean {
   if (section === 'nine-axis') {
-    return nineAxisProgressSteps.some(id => id.startsWith(path + '/'));
+    return [...nineAxisProgressSteps, ...nineAxisPitchSteps].some(id => id.startsWith(path + '/'));
   }
   if (!partSections.includes(section)) return false;
   const [step, ...items] = path.split('/');
@@ -108,7 +109,11 @@ export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'>
     }
     const root = sectionRoot(directory, section);
     if (whole) return `${section}：保留全部产物，下次运行续跑。`;
-    return await actOnStep(root, section, options.step, options.action as StepAction);
+    if (section === 'nine-axis' && (options.step === legacyHairStep || headModelSteps.some(id => id === options.step)
+      || options.step === 'step03_angles')) await migrateHairDirectory(root);
+    const step = section === 'nine-axis' && options.step === legacyHairStep &&
+      (await readStep(join(root, legacyHairStep))).status === 'absent' ? headHairStep : options.step;
+    return await actOnStep(root, section, step, options.action as StepAction);
   } finally { await release(); }
 }
 
@@ -135,6 +140,7 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         continue;
       }
       const root = sectionRoot(directory, section);
+      if (section === 'nine-axis' && (options.section || route.to === 'nine-axis')) await migrateHairDirectory(root);
       const steps = await listSteps(root, section);
       const clearedRoles = new Set<PartSessionRole>();
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
@@ -241,16 +247,17 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
-  if (section === 'nine-axis' && (step === 'step10_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
-    if (step === 'step10_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
-    if (step !== headPhysicsStep) {
-      await rm(join(root, headPhysicsStep), { recursive: true, force: true });
-      await rm(join(root, 'agents', 'steps', headPhysicsStep), { recursive: true, force: true });
-      await clearAgentAttempts(root, join(root, headPhysicsStep));
+  if (section === 'nine-axis') {
+    // Invalidate the tail belonging to the selected generation only.
+    const tail = [headRollStep, headPhysicsStep, headCouplingStep] as const;
+    const historical = ['step10_head-angle-xy', ...tail.map(id => legacyHeadSteps[id])];
+    const order: readonly string[] = historical.includes(step) ? historical : tail;
+    const index = order.indexOf(step);
+    if (index >= 0) for (const id of order.slice(index + 1)) {
+      await rm(join(root, id), { recursive: true, force: true });
+      await rm(join(root, 'agents', 'steps', id), { recursive: true, force: true });
+      await clearAgentAttempts(root, join(root, id));
     }
-    await rm(join(root, headCouplingStep), { recursive: true, force: true });
-    await rm(join(root, 'agents', 'steps', headCouplingStep), { recursive: true, force: true });
-    await clearAgentAttempts(root, join(root, headCouplingStep));
   }
   const model = section === 'nine-axis' && headModelSteps.find(id => id === step);
   if (model) {

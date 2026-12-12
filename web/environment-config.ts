@@ -16,7 +16,7 @@ import { configurationSources } from '../.agents/skills/live2d-maker/shared/conf
 
 const envValues = (source: string) => parseEnv(source) as Record<string,string>;
 const roles: Record<string,string> = { preparation:'主体判断与参考准备',part_draw:'分层 SVG 提取与修刻',part_groups:'部件分组与拆分',part_depth:'深度分析',raster_step01:'分层绘制与返修',raster_step01_review:'分层绘制审核',raster_step02:'边缘精修',raster_step03:'人物换装素体',assembly:'穿戴组装',shadow:'阴影制作',nine_axis_head:'头部九轴制作',nine_axis_head_physics:'头部物理制作',nine_axis_head_coupling:'头部联动配置',body_nine_axis_plan:'身体九轴方案判断',body_nine_axis:'身体九轴制作' };
-const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_outline:'人物分层 SVG 提取',clothing_preparation:'纯衣服参考',clothing_outline:'衣服分层 SVG 提取',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度',nine_axis_head:'头部九轴单轴轮廓' };
+const images: Record<string,string> = { part_standardize:'主体融合与标准参考',part_simplify:'简化穿衣参考',part_base_subject:'人物素体参考',part_outline:'人物分层 SVG 提取',clothing_preparation:'纯衣服参考',clothing_outline:'衣服分层 SVG 提取',raster_step01:'人物分层绘制',raster_step01_review:'人物绘制审核',raster_step01_repair:'人物绘制返修',raster_step02:'人物边缘精修',raster_step03:'人物换装素体',clothing_raster_step01:'衣服分层绘制',clothing_raster_step01_review:'衣服绘制审核',clothing_raster_step01_repair:'衣服绘制返修',clothing_raster_step02:'衣服边缘精修',assembly:'穿戴组装',shadow_maps:'阴影法线与深度',nine_axis_head:'头部九轴脸部轮廓',nine_axis_head_hair:'头部九轴头发轮廓' };
 const videoFields = ['video_provider','video_base_url','video_api_key','nine_axis_view_video_model'];
 export const secretKey = (key: string) => /(?:key|token|secret|password|credential|authorization)/i.test(key);
 const digest = (text: string, exists: boolean) => createHash('sha256').update(`${exists}\0${text}`).digest('hex');
@@ -158,7 +158,7 @@ export function createEnvironmentConfig({directory=workflowsDirectory, env=proce
         ...(standard ? { hint: '多视图融合、姿态调整和去背景共用；留空继承默认生图模型。' } : {}),
         ...(isPartOutlineImageStep(step) ? { hint: '留空继承默认生图模型。codex-native 要求 Codex + GPT 走 ChatGPT 订阅，agy-native 要求 Antigravity + Gemini 走订阅；API 版 Nano Banana 3 支持 Vertex ADC。' } : {}) });
     }
-    return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与完整头部上下、斜角共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
+    return {template,fields:[...Object.entries(modelSlotDefaults).map(([slot,fallback])=>({key:modelSlotKey(slot as ModelSlot),label:roles[slot],section:'llm',type:'model',fallback,...(slot==='nine_axis_head'?{hint:'脸部、头发、头饰与下颌颈部共用同一模型配置'}:slot==='body_nine_axis'?{hint:'身体 Y、X、Z 与前倾后仰共用同一模型配置'}:{})})),{key:defaultImageModelKey,label:'默认生图模型',section:'image',type:'image',fallback:imageDefaults.model},...imageFields.values(),...scalarFields(defaults)] as Field[]};
   }
   async function describe(text:string,exists:boolean,revision:string) {
     const {fields}=await schema(),raw=envValues(text),sources=configurationSources(raw,env),values=sources.file,shell=sources.environment,issues:string[]=[];

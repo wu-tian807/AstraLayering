@@ -65,13 +65,13 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 九轴鼠标映射 | `nine-axis/step04_mouse-mapping/{deformers.json,parameters.json,vtube.json}`，脸部关键形只读引用 Step03 |
 | 旧版九轴斜角视频与选帧 | `nine-axis/step03_angles/video/{left-up,left-down}.mp4`、`nine-axis/step04_frames/{left-up,left-down}.png` |
 | 旧版九轴斜角 | `nine-axis/step05_angle-xy/deformers.json` |
-| 九轴下颌交付 | `nine-axis/step06_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
-| 九轴头发交付及分轮进度 | `nine-axis/step07_hair/{deformers.json,parameters.json,vtube.json,forms/hair-x.json,character-nine-axis.kra,notes.md,hair-progress.json}`，脸部关键形只读引用 Step03 |
-| 九轴头部饰品交付 | `nine-axis/step08_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
-| 完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
-| 完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
-| 头部 Z 轴 | `nine-axis/step11_head-roll/deformers.json`；复用斜角模型引用的 KRA |
-| 头部物理与联动 | `nine-axis/step12_head-physics/physics.json`、`nine-axis/step13_head-coupling/coupling.json` |
+| 九轴下颌交付 | `nine-axis/step07_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
+| 九轴头发交付及分轮进度 | `nine-axis/step05_hair/{deformers.json,parameters.json,vtube.json,forms/hair-xy.json,character-nine-axis.kra,notes.md,hair-progress.json}`，脸部关键形只读引用 Step03 |
+| 九轴头部饰品交付 | `nine-axis/step06_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
+| 旧版完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
+| 旧版完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
+| 头部 Z 轴 | `nine-axis/step08_head-roll/deformers.json`；复用斜角模型引用的 KRA |
+| 头部物理与联动 | `nine-axis/step09_head-physics/physics.json`、`nine-axis/step10_head-coupling/coupling.json` |
 
 `shadow/step01_mask/shadows.json` 是项目级投影关系，由工作台、流程预览与 `view_rig` 共用。显隐联动按当前图层 UUID 判断投射者和受影者。预览过滤只改变当次绘制，阴影图层保存的显隐及 Rig 形变数据由各自的编辑入口维护。
 
@@ -81,13 +81,11 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 
 `nine-axis-flow.js` 只负责九轴内容中的紧凑任务行，执行树保留真实步骤 ID。阶段报告按需打开，交互预览集中在唯一的九轴工作台入口。调整九轴时以其他阶段现有样式为准，保留任务行展开状态与画布滚动位置。
 
-头发四轮是 `step07_hair` 卡片内的展示行。`nine-axis-progress.ts` 读取当前 `hair-progress.json`，把已通过轮次与实际调用对应。停在两轮之间时，下一轮保持待执行并提示继续。完成状态来自 `.completed`。下颌、头发和饰品的画面使用累计模型所引用的 KRA。
+头发七轮（前发、侧发、后发、其余头发、抬头、低头、二维斜角）是 `step05_hair` 卡片内的展示行。`nine-axis-progress.ts` 读取当前 `hair-progress.json`，把已通过轮次与实际调用对应。停在两轮之间时，下一轮保持待执行并提示继续。完成状态来自 `.completed`。下颌、头发和饰品的画面使用累计模型所引用的 KRA。
 
 缩略头与角色工作台共用 `shared/nine-axis-preview.js`：按显示组合及真实父 Warp／裁切依赖分别计算角度，不把静态 KRA 上下文当作已制作部件。水平续作只限制本轮制作，预览脸部时从保留的已制作 Y／XY 形中恢复其独立范围，不改写作者参数。新组合首次可用时自动切换；普通文件更新保留手动选择，当前组合消失时回落到已有组合。工作台链接的 `nineLevel=face|hair|accessory` 可指定首次显示的组合。
 
-`step09_head-pitch` 用现有并发子步骤展示 up／down，分别显示状态、会话和恢复入口，不使用头发分轮状态。最新画面与工作台在父级 `.completed` 后切到合并模型，画稿仍来自 step08 的 KRA。完成时默认选择完整头部组合，普通保存保留手动选择。三个组合独立判断可用单轴；左右、上下齐备即开放叠加斜角，已有 XY 关键形用于修正，未制作 XY 不锁预览，曲线禁区继续生效。
-
-`step10_head-angle-xy` 为普通单会话步骤，没有并发子项或分轮进度。工作台优先读取其累计模型草稿，KRA 通过模型的 `source.document` 解析；最新画面与三种组合沿用同一读取和解锁规则。模型配置继续共用头部九轴选项。
+原生头发模型的左右、上下和四个组合姿势都已写入时，脸发组合可预览二维转动。制作未齐或读取旧 `hairX` 时，显示头发会把 Y 固定在默认值，单看脸仍可预览二维。旧 `step07_hair` 按完整目录名匹配，保留历史轮次顺序。
 
 知识目录树按实际归属展示：`head-nine-axis/` 是“头部九轴”，其中 `prompts/` 和 `tools/` 是头部九轴内部共用先验；`shared/` 才归“公共先验”。运行管线标识 `nine-axis` 在知识读取层直接映射至 `head-nine-axis`，不回退旧知识目录。
 

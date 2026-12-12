@@ -56,8 +56,7 @@ async function fixture(t: TestContext) {
 
 test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
   const { root, task } = await fixture(t);
-  const steps = ['step06_jaw-line', 'step08_head-accessories', 'step09_head-pitch',
-    'step09_head-pitch/up', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics', 'step13_head-coupling'];
+  const steps = ['step06_head-accessories', 'step07_jaw-line', 'step08_head-roll', 'step09_head-physics', 'step10_head-coupling'];
   for (const step of steps) {
     const options = { name: 'case', dir: root };
     const dependencies = {
@@ -426,7 +425,7 @@ test('没有生视频接口时 step01 报错', async t => {
 
 test('only Step02 provisions FFmpeg', async t => {
   const { root, task } = await fixture(t);
-  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step07_hair', 'step13_head-coupling']) {
+  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step05_hair', 'step10_head-coupling']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
   for (const step of ['step02_frames']) {
