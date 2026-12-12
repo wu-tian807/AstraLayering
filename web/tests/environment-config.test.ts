@@ -48,7 +48,7 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.equal(data.models.find(m=>m.id==='claude-sonnet-5-5')?.available,false);
  const models=new Map(data.models.map(model=>[model.id,model]));
  for(const [id,harness] of [
-  ['gpt-6.2-sol','codex'],['gpt-6.2-astra','codex'],['claude-fable-5-2','claude'],
+  ['gpt-6.3-astra','codex'],['gpt-6.2-sol','codex'],['gpt-6.2-astra','codex'],['claude-fable-5-2','claude'],
   ['gemini-4-neon','agv'],['gemini-4-carbon','agv'],['gemini-4-argon','agv'],['gemini-4-hydrogen','agv'],
  ]) {
   assert.equal(models.get(id)?.harness,harness,id);

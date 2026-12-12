@@ -61,7 +61,7 @@ OpenAI 兼容服务的 base URL 通常包含 `/v1`，程序追加 `/images/gener
 
 ### 全局默认与逐步骤覆盖
 
-步骤键有值时使用该值。留空时按[配置覆盖顺序](#配置覆盖与旧键迁移)解析，轮廓可使用已配置的 API 或符合条件的原生生图。全局值为 `codex-native` 时，轮廓不会隐式启用它；请用对应步骤的覆盖键显式选择路线。
+步骤键有值时使用该值。留空时按[配置覆盖顺序](#配置覆盖与旧键迁移)解析，轮廓可使用已配置的 API 或符合条件的原生生图。全局值为 `codex-native` 时，已声明生图的轮廓步骤也继承它，运行时仍须通过订阅登录检查。
 
 生图能力由各步骤 agent.json 的 tools 中是否声明 imagegen 决定，.env 只选择已授权步骤使用的模型与服务。默认 review、step02、人物 step03 和组装不声明生图，已有这些步骤的旧模型键不能开启工具。自定义 knowledge 增删 imagegen 后，下次启动按实际声明解析对应的生图模型（未填写则继承默认），无需改代码里的能力列表。
 
@@ -110,7 +110,7 @@ raster_step01_repair_image_model=gpt-image-2.5-flare
 
 | CLI | 内置模型预设 | 入口 |
 | --- | --- | --- |
-| Codex | `gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra` | 管线自动准备并使用补丁版；`codex_home` 指定登录 profile 来源（留空取 shell 的 `CODEX_HOME`／`~/.codex`），复用 `auth.json` 与当前选中的 provider（含 `auth.command`）；会话历史和工作流配置保存在本管线 `agents/` 中 |
+| Codex | `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra` | 管线自动准备并使用补丁版；`codex_home` 指定登录 profile 来源（留空取 shell 的 `CODEX_HOME`／`~/.codex`），复用 `auth.json` 与当前选中的 provider（含 `auth.command`）；会话历史和工作流配置保存在本管线 `agents/` 中 |
 | Claude Code | `claude-fable-5-2`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-haiku-5-5` | `claude_path`，未填则找全局 `claude` |
 | Antigravity（agv） | `gemini-4-neon`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-4-hydrogen` | `agv_path`，未填则从 PATH 查找原版 `agy` |
 
