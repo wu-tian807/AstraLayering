@@ -113,24 +113,24 @@
       "sha256": "66e7180e4f311e1db6513a4d016afebcb95d410154d04d02fbf6cd3cdd4145aa"
     },
     "nine-axis/step13_head-physics/physics.json": {
-      "bytes": 17537,
-      "sha256": "0c9dd8b3dc86e3cb0c7e4b34f3842f8fa36889327949047cc35c0f7b9f1b2fb8"
+      "bytes": 8467,
+      "sha256": "58d63f68e48de5cc02a45935e6d622811a4d060309269c467cc339b44abf165a"
     },
     "nine-axis/step13_head-physics/source.json": {
-      "bytes": 164,
-      "sha256": "cb13a5c90db9a24f1a4f33f70d35f0bb65b7142a37d56430040c0f82688ce75f"
+      "bytes": 151,
+      "sha256": "69324d5729d8787b6947376ea5f6c7305ad0d21cd3a6c71ad4bea7f8bbd5066c"
     },
     "nine-axis/step14_head-coupling/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step14_head-coupling/coupling.json": {
-      "bytes": 388,
-      "sha256": "96e1dc3aad93169ad226a8628f24d24e355aa04129ae7c02cb86dfc3eb9c1dcd"
+      "bytes": 344,
+      "sha256": "36ec038c2c02337bc135db363e13a2f868f6f81d645b2197f424dbc497f5b799"
     },
     "nine-axis/step14_head-coupling/source.json": {
-      "bytes": 231,
-      "sha256": "75651a988b2900713f20b4ba0ae151e0c2347ae8170d6ce5d0df6efff7a4bf15"
+      "bytes": 214,
+      "sha256": "c057a4b0b4763b426f536014998cc90a21f614a9a07b9355d7975f8489353c63"
     },
     "nine-axis/step14_head-cubism-v3/character.kra": {
       "bytes": 24241355,

@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, r
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
-import { Zip, ZipPassThrough, unzipSync } from 'fflate';
+import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headCouplingStep, headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
@@ -317,20 +317,14 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     return value;
   }
   for (const [path, entry] of [...entries]) {
-    if (!entry.source || !/\.(md|json)$/.test(path) || path.endsWith('/.completed')) continue;
+    if (!entry.source || !/\.(md|json)$/i.test(path)) continue;
     const original = await readFile(entry.source, 'utf8');
-    let text = original;
-    if (path.endsWith('.md')) text = (await rewriteReport(original)).replace(/\n{2,}$/, '\n');
-    else {
-      const parsed = JSON.parse(original);
-      const rewritten = await rewriteJSON(parsed, path);
-      if (JSON.stringify(rewritten) !== JSON.stringify(parsed)) {
-        text = JSON.stringify(rewritten, null, 2) + '\n';
-      }
-    }
+    const text = /\.json$/i.test(path)
+      ? JSON.stringify(await rewriteJSON(JSON.parse(original), path)) + '\n'
+      : (await rewriteReport(original)).replace(/\n{2,}$/, '\n');
     if (text !== original) entries.set(path, { bytes: Buffer.from(text) });
   }
-  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, includedOptional, legacyMapsOnly), null, 2) + '\n') });
+  entries.set('run.json', { bytes: Buffer.from(JSON.stringify(exportedRun(run, includedOptional, legacyMapsOnly)) + '\n') });
   return { entries, warnings: [...new Set(warnings)] };
 }
 
@@ -344,7 +338,8 @@ async function writeZip(directory: string, path: string, name: string, paths: st
   });
   try {
     for (const path of paths) {
-      const entry = new ZipPassThrough(name + '/' + path);
+      const file = name + '/' + path;
+      const entry = /\.json$/i.test(path) ? new ZipDeflate(file) : new ZipPassThrough(file);
       zip.add(entry);
       for await (const chunk of createReadStream(join(directory, path))) {
         entry.push(chunk, false);
@@ -419,7 +414,7 @@ export async function exportCompletedRun(options: { name: string; dir?: string; 
       const bytes = await readFile(join(content, path));
       manifest.files[path] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
     }
-    await writeFile(join(content, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+    await writeFile(join(content, 'manifest.json'), JSON.stringify(manifest) + '\n');
     if (output.toLowerCase().endsWith('.zip')) {
       const archive = join(staging, randomUUID() + '.zip');
       await writeZip(content, archive, options.name, [...entries.keys(), 'manifest.json'].sort());

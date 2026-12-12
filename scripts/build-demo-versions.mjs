@@ -48,7 +48,7 @@ async function buildPair(name, output, work) {
     await transfer(base, current, path, entry);
     if (Object.hasOwn(shared, path)) await transfer(current, previous, path, entry);
   }
-  await put(current, 'manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
+  await put(current, 'manifest.json', Buffer.from(JSON.stringify(manifest) + '\n'));
   for (const [path, entry] of Object.entries(delta.files)) {
     if (!/^(?:body-)?nine-axis\//.test(path) || entry.sha256 === manifest.files[path]?.sha256) throw Error('无效的旧版差异 ' + path);
     await transfer(changes, previous, path, entry);
@@ -61,7 +61,9 @@ async function buildPair(name, output, work) {
   if (result.warnings.length) throw Error(result.warnings.join('\n'));
   const built = await json(result.output, 'manifest.json');
   for (const [path, entry] of Object.entries({ ...shared, ...delta.files })) {
-    if (built.files[path]?.sha256 !== entry.sha256) throw Error('旧版导出丢失或改变依赖 ' + path);
+    // transfer verified the original bytes. Older archives may still use indented JSON.
+    const expected = path.endsWith('.json') ? sha(JSON.stringify(await json(previous, path)) + '\n') : entry.sha256;
+    if (built.files[path]?.sha256 !== expected) throw Error('旧版导出丢失或改变依赖 ' + path);
   }
   for (const [path, source] of Object.entries(delta.copies)) {
     if (built.files[path]?.sha256 !== delta.files[source].sha256) throw Error('旧版导出缺少画稿 ' + path);

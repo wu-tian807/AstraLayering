@@ -70,8 +70,8 @@
       "sha256": "dceaa85618d4b52ca44013b07e6c85a0a13db8263e7e0b899d2a5f83cdfe478d"
     },
     "body-nine-axis/step05_body-z/z.json": {
-      "bytes": 3512,
-      "sha256": "e9268a8f2610640358664e89b837fefa54278ef8ea4a9ff526046b7b3306b44a"
+      "bytes": 2388,
+      "sha256": "27856b32ed9aad6dabe7d378329ee75838aa265c7f4483f5c095212ab7aefccd"
     },
     "body-nine-axis/step06_body-lean/.completed": {
       "bytes": 0,
@@ -82,8 +82,8 @@
       "sha256": "47a5463ef67c68b8d064d9a64ae69b0dfd6651f096483422d0873ee295d48193"
     },
     "body-nine-axis/step06_body-lean/lean.json": {
-      "bytes": 3525,
-      "sha256": "2611145bc60d6f1c11762592ca5bd32d75ddde0bcdfcb1d944908c854a83e217"
+      "bytes": 2265,
+      "sha256": "556c0fb1bc380a6b75e8c855495dddbbe203862b58e284cbe26798deb815ba25"
     },
     "body-nine-axis/step06_body-lean/notes.md": {
       "bytes": 1585,

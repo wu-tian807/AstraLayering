@@ -85,6 +85,10 @@ for (const mode of ['off', 'auto'] as const) test(`${mode} exports a finished ch
 
 test('directory/ZIP exports retain artwork and completion facts without report-only images or runtime files', async t => {
   const f = await exportFixture(t), destination = join(f.base, 'result');
+  const model = 'raster-layering/step01/points.json';
+  const data = { label: '发片  A\nB', points: Array.from({ length: 2048 }, (_, i) => [i + 0.25, -0.1234567890123456]) };
+  const source = JSON.stringify(data, null, 2) + '\n';
+  await f.put(model, source);
   const partPngs = [];
   const pngHash = createHash('sha256').update(f.png).digest('hex');
   for (const section of ['part-layering', 'clothing-part-layering']) {
@@ -123,7 +127,20 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
   assert.ok(depth.indexOf('data-group-path="front"') < depth.indexOf('data-group-path="rear"'));
   const zipPath = join(f.base, 'result.zip');
   await exportCompletedRun({ name: f.name, dir: f.dir, output: zipPath });
-  const zip = unzipSync(await readFile(zipPath));
+  const zip = unzipSync(await readFile(zipPath), { filter(file) {
+    if (file.name === 'case/' + model) assert.ok(file.size < file.originalSize);
+    return true;
+  } });
+  const compact = Buffer.from(JSON.stringify(data) + '\n');
+  assert.equal(await readFile(join(f.root, model), 'utf8'), source);
+  assert.deepEqual(await readFile(join(destination, model)), compact);
+  assert.deepEqual(Buffer.from(zip['case/' + model]), compact);
+  const digest = { bytes: compact.length, sha256: createHash('sha256').update(compact).digest('hex') };
+  assert.deepEqual(manifest.files[model], digest);
+  assert.deepEqual(JSON.parse(Buffer.from(zip['case/manifest.json']).toString()).files[model], digest);
+  for (const [name, bytes] of Object.entries(zip)) {
+    if (name.endsWith('.json')) assert.equal(Buffer.from(bytes).toString().trim().includes('\n'), false, name);
+  }
   assert.deepEqual(Object.keys(zip).sort(), [...Object.keys(manifest.files), 'manifest.json'].map(path => f.name + '/' + path).sort());
   assert.deepEqual(Buffer.from(zip['case/raster-layering/step01/character-depth.kra']), f.kra);
   for (const path of partPngs) assert.deepEqual(Buffer.from(zip[`case/${path}`]), f.png);

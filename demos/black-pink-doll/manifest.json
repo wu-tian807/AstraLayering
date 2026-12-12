@@ -2494,8 +2494,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step01_video/crop.json": {
-      "bytes": 423,
-      "sha256": "5270cb4fde4b8a6c27bb1ff926c2f951e83492dd04a65386317325cbdd94f699"
+      "bytes": 338,
+      "sha256": "799a92f9f4562f2b0b264ef1a5ee71df5623f25d1573a9baeb30d251a7bd4f58"
     },
     "nine-axis/step01_video/down.mp4": {
       "bytes": 3042515,
@@ -2514,8 +2514,8 @@
       "sha256": "d8d3164518eabab093c5759a7b079b38e098316fd2578380a136f10824ff42c0"
     },
     "nine-axis/step01_video/videos.json": {
-      "bytes": 1263,
-      "sha256": "02e5130f10e9df0050e425792de67ad9bc4faf6e4bc0cf8790ab2af09945857b"
+      "bytes": 1136,
+      "sha256": "56bbfb1f35126430258824fac31399e79edba373267b041a2b374e7ec762d3a7"
     },
     "nine-axis/step02_frames/.completed": {
       "bytes": 0,
@@ -2542,16 +2542,16 @@
       "sha256": "2718d6a9a9ff6025e69b8d3b15070c9e853219482e6f39cada2c4ba8603e1d01"
     },
     "nine-axis/step02_frames/selected-frames.json": {
-      "bytes": 1678,
-      "sha256": "2241aa8f3a33ee3381b3c5e3a5cabf003a075daf209cb12b3a67271710aeece4"
+      "bytes": 1489,
+      "sha256": "94d2234e581a87c8d63146a3cad1c0ae883f1dad6badf194557bc711e38c8652"
     },
     "nine-axis/step02_frames/up.png": {
       "bytes": 1646549,
       "sha256": "df4f4d08a2ddc93c1bb1ddcaffd7e44174c64765dd8442b155e65280fe90c622"
     },
     "nine-axis/step02_frames/views.json": {
-      "bytes": 1808,
-      "sha256": "501fc734b95ce04af6dd0c46d5fccd781614a0419828e0e9ae80c73df7d94165"
+      "bytes": 1553,
+      "sha256": "c02823b3f62c6ec25b9c12caaa73315f7f1ab6bfc89b20e66d86a5a65b30022e"
     },
     "nine-axis/step03_angles/.completed": {
       "bytes": 0,
@@ -2562,40 +2562,40 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step03_angles/model/angle-progress.json": {
-      "bytes": 163,
-      "sha256": "0c3a4b2701dfdd515bd26ab38b5fa80506fa25479481d3b396376a60f8d5406a"
+      "bytes": 100,
+      "sha256": "0e7569358dd23f1944cfbf2ea1e65fc17202e9e325043c450f53b9628ddb48a4"
     },
     "nine-axis/step03_angles/model/deformers.json": {
-      "bytes": 4910,
-      "sha256": "df9e8c84c98aa242ceb048d65713198c797d7fed59539fd70143652764d95079"
+      "bytes": 3331,
+      "sha256": "c8909ea489208311ef5b337bf765b3452bbfd7c64bf0263fe4d421eda4076574"
     },
     "nine-axis/step03_angles/model/forms/head-xy.json": {
-      "bytes": 375764,
-      "sha256": "4565610783564ad87516989594faa357943dbdd44d0edc9e0f49ba27369469f9"
+      "bytes": 160598,
+      "sha256": "bda983f69f9a2041e7aa6684520b1f8af68539631794a1594e9ab223f8bf31f9"
     },
     "nine-axis/step03_angles/model/notes.md": {
       "bytes": 22665,
       "sha256": "539097946000fb35ebb3a250a03a9022d6969a762201ffafa77a29eb9945cdd0"
     },
     "nine-axis/step03_angles/model/parameters.json": {
-      "bytes": 1055,
-      "sha256": "cc46836ac606d05133034733227d33a209dea83af04500450a67c381e34d9a1e"
+      "bytes": 562,
+      "sha256": "6626123ec99da74087c3be7b0ed0aeb1a0f2a0207adb389e2abdef7baf4c1c4f"
     },
     "nine-axis/step04_mouse-mapping/.completed": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "nine-axis/step04_mouse-mapping/deformers.json": {
-      "bytes": 4910,
-      "sha256": "df9e8c84c98aa242ceb048d65713198c797d7fed59539fd70143652764d95079"
+      "bytes": 3331,
+      "sha256": "c8909ea489208311ef5b337bf765b3452bbfd7c64bf0263fe4d421eda4076574"
     },
     "nine-axis/step04_mouse-mapping/parameters.json": {
-      "bytes": 1096,
-      "sha256": "b06f622a9b3c2dbcf1e58e340197bd0fefede2ca7f03b7ed4adbe19a69b06a6f"
+      "bytes": 603,
+      "sha256": "d20cb14bf1fbc9141b93fbaad03a2118546b8371f784ba51d1dac7c41ee69bae"
     },
     "nine-axis/step04_mouse-mapping/vtube.json": {
-      "bytes": 476,
-      "sha256": "de363a58fbb261ee6efde4ee330094e8384138a29e6537eb01a4420395dabe0e"
+      "bytes": 336,
+      "sha256": "790efa44e095eb9b2cb5a828a16f84866b42211ee4185a01aeb1ecedf4daa077"
     },
     "nine-axis/step05_hair/.completed": {
       "bytes": 0,
@@ -2606,28 +2606,28 @@
       "sha256": "7222c9b25a0331ca85e0dd70cb76ad803fc2e45e3e08dfd2554cb5a915b5b261"
     },
     "nine-axis/step05_hair/deformers.json": {
-      "bytes": 10400,
-      "sha256": "de377a2bf4935fd563caf7a10718fce8826bd4fe64ee5da27839f32de1ca4da1"
+      "bytes": 6755,
+      "sha256": "6ccc4f2d8955f2cb38835844af87a2013c7abedc5b5051f34d94d064fa81d112"
     },
     "nine-axis/step05_hair/forms/hair-xy.json": {
-      "bytes": 613193,
-      "sha256": "3b248f99dc1242dec95355500226832bf8d23f340946e1220a04e69042df8ea2"
+      "bytes": 278241,
+      "sha256": "87289cb43a01c1e640c547ca806500335fdd6494b9219289e9421b1b79ff6951"
     },
     "nine-axis/step05_hair/hair-progress.json": {
-      "bytes": 1322,
-      "sha256": "0967b52f8ea524ce1a9b417acdf99c3cede6b9f1cca72a8f5f9969cb0b7f3f94"
+      "bytes": 853,
+      "sha256": "a36643caeabd8d21284b7455e70edd47fa3114bc7e6fcf3880564eac9399ab19"
     },
     "nine-axis/step05_hair/notes.md": {
       "bytes": 24759,
       "sha256": "4137b8af429dd4108cb4d51a77091f930aa32d0c6fcc556178c9ccc6cc48a847"
     },
     "nine-axis/step05_hair/parameters.json": {
-      "bytes": 1878,
-      "sha256": "258b38754e1375613abb4c7cfaceb15fbafb6befb310bc5dec0ca6cf938e4d05"
+      "bytes": 999,
+      "sha256": "4bb94c0aaa7f9b4413246cf81950a28595b36eac6b20ac05220932475dd11490"
     },
     "nine-axis/step05_hair/vtube.json": {
-      "bytes": 476,
-      "sha256": "de363a58fbb261ee6efde4ee330094e8384138a29e6537eb01a4420395dabe0e"
+      "bytes": 336,
+      "sha256": "790efa44e095eb9b2cb5a828a16f84866b42211ee4185a01aeb1ecedf4daa077"
     },
     "part-layering/groups.json": {
       "bytes": 50779,
