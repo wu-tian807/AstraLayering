@@ -1,6 +1,6 @@
 import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { assertStepPolicy, equalJson, resolveGroup, validateSnapshot } from './mutate.js';
 import { DeformerValidationError, validateFormGroup, validateParameters } from './validate.js';
 
@@ -31,7 +31,11 @@ async function layout(taskRoot, stepDir) {
   return { root, step, formsDir: join(step, STEP_FILES.formsDir) };
 }
 
-function formPath({ root, step, formsDir }, source) {
+// Binding sources can be local IDs, local forms/*.json or task-relative files.
+// Use the same interpretation for loading, inheritance and dependency lists.
+export function stepFormSource(stepDir, source) {
+  rejectTraversal(stepDir);
+  if (isAbsolute(stepDir) || /^[A-Za-z]:/.test(stepDir)) fail('PATH', stepDir, 'expected a task-relative step');
   if (typeof source !== 'string' || !source.trim()) fail('SOURCE', 'forms', 'expected source identifier');
   rejectTraversal(source);
   const parts = source.split('/');
@@ -39,8 +43,42 @@ function formPath({ root, step, formsDir }, source) {
       (parts.length > 1 && (parts.at(-2) !== 'forms' || !/^.+\.json$/.test(parts.at(-1))))) {
     fail('SOURCE', source, 'expected a group ID or relative forms file');
   }
-  if (parts.length === 1) return join(formsDir, source + '.json');
-  return join(parts.length === 2 ? step : root, source);
+  const step = stepDir.split(sep).join('/');
+  if (parts.length === 1) return posix.join(step, STEP_FILES.formsDir, source + '.json');
+  return parts.length === 2 ? posix.join(step, source) : source;
+}
+
+function formPath({ root, step }, source) {
+  return join(root, stepFormSource(relative(root, step), source));
+}
+
+// Cross a step boundary once. Only bound groups travel with the snapshot.
+// An inherited source always points to the original author, even after more hops.
+export async function inheritStepSnapshot(taskRoot, fromStep, snapshot) {
+  const { root, step } = await layout(taskRoot, fromStep);
+  await inspect(root, step, 'directory');
+  const forms = new Map();
+  const bindings = snapshot.parameters.bindings.map(binding => {
+    const source = stepFormSource(relative(root, step), binding.source);
+    if (step === root && source.startsWith('forms/')) fail('SOURCE', source, 'cannot reference a root-local form from another step');
+    const group = resolveGroup(snapshot.forms, binding.source);
+    if (forms.has(source) && !equalJson(forms.get(source), group)) fail('POLICY', source, 'conflicting aliases of one file');
+    forms.set(source, group);
+    return { ...binding, source };
+  });
+  return validateSnapshot({ ...snapshot, parameters: { ...snapshot.parameters, bindings }, forms });
+}
+
+// Read a single optional table safely when recovering a partially published step.
+export async function readStepTable(taskRoot, stepDir, key) {
+  const { root, step } = await layout(taskRoot, stepDir);
+  return readDocument(root, join(step, STEP_FILES[key]), true);
+}
+
+export async function readStepForm(taskRoot, stepDir, source) {
+  const paths = await layout(taskRoot, stepDir);
+  const group = await readDocument(paths.root, formPath(paths, source), true);
+  return group === undefined ? undefined : validateFormGroup(group);
 }
 
 // Inspect each existing ancestor, including dangling links. Missing descendants

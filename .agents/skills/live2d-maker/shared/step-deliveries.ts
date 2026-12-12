@@ -1,5 +1,5 @@
 import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { clothingPreparationStep, partSteps, standardReferenceSteps } from './step-paths.js';
 import { artifactPath } from './part/artifact-facts.ts';
 import { occlusionPath } from './part/occlusion-plan.ts';
@@ -9,7 +9,9 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { hairSource, headAngleModelStep, headHairStep, headModels, headModelSteps, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { readStepTable, STEP_FILES } from './deformer/snapshot.js';
+import { snapshotFiles } from './deformer/snapshot-chain.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
 
 // The files a completed step must still hold. A run refuses to keep a completed
@@ -31,19 +33,53 @@ async function textureDeliveries(directory: string): Promise<string[]> {
   return [...new Set<string>((Array.isArray(document.parts) ? document.parts : [])
     .flatMap((part: { texture?: unknown; uuid?: unknown; material?: unknown }) => !part?.uuid && part?.material !== 'transparent' && typeof part?.texture === 'string' ? [join(directory, part.texture)] : []))];
 }
+export async function nativeHairSaved(root: string) {
+  const dir = join(root, headHairStep);
+  if (await present(join(dir, STEP_FILES.parameters)) || await present(join(dir, STEP_FILES.formsDir, hairSource + '.json'))) return true;
+  if (await present(join(dir, 'hair.json'))) return false;
+  if (await present(join(dir, 'hair-progress.json')) || await present(join(dir, STEP_FILES.vtube))) return true;
+  const tree = await readStepTable(dirname(root), dir, 'deformers') as { version?: number } | undefined;
+  return tree?.version === 3;
+}
+
+// Step03 and Step07 also exist in legacy tasks. A damaged v3 table pair
+// should still be identified as native instead of falling back to a v2 model.
+export async function nativeHeadStep(root: string, id: typeof headModelSteps[number]) {
+  if (id === headMouseMappingStep) return true;
+  if (id === headHairStep) return nativeHairSaved(root);
+  const dir = join(root, id);
+  if (await present(join(dir, STEP_FILES.parameters))) return true;
+  for (const group of headModels.stage(id).writableForms) {
+    if (await present(join(dir, STEP_FILES.formsDir, group + '.json'))) return true;
+  }
+  if (!await present(join(dir, STEP_FILES.deformers))) return false;
+  const tree = await readStepTable(dirname(root), dir, 'deformers') as { version?: number } | undefined;
+  return tree?.version === 3;
+}
+
+export function headSnapshotFiles(root: string, id: typeof headModelSteps[number], strict = false) {
+  return snapshotFiles(dirname(root), headModels.stage(id), strict);
+}
+
 async function nineAxisDeliveries(root: string, id: string, includeChildren: boolean): Promise<string[]> {
   const directory = join(root, id), files = (names: string[]) => names.map(name => join(directory, name));
   if (id === 'step01_video') return files(['upper-body.png', 'crop.json', ...nineAxisAngleRounds.map(g => `${g}.mp4`)]);
   if (id === 'step02_frames' || id === 'step04_frames') return files(['selected-frames.json', ...id === 'step02_frames' ? ['views.json'] : [],
     ...(id === 'step02_frames' ? nineAxisAngleRounds : ['left-up', 'left-down']).flatMap(g => [`${g}.png`, `frames/${g}.png`])]);
   if (id === 'step03_angles/video') return files(['left-up.mp4', 'left-down.mp4']);
-  if (id === 'step03_angles/model') return files(['deformers.json', 'parameters.json', 'forms/head-xy.json', 'angle-progress.json', 'notes.md']);
+  if (id === headAngleModelStep) return [...await headSnapshotFiles(root, id), ...files(['angle-progress.json', 'notes.md'])];
   if (id === 'step03_angles') return includeChildren
     ? nineAxisDeliveries(root, id + '/model', true) : [];
-  if (id === headMouseMappingStep) return files(['vtube.json']);
+  const model = headModelSteps.find(step => step === id);
+  if (model && id !== headHairStep) return headSnapshotFiles(root, model);
   if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
   if (id === 'step06_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];
-  if (id === 'step07_hair') return [...files(['hair.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  if (id === headHairStep) {
+    if (await nativeHairSaved(root)) {
+      return [...await headSnapshotFiles(root, id), ...files(['hair-progress.json', 'notes.md'])];
+    }
+    return [...files(['hair.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
+  }
   if (id === 'step08_head-accessories') return [...files(['accessories.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'source.json', 'export-record.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step09_head-pitch/up' || id === 'step09_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step09_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),

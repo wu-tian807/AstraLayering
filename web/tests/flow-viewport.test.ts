@@ -115,7 +115,10 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   const section = page.locator('[data-section="6"]');
   const plan = section.locator('.preview-step-plan');
   const count = (steps: ProgressStep[]): number => steps.reduce((sum, step) => sum + 1 + count(step.children), 0);
-  assert.equal(await plan.locator('[data-step]').count(), count(sectionSteps[6]), 'the pending group lists the complete execution tree');
+  const currentPlan = sectionSteps[6].filter(step => step.id !== 'step06_jaw-line');
+  const steps = await plan.locator('[data-step]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-step')));
+  assert.equal(steps.length, count(currentPlan));
+  assert.equal(steps[steps.indexOf('6:step04_mouse-mapping') + 1], '6:step07_hair');
   const sizes = await page.evaluate(() => {
     const common = document.querySelector('[data-node="0:initial"]') as HTMLElement;
     const nine = document.querySelector('[data-node="6:step01_video"]') as HTMLElement;
@@ -130,7 +133,7 @@ test('Step03 shows one card with four progress rows and direct outputs', { timeo
   const pendingToggle = section.locator('[data-step-toggle="6:step01_video"]');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'false');
-  assert.equal(await plan.locator('[data-step]').count(), count(sectionSteps[6]), 'folding a card does not remove the plan');
+  assert.equal(await plan.locator('[data-step]').count(), count(currentPlan), 'folding a card does not remove the plan');
   await pendingToggle.click();
   assert.equal(await pendingToggle.getAttribute('aria-expanded'), 'true');
   await page.locator('.flow-scroll').evaluate(element => {

@@ -12,6 +12,7 @@ import { submitJob } from '../krita/bridge/client.mjs';
 import { studioArtifacts } from '../studio-artifacts.ts';
 import { shadowArtifacts } from '../shadow.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
+import { headModelArtwork } from '../../nine-axis/angle-artwork.ts';
 import type { Bbox, KraLayerSnapshot, Vec2 } from './types.js';
 
 export const RIG_CACHE_VERSION = 2;
@@ -150,11 +151,12 @@ export function createKritaRigExporter(
   root: string,
   executable: () => string | undefined,
   onInstance: (instance: SectionKrita | undefined) => void,
+  sectionKrita?: SectionKrita,
 ): RigLayerExporter {
   return async (kraPath, cacheDir, layers) => {
     const exe = executable();
     if (!exe) throw Error('请先在全局设置中选择 Krita 以导出图层贴图');
-    const instance = new SectionKrita({ section: join(root, '.cache', 'rig-preview-krita'), krita: exe });
+    const instance = sectionKrita ?? new SectionKrita({ section: join(root, '.cache', 'rig-preview-krita'), krita: exe });
     onInstance(instance);
     try {
       const paintLayers = textureLayers(layers);
@@ -231,7 +233,7 @@ finally:
       return raw.map(item => ({ uuid: item.uuid, file: join(cacheDir, item.file), bbox: item.bbox }));
     } finally {
       onInstance(undefined);
-      await instance.release();
+      if (!sectionKrita) await instance.release();
     }
   };
 }
@@ -250,8 +252,10 @@ async function available<T>(operation: Promise<T>): Promise<T | undefined> {
   }
 }
 
-/** Step-local artwork wins. Explicit upstream steps are ordered nearest first. */
+/** Declared head stages share one artwork policy. Other rigs prefer step-local artwork. */
 export async function resolveStepKraPath(root: string, stepDir: string, upstreamStepDirs: readonly string[] = []): Promise<string> {
+  const head = await headModelArtwork(root, toTaskPath(root, stepDir));
+  if (head) return join(root, head);
   async function inStep(directory: string) {
     const dir = fromTaskPath(root, directory);
     if (isAbsolute(toTaskPath(root, dir))) throw Error('Step directory is outside the task: ' + directory);

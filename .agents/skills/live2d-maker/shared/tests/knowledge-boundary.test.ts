@@ -129,7 +129,7 @@ test('knowledge startup requires the Step03 full-table prompt and ignores retire
   assert.throws(() => checkKnowledge(root), error => error instanceof Error && error.message.includes(prompt));
 });
 
-test('frame selection uses head-specific tool documentation and modeling prompts keep their original layout', async () => {
+test('head modeling loads each round prompt and the same shared instructions for all hair rounds', async () => {
   const name = 'extract_video_frame';
   const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
   assert.ok((await readFile(path, 'utf8')).trim());
@@ -138,9 +138,12 @@ test('frame selection uses head-specific tool documentation and modeling prompts
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);
-      assert.equal(files.length, 1);
-      assert.equal(dirname(files[0]), join(knowledge.directory, 'prompts'));
-      assert.ok((await readFile(files[0], 'utf8')).trim());
+      assert.equal(files.length, step === 'step07_hair' ? 2 : 1);
+      if (step === 'step07_hair') assert.equal(files[1], join(knowledge.directory, 'prompts', '左右转头共用.md'));
+      for (const file of files) {
+        assert.equal(dirname(file), join(knowledge.directory, 'prompts'));
+        assert.ok((await readFile(file, 'utf8')).trim());
+      }
     }
   }
 });

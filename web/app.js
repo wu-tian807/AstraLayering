@@ -174,6 +174,10 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ const jawStep='step06_jaw-line';
+ if(data.sections[6]&&!data.sections[6].steps?.some(step=>step.id===jawStep)&&!data.files?.some(path=>path.startsWith(`nine-axis/${jawStep}/`))) {
+  sectionSteps[6]=sectionSteps[6].filter(step=>step.id!==jawStep);
+ }
  if(state.stage===6&&state.selectedStep==='step03_angles/model')state.selectedStep='step03_angles';
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {

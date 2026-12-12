@@ -1,0 +1,166 @@
+import { lstat } from 'node:fs/promises';
+import { join, posix } from 'node:path';
+import { readStep } from '../step-chain.ts';
+import { assertStepPolicy, equalJson, validateSnapshot } from './mutate.js';
+import { inheritStepSnapshot, loadStepSnapshot, readStepForm, readStepTable, saveStepSnapshot, stepFormSource, STEP_FILES } from './snapshot.js';
+import type { ParameterDocument, StepSnapshot } from './types.js';
+import { validateParameters } from './validate.js';
+
+type OptionalTable = 'physics' | 'vtube';
+type Declaration = {
+  id: string;
+  /** Binding ID -> local group ID. Omitted groups remain owned by their original step. */
+  forms?: Record<string, string>;
+  writes?: readonly OptionalTable[];
+  /** File name of a new working copy. Omit to keep the last artwork. */
+  artwork?: string;
+};
+
+export type SnapshotStage = {
+  path: string;
+  previous?: SnapshotStage;
+  sources: ReadonlyMap<string, string>;
+  writableForms: readonly string[];
+  writes: readonly OptionalTable[];
+  required: readonly OptionalTable[];
+  artwork?: string;
+};
+
+// Declare only the changes at each boundary. Neither a gap in step numbering
+// nor a directory left over from an older route can change the predecessor.
+export function defineSnapshotChain<const T extends readonly Declaration[]>(section: string, declarations: T) {
+  type Id = T[number]['id'];
+  const stages = new Map<string, SnapshotStage>();
+  const sources = new Map<string, string>(), required = new Set<OptionalTable>();
+  let previous: SnapshotStage | undefined;
+  const rules: readonly Declaration[] = declarations;
+  for (const { id, forms = {}, writes = [], artwork } of rules) {
+    if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
+        value.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
+      throw Error('Invalid snapshot path: ' + id);
+    }
+    const path = posix.join(section, id);
+    if (stages.has(id)) throw Error('Duplicate snapshot stage: ' + path);
+    for (const [binding, group] of Object.entries(forms)) {
+      if (sources.has(binding)) throw Error('Binding already owned: ' + binding);
+      if (group.includes('/')) throw Error('Expected a local form ID: ' + group);
+      sources.set(binding, stepFormSource(path, group));
+    }
+    for (const key of writes) required.add(key);
+    previous = { path, previous, sources: new Map(sources), writableForms: [...new Set(Object.values(forms))],
+      writes, required: [...required], artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
+    stages.set(id, previous);
+  }
+  return {
+    ids: declarations.map(d => d.id as Id),
+    stage(id: Id): SnapshotStage {
+      const stage = stages.get(id);
+      if (!stage) throw Error('Unknown snapshot stage: ' + id);
+      return stage;
+    },
+  };
+}
+
+function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
+  for (const [id, file] of stage.sources) {
+    const binding = parameters.bindings.find(b => b.id === id);
+    if (!binding || stepFormSource(stage.path, binding.source) !== file) {
+      throw Error(`${stage.path} 的 ${id} 应引用 ${file}，请核对模型或续跑该步骤。`);
+    }
+  }
+  for (const { id } of parameters.bindings) {
+    if (!stage.sources.has(id)) throw Error(stage.path + ' 未声明关键形归属：' + id);
+  }
+}
+
+const present = (file: string) => lstat(file).then(stat => stat.isFile() && stat.size > 0, error => {
+  if (error.code !== 'ENOENT') throw error;
+  return false;
+});
+
+// List requirements even for an interrupted publication. Inherited tables
+// present in older runs also travel forward, irrespective of their first writer.
+export async function snapshotFiles(root: string, stage: SnapshotStage, strict = false) {
+  const dir = join(root, stage.path), params = join(dir, STEP_FILES.parameters);
+  const files = new Set([join(dir, STEP_FILES.deformers), params]);
+  for (const source of stage.sources.values()) files.add(join(root, source));
+  if (stage.artwork) files.add(join(root, stage.artwork));
+  for (const key of ['vtube', 'physics'] as const) {
+    for (let cursor: SnapshotStage | undefined = stage; cursor; cursor = cursor.previous) {
+      if (cursor.required.includes(key) || await present(join(root, cursor.path, STEP_FILES[key]))) {
+        files.add(join(dir, STEP_FILES[key]));
+        break;
+      }
+    }
+  }
+  if (strict) {
+    for (const file of files) if (!await present(file)) throw Error('模型缺少交付文件，请先续跑对应步骤：' + file);
+    checkSources(stage, validateParameters(await readStepTable(root, stage.path, 'parameters')));
+  }
+  return [...files];
+}
+
+export async function openSnapshotStage(root: string, stage: SnapshotStage, catalog: Pick<StepSnapshot, 'canvas' | 'layers'>,
+  validateParent?: (snapshot: StepSnapshot) => void) {
+  const parent = stage.previous;
+  if (!parent || (await readStep(join(root, parent.path))).status !== 'completed') {
+    throw Error(`${stage.path} 需要已完成的 ${parent?.path ?? '上游模型'}`);
+  }
+  await snapshotFiles(root, parent, true);
+  const snapshot = await loadStepSnapshot(root, parent.path, catalog.layers, { canvas: catalog.canvas });
+  validateParent?.(snapshot);
+  const base = await inheritStepSnapshot(root, parent.path, snapshot);
+  const check = (next: StepSnapshot) => assertInheritance(stage, base, next);
+  const publish = async (next: StepSnapshot, writableForms: readonly string[]) => {
+    check(next);
+    if (stage.artwork && !await present(join(root, stage.artwork))) throw Error('缺少模型画稿：' + stage.artwork);
+    await saveStepSnapshot(root, stage.path, next, { writableForms });
+    const saved = await loadStepSnapshot(root, stage.path, next.layers, { canvas: next.canvas });
+    check(saved);
+    return saved;
+  };
+  return {
+    // Keep the comparison baseline independent of the caller's editing copy.
+    base: structuredClone(base), check,
+    // An interrupted seed may have published only part of the snapshot.
+    // Check every existing file before filling gaps. Never reset an authored form.
+    async seed(draft: StepSnapshot) {
+      check(draft);
+      const next = validateSnapshot(draft);
+      for (const key of ['parameters', 'physics', 'vtube', 'deformers'] as const) {
+        const value = await readStepTable(root, stage.path, key);
+        if (value !== undefined && !equalJson(value, next[key])) throw Error(stage.path + ' 快照冲突：' + STEP_FILES[key]);
+      }
+      for (const group of stage.writableForms) {
+        const value = await readStepForm(root, stage.path, group);
+        if (value && !equalJson(value, next.forms.get(group))) throw Error(stage.path + ' 已有不同的关键形：' + group);
+      }
+      return publish(next, stage.writableForms);
+    },
+    repairTables: (next: StepSnapshot) => publish(next, []),
+  };
+}
+
+function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepSnapshot) {
+  checkSources(stage, next.parameters);
+  for (const key of stage.required) {
+    if (!next[key]) throw Error(stage.path + ' 缺少 ' + STEP_FILES[key]);
+  }
+  for (const key of ['physics', 'vtube'] as const) {
+    if (!stage.writes.includes(key) && !equalJson(base[key], next[key])) throw Error(stage.path + ' 不得改变 ' + STEP_FILES[key]);
+  }
+  for (const param of base.parameters.parameters) {
+    if (!equalJson(param, next.parameters.parameters.find(p => p.id === param.id))) throw Error('上游参数已改变：' + param.id);
+  }
+  const tree = base.deformers;
+  if (tree.axis !== next.deformers.axis) throw Error(stage.path + ' 改变了上游中轴。');
+  const targets = new Set([
+    ...tree.deformers.map(node => node.id), ...Object.keys(tree.parents ?? {}), ...Object.keys(tree.layerOverrides ?? {}),
+    ...(tree.glues ?? []).map(glue => glue.id),
+  ]);
+  for (const group of base.forms.values()) {
+    for (const pose of Object.values(group.poses)) for (const id of Object.keys(pose)) targets.add(id);
+  }
+  assertStepPolicy(base, next, { protectedBindingIds: base.parameters.bindings.map(binding => binding.id),
+    protectedFormSources: [...base.forms.keys()], protectedTargetIds: [...targets] });
+}

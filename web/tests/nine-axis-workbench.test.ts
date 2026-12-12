@@ -36,7 +36,12 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
   const [, , angles, mapping, , hair, , pitch, corners] = steps;
-  assert.deepEqual(stepArtifacts[6][mapping.id].map(item => item.path), ['nine-axis/step04_mouse-mapping/vtube.json']);
+  for (const step of [mapping, hair]) {
+    for (const name of ['deformers.json', 'parameters.json', 'vtube.json']) {
+      assert.ok(stepArtifacts[6][step.id].some(item => item.path === `nine-axis/${step.id}/${name}`));
+    }
+    assert.ok(!stepArtifacts[6][step.id].some(item => item.path.endsWith('/forms/head-xy.json')));
+  }
   assert.deepEqual(angles.children, []);
   assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {

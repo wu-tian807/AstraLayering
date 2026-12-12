@@ -54,9 +54,10 @@ const HEAD_ANGLE_PARAM_IDS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'];
  * pure shared/deformer/ evaluator + WebGL2 RigRenderer.
  */
 export class RigPanel {
-  constructor({ stage, layers, toolbarChanged, requestDraw, manualPoseChanged }) {
+  constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, manualPoseChanged }) {
     this.stage = stage;
     this.layers = layers;
+    this.headVisibility = headVisibility;
     this.toolbarChanged = toolbarChanged;
     this.requestDraw = requestDraw;
     this.manualPoseChanged = manualPoseChanged;
@@ -454,7 +455,7 @@ export class RigPanel {
     const hadPose = this.hasPose;
     this.mappedParams = null;
     for (const [id, value] of Object.entries(patch)) {
-      if (!Number.isFinite(value)) continue;
+      if (!Number.isFinite(value) || this.headVisibility?.locksParameter(id)) continue;
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
       this.baseParams[id] = Math.max(spec.min, Math.min(spec.max, value));
@@ -499,12 +500,17 @@ export class RigPanel {
         if (Number.isFinite(value)) out[id] = value;
       }
     }
-    return out;
+    return this.headVisibility?.constrainPose(out) ?? out;
   }
 
   syncControlValues() {
     const active = this.effectiveParams();
     for (const [id, ctrl] of this.paramControls) {
+      const disabled = this.headVisibility?.locksParameter(id) ?? false;
+      if (ctrl.range.disabled !== disabled) {
+        ctrl.range.disabled = ctrl.num.disabled = disabled;
+        for (const { btn } of ctrl.keyButtons) btn.disabled = disabled;
+      }
       const val = active[id] ?? ctrl.spec.default;
       if (ctrl.value === val && ctrl.num.value === formatValue(val)) continue;
       ctrl.value = val;

@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { dirname, posix, relative, resolve, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { sourceFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
-import { nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headModelSteps, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
 import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
 import { hasHeadSecondaryCoupling, validateHeadCouplingDocument, validateHeadNineAxis, nodes } from '../shared/nine-axis-model.js';
@@ -53,11 +54,24 @@ async function latestModel(root: string, paths: string[]) {
 export async function readCubismSources(root: string, run: TaskRun) {
   let rigStep: string | undefined;
   for (const step of await discoverRigSteps(root)) {
-    const headCompleted = step.startsWith('nine-axis/') && run.sections?.['nine-axis']?.status === 'completed';
+    const headCompleted = step.startsWith('nine-axis/') && run.sections?.['nine-axis']?.status === 'completed'
+      && !headModelSteps.some(id => step === 'nine-axis/' + id);
     if (step === '.' || headCompleted || await sourceFile(root, posix.join(step, '.completed'))) {
       rigStep = step;
       break;
     }
+  }
+  // Discovery skips broken table pairs. Never silently fall back to an older
+  // face-only model if a later completed native head snapshot lost a table.
+  const nine = join(root, 'nine-axis');
+  for (const id of headModelSteps.toReversed()) {
+    const path = 'nine-axis/' + id;
+    if (rigStep && rigStep !== '.' && (!rigStep.startsWith('nine-axis/') || rigStep > path)) break;
+    if (rigStep !== path && !await sourceFile(root, path + '/.completed')) continue;
+    if (!await nativeHeadStep(nine, id)) continue;
+    await headSnapshotFiles(nine, id, true);
+    if (rigStep !== path) throw Error('已完成的模型无法读取：' + path);
+    break;
   }
   const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
     latestModel(root, headModels), latestModel(root, bodyModels),

@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
-import { angleArtwork } from '../../nine-axis/angle-artwork.ts';
+import { headModelArtwork } from '../../nine-axis/angle-artwork.ts';
 import { kraLayers } from '../../shadow/delivery.ts';
 import { parseXml } from '../xml.ts';
 import { studioArtifacts } from '../studio-artifacts.ts';
@@ -116,7 +116,8 @@ export function parseRigCatalog(xml: string, raw = kraLayers(xml)): { canvas: Ve
 export async function resolveStepKraPath(root: string, stepDir: string): Promise<string> {
   const normalizedStep = posix.normalize(stepDir.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.';
   const absStep = await safeTaskPath(root, normalizedStep);
-  if (normalizedStep === 'nine-axis/step03_angles/model') return angleArtwork(root);
+  const head = await headModelArtwork(root, normalizedStep);
+  if (head) return head;
   try {
     const entries = await readdir(absStep, { withFileTypes: true });
     const kras = entries.filter(e => e.isFile() && e.name.toLowerCase().endsWith('.kra')).map(e => e.name).sort();

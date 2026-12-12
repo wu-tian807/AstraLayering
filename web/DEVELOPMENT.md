@@ -62,11 +62,11 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 头部单轴视频及裁切 | `nine-axis/step01_video/{left,up,down}.mp4`、`upper-body.png`、`crop.json` |
 | 九轴单轴参考帧 | `nine-axis/step02_frames/{left,up,down}.png`、`views.json` |
 | 九轴二维模型 | `nine-axis/step03_angles/model/{deformers.json,parameters.json,forms/head-xy.json,angle-progress.json,notes.md}` |
-| 九轴鼠标映射 | `nine-axis/step04_mouse-mapping/vtube.json` |
+| 九轴鼠标映射 | `nine-axis/step04_mouse-mapping/{deformers.json,parameters.json,vtube.json}`，脸部关键形只读引用 Step03 |
 | 旧版九轴斜角视频与选帧 | `nine-axis/step03_angles/video/{left-up,left-down}.mp4`、`nine-axis/step04_frames/{left-up,left-down}.png` |
 | 旧版九轴斜角 | `nine-axis/step05_angle-xy/deformers.json` |
 | 九轴下颌交付 | `nine-axis/step06_jaw-line/deformers.json`、`character-nine-axis.kra`、`.png` |
-| 九轴头发交付及分轮进度 | `nine-axis/step07_hair/deformers.json`、`character-nine-axis.kra`、`notes.md`、`hair-progress.json` |
+| 九轴头发交付及分轮进度 | `nine-axis/step07_hair/{deformers.json,parameters.json,vtube.json,forms/hair-x.json,character-nine-axis.kra,notes.md,hair-progress.json}`，脸部关键形只读引用 Step03 |
 | 九轴头部饰品交付 | `nine-axis/step08_head-accessories/deformers.json`、`character-nine-axis.kra`、`notes.md` |
 | 完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
 | 完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |

@@ -6,9 +6,10 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headCouplingStep, headPhysicsStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../shared/nine-axis.ts';
+import { headCouplingStep, headModelSteps, headPhysicsStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../shared/nine-axis.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
-import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts';
+import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
+import { resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
@@ -90,6 +91,12 @@ export async function sourceFile(root: string, path: string): Promise<string | u
 export async function exportFiles(root: string, run: TaskRun, aliases: readonly string[] = []): Promise<{ entries: Map<string, Entry>; warnings: string[] }> {
   const entries = new Map<string, Entry>(), files: string[] = [], steps = new Set<string>(), warnings: string[] = [];
   const includedOptional = new Set<string>();
+  const nine = join(root, 'nine-axis');
+  const snapshots: (typeof headModelSteps[number])[] = [];
+  for (const id of headModelSteps) {
+    if (await sourceFile(root, 'nine-axis/' + id + '/.completed') && await nativeHeadStep(nine, id)) snapshots.push(id);
+  }
+  if (snapshots.length) includedOptional.add('nine-axis');
   for (const section of optionalSections) {
     if (await sourceFile(root, `${section.id}/${section.steps[0]}/.completed`)
       && (await Promise.all(section.readySteps.map(step => sourceFile(root, `${section.id}/${step}/.completed`)))).some(Boolean)) {
@@ -226,6 +233,12 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     await add(`nine-axis/${headCouplingStep}/.completed`, true);
   }
   if (includedOptional.has('nine-axis')) {
+    for (const id of snapshots) {
+      const step = 'nine-axis/' + id;
+      await add(step + '/.completed', true);
+      for (const file of await headSnapshotFiles(nine, id, true)) await add(relative(root, file), true);
+      await add(await resolveStepKraPath(root, step), true);
+    }
     for (const id of [...nineAxisSteps, ...nineAxisLegacyCornerSteps]) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {

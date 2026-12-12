@@ -1,11 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseKraCatalog } from '../shared/deformer/materials.ts';
+import { safeTaskPath } from '../shared/task-paths.ts';
+import { angleArtwork } from './angle-artwork.ts';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { createFormGroup, equalJson, resolveGroup, rigGeometry, validateSnapshot } from '../shared/deformer/mutate.js';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { BindingAxis, KraLayerSnapshot, NodePoseForm, ParameterBinding, RotationDeformerDef, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { buildRestLattice, checkGridSafety, resolveRenderDensity } from '../shared/deformer/uv-grid.js';
 import { CheckFailure } from '../shared/harness/checked-turn.ts';
+import { headAngleModelStep, headAngleSource } from '../shared/nine-axis.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { latticeTarget, pairs } from '../shared/tools/rig-form-state.ts';
 import { readRig, type RigToolContext } from '../shared/tools/rig-context.ts';
@@ -14,8 +18,8 @@ import { angleRoundLabel, type AxisRound } from './angle-progress.ts';
 import { angleScale } from './angles.ts';
 import { readOptionalJson } from './internal.ts';
 
-export const angleModelStep = 'step03_angles/model';
-export const headAngleSource = 'head-xy';
+export const angleModelStep = headAngleModelStep;
+export { headAngleSource };
 const xId = 'ParamAngleX', yId = 'ParamAngleY';
 const bindingId = 'headXY';
 const named = {
@@ -34,6 +38,20 @@ export function headBinding(snapshot: StepSnapshot): ParameterBinding {
     throw Error('POLICY: Step 03 requires one 2D primary headXY binding');
   }
   return binding;
+}
+
+// Validate a saved model without launching Krita or materializing textures.
+export async function angleCatalog(task: string) {
+  const artwork = await safeTaskPath(task, await angleArtwork(task));
+  const { canvas, layers } = parseKraCatalog(await readFile(artwork));
+  return { canvas, layers, artwork };
+}
+
+export async function readAngleSnapshot(task: string) {
+  const { canvas, layers } = await angleCatalog(task);
+  const snapshot = await loadStepSnapshot(task, join(task, 'nine-axis', angleModelStep), layers, { canvas });
+  headBinding(snapshot);
+  return snapshot;
 }
 
 export function initialAngleSnapshot(canvas: Vec2, layers: KraLayerSnapshot[], axis = canvas[0] / 2): StepSnapshot {

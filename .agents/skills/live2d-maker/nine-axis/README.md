@@ -23,13 +23,13 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 
 ## 独立运行
 
-本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个制作方向或轮次的输入、先验、制作流程与验收直接写在自己的步骤提示词中，一次加载一份完整正文。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
+本管线的先验位于 `knowledge/head-nine-axis/`，前端归为“头部九轴”。每个方向或轮次按 `agent.json` 声明的顺序加载提示词。Step07 每轮拼接本轮目标与共用的左右转头要求。专用工具说明位于该目录的 `tools/`，步骤工具说明可再覆盖。自定义 knowledge 也须使用此目录结构，旧 `knowledge/nine-axis/` 不作回退。
 
 ```sh
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-当前制作流程执行 `step01_video` 至 `step04_mouse-mapping`。可用 `--step step03_angles/model` 单独制作模型，完成后可单独执行 `--step step04_mouse-mapping` 生成映射。后续建模步骤等待迁移，`--live` 暂不可用。
+当前原生流程执行 `step01_video` 至 `step04_mouse-mapping`，随后执行 `step07_hair`。可用 `--step step03_angles/model`、`--step step04_mouse-mapping` 或 `--step step07_hair` 单独运行。下颌与颈部仍属于旧流程。头发从 Step04 的累计快照接续。头饰、头发上下和斜角等后续阶段正在迁移，`--live` 暂不可用。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -42,7 +42,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | `step01_video` | 从上游 KRA 裁切正面特写，生成左转头、抬头和低头的参考视频 |
 | `step02_frames` | 选择单轴参考帧 |
 | `step03_angles` | 同一 agent 制作左右转头、抬头、低头及整个 `headXY` 二维参数表 |
-| `step04_mouse-mapping` | 程序按头部模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，交付 `vtube.json`，供 Studio 和流程预览共用 |
+| `step04_mouse-mapping` | 程序按头部模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，生成 `vtube.json` 并交付累计模型 |
 | `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
 | `step07_hair` | left＋right，Y=0；同一 KRA、同一持续会话，按操作依次制作前发、侧发、后发、其余头发与整体协调 |
 | `step08_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
@@ -56,7 +56,21 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省使用组装 KRA。该步骤保存 `upper-body.png` 和 `crop.json`，记录源 KRA、裁框和脸部中轴，无需 Krita 或 FFmpeg。`step02_frames` 使用 FFmpeg 解帧，并复用同一裁框和中轴生成叠图。`step03_angles/model` 同样直接引用上游 KRA。单一会话依次制作左右转头、抬头、低头，再制作斜角及新增键对应的其他交点，并可微调整表。工作台从 `angle-progress.json` 显示各轮进度。各方向姿势保存在 `forms/head-xy.json`，由 `parameters.json` 中的二维 `headXY` 主绑定与 `deformers.json` 一起驱动。程序逐格检查非正面交点是否绑定形变，缺项会在同一会话中返修，最多两次。已完成的旧版模型可以直接沿用。制作与检查记录见本步 `notes.md`。
 
-以下段落记录旧版头部制作与续跑契约，供迁移和已有任务核对。
+## 原生步骤的交接
+
+[headModels](../shared/nine-axis.ts) 统一声明步骤先后、关键形归属、可选表与画稿。新增步骤按[累计模型快照](../shared/README.md#累计模型快照)接入。
+
+| 步骤 | 本步模型与关键形 | 画稿 |
+| --- | --- | --- |
+| Step03 | 写入完整的 `deformers.json`、`parameters.json` 和本步的 `forms/head-xy.json` | 只读使用已完成的阴影工程，缺省用组装工程 |
+| Step04 | 继承两张表，程序按参数范围生成 `vtube.json`。直接引用 Step03 的关键形 | 沿用 Step03 画稿，解析目录即可，无需启动 Krita 或 agent |
+| Step07 | 继承 Step04 的三张表，新增 `hairX` 绑定与本步的 `forms/hair-x.json`。脸部仍指向 Step03 | 首次建立本步 `character-nine-axis.kra`，续跑保留已编辑画稿 |
+
+上游已有 `physics.json` 时也逐步传递。每步的预览和导出读取自己的表，跨步引用始终相对任务根目录。旧 Step04 只有映射时，续跑补齐模型。早期原生 Step07 的本地脸部副本须与 Step03 一致，写回引用并重新读取通过后才删除重复文件。遇到冲突时保留成果并报告差异。单独重试映射会保留头发轮次和画稿。重试 Step03 模型会重置依赖它的原生 Step04 和 Step07。
+
+## 旧版工程说明
+
+以下两段仅供迁移旧任务时核对。
 
 新增部件或 Warp 默认只有静止形；工具自动建立网格、计算默认范围、处理父级坐标反解，编辑某个方向时自动准备目标节点的插值关键形。agent 选择部件、承载关系和具体形变。静态子部件通过父级随动，不必重复九轴数据。阶段和编辑工具共用初始化：从当前形态取样、只补缺失键，保留继承的主关键形和局部修正；辅助修正只补当前交点。预览按实际部件和承载 Warp 判断可用方向，仅登记头发或头饰 UUID 不会解锁对应组合。
 
@@ -64,35 +78,21 @@ KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省
 
 预览可用 `frames:[{x:0,y:0},{x:-15,y:0},{x:-30,y:0}]` 直接输出同一 KRA／JSON 版本的多帧拼图；`only`／`hidden` 用于局部观察，不改变完整的累计模型。检查图与合成预览可输出 PNG，作者模型不引用素材 PNG。
 
-## 查看与继续
+## 头发左右转头
 
-阶段权限、来源链、图层绑定和多帧预览的实现约定见 [KRA 引用与预览](kra-source.md)。
+`step07_hair` 读取已完成的 Step04 原生快照和左转参考帧，从源 KRA 建立一份本步工作画稿。累计模型继承脸部二维形变，并在现有 `ParamAngleX` 上增添独立的 `hair-x` 关键形。发片按实际 UUID 挂载本步 Warp，上游头部关键形完整保留。预览读取本步继承的鼠标映射。工作台和流程预览从已绑定的形变辨认就绪发片，脸发组合固定 Y=0，独显脸仍支持完整九轴。
 
-`step07_hair` 只制作 left＋right（X 轴），编辑和预览固定 Y=0；上游已有的上下、四角几何保留。本步不新增 Y/XY 关键形，交付暴露的 Y 范围为 0。首次复制上游实际 KRA，同一个 agent 先用 Krita 确认发片及对应投影并显式绑定 UUID，再描边、用 edit 做左右形变，不提供 fit。
-
-`agent.json` 的 `initial` 只用于前发首轮。每轮验收通过后，程序更新 `hair-progress.json` 并在同一 `step07_hair` thread 自动派发下一轮。失败或手动停止后，继续从首个未完成的轮次开始。侧发轮使用 `prompts/侧发制作.md`，编辑自己的发片及本轮就绪的投影关系，预览包含已完成前发与脸部。投影在 caster 与 receiver 均已就绪、且至少一端属于当前轮次时接入；例如前发投侧发在侧发轮制作，可挂到前发只读 Warp 下，前发本体和已完成投脸阴影仍受保护。未就绪关系记录在 notes.md，交给接收部件轮次。
-
-后发轮使用 `prompts/后发制作.md`，开放前发、侧发、后发及关联投影的协调，脸部及其他未制作内容继续保护。目标是拟合左右参考动画，优先尝试较小形变与遮挡显露，并协调头顶的完整体积；KRA 是否需要改形、补绘或调纹理，由实际画稿和参考决定，不强制每例重画后发。预览包含三个发区与已完成脸部，叠加比较用 edge，纹理与明暗看原色。
-
-其余头发轮使用 `prompts/其余头发制作.md`，从当前 KRA 与模型绑定确认实际尚未制作的发片及投影，在一轮内统一完成左右，不再按发型类型枚举子流程。可按需要协调全部头发，保护脸部、头饰及其他内容。预览只显示已注册的头发与脸部；可见的未绑定 KRA 发片须显式注册，不能留作静态背景。确实没有其余头发时，核对并记录后可直接完成。
-
-其余头发与后续头饰只制作转头的基准姿态，不提前制作物理摆动。优先用整体位置、转动与必要透视表达朝向变化，保留本体固有形态；直段的投影仍应笔直，局部形变须有转面依据。发根和连接段保留完整延伸，在合理相邻表面下留足搭接，并检查端点与中间姿态的持续覆盖。头发轮将需要同步的非头发饰物及挂接关系写入 `notes.md`，由头饰步骤接入。
-
-四轮使用同一份 KRA 和通用 `session.json`，不中途新建 thread；中断仍继续当前轮次，不跳过未通过的产物。前三轮完成时保持头发步骤未完成；其余头发与整体协调通过且交付齐全后，进度记为 `next:"done"`，才完成整个头发步骤。
-
-整个步骤的 `.running`／`.completed`、轮次的 `hair-progress.json`、会话的 `agents/steps/step07_hair/session.json` 分别记录完成状态、待制作轮次和 thread。前发由 `agent.json` 的 `main.initial` 声明，后续轮次由 `main.then` 配置文件列表与顺序，轮次 ID 对应现有编辑和交付检查规则。默认顺序为 `front`、`side`、`back`、`remaining`。已开始任务沿用保存的轮次定义，每轮通过全部交付检查后才原子更新 `next`，新会话同样从 `next` 发本轮提示词。
+四轮按前发、侧发、后发、其余头发依次执行，共用同一份 KRA 和会话。侧发轮开始时保留前发，后发轮起可协调整体头发。独立投影按实际投射者和接收部件的就绪情况接入。程序检查当前及已通过轮次的可见发片左右形变，保护范围外的原生形变和脸部绑定。每轮沿用 `checkedTurn` 的两次交付返修，通过后才写入 `hair-progress.json`。
 
 | 操作 | 头发步骤中的行为 |
 | --- | --- |
-| continue | 保留 KRA、模型、轮次和 thread；本轮未通过就继续本轮，已通过就派发下一轮 |
-| resume | 保留 KRA、模型和轮次，只清除 thread；新会话仍收到 `next` 对应的前发、侧发、后发或其余头发提示词 |
-| retry | 删除整个 `step07_hair` 的产物、轮次、会话和对应尝试记录；从上游 KRA 重新制作前发，不是只重跑后发 |
+| continue | 保留 KRA、模型、轮次和会话，从未通过轮次继续 |
+| resume | 保留 KRA、模型和轮次，另开会话从未通过轮次继续 |
+| retry | 清除头发步骤并沿用 Step03、Step04，从前发重新开始 |
 
-本轮返回后，作者模型可读、KRA 可读取、当前发片及保护检查、合成导出、非空说明和完整交付检查都在通用 `checkedTurn` 中执行。检查失败时，同一会话最多追加两次修正回合，即首次制作加两次修正；仍失败则保留当前轮次，不标记完成、不派发下一轮。每次手动继续／恢复开始新的操作，重新计算这两次检查修正预算。上轮已通过后丢失产物会在派发前拦截，不自动重做此前已完成的发片；agent 明确返回 error 或调用异常也不等同于交付检查失败。
+旧版完成产物仍可读取。原生步骤完成需要四轮进度、累计快照、工作 KRA 和制作说明。全部轮次通过后若只缺外层完成标记，继续时补标记。
 
-若其余头发交付和 `next:"done"` 已保存，但进程在写 `.completed` 前中断，继续时只补全整个步骤的完成标记，不再派发 agent。已标记完成的步骤若轮次或交付不一致，会拒绝沿用。
-
-头发轮次进度使用 `version:2`，照已保存的轮次顺序继续。旧格式会报告不支持，原文件保留。
+## 后续旧版步骤
 
 头发全部轮次通过后，`step08_head-accessories` 使用独立的通用 step 会话和一份工作 KRA，从头发实际来源继承累计模型；不复用头发的制作 thread，也不新增模型配置项。agent 在 Krita 确认真实饰品、UUID、拆分与投影，再描边和显式注册，通过 edit 制作左右，不提供 fit。作者为 `accessories.json`；原生部件的 `partId` 属于 `head_accessories/`，level=accessory，节点 ID 可独立命名。已完成脸和头发的画稿、绑定、形变及相对顺序保护。预览包括已完成脸发和已注册饰品，未注册静态饰品不混入。
 

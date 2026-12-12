@@ -9,9 +9,14 @@ import { completeRun, exportCompletedRun } from '../export.ts';
 import { parseExportArguments } from '../export-run.ts';
 import { configureRun, acquireTaskLock } from '../state.ts';
 import { exportFixture } from './export-fixture.ts';
+import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { writeHeadMouseMapping } from '../../nine-axis/mouse-mapping.ts';
+import { loadStepSnapshot, saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { kraTaskPaths } from '../../shared/kra-paths.ts';
+import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
-import { nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
+import { headMouseMappingStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
 test('configured simulation publishes its maps alongside the mandatory mask in the export', async t => {
@@ -149,6 +154,25 @@ test('records naming the task through a symlinked runs root still export task-re
   assert.doesNotMatch(report, /!\[检查图\]/);
 });
 
+test('a standalone native mapping exports its authored form and rejects broken dependencies', async t => {
+  const f = await exportFixture(t);
+  const model = 'nine-axis/step03_angles/model', step = 'nine-axis/' + headMouseMappingStep;
+  await f.put(kraTaskPaths.characterShadowed, await readFile(contourKra));
+  await saveStepSnapshot(f.root, model, initialAngleSnapshot([24, 20], []));
+  await f.put(model + '/.completed', '');
+  await f.put('nine-axis/step03_angles/.completed', '');
+  await writeHeadMouseMapping(join(f.root, 'nine-axis'));
+  await f.put(step + '/.completed', '');
+  const output = join(f.base, 'mapped');
+  await exportCompletedRun({ name: f.name, dir: f.dir, output });
+  const snapshot = await loadStepSnapshot(output, step, []);
+  assert.ok(snapshot.forms.has(model + '/forms/head-xy.json'));
+  assert.equal(snapshot.vtube?.ParameterSettings.length, 2);
+  await assert.rejects(readFile(join(output, step, 'forms/head-xy.json')), { code: 'ENOENT' });
+  await rm(join(f.root, model, 'forms/head-xy.json'));
+  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'broken') }), /head-xy\.json/);
+});
+
 test(`a completed nine-axis route exports its actual models, textures, KRA and evidence without shadow naming requirements`, async t => {
   const jaw = 'step06_jaw-line';
   const f = await exportFixture(t), nine = join(f.root, 'nine-axis');
@@ -156,6 +180,7 @@ test(`a completed nine-axis route exports its actual models, textures, KRA and e
     await f.put(`nine-axis/${step}/deformers.json`, JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }));
   }
   for (const id of [...nineAxisSteps, ...nineAxisLegacyCornerSteps]) {
+    if (id === headMouseMappingStep) continue; // Legacy models predate the native mapping snapshot.
     for (const path of await stepDeliveries(nine, 'nine-axis', id)) {
       try { await readFile(path); } catch { await f.put(relative(f.root, path), path.endsWith('.kra') ? f.kra : path.endsWith('.png') ? f.png : path.endsWith('.json') ? '{}' : 'delivery'); }
     }

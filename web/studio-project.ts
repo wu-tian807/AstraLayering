@@ -3,15 +3,11 @@ import { lstat, open, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { cacheFileRevisions, previewFileHash } from '../.agents/skills/live2d-maker/shadow/preview-cache.ts';
 import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-artifacts.ts';
-import { nineAxisArtifacts } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
 import { safePath } from './files.ts';
-
-const rigVTubePath = (step: string) => step === posix.dirname(nineAxisArtifacts.headDeformers)
-  ? nineAxisArtifacts.headMouseMapping : posix.join(step, STEP_FILES.vtube);
 
 type Selection = { version: number; mode: 'mask' | 'normal-depth'; sourceKraHash: string; sourceColorHash: string };
 const previewModes = ['mask', 'normal-depth', 'mixed'] as const;
@@ -235,7 +231,7 @@ export async function studioProject(
       }
       [physics, vtube] = await Promise.all([
         file(posix.join(selectedStep, STEP_FILES.physics)),
-        file(rigVTubePath(selectedStep)),
+        file(posix.join(selectedStep, STEP_FILES.vtube)),
       ]);
     } catch (error) {
       rig = { ...rig, available: false, status: 'error', error: (error as Error).message };
@@ -254,7 +250,7 @@ export async function studioProject(
     } catch {
       // Individual step errors are surfaced when selected
     }
-    rigStepVTube[step] = step === selectedStep ? vtube : await file(rigVTubePath(step));
+    rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
 
   return {
