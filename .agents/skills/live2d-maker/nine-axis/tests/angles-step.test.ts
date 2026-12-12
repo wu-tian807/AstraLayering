@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, type TestContext } from 'node:test';
@@ -267,6 +267,19 @@ test('Step 04 writes full mouse mapping from the completed model branch without 
   assert.equal((await readStep(join(f.nine, headMouseMappingStep))).status, 'completed');
   assert.equal((await readStep(f.video)).status, 'absent');
   assert.equal(await readFile(parameters, 'utf8'), original);
+  const step = join(f.nine, headMouseMappingStep);
+  assert.deepEqual((await readdir(step)).sort(), ['.completed', 'deformers.json', 'parameters.json', 'vtube.json']);
+  const source = 'nine-axis/step03_angles/model/forms/head-xy.json';
+  const snapshot = await loadStepSnapshot(f.context.taskRoot, step, []);
+  assert.equal(snapshot.parameters.bindings[0].source, source);
+  assert.deepEqual([...snapshot.forms.keys()], [source]);
+  assert.deepEqual(snapshot.vtube, mapping);
+  await rm(join(step, 'deformers.json'));
+  await runWorkflow({ ...f.options, step: headMouseMappingStep }, deps);
+  assert.deepEqual((await loadStepSnapshot(f.context.taskRoot, step, [])).deformers, snapshot.deformers);
+  await writeFile(join(step, 'deformers.json'), JSON.stringify({ ...snapshot.deformers, axis: 88 }));
+  await assert.rejects(runWorkflow({ ...f.options, step: headMouseMappingStep }, deps), /step04.*deformers.json/);
+  assert.equal(JSON.parse(await readFile(join(step, 'deformers.json'), 'utf8')).axis, 88);
 });
 
 test('delivery checks reject missing, identity and folded primary deformations', async t => {

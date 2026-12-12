@@ -55,8 +55,6 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel('gpt-6.2-sol-low', 'fixture'));
   }
   assert.deepEqual(settings.stepModels.raster_step02, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
-  assert.deepEqual(settings.stepModels.nine_axis_head_pitch, settings.stepModels.nine_axis_head);
-  assert.deepEqual(settings.stepModels.nine_axis_head_corners, settings.stepModels.nine_axis_head);
   assert.equal(stepModelSlots.nine_axis_head_physics, 'nine_axis_head_physics');
   assert.deepEqual(settings.stepModels.nine_axis_head_physics, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
   assert.ok(!imageSteps().includes('nine_axis_head_physics'));

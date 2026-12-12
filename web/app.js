@@ -184,8 +184,8 @@ function applySnapshot(next) {
   stage.status=data.sections[index]?.status||'pending';
   const mark=steps=>steps.forEach(step=>{
    step.status=data.sections[index]?.states[step.id]||'pending';
-   if(index===6&&['step07_hair','step03_angles'].includes(step.id)) {
-    const progress=step.id==='step07_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
+   if(index===6&&['step05_hair','step03_angles'].includes(step.id)) {
+    const progress=step.id==='step05_hair'?data.sections[index]?.hair:data.sections[index]?.angles;
     if(progress) {
      step.rounds=Object.keys(progress.rounds).flatMap(id=>{
       const round=step.rounds.find(item=>item.id===id);
@@ -440,9 +440,16 @@ function stepNode(index,step,nested=false) {
 }
 function nineAxisContent(step) {
  const section=data.sections[6],report=section?.reports?.[step.id];
- let items=available(stepArtifacts[6][step.id]);
+ const original=section?.aliases?.[step.id];
+ const files=stepArtifacts[6][step.id]??[];
+ let items=available(original?files.map(item=>{
+  const path=item.path.replace('nine-axis/'+step.id+'/', 'nine-axis/'+original+'/');
+  return path.endsWith('/forms/hair-xy.json')
+   ?{...item,path:path.replace('hair-xy.json','hair-x.json'),label:'头发左右关键形'}
+   :{...item,path};
+ }):files);
  const preview=section?.previews?.[step.id];
- if((['step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
+ if((['step07_jaw-line','step05_hair','step06_head-accessories','step09_head-pitch','step10_head-angle-xy','step08_head-roll'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});

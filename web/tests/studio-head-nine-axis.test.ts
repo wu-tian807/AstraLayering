@@ -1,6 +1,7 @@
 import test from 'node:test';
+import type { StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/types.js';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
@@ -65,6 +66,33 @@ test('head visibility matches top-level components and excludes the neck from ev
 
   assert.equal(visibility.select('face-hair-accessories'), true);
   assert.equal(visibility.visibilityMap()?.get('clip'), true);
+});
+
+test('hair preview unlocks Y only when the four corners and both pitch poses are available', () => {
+  const layers = ['face', 'hair'].map(id => ({ id, name: id + '/part', uuid: id, visible: true }));
+  const controller = new HeadVisibility();
+  const poses = Object.fromEntries(['left', 'right', 'up', 'down', 'left-up', 'right-up', 'left-down']
+    .map(id => [id, { hair: {} }]));
+  const snapshot: StepSnapshot = {
+    canvas: [32, 32],
+    layers: layers.map((layer, order) => ({ ...layer, order, parentUuid: null, nodeType: 'paintlayer',
+      effectiveVisible: true, opacity: 1, effectiveOpacity: 1, blendMode: 'normal', alphaInherit: false, alphaInheritedFrom: [] })),
+    parameters: { version: 1, kind: 'parameters',
+      bindings: [{ id: 'hairXY', source: 'hair-xy', mode: 'primary', keyforms: {},
+        axes: ['ParamAngleX', 'ParamAngleY'].map(parameterId => ({ parameterId, keys: [-30, 0, 30] })) }],
+      parameters: ['ParamAngleX', 'ParamAngleY'].map(id => ({ id, min: -30, default: 0, max: 30 })) },
+    forms: new Map([['hair-xy', { version: 1, kind: 'form-group', id: 'hair-xy', poses }]]),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+  };
+  controller.update(layers, 'nine-axis/step05_hair', snapshot);
+  assert.equal(controller.locksParameter('ParamAngleY'), true);
+  controller.select('face');
+  assert.equal(controller.locksParameter('ParamAngleY'), false);
+  controller.select('face-hair');
+  poses['right-down'] = { hair: {} };
+  controller.update(layers, 'nine-axis/step05_hair', { ...snapshot });
+  assert.equal(controller.locksParameter('ParamAngleY'), false);
+  assert.equal(controller.constrainPose({ ParamAngleY: 20 }).ParamAngleY, 20);
 });
 
 test('head visibility supports nested groups and enables presets without a neck layer', () => {
@@ -297,17 +325,43 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   await studioPage.locator('#refresh-project').click();
   assert.equal(await studio.locator(active).getAttribute('data-head-visibility'), 'face-hair-accessories');
 
-  const hairStep = join(f.project, 'nine-axis', 'step07_hair');
+  const hairStep = join(f.project, 'nine-axis', 'step05_hair');
   const pendingStep = join(f.root, 'pending-hair');
   await cp(f.rigStep, pendingStep, { recursive: true, preserveTimestamps: true });
+  await rename(join(pendingStep, 'character.kra'), join(pendingStep, 'character-nine-axis.kra'));
+  const parametersPath = join(pendingStep, 'parameters.json');
+  const parameters = JSON.parse(await readFile(parametersPath, 'utf8'));
+  parameters.bindings[0].source = 'nine-axis/step03_angles/model/forms/head-xy.json';
+  await rm(join(pendingStep, 'forms/head-xy.json'));
+  parameters.bindings.push({ id: 'hairX', source: 'hair-x', mode: 'primary',
+    axes: [parameters.bindings[0].axes[0]], keyforms: { '0': 'left', '1': 'rest', '2': 'right' } });
+  await writeFile(parametersPath, JSON.stringify(parameters));
+  const hairForm = { cols: 1, rows: 1, points: [[1, 0], [33, 0], [1, 32], [33, 32]] };
+  await writeFile(join(pendingStep, 'forms', 'hair-x.json'), JSON.stringify({ version: 1, kind: 'form-group', id: 'hair-x',
+    poses: { left: { 'hair-1': hairForm }, right: { 'hair-1': hairForm } } }));
+  const mouseDir = join(f.project, 'nine-axis', 'step04_mouse-mapping');
+  await mkdir(mouseDir);
+  await writeFile(join(mouseDir, 'vtube.json'), JSON.stringify({ ParameterSettings: [] }));
+  await writeFile(join(pendingStep, 'vtube.json'), JSON.stringify({ ParameterSettings: [
+    { Input: 'MousePositionX', OutputLive2D: 'ParamAngleX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 0 },
+  ] }));
   const hairSnapshot = page.waitForResponse(response => response.url().includes('/api/studio/rig/snapshot?') &&
-    new URL(response.url()).searchParams.get('step') === 'nine-axis/step07_hair');
+    new URL(response.url()).searchParams.get('step') === 'nine-axis/step05_hair');
   await rename(pendingStep, hairStep);
   const response = await hairSnapshot;
   assert.ok(response.ok(), await response.text());
-  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step07_hair' }).waitFor(),
+  await Promise.all([flow.locator('[data-head-status]').filter({ hasText: 'step05_hair' }).waitFor(),
     studio.locator('[data-head-visibility="face-hair"][aria-pressed="true"]').waitFor()]);
   assert.equal(await flow.locator(active).getAttribute('data-head-visibility'), 'face-hair');
+  const status = await (await studioPage.request.get(`${url}/api/studio/project?folder=${encodeURIComponent(f.project)}`)).json();
+  assert.equal(status.rigStepVTube['nine-axis/step05_hair'].path, 'nine-axis/step05_hair/vtube.json');
+  assert.equal(status.rigStepVTube['nine-axis/step03_angles/model'].available, false);
+  assert.equal(status.vtube.path, 'nine-axis/step05_hair/vtube.json');
+  await studioPage.locator('[data-workspace="rig"]').click();
+  const pitch = studioPage.locator('[data-param-id="ParamAngleY"] input[type="range"]');
+  assert.equal(await pitch.isDisabled(), true, 'a hair combination supports the authored horizontal axis');
+  await studio.locator('[data-head-visibility="face"]').click();
+  assert.equal(await pitch.isEnabled(), true, 'the inherited face still exposes the full angle table');
   await studioPage.waitForFunction(() => (window as any).studioDiagnostics().layerStates.some((layer: any) =>
     layer.name === 'neck' && !layer.visible));
 

@@ -21,6 +21,26 @@ export const HEAD_VISIBILITY_PRESETS = [
 const COMPONENT_SET = new Set(HEAD_VISIBILITY_COMPONENTS);
 const presetIndex = id => HEAD_VISIBILITY_PRESETS.findIndex(preset => preset.id === id);
 
+function authoredHair(snapshot) {
+  const binding = snapshot?.parameters.bindings.find(item => item.id === 'hairXY' || item.id === 'hairX');
+  if (!binding) return null;
+  const group = snapshot.forms.get(binding.source);
+  const targets = new Set(Object.values(group?.poses ?? {}).flatMap(pose => Object.keys(pose)));
+  const parents = new Map(snapshot.deformers.deformers.map(deformer => [deformer.id, deformer.parent]));
+  const ids = new Set(snapshot.layers.filter(layer => {
+    for (let id = layer.uuid; id; id = parents.get(id) ?? snapshot.deformers.parents?.[id]) {
+      if (targets.has(id)) return true;
+    }
+    return false;
+  }).map(layer => normalizeLayerUuid(layer.uuid)));
+  const fullTurn = binding.axes.some(axis => axis.parameterId === 'ParamAngleY')
+    && ['left', 'right', 'up', 'down', 'left-up', 'right-up', 'left-down', 'right-down']
+      .every(pose => Object.keys(group?.poses?.[pose] ?? {}).length > 0);
+  const pitch = fullTurn ? undefined
+    : snapshot.parameters.parameters.find(spec => spec.id === 'ParamAngleY')?.default;
+  return { ids, pitch };
+}
+
 export function headVisibilityButtons() {
   return HEAD_VISIBILITY_PRESETS.map(({ id, label }) =>
     `<button type="button" class="head-visibility-btn" data-head-visibility="${id}" aria-pressed="false" disabled>${label}</button>`).join('');
@@ -38,15 +58,25 @@ export class HeadVisibility {
     this.presets = [];
     this.activeId = null;
     this.automaticId = null;
+    this.snapshot = null;
+    this.hair = null;
+    this.readyHair = new Set();
   }
 
-  update(layers, stepDir) {
-    if (this.layers !== layers) {
+  update(layers, stepDir, snapshot = null) {
+    if (this.layers !== layers || this.snapshot !== snapshot) {
+      this.snapshot = snapshot;
+      this.hair = authoredHair(snapshot);
       this.layers = layers;
-      this.presets = analyzeHeadVisibility(layers).presets;
+      const analyzed = analyzeHeadVisibility(layers, this.hair?.ids);
+      this.presets = analyzed.presets;
+      this.readyHair = analyzed.byComponent.get('hair');
     }
     const step = Number(/^nine-axis\/step(\d\d)_/.exec(stepDir)?.[1]);
-    const limit = step >= 8 ? 2 : step >= 7 ? 1 : step >= 3 ? 0 : -1;
+    // Historical step05_angle-xy and step07_hair share numbers with unrelated new stages.
+    const limit = /\/step\d{2}_hair$/.test(stepDir) ? 1
+      : /\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8 || stepDir?.endsWith('/step07_jaw-line')
+        ? 2 : step >= 3 ? 0 : -1;
     const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;
     const previous = this.automaticId;
     const lostSelection = this.activeId && !this.presets.some(preset => preset.available && preset.id === this.activeId);
@@ -64,6 +94,15 @@ export class HeadVisibility {
 
   toggle(id) {
     return this.select(id === this.activeId ? null : id);
+  }
+
+  locksParameter(id) {
+    if (id !== 'ParamAngleY' || this.hair?.pitch === undefined || this.activeId === 'face') return false;
+    return this.layers.some(layer => layer.visible !== false && this.readyHair.has(layer.id));
+  }
+
+  constrainPose(params) {
+    return this.locksParameter('ParamAngleY') ? { ...params, ParamAngleY: this.hair.pitch } : params;
   }
 
   visibilityMap(baseline = null) {
@@ -132,13 +171,13 @@ export function classifyHeadComponent(layer, byId = null) {
  * Inspect layers and determine which head visibility presets have all required
  * components present. Any preset missing even one required component is disabled.
  */
-export function analyzeHeadVisibility(layers = []) {
+export function analyzeHeadVisibility(layers = [], authoredHairIds) {
   const list = Array.isArray(layers) ? layers : [];
   const byId = new Map(list.map(layer => [layer.id, layer]));
   const byComponent = new Map(HEAD_VISIBILITY_COMPONENTS.map(comp => [comp, new Set()]));
   for (const layer of list) {
     const comp = classifyHeadComponent(layer, byId);
-    if (comp) byComponent.get(comp).add(layer.id);
+    if (comp && (comp !== 'hair' || !authoredHairIds || authoredHairIds.has(layerVisibilityKey(layer)))) byComponent.get(comp).add(layer.id);
   }
   const presets = HEAD_VISIBILITY_PRESETS.map(preset => {
     const missing = preset.components.filter(comp => byComponent.get(comp).size === 0);

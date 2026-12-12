@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { taskDirectory, resolveRunsDirectory } from '../shared/paths.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
-import { rangeSummary, requireStepInputs, runSection } from '../shared/step-section.ts';
+import { hasFile, rangeSummary, requireStepInputs, runSection } from '../shared/step-section.ts';
 import { includesStep, resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
 import { AgentDispatcher, type AgentResult, type AgentTask } from '../shared/agents/dispatcher.ts';
@@ -20,10 +20,10 @@ import { angleScale } from './angles.ts';
 import { beginStep, completeStep, readStep, type ChainStep } from '../shared/step-chain.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import type { AgentStep, Harness } from '../shared/agents/models.ts';
-import { headCouplingStep, headMouseMappingStep, headPhysicsStep, headRollStep, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
+import { headHairStep, legacyHairStep, headModels, hairYawRounds, headMouseMappingStep, nativeNineAxisSteps, nineAxisSteps, nineAxisProgressSteps } from '../shared/nine-axis.ts';
 import { ensureFFmpeg, ffmpegEnvironment } from '../shared/ffmpeg.ts';
 import { createFrameTool } from '../shared/tools/extract_video_frame/index.ts';
-import { missingDeliveries } from '../shared/step-deliveries.ts';
+import { missingDeliveries, nativeHairSaved } from '../shared/step-deliveries.ts';
 import { requireVideoApi } from '../shared/video.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
 import type { Bbox } from '../shared/deformer/types.js';
@@ -31,13 +31,21 @@ import { readRig } from '../shared/tools/rig-context.ts';
 import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, createEditFormTool,
   createFitFormTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
-import { angleModelStep, protectNextAngleRound, readAcceptedAngles, seedAngleModel,
+import { angleModelStep, protectNextAngleRound, readAcceptedAngles, readAngleSnapshot, seedAngleModel,
   verifyAngleProtection, verifyAngleRound, verifyAngleTable } from './angles-step.ts';
 import { writeHeadMouseMapping } from './mouse-mapping.ts';
 import { angleRoundLabel, angleRounds, completeAngleRound, readAngleProgress } from './angle-progress.ts';
 import { createEditAngleKeyformsTool } from './tools/edit-angle-keyforms.ts';
 import { angleArtwork } from './angle-artwork.ts';
 import { readOptionalJson } from './internal.ts';
+import { migrateHairDirectory } from './hair-migration.ts';
+import { completeHairRound, hairCallName, isYawRound, hairRounds, readHairState, saveHairPlan } from './hair-progress.ts';
+import { prepareHairRound, prepareHairSnapshot } from './hair-step.ts';
+import { createKritaRigExporter } from '../shared/deformer/materials.ts';
+import { STEP_FILES } from '../shared/deformer/snapshot.js';
+import { kritaRecordFile, SectionKrita } from '../shared/krita/section-krita.ts';
+import { createKritaTool } from '../shared/krita/tool.ts';
+import { checkKrita } from '../shared/raster/krita.ts';
 export { requireVideoApi } from '../shared/video.ts';
 
 export const help = `nine-axis — 头部九轴
@@ -48,15 +56,13 @@ step01_video：直接读取上游 KRA，裁切正面参考并生成 left/up/down
 step02_frames：从视频提取并选择单轴参考帧。
 step03_angles：同一个 agent 制作左右转头、抬头、低头和整个 headXY 二维参数表。
 step04_mouse-mapping：按已完成模型的 X/Y 参数范围生成全幅鼠标映射。
+step05_hair：继承 Step04。先做前发、侧发、后发、其余头发左右转面，再在同一会话做整头发抬头、低头和二维斜角。
 以下建模、物理及联动步骤正在迁移，暂不可用。
-step06_jaw-line：完成下颌与固定脖子连接，交付脸部＋五官九轴的中间成果。
-step07_hair：left/right，Y=0；同一 KRA、同一会话，依次制作并保存前发、侧发、后发、其余头发与整体协调。
-step08_head-accessories：基于已完成脸发制作 head_accessories 的 left/right，Y=0，连同关联投影检查最终遮挡。
-step09_head-pitch：从完整左右结果并发制作整个头部的 up/down；两个独立上下文，完成后由程序合并。可用 --step step09_head-pitch/up 或 down 选择分支。
-step10_head-angle-xy：在已有完整左右、上下的基础上，一个持续会话统一调整整个头部四角。
-step11_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
-step12_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
-step13_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数与平滑曲线。
+step06_head-accessories：接续已完成的脸和头发制作头饰。
+step07_jaw-line：完成下颌与固定脖子连接。
+step08_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的 Z 轴倾斜。
+step09_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
+step10_head-coupling：按角色气质配置头部 X/Y → Z 次级联动参数与平滑曲线。
 部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step01_video/references/angles.json。
 `;
 
@@ -137,6 +143,7 @@ type NineAxisDependencies = {
   generate?: GenerateVideo;
   frameAgent?: Agents;
   angleAgent?: Agents;
+  hairAgent?: Agents;
   angleRig?: Pick<RigToolContext, 'exporter'>;
   viewFramesHead?: FramesHead;
   resolveInput?: (name: string, root: string) => Promise<TurnInput>;
@@ -146,9 +153,11 @@ const orderedSteps = nineAxisSteps.map(id => ({ id, number: stepNumber(id)! }));
 const stepOrders = orderedSteps.map(step => step.number);
 
 function selectNineAxisSteps(options: Pick<NineAxisOptions, 'step' | 'selection'>) {
-  const [target] = options.step?.split('/') ?? [];
-  const range = resolveStepRange(nineAxisSteps, options.selection, stepOrders);
-  const available = range || target ? orderedSteps : orderedSteps.slice(0, nineAxisSteps.indexOf(headMouseMappingStep) + 1);
+  const canonical = (step?: string) => step === legacyHairStep ? headHairStep : step;
+  const [target] = canonical(options.step)?.split('/') ?? [];
+  const range = resolveStepRange(nineAxisSteps, { fromStep: canonical(options.selection?.fromStep),
+    toStep: canonical(options.selection?.toStep) }, stepOrders);
+  const available = range || target ? orderedSteps : orderedSteps.filter(step => nativeNineAxisSteps.includes(step.id));
   const selected = available.filter(step => target ? step.id === target : includesStep(range, step.number));
   return { target, range, selected };
 }
@@ -158,26 +167,27 @@ export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'sel
   return selectNineAxisSteps(options).selected.some(({ id }) => id === frameStep);
 }
 
-const migratingSteps = new Set([
-  'step06_jaw-line', 'step07_hair',
-  'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy',
-  headRollStep, headPhysicsStep, headCouplingStep,
-]);
+const migratingSteps = new Set<string>(nineAxisSteps.filter(id => !nativeNineAxisSteps.includes(id)));
 const migrationError = (step: string) => new Error(`头部九轴步骤 ${step} 正在向 Cubism 原生原语迁移，暂不可用`);
 type StepHandler = (step: ChainStep) => Promise<void>;
 
 export async function runWorkflow(options: NineAxisOptions, dependencies: NineAxisDependencies = {}): Promise<string> {
-  if (options.step && !nineAxisProgressSteps.includes(options.step)) throw Error('--step 须为已定义的九轴步骤或分支');
+  if (options.step && options.step !== legacyHairStep && !nineAxisProgressSteps.includes(options.step)) throw Error('--step 须为已定义的九轴步骤或分支');
   const { target, range, selected } = selectNineAxisSteps(options);
   const selectedIds = selected.map(step => step.id);
   const requested = selectedIds.length === 1 ? selectedIds[0] : undefined;
-  // Mouse mapping depends directly on the saved model, including older runs.
-  const singleStep = target ?? (requested && (migratingSteps.has(requested) || requested === headMouseMappingStep) ? requested : undefined);
-  const steps = singleStep ? selected : range ? orderedSteps : selected;
+  // Single native model steps check their declared predecessor, even when the task has no video history.
+  const singleStep = target ?? (requested && (migratingSteps.has(requested) || requested === headMouseMappingStep || requested === headHairStep) ? requested : undefined);
+  // A range over native stages skips retired directories such as the old jaw step.
+  const steps = !singleStep && range ? orderedSteps.filter(step => nativeNineAxisSteps.includes(step.id)) : selected;
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
   const root = resolveRunsDirectory(options.dir), progress = options.progress ?? (() => {}), task = taskDirectory(options.name, root), directory = join(task, 'nine-axis');
   const videos = join(directory, 'step01_video'), frames = join(directory, 'step02_frames');
   const angleModel = join(directory, angleModelStep);
+  if (!singleStep && range) {
+    const unavailable = selectedIds.find(id => migratingSteps.has(id) && (stepNumber(id) === range.from || stepNumber(id) === range.to));
+    if (unavailable) throw migrationError(unavailable);
+  }
   if (singleStep && migratingSteps.has(singleStep)) {
     const id = options.step ?? singleStep;
     if ((await readStep(join(directory, id))).status === 'completed') return 'nine-axis 已完成（沿用已有结果）';
@@ -229,23 +239,40 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   };
   const checkCompletedAngleModel = async () => {
     await checkDelivery(angleModelStep);
+    await readAngleSnapshot(task);
     if ((await readAngleProgress(angleModel, true)).next !== 'done') throw Error('模型轮次尚未全部通过，请恢复进度记录或重试模型分支。');
+  };
+  // Face and hair use the same reference coordinates and native-image scope.
+  // A new turn only accepts images registered by that turn's generator.
+  const contourTools = async (scope: RigToolContext, role: 'nine_axis_head' | 'nine_axis_head_hair',
+    direction: 'left' | 'up' | 'down', size: [number, number]) => {
+    const { stepDir } = scope;
+    const box = (await readOptionalJson(join(videos, 'crop.json')))?.box as Box | undefined;
+    const defaultCrop: Bbox = box ? [box.x, box.y, box.x + box.size, box.y + box.size] : [0, 0, ...size];
+    const canvas = { width: defaultCrop[2] - defaultCrop[0], height: defaultCrop[3] - defaultCrop[1] };
+    const reference = join(frames, direction + '.png'), observationDirectory = join(stepDir, 'observations');
+    const previewTool = createSvgPreviewTool({ directory: stepDir, canvas, reference, observationDirectory, referenceAlignment: 'canvas' });
+    const imagegen = imageGenerationTool(environment, role, stepDir);
+    const nativeImages = new Set<string>();
+    const tools = [
+      createTraceAlphaContourTool({ taskRoot: task, stepDir, defaultCrop, rigContext: scope, nativeImages }),
+      createEditContourSvgTool({ taskRoot: task, stepDir, canvas, reference, observationDirectory, previewTool }),
+      previewTool, ...(imagegen ? [imagegen] : []),
+    ];
+    const onImageSaved: AgentTask['onImageSaved'] = async ({ savedPath }) => { nativeImages.add(savedPath); };
+    return { tools, onImageSaved };
   };
   const runAngleModel = async () => {
     const { status } = await readStep(angleModel);
     if (status === 'completed') return checkCompletedAngleModel();
     const prompts = anglePrompts(), saved = await readAngleProgress(angleModel);
-    const cropFile = join(videos, 'crop.json');
     const context: RigToolContext = { taskRoot: task, stepDir: angleModel, kraPath: await angleArtwork(task),
-      krita: options.krita, writableForms: ['head-xy'], ...dependencies.angleRig };
+      krita: options.krita, writableForms: headModels.stage(angleModelStep).writableForms, ...dependencies.angleRig };
     await beginStep(angleModel, status);
     if (saved.next !== 'done') {
       if (saved.next !== 'xy') await requireStepInputs(angleModelStep, frames, [`${saved.next}.png`]);
       if (!dependencies.angleAgent) await preflightAgentSteps(environment, ['nine_axis_head'], { runsRoot: root, progress, env: environment.env });
-      const snapshot = saved.completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, cropFile);
-      const box = (await readOptionalJson(cropFile))?.box as Box | undefined;
-      const defaultCrop: Bbox = box ? [box.x, box.y, box.x + box.size, box.y + box.size] : [0, 0, ...snapshot.canvas];
-      const canvas = { width: defaultCrop[2] - defaultCrop[0], height: defaultCrop[3] - defaultCrop[1] };
+      const snapshot = saved.completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
       const observationDirectory = join(angleModel, 'observations');
       const formTools = (scope: RigToolContext) => [
         createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope), createViewRigTool(scope),
@@ -266,17 +293,11 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           verifyAngleProtection((await readRig(context)).snapshot, id, accepted);
           const scope: RigToolContext = { ...context, assertEdit: next => verifyAngleProtection(next, id, accepted) };
           await requireStepInputs(angleModelStep, frames, [id + '.png']);
-          const reference = join(frames, id + '.png');
-          const previewTool = createSvgPreviewTool({ directory: angleModel, canvas, reference, observationDirectory, referenceAlignment: 'canvas' });
-          const imagegen = imageGenerationTool(environment, 'nine_axis_head', angleModel);
-          const nativeImages = new Set<string>();
-          const tools = [...formTools(scope), createEditDeformerTool(scope), createTraceAlphaContourTool({ taskRoot: task, stepDir: angleModel, defaultCrop, rigContext: scope, nativeImages }),
-            createEditContourSvgTool({ taskRoot: task, stepDir: angleModel, canvas, reference, observationDirectory, previewTool }),
-            createEditAngleKeyformsTool(scope, { allowedAxis: id === 'left' ? 'x' : 'y', direction: id }),
-            previewTool, ...(imagegen ? [imagegen] : [])];
+          const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', id, snapshot.canvas);
+          const tools = [...formTools(scope), createEditDeformerTool(scope),
+            createEditAngleKeyformsTool(scope, { allowedAxis: id === 'left' ? 'x' : 'y', direction: id }), ...contours];
           await runAgentTurn(runner, directory, angleModel, {
-            ...turn, tools,
-            onImageSaved: async ({ savedPath }) => { nativeImages.add(savedPath); },
+            ...turn, tools, onImageSaved,
             async verify() {
               const checked = await verifyAngleRound(context, id, accepted);
               if (id !== 'down') await protectNextAngleRound(context, checked, id === 'left' ? 'up' : 'down');
@@ -286,9 +307,96 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         commit: round => completeAngleRound(angleModel, round.id),
       }));
     }
-    await checkDelivery(angleModelStep);
+    await checkCompletedAngleModel();
     options.signal?.throwIfAborted();
     await completeStep(angleModel);
+  };
+  if (!options.dryRun && selectedIds.includes(headHairStep)) await migrateHairDirectory(directory);
+  const hairKnowledge = () => stepKnowledge('nine-axis', headHairStep);
+  const hairDirectory = join(directory, headHairStep);
+  let mapping: Awaited<ReturnType<typeof writeHeadMouseMapping>> | undefined;
+  const ensureMapping = async () => {
+    mapping ??= await writeHeadMouseMapping(directory);
+    await checkDelivery(headMouseMappingStep);
+    return mapping;
+  };
+  const prepareHair = async (mode: 'start' | 'resume' | 'verify') => {
+    if ((await readStep(join(directory, headMouseMappingStep))).status !== 'completed') {
+      throw Error('头发制作需要已完成的 Step04 鼠标映射。');
+    }
+    const { snapshot, artwork } = await ensureMapping();
+    return prepareHairSnapshot(task, snapshot, artwork, mode);
+  };
+  const checkCompletedHair = async (mode: 'resume' | 'verify') => {
+    // Legacy markers alone did not imply a native snapshot.
+    if (mode === 'resume' && !await nativeHairSaved(directory)) return;
+    await prepareHair(mode);
+    await checkDelivery(headHairStep);
+    const saved = await readHairState(hairDirectory);
+    if (saved?.progress.next !== 'done' || saved.progress.completed.join() !== hairRounds.join()) {
+      throw Error('头发轮次尚未全部通过。');
+    }
+  };
+  const hairPrompts = () => {
+    const rounds = hairKnowledge().rounds('main');
+    if (rounds.length !== hairRounds.length || rounds.some((r, i) => i && r.id !== hairRounds[i])) {
+      throw Error('头发先验须依次包含左右四轮、抬头、低头和二维斜角。');
+    }
+    return hairRounds.map((id, index) => ({ ...rounds[index], id }));
+  };
+  const runHair = async () => {
+    const initial = await readHairState(hairDirectory);
+    const completed = initial?.progress.completed ?? [];
+    if (initial?.progress.next === 'done' && completed.length === hairRounds.length) return checkCompletedHair('resume');
+    const plan = initial?.plan ?? hairPrompts();
+    const extend = plan.length === hairYawRounds.length;
+    const rounds = extend ? [...plan, ...hairPrompts().slice(hairYawRounds.length)] : plan;
+    if (rounds.map(r => r.id).join() !== hairRounds.join()) throw Error('头发轮次顺序不完整，请核对原有进度。');
+    if (completed.length < hairYawRounds.length) await requireStepInputs(headHairStep, frames, ['left.png']);
+    const hair = await prepareHair(initial?.progress.completed.length ? 'resume' : 'start');
+    const role = 'nine_axis_head_hair';
+    const executable = dependencies.hairAgent ? options.krita ?? '' : (await checkKrita(options.krita ?? '', environment.env)).executable;
+    if (!dependencies.hairAgent) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+    const instance = new SectionKrita({ section: directory, krita: executable, env: environment.env,
+      record: join(directory, kritaRecordFile) });
+    const exporter = dependencies.angleRig?.exporter ?? createKritaRigExporter(task, () => executable, () => {}, instance);
+    try {
+      if (!dependencies.hairAgent) await instance.reserve(options.signal, progress);
+      const context: RigToolContext = { ...hair, exporter };
+      if (!initial?.plan || extend) await saveHairPlan(hairDirectory, rounds, completed);
+      await withStepSession(dependencies.hairAgent ?? agents(), directory, headHairStep, runner => runContinuation({
+        rounds, completed, signal: options.signal,
+        async run(round) {
+          if (round.id === 'up' || round.id === 'down') await requireStepInputs(headHairStep, frames, [round.id + '.png']);
+          const { scope, canvas, shown, verify } = await prepareHairRound(context, round.id);
+          const view = createViewRigTool(scope);
+          const direction = round.id === 'up' || round.id === 'down' ? round.id : 'left';
+          const contour = round.id === 'xy' ? undefined : await contourTools(scope, role, direction, canvas);
+          const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
+            createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope),
+            ...(isYawRound(round.id) ? [createEditDeformerTool(scope)] : []), ...(contour?.tools ?? []), {
+              ...view,
+              async execute(value: unknown, signal: AbortSignal) {
+                const args = value as { only?: string[]; frames?: { params?: Record<string, number> }[] } | null;
+                if (isYawRound(round.id) && Array.isArray(args?.frames) && args.frames.some(frame => (frame?.params?.ParamAngleY ?? 0) !== 0)) {
+                  throw Error('头发制作预览使用 Y=0。');
+                }
+                return view.execute({ ...args, only: args?.only ?? [...shown] }, signal);
+              },
+            }];
+          // Native image generation is granted by name independently of dynamic tools.
+          const onlyTools = isYawRound(round.id) ? undefined
+            : [...new Set([...tools.map(tool => tool.name), ...(contour ? ['imagegen'] : [])])];
+          await runAgentTurn(runner, directory, hairDirectory, { step: role, knowledge: headHairStep,
+            name: hairCallName(round.id), onlyTools, onImageSaved: contour?.onImageSaved,
+            checks: join(hairDirectory, 'checks', round.id), tools, verify,
+            prompt: hairKnowledge().render('main', {}, { taskRoot: task, round }) }, options.signal);
+        },
+        commit: round => completeHairRound(hairDirectory, round.id),
+      }));
+    } finally {
+      await instance.release();
+    }
   };
   const stepHandlers: Record<string, StepHandler> = {
     async 'step01_video'() {
@@ -313,25 +421,38 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     },
     async [headMouseMappingStep]() {
       if (options.dryRun) return preview('按 Step 03 的参数范围生成鼠标 X/Y 到头部 X/Y 的全幅映射');
-      await writeHeadMouseMapping(directory);
+      await ensureMapping();
       summary = `nine-axis/${headMouseMappingStep} 已完成：鼠标 X/Y 映射`;
+    },
+    async [headHairStep]() {
+      if (options.dryRun) return preview(hairPrompts().map(round => hairKnowledge().render('main', {}, { taskRoot: task, round })).join('\n\n'));
+      await runHair();
+      summary = `nine-axis/${headHairStep} 已完成：头发九轴`;
     },
   };
   const plan = await runSection({ directory, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
     async finished(step) {
-      if (step.id !== 'step03_angles') await checkDelivery(step.id);
+      if (step.id === headHairStep) await checkCompletedHair('verify');
+      else if (step.id !== 'step03_angles') await checkDelivery(step.id);
       return true;
     },
     async step(step, status) {
       if (status === 'completed') {
-        if (step.id === headMouseMappingStep && !options.dryRun) await checkDelivery(step.id);
+        if (step.id === headMouseMappingStep && !options.dryRun) await ensureMapping();
         if (step.id === 'step03_angles' && !options.dryRun) await checkCompletedAngleModel();
+        if (step.id === headHairStep && !options.dryRun) await checkCompletedHair('resume');
         return;
       }
       if (migratingSteps.has(step.id)) throw migrationError(step.id);
       return () => stepHandlers[step.id](step);
     },
   });
+  // The Step04 completion marker must be visible before a downstream repair.
+  // A targeted mapping run never dispatches hair production.
+  if (singleStep === headMouseMappingStep && !options.dryRun && await nativeHairSaved(directory) &&
+      await hasFile(join(hairDirectory, STEP_FILES.parameters)) && await hasFile(join(hairDirectory, STEP_FILES.deformers))) {
+    await prepareHair('resume');
+  }
   return range && !options.dryRun ? `${summary}\n${rangeSummary(plan)}` : summary;
 }
 

@@ -1,7 +1,9 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { readStep, type StepStatus } from '../shared/step-chain.ts';
-import { missingDeliveries, stepDeliveries } from '../shared/step-deliveries.ts';
+import { missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
+import { equalJson } from '../shared/deformer/mutate.js';
+import { readStepTable, STEP_FILES } from '../shared/deformer/snapshot.js';
 import { fromTaskPath, taskRootOf } from '../shared/task-paths.ts';
 import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
@@ -10,7 +12,8 @@ import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByP
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
-import { headCouplingStep, headMouseMappingStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { migrateHairDirectory } from '../nine-axis/hair-migration.ts';
+import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headCouplingStep, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -39,7 +42,7 @@ const itemSteps: readonly string[] = [partSteps.outline, partSteps.children];
 const headPitchStep = 'step09_head-pitch';
 export function validStepId(section: SectionId, id: string): boolean {
   if (typeof id !== 'string' || !id.split('/').every(safeSegment)) return false;
-  if (section === 'nine-axis') return nineAxisProgressSteps.includes(id);
+  if (section === 'nine-axis') return nineAxisProgressSteps.includes(id) || legacyHeadArtifacts.some(step => step === id) || nineAxisPitchSteps.includes(id);
   const [step, ...items] = id.split('/'), item = items.join('/');
   if (!stepPattern.test(step)) return false;
   if (!partSections.includes(section)) return !items.length;
@@ -54,7 +57,7 @@ export const sectionRoot = (directory: string, section: SectionId): string => jo
 // particular, agent CLI data and step workspaces are not step directories.
 function containsStep(section: SectionId, path: string): boolean {
   if (section === 'nine-axis') {
-    return nineAxisProgressSteps.some(id => id.startsWith(path + '/'));
+    return [...nineAxisProgressSteps, ...nineAxisPitchSteps].some(id => id.startsWith(path + '/'));
   }
   if (!partSections.includes(section)) return false;
   const [step, ...items] = path.split('/');
@@ -106,7 +109,11 @@ export async function applyStepAction(options: Pick<TaskOptions, 'name' | 'dir'>
     }
     const root = sectionRoot(directory, section);
     if (whole) return `${section}：保留全部产物，下次运行续跑。`;
-    return await actOnStep(root, section, options.step, options.action as StepAction);
+    if (section === 'nine-axis' && (options.step === legacyHairStep || headModelSteps.some(id => id === options.step)
+      || options.step === 'step03_angles')) await migrateHairDirectory(root);
+    const step = section === 'nine-axis' && options.step === legacyHairStep &&
+      (await readStep(join(root, legacyHairStep))).status === 'absent' ? headHairStep : options.step;
+    return await actOnStep(root, section, step, options.action as StepAction);
   } finally { await release(); }
 }
 
@@ -133,12 +140,25 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         continue;
       }
       const root = sectionRoot(directory, section);
+      if (section === 'nine-axis' && (options.section || route.to === 'nine-axis')) await migrateHairDirectory(root);
       const steps = await listSteps(root, section);
       const clearedRoles = new Set<PartSessionRole>();
       const pitchRunning = section === 'nine-axis' && steps.some(step => step.id === headPitchStep && step.status === 'running');
       const selected = steps.filter(step => stepNeedsRecovery(step, action)
         || pitchRunning && nineAxisPitchSteps.includes(step.id) && step.status !== 'completed');
       for (const step of selected) {
+        // A missing inherited table is repaired on the next normal run.
+        // Only an explicit retry should discard the authoring session for it.
+        const model = section === 'nine-axis' && headModelSteps.find(id => step.id === id);
+        if (model && action === 'retry' && step.status === 'completed' && step.missing?.length) {
+          const stage = headModels.stage(model);
+          const inherited = (['vtube', 'physics'] as const).filter(key => !stage.writes.includes(key))
+            .map(key => model + '/' + STEP_FILES[key]);
+          if (stage.previous && step.missing.every(path => inherited.includes(path))) {
+            messages.push(model + ' 已保留，续跑时补齐继承的映射或物理文件。');
+            continue;
+          }
+        }
         if (section === 'nine-axis' && step.id === 'step03_angles' && selected.some(child => child.id.startsWith(step.id + '/'))) continue;
         if (section === 'nine-axis' && step.id === headPitchStep && selected.some(child => nineAxisPitchSteps.includes(child.id))) continue;
         if (action === 'retry' && (await readStep(join(root, step.id))).status === 'absent') continue;
@@ -227,19 +247,44 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   const outside = outputs.filter(path => !within(root, path));
   if (outside.length) throw new Error(`${step} 的产物在管线目录之外（${outside.join('、')}），不能在此重试。`);
   for (const path of outputs) await rm(path, { force: true });
-  if (section === 'nine-axis' && (step === 'step10_head-angle-xy' || step === headRollStep || step === headPhysicsStep)) {
-    if (step === 'step10_head-angle-xy') await rm(join(root, headRollStep), { recursive: true, force: true });
-    if (step !== headPhysicsStep) {
-      await rm(join(root, headPhysicsStep), { recursive: true, force: true });
-      await rm(join(root, 'agents', 'steps', headPhysicsStep), { recursive: true, force: true });
-      await clearAgentAttempts(root, join(root, headPhysicsStep));
+  if (section === 'nine-axis') {
+    // Invalidate the tail belonging to the selected generation only.
+    const tail = [headRollStep, headPhysicsStep, headCouplingStep] as const;
+    const historical = ['step10_head-angle-xy', ...tail.map(id => legacyHeadSteps[id])];
+    const order: readonly string[] = historical.includes(step) ? historical : tail;
+    const index = order.indexOf(step);
+    if (index >= 0) for (const id of order.slice(index + 1)) {
+      await rm(join(root, id), { recursive: true, force: true });
+      await rm(join(root, 'agents', 'steps', id), { recursive: true, force: true });
+      await clearAgentAttempts(root, join(root, id));
     }
-    await rm(join(root, headCouplingStep), { recursive: true, force: true });
-    await rm(join(root, 'agents', 'steps', headCouplingStep), { recursive: true, force: true });
-    await clearAgentAttempts(root, join(root, headCouplingStep));
   }
-  if (section === 'nine-axis' && step === 'step03_angles/model') {
-    await rm(join(root, headMouseMappingStep), { recursive: true, force: true });
+  const model = section === 'nine-axis' && headModelSteps.find(id => id === step);
+  if (model) {
+    const stage = headModels.stage(model);
+    const downstream = headModelSteps.slice(headModelSteps.indexOf(model) + 1);
+    if (stage.writableForms.length || !stage.previous || stage.artwork !== stage.previous.artwork) {
+      // Replacing authored geometry invalidates every dependent native snapshot.
+      for (const id of downstream.toReversed()) {
+        if ((await readStep(join(root, id))).status !== 'absent' && await nativeHeadStep(root, id)) {
+          await actOnStep(root, section, id, 'retry');
+        }
+      }
+    } else {
+      // A mapping/physics retry invalidates only proven copies up to the next writer.
+      const task = taskRootOf(root);
+      for (const key of stage.writes) {
+        for (const id of downstream) {
+          const later = headModels.stage(id);
+          if (later.writes.includes(key)) break;
+          if (!await nativeHeadStep(root, id)) continue;
+          const inherited = await readStepTable(task, later.path, key);
+          if (inherited !== undefined && equalJson(inherited, await readStepTable(task, stage.path, key))) {
+            await rm(join(root, id, STEP_FILES[key]));
+          }
+        }
+      }
+    }
   }
   await rm(stepDirectory, { recursive: true, force: true });
   await rm(join(root, 'agents', 'steps', step), { recursive: true, force: true });

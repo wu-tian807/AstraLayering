@@ -76,3 +76,7 @@ demos/pink-doll/** -text whitespace=cr-at-eol,-blank-at-eof
 
 # Preserve the workflow export bytes recorded in the Black Pink Doll manifest.
 demos/black-pink-doll/** -text
+
+# Preserve byte-for-byte checksums of the independent historical model exports.
+demos/black-pink-doll-old/** -text
+demos/pink-doll-old/** -text

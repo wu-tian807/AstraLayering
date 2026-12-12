@@ -221,11 +221,22 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(evaluateRig(built.snapshot, { ParamAngleX: 0, ParamAngleY: 0 }).drawables.length, 1);
   await writeFile(join(f.project, step, '.completed'), '');
   await writeHeadMouseMapping(join(f.project, 'nine-axis'));
-  const mapped = await studioProject(f.project, 'demo', f.dir, undefined, step);
-  assert.equal(mapped.rig.version, after.rig.version);
+  const original = await studioProject(f.project, 'demo', f.dir, undefined, step);
+  assert.equal(original.rig.version, after.rig.version);
+  assert.equal(original.vtube.available, false);
+  assert.equal(original.rigStepVTube[step].path, step + '/vtube.json');
+  const mapped = await studioProject(f.project, 'demo', f.dir);
+  assert.equal(mapped.rig.stepDir, 'nine-axis/step04_mouse-mapping');
+  assert.equal(mapped.files.document.path, kraTaskPaths.characterShadowed);
+  assert.ok(mapped.rig.version?.includes(step + '/forms/head-xy.json'));
   assert.equal(mapped.vtube.path, nineAxisArtifacts.headMouseMapping);
   assert.equal(mapped.vtube.available, true);
-  assert.equal(mapped.rigStepVTube[step].version, mapped.vtube.version);
+  assert.equal(mapped.rigStepVTube['nine-axis/step04_mouse-mapping'].version, mapped.vtube.version);
+  assert.equal((await materials.get(f.project, 'nine-axis/step04_mouse-mapping')).snapshot.vtube?.ParameterSettings.length, 2);
+  await rm(join(f.project, nineAxisArtifacts.headMouseMapping));
+  const withoutMapping = await studioProject(f.project, 'demo', f.dir);
+  assert.notEqual(withoutMapping.rig.version, mapped.rig.version);
+  assert.equal(withoutMapping.vtube.available, false);
 });
 
 test('Studio and Cubism export select the same step03_angles/model and KRA while preserving export completion gate', async t => {

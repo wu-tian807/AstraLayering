@@ -33,10 +33,15 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step06_jaw-line','step07_hair','step08_head-accessories','step09_head-pitch','step10_head-angle-xy','step11_head-roll','step12_head-physics','step13_head-coupling']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_jaw-line','step08_head-roll','step09_head-physics','step10_head-coupling']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
-  const [, , angles, mapping, , hair, , pitch, corners] = steps;
-  assert.deepEqual(stepArtifacts[6][mapping.id].map(item => item.path), ['nine-axis/step04_mouse-mapping/vtube.json']);
+  const [, , angles, mapping, hair] = steps;
+  for (const step of [mapping, hair]) {
+    for (const name of ['deformers.json', 'parameters.json', 'vtube.json']) {
+      assert.ok(stepArtifacts[6][step.id].some(item => item.path === `nine-axis/${step.id}/${name}`));
+    }
+    assert.ok(!stepArtifacts[6][step.id].some(item => item.path.endsWith('/forms/head-xy.json')));
+  }
   assert.deepEqual(angles.children, []);
   assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {
@@ -44,12 +49,9 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   }
   assert.deepEqual(hair.children,[]);
   assert.deepEqual(hair.rounds?.map(round => [round.id, round.title]), hairRounds.map(round => [round, hairRoundLabel(round)]));
-  assert.equal(pitch.childrenMode,'parallel');assert.deepEqual(pitch.children.map(step=>step.id),nineAxisPitchSteps);
-  assert.equal(pitch.rounds,undefined);
-  assert.deepEqual(corners.children, []); assert.equal(corners.rounds, undefined);
-  for (const name of ['head-xy.json', 'deformers.json', 'notes.md'])
-    assert.ok(stepArtifacts[6]['step10_head-angle-xy'].some(item => item.path === `nine-axis/step10_head-angle-xy/${name}`));
-  for (const id of ['step07_hair', 'step08_head-accessories']) {
+  assert.ok(stepArtifacts[6][hair.id].some(item => item.path.endsWith('/forms/hair-xy.json')));
+  assert.equal(steps.some(step => ['step09_head-pitch', 'step10_head-angle-xy'].includes(step.id)), false);
+  for (const id of ['step05_hair', 'step06_head-accessories']) {
     for (const name of ['deformers.json', 'character-nine-axis.kra', 'notes.md']) assert.ok(stepArtifacts[6][id].some(item => item.path === `nine-axis/${id}/${name}`));
   }
 });
@@ -67,8 +69,8 @@ test('head-pitch shows independent parallel children without completing the unme
 test('whole-head corners expose one step session, current KRA preview and an independent completion marker', async t => {
   const f = await fixture(t), step = 'step10_head-angle-xy';
   await f.complete('step09_head-pitch'); await f.put(step + '/.running');
-  const document = 'nine-axis/step08_head-accessories/character-nine-axis.kra';
-  await f.put('step08_head-accessories/character-nine-axis.kra', 'saved KRA');
+  const document = 'nine-axis/step06_head-accessories/character-nine-axis.kra';
+  await f.put('step06_head-accessories/character-nine-axis.kra', 'saved KRA');
   await f.put(step + '/deformers.json', { source: { document } });
   for (const direction of ['up', 'down'])
     await writeStepSession(join(f.root, 'nine-axis'), `step09_head-pitch/${direction}`, { threadId: direction + '-thread', harness: 'codex' });
@@ -82,74 +84,89 @@ test('whole-head corners expose one step session, current KRA preview and an ind
   assert.deepEqual(f.errors, []);
 });
 
+test('a saved horizontal project keeps its own four rounds and paths without becoming jaw work', async t => {
+  const f = await fixture(t);
+  const completed = ['front', 'side', 'back', 'remaining'];
+  await f.put('step07_hair/.completed');
+  await f.put('step07_hair/hair-progress.json', { version: 2, completed, next: 'done' });
+  await writeStepSession(join(f.root, 'nine-axis'), 'step07_hair', { threadId: 'original' });
+  const view = await f.get();
+  assert.equal(view.aliases.step05_hair, 'step07_hair');
+  assert.equal(view.states.step05_hair, 'done');
+  assert.equal(view.states['step07_jaw-line'], 'pending');
+  assert.equal(view.threadId, 'original');
+  assert.deepEqual(Object.keys(view.hair!.rounds), completed);
+  await assert.rejects(readFile(join(f.root, 'nine-axis/step05_hair/hair-progress.json')), { code: 'ENOENT' });
+});
+
 test('hair round activity follows the current call without assigning the previous round to the next', async t => {
   const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
-  await f.put('step07_hair/.running');
-  await f.put('step07_hair/hair-progress.json', { version: 2, completed: ['front'], next: 'side' });
-  await f.put('agents/00-front/request.json', { task: { name: '前发左右制作', outputDirectory: 'nine-axis/step07_hair' } });
+  await f.put('step05_hair/.running');
+  await f.put('step05_hair/hair-progress.json', { version: 2, completed: ['front'], next: 'side' });
+  await f.put('agents/00-front/request.json', { task: { name: '前发左右制作', outputDirectory: 'nine-axis/step05_hair' } });
   await f.put('agents/00-front/result.json', { status: 'completed' });
   let value = await f.get({ since });
-  assert.deepEqual(value.hair, { rounds: { front: 'done', side: 'pending', back: 'pending', remaining: 'pending' }, next: 'side', awaitingContinue: true });
-  assert.equal(value.states.step07_hair, 'interrupted');
-  await f.put('agents/01-side/request.json', { task: { name: '侧发左右制作', outputDirectory: join(f.root, 'nine-axis/step07_hair') } });
+  assert.deepEqual(value.hair, { rounds: { front: 'done', side: 'pending', back: 'pending', remaining: 'pending', up: 'pending', down: 'pending', xy: 'pending' }, next: 'side', awaitingContinue: true });
+  assert.equal(value.states.step05_hair, 'interrupted');
+  await f.put('agents/01-side/request.json', { task: { name: '侧发左右制作', outputDirectory: join(f.root, 'nine-axis/step05_hair') } });
   value = await f.get({ active: true, since });
   assert.equal(value.hair!.rounds.side, 'running'); assert.equal(value.hair!.awaitingContinue, false);
   await f.put('agents/01-side/retry-wait.json', { until: new Date(Date.now() + 60000).toISOString(), error: '429 side only' });
   value = await f.get({ active: true, since });
   assert.equal(value.hair!.rounds.side, 'throttled');
-  assert.equal(value.messages.step07_hair, '429 side only');
+  assert.equal(value.messages.step05_hair, '429 side only');
   await rm(join(f.root, 'nine-axis/agents/01-side/retry-wait.json'));
   await f.put('agents/01-side/result.json', { status: 'failed' });
   value = await f.get({ failed: true, since, reason: 'delivery missing' });
-  assert.deepEqual(value.hair!.rounds, { front: 'done', side: 'failed', back: 'pending', remaining: 'pending' });
-  assert.equal(value.states['step08_head-accessories'], 'pending');
+  assert.deepEqual(value.hair!.rounds, { front: 'done', side: 'failed', back: 'pending', remaining: 'pending', up: 'pending', down: 'pending', xy: 'pending' });
+  assert.equal(value.states['step06_head-accessories'], 'pending');
   assert.deepEqual(f.errors, []);
 });
 
 test('the first active hair round is visible before the first progress file is saved', async t => {
   const f = await fixture(t), since = new Date(Date.now() - 1000).toISOString();
-  await f.put('step07_hair/.running');
-  await f.put('agents/front/request.json', { task: { name: '前发左右制作', outputDirectory: 'nine-axis/step07_hair' } });
+  await f.put('step05_hair/.running');
+  await f.put('agents/front/request.json', { task: { name: '前发左右制作', outputDirectory: 'nine-axis/step05_hair' } });
   const value = await f.get({ active: true, since });
-  assert.deepEqual(value.hair!.rounds, { front: 'running', side: 'pending', back: 'pending', remaining: 'pending' });
-  await assert.rejects(readFile(join(f.root, 'nine-axis/step07_hair/hair-progress.json')), { code: 'ENOENT' });
+  assert.deepEqual(value.hair!.rounds, { front: 'running', side: 'pending', back: 'pending', remaining: 'pending', up: 'pending', down: 'pending', xy: 'pending' });
+  await assert.rejects(readFile(join(f.root, 'nine-axis/step05_hair/hair-progress.json')), { code: 'ENOENT' });
   assert.deepEqual(f.errors, []);
 });
 
 test('viewing an unsupported hair progress record leaves its files intact', async t => {
   const f = await fixture(t), progress = { version: 1, completed: ['front', 'side', 'back'], next: 'done' };
-  await f.put('step07_hair/hair-progress.json', progress); await f.put('step07_hair/.completed');
+  await f.put('step05_hair/hair-progress.json', progress); await f.put('step05_hair/.completed');
   const value = await f.get();
-  assert.equal(value.states.step07_hair, 'done', 'the snapshot does not replace completion markers');
+  assert.equal(value.states.step05_hair, 'done', 'the snapshot does not replace completion markers');
   assert.equal(value.hair, undefined);
-  assert.deepEqual(JSON.parse(await readFile(join(f.root, 'nine-axis/step07_hair/hair-progress.json'), 'utf8')), progress);
-  await readFile(join(f.root, 'nine-axis/step07_hair/.completed'));
-  await assert.rejects(readFile(join(f.root, 'nine-axis/step07_hair/.running')), { code: 'ENOENT' });
+  assert.deepEqual(JSON.parse(await readFile(join(f.root, 'nine-axis/step05_hair/hair-progress.json'), 'utf8')), progress);
+  await readFile(join(f.root, 'nine-axis/step05_hair/.completed'));
+  await assert.rejects(readFile(join(f.root, 'nine-axis/step05_hair/.running')), { code: 'ENOENT' });
   assert.match(f.errors[0], /version:2/);
 });
 
 test('round records and saved products never complete a step or its downstream accessories', async t => {
   const f = await fixture(t);
-  await f.put('step07_hair/.running');
-  await f.put('step07_hair/deformers.json', {});
-  await f.put('step07_hair/hair-progress.json', { version: 2, completed: [...hairRounds], next: 'done' });
+  await f.put('step05_hair/.running');
+  await f.put('step05_hair/deformers.json', {});
+  await f.put('step05_hair/hair-progress.json', { version: 2, completed: [...hairRounds], next: 'done' });
   let value = await f.get();
-  assert.equal(value.states.step07_hair, 'interrupted');
-  assert.equal(value.products.step07_hair, true);
-  assert.deepEqual(Object.values(value.hair!.rounds), Array(4).fill('done'));
-  assert.equal(value.states['step08_head-accessories'], 'pending');
-  await f.put('step07_hair/.completed');
-  await f.put('step07_hair/hair-progress.json', '{unfinished');
+  assert.equal(value.states.step05_hair, 'interrupted');
+  assert.equal(value.products.step05_hair, true);
+  assert.deepEqual(Object.values(value.hair!.rounds), Array(hairRounds.length).fill('done'));
+  assert.equal(value.states['step06_head-accessories'], 'pending');
+  await f.put('step05_hair/.completed');
+  await f.put('step05_hair/hair-progress.json', '{unfinished');
   value = await f.get();
-  assert.equal(value.states.step07_hair, 'done'); assert.equal(value.hair, undefined);
+  assert.equal(value.states.step05_hair, 'done'); assert.equal(value.hair, undefined);
   assert.match(f.errors.at(-1)!, /hair-progress\.json/);
 });
 
 test('hair status uses the saved set and order of configured rounds', async t => {
   const f = await fixture(t);
-  await f.put('step07_hair/.running');
+  await f.put('step05_hair/.running');
   const order = ['front', 'back', 'side'];
-  await f.put('step07_hair/hair-progress.json', { version: 2, completed: ['front'], next: 'back',
+  await f.put('step05_hair/hair-progress.json', { version: 2, completed: ['front'], next: 'back',
     rounds: order.map(id => ({ id, prompts: [`prompts/${id}.md`] })) });
   const value = await f.get();
   assert.deepEqual(Object.keys(value.hair!.rounds), order);
@@ -160,7 +177,7 @@ test('hair status uses the saved set and order of configured rounds', async t =>
 
 test('hair and accessories preview the KRA bound by their cumulative model instead of a stale PNG', async t => {
   const f = await fixture(t);
-  for (const id of ['step07_hair', 'step08_head-accessories']) {
+  for (const id of ['step05_hair', 'step06_head-accessories']) {
     const document = `nine-axis/${id}/character-nine-axis.kra`;
     await f.put(`${id}/character-nine-axis.kra`, 'saved KRA');
     await f.put(`${id}/character-nine-axis.png`, 'stale PNG');

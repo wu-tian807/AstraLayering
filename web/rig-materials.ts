@@ -5,7 +5,7 @@ export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLay
 import { lstat, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { loadStepSnapshot, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { loadStepSnapshot, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
 
@@ -19,24 +19,20 @@ export interface BuiltRigSnapshot {
   textures: Map<string, string>;
 }
 
-/** Compute a deterministic revision string covering deformers, parameters, referenced forms, and KRA. */
+/** Include all snapshot tables and dependencies, including inherited form files. */
 export async function computeRigVersion(root: string, stepDir: string, kraPath: string): Promise<string> {
   const files = new Set<string>([
     posix.join(stepDir, STEP_FILES.deformers),
     posix.join(stepDir, STEP_FILES.parameters),
+    posix.join(stepDir, STEP_FILES.physics),
+    posix.join(stepDir, STEP_FILES.vtube),
     kraPath,
   ]);
   try {
     const paramsPath = await safePath(root, posix.join(stepDir, STEP_FILES.parameters));
     const paramsDoc = JSON.parse(await readFile(paramsPath, 'utf8'));
     for (const binding of paramsDoc?.bindings ?? []) {
-      const source = typeof binding?.source === 'string' ? binding.source : '';
-      if (!source) continue;
-      if (source.endsWith('.json') && source.includes('/')) {
-        files.add(source.startsWith('forms/') ? posix.join(stepDir, source) : source);
-      } else {
-        files.add(posix.join(stepDir, 'forms', `${source}.json`));
-      }
+      files.add(stepFormSource(stepDir, binding.source));
     }
   } catch {
     // Validation errors surface on snapshot load.

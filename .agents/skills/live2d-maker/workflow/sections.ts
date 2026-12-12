@@ -15,7 +15,7 @@ import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts'
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headCouplingStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { headCouplingStep, headHairStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -122,7 +122,8 @@ export const sections = {
         const missing = await missingDeliveries(nineDir, 'nine-axis', headCouplingStep, { includeChildren: false });
         if (missing.length) throw new Error(`九轴步骤 ${headCouplingStep} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
       }
-      return { summary, output: nineAxisArtifacts.headCoupling, completed: done };
+      const hairDone = (await readStep(join(nineDir, headHairStep))).status === 'completed';
+      return { summary, output: done ? nineAxisArtifacts.headCoupling : hairDone ? nineAxisArtifacts.hairDeformers : undefined, completed: done };
     },
   },
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;

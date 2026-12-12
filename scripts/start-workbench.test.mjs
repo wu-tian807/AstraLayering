@@ -20,11 +20,14 @@ test('initializes a missing configuration and preserves an existing file byte fo
   const skill = join(directory, '.agents/skills/live2d-maker');
   await mkdir(skill, { recursive: true });
   await writeFile(join(skill, 'example.env'), 'model=default\n');
+  // Keep launcher output out of the test runner's serialized event stream on Windows.
+  const messages = t.mock.method(console, 'log', () => {});
   await initializeConfiguration(directory);
   assert.equal(await readFile(join(skill, '.env'), 'utf8'), 'model=default\n');
   await writeFile(join(skill, '.env'), 'custom=保留\r\n# credentials and paths\r\n');
   await initializeConfiguration(directory);
   assert.equal(await readFile(join(skill, '.env'), 'utf8'), 'custom=保留\r\n# credentials and paths\r\n');
+  assert.equal(messages.mock.callCount(), 2);
 });
 
 test('reuses only a healthy workbench registered to the same checkout', async t => {

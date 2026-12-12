@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as k from '../deformer/index.js';
-import { loadStepSnapshot, saveStepSnapshot, STEP_FILES, assertStepPolicy } from '../deformer/snapshot.js';
+import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
+import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, STEP_FILES, assertStepPolicy } from '../deformer/snapshot.js';
 import type { Bbox, BindingAxis, FormGroupDocument, NodePoseForm, ParameterBinding, PhysicsDocument, PhysicsGroupDef,
   StepSnapshot, VTubeParameterSetting, Vec2 } from '../deformer/index.js';
 
@@ -337,9 +338,12 @@ test('step files inherit upstream forms by reference, enforce write scope, and r
   assert.deepEqual(upstream.canvas, [8, 8]);
   assert.deepEqual((await readdir(join(root, 'step01'))).sort(), ['deformers.json', 'forms', 'parameters.json']);
   const source = 'step01/forms/face.json', hair = 'forms/hair.json';
-  const both = { ...upstream, forms: new Map([[source, upstream.forms.get('face')!],
+  const inherited = await inheritStepSnapshot(root, join(root, 'step01'), freeze(upstream));
+  assert.deepEqual([...inherited.forms.keys()], [source]);
+  assert.equal(upstream.parameters.bindings[0].source, 'face');
+  const both = { ...inherited, forms: new Map([...inherited.forms,
     [hair, k.createFormGroup('hair', { on: { mesh: { drawOrder: 22 } } })]]),
-    parameters: { ...s.parameters, bindings: [{ ...s.parameters.bindings[0], source }, { ...binding('hair', 'y'), source: hair }] } };
+    parameters: { ...s.parameters, bindings: [...inherited.parameters.bindings, { ...binding('hair', 'y'), source: hair }] } };
   await saveStepSnapshot(root, 'step02', freeze(both), { writableForms: ['hair'] });
   const loaded = await loadStepSnapshot(root, 'step02', s.layers, { canvas: [20, 30] });
   assert.deepEqual(loaded.canvas, [20, 30]);
@@ -363,9 +367,10 @@ test('step files inherit upstream forms by reference, enforce write scope, and r
   await saveStepSnapshot(root, 'step02', extras, { writableForms: [] });
   const saved = await loadStepSnapshot(root, 'step02', s.layers);
   const moved = 'step02/forms/hair.json';
-  await saveStepSnapshot(root, 'step03', { ...saved, forms: new Map([[source, saved.forms.get(source)!], [moved, saved.forms.get(hair)!]]),
-    parameters: { ...saved.parameters, bindings: saved.parameters.bindings.map(b => b.source === hair ? { ...b, source: moved } : b) } });
+  await saveStepSnapshot(root, 'step03', await inheritStepSnapshot(root, 'step02', saved), { writableForms: [] });
   const child = await loadStepSnapshot(root, 'step03', s.layers);
+  assert.deepEqual([...child.forms.keys()], [source, moved]);
+  assert.deepEqual(child.parameters.bindings.map(b => b.source), [source, moved]);
   assert.deepEqual(child.vtube, extras.vtube);
   assert.deepEqual(child.physics, extras.physics);
   assert.deepEqual((await readdir(join(root, 'step03'))).sort(), ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json']);
@@ -373,6 +378,66 @@ test('step files inherit upstream forms by reference, enforce write scope, and r
   assert.deepEqual((await readdir(join(root, 'step03'))).sort(), ['deformers.json', 'parameters.json']);
   assert.equal((await stat(face, { bigint: true })).mtimeNs, stamp);
   assert.deepEqual(await readFile(face), bytes);
+});
+
+test('independent stages retain original owners and accumulate optional tables across multiple boundaries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'snapshot-chain-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const chain = defineSnapshotChain('models', [
+    { id: 'start/rig', forms: { pose: 'pose' } },
+    { id: 'mapping', writes: ['vtube'] },
+    { id: 'motion', forms: { sway: 'sway' }, writes: ['physics'], artwork: 'edited.kra' },
+    { id: 'final' },
+  ]);
+  assert.throws(() => defineSnapshotChain('models', [
+    { id: 'a', forms: { group: 'first' } }, { id: 'b', forms: { group: 'second' } },
+  ]), /already owned/);
+  const s = rig();
+  drive(s, binding('pose'), { on: { mesh: { opacity: .5 } } });
+  const mark = (path: string) => writeFile(join(root, path, '.completed'), '');
+  const first = chain.stage('start/rig'), mapping = chain.stage('mapping'), motion = chain.stage('motion');
+  await saveStepSnapshot(root, first.path, s);
+  await assert.rejects(openSnapshotStage(root, mapping, s), /start\/rig/);
+  await mark(first.path);
+  const second = await openSnapshotStage(root, mapping, s);
+  await assert.rejects(second.seed(second.base), /vtube.json/);
+  const mapped = { ...second.base, vtube: { ParameterSettings: [setting] } };
+  await second.seed(mapped);
+  await mark(mapping.path);
+  const third = await openSnapshotStage(root, motion, s);
+  const draft = third.base;
+  drive(draft, binding('sway', 'y'), { on: {} });
+  draft.physics = emptyPhysics;
+  const pose = 'models/start/rig/forms/pose.json';
+  draft.parameters.bindings[0].source = 'pose';
+  await assert.rejects(third.seed(draft), /start\/rig\/forms\/pose.json/);
+  draft.parameters.bindings[0].source = pose;
+  draft.parameters.parameters[0].max = 2;
+  await assert.rejects(third.seed(draft), /上游参数/);
+  draft.parameters.parameters[0].max = 1;
+  await assert.rejects(third.seed({ ...draft, vtube: { ParameterSettings: [] } }), /vtube.json/);
+  draft.forms.set('sway', k.createFormGroup('sway', { on: { mesh: { opacity: .8 } } }));
+  await assert.rejects(third.seed(draft), code('POLICY'));
+  draft.forms.set('sway', k.createFormGroup('sway', { on: {} }));
+  await assert.rejects(third.seed(draft), /edited.kra/);
+  await mkdir(join(root, motion.path), { recursive: true });
+  await writeFile(join(root, motion.artwork!), 'artwork');
+  const motionSnapshot = await third.seed(draft);
+  await unlink(join(root, motion.path, STEP_FILES.deformers));
+  assert.deepEqual(await third.seed(draft), motionSnapshot);
+  await mark(motion.path);
+  const last = chain.stage('final');
+  const fourth = await openSnapshotStage(root, last, s);
+  const saved = await fourth.seed(fourth.base);
+  assert.deepEqual([...saved.forms.keys()], [pose, 'models/motion/forms/sway.json']);
+  assert.deepEqual(saved.vtube, mapped.vtube);
+  assert.deepEqual(saved.physics, motionSnapshot.physics);
+  assert.deepEqual(await readdir(join(root, motion.path, 'forms')), ['sway.json']);
+  assert.deepEqual((await readdir(join(root, last.path))).sort(),
+    ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json']);
+  assert.ok((await snapshotFiles(root, last, true)).includes(join(root, motion.artwork!)));
+  await unlink(join(root, motion.path, 'vtube.json'));
+  await assert.rejects(openSnapshotStage(root, last, s), /vtube.json/);
 });
 
 test('source aliases share an on-disk document and conflicting writes are rejected before mkdir', async t => {
@@ -385,6 +450,10 @@ test('source aliases share an on-disk document and conflicting writes are reject
   const result = await loadStepSnapshot(root, 'step', []);
   assert.deepEqual(result.canvas, [1, 1]);
   assert.equal(result.forms.get('g'), result.forms.get('forms/g.json'));
+  const inherited = await inheritStepSnapshot(root, 'step', result);
+  assert.deepEqual([...inherited.forms.keys()], ['step/forms/g.json']);
+  assert.deepEqual(inherited.parameters.bindings.map(b => b.source), ['step/forms/g.json', 'step/forms/g.json']);
+  await assert.rejects(inheritStepSnapshot(root, '../step', result), code('PATH'));
   const conflict = new Map(s.forms).set('forms/g.json', k.createFormGroup('other', { on: {} }));
   await assert.rejects(saveStepSnapshot(root, 'bad', { ...s, forms: conflict }), code('POLICY'));
   await assert.rejects(stat(join(root, 'bad')), { code: 'ENOENT' });

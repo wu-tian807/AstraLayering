@@ -76,7 +76,7 @@ function syncHeadVisibility() {
     const activeStep = rigReady() ? rig.stepDir : null;
     const headStep = activeStep?.startsWith('nine-axis/') ? activeStep
       : source.project?.rigSteps?.find(step => step.startsWith('nine-axis/'));
-    headVisibility.update(layers.layers, headStep);
+    headVisibility.update(layers.layers, headStep, activeStep === headStep ? rig.snapshot : null);
   }
   const hasPresets = ownsLayers && headVisibility.presets.some(preset => preset.available);
   headVisibilityPanel.hidden = !hasPresets;
@@ -95,15 +95,16 @@ function syncHeadVisibility() {
   const id = headVisibility.activeId;
   if (!id) {
     if (appliedHeadVisibility) restoreHeadVisibility();
-  } else if (appliedHeadVisibility?.id !== id || appliedHeadVisibility.rows !== layers.layers ||
+  } else if (appliedHeadVisibility?.id !== id || appliedHeadVisibility.rows !== layers.layers || appliedHeadVisibility.snapshot !== rig.snapshot ||
       appliedHeadVisibility.bindings !== state.source?.shadowBindings) {
     const saved = layers.captureVisibilityMap();
     for (const [uuid, visible] of appliedHeadVisibility?.saved ?? []) saved.set(uuid, visible);
     const bindings = state.source?.shadowBindings;
     const map = includeVisibleShadows(layers.layers, bindings, headVisibility.visibilityMap(saved), saved);
-    appliedHeadVisibility = { id, saved, bindings, epoch: layers.epoch, rows: layers.layers };
+    appliedHeadVisibility = { id, saved, bindings, epoch: layers.epoch, rows: layers.layers, snapshot: rig.snapshot };
     if (map) layers.applyVisibilityMap(map);
   }
+  if (rigReady()) rig.syncControlValues();
 }
 function toast(message) {
   if (pageState !== 'active') return;
@@ -815,6 +816,7 @@ surfaces = new SurfacePreview({ stage, source: () => state.source,
 rig = new RigPanel({
   stage,
   layers,
+  headVisibility,
   toolbarChanged: () => sync(),
   requestDraw: requestStudioDraw,
   manualPoseChanged: () => followInput.stop(),

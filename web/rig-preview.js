@@ -235,7 +235,7 @@ export class RigPreview {
           mask: layer.nodeType.endsWith('mask'),
           visible: layer.visible,
         }));
-        this.headVisibility.update(rows, matchingStep);
+        this.headVisibility.update(rows, matchingStep, this.snapshot);
       }
       this.applyHeadVisibility();
       this.physicsRuntime = data.physics
@@ -332,7 +332,8 @@ export class RigPreview {
     const dtSec = Math.min(0.1, Math.max(0, dtMs / 1000));
     this.followInput.tick(now);
     const overrides = this.snapshot.deformers.layerOverrides;
-    const frame = this.evaluator.evaluate(this.trackedParams, {
+    const params = this.headVisibility?.constrainPose(this.trackedParams) ?? this.trackedParams;
+    const frame = this.evaluator.evaluate(params, {
       dt: dtSec,
       includeHiddenGeometry: this.wantMaskGeometry,
       applyPhysics: !!this.physicsRuntime,

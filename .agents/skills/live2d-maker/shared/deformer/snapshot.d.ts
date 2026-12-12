@@ -1,9 +1,14 @@
-import type { KraLayerSnapshot, StepPolicy, StepSnapshot, Vec2 } from './types.js';
+import type { FormGroupDocument, KraLayerSnapshot, StepPolicy, StepSnapshot, Vec2 } from './types.js';
 export { assertStepPolicy } from './mutate.js';
 export const STEP_FILES: Readonly<{
   deformers: 'deformers.json'; parameters: 'parameters.json'; physics: 'physics.json';
   vtube: 'vtube.json'; formsDir: 'forms';
 }>;
+export function stepFormSource(stepDir: string, source: string): string;
+export function inheritStepSnapshot(taskRoot: string, fromStep: string, snapshot: StepSnapshot): Promise<StepSnapshot>;
+export function readStepTable(taskRoot: string, stepDir: string,
+  key: 'deformers' | 'parameters' | 'physics' | 'vtube'): Promise<unknown>;
+export function readStepForm(taskRoot: string, stepDir: string, source: string): Promise<FormGroupDocument | undefined>;
 /** stepDir may be absolute or task-relative. Omitted canvas dimensions are the ceiling
  * of the largest layer right/bottom edges, each at least one pixel. */
 export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraLayerSnapshot[],

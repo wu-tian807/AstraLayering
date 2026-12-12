@@ -276,6 +276,9 @@ test('web defaults, runtime fallback and generated .env follow the skill templat
 test('head configuration names the shared maker role and exposes the actual video fields and supported models', async t => {
  const f=await fixture(t),data=await f.environment.read();
  const maker=data.fields.find(field=>field.key==='nine_axis_head_agent_model')!;
+ for (const key of ['nine_axis_head_image_model', 'nine_axis_head_hair_image_model']) {
+  assert.equal(data.fields.find(field=>field.key===key)?.section,'image');
+ }
 
  const services=data.fields.filter(field=>field.section==='video-api'),models=data.fields.filter(field=>field.section==='video');
  assert.deepEqual(services.map(field=>field.key),['video_provider','video_base_url','video_api_key']);

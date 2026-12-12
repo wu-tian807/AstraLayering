@@ -1,32 +1,45 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
+import { equalJson } from '../shared/deformer/mutate.js';
+import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { STEP_FILES } from '../shared/deformer/snapshot.js';
-import { validateParameters, validateVTube } from '../shared/deformer/validate.js';
-import { headMouseMappingStep } from '../shared/nine-axis.ts';
-import { readStep } from '../shared/step-chain.ts';
-import { writeAtomic } from '../shared/write-atomic.ts';
-import { angleModelStep } from './angles-step.ts';
+import type { StepSnapshot } from '../shared/deformer/types.js';
+import { validateVTube } from '../shared/deformer/validate.js';
+import { headModels, headMouseMappingStep } from '../shared/nine-axis.ts';
+import { angleCatalog, headBinding } from './angles-step.ts';
 
+const tables = ['parameters', 'deformers', 'physics', 'vtube'] as const;
+
+function withMouseMapping(snapshot: StepSnapshot): StepSnapshot {
+  const { parameters, vtube } = snapshot;
+  const mouse = [['ParamAngleX', 'MousePositionX'], ['ParamAngleY', 'MousePositionY']].map(([id, input]) => {
+    const parameter = parameters.parameters.find(item => item.id === id);
+    if (!parameter) throw Error('鼠标映射缺少模型参数：' + id);
+    return {
+      Input: input, OutputLive2D: id, InputRangeLower: -1, InputRangeUpper: 1,
+      OutputRangeLower: parameter.min, OutputRangeUpper: parameter.max, Smoothing: 0,
+    };
+  });
+  const other = vtube?.ParameterSettings.filter(setting => !mouse.some(m => m.OutputLive2D === setting.OutputLive2D)) ?? [];
+  return { ...snapshot, vtube: validateVTube({ ...vtube, ParameterSettings: [...other, ...mouse] }, parameters) };
+}
+
+// A completed mapping-only step and a partially published snapshot can both be
+// filled from the authoring step, but no existing, divergent table is replaced.
 export async function writeHeadMouseMapping(directory: string) {
-  const model = join(directory, angleModelStep);
-  if ((await readStep(model)).status !== 'completed') {
-    throw Error(`${headMouseMappingStep} 需要已完成的 ${angleModelStep}`);
+  const task = dirname(directory), stage = headModels.stage(headMouseMappingStep);
+  const catalog = await angleCatalog(task);
+  const { base, seed } = await openSnapshotStage(task, stage, catalog, headBinding);
+  const expected = withMouseMapping(base);
+  const snapshot = await seed(expected);
+  verifyHeadMouseMapping(snapshot, expected);
+  return { snapshot, artwork: catalog.artwork };
+}
+
+export function verifyHeadMouseMapping(snapshot: StepSnapshot, expected: StepSnapshot) {
+  for (const key of tables) {
+    if (!equalJson(snapshot[key], expected[key])) throw Error('Step04 快照已变化：' + STEP_FILES[key]);
   }
-  const parameters = validateParameters(JSON.parse(await readFile(join(model, STEP_FILES.parameters), 'utf8')));
-  const mapping = validateVTube({
-    ParameterSettings: [['ParamAngleX', 'MousePositionX'], ['ParamAngleY', 'MousePositionY']].map(([id, input]) => {
-      const parameter = parameters.parameters.find(item => item.id === id);
-      if (!parameter) throw Error('鼠标映射缺少模型参数：' + id);
-      return {
-        Input: input,
-        OutputLive2D: id,
-        InputRangeLower: -1,
-        InputRangeUpper: 1,
-        OutputRangeLower: parameter.min,
-        OutputRangeUpper: parameter.max,
-        Smoothing: 0,
-      };
-    }),
-  }, parameters);
-  await writeAtomic(join(directory, headMouseMappingStep, STEP_FILES.vtube), JSON.stringify(mapping, null, 2) + '\n');
+  for (const [source, form] of expected.forms) {
+    if (!equalJson(snapshot.forms.get(source), form)) throw Error('Step04 引用的关键形已变化：' + source);
+  }
 }

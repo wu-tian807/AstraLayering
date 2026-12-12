@@ -1,3 +1,5 @@
+import type { StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/types.js';
+
 export type HeadVisibilityComponent = 'face' | 'hair' | 'head_accessories';
 
 export interface HeadVisibilityPresetSpec {
@@ -32,9 +34,11 @@ export declare class HeadVisibility {
   readonly presets: HeadVisibilityPresetState[];
   readonly activeId: HeadVisibilityPresetSpec['id'] | null;
   reset(): void;
-  update(layers: readonly StudioLayerLike[], stepDir?: string | null): void;
+  update(layers: readonly StudioLayerLike[], stepDir?: string | null, snapshot?: StepSnapshot | null): void;
   select(id: string | null): boolean;
   toggle(id: string): boolean;
+  locksParameter(id: string): boolean;
+  constrainPose(params: Record<string, number>): Record<string, number>;
   visibilityMap(baseline?: Map<string, boolean> | null): Map<string, boolean> | null;
   syncButtons(root: ParentNode | null, enabled: boolean, toggle: (id: string) => void): void;
 }
@@ -44,7 +48,7 @@ export declare function classifyHeadComponent(
   layer: StudioLayerLike,
   byId?: Map<string, StudioLayerLike> | null,
 ): HeadVisibilityComponent | null;
-export declare function analyzeHeadVisibility(layers?: readonly StudioLayerLike[]): {
+export declare function analyzeHeadVisibility(layers?: readonly StudioLayerLike[], authoredHairIds?: ReadonlySet<string>): {
   byComponent: Map<HeadVisibilityComponent, Set<string>>;
   presets: HeadVisibilityPresetState[];
 };

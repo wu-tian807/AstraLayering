@@ -102,7 +102,7 @@ test('管线卡片只保留预览，运行统一由标题栏的继续 / 恢复 /
 
 test('头发与头饰卡片读取最新 KRA，累计成果与制作说明只展示一份', () => {
   const component = source.slice(source.indexOf('function nineAxisContent('), source.indexOf('function processArtifacts('));
-  for (const id of ['step07_hair', 'step08_head-accessories']) {
+  for (const id of ['step05_hair', 'step06_head-accessories']) {
     const path = `nine-axis/${id}/character-nine-axis.kra`, notes = `nine-axis/${id}/notes.md`;
     const items = runInNewContext(component + '\nnineAxisContent(step);', {
       step: { id, status: 'interrupted' }, stepArtifacts,
@@ -155,12 +155,12 @@ test('任务的执行范围与可选贴图决定总览和画布的阶段可见�
   const visible = (run: Parameters<typeof workflowSectionVisible>[1], files: string[] = []) =>
     ids.filter(id => workflowSectionVisible(id, run, workflowSectionHasProducts(id, new Set(files))));
   const base = { from: 'part-layering', to: 'shadow' };
-  const head = 'nine-axis/step06_jaw-line/deformers.json';
+  const head = 'nine-axis/step07_jaw-line/deformers.json';
   const body = 'body-nine-axis/step04_body-x/deformers.json';
   const maps = 'shadow/step01_normal-depth/normal.png';
   assert.deepEqual(visible(base), ['shadow']);
   assert.deepEqual(visible({ ...base, live: false }, [head, body, maps]), ids);
-  assert.deepEqual(visible(base, ['nine-axis/step06_jaw-line/.completed', 'nine-axis/step06_jaw-line/report.md',
+  assert.deepEqual(visible(base, ['nine-axis/step07_jaw-line/.completed', 'nine-axis/step07_jaw-line/report.md',
     'body-nine-axis/step04_body-x/workspace/draft.png']), ['shadow']);
   assert.equal(workflowSectionHasProducts('nine-axis', new Set([head]), { [head]: '1:0' }), false);
   assert.deepEqual(visible({ ...base, normalDepth: true }), ['shadow', 'normal-depth']);

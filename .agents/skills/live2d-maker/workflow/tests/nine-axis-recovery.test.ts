@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { readStep } from '../../shared/step-chain.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { missingDeliveries, stepDeliveries } from '../../shared/step-deliveries.ts';
-import { headMouseMappingStep, nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
+import { headHairStep, headMouseMappingStep, nineAxisAngleRounds, nineAxisSteps, nineAxisBranchSteps } from '../../shared/nine-axis.ts';
 import { applyStepAction, applyTaskAction, listSteps, validStepId } from '../step-actions.ts';
 import { sections } from '../sections.ts';
 
@@ -33,6 +33,7 @@ async function fixture(t: TestContext) {
   const all = (action: string) => applyTaskAction({ name: 'case', dir, section: 'nine-axis', action });
   async function deliver(id: string) {
     for (const path of await stepDeliveries(root, 'nine-axis', id)) {
+      if (!path.startsWith(join(root, id) + sep)) continue;
       await put(path, path.endsWith('deformers.json') ? JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }) : path);
     }
     // The document records the textures that are also required for recovery.
@@ -55,6 +56,24 @@ async function fixture(t: TestContext) {
   await put(sessionPath(join(task, 'raster-layering'), 'step01'), JSON.stringify({ threadId: 'raster-thread' }));
   return { dir, task, root, act, all, deliver };
 }
+
+test('delivery discovery works before task creation and recognizes a partial native hair snapshot', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nine-axis-discovery-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = join(dir, 'case', 'nine-axis'), hair = join(root, headHairStep);
+  const deliveries = () => stepDeliveries(root, 'nine-axis', headHairStep);
+  const planned = await deliveries();
+  assert.ok(planned.includes(join(hair, 'hair.json')));
+  assert.deepEqual(await readdir(dir), []);
+
+  const tree = join(hair, 'deformers.json');
+  await put(tree, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
+  const partial = await deliveries();
+  assert.ok(partial.includes(join(hair, 'parameters.json')));
+  assert.ok(!partial.includes(join(hair, 'hair.json')));
+  await put(tree, '{');
+  await assert.rejects(deliveries(), SyntaxError);
+});
 
 test('retired corner video receipts are preserved during workflow recovery', async t => {
   const f = await fixture(t), step = 'step03_angles/video', video = join(f.root, step);
@@ -119,14 +138,32 @@ test('the parent resume clears the pending model session and preserves rounds, v
   assert.match(await readFile(sessionPath(join(f.task, 'raster-layering'), 'step01'), 'utf8'), /raster-thread/);
 });
 
-test('retrying the completed Step03 card resets its model and keeps the saved legacy video', async t => {
+test('task retry preserves completed hair missing only an inherited table', async t => {
+  const f = await fixture(t);
+  await put(join(f.root, headHairStep, 'parameters.json'), '{}');
+  await f.deliver(headHairStep);
+  const hair = join(f.root, headHairStep);
+  await rm(join(hair, 'vtube.json'));
+  const before = await snapshot(hair);
+  await f.all('retry');
+  assert.deepEqual(await snapshot(hair), before);
+  await f.act(headHairStep, 'retry');
+  assert.equal((await readStep(hair)).status, 'absent');
+});
+
+test('retrying Step03 resets its native hair and mouse mapping and keeps the saved legacy video', async t => {
   const f = await fixture(t);
   await f.deliver('step03_angles/video');
+  await put(join(f.root, headHairStep, 'parameters.json'), '{}');
+  await f.deliver(headHairStep);
+  await put(sessionPath(f.root, headHairStep), JSON.stringify({ threadId: 'hair-thread', harness: 'codex' }));
   await put(join(f.root, 'step03_angles/.completed'), '');
   await f.act('step03_angles', 'retry');
   assert.equal((await readStep(join(f.root, 'step03_angles/model'))).status, 'absent');
   assert.equal((await readStep(join(f.root, 'step03_angles/video'))).status, 'completed');
   assert.equal((await readStep(join(f.root, headMouseMappingStep))).status, 'absent');
+  assert.equal((await readStep(join(f.root, headHairStep))).status, 'absent');
+  await absent(sessionPath(f.root, headHairStep));
   assert.equal((await readStep(join(f.root, 'step03_angles'))).status, 'running');
 });
 

@@ -16,6 +16,15 @@
 
 同编号分支由 section 按配置和已有记录选定后交给执行器。有回环的流程用 [createStepLoop](step-range.ts) 声明回环两端，以首个待处理轮次起算。人物与衣服共用 [layer-scheduler.ts](part/layer-scheduler.ts)，逐层执行 `step09_outline` 和 `step12_children`，整树交付后合并并规划深度。节点进度从步骤标记及产物重建，角色会话由 [role-session.ts](part/role-session.ts) 独立维护。
 
+## 累计模型快照
+
+原生变形模型按 [defineSnapshotChain](deformer/snapshot-chain.ts) 的声明顺序继承。每步只声明本步新增的绑定与关键形组 `forms`、负责写入的可选表 `writes`，以及需要独立编辑时的画稿文件名 `artwork`。省略画稿即沿用上一份。当前示例见 [headModels](nine-axis.ts)。
+
+- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json` 和 `vtube.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。
+- `forms/*.json` 只由创建它的步骤写入。跨步时，绑定的 `source` 和内存中的关键形索引一同改为相对任务根目录的路径。连续继承仍引用最初的文件。
+- 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。
+- 交付清单用 `snapshotFiles` 同时列出本步表和依赖的画稿、关键形。引用文件属于上游，清理本步时必须保留。新增步骤须覆盖跨多步引用、丢失依赖、冲突保留和中断续跑。
+
 ## 工具与模型
 
 每个步骤的 `agent.json` 声明工具，启动时一次注册。工具参数、说明和实现分别维护：
@@ -152,4 +161,4 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 - `outputX` 和 `outputY` 可使用本组的输出 ID 或 `groupId/outputId`。`sway` 从 `outputX` 所在的摆段或本组首段开始，未单独声明通道的段直接用摆角。`outputY` 与 `verticalAmplitude` 控制 Y 向起伏（像素）。锚点使用原画画布坐标，线段锚点使各发丝从各自发根平行摆动。
 - `rigid` 使用单点 `anchor` 作为枢轴。当前 X/Y 姿态下，部件及其随动投影绕该点旋转。指定的旋转通道按 `maxAngle` 缩放，默认使用本组首段。纵向通道为整件平移。
 - `checkPhysicsGeometry` 在九个 X/Y 姿态及相关通道的正负极值下，对比物理前后的网格，拒绝新增翻折并核对刚体网格边长。渲染顺序为 X/Y 关键形、随动原语、Z 轴旋转，原有投影裁切关系继续生效。
-- 工作台从 `nine-axis/step12_head-physics/physics.json` 只读加载配置。
+- 工作台从 `nine-axis/step09_head-physics/physics.json` 只读加载配置。

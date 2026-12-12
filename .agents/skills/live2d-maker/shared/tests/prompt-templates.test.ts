@@ -113,9 +113,9 @@ test('启动检查固定引用、专项先验文件和声明的工具',async t=>
 
 test('只接受已登记且位于 main.then 末尾的可重复轮次',async t=>{
   const root=await temporaryKnowledge(t);
-  const hair=stepKnowledge('nine-axis','step07_hair',root);
+  const hair=stepKnowledge('nine-axis','step05_hair',root);
   const agentPath=join(hair.directory,'agent.json');
-  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step07_hair/agent.json'),'utf8'));
+  const config=JSON.parse(await readFile(join(defaultKnowledgeDirectory,'head-nine-axis/step05_hair/agent.json'),'utf8'));
   const originalRounds=config.main.then;
   await mkdir(hair.directory,{recursive:true});
   const write=(then: unknown[])=>writeFile(agentPath,JSON.stringify({main:{...config.main,then}}));

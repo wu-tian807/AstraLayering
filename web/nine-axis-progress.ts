@@ -1,9 +1,9 @@
 import { lstat, readFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
-import { stepDeliveries } from '../.agents/skills/live2d-maker/shared/step-deliveries.ts';
 import { readStepSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
-import { nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { legacyHeadSteps, headHairStep, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { hasPreparedHead, preparedHeadAliases, preparedHeadSteps } from '../.agents/skills/live2d-maker/shared/head-archive.ts';
 import { safePath } from './files.ts';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
 import { reportPreview, type ReportPreview } from './report.ts';
@@ -11,7 +11,8 @@ import type { Status } from './snapshot.ts';
 import { executionStatus, aggregateStatus } from './execution-state.js';
 import { modelDocument } from '../.agents/skills/live2d-maker/nine-axis/source.ts';
 import { isStudioPath } from './studio-project.ts';
-import { hairRounds, hairRoundLabel, readHairState, type HairProgress, type HairRound } from '../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
+import { resolveStepKraPath } from './rig-materials.ts';
+import { hairRounds, hairCallName, readHairState, type HairProgress, type HairRound } from '../.agents/skills/live2d-maker/nine-axis/hair-progress.ts';
 import { angleRounds, angleRoundLabel, readAngleProgress, type AngleProgress, type AngleRound } from '../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
 import { toTaskPathReal } from '../.agents/skills/live2d-maker/shared/task-paths.ts';
 
@@ -24,9 +25,25 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
   const angleStep = 'step03_angles', modelStep = 'step03_angles/model';
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
   const steps = [], products: Record<string, boolean> = {}, previews: Record<string, { path: string; savedAt: string }> = {}, reports: Record<string, ReportPreview> = {};
-  for (const id of nineAxisProgressSteps) {
+  const directories = new Set([...files].filter(path => path.startsWith('nine-axis/')).map(path => path.split('/')[1]));
+  const prepared = await hasPreparedHead(directory);
+  const aliases: Record<string, string> = {};
+  const storageId = (id: string) => {
+    const [parent, ...child] = id.split('/');
+    const alias = preparedHeadAliases[parent];
+    if (prepared) {
+      if (alias) aliases[id] = [alias, ...child].join('/');
+      return aliases[id] ?? id;
+    }
+    const old = legacyHeadSteps[id as keyof typeof legacyHeadSteps];
+    if (old && !directories.has(id) && directories.has(old)) aliases[id] = old;
+    return aliases[id] ?? id;
+  };
+  const historical = ['step09_head-pitch', ...nineAxisPitchSteps, 'step10_head-angle-xy'];
+  if (prepared) historical.push('step01_preparation', 'step05_frames', 'step06_angle-xy');
+  for (const id of [...nineAxisProgressSteps, ...historical]) {
     if (id === modelStep) continue;
-    const storageStep = id === angleStep ? modelStep : id;
+    const storageStep = id === angleStep ? storageId(id) + '/model' : storageId(id);
     const prefix = `nine-axis/${storageStep}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
     try {
@@ -34,9 +51,8 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
       if (id === angleStep && status === 'absent' && (await readStep(join(root, angleStep))).status === 'running') status = 'running';
     }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
-    const deliveries = await stepDeliveries(root, 'nine-axis', storageStep);
-    const hasProducts = deliveries.some(path => files.has('nine-axis/' + relative(root, path).replaceAll('\\', '/')))
-      || [...files].some(path => path.startsWith(prefix + '/') && !path.includes('/agents/'));
+    // Upstream references are not progress in the current step.
+    const hasProducts = [...files].some(path => path.startsWith(prefix + '/') && !path.includes('/agents/'));
     products[id] = status === 'running' && hasProducts;
     const ownCalls = calls.filter(call => call.outputDirectory === prefix || call.outputDirectory?.startsWith(prefix + '/'));
     const call = ownCalls.filter(call => throttled(call)).at(-1) ?? ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
@@ -60,7 +76,7 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     if (files.has(model)) {
       try {
         const path = await safePath(directory, model), doc = JSON.parse(await readFile(path, 'utf8'));
-        const document = modelDocument(directory, doc);
+        const document = doc.version === 3 ? await resolveStepKraPath(directory, prefix) : modelDocument(directory, doc);
         const source = document && await toTaskPathReal(directory, document);
         if (source && isStudioPath(source) && files.has(source) && source.endsWith('.kra')) previews[id] = {
           path: source, savedAt: (await lstat(await safePath(directory,source))).mtime.toISOString(),
@@ -75,19 +91,20 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     if (status !== 'pending' && status !== 'done') states[parent] = aggregateStatus([states[parent], status]);
   }
   let hair: { rounds: Partial<Record<HairRound, Status>>; next: HairProgress['next']; awaitingContinue: boolean } | undefined;
-  const hairFile = 'nine-axis/step07_hair/hair-progress.json';
-  if (files.has(hairFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states.step07_hair)) {
+  const hairDirectory = `nine-axis/${storageId(headHairStep)}`;
+  const hairFile = hairDirectory + '/hair-progress.json';
+  if (files.has(hairFile) || ['running', 'throttled', 'failed', 'interrupted'].includes(states[headHairStep])) {
     try {
       // Snapshot reads never migrate progress or change completion markers.
       const saved = files.has(hairFile) ? await readHairState(dirname(await safePath(directory, hairFile))) : undefined;
       const progress: Pick<HairProgress, 'completed' | 'next'> = saved?.progress ?? { completed: [], next: hairRounds[0] };
-      const ownCalls = calls.filter(call => call.outputDirectory === 'nine-axis/step07_hair');
+      const ownCalls = calls.filter(call => call.outputDirectory === hairDirectory);
       const call = ownCalls.filter(call => !call.finished).at(-1) ?? ownCalls.at(-1);
-      const currentCall = progress.next !== 'done' && call?.name === `${hairRoundLabel(progress.next)}左右制作`;
+      const currentCall = progress.next !== 'done' && call?.name === hairCallName(progress.next);
       const rounds = Object.fromEntries((saved?.order ?? hairRounds).map(round => [round, progress.completed.includes(round) ? 'done'
-        : round === progress.next && currentCall && states.step07_hair !== 'done' ? states.step07_hair : 'pending'])) as Partial<Record<HairRound, Status>>;
+        : round === progress.next && currentCall && states[headHairStep] !== 'done' ? states[headHairStep] : 'pending'])) as Partial<Record<HairRound, Status>>;
       hair = { rounds, next: progress.next, awaitingContinue: progress.next !== 'done' && progress.completed.length > 0
-        && ['interrupted', 'done'].includes(states.step07_hair) && rounds[progress.next] === 'pending' };
+        && ['interrupted', 'done'].includes(states[headHairStep]) && rounds[progress.next] === 'pending' };
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(hairFile + ': ' + String(error)); }
   }
   let angles: { rounds: Record<AngleRound, Status>; next: AngleProgress['next']; awaitingContinue: boolean } | undefined;
@@ -106,9 +123,10 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
         && states[angleStep] === 'interrupted' && rounds[next] === 'pending' };
     } catch (error) { errors.push(angleFile + ': ' + String(error)); }
   }
-  const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));
+  if (prepared) for (const [id, original] of Object.entries(aliases)) states[original] = states[id];
+  const summary = aggregateStatus((prepared ? preparedHeadSteps : nineAxisSteps).map(id => states[id]));
   const status: Status = summary === 'done' ? 'done' : observation.active ? summary === 'throttled' ? 'throttled' : 'running'
     : observation.failed ? 'failed' : summary;
-  return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews,
+  return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews, aliases,
     feedback: {} as Record<string, string>, reports, hair, angles, threadId: [...steps].reverse().find(step => step.threadId)?.threadId ?? null };
 }

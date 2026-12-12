@@ -129,18 +129,24 @@ test('knowledge startup requires the Step03 full-table prompt and ignores retire
   assert.throws(() => checkKnowledge(root), error => error instanceof Error && error.message.includes(prompt));
 });
 
-test('frame selection uses head-specific tool documentation and modeling prompts keep their original layout', async () => {
+test('head modeling loads each round prompt and the same shared instructions for all hair rounds', async () => {
   const name = 'extract_video_frame';
   const path = join(defaultKnowledgeDirectory, 'head-nine-axis/tools', name, 'description.md');
   assert.ok((await readFile(path, 'utf8')).trim());
   await assert.rejects(readFile(join(defaultKnowledgeDirectory, 'shared/tools', name, 'description.md')), { code: 'ENOENT' });
-  for (const step of ['step03_angles', 'step06_jaw-line', 'step07_hair', 'step08_head-accessories', 'step09_head-pitch', 'step10_head-angle-xy']) {
+  for (const step of ['step03_angles', 'step05_hair', 'step06_head-accessories', 'step07_jaw-line']) {
     const knowledge = stepKnowledge('nine-axis', step);
     for (const round of knowledge.rounds('main')) {
       const files = knowledge.files('main', undefined, round);
-      assert.equal(files.length, 1);
-      assert.equal(dirname(files[0]), join(knowledge.directory, 'prompts'));
-      assert.ok((await readFile(files[0], 'utf8')).trim());
+      if (step === 'step05_hair') {
+        const common = ['up', 'down', 'xy'].includes(round.id) ? '整头发共用.md' : '左右转头共用.md';
+        assert.ok(files.includes(join(knowledge.directory, 'prompts', common)));
+        assert.equal(files.includes(join(knowledge.directory, 'prompts', '轮廓与搭接.md')), round.id !== 'xy');
+      } else assert.equal(files.length, 1);
+      for (const file of files) {
+        assert.equal(dirname(file), join(knowledge.directory, 'prompts'));
+        assert.ok((await readFile(file, 'utf8')).trim());
+      }
     }
   }
 });
