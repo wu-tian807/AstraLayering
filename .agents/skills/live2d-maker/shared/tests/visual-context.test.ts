@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { VisualContext, deduplicateImages, imageBudget, imageCount, requestBytes, readVisualSummary, type VisualProtocol } from '../../patches/shared/visual-context.ts';
-import { claudeGateway } from '../../patches/claude/gateway.ts';
+import { modelGateway } from '../../patches/shared/gateway.ts';
 import { genaiGateway } from '../agents/agv-gateway.ts';
 
 const bitmap = (protocol: VisualProtocol, index: number, bytes = 300) => {
@@ -156,7 +156,7 @@ test('Claude transport protects actual Messages requests, preserves authenticati
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => { server.closeAllConnections(); server.close(); });
   const context = new VisualContext({ directory, protocol: 'anthropic', budget: { images: 49 } });
-  const gateway = await claudeGateway(`http://127.0.0.1:${(server.address() as { port: number }).port}`, context, new AbortController().signal);
+  const gateway = await modelGateway(`http://127.0.0.1:${(server.address() as { port: number }).port}`, context, new AbortController().signal);
   t.after(() => gateway.close());
   const response = await fetch(gateway.url + '/v1/messages', { method: 'POST', headers: { 'x-api-key': 'private-fixture', 'content-type': 'application/json' }, body: JSON.stringify(history('anthropic', 52)) });
   assert.equal(response.headers.get('request-id'), 'fixture-request'); assert.match(await response.text(), /message_stop/);

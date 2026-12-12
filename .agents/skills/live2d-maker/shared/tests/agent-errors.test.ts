@@ -165,20 +165,27 @@ process.exit(3);
 test('Codex content filter is recognised only from the structured terminal failure', () => {
   const failure = { message: 'stream disconnected', codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: 'reason: content_filter' };
   const info = codexContentFilterInfo(failure);
-  assert.equal(recoverableAgentError(new AgentCallError('x', info)), 'blockedImages');
+  assert.equal(recoverableAgentError(new AgentCallError('x', info)), undefined);
+  assert.equal(retryableAgentError(new AgentCallError('x', info)), false);
   assert.equal(codexContentFilterInfo({ ...failure, additionalDetails: 'network reset' }), undefined);
   assert.equal(codexContentFilterInfo({ ...failure, codexErrorInfo: 'other' }), undefined);
   assert.equal(codexContentFilterInfo({ message: 'reason: content_filter' }), undefined);
 });
 
 test('known errors with a remedy are recovered at once without the retry budget; without one they fail fast', async () => {
-  assert.equal(recoverableAgentError(new AgentCallError('content_policy_violation', 'other')), 'blockedImages');
+  assert.equal(recoverableAgentError(new AgentCallError('content_policy_violation', 'other')), undefined);
   assert.equal(recoverableAgentError(new AgentCallError('thread not found: 019a', undefined)), 'unavailableSession');
   assert.equal(recoverableAgentError(new AgentCallError('cannot resume paginated thread 019a with stale path: requested /new/rollout.jsonl, current /old/rollout.jsonl; omit path and resume by thread id')), 'unavailableSession');
   assert.equal(recoverableAgentError(new AgentCallError('原 session 不可用：CLI 未恢复 a，返回了新的会话 ID b')), 'unavailableSession');
   const refused = new AgentCallError("API Error: Opus 5.5's safeguards flagged this message. Try rephrasing the request in a new session or change your model.", { refusal: { category: 'reasoning_extraction' } });
-  assert.equal(recoverableAgentError(refused), 'modelRefusal');
+  assert.equal(recoverableAgentError(refused), undefined);
   assert.equal(retryableAgentError(refused), false);
+  for (const info of ['unauthorized', 'usageLimitExceeded', { apiError: { httpStatusCode: 403 } },
+      { refusal: { category: 'unknown' } }]) {
+    const fatal = new AgentCallError('session unavailable: context length', info);
+    assert.equal(recoverableAgentError(fatal), undefined);
+    assert.equal(retryableAgentError(fatal), false);
+  }
   assert.equal(recoverableAgentError(new AgentCallError('x', 'contextWindowExceeded')), 'contextWindow');
   assert.equal(recoverableAgentError(new AgentCallError('prompt is too long: 210000 tokens', { cliFailed: {} })), 'contextWindow');
   assert.equal(recoverableAgentError(new AgentCallError('The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).', { apiError: { httpStatusCode: 400 } })), 'contextWindow');
@@ -277,14 +284,13 @@ for await (const line of createInterface({input:process.stdin})) {
   return { executable, injected, turns: async () => (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { thread: string }) };
 }
 
-test('a mid-turn content_filter stops the turn immediately and starts image-to-text recovery', async t => {
+test('a mid-turn content_filter stops the turn immediately without rewriting history', async t => {
   const f = await fixture(t);
   const server = await filterServer(f.root, true);
   const agents = new AgentDispatcher({ environment: loadWorkflowEnvironment({}, f.root), codexPathOverride: server.executable, cwd: f.cwd, logDirectory: f.logDirectory });
-  const result = await agents.run({ name: 'filter', prompt: 'same task', tools: [] });
-  assert.equal(result.text, 'done');
-  assert.deepEqual((await server.turns()).map(turn => turn.thread), ['thread-1', 'thread-2']);
-  assert.deepEqual(await server.injected(), [{ thread: 'thread-2', images: 0 }]);
+  await assert.rejects(agents.run({ name: 'filter', prompt: 'same task', tools: [] }), AgentCallError);
+  assert.deepEqual((await server.turns()).map(turn => turn.thread), ['thread-1']);
+  assert.deepEqual(await server.injected(), []);
 });
 
 test('an ordinary incomplete response is not treated as a content filter', async t => {
@@ -296,12 +302,12 @@ test('an ordinary incomplete response is not treated as a content filter', async
   assert.deepEqual((await server.turns()).map(turn => turn.thread), ['thread-1']);
 });
 
-test('a content_filter notification switches threads before accepting any result', async t => {
+test('a content_filter notification stops checked turns without accepting a result', async t => {
   const f = await fixture(t);
   const server = await filterServer(f.root, true);
   const agents = new AgentDispatcher({ environment: loadWorkflowEnvironment({}, f.root), codexPathOverride: server.executable, cwd: f.cwd, logDirectory: f.logDirectory });
-  const value = await checkedTurn({ agents, task: { name: 'filter', prompt: 'same task', tools: [] }, check: response => response.text });
-  assert.equal(value, 'done');
-  assert.deepEqual((await server.turns()).map(turn => turn.thread), ['thread-1', 'thread-2']);
-  assert.deepEqual(await server.injected(), [{ thread: 'thread-2', images: 0 }]);
+  await assert.rejects(checkedTurn({ agents, task: { name: 'filter', prompt: 'same task', tools: [] },
+    check: () => assert.fail('refusal accepted') }), AgentCallError);
+  assert.deepEqual((await server.turns()).map(turn => turn.thread), ['thread-1']);
+  assert.deepEqual(await server.injected(), []);
 });

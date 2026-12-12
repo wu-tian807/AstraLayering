@@ -35,7 +35,7 @@ export const SUPPORTED_PLATFORMS = Object.freeze([
   'linux-arm64',
 ]);
 
-const RUNTIME_TOOLS = ['codex', 'python', 'ffmpeg', 'upscayl'];
+const RUNTIME_TOOLS = ['python', 'ffmpeg', 'upscayl'];
 const DATA_PATH_SEGMENTS = ['.agents', 'skills', 'live2d-maker', 'data'];
 
 function isExcludedDataName(name) {
@@ -49,39 +49,7 @@ function isExcludedDataName(name) {
 function requiredRuntimeSpecs(platform) {
   const isWin = platform.startsWith('win32-');
   const isLinux = platform.startsWith('linux-');
-  const codexBinary = isWin ? 'codex.exe' : 'codex';
-  const codexHostBinary = isWin ? 'codex-code-mode-host.exe' : 'codex-code-mode-host';
   return [
-    {
-      tool: 'codex',
-      required: true,
-      validate(files) {
-        const fileSet = new Set(files);
-        const nestedKeys = new Set();
-        for (const rel of files) {
-          const parts = rel.split('/');
-          if (parts.length === 3 && parts[1] === 'bin' && parts[2] === codexBinary) {
-            nestedKeys.add(parts[0]);
-          }
-        }
-        if (nestedKeys.size > 0) {
-          let hasHost = false;
-          let hasReady = false;
-          for (const key of nestedKeys) {
-            const okHost = fileSet.has(`${key}/bin/${codexHostBinary}`);
-            const okReady = fileSet.has(`${key}/ready.json`);
-            if (okHost && okReady) return [];
-            if (okHost) hasHost = true;
-            if (okReady) hasReady = true;
-          }
-          const missing = [];
-          if (!hasHost) missing.push(codexHostBinary);
-          if (!hasReady) missing.push('ready.json');
-          return missing;
-        }
-        return fileSet.has(codexBinary) ? [] : [codexBinary];
-      },
-    },
     {
       tool: 'python',
       required: true,
@@ -319,9 +287,7 @@ export function packRelease({
         ...collected.files.map(item => item.relPath),
         ...collected.symlinks.map(item => item.relPath),
       ];
-      const missing = spec.validate
-        ? spec.validate(allRelPaths)
-        : spec.requiredPaths.filter(req => !allRelPaths.includes(req));
+      const missing = spec.requiredPaths.filter(req => !allRelPaths.includes(req));
       if (missing.length > 0) {
         throw new Error(`完整版运行环境 ${spec.tool}/${targetPlatform} 缺少必需文件：${missing.join(', ')}`);
       }

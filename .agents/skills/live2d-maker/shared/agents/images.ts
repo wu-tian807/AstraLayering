@@ -21,7 +21,7 @@ function imageApi(settings: WorkflowEnvironment, step: AgentStep, provider: 'ope
 
 export function imageGenerationToolName(settings: WorkflowEnvironment, step: AgentStep, harness = settings.stepModels[step].harness): string {
   if (settings.stepImages[step] === 'agy-native') return '`invoke_subagent`（`image-generator`）';
-  if (harness === 'codex' && (!isContourImageStep(step) || settings.stepImages[step] === 'codex-native')) {
+  if (harness === 'codex' && settings.stepImages[step] === 'codex-native') {
     return '`image_gen.imagegen`';
   }
   return '`imagegen`';
@@ -98,7 +98,8 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
       const meta = await sharp(png).metadata();
       await mkdir(dirname(savedPath), { recursive: true });
       await writeFile(savedPath, png, { mode: 0o600 });
-      return { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify({ savedPath, model,
+      return { success: true, ...(!isContourImageStep(step) && { savedImagePath: savedPath }),
+        contentItems: [{ type: 'inputText', text: JSON.stringify({ savedPath, model,
         width: meta.width, height: meta.height, hasAlpha: meta.hasAlpha }) }] };
     },
   };
@@ -107,7 +108,7 @@ export function imageGenerationTool(settings: WorkflowEnvironment, step: AgentSt
 export type ImageInput = { bytes: Buffer; mime: string };
 export type ImageArguments = { prompt: string; background?: 'transparent' | 'auto' | 'opaque'; size?: string; quality?: string };
 
-// The native Codex route and registered tools share the same provider transport.
+// All three CLIs use this adapter for custom image providers.
 export async function generateImage(api: ImageApi, model: ImageModel, args: ImageArguments,
   inputs: ImageInput[], signal: AbortSignal, processing?: ImageProcessingOptions & { directory: string }): Promise<Buffer> {
   const original = args;

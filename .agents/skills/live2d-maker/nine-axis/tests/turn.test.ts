@@ -451,10 +451,8 @@ test('nine-axis clones codex options without mutating baseEnvironment.codex and 
   const fakeCodex = join(root, 'fake-codex.mjs');
   await writeFile(fakeCodex, `#!${process.execPath}
 import { writeFileSync } from 'node:fs';
-if (process.argv.includes('layering-capabilities')) {
+if (process.argv.includes('--version')) {
   writeFileSync(${JSON.stringify(seenPath)}, process.env.PATH ?? '');
-  console.log(JSON.stringify({ version: 1, failed_error_event_version: 1 }));
-} else if (process.argv.includes('--version')) {
   console.log('codex 1.0.0');
 } else {
   process.exit(1);

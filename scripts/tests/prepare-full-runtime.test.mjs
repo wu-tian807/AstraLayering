@@ -17,21 +17,20 @@ function makeSkillFixture(t, scripts) {
 test('runtimeStepsForPlatform includes upscayl on macOS and win32-x64 and omits it on Linux', () => {
   assert.deepEqual(
     runtimeStepsForPlatform('darwin-arm64').map(step => step.script),
-    ['build:codex', 'build:python', 'build:ffmpeg', 'build:upscayl'],
+    ['build:python', 'build:ffmpeg', 'build:upscayl'],
   );
   assert.deepEqual(
     runtimeStepsForPlatform('win32-x64').map(step => step.script),
-    ['build:codex', 'build:python', 'build:ffmpeg', 'build:upscayl'],
+    ['build:python', 'build:ffmpeg', 'build:upscayl'],
   );
   assert.deepEqual(
     runtimeStepsForPlatform('linux-x64').map(step => step.script),
-    ['build:codex', 'build:python', 'build:ffmpeg'],
+    ['build:python', 'build:ffmpeg'],
   );
 });
 
-test('prepareFullRuntime runs scripts sequentially and forwards --jobs only to build:codex', t => {
+test('prepareFullRuntime runs scripts sequentially', t => {
   const { root, skillDir } = makeSkillFixture(t, {
-    'build:codex': 'node patches/codex/build.ts',
     'build:python': 'node scripts/prepare-python.ts',
     'build:ffmpeg': 'node scripts/prepare-ffmpeg.ts',
     'build:upscayl': 'node scripts/prepare-upscayl.ts',
@@ -40,15 +39,13 @@ test('prepareFullRuntime runs scripts sequentially and forwards --jobs only to b
   const result = prepareFullRuntime({
     root,
     platform: 'darwin-arm64',
-    jobs: 6,
     log: () => {},
     runner(command, args, options) {
       calls.push({ command, args, cwd: options.cwd });
     },
   });
-  assert.deepEqual(result.completed, ['build:codex', 'build:python', 'build:ffmpeg', 'build:upscayl']);
+  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg', 'build:upscayl']);
   assert.deepEqual(calls, [
-    { command: process.execPath, args: ['patches/codex/build.ts', '--jobs', '6'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-python.ts'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-ffmpeg.ts'], cwd: skillDir },
     { command: process.execPath, args: ['scripts/prepare-upscayl.ts'], cwd: skillDir },
@@ -57,7 +54,6 @@ test('prepareFullRuntime runs scripts sequentially and forwards --jobs only to b
 
 test('prepareFullRuntime skips build:upscayl on linux-x64 and errors clearly when a required script is missing', t => {
   const { root } = makeSkillFixture(t, {
-    'build:codex': 'node patches/codex/build.ts',
     'build:python': 'node scripts/prepare-python.ts',
     'build:ffmpeg': 'node scripts/prepare-ffmpeg.ts',
   });
@@ -69,10 +65,10 @@ test('prepareFullRuntime skips build:upscayl on linux-x64 and errors clearly whe
     log: message => logs.push(message),
     runner(_command, args) { calls.push(args[0]); },
   });
-  assert.deepEqual(result.completed, ['build:codex', 'build:python', 'build:ffmpeg']);
-  assert.deepEqual(calls, ['patches/codex/build.ts', 'scripts/prepare-python.ts', 'scripts/prepare-ffmpeg.ts']);
+  assert.deepEqual(result.completed, ['build:python', 'build:ffmpeg']);
+  assert.deepEqual(calls, ['scripts/prepare-python.ts', 'scripts/prepare-ffmpeg.ts']);
   assert.ok(logs.some(line => line.includes('跳过 build:upscayl')));
 
-  const missing = makeSkillFixture(t, { 'build:codex': 'node patches/codex/build.ts' });
+  const missing = makeSkillFixture(t, {});
   assert.throws(() => prepareFullRuntime({ root: missing.root, platform: 'linux-x64', log: () => {}, runner: () => {} }), /build:python/);
 });

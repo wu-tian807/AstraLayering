@@ -13,7 +13,7 @@ import { acquireTaskLock, configureRun, directoryFor, readRun, saveRun, selected
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { writeRoleSession } from '../../shared/part/role-session.ts';
 import { main, parseArguments, startBackground } from '../run.ts';
-import { fakePatchedCodex } from '../../shared/tests/fake-codex.ts';
+import { fakeCodexCli } from '../../shared/tests/fake-codex.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { defaultKnowledgeDirectory, knowledgeDirectory, selectKnowledge } from '../../shared/knowledge.ts';
 import { markBaseStep } from '../../shared/tests/dressup-fixture.ts';
@@ -22,7 +22,7 @@ import { partSteps, shadowStep } from '../../shared/step-paths.js';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
 
 // Real background workers inherit this and pass the Codex startup check without a build.
-process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakePatchedCodex();
+process.env.ASTRA_TEST_CODEX_EXECUTABLE = await fakeCodexCli();
 
 const png = (background: string) => sharp({ create: { width: 2, height: 2, channels: 4, background } }).png().toBuffer();
 const originalImage = await png('#f00');

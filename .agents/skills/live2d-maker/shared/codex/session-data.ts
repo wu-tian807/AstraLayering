@@ -26,7 +26,7 @@ export async function prepareCodexWorkspace(workspace: string): Promise<void> {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
 }
 
-async function selectedProviderConfig(home: string): Promise<string> {
+export async function selectedProviderConfig(home: string): Promise<string> {
   let profile: unknown;
   try { profile = parseToml(await readFile(join(home, 'config.toml'), 'utf8')); }
   catch (error) {

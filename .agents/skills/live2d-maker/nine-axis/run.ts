@@ -96,6 +96,7 @@ async function runAgentTurn(agents: Pick<Agents, 'run'>, nine: string, directory
   signal?.throwIfAborted();
   const paths = await prepareWorkspace({ cwd: nine, outputDirectory: directory }, nine);
   const task = { step: turn.step, name: turn.name, cwd: nine, outputDirectory: directory, outputSchema,
+    ...(turn.onlyTools ? { onlyTools: turn.onlyTools } : {}),
     tools: stepKnowledge('nine-axis', turn.knowledge).tools('main', turn.tools, turn.onlyTools), prompt: workspacePrompt(turn.prompt, paths),
     ...(turn.onImageSaved ? { onImageSaved: turn.onImageSaved } : {}) };
   const checkResult = (result: AgentResult) => {

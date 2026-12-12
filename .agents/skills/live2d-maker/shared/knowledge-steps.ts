@@ -61,7 +61,6 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
 // Fixed runtime texts in knowledge/shared/prompts/runtime/<name>.md.
 export const runtimePrompts = [
   'agent-turn', 'interrupted-task',
-  'image-blocked-multiple', 'image-blocked-placeholder', 'image-blocked-single', 'image-blocked-stop',
   'raster-repair-resume',
   'visual-context-summary',
   'check-repair',

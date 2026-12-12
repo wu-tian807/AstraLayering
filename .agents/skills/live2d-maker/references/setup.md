@@ -7,8 +7,7 @@
 | Node.js 24.12+、Git | 工作台和制作管线 |
 | Python 3.12（含 Pillow、numpy） | 制作管线图像与几何辅助脚本；任务启动时自动准备到 `data/python/` |
 | Krita | 人物／衣服绘制、组装、阴影和九轴 |
-| Codex 登录认证或 API 配置 | 默认模型方案；补丁版 CLI 由管线准备 |
-| C/C++ 编译工具 | 构建 Codex 补丁：macOS 用 Xcode Command Line Tools，Windows 用 Visual Studio Build Tools 的 C++ 桌面开发组件，Ubuntu／Debian 用 build-essential |
+| Codex 登录认证或 API 配置 | 官方 CLI 随固定版本 SDK 安装 |
 | Xvfb | Linux 无桌面环境 |
 | 首帧图生视频服务 | 九轴 |
 | FFmpeg（LGPL） | 九轴启动时自动准备 |
@@ -24,7 +23,7 @@ Claude、Gemini、GPT Image 和 Nano Banana 的配置见[模型方案](model-pre
 
 正式发布提供两类压缩包：
 
-- **完整版（按平台）**：`AstraLayering-vX.Y.Z-full-<platform>.zip`（如 `darwin-arm64`、`win32-x64`、`linux-x64`），已预带当前平台的补丁版 Codex、Python、FFmpeg 及 Upscayl（macOS / Windows）运行环境，解压后开箱即用。
+- **完整版（按平台）**：`AstraLayering-vX.Y.Z-full-<platform>.zip`（如 `darwin-arm64`、`win32-x64`、`linux-x64`），预带当前平台的 Python、FFmpeg 及 Upscayl（macOS / Windows）运行环境。
 - **便携版（跨平台轻量）**：`AstraLayering-vX.Y.Z-portable.zip`，体积轻量、不含预构建二进制，首次运行时由管线按需自动安装所需运行环境。
 
 发布包解压后，双击系统对应的 `start-workbench` 文件。启动器会准备 pnpm 10.33.0、项目依赖和默认 `.env`（macOS 上同时自动清理内置运行环境的隔离属性），并打开工作台；已有 `.env` 保留。
@@ -62,22 +61,13 @@ macOS 12+（Metal）和 Windows 10+ x64（Vulkan 计算）通过检测后可用 
 
 ## 模型 CLI 与生图
 
-默认方案使用 GPT-6.2 Astra low 负责轮廓与补形，其余职责使用 GPT-6.2 Sol。默认生图使用 Codex 内置工具，人物与衣服轮廓需配置 API 生图模型。配置已有登录认证或 API，再运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
+默认方案使用 GPT-6.2 Astra low 负责轮廓与补形，其余职责使用 GPT-6.2 Sol。默认生图使用 Codex 内置工具，可按步骤改用 API 生图模型。配置已有登录认证或 API，再运行 `pnpm env:check` 核对模型、CLI 路径和生图配置。
 
-### CLI 准备与补丁构建
+### Codex 版本与恢复
 
-首次使用或升级后，下次运行到需要 Codex 的步骤时，程序按固定版本准备补丁。新版本通过验证后自动清理同平台的旧成品和对应的临时构建目录。被锁定的旧缓存会留到后续运行再清理。构建期间需临时容纳新旧两份文件。Rust 1.99.1 自动准备，C/C++ 工具链按上表安装。Claude 和 Antigravity 使用各自已登录的 CLI。
+两类发布包都从项目依赖取得官方 Codex。使用 Codex 时，管线核对固定版本的 SDK、当前平台包和 CLI 版本。缺包或版本不符时，在项目根目录运行 `pnpm install --frozen-lockfile`，然后继续任务。
 
-### Codex 补丁构建与恢复
-
-也可以提前构建：
-
-```sh
-pnpm build:codex
-pnpm build:codex --source /绝对路径/codex-source --jobs 4
-```
-
-构建进度和日志路径显示在 `workflow.log`。失败时保留本次下载和构建文件，修复错误后点“继续”即可复用。构建细节见[补丁说明](../patches/README.md)。
+官方程序通过校验后，首次使用会清理本安装目录下同平台的旧编译成品和对应临时目录。被锁定的缓存留到下次启动。程序保留已有登录、历史会话和任务文件。自定义接口的 SSE 兼容与图片预算见[共享网关](../patches/README.md)。
 
 ## Krita 与显示环境
 

@@ -200,8 +200,8 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
 
   const files = unzipSync(readFileSync(result.output));
   assert.ok(files[prefix + '.run/pink-doll/run.json']);
-  assert.ok(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex']);
-  assert.ok(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host']);
+  assert.equal(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex'], undefined);
+  assert.equal(files[dataPrefix + 'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host'], undefined);
   assert.ok(files[dataPrefix + 'python/darwin-arm64/bin/python3']);
   assert.equal(new TextDecoder().decode(files[dataPrefix + 'python/darwin-arm64/bin/python']), 'python3');
   assert.ok(files[dataPrefix + 'ffmpeg/darwin-arm64/ffmpeg']);
@@ -216,8 +216,6 @@ test('full release for darwin-arm64 bundles runtimes, preserves 0o755 & POSIX sy
   // Verify ZIP central directory modes for executables (0o755) and symlink (0o120000).
   const modes = readCentralDirectoryModes(result.output);
   for (const execRel of [
-    'codex/darwin-arm64/0123456789abcdef0123/bin/codex',
-    'codex/darwin-arm64/0123456789abcdef0123/bin/codex-code-mode-host',
     'python/darwin-arm64/bin/python3',
     'ffmpeg/darwin-arm64/ffmpeg',
     'upscayl/darwin-arm64/upscayl-bin',
@@ -246,8 +244,8 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
   assert.equal(result.output, join(root, '.release', 'AstraLayering-v0.1.0-full-win32-x64.zip'));
 
   const files = unzipSync(readFileSync(result.output));
-  assert.ok(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex.exe']);
-  assert.ok(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe']);
+  assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex.exe'], undefined);
+  assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe'], undefined);
   assert.equal(files[dataPrefix + 'codex/win32-x64/0123456789abcdef0123/build.log'], undefined);
   assert.ok(files[dataPrefix + 'python/win32-x64/python.exe']);
   assert.ok(files[dataPrefix + 'python/win32-x64/python3.exe']);
@@ -257,8 +255,6 @@ test('full release for win32-x64 bundles Windows executables with 0o755 mode, vc
 
   const modes = readCentralDirectoryModes(result.output);
   for (const exeRel of [
-    'codex/win32-x64/0123456789abcdef0123/bin/codex.exe',
-    'codex/win32-x64/0123456789abcdef0123/bin/codex-code-mode-host.exe',
     'python/win32-x64/python.exe',
     'python/win32-x64/python3.exe',
     'ffmpeg/win32-x64/ffmpeg.exe',
@@ -280,7 +276,7 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
   const prefix = 'AstraLayering-v0.1.0-full-linux-x64/';
   const dataPrefix = prefix + '.agents/skills/live2d-maker/data/';
   const files1 = unzipSync(readFileSync(withoutUpscayl.output));
-  assert.ok(files1[dataPrefix + 'codex/linux-x64/codex']);
+  assert.equal(files1[dataPrefix + 'codex/linux-x64/codex'], undefined);
   assert.ok(files1[dataPrefix + 'python/linux-x64/bin/python3']);
   assert.ok(files1[dataPrefix + 'ffmpeg/linux-x64/ffmpeg']);
   assert.equal(Object.keys(files1).some(name => name.startsWith(dataPrefix + 'upscayl/')), false);
@@ -295,36 +291,6 @@ test('full release for linux-x64 skips upscayl when absent and includes it when 
 
 test('full release refuses when any required runtime binary is missing', t => {
   const root = fixture(t);
-
-  // Missing codex on darwin-arm64
-  const missingCodex = mkdtempSync(join(tmpdir(), 'astra-miss-codex-'));
-  t.after(() => rmSync(missingCodex, { recursive: true, force: true }));
-  writeFileWithMode(join(missingCodex, 'codex', 'darwin-arm64', 'ready.json'), '{}', 0o644);
-  writeFileWithMode(join(missingCodex, 'python', 'darwin-arm64', 'bin', 'python3'), 'py', 0o755);
-  writeFileWithMode(join(missingCodex, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
-  writeFileWithMode(join(missingCodex, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
-  writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
-  writeFileWithMode(join(missingCodex, 'upscayl', 'darwin-arm64', 'ready.json'), '{}', 0o644);
-  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingCodex }), /codex/);
-
-  // Missing codex-code-mode-host in nested codex/<platform>/<key>/bin/ layout
-  const missingHost = mkdtempSync(join(tmpdir(), 'astra-miss-host-'));
-  t.after(() => rmSync(missingHost, { recursive: true, force: true }));
-  writeFileWithMode(join(missingHost, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'bin', 'codex'), 'c', 0o755);
-  writeFileWithMode(join(missingHost, 'codex', 'darwin-arm64', '0123456789abcdef0123', 'ready.json'), '{}', 0o644);
-  writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python3'), 'py', 0o755);
-  writeFileWithMode(join(missingHost, 'python', 'darwin-arm64', 'bin', 'python'), 'py', 0o755);
-  writeFileWithMode(join(missingHost, 'ffmpeg', 'darwin-arm64', 'ffmpeg'), 'ff', 0o755);
-  writeFileWithMode(join(missingHost, 'upscayl', 'darwin-arm64', 'upscayl-bin'), 'up', 0o755);
-  writeFileWithMode(join(missingHost, 'upscayl', 'darwin-arm64', 'ready.json'), '{}', 0o644);
-  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'darwin-arm64', dataRoot: missingHost }), /codex-code-mode-host/);
-
-  // Missing ready.json in nested codex/<platform>/<key>/ layout
-  const missingCodexReady = mkdtempSync(join(tmpdir(), 'astra-miss-codex-ready-'));
-  t.after(() => rmSync(missingCodexReady, { recursive: true, force: true }));
-  populateWindowsRuntime(missingCodexReady);
-  rmSync(join(missingCodexReady, 'codex', 'win32-x64', '0123456789abcdef0123', 'ready.json'));
-  assert.throws(() => packRelease({ root, tag: 'v0.1.0', variant: 'full', platform: 'win32-x64', dataRoot: missingCodexReady }), /codex\/win32-x64.*ready\.json/);
 
   // Missing ready.json in upscayl/<platform>/
   const missingUpscaylReady = mkdtempSync(join(tmpdir(), 'astra-miss-upscayl-ready-'));

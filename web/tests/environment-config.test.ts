@@ -68,8 +68,16 @@ test('the workbench ignores prefixed aliases and saves the visible Codex budget 
  assert.equal(before.connections.codex.mode,'cli');
  const saved=await f.environment.save({revision:before.revision,changes:{codex_image_compact_threshold:'49'}});
  assert.equal(saved.fields.find(field=>field.key==='codex_image_compact_threshold')?.effective,'49');
- assert.equal(loadWorkflowEnvironment({},f.directory).env.LAYERING_IMAGE_COMPACT_THRESHOLD,'49');
+ assert.equal(loadWorkflowEnvironment({},f.directory).imageBudgets?.codex.images,49);
  assert.ok((await readFile(join(f.directory,'.env'),'utf8')).startsWith(original));
+});
+test('custom Responses SSE compatibility is independently opt-in and persists without image budgets', async t => {
+ const f=await fixture(t),before=await f.environment.read();
+ const field=before.fields.find(field=>field.key==='codex_repair_sse')!;
+ assert.equal(field.type,'boolean');assert.equal(field.section,'connection');assert.equal(field.effective,'false');
+ const saved=await f.environment.save({revision:before.revision,changes:{codex_repair_sse:'true',codex_api_key:'fixture',codex_base_url:'https://example.test/v1'}});
+ assert.equal(saved.fields.find(field=>field.key==='codex_repair_sse')?.effective,'true');
+ assert.deepEqual(loadWorkflowEnvironment({},f.directory).imageBudgets?.codex,{});
 });
 test('workbench selects Vertex through both existing protocol fields', async t => {
  const shell={GOOGLE_CLOUD_PROJECT:'fixture-project'};

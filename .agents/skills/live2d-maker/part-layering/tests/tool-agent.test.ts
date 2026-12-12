@@ -1,5 +1,5 @@
 import {requestLogNames} from '../../shared/tests/request-logs.ts';
-import {checkCodexCapabilities, loadWorkflowEnvironment} from '../../shared/harness/environment.ts';
+import {loadWorkflowEnvironment} from '../../shared/harness/environment.ts';
 import { profile } from '../profile.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, readFile, readdir, rm } from 'node:fs/promises';
@@ -249,8 +249,6 @@ test('原生回合超时、提前 EOF 与函数内部挂起都终止并保存失
     const server = await fakeAppServer(f.directory, mode === 'tool-hang' ? [{ tool: 'probe', arguments: {} }] : [],
       mode === 'tool-hang' ? 'completed' : mode);
     const environment = loadWorkflowEnvironment({}, f.directory);
-    // Measure the turn deadline after local CLI capability startup has completed.
-    await checkCodexCapabilities(environment, { codexPathOverride: server.executable });
     const agents = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: f.directory, logDirectory: f.logDirectory });
     const started = Date.now();
     await assert.rejects(agents.run({ name: mode, prompt: 'test', timeoutMs: 500,
@@ -351,7 +349,7 @@ test('无工具一次性回合、原生任务和保留会话共享同一个并�
   } finally {release.resolve();await session.close();}
 });
 
-test('图片被内容策略拦截：本批图片换成文字后在新会话继续，多张图引导逐张读取', async t => {
+test('图片被内容策略拦截：保留会话、原图和记录，不重新发送', async t => {
   const f = await fixture(t);
   const server = await fakeAppServer(f.directory, [{ tool: 'probe', arguments: {} }], 'completed', [], { blockedTurns: 1 });
   const replaced: string[] = [], started: string[] = [];
@@ -361,21 +359,14 @@ test('图片被内容策略拦截：本批图片换成文字后在新会话继�
     onSessionStarted: async id => { started.push(id); } });
   t.after(() => session.close());
   // Images reach the model only through tool results.
-  const result = await session.run({ name: '拦截', prompt: '原始任务', tools: [tool(async () => ({ success: true, contentItems: [
-    { type: 'inputImage', imageUrl: 'data:image/png;base64,AA' }, { type: 'inputImage', imageUrl: 'data:image/png;base64,AB' }] }))] });
+  await assert.rejects(session.run({ name: '拦截', prompt: '原始任务', tools: [tool(async () => ({ success: true, contentItems: [
+    { type: 'inputImage', imageUrl: 'data:image/png;base64,AA' }, { type: 'inputImage', imageUrl: 'data:image/png;base64,AB' }] }))] }));
   await session.close();
-  assert.equal(result.threadId, 'native-thread-2');
-  assert.deepEqual(replaced, ['native-thread-1']);
-  assert.deepEqual(started, ['native-thread-1', 'native-thread-2']);
+  assert.deepEqual(replaced, []);
+  assert.deepEqual(started, ['native-thread-1']);
   const protocol = (await readFile(server.capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-  const [injected] = protocol.filter(message => message.method === 'thread/inject_items');
-  const history = JSON.stringify(injected.params.items);
-  assert.ok(!history.includes('"type":"input_image"') && !history.includes('"instructions"'));
-  const output = injected.params.items.find((item: any) => item.type === 'function_call_output');
-  assert.deepEqual(output.output.map((item: any) => item.type), ['input_text', 'input_text']);
-  const turns = protocol.filter(message => message.method === 'turn/start');
-  assert.deepEqual(turns.map(message => message.params.threadId), ['native-thread-1', 'native-thread-2']);
-  assert.equal(turns[1].params.input.length, 1);
+  assert.ok(!protocol.some(message => message.method === 'thread/inject_items'));
+  assert.equal(protocol.filter(message => message.method === 'turn/start').length, 1);
 });
 
 test('历史里没有图片可换时，内容策略拦截按致命错误结束', async t => {
