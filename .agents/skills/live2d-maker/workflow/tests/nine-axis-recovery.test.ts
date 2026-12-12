@@ -57,6 +57,24 @@ async function fixture(t: TestContext) {
   return { dir, task, root, act, all, deliver };
 }
 
+test('delivery discovery works before task creation and recognizes a partial native hair snapshot', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'nine-axis-discovery-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = join(dir, 'case', 'nine-axis'), hair = join(root, headHairStep);
+  const deliveries = () => stepDeliveries(root, 'nine-axis', headHairStep);
+  const planned = await deliveries();
+  assert.ok(planned.includes(join(hair, 'hair.json')));
+  assert.deepEqual(await readdir(dir), []);
+
+  const tree = join(hair, 'deformers.json');
+  await put(tree, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
+  const partial = await deliveries();
+  assert.ok(partial.includes(join(hair, 'parameters.json')));
+  assert.ok(!partial.includes(join(hair, 'hair.json')));
+  await put(tree, '{');
+  await assert.rejects(deliveries(), SyntaxError);
+});
+
 test('retired corner video receipts are preserved during workflow recovery', async t => {
   const f = await fixture(t), step = 'step03_angles/video', video = join(f.root, step);
   const pending = { version: 1, submittedAt: '2026-11-23T01:43:12.000Z', requestHash: '1'.repeat(64) };

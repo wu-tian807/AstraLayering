@@ -9,7 +9,7 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { hairSource, headAngleModelStep, headHairStep, headModels, headModelSteps, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { headAngleModelStep, headHairStep, headModels, headModelSteps, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
 import { readStepTable, STEP_FILES } from './deformer/snapshot.js';
 import { snapshotFiles } from './deformer/snapshot-chain.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
@@ -33,25 +33,24 @@ async function textureDeliveries(directory: string): Promise<string[]> {
   return [...new Set<string>((Array.isArray(document.parts) ? document.parts : [])
     .flatMap((part: { texture?: unknown; uuid?: unknown; material?: unknown }) => !part?.uuid && part?.material !== 'transparent' && typeof part?.texture === 'string' ? [join(directory, part.texture)] : []))];
 }
-export async function nativeHairSaved(root: string) {
-  const dir = join(root, headHairStep);
-  if (await present(join(dir, STEP_FILES.parameters)) || await present(join(dir, STEP_FILES.formsDir, hairSource + '.json'))) return true;
-  if (await present(join(dir, 'hair.json'))) return false;
-  if (await present(join(dir, 'hair-progress.json')) || await present(join(dir, STEP_FILES.vtube))) return true;
-  const tree = await readStepTable(dirname(root), dir, 'deformers') as { version?: number } | undefined;
-  return tree?.version === 3;
-}
+
+export const nativeHairSaved = (root: string) => nativeHeadStep(root, headHairStep);
 
 // Step03 and Step07 also exist in legacy tasks. A damaged v3 table pair
 // should still be identified as native instead of falling back to a v2 model.
 export async function nativeHeadStep(root: string, id: typeof headModelSteps[number]) {
   if (id === headMouseMappingStep) return true;
-  if (id === headHairStep) return nativeHairSaved(root);
   const dir = join(root, id);
   if (await present(join(dir, STEP_FILES.parameters))) return true;
   for (const group of headModels.stage(id).writableForms) {
     if (await present(join(dir, STEP_FILES.formsDir, group + '.json'))) return true;
   }
+  if (id === headHairStep) {
+    if (await present(join(dir, 'hair.json'))) return false;
+    if (await present(join(dir, 'hair-progress.json')) || await present(join(dir, STEP_FILES.vtube))) return true;
+  }
+  // Delivery planning can run before the task directory exists. Only open
+  // a snapshot to disambiguate an existing tree without other model files.
   if (!await present(join(dir, STEP_FILES.deformers))) return false;
   const tree = await readStepTable(dirname(root), dir, 'deformers') as { version?: number } | undefined;
   return tree?.version === 3;
