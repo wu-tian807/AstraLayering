@@ -3,7 +3,10 @@
 ## Code and prompts
 
 - The workbench lives in `web/`. Workflows, tools, and prompts live in `.agents/skills/live2d-maker/`. Read the relevant skill and pipeline docs before changing their contracts.
-- Put task goals in workflow knowledge prompts and reusable tool contracts in tool documentation. Respect the current step's editing and preview scopes.
+- Use each step's user prompt to define the goal, workflow, decision points, deliverables, and acceptance criteria. Respect the current step's editing and preview scopes.
+- Use tool descriptions to explain when the tool helps, what inputs it needs, what it returns or records, and how to reuse the result. Make existing capabilities easy to find so agents can avoid rebuilding them in scripts.
+- Describe what the agent needs to observe and leave the choice of viewing tools open as the harness evolves. For example, an agent can inspect motion directly in a video and use `view_bitmap` for a magnified crop. Require a specific tool only when the workflow depends on its output or side effects, such as a recorded preview.
+- Trace unclear constraints to the original PR or failure case. Review the assembled prompt alongside its tool descriptions, consolidate repeated instructions, and resolve contradictions at their source. Preserve useful artistic guidance and keep case-specific rules local. Prefer clear success criteria over long lists of prohibitions.
 - Get the user's approval before adding a prompt template variable or adding a new prompt input to a step, even when reusing an existing variable name.
 
 ## Artwork and workflow state
