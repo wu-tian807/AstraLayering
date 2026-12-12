@@ -27,6 +27,14 @@ export function createEnvEditor({get,post,toast,render}) {
  function option(v,label,current,disabled=false){return `<option value="${escape(v)}" ${v===current?'selected':''} ${disabled?'disabled':''}>${escape(label)}</option>`;}
  function defaultLabel(f){const fallback=f.optionLabels?.[f.fallback]??(f.fallback==='true'?'开启':f.fallback==='false'?'关闭':f.fallback);return fallback?`使用默认（${fallback}）`:'使用默认';}
  function sourceLabel(f){return f.source==='environment'?'来自启动环境':f.source==='file'?'本地 .env':f.source==='cli'?(f.connectionMode==='account'?'账号登录／订阅':f.connectionMode==='cli-api'?'CLI 原有 API 认证':'CLI 原有连接'):'使用默认值';}
+ function fieldsView(){
+  const fields=data.fields.filter(f=>f.section===section);
+  const advanced=f=>section==='connection'&&['codex_repair_sse','agv_slow_response_redirect'].includes(f.key);
+  const grid=list=>`<div class="env-fields">${list.map(fieldView).join('')}</div>`;
+  const extra=fields.filter(advanced);
+  const expanded=extra.some(f=>Object.hasOwn(pending,f.key)||f.effective==='true');
+  return grid(fields.filter(f=>!advanced(f)))+(extra.length?`<details class="env-preview" data-env-advanced-api ${expanded?'open':''}><summary>自定义 API 高级选项</summary>${grid(extra)}</details>`:'');
+ }
  function connectionView(){
   const modes={api:['API 密钥连接','使用管线解析出的 API 密钥与服务地址。'],adc:['Vertex ADC','原版 Antigravity 使用本机 Google Cloud ADC。'],account:['账号登录／订阅','已检测到 CLI 账号凭据；套餐、权限及登录有效性由 CLI 在启动时确认。'],'cli-api':['CLI 原有 API 认证','使用 CLI 原有 API 认证；凭据内容不显示。'],cli:['CLI 原有连接（类型未确认）','可能使用订阅账号或原有 API 配置；尚未确认认证类型，启动时由 CLI 确认。'],invalid:['配置需修正','请先处理下方配置问题，再确认实际连接方式。']};
   return `<div class="env-connections">${Object.entries(data.connections||{}).map(([h,c])=>{const [label,detail]=modes[c.mode]||modes.cli;return `<article data-env-connection="${h}"><strong>${{codex:'Codex',claude:'Claude Code',agv:'Antigravity'}[h]||escape(h)}</strong><span data-env-connection-mode>${label}</span><p>${detail}</p>${c.mode==='api'||c.mode==='cli-api'?`<small>${sourceLabel(c)}${c.sourceKey?` · ${escape(c.sourceKey)}`:''} · ${c.configured?'密钥已配置（内容已隐藏）':'尚未确认凭据'}</small>`:''}</article>`;}).join('')}</div>`;
@@ -61,7 +69,7 @@ export function createEnvEditor({get,post,toast,render}) {
    ${error?`<p class="env-error" role="alert">${escape(error)}</p>`:''}
    ${Object.values(data.cli).some(c=>!c.available)&&section==='llm'?`<p class="env-hint">${Object.entries(data.cli).filter(([,c])=>!c.available).map(([h])=>escape(h)).join('、')} CLI 尚未就绪，对应模型会显示提示。可在“模型连接”填写已有 CLI 路径后重新检测。登录与账号模型权限由任务启动时确认。</p>`:''}
    ${section==='connection'?connectionView():''}
-   <div class="env-fields">${data.fields.filter(f=>f.section===section).map(fieldView).join('')}</div>
+   ${fieldsView()}
    ${section==='preview'?`<details class="env-preview" open><summary>本地 .env 预览 · 敏感值已隐藏</summary><pre data-env-file>${escape(localPreview())}</pre><small>${escape(data.path)}</small></details>`:''}
    ${data.issues.length?`<details class="env-issues"><summary>启动前需要核对 ${data.issues.length} 项配置</summary><ul>${data.issues.map(issue=>`<li>${escape(issue)}</li>`).join('')}</ul></details>`:''}</div></div>
    <footer class="env-savebar"><div><strong data-env-count>${hasChanges()?`${Object.keys(pending).length} 项待保存`:(data.exists?'已与本地配置同步':'当前使用默认配置')}</strong><span>非空 .env 优先，留空使用启动环境或默认值。保存后新启动或继续的任务读取更新。</span></div><button class="button" data-env-discard ${!hasChanges()||busy?'disabled':''}>放弃修改</button><button class="button" data-env-preview ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>预览生效配置</button><button class="primary" data-env-save ${!hasChanges()||busy||ruleErrors().length?'disabled':''}>${busy?'正在处理…':'保存配置'}</button></footer></section>`;

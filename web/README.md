@@ -33,7 +33,7 @@ pnpm web --port 4387
 
 工作台检查运行管线的机器，通过后开放 `2K` 至 `4K` 和跟随选项。环境不支持或无法确认时，只能用 `1K` 创建任务。[平台支持与自动安装](../.agents/skills/live2d-maker/references/setup.md#超分环境与自动安装)。
 
-需要安装 Python 3.12、Upscayl、安装临时 Rust 或构建 Codex 补丁时，任务页和流程页的“运行环境准备”会显示下载和构建进度。
+需要安装 Python 3.12、Upscayl 或 FFmpeg 时，任务页和流程页的“运行环境准备”会显示下载进度。Codex 使用依赖中固定版本的官方 CLI。「模型连接 → 自定义 API 高级选项」可开启 Codex SSE 分段错误兼容，默认关闭。
 
 | 操作 | 用途 |
 | --- | --- |
