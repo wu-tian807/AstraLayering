@@ -241,6 +241,11 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
     edgePixels.some((n, i) => i % 4 === 0 && test(n, edgePixels[i + 1], edgePixels[i + 2]));
   assert.ok(hasColor((r, g, b) => r < 100 && g > 150 && b > 200), 'model contour');
   assert.ok(hasColor((r, g, b) => r > 200 && g < 175 && b < 120), 'reference contour');
+  const inline = await createViewRigTool({ ...context, inlinePreview: true }).execute({
+    frames: [{ params: {} }], size: 128,
+  }, signal);
+  assert.equal(inline.contentItems[0].type, 'inputText');
+  assert.equal(inline.contentItems[1].type, 'inputImage');
   assert.equal(exports.length, 1);
   assert.deepEqual((await readdir(step)).sort(), ['character.kra', 'deformers.json', 'forms', 'parameters.json', 'workspace']);
 });
@@ -325,6 +330,79 @@ test('edit_form applies existing geometry to a pose before local refinements', a
   assert.deepEqual((await saved())['left-down'].warp, before['left-turn'].warp);
 });
 
+test('a batch of form edits writes one revision and rolls back if a later pose fails', async t => {
+  const { context } = await fixture(t);
+  const inspect = createInspectRigTool(context), form = createEditFormTool(context);
+  const initial = await call(inspect, {});
+  const up = { pose: 'up', operations: [{ op: 'transform', targetId: 'left', translate: [0, -4] }] };
+  const down = { pose: 'down', operations: [{ op: 'transform', targetId: 'left', translate: [0, 4] }] };
+  await assert.rejects(() => call(form, { revision: initial.revision, source, poses: [up, {
+    ...down, operations: [{ op: 'transform', targetId: 'missing', translate: [0, 4] }],
+  }] }), /missing/i);
+  assert.equal((await call(inspect, {})).revision, initial.revision);
+  const batch = await call(form, { revision: initial.revision, source, poses: [up, down] });
+  assert.deepEqual(batch.poses.map((item: { pose: string }) => item.pose), ['up', 'down']);
+  assert.notEqual(batch.revision, initial.revision);
+  assert.deepEqual((await call(inspect, { include: ['forms'] })).forms[0].poses.sort(), ['down', 'up']);
+  const compact = await call(createEditFormTool({ ...context, compactEditResults: true }), {
+    revision: batch.revision, source, ...up,
+  });
+  assert.equal(compact.nodes[0].pointCount, 9);
+  assert.equal(compact.nodes[0].form.points, undefined);
+  assert.ok((await readSnapshot(context)).forms.get(source)!.poses.up.left.points);
+});
+
+test('local inspection and cross-group mirroring keep the source and destination rest geometry separate', async t => {
+  const { context, kra } = await fixture(t);
+  await writeKra(kra, 'changed');
+  const inspect = createInspectRigTool(context), form = createEditFormTool(context);
+  let { revision } = await call(inspect, {});
+  ({ revision } = await call(createEditDeformerTool(context), { revision, operations: [
+    { op: 'create_warp', id: 'eye-warp', targets: ['left', 'changed'] },
+    { op: 'set_layer_override', targetId: 'left', override: { clip: { by: ['mask'] }, mesh: [3, 2] } },
+  ] }));
+  ({ revision } = await call(form, { revision, source: 'left-eye', pose: 'close', operations: [
+    { op: 'transform', targetId: 'left', cols: 1, rows: 1, translate: [2, 3] },
+  ] }));
+  const local = await call(inspect, { targetIds: ['left'], sources: ['left-eye'], include: ['layers', 'deformers', 'forms'] });
+  assert.deepEqual(local.layers.map((layer: { uuid: string }) => layer.uuid).sort(), ['left', 'mask']);
+  assert.deepEqual(local.layers.find((layer: { uuid: string }) => layer.uuid === 'left').mesh, [3, 2]);
+  assert.deepEqual(local.deformers.map((node: { id: string }) => node.id), ['eye-warp']);
+  assert.deepEqual(local.forms[0].authored.close, ['left']);
+  assert.equal(local.revision, revision);
+  const scopedInspect = createInspectRigTool({ ...context, inspection: { targets: ['left'], sources: ['left-eye'] } });
+  assert.deepEqual((await call(scopedInspect, { include: ['layers'] })).layers, local.layers);
+  assert.deepEqual((await call(scopedInspect, { pathPrefix: 'body', include: ['layers'] })).layers
+    .map((layer: { uuid: string }) => layer.uuid), ['body']);
+
+  const wrongScope = createEditFormTool({ ...context, writableForms: ['left-eye'] });
+  const request = { revision, source: 'right-eye', pose: 'close', operations: [
+    { op: 'mirror', sourceGroup: 'left-eye', sourcePose: 'close', sourceTargetId: 'left', targetId: 'changed' },
+  ] };
+  await assert.rejects(call(wrongScope, request), /read-only form/);
+  const upstream = await readSnapshot(context);
+  const result = await call(createEditFormTool({ ...context, upstream, writableForms: ['right-eye'],
+    policy: { protectedFormSources: ['left-eye'] } }), request);
+  assert.deepEqual(result.nodes[0].form.points, [[73, 21], [105, 21], [73, 47], [105, 47]]);
+  const next = await readSnapshot(context);
+  assert.deepEqual(next.forms.get('left-eye'), upstream.forms.get('left-eye'));
+});
+
+test('an opening lattice can use a lower positive floor without accepting folds', async t => {
+  const { context } = await fixture(t);
+  const { revision } = await call(createInspectRigTool(context), {});
+  const request = { revision, source: 'eye-opening', pose: 'closed', operations: [
+    { op: 'transform', targetId: 'left', scale: [1, 0.06] },
+  ] };
+  await assert.rejects(call(createEditFormTool(context), request), /minimum Jacobian 0.0600, required 0.28/);
+  const scoped = createEditFormTool({ ...context, latticeJacobianFloors: new Map([['left', 0.02]]) });
+  const edited = await call(scoped, request);
+  assert.equal(edited.nodes[0].targetId, 'left');
+  await assert.rejects(call(scoped, { ...request, revision: edited.revision, operations: [
+    { op: 'set_points', targetId: 'left', cols: 1, rows: 1, points: [[48, 24], [24, 24], [48, 48], [24, 48]] },
+  ] }), /folded/);
+});
+
 test('stale and concurrent writes, protected targets, parameters and forms, writable sources, and local catalog', async t => {
   const { context, step } = await fixture(t);
   const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context), form = createEditFormTool(context);
@@ -352,6 +430,12 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
     return { snapshot: { ...snapshot, parameters }, result: parameters };
   }));
   const upstream = await readSnapshot(context);
+  assert.ok(!JSON.stringify(deform.inputSchema).includes('insert_keyform'));
+  await assert.rejects(call(deform, { revision, operations: [
+    { op: 'set_axis', axis: 12 },
+    { op: 'insert_keyform', bindingId: 'headXY', axisIndex: 0, value: 15 },
+  ] }), /Unknown deformer operation/);
+  assert.equal((await call(inspect, {})).revision, revision);
   const locked = { ...context, upstream, policy: { allowedParameters: [], protectedFormSources: [source], protectedTargetIds: ['left'] } };
   const before = await readFile(join(step, 'deformers.json'), 'utf8');
   await assert.rejects(call(createEditDeformerTool(locked), { revision, operations: [

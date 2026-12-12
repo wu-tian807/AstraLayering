@@ -116,7 +116,9 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
 export function createEditDeformerTool(context: RigToolContext) {
   return rigTool<{ revision: string; operations: Operation[] }>('edit_deformer', (args, signal) =>
     editRig(context, args.revision, signal, rig => {
-      const snapshot = operations(args.operations).reduce(edit, rig.snapshot);
-      return { snapshot, result: deformerSummary(snapshot) };
+      const edits = operations(args.operations);
+      const snapshot = edits.reduce(edit, rig.snapshot);
+      const result = context.compactEditResults ? { applied: edits.map(operation => operation.op) } : deformerSummary(snapshot);
+      return { snapshot, result };
     }));
 }

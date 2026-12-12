@@ -60,6 +60,7 @@
             <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace">光照</button>
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
             <button id="head-nine-axis-tab" data-workspace="head-nine-axis" role="tab" aria-controls="head-nine-axis-workspace">头部九轴</button>
+            <button id="facial-tab" data-workspace="facial" role="tab" aria-controls="facial-workspace">五官</button>
             <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
@@ -272,6 +273,31 @@
             </div>
             <output id="rig-pad-readout" class="muted"></output>
           </section>
+        </div>
+        <div id="facial-workspace" role="tabpanel" aria-labelledby="facial-tab" hidden>
+          <div class="panel-heading"><h2>五官</h2><button id="facial-reset" class="text-button" type="button" disabled>归零</button></div>
+          <section class="panel">
+            <p id="facial-status" class="muted" role="status">打开含五官参数的 Cubism v3 项目后预览</p>
+          </section>
+          <div id="facial-controls" hidden>
+            <section class="panel">
+              <h3>验收动作</h3>
+              <div id="facial-actions" class="facial-actions" role="group" aria-label="五官快捷动作"></div>
+            </section>
+            <section class="panel">
+              <h3>头部视角</h3>
+              <div id="facial-head-poses" class="facial-actions" role="group" aria-label="头部视角快捷"></div>
+            </section>
+            <section class="panel">
+              <h3>参数</h3>
+              <div id="facial-params"></div>
+            </section>
+            <section class="panel">
+              <h3>排查显隐</h3>
+              <p class="muted">按图层路径临时显隐；再次点击恢复，选项互斥。</p>
+              <div id="facial-visibility" class="head-visibility-list" role="group" aria-label="五官排查显隐"></div>
+            </section>
+          </div>
         </div>
         <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>
           <div class="panel-heading"><h2>模型参数</h2><button id="rig-pose-reset" class="text-button" type="button" disabled>归零</button></div>

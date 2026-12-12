@@ -33,6 +33,7 @@
 | --- | --- |
 | 参数 schema | `shared/tools/<name>/schema.json`；section 可提供专用 schema |
 | 共用工具说明 | `knowledge/shared/tools/<name>/description.md` |
+| 管线专用说明 | `knowledge/<section>/tools/<name>/description.md` |
 | 步骤专用说明 | `knowledge/<section>/<stepNN>/tools/<name>/description.md` |
 
 启动检查核对声明、schema 和实现；`submit_part_svg`、`submit_layer_groups`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。

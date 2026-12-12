@@ -69,6 +69,24 @@ async function inspect(root: string, run: TaskRun, options: CubismOptions) {
 export const inspectCubism = (options: CubismOptions) => withTask(options, async (root, run) => (await inspect(root, run, options)).report);
 
 type Package = { files: Record<string, Uint8Array>; bytes: Uint8Array; report: Report };
+
+/**
+ * 生成 Cubism 标准参数分组：眨眼与口型同步。
+ * 只有模型实际包含对应参数时才写入，避免无效引用。
+ * @param ids 模型参数 ID
+ * @returns model3.json 的 Groups 条目
+ */
+export function standardParameterGroups(ids: Iterable<string>) {
+  const runtime = new Set(ids);
+  const groups: { Target: 'Parameter'; Name: string; Ids: string[] }[] = [];
+  if (runtime.has('ParamEyeLOpen') && runtime.has('ParamEyeROpen')) {
+    groups.push({ Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeLOpen', 'ParamEyeROpen'] });
+  }
+  if (runtime.has('ParamMouthOpenY')) {
+    groups.push({ Target: 'Parameter', Name: 'LipSync', Ids: ['ParamMouthOpenY'] });
+  }
+  return groups;
+}
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
   const { sources, report } = await inspect(root, run, options);
   if (report.hasBlocker || report.hasLoss && !options.allowLoss) throw new CubismPolicyError(report);
@@ -97,6 +115,10 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     references.Moc = options.name + '.moc3';
     references.DisplayInfo = options.name + '.cdi3.json';
     if (ir.physics) references.Physics = options.name + '.physics3.json';
+    // 标准参数分组让 Cubism / VTube Studio 直接驱动眨眼与口型同步。
+    const groups = Array.isArray(metadata.Groups) ? metadata.Groups : [];
+    groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
+    if (groups.length) metadata.Groups = groups;
     for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
     const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
       ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };

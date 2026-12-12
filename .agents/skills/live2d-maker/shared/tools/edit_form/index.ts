@@ -36,6 +36,7 @@ type Operation =
     | {
       op: 'mirror';
       sourcePose: string;
+      sourceGroup?: string;
       sourceTargetId?: string;
       sourceParams?: Record<string, number>;
       axis?: number | 'self';
@@ -46,6 +47,7 @@ type Operation =
   ))
   | BrushOp;
 type Args = { revision: string; source: string; pose: string; params?: Record<string, number>; operations: Operation[] };
+type Batch = { revision: string; source: string; poses: Omit<Args, 'revision' | 'source'>[] };
 type GridOperation = Extract<Operation, { op: 'set_points' | 'drag' | 'transform' }>;
 
 function index(row: number, col: number, cols: number, rows: number) {
@@ -214,7 +216,8 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
   if (flip !== 'x' && flip !== 'y') throw Error('mirror flip must be x or y');
   const target = tree.deformers.find(d => d.id === targetId);
   const pair = op.sourceTargetId ?? target?.mirror ?? own(tree.layerOverrides, targetId)?.mirror ?? targetId;
-  const form = poseAt(snapshot, source, sourcePose, pair);
+  const fromGroup = op.sourceGroup ?? source;
+  const form = poseAt(snapshot, fromGroup, sourcePose, pair);
   if (!form) throw Error('Missing mirror source form for ' + pair);
   const from = mutate.rigGeometry(snapshot, sourceParams).parentSpace(pair);
   const to = mutate.rigGeometry(snapshot, params).parentSpace(targetId);
@@ -241,6 +244,19 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
     const original = pairs(form.points), cols = form.cols!, rows = form.rows!;
     const { bbox: srcBbox, quad: srcQuad } = latticeTarget(snapshot, pair);
     const { bbox: dstBbox } = latticeTarget(snapshot, targetId);
+    const dstRest = pairs(buildRestLattice(dstBbox, cols, rows));
+    if (op.sourceGroup && groupFor(snapshot, fromGroup) !== groupFor(snapshot, source)) {
+      if (op.axis !== undefined || op.origin !== undefined) throw Error('Cross-group lattice mirroring matches the two rest lattices; omit axis and origin');
+      const srcRest = pairs(buildRestLattice(srcBbox, cols, rows));
+      const points = dstRest.map((point, index): Vec2 => {
+        const row = Math.floor(index / (cols + 1)), col = index % (cols + 1);
+        const reflected = (flip === 'y' ? rows - row : row) * (cols + 1) + (flip === 'x' ? cols - col : col);
+        const [sx, sy] = from.point(srcRest[reflected]), [px, py] = from.point(original[reflected]);
+        const [dx, dy] = to.point(point);
+        return to.inverse([dx + (flip === 'x' ? sx - px : px - sx), dy + (flip === 'y' ? sy - py : py - sy)]);
+      });
+      return putPose(snapshot, source, args.pose, targetId, { ...form, points });
+    }
     const selfCenter = flip === 'x' ? (dstBbox[0] + dstBbox[2]) / 2 : (dstBbox[1] + dstBbox[3]) / 2;
     const reflect = makeReflect(resolveLine(selfCenter));
     const srcWorld = new Float64Array(original.length * 2);
@@ -251,7 +267,6 @@ function mirrorPose(snapshot: StepSnapshot, args: Args, op: Extract<Operation, {
     }
     const [sx0, sy0, sx1, sy1] = srcBbox;
     const sw = sx1 - sx0, sh = sy1 - sy0;
-    const dstRest = pairs(buildRestLattice(dstBbox, cols, rows));
     // Transfer the reflected world deformation field onto the target's own rest lattice
     // so symmetric pairs match exactly while asymmetric left/right artwork keeps its own shape.
     const points: Vec2[] = dstRest.map(([qx, qy]) => {
@@ -392,24 +407,38 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
 }
 
 export function createEditFormTool(context: RigToolContext) {
-  return rigTool<Args>('edit_form', async (args, signal) => {
-    const edits = operations(args.operations);
+  return rigTool<Args | Batch>('edit_form', async (args, signal) => {
+    if ('poses' in args && ('pose' in args || 'operations' in args || 'params' in args)) {
+      throw Error('Use either one pose or the poses batch');
+    }
+    const requested = 'poses' in args ? operations(args.poses).map(pose => ({ ...pose, source: args.source, revision: args.revision })) : [args];
+    if (requested.length > 16 || new Set(requested.map(item => item.pose)).size !== requested.length) {
+      throw Error('A batch accepts up to 16 distinct poses');
+    }
     const contours = new Map<BrushOp, Vec2[]>();
-    for (const op of edits) {
-      if (op.op === 'brush' && op.pinContour) {
-        contours.set(op, await loadContourPolygon(context, op.pinContour));
+    for (const item of requested) {
+      if (typeof item.pose !== 'string' || !item.pose || item.pose === 'rest') throw Error('Choose a named pose other than rest');
+      for (const op of operations(item.operations)) {
+        if (op.op === 'brush' && op.pinContour) contours.set(op, await loadContourPolygon(context, op.pinContour));
       }
     }
     return editRig(context, args.revision, signal, rig => {
-      if (typeof args.pose !== 'string' || !args.pose || args.pose === 'rest') throw Error('Choose a named pose other than rest');
-      const touched = new Set<string>();
-      const snapshot = edits.reduce((state, op) => apply(state, args, op, contours, touched), rig.snapshot);
-      const nodes = Array.from(touched, targetId => {
-        const form = poseAt(snapshot, args.source, args.pose, targetId);
-        if (form) checkLattice(snapshot, targetId, form);
-        return { targetId, form: form ?? null };
+      let snapshot = rig.snapshot;
+      const results = requested.map(item => {
+        const touched = new Set<string>();
+        snapshot = item.operations.reduce((state, op) => apply(state, item, op, contours, touched), snapshot);
+        const nodes = Array.from(touched, targetId => {
+          const form = poseAt(snapshot, item.source, item.pose, targetId);
+          if (form) checkLattice(snapshot, targetId, form, context.latticeJacobianFloors?.get(targetId));
+          if (context.compactEditResults && form?.points) {
+            const { points, ...properties } = form;
+            return { targetId, form: properties, pointCount: pairs(points).length };
+          }
+          return { targetId, form: form ?? null };
+        });
+        return { pose: item.pose, nodes };
       });
-      return { snapshot, result: { source: args.source, pose: args.pose, nodes } };
+      return { snapshot, result: { source: args.source, ...('poses' in args ? { poses: results } : results[0]) } };
     });
   });
 }

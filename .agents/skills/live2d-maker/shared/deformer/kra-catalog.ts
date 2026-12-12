@@ -126,6 +126,18 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  // 五官步骤不复制画稿；step01 记录了继承的上游 KRA，导出与预览都以它为准。
+  if (stepDir.replace(/\\/g, '/').startsWith('facial-rig/')) {
+    try {
+      const source = JSON.parse(await readFile(await safeTaskPath(root, 'facial-rig/step01_preparation/source.json'), 'utf8'));
+      if (typeof source?.document === 'string') {
+        const info = await lstat(await safeTaskPath(root, source.document));
+        if (info.isFile() && info.size > 0) return source.document;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
   for (const fallback of [shadowArtifacts.maskDocument, studioArtifacts.document]) {
     try {
       const info = await lstat(await safeTaskPath(root, fallback));
@@ -154,28 +166,41 @@ export async function isCubismStep(root: string, stepDir: string): Promise<boole
   }
 }
 
+export async function isOfficialNineAxisStep(root: string, step: string,
+  sections: Record<string, { status?: string } | undefined> = {}): Promise<boolean> {
+  const [section, parent] = step.split('/');
+  if (section !== 'nine-axis' && section !== 'body-nine-axis') return false;
+  const marked = async (directory: string, name: string) => {
+    const marker = await safeTaskPath(root, posix.join(directory, name)).then(path => lstat(path)).catch(error => {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    });
+    return marker?.isFile() === true;
+  };
+  for (const directory of new Set([step, posix.join(section, parent)])) {
+    if (await marked(directory, '.completed')) return true;
+    if (await marked(directory, '.running')) return false;
+  }
+  return sections[section]?.status === 'completed';
+}
+
 /** Discover all valid Cubism v3 step directories in a task folder, newest/deepest first. */
 export async function discoverRigSteps(root: string): Promise<string[]> {
   const found: string[] = [];
-  const scanSection = async (section: string) => {
+  const scanSection = async (section: string, branches = false) => {
     let entries;
     try { entries = await readdir(await safeTaskPath(root, section), { withFileTypes: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
     const dirs = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
     for (const name of dirs) {
       const candidate = posix.join(section, name);
-      if (section === 'nine-axis') {
-        const children = await readdir(await safeTaskPath(root, candidate), { withFileTypes: true });
-        for (const entry of children.filter(e => e.isDirectory() && /^[\w.-]+$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name))) {
-          const nested = posix.join(candidate, entry.name);
-          if (await isCubismStep(root, nested)) found.push(nested);
-        }
-      }
+      if (branches) await scanSection(candidate);
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };
-  await scanSection('body-nine-axis');
-  await scanSection('nine-axis');
+  // 五官绑定位于九轴之后，优先作为最终模型来源。
+  await scanSection('facial-rig');
+  await scanSection('body-nine-axis', true);
+  await scanSection('nine-axis', true);
   if (await isCubismStep(root, '.')) found.push('.');
   return found;
 }
