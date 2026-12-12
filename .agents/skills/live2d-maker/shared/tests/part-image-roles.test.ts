@@ -3,7 +3,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { usesPatchedImageTool } from '../agents/codex-images.ts';
 import { AgentDispatcher } from '../agents/dispatcher.ts';
 import { imageGenerationTool, validateImageSelection } from '../agents/images.ts';
 import { imageModelKey, imageSteps } from '../agents/models.ts';
@@ -51,7 +50,6 @@ test('Codex receives exactly one registered imagegen for each outline and the fu
     const server = await fakeAppServer(f.directory, [{ tool: 'imagegen', arguments: {
       prompt: 'fixture', input_images: [f.references.baseSubject], output_path, background: 'transparent',
     } }]);
-    assert.equal(usesPatchedImageTool(environment, step), false);
     const agents = new AgentDispatcher({ environment, codexPathOverride: server.executable, cwd: f.directory });
     const tool = imageGenerationTool(environment, step, f.directory)!;
     assert.deepEqual(tool.inputSchema, toolDefinition('imagegen').inputSchema);

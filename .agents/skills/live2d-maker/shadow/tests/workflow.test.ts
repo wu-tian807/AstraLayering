@@ -15,7 +15,7 @@ import type { NativeInspect } from '../native.ts';
 import { inspectMask, createInspectionTool } from '../inspection.ts';
 import type { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
-import { fakePatchedCodex } from '../../shared/tests/fake-codex.ts';
+import { fakeCodexCli } from '../../shared/tests/fake-codex.ts';
 import type { AgentRequest } from '../../shared/raster/agent.ts';
 import { sectionAgentSteps } from '../../shared/agents/preflight.ts';
 import { parseArguments } from '../../workflow/run.ts';
@@ -60,7 +60,7 @@ async function fixture(t: TestContext) {
     }
     return {success:true,width:2,height:2,nativeVersion:'fixture',relations:relations.map((r,i)=>({id:r.id,bounds:[0,0,2,2],fullPaint:`paint-${i}.png`,receiver:`receiver-${i}.png`,clipBase:`receiver-${i}.png`,frames:r.testOffsets.map((offset:number[],j:number)=>({offset,file:`offset-${i}-${j}.png`,clipped:`offset-${i}-${j}.png`}))}))};
   };
-  const deps = { environment: withCodex(loadWorkflowEnvironment({}, root), await fakePatchedCodex(root)), preflight: async (executable: string) => ({ executable }) };
+  const deps = { environment: withCodex(loadWorkflowEnvironment({}, root), await fakeCodexCli(root)), preflight: async (executable: string) => ({ executable }) };
   // A mask agent saves its work, then may inspect it (null: delivers without inspecting).
   const deliver = async (request: AgentRequest, native: NativeInspect | null = inspectNative) => {
     await request.onEvent({ type: 'thread.started', thread_id: request.threadId ?? (request.step + '-thread') });

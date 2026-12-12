@@ -21,14 +21,14 @@ export function configurationReport(env: NodeJS.ProcessEnv = process.env, direct
     configuration: path,
     environmentFallbacks: Object.keys(sources.environment).filter(key=>keys.has(key)&&sources.environment[key]?.trim()&&!sources.file[key]?.trim()).sort(),
     codex: {
-      executable: 'managed patched Codex (prepared at startup)',
-      patchAutoBuild: true,
+      executable: 'official Codex (pinned SDK)',
+      repairSse: settings.env.codex_repair_sse === 'true',
       home: settings.env.CODEX_HOME ?? '~/.codex',
       provider: settings.codex.config?.model_provider ?? 'inherited',
       imageCompaction: {
-        enabled: settings.imageCompactThreshold !== undefined,
+        enabled: !!(settings.imageCompactThreshold || settings.imageBudgets?.codex.bytes),
         threshold: settings.imageCompactThreshold ?? null,
-        childThreshold: settings.env.LAYERING_IMAGE_COMPACT_THRESHOLD ?? null,
+        bytes: settings.imageBudgets?.codex.bytes ?? null,
       },
     },
     models: Object.fromEntries(Object.entries(stepModelSlots).map(([step, slot]) => [slot, settings.stepModels[step as AgentStep]])),

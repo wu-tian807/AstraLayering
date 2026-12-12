@@ -4,6 +4,7 @@ import { defaultKnowledgeDirectory } from '../knowledge.ts';
 import { matchModelService, parseModelPatterns } from './model-patterns.ts';
 
 export const modelHarnesses = {
+  'gpt-6.3-astra': 'codex',
   'gpt-6.2-sol': 'codex',
   'gpt-6.2-astra': 'codex',
   'gpt-6.1-sol': 'codex',

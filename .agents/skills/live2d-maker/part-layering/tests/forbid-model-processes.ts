@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import '../../shared/tests/ignore-local-env.ts';
-import { fakeModelCatalog, patchedCodexCapabilities } from '../../shared/tests/fake-codex.ts';
+import { fakeModelCatalog } from '../../shared/tests/fake-codex.ts';
 
 process.env.ASTRA_TEST_MANAGED_PYTHON ??= 'fixture';
 
@@ -25,7 +25,6 @@ Object.defineProperty(childProcess, 'spawn', { value: (file: string, args: strin
 } });
 Object.defineProperty(childProcess, 'execFile', { value: Object.assign(() => forbidden(), {
   [promisify.custom]: async (file: string, args: string[]) => {
-    if (args.join(' ') === 'debug layering-capabilities') return { stdout: JSON.stringify(patchedCodexCapabilities), stderr: '' };
     if (file === process.execPath && args[0] === 'debug' && args[1] === 'models') return { stdout: JSON.stringify(fakeModelCatalog), stderr: '' };
     if (file !== process.execPath || args.length !== 1 || args[0] !== '--version') return forbidden();
     return { stdout: 'fixture CLI 1.2.3', stderr: '' };

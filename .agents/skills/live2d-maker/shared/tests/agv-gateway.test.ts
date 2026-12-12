@@ -11,7 +11,8 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ServerResponse } from 'node:http';
 import { createMcpBridge } from '../agents/mcp.ts';
-import { gatewayRequestUrl, genaiGateway, prepareGenaiTools, rewriteGenaiTools, type GatewayEvent } from '../agents/agv-gateway.ts';
+import { gatewayRequestUrl } from '../../patches/shared/gateway.ts';
+import { genaiGateway, prepareGenaiTools, rewriteGenaiTools, type GatewayEvent } from '../agents/agv-gateway.ts';
 import { ToolCatalog, toolDefinition, toolsDirectory } from '../harness/tool-config.ts';
 import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
@@ -88,7 +89,7 @@ for (const status of [200, 503]) test(`AGV follows local redirects without resen
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"contents":[]}', signal: AbortSignal.timeout(3000) });
   assert.equal(response.status, status);
   assert.equal(response.redirected, true);
-  assert.equal(new URL(response.url).origin, gateway.url);
+  assert.equal(new URL(response.url).origin, new URL(gateway.url).origin);
   assert.equal(new URL(response.url).search, '');
   assert.equal(response.headers.get('retry-after'), status === 503 ? '7' : null);
   assert.match(await response.text(), status === 200 ? /delayed success/ : /delayed unavailable/);

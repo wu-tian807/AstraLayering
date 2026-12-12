@@ -1,20 +1,19 @@
-import { checkCodexCapabilities, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
+import { prepareCodexRuntime, mergeEnvironment, type WorkflowEnvironment } from '../harness/environment.ts';
 import type { SectionId } from '../paths.ts';
 import { stepModelSlots, type AgentStep } from './models.ts';
 import { cliExecutable } from './cli.ts';
 import { validateImageSelection } from './images.ts';
 import { validateProviderModel } from './providers.ts';
-import { usesPatchedImageTool } from './codex-images.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import spawn from 'cross-spawn';
 import { stopCliProcess } from './process.ts';
+import { codexGatewayPlan } from '../codex/transport.ts';
 import { appServerCommand } from '../codex/tool-agent.ts';
 import { withNodePath } from '../process-environment.ts';
 import type { Harness } from './models.ts';
-import type { ReportPreparation } from '../preparation-progress.ts';
 
 export async function checkAgentCli(settings: WorkflowEnvironment, harness: Harness): Promise<string> {
-  if (harness === 'codex' && !settings.codex.codexPathOverride) await checkCodexCapabilities(settings);
+  if (harness === 'codex' && !settings.codex.codexPathOverride) await prepareCodexRuntime(settings);
   const launch = harness === 'codex' ? appServerCommand(settings.codex.codexPathOverride)
     : { command: await cliExecutable(settings, harness), args: [] };
   const args = [...(harness === 'codex' ? launch.args.slice(0, -1) : launch.args), '--version'];
@@ -64,7 +63,7 @@ export function sectionAgentSteps(section: SectionId): AgentStep[] {
   });
 }
 export async function preflightAgentSteps(settings: WorkflowEnvironment, steps: readonly AgentStep[],
-  normalization: ImageProcessingOptions & { building?: () => void; report?: ReportPreparation } = {}): Promise<void> {
+  normalization: ImageProcessingOptions = {}): Promise<void> {
   const harnesses = new Set<Harness>();
   for (const step of steps) {
     validateProviderModel(settings.providers, settings.stepModels[step], step);
@@ -73,10 +72,10 @@ export async function preflightAgentSteps(settings: WorkflowEnvironment, steps: 
     harnesses.add(harness);
   }
   for (const harness of harnesses) {
-    if (harness === 'codex') await checkCodexCapabilities(settings, settings.codex, {
-      image: steps.some(step => settings.stepModels[step].harness === 'codex' && usesPatchedImageTool(settings, step)),
-      progress: normalization.progress, building: normalization.building, report: normalization.report,
-    });
+    if (harness === 'codex') {
+      await codexGatewayPlan(settings, settings.codex, mergeEnvironment(settings.env, settings.codex.env));
+      await prepareCodexRuntime(settings, settings.codex, normalization.progress);
+    }
     const version = await checkAgentCli(settings, harness);
     normalization.progress?.(`CLI 启动检查通过：${harness}；${version}`);
   }

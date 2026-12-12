@@ -1,4 +1,4 @@
-修改当前人物／衣服 raster step01 的上游 occlusion.json。绘制及返修时使用本工具保存深度表；读取继续使用内置文件工具。
+在人物或衣服 raster 的绘制、清理与返修中保存上游 occlusion.json。先读取现有深度表，确认要改的部件与相邻层。
 
 提交完整 layers 数组，保留未调整部件。每个终止部件恰好一行：id、note、check，以及互斥的 level 或 levels。单深度用非负 level；多深度用至少两个 {level, region} 区域，深度数值在全表中唯一，可用小数插入层间。check 使用 {passed: true, note}；多深度另外提供 regions: [{level, note}]，逐个对应全部区域。
 

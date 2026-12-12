@@ -1,18 +1,16 @@
-import { checkCodexCapabilities, loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
+import { prepareCodexRuntime, loadWorkflowEnvironment, workflowCodexOptions, type WorkflowEnvironment } from '../harness/environment.ts';
 import { toolDefinition } from '../harness/tool-config.ts';
 import { workflowsDirectory } from '../paths.ts';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { join } from 'node:path';
 import { AgentLog } from '../harness/agent-log.ts';
 import { AgentCallError, AgentRuntime, withAgentToolScope, retryDelays, interruptedTaskPrompt, recoverableAgentError, retryableAgentError, type AgentRetry, type RecoverableAgentError } from './runtime.ts';
-import { blockedImagesPrompt, readBlockedImages, type BlockedImages } from '../codex/blocked-images.ts';
 import { createFunctionToolSession } from '../codex/tool-agent.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import { isContourImageStep, parseAgentModel, type AgentStep, type AgentModel } from './models.ts';
 import { validateProviderModel } from './providers.ts';
 import { runCliTask } from './cli.ts';
 import { imageGenerationTool, imageGenerationToolName, validateImageSelection } from './images.ts';
-import { createCodexImageRoute, usesPatchedImageTool } from './codex-images.ts';
 import { randomUUID } from 'node:crypto';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { ImageProcessingOptions } from '../image-processing.ts';
@@ -30,6 +28,8 @@ export type AgentTask = {
   // Original task text a follow-up turn is preceded by when its thread is new.
   resumeContext?: string;
   imageGeneration?: boolean;
+  // A restricted round can narrow its step capabilities, never expand them.
+  onlyTools?: readonly string[];
   onImageSaved?: (image: GeneratedImage) => Promise<void>;
   outputSchema?: Record<string, unknown>;
   timeoutMs?: number;
@@ -69,8 +69,7 @@ export type AgentOptions = CodexOptions & {
 };
 
 // Known errors fixed by a new session, only when there is a session to replace; see replacement for how often.
-const sessionReplacements: Partial<Record<RecoverableAgentError, { reason: string; progress: string }>> = {
-  modelRefusal: { reason: '模型安全过滤拒绝了本会话', progress: '模型安全过滤拒绝了本会话（常为误判）' },
+const sessionReplacements: Record<RecoverableAgentError, { reason: string; progress: string }> = {
   sessionProtocol: { reason: 'CLI 活动回合无法安全恢复', progress: 'CLI 活动回合恢复失败' },
   unavailableSession: { reason: '原 thread/session 不可用', progress: '原会话不可用' },
   contextWindow: { reason: '上下文超出模型窗口', progress: '上下文超出模型窗口' },
@@ -126,20 +125,17 @@ export class AgentDispatcher {
       await this.options.onEvent?.(event);
     } };
     let session: AgentSession | undefined;
-    let route: Awaited<ReturnType<typeof createCodexImageRoute>> | undefined;
-    let imageModel: string | undefined;
     let transportKey: string | undefined;
     let authenticationRevision: string | undefined;
     let id = resumeThreadId;
     const functionOptions = () => ({ ...sessionOptions,
-      // Startup may select the cached patch after this session was constructed.
-      codexPathOverride: this.options.codexPathOverride ?? this.options.environment?.codex.codexPathOverride,
-      env: { ...sessionOptions.env, ...route?.env } });
+      // Startup may resolve the SDK executable after this session was constructed.
+      codexPathOverride: this.options.codexPathOverride ?? this.options.environment?.codex.codexPathOverride });
     const closing = new AbortController();
     let closed = false, busy = false;
     return {
       run: async (task, externalSignal) => {
-        await checkCodexCapabilities(this.options.environment!, this.options);
+        await prepareCodexRuntime(this.options.environment!, this.options);
         if (closed) throw new Error('会话已关闭');
         if (busy) throw new Error('同一会话不能并发运行');
         busy = true;
@@ -147,37 +143,16 @@ export class AgentDispatcher {
         let interrupted = false;
         const savedImages = new Set<string>();
         try {
-          const nextImage = usesPatchedImageTool(this.options.environment!, task.step)
-            ? this.options.environment!.stepImages[task.step!] : undefined;
           const paths = executionPaths(task, this.options.cwd ?? workflowsDirectory);
-          const routeKey = nextImage ? nextImage + ':' + paths.workspace : undefined;
           const nextTransport = JSON.stringify({ paths,
             imageGeneration: task.imageGeneration ?? false, shell: task.shell ?? true,
             tools: task.tools?.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) ?? [] });
-          if (routeKey !== imageModel || nextTransport !== transportKey) {
+          if (nextTransport !== transportKey) {
             await session?.close(); session = undefined;
             transportKey = nextTransport;
           }
-          if (routeKey !== imageModel) {
-            await route?.close(); route = undefined;
-            if (nextImage) route = await createCodexImageRoute(this.options.environment!, task.step!,
-              join(paths.workspace, 'generated'), this.options, closing.signal, this.options.imageNormalization);
-            imageModel = routeKey;
-          }
-          let blocked: BlockedImages | undefined, fresh = false, refreshDynamic = true;
+          let fresh = false, refreshDynamic = true;
           const replace = this.replacement(task);
-          // Images become text in a new session, keeping the old records and files; false when the history holds none.
-          const replaceImages = async (threadPath: string | undefined, old: string | null | undefined, paths: string[]) => {
-            const replaced = threadPath ? await readBlockedImages(threadPath) : undefined;
-            if (!replaced) return false;
-            for (const path of paths) savedImages.add(path);
-            await session!.close();
-            if (old) await this.options.onThreadReplacement?.(old, '图片被内容策略拦截，历史图片已换成文字');
-            this.options.progress?.(`[${task.name}] 图片被内容策略拦截；${replaced.origins.length} 张图片已换成文字，新会话继续。`);
-            session = createFunctionToolSession(functionOptions(), undefined, replaced.items);
-            id = undefined; blocked = replaced; interrupted = false;
-            return true;
-          };
           return await this.invoke(task, signal, async () => {
             const auth = await codexAuthenticationSource(functionOptions().env ?? process.env);
             if (session && ((auth.dynamic && refreshDynamic) || authenticationRevision !== auth.revision)) {
@@ -187,9 +162,12 @@ export class AgentDispatcher {
             authenticationRevision = auth.revision;
             session ||= createFunctionToolSession(functionOptions(), id);
             try {
-              const result = await session!.run(blocked ? { ...task, prompt: blockedImagesPrompt(blocked) }
-                : interrupted ? { ...task, prompt: interruptedTaskPrompt() }
-                : fresh ? { ...task, prompt: freshPrompt(task) } : task, signal);
+              const prompt = interrupted ? interruptedTaskPrompt()
+                : fresh ? freshPrompt(task) : task.prompt;
+              const check = task.checkResult;
+              const result = await session!.run({ ...task, prompt, checkResult: check && savedImages.size
+                ? (text, images) => check(text, [...new Set([...savedImages, ...images.map(image => image.savedPath)])].map(savedPath => ({ savedPath })))
+                : check }, signal);
               id = result.threadId || id;
               for (const image of result.images) savedImages.add(image.savedPath);
               return { ...result, images: [...savedImages].map(savedPath => ({ savedPath })) };
@@ -198,7 +176,7 @@ export class AgentDispatcher {
               if (retryableAgentError(error) && !signal.aborted) {
                 id = failure.threadId || id;
                 for (const path of failure.savedImagePaths) savedImages.add(path);
-                interrupted = !!failure.threadId; blocked = undefined;
+                interrupted = !!failure.threadId;
                 if (failure.sessionBroken) {
                   await session!.close();
                   session = createFunctionToolSession(functionOptions(), failure.threadId);
@@ -211,13 +189,8 @@ export class AgentDispatcher {
             if (await replace(error, failure.threadId || id)) {
               await session!.close();
               session = createFunctionToolSession(functionOptions(), undefined);
-              id = undefined; blocked = undefined; interrupted = false; fresh = true;
+              id = undefined; interrupted = false; fresh = true;
               return true;
-            }
-            if (recoverableAgentError(error) === 'blockedImages') {
-              // 每次拦截都把本批图片换成文字，在新会话里引导 agent 换法读取；
-              // 没有图片可换时拦截与图片无关，按致命错误结束。
-              return await replaceImages(failure.threadPath, failure.threadId || id, failure.savedImagePaths);
             }
             return false;
           });
@@ -226,7 +199,7 @@ export class AgentDispatcher {
       close: async () => {
         closed = true;
         closing.abort(new Error('会话已结束'));
-        try { await session?.close(); } finally { await route?.close(); }
+        await session?.close();
       },
     };
   }
@@ -251,15 +224,16 @@ export class AgentDispatcher {
           validateProviderModel(settings.providers, selected, original.step ?? original.name);
           if (original.step) {
             const step = original.step;
-            validateImageSelection(settings, step, selected);
-            const permitted = agentImageGeneration(step);
+            const permitted = agentImageGeneration(step) && (!original.onlyTools || original.onlyTools.includes('imagegen'));
+            if (permitted) validateImageSelection(settings, step, selected);
             const name = imageGenerationToolName(settings, step, selected.harness);
             const render = (prompt: string) => prompt.replaceAll('{image_generation_tool_name}', name);
+            const native = settings.stepImages[step] === 'codex-native' || settings.stepImages[step] === 'agy-native';
             original = { ...original, prompt: render(original.prompt),
+              tools: original.tools?.filter(tool => tool.name !== 'imagegen' || permitted && !native),
               recoveryPrompt: original.recoveryPrompt && render(original.recoveryPrompt),
               resumeContext: original.resumeContext && render(original.resumeContext),
-              imageGeneration: permitted && (selected.harness === 'agv' ? settings.stepImages[step] === 'agy-native'
-                : selected.harness === 'codex' && (!isContourImageStep(step) || settings.stepImages[step] === 'codex-native')) };
+              imageGeneration: permitted && native };
           }
           if ((selection?.harness || this.options.resumeHarness) && (selection?.harness || this.options.resumeHarness) !== selected.harness) {
             if (id) await this.options.onThreadReplacement?.(id, '模型配置切换到其他 CLI');
@@ -269,21 +243,19 @@ export class AgentDispatcher {
           selection = selected;
           const generated: GeneratedImage[] = [];
           const paths = executionPaths(original, this.options.cwd!);
-          const image = original.step && !isContourImageStep(original.step) && selected.harness !== 'codex' ? imageGenerationTool(settings, original.step,
+          const image = original.step && !isContourImageStep(original.step)
+            && (!original.onlyTools || original.onlyTools.includes('imagegen')) && !original.tools?.some(tool => tool.name === 'imagegen')
+            ? imageGenerationTool(settings, original.step,
             join(paths.workspace, 'generated', randomUUID()),
             this.options.imageNormalization) : undefined;
-          if (image) {
+          if (image && selected.harness !== 'codex') {
             const execute = image.execute;
-            // The tool reports the absolute savedPath it wrote.
             image.execute = async (args, signal, context) => {
               const result = await execute(args, signal, context);
-              for (const item of result.contentItems) if (item.type === 'inputText') {
-                const value = JSON.parse(item.text);
-                if (value.savedPath) {
-                  const saved = { savedPath: value.savedPath };
-                  await original.onImageSaved?.(saved);
-                  generated.push(saved);
-                }
+              if (result.success && result.savedImagePath) {
+                const saved = { savedPath: result.savedImagePath };
+                await original.onImageSaved?.(saved);
+                generated.push(saved);
               }
               return result;
             };
@@ -311,7 +283,6 @@ export class AgentDispatcher {
                   throw error;
                 }
               }, async error => {
-                // CLI 会话里被拦截的图片无法替换，只能按致命错误结束；replace 对它返回 false。
                 if (!await replace(error, id)) return false;
                 id = undefined; interrupted = false;
                 if (original.recoveryPrompt || original.resumeContext) task = { ...task, prompt: freshPrompt(original) };
@@ -336,15 +307,14 @@ export class AgentDispatcher {
     const imageStep = task.step ? agentImageGeneration(task.step) : task.imageGeneration;
     const plain = !task.tools?.length;
     const session = this.createSession();
-    let result: AgentResult;
-    try { return await session.run(plain ? { ...task, shell: task.shell ?? false, ...(imageStep ? { checkResult: nativeImageResult(task.name) } : {}) } : task, signal); }
+    try { return await session.run(plain ? { ...task, shell: task.shell ?? false, ...(imageStep ? { checkResult: recordedImageResult(task.name) } : {}) } : task, signal); }
     finally { await session.close(); }
   }
 }
 
-// A native image turn delivers the images the turn recorded; the agent never copies their paths.
+// Both native events and dynamic tools register saved files before the turn is validated.
 // Its reply only explains a turn that produced none.
-function nativeImageResult(name: string) {
+function recordedImageResult(name: string) {
   return (text: string, images: GeneratedImage[]): GeneratedImage[] => {
     if (images.length) return images;
     let error: unknown;

@@ -8,7 +8,7 @@
 
 - `shared/harness/`：跨 harness 环境配置（`WorkflowEnvironment`）、工具定义、日志、回合校验与错误诊断。
 - `shared/agents/`：跨 harness 任务分派（`dispatcher.ts`）、通用重试（`runtime.ts`）、CLI 执行器（`claude`／`agv`）、模型、provider 与生图。
-- `shared/codex/`：Codex `app-server` 协议适配、模型目录、会话配置与拦截图片历史改写。
+- `shared/codex/`：Codex `app-server` 协议适配、模型目录、会话配置、官方 CLI 校验与按需路由。
 
 ## 注册 section
 
@@ -37,7 +37,7 @@
 
 启动检查核对声明、schema 和实现；`submit_part_svg`、`submit_layer_groups`、`submit_review` 等交付工具必须列入对应步骤。工具实现负责路径与写入校验。
 
-生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。人物和衣服的轮廓步骤在各 harness 中直接注册 API 生图函数。其他生图步骤按 harness 注册共用函数或启用 Codex 原生工具，后者使用自定义服务时经补丁路由。
+生图能力由 `tools` 中的 `imagegen` 声明决定，`.env` 选择模型与服务。自定义生图通过共享的 `imagegen` 函数交付，原生生图沿用所选 CLI 的订阅入口，两者互斥。
 
 Raster 的 review 使用独立 thread 和自己的工具。Repair 续接 main 的绘制 thread 与工具，单独配置提示词。模型与服务协议见 [模型方案](../references/model-presets.md)。
 
@@ -49,7 +49,7 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 总调度完成预检后为本次任务生成一份直接工具调用模型目录，各 section 进程只读复用。独立 section 在进程内按配置共享；连接或认证配置变更时重新准备，动态认证保留逐次加载。配置缓存放在任务目录，运行中不覆盖。
 
-Codex 的每个回合都经 App Server（`codex app-server`）执行；延续已有 thread 时不能改变工作目录、工具定义、shell 或生图开关，需要改变时新建 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
+Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
 
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 
@@ -125,7 +125,6 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 | `agent-turn.md` | 所有 CLI 共用的路径约定与工作区说明，无变量。 |
 | `interrupted-task.md` | 会话仍可接上时只发这一句。 |
 | `raster-repair-resume.md` | 原 thread 不可用时，代码拼接原绘制任务、这一句固定提示与返修任务。 |
-| `image-blocked-*.md` | agent 内部遇到图片被内容策略拦截时的恢复策略：`{images}`、`{count}`、`{stop}`、`{origin}`。 |
 
 生图 API 的外层模板在 `shared/prompts/`：[生图请求](prompts/image-request.md)与 [Nano 纯色背景](prompts/nano-solid-background.md)（`{drawing_prompt}`、`{background_instructions}`、`{background_hex}`）保留原始绘制要求，并为 Nano 透明后处理补充独立的背景要求；[Nano 仅换背景](prompts/nano-background-replacement.md)（`{background_hex}`、`{width}`、`{height}`）在第二次请求仅附第一张原始 RGB 图，保持前景与画布，用双背景差分恢复透明 PNG。
 
@@ -135,7 +134,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 各请求目录的 `prompt.md` 保存展开后的正文，`request.json` 保存请求参数与输入消息（图片只以路径出现在正文中，不作为附件）。CLI 的 `prompt.md` 保存经过 CLI 外层模板展开后的实际正文。raster 阶段既有 `prompt.md`、review／repair 提示词记录也继续保留。Nano 的 `image-processing/normalization.json` 同时保存原始提示词和 provider 实际提示词。模板和实际请求可以逐项对照；不改全局或隐藏的系统提示词。
 
-未知 agent 错误使用带随机抖动的指数退避，最多重试 10 次；明确的认证、额度、无效请求和本地操作错误直接失败。结构化终态中明确的 HTTP 4xx（408、409、429 除外）也直接失败；已有内容过滤、上下文和会话恢复规则优先处理。重试保留会话与已有产物。
+未知 agent 错误使用带随机抖动的指数退避，最多重试 10 次；明确的认证、额度、无效请求和本地操作错误直接失败。结构化终态中明确的 HTTP 4xx（408、409、429 除外）也直接失败；明确的策略拒绝保留原始诊断并停止。会话丢失、容量超限和上下文溢出分别处理。重试保留会话与已有产物。
 
 ## 维护检查
 

@@ -416,7 +416,7 @@ test(`a new ${harness} session over its context window on its first turn fails; 
   } finally { await session.close(); }
 });
 
-test('a CLI session refused by model safeguards is replaced once from the recovery prompt, then fails without waiting', async t => {
+test('a refused CLI session stops without replacing the thread, replaying work or dropping files', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   await writeFile(join(cwd, 'keep.svg'), 'existing');
@@ -430,25 +430,14 @@ test('a CLI session refused by model safeguards is replaced once from the recove
     onThreadReplacement: async (_id, reason) => { reasons.push(reason); } });
   const session = agents.createSession('refused');
   try {
-    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' });
-    assert.notEqual(result.threadId, 'refused'); assert.deepEqual(reasons, ['模型安全过滤拒绝了本会话']);
-    const invocation = JSON.parse(await readFile(join(cwd, 'workspace', 'invocation.json'), 'utf8'));
+    await assert.rejects(session.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务' }),
+      (error: AgentCallError) => /safeguards flagged/.test(error.message) && JSON.stringify(error.info) === JSON.stringify({ refusal: { category: 'reasoning_extraction', turns: 1 } }));
+    assert.deepEqual(reasons, []);
     assert.equal(await readFile(join(cwd, 'keep.svg'), 'utf8'), 'existing');
   } finally { await session.close(); }
-
-  // The new session is refused on its first turn: the recovery prompt itself is refused, so it fails at once with the CLI's own text.
-  const again: string[] = [];
-  const retrying = new AgentDispatcher({ environment: settings, cwd, logDirectory: join(cwd, 'agents'),
-    runtime: new AgentRuntime(1, async () => assert.fail('a refusal must not wait')),
-    onThreadReplacement: async (_id, reason) => { again.push(reason); } }).createSession('refused');
-  try {
-    await assert.rejects(retrying.run({ step: 'part_children', name: 'review', cwd, prompt: '继续任务', recoveryPrompt: '从头完成任务，总是拒绝' }),
-      (error: AgentCallError) => /safeguards flagged/.test(error.message) && JSON.stringify(error.info) === JSON.stringify({ refusal: { category: 'reasoning_extraction', turns: 1 } }));
-    assert.deepEqual(again, ['模型安全过滤拒绝了本会话']);
-  } finally { await retrying.close(); }
 });
 
-test('a new session refused after working for a while is replaced again', async t => {
+test('a refusal after progress still stops on the original session', async t => {
   const root = await fixture(t), cwd = join(root, '.run/case/part-layering'), cli = join(root, 'fake-cli.mjs');
   await mkdir(cwd, { recursive: true }); await writeFile(cli, fakeCli, { mode: 0o700 });
   const settings = loadWorkflowEnvironment({ claude_path: cli, part_groups_agent_model: 'claude-sonnet-5-5-high' }, root);
@@ -458,10 +447,9 @@ test('a new session refused after working for a while is replaced again', async 
     onThreadReplacement: async (_id, reason) => { reasons.push(reason); } });
   const session = agents.createSession();
   try {
-    // The first two sessions each run 40 turns before a refusal; the third finishes.
-    const result = await session.run({ step: 'part_children', name: 'review', cwd, prompt: '跑一阵被拒', recoveryPrompt: '从头完成任务，跑一阵被拒' });
-    assert.equal(result.text, '完成');
-    assert.deepEqual(reasons, ['模型安全过滤拒绝了本会话', '模型安全过滤拒绝了本会话']);
+    await assert.rejects(session.run({ step: 'part_children', name: 'review', cwd, prompt: '跑一阵被拒', recoveryPrompt: '从头完成任务，跑一阵被拒' }),
+      (error: AgentCallError) => (error.info as { refusal: { turns: number } }).refusal.turns === 40);
+    assert.deepEqual(reasons, []);
   } finally { await session.close(); }
 });
 

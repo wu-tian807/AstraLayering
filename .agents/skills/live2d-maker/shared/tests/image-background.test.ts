@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import { imageGenerationTool } from '../agents/images.ts';
-import { createCodexImageRoute } from '../agents/codex-images.ts';
 import { transparentGeneratedImage, providerImageArguments } from '../agents/image-background.ts';
 import { recommendBackground } from '../agents/background-selection.ts';
 import { loadWorkflowEnvironment } from '../harness/environment.ts';
@@ -51,7 +50,7 @@ test('background adaptation keeps original tasks, GPT alpha requests and explici
   }
 });
 
-test('both routes recover dual backgrounds over Gemini/OpenAI protocols without Krita, preserving first generated dimensions', async t => {
+test('imagegen recovers dual backgrounds over Gemini/OpenAI protocols without Krita, preserving first generated dimensions', async t => {
   nodeExecutables(t);
   const { root, executable } = await fixture(t);
   const reference = join(root, 'reference.png');
@@ -92,29 +91,15 @@ test('both routes recover dual backgrounds over Gemini/OpenAI protocols without 
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   for (protocol of ['gemini', 'openai']) for (const color of [[11, 246, 12], [4, 9, 254], [249, 5, 9]]) {
     first = await solidImage(color);
-    for (const native of [false, true]) for (const edit of [false, true]) {
-      const directory = join(root, `${protocol}-${color[0]}-${native}-${edit}`);
+    for (const edit of [false, true]) {
+      const directory = join(root, `${protocol}-${color[0]}-${edit}`);
       const settings = withCodex(loadWorkflowEnvironment({ PATH: '',
         part_simplify_image_model: 'gemini-nano-banana-2.1', google_image_base_url: base + '/v1beta',
         google_image_api_key: 'fixture', google_image_protocol: protocol }, root), executable);
       const prompt = '保留主体和正常开口，输出透明 PNG。';
-      let output: Buffer;
-      if (native) {
-        const route = await createCodexImageRoute(settings, 'part_simplify', directory);
-        try {
-          const form = new FormData(); form.set('model', 'gemini-nano-banana-2.1'); form.set('prompt', prompt);
-          if (edit) form.append('image', new Blob([new Uint8Array(input)], { type: 'image/png' }), 'reference.png');
-          const response = await fetch(route.env.LAYERING_IMAGE_BASE_URL + `/images/${edit ? 'edits' : 'generations'}`, { method: 'POST',
-            headers: { authorization: `Bearer ${route.env.LAYERING_IMAGE_API_KEY}`, ...(edit ? {} : { 'content-type': 'application/json' }) },
-            body: edit ? form : JSON.stringify({ model: 'gemini-nano-banana-2.1', prompt }) });
-          assert.equal(response.status, 200, await response.clone().text());
-          output = Buffer.from((await response.json()).data[0].b64_json, 'base64');
-        } finally { await route.close(); }
-      } else {
-        const tool = imageGenerationTool(settings, 'part_simplify', directory)!;
-        const result = await tool.execute({ prompt, input_images: edit ? [reference] : [], background: 'transparent' }, new AbortController().signal);
-        output = await readFile(JSON.parse((result.contentItems[0] as { text: string }).text).savedPath);
-      }
+      const tool = imageGenerationTool(settings, 'part_simplify', directory)!;
+      const result = await tool.execute({ prompt, input_images: edit ? [reference] : [], background: 'transparent' }, new AbortController().signal);
+      const output = await readFile(result.savedImagePath!);
       const image = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
       assert.deepEqual([image.info.width, image.info.height], [48, 64]);
       assert.equal(image.data[(32 * 48 + 24) * 4 + 3], 0); // a genuine opening
@@ -133,7 +118,7 @@ test('both routes recover dual backgrounds over Gemini/OpenAI protocols without 
       assert.ok(!(await readdir(directory)).includes('.runtime'));
     }
   }
-  assert.equal(calls, 48); assert.deepEqual(await readFile(reference), input);
+  assert.equal(calls, 24); assert.deepEqual(await readFile(reference), input);
 });
 
 test('program recommends green for pink, avoids small same-colour details and ignores control maps/transparent RGB', async () => {

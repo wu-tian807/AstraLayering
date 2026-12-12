@@ -2,7 +2,7 @@ export type ToolContent =
   | { type: 'inputText'; text: string }
   | { type: 'inputImage'; imageUrl: string };
 
-export type ToolResult = { contentItems: ToolContent[]; success: boolean };
+export type ToolResult = { contentItems: ToolContent[]; success: boolean; savedImagePath?: string };
 
 export type FunctionTool = {
   name: string;

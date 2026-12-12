@@ -1,5 +1,15 @@
-# Codex 补丁模拟验证
+# 共享网关与官方 CLI 验证
 
-测试仅启动本机 HTTP 模拟服务，使用虚拟密钥与生成的测试 PNG。图片专项测试使用不同图片逐张比对原始数据，服务拒绝任何含 50 张及以上图片的请求；覆盖 48/49/50/52/120 张、一次工具批量输出、单次 Code Mode 从 44 跳到 52、关闭保护、失败/空摘要后的同 thread 恢复、工具配对和消息 ID 唯一性。字节专项还覆盖图片数未超限时的字节超限、双预算、批量工具和压缩失败后恢复；通用 smoke 另覆盖原生生图／编辑接口与分别鉴权。不调用真实模型、不消耗生图额度，也不修改已有作品；这些测试验证请求和恢复机制，不代替实际模型的视觉质量验收。
+在 skill 目录安装固定依赖后运行以下检查。测试使用本地模拟上游，真实 CLI 仅连接回环地址。
 
-运行命令见 [补丁说明](README.md#本地模拟验证)。
+```sh
+pnpm check
+pnpm test:agents
+node patches/codex/native-image-smoke.ts
+```
+
+- `shared/tests/gateway.test.ts` 检查三种协议共用监听器、路由隔离、关闭与取消、分段错误、超时及摘要检查点。
+- `shared/tests/codex-runtime.test.ts` 验证旧缓存清理范围、锁和继承的 provider 配置。
+- `native-image-smoke.ts` 启动官方 Codex App Server，验证禁用生图、返修、动态生图与编辑、真实错误读取、52 张工具图片的预算和恢复。可传 `--case disabled|repair|openai|gemini|sse|budget` 单独运行。
+- 安装了对应 CLI 时，可运行 `node patches/shared/cli-visual-smoke.ts --harness claude` 或 `--harness agv`。详见[网关说明](README.md)。
+- 模拟接口只能验证请求、文件与会话行为。订阅权限、线上服务限制及实际出图质量需另行核对。

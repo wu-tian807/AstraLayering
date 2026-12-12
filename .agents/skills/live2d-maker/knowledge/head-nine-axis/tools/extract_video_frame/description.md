@@ -1,7 +1,7 @@
-从本步骤的原视频提取一帧。video 是方向名：单轴步骤使用 left、up、down；斜角步骤使用 left-up、left-down。
+从本步原视频按位置取帧，保存原帧、规范化图片和可选的对照叠图。可直接导出已在视频中看准的位置，也可抽取候选帧比较。
 
-提供从 0 起的 frameIndex，或非负 timeSeconds，两者只选一个。output 是本选帧步骤内的 PNG 路径，使用绝对路径或相对任务根的路径。比较候选帧时可保存到 candidates/ 下，再用 view_bitmap 查看；选定后以同一位置输出 <方向>.png。
+video 使用本步提供的方向名。frameIndex 从 0 起，timeSeconds 非负，两者选一个。output 为本选帧步骤内的 PNG，可用绝对路径或相对任务根的路径。候选可放在 candidates/，文件名带方向和位置。工具把原帧存到 frames/ 下，沿用 output 的文件名，重名会覆盖原帧。
 
-工具用管线传入的 FFmpeg 将原帧保存在本步骤 frames/ 的同名文件。output 等比规范化为裁框大小后，按可选的 offsetX、offsetY 做整数像素平移，右、下为正，默认 0，露边补灰。原帧保持原样。可传本步骤内另一个 PNG 路径 overlay，将平移后的候选与正面各按一半混合，并画出正面的固定中轴。用 view_bitmap 查看叠图，核对肩领、颈根与俯仰时的头颈支点。
+output 等比规范化到裁框大小。offsetX、offsetY 是规范化后的整数像素平移，向右、向下为正，默认 0，露边补灰。原帧保持不变。overlay 指向本步骤内另一 PNG，保存平移结果与正面等权混合的叠图，带正面固定中轴。output 和 overlay 都留在 frames/ 之外。
 
-返回 video、path、rawFrame、frameIndex 或 timeSeconds、size、offsetX、offsetY 和已请求的 overlay 路径。据此填写 selected-frames.json 并记录选择依据 reason。
+返回 video、path、rawFrame、frameIndex 或 timeSeconds、size、offsetX、offsetY 及请求的 overlay 路径。可直接沿用这些位置与路径记录选帧。

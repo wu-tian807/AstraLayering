@@ -21,12 +21,14 @@ import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig, 
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
+import { codexGatewayPlan, connectCodexGateway } from './transport.ts';
+
 // Only the protocol subset used by the managed, pinned Codex build is maintained.
 type Message = { id?: number | string; method?: string; params?: Record<string, any>;
   result?: Record<string, any>; error?: { code: number; message: string; data?: unknown } };
 
 export function appServerCommand(override?: string): { command: string; args: string[] } {
-  if (!override) throw new Error('Codex 补丁运行时尚未准备');
+  if (!override) throw new Error('Codex 官方运行时尚未准备');
   return { command: override, args: ['app-server'] };
 }
 
@@ -39,16 +41,14 @@ async function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise
   finally { signal.removeEventListener('abort', abort); }
 }
 
-// history: model-visible items for a new thread (e.g. after blocked images were
-// replaced). Tools are registered by thread/start, so history is injected after it.
-export function createFunctionToolSession(options: AgentOptions, resumeThreadId?: string, history?: unknown[]): AgentSession {
+export function createFunctionToolSession(options: AgentOptions, resumeThreadId?: string): AgentSession {
   const environment = options.environment ?? loadWorkflowEnvironment(options.env);
   options = { ...options, ...workflowCodexOptions(environment, options) };
   const selectedModel = options.selectedModel ?? environment.models.medium;
   let child: ReturnType<typeof spawn> | undefined;
   let lines: ReturnType<typeof createInterface> | undefined;
   let reader: Promise<void> | undefined;
-  let threadId: string | undefined, threadPath: string | undefined, cwd: string | undefined, toolDefinitions: string | undefined;
+  let threadId: string | undefined, cwd: string | undefined, toolDefinitions: string | undefined;
   let imageGeneration: boolean | undefined, shell: boolean | undefined;
   let nextId = 0, closed = false, busy = false, stderr = '';
   let activeTurnId: string | undefined;
@@ -59,6 +59,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
   const turnEndWaiters = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
   let failure: { error: unknown } | undefined;
   const closing = new AbortController();
+  let gateway: Awaited<ReturnType<typeof connectCodexGateway>> | undefined;
   const transportEnded = new AbortController();
   const pending = new Map<number | string, ReturnType<typeof Promise.withResolvers<Record<string, any>>>>();
   const exited = Promise.withResolvers<void>();
@@ -185,7 +186,16 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         result = { success: false, contentItems: [{ type: 'inputText',
           text: error instanceof Error ? error.message : String(error) }] };
       }
-      await send({ id: message.id, result });
+      if (result.success && result.savedImagePath && params?.tool === 'imagegen' && current) {
+        const turn = current;
+        const savedPath = result.savedImagePath;
+        if (!turn.images.some(image => image.savedPath === savedPath)) {
+          turn.images.push({ savedPath });
+          try { await turn.task.onImageSaved?.({ savedPath }); }
+          catch (error) { failTurn(agentCallError(error, '保存生图产物失败', 'localError')); return; }
+        }
+      }
+      await send({ id: message.id, result: { success: result.success, contentItems: result.contentItems } });
     } else if (message.id !== undefined) {
       const waiter = pending.get(message.id);
       if (waiter) {
@@ -268,8 +278,16 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       await verifyCodexSubscriptionProvider(env, profile, flattenConfig(options.config ?? {}), options.configOverrides)
         .catch(error => { throw agentCallError(error, '生图路线不匹配', 'invalidOutput'); });
     }
-    const configArgs = catalogConfigArgs(options);
+    const plan = await codexGatewayPlan(environment, options, profile);
     const catalog = await resolveCatalog(executable, options, env, paths.root, current!.log.directory);
+    const configArgs = catalogConfigArgs(options);
+    if (plan) {
+      gateway = await connectCodexGateway(plan, directory, env, AbortSignal.any([closing.signal, transportEnded.signal]),
+        async event => { await current?.log.recordProtocol(event); });
+      for (const [key, value] of Object.entries(gateway.config)) configArgs.push('-c', key + '=' + JSON.stringify(value));
+      Object.assign(threadOptions.config as Record<string, unknown>, gateway.config);
+    }
+    current!.signal.throwIfAborted();
     const args = [...executable.args, ...configArgs, '-c', `model_catalog_json=${JSON.stringify(catalog)}`];
     try { child = spawn(executable.command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (error) { throw agentCallError(error, '无法启动 Codex App Server', 'localError'); }
@@ -325,7 +343,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       resumeThreadId ? { ...threadOptions, threadId: resumeThreadId, ...(previous?.rollout ? { path: previous.rollout } : {}) } : threadOptions);
     threadId = started.thread?.id;
     if (typeof threadId !== 'string') throw new Error('App Server 未返回会话 ID');
-    threadPath = typeof started.thread?.path === 'string' ? started.thread.path : previous?.rollout;
+    const threadPath = typeof started.thread?.path === 'string' ? started.thread.path : previous?.rollout;
     const historyPath = threadPath && await toTaskPathReal(paths.root, threadPath);
     const rel = historyPath && relative(directory, fromTaskPath(paths.root, historyPath));
     const rollout = rel && rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !isAbsolute(rel) ? historyPath : undefined;
@@ -336,7 +354,6 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       try { await interruptActiveTurn(current!.signal, !activeTurnId && started.thread?.status?.type === 'active'); }
       catch (error) { current!.signal.throwIfAborted(); throw protocolFailure(error); }
     }
-    if (history?.length && !resumeThreadId) await request('thread/inject_items', { threadId, items: history });
     await emit({ type: 'thread.started', thread_id: threadId });
   }
 
@@ -439,7 +456,6 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
         options.progress?.(`失败：${task.name}；${message}；记录：${log.directory}`);
         reported.logDirectory = log.directory;
         reported.threadId = threadId;
-        reported.threadPath = threadPath;
         reported.finalResponse = state.finalResponse;
         reported.progress = state.progress;
         reported.sessionBroken = !!failure || !threadId;
@@ -456,6 +472,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       if (closed) return;
       closed = true;
       fail(new Error('会话已结束'));
+      await gateway?.route.close();
       closing.abort(new Error('会话已结束'));
       if (!child) return;
       // EOF lets Codex finish its background bookkeeping before the existing

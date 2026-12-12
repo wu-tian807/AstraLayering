@@ -130,9 +130,7 @@ export async function runTask(options: TaskOptions, dependencies: {
   };
   const progress = (message: string) => { if (message) log.write(message); };
   try {
-    // Krita is checked before the run is recorded as running, and before the agent
-    // preflight: it is quick, while that may build the patched Codex. A refusal
-    // leaves run.json as it was.
+    // Check Krita before agent preflight so a refusal leaves run.json as it was.
     const configured = await configureRun(options, directory, { execution: true });
     // Like Krita, the knowledge directory is checked before the run is recorded as running;
     // the scheduler's own preflight then reads the same directory as its section workers.
@@ -193,8 +191,7 @@ export async function runTask(options: TaskOptions, dependencies: {
       .flatMap(id => sectionAgentSteps(id))
       .filter(step => step !== 'raster_step03' || !(pendingBase || dressup?.dressed === false));
     if (environment && steps.length) {
-      await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress, report,
-        building: () => { progress('准备中：构建补丁版 Codex，完成后自动开始；构建期间的停止请求在构建结束后生效。'); dependencies.preparing?.(run!); } });
+      await (dependencies.preflightAgents ?? preflightAgentSteps)(environment, steps, { runsRoot: dirname(directory), progress });
     }
     let catalog: SharedCatalog | undefined;
     if (environment && (!dependencies.execute || dependencies.prepareCatalog) && steps.some(step => environment.stepModels[step].harness === 'codex') && environment.codex.codexPathOverride) {

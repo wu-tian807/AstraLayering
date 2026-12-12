@@ -1,20 +1,20 @@
-import { withCodex } from './fake-codex.ts';
+import { codexGatewayPlan } from '../codex/transport.ts';
 import { readStepSession } from '../agents/step-session.ts';
 import { rasterAppServer } from './raster-app-server.ts';
 import {deliverRasterStep, isRasterReview} from './raster-delivery.ts';
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadWorkflowEnvironment, checkCodexCapabilities } from '../harness/environment.ts';
+import { loadWorkflowEnvironment, prepareCodexRuntime } from '../harness/environment.ts';
 import { formatAgentError } from '../harness/diagnostics.ts';
 import { runAgent } from '../raster/agent.ts';
 import { runWorkflow } from '../raster/workflow.ts';
 import { section as character } from '../../raster-layering/run.ts';
 import { section as clothing } from '../../clothing-raster-layering/run.ts';
 import { seedUpstream } from './upstream-fixture.ts';
-import { fakePatchedCodex } from './fake-codex.ts';
+import { fakeCodexCli } from './fake-codex.ts';
 import { nodeExecutables } from '../../clothing-part-layering/tests/node-executables.ts';
 import { appServerCommand } from '../codex/tool-agent.ts';
 
@@ -61,7 +61,7 @@ test('removed layering_ configuration aliases cannot override current runtime se
   assert.equal(ignored.stepImages.part_standardize, 'codex-native');
   const configured = loadWorkflowEnvironment({codex_image_compact_threshold:'49', codex_api_key:'new-secret', codex_base_url:'https://new.example/v1',
     preparation_agent_model:'claude-haiku-5-5-low', part_standardize_image_model:'gpt-image-2.5-flare'}, root);
-  assert.equal(configured.env.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
+  assert.equal(configured.imageBudgets?.codex.images, 49);
   assert.equal(configured.providers!.codex.baseUrl, 'https://new.example/v1');
   assert.equal(configured.stepModels.part_subject_selection.model, 'claude-haiku-5-5');
   assert.equal(configured.stepImages.part_standardize, 'gpt-image-2.5-flare');
@@ -80,20 +80,20 @@ test('本机 Krita 并发上限来自 .env，默认取 example.env，非正整�
 
 test('Codex ignores executable environment fields and selects only the managed preparation result', async t => {
   nodeExecutables(t);
-  const root = await fixture(t), executable = await fakePatchedCodex(root);
+  const root = await fixture(t), executable = await fakeCodexCli(root);
   const settings = loadWorkflowEnvironment({ codex_path: '/must-not-run', layering_codex_path: '/also-must-not-run' }, root);
   assert.equal(settings.codex.codexPathOverride, undefined);
   assert.equal(settings.cliPaths.codex, undefined);
   assert.equal(settings.env.codex_path, undefined);
   assert.equal(settings.env.layering_codex_path, undefined);
   let prepared = 0;
-  await checkCodexCapabilities(settings, settings.codex, {}, async () => { prepared++; return executable; });
+  await prepareCodexRuntime(settings, settings.codex, undefined, async () => { prepared++; return executable; });
   assert.equal(prepared, 1); assert.equal(settings.codex.codexPathOverride, executable);
   assert.deepEqual(appServerCommand(executable), { command: executable, args: ['app-server'] });
   assert.throws(() => appServerCommand(), Error);
 });
 
-test('主模型与生图分别鉴权；只填生图模型不启用，按需准备补丁失败时保留原因', async t => {
+test('主模型与生图分别鉴权；只填生图模型不启用，按需准备 CLI失败时保留原因', async t => {
   const root = await fixture(t);
   const onlyModel = loadWorkflowEnvironment({ image_model: 'another-image-model' }, root);
   assert.equal(onlyModel.stepImages.part_simplify, 'codex-native');
@@ -109,73 +109,35 @@ test('主模型与生图分别鉴权；只填生图模型不启用，按需准�
   assert.equal(settings.stepImages.part_simplify, 'gpt-image-2.5-sunburst');
   assert.equal(settings.imageApis.openai!.baseUrl, 'https://images.example/v1');
   assert.equal(settings.imageApis.openai!.apiKey, 'image-secret');
-  assert.equal(settings.env.LAYERING_IMAGE_COMPACT_THRESHOLD, '49');
+  assert.equal(settings.imageBudgets?.codex.images, 49);
   assert.ok(!JSON.stringify(settings.codex.config).includes('secret'));
-  await assert.rejects(checkCodexCapabilities(settings, settings.codex, {}, async () => { throw new Error('fixture build failure'); }), Error);
+  await assert.rejects(prepareCodexRuntime(settings, settings.codex, undefined, async () => { throw new Error('fixture build failure'); }), Error);
   assert.throws(() => loadWorkflowEnvironment({ custom_provider: 'true' }, root), Error);
   assert.throws(() => loadWorkflowEnvironment({ image_api_key: 'secret' }, root), Error);
   for (const invalid of ['0', '-1', '49.2', 'NaN']) assert.throws(() => loadWorkflowEnvironment({ image_compact_threshold: invalid }, root), Error);
   assert.throws(() => loadWorkflowEnvironment({ medium_model: 'model-invalid-effort' }, root), Error);
 });
 
-test('图片压缩拒绝旧去图补丁，生图能力缓存不能绕过 v2 检查', async t => {
-  nodeExecutables(t);
-  const root = await fixture(t);
-  const executable = join(root, 'codex-fixture.mjs');
-  const capabilities = { version: 1, image_provider: true, image_provider_version: 2, image_compaction: true, failed_error_event_version: 1 };
-  const install = async (value: object) => {
-    await writeFile(executable, `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify(value))});\n`);
-    await chmod(executable, 0o755);
+test('Codex 网关只在自定义 Responses 路由按需启用，三家预算互不影响', async t => {
+  const root = await fixture(t), profile = { CODEX_HOME: root };
+  const plan = (env: Record<string, string>) => {
+    const settings = loadWorkflowEnvironment(env, root);
+    return codexGatewayPlan(settings, settings.codex, profile);
   };
-  await install(capabilities);
-  const provider = withCodex(loadWorkflowEnvironment({
-    image_base_url: 'https://images.example/v1', image_api_key: 'fixture' }, root), executable);
-  await checkCodexCapabilities(provider, provider.codex, { image: true });
-  const compact = withCodex(loadWorkflowEnvironment({ image_compact_threshold: '49' }, root), executable);
-  await assert.rejects(checkCodexCapabilities(compact), Error);
-  await install({ ...capabilities, image_compaction_version: 2 });
-  await checkCodexCapabilities(compact);
-});
-
-test('checkCodexCapabilities merges settings.env with partial settings.codex.env without dropping shared vars', async t => {
-  nodeExecutables(t);
-  const root = await fixture(t);
-  const executable = join(root, 'codex-env-probe.mjs'), seen = join(root, 'seen.json');
-  await writeFile(executable, `#!${process.execPath}
-import { writeFileSync } from 'node:fs';
-writeFileSync(${JSON.stringify(seen)}, JSON.stringify({
-  shared: process.env.SHARED_BASE ?? null,
-  rustup: process.env.RUSTUP_HOME ?? null,
-  override: process.env.CODEX_OVERRIDE ?? null,
-}));
-console.log(JSON.stringify({ version: 1, failed_error_event_version: 1 }));
-`);
-  await chmod(executable, 0o755);
-  const settings = withCodex(loadWorkflowEnvironment({ SHARED_BASE: 'from-shared', RUSTUP_HOME: 'base-rustup' }, root), executable);
-  settings.codex.env = { RUSTUP_HOME: 'codex-rustup' };
-  await checkCodexCapabilities(settings, { ...settings.codex, env: { CODEX_OVERRIDE: 'from-options' } });
-  assert.deepEqual(JSON.parse(await readFile(seen, 'utf8')), {
-    shared: 'from-shared',
-    rustup: 'codex-rustup',
-    override: 'from-options',
-  });
-});
-
-test('独立字节预算保留 env 控制权，Codex 明确拒绝缺少字节保护能力的旧补丁', async t => {
-  nodeExecutables(t);
-  const root = await fixture(t), executable = join(root, 'codex-budget-fixture.mjs');
+  const api = { codex_base_url: 'https://chat.example/v1', codex_api_key: 'fixture' };
+  assert.equal(await plan({}), undefined);
+  assert.equal(await plan({ ...api, agv_request_compact_mib: '80' }), undefined);
+  assert.equal((await plan({ ...api, codex_repair_sse: 'true' }))?.repair, true);
+  assert.equal(await plan({ codex_repair_sse: 'true' }), undefined);
+  await assert.rejects(plan({ codex_request_compact_mib: '24' }));
+  assert.throws(() => loadWorkflowEnvironment({ codex_repair_sse: 'yes' }, root));
   await writeFile(join(root, '.env'), 'image_compact_threshold=49\nagv_request_compact_mib=80\nclaude_image_compact_threshold=90\n');
-  const settings = withCodex(loadWorkflowEnvironment({ codex_request_compact_mib: '28' }, root), executable);
-  assert.equal(settings.imageCompactThreshold, 49);
-  assert.equal(settings.env.LAYERING_REQUEST_COMPACT_BYTES, String(28 * 1048576));
+  const settings = loadWorkflowEnvironment({ ...api, codex_request_compact_mib: '28' }, root);
+  const route = await codexGatewayPlan(settings, settings.codex, profile);
+  assert.deepEqual(route?.budget, { images: 49, bytes: 28 * 1048576 });
+  assert.equal(route?.repair, false);
   assert.deepEqual(settings.imageBudgets!.agv, { bytes: 80 * 1048576 });
   assert.deepEqual(settings.imageBudgets!.claude, { images: 90 });
-  const install = async (version?: number) => {
-    await writeFile(executable, `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ version: 1, image_compaction: true, image_compaction_version: 2, request_compaction_version: version, failed_error_event_version: 1 }))});\n`);
-    await chmod(executable, 0o755);
-  };
-  await install(); await assert.rejects(checkCodexCapabilities(settings), Error);
-  await install(1); await checkCodexCapabilities(settings);
   const disabled = loadWorkflowEnvironment({ LAYERING_IMAGE_COMPACT_THRESHOLD: '49', LAYERING_REQUEST_COMPACT_BYTES: '100' }, await fixture(t));
   assert.equal(disabled.env.LAYERING_IMAGE_COMPACT_THRESHOLD, undefined);
   assert.equal(disabled.env.LAYERING_REQUEST_COMPACT_BYTES, undefined);
