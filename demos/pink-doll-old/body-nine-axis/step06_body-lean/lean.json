@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "assignments": {
+    "skirt_tier_four": {
+      "region": "skirt"
+    },
+    "skirt_tier_three": {
+      "region": "skirt"
+    },
+    "skirt_tier_two": {
+      "region": "skirt"
+    },
+    "skirt_tier_one": {
+      "region": "skirt",
+      "depth": 7
+    },
+    "waistband": {
+      "region": "pelvis",
+      "depth": 19
+    },
+    "dress_bodice": {
+      "region": "upper_body",
+      "depth": "front"
+    },
+    "neckline_ruffle": {
+      "region": "upper_body",
+      "depth": "front"
+    },
+    "image_left_shoulder_assembly/right_shoulder_ruffle": {
+      "region": "upper_body",
+      "depth": -5
+    },
+    "image_left_shoulder_assembly/right_shoulder_strap": {
+      "region": "upper_body",
+      "depth": 3
+    },
+    "image_right_shoulder_assembly/left_shoulder_ruffle": {
+      "region": "upper_body",
+      "depth": -5
+    },
+    "image_right_shoulder_assembly/left_shoulder_strap": {
+      "region": "upper_body",
+      "depth": 3
+    }
+  },
+  "solveLean": {
+    "neg": {
+      "splitY": 530,
+      "headScale": 0.914,
+      "headDropPx": -3,
+      "chestScale": 0.928,
+      "pelvisScale": 0.991,
+      "torsoCompress": -0.023,
+      "pelvisDrop": 0,
+      "drapeDropPx": -8,
+      "depthParallax": 0.3,
+      "armSpreadDeg": -0.9,
+      "skirtFollow": 0.1,
+      "skirtFlare": -0.014,
+      "footLock": "both"
+    },
+    "pos": {
+      "splitY": 530,
+      "headScale": 1.192,
+      "headDropPx": 4,
+      "chestScale": 1.161,
+      "pelvisScale": 1.019,
+      "torsoCompress": 0.048,
+      "pelvisDrop": 0,
+      "drapeDropPx": 19,
+      "depthParallax": 0.65,
+      "armSpreadDeg": 2,
+      "skirtFollow": 0.1,
+      "skirtFlare": 0.031,
+      "footLock": "both"
+    }
+  },
+  "diagnostics": {
+    "lean": {
+      "neg": {
+        "clamped": false,
+        "factor": 1,
+        "limitReason": null,
+        "legs": {
+          "left": {
+            "hipDeg": 0,
+            "kneeDeg": 0,
+            "ankleDeg": 0,
+            "anchorErrorPx": 0,
+            "locked": true
+          },
+          "right": {
+            "hipDeg": 0,
+            "kneeDeg": 0,
+            "ankleDeg": 0,
+            "anchorErrorPx": 0,
+            "locked": true
+          }
+        },
+        "minJacobian": 0.8353947884780523,
+        "legClearancePx": 71.16092965468027,
+        "anchorErrorPx": 0,
+        "splitY": 530,
+        "headMountScale": 0.9139995393298921,
+        "headMountDropPx": 2.00311279296875,
+        "neckDropRatio": -0.054,
+        "coupledNeckDropRatio": -0.054,
+        "headToChestScaleRatio": 0.985,
+        "headToPelvisScaleRatio": 0.922,
+        "torsoAspectRatio": 0.975
+      },
+      "pos": {
+        "clamped": false,
+        "factor": 1,
+        "limitReason": null,
+        "legs": {
+          "left": {
+            "hipDeg": 0,
+            "kneeDeg": 0,
+            "ankleDeg": 0,
+            "anchorErrorPx": 0,
+            "locked": true
+          },
+          "right": {
+            "hipDeg": 0,
+            "kneeDeg": 0,
+            "ankleDeg": 0,
+            "anchorErrorPx": 0,
+            "locked": true
+          }
+        },
+        "minJacobian": 0.859588777424138,
+        "legClearancePx": 71.24355001261749,
+        "anchorErrorPx": 0,
+        "splitY": 530,
+        "headMountScale": 1.1920006888253347,
+        "headMountDropPx": -3.18023681640625,
+        "neckDropRatio": 0.071,
+        "coupledNeckDropRatio": 0.17,
+        "headToChestScaleRatio": 1.027,
+        "headToPelvisScaleRatio": 1.17,
+        "torsoAspectRatio": 1.062
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "archive": true,
+  "from": "part-layering",
+  "to": "nine-axis",
+  "jobs": 3,
+  "standard": true,
+  "normalDepth": false,
+  "status": "completed",
+  "createdAt": "2026-11-18T09:27:30.313Z",
+  "updatedAt": "2026-12-09T06:14:54.225Z",
+  "sections": {
+    "part-layering": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T15:47:17.371Z"
+    },
+    "raster-layering": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T21:13:15.998Z"
+    },
+    "clothing-part-layering": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T11:36:39.959Z"
+    },
+    "clothing-raster-layering": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T18:34:12.384Z"
+    },
+    "character-assembly": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T21:29:41.247Z"
+    },
+    "shadow": {
+      "status": "completed",
+      "updatedAt": "2026-11-18T21:47:10.021Z"
+    },
+    "nine-axis": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T11:20:19.321Z"
+    },
+    "body-nine-axis": {
+      "status": "completed",
+      "updatedAt": "2026-12-09T06:14:54.225Z"
+    }
+  }
+}

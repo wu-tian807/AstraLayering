@@ -5,6 +5,7 @@ import { sourceFile } from '../workflow/export.ts';
 import type { TaskRun } from '../workflow/state.ts';
 import { headModelCandidates, headSnapshotSteps, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
 import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts';
+import { hasPreparedHead, preparedHeadCoupling, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
 import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
 import { hasHeadSecondaryCoupling, validateHeadCouplingDocument, validateHeadNineAxis, nodes } from '../shared/nine-axis-model.js';
@@ -71,10 +72,11 @@ export async function readCubismSources(root: string, run: TaskRun) {
     if (rigStep !== path) throw Error('已完成的模型无法读取：' + path);
     break;
   }
+  const prepared = !rigStep && await hasPreparedHead(root);
   const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
-    latestModel(root, headModels), latestModel(root, bodyModels),
-    latestModel(root, [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
-    latestModel(root, [nineAxisArtifacts.headCoupling, previousHeadPath(nineAxisArtifacts.headCoupling)]),
+    latestModel(root, prepared ? preparedHeadModels : headModels), latestModel(root, bodyModels),
+    latestModel(root, prepared ? [preparedHeadPhysics] : [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
+    latestModel(root, prepared ? [preparedHeadCoupling] : [nineAxisArtifacts.headCoupling, previousHeadPath(nineAxisArtifacts.headCoupling)]),
   ]);
   const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
   const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;

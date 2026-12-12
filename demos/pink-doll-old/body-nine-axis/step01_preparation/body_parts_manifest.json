@@ -1,0 +1,1713 @@
+{
+  "version": 1,
+  "sourceKra": "nine-axis/step09_head-accessories/character-nine-axis.kra",
+  "sourceColor": "nine-axis/step09_head-accessories/character-nine-axis.png",
+  "upstreamHeadModel": "nine-axis/step12_head-roll/deformers.json",
+  "upstreamHeadPhysics": "nine-axis/step13_head-physics/physics.json",
+  "canvas": [
+    1254,
+    1254
+  ],
+  "method": "Saved KRA layer UUIDs and metadata only; no pixel export",
+  "order": "top-to-bottom",
+  "guides": {
+    "framing": "full-body",
+    "axis": 629.5,
+    "neckBounds": [
+      597,
+      242,
+      661,
+      335
+    ],
+    "headPivot": [
+      629,
+      279
+    ],
+    "waistY": 499.5,
+    "bottomAnchorY": 1246,
+    "bodyBounds": [
+      410,
+      242,
+      843,
+      1246
+    ]
+  },
+  "parts": [
+    {
+      "uuid": "85fea1d3-7512-4f8b-92ba-8416b5537714",
+      "id": "waistband",
+      "partId": "clothing:waistband",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        553,
+        489,
+        145,
+        21
+      ],
+      "bbox": [
+        553,
+        489,
+        698,
+        510
+      ],
+      "layerName": "waistband",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 0,
+      "stackPath": [
+        27,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "b6282e41-d197-42bc-b2b3-5e6d137d08a3",
+      "id": "dress_bodice",
+      "partId": "clothing:dress_bodice",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        544,
+        402,
+        164,
+        97
+      ],
+      "bbox": [
+        544,
+        402,
+        708,
+        499
+      ],
+      "layerName": "dress_bodice",
+      "nodeType": "paintlayer",
+      "parentUuid": "{46e24e54-0506-4597-bf04-f0abb03ad50d}",
+      "order": 2,
+      "stackPath": [
+        27,
+        1,
+        3
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "348c01b1-835c-431c-8fa3-26ceb08abeaf",
+      "id": "neckline_ruffle",
+      "partId": "clothing:neckline_ruffle",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        545,
+        382,
+        161,
+        38
+      ],
+      "bbox": [
+        545,
+        382,
+        706,
+        420
+      ],
+      "layerName": "neckline_ruffle",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 3,
+      "stackPath": [
+        27,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "6a57402b-06cd-4ad1-bd98-9af80964182c",
+      "id": "image_right_shoulder_assembly/left_shoulder_strap",
+      "partId": "clothing:image_right_shoulder_assembly/left_shoulder_strap",
+      "scope": "clothing",
+      "group": "image_right_shoulder_assembly",
+      "textureBounds": [
+        682,
+        327,
+        34,
+        96
+      ],
+      "bbox": [
+        682,
+        327,
+        716,
+        423
+      ],
+      "layerName": "image_right_shoulder_assembly/left_shoulder_strap",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 4,
+      "stackPath": [
+        27,
+        3
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "11d60bf3-1d94-4410-805c-738d7d168e4e",
+      "id": "image_right_shoulder_assembly/left_shoulder_ruffle",
+      "partId": "clothing:image_right_shoulder_assembly/left_shoulder_ruffle",
+      "scope": "clothing",
+      "group": "image_right_shoulder_assembly",
+      "textureBounds": [
+        699,
+        323,
+        65,
+        114
+      ],
+      "bbox": [
+        699,
+        323,
+        764,
+        437
+      ],
+      "layerName": "image_right_shoulder_assembly/left_shoulder_ruffle",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 5,
+      "stackPath": [
+        27,
+        4
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "490c0d58-fbcc-4d90-a683-f9c90420d8a4",
+      "id": "image_left_shoulder_assembly/right_shoulder_strap",
+      "partId": "clothing:image_left_shoulder_assembly/right_shoulder_strap",
+      "scope": "clothing",
+      "group": "image_left_shoulder_assembly",
+      "textureBounds": [
+        536,
+        326,
+        35,
+        89
+      ],
+      "bbox": [
+        536,
+        326,
+        571,
+        415
+      ],
+      "layerName": "image_left_shoulder_assembly/right_shoulder_strap",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 6,
+      "stackPath": [
+        27,
+        5
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "e6f46c91-6042-4b6b-9df2-1b21e87b256a",
+      "id": "image_left_shoulder_assembly/right_shoulder_ruffle",
+      "partId": "clothing:image_left_shoulder_assembly/right_shoulder_ruffle",
+      "scope": "clothing",
+      "group": "image_left_shoulder_assembly",
+      "textureBounds": [
+        487,
+        323,
+        63,
+        113
+      ],
+      "bbox": [
+        487,
+        323,
+        550,
+        436
+      ],
+      "layerName": "image_left_shoulder_assembly/right_shoulder_ruffle",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ca43d23a-113e-4030-8512-442d3361d0d4}",
+      "order": 7,
+      "stackPath": [
+        27,
+        6
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "9726363c-b14c-481a-8b21-d53757919b49",
+      "id": "arms/arm_right/upper_arm",
+      "partId": "character:arms/arm_right/upper_arm",
+      "scope": "body",
+      "group": "arms/arm_right",
+      "textureBounds": [
+        488,
+        334,
+        64,
+        188
+      ],
+      "bbox": [
+        488,
+        334,
+        552,
+        522
+      ],
+      "layerName": "23 arms/arm_right/upper_arm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{3b9be486-7981-453d-9c13-880cb2623cb1}",
+      "order": 10,
+      "stackPath": [
+        28,
+        1,
+        0,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "4a3cd6c9-e952-4c3a-bb02-4776e9100853",
+      "id": "arms/arm_right/forearm",
+      "partId": "character:arms/arm_right/forearm",
+      "scope": "body",
+      "group": "arms/arm_right",
+      "textureBounds": [
+        445,
+        489,
+        84,
+        184
+      ],
+      "bbox": [
+        445,
+        489,
+        529,
+        673
+      ],
+      "layerName": "22 arms/arm_right/forearm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{298e4161-9efb-46f4-b236-d4dae7cdedc1}",
+      "order": 11,
+      "stackPath": [
+        28,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "e0267803-d8a6-45d9-b6c9-2c00047ceab1",
+      "id": "arms/arm_right/hand/palm",
+      "partId": "character:arms/arm_right/hand/palm",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        425,
+        646,
+        51,
+        81
+      ],
+      "bbox": [
+        425,
+        646,
+        476,
+        727
+      ],
+      "layerName": "21 arms/arm_right/hand/palm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
+      "order": 13,
+      "stackPath": [
+        29,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "8c1c4e43-1f46-4659-a8c5-69024f647218",
+      "id": "arms/arm_right/hand/thumb",
+      "partId": "character:arms/arm_right/hand/thumb",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        444,
+        677,
+        28,
+        70
+      ],
+      "bbox": [
+        444,
+        677,
+        472,
+        747
+      ],
+      "layerName": "20 arms/arm_right/hand/thumb",
+      "nodeType": "paintlayer",
+      "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
+      "order": 14,
+      "stackPath": [
+        29,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "a8b933cc-2b65-4246-bf45-6d1239cd5650",
+      "id": "arms/arm_right/hand/little_finger",
+      "partId": "character:arms/arm_right/hand/little_finger",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        425,
+        705,
+        25,
+        66
+      ],
+      "bbox": [
+        425,
+        705,
+        450,
+        771
+      ],
+      "layerName": "19 arms/arm_right/hand/little_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{cf3c4a88-4b6a-4a4d-92f3-38c9d99c53a1}",
+      "order": 15,
+      "stackPath": [
+        29,
+        1,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "16e23aca-0832-4498-9b58-22261d207ed2",
+      "id": "arms/arm_right/hand/index_finger",
+      "partId": "character:arms/arm_right/hand/index_finger",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        441,
+        711,
+        23,
+        45
+      ],
+      "bbox": [
+        441,
+        711,
+        464,
+        756
+      ],
+      "layerName": "18 arms/arm_right/hand/index_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
+      "order": 17,
+      "stackPath": [
+        29,
+        1,
+        3,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+      "id": "arms/arm_right/hand/middle_finger",
+      "partId": "character:arms/arm_right/hand/middle_finger",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        438,
+        712,
+        25,
+        51
+      ],
+      "bbox": [
+        438,
+        712,
+        463,
+        763
+      ],
+      "layerName": "17 arms/arm_right/hand/middle_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
+      "order": 18,
+      "stackPath": [
+        29,
+        1,
+        3,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "0e755446-5a90-465a-b22c-6f41f3500b39",
+      "id": "arms/arm_right/hand/ring_finger",
+      "partId": "character:arms/arm_right/hand/ring_finger",
+      "scope": "body",
+      "group": "arms/arm_right/hand",
+      "textureBounds": [
+        430,
+        713,
+        30,
+        57
+      ],
+      "bbox": [
+        430,
+        713,
+        460,
+        770
+      ],
+      "layerName": "16 arms/arm_right/hand/ring_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f6c4e1a1-5397-4158-b9fb-5885972d9b38}",
+      "order": 19,
+      "stackPath": [
+        29,
+        1,
+        3,
+        1,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "7160fadb-559e-4013-83d0-7eb59270b2f0",
+      "id": "arms/arm_left/upper_arm",
+      "partId": "character:arms/arm_left/upper_arm",
+      "scope": "body",
+      "group": "arms/arm_left",
+      "textureBounds": [
+        703,
+        333,
+        61,
+        202
+      ],
+      "bbox": [
+        703,
+        333,
+        764,
+        535
+      ],
+      "layerName": "15 arms/arm_left/upper_arm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{b25eb707-0e25-4180-b141-7ad26d718a41}",
+      "order": 22,
+      "stackPath": [
+        30,
+        1,
+        0,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "85541358-95df-4d69-b657-1009ffb22f7a",
+      "id": "arms/arm_left/forearm",
+      "partId": "character:arms/arm_left/forearm",
+      "scope": "body",
+      "group": "arms/arm_left",
+      "textureBounds": [
+        726,
+        493,
+        78,
+        182
+      ],
+      "bbox": [
+        726,
+        493,
+        804,
+        675
+      ],
+      "layerName": "14 arms/arm_left/forearm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{7a9d2144-c510-4f9d-aeaa-e24c67b2db15}",
+      "order": 23,
+      "stackPath": [
+        30,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "37da5a78-27b2-46e0-a03d-23513fa2a3f4",
+      "id": "arms/arm_left/hand/palm",
+      "partId": "character:arms/arm_left/hand/palm",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        774,
+        650,
+        49,
+        78
+      ],
+      "bbox": [
+        774,
+        650,
+        823,
+        728
+      ],
+      "layerName": "13 arms/arm_left/hand/palm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
+      "order": 25,
+      "stackPath": [
+        31,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed",
+      "id": "arms/arm_left/hand/thumb",
+      "partId": "character:arms/arm_left/hand/thumb",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        775,
+        683,
+        26,
+        64
+      ],
+      "bbox": [
+        775,
+        683,
+        801,
+        747
+      ],
+      "layerName": "12 arms/arm_left/hand/thumb",
+      "nodeType": "paintlayer",
+      "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
+      "order": 26,
+      "stackPath": [
+        31,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "abcd98bf-4dd2-44bd-b571-c8ae9c8d667f",
+      "id": "arms/arm_left/hand/index_finger",
+      "partId": "character:arms/arm_left/hand/index_finger",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        797,
+        696,
+        26,
+        75
+      ],
+      "bbox": [
+        797,
+        696,
+        823,
+        771
+      ],
+      "layerName": "11 arms/arm_left/hand/index_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
+      "order": 27,
+      "stackPath": [
+        31,
+        1,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "3b0d77ea-19c2-4367-97f3-f118487079db",
+      "id": "arms/arm_left/hand/middle_finger",
+      "partId": "character:arms/arm_left/hand/middle_finger",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        789,
+        714,
+        27,
+        55
+      ],
+      "bbox": [
+        789,
+        714,
+        816,
+        769
+      ],
+      "layerName": "10 arms/arm_left/hand/middle_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{68af31ef-d2aa-42ac-b0b9-82f05a218adc}",
+      "order": 28,
+      "stackPath": [
+        31,
+        1,
+        3
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "6e16d924-22a8-449b-8b57-5072cc04ecbc",
+      "id": "arms/arm_left/hand/ring_finger",
+      "partId": "character:arms/arm_left/hand/ring_finger",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        787,
+        710,
+        23,
+        53
+      ],
+      "bbox": [
+        787,
+        710,
+        810,
+        763
+      ],
+      "layerName": "09 arms/arm_left/hand/ring_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{81b665e1-d7e9-4d31-84c2-ba7c292698b7}",
+      "order": 30,
+      "stackPath": [
+        31,
+        1,
+        4,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+      "id": "arms/arm_left/hand/little_finger",
+      "partId": "character:arms/arm_left/hand/little_finger",
+      "scope": "body",
+      "group": "arms/arm_left/hand",
+      "textureBounds": [
+        786,
+        709,
+        19,
+        48
+      ],
+      "bbox": [
+        786,
+        709,
+        805,
+        757
+      ],
+      "layerName": "08 arms/arm_left/hand/little_finger",
+      "nodeType": "paintlayer",
+      "parentUuid": "{81b665e1-d7e9-4d31-84c2-ba7c292698b7}",
+      "order": 31,
+      "stackPath": [
+        31,
+        1,
+        4,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60",
+      "id": "skirt_tier_one",
+      "partId": "clothing:skirt_tier_one",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        501,
+        497,
+        247,
+        117
+      ],
+      "bbox": [
+        501,
+        497,
+        748,
+        614
+      ],
+      "layerName": "skirt_tier_one",
+      "nodeType": "paintlayer",
+      "parentUuid": "{2c3e2744-025b-4767-9011-24daed10194e}",
+      "order": 33,
+      "stackPath": [
+        32,
+        0,
+        2,
+        0,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "9636d74e-ffbb-4aab-b288-8fe79648fd20",
+      "id": "skirt_tier_two",
+      "partId": "clothing:skirt_tier_two",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        461,
+        596,
+        327,
+        126
+      ],
+      "bbox": [
+        461,
+        596,
+        788,
+        722
+      ],
+      "layerName": "skirt_tier_two",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f3333fca-c341-4de6-8e3b-0740dc4536d5}",
+      "order": 35,
+      "stackPath": [
+        32,
+        0,
+        2,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "2f17cd15-d015-48a7-b6d7-9fa19189da2c",
+      "id": "skirt_tier_three",
+      "partId": "clothing:skirt_tier_three",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        432,
+        693,
+        384,
+        117
+      ],
+      "bbox": [
+        432,
+        693,
+        816,
+        810
+      ],
+      "layerName": "skirt_tier_three",
+      "nodeType": "paintlayer",
+      "parentUuid": "{038cdf84-8bdc-4079-92c1-0303ecc1abbd}",
+      "order": 37,
+      "stackPath": [
+        32,
+        1,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "a9d521f0-13ce-4f17-b38b-ecfec1a65865",
+      "id": "skirt_tier_four",
+      "partId": "clothing:skirt_tier_four",
+      "scope": "clothing",
+      "group": "clothing",
+      "textureBounds": [
+        410,
+        769,
+        433,
+        102
+      ],
+      "bbox": [
+        410,
+        769,
+        843,
+        871
+      ],
+      "layerName": "skirt_tier_four",
+      "nodeType": "paintlayer",
+      "parentUuid": "{974272a0-ff86-4b5d-92ab-132572210e0f}",
+      "order": 39,
+      "stackPath": [
+        32,
+        2,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "8346528c-69b1-48ec-968b-a687d41ac861",
+      "id": "body",
+      "partId": "character:body",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        506,
+        318,
+        242,
+        228
+      ],
+      "bbox": [
+        506,
+        318,
+        748,
+        546
+      ],
+      "layerName": "25 body",
+      "nodeType": "paintlayer",
+      "parentUuid": "{e6735b0c-cda2-477a-8be0-1e9d9cab44a9}",
+      "order": 40,
+      "stackPath": [
+        33
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "ab20c25e-4f8a-47a7-9ff4-2b5ce80059c7",
+      "id": "neck",
+      "partId": "character:neck",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        597,
+        242,
+        64,
+        93
+      ],
+      "bbox": [
+        597,
+        242,
+        661,
+        335
+      ],
+      "layerName": "24 neck",
+      "nodeType": "paintlayer",
+      "parentUuid": "{70a4ddc9-e27b-4672-b2d7-31e9f85f72f6}",
+      "order": 41,
+      "stackPath": [
+        34,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "c9eda606-5a95-47fc-a5d1-c907198ba8eb",
+      "id": "pelvis",
+      "partId": "character:pelvis",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        519,
+        535,
+        215,
+        188
+      ],
+      "bbox": [
+        519,
+        535,
+        734,
+        723
+      ],
+      "layerName": "07 pelvis",
+      "nodeType": "paintlayer",
+      "parentUuid": "{e6735b0c-cda2-477a-8be0-1e9d9cab44a9}",
+      "order": 42,
+      "stackPath": [
+        35
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "96fd61d6-f546-436b-bdf2-f6421fa77bbd",
+      "id": "底色校正｜裙下大腿残影",
+      "partId": "character:底色校正｜裙下大腿残影",
+      "scope": "body",
+      "group": "body",
+      "textureBounds": [
+        531,
+        849,
+        185,
+        72
+      ],
+      "bbox": [
+        531,
+        849,
+        716,
+        921
+      ],
+      "layerName": "底色校正｜裙下大腿残影",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f9068659-5b53-41da-bb6d-f31f92f60182}",
+      "order": 44,
+      "stackPath": [
+        36,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "add"
+    },
+    {
+      "uuid": "cad62bde-fd4f-4a80-b8a2-4ac6e55e2ac0",
+      "id": "legs/leg_right",
+      "partId": "character:legs/leg_right",
+      "scope": "body",
+      "group": "legs",
+      "textureBounds": [
+        504,
+        612,
+        117,
+        633
+      ],
+      "bbox": [
+        504,
+        612,
+        621,
+        1245
+      ],
+      "layerName": "06 legs/leg_right",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ab84b486-6796-4801-b79b-d675205b6781}",
+      "order": 45,
+      "stackPath": [
+        36,
+        2,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    },
+    {
+      "uuid": "66897033-654d-48fb-b674-651fcce376eb",
+      "id": "legs/leg_left",
+      "partId": "character:legs/leg_left",
+      "scope": "body",
+      "group": "legs",
+      "textureBounds": [
+        632,
+        612,
+        115,
+        634
+      ],
+      "bbox": [
+        632,
+        612,
+        747,
+        1246
+      ],
+      "layerName": "05 legs/leg_left",
+      "nodeType": "paintlayer",
+      "parentUuid": "{ab84b486-6796-4801-b79b-d675205b6781}",
+      "order": 46,
+      "stackPath": [
+        36,
+        2,
+        1
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "normal"
+    }
+  ],
+  "shadowLayers": [
+    {
+      "uuid": "8a4e75e7-af55-47b9-b660-267fc92d6b73",
+      "id": "neckline-to-bodice",
+      "partId": "clothing:neckline_ruffle",
+      "scope": "clothing",
+      "casterPartId": "clothing:neckline_ruffle",
+      "receiverPartIds": [
+        "clothing:dress_bodice"
+      ],
+      "receiverLayerUuids": [
+        "b6282e41-d197-42bc-b2b3-5e6d137d08a3"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        521,
+        391,
+        204,
+        36
+      ],
+      "bbox": [
+        521,
+        391,
+        725,
+        427
+      ],
+      "layerName": "投影｜neckline-to-bodice",
+      "nodeType": "paintlayer",
+      "parentUuid": "{46e24e54-0506-4597-bf04-f0abb03ad50d}",
+      "order": 1,
+      "stackPath": [
+        27,
+        1,
+        2
+      ],
+      "visible": true,
+      "layerOpacity": 215,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "2c095618-807b-4bd5-b13d-dacafad0487d",
+      "id": "right-elbow",
+      "partId": "character:arms/arm_right/upper_arm",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_right/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_right/upper_arm",
+        "character:arms/arm_right/forearm"
+      ],
+      "receiverLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49",
+        "4a3cd6c9-e952-4c3a-bb02-4776e9100853"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        503,
+        450,
+        63,
+        112
+      ],
+      "bbox": [
+        503,
+        450,
+        566,
+        562
+      ],
+      "layerName": "Shadow · right-elbow",
+      "nodeType": "paintlayer",
+      "parentUuid": "{af00c135-658d-4eea-a8b3-b3e5504e3dae}",
+      "order": 8,
+      "stackPath": [
+        28,
+        0
+      ],
+      "visible": false,
+      "layerOpacity": 212,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "81549979-9609-46c1-91fa-d3a2c1474828",
+      "id": "right-sleeve-to-arm",
+      "partId": "clothing:image_left_shoulder_assembly/right_shoulder_ruffle",
+      "scope": "clothing",
+      "casterPartId": "clothing:image_left_shoulder_assembly/right_shoulder_ruffle",
+      "receiverPartIds": [
+        "character:arms/arm_right/upper_arm"
+      ],
+      "receiverLayerUuids": [
+        "9726363c-b14c-481a-8b21-d53757919b49"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        470,
+        352,
+        100,
+        99
+      ],
+      "bbox": [
+        470,
+        352,
+        570,
+        451
+      ],
+      "layerName": "投影｜right-sleeve-to-arm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{3b9be486-7981-453d-9c13-880cb2623cb1}",
+      "order": 9,
+      "stackPath": [
+        28,
+        1,
+        0,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "519a2545-656c-4bd5-8de4-6d90971f1bc5",
+      "id": "right-palm-web",
+      "partId": "character:arms/arm_right/hand/palm",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_right/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger",
+        "character:arms/arm_right/hand/little_finger",
+        "character:arms/arm_right/hand/thumb",
+        "character:arms/arm_right/hand/palm"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2",
+        "a8b933cc-2b65-4246-bf45-6d1239cd5650",
+        "8c1c4e43-1f46-4659-a8c5-69024f647218",
+        "e0267803-d8a6-45d9-b6c9-2c00047ceab1"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        439,
+        703,
+        14,
+        30
+      ],
+      "bbox": [
+        439,
+        703,
+        453,
+        733
+      ],
+      "layerName": "Shadow · right-palm-web",
+      "nodeType": "paintlayer",
+      "parentUuid": "{d19c0662-27dd-4508-bbf6-8f8e27572bfb}",
+      "order": 12,
+      "stackPath": [
+        29,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 149,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "7153fb3d-9e86-402f-9f72-a62d1227bb98",
+      "id": "right-thumb-contact",
+      "partId": "character:arms/arm_right/hand/thumb",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_right/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_right/hand/ring_finger",
+        "character:arms/arm_right/hand/middle_finger",
+        "character:arms/arm_right/hand/index_finger"
+      ],
+      "receiverLayerUuids": [
+        "0e755446-5a90-465a-b22c-6f41f3500b39",
+        "7afdecfa-bf6d-4a4a-a7b3-348a8b268f63",
+        "16e23aca-0832-4498-9b58-22261d207ed2"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        444,
+        708,
+        26,
+        44
+      ],
+      "bbox": [
+        444,
+        708,
+        470,
+        752
+      ],
+      "layerName": "Shadow · right-thumb-contact",
+      "nodeType": "paintlayer",
+      "parentUuid": "{89b29f92-08dd-4936-b963-3f979a7d085f}",
+      "order": 16,
+      "stackPath": [
+        29,
+        1,
+        3,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 137,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "68df0f17-e497-4ae1-a683-12a6a1b196be",
+      "id": "left-elbow",
+      "partId": "character:arms/arm_left/upper_arm",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_left/upper_arm",
+      "receiverPartIds": [
+        "character:arms/arm_left/upper_arm",
+        "character:arms/arm_left/forearm"
+      ],
+      "receiverLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0",
+        "85541358-95df-4d69-b657-1009ffb22f7a"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        678,
+        449,
+        71,
+        123
+      ],
+      "bbox": [
+        678,
+        449,
+        749,
+        572
+      ],
+      "layerName": "Shadow · left-elbow",
+      "nodeType": "paintlayer",
+      "parentUuid": "{e4f82d84-6468-4d72-952a-33ae19d52fa5}",
+      "order": 20,
+      "stackPath": [
+        30,
+        0
+      ],
+      "visible": false,
+      "layerOpacity": 215,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "a32ba2f3-1da8-4ac4-8c0d-b02c93a2aa29",
+      "id": "left-sleeve-to-arm",
+      "partId": "clothing:image_right_shoulder_assembly/left_shoulder_ruffle",
+      "scope": "clothing",
+      "casterPartId": "clothing:image_right_shoulder_assembly/left_shoulder_ruffle",
+      "receiverPartIds": [
+        "character:arms/arm_left/upper_arm"
+      ],
+      "receiverLayerUuids": [
+        "7160fadb-559e-4013-83d0-7eb59270b2f0"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        690,
+        354,
+        93,
+        98
+      ],
+      "bbox": [
+        690,
+        354,
+        783,
+        452
+      ],
+      "layerName": "投影｜left-sleeve-to-arm",
+      "nodeType": "paintlayer",
+      "parentUuid": "{b25eb707-0e25-4180-b141-7ad26d718a41}",
+      "order": 21,
+      "stackPath": [
+        30,
+        1,
+        0,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 255,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "952dbe3b-81d1-4237-ac9a-cfa73083a51b",
+      "id": "left-palm-web",
+      "partId": "character:arms/arm_left/hand/palm",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_left/hand/palm",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger",
+        "character:arms/arm_left/hand/middle_finger",
+        "character:arms/arm_left/hand/index_finger",
+        "character:arms/arm_left/hand/thumb",
+        "character:arms/arm_left/hand/palm"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc",
+        "3b0d77ea-19c2-4367-97f3-f118487079db",
+        "abcd98bf-4dd2-44bd-b571-c8ae9c8d667f",
+        "8b2f7748-1bdf-4b2e-96fd-847f2d1a95ed",
+        "37da5a78-27b2-46e0-a03d-23513fa2a3f4"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        793,
+        702,
+        17,
+        31
+      ],
+      "bbox": [
+        793,
+        702,
+        810,
+        733
+      ],
+      "layerName": "Shadow · left-palm-web",
+      "nodeType": "paintlayer",
+      "parentUuid": "{9a43c20c-cc93-4240-b5ce-3f473c1ac97e}",
+      "order": 24,
+      "stackPath": [
+        31,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 149,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "42bab98b-7174-4b2e-8c8b-a8ee1d538041",
+      "id": "left-thumb-contact",
+      "partId": "character:arms/arm_left/hand/thumb",
+      "scope": "body",
+      "casterPartId": "character:arms/arm_left/hand/thumb",
+      "receiverPartIds": [
+        "character:arms/arm_left/hand/little_finger",
+        "character:arms/arm_left/hand/ring_finger"
+      ],
+      "receiverLayerUuids": [
+        "2865c6c1-9aa4-4a25-a3c2-54f42d88beda",
+        "6e16d924-22a8-449b-8b57-5072cc04ecbc"
+      ],
+      "follow": "caster",
+      "group": "body",
+      "textureBounds": [
+        779,
+        706,
+        23,
+        48
+      ],
+      "bbox": [
+        779,
+        706,
+        802,
+        754
+      ],
+      "layerName": "Shadow · left-thumb-contact",
+      "nodeType": "paintlayer",
+      "parentUuid": "{de0b038e-819b-4e67-afb7-67fbfcb41107}",
+      "order": 29,
+      "stackPath": [
+        31,
+        1,
+        4,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 137,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "4a26db53-71c6-441f-a251-2b61e2923798",
+      "id": "waistband-to-tier-one",
+      "partId": "clothing:waistband",
+      "scope": "clothing",
+      "casterPartId": "clothing:waistband",
+      "receiverPartIds": [
+        "clothing:skirt_tier_one"
+      ],
+      "receiverLayerUuids": [
+        "9fbb62a3-1677-4fc3-a72f-65e7f44b2f60"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        535,
+        488,
+        179,
+        33
+      ],
+      "bbox": [
+        535,
+        488,
+        714,
+        521
+      ],
+      "layerName": "投影｜waistband-to-tier-one",
+      "nodeType": "paintlayer",
+      "parentUuid": "{2c3e2744-025b-4767-9011-24daed10194e}",
+      "order": 32,
+      "stackPath": [
+        32,
+        0,
+        2,
+        0,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 185,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "40fda49d-84c4-4278-9554-3cc141f3939a",
+      "id": "tier-one-to-tier-two",
+      "partId": "clothing:skirt_tier_one",
+      "scope": "clothing",
+      "casterPartId": "clothing:skirt_tier_one",
+      "receiverPartIds": [
+        "clothing:skirt_tier_two"
+      ],
+      "receiverLayerUuids": [
+        "9636d74e-ffbb-4aab-b288-8fe79648fd20"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        465,
+        586,
+        311,
+        36
+      ],
+      "bbox": [
+        465,
+        586,
+        776,
+        622
+      ],
+      "layerName": "投影｜tier-one-to-tier-two",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f3333fca-c341-4de6-8e3b-0740dc4536d5}",
+      "order": 34,
+      "stackPath": [
+        32,
+        0,
+        2,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 185,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "00c21b5f-f697-4ead-9e50-d216e5a4838e",
+      "id": "tier-two-to-tier-three",
+      "partId": "clothing:skirt_tier_two",
+      "scope": "clothing",
+      "casterPartId": "clothing:skirt_tier_two",
+      "receiverPartIds": [
+        "clothing:skirt_tier_three"
+      ],
+      "receiverLayerUuids": [
+        "2f17cd15-d015-48a7-b6d7-9fa19189da2c"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        438,
+        691,
+        380,
+        36
+      ],
+      "bbox": [
+        438,
+        691,
+        818,
+        727
+      ],
+      "layerName": "投影｜tier-two-to-tier-three",
+      "nodeType": "paintlayer",
+      "parentUuid": "{038cdf84-8bdc-4079-92c1-0303ecc1abbd}",
+      "order": 36,
+      "stackPath": [
+        32,
+        1,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 215,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "e9f216a5-db06-40a4-9558-ff8ecc1747ba",
+      "id": "tier-three-to-tier-four",
+      "partId": "clothing:skirt_tier_three",
+      "scope": "clothing",
+      "casterPartId": "clothing:skirt_tier_three",
+      "receiverPartIds": [
+        "clothing:skirt_tier_four"
+      ],
+      "receiverLayerUuids": [
+        "a9d521f0-13ce-4f17-b38b-ecfec1a65865"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        405,
+        755,
+        443,
+        60
+      ],
+      "bbox": [
+        405,
+        755,
+        848,
+        815
+      ],
+      "layerName": "投影｜tier-three-to-tier-four",
+      "nodeType": "paintlayer",
+      "parentUuid": "{974272a0-ff86-4b5d-92ab-132572210e0f}",
+      "order": 38,
+      "stackPath": [
+        32,
+        2,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 215,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    },
+    {
+      "uuid": "46e7c8a0-a9dc-4c87-a1c2-e46becfe6292",
+      "id": "skirt-hem-to-legs",
+      "partId": "clothing:skirt_tier_four",
+      "scope": "clothing",
+      "casterPartId": "clothing:skirt_tier_four",
+      "receiverPartIds": [
+        "character:legs/leg_right",
+        "character:legs/leg_left"
+      ],
+      "receiverLayerUuids": [
+        "cad62bde-fd4f-4a80-b8a2-4ac6e55e2ac0",
+        "66897033-654d-48fb-b674-651fcce376eb"
+      ],
+      "follow": "caster",
+      "group": "clothing",
+      "textureBounds": [
+        499,
+        805,
+        257,
+        116
+      ],
+      "bbox": [
+        499,
+        805,
+        756,
+        921
+      ],
+      "layerName": "投影｜skirt-hem-to-legs",
+      "nodeType": "paintlayer",
+      "parentUuid": "{f9068659-5b53-41da-bb6d-f31f92f60182}",
+      "order": 43,
+      "stackPath": [
+        36,
+        0
+      ],
+      "visible": true,
+      "layerOpacity": 244,
+      "blendingMode": "multiply",
+      "materialRole": "shadow"
+    }
+  ],
+  "headLayerUuids": [
+    "025cefdd-f985-4bda-9da5-6d9e3a1458e6",
+    "0a88eacb-37dd-4fee-a591-94af26ddcee2",
+    "17c3e10f-b0c5-4465-83d7-738cf6f54ebb",
+    "1d39cd92-8a6b-4eeb-82ff-daf95be0a081",
+    "1f547986-0413-4040-b322-f1b3ef5d1c78",
+    "20ad795f-1786-45e0-8ee4-956facd5ee12",
+    "23429232-a275-4108-b2bf-c44765e842c6",
+    "27dbb55b-1dd0-42c8-aa08-2a807c9045f3",
+    "2c8d105f-1256-416c-9f8d-9b9f2cc27476",
+    "313363af-35a7-4356-9ab7-e4b1a0a27166",
+    "332b8ff9-82ce-4dbf-b400-505d625396d9",
+    "33ed522e-65e8-4ff3-a48d-92ca9a407d70",
+    "36a67efb-070b-431c-9d1a-a7c21efb47a1",
+    "36afd0de-0ba6-4e30-ab1e-8a8e13b89032",
+    "3744e261-2aae-4e87-828f-b26b6412e3a0",
+    "37c242f7-5c5d-4a1c-80f7-84b3bab48175",
+    "3d19fa76-524d-44ab-9dab-dc57fce660c7",
+    "42b557c5-371c-49e1-88dc-963318681f9b",
+    "4af2b4f1-0466-464d-83ca-85ebb7e10bcb",
+    "4d7bc4df-2b72-4162-9061-c62e9a8e0410",
+    "4d89065d-283b-4ce8-bf27-240f10d567ba",
+    "5007b5f8-3ece-4bfb-9ce1-bca11d070918",
+    "51ba9a37-c69a-4c99-b7de-ec700c5ebdee",
+    "525e1431-2e27-4098-9474-6c5965751718",
+    "5627df70-765a-4db5-b68e-a4df570d050e",
+    "5b63fae1-0571-47ce-9316-1d08a8a9e726",
+    "5bfcf714-08ba-4392-90d0-0c5c5a1d1a95",
+    "6bb10a75-6af4-4e04-a4e5-fe2fefdd71b9",
+    "7b511ccd-dd7c-442a-9ad5-8bcf9eafe39a",
+    "7f108565-333d-4c99-af72-03ce48c01bf7",
+    "8c891a9a-a54e-4b2a-9603-71b9fff80ce9",
+    "8f52de64-6df2-498b-885b-4bfe234ad388",
+    "91dce22a-7cd5-4194-bf5d-2f680c3f0209",
+    "96ee1b81-845f-465e-be05-4e6e9aa49717",
+    "a0388200-56bf-4b7c-a367-c1c78ebe6f6f",
+    "af7fbba5-8f9f-4d7c-af0f-fa841b046d1d",
+    "b3401516-70b8-4088-befd-8fb5a4b6afb5",
+    "b90a1a07-f740-46ef-aacd-e08cdf8914a7",
+    "bac971c6-612e-4eae-b93c-71fec7db71a7",
+    "c7b4813c-3cd9-423d-a369-9073d04ac264",
+    "cd4a1308-54eb-421c-8eb1-83923cf36999",
+    "cf4989b3-cff4-40e8-a727-1c200fd339ea",
+    "d134a61a-30c0-4280-890c-465711cb483e",
+    "e246fc9e-c505-47f0-8766-d24ecdf31be1",
+    "eaa7f204-727b-444b-bed3-b3c8e5e57c15",
+    "f4198c1a-a6ff-4028-8fbd-f7e400b81a42",
+    "f6bf6c6f-b247-4336-b82d-642ec610036c",
+    "f70d3d33-2010-40f1-81d2-ef0e8aa9166b",
+    "fcab6dd0-feac-4ddd-9261-2ea67425779e",
+    "fdb5bc40-b46b-4724-8329-5f0695a410bb"
+  ]
+}

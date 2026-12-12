@@ -1,0 +1,494 @@
+{
+  "version": 3,
+  "kind": "deformer-tree",
+  "axis": 1345.5,
+  "deformers": [
+    {
+      "id": "FaceHead",
+      "parent": null,
+      "name": "面部整体",
+      "kind": "warp",
+      "bbox": [
+        1050,
+        440,
+        1650,
+        1080
+      ]
+    },
+    {
+      "id": "FaceSurface",
+      "parent": "FaceHead",
+      "name": "脸底与下颌投影",
+      "kind": "warp",
+      "bbox": [
+        1098,
+        460,
+        1598,
+        1043
+      ]
+    },
+    {
+      "id": "FaceEyeLeft",
+      "parent": "FaceHead",
+      "name": "左眼与上睑投影",
+      "kind": "warp",
+      "bbox": [
+        1374,
+        688,
+        1591,
+        834
+      ],
+      "mirror": "FaceEyeRight"
+    },
+    {
+      "id": "FaceEyeRight",
+      "parent": "FaceHead",
+      "name": "右眼与上睑投影",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        687,
+        1301,
+        839
+      ],
+      "mirror": "FaceEyeLeft"
+    },
+    {
+      "id": "FaceBrowLeft",
+      "parent": "FaceHead",
+      "name": "左眉",
+      "kind": "warp",
+      "bbox": [
+        1412,
+        610,
+        1537,
+        649
+      ],
+      "mirror": "FaceBrowRight"
+    },
+    {
+      "id": "FaceBrowRight",
+      "parent": "FaceHead",
+      "name": "右眉",
+      "kind": "warp",
+      "bbox": [
+        1127,
+        616,
+        1272,
+        652
+      ],
+      "mirror": "FaceBrowLeft"
+    },
+    {
+      "id": "FaceMouth",
+      "parent": "FaceHead",
+      "name": "嘴唇与口腔",
+      "kind": "warp",
+      "bbox": [
+        1301,
+        870,
+        1391,
+        960
+      ]
+    },
+    {
+      "id": "FaceEarLeft",
+      "parent": "FaceHead",
+      "name": "左耳",
+      "kind": "warp",
+      "bbox": [
+        1511,
+        746,
+        1623,
+        900
+      ],
+      "mirror": "FaceEarRight"
+    },
+    {
+      "id": "FaceEarRight",
+      "parent": "FaceHead",
+      "name": "右耳",
+      "kind": "warp",
+      "bbox": [
+        1075,
+        749,
+        1181,
+        896
+      ],
+      "mirror": "FaceEarLeft"
+    },
+    {
+      "id": "FaceLidLeft",
+      "parent": "FaceEyeLeft",
+      "name": "左上眼睑与投影",
+      "kind": "warp",
+      "bbox": [
+        1374,
+        688,
+        1591,
+        805
+      ],
+      "mirror": "FaceLidRight"
+    },
+    {
+      "id": "FaceLidRight",
+      "parent": "FaceEyeRight",
+      "name": "右上眼睑与投影",
+      "kind": "warp",
+      "bbox": [
+        1106,
+        687,
+        1301,
+        807
+      ],
+      "mirror": "FaceLidLeft"
+    },
+    {
+      "id": "FaceOpenLeft",
+      "parent": "FaceEyeLeft",
+      "name": "左眼开口蒙版",
+      "kind": "warp",
+      "bbox": [
+        1405,
+        701,
+        1563,
+        835
+      ],
+      "mirror": "FaceOpenRight"
+    },
+    {
+      "id": "FaceOpenRight",
+      "parent": "FaceEyeRight",
+      "name": "右眼开口蒙版",
+      "kind": "warp",
+      "bbox": [
+        1135,
+        703,
+        1285,
+        835
+      ],
+      "mirror": "FaceOpenLeft"
+    },
+    {
+      "id": "HairBangsRight",
+      "parent": null,
+      "name": "黑刘海与额影",
+      "kind": "warp",
+      "bbox": [
+        1057,
+        300,
+        1380,
+        762
+      ]
+    },
+    {
+      "id": "HairBangsLeft",
+      "parent": null,
+      "name": "银刘海与额角影",
+      "kind": "warp",
+      "bbox": [
+        1346,
+        335,
+        1651,
+        765
+      ]
+    },
+    {
+      "id": "HairBangsCenter",
+      "parent": null,
+      "name": "中央银发与眉心影",
+      "kind": "warp",
+      "bbox": [
+        1301,
+        343,
+        1458,
+        740
+      ]
+    },
+    {
+      "id": "HairBangsArc",
+      "parent": null,
+      "name": "分缝上层弯发",
+      "kind": "warp",
+      "bbox": [
+        1259,
+        293,
+        1376,
+        618
+      ]
+    },
+    {
+      "id": "HairFrontRight",
+      "parent": null,
+      "name": "深色贴脸发与颊影",
+      "kind": "warp",
+      "bbox": [
+        1032,
+        291,
+        1348,
+        910
+      ]
+    },
+    {
+      "id": "HairFrontLeft",
+      "parent": null,
+      "name": "银色贴脸发与颊影",
+      "kind": "warp",
+      "bbox": [
+        1329,
+        272,
+        1680,
+        911
+      ]
+    },
+    {
+      "id": "HairSideRight",
+      "parent": null,
+      "name": "右侧发 · 深色与粉挑染",
+      "kind": "warp",
+      "bbox": [
+        975,
+        270,
+        1352,
+        1069
+      ]
+    },
+    {
+      "id": "HairSideLeft",
+      "parent": null,
+      "name": "左侧发 · 银色三尖",
+      "kind": "warp",
+      "bbox": [
+        1337,
+        270,
+        1711,
+        1051
+      ]
+    },
+    {
+      "id": "HairBack",
+      "parent": null,
+      "name": "后发 · 发冠至后颈",
+      "kind": "warp",
+      "bbox": [
+        992,
+        266,
+        1691,
+        1024
+      ]
+    },
+    {
+      "id": "TailRight",
+      "parent": null,
+      "name": "角色右马尾 · 主束及外卷",
+      "kind": "warp",
+      "bbox": [
+        737,
+        562,
+        1050,
+        1688
+      ]
+    },
+    {
+      "id": "TailLeft",
+      "parent": null,
+      "name": "角色左马尾 · 主束及外卷",
+      "kind": "warp",
+      "bbox": [
+        1652,
+        613,
+        1945,
+        1684
+      ]
+    },
+    {
+      "id": "HairAhoge",
+      "parent": null,
+      "name": "呆毛 · 发旋",
+      "kind": "warp",
+      "bbox": [
+        1226,
+        121,
+        1512,
+        315
+      ]
+    }
+  ],
+  "parents": {
+    "6602669b-f0ef-4fa4-9927-8af912b80032": "FaceSurface",
+    "467ebc66-a82b-40df-aa70-90771ed3530e": "FaceSurface",
+    "3ea88526-af44-45ac-b4c1-0140ed68e56d": "FaceEyeLeft",
+    "e7054177-841a-4096-aed4-f2e766f9bb3b": "FaceEyeLeft",
+    "ebf67992-7665-4775-a9d5-bbda09532d68": "FaceLidLeft",
+    "739e64ad-e30b-4fcc-9045-a06956e12708": "FaceEyeLeft",
+    "14a2848e-9087-4348-b714-472c347e860b": "FaceEyeLeft",
+    "e0d71e01-3114-43ef-bb29-d2b86bb2e65f": "FaceLidLeft",
+    "2864e1b7-16d0-47b6-9fa5-3d2d97e6cc52": "FaceLidLeft",
+    "de379739-4579-4e90-a7ac-5a070e7868bd": "FaceEyeRight",
+    "9c4c0b75-3806-4100-84d0-ed95427cabb5": "FaceEyeRight",
+    "6df02fa2-f129-4f74-8d0f-b6c374067604": "FaceLidRight",
+    "f74e8251-342a-488f-8c33-cd1221faba19": "FaceEyeRight",
+    "fcdaeac2-ceae-410d-ab10-d240790917b5": "FaceLidRight",
+    "37352e3e-79a9-4647-ad28-23ac4cbd0081": "FaceLidRight",
+    "92d04d71-7369-498e-b450-d300d50919a1": "FaceBrowLeft",
+    "2ec446b2-7c45-4618-a2cc-4072317b5804": "FaceBrowRight",
+    "d9adc1cf-8989-448b-9558-992dd2e1e21f": "FaceMouth",
+    "d4b06539-338d-4189-b21b-b98a26c9aa92": "FaceMouth",
+    "8829ef52-671d-4376-839f-5ab6041e85dc": "FaceMouth",
+    "b1d43188-5e51-4771-b702-9c42edef9e3a": "FaceMouth",
+    "527c273c-abc3-4b34-8283-eb6358a54f34": "FaceMouth",
+    "2d97a4df-f8f3-4373-8e80-b68166f92bfd": "FaceMouth",
+    "22a97945-4cbd-4e80-9021-c84efbfa2c39": "FaceEarLeft",
+    "7a6c1bd8-725e-48fd-a9e1-78cdf96d8b7b": "FaceEarRight",
+    "6eada706-6f3b-41d1-b15c-0b3e96499234": "FaceOpenLeft",
+    "504b8214-f69c-4ac4-a44b-9538b445a1db": "FaceOpenRight",
+    "e91a5245-7416-42c4-a59f-85d1af90ad22": "FaceMouth",
+    "a72017ec-82d4-4c8c-88cb-c81e3987e151": "HairBangsRight",
+    "d07794e5-dc08-46d8-817f-5f8c85856386": "HairBangsRight",
+    "f183a91e-910b-4592-92f0-78608a35f9d7": "HairBangsLeft",
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": "HairBangsLeft",
+    "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee": "HairBangsCenter",
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": "HairBangsCenter",
+    "7d21ce68-f34f-4e68-be1b-066c61ff3b37": "HairBangsArc",
+    "082faa35-7954-4793-8873-83ad71ed13f9": "HairFrontRight",
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": "HairFrontRight",
+    "5179c156-476c-4f09-a1c3-845556c41085": "HairFrontLeft",
+    "b60eb813-8887-4da1-b182-b15c43cae074": "HairFrontLeft",
+    "3c83e287-e525-4c9b-baf9-b60059b7deb1": "HairSideRight",
+    "20ad902d-83f1-4eae-bae8-78ef7c5b1121": "HairSideLeft",
+    "72e46c61-1947-451b-9ced-c52f5104e21c": "HairBack",
+    "45aee463-4f15-4682-ab5a-fb63a93f2b1c": "TailRight",
+    "8663bf4b-d654-40f1-acf6-39dec85c618b": "TailRight",
+    "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68": "TailLeft",
+    "b28e7bd9-759f-47b8-aafb-a6e9d698a551": "TailLeft",
+    "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33": "HairAhoge"
+  },
+  "layerOverrides": {
+    "6602669b-f0ef-4fa4-9927-8af912b80032": {
+      "mesh": [
+        28,
+        30
+      ]
+    },
+    "467ebc66-a82b-40df-aa70-90771ed3530e": {
+      "mesh": [
+        16,
+        8
+      ]
+    },
+    "a72017ec-82d4-4c8c-88cb-c81e3987e151": {
+      "mesh": [
+        26,
+        36
+      ]
+    },
+    "f183a91e-910b-4592-92f0-78608a35f9d7": {
+      "mesh": [
+        24,
+        32
+      ]
+    },
+    "5fc5355e-bede-4bfa-bbad-c2acf1c8f8ee": {
+      "mesh": [
+        16,
+        32
+      ]
+    },
+    "7d21ce68-f34f-4e68-be1b-066c61ff3b37": {
+      "mesh": [
+        14,
+        30
+      ]
+    },
+    "5179c156-476c-4f09-a1c3-845556c41085": {
+      "mesh": [
+        28,
+        44
+      ]
+    },
+    "082faa35-7954-4793-8873-83ad71ed13f9": {
+      "mesh": [
+        28,
+        44
+      ]
+    },
+    "78793aae-d473-41dc-b0b8-88b515be6b5c": {
+      "mesh": [
+        14,
+        20
+      ]
+    },
+    "b60eb813-8887-4da1-b182-b15c43cae074": {
+      "mesh": [
+        16,
+        20
+      ]
+    },
+    "d07794e5-dc08-46d8-817f-5f8c85856386": {
+      "mesh": [
+        26,
+        26
+      ]
+    },
+    "7cf0d454-581f-4593-84e8-a6a2b6a94203": {
+      "mesh": [
+        16,
+        26
+      ]
+    },
+    "f18f2412-20b9-4ba1-be89-ae9f61ca2baf": {
+      "mesh": [
+        20,
+        26
+      ]
+    },
+    "3c83e287-e525-4c9b-baf9-b60059b7deb1": {
+      "mesh": [
+        32,
+        56
+      ]
+    },
+    "20ad902d-83f1-4eae-bae8-78ef7c5b1121": {
+      "mesh": [
+        32,
+        56
+      ]
+    },
+    "72e46c61-1947-451b-9ced-c52f5104e21c": {
+      "mesh": [
+        54,
+        60
+      ]
+    },
+    "45aee463-4f15-4682-ab5a-fb63a93f2b1c": {
+      "mesh": [
+        21,
+        75
+      ]
+    },
+    "8663bf4b-d654-40f1-acf6-39dec85c618b": {
+      "mesh": [
+        21,
+        64
+      ]
+    },
+    "d7d22fdf-9f56-41ab-aaeb-dc3e216e0a68": {
+      "mesh": [
+        21,
+        75
+      ]
+    },
+    "b28e7bd9-759f-47b8-aafb-a6e9d698a551": {
+      "mesh": [
+        21,
+        64
+      ]
+    },
+    "00b80f5a-c7f5-4199-a68b-34d6e8eb7c33": {
+      "mesh": [
+        26,
+        18
+      ]
+    }
+  }
+}

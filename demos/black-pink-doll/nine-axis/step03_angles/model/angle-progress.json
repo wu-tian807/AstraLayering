@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "order": [
+    "left",
+    "up",
+    "down",
+    "xy"
+  ],
+  "completed": [
+    "left",
+    "up",
+    "down",
+    "xy"
+  ],
+  "next": "done"
+}

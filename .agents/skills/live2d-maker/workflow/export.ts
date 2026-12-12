@@ -7,9 +7,10 @@ import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headCouplingStep, headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
+import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
-import { resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
+import { isCubismStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { reportReferences } from '../shared/report-links.js';
 import { toTaskPath } from '../shared/task-paths.ts';
 import { normalizeGroups, walkGroups } from '../shared/part/groups.ts';
@@ -29,12 +30,12 @@ const slash = (path: string) => path.split(sep).join('/');
 const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
-const optionalSections = [
+const optionalSections = (prepared: boolean) => [
+  prepared ? { id: 'nine-axis', steps: preparedHeadSteps, readySteps: preparedHeadSteps.slice(6) } :
   { id: 'nine-axis', steps: headDeliverySteps.filter(id => !id.includes('/')) as readonly string[],
     readySteps: [...nineAxisSteps.slice(4), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
   { id: 'body-nine-axis', steps: bodyNineAxisSteps as readonly string[], readySteps: bodyNineAxisSteps.slice(1) as readonly string[] },
 ] as const;
-const optionalStepsById = new Map<string, readonly string[]>(optionalSections.map(section => [section.id, section.steps]));
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
   ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.')
@@ -93,12 +94,15 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const entries = new Map<string, Entry>(), files: string[] = [], steps = new Set<string>(), warnings: string[] = [];
   const includedOptional = new Set<string>();
   const nine = join(root, 'nine-axis');
+  const prepared = await hasPreparedHead(root);
+  const sections = optionalSections(prepared);
+  const optionalStepsById = new Map<string, readonly string[]>(sections.map(section => [section.id, section.steps]));
   const snapshots: (typeof headSnapshotSteps[number])[] = [];
   for (const id of headSnapshotSteps) {
     if (await sourceFile(root, 'nine-axis/' + id + '/.completed') && await nativeHeadStep(nine, id)) snapshots.push(id);
   }
   if (snapshots.length) includedOptional.add('nine-axis');
-  for (const section of optionalSections) {
+  for (const section of sections) {
     if (await sourceFile(root, `${section.id}/${section.steps[0]}/.completed`)
       && (await Promise.all(section.readySteps.map(step => sourceFile(root, `${section.id}/${step}/.completed`)))).some(Boolean)) {
       includedOptional.add(section.id);
@@ -230,11 +234,11 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   // any texture a deformers.json names). Check and review images stay out of the export.
   const requiredHeadSteps = new Set<string>();
   if (requireHeadPhysics) {
-    await add(`nine-axis/${nineAxisSteps[0]}/.completed`, true);
+    await add(`nine-axis/${prepared ? preparedHeadSteps[0] : nineAxisSteps[0]}/.completed`, true);
     const legacy = !steps.has('nine-axis/' + headPhysicsStep) && !steps.has('nine-axis/' + headCouplingStep)
       && steps.has('nine-axis/' + legacyHeadSteps[headPhysicsStep]);
     for (const step of [headPhysicsStep, headCouplingStep] as const) {
-      const id = legacy ? legacyHeadSteps[step] : step;
+      const id = prepared ? preparedHeadAliases[step] : legacy ? legacyHeadSteps[step] : step;
       requiredHeadSteps.add(id);
       await add(`nine-axis/${id}/.completed`, true);
     }
@@ -246,7 +250,24 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       for (const file of await headSnapshotFiles(nine, id, true)) await add(relative(root, file), true);
       await add(await resolveStepKraPath(root, step), true);
     }
-    for (const id of headDeliverySteps) {
+    if (prepared) {
+      // The old migrator writes a standalone model without a step receipt.
+      // Collect its own tables and local forms, never the containing scratch directory.
+      const migrated = 'nine-axis/' + migratedHeadStep;
+      if (await isCubismStep(root, migrated)) {
+        for (const file of ['character.kra', 'deformers.json', 'parameters.json']) await add(migrated + '/' + file, true);
+        for (const file of ['vtube.json', 'physics.json']) await add(migrated + '/' + file);
+        const table = JSON.parse(await readFile(join(root, migrated, 'parameters.json'), 'utf8'));
+        for (const { source } of table.bindings) {
+          if (!/^[\w.-]+$/.test(source)) throw Error('无效的迁移模型关键形来源');
+          await add(migrated + '/forms/' + source + '.json', true);
+        }
+      }
+      for (const id of requiredHeadSteps) {
+        await add('nine-axis/' + id + (id === preparedHeadAliases[headPhysicsStep] ? '/physics.json' : '/coupling.json'), true);
+      }
+    }
+    for (const id of prepared ? [] : headDeliverySteps) {
       if (!steps.has(`nine-axis/${id}`)) continue;
       for (const delivery of await stepDeliveries(join(root, 'nine-axis'), 'nine-axis', id)) {
         await add(relative(root, delivery), requiredHeadSteps.has(id));
@@ -255,6 +276,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     for (const path of files) {
       if (!path.startsWith('nine-axis/')) continue;
       if (/\.(?:json|md|kra|svg|mp4)$/i.test(path) || /^nine-axis\/[^/]+\/character-nine-axis\.png$/i.test(path) || /\/layers\/[^/]+\.png$/i.test(path)) await add(path);
+      if (prepared && /^nine-axis\/(?:step02_video\/upper-body|step0[35]_frames\/(?:frames\/)?(?:left(?:-up|-down)?|up|down))\.png$/.test(path)) await add(path);
       if (/(^|\/)deformers\.json$/i.test(path)) {
         for (const texture of pngReferences(JSON.parse(await readFile(join(root, path), 'utf8')))) {
           await add(slash(join(dirname(path), texture)));

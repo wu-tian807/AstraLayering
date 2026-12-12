@@ -1,14 +1,15 @@
 {
   "version": 1,
+  "archive": true,
   "from": "part-layering",
-  "to": "nine-axis",
+  "to": "shadow",
   "jobs": 3,
   "standard": true,
   "normalDepth": false,
   "clothingMode": "auto",
   "status": "completed",
   "createdAt": "2026-12-04T22:30:36.218Z",
-  "updatedAt": "2026-12-09T07:17:30.787Z",
+  "updatedAt": "2026-12-12T12:07:23.258Z",
   "sections": {
     "part-layering": {
       "status": "completed",
@@ -33,10 +34,6 @@
     "shadow": {
       "status": "completed",
       "updatedAt": "2026-12-06T07:12:25.309Z"
-    },
-    "nine-axis": {
-      "status": "completed",
-      "updatedAt": "2026-12-09T07:17:30.785Z"
     }
   }
 }

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { readStepSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
 import { legacyHeadSteps, headHairStep, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { hasPreparedHead, preparedHeadAliases, preparedHeadSteps } from '../.agents/skills/live2d-maker/shared/head-archive.ts';
 import { safePath } from './files.ts';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
 import { reportPreview, type ReportPreview } from './report.ts';
@@ -25,16 +26,24 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
   const calls = await currentAgentCalls(directory, 'nine-axis', files, errors, observation.since, true);
   const steps = [], products: Record<string, boolean> = {}, previews: Record<string, { path: string; savedAt: string }> = {}, reports: Record<string, ReportPreview> = {};
   const directories = new Set([...files].filter(path => path.startsWith('nine-axis/')).map(path => path.split('/')[1]));
+  const prepared = await hasPreparedHead(directory);
   const aliases: Record<string, string> = {};
   const storageId = (id: string) => {
+    const [parent, ...child] = id.split('/');
+    const alias = preparedHeadAliases[parent];
+    if (prepared) {
+      if (alias) aliases[id] = [alias, ...child].join('/');
+      return aliases[id] ?? id;
+    }
     const old = legacyHeadSteps[id as keyof typeof legacyHeadSteps];
     if (old && !directories.has(id) && directories.has(old)) aliases[id] = old;
     return aliases[id] ?? id;
   };
   const historical = ['step09_head-pitch', ...nineAxisPitchSteps, 'step10_head-angle-xy'];
+  if (prepared) historical.push('step01_preparation', 'step05_frames', 'step06_angle-xy');
   for (const id of [...nineAxisProgressSteps, ...historical]) {
     if (id === modelStep) continue;
-    const storageStep = id === angleStep ? modelStep : storageId(id);
+    const storageStep = id === angleStep ? storageId(id) + '/model' : storageId(id);
     const prefix = `nine-axis/${storageStep}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
     try {
@@ -114,7 +123,8 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
         && states[angleStep] === 'interrupted' && rounds[next] === 'pending' };
     } catch (error) { errors.push(angleFile + ': ' + String(error)); }
   }
-  const summary = aggregateStatus(nineAxisSteps.map(id => states[id]));
+  if (prepared) for (const [id, original] of Object.entries(aliases)) states[original] = states[id];
+  const summary = aggregateStatus((prepared ? preparedHeadSteps : nineAxisSteps).map(id => states[id]));
   const status: Status = summary === 'done' ? 'done' : observation.active ? summary === 'throttled' ? 'throttled' : 'running'
     : observation.failed ? 'failed' : summary;
   return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews, aliases,

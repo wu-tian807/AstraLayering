@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "plan": {
+    "version": 1,
+    "deformationStyle": "c_sway",
+    "binding": {
+      "x": "forward",
+      "z": "reverse"
+    },
+    "reason": "角色正面居中，约四头身，微笑明快，双脚平稳并立，粉色高腰荷叶边叠裙蓬松。躯干以柔和的 C 型圆弧顺摆，保留裙装轮廓和稳定站姿。X 轴正绑，让转头带动肩胸自然同向。Z 轴反绑，让歪头与躯干轻摆形成错落和回弹，呼应俏皮神态。"
+  },
+  "assignments": {
+    "skirt_tier_four": {
+      "region": "skirt"
+    },
+    "skirt_tier_three": {
+      "region": "skirt"
+    },
+    "skirt_tier_two": {
+      "region": "skirt"
+    },
+    "skirt_tier_one": {
+      "region": "skirt",
+      "depth": 7
+    },
+    "waistband": {
+      "region": "pelvis",
+      "depth": 19
+    },
+    "dress_bodice": {
+      "region": "upper_body",
+      "depth": "front"
+    },
+    "neckline_ruffle": {
+      "region": "upper_body",
+      "depth": "front"
+    },
+    "image_left_shoulder_assembly/right_shoulder_ruffle": {
+      "region": "upper_body",
+      "depth": -5
+    },
+    "image_left_shoulder_assembly/right_shoulder_strap": {
+      "region": "upper_body",
+      "depth": 3
+    },
+    "image_right_shoulder_assembly/left_shoulder_ruffle": {
+      "region": "upper_body",
+      "depth": -5
+    },
+    "image_right_shoulder_assembly/left_shoulder_strap": {
+      "region": "upper_body",
+      "depth": 3
+    }
+  },
+  "headCoupling": {
+    "gain": {
+      "x": 0.75,
+      "y": 0.75,
+      "z": 0.87
+    },
+    "lagMs": 110
+  },
+  "solveZ": {
+    "neg": {
+      "chestTiltDeg": 10,
+      "pelvisTiltDeg": 4,
+      "pelvisShiftX": 13,
+      "neckTiltDeg": -4.5,
+      "armGravity": 0.72,
+      "skirtFollow": 0.82,
+      "footLock": "both"
+    },
+    "pos": {
+      "chestTiltDeg": 10,
+      "pelvisTiltDeg": 4,
+      "pelvisShiftX": 13,
+      "neckTiltDeg": -4.5,
+      "armGravity": 0.72,
+      "skirtFollow": 0.82,
+      "footLock": "both"
+    }
+  },
+  "diagnostics": {
+    "z": {
+      "neg": {
+        "clamped": false,
+        "factor": 1,
+        "limitReason": null,
+        "legs": {
+          "left": {
+            "hipDeg": 0.5017036115629171,
+            "kneeDeg": -2.5444437451708134e-14,
+            "ankleDeg": -0.5017036115628916,
+            "anchorErrorPx": 0,
+            "locked": true
+          },
+          "right": {
+            "hipDeg": 0.521887002314794,
+            "kneeDeg": -2.5444437451708134e-14,
+            "ankleDeg": -0.5218870023147686,
+            "anchorErrorPx": 0,
+            "locked": true
+          }
+        },
+        "minJacobian": 0.7704578066364253,
+        "legClearancePx": 71.13340127257814,
+        "anchorErrorPx": 0,
+        "headMountTiltDeg": 5.500021013924962
+      },
+      "pos": {
+        "clamped": false,
+        "factor": 1,
+        "limitReason": null,
+        "legs": {
+          "left": {
+            "hipDeg": -0.5217233444460565,
+            "kneeDeg": -2.5444437451708134e-14,
+            "ankleDeg": 0.5217233444460819,
+            "anchorErrorPx": 0,
+            "locked": true
+          },
+          "right": {
+            "hipDeg": -0.5000857671613153,
+            "kneeDeg": -2.5444437451708134e-14,
+            "ankleDeg": 0.5000857671613407,
+            "anchorErrorPx": 0,
+            "locked": true
+          }
+        },
+        "minJacobian": 0.7864124769103158,
+        "legClearancePx": 71.11211411981094,
+        "anchorErrorPx": 0,
+        "headMountTiltDeg": -5.500021013924962
+      }
+    }
+  }
+}

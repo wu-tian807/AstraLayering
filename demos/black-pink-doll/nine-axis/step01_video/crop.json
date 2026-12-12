@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "source": "nine-axis/step01_preparation/source-composite.png",
+  "parts": [
+    "part-layering/parts/face.svg",
+    "part-layering/parts/hair.svg",
+    "part-layering/parts/head_accessories.svg"
+  ],
+  "canvas": [
+    2736,
+    4096
+  ],
+  "box": {
+    "x": 714,
+    "y": 54,
+    "size": 1263
+  },
+  "background": 128,
+  "sourceDocument": "shadow/step01_mask/character-shadowed.kra",
+  "axis": 1345.5
+}

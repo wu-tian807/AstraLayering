@@ -4,6 +4,7 @@ import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName, matchLayerPart } from '../shared/layer-names.ts';
 import { companionPngPath, kraTaskPaths } from '../shared/kra-paths.ts';
 import { headModelCandidates, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
+import { hasPreparedHead, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
 import { readHeadShadowRelations, savedLayerVisible, type ProjectionBinding } from '../nine-axis/materials.ts';
 import { partPath, withinPart } from '../nine-axis/ownership.ts';
@@ -50,8 +51,8 @@ function headOwnership(layers: ReturnType<typeof kraLayers>, id: string, bound: 
   return head && !neck;
 }
 
-async function* completedHeadModels(root: string) {
-  for (const relative of headModelCandidates) {
+async function* completedHeadModels(root: string, prepared: boolean) {
+  for (const relative of prepared ? preparedHeadModels : headModelCandidates) {
     const path = fromTaskPath(root, relative);
     if ((await readStep(dirname(path))).status === 'completed' && await exists(path)) yield path;
   }
@@ -66,7 +67,8 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   let headPivot: [number, number] | undefined;
   let headBounds: [number, number, number, number] | undefined;
 
-  for await (const path of completedHeadModels(root)) {
+  const prepared = await hasPreparedHead(root);
+  for await (const path of completedHeadModels(root, prepared)) {
     const doc = JSON.parse(await readFile(path, 'utf8'));
     if (typeof doc?.source?.document === 'string') {
       const candidateDoc = fromTaskPath(root, doc.source.document);
@@ -113,9 +115,9 @@ export async function resolveBodyInput(taskRoot: string): Promise<BodyInput> {
   }
 
   if (!document) throw Error('身体九轴准备缺少上游 KRA（需要头部九轴、阴影或穿戴组装的已保存工程）');
-  const physicsPath = fromTaskPath(root, nineAxisArtifacts.headPhysics);
+  const physicsPath = fromTaskPath(root, prepared ? preparedHeadPhysics : nineAxisArtifacts.headPhysics);
   const legacyPhysics = fromTaskPath(root, previousHeadPath(nineAxisArtifacts.headPhysics));
-  const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : await exists(legacyPhysics) ? legacyPhysics : undefined;
+  const upstreamHeadPhysics = await exists(physicsPath) ? physicsPath : !prepared && await exists(legacyPhysics) ? legacyPhysics : undefined;
   return { document, sourceColor, upstreamHeadModel, upstreamHeadPhysics, headAxis, headPivot, headBounds };
 }
 
@@ -222,7 +224,7 @@ export async function bodyMaterialSelection(
   // while keeping `neck` available for body nine-axis.
   const headLayerUuids = new Set<string>();
   let headModelPath = options.upstreamHeadModel;
-  if (!headModelPath) for await (const candidate of completedHeadModels(root)) {
+  if (!headModelPath) for await (const candidate of completedHeadModels(root, await hasPreparedHead(root))) {
     headModelPath = candidate;
     break;
   }
