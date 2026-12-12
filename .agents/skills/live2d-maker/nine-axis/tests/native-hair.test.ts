@@ -60,9 +60,14 @@ test('native hair continues the same four-round snapshot after interruption with
   const runner = async (task: AgentTask) => {
     assert.equal(task.step, 'nine_axis_head_hair');
     assert.equal((await readStep(join(nine, headMouseMappingStep))).status, 'completed');
-    for (const name of ['view_rig', 'inspect_rig', 'edit_deformer', 'edit_form', 'krita']) {
+    for (const name of ['view_rig', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'edit_form', 'krita']) {
       assert.ok(task.tools?.some(tool => tool.name === name));
     }
+    for (const input of [
+      join(nine, 'step01_video', 'upper-body.png'), join(nine, 'step01_video', 'left.mp4'),
+      join(nine, 'step02_frames', 'left.png'), join(hair, 'character-nine-axis.kra'), join(hair, 'notes.md'),
+    ]) assert.ok(task.prompt.includes(input), `Missing hair round path: ${input}`);
+    assert.doesNotMatch(task.prompt, /\{uri:/);
     const state = await readHairProgress(hair);
     if (state.next === 'side' && interrupt) throw Error('fixture interruption');
     const targets = state.next === 'remaining' ? ids.slice(4) : [ids[state.completed.length + 1]];

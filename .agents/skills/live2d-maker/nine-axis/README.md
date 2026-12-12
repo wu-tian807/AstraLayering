@@ -29,7 +29,9 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-当前原生流程执行 `step01_video` 至 `step04_mouse-mapping`，随后执行 `step07_hair`。可用 `--step step03_angles/model`、`--step step04_mouse-mapping` 或 `--step step07_hair` 单独运行。下颌与颈部仍属于旧流程。头发从 Step04 的累计快照接续。头饰、头发上下和斜角等后续阶段正在迁移，`--live` 暂不可用。
+当前原生流程依次执行 Step01 视频、Step02 选帧、Step03 脸部、Step04 鼠标映射、Step07 头发。可用 `--step step03_angles/model`、`--step step04_mouse-mapping` 或 `--step step07_hair` 单独运行。
+
+头发是第五个执行步骤。沿用 `step07_hair` 目录名以兼容已有任务和续跑记录。旧 Step05 的脸部斜角已并入 Step03 第四轮，旧 Step06 的下颌与颈部尚未接入原生流程。头发直接继承 Step04，两者之间无需创建目录或完成标记。模型继承顺序由 [headModels](../shared/nine-axis.ts) 声明。头饰、头发上下和斜角等后续阶段正在迁移，`--live` 暂不可用。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -43,8 +45,13 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 | `step02_frames` | 选择单轴参考帧 |
 | `step03_angles` | 同一 agent 制作左右转头、抬头、低头及整个 `headXY` 二维参数表 |
 | `step04_mouse-mapping` | 程序按头部模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，生成 `vtube.json` 并交付累计模型 |
+| `step07_hair` | 从 Step04 接续，固定 Y=0。在同一 KRA 和会话中依次制作前发、侧发、后发、其余头发的左右转面并协调整体 |
+
+下表列出尚未接入原生流程的旧步骤，供核对历史工程。
+
+| 步骤 | 内容 |
+| --- | --- |
 | `step06_jaw-line` | 处理下颌与脖子的连接，交付 UUID 模型、KRA 和合成预览 |
-| `step07_hair` | left＋right，Y=0；同一 KRA、同一持续会话，按操作依次制作前发、侧发、后发、其余头发与整体协调 |
 | `step08_head-accessories` | 基于已完成脸发制作 head_accessories 的 left＋right，Y=0；检查完整组合遮挡和关联投影 |
 | `step09_head-pitch` | 继承完整左右成果；up／down 两个独立分支并发制作整个头部，程序合并上下 |
 | `step10_head-angle-xy` | 继承完整左右、上下；一个新会话统一协调脸、头发、头饰与投影的四角 |
