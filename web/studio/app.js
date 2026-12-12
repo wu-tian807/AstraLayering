@@ -937,6 +937,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     ]);
     state.lightingEnabled = source.project?.previewMode !== 'mask';
   }
+  if (reset) facial?.clearVisibility();
   state.source = source;
   state.workspace = workspace;
   surfaces.clear();

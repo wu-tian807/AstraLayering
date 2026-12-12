@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
+import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
@@ -17,8 +18,9 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
 
   const upstream = 'nine-axis/step03_angles/model';
   await mkdir(join(root, upstream), { recursive: true });
-  await copyFile(contourKra, join(root, upstream, 'character.kra'));
-  const { canvas, layers } = parseKraCatalog(await readFile(join(root, upstream, 'character.kra')));
+  await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
+  await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));
+  const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
 
   await assert.rejects(() => discoverFacialUpstream(root), /尚未完成/);
@@ -33,7 +35,7 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
 
   const source = JSON.parse(await readFile(join(root, step, 'source.json'), 'utf8'));
   assert.equal(source.step, upstream);
-  assert.equal(source.document, `${upstream}/character.kra`);
+  assert.equal(source.document, kraTaskPaths.characterAssembled);
   assert.match(source.inputVersion, /^[a-f0-9]{64}$/);
   const manifest = JSON.parse(await readFile(join(root, step, 'facial_parts_manifest.json'), 'utf8'));
   assert.equal(manifest.step, upstream);

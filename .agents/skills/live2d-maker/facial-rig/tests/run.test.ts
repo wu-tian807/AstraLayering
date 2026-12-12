@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
+import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { resolveGroup } from '../../shared/deformer/mutate.js';
 import { buildRestLattice } from '../../shared/deformer/uv-grid.js';
@@ -18,8 +19,9 @@ import { runWorkflow } from '../run.ts';
 async function prepareUpstream(root: string): Promise<string> {
   const upstream = 'nine-axis/step03_angles/model';
   await mkdir(join(root, upstream), { recursive: true });
-  await copyFile(contourKra, join(root, upstream, 'character.kra'));
-  const { canvas, layers } = parseKraCatalog(await readFile(join(root, upstream, 'character.kra')));
+  await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
+  await copyFile(contourKra, join(root, kraTaskPaths.characterAssembled));
+  const { canvas, layers } = parseKraCatalog(await readFile(contourKra));
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
   await writeFile(join(root, upstream, '.completed'), '');
   return upstream;
@@ -62,13 +64,13 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
   const root = await mkdtemp(join(tmpdir(), 'facial-eye-rounds-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  const source = await prepareUpstream(task);
+  await prepareUpstream(task);
   const preparation = { name: 'demo', dir: root, step: 'step01_preparation' };
   const eyes = { ...preparation, step: 'step02_eyes' };
   const step = 'facial-rig/step02_eyes';
   await runWorkflow(preparation);
   const writePoses = async (ids: string[], delta = 3) => {
-    const { snapshot } = await readFacialSnapshot(task, step, `${source}/character.kra`);
+    const { snapshot } = await readFacialSnapshot(task, step, kraTaskPaths.characterAssembled);
     const layer = snapshot.layers.find(item => item.nodeType === 'paintlayer' && item.bbox)!;
     const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (coordinate, index) => coordinate + (index % 2 ? delta : 0));
     for (const plan of facialBindingsForStage('eyes').filter(plan => ids.includes(plan.id))) {
@@ -113,7 +115,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   const upstream = await prepareUpstream(task);
-  const document = `${upstream}/character.kra`;
+  const document = kraTaskPaths.characterAssembled;
   const taskOptions = { name: 'demo', dir: root };
   const makePoses = async (step: string, stage: FacialRigStage, ids?: string[], shift = 3) => {
     const relative = 'facial-rig/' + step;
@@ -144,6 +146,18 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   await runWorkflow(taskOptions, { agents });
   const final = 'facial-rig/step06_verify';
   const output = await readFacialSnapshot(task, final, document);
+  const headSource = output.snapshot.parameters.bindings.find(binding => binding.id === 'headXY')!.source;
+  assert.ok(headSource.startsWith(upstream + '/forms/'));
+  await assert.rejects(stat(join(task, final, 'forms', headSource.split('/').at(-1)!)), { code: 'ENOENT' });
+  calls.length = 0;
+  await writeFile(join(task, final, 'parameters.json'), '{');
+  await runWorkflow(taskOptions, { agents });
+  assert.deepEqual(calls, []);
+  assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.parameters, output.snapshot.parameters);
+  await rm(join(task, final, 'forms/facial-mouth.json'));
+  await runWorkflow(taskOptions, { agents });
+  assert.deepEqual(calls, []);
+  assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.forms, output.snapshot.forms);
   await makePoses('step02_eyes', 'eyes', ['eye-r-open'], 6);
   calls.length = 0;
   await runWorkflow(taskOptions, { agents });

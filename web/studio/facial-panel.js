@@ -107,8 +107,9 @@ export function buildFacialVisibilityMap(layers = [], presetId, baselineByKey = 
     const key = normalizeLayerUuid(layer.uuid ?? layer.id) || String(layer.id ?? '');
     if (!key) continue;
     // 蒙版跟随基线，保证裁切结构不因临时显隐而破坏。
-    if (layer.mask) next.set(key, baselineByKey?.has(key) ? baselineByKey.get(key) : Boolean(layer.visible));
-    else if (state.mode === 'hide') next.set(key, !state.matchedIds.has(layer.id));
+    const baseline = baselineByKey?.get(key) ?? Boolean(layer.visible);
+    if (layer.mask) next.set(key, baseline);
+    else if (state.mode === 'hide') next.set(key, baseline && !state.matchedIds.has(layer.id));
     else next.set(key, visible.has(layer.id));
   }
   return next;
@@ -333,10 +334,14 @@ export class FacialPanel {
     this.onVisibilityChange?.();
   }
 
-  cancelVisibility() {
-    const saved = this.savedVisibility;
+  clearVisibility() {
     this.activeVisibility = null;
     this.savedVisibility = null;
+  }
+
+  cancelVisibility() {
+    const saved = this.savedVisibility;
+    this.clearVisibility();
     if (saved) this.layers.applyVisibilityMap(saved);
     this.onVisibilityChange?.();
   }

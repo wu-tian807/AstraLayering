@@ -5,7 +5,7 @@ import { join, posix } from 'node:path';
 import { loadRigMaterials, parseKraCatalog, resolveStepKraPath, sha256 } from '../shared/deformer/materials.ts';
 import { discoverRigSteps, isOfficialNineAxisStep } from '../shared/deformer/kra-catalog.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
 import { seedFacialRig } from '../shared/facial-rig.ts';
 import { hasFile } from '../shared/step-section.ts';
@@ -142,6 +142,17 @@ export async function stepContentVersion(taskRoot: string, step: string, artwork
   return sha256(JSON.stringify(parts));
 }
 
+export async function currentFacialVerification(taskRoot: string, step: string): Promise<boolean> {
+  try {
+    const report = JSON.parse(await readFile(await safeTaskPath(taskRoot, posix.join(step, 'validation.json')), 'utf8'));
+    return report?.stage === 'all' && typeof report.outputVersion === 'string'
+      && report.outputVersion === await stepContentVersion(taskRoot, step);
+  } catch (error) {
+    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 async function artworkVersion(taskRoot: string, document: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(await safeTaskPath(taskRoot, document))) hash.update(chunk);
@@ -203,7 +214,9 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   const { snapshot: upstream, document } = await readFacialSnapshot(taskRoot, upstreamStep);
   const saved = await facialSource(taskRoot);
   const mouthRest = options.mouthRest ?? saved?.mouthRest ?? 0;
-  const seeded = seedFacialRig(upstream, mouthRest);
+  // Root-local forms have no task-relative step owner. Keep those embedded.
+  const inherited = upstreamStep === '.' ? upstream : await inheritStepSnapshot(taskRoot, upstreamStep, upstream);
+  const seeded = seedFacialRig(inherited, mouthRest);
   const inputVersion = await stepContentVersion(taskRoot, upstreamStep, document);
   if (!saved && await hasFile(join(taskRoot, stepDir, 'parameters.json')) && await hasFile(join(taskRoot, stepDir, 'deformers.json'))) {
     const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, document);

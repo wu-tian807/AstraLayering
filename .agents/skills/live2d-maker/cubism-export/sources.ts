@@ -19,7 +19,7 @@ import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { discoverRigSteps, isOfficialNineAxisStep, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 import { facialRigSteps } from '../shared/facial-rig.ts';
-import { facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
+import { currentFacialVerification, facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
 import { readInheritance } from '../facial-rig/inheritance.ts';
 
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
@@ -66,13 +66,17 @@ export async function readCubismSources(root: string, run: TaskRun) {
     if (step.startsWith('facial-rig/')) {
       if (step !== 'facial-rig/step06_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
       const source = await facialSource(root);
-      if (!source?.inputVersion) return true;
-      const upstream = await officialUpstream();
-      if (upstream === undefined || source.step !== upstream || source.document !== await resolveStepKraPath(root, upstream)
-        || source.inputVersion !== await stepContentVersion(root, upstream, source.document)) {
+      if (!source) {
         staleFacial = true;
         return false;
       }
+      const upstream = await officialUpstream();
+      if (upstream === undefined || source.step !== upstream || source.document !== await resolveStepKraPath(root, upstream)
+        || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, source.document))) {
+        staleFacial = true;
+        return false;
+      }
+      if (source.inputVersion === undefined) return true;
       let previous: string | undefined;
       for (const id of facialRigSteps) {
         const current = posix.join('facial-rig', id);
@@ -84,13 +88,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
         }
         previous = current;
       }
-      const reportPath = await sourceFile(root, posix.join(step, 'validation.json'));
-      if (!reportPath) {
-        staleFacial = true;
-        return false;
-      }
-      const report = JSON.parse(await readFile(reportPath, 'utf8'));
-      staleFacial = report.stage !== 'all' || !!report.outputVersion && report.outputVersion !== await stepContentVersion(root, step);
+      staleFacial = !await currentFacialVerification(root, step);
       return !staleFacial;
     }
     return isOfficialNineAxisStep(root, step, run.sections);

@@ -79,6 +79,12 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
   const artwork = source?.document ?? document;
   const pendingPath = join(taskRoot, stepDir, 'inheritance.pending.json');
   const receiptPath = join(taskRoot, stepDir, 'inheritance.json');
+  // The verification step has no authored draft to merge or recover.
+  if (!stage) {
+    await save(stepDir, upstream);
+    await writeAtomic(receiptPath, JSON.stringify({ version, artwork, artworkVersion: source?.artworkVersion }) + '\n');
+    return { upstream, draft: upstream, changed: true };
+  }
   const staged = (digest: string) => posix.join(stepDir, '.rebase', digest);
   const pending = await readRecord(pendingPath);
   if (pending) {

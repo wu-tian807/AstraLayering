@@ -30,7 +30,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { continuationPrefix, runContinuation } from '../shared/step-continuation.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { discoverFacialUpstream, facialDocument, facialSource, prepareFacialRig, readFacialSnapshot, stepContentVersion,
+import { currentFacialVerification, discoverFacialUpstream, facialDocument, facialSource, prepareFacialRig, readFacialSnapshot, stepContentVersion,
   type FacialPartsManifest } from './preparation.ts';
 import { inheritFacialSnapshot, readInheritance } from './inheritance.ts';
 import { facialEditScope } from './scope.ts';
@@ -256,6 +256,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       } else if (current) {
         const receipt = await readInheritance(task, stepPath(id));
         current = !refresh.has(previous) && receipt?.version === await stepContentVersion(task, stepPath(previous));
+        if (current && id === 'step06_verify') current = await currentFacialVerification(task, stepPath(id));
       }
       if (!current) {
         if (index + 1 < (range?.from ?? 1)) throw Error(`前置步骤 ${id} 的继承或交付已过期，请从该步继续。`);

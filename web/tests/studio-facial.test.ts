@@ -67,6 +67,10 @@ test('facial visibility presets isolate eyes or mouth and hide bangs without tou
   assert.equal(bangs.get('bangs'), false);
   assert.equal(bangs.get('iris'), true);
   assert.equal(bangs.get('body'), true);
+  const hidden = buildFacialVisibilityMap(layers.map(layer => layer.id === 'lip' ? { ...layer, visible: false } : layer),
+    'bangs-hidden', new Map([['body', false]]))!;
+  assert.equal(hidden.get('lip'), false);
+  assert.equal(hidden.get('body'), false);
 
   const teeth = buildFacialVisibilityMap(layers, 'hide-upper-teeth')!;
   assert.equal(teeth.get('teeth'), false);

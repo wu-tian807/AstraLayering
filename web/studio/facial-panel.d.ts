@@ -34,5 +34,6 @@ export declare class FacialPanel {
   reset(): void;
   toggleVisibility(presetId: string): void;
   cancelVisibility(): void;
+  clearVisibility(): void;
   dispose(): void;
 }

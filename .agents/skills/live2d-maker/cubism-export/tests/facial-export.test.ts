@@ -132,6 +132,14 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   assert.ok(done.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'), '仍使用 step01 记录的上游 KRA');
 
   const document = `${sourceStep}/character.kra`;
+  const provenance = join(root, 'facial-rig/step01_preparation/source.json');
+  await rm(provenance);
+  for (const invalid of [undefined, '{']) {
+    if (invalid) await writeFile(provenance, invalid);
+    const fallback = await readCubismSources(root, run);
+    assert.ok(fallback.diagnostics.some(item => item.code === 'FACIAL_RIG_STALE'));
+    assert.ok(!fallback.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'));
+  }
   await writeFile(join(root, 'facial-rig/step01_preparation/source.json'), JSON.stringify({
     version: 1, step: sourceStep, document, inputVersion: await stepContentVersion(root, sourceStep, document),
   }));
