@@ -1,13 +1,7 @@
 # Pink Doll (old)
 
-旧版头部和身体九轴工程。身体前倾使用独立的 `ParamBodyDistance`，负值后仰、正值前倾，范围为 −10 到 +10。Step06 保留同批 Step05 的原有形变和头身联动。上游分层、头部与身体 Step01–04 沿用仓库中的 [Pink Doll](../pink-doll/README.md) 成果。
+这里保存[当前 Pink Doll](../pink-doll/README.md)还缺少的身体前倾及其依赖。按[构建说明](../readme.md#九轴工程)生成两版工程后，打开输出目录中的 `pink-doll-old`。
 
-- [原始参考](input/original.png) · [组装画稿](character-assembly/step01/character-assembled.kra) · [阴影画稿](shadow/step01_mask/character-shadowed.kra)
-- [头身共用 KRA](nine-axis/step09_head-accessories/character-nine-axis.kra) · [头部累计模型](nine-axis/step12_head-roll/deformers.json) · [头部物理](nine-axis/step13_head-physics/physics.json)
-- [身体 Z 轴](body-nine-axis/step05_body-z/deformers.json) · [前倾累计模型](body-nine-axis/step06_body-lean/deformers.json) · [前倾求解记录](body-nine-axis/step06_body-lean/lean.json)
-
-[制作笔记](body-nine-axis/step06_body-lean/notes.md) 里记有试调时的前倾参数。回放以 Step06 保存的累计模型为准，其中 `forwardBodyYMax` 为 `-5.5`。
-
-这里保留 v2 原始模型，适合用支持该格式的旧版工作台查看。当前工作台可以查看步骤与画稿，实时模型预览只支持 v3。Cubism 导出读取 Step06，弹簧动态等近似项以导出预检为准。
-
-[文件清单](manifest.json) · [案例索引](../readme.md)
+- [差异清单](delta.json)复用当前版的静态成果、头部九轴与身体 Step01–04。在身体 Step05 替换[累计模型](body-nine-axis/step05_body-z/deformers.json)和 [Z 轴参数](body-nine-axis/step05_body-z/z.json)，保留前倾所依赖的屈膝、扭胯与开腿控制。
+- [Step06 前倾模型](body-nine-axis/step06_body-lean/deformers.json)使用 `ParamBodyDistance`，范围为 −10 到 +10，负值后仰，正值前倾。[制作笔记](body-nine-axis/step06_body-lean/notes.md)里记有试调参数，保存的累计模型采用 `forwardBodyYMax = -5.5`。
+- 原始模型为 v2。当前工作台可以查看步骤与画稿，实时预览只支持 v3。Cubism 导出可读到 Step06 的静态关键形，弹簧动态与联动的近似情况见导出预检。

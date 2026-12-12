@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "base": "pink-doll",
+  "inherit": [
+    "character-assembly/step01/character-assembled.kra",
+    "character-assembly/step01/character-assembled.png",
+    "clothing-part-layering/groups.json",
+    "clothing-part-layering/occlusion.json",
+    "input/original.png",
+    "part-layering/groups.json",
+    "part-layering/occlusion.json",
+    "shadow/step01_mask/character-shadowed.kra",
+    "shadow/step01_mask/character-shadowed.png",
+    "shadow/step01_mask/report.md",
+    "shadow/step01_mask/shadows.json",
+    "shadow/step01_mask/source.json",
+    "nine-axis/",
+    "body-nine-axis/"
+  ],
+  "inheritedSha256": "8a31ea74100498106116fd24dfad46c240081e77cd715f51be7f39ab8faae51b",
+  "run": {
+    "version": 1,
+    "archive": true,
+    "from": "part-layering",
+    "to": "nine-axis",
+    "jobs": 3,
+    "standard": true,
+    "normalDepth": false,
+    "status": "completed",
+    "createdAt": "2026-11-18T09:27:30.313Z",
+    "updatedAt": "2026-12-09T06:14:54.225Z",
+    "sections": {
+      "part-layering": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T15:47:17.371Z"
+      },
+      "raster-layering": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T21:13:15.998Z"
+      },
+      "clothing-part-layering": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T11:36:39.959Z"
+      },
+      "clothing-raster-layering": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T18:34:12.384Z"
+      },
+      "character-assembly": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T21:29:41.247Z"
+      },
+      "shadow": {
+        "status": "completed",
+        "updatedAt": "2026-11-18T21:47:10.021Z"
+      },
+      "nine-axis": {
+        "status": "completed",
+        "updatedAt": "2026-11-29T11:20:19.321Z"
+      },
+      "body-nine-axis": {
+        "status": "completed",
+        "updatedAt": "2026-12-09T06:14:54.225Z"
+      }
+    }
+  },
+  "files": {
+    "body-nine-axis/step05_body-z/deformers.json": {
+      "bytes": 789503,
+      "sha256": "dceaa85618d4b52ca44013b07e6c85a0a13db8263e7e0b899d2a5f83cdfe478d"
+    },
+    "body-nine-axis/step05_body-z/z.json": {
+      "bytes": 3512,
+      "sha256": "e9268a8f2610640358664e89b837fefa54278ef8ea4a9ff526046b7b3306b44a"
+    },
+    "body-nine-axis/step06_body-lean/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "body-nine-axis/step06_body-lean/deformers.json": {
+      "bytes": 969118,
+      "sha256": "47a5463ef67c68b8d064d9a64ae69b0dfd6651f096483422d0873ee295d48193"
+    },
+    "body-nine-axis/step06_body-lean/lean.json": {
+      "bytes": 3525,
+      "sha256": "2611145bc60d6f1c11762592ca5bd32d75ddde0bcdfcb1d944908c854a83e217"
+    },
+    "body-nine-axis/step06_body-lean/notes.md": {
+      "bytes": 1585,
+      "sha256": "cf51e92834a916832b6c8acaae1f4284d020513845acbdf2fb735262104c392d"
+    }
+  },
+  "copies": {}
+}

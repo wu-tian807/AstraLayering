@@ -7,7 +7,7 @@ import { finished } from 'node:stream/promises';
 import { Zip, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headCouplingStep, headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
-import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadSteps } from '../shared/head-archive.ts';
+import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { isCubismStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
@@ -101,7 +101,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   for (const id of headSnapshotSteps) {
     if (await sourceFile(root, 'nine-axis/' + id + '/.completed') && await nativeHeadStep(nine, id)) snapshots.push(id);
   }
-  if (snapshots.length) includedOptional.add('nine-axis');
+  if (snapshots.length || (run.archive && prepared && await sourceFile(root, `nine-axis/${preparedHeadRoll}/.completed`))) {
+    includedOptional.add('nine-axis');
+  }
   for (const section of sections) {
     if (await sourceFile(root, `${section.id}/${section.steps[0]}/.completed`)
       && (await Promise.all(section.readySteps.map(step => sourceFile(root, `${section.id}/${step}/.completed`)))).some(Boolean)) {

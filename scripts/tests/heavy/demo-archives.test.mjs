@@ -1,7 +1,9 @@
-import { test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { buildDemoVersions, inheritedFiles } from '../../build-demo-versions.mjs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { snapshot } from '../../../web/snapshot.ts';
@@ -143,60 +145,95 @@ test('Black Pink Doll opens the exported seven-round hair model in Studio and Cu
   assert.deepEqual(head.hair.rounds, { front: 'done', side: 'done', back: 'done', remaining: 'done', up: 'done', down: 'done', xy: 'done' });
 });
 
-test('Black Pink Doll (old) keeps all fourteen stages and the migrated Studio model', async () => {
-  const name = 'black-pink-doll-old', base = 'demos/' + name, task = join(root, base);
-  const historical = 'nine-axis/step14_head-cubism-v3';
-  const previous = await studioProject(task, name, join(root, 'demos'), 'mask');
-  assert.equal(previous.rig.available, true);
-  assert.equal(previous.rig.stepDir, historical);
-  assert.equal(previous.files.document.path, historical + '/character.kra');
-  assert.equal(previous.physics.available, true);
-  assert.equal(previous.physics.path, historical + '/physics.json');
-  assert.equal(previous.vtube.available, true);
-  assert.equal(previous.vtube.path, historical + '/vtube.json');
-  const { rig } = await readCubismSources(task, await json(base + '/run.json'));
-  for (const form of ['head-xy', 'source-axes', 'head-roll', 'hair-physics']) assert.ok(rig.forms.has(form));
-  const view = await snapshot(task, name, join(root, 'demos'));
-  assert.deepEqual(view.errors, []);
-  const head = view.sections.find(section => section.id === 'nine-axis');
-  assert.equal(head.status, 'done');
-  assert.equal(head.states['step14_head-coupling'], 'done');
-  assert.equal(head.states['step04_mouse-mapping'], 'pending');
-  assert.deepEqual(head.hair.rounds, { front: 'done', side: 'done', back: 'done', remaining: 'done' });
-});
+describe('standalone demo versions built from the tracked differences', () => {
+  const saved = async (task, path) => JSON.parse(await readFile(join(task, path), 'utf8'));
+  let temp, output;
+  before(async () => {
+    temp = await mkdtemp(join(tmpdir(), 'astra-versions-'));
+    output = join(temp, 'projects');
+    await buildDemoVersions(output);
+  });
+  after(async () => { if (temp) await rm(temp, { recursive: true, force: true }); });
 
-test('Pink Doll (old) retains the exact pre-lean bindings, body motion and upstream head artwork', async () => {
-  const name = 'pink-doll-old', base = 'demos/' + name, task = join(root, base);
-  const view = await snapshot(task, name, join(root, 'demos'));
-  assert.deepEqual(view.errors, []);
-  assert.equal(view.sections.find(section => section.id === 'body-nine-axis').states['step06_body-lean'], 'done');
-  const { body, head, physics, document } = await readCubismSources(task, await json(base + '/run.json'));
-  assert.equal(document, join(task, head.source.document));
-  assert.ok(physics.groups.length);
-  assert.ok(body.parameters.some(p => p.id === 'ParamBodyDistance'));
-  const z = await json(base + '/body-nine-axis/step05_body-z/deformers.json');
-  assert.equal(body.parts.length, z.parts.length);
-  assert.equal(body.leanDynamics.forwardMax, 10);
-  for (const [i, { keyformsLean, ...upstream }] of body.parts.entries()) {
-    assert.deepEqual(upstream, z.parts[i]);
-    assert.deepEqual(Object.keys(keyformsLean).map(Number).sort((a, b) => a - b), [-10, -5, 5, 10]);
-  }
-});
-
-for (const name of ['black-pink-doll', 'black-pink-doll-old', 'pink-doll-old', 'pink-doll']) {
-  test(name + ' re-exports its saved motion dependencies without session or scratch files', async () => {
-    const base = 'demos/' + name, task = join(root, base);
-    const { entries, warnings } = await exportFiles(task, await json(base + '/run.json'));
-    assert.deepEqual(warnings, []);
-    const manifest = await json(base + '/manifest.json');
-    const motion = path => /^(?:body-)?nine-axis\//.test(path);
-    assert.deepEqual([...entries.keys()].filter(motion).sort(), Object.keys(manifest.files).filter(motion).sort());
-    for (const [file, entry] of Object.entries(manifest.files)) {
-      if (!motion(file) && file !== 'run.json') continue;
-      assert.doesNotMatch(file, /\/(agents|workspace|recovery|observations|\.cache)\/|\.(log|kra~)$/);
-      const bytes = await readFile(join(task, file));
-      assert.equal(entry.bytes, bytes.length, file);
-      assert.equal(entry.sha256, createHash('sha256').update(bytes).digest('hex'), file);
+  test('the two variants stay separate and stale shared artwork is rejected', async () => {
+    await assert.rejects(buildDemoVersions(output), /输出目录已存在/);
+    for (const name of ['black-pink-doll', 'pink-doll']) {
+      const base = await json('demos/' + name + '/manifest.json');
+      const delta = await json('demos/' + name + '-old/delta.json');
+      assert.deepEqual(await saved(join(output, name), 'manifest.json'), base);
+      const actual = await readdir(join(root, 'demos', name + '-old'), { recursive: true, withFileTypes: true });
+      assert.equal(actual.filter(entry => entry.isFile()).length, Object.keys(delta.files).length + 2);
+      for (const path of Object.keys(delta.files)) {
+        if (name === 'pink-doll') assert.match(path, /^body-nine-axis\/step0[56]_/);
+        else assert.match(path, /^nine-axis\/step(?:07|09|12|13|14)_/);
+      }
+      base.files['shadow/step01_mask/character-shadowed.kra'].sha256 = '0'.repeat(64);
+      assert.throws(() => inheritedFiles(base, delta), /共享依赖已变化/);
     }
   });
-}
+
+  test('Black Pink Doll (old) keeps later motion and the complete Studio model without early stages', async () => {
+    const name = 'black-pink-doll-old', task = join(output, name);
+    const historical = 'nine-axis/step14_head-cubism-v3';
+    const previous = await studioProject(task, name, output, 'mask');
+    assert.equal(previous.rig.available, true);
+    assert.equal(previous.rig.stepDir, historical);
+    assert.equal(previous.files.document.path, historical + '/character.kra');
+    assert.equal(previous.physics.available, true);
+    assert.equal(previous.physics.path, historical + '/physics.json');
+    assert.equal(previous.vtube.available, true);
+    assert.equal(previous.vtube.path, historical + '/vtube.json');
+    const { rig } = await readCubismSources(task, await saved(task, 'run.json'));
+    for (const form of ['head-xy', 'source-axes', 'head-roll', 'hair-physics']) assert.ok(rig.forms.has(form));
+    const view = await snapshot(task, name, output);
+    assert.deepEqual(view.errors, []);
+    const head = view.sections.find(section => section.id === 'nine-axis');
+    assert.equal(head.status, 'available');
+    for (const step of ['step07_jaw-line', 'step09_head-accessories', 'step12_head-roll', 'step13_head-physics']) {
+      assert.equal(head.states[step], 'done', step);
+    }
+    assert.equal(head.states.step05_hair, 'pending');
+    const model = await saved(task, 'nine-axis/step12_head-roll/deformers.json');
+    assert.equal((await resolveBodyInput(task)).upstreamHeadModel, join(task, 'nine-axis/step12_head-roll/deformers.json'));
+    assert.deepEqual(await readFile(join(task, model.source.document)), await readFile(join(task, historical, 'character.kra')));
+    assert.equal(head.states['step14_head-coupling'], 'done');
+    assert.equal(head.states['step04_mouse-mapping'], 'pending');
+    assert.equal(head.hair, undefined);
+  });
+
+  test('Pink Doll (old) retains the exact pre-lean bindings, body motion and upstream head artwork', async () => {
+    const name = 'pink-doll-old', task = join(output, name);
+    const view = await snapshot(task, name, output);
+    assert.deepEqual(view.errors, []);
+    assert.equal(view.sections.find(section => section.id === 'body-nine-axis').states['step06_body-lean'], 'done');
+    const { body, head, physics, document } = await readCubismSources(task, await saved(task, 'run.json'));
+    assert.equal(document, join(task, head.source.document));
+    assert.ok(physics.groups.length);
+    assert.ok(body.parameters.some(p => p.id === 'ParamBodyDistance'));
+    const z = await saved(task, 'body-nine-axis/step05_body-z/deformers.json');
+    assert.equal(body.parts.length, z.parts.length);
+    assert.equal(body.leanDynamics.forwardMax, 10);
+    for (const [i, { keyformsLean, ...upstream }] of body.parts.entries()) {
+      assert.deepEqual(upstream, z.parts[i]);
+      assert.deepEqual(Object.keys(keyformsLean).map(Number).sort((a, b) => a - b), [-10, -5, 5, 10]);
+    }
+  });
+
+  for (const name of ['black-pink-doll', 'black-pink-doll-old', 'pink-doll-old', 'pink-doll']) {
+    test(name + ' re-exports its saved motion dependencies without session or scratch files', async () => {
+      const task = join(output, name);
+      const { entries, warnings } = await exportFiles(task, await saved(task, 'run.json'));
+      assert.deepEqual(warnings, []);
+      const manifest = await saved(task, 'manifest.json');
+      const motion = path => /^(?:body-)?nine-axis\//.test(path);
+      assert.deepEqual([...entries.keys()].filter(motion).sort(), Object.keys(manifest.files).filter(motion).sort());
+      for (const [file, entry] of Object.entries(manifest.files)) {
+        if (!motion(file) && file !== 'run.json') continue;
+        assert.doesNotMatch(file, /\/(agents|workspace|recovery|observations|\.cache)\/|\.(log|kra~)$/);
+        const bytes = await readFile(join(task, file));
+        assert.equal(entry.bytes, bytes.length, file);
+        assert.equal(entry.sha256, createHash('sha256').update(bytes).digest('hex'), file);
+      }
+    });
+  }
+});

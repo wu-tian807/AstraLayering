@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "base": "black-pink-doll",
+  "inherit": [
+    "character-assembly/step01/character-assembled.kra",
+    "character-assembly/step01/character-assembled.png",
+    "clothing-part-layering/groups.json",
+    "clothing-part-layering/occlusion.json",
+    "input/original.png",
+    "part-layering/groups.json",
+    "part-layering/occlusion.json",
+    "part-layering/parts/face.svg",
+    "part-layering/parts/hair.svg",
+    "part-layering/parts/head_accessories.svg",
+    "shadow/selection.json",
+    "shadow/step01_mask/character-shadowed.kra",
+    "shadow/step01_mask/character-shadowed.png",
+    "shadow/step01_mask/report.md",
+    "shadow/step01_mask/shadows.json",
+    "shadow/step01_mask/source.json"
+  ],
+  "inheritedSha256": "341aa302b7b01435f0bd9abd4bf6925a4a9044895614b718343a83b929339c7b",
+  "run": {
+    "version": 1,
+    "archive": true,
+    "from": "part-layering",
+    "to": "nine-axis",
+    "jobs": 3,
+    "standard": true,
+    "normalDepth": false,
+    "clothingMode": "auto",
+    "status": "completed",
+    "createdAt": "2026-12-04T22:30:36.218Z",
+    "updatedAt": "2026-12-09T07:17:30.787Z",
+    "sections": {
+      "part-layering": {
+        "status": "completed",
+        "updatedAt": "2026-12-05T13:35:17.741Z"
+      },
+      "raster-layering": {
+        "status": "completed",
+        "updatedAt": "2026-12-06T07:12:24.444Z"
+      },
+      "clothing-part-layering": {
+        "status": "completed",
+        "updatedAt": "2026-12-05T10:52:06.639Z"
+      },
+      "clothing-raster-layering": {
+        "status": "completed",
+        "updatedAt": "2026-12-06T07:12:24.444Z"
+      },
+      "character-assembly": {
+        "status": "completed",
+        "updatedAt": "2026-12-06T07:12:24.858Z"
+      },
+      "shadow": {
+        "status": "completed",
+        "updatedAt": "2026-12-06T07:12:25.309Z"
+      },
+      "nine-axis": {
+        "status": "completed",
+        "updatedAt": "2026-12-09T07:17:30.785Z"
+      }
+    }
+  },
+  "files": {
+    "nine-axis/step07_jaw-line/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step07_jaw-line/character-nine-axis.kra": {
+      "bytes": 24127113,
+      "sha256": "99962d073f8ac6d733d371b48f336882cfd555935a6191afbd54106e667a8b59"
+    },
+    "nine-axis/step07_jaw-line/deformers.json": {
+      "bytes": 1120323,
+      "sha256": "d58d35f64c4c3919f0a34f9a5054d89fa58312d432e0b1175bf7a2e6eb9c3de3"
+    },
+    "nine-axis/step07_jaw-line/jaw.json": {
+      "bytes": 933753,
+      "sha256": "a5f3d2efd33fff9481c6bb24cb669014792faf1a5c7899f1d8fecf5c43da40f8"
+    },
+    "nine-axis/step07_jaw-line/notes.md": {
+      "bytes": 7668,
+      "sha256": "64c230285ab8e4035589f62825d91cbc9bcd74431f18cba5b524fb035845345c"
+    },
+    "nine-axis/step09_head-accessories/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step09_head-accessories/deformers.json": {
+      "bytes": 1200030,
+      "sha256": "7e642bf6b0b0aef06876e0356b07ae47b4f2c982c97621ca4d8e69eb0ff7b799"
+    },
+    "nine-axis/step09_head-accessories/notes.md": {
+      "bytes": 4620,
+      "sha256": "05ab75f97c5d6dca05320ab0e7388951df707b184c5d9f33e2f90f74150bbebd"
+    },
+    "nine-axis/step12_head-roll/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step12_head-roll/deformers.json": {
+      "bytes": 1299380,
+      "sha256": "5947f567f7c91a186e6a198218ecc55a9d19d1656a48fedb95f3c6362ac89f3d"
+    },
+    "nine-axis/step13_head-physics/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step13_head-physics/notes.md": {
+      "bytes": 1951,
+      "sha256": "66e7180e4f311e1db6513a4d016afebcb95d410154d04d02fbf6cd3cdd4145aa"
+    },
+    "nine-axis/step13_head-physics/physics.json": {
+      "bytes": 17537,
+      "sha256": "0c9dd8b3dc86e3cb0c7e4b34f3842f8fa36889327949047cc35c0f7b9f1b2fb8"
+    },
+    "nine-axis/step13_head-physics/source.json": {
+      "bytes": 164,
+      "sha256": "cb13a5c90db9a24f1a4f33f70d35f0bb65b7142a37d56430040c0f82688ce75f"
+    },
+    "nine-axis/step14_head-coupling/.completed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "nine-axis/step14_head-coupling/coupling.json": {
+      "bytes": 388,
+      "sha256": "96e1dc3aad93169ad226a8628f24d24e355aa04129ae7c02cb86dfc3eb9c1dcd"
+    },
+    "nine-axis/step14_head-coupling/source.json": {
+      "bytes": 231,
+      "sha256": "75651a988b2900713f20b4ba0ae151e0c2347ae8170d6ce5d0df6efff7a4bf15"
+    },
+    "nine-axis/step14_head-cubism-v3/character.kra": {
+      "bytes": 24241355,
+      "sha256": "27fc146230868d4660aa78234672678c48e1250aa23a0522f7b86322b76d9b55"
+    },
+    "nine-axis/step14_head-cubism-v3/deformers.json": {
+      "bytes": 26732,
+      "sha256": "7de6d95d11975d2fad13a4673d4524cc968f96c74801d405d47f8b1aefe5b73d"
+    },
+    "nine-axis/step14_head-cubism-v3/forms/hair-physics.json": {
+      "bytes": 7264487,
+      "sha256": "9f96967389d94ccf1e82078f8852a3b1c9fa351516d5b6ba73d17a39b6771687"
+    },
+    "nine-axis/step14_head-cubism-v3/forms/head-roll.json": {
+      "bytes": 2522,
+      "sha256": "1d3f1e3639d342345c136e94a424c960d56f29729585272dae4cd0435c784168"
+    },
+    "nine-axis/step14_head-cubism-v3/forms/head-xy.json": {
+      "bytes": 13551588,
+      "sha256": "fdc2978b8ad5c0ec47731010e7960603d5fc7485f2a98fa7a6838285c580df5c"
+    },
+    "nine-axis/step14_head-cubism-v3/forms/source-axes.json": {
+      "bytes": 7800087,
+      "sha256": "2886a817db1fc2b5b93bb0d97704245058ff33647a83152a0e3bb34477364808"
+    },
+    "nine-axis/step14_head-cubism-v3/parameters.json": {
+      "bytes": 81300,
+      "sha256": "35b260415132357f8a6b087a184b0ba5e58027abdceaf9407b7c0ef5d1f09734"
+    },
+    "nine-axis/step14_head-cubism-v3/physics.json": {
+      "bytes": 55519,
+      "sha256": "4891ab3430d42c9d0b4fa6e3009ff76bc73dcd8a32c6bdcdfe37d3c55f1c23e1"
+    },
+    "nine-axis/step14_head-cubism-v3/vtube.json": {
+      "bytes": 1626,
+      "sha256": "4dfe9c414fa5f348f1f9697defedf059472caab0fc0319cb4402685d7fdd44c1"
+    }
+  },
+  "copies": {
+    "nine-axis/step09_head-accessories/character-nine-axis.kra": "nine-axis/step14_head-cubism-v3/character.kra"
+  }
+}

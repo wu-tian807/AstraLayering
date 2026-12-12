@@ -18,6 +18,7 @@ export const preparedHeadSteps = [
   'step12_head-roll', 'step13_head-physics', 'step14_head-coupling',
 ] as const;
 export const preparedHeadModels = preparedHeadSteps.slice(6, 12).reverse().map(id => 'nine-axis/' + id + '/deformers.json');
+export const preparedHeadRoll = preparedHeadAliases[headRollStep];
 export const preparedHeadPhysics = 'nine-axis/' + preparedHeadAliases[headPhysicsStep] + '/physics.json';
 export const preparedHeadCoupling = 'nine-axis/' + preparedHeadAliases[headCouplingStep] + '/coupling.json';
 export const migratedHeadStep = 'step14_head-cubism-v3';
@@ -25,7 +26,10 @@ export const migratedHeadStep = 'step14_head-cubism-v3';
 export async function hasPreparedHead(task: string) {
   try {
     const root = await safeTaskPath(task, 'nine-axis');
-    if ((await readStep(join(root, preparedHeadSteps[0]))).status !== 'completed') return false;
+    // A trimmed archive can start at the cumulative roll model. Its exact
+    // step name is unique to the same generation as step01_preparation.
+    if ((await readStep(join(root, preparedHeadSteps[0]))).status !== 'completed'
+      && (await readStep(join(root, preparedHeadRoll))).status !== 'completed') return false;
     for (const id of ['step01_video', 'step03_angles', headHairStep]) {
       if ((await readStep(join(root, id))).status !== 'absent') return false;
     }
