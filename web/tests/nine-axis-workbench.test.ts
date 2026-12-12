@@ -7,7 +7,7 @@ import { nineAxisProgress } from '../nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { snapshot } from '../snapshot.ts';
 import { sectionSteps, stepArtifacts } from '../progress.js';
-import { nineAxisSteps, nineAxisPitchSteps, nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { nativeNineAxisSteps, nineAxisSteps, nineAxisPitchSteps, nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { writeStepSession } from '../../.agents/skills/live2d-maker/shared/agents/step-session.ts';
 import { stepDeliveries } from '../../.agents/skills/live2d-maker/shared/step-deliveries.ts';
 import { angleRoundLabel, angleRounds } from '../../.agents/skills/live2d-maker/nine-axis/angle-progress.ts';
@@ -36,7 +36,7 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_jaw-line','step08_head-roll','step09_head-physics','step10_head-coupling']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
   const [, , angles, mapping, hair] = steps;
-  for (const step of [mapping, hair]) {
+  for (const step of [mapping, hair, steps.find(s => s.id === 'step09_head-physics')!]) {
     for (const name of ['deformers.json', 'parameters.json', 'vtube.json']) {
       assert.ok(stepArtifacts[6][step.id].some(item => item.path === `nine-axis/${step.id}/${name}`));
     }
@@ -54,6 +54,18 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   for (const id of ['step05_hair', 'step06_head-accessories']) {
     for (const name of ['deformers.json', 'character-nine-axis.kra', 'notes.md']) assert.ok(stepArtifacts[6][id].some(item => item.path === `nine-axis/${id}/${name}`));
   }
+});
+
+test('native head progress completes at physics without requiring legacy coupling', async t => {
+  const f = await fixture(t);
+  for (const step of nativeNineAxisSteps) {
+    await f.put((step === 'step03_angles' ? step + '/model' : step) + '/.completed');
+  }
+  await f.put('step09_head-physics/parameters.json', {});
+  const state = await f.get();
+  assert.deepEqual(state.nativeSteps, nativeNineAxisSteps);
+  assert.equal(state.status, 'done');
+  assert.equal(state.states['step09_head-physics'], 'done');
 });
 
 test('head-pitch shows independent parallel children without completing the unmerged parent',async t=>{

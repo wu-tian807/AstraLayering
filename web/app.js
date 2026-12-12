@@ -174,6 +174,8 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ const nativeHeadSteps=data.sections[6]?.nativeSteps;
+ if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
  if(state.stage===6&&state.selectedStep==='step03_angles/model')state.selectedStep='step03_angles';
  if(state.stage===6&&!sectionSteps[6].some(step=>step.id===state.selectedStep||step.children.some(child=>child.id===state.selectedStep||child.children.some(group=>group.id===state.selectedStep))))state.selectedStep=defaultStep(6);
  if(data.clothingSkipReason) {
@@ -449,7 +451,7 @@ function nineAxisContent(step) {
    :{...item,path};
  }):files);
  const preview=section?.previews?.[step.id];
- if((['step07_jaw-line','step05_hair','step06_head-accessories','step09_head-pitch','step10_head-angle-xy','step08_head-roll'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
+ if((['step07_jaw-line','step05_hair','step06_head-accessories','step09_head-pitch','step10_head-angle-xy','step08_head-roll','step09_head-physics'].includes(step.id)||step.id.startsWith('step09_head-pitch/'))&&preview?.path.endsWith('.kra')) {
   items=items.filter(item=>item.kind!=='image');
   items.unshift({path:preview.path,label:'最新保存画面',kind:'image'});
   if(!items.some(item=>item.path===preview.path&&item.kind==='file'))items.push({path:preview.path,label:'分层 KRA',kind:'file'});

@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { readStepSession } from '../.agents/skills/live2d-maker/shared/agents/step-session.ts';
-import { legacyHeadSteps, headHairStep, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
+import { legacyHeadSteps, headHairStep, headPhysicsStep, nativeNineAxisSteps, nineAxisSteps, nineAxisProgressSteps, nineAxisPitchSteps } from '../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { hasPreparedHead, preparedHeadAliases, preparedHeadSteps } from '../.agents/skills/live2d-maker/shared/head-archive.ts';
 import { safePath } from './files.ts';
 import { currentAgentCalls, throttled } from './agent-progress.ts';
@@ -124,9 +124,11 @@ export async function nineAxisProgress(directory: string, files: Set<string>, er
     } catch (error) { errors.push(angleFile + ': ' + String(error)); }
   }
   if (prepared) for (const [id, original] of Object.entries(aliases)) states[original] = states[id];
-  const summary = aggregateStatus((prepared ? preparedHeadSteps : nineAxisSteps).map(id => states[id]));
+  const nativeSteps = !prepared && files.has('nine-axis/' + headPhysicsStep + '/parameters.json')
+    ? nativeNineAxisSteps : undefined;
+  const summary = aggregateStatus((prepared ? preparedHeadSteps : nativeSteps ?? nineAxisSteps).map(id => states[id]));
   const status: Status = summary === 'done' ? 'done' : observation.active ? summary === 'throttled' ? 'throttled' : 'running'
     : observation.failed ? 'failed' : summary;
-  return { id: 'nine-axis', status, states, messages, products, steps, groups: [], previews, aliases,
+  return { id: 'nine-axis', nativeSteps, status, states, messages, products, steps, groups: [], previews, aliases,
     feedback: {} as Record<string, string>, reports, hair, angles, threadId: [...steps].reverse().find(step => step.threadId)?.threadId ?? null };
 }
