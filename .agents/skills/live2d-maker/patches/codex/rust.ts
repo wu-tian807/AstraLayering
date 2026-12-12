@@ -5,7 +5,7 @@ import { runCommand, watchOutput, type Command } from './process.ts';
 import { downloadBytes } from '../../shared/download.ts';
 import type { PreparationProgress, ReportPreparation } from '../../shared/preparation-progress.ts';
 
-export const rustVersion = '1.95.0';
+export const rustVersion = '1.99.1';
 export type RustToolchain = { cargo: string; prefix: string[]; env: NodeJS.ProcessEnv };
 type Services = { run?: Command; download?: (url: string) => Promise<Buffer>; temporaryDirectory: string; log?: string;
   platform?: NodeJS.Platform; arch?: string; report?: ReportPreparation };

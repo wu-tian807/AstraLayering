@@ -45,12 +45,17 @@ test('并发自动构建只运行一次，校验缓存，损坏后重建，失�
   const opts = {root: join(root, 'cache'), env: {PATH: 'fixture'}, progress() {}, building() { building++; }};
   const directory = join(opts.root, `${process.platform}-${process.arch}`);
   const previousKey = '1'.repeat(20), previous = join(directory, previousKey);
+  const oldWork = join(tmpdir(), 'al-' + createHash('sha256').update(previous).digest('hex').slice(0, 10));
+  await mkdir(oldWork);
+  t.after(() => rm(oldWork, { recursive: true, force: true }));
+  await writeFile(join(oldWork, 'partial'), 'interrupted build');
   await mkdir(previous, { recursive: true });
   await writeFile(join(previous, 'ready.json'), 'previous receipt');
   await assert.rejects(ensurePatchedCodex(opts, services), Error);
   const key = (await readdir(directory)).find(entry => entry !== previousKey)!;
   const cache = join(directory, key);
   assert.equal(await readFile(join(previous, 'ready.json'), 'utf8'), 'previous receipt');
+  assert.equal(await readFile(join(oldWork, 'partial'), 'utf8'), 'interrupted build');
   await assert.rejects(readFile(join(cache, 'ready.json')), {code: 'ENOENT'});
   assert.equal(await readFile(join(workspaces[0], 'target/dev-small/object'), 'utf8'), 'partial build');
   fail = false;
@@ -58,6 +63,7 @@ test('并发自动构建只运行一次，校验缓存，损坏后重建，失�
   // The waiting call is notified too: it can take as long as the build.
   assert.equal(results[0], results[1]); assert.equal(builds, 2); assert.equal(building, 3);
   assert.equal(workspaces[0], workspaces[1]);
+  await assert.rejects(readdir(oldWork), {code: 'ENOENT'});
   assert.deepEqual(await readdir(directory), [key]);
   await assert.rejects(readdir(workspaces[1]), {code: 'ENOENT'});
   assert.equal(relative(cache, results[0]), join('bin', process.platform === 'win32' ? 'codex.exe' : 'codex'));
@@ -77,13 +83,16 @@ test('并发自动构建只运行一次，校验缓存，损坏后重建，失�
   assert.equal(builds, 5);
   assert.equal(JSON.parse(await readFile(receiptPath, 'utf8')).version, codexVersion);
   await mkdir(previous);
+  await mkdir(oldWork);
   const release = await lockfile.lock(previous, { stale: 30_000 });
   try {
     assert.equal(await ensurePatchedCodex(opts, services), results[0]);
     assert.ok((await readdir(directory)).includes(previousKey));
+    assert.deepEqual(await readdir(oldWork), []);
   } finally { await release(); }
   assert.equal(await ensurePatchedCodex(opts, services), results[0]);
   assert.deepEqual(await readdir(directory), [key]);
+  await assert.rejects(readdir(oldWork), {code: 'ENOENT'});
   assert.equal(builds, 5);
   await writeFile(results[0], 'corrupted again');
   await assert.rejects(ensurePatchedCodex(opts, { ...services, companion: () => join(root, 'missing-host') }), Error);

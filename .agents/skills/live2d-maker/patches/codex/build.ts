@@ -12,7 +12,7 @@ import { runCommand, watchOutput, type Command } from './process.ts';
 import { withRust } from './rust.ts';
 import type { PreparationProgress, ReportPreparation } from '../../shared/preparation-progress.ts';
 
-export const codexCommit = '29eb79e9866b3262a777fdf8195c1b9e63684c91';
+export const codexCommit = '58a34cdec07973026e933ce8ee6d436df11d22b9';
 // building: called once before waiting for or running a build, which can take many minutes.
 type Options = { source?: string; jobs?: number; root?: string; env?: NodeJS.ProcessEnv; progress?: (message: string) => void; building?: () => void; report?: ReportPreparation };
 type Services = { run?: Command; rust?: typeof withRust; companion?: () => string; platform?: NodeJS.Platform };
@@ -87,14 +87,24 @@ async function companion(version: string): Promise<string> {
   return join(dirname(manifest), 'vendor', triple, 'bin', process.platform === 'win32' ? 'codex-code-mode-host.exe' : 'codex-code-mode-host');
 }
 
+// The short path is stable across retries and unique to the installation and build.
+const buildWorkspace = (root: string) => join(tmpdir(), 'al-' + sha256(Buffer.from(resolve(root))).slice(0, 10));
+
 async function removePreviousBuilds(directory: string, key: string, progress: (message: string) => void) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name === key || !/^[a-f0-9]{20}$/.test(entry.name)) continue;
     const previous = join(directory, entry.name);
     // Older installations lock each build separately.
     const release = await lockfile.lock(previous, { realpath: false, stale: 30_000 }).catch(() => undefined);
-    if (release) await rm(previous, { recursive: true, force: true, maxRetries: 3 }).finally(release)
-      .catch(error => progress(`Codex 旧缓存暂未清理（${previous}）：${String(error)}`));
+    if (!release) continue;
+    try {
+      // Interrupted builds can leave a much larger Cargo tree than the binary.
+      // Keep the old cache entry until its workspace is gone so a later run can retry.
+      await rm(buildWorkspace(previous), { recursive: true, force: true, maxRetries: 3 });
+      await rm(previous, { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      progress(`Codex 旧缓存暂未清理（${previous}）：${String(error)}`);
+    } finally { await release(); }
   }
 }
 
@@ -116,7 +126,7 @@ export async function ensurePatchedCodex(options: Options = {}, services: Servic
   const directory = join(options.root ?? join(workflowsDirectory, 'data', 'codex'), `${process.platform}-${process.arch}`);
   const root = join(directory, key);
   // Keep the same short path across interrupted downloads and Cargo builds.
-  const work = join(tmpdir(), 'al-' + sha256(Buffer.from(resolve(root))).slice(0, 10));
+  const work = buildWorkspace(root);
   const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
   const host = process.platform === 'win32' ? 'codex-code-mode-host.exe' : 'codex-code-mode-host';
   const output = join(root, 'bin'), executable = join(output, binary), receipt = join(root, 'ready.json');
@@ -232,6 +242,6 @@ export async function ensurePatchedCodex(options: Options = {}, services: Servic
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: { source: { type: 'string' }, jobs: { type: 'string', default: '4' }, help: { type: 'boolean' } } });
-  if (values.help) console.log('pnpm build:codex [--source <已有官方 Codex Git 仓库>] [--jobs 4]\n在系统临时目录构建，成品缓存于 data/codex/。需要 Git 和平台 C/C++ 编译工具，Rust 1.95.0 按需准备。');
+  if (values.help) console.log('pnpm build:codex [--source <已有官方 Codex Git 仓库>] [--jobs 4]\n在系统临时目录构建，成品缓存于 data/codex/。需要 Git 和平台 C/C++ 编译工具，Rust 1.99.1 按需准备。');
   else console.log(await ensurePatchedCodex({ source: values.source, jobs: Number(values.jobs) }));
 }

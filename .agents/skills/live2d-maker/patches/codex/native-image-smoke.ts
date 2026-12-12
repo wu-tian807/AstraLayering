@@ -109,7 +109,7 @@ try {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !Object.hasOwn(configuration, key) && !key.startsWith('layering_') && !key.startsWith('LAYERING_')));
     const settings = loadWorkflowEnvironment({ ...env, CODEX_HOME: home,
       custom_provider: 'true', provider_base_url: base + '/chat/v1', provider_api_key: 'chat-fixture',
-      part_simplify_image_model: protocol === 'openai' ? 'gpt-image-2.5-flare' : 'gemini-nano-banana-2.1',
+      default_image_model: protocol === 'openai' ? 'gpt-image-2.5-flare' : 'gemini-nano-banana-2.1',
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_base_url`]: base + (protocol === 'openai' ? '/images/v1' : '/images/v1beta'),
       [`${protocol === 'openai' ? 'openai' : 'google'}_image_api_key`]: 'image-fixture' }, directory);
     settings.codex.codexPathOverride = resolve(values.codex!);
@@ -121,7 +121,7 @@ try {
         const knowledge = stepKnowledge('raster-layering', 'step01');
         const tools = [{ name: 'krita', description: 'Local drawing fixture.', inputSchema: { type: 'object', properties: {}, additionalProperties: false },
           execute: async () => { painted++; return textResult('painted'); } },
-          ...['edit_groups', 'edit_occlusion'].map(name => ({
+          ...knowledge.toolNames('main').filter(name => name !== 'krita' && name !== 'imagegen').map(name => ({
             ...toolDefinition(name),
             execute: async () => assert.fail('unexpected tool invocation: ' + name),
           }))];
