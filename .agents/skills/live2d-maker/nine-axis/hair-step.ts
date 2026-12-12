@@ -16,13 +16,13 @@ import { safeTaskPath } from '../shared/task-paths.ts';
 import { hairRoundLabel, hairRounds, isYawRound, readHairState, type HairRound } from './hair-progress.ts';
 import { headPoseNames } from './angles-step.ts';
 
-function initialHairSnapshot(upstream: StepSnapshot): StepSnapshot {
+export function initialHeadXY(upstream: StepSnapshot, bindingId: string, source: string): StepSnapshot {
   const head = upstream.parameters.bindings.find(binding => binding.id === 'headXY' && binding.mode === 'primary');
-  if (!head || !upstream.vtube) throw Error('Step04 缺少 headXY 或鼠标映射。');
+  if (!head || !upstream.vtube) throw Error('上游缺少 headXY 或鼠标映射。');
   const axes = ['ParamAngleX', 'ParamAngleY'].map(parameterId => {
     const axis = head.axes.find(a => a.parameterId === parameterId);
     const spec = upstream.parameters.parameters.find(p => p.id === parameterId);
-    if (!axis || !spec) throw Error('Step04 缺少头部参数 ' + parameterId);
+    if (!axis || !spec) throw Error('上游缺少头部参数 ' + parameterId);
     return { ...axis, keys: [spec.min, spec.default, spec.max] };
   });
   const poses = Object.fromEntries(Object.values(headPoseNames).filter(p => p !== 'rest').map(p => [p, {}]));
@@ -31,11 +31,11 @@ function initialHairSnapshot(upstream: StepSnapshot): StepSnapshot {
     parameters: {
       ...upstream.parameters,
       bindings: [...upstream.parameters.bindings, {
-        id: hairBindingId, source: hairSource, mode: 'primary',
+        id: bindingId, source, mode: 'primary',
         axes, keyforms: { ...headPoseNames },
       }],
     },
-    forms: new Map([...upstream.forms, [hairSource, createFormGroup(hairSource, poses)]]),
+    forms: new Map([...upstream.forms, [source, createFormGroup(source, poses)]]),
   };
 }
 
@@ -46,7 +46,7 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
   const stage = headModels.stage(headHairStep), stepDir = join(taskRoot, stage.path);
   const { base, check, seed, repairTables, seedUpgrade } = await openSnapshotStage(taskRoot, stage, mapping,
     saved => verifyHeadMouseMapping(saved, mapping));
-  const expected = initialHairSnapshot(base);
+  const expected = initialHeadXY(base, hairBindingId, hairSource);
   const assertEdit = (next: StepSnapshot) => {
     check(next);
     if (!equalJson(next.parameters, expected.parameters)) throw Error('Step05 须沿用上游参数与头发二维绑定。');

@@ -58,7 +58,7 @@ export function createFitFormTool(context: RigToolContext) {
     if (completion) parts.add(completion.part);
     const { alpha, alphaParts } = await alphaOutlines(rig, parts, geometry, place, signal);
     const { overlays, correspondence } = traceOverlays(selected, traces, completion, geometry, place, size, alpha);
-    const shadows = await readShadowBindings(context.taskRoot);
+    const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
     const [model] = await renderRigFrames(rig, [{ params: args.params ?? {} }], selectedLayers(rig.snapshot), crop, size, signal, shadows);
     const images = await Promise.all([model.png, await alignedReference(reference, crop, size)]
       .map((input, i) => sharp(input).composite([{ input: overlays[i] }]).png().toBuffer()));
