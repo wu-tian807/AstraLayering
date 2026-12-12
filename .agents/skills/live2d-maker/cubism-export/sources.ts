@@ -16,8 +16,11 @@ import { savedLayerVisible } from '../nine-axis/materials.ts';
 import { layerPartName } from '../shared/layer-names.ts';
 import { parseXml } from '../shared/xml.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
-import { discoverRigSteps, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
+import { discoverRigSteps, isOfficialNineAxisStep, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
+import { facialRigSteps } from '../shared/facial-rig.ts';
+import { facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
+import { readInheritance } from '../facial-rig/inheritance.ts';
 
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
@@ -51,11 +54,50 @@ async function latestModel(root: string, paths: string[]) {
 }
 
 export async function readCubismSources(root: string, run: TaskRun) {
+  const discovered = await discoverRigSteps(root);
+  const officialUpstream = async () => {
+    for (const step of discovered) {
+      if (step === '.' || await isOfficialNineAxisStep(root, step, run.sections)) return step;
+    }
+  };
+  let staleFacial = false;
+  const usable = async (step: string) => {
+    if (step === '.') return true;
+    if (step.startsWith('facial-rig/')) {
+      if (step !== 'facial-rig/step06_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
+      const source = await facialSource(root);
+      if (!source?.inputVersion) return true;
+      const upstream = await officialUpstream();
+      if (upstream === undefined || source.step !== upstream || source.document !== await resolveStepKraPath(root, upstream)
+        || source.inputVersion !== await stepContentVersion(root, upstream, source.document)) {
+        staleFacial = true;
+        return false;
+      }
+      let previous: string | undefined;
+      for (const id of facialRigSteps) {
+        const current = posix.join('facial-rig', id);
+        const reusable = await sourceFile(root, posix.join(current, '.completed'))
+          && (!previous || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous));
+        if (!reusable) {
+          staleFacial = true;
+          return false;
+        }
+        previous = current;
+      }
+      const reportPath = await sourceFile(root, posix.join(step, 'validation.json'));
+      if (!reportPath) {
+        staleFacial = true;
+        return false;
+      }
+      const report = JSON.parse(await readFile(reportPath, 'utf8'));
+      staleFacial = report.stage !== 'all' || !!report.outputVersion && report.outputVersion !== await stepContentVersion(root, step);
+      return !staleFacial;
+    }
+    return isOfficialNineAxisStep(root, step, run.sections);
+  };
   let rigStep: string | undefined;
-  for (const step of await discoverRigSteps(root)) {
-    const headCompleted = step.startsWith('nine-axis/') && run.sections?.['nine-axis']?.status === 'completed'
-      && !headSnapshotSteps.some(id => step === 'nine-axis/' + id);
-    if (step === '.' || headCompleted || await sourceFile(root, posix.join(step, '.completed'))) {
+  for (const step of discovered) {
+    if (await usable(step)) {
       rigStep = step;
       break;
     }
@@ -107,6 +149,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const diagnostics: Diagnostic[] = [];
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });
+  if (staleFacial) add('FACIAL_RIG_STALE', '五官验收对应的上游或快照已变化，当前选用最近正式九轴模型');
   const names = Map.groupBy([...layers], ([, layer]) => layerPartName(layer.name ?? '').name);
   for (const model of [head, body]) for (const part of model?.parts ?? []) {
     if (part.material === 'transparent') continue;

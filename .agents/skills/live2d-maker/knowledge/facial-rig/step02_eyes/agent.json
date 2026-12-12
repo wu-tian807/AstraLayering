@@ -1,6 +1,10 @@
 {
   "main": {
-    "initial": ["prompts/眼部绑定.md"],
-    "tools": ["inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
+    "initial": ["prompts/眼部绑定.md", "prompts/左眼闭合.md"],
+    "then": [
+      { "id": "right", "prompts": ["prompts/眼部绑定.md", "prompts/右眼闭合.md"] },
+      { "id": "gaze", "prompts": ["prompts/眼部绑定.md", "prompts/视线.md"] }
+    ],
+    "tools": ["fit_facial_aperture", "review_facial_pose", "inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
   }
 }

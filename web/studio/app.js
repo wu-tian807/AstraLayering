@@ -11,6 +11,7 @@ import { ProjectionPanel } from './projection-panel.js';
 import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
+import { FacialPanel } from './facial-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { createVTubeMapper } from './deformer/index.js';
@@ -32,7 +33,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'head-nine-axis', 'rig'];
+const workspaces = ['mask', 'lighting', 'physics', 'head-nine-axis', 'facial', 'rig'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   value === 'nine-axis' ? 'head-nine-axis' : value === 'body-nine-axis' ? 'rig' : value;
@@ -55,7 +56,7 @@ const state = {
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, rig, motionPreview, layers;
+let surfaces, projections, rig, motionPreview, layers, facial;
 let projectionEditing = false;
 let plan = presentationPlan({});
 const headVisibility = new HeadVisibility();
@@ -396,7 +397,9 @@ function sync() {
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#head-nine-axis-workspace').hidden = state.workspace !== 'head-nine-axis';
+  $('#facial-workspace').hidden = state.workspace !== 'facial';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
+  facial?.sync(state.source?.project?.eyeProgress);
   syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
@@ -663,7 +666,8 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
+  if (state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'facial'
+    || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -691,7 +695,8 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const following = !!(state.followHead && ready && followInput.mapper);
-  rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis', !!motionPreview, following);
+  rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'facial',
+    !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
     state.workspace === 'physics',
@@ -823,6 +828,7 @@ rig = new RigPanel({
 });
 const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
 rig.physics = physics;
+facial = new FacialPanel({ rig, layers, onVisibilityChange: () => { sync(); requestStudioDraw(); } });
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
   shadowFailure = null;

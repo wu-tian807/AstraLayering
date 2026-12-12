@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "strength": { "type": "number", "minimum": 0.5, "maximum": 1.5 },
+    "revision": { "type": "string", "minLength": 1 },
+    "meeting": { "type": "number", "minimum": 0.5, "maximum": 0.95 }
+  },
+  "additionalProperties": false
+}

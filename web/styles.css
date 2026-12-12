@@ -232,6 +232,7 @@ button:disabled{opacity:.5;cursor:wait}.phase-mark.failed,.phase-mark.interrupte
 .artifact-images{display:flex;gap:6px;width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin}
 .artifact-images>.artifact-image{flex:0 0 180px}
 .artifact-images>.artifact-image:only-child{flex:1 0 0}
+.facial-intermediate-previews .artifact-images{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible}
 
 .flow-footnote{padding:8px 12px}
 

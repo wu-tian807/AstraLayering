@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { constants } from 'node:buffer';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { resolveGroup } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
@@ -6,7 +7,7 @@ import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
 import type { Bounds, Triangle } from './mesh-trim.ts';
 import { rigPhysics, type Parameter } from './physics-bake.ts';
-import type { Mode } from './poses.ts';
+import type { Deformer, Mode } from './poses.ts';
 import type { Diagnostic } from './sources.ts';
 
 export type BakeTarget = { mesh: Mesh; bounds: Bounds; paintBounds: Bounds; hidden: boolean; groupMask: boolean; anchor?: string };
@@ -30,18 +31,24 @@ function* samples(axes: SampleAxis[], depth = axes.length - 1, keys: number[] = 
 }
 
 export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[], mode: Mode) {
+  const deformers: Deformer[] = [];
+  const outputs = new Set(snapshot.physics?.groups.flatMap(group => group.outputs.map(output => output.param)));
   const specs = snapshot.parameters.parameters;
   const bindings = snapshot.parameters.bindings;
   const primaryIds = new Set(bindings.filter(track => track.mode === 'primary')
     .flatMap(track => track.axes.map(axis => axis.parameterId)));
   const blendIds = new Set(bindings.filter(track => track.mode === 'blend')
     .flatMap(track => track.axes.map(axis => axis.parameterId)));
+  // 多轴 blend（如嘴部开合 × 形状）需要保留二维组合，不能降维成单轴 BlendShape。
+  const multiAxisBlendIds = new Set(bindings.filter(track => track.mode === 'blend' && track.axes.length > 1)
+    .flatMap(track => track.axes.map(axis => axis.parameterId)));
   const parameters = specs.map((spec): Parameter => ({
     id: randomUUID(), runtime_id: spec.id, name: spec.name ?? spec.id,
     minimum: spec.min, maximum: spec.max, default_value: spec.default, repeat: spec.repeat,
     // Cubism BlendShapes use a neutral key at zero. An ordinary key grid can
     // retain the source parameter's nonzero default and its geometry.
-    kind: spec.default === 0 && blendIds.has(spec.id) && !primaryIds.has(spec.id) ? 'blend_shape' : undefined,
+    kind: spec.default === 0 && blendIds.has(spec.id) && !primaryIds.has(spec.id) && !multiAxisBlendIds.has(spec.id)
+      ? 'blend_shape' : undefined,
   }));
   const byParameter = new Map(parameters.map(parameter => [parameter.runtime_id, parameter]));
   const layers = new Map(snapshot.layers.map(layer => [layer.uuid, layer]));
@@ -75,9 +82,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     message: 'v3 变形树采样为 ArtMesh 关键形。关键形之间的插值与物理叠加可能有偏差。' });
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: 'v3 快照使用 ArtMesh 烘焙，Warp 拟合仅适用于旧版九轴模型。' });
-  if (bindings.some(track => track.mode === 'blend' && (track.axes.length > 1 || track.constraints?.length))) {
-    diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_COMBINATION',
-      message: '多轴 BlendShape 与约束按各参数分别采样，组合响应会有偏差。' });
+  if (bindings.some(track => track.mode === 'blend' && track.constraints?.length)) {
+    diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_CONSTRAINT',
+      message: 'BlendShape 约束按各参数分别采样，约束响应会有偏差。' });
   }
   if (blendAppearance) diagnostics.push({ severity: 'loss', code: 'RIG_V3_BLEND_APPEARANCE',
     message: 'BlendShape 导出只保留顶点位移，颜色、可见性、不透明度和顺序保留在普通参数关键形。' });
@@ -112,7 +119,9 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       const source = explicit.get(runtimeId) ?? axes;
       const keys = new Set(source.flatMap(axis => axis.keys));
       keys.add(parameter.default_value);
-      if (axes.some(axis => axis.outOfRange === 'disable')) {
+      // Core hides an ArtMesh outside its key table, even when the source
+      // binding clamps. Sample both endpoints through the source evaluator.
+      if (keys.size > 1 || axes.some(axis => axis.outOfRange === 'disable')) {
         keys.add(parameter.minimum);
         keys.add(parameter.maximum);
       }
@@ -163,13 +172,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         diagnostics.push({ severity: 'loss', code: 'RIG_V3_STATIC_GROUP_MASK', objectId: id,
           message: `${mesh.name} 的跟随图层没有可用贴图，组蒙版将固定在原位。` });
       }
-      const primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
-      const keyCount = primary.reduce((product, axis) => product * axis.keys.length, 1);
-      if (keyCount > 4096) {
-        diagnostics.push({ severity: 'blocker', code: 'RIG_V3_KEYFORM_LIMIT', objectId: id,
-          message: `${mesh.name} 需要 ${keyCount} 个组合关键形，超过导出器单网格的 4096 个采样上限` });
-        continue;
-      }
+      let primary = axes.filter(axis => axis.parameter.kind !== 'blend_shape');
       // The KRA metadata is sufficient for the policy check. Actual texture
       // bounds and vertex keyforms are evaluated only for an accepted export.
       if (!materialized) continue;
@@ -179,13 +182,64 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
       mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
         [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
+      // Keep each connected physics grid intact. Independent grids compose through
+      // parent warps instead of multiplying their key counts into the head grid.
+      let project = positions;
+      const driven = primary.filter(a => outputs.has(a.parameter.runtime_id));
+      if (driven.length > 1 && !groupMask &&
+          primary.every(a => a.parameter.default_value === 0) && driven.some(a => multiAxisBlendIds.has(a.parameter.runtime_id))) {
+        const groups = driven.map(a => [a]);
+        for (const track of relevantTracks(id)) {
+          const ids = new Set(track.axes.map(a => a.parameterId));
+          const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
+          if (!touched.length) continue;
+          if (track.axes.some(a => !outputs.has(a.parameterId))) {
+            groups.length = 0;
+            break;
+          }
+          for (const other of touched.slice(1)) {
+            touched[0].push(...other);
+            groups.splice(groups.indexOf(other), 1);
+          }
+        }
+        const columns = neutral.uvs.indexOf(1) / 2;
+        const rows = mesh.vertices.length / (columns + 1) - 1;
+        // Warp child coordinates are normalized in the parent's regular rest grid.
+        const regular = columns > 0 && rows > 0 && Number.isInteger(rows) && mesh.vertices.every(([x, y], i) =>
+          Math.abs(x + width / 2 - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
+          Math.abs(height / 2 - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
+        if (groups.length && regular) {
+          const outer = primary.filter(a => !driven.includes(a));
+          primary = groups.pop()!;
+          for (const grid of [outer, ...groups]) {
+            if (!grid.length) continue;
+            const warpId = randomUUID(), toParent = project;
+            const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
+            for (const form of forms) {
+              enqueue(grid.map((a, i) => [a.parameter.runtime_id, form.keys[i]]), frame => {
+                form.positions = toParent(geometry(frame));
+              });
+            }
+            deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' ' + grid[0].parameter.runtime_id,
+              kind: 'warp', columns, rows, partId: mesh.partId, parentId: mesh.parentId, forms,
+              axes: grid.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) });
+            mesh.parentId = warpId;
+            project = drawable => Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
+              [(drawable.positions[2 * i] - px) / pw, (drawable.positions[2 * i + 1] - py) / ph]);
+          }
+          mesh.vertices = project(neutral);
+        }
+      }
       mesh.axes = primary.map(axis => ({ parameter: axis.parameter.id, keys: axis.keys }));
       if (primary.length) {
+        // Even the shortest JSON coordinate pair "[0,0]" needs five characters.
+        const minChars = primary.reduce((n, axis) => n * axis.keys.length, mesh.vertices.length * 5);
+        if (minChars > constants.MAX_STRING_LENGTH) throw Error(`${mesh.name} 的关键形超过 Node.js 单个 JSON 字符串容量`);
         mesh.forms = Array.from(samples(primary), keys => ({ keys, positions: [] }));
         for (const form of mesh.forms) {
           enqueue(primary.map((axis, index) => [axis.parameter.runtime_id, form.keys[index]]), frame => {
             if (rest) Object.assign(form, appearance(frame.get(id)!));
-            form.positions = positions(geometry(frame));
+            form.positions = project(geometry(frame));
           });
         }
       }
@@ -193,7 +247,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         const morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [] as Vec2[][] };
         mesh.morphs.push(morph);
         keys.forEach((value, index) => enqueue([[parameter.runtime_id, value]], frame => {
-          morph.positions[index] = positions(geometry(frame)).map(([x, y], vertex) =>
+          morph.positions[index] = project(geometry(frame)).map(([x, y], vertex) =>
             [x - mesh.vertices[vertex][0], y - mesh.vertices[vertex][1]]);
         }));
       }
@@ -206,5 +260,5 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       mesh.morphs = mesh.morphs.filter(morph => morph.positions.some(points => points.some(([x, y]) => x !== 0 || y !== 0)));
     }
   }
-  return { parameters, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
+  return { parameters, deformers, layers, maskSources, animatedVisibility, bake, physics: rigPhysics(snapshot.physics, parameters) };
 }

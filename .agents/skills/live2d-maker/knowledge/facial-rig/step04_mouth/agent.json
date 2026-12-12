@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/嘴部绑定.md"],
-    "tools": ["inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
+    "tools": ["fit_facial_aperture", "review_facial_pose", "inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
   }
 }

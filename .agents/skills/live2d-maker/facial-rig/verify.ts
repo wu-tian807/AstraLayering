@@ -1,12 +1,12 @@
-import { evaluateRig } from '../shared/deformer/evaluate.js';
+import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { resolveGroup } from '../shared/deformer/mutate.js';
 import {
-  assertFacialContract, facialBindingsForStage, type FacialBindingPlan, type FacialRigStage,
+  assertFacialContract, facialBindingsForStage, facialMouthRest, type FacialBindingPlan, type FacialRigStage,
 } from '../shared/facial-rig.ts';
-import type { NodePoseForm, StepSnapshot } from '../shared/deformer/types.js';
+import type { EvaluatedDrawable, NodePoseForm, StepSnapshot } from '../shared/deformer/types.js';
 
 /** 验收诊断；warning 不阻断，error 由调用方转为检查失败。 */
-export type FacialDiagnostic = { severity: 'info' | 'warning'; code: string; message: string; objectId?: string };
+export type FacialDiagnostic = { severity: 'info' | 'warning' | 'error'; code: string; message: string; objectId?: string };
 
 /** 单条绑定的制作与效果记录。 */
 export type FacialBindingReport = {
@@ -57,7 +57,10 @@ function affectedLayers(snapshot: StepSnapshot, targets: Iterable<string>): Set<
     children.set(parent, list);
   };
   for (const def of snapshot.deformers.deformers) link(def.parent, def.id);
-  for (const layer of snapshot.layers) link(layer.parentUuid, layer.uuid);
+  for (const layer of snapshot.layers) {
+    link(layer.parentUuid, layer.uuid);
+    link(snapshot.deformers.parents?.[layer.uuid] ?? null, layer.uuid);
+  }
   const layers = new Set(snapshot.layers.map(layer => layer.uuid));
   const visited = new Set<string>(), stack = [...targets], result = new Set<string>();
   while (stack.length) {
@@ -70,22 +73,36 @@ function affectedLayers(snapshot: StepSnapshot, targets: Iterable<string>): Set<
   return result;
 }
 
-/** 在给定参数下按图层收集顶点坐标。 */
-function positionsAt(snapshot: StepSnapshot, params: Record<string, number>): Map<string, Float32Array> {
-  const frame = evaluateRig(snapshot, params, { applyPhysics: false, includeHiddenGeometry: true });
-  return new Map(frame.drawables.map(drawable => [drawable.id, drawable.positions]));
+type Frame = ReadonlyMap<string, EvaluatedDrawable>;
+
+function frameAt(evaluator: ReturnType<typeof createRigEvaluator>, params: Record<string, number>): Frame {
+  const frame = evaluator.evaluate(params, { applyPhysics: false, includeHiddenGeometry: true });
+  return new Map(frame.drawables.map(drawable => [drawable.id, drawable]));
 }
 
 /** 比较同一组图层在两个姿态下的最大顶点位移。 */
-function maxDelta(a: Map<string, Float32Array>, b: Map<string, Float32Array>, ids: ReadonlySet<string>): number {
+function maxDelta(a: Frame, b: Frame, ids: ReadonlySet<string>): number {
   let max = 0;
   for (const id of ids) {
-    const left = a.get(id), right = b.get(id);
+    const left = a.get(id)?.positions, right = b.get(id)?.positions;
     if (!left || !right) continue;
     const length = Math.min(left.length, right.length);
     for (let i = 0; i < length; i++) max = Math.max(max, Math.abs(left[i] - right[i]));
   }
   return max;
+}
+
+/** Check opacity while the eye is still open. Shape and lash contact are checked in the render. */
+function checkBlinkOpacity(snapshot: StepSnapshot, plan: FacialBindingPlan, ids: ReadonlySet<string>,
+  rest: Frame, frame: Frame, open: number) {
+  for (const layer of snapshot.layers) {
+    if (!ids.has(layer.uuid) || !/iris|sclera|pupil|虹膜|眼白|瞳孔/i.test(layer.name)) continue;
+    const original = rest.get(layer.uuid), current = frame.get(layer.uuid);
+    if (!original?.visible || original.opacity <= 0) continue;
+    if (!current?.visible || current.opacity < original.opacity * 0.9) {
+      throw Error(`${plan.label}在开合值 ${open} 时让 ${layer.name} 淡出。请用眼睑与开口裁切遮住眼内素材，保留仍可见区域的不透明度。`);
+    }
+  }
 }
 
 /** 由 keyform 下标元组构造参数取值。 */
@@ -97,7 +114,8 @@ function parametersFor(plan: FacialBindingPlan, tuple: readonly number[]): Recor
  * 逐条绑定比较极值姿态与默认姿态，返回每个姿势的顶点位移。
  * @throws 当姿势缺少几何、目标为空或数值不收敛时
  */
-function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan): FacialBindingReport {
+function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan, rest: Frame,
+  getFrame: (params: Record<string, number>) => Frame): FacialBindingReport {
   const group = resolveGroup(snapshot.forms, plan.source);
   const authored = plan.poses.filter(pose =>
     Object.values(group.poses[pose] ?? {}).some(form => poseHasGeometry(form)));
@@ -109,43 +127,22 @@ function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan): FacialB
   if (!targets.size) throw Error(`${plan.label}（${plan.id}）没有绑定任何变形器或图层`);
   const ids = affectedLayers(snapshot, targets);
   if (!ids.size) throw Error(`${plan.label}（${plan.id}）的目标节点没有可渲染图层`);
-  const rest = positionsAt(snapshot, {});
   const effects: Record<string, number> = {};
   for (const [slot, pose] of Object.entries(plan.keyforms)) {
     if (pose === 'rest') continue;
     const tuple = slot.split(',').map(Number);
-    const delta = maxDelta(rest, positionsAt(snapshot, parametersFor(plan, tuple)), ids);
+    const delta = maxDelta(rest, getFrame(parametersFor(plan, tuple)), ids);
     effects[pose] = delta;
     if (delta <= EPSILON) {
       throw Error(`${plan.label}（${plan.id}）的姿势 ${pose} 在参数 ${JSON.stringify(parametersFor(plan, tuple))} 下没有可测量的形变`);
     }
   }
-  return { id: plan.id, poses: [...plan.poses], authored, effects };
-}
-
-/**
- * 校验嘴部二维组合与“开合 + 形状”分别叠加的差异。
- * Cubism 的 BlendShape 导出会按参数分别采样，这里提前量化组合偏差。
- */
-function mouthCombinationDiagnostic(snapshot: StepSnapshot): FacialDiagnostic[] {
-  const plan = facialBindingsForStage('mouth')[0];
-  const ids = affectedLayers(snapshot, bindingTargets(snapshot, plan));
-  if (!ids.size) return [];
-  const base = positionsAt(snapshot, {});
-  const open = positionsAt(snapshot, { ParamMouthOpenY: 1, ParamMouthForm: 0 });
-  const smile = positionsAt(snapshot, { ParamMouthOpenY: 0, ParamMouthForm: 1 });
-  const both = positionsAt(snapshot, { ParamMouthOpenY: 1, ParamMouthForm: 1 });
-  let max = 0;
-  for (const id of ids) {
-    const a = base.get(id), b = open.get(id), c = smile.get(id), d = both.get(id);
-    if (!a || !b || !c || !d) continue;
-    for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(d[i] - (b[i] + c[i] - a[i])));
+  if (plan.id === 'eye-l-open' || plan.id === 'eye-r-open') {
+    for (const open of [0.25, 0.5, 0.75]) {
+      checkBlinkOpacity(snapshot, plan, ids, rest, getFrame({ [plan.axes[0].parameterId]: open }), open);
+    }
   }
-  return max > 1
-    ? [{
-      severity: 'warning', code: 'FACIAL_MOUTH_COMBINATION',
-      message: `微笑张嘴组合与“开合＋形状”分别叠加存在 ${max.toFixed(2)} px 偏差；导出为 BlendShape 时会按参数分开采样，请在 Cubism 中复核该象限。`,
-    }] : [];
+  return { id: plan.id, poses: [...plan.poses], authored, effects };
 }
 
 /**
@@ -154,13 +151,14 @@ function mouthCombinationDiagnostic(snapshot: StepSnapshot): FacialDiagnostic[] 
  * @param stage preparation 只检查契约，其余阶段同时检查对应部位的形变
  * @returns 可写入 validation.json 的报告
  */
-export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 'all'): FacialRigReport {
+export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 'all',
+  plans = facialBindingsForStage(stage, facialMouthRest(snapshot))): FacialRigReport {
   assertFacialContract(snapshot);
   const diagnostics: FacialDiagnostic[] = [];
-  const bindings = stage === 'preparation' ? [] : facialBindingsForStage(stage).map(plan => verifyBinding(snapshot, plan));
-  if (stage !== 'preparation' && facialBindingsForStage(stage).some(plan => plan.stage === 'mouth')) {
-    diagnostics.push(...mouthCombinationDiagnostic(snapshot));
-  }
+  const evaluator = plans.length ? createRigEvaluator(snapshot) : undefined;
+  const getFrame = (params: Record<string, number>): Frame => evaluator ? frameAt(evaluator, params) : new Map();
+  const rest = getFrame({});
+  const bindings = plans.map(plan => verifyBinding(snapshot, plan, rest, getFrame));
   return {
     stage,
     parameters: snapshot.parameters.parameters
@@ -169,4 +167,25 @@ export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 
     bindings,
     diagnostics,
   };
+}
+
+/** Add tracking only for outputs without a user-defined mapping. */
+export function facialTracking(snapshot: StepSnapshot) {
+  const document = snapshot.vtube ?? { Version: '1.0', ParameterSettings: [] };
+  const settings = [...document.ParameterSettings];
+  const channels = [
+    ['EyeOpenLeft', 'ParamEyeLOpen', 0, 0], ['EyeOpenRight', 'ParamEyeROpen', 0, 0],
+    ['EyeLeftX', 'ParamEyeBallX', -1, -1], ['EyeLeftY', 'ParamEyeBallY', -1, -1],
+    ['BrowLeftY', 'ParamBrowLY', 0, -1], ['BrowRightY', 'ParamBrowRY', 0, -1],
+    ['MouthOpen', 'ParamMouthOpenY', 0, 0], ['MouthSmile', 'ParamMouthForm', 0, 0],
+    ['MouthSmile', 'ParamEyeLSmile', 0, 0], ['MouthSmile', 'ParamEyeRSmile', 0, 0],
+  ] as const;
+  for (const [input, output, inputMin, outputMin] of channels) {
+    if (settings.some(setting => setting.OutputLive2D === output)) continue;
+    settings.push({
+      Name: output, Input: input, OutputLive2D: output, InputRangeLower: inputMin, InputRangeUpper: 1,
+      OutputRangeLower: outputMin, OutputRangeUpper: 1, ClampInput: true, ClampOutput: true, Smoothing: 2,
+    });
+  }
+  return { ...document, ParameterSettings: settings };
 }

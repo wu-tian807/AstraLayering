@@ -1,4 +1,4 @@
-import { processFileList } from './process-files.js';
+import { facialStepPreviews, processFileList } from './process-files.js';
 import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
@@ -377,12 +377,15 @@ function rasterItems(index, stepId) {
  }
  return files;
 }
+function intermediatePreviews(index, stepId) {
+ return stages[index].id==='facial-rig'?facialStepPreviews(data.files,stepId,data.fileVersions):[];
+}
 function kraPreviewPanel(index) {
  if(!hasKraPreview(index))return '';
  const record=latestKraPreview(data.sections[index]?.previews);
  const step=record&&sectionSteps[index].find(step=>step.id===record.stepId);
  const sourceTitle=stages[index].id==='shadow'?'Live2D 蒙版':step?.title||record?.stepId;
- return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}${stages[index].id==='facial-rig'?`<a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a>`:''}</section>`;
+ return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}${stages[index].id==='facial-rig'?`<a href="./studio?${new URLSearchParams({project:state.name,workspace:'facial'})}">${icon('eye')}打开模型工作台</a>`:''}</section>`;
 }
 function reportEvidence(index, stepId) {
  const report=data.sections[index]?.reports?.[stepId];
@@ -430,6 +433,7 @@ function stepNode(index,step,nested=false) {
  ${context}
  ${index===0&&step.id==='subject'?subjectPanel():''}
  ${reportEvidence(index,step.id)}
+ ${artifacts(intermediatePreviews(index,step.id),index,step.id,'facial-intermediate-previews')}
  ${artifacts(stages[index].id==='shadow'?[...rasterItems(index,step.id),...shadowInspectionArtifacts(data.files)]:rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
  ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
@@ -478,7 +482,9 @@ function processArtifacts(index, step) {
  if(!directory)return '';
  const prefix=directory+'/';
  const known=new Set([...Object.values(stepArtifacts[index]).flat(),...shadowInspectionArtifacts(data.files)].map(item=>item.path));
- const roots=[directory+'/workspace'];
+ const facial=stages[index].id==='facial-rig';
+ if(facial)for(const item of intermediatePreviews(index,step.id))known.add(item.path);
+ const roots=facial?[directory+'/workspace',directory+'/observations']:[directory+'/workspace'];
  const filtered=data.files.filter(path=>path.startsWith(prefix)&&!known.has(path)
   && (roots.some(root=>path.startsWith(root+'/'))||!path.includes('/agents/')&&!/(?:^|\/)(?:prompt\.md|[^/]+\.prompt\.txt|(?:[^/]+\.)?result\.json|attempts\.jsonl|events\.jsonl|error\.txt)$/.test(path)));
  const items=filtered.filter(path=>roots.some(root=>path.startsWith(root+'/')));
@@ -486,7 +492,7 @@ function processArtifacts(index, step) {
  const reports=data.sections[index]?.reports||{}, own=reportEvidence(index,step.id)?reports[step.id].images.map(image=>image.path):[];
  const cited=new Set(Object.values(reports).flatMap(report=>report.images.map(image=>image.path)).filter(path=>!own.includes(path)));
  const deliveries=filtered.filter(path=>!items.includes(path)&&cited.has(path));
- const listing=processFileList(items,roots,data.fileVersions);
+ const listing=processFileList(items,facial?[directory]:roots,data.fileVersions);
  const render=paths=>artifacts(paths.map(path=>({path,label:path.split('/').at(-1),kind:/\.(png|jpe?g|webp|svg|kra)$/i.test(path)?'image':/\.mp4$/i.test(path)?'video':'file'})),index,step.id,'process-artifacts');
  const extra=deliveries.length?`<details class="process-files delivery-files" data-details="delivery:${index}:${step.id}"><summary>${deliveries.length} 个补充产物</summary>${render(deliveries)}</details>`:'';
  return extra+(items.length?`<details class="process-files" data-details="process:${index}:${step.id}"><summary>${listing.total} 个过程文件${listing.shown<listing.total?` · 显示 ${listing.shown} 个（按目录平分）`:''}</summary>${listing.folders.map(({folder,total,files})=>`<details class="process-group" data-details="process-folder:${index}:${step.id}:${esc(folder)}"><summary>${esc(folder||'workspace 根目录')} <small>${total} 个${files.length<total?` · 显示最新 ${files.length} 个`:''}</small></summary>${render(files)}</details>`).join('')}</details>`:'');

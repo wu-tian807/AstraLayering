@@ -117,6 +117,43 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(cmoRead.blendShapes, 2);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
   assert.ok(moc.bytes.length);
+
+  // 65 authored head keys plus the clamped minimum, each with 9 × 9 physics keys.
+  const layered = structuredClone(sources.rig);
+  const [turn, sway] = layered.parameters.bindings;
+  const keys = Array.from({ length: 65 }, (_, i) => i * 25 / 64);
+  turn.axes[0].keys = keys;
+  turn.axes[0].outOfRange = 'clamp';
+  turn.keyforms = Object.fromEntries(keys.map((_, i) => [i, i ? 'turn' : 'rest']));
+  layered.parameters.parameters[1].default = 0;
+  layered.physics!.groups[0].outputs.push({ ...layered.physics!.groups[0].outputs[0], param: 'ParamHairLift' });
+  const values = [-2, -1, 0, 1, 2, 3, 4, 5, 6];
+  layered.parameters.bindings = [turn, {
+    id: sway.id, mode: 'blend', source: 'motion',
+    axes: ['ParamHairSway', 'ParamHairLift'].map(parameterId => ({ parameterId, keys: values })),
+    keyforms: Object.fromEntries(values.flatMap((x, i) => values.map((y, j) =>
+      [i + ',' + j, x && y ? 'right' : 'rest']))),
+  }];
+  const grouped = prepareRigPoses(layered, [], 'hybrid');
+  const child = { ...hairMesh, parentId: '', morphs: [] };
+  grouped.bake(new Map([[hair, { mesh: child, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), true);
+  assert.equal(grouped.deformers.length, 1);
+  assert.equal(child.parentId, grouped.deformers[0].id);
+  assert.equal(grouped.deformers[0].forms.length, 66);
+  assert.equal(grouped.deformers[0].axes[0].keys[0], -30);
+  const warp = grouped.deformers[0];
+  assert.ok(warp.kind === 'warp');
+  assert.deepEqual(warp.forms[0].positions, warp.forms[1].positions);
+  assert.equal(child.forms.length, 81);
+  assert.deepEqual(child.forms.at(-1)!.positions[0], [5 / 64, 0]);
+  // Without a physics boundary the same grid must remain fully materialized.
+  const flat = prepareRigPoses({ ...layered, physics: undefined }, [], 'bake');
+  const unparented = { ...hairMesh, parentId: '', morphs: [] };
+  flat.bake(new Map([[hair, { mesh: unparented, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), true);
+  assert.equal(unparented.forms.length, 5346);
+  assert.deepEqual(unparented.forms.at(-1)!.positions[0], [-23, 32]);
 });
 
 test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [0, 1000]', async t => {

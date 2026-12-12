@@ -419,7 +419,7 @@ export async function buildCubismIR(
     for (const form of item.keyforms) form.opacity = 0;
   });
   if (!meshes.length) diagnostics.push({ severity: 'blocker', code: 'NO_PAINT', message: 'KRA 没有可导出的有效绘制图层' });
-  const hasFit = material ? poses.deformers.some(deformer => deformer.kind === 'warp') : paints.some(paint => {
+  const hasFit = material ? (rig?.deformers ?? poses.deformers).some(deformer => deformer.kind === 'warp') : paints.some(paint => {
     const motion = paint.motion ?? paint.caster;
     return motion && poses.wantsWarp(motion, motion.kind === 'head'
       && Boolean(physics?.affects(paint.motion?.node.id ?? paint.id, paint.caster?.node.id)));
@@ -428,6 +428,6 @@ export async function buildCubismIR(
     diagnostics.push({ severity: 'loss', code: 'WARP_FITTED', message: 'Warp 通过采样格拟合，连续区间和原生插值可有偏差' });
   }
   return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params, parts, offscreens,
-    assets, meshes, deformers: poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
+    assets, meshes, deformers: rig?.deformers ?? poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
   pngs, physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics };
 }

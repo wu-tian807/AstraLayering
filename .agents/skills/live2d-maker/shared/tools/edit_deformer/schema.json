@@ -26,6 +26,9 @@
             "$ref": "#/$defs/set_layer_override"
           },
           {
+            "$ref": "#/$defs/insert_keyform"
+          },
+          {
             "$ref": "#/$defs/set_glue"
           },
           {
@@ -47,6 +50,17 @@
     "operations"
   ],
   "$defs": {
+    "insert_keyform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": { "type": "string", "enum": ["insert_keyform"] },
+        "bindingId": { "type": "string", "minLength": 1 },
+        "axisIndex": { "type": "integer", "minimum": 0 },
+        "value": { "type": "number" }
+      },
+      "required": ["op", "bindingId", "axisIndex", "value"]
+    },
     "create_warp": {
       "type": "object",
       "additionalProperties": false,

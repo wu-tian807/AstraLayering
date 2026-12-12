@@ -1,4 +1,4 @@
-import { processFileList } from '../process-files.js';
+import { facialStepPreviews, processFileList } from '../process-files.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -148,6 +148,20 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   assert.equal(render('shadow', mask, files.slice(0, 2), stepArtifacts[5]), '');
   const raster = render('raster-layering', sectionSteps[1][0], ['raster-layering/step01/workspace/draft.png'], stepArtifacts[1]);
   assert.match(raster, /<details/); assert.match(raster, /raster-layering\/step01\/workspace\/draft\.png/);
+});
+
+test('五官步骤按轮展示最新对照图，有旧预览的任务也能展示', () => {
+  const root = 'facial-rig/step02_eyes/';
+  const old = root + 'observations/initial-facial-review-aaaaaaaaaaaa.png';
+  const current = root + 'observations/initial-facial-review-bbbbbbbbbbbb.png';
+  const right = root + 'observations/right-facial-review.png';
+  const draft = root + 'workspace/views/rig-edit.png';
+  const mouth = 'facial-rig/step04_mouth/observations/initial-facial-review.png';
+  const versions = { [old]: '10:1024', [current]: '20:512', [draft]: '30:512' };
+  const previews = facialStepPreviews([draft, right, old, mouth, current], 'step02_eyes', versions);
+  assert.deepEqual(previews.map(item => item.path), [current, right]);
+  assert.deepEqual(facialStepPreviews([mouth, draft], 'step02_eyes', versions).map(item => item.path), [draft]);
+  assert.deepEqual(facialStepPreviews([mouth, root + 'workspace/other/internal.png'], 'step02_eyes'), []);
 });
 
 test('任务的执行范围与可选贴图决定总览和画布的阶段可见性', () => {

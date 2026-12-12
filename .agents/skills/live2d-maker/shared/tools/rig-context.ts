@@ -13,9 +13,14 @@ export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   writableForms?: readonly string[];
+  inspection?: { targets: readonly string[]; sources: readonly string[] };
+  latticeJacobianFloors?: ReadonlyMap<string, number>;
+  inlinePreview?: boolean;
+  compactEditResults?: boolean;
   upstream?: StepSnapshot;
   policy?: StepPolicy;
   assertEdit?: (snapshot: StepSnapshot) => void;
+  reviewEdit?: (current: Awaited<ReturnType<typeof readRig>>, next: StepSnapshot) => Promise<void>;
 }
 
 function canonical(value: unknown): string {
@@ -71,15 +76,16 @@ export function readRig(context: RigToolContext) {
 }
 
 export function editRig<T extends object>(context: RigToolContext, revision: string, signal: AbortSignal,
-  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: StepSnapshot; result: T }) {
+  edit: (rig: Awaited<ReturnType<typeof readRig>>) => { snapshot: StepSnapshot; result: T } | Promise<{ snapshot: StepSnapshot; result: T }>) {
   if (typeof revision !== 'string' || !revision) throw Error('An inspected rig revision is required');
   return withRigLock(context, async () => {
     signal.throwIfAborted();
     const rig = await loadRig(context);
     if (revision !== rig.revision) throw Error('Stale rig revision; call inspect_rig and retry');
-    const { snapshot, result } = edit(rig);
+    const { snapshot, result } = await edit(rig);
     const checked = validateSnapshot(snapshot);
     context.assertEdit?.(checked);
+    await context.reviewEdit?.(rig, checked);
     // Detect external artwork or snapshot saves before publishing.
     if ((await loadRig(context)).revision !== revision) throw Error('Stale rig revision; artwork or snapshot changed during the edit');
     signal.throwIfAborted();

@@ -1,0 +1,1 @@
+Render every required review pose for the current round at one fixed crop. The result includes the sheet, its location and any measured defects. Repeating the call on the same snapshot reuses the sheet. Use `view_rig` for an additional detail only when the fixed sheet leaves a specific issue unresolved.

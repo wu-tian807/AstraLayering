@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -21,6 +21,8 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
   const { canvas, layers } = parseKraCatalog(await readFile(join(root, upstream, 'character.kra')));
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
 
+  await assert.rejects(() => discoverFacialUpstream(root), /尚未完成/);
+  await writeFile(join(root, 'nine-axis/step03_angles/.completed'), '');
   assert.equal(await discoverFacialUpstream(root), upstream);
 
   const step = 'facial-rig/step01_preparation';
@@ -32,11 +34,14 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
   const source = JSON.parse(await readFile(join(root, step, 'source.json'), 'utf8'));
   assert.equal(source.step, upstream);
   assert.equal(source.document, `${upstream}/character.kra`);
+  assert.match(source.inputVersion, /^[a-f0-9]{64}$/);
   const manifest = JSON.parse(await readFile(join(root, step, 'facial_parts_manifest.json'), 'utf8'));
   assert.equal(manifest.step, upstream);
 
   // 再次执行保留已有快照且不重复追加参数。
+  await rm(join(root, step, 'facial_parts_manifest.json'));
   const repeated = await prepareFacialRig(root, step, upstream);
+  assert.deepEqual(JSON.parse(await readFile(join(root, step, 'facial_parts_manifest.json'), 'utf8')), manifest);
   assert.equal(repeated.parameters.parameters.length, 16);
   assert.deepEqual(seedFacialRig(repeated), repeated);
 });

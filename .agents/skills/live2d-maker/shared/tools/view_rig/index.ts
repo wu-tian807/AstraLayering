@@ -59,7 +59,7 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
 }
 
 export function createViewRigTool(context: RigToolContext) {
-  return rigTool<Args>('view_rig', async (args, signal) => {
+  const tool = rigTool<Args>('view_rig', async (args, signal) => {
     const { frames, mode = 'color' } = args;
     if (!Array.isArray(frames) || frames.length < 1 || frames.length > 16 ||
       frames.some(frame => !frame || !frame.params || typeof frame.params !== 'object' || Array.isArray(frame.params) ||
@@ -93,4 +93,19 @@ export function createViewRigTool(context: RigToolContext) {
     const savedPath = await savePreview(context, sheet, args.output, 'rig', signal);
     return { revision: rig.revision, savedPath, crop, size, mode, selection, frames: metadata, reference: reference?.path };
   });
+  if (!context.inlinePreview) return tool;
+  return {
+    ...tool,
+    async execute(value: unknown, signal: AbortSignal) {
+      const result = await tool.execute(value, signal);
+      const metadata = result.contentItems[0];
+      if (metadata?.type === 'inputText') {
+        const { savedPath } = JSON.parse(metadata.text) as { savedPath: string };
+        const preview = await sharp(savedPath).resize(1536, 1536, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+        signal.throwIfAborted();
+        result.contentItems.push({ type: 'inputImage', imageUrl: `data:image/png;base64,${preview.toString('base64')}` });
+      }
+      return result;
+    },
+  };
 }

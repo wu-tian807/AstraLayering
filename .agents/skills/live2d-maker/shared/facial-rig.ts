@@ -4,6 +4,12 @@ import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from 
 /** 五官绑定的独立 section 标识。 */
 export const facialRigSection = 'facial-rig' as const;
 
+export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
+  initial: ['eye-l-open'],
+  right: ['eye-r-open'],
+  gaze: ['eye-ball-x', 'eye-ball-y'],
+};
+
 /** 五官绑定的步骤顺序：准备、眼、眉、嘴、笑眼、验收。 */
 export const facialRigSteps = [
   'step01_preparation',
@@ -155,8 +161,54 @@ export const facialBindingPlans: readonly FacialBindingPlan[] = [
 ];
 
 /** 按阶段返回需要完成的绑定。 */
-export function facialBindingsForStage(stage: FacialRigStage): readonly FacialBindingPlan[] {
-  return stage === 'all' ? facialBindingPlans : facialBindingPlans.filter(plan => plan.stage === stage);
+export function facialMouthRest(snapshot: StepSnapshot): number {
+  return snapshot.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default ?? 0;
+}
+
+function plansWithMouthRest(mouthRest: number): readonly FacialBindingPlan[] {
+  if (mouthRest === 0) return facialBindingPlans;
+  if (!Number.isFinite(mouthRest) || mouthRest <= 0 || mouthRest >= 1) throw Error('嘴部中性开合须为 0 或介于 0 与 1 之间');
+  return facialBindingPlans.map(plan => plan.stage === 'mouth' ? {
+    ...plan,
+    axes: [signedAxis('ParamMouthOpenY', [0, mouthRest, 1]), plan.axes[1]],
+    keyforms: {
+      '0,0': 'mouth-closed-frown', '0,1': 'mouth-closed-neutral', '0,2': 'mouth-closed-smile',
+      '1,0': 'mouth-neutral-frown', '1,1': 'rest', '1,2': 'mouth-neutral-smile',
+      '2,0': 'mouth-open-frown', '2,1': 'mouth-open-natural', '2,2': 'mouth-open-smile',
+    },
+    poses: [...plan.poses, 'mouth-closed-neutral', 'mouth-neutral-frown', 'mouth-neutral-smile'],
+  } : plan);
+}
+
+export function facialBindingsForStage(stage: FacialRigStage, mouthRest = 0): readonly FacialBindingPlan[] {
+  const plans = plansWithMouthRest(mouthRest);
+  return stage === 'all' ? plans : plans.filter(plan => plan.stage === stage);
+}
+
+/** 当前阶段允许改写的 form group；其余五官 form 应保持只读。 */
+export function facialSourcesForStage(stage: FacialRigStage): readonly string[] {
+  return [...new Set(facialBindingsForStage(stage).map(plan => plan.source))];
+}
+
+/** 当前阶段允许改写的参数 ID；其余参数由上游或其他阶段负责。 */
+export function facialParametersForStage(stage: FacialRigStage): readonly string[] {
+  return [...new Set(facialBindingsForStage(stage).flatMap(plan => plan.axes.map(axis => axis.parameterId)))];
+}
+
+/**
+ * 生成步骤级写入范围：只开放本阶段的 form 与参数，其余全部冻结。
+ * @param snapshot 步骤继承的累计快照
+ * @param stage 当前制作阶段
+ */
+export function facialStageScope(snapshot: StepSnapshot, stage: FacialRigStage) {
+  const sources = new Set(facialSourcesForStage(stage));
+  const bindings = new Set(facialBindingsForStage(stage).map(plan => plan.id));
+  return {
+    writableForms: [...sources],
+    allowedParameters: [...facialParametersForStage(stage)],
+    protectedBindingIds: snapshot.parameters.bindings.map(binding => binding.id).filter(id => !bindings.has(id)),
+    protectedFormSources: [...snapshot.forms.keys()].filter(source => !sources.has(source)),
+  };
 }
 
 /** 返回某个参数由哪些绑定使用，用于提示与校验。 */
@@ -170,10 +222,11 @@ export function facialParameterBindings(parameterId: string): readonly FacialBin
  * @param upstream 已通过校验的上游 rig 快照
  * @returns 追加五官契约后的新快照
  */
-export function seedFacialRig(upstream: StepSnapshot): StepSnapshot {
+export function seedFacialRig(upstream: StepSnapshot, mouthRest = facialMouthRest(upstream)): StepSnapshot {
   const existingSpecs = new Map(upstream.parameters.parameters.map(spec => [spec.id, spec]));
   const addedSpecs: ParameterSpec[] = [];
-  for (const spec of facialParameterSpecs) {
+  for (const template of facialParameterSpecs) {
+    const spec = template.id === 'ParamMouthOpenY' ? { ...template, default: mouthRest } : template;
     const existing = existingSpecs.get(spec.id);
     if (existing) {
       if (existing.min !== spec.min || existing.max !== spec.max || existing.default !== spec.default) {
@@ -186,7 +239,7 @@ export function seedFacialRig(upstream: StepSnapshot): StepSnapshot {
 
   const forms = new Map(upstream.forms);
   const bindings: ParameterBinding[] = [...upstream.parameters.bindings];
-  for (const plan of facialBindingPlans) {
+  for (const plan of plansWithMouthRest(mouthRest)) {
     const group = forms.get(plan.source);
     if (group) {
       const poses = { ...group.poses };
@@ -218,21 +271,47 @@ export function seedFacialRig(upstream: StepSnapshot): StepSnapshot {
 }
 
 /**
- * 校验五官参数与绑定契约未被改写。
- * @param snapshot 当前快照
- * @throws 当参数范围、绑定轴或 keyform 与固定契约不一致时
+ * 判断边界键是否按顺序包含在实际键中。
+ * 允许 agent 在边界之间追加中间关键形，但不能删除或移动边界键。
  */
-export function assertFacialContract(snapshot: StepSnapshot): void {
+function containsBoundaryKeys(actual: readonly number[], boundary: readonly number[]): boolean {
+  let cursor = 0;
+  for (const key of boundary) {
+    while (cursor < actual.length && actual[cursor] !== key) cursor++;
+    if (cursor >= actual.length) return false;
+    cursor++;
+  }
+  return true;
+}
+
+/** 把契约的键下标换算成当前绑定的键下标元组。 */
+function bindingSlot(planAxes: readonly BindingAxis[], bindingAxes: readonly BindingAxis[], slot: string): string {
+  return slot.split(',').map((entry, index) => {
+    const value = planAxes[index].keys[Number(entry)];
+    const position = bindingAxes[index].keys.indexOf(value);
+    if (position < 0) throw Error(`五官绑定缺少边界键 ${value}`);
+    return position;
+  }).join(',');
+}
+
+/**
+ * 校验五官参数与绑定契约未被改写。
+ * 参数范围、默认值、绑定模式与边界键固定；边界之间的中间关键形可以追加。
+ * @param snapshot 当前快照
+ * @throws 当参数范围、绑定轴或边界 keyform 与固定契约不一致时
+ */
+export function assertFacialContract(snapshot: StepSnapshot, mouthRest = facialMouthRest(snapshot)): void {
   const specs = new Map(snapshot.parameters.parameters.map(spec => [spec.id, spec]));
   for (const spec of facialParameterSpecs) {
     const current = specs.get(spec.id);
     if (!current) throw Error(`缺少五官参数 ${spec.id}，请先完成 step01_preparation`);
-    if (current.min !== spec.min || current.max !== spec.max || current.default !== spec.default) {
+    const expectedDefault = spec.id === 'ParamMouthOpenY' ? mouthRest : spec.default;
+    if (current.min !== spec.min || current.max !== spec.max || current.default !== expectedDefault) {
       throw Error(`五官参数 ${spec.id} 的范围被改写`);
     }
   }
   const bindings = new Map(snapshot.parameters.bindings.map(binding => [binding.id, binding]));
-  for (const plan of facialBindingPlans) {
+  for (const plan of plansWithMouthRest(mouthRest)) {
     const binding = bindings.get(plan.id);
     if (!binding) throw Error(`缺少五官绑定 ${plan.id}`);
     if (binding.mode !== 'blend' || binding.source !== plan.source) {
@@ -241,13 +320,17 @@ export function assertFacialContract(snapshot: StepSnapshot): void {
     if (binding.axes.length !== plan.axes.length) throw Error(`五官绑定 ${plan.id} 的轴数量被改写`);
     for (const [index, axis] of binding.axes.entries()) {
       const expected = plan.axes[index];
-      if (axis.parameterId !== expected.parameterId || axis.keys.join(',') !== expected.keys.join(',')
+      if (axis.parameterId !== expected.parameterId
+        || !containsBoundaryKeys(axis.keys, expected.keys)
         || (axis.interpolation ?? 'linear') !== 'linear' || (axis.outOfRange ?? 'disable') !== 'clamp') {
         throw Error(`五官绑定 ${plan.id} 的轴 ${expected.parameterId} 被改写`);
       }
     }
-    if (JSON.stringify(binding.keyforms) !== JSON.stringify(plan.keyforms)) {
-      throw Error(`五官绑定 ${plan.id} 的 keyform 被改写`);
+    for (const [slot, pose] of Object.entries(plan.keyforms)) {
+      const actual = bindingSlot(plan.axes, binding.axes, slot);
+      if (binding.keyforms[actual] !== pose) {
+        throw Error(`五官绑定 ${plan.id} 的边界 keyform ${slot}（${pose}）被改写`);
+      }
     }
   }
 }
