@@ -183,6 +183,23 @@ test('cross-group sway starts at the selected output in the source chain', () =>
   assert.throws(() => validatePhysics(config, doc), /primitives/);
 });
 
+test('sway can share a root and give separate locks different distal motion', () => {
+  const doc = model(part('strand')), deform = createPointDeformer(doc, 0, 0);
+  const chain = { ...sway, anchor: [5, 0] as Point, fixedRatio: 0, ends: [.6, 1] };
+  const sample = (response: number[]) => {
+    const evaluator = createPhysicsEvaluator(doc, withPrimitives([{ ...chain, response }]), { g: { swing: 0, tip: .8 } });
+    return evaluator.apply('strand', new Float32Array([5, 0, 5, 20, 5, 40]), deform);
+  };
+  const a = sample([1, 1]), b = sample([1, .4]);
+  assert.deepEqual([...a.slice(0, 4)], [5, 0, 5, 20]);
+  assert.deepEqual(a.slice(0, 4), b.slice(0, 4));
+  assert.ok(Math.abs(a[4] - 5) > Math.abs(b[4] - 5));
+  assert.throws(() => sample([1]));
+  for (const ends of [[0, 1], [.4, .4], [.5], [.4, .9]]) {
+    assert.throws(() => validatePhysics(withPrimitives([{ ...chain, ends }]), doc));
+  }
+});
+
 test('sway keeps the posed root line fixed, preserves section width and passes extrema', () => {
   const strand = part('strand'), doc = model(strand), config = withPrimitives([sway]);
   const deform = createPointDeformer(doc, 30, 25), evaluator = createPhysicsEvaluator(doc, config, {g: {swing: 1, tip: -.85}});
