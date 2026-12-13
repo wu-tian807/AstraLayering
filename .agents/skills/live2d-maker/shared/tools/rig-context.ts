@@ -13,10 +13,7 @@ export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   writableForms?: readonly string[];
-  inspection?: { targets: readonly string[]; sources: readonly string[] };
   latticeJacobianFloors?: ReadonlyMap<string, number>;
-  inlinePreview?: boolean;
-  compactEditResults?: boolean;
   upstream?: StepSnapshot;
   policy?: StepPolicy;
   assertEdit?: (snapshot: StepSnapshot) => void;

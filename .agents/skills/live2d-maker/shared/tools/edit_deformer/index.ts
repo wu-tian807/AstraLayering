@@ -2,7 +2,6 @@ import { evaluateRig } from '../../deformer/evaluate.js';
 import * as mutate from '../../deformer/mutate.js';
 import type { Bbox, GlueDef, LayerOverrideDef, StepSnapshot, Vec2, WarpDeformerDef } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
-import { deformerSummary } from '../inspect_rig/index.ts';
 
 type Options = { preserveWorld?: boolean; params?: Record<string, number> };
 type CreateFields = Options & { targets?: string[]; id: string; parent?: string | null; name?: string };
@@ -118,7 +117,6 @@ export function createEditDeformerTool(context: RigToolContext) {
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
       const snapshot = edits.reduce(edit, rig.snapshot);
-      const result = context.compactEditResults ? { applied: edits.map(operation => operation.op) } : deformerSummary(snapshot);
-      return { snapshot, result };
+      return { snapshot, result: { applied: edits.map(operation => operation.op) } };
     }));
 }

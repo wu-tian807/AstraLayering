@@ -94,7 +94,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             assert.equal(task.name, angleRoundLabel(state.next as typeof angleRounds[number]));
             assert.equal(await readStep(f.context.stepDir).then(s => s.status), 'running');
             const inspect = tool(task, 'inspect_rig'), edit = tool(task, 'edit_form');
-            let rig = await call(inspect, {});
+            let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             if (state.next === 'xy') {
               assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_form', 'fit_form', 'view_rig', 'view_bitmap']);
               const missing = 'right-up';
@@ -215,7 +215,7 @@ test('continue resumes the current round with its thread, resume detaches the th
         return {
           async run(task) {
             if (task.name === '抬头') throw Error('interrupt up');
-            let { revision, layers } = await call(tool(task, 'inspect_rig'), {});
+            let { revision, layers } = await call(tool(task, 'inspect_rig'), { include: ['layers'] });
             ({ revision } = await call(tool(task, 'edit_deformer'), { revision,
               operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [layers[0].uuid] }] }));
             ({ revision } = await call(tool(task, 'edit_form'), formEdit(revision, 'left', -1, 0)));

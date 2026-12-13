@@ -336,9 +336,6 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           ? side === 'left' ? 'eye-l-open' : 'eye-r-open' : multi ? 'gaze' : undefined;
         const context: RigToolContext = {
           taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
-          inspection: editableLayers.size ? { targets: [...editableLayers], sources: scope.writableForms } : undefined,
-          inlinePreview: true,
-          compactEditResults: true,
           reviewEdit: aperture && aperture !== 'gaze' ? (current, next) => rejectContactRegression(current, next, plans, editableLayers) : undefined,
         };
         const observation = join(stepDirectory(id), 'observations');

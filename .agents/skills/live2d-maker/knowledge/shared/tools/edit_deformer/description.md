@@ -5,4 +5,4 @@ Edit structure in the current Cubism rig. Submit the revision from `inspect_rig`
 - Use `set_layer_override` for clipping (including inverted clipping), structural ArtMesh subdivision (`mesh: [cols, rows]`), and per-layer rendering options. Pass `override: null` to clear an override.
 - Use `set_glue` or `remove_glue` for seam pairs and `set_axis` plus `set_mirror_pair` for symmetry. `cascade: true` permits removal of dependent references.
 
-With compact results enabled, `applied` lists the operation names in place of the structure summary.
+The result contains the new revision and the operation names in `applied`. Request `deformers` from `inspect_rig` to inspect the saved structure.

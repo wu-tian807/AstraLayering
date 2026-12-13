@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
+import { traceInput } from '../tools/fit_form/trace.ts';
 import { editRig } from '../tools/rig-context.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -24,6 +25,7 @@ const signal = new AbortController().signal;
 async function call(tool: FunctionTool, args: object) {
   const result = await tool.execute(args, signal);
   assert.equal(result.success, true);
+  assert.equal(result.contentItems.length, 1);
   const item = result.contentItems[0];
   assert.equal(item.type, 'inputText');
   return JSON.parse(item.text);
@@ -91,7 +93,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const shadowDir = join(taskRoot, 'shadow', 'step01_mask');
   await mkdir(shadowDir, { recursive: true });
   await writeFile(join(shadowDir, 'shadows.json'), JSON.stringify({ bindings: [{ layer: 'mask', receiver: 'left' }] }));
-  const initial = await call(inspect, {});
+  const initial = await call(inspect, { include: ['layers', 'deformers', 'shadows'] });
   assert.equal(initial.kraPath, kra);
   assert.deepEqual(initial.canvas, [128, 128]);
   assert.deepEqual(initial.deformers, []);
@@ -99,7 +101,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.equal(initial.layers.find((l: { uuid: string }) => l.uuid === 'left').path, 'face/eyes/left');
   assert.deepEqual(await readdir(step), ['character.kra']);
 
-  const structural = await call(deform, { revision: initial.revision, operations: [
+  const editResult = await call(deform, { revision: initial.revision, operations: [
     { op: 'create_rotation', id: 'pivot', pivot: [62, 38] },
     { op: 'create_warp', id: 'faceWarp', parent: 'pivot', targets: ['left', 'right'] },
     { op: 'create_warp', id: 'eyeWarp', parent: 'faceWarp', bbox: [70, 16, 112, 56] },
@@ -110,6 +112,11 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
     { op: 'set_glue', glue: { id: 'seam', meshA: 'left', meshB: 'right', intensity: 0,
       pairs: [{ id: 'join', uvA: [1, 0.5], uvB: [0, 0.5], weightA: 0.5, weightB: 0.5 }] } },
   ] });
+  assert.deepEqual(Object.keys(editResult).sort(), ['applied', 'revision']);
+  assert.deepEqual(editResult.applied, ['create_rotation', 'create_warp', 'create_warp', 'reparent',
+    'set_layer_override', 'set_axis', 'set_mirror_pair', 'set_glue']);
+  const structural = await call(inspect, { include: ['deformers'] });
+  assert.equal(structural.revision, editResult.revision);
   assert.deepEqual(structural.deformers.find((d: { id: string }) => d.id === 'faceWarp').bbox, [16, 16, 112, 56]);
   assert.equal(structural.parents.right, 'eyeWarp');
   assert.equal(structural.layerOverrides.left.clip.invert, true);
@@ -151,7 +158,8 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
     { op: 'resample', targetId: 'left', cols: 2, rows: 2, exact: true },
     { op: 'transform', targetId: 'eyeWarp', translate: [-2, 1] },
   ] });
-  assert.equal(edited.nodes.find((node: { targetId: string }) => node.targetId === 'left').form.points.length, 18);
+  assert.equal(edited.nodes.find((node: { targetId: string }) => node.targetId === 'left').pointCount, 9);
+  assert.ok(edited.nodes.every((node: { form: object }) => !('points' in node.form)));
   let snap = await readSnapshot(context);
   const beforeReparent = evaluateRig(snap, x, { includeHiddenGeometry: true }).drawables.find(d => d.id === 'left')!;
   const reparented = await call(deform, { revision: edited.revision, operations: [
@@ -169,11 +177,11 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   ] });
   const leftForm = snap.forms.get(source)!.poses[pose].left;
   assert.equal(leftForm.rows, 2);
-  const mirroredForm = mirrored.nodes[0].form;
+  const mirroredForm = (await readSnapshot(context)).forms.get(source)!.poses['mirror-draft'].right;
   const local = leftForm.points!.flat();
   const geometry = rigGeometry(snap, x);
   const leftWorld = geometry.parentSpace('left').point([local[4], local[5]]);
-  const rightWorld = geometry.parentSpace('right').point(mirroredForm.points[0]);
+  const rightWorld = geometry.parentSpace('right').point(mirroredForm.points![0] as Vec2);
   assert.ok(Math.hypot(rightWorld[0] - (128 - leftWorld[0]), rightWorld[1] - leftWorld[1]) < 1e-6);
   const removed = await call(form, { revision: mirrored.revision, source, pose: 'mirror-draft', params: x, operations: [
     { op: 'remove_pose', targetId: 'right' },
@@ -197,15 +205,15 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   })) }];
   const overlay = await call(fit, { action: 'inspect', revision: removed.revision, source, pose, targetId: 'faceWarp',
     params: x, features: viewFeatures, reference, space: 'view', size: 128 });
-  assert.match(overlay.webglVersion, /^WebGL 2\.0/);
+  assert.deepEqual(overlay.features, [{ id: 'eye contour', sampleCount: 5 }]);
   assert.ok(overlay.savedPath.startsWith(step));
   assert.equal((await sharp(overlay.savedPath).metadata()).width, 256);
   const fitted = await call(fit, { action: 'fit', revision: overlay.revision, source, pose, targetId: 'faceWarp',
     params: x, features: viewFeatures, reference, space: 'view', cols: 1, rows: 1 });
+  assert.equal(fitted.pointCount, 4);
+  assert.ok(!('points' in fitted));
   assert.ok(fitted.rmsError < 0.005, JSON.stringify(fitted));
   assert.ok(fitted.features[0].maxError < 0.01);
-  assert.equal(overlay.correspondence[0].source.length, 5);
-  assert.equal(overlay.correspondence[0].target.length, 5);
   assert.ok(fitted.beforeRmsError > 4);
   assert.ok(fitted.features[0].beforeMeanError > 4);
   assert.ok(fitted.features[0].afterMeanError < 0.005);
@@ -218,8 +226,10 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const sheet = await call(view, { frames: [{ label: 'Rest', params: {} }, { label: 'Turn', params: x }],
     only: ['face/'], hidden: ['face/eyes/right'], size: 128, output: 'sheet.png' });
   assert.equal(sheet.revision, fitted.revision);
-  assert.deepEqual(sheet.frames.map((frame: { drawnLayers: string[] }) => frame.drawnLayers), [['left'], ['left']]);
-  assert.ok(sheet.frames.every((frame: { webglVersion: string }) => /^WebGL 2\.0/.test(frame.webglVersion)));
+  assert.deepEqual(sheet.frames.map((frame: { drawnLayerCount: number }) => frame.drawnLayerCount), [1, 1]);
+  assert.deepEqual(sheet.frames[0].parameters, {});
+  assert.deepEqual(sheet.frames[1].parameters, x);
+  assert.ok(!('selection' in sheet) && !('drawnLayers' in sheet.frames[0]));
   const { width, height } = await sharp(sheet.savedPath).metadata();
   assert.deepEqual([width, height], [256, 152]);
   const paint = await alphaAt(sheet.savedPath, 26, 24 + 27);
@@ -230,7 +240,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.ok(hidden[1] < 80, 'the excluded green layer is absent');
   const wire = await call(view, { frames: [{ params: x }], only: ['eyes'], hidden: ['left'],
     mode: 'wireframe', overlayNodes: ['faceWarp', 'pivot', 'right'], crop: [8, 8, 120, 64], size: 224 });
-  assert.deepEqual(wire.frames[0].drawnLayers, ['right']);
+  assert.equal(wire.frames[0].drawnLayerCount, 1);
   assert.equal(wire.frames[0].controls.length, 3);
   assert.equal(wire.frames[0].controls[0].points.length, 4);
   const wirePixels = await sharp(wire.savedPath).ensureAlpha().raw().toBuffer();
@@ -241,11 +251,8 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
     edgePixels.some((n, i) => i % 4 === 0 && test(n, edgePixels[i + 1], edgePixels[i + 2]));
   assert.ok(hasColor((r, g, b) => r < 100 && g > 150 && b > 200), 'model contour');
   assert.ok(hasColor((r, g, b) => r > 200 && g < 175 && b < 120), 'reference contour');
-  const inline = await createViewRigTool({ ...context, inlinePreview: true }).execute({
-    frames: [{ params: {} }], size: 128,
-  }, signal);
-  assert.equal(inline.contentItems[0].type, 'inputText');
-  assert.equal(inline.contentItems[1].type, 'inputImage');
+  const wirePreview = await call(view, { frames: [{ params: {} }], size: 128, mode: 'wireframe', only: ['left'] });
+  assert.ok(!('controls' in wirePreview.frames[0]));
   assert.equal(exports.length, 1);
   assert.deepEqual((await readdir(step)).sort(), ['character.kra', 'deformers.json', 'forms', 'parameters.json', 'workspace']);
 });
@@ -283,12 +290,13 @@ test('view_rig selects linked shadows and removes them with either endpoint or a
   const view = createViewRigTool(context);
   const visible = async (hidden: string[]) => {
     const result = await call(view, { frames: [{ params: {} }], only: ['left', 'body'], hidden, size: 64 });
-    return result.frames[0].drawnLayers;
+    // The linked shadow occupies the right layer's bounds in the rendered image.
+    return (await alphaAt(result.savedPath, 46, 18))[3] > 0;
   };
-  assert.ok((await visible([])).includes('right'));
-  assert.ok(!(await visible(['left'])).includes('right'));
-  assert.ok(!(await visible(['body'])).includes('right'));
-  assert.ok(!(await visible(['right'])).includes('right'));
+  assert.ok(await visible([]));
+  assert.ok(!await visible(['left']));
+  assert.ok(!await visible(['body']));
+  assert.ok(!await visible(['right']));
 });
 
 test('edit_form applies existing geometry to a pose before local refinements', async t => {
@@ -340,11 +348,17 @@ test('a batch of form edits writes one revision and rolls back if a later pose f
     ...down, operations: [{ op: 'transform', targetId: 'missing', translate: [0, 4] }],
   }] }), /missing/i);
   assert.equal((await call(inspect, {})).revision, initial.revision);
-  const batch = await call(form, { revision: initial.revision, source, poses: [up, down] });
+  const request = { revision: initial.revision, source, poses: [up, down] };
+  await assert.rejects(call(form, { ...request, ...up }), /either one pose/);
+  await assert.rejects(call(form, { ...request, params: {} }), /either one pose/);
+  await assert.rejects(call(form, { ...request, poses: [up, up] }), /distinct poses/);
+  const batch = await call(form, request);
   assert.deepEqual(batch.poses.map((item: { pose: string }) => item.pose), ['up', 'down']);
   assert.notEqual(batch.revision, initial.revision);
   assert.deepEqual((await call(inspect, { include: ['forms'] })).forms[0].poses.sort(), ['down', 'up']);
-  const compact = await call(createEditFormTool({ ...context, compactEditResults: true }), {
+  assert.ok(batch.poses.every((entry: { nodes: { pointCount: number; form: object }[] }) =>
+    entry.nodes[0].pointCount === 9 && !('points' in entry.nodes[0].form)));
+  const compact = await call(form, {
     revision: batch.revision, source, ...up,
   });
   assert.equal(compact.nodes[0].pointCount, 9);
@@ -370,10 +384,27 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(local.deformers.map((node: { id: string }) => node.id), ['eye-warp']);
   assert.deepEqual(local.forms[0].authored.close, ['left']);
   assert.equal(local.revision, revision);
-  const scopedInspect = createInspectRigTool({ ...context, inspection: { targets: ['left'], sources: ['left-eye'] } });
-  assert.deepEqual((await call(scopedInspect, { include: ['layers'] })).layers, local.layers);
-  assert.deepEqual((await call(scopedInspect, { pathPrefix: 'body', include: ['layers'] })).layers
-    .map((layer: { uuid: string }) => layer.uuid), ['body']);
+  const restricted = createInspectRigTool({ ...context, writableForms: ['right-eye'] });
+  const summary = await call(restricted, {});
+  assert.deepEqual(summary, await call(inspect, {}));
+  assert.deepEqual(summary.counts, { layers: 6, deformers: 1, forms: 1, parameters: 0, bindings: 0 });
+  assert.deepEqual(Object.keys(summary).sort(), ['canvas', 'counts', 'kraPath', 'revision']);
+  const body = await call(restricted, { pathPrefix: 'body' });
+  assert.deepEqual(body.layers.map((layer: { uuid: string }) => layer.uuid), ['body']);
+  assert.deepEqual(Object.keys(body).sort(), ['canvas', 'kraPath', 'layers', 'revision']);
+  const other = await call(restricted, { sources: ['left-eye'] });
+  assert.deepEqual(other.forms, local.forms);
+  assert.ok(!('layers' in other) && !('deformers' in other));
+  const target = await call(restricted, { targetIds: ['left'] });
+  assert.deepEqual(target.layers, local.layers);
+  assert.deepEqual(target.forms, local.forms);
+  assert.ok(!('shadows' in target));
+  assert.equal((await call(restricted, { include: ['layers'] })).layers.length, 6);
+  assert.equal((await call(restricted, { bindingStatus: 'all' })).layers.length, 6);
+  const combined = await call(restricted, { pathPrefix: 'body', sources: ['left-eye'] });
+  assert.deepEqual(combined.layers, body.layers);
+  assert.deepEqual(combined.forms, other.forms);
+  assert.ok(!('deformers' in combined));
 
   const wrongScope = createEditFormTool({ ...context, writableForms: ['left-eye'] });
   const request = { revision, source: 'right-eye', pose: 'close', operations: [
@@ -383,8 +414,9 @@ test('local inspection and cross-group mirroring keep the source and destination
   const upstream = await readSnapshot(context);
   const result = await call(createEditFormTool({ ...context, upstream, writableForms: ['right-eye'],
     policy: { protectedFormSources: ['left-eye'] } }), request);
-  assert.deepEqual(result.nodes[0].form.points, [[73, 21], [105, 21], [73, 47], [105, 47]]);
+  assert.equal(result.nodes[0].pointCount, 4);
   const next = await readSnapshot(context);
+  assert.deepEqual(next.forms.get('right-eye')!.poses.close.changed.points, [[73, 21], [105, 21], [73, 47], [105, 47]]);
   assert.deepEqual(next.forms.get('left-eye'), upstream.forms.get('left-eye'));
 });
 
@@ -623,25 +655,27 @@ test('fit_form combines step-relative SVG traces, landmarks and samples, checks 
   await writeFile(join(step, 'trace.json'), JSON.stringify(trace));
   const args = {
     revision: authored.revision, source: 'draft', pose: 'turn', targetId: 'warp',
-    traceFile: 'trace.json', featureIds: ['rim', 'hidden rim', 'corner'], reference: { path: reference, bounds: [16, 12, 80, 108] },
-    features: [{ id: 'raw', part: 'left', samples: [8, 9, 10, 11, 12].map(y => ({ from: [24, y], to: [26, y + 1] })) }],
+    traceFile: 'trace.json', featureIds: ['rim', 'hidden rim', 'corner'], reference: { path: reference, bounds: [16, 12, 80, 108] as Bbox },
+    features: [{ id: 'raw', part: 'left', samples: [8, 9, 10, 11, 12].map(y => ({ from: [24, y] as Vec2, to: [26, y + 1] as Vec2 })) }],
   };
   const preview = await call(fit, { ...args, action: 'inspect', size: [256, 384] });
-  assert.match(preview.webglVersion, /^WebGL 2\.0/);
+  assert.ok(!('traces' in preview) && !('correspondence' in preview));
+  assert.deepEqual(preview.features.map((f: { id: string }) => f.id), ['raw', 'rim', 'hidden rim', 'corner']);
   assert.ok(preview.savedPath.startsWith(step));
   assert.deepEqual(preview.crop, [16, 12, 80, 108]);
   assert.deepEqual(preview.alphaParts.toSorted(), ['left', 'mask']);
   assert.deepEqual(preview.completionMismatch, []);
-  const rim = preview.traces.filter((sample: { id: string }) => sample.id === 'rim');
-  assert.equal(rim.length, 16);
-  assert.deepEqual(rim[0].from, [24, 24]);
-  assert.deepEqual(rim.at(-1).to, [68, 27]);
-  const markers = preview.correspondence.find((row: { id: string }) => row.id === 'rim');
+  const snapshot = await readSnapshot(context);
+  const { selected } = await traceInput(context, snapshot, args, signal);
+  const rim = selected.find(row => row.feature.id === 'rim')!;
+  assert.equal(rim.feature.samples.length, 16);
+  assert.deepEqual(rim.feature.samples[0].from, [24, 24]);
+  assert.deepEqual(rim.feature.samples.at(-1)!.to, [68, 27]);
+  const markers = { source: rim.markers!.map(p => p.from), target: rim.markers!.map(p => p.to) };
   assert.deepEqual(markers.source, [[24, 24], [34, 24], [44, 24], [54, 24], [64, 24]]);
   assert.deepEqual(markers.target, [[28, 27], [38, 27], [48, 27], [58, 27], [68, 27]]);
-  assert.deepEqual(preview.correspondence.find((row: { id: string }) => row.id === 'raw').source,
+  assert.deepEqual(selected.find(row => row.feature.id === 'raw')!.markers!.map(p => p.from),
     [[64, 36], [64, 39], [64, 42], [64, 45], [64, 48]]);
-  assert.ok(!preview.traces.some((sample: { id: string }) => sample.id === 'excluded'));
 
   const { data, info } = await sharp(preview.savedPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   assert.deepEqual([info.width, info.height], [512, 408]);
@@ -663,10 +697,11 @@ test('fit_form combines step-relative SVG traces, landmarks and samples, checks 
   const loop = { id: 'loop', part: 'right', source: 'M20 20 H28 V24 H20 Z', target: 'M22 21 H30 V25 H22 z' };
   const checked = await call(fit, { ...args, targetId: undefined, action: 'inspect', completion: mismatch, curves: [loop], size: 128 });
   assert.deepEqual(checked.alphaParts.toSorted(), ['left', 'right']);
-  const loopSamples = checked.traces.filter((sample: { id: string }) => sample.id === loop.id);
+  const input = await traceInput(context, snapshot, { ...args, completion: mismatch, curves: [loop] }, signal);
+  const loopSamples = input.selected.find(row => row.feature.id === loop.id)!.feature.samples;
   assert.equal(loopSamples.length, 16);
   assert.deepEqual(loopSamples[0].from, [56, 72]);
-  assert.deepEqual(loopSamples.at(-1).from, [56, 76.5]);
+  assert.deepEqual(loopSamples.at(-1)!.from, [56, 76.5]);
   for (const id of ['rim', 'excluded']) {
     const issue = checked.completionMismatch.find((row: { id: string }) => row.id === id);
     assert.deepEqual(issue, { id, sourcePixels: 0, targetPixels: 3 });
@@ -748,14 +783,15 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
     { op: 'mirror', targetId: 'freeA', sourcePose: 'pose-a', sourceParams: { ParamX: 1 }, axis: 'self', flip: 'y' },
   ] });
   rev = mirrored.revision;
-  const eyeRPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'eyeR').form.points as Vec2[];
+  const mirrorPose = (await readSnapshot(context)).forms.get('head')!.poses['pose-b'];
+  const eyeRPoints = mirrorPose.eyeR.points as Vec2[];
   assert.ok(Math.hypot(eyeRPoints[0][0] - 84, eyeRPoints[0][1] - 29) < 1e-4, JSON.stringify(eyeRPoints[0]));
-  const selfFacePoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'curvedFace').form.points as Vec2[];
+  const selfFacePoints = mirrorPose.curvedFace.points as Vec2[];
   assert.ok(Math.hypot(selfFacePoints[0][0] - 12, selfFacePoints[0][1] - 10) < 1e-4, JSON.stringify(selfFacePoints[0]));
-  const freeBPoints = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeB').form.points as Vec2[];
+  const freeBPoints = mirrorPose.freeB.points as Vec2[];
   // freeA (-4, +3) mirrored across x=64 -> (+4, +3), then chained transform (+2, -1) -> (+6, +2) on rest [78, 27] => [84, 29]
   assert.ok(Math.hypot(freeBPoints[0][0] - 84, freeBPoints[0][1] - 29) < 1e-4, JSON.stringify(freeBPoints[0]));
-  const freeAVert = mirrored.nodes.find((n: { targetId: string }) => n.targetId === 'freeA').form.points as Vec2[];
+  const freeAVert = mirrorPose.freeA.points as Vec2[];
   // freeA (-4, +3) flipped vertically around its own center -> (-4, -3) on rest [20, 24] => [16, 21]
   assert.ok(Math.hypot(freeAVert[0][0] - 16, freeAVert[0][1] - 21) < 1e-4, JSON.stringify(freeAVert[0]));
 
@@ -770,14 +806,15 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
       pinEdge: 6, pinInset: 1, pinContour: { svg: 'face-contour.svg' } },
   ] });
   rev = brushed.revision;
-  const leftBrushPts = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'left').form.points as Vec2[];
+  const brushPose = (await readSnapshot(context)).forms.get('head')!.poses['brush-draft'];
+  const leftBrushPts = brushPose.left.points as Vec2[];
   // Corner (row=0, col=0) sits on boundary -> pinned at rest [24, 24]
   assert.deepEqual(leftBrushPts[0], [24, 24]);
   // Center (row=3, col=3, index 3*7+3=24) is 12px inside boundary -> full -2.5px shift from [36, 36] to [36, 33.5]
   assert.ok(Math.abs(leftBrushPts[24][1] - 33.5) < 1e-4, JSON.stringify(leftBrushPts[24]));
   // Both eyeL and eyeR vertices share the exact same world-space vertical brush field
-  const eyeLBrush = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'eyeL').form.points as Vec2[];
-  const eyeRBrush = brushed.nodes.find((n: { targetId: string }) => n.targetId === 'eyeR').form.points as Vec2[];
+  const eyeLBrush = brushPose.eyeL.points as Vec2[];
+  const eyeRBrush = brushPose.eyeR.points as Vec2[];
   const expectedEyeL = 36 + 3 * Math.exp(-0.5 * ((20 - 64) / 200) ** 2);
   const expectedEyeR = 39 + 3 * Math.exp(-0.5 * (((78 - 64) / 200) ** 2 + (3 / 10) ** 2));
   assert.ok(Math.abs(eyeLBrush[2 * 3][1] - expectedEyeL) < 1e-4);

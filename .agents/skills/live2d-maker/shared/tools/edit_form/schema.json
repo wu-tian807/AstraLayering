@@ -38,6 +38,13 @@
     }
   },
   "required": ["revision", "source"],
+  "oneOf": [
+    { "required": ["pose", "operations"], "not": { "required": ["poses"] } },
+    {
+      "required": ["poses"],
+      "not": { "anyOf": [{ "required": ["pose"] }, { "required": ["operations"] }, { "required": ["params"] }] }
+    }
+  ],
   "$defs": {
     "operations": {
       "type": "array",
