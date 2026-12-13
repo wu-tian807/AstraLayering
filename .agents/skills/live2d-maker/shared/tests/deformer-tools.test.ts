@@ -8,7 +8,6 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
-import { traceInput } from '../tools/fit_form/trace.ts';
 import { editRig } from '../tools/rig-context.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -16,6 +15,7 @@ import { loadStepSnapshot } from '../deformer/snapshot.js';
 import { createFormGroup, defineParameter, expandBindingAxis, insertKeyform, resolveGroup, rigGeometry, setBinding, updateParameterRange } from '../deformer/mutate.js';
 import { evaluateRig } from '../deformer/evaluate.js';
 import { buildRestLattice } from '../deformer/uv-grid.js';
+import { traceInput } from '../tools/fit_form/trace.ts';
 import { ToolCatalog, toolsDirectory } from '../harness/tool-config.ts';
 import type { FunctionTool } from '../harness/function-tools.ts';
 import type { Bbox, StepSnapshot, Vec2 } from '../deformer/types.js';
