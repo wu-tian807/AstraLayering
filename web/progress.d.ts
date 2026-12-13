@@ -37,6 +37,7 @@ export interface ArtifactGroup { id: string; groups?: ArtifactGroup[] }
 export function replacementGroupDraft(path: string, section: string, groups: ArtifactGroup[],
   files: Set<string>, versions?: Record<string, string>): Artifact | null | undefined;
 export const sectionSteps: ProgressStep[][];
+export const nativeBodySteps: ProgressStep[];
 export const stepArtifacts: Record<string, Artifact[]>[];
 export function shadowInspectionArtifacts(files: string[]): Artifact[];
 

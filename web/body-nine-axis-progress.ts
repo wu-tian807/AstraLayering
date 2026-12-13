@@ -1,7 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
-import { bodyNineAxisArtifacts, bodyNineAxisRounds, bodyNineAxisSteps, bodyStepFiles } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { bodyNineAxisArtifacts, bodyNineAxisRounds, bodyNineAxisSteps, bodyStepFiles, bodyPhysicsFiles, bodyPhysicsStep } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
+import { bodyPhysicsStage } from '../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
 import { bodyRoundLabel, readBodyProgress, type BodyProgress } from '../.agents/skills/live2d-maker/body-nine-axis/body-progress.ts';
 import { bodyPlanRunning } from '../.agents/skills/live2d-maker/body-nine-axis/plan-runner-lock.ts';
 import { bodyModelDocument } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
@@ -28,7 +29,9 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
   }
   const listedFile = (path: string) => files.has(path) ? path : foldedFiles.get(path.toLowerCase());
 
-  for (const id of bodyNineAxisSteps) {
+  const native = [...files].some(path => path.startsWith(bodyPhysicsStage.path + '/'));
+  const route = native ? [bodyPhysicsStep] as const : bodyNineAxisSteps;
+  for (const id of route) {
     const prefix = `body-nine-axis/${id}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
     let stepActive = active;
@@ -39,7 +42,8 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
 
-    const hasProducts = bodyStepFiles[id].some(path => listedFile(prefix + '/' + path))
+    const required = id === bodyPhysicsStep ? bodyPhysicsFiles : bodyStepFiles[id];
+    const hasProducts = required.some(path => listedFile(prefix + '/' + path))
       || [...foldedFiles.keys()].some(path => path.startsWith(prefix.toLowerCase() + '/') && !path.includes('/agents/'));
     products[id] = status === 'running' && hasProducts;
     states[id] = executionStatus(status, { active: stepActive });
@@ -58,9 +62,8 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     const model = listedFile(prefix + '/deformers.json') ?? (upstreamModel && status !== 'absent' ? listedFile(upstreamModel) : undefined);
     if (model) {
       try {
-        const path = await safePath(directory, model);
-        const doc = JSON.parse(await readFile(path, 'utf8'));
-        const document = bodyModelDocument(directory, doc);
+        const document = id === bodyPhysicsStep ? bodyPhysicsStage.artwork
+          : bodyModelDocument(directory, JSON.parse(await readFile(await safePath(directory, model), 'utf8')));
         const source = document && await toTaskPathReal(directory, document);
         const kra = source && listedFile(source);
         if (kra && isStudioPath(kra.toLowerCase()) && kra.toLowerCase().endsWith('.kra')) {
@@ -85,7 +88,7 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     rounds: order.map(id => ({ id, title: bodyRoundLabel(id), status: progress?.completed.includes(id) ? 'done'
       : id === next && ['running', 'interrupted', 'failed'].includes(states[yStep]) ? states[yStep] : 'pending' })),
   };
-  const status: Status = aggregateStatus(bodyNineAxisSteps.map(id => states[id]));
+  const status: Status = aggregateStatus(route.map(id => states[id]));
   return {
     id: 'body-nine-axis',
     status,

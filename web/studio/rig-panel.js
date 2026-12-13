@@ -486,7 +486,6 @@ export class RigPanel {
   receiveFollowParams(params) {
     if (!this.snapshot) return;
     this.mappedParams = params ? { ...params } : null;
-    this.syncControlValues();
   }
 
   resetPose() {
@@ -517,13 +516,25 @@ export class RigPanel {
         if (Number.isFinite(value)) out[id] = value;
       }
     }
+    this.physics?.preview?.apply(out);
     return this.headVisibility?.constrainPose(out) ?? out;
   }
 
   syncControlValues() {
-    const active = this.effectiveParams();
+    const pose = this.effectiveParams();
+    const active = this.physics?.outputParams(pose) ?? pose;
+    const simulating = !!this.physics?.activeRuntime;
+    $('#rig-simulation-note').hidden = !simulating;
     for (const [id, ctrl] of this.paramControls) {
-      const disabled = this.headVisibility?.locksParameter(id) ?? false;
+      const output = this.physics?.outputs?.has(id) ?? false;
+      const input = this.physics?.preview?.rows.has(id) ?? false;
+      if (ctrl.output !== output || ctrl.input !== input) {
+        ctrl.output = output;
+        ctrl.input = input;
+        ctrl.wrap.classList.toggle('physics-output', output);
+        ctrl.wrap.classList.toggle('physics-input', input);
+      }
+      const disabled = (simulating && output) || (this.headVisibility?.locksParameter(id) ?? false);
       if (ctrl.range.disabled !== disabled) {
         ctrl.range.disabled = ctrl.num.disabled = disabled;
         if (ctrl.headRange) ctrl.headRange.disabled = disabled;

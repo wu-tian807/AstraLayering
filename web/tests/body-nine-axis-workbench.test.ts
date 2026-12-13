@@ -10,7 +10,25 @@ import { acquireBodyPlanLock } from '../../.agents/skills/live2d-maker/body-nine
 import { bodyNineAxisProgress } from '../body-nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
-import { sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
+import { nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
+import { bodyPhysicsStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
+
+test('native body physics shows the inherited artwork and only its own progress', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = new Set([bodyPhysicsStage.artwork!, bodyPhysicsStage.path + '/.completed',
+    ...stepArtifacts[7][nativeBodySteps[0].id].map(item => item.path)]);
+  for (const file of files) {
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await writeFile(join(root, file), '{}');
+  }
+  const errors: string[] = [];
+  const section = await bodyNineAxisProgress(root, files, errors);
+  assert.deepEqual(errors, []);
+  assert.equal(section.status, 'done');
+  assert.deepEqual(section.states, { [nativeBodySteps[0].id]: 'done' });
+  assert.equal(section.previews[nativeBodySteps[0].id].path, bodyPhysicsStage.artwork);
+});
 import { snapshot } from '../snapshot.ts';
 
 test('web presents body-nine-axis right after head nine-axis without registering it in orchestrator sectionIds', () => {

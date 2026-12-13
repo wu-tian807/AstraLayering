@@ -155,10 +155,10 @@ export class PhysicsRuntime {
     return values;
   }
 
-  #stepOnce(cache, subDt) {
+  #stepOnce(cache, subDt, forces) {
     for (const { group, particles, previousOutputs, outputs } of this.#states) {
       for (let i = 0; i < outputs.length; i++) previousOutputs[i] = outputs[i];
-      const gravity = prepareParticles(group, particles, cache, this.#specs, this.#physics);
+      const gravity = prepareParticles(group, particles, cache, this.#specs, forces);
       updateParticles(group, particles, gravity, subDt);
       for (const [i, output] of group.outputs.entries()) {
         outputs[i] = outputAngle(particles, output);
@@ -171,8 +171,12 @@ export class PhysicsRuntime {
     return this.#stabilizeState(this.#values(params));
   }
 
-  step(params, dt) {
+  step(params, dt, forces = this.#physics) {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Expected a finite nonnegative dt');
+    if (forces !== this.#physics && ![forces?.gravity, forces?.wind].every(v =>
+      Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]))) {
+      throw new TypeError('Expected finite gravity and wind vectors');
+    }
     const values = this.#values(params);
     if (dt === 0) return this.#applyOutputs(values, this.#lastAlpha);
     if (!this.#inputCache) this.#inputCache = { ...values };
@@ -190,7 +194,7 @@ export class PhysicsRuntime {
         this.#parameterCache[id] = blended;
         this.#inputCache[id] = blended;
       }
-      this.#stepOnce(this.#parameterCache, stepDt);
+      this.#stepOnce(this.#parameterCache, stepDt, forces);
       this.#remaining = Math.max(0, this.#remaining - stepDt);
       count++;
     }

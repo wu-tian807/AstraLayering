@@ -7,7 +7,6 @@ import {
   buildRegularMeshTopology,
   buildRestLattice,
   resolveRenderDensity,
-  warpPoints,
   warpPointUV,
 } from './uv-grid.js';
 import { evaluateGlues } from './glue.js';
@@ -32,14 +31,9 @@ function planTermEval(terms, targetVerts, pool) {
     const pts = form.points;
     const ctrlVerts = (form.cols + 1) * (form.rows + 1);
     const len = 2 * ctrlVerts;
-    const flat = pts.length === len && typeof pts[0] === 'number';
-    if (!flat) {
-      direct.push({ cols: form.cols, rows: form.rows, flat: false, form, weight });
-      continue;
-    }
     // Pre-blending a control lattice takes ~1 linear FMA/vertex vs ~12x for bilinear warp lookup.
     if (ctrlVerts > targetVerts * 10) {
-      direct.push({ cols: form.cols, rows: form.rows, flat: true, pts, weight });
+      direct.push({ cols: form.cols, rows: form.rows, pts, weight });
       continue;
     }
     const key = (form.cols << 16) | form.rows;
@@ -69,10 +63,7 @@ function planTermEval(terms, targetVerts, pool) {
 
 function applyPlannedUV(planned, uvs, quad, base, accum, len, sameCols, sameRows) {
   for (const item of planned.direct) {
-    if (!item.flat) {
-      const posed = warpPoints(item.form.points, item.cols, item.rows, uvs, quad);
-      for (let i = 0; i < len; i++) accum[i] += item.weight * (posed[i] - base[i]);
-    } else if (item.cols === sameCols && item.rows === sameRows) {
+    if (item.cols === sameCols && item.rows === sameRows) {
       const pts = item.pts, w = item.weight;
       for (let i = 0; i < len; i++) accum[i] += w * (pts[i] - base[i]);
     } else {
@@ -98,17 +89,7 @@ function applyPlannedUV(planned, uvs, quad, base, accum, len, sameCols, sameRows
 
 function applyPlannedBbox(planned, left, top, invW, invH, quad, base, accum, len) {
   for (const item of planned.direct) {
-    if (!item.flat) {
-      const uvs = new Float64Array(len);
-      for (let i = 0; i < len; i += 2) {
-        uvs[i] = (base[i] - left) * invW;
-        uvs[i + 1] = (base[i + 1] - top) * invH;
-      }
-      const posed = warpPoints(item.form.points, item.cols, item.rows, uvs, quad);
-      for (let i = 0; i < len; i++) accum[i] += item.weight * (posed[i] - base[i]);
-    } else {
-      accumulateTermWarpBbox(item.pts, item.cols, item.rows, left, top, invW, invH, quad, item.weight, base, accum, len);
-    }
+    accumulateTermWarpBbox(item.pts, item.cols, item.rows, left, top, invW, invH, quad, item.weight, base, accum, len);
   }
   for (const bucket of planned.buckets.values()) {
     if (bucket.count === 1) {
@@ -560,12 +541,22 @@ function prepareEvaluator(snapshot, singleFrame) {
     forms.set(key, checked.get(doc));
   }
   const parameters = validateParameters(snapshot.parameters, { deformerTree: tree, formGroups: forms, layers });
-  // Pack validated flat numeric form.points into Float32Array once so per-frame blending stays monomorphic & zero-GC.
+  // Both serialized lattice formats use the same packed sampling path. Only
+  // the evaluator's validated copy is changed, never the author's snapshot.
   for (const doc of checked.values()) {
     for (const pose of Object.values(doc.poses)) {
       for (const node of Object.values(pose)) {
-        if (node.points && Array.isArray(node.points) && typeof node.points[0] === 'number') {
-          node.points = Float32Array.from(node.points);
+        const points = node.points;
+        if (!points) continue;
+        if (Array.isArray(points[0])) {
+          const packed = new Float32Array(points.length * 2);
+          for (let i = 0; i < points.length; i++) {
+            packed[2 * i] = points[i][0];
+            packed[2 * i + 1] = points[i][1];
+          }
+          node.points = packed;
+        } else {
+          node.points = Float32Array.from(points);
         }
       }
     }

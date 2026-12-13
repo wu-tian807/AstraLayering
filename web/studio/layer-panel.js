@@ -282,8 +282,37 @@ export class LayerPanel {
     this.layers = this.layers.map((l) => ({ ...l, ...map.get(l.id) }));
   }
   setRigLayerStates(states) {
+    const previous = this.rigLayerStates;
     this.rigLayerStates = states instanceof Map && states.size ? states : null;
-    this.render();
+    // Pose changes only affect badges. A full render also invalidates the rig
+    // through callbacks.rendered and replaces every thumbnail and eye button.
+    if (this.paused || !this.rigRows) return;
+    for (const uuid of new Set([...previous?.keys() ?? [], ...this.rigLayerStates?.keys() ?? []])) {
+      const entry = this.rigRows.get(uuid);
+      if (entry) this.updateRigRow(entry, this.isLivePreview ? this.rigLayerStates?.get(uuid) : null);
+    }
+  }
+  updateRigRow({ layer, row, badge }, state) {
+    const disabled = !!state && !state.enabled;
+    const hidden = !!state?.enabled && !state.visible && layer.visible && !layer.inheritedHidden;
+    const shown = !!(state?.enabled && state.visible && (!layer.visible || layer.inheritedHidden));
+    const opacity = state?.enabled && state.visible && state.drivenOpacity
+      ? `${Math.round(state.opacity * 100)}%` : "";
+    const base = layer.type === "selectionmask" ? "选区，不参与合成"
+      : !layer.visible ? (layer.mask ? "已停用" : "已隐藏")
+      : layer.inheritedHidden ? "自身可见，父级已隐藏" : layer.mask ? "已启用" : "可见";
+    const reason = disabled ? "当前参数范围外隐藏" : hidden ? "参数驱动隐藏"
+      : shown ? "参数驱动显示" : opacity ? "参数驱动不透明度 " + opacity : "";
+    const text = disabled ? "范围外" : hidden ? "参数隐" : shown ? "参数显"
+      : opacity || (layer.mask ? "M" : layer.group ? "组" : layer.inheritAlpha ? "α" : "");
+    const title = `${layer.name} · ${layerTypes[layer.type] || layer.type} · ${base}${reason ? " · " + reason : ""}`;
+    if (row.title === title) return;
+    row.title = title;
+    row.classList.toggle("param-disabled", disabled);
+    row.classList.toggle("param-hidden", hidden);
+    row.classList.toggle("param-shown", shown);
+    badge.classList.toggle("param-badge", !!reason);
+    badge.textContent = text;
   }
   supportsLayer(layer) {
     return !this.isLivePreview || !!this.gpu?.supportedLayers?.has(normalizeLayerUuid(layer.uuid ?? layer.id));
@@ -541,54 +570,23 @@ export class LayerPanel {
       : "0";
     const list = $("#layers"),
       scroll = list.scrollTop;
-    list.innerHTML = rows
-      .filter((l) => l.shown)
-      .map((l) => {
-        const type = layerTypes[l.type] || l.type;
-        const uuid = normalizeLayerUuid(l.uuid ?? l.id);
-        const rigState = live ? this.rigLayerStates?.get(uuid) : null;
-        const paramDisabled = !!rigState && !rigState.enabled;
-        const paramHidden = !!rigState && rigState.enabled && !rigState.visible && l.visible && !l.inheritedHidden;
-        const paramShown = !!rigState && rigState.enabled && rigState.visible && (!l.visible || l.inheritedHidden);
-        const paramOpacity = !!rigState && rigState.enabled && rigState.visible && rigState.drivenOpacity
-          ? `${Math.round(rigState.opacity * 100)}%`
-          : "";
-        const baseStatus =
-          l.type === "selectionmask"
-            ? "选区，不参与合成"
-            : !l.visible
-              ? l.mask
-                ? "已停用"
-                : "已隐藏"
-              : l.inheritedHidden
-                ? "自身可见，父级已隐藏"
-                : l.mask
-                  ? "已启用"
-                  : "可见";
-        const status = paramDisabled
-          ? `${baseStatus} · 当前参数范围外隐藏`
-          : paramHidden
-            ? `${baseStatus} · 参数驱动隐藏`
-            : paramShown
-              ? `${baseStatus} · 参数驱动显示`
-              : paramOpacity
-                ? `${baseStatus} · 参数驱动不透明度 ${paramOpacity}`
-                : baseStatus;
-        const badge = paramDisabled
-          ? "范围外"
-          : paramHidden
-            ? "参数隐"
-            : paramShown
-              ? "参数显"
-              : paramOpacity
-                ? paramOpacity
-                : (l.mask ? "M" : l.group ? "组" : l.inheritAlpha ? "α" : "");
-        return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${paramDisabled ? "param-disabled" : ""} ${paramHidden ? "param-hidden" : ""} ${paramShown ? "param-shown" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}" title="${esc(l.name)} · ${type} · ${status}">
+    const shown = rows.filter(l => l.shown);
+    list.innerHTML = shown
+      .map(l => {
+        return `<div class="layer-row ${l.id === this.selected ? "selected" : ""} ${!l.visible ? "hidden-layer" : ""} ${l.inheritedHidden ? "inherited-hidden" : ""} ${l.mask ? "mask-layer" : ""}" data-layer="${esc(l.id)}" role="listitem" style="--depth:${Math.min(l.depth, 12)}">
         <button class="layer-eye" data-eye aria-label="${esc((l.mask ? "启用蒙版 " : "显示图层 ") + l.name)}" aria-pressed="${l.visible}" ${!this.canToggleEye(l) ? "disabled" : ""}>${eye}${!l.visible ? "<i></i>" : ""}</button>
         <button class="layer-fold" data-fold aria-label="${this.collapsed.has(l.id) ? "展开" : "收起"} ${esc(l.name)}" ${l.hasChildren ? "" : "disabled"}>${l.hasChildren ? (this.collapsed.has(l.id) ? "▸" : "▾") : ""}</button>
-        <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge ${paramDisabled || paramHidden || paramShown || paramOpacity ? "param-badge" : ""}">${esc(badge)}</span></button></div>`;
+        <button class="layer-select" aria-label="选择 ${esc(l.name)}" aria-pressed="${l.id === this.selected}">${l.thumbnail ? `<img src="${l.thumbnail}" alt="" loading="lazy">` : `<span class="layer-thumb">${l.group ? "▱" : "▧"}</span>`}<span class="layer-name">${esc(l.name)}</span><span class="layer-badge"></span></button></div>`;
       })
       .join("");
+    this.rigRows = new Map();
+    shown.forEach((layer, index) => {
+      const row = list.children[index];
+      const entry = { layer, row, badge: row.querySelector(".layer-badge") };
+      const uuid = normalizeLayerUuid(layer.uuid ?? layer.id);
+      this.rigRows.set(uuid, entry);
+      this.updateRigRow(entry, live ? this.rigLayerStates?.get(uuid) : null);
+    });
     list.scrollTop = scroll;
     const awaiting = !live && stateKey(this.layers) !== stateKey(this.renderedLayers ?? []);
     $("#layer-note").textContent = live && this.layers.length

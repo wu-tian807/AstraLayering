@@ -360,16 +360,33 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   assert.match(badgeRowText ?? '', /范围外隐藏/);
 
   // Toggle ParamBadge to key 1 -> step hides Badge while keeping base eye pressed=true
+  const badgeLayerRow = page.locator('[data-layer="{badge-1}"], [data-layer="badge-1"]').first();
+  const originalBadge = await badgeLayerRow.elementHandle();
   await page.locator('[data-param-id="ParamBadge"] button[data-key="1"]').click();
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics();
     return d.rig.drawables.find((x: any) => x.id === 'badge-1')?.visible === false;
   });
 
-  const badgeLayerRow = page.locator('[data-layer="{badge-1}"], [data-layer="badge-1"]').first();
   assert.match((await badgeLayerRow.getAttribute('class')) ?? '', /param-hidden/);
   assert.match((await badgeLayerRow.textContent()) ?? '', /参数隐/);
   assert.equal(await badgeLayerRow.locator('[data-eye]').getAttribute('aria-pressed'), 'true', 'base KRA eye state stays intact when hidden by parameter');
+  assert.ok(await originalBadge!.evaluate(el => el.isConnected), 'posing keeps the original layer row');
+  const blushRow = page.locator('[data-layer="{blush-1}"], [data-layer="blush-1"]').first();
+  const blush = page.locator('#rig-param-ParamBlush');
+  await blush.evaluate(el => {
+    (el as HTMLInputElement).value = '0.5';
+    el.dispatchEvent(new Event('input'));
+  });
+  await blushRow.locator('.param-badge', { hasText: '50%' }).waitFor();
+  assert.match(await blushRow.getAttribute('title') ?? '', /50%/);
+  await page.locator('#layer-filter').fill('Blush');
+  assert.equal(await blushRow.locator('.param-badge').textContent(), '50%');
+  await page.locator('[data-param-id="ParamBlush"] button[data-key="1"]').click();
+  await blushRow.locator('.param-badge').waitFor({ state: 'detached' });
+  assert.equal(await blushRow.locator('.layer-badge').textContent(), 'α');
+  await page.locator('#layer-filter').fill('');
+  assert.match(await badgeLayerRow.getAttribute('class') ?? '', /param-hidden/);
 
   // Toggle base eye on Face -> updates base state and hides Face in evaluateRig
   const faceRow = page.locator('[data-layer="{face-1}"], [data-layer="face-1"]').first();
@@ -414,6 +431,48 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'physics');
   assert.match((await page.locator('#physics-status').textContent()) ?? '', /physics3/);
   assert.equal(await page.locator('#physics-group option').count(), 1);
+  assert.equal(await page.locator('#physics-drivers input').count(), 1);
+  assert.equal(await page.locator('#rig-param-ParamHairSway').isDisabled(), true);
+  const pan = () => page.evaluate(() => (window as any).studioDiagnostics().camera.pan);
+  const originalPan = await pan();
+  const box = (await page.locator('#stage').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const pull = async (button: 'left' | 'right') => {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + box.width * .22, y, { steps: 4 });
+  };
+  await pull('left');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics();
+    return d.rig.params.ParamAngleX > 10 && Math.abs(d.physics.output.ParamHairSway) > .01;
+  });
+  await page.mouse.up();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX === 0);
+  assert.deepEqual(await pan(), originalPan);
+  await page.locator('#physics-routing summary').click();
+  await page.locator('#physics-routes select').selectOption('z');
+  await page.locator('#physics-routes input[type=checkbox]').check();
+  await page.locator('#physics-routes input[type=number]').fill('40');
+  await pull('right');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX < -5);
+  assert.ok(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamAngleX >= -12));
+  await page.mouse.up({ button: 'right' });
+  await page.locator('#physics-gravity').evaluate(el => {
+    (el as HTMLInputElement).value = '25';
+    el.dispatchEvent(new Event('input'));
+  });
+  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().physics.output.ParamHairSway) > .1);
+  await page.locator('#rig-tab').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX === 0);
+  assert.equal(await page.locator('#physics-gravity').inputValue(), '0');
+  await page.locator('#effect-physics').uncheck();
+  assert.ok(await page.locator('#rig-param-ParamHairSway').isEnabled());
+  await page.locator('#rig-param-ParamHairSway').press('End');
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamHairSway), 1);
+  await page.locator('#effect-physics').check();
+  assert.ok(await page.locator('#rig-param-ParamHairSway').isDisabled());
+  assert.notEqual(await page.locator('#rig-param-ParamHairSway').inputValue(), '1');
 });
 
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {

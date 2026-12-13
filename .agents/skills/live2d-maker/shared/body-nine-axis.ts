@@ -1,5 +1,7 @@
 // Task-relative paths for the body nine-axis pipeline.
 // Saved KRA files remain the source of truth; PNG exports are derived caches.
+export const bodyPhysicsStep = 'step01_body-physics';
+export const bodyPhysicsFiles = ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json', 'forms/physics.json'] as const;
 export const bodyNineAxisSteps = ['step01_preparation', 'step02_body-y', 'step03_body-plan', 'step04_body-x', 'step05_body-z', 'step06_body-lean'] as const;
 export type BodyNineAxisStep = typeof bodyNineAxisSteps[number];
 export const bodyNineAxisRounds = ['body_y'] as const;

@@ -8,10 +8,204 @@ const svg = (tag, attributes) => {
   return el;
 };
 
-/**
- * Pure official Cubism physics3 Studio panel built directly on shared/deformer/physics.js.
- * Zero legacy primitives (sway/jelly/rigid/followShadows) or dual-track fallbacks.
- */
+const axes = { x: '左键 X', y: '左键 Y', z: '右键 X', vertical: '右键 Y', off: '未设置' };
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const fillTrack = input => input.style.setProperty('--fill',
+  (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100 + '%');
+
+// Preview values sit on top of the user's pose. Never feed a solved output
+// back as a driver, including intermediate outputs of chained simulations.
+class PhysicsPreview {
+  constructor(panel) {
+    this.panel = panel;
+    this.rows = new Map();
+    this.modes = [...document.querySelectorAll('[data-drive]')];
+    for (const button of this.modes) button.onclick = () => this.select(button.dataset.drive);
+    $('#physics-default-routes').onclick = () => this.configure();
+    $('#physics-neutral').onclick = () => {
+      this.clearMotion();
+      for (const row of this.rows.values()) row.value = row.target = row.spec.default;
+      this.panel.reset();
+    };
+    $('#physics-calm').onclick = () => this.clearForces();
+    for (const id of ['gravity', 'wind']) {
+      const input = $('#physics-' + id);
+      input.oninput = () => {
+        fillTrack(input);
+        input.nextElementSibling.value = input.value + (id === 'gravity' ? '°' : '');
+        const a = $('#physics-gravity').valueAsNumber * Math.PI / 180;
+        const w = $('#physics-wind').valueAsNumber;
+        const { gravity: [x, y], wind } = panel.config;
+        this.forces = a || w ? {
+          gravity: [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)],
+          wind: [wind[0] + w, wind[1]],
+        } : undefined;
+      };
+    }
+  }
+
+  get enabled() { return !!(this.panel.inspecting && this.panel.activeRuntime); }
+
+  configure() {
+    this.clearMotion();
+    this.rows.clear();
+    const { rig, config } = this.panel;
+    const inputs = new Map();
+    const outputs = new Set(config.groups.flatMap(group => group.outputs.map(out => out.param)));
+    for (const group of config.groups) for (const input of group.inputs) {
+      if (!outputs.has(input.param) && !inputs.has(input.param)) inputs.set(input.param, input.type);
+    }
+    $('#physics-drivers').replaceChildren();
+    $('#physics-routes').replaceChildren();
+    for (const spec of rig.snapshot.parameters.parameters) {
+      const id = spec.id;
+      if (!inputs.has(id)) continue;
+      const conventional = /^Param(Body)?Angle([XYZ])$/.exec(id);
+      const scope = conventional ? conventional[1] ? 'body' : 'head' : 'other';
+      const axis = conventional?.[2].toLowerCase() ?? (inputs.get(id) === 'angle' ? 'z' : inputs.get(id));
+      const label = conventional ? (scope === 'body' ? '身体 ' : '头部 ') + conventional[2] : spec.name || id;
+      const control = document.createElement('label');
+      control.className = 'driver-row';
+      control.title = id;
+      control.innerHTML = '<span></span><input type="range" step="any"><output></output>';
+      control.firstChild.textContent = label;
+      const slider = control.querySelector('input');
+      Object.assign(slider, { min: spec.min, max: spec.max, value: spec.default });
+      slider.dataset.driver = id;
+      slider.setAttribute('aria-label', label);
+      const map = document.createElement('div');
+      map.className = 'driver-map';
+      map.title = id;
+      map.innerHTML = '<span></span><select></select><input type="number" min="0" value="100"><input type="checkbox">';
+      map.firstChild.textContent = label;
+      const [, route, gain, invert] = map.children;
+      route.replaceChildren(...Object.entries(axes).map(([key, title]) => new Option(title, key)));
+      route.value = axis;
+      route.setAttribute('aria-label', label + ' 方向');
+      gain.setAttribute('aria-label', label + ' 影响度');
+      invert.setAttribute('aria-label', label + ' 反转');
+      const row = { spec, slider, control, route, gain, invert, scope, label };
+      slider.oninput = () => {
+        row.target = slider.valueAsNumber;
+        fillTrack(slider);
+      };
+      map.onchange = () => this.hint();
+      this.rows.set(id, row);
+      $('#physics-drivers').append(control);
+      $('#physics-routes').append(map);
+    }
+    for (const button of this.modes) {
+      button.hidden = button.dataset.drive !== 'all' && ![...this.rows.values()].some(row => row.scope === button.dataset.drive);
+    }
+    this.select('all');
+    this.updateControls();
+  }
+
+  select(scope) {
+    this.drag = null;
+    for (const button of this.modes) button.setAttribute('aria-pressed', String(scope === button.dataset.drive));
+    for (const row of this.rows.values()) {
+      row.control.hidden = scope !== 'all' && scope !== row.scope;
+      row.route.parentElement.hidden = row.control.hidden;
+      if (row.control.hidden) row.target = undefined;
+    }
+    this.hint();
+  }
+
+  hint() {
+    const active = [...this.rows.values()].filter(row => !row.control.hidden);
+    const gesture = (key, ids) => {
+      const labels = active.filter(row => ids.includes(row.route.value))
+        .map(row => row.scope === 'other' ? row.label : row.label.slice(-1));
+      return labels.length ? key + '拖动 ' + [...new Set(labels)].join(' / ') : '';
+    };
+    $('#physics-gesture-help').textContent = !this.enabled ? '启用物理效果后可拖动画布预览。'
+      : [gesture('左键', ['x', 'y']), gesture('右键', ['z', 'vertical']),
+        '松手回位，空格拖动平移画布。'].filter(Boolean).join(' · ');
+  }
+
+  clearForces() {
+    this.forces = undefined;
+    for (const id of ['gravity', 'wind']) {
+      const input = $('#physics-' + id);
+      input.value = '0';
+      fillTrack(input);
+      input.nextElementSibling.value = id === 'gravity' ? '0°' : '0';
+    }
+  }
+
+  clearMotion() {
+    this.drag = null;
+    for (const row of this.rows.values()) row.target = row.value = undefined;
+  }
+
+  begin(event) {
+    const right = event.button === 2;
+    const allowed = right ? ['z', 'vertical'] : ['x', 'y'];
+    if (!this.enabled || ![0, 2].includes(event.button) ||
+      ![...this.rows.values()].some(r => !r.control.hidden && allowed.includes(r.route.value))) return false;
+    const rect = event.currentTarget.getBoundingClientRect();
+    this.drag = { x: event.clientX, y: event.clientY, right, scale: Math.max(1, Math.min(rect.width, rect.height) * .32), axes: {} };
+    return true;
+  }
+
+  move(event) {
+    const d = this.drag;
+    if (!d) return;
+    const x = (event.clientX - d.x) / d.scale, y = (d.y - event.clientY) / d.scale;
+    d.axes = d.right ? { z: x, vertical: y } : { x, y };
+    d.pending = true;
+  }
+
+  release(completed) {
+    // A quick flick can end between two rendered frames. Sample it once.
+    if (completed && this.drag?.pending) this.drag.released = true;
+    else this.drag = null;
+  }
+
+  apply(params) {
+    if (this.enabled) for (const [id, row] of this.rows) {
+      if (row.value !== undefined) params[id] = row.value;
+    }
+  }
+
+  tick(dt) {
+    if (!this.enabled) return false;
+    let moved = false;
+    for (const [id, row] of this.rows) {
+      const { min, max, default: neutral } = row.spec;
+      const base = this.panel.rig.baseParams[id] ?? neutral;
+      const delta = this.drag?.axes[row.route.value];
+      let target = row.target ?? base;
+      if (delta !== undefined && !row.control.hidden) {
+        const fraction = delta * Math.max(0, row.gain.valueAsNumber || 0) / 100 * (row.invert.checked ? -1 : 1);
+        target = clamp(target + fraction * (fraction > 0 ? max - neutral : neutral - min), min, max);
+      }
+      const previous = row.value ?? base;
+      // Filter pointer steps in time, so both a slow pull and a flick remain readable.
+      const alpha = 1 - Math.exp(-dt / (this.drag ? .045 : .075));
+      row.value = Math.abs(target - previous) < (max - min) * .0001 ? target : previous + (target - previous) * alpha;
+      moved ||= previous !== row.value;
+    }
+    if (this.drag?.released) this.drag = null;
+    else if (this.drag) this.drag.pending = false;
+    this.updateControls();
+    return moved;
+  }
+
+  updateControls() {
+    const values = this.panel.driverParams();
+    for (const [id, row] of this.rows) {
+      const value = values[id] ?? row.spec.default;
+      if (value === row.displayed) continue;
+      row.displayed = value;
+      row.slider.value = String(this.drag ? value : row.target ?? value);
+      fillTrack(row.slider);
+      row.slider.nextElementSibling.value = String(+value.toFixed(2));
+    }
+  }
+}
+
 export class PhysicsPanel {
   constructor(rig, changed) {
     this.rig = rig;
@@ -29,6 +223,8 @@ export class PhysicsPanel {
     this.time = undefined;
     this.trace = [];
     this.peaks = new Map();
+    this.preview = new PhysicsPreview(this);
+    this.outputs = new Set();
 
     this.groupSelect = $('#physics-group');
     this.enabled = $('#effect-physics');
@@ -64,6 +260,20 @@ export class PhysicsPanel {
     if (this.active !== active) this.time = undefined;
     const opened = inspecting && !this.inspecting;
     Object.assign(this, { active, inspecting, canStart });
+    if (!this.preview.enabled && this.preview.wasEnabled) {
+      this.preview.clearMotion();
+      this.preview.clearForces();
+      if (this.runtime) {
+        this.lastOutput = this.runtime.stabilize(this.driverParams());
+        this.lastRenderedOutput = null;
+        this.rig.requestDraw?.();
+      }
+    }
+    this.preview.wasEnabled = this.preview.enabled;
+    if (this.rig.inspecting) this.rig.syncControlValues();
+    $('#physics-drive').disabled = $('#physics-neutral').disabled = !this.preview.enabled;
+    $('#stage').classList.toggle('physics-drive', this.preview.enabled);
+    this.preview.hint();
     this.syncEnabled();
     if (opened && this.runtime) this.updateDiagnostics();
   }
@@ -75,6 +285,11 @@ export class PhysicsPanel {
 
   clear() {
     this.epoch++;
+    this.preview.wasEnabled = false;
+    this.preview.clearMotion();
+    this.preview.clearForces();
+    this.preview.rows.clear();
+    this.outputs.clear();
     this.loaded = this.delivered = this.runtime = this.config = null;
     this.time = undefined;
     this.lastOutput = null;
@@ -124,6 +339,9 @@ export class PhysicsPanel {
   install(config) {
     const selected = this.groupSelect.value;
     this.config = config;
+    this.outputs = new Set(config.groups.flatMap(g => g.outputs.map(out => out.param)));
+    this.preview.configure();
+    this.preview.clearForces();
     this.rebuildRuntime();
     this.groupSelect.replaceChildren(...config.groups.map(g => new Option(g.name || g.id, g.id)));
     if (config.groups.some(g => g.id === selected)) this.groupSelect.value = selected;
@@ -168,7 +386,7 @@ export class PhysicsPanel {
     const bindingsList = $('#physics-bindings');
     bindingsList.replaceChildren(...group.outputs.map(out => {
       const li = document.createElement('li');
-      li.textContent = `${out.param} ← 质点 #${out.vertexIndex} · 倍率 ${out.scale} · 权重 ${Math.round(out.weight)}%${out.reflect ? ' 反转' : ''}`;
+      li.textContent = `${out.param} ← 质点 #${out.vertexIndex} · 倍率 ${+out.scale.toFixed(3)} · 权重 ${Math.round(out.weight)}%${out.reflect ? ' 反转' : ''}`;
       return li;
     }));
 
@@ -197,10 +415,12 @@ export class PhysicsPanel {
       input.max = String(max);
       input.step = String(step);
       input.value = String(object[key]);
+      fillTrack(input);
       name.textContent = label;
       value.value = String(object[key]);
       input.oninput = () => {
         object[key] = input.valueAsNumber;
+        fillTrack(input);
         value.value = String(Math.round(object[key] * 100) / 100);
         this.rebuildRuntime();
         this.updateDiagnostics();
@@ -244,7 +464,8 @@ export class PhysicsPanel {
     this.time = now;
     if (dt <= 0) return false;
     const ref = this.lastRenderedOutput;
-    const output = this.runtime.step(this.driverParams(), dt);
+    const posed = this.preview?.tick(dt);
+    const output = this.runtime.step(this.driverParams(), dt, this.preview?.forces);
     this.lastOutput = output;
     let moved = !ref;
     if (!moved) {
@@ -262,7 +483,7 @@ export class PhysicsPanel {
       this.lastRenderedOutput = output;
       if (this.inspecting) this.updateDiagnostics(output);
     }
-    return moved;
+    return moved || !!posed;
   }
 
   updateDiagnostics(output = this.lastOutput) {

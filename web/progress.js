@@ -71,6 +71,9 @@ const rasterSteps = clothing => [
   ...(clothing ? [] : [step('step03', '优化素体内衬与防穿帮', 'pending')]),
 ];
 
+export const nativeBodySteps = [
+  step('step01_body-physics', '身体物理', 'pending', [], '在头部模型上制作身体三轴共用的惯性、弹性和重力响应。'),
+];
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
   [step('step01', '人物与衣服 KRA 组装', 'pending', [],
@@ -187,6 +190,13 @@ stepArtifacts.push({
   ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
 });
 stepArtifacts.push({
+  'step01_body-physics': [
+    file('body-nine-axis/step01_body-physics/physics.json', '累计物理'),
+    file('body-nine-axis/step01_body-physics/forms/physics.json', '身体物理关键形'),
+    file('body-nine-axis/step01_body-physics/parameters.json', '参数与绑定'),
+    file('body-nine-axis/step01_body-physics/deformers.json', '累计模型'),
+    file('body-nine-axis/step01_body-physics/vtube.json', '跟踪映射'),
+  ],
   step01_preparation: [
     file('body-nine-axis/step01_preparation/source.json', '工程来源'),
     file('body-nine-axis/step01_preparation/body_parts_manifest.json', '身体图层清单'),

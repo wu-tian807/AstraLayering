@@ -294,6 +294,8 @@ function updateStudio(time) {
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
+  // Show the mapped inputs and this frame's solved outputs together.
+  if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
   if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
   if (followInput.pending || cameraFocus.moving || physics.ticking) wakeStudio();
@@ -306,6 +308,7 @@ const followInput = new NineAxisFollow({
     if (!rig?.mappedParams) return;
     const { ParamAngleZ, ...other } = rig.mappedParams;
     rig.receiveFollowParams(other);
+    rig.syncControlValues();
     requestStudioDraw();
   },
   blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || rig?.padDrag),
@@ -517,6 +520,7 @@ $('#show-shading').onchange = e => selectView(e.target.checked ? 'shading' : 'li
 function selectTool(tool) {
   if (tool === 'light' && (state.workspace !== 'lighting' || !state.lightingEnabled)) tool = 'move';
   pointer = null;
+  if (rig?.physics) rig.physics.preview.drag = null;
   state.tool = tool;
   if (tool === 'light' && !['lit', 'split', 'shading'].includes(state.view)) state.view = 'lit';
   const lightToggle = $('[data-tool="light"]');
@@ -530,6 +534,22 @@ $('[data-tool="light"]').onclick = (e) => {
   if (!el.disabled) { selectTool(state.tool === "light" ? "move" : "light"); sync(); stage.render(); }
 };
 let pointer;
+let spacePan = false;
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || !physics.preview.enabled ||
+    (!$('#stage').matches(':hover') && e.target.closest?.('input,button,select,textarea,summary,[contenteditable]'))) return;
+  e.preventDefault();
+  spacePan = true;
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') spacePan = false; });
+window.addEventListener('blur', () => {
+  spacePan = false;
+  pointer = null;
+  physics.preview.drag = null;
+});
+$('#stage').addEventListener('contextmenu', e => {
+  if (physics.preview.enabled) e.preventDefault();
+});
 function placeLight(e) {
   const b = $("#stage").getBoundingClientRect(),
     [x, y] = stage.screenToWorld(e.clientX - b.x, e.clientY - b.y);
@@ -539,14 +559,16 @@ function placeLight(e) {
 }
 for (const el of [$("#stage"), $("#light-handle")]) {
   el.onpointerdown = (e) => {
-    if (state.busy || !state.source || e.button !== 0) return;
-    if (state.tool !== "light") cameraFocus.interrupt(true);
+    if (state.busy || !state.source || pointer) return;
+    const driving = !spacePan && el.id === 'stage' && physics.preview.begin(e);
+    if (!driving && e.button !== 0) return;
+    if (!driving && state.tool !== "light") cameraFocus.interrupt(true);
     pointer = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       pan: [...stage.pan],
-      tool: state.tool,
+      tool: driving ? 'physics' : state.tool,
     };
     el.setPointerCapture(e.pointerId);
     // A click in light mode places the actual XY projection at the pointer.
@@ -554,7 +576,8 @@ for (const el of [$("#stage"), $("#light-handle")]) {
   };
   el.onpointermove = (e) => {
     if (!pointer || pointer.id !== e.pointerId) return;
-    if (pointer.tool === "light") placeLight(e);
+    if (pointer.tool === 'physics') physics.preview.move(e);
+    else if (pointer.tool === "light") placeLight(e);
     else {
       const b = $("#stage").getBoundingClientRect(),
         s = (stage.camera.top - stage.camera.bottom) / b.height;
@@ -568,7 +591,9 @@ for (const el of [$("#stage"), $("#light-handle")]) {
   el.onpointerup =
     el.onpointercancel =
     el.onlostpointercapture =
-      () => {
+      e => {
+        if (pointer?.id !== e.pointerId) return;
+        if (pointer.tool === 'physics') physics.preview.release(e.type === 'pointerup');
         pointer = null;
       };
 }
@@ -700,7 +725,8 @@ function syncMotionPreview() {
   }
   $('#split-line').hidden = plan.channel !== 'split';
 
-  const following = !!(state.followHead && ready && followInput.mapper);
+  const draggingPhysics = state.workspace === 'physics' && physics.wantsMesh;
+  const following = !!(!draggingPhysics && state.followHead && ready && followInput.mapper);
   rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'facial',
     !!motionPreview, following);
   physics.setPresentation(
@@ -717,7 +743,8 @@ function syncMotionPreview() {
   followInput.configure(rig.snapshot, following);
   $('#mouse-roll-control').hidden = !followInput.rollMapper;
   $('#mouse-roll').checked = followInput.rollPreview;
-  $('#effect-nine-axis').disabled = !ready || !followInput.mapper;
+  $('#effect-nine-axis').disabled = draggingPhysics || !ready || !followInput.mapper;
+  $('#effect-nine-axis').title = draggingPhysics ? '物理预览使用独立的鼠标跟踪设置' : '';
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
@@ -752,7 +779,7 @@ function syncPreviewEffects() {
   layers.hiddenByEffect = hidden;
   const gpu = layers.gpu;
   $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
-  follow.checked = state.followHead;
+  follow.checked = state.followHead && !(state.workspace === 'physics' && physics.wantsMesh);
   if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview(suppressed);
 }
 function redrawStatic(images) {
@@ -836,6 +863,7 @@ rig = new RigPanel({
 });
 const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
 rig.physics = physics;
+$('#rig-open-physics').onclick = () => $('#physics-tab').click();
 facial = new FacialPanel({ rig, layers, onVisibilityChange: () => { sync(); requestStudioDraw(); } });
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
@@ -1320,6 +1348,8 @@ window.addEventListener("pagehide", event => {
   frame = 0;
   followInput.stop();
   pointer = null;
+  spacePan = false;
+  physics.preview.drag = null;
   rig.endPadDrag();
   physics.pauseClock();
   cancelAnimationFrame(studioFrame);
