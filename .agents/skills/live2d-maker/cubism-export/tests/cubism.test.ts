@@ -183,6 +183,13 @@ test('the shipped WASM encodes and reads both formats with editable mesh and Ble
   for (const format of ['cmo3', 'moc3'] as const) {
     const packed = await runCubismWasm({ operation: 'encode', name: 'case', format, model, allowLoss: false }, [png]);
     assert.equal(packed.bytes.toString('ascii', 0, 4), format === 'cmo3' ? 'CAFF' : 'MOC3');
+    if (format === 'moc3') {
+      // The second section offset after the 64-byte header points to CanvasInfo.
+      const canvas = packed.bytes.readUInt32LE(68);
+      assert.equal(packed.bytes.readFloatLE(canvas), model.width);
+      assert.equal(packed.bytes.readFloatLE(canvas + 12), model.width);
+      assert.equal(packed.bytes.readFloatLE(canvas + 16), model.height);
+    }
     const decoded = await runCubismWasm<{ meshes: number; parameters: number; blendShapes?: number }>(
       { operation: 'roundtrip', name: '', format, allowLoss: false }, [packed.bytes]);
     assert.equal(decoded.meshes, 1);

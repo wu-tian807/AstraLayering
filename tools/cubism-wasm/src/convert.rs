@@ -150,7 +150,8 @@ fn build(model: Model) -> Result<DocumentState, Status> {
     let mut builder = DocumentState::new(model.id, ModelSetup {
         source_canvas: Some(Canvas::new(model.width, model.height, Vec2::new(model.width / 2., model.height / 2.), 1.)),
         export: ExportSettings {
-            pixels_per_unit: 1.,
+            // The runtime uses one model unit per canvas width. Keep artwork in pixels.
+            pixels_per_unit: model.width,
             bounds: Some([-model.width / 2., -model.height / 2., model.width / 2., model.height / 2.]),
             ..Default::default()
         },

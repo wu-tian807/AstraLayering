@@ -4,6 +4,6 @@
     "noEmit": true, "allowImportingTsExtensions": true,
     "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["scripts/**/*.ts", "patches/**/*.ts", "shared/**/*.ts", "part-layering/**/*.ts", "raster-layering/**/*.ts", "clothing-part-layering/**/*.ts", "clothing-raster-layering/**/*.ts", "character-assembly/**/*.ts", "shadow/**/*.ts", "body-nine-axis/**/*.ts", "workflow/**/*.ts", "cubism-export/**/*.ts"],
+  "include": ["scripts/**/*.ts", "patches/**/*.ts", "shared/**/*.ts", "part-layering/**/*.ts", "raster-layering/**/*.ts", "clothing-part-layering/**/*.ts", "clothing-raster-layering/**/*.ts", "character-assembly/**/*.ts", "shadow/**/*.ts", "body-nine-axis/**/*.ts", "facial-rig/**/*.ts", "workflow/**/*.ts", "cubism-export/**/*.ts"],
   "exclude": ["**/.run/**", "**/node_modules/**"]
 }

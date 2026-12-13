@@ -18,20 +18,16 @@ function path(points: Vec2[], color: string, width: number, closed = false, dash
 export function traceOverlays(selected: TraceFeature[], traces: ReturnType<typeof projectTraces>,
   completion: TraceCompletion | undefined, geometry: Geometry, place: Place, size: Vec2, alpha: string) {
   let index = 0;
-  const correspondence: { id: string; source: Vec2[]; target: Vec2[] }[] = [];
   const entries = selected.map(({ feature, markers, closed }) => {
     const points = traces.slice(index, index + feature.samples.length);
     index += feature.samples.length;
     const markerPoints = markers?.map(({ from, to }) => ({ from: geometry.point(feature.part, from), to }));
-    if (markerPoints) correspondence.push({
-      id: feature.id, source: markerPoints.map(p => p.from), target: markerPoints.map(p => p.to),
-    });
     return { feature, points, markerPoints, closed };
   });
   const outline = completion?.samples.map(({ from, to }) => ({ from: geometry.point(completion.part, from), to }));
   const circle = ([x, y]: Vec2, fill: string, radius = 3.5) =>
     `<circle cx="${x}" cy="${y}" r="${radius}" fill="${fill}" stroke="#20242b" stroke-width="1"/>`;
-  const overlays = (['from', 'to'] as const).map(side => {
+  return (['from', 'to'] as const).map(side => {
     const panelPoints = (samples: Sample[]) => samples.map(sample => place(sample[side]));
     const contour = outline ? path(panelPoints(outline), '#cf9d91', 2, true, ' stroke-dasharray="7 4"') : '';
     const lines: string[] = [], symbols: string[] = [];
@@ -59,7 +55,6 @@ export function traceOverlays(selected: TraceFeature[], traces: ReturnType<typeo
     }
     return svgOverlay(size, (side === 'from' ? alpha : '') + contour + lines.join('') + symbols.join(''));
   });
-  return { overlays, correspondence };
 }
 
 export async function alphaOutlines(rig: Rig, roots: Set<string>, geometry: Geometry, place: Place, signal: AbortSignal) {

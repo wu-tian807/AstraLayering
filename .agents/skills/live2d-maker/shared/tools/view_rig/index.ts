@@ -81,16 +81,18 @@ export function createViewRigTool(context: RigToolContext) {
     for (const [i, frame] of rendered.entries()) {
       signal.throwIfAborted();
       const label = frames[i].label ?? (Object.entries(frames[i].params).map(([id, value]) => id + ' ' + value).join(' · ') || 'Default');
-      const { png, ...details } = frame;
+      const { png, parameters, drawnLayers, blendWarnings } = frame;
       const grid = mode === 'wireframe' ? wireframe(rig.snapshot, frame.parameters, ids, crop, size) : undefined;
       if (mode === 'edge') images.push(await edgeOverlay(png, refImage));
       else if (grid) images.push(await sharp(png).composite([{ input: grid.svg }]).png().toBuffer());
       else images.push(png);
-      metadata.push({ ...details, label, ...(grid && { controls: grid.controls }) });
+      metadata.push({ label, drawnLayerCount: drawnLayers.length,
+        parameters: Object.fromEntries(Object.keys(frames[i].params).map(id => [id, parameters[id]])),
+        ...(blendWarnings.length && { blendWarnings }), ...(grid && args.overlayNodes && { controls: grid.controls }) });
     }
     const sheet = frames.length > 1 || frames[0].label !== undefined
       ? await labeledSheet(images, metadata.map(frame => frame.label), size) : images[0];
     const savedPath = await savePreview(context, sheet, args.output, 'rig', signal);
-    return { revision: rig.revision, savedPath, crop, size, mode, selection, frames: metadata, reference: reference?.path };
+    return { revision: rig.revision, savedPath, crop, size, mode, frames: metadata, reference: reference?.path };
   });
 }

@@ -6,6 +6,9 @@ import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-ar
 import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { facialEyeRounds } from '../.agents/skills/live2d-maker/shared/facial-rig.ts';
+import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
+import { continuationPrefix } from '../.agents/skills/live2d-maker/shared/step-continuation.ts';
 import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
 import { safePath } from './files.ts';
@@ -21,7 +24,7 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
 
 export const isStudioPath = (path: string) => {
   const clean = posix.normalize(path.replace(/\\/g, '/'));
@@ -257,6 +260,15 @@ export async function studioProject(
     rigStepBindings[step] = step === selectedStep ? files.bindings : await file(shadowBindingsPath(directory, step));
     rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
+  let eyeProgress: { complete: boolean; accepted: string[] } | undefined;
+  const eyeStep = 'facial-rig/step02_eyes';
+  if (discoveredSteps.includes(eyeStep)) {
+    const { status } = await readStep(await safePath(directory, eyeStep));
+    const rounds = Object.keys(facialEyeRounds).map(id => ({ id }));
+    const saved = await safePath(directory, eyeStep + '/rounds.json').then(path => readFile(path, 'utf8')).then(JSON.parse)
+      .catch(() => []);
+    eyeProgress = { complete: status === 'completed', accepted: Array.isArray(saved) && continuationPrefix(rounds, saved) ? saved : [] };
+  }
 
   return {
     name,
@@ -267,6 +279,7 @@ export async function studioProject(
     rigSteps: discoveredSteps,
     rigStepVersions,
     rigStepVTube,
+    eyeProgress,
     rigStepBindings,
     rigDocument,
     physics: describe(physics),

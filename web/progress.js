@@ -98,6 +98,12 @@ export const sectionSteps = [
     step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
     step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。'),
     step('step06_body-lean', '身体前倾', 'pending', [], '在 X、Y、Z 模型上制作独立前后迫近（前倾为主、轻度后仰惯性回弹）。')],
+  [step('step01_preparation', '五官准备', 'pending', [], '从已完成的九轴快照写入五官参数、空绑定与候选图层清单。'),
+    step('step02_eyes', '眼部绑定', 'pending', [], '制作左右眼开合、视线四向与闭眼中间态。'),
+    step('step03_brows', '眉毛绑定', 'pending', [], '制作左右眉高度、角度与形状，检查刘海遮挡。'),
+    step('step04_mouth', '嘴部绑定', 'pending', [], '制作开合 × 形状六形，核对牙齿、舌头与口腔语义。'),
+    step('step05_smile', '笑眼绑定', 'pending', [], '制作左右笑眼，检查闭眼笑与视线组合。'),
+    step('step06_verify', '五官验收', 'pending', [], '验收全部绑定并生成 validation.json。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
 ];
 
@@ -255,6 +261,19 @@ export function replacementGroupDraft(path, section, groups, files, versions = {
 }
 
 stepArtifacts.push({
+  step01_preparation: [
+    file('facial-rig/step01_preparation/parameters.json', '五官参数与绑定'),
+    file('facial-rig/step01_preparation/deformers.json', '上游累计模型'),
+    file('facial-rig/step01_preparation/facial_parts_manifest.json', '五官图层候选'),
+    file('facial-rig/step01_preparation/source.json', '上游步骤'),
+  ],
+  step02_eyes: [file('facial-rig/step02_eyes/validation.json', '眼部验收'), file('facial-rig/step02_eyes/notes.md', '制作说明')],
+  step03_brows: [file('facial-rig/step03_brows/validation.json', '眉部验收'), file('facial-rig/step03_brows/notes.md', '制作说明')],
+  step04_mouth: [file('facial-rig/step04_mouth/validation.json', '嘴部验收'), file('facial-rig/step04_mouth/notes.md', '制作说明')],
+  step05_smile: [file('facial-rig/step05_smile/validation.json', '笑眼验收'), file('facial-rig/step05_smile/notes.md', '制作说明')],
+  step06_verify: [file('facial-rig/step06_verify/validation.json', '五官总验收'), file('facial-rig/step06_verify/parameters.json', '最终参数与绑定')],
+});
+stepArtifacts.push({
   step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],
 });
 
@@ -264,6 +283,7 @@ export function workflowSectionVisible(id, run, observed) {
     || (run.normalDepth ?? (run.shadowMode === 'normal-depth')) && ['shadow', 'nine-axis'].includes(run.to) && run.from !== 'nine-axis');
   if (id === 'nine-axis') return observed || run?.to === id;
   if (id === 'body-nine-axis') return observed;
+  if (id === 'facial-rig') return observed;
   return true;
 }
 
@@ -273,7 +293,7 @@ export function workflowSectionHasProducts(id, files, versions = {}) {
     return ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth', 'lighting']
       .some(directory => ['normal.png', 'depth.png'].some(name => has(directory + '/' + name)));
   }
-  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : undefined;
+  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : undefined;
   if (index === undefined) return false;
   return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
     !/\/(?:source|head_parts_manifest|body_parts_manifest|body-progress|selected-frames)\.json$|\.md$/.test(path) && has(path));

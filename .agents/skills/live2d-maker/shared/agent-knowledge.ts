@@ -43,6 +43,10 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   body_nine_axis_x: { section: 'body-nine-axis', step: 'step04_body-x' },
   body_nine_axis_z: { section: 'body-nine-axis', step: 'step05_body-z' },
   body_nine_axis_lean: { section: 'body-nine-axis', step: 'step06_body-lean' },
+  facial_rig_eyes: { section: 'facial-rig', step: 'step02_eyes' },
+  facial_rig_brows: { section: 'facial-rig', step: 'step03_brows' },
+  facial_rig_mouth: { section: 'facial-rig', step: 'step04_mouth' },
+  facial_rig_smile: { section: 'facial-rig', step: 'step05_smile' },
 };
 
 export function agentImageGeneration(step: AgentStep, directory?:string): boolean {

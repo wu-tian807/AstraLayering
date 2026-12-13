@@ -10,7 +10,7 @@ import { sectionIds } from './paths.ts';
 // Reading is lenient: absolute paths are accepted as is, and a relative path
 // always means the task root.
 
-const sections = new Set<string>([...sectionIds, 'nine-axis', 'body-nine-axis']);
+const sections = new Set<string>([...sectionIds, 'nine-axis', 'body-nine-axis', 'facial-rig']);
 function inside(root: string, path: string): boolean {
   // Native relative() compares path components case-insensitively on Windows.
   const local = relative(root, path);

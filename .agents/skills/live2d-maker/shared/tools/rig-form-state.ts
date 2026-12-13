@@ -1,6 +1,6 @@
 import { resolveGroup, setNodePose } from '../deformer/mutate.js';
 import { validatePoseTarget } from '../deformer/validate.js';
-import { buildRestLattice, checkGridSafety } from '../deformer/uv-grid.js';
+import { buildRestLattice, gridMinJacobian } from '../deformer/uv-grid.js';
 import type { Bbox, FormGroupDocument, NodePoseForm, StepSnapshot, Vec2 } from '../deformer/types.js';
 
 export function own<T>(entries: Record<string, T> | undefined, key: string): T | undefined {
@@ -55,11 +55,11 @@ export function vector(point: Vec2, label: string): Vec2 {
   return point;
 }
 
-export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm) {
+export function checkLattice(snapshot: StepSnapshot, id: string, form: NodePoseForm, floor = 0.28) {
   if (!form.points) return;
   const { cols, rows, points } = form;
   const { bbox, quad } = latticeTarget(snapshot, id);
-  if (!checkGridSafety(buildRestLattice(bbox, cols!, rows!), points, cols!, rows!, undefined, quad)) {
-    throw Error('Inverted, folded or degenerate lattice for ' + id);
-  }
+  const jacobian = gridMinJacobian(buildRestLattice(bbox, cols!, rows!), points, cols!, rows!, quad);
+  if (!Number.isFinite(jacobian) || jacobian <= 0) throw Error('Inverted, folded or degenerate lattice for ' + id);
+  if (jacobian < floor) throw Error(`Lattice compression is too strong for ${id}: minimum Jacobian ${jacobian.toFixed(4)}, required ${floor}`);
 }
