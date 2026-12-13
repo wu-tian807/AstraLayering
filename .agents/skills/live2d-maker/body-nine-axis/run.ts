@@ -6,7 +6,7 @@ import { rangeSummary, requireStepInputs, runSection } from '../shared/step-sect
 import { resolveStepRange, type StepSelection } from '../shared/step-range.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { loadWorkflowEnvironment, type WorkflowEnvironment } from '../shared/harness/environment.ts';
-import { AgentDispatcher } from '../shared/agents/dispatcher.ts';
+import { AgentDispatcher, type AgentResult } from '../shared/agents/dispatcher.ts';
 import { preflightAgentSteps } from '../shared/agents/preflight.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts';
@@ -17,7 +17,15 @@ import { runContinuation } from '../shared/step-continuation.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
-import { bodyNineAxisSteps, bodyStepFiles } from '../shared/body-nine-axis.ts';
+import { bodyNineAxisSteps, bodyStepFiles, bodyPhysicsStep, bodyPhysicsFiles } from '../shared/body-nine-axis.ts';
+import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
+import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
+import { createEditDeformerTool } from '../shared/tools/edit_deformer/index.ts';
+import { createViewRigTool } from '../shared/tools/view_rig/index.ts';
+import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
+import { prepareBodyPhysics } from './physics-step.ts';
+import { bodyPhysicsStage } from './physics-stage.ts';
+import type { RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { resolveBodyInput, type BodyInput } from './materials.ts';
 import { defaultBodyScale, prepareBodyNeutral, type BodyScale } from './preparation.ts';
 import { BodyKraMaterials, nativeMaterialExport, type BodyMaterialLoader } from './kra-materials.ts';
@@ -35,6 +43,8 @@ import { acquireBodyPlanLock } from './plan-runner-lock.ts';
 export const help = `body-nine-axis — 身体九轴
 pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝对运行根目录>]
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--dry-run]
+step01_body-physics：继承头部 Step09，制作身体三轴共用的物理。
+旧版流程：
 step01_preparation：从上游最新 KRA 整理身体、脖子、衣物图层 UUID、原始范围、投影关系、虚拟 head_mount 与解剖参考线，不导出像素、不复制 KRA。
 step02_body-y：在准备好的模型上标定骨架，求解并检验身体 Y 轴。
 step03_body-plan：读取合成图和身体骨架，通过 plan_body_nine_axis 保存形变方式和头身正反绑。单独运行本步无需 Krita。
@@ -44,6 +54,18 @@ step06_body-lean：在累计身体 X、Y、Z 模型上制作独立前后迫近�
 `;
 
 const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
+
+async function checkAgentResult(name: string, result: AgentResult) {
+  const error = await asCheck('bad-result', () => {
+    const response = JSON.parse(result.text);
+    if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
+        !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
+      throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
+    }
+    return response.error;
+  });
+  if (error !== null) throw agentOutcomeError(`${name}：${error || '返回了空错误原因'}`, result);
+}
 
 export type BodyNineAxisOptions = {
   name: string;
@@ -58,6 +80,7 @@ export type BodyNineAxisOptions = {
 
 export type BodyNineAxisDependencies = {
   environment?: WorkflowEnvironment;
+  rig?: RigMaterialOptions;
   resolveInput?: (taskRoot: string) => Promise<BodyInput>;
   prepareBodyNeutral?: (directory: string, input: BodyInput, scale: BodyScale, taskRoot: string) => Promise<void>;
   agents?: Pick<AgentDispatcher, 'run'> & Partial<Pick<AgentDispatcher, 'createSession'>>;
@@ -67,6 +90,7 @@ export type BodyNineAxisDependencies = {
 const exists = (path: string) => access(path).then(() => true, () => false);
 
 export async function bodyStepDeliveries(directory: string, id: string): Promise<string[]> {
+  if (id === bodyPhysicsStep) return bodyPhysicsFiles.map(file => join(directory, id, file));
   return Object.hasOwn(bodyStepFiles, id)
     ? bodyStepFiles[id as keyof typeof bodyStepFiles].map(file => join(directory, id, file)) : [];
 }
@@ -81,12 +105,16 @@ export async function missingBodyDeliveries(directory: string, id: string): Prom
 
 export async function runWorkflow(options: BodyNineAxisOptions, dependencies: BodyNineAxisDependencies = {}): Promise<string> {
   const selection = options.step ? { fromStep: options.step, toStep: options.step } : options.selection;
-  const range = resolveStepRange(bodyNineAxisSteps, selection);
-  const steps = bodyNineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7), requiredFiles: bodyStepFiles[id] }));
 
   const root = resolveRunsDirectory(options.dir);
   const task = taskDirectory(options.name, root);
   const directory = join(task, 'body-nine-axis');
+  const endpoints = [selection?.fromStep, selection?.toStep];
+  const native = endpoints.includes(bodyPhysicsStep) || (endpoints.every(id => !id || id === 'step01')
+    && await exists(join(task, bodyPhysicsStage.previous!.path)));
+  const range = resolveStepRange(native ? [bodyPhysicsStep] : bodyNineAxisSteps, selection);
+  const steps = native ? [{ number: 1, id: bodyPhysicsStep, requiredFiles: bodyPhysicsFiles }]
+    : bodyNineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7), requiredFiles: bodyStepFiles[id] }));
   const scale = defaultBodyScale();
   const environment = dependencies.environment ?? loadWorkflowEnvironment();
   const progress = (message: string) => options.progress?.(message);
@@ -142,6 +170,31 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     } finally { await session?.close(); }
   };
 
+  const runBodyPhysics = async (output: string) => {
+    const knowledge = know(bodyPhysicsStep);
+    const prompt = knowledge.render('main', {}, { taskRoot: task }).trim();
+    if (options.dryRun) return `[dry-run] body-nine-axis/${bodyPhysicsStep}\n${prompt}`;
+    const role = 'body_nine_axis_physics';
+    if (!dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+    const { context, verify } = await prepareBodyPhysics(task, {
+      krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
+    });
+    const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
+    const tools = knowledge.tools('main', [createEditPhysicsTool(context), createInspectRigTool(context),
+      createViewRigTool(context), createEditFormTool(context), createEditDeformerTool(context),
+      createBitmapTool(directory, join(output, 'observations'))]);
+    await withStepSession(bodyPhysicsStep, agents => checkedTurn({
+      agents, signal: options.signal, records: join(output, 'checks'),
+      task: { step: role, name: '身体物理', cwd: directory, outputDirectory: output, outputSchema,
+        tools, prompt: workspacePrompt(prompt, paths), shell: false },
+      async check(result) {
+        await checkAgentResult('身体物理', result);
+        await asCheck('invalid-output', verify);
+      },
+    }));
+    return 'body-nine-axis/' + bodyPhysicsStep + ' 已完成：身体物理';
+  };
+
   let releaseBodyPlan: (() => Promise<void>) | undefined;
   const runBodyPlan = async (output: string) => {
     const knowledge = know(bodyPlanStep);
@@ -162,15 +215,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       task: { step: 'body_nine_axis_plan', name, cwd: directory, outputDirectory: output, outputSchema,
         tools: knowledge.tools('main', [planTool]), prompt: workspacePrompt(prompt, paths), shell: false },
       async check(result) {
-        const value = await asCheck('bad-result', () => {
-          const response = JSON.parse(result.text);
-          if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
-              !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
-            throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
-          }
-          return response;
-        });
-        if (value.error !== null) throw agentOutcomeError(`${name}：${value.error || '返回了空错误原因'}`, result);
+        await checkAgentResult(name, result);
         await asCheck('invalid-output', () => verifyBodyPlanDelivery(output));
       },
     }));
@@ -275,15 +320,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       task: { step: agentStep, name, cwd: directory, outputDirectory: output,
         outputSchema, tools, prompt: workspacePrompt(prompt, paths) },
       async check(result) {
-        const error = await asCheck('bad-result', () => {
-          const response = JSON.parse(result.text);
-          if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
-              !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
-            throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
-          }
-          return response.error;
-        });
-        if (error !== null) throw agentOutcomeError(`${name}：${error || '返回了空错误原因'}`, result);
+        await checkAgentResult(name, result);
         await asCheck('invalid-output', () => verify(output, bodyPlanDirectory));
       },
     }));
@@ -320,15 +357,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       task: { step: agentStep, name, cwd: directory, outputDirectory: output,
         outputSchema, tools, prompt: workspacePrompt(prompt, paths) },
       async check(result) {
-        const error = await asCheck('bad-result', () => {
-          const response = JSON.parse(result.text);
-          if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
-              !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
-            throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
-          }
-          return response.error;
-        });
-        if (error !== null) throw agentOutcomeError(`${name}：${error || '返回了空错误原因'}`, result);
+        await checkAgentResult(name, result);
         await asCheck('invalid-output', () => verifyBodyLeanDelivery(output));
       },
     }));
@@ -364,6 +393,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       },
       step: async (step, status) => {
         if (status === 'completed') return;
+        if (step.id === bodyPhysicsStep) return async () => { summary = await runBodyPhysics(step.directory); };
         if (step.id === bodyYStep) return async () => { summary = [summary, await runBodyY(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === bodyPlanStep) return async () => { summary = [summary, await runBodyPlan(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === bodyXStep || step.id === bodyZStep) {

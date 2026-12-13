@@ -1,5 +1,5 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
+import { sectionSteps as stepTemplates, nativeBodySteps, groupLayers, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
@@ -174,6 +174,8 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
+ if(data.sections[7]?.states?.['step01_body-physics'])sectionSteps[7]=structuredClone(nativeBodySteps);
+ if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
  if(state.stage===6&&state.selectedStep==='step03_angles/model')state.selectedStep='step03_angles';

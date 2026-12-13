@@ -119,7 +119,7 @@ test('template and code defaults resolve all role efforts and native images with
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);
   }
-  for (const step of ['body_nine_axis_y', 'body_nine_axis_x', 'body_nine_axis_z', 'body_nine_axis_lean'] as const) {
+  for (const step of ['body_nine_axis_physics', 'body_nine_axis_y', 'body_nine_axis_x', 'body_nine_axis_z', 'body_nine_axis_lean'] as const) {
     assert.deepEqual(settings.stepModels[step], parseAgentModel('gpt-6.2-sol-medium', 'fixture'), step);
   }
   assert.deepEqual(settings.codex.config, {});

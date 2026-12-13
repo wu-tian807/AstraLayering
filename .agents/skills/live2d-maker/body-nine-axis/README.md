@@ -1,8 +1,20 @@
 # 身体九轴
 
-沿用头部九轴的 KRA 原生 UUID 绑定与组级 Warp 架构。当前制作 `ParamBodyAngleY`、`ParamBodyAngleX`、`ParamBodyAngleZ` 与独立前后迫近参数 `ParamBodyDistance`。
+## Step01 身体物理
 
-## 独立运行
+从已完成的头部 `nine-axis/step09_head-physics` 继续。在 skill 目录执行
+
+```sh
+pnpm body-nine-axis --name <任务名> --step step01_body-physics
+```
+
+使用 `--dir` 指定绝对运行根目录。加 `--dry-run` 查看组装后的制作提示。制作模型沿用 `body_nine_axis_agent_model`。再次执行同一命令可接续中断的会话，已完成的步骤会跳过。
+
+直接继承头部模型、画稿、投影和跟踪映射。补齐 `ParamBodyAngleX/Y/Z` 三个输入，Agent 通过共享工具制作各轴共用的身体物理，也可让已有头发物理响应身体运动。身体内收、下蹲等主姿势留给后续步骤。制作目标见[身体物理知识](../knowledge/body-nine-axis/step01_body-physics/prompts/身体物理表现.md)。
+
+`body-nine-axis/step01_body-physics` 保存累计的 `deformers.json`、`parameters.json`、`physics.json`、`vtube.json` 和本步的 `forms/physics.json`。上游关键形仍引用原步骤文件。可在 Studio 的模型工作台调节身体参数预览。
+
+## 旧版独立流程
 
 在 `.agents/skills/live2d-maker` 目录执行：
 
@@ -12,7 +24,7 @@ pnpm body-nine-axis --name <任务名> [--dir <绝对运行根目录>] [--krita 
 
 准备与身体轴向制作需要 Krita。上游两步完成后，可用 `--step step03_body-plan` 单独运行身体方案，无需提供 Krita。X、Z 各自记录完成状态与会话，使用相同命令可接回该步保存的会话。
 
-## 当前步骤
+### 旧版步骤
 
 | 步骤 | 内容 |
 | --- | --- |
