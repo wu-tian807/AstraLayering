@@ -37,7 +37,6 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   nine_axis_head_hair: { section: 'nine-axis', step: 'step05_hair' },
   nine_axis_head_accessories: { section: 'nine-axis', step: 'step06_head-accessories' },
   nine_axis_head_physics: { section: 'nine-axis', step: 'step09_head-physics' },
-  nine_axis_head_coupling: { section: 'nine-axis', step: 'step10_head-coupling' },
   body_nine_axis_y: { section: 'body-nine-axis', step: 'step02_body-y' },
   body_nine_axis_plan: { section: 'body-nine-axis', step: 'step03_body-plan' },
   body_nine_axis_x: { section: 'body-nine-axis', step: 'step04_body-x' },

@@ -89,8 +89,7 @@ export const sectionSteps = [
     step('step06_head-accessories', '头部饰品', 'pending', [], '跟随脸和发束，检查各角度的佩戴位置、遮挡和投影。'),
     step('step07_jaw-line', '头颈衔接与转面明暗', 'pending', [], '修正运动中露出的接缝和颈部缺口，调整下颌线、侧脸与下巴阴影。'),
     step('step08_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
-    step('step09_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。'),
-    step('step10_head-coupling', '头部联动', 'pending', [], '按角色气质设定头部 X/Y → Z 次级联动参数与平滑曲线。')],
+    step('step09_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
   [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点。'),
     { ...step('step02_body-y', '身体 Y 轴', 'pending', [], '标定骨架并求解身体 Y，核对整头衔接和足底约束。'),
       rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] },
@@ -184,7 +183,6 @@ stepArtifacts.push({
   'step09_head-pitch': [file('nine-axis/step09_head-pitch/deformers.json','完整头部上下模型'),file('nine-axis/step09_head-pitch/notes.md','制作说明')],
   'step08_head-roll': [file('nine-axis/step08_head-roll/deformers.json','头部 Z 轴模型'), file('nine-axis/step08_head-roll/forms/head-z.json','歪头关键形'), file('nine-axis/step08_head-roll/vtube.json','跟踪映射')],
   'step09_head-physics': [file('nine-axis/step09_head-physics/deformers.json','头部模型'), file('nine-axis/step09_head-physics/vtube.json','跟踪映射'), file('nine-axis/step09_head-physics/physics.json','头部物理配置'), file('nine-axis/step09_head-physics/forms/physics.json','物理关键形'), file('nine-axis/step09_head-physics/parameters.json','物理参数与绑定'), file('nine-axis/step09_head-physics/notes.md','制作说明')],
-  'step10_head-coupling': [file('nine-axis/step10_head-coupling/coupling.json','头部联动配置')],
   'step10_head-angle-xy': [file('nine-axis/step10_head-angle-xy/deformers.json','完整头部斜角模型'),file('nine-axis/step10_head-angle-xy/head-xy.json','斜角作者模型'),file('nine-axis/step10_head-angle-xy/notes.md','制作说明')],
   ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
 });

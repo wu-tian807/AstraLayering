@@ -3,7 +3,7 @@ import { hasFile } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { partSteps, shadowStep } from '../shared/step-paths.js';
-import { headCouplingStep, headPhysicsStep } from '../shared/nine-axis.ts';
+import { headPhysicsStep } from '../shared/nine-axis.ts';
 import type { SectionId } from '../shared/paths.ts';
 
 const allPresent = async (paths: readonly string[]) => (await Promise.all(paths.map(hasFile))).every(Boolean);
@@ -28,10 +28,7 @@ export async function sectionDeliveryAvailable(root: string, id: SectionId): Pro
   const directory = join(root, id), step = lastStep[id];
   if ((await readStep(join(directory, step))).status !== 'completed') return false;
   const outputs = await stepDeliveries(directory, id, step);
-  if (id === 'nine-axis' && !await nativeHeadStep(directory, headPhysicsStep)) {
-    if ((await readStep(join(directory, headCouplingStep))).status !== 'completed') return false;
-    outputs.push(...await stepDeliveries(directory, id, headCouplingStep));
-  }
+  if (id === 'nine-axis' && !await nativeHeadStep(directory, headPhysicsStep)) return false;
   if (id === 'part-layering' || id === 'clothing-part-layering') outputs.push(join(directory, 'groups.json'));
   if (id === 'normal-depth') outputs.push(join(root, 'lighting', 'normal.png'), join(root, 'lighting', 'depth.png'));
   return outputs.length > 0 && await allPresent(outputs);

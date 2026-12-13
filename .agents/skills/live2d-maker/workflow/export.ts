@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headCouplingStep, headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
+import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
@@ -239,13 +239,11 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     requiredHeadSteps.add(headPhysicsStep);
   } else if (requireHeadPhysics) {
     await add(`nine-axis/${prepared ? preparedHeadSteps[0] : nineAxisSteps[0]}/.completed`, true);
-    const legacy = !steps.has('nine-axis/' + headPhysicsStep) && !steps.has('nine-axis/' + headCouplingStep)
+    const legacy = !steps.has('nine-axis/' + headPhysicsStep)
       && steps.has('nine-axis/' + legacyHeadSteps[headPhysicsStep]);
-    for (const step of [headPhysicsStep, headCouplingStep] as const) {
-      const id = prepared ? preparedHeadAliases[step] : legacy ? legacyHeadSteps[step] : step;
-      requiredHeadSteps.add(id);
-      await add(`nine-axis/${id}/.completed`, true);
-    }
+    const id = prepared ? preparedHeadAliases[headPhysicsStep] : legacy ? legacyHeadSteps[headPhysicsStep] : headPhysicsStep;
+    requiredHeadSteps.add(id);
+    await add('nine-axis/' + id + '/.completed', true);
   }
   if (includedOptional.has('nine-axis')) {
     for (const id of snapshots) {
@@ -268,7 +266,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         }
       }
       for (const id of requiredHeadSteps) {
-        await add('nine-axis/' + id + (id === preparedHeadAliases[headPhysicsStep] ? '/physics.json' : '/coupling.json'), true);
+        await add('nine-axis/' + id + '/physics.json', true);
       }
     }
     for (const id of prepared ? [] : headDeliverySteps) {

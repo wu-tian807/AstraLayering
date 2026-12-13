@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { nineAxisArtifacts } from '../shared/nine-axis.ts';
-import { readHeadCoupling } from '../nine-axis/head-coupling.ts';
+import { join } from 'node:path';
 import { kraContents, kraLayers } from '../shadow/delivery.ts';
 import { layerPartName } from '../shared/layer-names.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
@@ -228,7 +226,7 @@ export class BodyKraMaterials {
     this.exporter = exporter;
   }
 
-  async materialize(built: BodyBuilt, signal?: AbortSignal, { includeHidden = false, loadHeadCoupling = true, shadows }: { includeHidden?: boolean; loadHeadCoupling?: boolean; shadows?: any[] } = {}): Promise<BodyBuilt> {
+  async materialize(built: BodyBuilt, signal?: AbortSignal, { includeHidden = false, shadows }: { includeHidden?: boolean; shadows?: any[] } = {}): Promise<BodyBuilt> {
     signal?.throwIfAborted();
     const snapshot = await readBodyKraSnapshot(this.root, built.doc, shadows);
     const doc = await bindBodyKraDocument(this.root, built.doc, snapshot);
@@ -238,10 +236,6 @@ export class BodyKraMaterials {
     if (!headDoc && doc.source?.upstreamHeadModel) {
       const headPath = fromTaskPath(this.root, doc.source.upstreamHeadModel);
       headDoc = await optional(headPath);
-    }
-    if (loadHeadCoupling && headDoc?.headRoll) {
-      const coupling = await readHeadCoupling(dirname(fromTaskPath(this.root, nineAxisArtifacts.headCoupling)));
-      if (coupling) headDoc = { ...headDoc, secondaryCoupling: coupling.secondaryCoupling };
     }
 
     const bodyUuids = new Set(doc.parts.map(p => p.uuid).filter((u): u is string => !!u));

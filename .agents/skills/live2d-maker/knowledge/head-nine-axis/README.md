@@ -10,7 +10,7 @@
 - `step05_hair/` 接续 Step04。在一个会话里先按前发、侧发、后发、其余头发做左右四轮，再按抬头、低头、二维斜角做整头发三轮。每轮加载目标与对应阶段的共用要求。左右与上下共用轮廓提取和发束搭接要求，斜角复用已完成的单轴。
 - Step06 制作头饰和相关投影。Step07 修正头颈衔接，单独控制下颌线稿，让左右转头和俯仰时的轮廓与侧脸、颌下及颈部明暗协调。两步分别使用自己的画稿和阴影关系副本。
 - Step08 由程序生成整头 Z 轴，独立绑定 `FaceAngleZ`，共用 Step07 的画稿和阴影关系。
-- Step09 在已有三轴上制作头发与饰件物理，使用共享工具 [edit_physics](../shared/tools/edit_physics/description.md)。Step10 仅兼容历史联动。
+- Step09 在已有三轴上制作头发与饰件物理，使用共享工具 [edit_physics](../shared/tools/edit_physics/description.md)。
 
 固定的任务产物用 `{uri:…}`，先验自带的素材用 `{reference:…}`。方向作为 `{group_id}`，有独立要求时用步骤下的 `prompts/groups/<方向>/` 覆盖对应文件。各步骤在提示词中写明目标角度。模型关键形刻度见 `step01_video/references/angles.json`。引用和变量遵循[共享提示词规则](../../shared/README.md#动态位置)。原生模型的画稿和投影关系由 `headModels` 的步骤声明决定，制作步骤自有的 KRA 可直接引用固定路径。
 

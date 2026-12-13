@@ -8,7 +8,7 @@ export type PhysicsWorldMotion = { x?: number; y?: number; angle?: number };
 export type PhysicsPendulumLink = { length: number; gain?: number; mobility: number; delay: number; acceleration: number };
 export type PhysicsOutput = { id: string; vertex: number; scale: number; weight: number; reflect?: boolean; type?: 'angle' | 'x' | 'y' };
 export type PhysicsSwayPrimitive = { partId: string; followShadows?: boolean;
-  type: 'sway'; anchor: Point | [Point, Point]; direction: Point; fixedRatio: number; segments: 1 | 2 | 3 | 4 | 5; ends?: number[]; response?: number[]; maxAngle: number;
+  type: 'sway'; anchor: Point | [Point, Point]; direction: Point; fixedRatio: number; segments: number; ends?: number[]; response?: number[]; maxAngle: number;
   outputX?: string; outputY?: string; verticalAmplitude?: number; flare?: number };
 export type PhysicsRigidPrimitive = { partId: string; followShadows?: boolean;
   type: 'rigid'; anchor: Point; maxAngle: number;

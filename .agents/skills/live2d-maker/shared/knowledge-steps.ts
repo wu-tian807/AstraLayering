@@ -42,7 +42,6 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'nine-axis', step: 'step06_head-accessories', required: ['krita'] },
   { section: 'nine-axis', step: 'step07_jaw-line', required: ['krita'] },
   { section: 'nine-axis', step: 'step09_head-physics' },
-  { section: 'nine-axis', step: 'step10_head-coupling' },
   { section: 'body-nine-axis', step: 'step02_body-y', mainContinuation: bodyNineAxisRounds.slice(1), required: ['solve_body_rig', 'solve_body_y'] },
   { section: 'body-nine-axis', step: 'step03_body-plan', required: ['plan_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step04_body-x', required: ['solve_body_x', 'view_body_nine_axis'] },

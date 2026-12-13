@@ -156,6 +156,6 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 
 [edit_physics](../knowledge/shared/tools/edit_physics/description.md) 提供 `rigid`、`sway` 和 `jelly`。调用方提供基础快照、可编辑范围、驱动参数与旋转角度。工具把每个制作组编译为原生摆链、输出参数和局部加算关键形。一个制作组可生成多个求解组。每个输入独立保留权重与方向，同轴输入共用满足原生权重总量的归一化范围。投影自动跟随投射部件，共用投影按网格点到各投射部件包围盒的距离混合位移。接收层及裁切仍由原模型负责。
 
-跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具按来源查找制作记录，核对原生组、输出参数及绑定，只有所有直接目标都可编辑的制作组才允许改动。替换或移除时只在当前快照更新关联项。仅有导出文件时，上游组可播放，缺少原语制作记录的组保持只读。
+跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。
 
-制作时的权重取值 0–1，原生表中的权重取值 0–100。制作组按快照版本存放于步骤的 `workspace/physics/`，只用于继续编辑。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。预览和导出不依赖制作组。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。[physics-compiler.ts](physics-compiler.ts) 将制作组的摆段直接写入原生顶点。每段独立生成相对弯曲和纵向响应，关键形数量随段数线性增长。旧版链条的拟合只在显式迁移脚本中执行。
+制作时的权重取值 0–1，原生表中的权重取值 0–100。发布文件是 `physics.json`（版本 2，`kind: physics3`）、`parameters.json` 和对应的本地关键形。续作、预览和导出都直接使用这些文件。工作台和工具均用 [deformer/physics.js](deformer/physics.js) 推进模拟。[physics-compiler.ts](physics-compiler.ts) 将制作组的摆段直接写入原生顶点。每段独立生成相对弯曲和纵向响应，关键形数量随段数线性增长。旧版链条的拟合只在显式迁移脚本中执行。

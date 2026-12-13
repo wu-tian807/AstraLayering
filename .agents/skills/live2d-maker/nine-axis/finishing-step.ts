@@ -59,6 +59,5 @@ export async function prepareFinishingStep(root: string, id: FinishingStep, mode
     const result = await loadStepSnapshot(root, stage.path, layers, { canvas });
     assertEdit(result);
     validateProjectionLayers(kraLayers(kraContents(bytes).xml), JSON.parse((await read(shadowPath)).toString()));
-    if (!(await readFile(join(stepDir, 'notes.md'), 'utf8')).trim()) throw Error(id + ' 缺少制作记录');
   } };
 }

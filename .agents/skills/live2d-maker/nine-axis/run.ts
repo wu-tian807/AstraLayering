@@ -65,7 +65,6 @@ step06_head-accessories：接续已完成的脸和头发制作头饰与投影。
 step07_jaw-line：修正头颈衔接，制作下颌线与随姿态变化的明暗。
 step08_head-roll：生成 ±${HEAD_ROLL_LIMIT}° 的独立 Z 轴倾斜，绑定 FaceAngleZ。
 step09_head-physics：在已完成的三轴模型上制作头发及悬垂饰品物理。
-step10_head-coupling：旧版联动，仅兼容读取。
 部件与 Warp 组织方式由实际工程决定，角度配置见 knowledge/head-nine-axis/step01_video/references/angles.json。
 `;
 
@@ -172,8 +171,6 @@ export function needsNineAxisFFmpeg(options: Pick<NineAxisOptions, 'step' | 'sel
   return selectNineAxisSteps(options).selected.some(({ id }) => id === frameStep);
 }
 
-const migratingSteps = new Set<string>(nineAxisSteps.filter(id => !nativeNineAxisSteps.includes(id)));
-const migrationError = (step: string) => new Error(`头部九轴步骤 ${step} 正在向 Cubism 原生原语迁移，暂不可用`);
 type StepHandler = (step: ChainStep) => Promise<void>;
 
 export async function runWorkflow(options: NineAxisOptions, dependencies: NineAxisDependencies = {}): Promise<string> {
@@ -182,22 +179,13 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
   const selectedIds = selected.map(step => step.id);
   const requested = selectedIds.length === 1 ? selectedIds[0] : undefined;
   // Single native model steps check their declared predecessor, even when the task has no video history.
-  const singleStep = target ?? (requested && (migratingSteps.has(requested) || requested === headMouseMappingStep || requested === headHairStep || requested === headRollStep || requested === headPhysicsStep || finishingSteps.some(id => id === requested)) ? requested : undefined);
+  const singleStep = target ?? (requested && (requested === headMouseMappingStep || requested === headHairStep || requested === headRollStep || requested === headPhysicsStep || finishingSteps.some(id => id === requested)) ? requested : undefined);
   // A range over native stages skips retired directories such as the old jaw step.
   const steps = !singleStep && range ? orderedSteps.filter(step => nativeNineAxisSteps.includes(step.id)) : selected;
   if (!steps.length) throw Error('--step 须为已定义的九轴步骤');
   const root = resolveRunsDirectory(options.dir), progress = options.progress ?? (() => {}), task = taskDirectory(options.name, root), directory = join(task, 'nine-axis');
   const videos = join(directory, 'step01_video'), frames = join(directory, 'step02_frames');
   const angleModel = join(directory, angleModelStep);
-  if (!singleStep && range) {
-    const unavailable = selectedIds.find(id => migratingSteps.has(id) && (stepNumber(id) === range.from || stepNumber(id) === range.to));
-    if (unavailable) throw migrationError(unavailable);
-  }
-  if (singleStep && migratingSteps.has(singleStep)) {
-    const id = options.step ?? singleStep;
-    if ((await readStep(join(directory, id))).status === 'completed') return 'nine-axis 已完成（沿用已有结果）';
-    throw migrationError(id);
-  }
   const baseEnvironment = dependencies.environment ?? loadWorkflowEnvironment(), scale = angleScale();
   const ffmpeg = needsNineAxisFFmpeg(options) ? await (dependencies.prepareFFmpeg ?? ensureFFmpeg)({ signal: options.signal }) : undefined;
   const environment = ffmpeg ? {
@@ -507,7 +495,6 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         }
         return;
       }
-      if (migratingSteps.has(step.id)) throw migrationError(step.id);
       return () => stepHandlers[step.id](step);
     },
   });

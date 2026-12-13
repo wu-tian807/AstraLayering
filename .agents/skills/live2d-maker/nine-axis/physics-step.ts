@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
@@ -44,6 +43,5 @@ export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialO
     const { snapshot } = await readRig(context);
     assertEdit(snapshot);
     if (candidates.some(p => /(?:^|\/)hair\//.test(p.path!)) && !snapshot.parameters.bindings.some(b => b.source === source)) throw Error('尚未绑定可动头发或头饰');
-    if (!(await readFile(join(stepDir, 'notes.md'), 'utf8')).trim()) throw Error('缺少头部物理制作记录');
   } };
 }

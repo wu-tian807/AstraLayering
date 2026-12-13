@@ -15,7 +15,7 @@ import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts'
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { finishingSteps, headRollStep, headCouplingStep, headHairStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { finishingSteps, headRollStep, headHairStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -109,20 +109,18 @@ export const sections = {
       const environment = loadWorkflowEnvironment();
       const retryVideo = action === 'retry' && (!options.step || options.step === 'step01_video');
       await preflightTaskInputs({ ...options, from: 'nine-axis', to: 'nine-axis' }, environment, { video: retryVideo });
-      const noKrita = ['step01_video', 'step02_frames', headMouseMappingStep, headPhysicsStep, headCouplingStep];
+      const noKrita = ['step01_video', 'step02_frames', headMouseMappingStep, headPhysicsStep];
       if (options.krita && !noKrita.includes(options.step ?? '')) await checkKrita(resolveInput(options.name, options.krita, options.dir), environment.env);
     },
     async run(options) {
       const summary = await nineAxis(options);
       if (options.dryRun || options.selection || options.step) return { summary };
       const nineDir = join(taskDirectory(options.name, options.dir), 'nine-axis');
-      for (const id of [headPhysicsStep, headCouplingStep] as const) {
-        if ((await readStep(join(nineDir, id))).status !== 'completed') continue;
-        if (id === headPhysicsStep && !await nativeHeadStep(nineDir, id)) continue;
+      const id = headPhysicsStep;
+      if ((await readStep(join(nineDir, id))).status === 'completed' && await nativeHeadStep(nineDir, id)) {
         const missing = await missingDeliveries(nineDir, 'nine-axis', id, { includeChildren: false });
         if (missing.length) throw Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
-        const output = id === headPhysicsStep ? nineAxisArtifacts.headPhysics : nineAxisArtifacts.headCoupling;
-        return { summary, output, completed: true };
+        return { summary, output: nineAxisArtifacts.headPhysics, completed: true };
       }
       for (const id of [headHairStep, ...finishingSteps, headRollStep].reverse()) {
         if ((await readStep(join(nineDir, id))).status === 'completed') {

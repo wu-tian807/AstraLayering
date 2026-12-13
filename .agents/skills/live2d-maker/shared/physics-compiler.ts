@@ -48,14 +48,13 @@ function sharedProjection(rest: Float32Array, casters: string[], boxes: Readonly
 
 // Sample material response in local rest space. Playback needs only native
 // physics3 groups and additive parameter keyforms, never the authoring solver.
-export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number | ((id: string) => number),
+export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number,
   partBboxByUuid: ReadonlyMap<string, Bbox>, neutral: PoseDeformer = (_, points) => points, source = 'physics',
   fps: number = rawPhy?.fps ?? 60, migrate?: LegacyChainAdapter) {
   const physParams: ParameterDocument['parameters'] = [];
   const physBindings: ParameterBinding[] = [];
   const physPoses: FormGroupDocument['poses'] = {};
   const physicsGroups: PhysicsDocument['groups'] = [];
-  const ownership = new Map<string, { native: string[]; bindings: string[] }>();
 
   const range = (n: number) => ({ minimum: -n, default: 0, maximum: n });
   const parameter = (id: string, limit: number) => {
@@ -72,7 +71,6 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
 
     for (const g of rawPhy.groups) {
       if (g.enabled === false) continue;
-      const firstGroup = physicsGroups.length, firstBinding = physBindings.length;
       if ((g.outputs?.length ?? 0) || g.primitives.some((p) => p.outputX || p.outputY)) {
         throw new Error(`物理组 ${g.id} 含未支持的自定义旧输出通道`);
       }
@@ -89,14 +87,13 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
       const hasJelly = g.primitives.some((p) => p.type === 'jelly');
       const posRange = Math.max(1e-3, total.x, total.y);
       const angleScale = Math.max(1, total.angle);
-      const degrees = typeof rollRange === 'number' ? rollRange : rollRange(g.id);
       const angleIds = g.pendulum.map((_, i) => parameter(`ParamSwing_${g.id}_${i}`, maxAngle));
 
       let y = 0;
       const swingGroup: PhysicsDocument['groups'][number] = {
         id: g.id,
         name: g.name,
-        normalization: { position: range(posRange), angle: range(degrees * angleScale) },
+        normalization: { position: range(posRange), angle: range(rollRange * angleScale) },
         inputs: inputs.map((i) => ({
           param: i.param,
           type: i.type,
@@ -243,8 +240,8 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           });
         }
       } else {
-        // One relative bend per joint, carried through the distal segments. Five
-        // links stay linear in size and can be shaped independently in Cubism.
+        // One relative bend per joint, carried through the distal segments. Long
+        // chains stay linear in size and can be shaped independently in Cubism.
         const response = (i: number, value: number) => g.pendulum.map((_, j) => j === i ? value : 0);
         for (const [i, parameterId] of angleIds.entries()) {
           const keys = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1].map(t => t * maxAngle);
@@ -277,10 +274,8 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           }),
         );
       }
-      ownership.set(g.id, { native: physicsGroups.slice(firstGroup).map(group => group.id),
-        bindings: physBindings.slice(firstBinding).map(binding => binding.id) });
     }
   }
 
-  return { physParams, physBindings, physPoses, physicsGroups, ownership };
+  return { physParams, physBindings, physPoses, physicsGroups };
 }

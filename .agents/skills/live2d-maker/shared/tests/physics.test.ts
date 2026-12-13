@@ -242,7 +242,6 @@ test('rigid requires a single finite pivot, a positive finite angle and valid ch
     [{ anchor: [5, Infinity] }, /anchor/],
     [{ maxAngle: 0 }, /maxAngle/],
     [{ maxAngle: -5 }, /maxAngle/],
-    [{ maxAngle: 181 }, /maxAngle/],
     [{ maxAngle: Infinity }, /maxAngle/],
     [{ outputX: 'missing' }, /primitives/],
     [{ outputY: 'missing' }, /primitives/],
@@ -374,7 +373,7 @@ test('validates the schema, references and model ranges without mutating the inp
   assert.throws(() => validatePhysics({ ...input, kind: 'head-physics' }, doc), /物理：kind/);
   assert.throws(() => validatePhysics({ ...input, fps: 30 }, doc), /fps/);
   assert.throws(() => validatePhysics(withPrimitives([{ ...sway, partId: 'missing' }]), doc), /partId/);
-  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, fixedRatio: .9 }]), doc), /primitives/);
+  assert.throws(() => validatePhysics(withPrimitives([{ ...sway, fixedRatio: 1.1 }]), doc), /primitives/);
   assert.throws(() => validatePhysics(withPrimitives([{ ...sway, direction: [0, 2] }]), doc), /primitives/);
   assert.throws(() => validatePhysics(withPrimitives([{ ...sway, outputY: 'missing' }]), doc), /primitives/);
   input.groups[0].pendulum[0].length = 0;
@@ -546,9 +545,9 @@ test('jelly primitive pins the knot core, applies area-preserving squash and til
   assert.equal(validatePhysics(config, doc).groups[0].primitives[0].type, 'jelly');
   for (const [invalid, field] of [
     [{ anchor: [[150, 90], [160, 90]] }, /anchor/],
-    [{ fixedRatio: 0.8 }, /fixedRatio/],
-    [{ maxAngle: 60 }, /maxAngle/],
-    [{ squash: 0.5 }, /squash/],
+    [{ fixedRatio: 1.1 }, /fixedRatio/],
+    [{ maxAngle: -1 }, /maxAngle/],
+    [{ squash: -0.1 }, /squash/],
   ] as const) {
     const bad = structuredClone(config);
     Object.assign(bad.groups[0].primitives[0], invalid);

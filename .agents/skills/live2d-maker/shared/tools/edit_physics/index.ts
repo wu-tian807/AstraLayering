@@ -1,14 +1,12 @@
 import { readShadowBindings } from '../../deformer/materials.ts';
-import { validateSnapshot } from '../../deformer/mutate.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
-import type { StepSnapshot } from '../../deformer/types.js';
+import type { StepSnapshot, PhysicsGroupDef } from '../../deformer/types.js';
 import { editRig, readRig, rigTool } from '../rig-context.ts';
 import { labeledSheet, previewSize, readCrop, renderRigFrames, savePreview, selectedLayers, type Crop } from '../rig-preview.ts';
-import { compileGroups, physicsParts, type Group, type PhysicsContext } from './author.ts';
-import { detach, localRows, readRecipes, saveRecipes } from './recipes.ts';
+import { authorPhysics, physicsParts, type Group, type PhysicsContext } from './author.ts';
 
 type Key = { time: number; params: Record<string, number> };
-type Args = { action: 'inspect' | 'set' | 'replace' | 'preview'; revision: string; groups?: Group[]; remove?: string[];
+type Args = { action: 'inspect' | 'set' | 'replace' | 'preview'; revision: string; groups?: Group[]; native?: (Partial<PhysicsGroupDef> & { id: string })[]; remove?: string[];
   motion: Key[]; samples?: number; crop?: Crop; size?: number; only?: string[] };
 
 type Peak = { percent: number; time: number; clippedFrames: number };
@@ -87,55 +85,76 @@ export function createEditPhysicsTool(context: PhysicsContext) {
       const sheet = await labeledSheet(images.map(f => f.png), frames.map(f => f.label), size);
       return { revision, peaks, savedPath: await savePreview(context, sheet, undefined, 'motion', signal), crop, size };
     }
-    const { editable, local, missing } = await readRecipes(context, rig);
-    const ranges = new Map([...editable].map(([id, e]) => [id, e.angleRange]));
-    const owned = new Set([...editable.values()].flatMap(e => e.native));
-    const locked = snapshot.physics!.groups.filter(g => !owned.has(g.id));
-    const drivers = (model: StepSnapshot) => {
-      const outputs = new Set(model.physics?.groups.flatMap(g => g.outputs.map(o => o.param)));
-      return model.parameters.parameters.filter(p => !outputs.has(p.id));
-    };
+    const current = snapshot.physics?.groups ?? [];
     if (args.action === 'inspect') {
       return { revision, canvas: snapshot.canvas, drivers: context.drivers, angleRange: context.angleRange,
-        parameters: drivers(snapshot), candidates: physicsParts({ ...context, base: snapshot }, shadows).candidates,
-        groups: [...editable.values()].map(e => e.group), angleRanges: Object.fromEntries(ranges),
-        inherited: [...editable.values()].filter(e => e.source !== context.source).map(e => e.group.id),
-        readOnly: locked.map(g => g.id), missingRecipe: missing };
+        parameters: snapshot.parameters.parameters, candidates: physicsParts({ ...context, base: snapshot }, shadows).candidates,
+        native: current };
     }
     if (args.action !== 'replace' && args.action !== 'set') throw Error('Unknown edit_physics action');
     if (args.revision !== revision) throw Error('Stale revision, inspect physics again');
-    const edits = args.groups ?? [], remove = args.remove ?? [];
-    if (!Array.isArray(edits) || !Array.isArray(remove) || !(edits.length || remove.length) ||
-        new Set([...edits.map(g => g.id), ...remove]).size !== edits.length + remove.length) throw Error('Expected distinct group IDs');
-    if (missing && args.action !== 'replace') throw Error('Local recipe unavailable. Restore its workspace or replace all local groups.');
-    for (const id of remove) if (!editable.has(id)) throw Error('Unknown or read-only group: ' + id);
-    const changed = new Set([...edits.map(g => g.id), ...remove]);
-    if (args.action === 'replace') for (const e of local) if (editable.has(e.group.id)) changed.add(e.group.id);
-    const rows = [...editable.values()].filter(e => changed.has(e.group.id));
-    const recovery = missing ? [localRows(context, snapshot,
-      new Set(physicsParts({ ...context, base: snapshot }, shadows).candidates.flatMap(c => [c.uuid, ...c.shadows])))] : [];
-    const base = detach(snapshot, [...rows, ...recovery], context.source);
-    const available = new Set(drivers(base).map(p => p.id));
-    for (const g of edits) {
-      if (base.physics.groups.some(other => other.id === g.id)) throw Error('Read-only physics group: ' + g.id);
-      if (g.inputs?.some(i => !available.has(i.param))) throw Error('Unknown driver or physics output used as input: ' + g.id);
+    const edits = args.groups ?? [], native = args.native ?? [], remove = args.remove ?? [];
+    if (!Array.isArray(edits) || !Array.isArray(native) || !Array.isArray(remove) || !(edits.length || native.length || remove.length) ||
+        new Set([...edits.map(g => g.id), ...native.map(g => g.id), ...remove]).size !== edits.length + native.length + remove.length) {
+      throw Error('Expected distinct group IDs');
     }
-    const { snapshot: next, records } = compileGroups({ ...context, base }, edits, shadows, ranges);
-    const outputs = new Set(base.physics.groups.flatMap(g => g.outputs.map(o => o.param)));
-    const occupied = new Set(base.parameters.bindings.filter(b => b.mode === 'blend' &&
-      b.axes.some(a => outputs.has(a.parameterId)))
-      .flatMap(b => Object.values(b.keyforms).flatMap(name => Object.keys(base.forms.get(b.source)?.poses[name] ?? {}))));
-    for (const { group } of records) for (const p of group.primitives) {
-      if (occupied.has(p.partId)) throw Error('Physics target already bound: ' + p.partId);
-    }
-    const checked = validateSnapshot(next);
-    const retained = local.filter(e => !changed.has(e.group.id));
-    // The content-addressed recipe can be staged before the native snapshot.
-    // An interrupted or stale edit cannot replace the active recipe.
-    await saveRecipes(context, checked, [...retained, ...records]);
-    const groups = [...editable.keys()].filter(id => !changed.has(id)).concat(edits.map(g => g.id));
-    return editRig(context, revision, signal, () => ({
-      snapshot: checked, result: { groups, nativeGroups: checked.physics!.groups.length },
-    }));
+    return editRig(context, revision, signal, ({ snapshot }) => {
+      const next = updatePhysics(context, snapshot, edits, native, remove, args.action === 'replace', shadows);
+      return { snapshot: next, result: { groups: next.physics!.groups.map(g => g.id), nativeGroups: next.physics!.groups.length } };
+    });
   });
+}
+
+// Native patches change only the supplied fields. In particular, adding inputs
+// never resamples a mesh, changes a group's order or needs an authoring recipe.
+export function updatePhysics(context: PhysicsContext, snapshot: StepSnapshot, edits: Group[],
+  native: (Partial<PhysicsGroupDef> & { id: string })[], remove: string[], replace: boolean, shadows: unknown) {
+  const current = new Map(snapshot.physics?.groups.map(g => [g.id, g]));
+  const keep = new Set(context.base.physics?.groups.map(g => g.id));
+  const drop = new Set(remove);
+  for (const id of remove) if (!current.has(id)) throw Error('Unknown group: ' + id);
+  if (replace) for (const id of current.keys()) if (!keep.has(id)) drop.add(id);
+  for (const { id } of edits) if (current.has(id)) drop.add(id);
+
+  // Primitive compilation emits one main chain and named secondary filters.
+  // Only remove companions that actually produce their own generated parameter.
+  for (const id of [...drop]) {
+    if (!current.get(id)?.outputs.some(o => o.param === 'ParamSwing_' + id + '_0')) continue;
+    const lift = 'ParamLift_' + id + '_';
+    for (const g of current.values()) {
+      if ((g.id === 'ParamShapeLag_' + id || g.id === 'ParamSideLag_' + id ||
+          g.id.startsWith(lift) && /^\d+$/.test(g.id.slice(lift.length))) &&
+          g.outputs.some(o => o.param === g.id)) drop.add(g.id);
+    }
+  }
+  for (const patch of native) {
+    const prior = current.get(patch.id);
+    if (!prior) throw Error('Unknown native group: ' + patch.id);
+    current.set(patch.id, { ...prior, ...patch });
+    drop.delete(patch.id);
+  }
+  const removed = new Set<string>();
+  for (const id of drop) {
+    for (const output of current.get(id)!.outputs) removed.add(output.param);
+    current.delete(id);
+  }
+  for (const g of current.values()) for (const o of g.outputs) removed.delete(o.param);
+  const physics = { version: 2 as const, kind: 'physics3' as const, ...snapshot.physics, groups: [...current.values()] };
+  if (!edits.length && !removed.size) return { ...snapshot, physics };
+
+  const bindings = snapshot.parameters.bindings.filter(b =>
+    b.mode !== 'blend' || !b.axes.some(a => removed.has(a.parameterId)));
+  const forms = new Map(snapshot.forms);
+  const used = new Set(bindings.map(b => b.source));
+  for (const b of snapshot.parameters.bindings) {
+    if (!used.has(b.source) && b.source.includes('/forms/')) forms.delete(b.source);
+  }
+  const local = forms.get(context.source);
+  if (local) {
+    const poses = new Set(bindings.filter(b => b.source === context.source).flatMap(b => Object.values(b.keyforms)));
+    forms.set(context.source, { ...local, poses: Object.fromEntries(Object.entries(local.poses).filter(([id]) => poses.has(id))) });
+  }
+  const parameters = { ...snapshot.parameters, bindings,
+    parameters: snapshot.parameters.parameters.filter(p => !removed.has(p.id)) };
+  return authorPhysics({ ...context, base: { ...snapshot, physics, parameters, forms } }, edits, shadows);
 }
