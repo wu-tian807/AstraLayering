@@ -17,7 +17,7 @@ export class PhysicsRuntime {
   constructor(physicsDoc: PhysicsDocument, parameterDoc: ParameterDocument);
   stabilize(params: Parameters): Parameters;
   /** dt in seconds. Fixed-rate solves retain the remainder and publish the latest angles. */
-  step(params: Parameters, dt: number): Parameters;
+  step(params: Parameters, dt: number, forces?: { gravity: Vec2; wind: Vec2 }): Parameters;
   reset(params?: Parameters): Parameters;
   snapshot(): PhysicsSnapshot;
 }

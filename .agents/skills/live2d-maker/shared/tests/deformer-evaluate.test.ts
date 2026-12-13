@@ -45,6 +45,22 @@ function physics(groups = [pendulum()], fps = 0): PhysicsDocument {
   return { version: 2, kind: 'physics3', fps, groups };
 }
 
+test('preview forces move a running pendulum without resetting it or changing its defaults', () => {
+  const doc = physics([pendulum()], 60);
+  const rt = createPhysicsRuntime(doc, physicalParams());
+  const initial = rt.snapshot();
+  const forces = { gravity: [1, 0] as Vec2, wind: [0, .2] as Vec2 };
+  assert.throws(() => rt.step({}, .1, { ...forces, wind: [NaN, 0] }), TypeError);
+  assert.deepEqual(rt.snapshot(), initial);
+  rt.step({}, 1 / 60, forces);
+  const deflected = rt.step({}, 1 / 60, forces);
+  assert.ok(Math.abs(deflected.swing) > 0);
+  assert.notEqual(rt.step({}, 1 / 60).swing, 0);
+  assert.deepEqual(doc, physics([pendulum()], 60));
+  rt.stabilize({});
+  assert.deepEqual(rt.snapshot(), initial);
+});
+
 test('equilibrium uses midpoint normalization, input sign and weight, in-place anchor rotation and rotated forces', () => {
   const parameters = physicalParams();
   Object.assign(parameters.parameters[0], { min: -2, max: 6, default: -1 });
@@ -191,6 +207,26 @@ function grid(cols: number, rows: number, point: (u: number, v: number) => Vec2)
   for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) points.push(point(x / cols, y / rows));
   return { cols, rows, points };
 }
+
+test('paired and packed keyforms agree for blended parent warps and mesh deformation without mutating inputs', () => {
+  const s = rig('p', 'q');
+  s.deformers.deformers = [{ id: 'parent', parent: null, kind: 'warp', bbox: [1, 1, 9, 9] }];
+  s.deformers.parents = { mesh: 'parent' };
+  const warp = grid(3, 2, (u, v) => [1 + u * 8 + v * 0.34, 1 + v * 8 - u * v]);
+  const local = grid(2, 2, (u, v) => [u * 10, v * 10 + u * 0.15]);
+  drive(s, 'primary', { on: { parent: warp, mesh: local } }, [axis('p')]);
+  drive(s, 'offset', { on: { parent: grid(3, 2, (u, v) => [u * 8 + 1.25, v * 8 + 1]) } }, [axis('q')], undefined, {});
+  const original = structuredClone(s);
+  const packed = structuredClone(s);
+  for (const doc of packed.forms.values()) {
+    for (const form of Object.values(doc.poses.on)) form.points = form.points!.flat();
+  }
+  const pairedEval = createRigEvaluator(s), packedEval = createRigEvaluator(packed);
+  for (const params of [{ p: .25, q: .75 }, { p: 1, q: 1 }, { p: 0, q: 0 }]) {
+    assert.deepEqual(mesh(pairedEval.evaluate(params)).positions, mesh(packedEval.evaluate(params)).positions);
+  }
+  assert.deepEqual(s, original);
+});
 
 test('rest frame reproduces the native canvas, effective appearance, stack and clip', () => {
   const s = rig('pose');

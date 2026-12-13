@@ -238,15 +238,41 @@
           <div class="panel-heading"><h2>物理</h2><span id="physics-fps" class="muted"></span></div>
           <p id="physics-status" class="muted">当前项目尚未生成物理数据（physics.json v2 / physics3）。</p>
           <div id="physics-controls" hidden>
+            <section class="panel physics-preview">
+              <div class="panel-heading"><h3>动作预览</h3><button type="button" id="physics-neutral">恢复默认姿势</button></div>
+              <p class="muted" id="physics-gesture-help"></p>
+              <fieldset id="physics-drive">
+                <div class="physics-modes" role="group" aria-label="拖动范围">
+                  <button type="button" data-drive="all">头身联动</button>
+                  <button type="button" data-drive="body">仅身体</button>
+                  <button type="button" data-drive="head">仅头部</button>
+                </div>
+                <div id="physics-drivers"></div>
+                <details id="physics-routing">
+                  <summary>鼠标跟踪设置</summary>
+                  <div class="driver-map"><span>参数</span><span>方向</span><span>影响 %</span><span>反转</span></div>
+                  <div id="physics-routes"></div>
+                  <button type="button" id="physics-default-routes">恢复默认映射</button>
+                </details>
+                <details>
+                  <summary>重力与风力</summary>
+                  <label class="driver-row">重力偏转<input id="physics-gravity" type="range" min="-180" max="180" value="0"><output>0°</output></label>
+                  <label class="driver-row">水平风力<input id="physics-wind" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
+                  <button type="button" id="physics-calm">恢复原始外力</button>
+                </details>
+              </fieldset>
+            </section>
             <section class="panel">
               <h3>物理分组</h3>
-              <label for="physics-group">分组</label>
-              <select id="physics-group"></select>
-              <ul id="physics-bindings" class="muted"></ul>
+              <select id="physics-group" aria-label="物理分组"></select>
+              <details class="physics-info">
+                <summary>输入与输出绑定</summary>
+                <p id="physics-inputs" class="muted"></p>
+                <ul id="physics-bindings" class="muted"></ul>
+              </details>
             </section>
             <section id="physics-diagnostics" class="panel" hidden>
               <div class="panel-heading"><h3>物理摆锤</h3><button id="physics-reset" type="button">复位摆锤状态</button></div>
-              <p id="physics-inputs" class="muted"></p>
               <svg id="physics-pendulum" viewBox="0 0 180 128" role="img" aria-label="摆锤实时轨迹"></svg>
               <table class="physics-outputs"><thead><tr><th>输出参数</th><th>当前值</th><th>峰值</th></tr></thead><tbody id="physics-outputs"></tbody></table>
             </section>
@@ -319,6 +345,7 @@
           <div id="rig-controls" hidden>
             <section class="panel">
               <h3>参数滑杆</h3>
+              <p id="rig-simulation-note" hidden>物理输出实时跟随求解器。关闭「物理效果」可手调输出，或到<button class="text-button" id="rig-open-physics">物理页</button>拖动画布。</p>
               <p class="muted">开启九轴随动时，滑杆显示映射后的数值。</p>
               <div id="rig-params-list"></div>
             </section>
