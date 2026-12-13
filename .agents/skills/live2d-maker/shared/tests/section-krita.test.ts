@@ -97,6 +97,17 @@ test('section Krita: lazy start through the tool, crash and restart, release on 
   await assert.rejects(tool.execute({ action: 'start' }, signal), Error);
 });
 
+// The queue notification precedes the asynchronous rename that publishes the record.
+async function waitForQueuedRecord(path: string) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const record = await readKritaRecord(path);
+    if (record?.state === 'waiting') return record;
+    if (Date.now() >= deadline) assert.fail(`Expected waiting record at ${path}, got ${record?.state ?? 'no record'}`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
 test('section Krita: machine-wide cap queues sections until a slot is free', async t => {
   const root = await mkdtemp(join(tmpdir(), 'section-krita-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -116,12 +127,11 @@ test('section Krita: machine-wide cap queues sections until a slot is free', asy
 
   const messages: string[] = [];
   const queued = second.reserve(undefined, message => messages.push(message));
-  await new Promise(resolve => setTimeout(resolve, 300));
+  const waiting = await waitForQueuedRecord(secondRecord);
   assert.equal(second.reserved, false);
   assert.match(second.status().waiting ?? '', /krita_max_instances/);
   assert.equal(messages.length, 1);
-  const waiting = await readKritaRecord(secondRecord);
-  assert.deepEqual([waiting?.state, waiting?.limit, await kritaSlotsInUse(slots)], ['waiting', 1, 1]);
+  assert.deepEqual([waiting.state, waiting.limit, await kritaSlotsInUse(slots)], ['waiting', 1, 1]);
   await first.release();
   await queued;
   assert.equal(second.reserved, true);
@@ -133,8 +143,7 @@ test('section Krita: machine-wide cap queues sections until a slot is free', asy
   const thirdRecord = join(root, 'c.json');
   const third = new SectionKrita({ section: 'c', krita, env, slotsDirectory: slots, record: thirdRecord });
   const abandoned = assert.rejects(third.reserve(), Error);
-  await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal((await readKritaRecord(thirdRecord))?.state, 'waiting');
+  await waitForQueuedRecord(thirdRecord);
   await third.release();
   await abandoned;
   assert.equal(await exists(thirdRecord), false);
@@ -142,7 +151,7 @@ test('section Krita: machine-wide cap queues sections until a slot is free', asy
   const fourthRecord = join(root, 'd.json'), stop = new AbortController();
   const fourth = new SectionKrita({ section: 'd', krita, env, slotsDirectory: slots, record: fourthRecord });
   const aborted = assert.rejects(fourth.reserve(stop.signal), { name: 'AbortError' });
-  await new Promise(resolve => setTimeout(resolve, 100));
+  await waitForQueuedRecord(fourthRecord);
   stop.abort(new Error('stopped'));
   await aborted;
   assert.equal(await exists(fourthRecord), false);
