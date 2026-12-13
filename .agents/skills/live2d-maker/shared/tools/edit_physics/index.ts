@@ -1,12 +1,11 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { readShadowBindings } from '../../deformer/materials.ts';
+import { validateSnapshot } from '../../deformer/mutate.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import type { StepSnapshot } from '../../deformer/types.js';
-import { writeAtomic } from '../../write-atomic.ts';
-import { editRig, readRig, rigTool, stepPath } from '../rig-context.ts';
+import { editRig, readRig, rigTool } from '../rig-context.ts';
 import { labeledSheet, previewSize, readCrop, renderRigFrames, savePreview, selectedLayers, type Crop } from '../rig-preview.ts';
-import { authorPhysics, physicsParts, type Group, type PhysicsContext } from './author.ts';
+import { compileGroups, physicsParts, type Group, type PhysicsContext } from './author.ts';
+import { detach, localRows, readRecipes, saveRecipes } from './recipes.ts';
 
 type Key = { time: number; params: Record<string, number> };
 type Args = { action: 'inspect' | 'set' | 'replace' | 'preview'; revision: string; groups?: Group[]; remove?: string[];
@@ -70,8 +69,6 @@ export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: numb
 }
 
 export function createEditPhysicsTool(context: PhysicsContext) {
-  // Recipes are authoring state only. A stale recipe must never overwrite a newer native snapshot.
-  const recipe = (revision: string) => join(stepPath(context), 'workspace', 'physics', revision + '.json');
   return rigTool<Args>('edit_physics', async (args, signal) => {
     const rig = await readRig(context), { snapshot, revision } = rig;
     const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
@@ -90,30 +87,55 @@ export function createEditPhysicsTool(context: PhysicsContext) {
       const sheet = await labeledSheet(images.map(f => f.png), frames.map(f => f.label), size);
       return { revision, peaks, savedPath: await savePreview(context, sheet, undefined, 'motion', signal), crop, size };
     }
-    const existing: Group[] | null = snapshot.parameters.bindings.some(b => b.source === context.source)
-      ? await readFile(recipe(revision), 'utf8').then(JSON.parse, err => {
-        if (err.code !== 'ENOENT') throw err;
-        return null;
-      }) : [];
+    const { editable, local, missing } = await readRecipes(context, rig);
+    const ranges = new Map([...editable].map(([id, e]) => [id, e.angleRange]));
+    const owned = new Set([...editable.values()].flatMap(e => e.native));
+    const locked = snapshot.physics!.groups.filter(g => !owned.has(g.id));
+    const drivers = (model: StepSnapshot) => {
+      const outputs = new Set(model.physics?.groups.flatMap(g => g.outputs.map(o => o.param)));
+      return model.parameters.parameters.filter(p => !outputs.has(p.id));
+    };
     if (args.action === 'inspect') {
       return { revision, canvas: snapshot.canvas, drivers: context.drivers, angleRange: context.angleRange,
-        parameters: context.base.parameters.parameters, candidates: physicsParts(context, shadows).candidates, groups: existing };
+        parameters: drivers(snapshot), candidates: physicsParts({ ...context, base: snapshot }, shadows).candidates,
+        groups: [...editable.values()].map(e => e.group), angleRanges: Object.fromEntries(ranges),
+        inherited: [...editable.values()].filter(e => e.source !== context.source).map(e => e.group.id),
+        readOnly: locked.map(g => g.id), missingRecipe: missing };
     }
     if (args.action !== 'replace' && args.action !== 'set') throw Error('Unknown edit_physics action');
     if (args.revision !== revision) throw Error('Stale revision, inspect physics again');
-    if (args.action === 'set' && !existing) throw Error('Recipe unavailable. Use replace with a complete group list.');
     const edits = args.groups ?? [], remove = args.remove ?? [];
     if (!Array.isArray(edits) || !Array.isArray(remove) || !(edits.length || remove.length) ||
         new Set([...edits.map(g => g.id), ...remove]).size !== edits.length + remove.length) throw Error('Expected distinct group IDs');
-    const groups = new Map((args.action === 'replace' ? [] : existing!).map(g => [g.id, g]));
-    for (const id of remove) if (!groups.delete(id)) throw Error('Unknown group: ' + id);
-    for (const group of edits) groups.set(group.id, group);
-    const list = [...groups.values()];
-    const saved = await editRig(context, revision, signal, () => {
-      const next = authorPhysics(context, list, shadows);
-      return { snapshot: next, result: { groups: [...groups.keys()], nativeGroups: next.physics!.groups.length } };
-    });
-    await writeAtomic(recipe(saved.revision), JSON.stringify(list));
-    return saved;
+    if (missing && args.action !== 'replace') throw Error('Local recipe unavailable. Restore its workspace or replace all local groups.');
+    for (const id of remove) if (!editable.has(id)) throw Error('Unknown or read-only group: ' + id);
+    const changed = new Set([...edits.map(g => g.id), ...remove]);
+    if (args.action === 'replace') for (const e of local) if (editable.has(e.group.id)) changed.add(e.group.id);
+    const rows = [...editable.values()].filter(e => changed.has(e.group.id));
+    const recovery = missing ? [localRows(context, snapshot,
+      new Set(physicsParts({ ...context, base: snapshot }, shadows).candidates.flatMap(c => [c.uuid, ...c.shadows])))] : [];
+    const base = detach(snapshot, [...rows, ...recovery], context.source);
+    const available = new Set(drivers(base).map(p => p.id));
+    for (const g of edits) {
+      if (base.physics.groups.some(other => other.id === g.id)) throw Error('Read-only physics group: ' + g.id);
+      if (g.inputs?.some(i => !available.has(i.param))) throw Error('Unknown driver or physics output used as input: ' + g.id);
+    }
+    const { snapshot: next, records } = compileGroups({ ...context, base }, edits, shadows, ranges);
+    const outputs = new Set(base.physics.groups.flatMap(g => g.outputs.map(o => o.param)));
+    const occupied = new Set(base.parameters.bindings.filter(b => b.mode === 'blend' &&
+      b.axes.some(a => outputs.has(a.parameterId)))
+      .flatMap(b => Object.values(b.keyforms).flatMap(name => Object.keys(base.forms.get(b.source)?.poses[name] ?? {}))));
+    for (const { group } of records) for (const p of group.primitives) {
+      if (occupied.has(p.partId)) throw Error('Physics target already bound: ' + p.partId);
+    }
+    const checked = validateSnapshot(next);
+    const retained = local.filter(e => !changed.has(e.group.id));
+    // The content-addressed recipe can be staged before the native snapshot.
+    // An interrupted or stale edit cannot replace the active recipe.
+    await saveRecipes(context, checked, [...retained, ...records]);
+    const groups = [...editable.keys()].filter(id => !changed.has(id)).concat(edits.map(g => g.id));
+    return editRig(context, revision, signal, () => ({
+      snapshot: checked, result: { groups, nativeGroups: checked.physics!.groups.length },
+    }));
   });
 }

@@ -63,8 +63,7 @@
                 "weight"
               ]
             },
-            "minItems": 1,
-            "maxItems": 3
+            "minItems": 1
           },
           "pendulum": {
             "type": "array",
@@ -170,9 +169,6 @@
                 },
                 "squash": {
                   "type": "number"
-                },
-                "followShadows": {
-                  "type": "boolean"
                 },
                 "ends": {
                   "type": "array",

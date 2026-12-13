@@ -34,11 +34,11 @@ export type SnapshotStage = {
 
 // Declare only the changes at each boundary. Neither a gap in step numbering
 // nor a directory left over from an older route can change the predecessor.
-export function defineSnapshotChain<const T extends readonly Declaration[]>(section: string, declarations: T) {
+export function defineSnapshotChain<const T extends readonly Declaration[]>(section: string, declarations: T, predecessor?: SnapshotStage) {
   type Id = T[number]['id'];
   const stages = new Map<string, SnapshotStage>();
-  const sources = new Map<string, string>(), required = new Set<OptionalTable>();
-  let previous: SnapshotStage | undefined;
+  const sources = new Map(predecessor?.sources), required = new Set(predecessor?.required);
+  let previous = predecessor;
   const rules: readonly Declaration[] = declarations;
   for (const { id, forms = {}, blendForm, writes = [], artwork, shadows } of rules) {
     if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
@@ -58,7 +58,12 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
       if (!/^[A-Za-z0-9_-]+$/.test(blendForm) || groups.has(blendForm)) throw Error('Invalid blend form: ' + blendForm);
       groups.add(blendForm);
     }
-    previous = { path, previous, blendForm, sources: new Map(sources), writableForms: [...groups],
+    // A bare ID is ambiguous once two stages publish forms with the same name.
+    let localBlend = blendForm;
+    for (let parent = previous; blendForm && parent; parent = parent.previous) {
+      if (parent.blendForm === blendForm) localBlend = 'forms/' + blendForm + '.json';
+    }
+    previous = { path, previous, blendForm: localBlend, sources: new Map(sources), writableForms: [...groups],
       writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
       artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
     stages.set(id, previous);
@@ -73,7 +78,16 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
   };
 }
 
+function inheritedBlends(stage: SnapshotStage) {
+  const files = new Set<string>();
+  for (let parent = stage.previous; parent; parent = parent.previous) {
+    if (parent.blendForm) files.add(stepFormSource(parent.path, parent.blendForm));
+  }
+  return files;
+}
+
 function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
+  const inherited = inheritedBlends(stage);
   for (const [id, file] of stage.sources) {
     const binding = parameters.bindings.find(b => b.id === id);
     if (!binding || stepFormSource(stage.path, binding.source) !== file) {
@@ -81,7 +95,7 @@ function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
     }
   }
   for (const { id, source, mode } of parameters.bindings) {
-    if (stage.blendForm === source && mode === 'blend') continue;
+    if (mode === 'blend' && (stage.blendForm === source || inherited.has(source))) continue;
     if (!stage.sources.has(id)) throw Error(stage.path + ' 未声明关键形归属：' + id);
   }
 }
@@ -98,6 +112,11 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   const files = new Set([join(dir, STEP_FILES.deformers), params]);
   for (const source of stage.sources.values()) files.add(join(root, source));
   if (stage.blendForm) files.add(join(root, stepFormSource(stage.path, stage.blendForm)));
+  const inherited = inheritedBlends(stage);
+  if (inherited.size && await present(params)) {
+    const parameters = validateParameters(await readStepTable(root, stage.path, 'parameters'));
+    for (const { source } of parameters.bindings) if (inherited.has(source)) files.add(join(root, source));
+  }
   if (stage.artwork) files.add(join(root, stage.artwork));
   if (stage.shadowPath) files.add(join(root, stage.shadowPath));
   for (const key of ['vtube', 'physics'] as const) {
@@ -170,7 +189,19 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   for (const key of ['physics', 'vtube'] as const) {
     if (!stage.writes.includes(key) && !equalJson(base[key], next[key])) throw Error(stage.path + ' 不得改变 ' + STEP_FILES[key]);
   }
+  // Only a physics writer can retire an upstream additive binding or move
+  // it to its own forms. Keep every other source and parameter protected.
+  const writable = stage.blendForm && stage.writes.includes('physics');
+  const sources = inheritedBlends(stage);
+  const outputs = new Set(base.physics?.groups.flatMap(g => g.outputs.map(o => o.param)));
+  const active = new Map(next.parameters.bindings.map(b => [b.id, b]));
+  const retained = base.parameters.bindings.filter(b => !writable || b.mode !== 'blend' || !sources.has(b.source) ||
+    !b.axes.every(a => outputs.has(a.parameterId)) || (active.has(b.id) && active.get(b.id)!.source !== stage.blendForm));
+  const used = new Set(retained.map(b => b.source));
+  const protectedForms = new Map([...base.forms].filter(([source]) => !sources.has(source) || used.has(source)));
+  const fixed = new Set(retained.flatMap(b => b.axes.map(a => a.parameterId)));
   for (const param of base.parameters.parameters) {
+    if (writable && outputs.has(param.id) && !fixed.has(param.id)) continue;
     if (!equalJson(param, next.parameters.parameters.find(p => p.id === param.id))) throw Error('上游参数已改变：' + param.id);
   }
   const tree = base.deformers;
@@ -187,6 +218,7 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
     parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== stage.blendForm) },
     forms: new Map([...next.forms].filter(([source]) => source !== stage.blendForm)),
   } : next;
-  assertStepPolicy(base, inherited, { protectedBindingIds: base.parameters.bindings.map(binding => binding.id),
-    protectedFormSources: [...base.forms.keys()], protectedTargetIds: [...targets] });
+  const upstream = { ...base, parameters: { ...base.parameters, bindings: retained }, forms: protectedForms };
+  assertStepPolicy(upstream, inherited, { protectedBindingIds: retained.map(binding => binding.id),
+    protectedFormSources: [...protectedForms.keys()], protectedTargetIds: [...targets] });
 }

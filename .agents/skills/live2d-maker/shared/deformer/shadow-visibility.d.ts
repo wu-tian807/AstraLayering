@@ -24,6 +24,7 @@ export function shadowUuid(value: unknown): string;
 export function shadowRelations(document: unknown): ShadowRelation[];
 export function shadowLayerIds(document: unknown): Set<string>;
 export function createShadowVisibility(layers: readonly Layer[], document: unknown): {
+  casters: Map<string, string[]>;
   hidden(isVisible?: (id: string) => boolean, enabled?: boolean): Set<string>;
   apply(frame: EvaluatedRigFrame, options?: { selected?: ReadonlySet<string>; enabled?: boolean }): EvaluatedRigFrame;
 };

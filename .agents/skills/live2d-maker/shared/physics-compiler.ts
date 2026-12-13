@@ -16,15 +16,46 @@ export type LegacyChainAdapter = (data: {
   swingGroup: PhysicsDocument['groups'][number]; physParams: ParameterDocument['parameters'];
 }) => void;
 
+// A shared projection is one surface. Blend displacements from the same rest
+// points, including stationary casters in the denominator across group edits.
+function sharedProjection(rest: Float32Array, casters: string[], boxes: ReadonlyMap<string, Bbox>,
+  transform: (id: string) => Float32Array) {
+  const layers = casters.flatMap(id => {
+    const box = boxes.get(id);
+    if (!box) return [];
+    const [x0, y0, x1, y1] = box;
+    const softness = Math.max(1, Math.min(x1 - x0, y1 - y0) / 2);
+    return [{ x0, y0, x1, y1, softness, points: transform(id) }];
+  });
+  const result = rest.slice();
+  for (let i = 0; i < rest.length; i += 2) {
+    const x = rest[i], y = rest[i + 1];
+    let total = 0, dx = 0, dy = 0;
+    for (const { x0, y0, x1, y1, softness, points } of layers) {
+      const distance = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+      const weight = 1 / (1 + (distance / softness) ** 2);
+      total += weight;
+      dx += (points[i] - x) * weight;
+      dy += (points[i + 1] - y) * weight;
+    }
+    if (total) {
+      result[i] += dx / total;
+      result[i + 1] += dy / total;
+    }
+  }
+  return result;
+}
+
 // Sample material response in local rest space. Playback needs only native
 // physics3 groups and additive parameter keyforms, never the authoring solver.
-export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number,
+export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, rollRange: number | ((id: string) => number),
   partBboxByUuid: ReadonlyMap<string, Bbox>, neutral: PoseDeformer = (_, points) => points, source = 'physics',
   fps: number = rawPhy?.fps ?? 60, migrate?: LegacyChainAdapter) {
   const physParams: ParameterDocument['parameters'] = [];
   const physBindings: ParameterBinding[] = [];
   const physPoses: FormGroupDocument['poses'] = {};
   const physicsGroups: PhysicsDocument['groups'] = [];
+  const ownership = new Map<string, { native: string[]; bindings: string[] }>();
 
   const range = (n: number) => ({ minimum: -n, default: 0, maximum: n });
   const parameter = (id: string, limit: number) => {
@@ -41,6 +72,7 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
 
     for (const g of rawPhy.groups) {
       if (g.enabled === false) continue;
+      const firstGroup = physicsGroups.length, firstBinding = physBindings.length;
       if ((g.outputs?.length ?? 0) || g.primitives.some((p) => p.outputX || p.outputY)) {
         throw new Error(`物理组 ${g.id} 含未支持的自定义旧输出通道`);
       }
@@ -49,23 +81,27 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
       );
       if (!parts.length) continue;
       const maxAngle = Math.max(1, ...g.primitives.map((p) => p.maxAngle ?? 15));
-      const amplitude: Record<string, number> = Object.fromEntries(
-        (g.inputs ?? []).map((i) => [i.type, (i.scale ?? 1) * i.weight * (i.reflect ? -1 : 1)]),
-      );
+      // Native weights share a range per channel. Reserve enough range for all
+      // contributors so adding a driver does not attenuate an existing one.
+      const inputs = g.inputs.map(i => ({ ...i, gain: (i.scale ?? 1) * i.weight * (i.reflect ? -1 : 1) }));
+      const total = { x: 0, y: 0, angle: 0 };
+      for (const i of inputs) total[i.type] += Math.abs(i.gain);
       const hasJelly = g.primitives.some((p) => p.type === 'jelly');
-      const posRange = Math.max(1e-3, Math.abs(amplitude.x ?? 0), Math.abs(amplitude.y ?? 0));
+      const posRange = Math.max(1e-3, total.x, total.y);
+      const angleScale = Math.max(1, total.angle);
+      const degrees = typeof rollRange === 'number' ? rollRange : rollRange(g.id);
       const angleIds = g.pendulum.map((_, i) => parameter(`ParamSwing_${g.id}_${i}`, maxAngle));
 
       let y = 0;
       const swingGroup: PhysicsDocument['groups'][number] = {
         id: g.id,
         name: g.name,
-        normalization: { position: range(posRange), angle: range(rollRange) },
-        inputs: (g.inputs ?? []).map((i) => ({
+        normalization: { position: range(posRange), angle: range(degrees * angleScale) },
+        inputs: inputs.map((i) => ({
           param: i.param,
           type: i.type,
-          reflect: (amplitude[i.type] ?? 0) >= 0,
-          weight: Math.min(100, (100 * Math.abs(amplitude[i.type] ?? 0)) / (i.type === 'angle' ? 1 : posRange)),
+          reflect: i.gain >= 0,
+          weight: Math.min(100, (100 * Math.abs(i.gain)) / (i.type === 'angle' ? angleScale : posRange)),
         })),
         vertices: [
           rootVertex,
@@ -113,13 +149,12 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
       };
 
       const liftIds: string[] = [];
-      const ampY = amplitude.y ?? 0;
-      const terms = g.inputs.filter(i => i.type === 'y').map(i => ({ id: i.param, gain: -ampY }));
+      const terms = inputs.filter(i => i.type === 'y').map(i => ({ id: i.param, gain: -i.gain }));
       const specs = g.pendulum.map((l) => ({
         omega: 2 * Math.PI * Math.min(1.85, Math.max(0.75, 1.05 * Math.sqrt(l.acceleration / l.delay))),
         zeta: 0.28 + 0.5 * (1 - l.mobility),
       }));
-      if (Math.abs(ampY) > 1e-6) {
+      if (total.y > 1e-6) {
         for (const [i, spec] of specs.entries()) {
           const id = lagFilter(`ParamLift_${g.id}_${i}`, terms, spec.omega, spec.zeta);
           liftIds.push(id);
@@ -165,7 +200,10 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
             const u = p.uuid?.replace(/[{}]/g, '').toLowerCase();
             const bounds = u && partBboxByUuid.get(u);
             if (!u || !bounds) throw Error('Physics target missing UUID or geometry: ' + p.id);
-            const form = sampled(bounds, 12, 16, r => evaluator.apply(p.id, r, neutral));
+            const casters = p.shadow?.casters;
+            const form = sampled(bounds, 12, 16, r => !migrate && casters && casters.length > 1
+              ? sharedProjection(r, casters, partBboxByUuid, id => evaluator.apply(id, r, neutral))
+              : evaluator.apply(p.id, r, neutral));
             if (form) pose[u] = form;
           }
           const name = `${id}_${tuple.join('_')}`;
@@ -239,8 +277,10 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           }),
         );
       }
+      ownership.set(g.id, { native: physicsGroups.slice(firstGroup).map(group => group.id),
+        bindings: physBindings.slice(firstBinding).map(binding => binding.id) });
     }
   }
 
-  return { physParams, physBindings, physPoses, physicsGroups };
+  return { physParams, physBindings, physPoses, physicsGroups, ownership };
 }

@@ -75,7 +75,7 @@ export function createShadowVisibility(layers, document) {
       row.visible && (!allowed(row.id) || suppressed.has(shadowUuid(row.id))) ? { ...row, visible: false } : row) };
   }
 
-  return { hidden, apply };
+  return { hidden, apply, casters: new Map(relations.map(({ id, caster }) => [id, [...new Set(caster)]])) };
 }
 
 // A component preset selects paint, then lets linked projections join at their

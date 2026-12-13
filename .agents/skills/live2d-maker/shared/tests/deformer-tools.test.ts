@@ -8,10 +8,13 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
-import { editRig } from '../tools/rig-context.ts';
+import { editRig, readRig } from '../tools/rig-context.ts';
+import { createEditPhysicsTool, sampleMotion } from '../tools/edit_physics/index.ts';
+import { authorPhysics, type PhysicsContext } from '../tools/edit_physics/author.ts';
+import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
-import { loadStepSnapshot } from '../deformer/snapshot.js';
+import { loadStepSnapshot, saveStepSnapshot } from '../deformer/snapshot.js';
 import { createFormGroup, defineParameter, expandBindingAxis, insertKeyform, resolveGroup, rigGeometry, setBinding, updateParameterRange } from '../deformer/mutate.js';
 import { evaluateRig } from '../deformer/evaluate.js';
 import { buildRestLattice } from '../deformer/uv-grid.js';
@@ -77,6 +80,109 @@ const pose = 'headXY_key_1', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
+
+test('a shared cast follows both physics groups without double motion, even with a scoped edit', async t => {
+  const { context } = await fixture(t);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = [param('Y')];
+  const rig = { ...context, base, drivers: { y: 'Y' }, source: 'physics', angleRange: 30 };
+  const group = (id: string) => ({ id, inputs: [{ type: 'y' as const, param: 'Y', weight: 1 }],
+    pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
+    primitives: [{ type: 'rigid' as const, partId: id, anchor: [30, 24] as Vec2, maxAngle: 18, verticalAmplitude: 4 }] });
+  const shadow = (...casterLayerUuids: string[]) => ({ shadows: [{ shadowLayerUuid: 'body', casterLayerUuids }] });
+  const single = authorPhysics(rig, [group('left')], shadow('left'));
+  const both = authorPhysics(rig, [group('left'), group('right')], shadow('left', 'right'));
+  const scoped = authorPhysics({ ...rig, targets: new Set(['left']) }, [group('left')], shadow('left', 'right'));
+  const points = (model: StepSnapshot, params: Record<string, number>) =>
+    evaluateRig(model, params, { applyPhysics: false }).drawables.find(d => d.id === 'body')!.positions;
+  const left = { ParamLift_left_0: 1 }, right = { ParamLift_right_0: 1 };
+  const rest = points(single, {}), full = points(single, left), together = points(both, { ...left, ...right });
+  const l = points(both, left), r = points(both, right);
+  assert.notDeepEqual(full, rest);
+  assert.notDeepEqual(l, rest);
+  assert.notDeepEqual(r, rest);
+  assert.deepEqual(points(scoped, left), l);
+  assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
+});
+
+test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
+  const { taskRoot, step, kra, context } = await fixture(t);
+  const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'physics', writes: ['physics'] }]).stage('authoring');
+  const chain = defineSnapshotChain('next', [
+    { id: 'carry' }, { id: 'motion', blendForm: 'physics', writes: ['physics'] }, { id: 'end' },
+  ], first);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = ['X', 'Y', 'Z'].map(param);
+  const head: PhysicsContext = { ...context, source: 'physics', angleRange: 30, drivers: { y: 'Y' }, base };
+  await saveStepSnapshot(taskRoot, step, authorPhysics(head, [], undefined));
+  const tool = createEditPhysicsTool(head);
+  const inputs = [{ type: 'x', param: 'X', weight: 1 }, { type: 'y', param: 'Y', weight: 1, scale: 2 },
+    { type: 'angle', param: 'Z', weight: .8 }];
+  const group = (id: string) => ({ id, inputs, pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
+    primitives: [{ type: 'rigid', partId: id, anchor: [30, 24], maxAngle: 18, verticalAmplitude: 4 }] });
+  const original = await call(tool, { action: 'set', revision: (await call(tool, { action: 'inspect' })).revision,
+    groups: [group('left'), group('right')] });
+  await writeFile(join(step, '.completed'), '');
+  const before = await readSnapshot(context);
+  const carry = await openSnapshotStage(taskRoot, chain.stage('carry'), base);
+  carry.base.parameters.parameters.push(param('BodyY'));
+  const copied = await carry.seed(carry.base);
+  assert.deepEqual(copied.physics, before.physics);
+  assert.throws(() => carry.check({ ...copied, physics: { ...copied.physics!, groups: [] } }), /physics.json/);
+  await writeFile(join(taskRoot, 'next/carry/.completed'), '');
+  const stage = chain.stage('motion');
+  const motion = await openSnapshotStage(taskRoot, stage, base);
+  const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: stage.path, source: stage.blendForm!,
+    targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
+  await motion.seed(authorPhysics(child, [], undefined));
+  const edit = createEditPhysicsTool(child);
+  const inspect = () => call(edit, { action: 'inspect' });
+  const { revision, groups, inherited, readOnly } = await inspect();
+  assert.deepEqual(inherited, ['left']);
+  assert.deepEqual(groups, [group('left')]);
+  assert.ok(readOnly.includes('right'));
+  await assert.rejects(call(edit, { action: 'set', revision, remove: ['right'] }), /read-only/);
+  const multi = { ...groups[0], inputs: [...inputs, { type: 'y', param: 'BodyY', weight: .5, scale: 2, reflect: true },
+    { type: 'angle', param: 'X', weight: .7 }] };
+  await assert.rejects(call(edit, { action: 'set', revision, groups: [{ ...multi, inputs: [...inputs, inputs[0]] }] }), /distinct/);
+  const changed = await call(edit, { action: 'set', revision, groups: [multi, group('body')] });
+  const after = await readSnapshot(child);
+  assert.deepEqual((await inspect()).groups, [multi, group('body')]);
+  assert.equal(after.physics!.groups.filter(g => g.id === 'left').length, 1);
+  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.inputs.length, 5);
+  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.normalization.angle.maximum, 45);
+  assert.equal(after.physics!.groups.find(g => g.id === 'body')!.normalization.angle.maximum, 15);
+  assert.deepEqual(after.physics!.groups.find(g => g.id === 'right'), before.physics!.groups.find(g => g.id === 'right'));
+  const sequence = (params: Record<string, number>) => [{ time: 0, params: {} }, { time: .1, params }, { time: .3, params: {} }];
+  const lift = (model: StepSnapshot, values: Record<string, number>) =>
+    sampleMotion(model, sequence(values))[1].params.ParamLift_left_0;
+  const response = lift(before, { Y: 12 });
+  assert.ok(Math.abs(response) > .01);
+  assert.ok(Math.abs(lift(after, { Y: 12 }) - response) < 1e-8);
+  assert.ok(Math.abs(lift(after, { BodyY: -24 }) - response) < 1e-8);
+  assert.ok(Math.abs(lift(after, { Y: 12, BodyY: 24 })) < 1e-8);
+  await assert.rejects(call(edit, { action: 'set', revision, remove: ['left'] }), /Stale/);
+  const removed = await call(edit, { action: 'set', revision: changed.revision, remove: ['left'] });
+  const current = await readSnapshot(child);
+  assert.ok(!current.parameters.parameters.some(p => p.id.includes('_left_')));
+  assert.ok(!current.parameters.bindings.some(b => b.id.startsWith('left_')));
+  assert.ok(!current.physics!.groups.some(g => g.id.includes('left')));
+  assert.deepEqual((await inspect()).groups, [group('body')]);
+  assert.equal((await readRig(context)).revision, original.revision);
+  assert.equal((await readRig(child)).revision, removed.revision);
+  await writeFile(join(taskRoot, stage.path, '.completed'), '');
+  const last = chain.stage('end'), end = await openSnapshotStage(taskRoot, last, base);
+  assert.deepEqual((await end.seed(end.base)).physics, current.physics);
+  const files = await snapshotFiles(taskRoot, last, true);
+  for (const dir of [step, join(taskRoot, stage.path)]) assert.ok(files.includes(join(dir, 'forms/physics.json')));
+  await rm(join(step, 'workspace/physics'), { recursive: true });
+  const lost = await call(tool, { action: 'inspect' });
+  assert.equal(lost.missingRecipe, true);
+  await assert.rejects(call(tool, { action: 'set', revision: lost.revision, groups: [group('left')] }), /recipe/);
+  assert.deepEqual((await inspect()).groups, [group('body')]);
+  const recovered = await call(tool, { action: 'replace', revision: lost.revision, groups: [group('left'), group('right')] });
+  assert.equal(recovered.revision, original.revision);
+});
 
 async function alphaAt(path: string, x: number, y: number) {
   const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
