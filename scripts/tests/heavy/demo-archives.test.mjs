@@ -98,7 +98,7 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   }
 });
 
-test('Black Pink Doll opens the exported seven-round hair model in Studio and Cubism', async () => {
+test('Black Pink Doll opens the exported Step09 model with inherited artwork and physics in Studio and Cubism', async () => {
   const base = 'demos/black-pink-doll';
   const task = join(root, base);
   const run = await json(base + '/run.json');
@@ -109,20 +109,25 @@ test('Black Pink Doll opens the exported seven-round hair model in Studio and Cu
   assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
   assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
 
-  const current = 'nine-axis/step05_hair';
+  const current = 'nine-axis/step09_head-physics';
   const project = await studioProject(task, 'black-pink-doll', join(root, 'demos'), 'mask');
   assert.equal(project.rig.available, true);
   assert.equal(project.rig.stepDir, current);
-  assert.equal(project.files.document.path, current + '/character-nine-axis.kra');
-  assert.equal(project.physics.available, false);
+  assert.equal(project.files.document.path, 'nine-axis/step07_jaw-line/character-nine-axis.kra');
+  assert.equal(project.physics.available, true);
+  assert.equal(project.physics.path, current + '/physics.json');
   assert.equal(project.vtube.available, true);
   assert.equal(project.vtube.path, current + '/vtube.json');
   const { rig, document } = await readCubismSources(task, run);
   assert.equal(document, join(task, project.files.document.path));
   assert.ok(rig.forms.has('nine-axis/step03_angles/model/forms/head-xy.json'));
-  assert.ok(rig.forms.has('hair-xy'));
-  assert.equal(rig.physics, undefined);
-  assert.deepEqual(rig.vtube, await json(base + '/nine-axis/step04_mouse-mapping/vtube.json'));
+  for (const file of ['step05_hair/forms/hair-xy', 'step06_head-accessories/forms/accessories-xy',
+    'step07_jaw-line/forms/jaw-xy', 'step08_head-roll/forms/head-z']) assert.ok(rig.forms.has('nine-axis/' + file + '.json'), file);
+  assert.ok(rig.forms.has('physics'));
+  assert.deepEqual(rig.physics, await json(base + '/' + current + '/physics.json'));
+  assert.ok(rig.physics.groups.length);
+  assert.deepEqual(rig.vtube, await json(base + '/nine-axis/step08_head-roll/vtube.json'));
+  assert.ok(rig.vtube.ParameterSettings.some(p => p.Input === 'FaceAngleZ' && p.OutputLive2D === 'ParamAngleZ'));
 
   const manifest = await json(base + '/manifest.json');
   for (const file of [
@@ -136,11 +141,11 @@ test('Black Pink Doll opens the exported seven-round hair model in Studio and Cu
     assert.equal(section?.status, 'done', `${id} should remain done`);
   }
   const head = view.sections.find(section => section.id === 'nine-axis');
-  assert.equal(head.status, 'available');
-  for (const step of ['step01_video', 'step02_frames', 'step03_angles', 'step04_mouse-mapping', 'step05_hair']) {
+  assert.equal(head.status, 'done');
+  for (const step of ['step01_video', 'step02_frames', 'step03_angles', 'step04_mouse-mapping', 'step05_hair',
+    'step06_head-accessories', 'step07_jaw-line', 'step08_head-roll', 'step09_head-physics']) {
     assert.equal(head.states[step], 'done', step);
   }
-  assert.equal(head.states['step06_head-accessories'], 'pending');
   assert.equal(head.hair.next, 'done');
   assert.deepEqual(head.hair.rounds, { front: 'done', side: 'done', back: 'done', remaining: 'done', up: 'done', down: 'done', xy: 'done' });
 });
@@ -157,48 +162,17 @@ describe('standalone demo versions built from the tracked differences', () => {
 
   test('the two variants stay separate and stale shared artwork is rejected', async () => {
     await assert.rejects(buildDemoVersions(output), /输出目录已存在/);
-    for (const name of ['black-pink-doll', 'pink-doll']) {
-      const base = await json('demos/' + name + '/manifest.json');
-      const delta = await json('demos/' + name + '-old/delta.json');
-      assert.deepEqual(await saved(join(output, name), 'manifest.json'), base);
-      const actual = await readdir(join(root, 'demos', name + '-old'), { recursive: true, withFileTypes: true });
-      assert.equal(actual.filter(entry => entry.isFile()).length, Object.keys(delta.files).length + 2);
-      for (const path of Object.keys(delta.files)) {
-        if (name === 'pink-doll') assert.match(path, /^body-nine-axis\/step0[56]_/);
-        else assert.match(path, /^nine-axis\/step(?:07|09|12|13|14)_/);
-      }
-      base.files['shadow/step01_mask/character-shadowed.kra'].sha256 = '0'.repeat(64);
-      assert.throws(() => inheritedFiles(base, delta), /共享依赖已变化/);
+    const name = 'pink-doll';
+    const base = await json('demos/' + name + '/manifest.json');
+    const delta = await json('demos/' + name + '-old/delta.json');
+    assert.deepEqual(await saved(join(output, name), 'manifest.json'), base);
+    const actual = await readdir(join(root, 'demos', name + '-old'), { recursive: true, withFileTypes: true });
+    assert.equal(actual.filter(entry => entry.isFile()).length, Object.keys(delta.files).length + 2);
+    for (const path of Object.keys(delta.files)) {
+      assert.match(path, /^body-nine-axis\/step0[56]_/);
     }
-  });
-
-  test('Black Pink Doll (old) keeps later motion and the complete Studio model without early stages', async () => {
-    const name = 'black-pink-doll-old', task = join(output, name);
-    const historical = 'nine-axis/step14_head-cubism-v3';
-    const previous = await studioProject(task, name, output, 'mask');
-    assert.equal(previous.rig.available, true);
-    assert.equal(previous.rig.stepDir, historical);
-    assert.equal(previous.files.document.path, historical + '/character.kra');
-    assert.equal(previous.physics.available, true);
-    assert.equal(previous.physics.path, historical + '/physics.json');
-    assert.equal(previous.vtube.available, true);
-    assert.equal(previous.vtube.path, historical + '/vtube.json');
-    const { rig } = await readCubismSources(task, await saved(task, 'run.json'));
-    for (const form of ['head-xy', 'source-axes', 'head-roll', 'hair-physics']) assert.ok(rig.forms.has(form));
-    const view = await snapshot(task, name, output);
-    assert.deepEqual(view.errors, []);
-    const head = view.sections.find(section => section.id === 'nine-axis');
-    assert.equal(head.status, 'available');
-    for (const step of ['step07_jaw-line', 'step09_head-accessories', 'step12_head-roll', 'step13_head-physics']) {
-      assert.equal(head.states[step], 'done', step);
-    }
-    assert.equal(head.states.step05_hair, 'pending');
-    const model = await saved(task, 'nine-axis/step12_head-roll/deformers.json');
-    assert.equal((await resolveBodyInput(task)).upstreamHeadModel, join(task, 'nine-axis/step12_head-roll/deformers.json'));
-    assert.deepEqual(await readFile(join(task, model.source.document)), await readFile(join(task, historical, 'character.kra')));
-    assert.equal(head.states['step14_head-coupling'], 'done');
-    assert.equal(head.states['step04_mouse-mapping'], 'pending');
-    assert.equal(head.hair, undefined);
+    base.files['shadow/step01_mask/character-shadowed.kra'].sha256 = '0'.repeat(64);
+    assert.throws(() => inheritedFiles(base, delta), /共享依赖已变化/);
   });
 
   test('Pink Doll (old) retains the exact pre-lean bindings, body motion and upstream head artwork', async () => {
@@ -219,9 +193,9 @@ describe('standalone demo versions built from the tracked differences', () => {
     }
   });
 
-  for (const name of ['black-pink-doll', 'black-pink-doll-old', 'pink-doll-old', 'pink-doll']) {
+  for (const name of ['black-pink-doll', 'pink-doll-old', 'pink-doll']) {
     test(name + ' re-exports its saved motion dependencies without session or scratch files', async () => {
-      const task = join(output, name);
+      const task = name === 'black-pink-doll' ? join(root, 'demos', name) : join(output, name);
       const { entries, warnings } = await exportFiles(task, await saved(task, 'run.json'));
       assert.deepEqual(warnings, []);
       const manifest = await saved(task, 'manifest.json');

@@ -1,5 +1,5 @@
 import { createFormGroup } from '../../deformer/mutate.js';
-import { shadowRelations, shadowUuid } from '../../deformer/shadow-visibility.js';
+import { createShadowVisibility } from '../../deformer/shadow-visibility.js';
 import type { StepSnapshot, Bbox } from '../../deformer/types.js';
 import { compilePhysics } from '../../physics-compiler.ts';
 import { validatePhysics, type PhysicsGroup, type PhysicsScene, type PhysicsInput } from '../../physics.js';
@@ -9,7 +9,7 @@ export interface PhysicsContext extends RigToolContext {
   base: StepSnapshot;
   source: string;
   angleRange: number;
-  drivers: Partial<Record<PhysicsInput['type'], string>>;
+  drivers: Partial<Record<PhysicsInput['type'], string | readonly string[]>>;
   targets?: ReadonlySet<string>;
 }
 
@@ -17,29 +17,28 @@ export type Group = Pick<PhysicsGroup, 'id' | 'primitives' | 'inputs' | 'pendulu
 
 export function physicsParts(context: PhysicsContext, shadows: unknown) {
   const { base, targets } = context, paths = layerPaths(base);
-  const casts = new Map(shadowRelations(shadows).map(row => [shadowUuid(row.shadowLayerUuid),
-    (row.casterLayerUuids ?? []).map(shadowUuid)]));
+  const casts = createShadowVisibility(base.layers, shadows).casters;
   const boxes = new Map<string, Bbox>();
   const parts: PhysicsScene['parts'] = [];
   const candidates = [];
   for (const { uuid, name, nodeType, bbox } of base.layers) {
     if (!bbox || nodeType !== 'paintlayer') continue;
     const casters = casts.get(uuid);
-    if (!casters && targets && !targets.has(uuid)) continue;
     boxes.set(uuid, bbox);
+    if (!casters && targets && !targets.has(uuid)) continue;
     if (casters) {
-      // A shared cast cannot follow one contributor without distorting the others.
-      if (casters.length === 1) parts.push({ id: uuid, uuid, bbox, shadow: { casters } });
+      if (casters.length) parts.push({ id: uuid, uuid, bbox, shadow: { casters } });
     } else {
       parts.push({ id: uuid, uuid, bbox });
       candidates.push({ uuid, name, path: paths.get(uuid), bbox,
-        shadows: [...casts].filter(([, ids]) => ids.length === 1 && ids[0] === uuid).map(([id]) => id) });
+        shadows: [...casts].filter(([, ids]) => ids.includes(uuid)).map(([id]) => id) });
     }
   }
   return { parts, candidates, boxes };
 }
 
-export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
+export function compileGroups(context: PhysicsContext, groups: Group[], shadows: unknown,
+  ranges: ReadonlyMap<string, number> = new Map()) {
   const { base, source, angleRange } = context;
   const { parts, candidates, boxes } = physicsParts(context, shadows);
   const scene: PhysicsScene = { canvas: base.canvas, parts, parameters: base.parameters.parameters,
@@ -48,9 +47,9 @@ export function authorPhysics(context: PhysicsContext, groups: Group[], shadows:
     const { id, name = id, primitives } = group;
     if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) || !primitives?.length) throw Error('Expected group id and primitives');
     const { inputs, pendulum } = group;
-    if (!inputs?.length || new Set(inputs.map(i => i.type)).size !== inputs.length ||
+    if (!inputs?.length || new Set(inputs.map(i => JSON.stringify([i.type, i.param]))).size !== inputs.length ||
       inputs.some(i => !scene.parameters.some(p => p.id === i.param) || i.normalization || (i.type === 'angle' && (i.scale ?? 1) !== 1))) {
-      throw Error(id + ': expected one known parameter per input channel, angle scale is 1');
+      throw Error(id + ': expected distinct channel/parameter pairs with known parameters, angle scale is 1');
     }
     if (!pendulum?.length || pendulum.length > 5) throw Error(id + ': expected 1–5 links');
     for (const link of pendulum) {
@@ -62,17 +61,30 @@ export function authorPhysics(context: PhysicsContext, groups: Group[], shadows:
       const exact = candidates.find(c => c.uuid === p.partId);
       const matches = exact ? [exact] : candidates.filter(c => c.name === p.partId || c.path === p.partId);
       if (matches.length !== 1) throw Error('Unknown or ambiguous physics target: ' + p.partId);
-      return { ...p, partId: matches[0].uuid };
+      return { ...p, partId: matches[0].uuid, followShadows: true };
     }) };
   }) }, scene);
   const fps = base.physics?.fps || 60;
-  const { physParams, physBindings, physPoses, physicsGroups } = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
+  const degrees = (id: string) => ranges.get(id) ?? angleRange;
+  const { physParams, physBindings, physPoses, physicsGroups, ownership } = compilePhysics(scene, recipe, degrees, boxes, undefined, source, fps);
   const forms = new Map(base.forms);
-  forms.set(source, createFormGroup(source, physPoses));
+  const id = source.startsWith('forms/') ? source.slice(6, -5) : source;
+  const current = forms.get(source) ?? forms.get(id);
+  forms.delete(id);
+  forms.set(source, createFormGroup(id, { ...current?.poses, ...physPoses }));
   const snapshot: StepSnapshot = { ...base, forms,
     parameters: { ...base.parameters, parameters: [...base.parameters.parameters, ...physParams],
       bindings: [...base.parameters.bindings, ...physBindings] },
     physics: { version: 2, kind: 'physics3', fps, ...base.physics,
       groups: [...base.physics?.groups ?? [], ...physicsGroups] } };
-  return snapshot;
+  const records = groups.map((group, i) => ({
+    group: { ...group, primitives: group.primitives.map(({ followShadows: _, ...p }, j) =>
+      ({ ...p, partId: recipe.groups[i].primitives[j].partId })) },
+    angleRange: degrees(group.id), ...ownership.get(group.id)!,
+  }));
+  return { snapshot, records };
+}
+
+export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
+  return compileGroups(context, groups, shadows).snapshot;
 }
