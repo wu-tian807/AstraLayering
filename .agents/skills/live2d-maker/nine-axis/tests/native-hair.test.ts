@@ -273,11 +273,12 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(task.tools?.some(t => t.name === tool), tool);
       }
       const kra = join(dir, 'character-nine-axis.kra');
-      assert.ok(task.prompt.includes(kra));
+      if (calls <= 3) assert.ok(task.prompt.includes(kra));
       assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
       assert.deepEqual(await readFile(kra), first ? previous : edited);
       const bindings = join(dir, 'shadows.json');
-      assert.equal(await readFile(bindings, 'utf8'), document(first ? 'original' : calls === 2 ? 'accessories' : 'jaw'));
+      if (calls <= 3) assert.equal(await readFile(bindings, 'utf8'), document(first ? 'original' : calls === 2 ? 'accessories' : 'jaw'));
+      else assert.equal(await readFile(bindings, 'utf8'), '{}');
       await writeFile(kra, edited);
       await writeFile(bindings, document(first ? 'accessories' : 'jaw'));
       if (!first) {
@@ -289,7 +290,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         }
         assert.ok(snapshot.parameters.bindings.find(b => b.id === 'jawXY')?.axes[1].keys.includes(9));
       }
-      await writeFile(join(dir, 'notes.md'), 'fixture');
+      if (calls === 3 || calls === 4) await writeFile(bindings, '{}');
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
     const deps = { ...dependencies, finishingAgent };
@@ -298,7 +299,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     await assert.rejects(readFile(join(nine, accessories, 'shadows.json')), { code: 'ENOENT' });
     await assert.rejects(runWorkflow(range, deps), /interrupted jaw/);
     await runWorkflow(range, deps);
-    assert.equal(calls, 3);
+    assert.equal(calls, 5);
     assert.deepEqual(await readFile(join(hair, 'character-nine-axis.kra')), previous);
     assert.equal(await readFile(join(masks, 'shadows.json'), 'utf8'), document('original'));
     assert.equal(await readFile(join(nine, accessories, 'shadows.json'), 'utf8'), document('accessories'));
@@ -340,7 +341,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     await assert.rejects(runWorkflow(rollOptions, deps), /vtube.json/);
     await rename(join(roll, '.completed'), join(roll, '.running'));
     await runWorkflow(rollOptions, deps);
-    assert.equal(calls, 3);
+    assert.equal(calls, 5);
     const stepDir = join(nine, headPhysicsStep), physicsOptions = { ...options, step: headPhysicsStep };
     const beforePhysics = await readRig({ taskRoot, stepDir: roll, exporter });
     let attempts = 0;
@@ -358,28 +359,27 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.ok(item.type === 'inputText');
         return JSON.parse(item.text);
       };
-      const { revision, groups } = await call({ action: 'inspect' });
+      const { revision, native } = await call({ action: 'inspect' });
       const inputs = [{ type: 'x', param: 'ParamAngleX', weight: 1, scale: 2 },
         { type: 'y', param: 'ParamAngleY', weight: 1, scale: .5 }];
       const link = { length: 6, delay: .9, mobility: .85, acceleration: 1 };
       const rigid = { id: 'drop', inputs, pendulum: [link], primitives: [
         { type: 'rigid', partId: ids[1], anchor: [16, 0], maxAngle: 16 }] };
       if (attempts === 1) {
-        assert.deepEqual(groups, []);
+        assert.deepEqual(native, []);
         await assert.rejects(call({ action: 'set', revision, groups: [
           { ...rigid, primitives: [{ ...rigid.primitives[0], partId: ids[0] }] }] }), /target/);
         await call({ action: 'set', revision, groups: [rigid] });
         await assert.rejects(call({ action: 'replace', revision, groups: [rigid] }), /Stale/);
         throw Error('interrupted physics');
       }
-      assert.deepEqual(groups, [rigid]);
+      assert.deepEqual(native.map((g: { id: string }) => g.id), ['drop', 'ParamLift_drop_0']);
       const update = await call({ action: 'set', revision, groups: [
         { id: 'stream', inputs, pendulum: [link, link, link, link, { ...link, gain: .7 }], primitives: [{ type: 'sway', partId: names[2], anchor: [[2, 2], [30, 2]],
           direction: [0, 1], fixedRatio: .2, segments: 5, ends: [.3, .5, .65, .8, 1], response: [1, 1, 1, .8, .5], maxAngle: 20, verticalAmplitude: 3 }] },
         { id: 'spring', inputs, pendulum: [link], primitives: [{ type: 'jelly', partId: names[4], anchor: [16, 30], maxAngle: 18, squash: .2 }] },
       ] });
-      assert.deepEqual(update.groups, ['drop', 'stream', 'spring']);
-      await writeFile(join(stepDir, 'notes.md'), 'fixture');
+      for (const id of ['drop', 'stream', 'spring']) assert.ok(update.groups.includes(id));
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
     const trial = { ...deps, physicsAgent };
@@ -435,7 +435,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const run = await exportFixture(t);
     await cp(nine, join(run.root, 'nine-axis'), { recursive: true });
     const { entries } = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
-    for (const file of ['physics.json', 'parameters.json', 'forms/physics.json', 'notes.md']) {
+    for (const file of ['physics.json', 'parameters.json', 'forms/physics.json']) {
       assert.ok(entries.has('nine-axis/' + headPhysicsStep + '/' + file));
     }
     assert.ok(![...entries.keys()].some(path => path.includes('/workspace/physics/')));

@@ -54,24 +54,6 @@ async function fixture(t: TestContext) {
   return { root, task };
 }
 
-test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
-  const { root, task } = await fixture(t);
-  const steps = ['step10_head-coupling'];
-  for (const step of steps) {
-    const options = { name: 'case', dir: root };
-    const dependencies = {
-      prepareFFmpeg: async () => assert.fail('legacy model dispatch must not prepare FFmpeg'),
-      resolveInput: async () => assert.fail('legacy model dispatch must not read the upstream KRA'),
-      generate: async () => assert.fail('legacy model dispatch must not generate videos'),
-    };
-    const expected = { message: `头部九轴步骤 ${step} 正在向 Cubism 原生原语迁移，暂不可用` };
-    await assert.rejects(runWorkflow({ ...options, step }, dependencies), expected);
-    if (!step.includes('/')) await assert.rejects(runWorkflow({
-      ...options, selection: { fromStep: step },
-    }, dependencies), expected);
-  }
-  await assert.rejects(access(join(task, 'nine-axis')), { code: 'ENOENT' });
-});
 
 test('头部特写从头顶截到肩线，以脸为中心并留边，长发不加宽', async t => {
   const { root } = await fixture(t);
@@ -425,7 +407,7 @@ test('没有生视频接口时 step01 报错', async t => {
 
 test('only Step02 provisions FFmpeg', async t => {
   const { root, task } = await fixture(t);
-  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step05_hair', 'step10_head-coupling']) {
+  for (const step of ['step01_video', 'step03_angles', 'step04_mouse-mapping', 'step05_hair']) {
     assert.equal(needsNineAxisFFmpeg({ step }), false, step);
   }
   for (const step of ['step02_frames']) {

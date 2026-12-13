@@ -50,7 +50,7 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
   require(Array.isArray(physicsDoc.groups), 'groups');
   const { gravity = [0, 1], wind = [0, 0] } = physicsDoc;
   require(point(gravity) && point(wind), 'gravity / wind');
-  const ids = new Set(), bound = new Set();
+  const ids = new Set();
   const groups = physicsDoc.groups.map((g, i) => {
     const field = `groups[${i}]`;
     require(object(g) && string(g.id) && !ids.has(g.id) && string(g.name) && bool(g.enabled), field);
@@ -60,7 +60,7 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
     const inputs = g.inputs.map((input, j) => {
       const label = `${g.id}.inputs[${j}]`;
       require(object(input) && string(input.param) && ['x', 'y', 'angle'].includes(input.type) && number(input.weight, 0, 1) && bool(input.reflect) &&
-        optional(input.scale, v => number(v, 0, 1e3)), label);
+        optional(input.scale, v => number(v, 0, Infinity)), label);
       const normalization = input.normalization ?? ranges.get(input.param);
       if (input.normalization !== undefined || normalization || nineAxisDoc) {
         require(object(normalization) && input.normalization !== null &&
@@ -72,8 +72,8 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
     });
     require(Array.isArray(g.pendulum) && g.pendulum.length > 0, `${g.id}.pendulum`);
     const pendulum = g.pendulum.map((p, j) => {
-      require(object(p) && number(p.length, 0.01, 1e4) && number(p.mobility, 0, 1) &&
-        number(p.delay, 0.01, 10) && number(p.acceleration, 0.01, 10), `${g.id}.pendulum[${j}]`);
+      require(object(p) && Number.isFinite(p.length) && p.length > 0 && number(p.mobility, 0, 1) &&
+        Number.isFinite(p.delay) && p.delay > 0 && number(p.acceleration, 0, Infinity), `${g.id}.pendulum[${j}]`);
       return { ...p };
     });
     require(Array.isArray(g.outputs), `${g.id}.outputs`);
@@ -92,31 +92,30 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
   for (const g of groups) {
     g.primitives = g.primitives.map((p, j) => {
       const label = `${g.id}.primitives[${j}]`;
-      require(object(p) && string(p.partId) && !bound.has(p.partId) && bool(p.followShadows), label);
+      require(object(p) && string(p.partId) && bool(p.followShadows), label);
       const part = parts?.get(p.partId);
       if (parts) require(part && part.material !== 'transparent' && part.role !== 'mask' && !part.shadow, `${label}.partId (${p.partId})`);
-      bound.add(p.partId);
       require(p.type === 'sway' || p.type === 'rigid' || p.type === 'jelly', `${label}.type`);
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       require((p.outputX === undefined || first) && optional(p.outputY, ref => resolvePhysicsOutput(groups, g, ref)) &&
-        optional(p.verticalAmplitude, v => number(v, 0, 1e3)) &&
-        optional(p.flare, v => number(v, 0, 10)), label);
+        optional(p.verticalAmplitude, v => number(v, 0, Infinity)) &&
+        optional(p.flare, v => number(v, 0, Infinity)), label);
       if (p.type === 'rigid') {
         require(point(p.anchor), `${label}.anchor`);
-        require(Number.isFinite(p.maxAngle) && p.maxAngle > 0 && p.maxAngle <= 180, `${label}.maxAngle`);
+        require(Number.isFinite(p.maxAngle) && p.maxAngle > 0, `${label}.maxAngle`);
       } else if (p.type === 'jelly') {
         require(point(p.anchor), `${label}.anchor`);
-        require(optional(p.fixedRatio, v => number(v, 0, .7)), `${label}.fixedRatio`);
-        require(number(p.maxAngle, 0, 45), `${label}.maxAngle`);
-        require(number(p.squash, 0, .35), `${label}.squash`);
+        require(optional(p.fixedRatio, v => number(v, 0, 1)), `${label}.fixedRatio`);
+        require(number(p.maxAngle, 0, Infinity), `${label}.maxAngle`);
+        require(number(p.squash, 0, Infinity), `${label}.squash`);
       } else {
         const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
         const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];
-        require((point(p.anchor) || Math.abs(transverse) > 1e-5) && direction(p.direction) && number(p.fixedRatio, 0, .7) &&
-          Number.isInteger(p.segments) && number(p.segments, 1, 5) &&
+        require((point(p.anchor) || Math.abs(transverse) > 1e-5) && direction(p.direction) && number(p.fixedRatio, 0, 1) && p.fixedRatio < 1 &&
+          Number.isInteger(p.segments) && p.segments >= 1 &&
           optional(p.ends, ends => Array.isArray(ends) && ends.length === p.segments && ends.at(-1) === 1 &&
             ends.every((v, i) => number(v, 0, 1) && v > (ends[i - 1] ?? 0))) &&
-          optional(p.response, gains => Array.isArray(gains) && gains.length === p.segments && gains.every(v => number(v, -3, 3))) && number(p.maxAngle, 0, 180) &&
+          optional(p.response, gains => Array.isArray(gains) && gains.length === p.segments && gains.every(v => Number.isFinite(v))) && number(p.maxAngle, 0, Infinity) &&
           (first?.output.vertex ?? 1) + p.segments - 1 <= (first?.group ?? g).pendulum.length, label);
       }
       return { ...structuredClone(p), followShadows: p.followShadows ?? true };
@@ -535,7 +534,8 @@ function createRig(doc, physicsDoc) {
         }
       }
       const binding = { part: parts.get(p.partId), group: g.id, primitive: p, channels, lift, squash, flare, bloomMode, outwardV };
-      direct.set(p.partId, binding);
+      if (!direct.has(p.partId)) direct.set(p.partId, []);
+      direct.get(p.partId).push(binding);
       if (p.followShadows) for (const part of doc.parts) if (part.shadow?.casters.includes(p.partId)) add(part.id, binding);
     }
   }
@@ -702,16 +702,18 @@ function createFrame(rig, outputs) {
   const frames = new WeakMap();
   const bindings = (id, casterId) => {
     const direct = rig.direct.get(casterId ?? id);
-    return direct && (!casterId || direct.primitive.followShadows) ? [direct] : rig.inherited.get(id);
+    if (direct && !casterId) return direct;
+    const following = direct?.filter(b => b.primitive.followShadows);
+    return following?.length ? following : rig.inherited.get(id);
   };
   return {
     affects: (id, casterId) => !!bindings(id, casterId),
-    states: () => [...rig.direct.values()].map(b => {
+    states: () => [...rig.direct.values()].flat().map(b => {
       const { angles, lift, squash } = primitiveState(b, outputs);
       return { partId: b.part.id, groupId: b.group, angles: angles.map(angle => angle / rad), lift,
         ...(b.primitive.type === 'jelly' ? { squash } : {}) };
     }),
-    anchors: (deform, guides = false) => [...rig.direct.values()].map(b => {
+    anchors: (deform, guides = false) => [...rig.direct.values()].flat().map(b => {
       const pose = posedBinding(rig, deform, b);
       const result = { partId: b.part.id, groupId: b.group, type: b.primitive.type, points: pose.line ? [...pose.origin, ...pose.line] : [...pose.origin] };
       if (!guides) return result;
@@ -807,7 +809,7 @@ export function checkPhysicsGeometry(doc, physicsDoc, { poses, subdivision = 3 }
   for (const [x, y] of poses) {
     const deform = createPointDeformer(doc, x, y);
     for (const { p, rest, cols, rows } of samples) {
-      const list = rig.inherited.get(p.id) ?? [rig.direct.get(p.id)];
+      const list = rig.inherited.get(p.id) ?? rig.direct.get(p.id);
       const rigid = list.every(b => b.primitive.type === 'rigid');
       const keys = new Map(), verticalCounts = new Map();
       for (const b of list) {

@@ -107,6 +107,29 @@ test('a shared cast follows both physics groups without double motion, even with
   assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
 });
 
+test('long pendulums and multiple independently driven groups can deform the same layer', async t => {
+  const { context } = await fixture(t);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = [param('X')];
+  const rig = { ...context, base, drivers: { x: 'X' }, source: 'physics', angleRange: 30 };
+  const inputs = [{ param: 'X', type: 'x' as const, weight: 1 }];
+  const link = { length: 8, delay: .9, mobility: .85, acceleration: 1, gain: -12 };
+  const anchor: Vec2 = [50, 80];
+  const result = authorPhysics(rig, [
+    { id: 'bend', inputs, pendulum: Array.from({ length: 6 }, () => link), primitives: [
+      { type: 'sway', partId: 'body', anchor, fixedRatio: .1, direction: [0, 1], maxAngle: 30, segments: 6 }] },
+    { id: 'carry', inputs, pendulum: [link], primitives: [{ type: 'rigid', partId: 'body', anchor, maxAngle: 20 }] },
+  ], undefined);
+  assert.equal(result.physics!.groups[0].vertices.length, 7);
+  assert.ok(result.physics!.groups[0].outputs[5].scale < -600);
+  const pose = (bend: number, carry: number) =>
+    evaluateRig(result, { ParamSwing_bend_5: bend, ParamSwing_carry_0: carry }, { applyPhysics: false })
+      .drawables.find(d => d.id === 'body')!.positions;
+  const both = pose(15, 10);
+  assert.notDeepEqual(both, pose(0, 10));
+  assert.notDeepEqual(both, pose(15, 0));
+});
+
 test('physics groups survive a read-only stage and support scoped multi-driver edits in another section', async t => {
   const { taskRoot, step, kra, context } = await fixture(t);
   const first = defineSnapshotChain('rig', [{ id: 'authoring', blendForm: 'physics', writes: ['physics'] }]).stage('authoring');
@@ -137,22 +160,28 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: stage.path, source: stage.blendForm!,
     targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
   await motion.seed(authorPhysics(child, [], undefined));
+  await motion.seed(authorPhysics(child, [], undefined));
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(edit, { action: 'inspect' });
-  const { revision, groups, inherited, readOnly } = await inspect();
-  assert.deepEqual(inherited, ['left']);
-  assert.deepEqual(groups, [group('left')]);
-  assert.ok(readOnly.includes('right'));
-  await assert.rejects(call(edit, { action: 'set', revision, remove: ['right'] }), /read-only/);
-  const multi = { ...groups[0], inputs: [...inputs, { type: 'y', param: 'BodyY', weight: .5, scale: 2, reflect: true },
-    { type: 'angle', param: 'X', weight: .7 }] };
-  await assert.rejects(call(edit, { action: 'set', revision, groups: [{ ...multi, inputs: [...inputs, inputs[0]] }] }), /distinct/);
-  const changed = await call(edit, { action: 'set', revision, groups: [multi, group('body')] });
+  const { revision, native } = await inspect();
+  assert.deepEqual(native, before.physics!.groups);
+  assert.ok(!await readdir(step).then(items => items.includes('workspace')));
+  const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
+    const y = g.inputs.find(i => i.param === 'Y')!;
+    return { id: g.id, normalization: { ...g.normalization, position: { minimum: -3, default: 0, maximum: 3 } },
+      inputs: [...g.inputs.map(i => i.type === 'angle' ? i : { ...i, weight: i.weight * 2 / 3 }),
+        { ...y, param: 'BodyY', weight: y.weight / 3, reflect: !y.reflect }] };
+  });
+  const patched = await call(edit, { action: 'set', revision, native: patches });
+  const inputsOnly = await readSnapshot(child);
+  assert.deepEqual(inputsOnly.parameters, motion.base.parameters);
+  for (const [key, forms] of motion.base.forms) assert.deepEqual(inputsOnly.forms.get(key), forms);
+  const changed = await call(edit, { action: 'set', revision: patched.revision, groups: [group('body')] });
   const after = await readSnapshot(child);
-  assert.deepEqual((await inspect()).groups, [multi, group('body')]);
+  assert.deepEqual((await inspect()).native, after.physics!.groups);
   assert.equal(after.physics!.groups.filter(g => g.id === 'left').length, 1);
-  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.inputs.length, 5);
-  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.normalization.angle.maximum, 45);
+  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.inputs.length, 4);
+  assert.equal(after.physics!.groups.find(g => g.id === 'left')!.normalization.angle.maximum, 30);
   assert.equal(after.physics!.groups.find(g => g.id === 'body')!.normalization.angle.maximum, 15);
   assert.deepEqual(after.physics!.groups.find(g => g.id === 'right'), before.physics!.groups.find(g => g.id === 'right'));
   const sequence = (params: Record<string, number>) => [{ time: 0, params: {} }, { time: .1, params }, { time: .3, params: {} }];
@@ -169,7 +198,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.ok(!current.parameters.parameters.some(p => p.id.includes('_left_')));
   assert.ok(!current.parameters.bindings.some(b => b.id.startsWith('left_')));
   assert.ok(!current.physics!.groups.some(g => g.id.includes('left')));
-  assert.deepEqual((await inspect()).groups, [group('body')]);
+  assert.deepEqual((await inspect()).native, current.physics!.groups);
   assert.equal((await readRig(context)).revision, original.revision);
   assert.equal((await readRig(child)).revision, removed.revision);
   await writeFile(join(taskRoot, stage.path, '.completed'), '');
@@ -177,13 +206,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.deepEqual((await end.seed(end.base)).physics, current.physics);
   const files = await snapshotFiles(taskRoot, last, true);
   for (const dir of [step, join(taskRoot, stage.path)]) assert.ok(files.includes(join(dir, 'forms/physics.json')));
-  await rm(join(step, 'workspace/physics'), { recursive: true });
-  const lost = await call(tool, { action: 'inspect' });
-  assert.equal(lost.missingRecipe, true);
-  await assert.rejects(call(tool, { action: 'set', revision: lost.revision, groups: [group('left')] }), /recipe/);
-  assert.deepEqual((await inspect()).groups, [group('body')]);
-  const recovered = await call(tool, { action: 'replace', revision: lost.revision, groups: [group('left'), group('right')] });
-  assert.equal(recovered.revision, original.revision);
+  assert.ok(!(await readdir(join(taskRoot, stage.path))).includes('workspace'));
 });
 
 async function alphaAt(path: string, x: number, y: number) {

@@ -28,7 +28,6 @@ const headChain = <const T extends string>(hair: T, id: string, source: string) 
 export const headModels = headChain(headHairStep, hairBindingId, hairSource);
 export const legacyHairStage = headChain(legacyHairStep, 'hairX', 'hair-x').stage(legacyHairStep);
 export const headModelSteps = headModels.ids;
-export const headCouplingStep = 'step10_head-coupling';
 export const nineAxisSteps = [
   'step01_video',
   'step02_frames',
@@ -38,7 +37,6 @@ export const nineAxisSteps = [
   ...finishingSteps,
   headRollStep,
   headPhysicsStep,
-  headCouplingStep,
 ] as const;
 export const nativeNineAxisSteps = ['step01_video', 'step02_frames', ...headModelSteps.map(id => id.split('/')[0])];
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
@@ -49,7 +47,7 @@ export const nineAxisHairRounds = [...hairYawRounds, 'up', 'down', 'xy'] as cons
 export const legacyHeadSteps = {
   [headHairStep]: legacyHairStep, 'step06_head-accessories': 'step08_head-accessories',
   'step07_jaw-line': 'step06_jaw-line', [headRollStep]: 'step11_head-roll',
-  [headPhysicsStep]: 'step12_head-physics', [headCouplingStep]: 'step13_head-coupling',
+  [headPhysicsStep]: 'step12_head-physics',
 } as const;
 export const legacyHeadArtifacts = [...Object.values(legacyHeadSteps), 'step09_head-pitch', 'step10_head-angle-xy'] as const;
 export const headDeliverySteps = [...nineAxisSteps, ...nineAxisLegacyCornerSteps, ...legacyHeadArtifacts] as const;
@@ -89,8 +87,6 @@ export const nineAxisArtifacts = {
   headPhysics: `nine-axis/${headPhysicsStep}/physics.json`,
   headPhysicsNotes: `nine-axis/${headPhysicsStep}/notes.md`,
   headPhysicsSource: `nine-axis/${headPhysicsStep}/source.json`,
-  headCoupling: `nine-axis/${headCouplingStep}/coupling.json`,
-  headCouplingSource: `nine-axis/${headCouplingStep}/source.json`,
 } as const;
 // Match the full historical directory name. Several step numbers now have a
 // different meaning. Within each generation, prefer the last cumulative model.

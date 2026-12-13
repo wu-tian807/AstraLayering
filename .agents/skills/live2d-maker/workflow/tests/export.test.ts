@@ -197,7 +197,7 @@ for (const legacy of [false, true]) test(`a completed ${legacy ? 'legacy' : 'cur
     await f.put(`nine-axis/${step}/deformers.json`, JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }));
   }
   const steps = legacy ? [...nineAxisSteps.slice(0, 4), 'step06_jaw-line', 'step07_hair', 'step08_head-accessories',
-    'step09_head-pitch', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics', 'step13_head-coupling'] : nineAxisSteps;
+    'step09_head-pitch', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics'] : nineAxisSteps;
   for (const id of [...steps, ...nineAxisLegacyCornerSteps]) {
     if (id === headMouseMappingStep) continue; // Legacy models predate the native mapping snapshot.
     for (const path of await stepDeliveries(nine, 'nine-axis', id)) {
@@ -360,14 +360,12 @@ test('a live route needs a completed nine-axis section and its final deliveries'
   await f.put('nine-axis/step01_video/.completed', '');
   await assert.rejects(tryExport(), /step09_head-physics\/\.completed/);
   await f.put('nine-axis/step09_head-physics/.completed', '');
-  await assert.rejects(tryExport(), /step10_head-coupling\/\.completed/);
-  await f.put('nine-axis/step10_head-coupling/.completed', '');
   await assert.rejects(tryExport(), /step09_head-physics\/physics\.json/);
   await f.put('nine-axis/step09_head-physics/physics.json', '{}');
   await f.put('nine-axis/step09_head-physics/notes.md', 'physics');
   await f.put('nine-axis/step09_head-physics/source.json', '{}');
-  await assert.rejects(tryExport(), /step10_head-coupling\/coupling\.json/);
-  assert.equal((await readdir(f.base)).includes('live-result'), false);
+  await tryExport();
+  assert.equal((await readdir(f.base)).includes('live-result'), true);
 });
 
 test('a static route keeps its endpoint and exports only completed optional steps', async t => {

@@ -9,7 +9,7 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { headRollStep, headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
 import { readStepTable, STEP_FILES } from './deformer/snapshot.js';
 import { snapshotFiles } from './deformer/snapshot-chain.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
@@ -74,8 +74,7 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (model && id !== headHairStep && id !== legacyHairStep) {
     if (model === headMouseMappingStep) return headSnapshotFiles(root, model);
     if (await nativeHeadStep(root, model)) {
-      const snapshot = await headSnapshotFiles(root, model);
-      return model === headRollStep ? snapshot : [...snapshot, ...files(['notes.md'])];
+      return headSnapshotFiles(root, model);
     }
   }
   if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
@@ -90,7 +89,6 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
   if (id === 'step09_head-pitch/up' || id === 'step09_head-pitch/down') return [...files([`head-${id.split('/')[1]}.json`, 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];
   if (id === 'step09_head-pitch') return [...files(['deformers.json', 'source.json', 'notes.md']),
     ...includeChildren ? [...await nineAxisDeliveries(root, id + '/up', true), ...await nineAxisDeliveries(root, id + '/down', true)] : []];
-  if (id === 'step10_head-coupling') return files(['coupling.json', 'source.json']);
   if (id === 'step09_head-physics') return files(['physics.json', 'notes.md', 'source.json']);
   if (id === 'step08_head-roll') return [...files(['deformers.json']), ...await textureDeliveries(directory)];
   if (id === 'step10_head-angle-xy') return [...files(['head-xy.json', 'deformers.json', 'source.json', 'notes.md']), ...await textureDeliveries(directory)];

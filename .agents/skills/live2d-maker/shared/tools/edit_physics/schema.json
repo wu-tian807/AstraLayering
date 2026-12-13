@@ -84,9 +84,7 @@
                   "type": "number"
                 },
                 "gain": {
-                  "type": "number",
-                  "minimum": -10,
-                  "maximum": 10
+                  "type": "number"
                 }
               },
               "required": [
@@ -96,8 +94,7 @@
                 "acceleration"
               ]
             },
-            "minItems": 1,
-            "maxItems": 5
+            "minItems": 1
           },
           "primitives": {
             "type": "array",
@@ -155,8 +152,7 @@
                 },
                 "segments": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 5
+                  "minimum": 1
                 },
                 "maxAngle": {
                   "type": "number"
@@ -175,16 +171,14 @@
                   "items": {
                     "type": "number"
                   },
-                  "minItems": 1,
-                  "maxItems": 5
+                  "minItems": 1
                 },
                 "response": {
                   "type": "array",
                   "items": {
                     "type": "number"
                   },
-                  "minItems": 1,
-                  "maxItems": 5
+                  "minItems": 1
                 }
               },
               "required": [
@@ -275,6 +269,178 @@
       "type": "integer",
       "minimum": 2,
       "maximum": 16
+    },
+    "native": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "param": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "y",
+                    "angle"
+                  ]
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "reflect": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "param",
+                "type",
+                "weight"
+              ]
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "param": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "angle"
+                  ]
+                },
+                "vertexIndex": {
+                  "type": "integer"
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "number"
+                },
+                "reflect": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "param",
+                "type",
+                "vertexIndex",
+                "weight",
+                "scale"
+              ]
+            }
+          },
+          "vertices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "radius": {
+                  "type": "number"
+                },
+                "mobility": {
+                  "type": "number"
+                },
+                "delay": {
+                  "type": "number"
+                },
+                "acceleration": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "position",
+                "radius",
+                "mobility",
+                "delay",
+                "acceleration"
+              ]
+            }
+          },
+          "normalization": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "position": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "minimum": {
+                    "type": "number"
+                  },
+                  "default": {
+                    "type": "number"
+                  },
+                  "maximum": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "minimum",
+                  "default",
+                  "maximum"
+                ]
+              },
+              "angle": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "minimum": {
+                    "type": "number"
+                  },
+                  "default": {
+                    "type": "number"
+                  },
+                  "maximum": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "minimum",
+                  "default",
+                  "maximum"
+                ]
+              }
+            },
+            "required": [
+              "position",
+              "angle"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
     }
   },
   "required": [

@@ -31,7 +31,7 @@ pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowled
 
 当前原生流程依次执行 Step01 视频、Step02 选帧、Step03 脸部、Step04 鼠标映射、Step05 头发、Step06 头饰、Step07 头颈衔接与转面明暗、Step08 独立歪头、Step09 头部物理。可用 `--step step03_angles/model`、`--step step04_mouse-mapping`、`--step step05_hair`、`--step step06_head-accessories`、`--step step07_jaw-line`、`--step step08_head-roll` 或 `--step step09_head-physics` 单独运行。
 
-Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。原生制作到 Step09 完成。Step10 仅用于兼容旧版联动，`--live` 自动接续仍未开启。
+Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。原生制作到 Step09 完成。`--live` 自动接续仍未开启。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -55,7 +55,6 @@ Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头�
 | 步骤 | 内容 |
 | --- | --- |
 | `step09_head-physics` | 制作头发和悬垂挂饰的被动随动 |
-| `step10_head-coupling` | 旧版 X/Y → Z 联动，保留已有任务的读取能力 |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 

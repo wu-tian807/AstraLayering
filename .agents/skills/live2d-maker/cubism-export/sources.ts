@@ -116,7 +116,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
     latestModel(root, prepared ? preparedHeadModels : headModels), latestModel(root, bodyModels),
     latestModel(root, prepared ? [preparedHeadPhysics] : [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
-    latestModel(root, prepared ? [preparedHeadCoupling] : [nineAxisArtifacts.headCoupling, previousHeadPath(nineAxisArtifacts.headCoupling)]),
+    prepared ? latestModel(root, [preparedHeadCoupling]) : undefined,
   ]);
   const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
   const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;

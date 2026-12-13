@@ -33,7 +33,7 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_jaw-line','step08_head-roll','step09_head-physics','step10_head-coupling']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_jaw-line','step08_head-roll','step09_head-physics']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
   const [, , angles, mapping, hair] = steps;
   for (const step of [mapping, hair, steps.find(s => s.id === 'step09_head-physics')!]) {

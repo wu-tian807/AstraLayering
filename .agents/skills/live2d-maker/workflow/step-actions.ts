@@ -13,7 +13,7 @@ import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRe
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { migrateHairDirectory } from '../nine-axis/hair-migration.ts';
-import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headCouplingStep, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -249,7 +249,7 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   for (const path of outputs) await rm(path, { force: true });
   if (section === 'nine-axis') {
     // Invalidate the tail belonging to the selected generation only.
-    const tail = [headRollStep, headPhysicsStep, headCouplingStep] as const;
+    const tail = [headRollStep, headPhysicsStep] as const;
     const historical = ['step10_head-angle-xy', ...tail.map(id => legacyHeadSteps[id])];
     const order: readonly string[] = historical.includes(step) ? historical : tail;
     const index = order.indexOf(step);

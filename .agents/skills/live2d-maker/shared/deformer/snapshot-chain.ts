@@ -171,7 +171,7 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
       }
       for (const group of stage.writableForms) {
         const value = await readStepForm(root, stage.path, group);
-        if (value && !equalJson(value, next.forms.get(group))) throw Error(stage.path + ' 已有不同的关键形：' + group);
+        if (value && !equalJson(value, next.forms.get(group) ?? next.forms.get('forms/' + group + '.json'))) throw Error(stage.path + ' 已有不同的关键形：' + group);
       }
       return publish(next, stage.writableForms);
     },
@@ -216,7 +216,9 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   // Compare protected geometry without the stage's additive motion.
   const inherited = stage.blendForm ? { ...next,
     parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== stage.blendForm) },
-    forms: new Map([...next.forms].filter(([source]) => source !== stage.blendForm)),
+    // Unbound local files load by bare ID, bound ones may use forms/<id>.json.
+    forms: new Map([...next.forms].filter(([source]) =>
+      stepFormSource(stage.path, source) !== stepFormSource(stage.path, stage.blendForm!))),
   } : next;
   const upstream = { ...base, parameters: { ...base.parameters, bindings: retained }, forms: protectedForms };
   assertStepPolicy(upstream, inherited, { protectedBindingIds: retained.map(binding => binding.id),

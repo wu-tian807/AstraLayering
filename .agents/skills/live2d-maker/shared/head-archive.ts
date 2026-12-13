@@ -4,13 +4,13 @@
 import { join } from 'node:path';
 import { readStep } from './step-chain.ts';
 import { safeTaskPath } from './task-paths.ts';
-import { headCouplingStep, headHairStep, headPhysicsStep, headRollStep } from './nine-axis.ts';
+import { headHairStep, headPhysicsStep, headRollStep } from './nine-axis.ts';
 
 export const preparedHeadAliases: Readonly<Record<string, string>> = {
   step01_video: 'step02_video', step02_frames: 'step03_frames', step03_angles: 'step04_angles',
   [headHairStep]: 'step08_hair', 'step06_head-accessories': 'step09_head-accessories',
   'step09_head-pitch': 'step10_head-pitch', 'step10_head-angle-xy': 'step11_head-angle-xy',
-  [headRollStep]: 'step12_head-roll', [headPhysicsStep]: 'step13_head-physics', [headCouplingStep]: 'step14_head-coupling',
+  [headRollStep]: 'step12_head-roll', [headPhysicsStep]: 'step13_head-physics',
 };
 export const preparedHeadSteps = [
   'step01_preparation', 'step02_video', 'step03_frames', 'step04_angles', 'step05_frames', 'step06_angle-xy',
@@ -20,7 +20,7 @@ export const preparedHeadSteps = [
 export const preparedHeadModels = preparedHeadSteps.slice(6, 12).reverse().map(id => 'nine-axis/' + id + '/deformers.json');
 export const preparedHeadRoll = preparedHeadAliases[headRollStep];
 export const preparedHeadPhysics = 'nine-axis/' + preparedHeadAliases[headPhysicsStep] + '/physics.json';
-export const preparedHeadCoupling = 'nine-axis/' + preparedHeadAliases[headCouplingStep] + '/coupling.json';
+export const preparedHeadCoupling = 'nine-axis/step14_head-coupling/coupling.json';
 export const migratedHeadStep = 'step14_head-cubism-v3';
 
 export async function hasPreparedHead(task: string) {

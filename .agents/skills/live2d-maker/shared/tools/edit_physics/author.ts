@@ -37,8 +37,7 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
   return { parts, candidates, boxes };
 }
 
-export function compileGroups(context: PhysicsContext, groups: Group[], shadows: unknown,
-  ranges: ReadonlyMap<string, number> = new Map()) {
+export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
   const { base, source, angleRange } = context;
   const { parts, candidates, boxes } = physicsParts(context, shadows);
   const scene: PhysicsScene = { canvas: base.canvas, parts, parameters: base.parameters.parameters,
@@ -47,16 +46,10 @@ export function compileGroups(context: PhysicsContext, groups: Group[], shadows:
     const { id, name = id, primitives } = group;
     if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) || !primitives?.length) throw Error('Expected group id and primitives');
     const { inputs, pendulum } = group;
-    if (!inputs?.length || new Set(inputs.map(i => JSON.stringify([i.type, i.param]))).size !== inputs.length ||
-      inputs.some(i => !scene.parameters.some(p => p.id === i.param) || i.normalization || (i.type === 'angle' && (i.scale ?? 1) !== 1))) {
-      throw Error(id + ': expected distinct channel/parameter pairs with known parameters, angle scale is 1');
+    if (!inputs?.length || inputs.some(i => !scene.parameters.some(p => p.id === i.param) || i.normalization)) {
+      throw Error(id + ': expected known parameter inputs');
     }
-    if (!pendulum?.length || pendulum.length > 5) throw Error(id + ': expected 1–5 links');
-    for (const link of pendulum) {
-      if (link.gain !== undefined && (!Number.isFinite(link.gain) || Math.abs(link.gain) > 10)) {
-        throw Error(id + ': gain must be between -10 and 10');
-      }
-    }
+    if (!pendulum?.length || pendulum.some(link => !Number.isFinite(link.gain ?? 1))) throw Error(id + ': invalid pendulum');
     return { id, name, inputs, pendulum, outputs: [], primitives: primitives.map(p => {
       const exact = candidates.find(c => c.uuid === p.partId);
       const matches = exact ? [exact] : candidates.filter(c => c.name === p.partId || c.path === p.partId);
@@ -65,8 +58,7 @@ export function compileGroups(context: PhysicsContext, groups: Group[], shadows:
     }) };
   }) }, scene);
   const fps = base.physics?.fps || 60;
-  const degrees = (id: string) => ranges.get(id) ?? angleRange;
-  const { physParams, physBindings, physPoses, physicsGroups, ownership } = compilePhysics(scene, recipe, degrees, boxes, undefined, source, fps);
+  const { physParams, physBindings, physPoses, physicsGroups } = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
   const forms = new Map(base.forms);
   const id = source.startsWith('forms/') ? source.slice(6, -5) : source;
   const current = forms.get(source) ?? forms.get(id);
@@ -77,14 +69,5 @@ export function compileGroups(context: PhysicsContext, groups: Group[], shadows:
       bindings: [...base.parameters.bindings, ...physBindings] },
     physics: { version: 2, kind: 'physics3', fps, ...base.physics,
       groups: [...base.physics?.groups ?? [], ...physicsGroups] } };
-  const records = groups.map((group, i) => ({
-    group: { ...group, primitives: group.primitives.map(({ followShadows: _, ...p }, j) =>
-      ({ ...p, partId: recipe.groups[i].primitives[j].partId })) },
-    angleRange: degrees(group.id), ...ownership.get(group.id)!,
-  }));
-  return { snapshot, records };
-}
-
-export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
-  return compileGroups(context, groups, shadows).snapshot;
+  return snapshot;
 }
