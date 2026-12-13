@@ -1,3 +1,4 @@
+import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { discoverRigSteps, isCubismStep, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
 import { createKritaRigExporter, loadRigMaterials, normalizeUuid, sha256, type RigLayerExporter } from '../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 export { discoverRigSteps, resolveStepKraPath } from '../.agents/skills/live2d-maker/shared/deformer/kra-catalog.ts';
@@ -26,7 +27,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
     posix.join(stepDir, STEP_FILES.parameters),
     posix.join(stepDir, STEP_FILES.physics),
     posix.join(stepDir, STEP_FILES.vtube),
-    kraPath,
+    kraPath, shadowBindingsPath(root, stepDir),
   ]);
   try {
     const paramsPath = await safePath(root, posix.join(stepDir, STEP_FILES.parameters));

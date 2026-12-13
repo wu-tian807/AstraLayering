@@ -2,7 +2,7 @@
 
 制作角色的左右转头、抬头、低头和斜向动作，连同五官、耳朵与下颌一起调整。工作台可预览各步骤的模型，并编辑关键形。
 
-> **暂不可用提示**：Studio 与底层变形内核已切换至 Cubism Core 原生 5 文件原语格式，头部九轴生产流程正在迁移中，`--live` 自动接续当前已暂时禁用。已有旧版头部九轴任务请使用仓库根目录的 `migrate-head-nine-axis.ts` 批量迁移至新版原生原语格式后在工作台预览。
+> 可独立运行头部九轴至 Step09。主流程的 `--live` 自动接续仍未启用。旧版头部九轴任务可以通过仓库根目录的 `migrate-head-nine-axis.ts` 迁移后在工作台预览。
 
 ## 依赖与视频配置
 
@@ -29,9 +29,9 @@ nine_axis_view_video_model=doubao-seedance-2-5-260628
 pnpm nine-axis --name my-character --dir /绝对路径/运行根目录 --knowledge /绝对路径/knowledge --from-step step01_video
 ```
 
-当前原生流程依次执行 Step01 视频、Step02 选帧、Step03 脸部、Step04 鼠标映射、Step05 头发。可用 `--step step03_angles/model`、`--step step04_mouse-mapping` 或 `--step step05_hair` 单独运行。
+当前原生流程依次执行 Step01 视频、Step02 选帧、Step03 脸部、Step04 鼠标映射、Step05 头发、Step06 头饰、Step07 头颈衔接与转面明暗、Step08 独立歪头、Step09 头部物理。可用 `--step step03_angles/model`、`--step step04_mouse-mapping`、`--step step05_hair`、`--step step06_head-accessories`、`--step step07_jaw-line`、`--step step08_head-roll` 或 `--step step09_head-physics` 单独运行。
 
-Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。后续步骤尚未接入原生制作，`--live` 暂不可用。
+Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头发角度。步骤顺序、可写表和只读引用由 [headModels](../shared/nine-axis.ts) 声明。原生制作到 Step09 完成。Step10 仅用于兼容旧版联动，`--live` 自动接续仍未开启。
 
 独立 section 启动无状态，每次传入 knowledge，按需传入运行目录和 Krita 路径。总调度在 `run.json` 中保存本任务参数并传给 section，网页全局设置提供新任务默认值。
 
@@ -46,16 +46,16 @@ Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头�
 | `step03_angles` | 同一 agent 制作左右转头、抬头、低头及整个 `headXY` 二维参数表 |
 | `step04_mouse-mapping` | 程序按头部模型参数范围将 `MousePositionX/Y` 全幅绑定到 `ParamAngleX/Y`，生成 `vtube.json` 并交付累计模型 |
 | `step05_hair` | 一份 KRA、一个会话。前四轮分区做左右，后三轮做整头发抬头、低头和四角 |
+| `step06_head-accessories` | 根据已完成的脸发和佩戴点制作头饰，检查各角度的遮挡和投影 |
+| `step07_jaw-line` | 在 Krita 修正头颈衔接，分离整张脸的轮廓线与填色，保持线稿贴合脸缘，让下颌线头随转面进退。左右转头和俯仰的阴影可用蒙版控制 |
+| `step08_head-roll` | 以颈部接点为轴，整头随 `ParamAngleZ` 独立旋转。`vtube.json` 追加 `FaceAngleZ` 映射，保留已有 X/Y 鼠标映射 |
 
 后续步骤按以下顺序预留。
 
 | 步骤 | 内容 |
 | --- | --- |
-| `step06_head-accessories` | 根据已完成的脸发和佩戴点制作头饰，检查各角度的遮挡和投影 |
-| `step07_jaw-line` | 处理下颌与脖子的连接 |
-| `step08_head-roll` | 程序生成 ±15° 的头部 Z 轴倾斜，并写入 `secondaryCoupling.headXYToZ` |
 | `step09_head-physics` | 制作头发和悬垂挂饰的被动随动 |
-| `step10_head-coupling` | 配置头部 X/Y → Z 次级联动 |
+| `step10_head-coupling` | 旧版 X/Y → Z 联动，保留已有任务的读取能力 |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
 
@@ -70,8 +70,26 @@ KRA 是画稿依据。`step01_video` 直接读取已完成的阴影 KRA，缺省
 | Step03 | 写入完整的 `deformers.json`、`parameters.json` 和本步的 `forms/head-xy.json` | 只读使用已完成的阴影工程，缺省用组装工程 |
 | Step04 | 继承两张表，程序按参数范围生成 `vtube.json`。直接引用 Step03 的关键形 | 沿用 Step03 画稿，解析目录即可，无需启动 Krita 或 agent |
 | Step05 | 继承 Step04 的三张表，新增 `hairXY` 绑定与本步的 `forms/hair-xy.json`。脸部仍指向 Step03 | 首次建立本步 `character-nine-axis.kra`，续跑保留已编辑画稿 |
+| Step06 | 引用脸发关键形，新增 `accessoriesXY` 和 `forms/accessories-xy.json` | 制作前复制 Step05 画稿和对应的投影关系 |
+| Step07 | 引用前面三组关键形，新增 `jawXY` 和 `forms/jaw-xy.json` | 制作前复制 Step06 画稿和投影关系 |
+| Step08 | 引用上游关键形，增加外层旋转变形器、`headZ` 绑定和 `forms/head-z.json` | 共用 Step07 的 KRA 和 `shadows.json` |
+| Step09 | 引用 Step08 及之前的关键形，继承跟踪映射，生成 `physics.json`、输出参数和 `forms/physics.json` | 沿用 Step07 画稿与投影关系 |
 
-上游已有 `physics.json` 时也逐步传递。每步的预览和导出读取自己的表，跨步引用始终相对任务根目录。旧 Step04 只有映射时，续跑补齐模型。早期原生 Step07 的本地脸部副本须与 Step03 一致，写回引用并重新读取通过后才删除重复文件。遇到冲突时保留成果并报告差异。单独重试映射会保留头发轮次和画稿。重试 Step03 模型会重置依赖它的原生 Step04 和 Step07。
+Step09 使用独立的 `nine_axis_head_physics_agent_model`，在工作台「管线配置 → 环境与模型 → 头部物理制作」设置，也可在 skill 目录的 `.env` 中设置。例如单独试用 `gpt-6.3-astra-medium`，无需改动脸部或头发制作的模型。
+
+```dotenv
+nine_axis_head_physics_agent_model=gpt-6.3-astra-medium
+```
+
+[头发物理教程](../../../../tutorial/live2d-guidance/formal/头部九轴/03-头发九轴物理.md)中的重点是发根贴合、发身弧长与厚度、不同发绺的先后和回落时的连续性。独立制作从 Step08 当前画稿和三轴结果出发。旧版参数拟合仅用于显式运行迁移脚本。
+
+制作时用 [edit_physics](../knowledge/shared/tools/edit_physics/description.md) 描述材料和运动。中断后续跑保留已经写入的组。工作台和导出使用与模型同一步的原生表，切回 Step08 可对照无新增物理的头部运动。
+
+Step08 由程序生成。`ParamAngleZ` 的 -30、0、30 分别对应 -15°、0°、15°。工作台允许用独立滑杆歪头，鼠标移动只驱动 X/Y。Z 归零时应与 Step07 的同一姿态完全重合。
+
+Step06、Step07 各自持有 `character-nine-axis.kra`、`shadows.json` 和制作记录 `notes.md`。工具与 Studio 读取当前步骤的副本。续跑保留编辑，缺失已编辑的画稿或关系表时先恢复，避免用上游覆盖。头饰可以直接制作，也可用生图辅助提取，`nine_axis_head_accessories_image_model` 留空时继承全局选择。
+
+上游已有 `physics.json` 时也逐步传递。每步的预览和导出读取自己的表，跨步引用始终相对任务根目录。旧 Step04 只有映射时，续跑补齐模型。早期原生 Step07 的本地脸部副本须与 Step03 一致，写回引用并重新读取通过后才删除重复文件。遇到冲突时保留成果并报告差异。单独重试映射会保留头发轮次和画稿。重试 Step03 模型会重置依赖它的原生 Step04 至 Step09。
 
 ## 旧版工程说明
 
@@ -107,7 +125,7 @@ Step05 复用 Step03 的脸部二维表和 Step04 的鼠标映射。头发使用
 
 旧 `step07_hair` 的原生左右快照可直接查看和导出。续作时持有任务锁后迁入 `step05_hair`，保留画稿、会话、制作用表和已通过轮次。将 `hairX` 的左右内容原样放入 `hairXY`，旧四轮已完成就从 up 开始。新旧目录或会话冲突时停止并保留文件。只读预演不迁移。旧版 `hair.json` 与独立的 `step05_angle-xy` 不参与迁移。
 
-历史工程中的 `step09_head-pitch` 和 `step10_head-angle-xy` 仍按原目录读取。新任务里，脸和头发在各自步骤完成二维姿势。头饰先于下颌颈部，随后为 Z 轴、物理及联动。
+历史工程中的 `step09_head-pitch` 和 `step10_head-angle-xy` 仍按原目录读取。新任务里，脸和头发在各自步骤完成二维姿势。头饰先于下颌颈部，随后为 Z 轴和物理。
 
 在“流程预览”中播放视频、查看选帧和模型。从九轴卡片的“打开九轴工作台”进入角色工作台，可使用控制点、鼠标跟随和 Z 轴快捷键预览，也可编辑和保存关键形。完成后通过制作页的“导出成果”保存模型、贴图、工程和说明。[工作台操作](../../../../web/README.md#九轴预览与编辑)
 

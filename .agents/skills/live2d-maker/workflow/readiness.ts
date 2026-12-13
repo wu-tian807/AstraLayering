@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { hasFile } from '../shared/step-section.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { stepDeliveries } from '../shared/step-deliveries.ts';
+import { nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { partSteps, shadowStep } from '../shared/step-paths.js';
 import { headCouplingStep, headPhysicsStep } from '../shared/nine-axis.ts';
 import type { SectionId } from '../shared/paths.ts';
@@ -21,16 +21,16 @@ const lastStep: Record<SectionId, string> = {
   'character-assembly': 'step01',
   shadow: shadowStep('mask'),
   'normal-depth': shadowStep('normal-depth'),
-  'nine-axis': headCouplingStep,
+  'nine-axis': headPhysicsStep,
 };
 
 export async function sectionDeliveryAvailable(root: string, id: SectionId): Promise<boolean> {
   const directory = join(root, id), step = lastStep[id];
   if ((await readStep(join(directory, step))).status !== 'completed') return false;
   const outputs = await stepDeliveries(directory, id, step);
-  if (id === 'nine-axis') {
-    if ((await readStep(join(directory, headPhysicsStep))).status !== 'completed') return false;
-    outputs.push(...await stepDeliveries(directory, id, headPhysicsStep));
+  if (id === 'nine-axis' && !await nativeHeadStep(directory, headPhysicsStep)) {
+    if ((await readStep(join(directory, headCouplingStep))).status !== 'completed') return false;
+    outputs.push(...await stepDeliveries(directory, id, headCouplingStep));
   }
   if (id === 'part-layering' || id === 'clothing-part-layering') outputs.push(join(directory, 'groups.json'));
   if (id === 'normal-depth') outputs.push(join(root, 'lighting', 'normal.png'), join(root, 'lighting', 'depth.png'));

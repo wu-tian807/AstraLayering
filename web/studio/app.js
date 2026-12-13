@@ -302,6 +302,12 @@ const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStud
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
   apply: (params) => rig?.receiveFollowParams(params),
+  clearRoll: () => {
+    if (!rig?.mappedParams) return;
+    const { ParamAngleZ, ...other } = rig.mappedParams;
+    rig.receiveFollowParams(other);
+    requestStudioDraw();
+  },
   blocked: () => !!(pageState !== 'active' || state.busy || state.layerBusy || pointer || rig?.padDrag),
   createVTubeMapper,
 });
@@ -709,6 +715,8 @@ function syncMotionPreview() {
     full: () => artworkFullBodyRect(stage.source),
   } : {});
   followInput.configure(rig.snapshot, following);
+  $('#mouse-roll-control').hidden = !followInput.rollMapper;
+  $('#mouse-roll').checked = followInput.rollPreview;
   $('#effect-nine-axis').disabled = !ready || !followInput.mapper;
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
@@ -838,6 +846,12 @@ $('#effect-shadows').onchange = e => {
 };
 $('#effect-nine-axis').onchange = e => {
   state.followHead = e.target.checked;
+  if (!state.followHead) followInput.setRollPreview(false);
+  sync();
+};
+$('#mouse-roll').onchange = e => {
+  followInput.setRollPreview(e.target.checked);
+  if (followInput.rollPreview) state.followHead = true;
   sync();
 };
 $('#effect-lighting').onchange = e => {

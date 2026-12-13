@@ -13,6 +13,7 @@ import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-ax
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
+import { readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
@@ -191,6 +192,29 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
   assert.deepEqual(badge.bbox, [12, 16, 36, 36], 'offset layer bbox must be [x, y, x+w, y+h]');
   assert.equal(built.snapshot.physics?.kind, 'physics3');
   assert.equal(built.snapshot.vtube?.Name, 'DemoMapping');
+});
+
+test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
+  const f = await createCubismFixture(t);
+  for (const id of ['step06_head-accessories', 'step07_jaw-line']) {
+    const step = 'nine-axis/' + id, local = step + '/shadows.json';
+    await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
+    await copyFile(contourKra, join(f.project, step, 'character-nine-axis.kra'));
+    const data = { version: 2, shadows: [], excluded: [id] };
+    await writeFile(join(f.project, local), JSON.stringify(data));
+    const project = () => studioProject(f.project, 'demo', f.dir, undefined, step);
+    const before = await project();
+    assert.equal(before.files.bindings.path, local);
+    assert.equal(before.rigStepBindings[step].path, local);
+    assert.equal(before.rigStepBindings[f.stepDir].path, 'shadow/step01_mask/shadows.json');
+    assert.equal(isStudioPath(local), true);
+    assert.deepEqual(await readShadowBindings(f.project, join(f.project, step)), data);
+    await writeFile(join(f.project, local), JSON.stringify({ ...data, excluded: [] }));
+    const after = await project();
+    assert.notEqual(after.files.bindings.version, before.files.bindings.version);
+    assert.notEqual(after.rig.version, before.rig.version);
+    assert.equal(after.baseFiles.bindings.path, 'shadow/step01_mask/shadows.json');
+  }
 });
 
 test('Studio discovers the nested Step 03 model and loads it from the same completed upstream KRA', async t => {

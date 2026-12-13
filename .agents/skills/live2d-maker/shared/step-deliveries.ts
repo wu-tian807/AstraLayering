@@ -9,7 +9,7 @@ import { steps as personSteps } from '../raster-layering/steps.ts';
 import { steps as clothingSteps } from '../clothing-raster-layering/steps.ts';
 import { steps as assemblySteps } from '../character-assembly/steps.ts';
 import { maskSteps, mapSteps } from '../shadow/steps.ts';
-import { headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
+import { headRollStep, headAngleModelStep, headHairStep, headModels, headSnapshotSteps, legacyHairStage, legacyHairStep, canonicalHeadStep, headMouseMappingStep, nineAxisAngleRounds } from './nine-axis.ts';
 import { readStepTable, STEP_FILES } from './deformer/snapshot.js';
 import { snapshotFiles } from './deformer/snapshot-chain.ts';
 import { companionPngPath, kraFileNames } from './kra-paths.ts';
@@ -71,7 +71,13 @@ async function nineAxisDeliveries(root: string, id: string, includeChildren: boo
     ? nineAxisDeliveries(root, id + '/model', true) : [];
   if (id !== legacyHairStep) id = canonicalHeadStep(id);
   const model = headSnapshotSteps.find(step => step === id);
-  if (model && id !== headHairStep && id !== legacyHairStep) return headSnapshotFiles(root, model);
+  if (model && id !== headHairStep && id !== legacyHairStep) {
+    if (model === headMouseMappingStep) return headSnapshotFiles(root, model);
+    if (await nativeHeadStep(root, model)) {
+      const snapshot = await headSnapshotFiles(root, model);
+      return model === headRollStep ? snapshot : [...snapshot, ...files(['notes.md'])];
+    }
+  }
   if (id === 'step05_angle-xy') return [...files(['face-xy.json', 'linear.json', 'deformers.json', ...['left-up', 'left-down'].flatMap(c => [`${c}-face-trace.json`, `${c}-fit-report.json`])]), ...await textureDeliveries(directory)];
   if (id === 'step07_jaw-line') return [...files(['jaw.json', 'deformers.json', kraFileNames.characterNineAxis, companionPngPath(kraFileNames.characterNineAxis), 'export-record.json']), ...await textureDeliveries(directory)];
   if (id === headHairStep || id === legacyHairStep) {

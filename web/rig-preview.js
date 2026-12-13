@@ -178,7 +178,7 @@ export class RigPreview {
       const trackingChanged = !sameModel || this.vtubeVersion !== vtubeVersion;
       const trackingDoc = trackingChanged && vtube?.available
         ? await (await artifactResponse(folder, vtube, controller.signal)).json() : null;
-      const bindings = project.files?.bindings;
+      const bindings = project.rigStepBindings?.[matchingStep] ?? project.files?.bindings;
       const shadowVersion = bindings?.available ? bindings.version : null;
       const shadowsChanged = !sameModel || this.shadowVersion !== shadowVersion;
       const shadows = shadowsChanged && bindings?.available

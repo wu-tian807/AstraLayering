@@ -1,6 +1,6 @@
 import '../../shared/tests/ignore-local-env.ts';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -11,12 +11,18 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { sessionPath } from '../../shared/agents/step-session.ts';
 import { readSessions, rememberSession, resolveSession } from '../../shared/agents/session-data.ts';
 import { missingDeliveries } from '../../shared/step-deliveries.ts';
+import { sectionDeliveryAvailable } from '../../workflow/readiness.ts';
+import { exportFiles } from '../../workflow/export.ts';
+import { exportFixture } from '../../workflow/tests/export-fixture.ts';
 import { applyStepAction } from '../../workflow/step-actions.ts';
+import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
+import { insertKeyform } from '../../shared/deformer/mutate.js';
 import type { PhysicsDocument } from '../../shared/deformer/types.js';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
-import { headHairStep, headMouseMappingStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
+import { sampleMotion } from '../../shared/tools/edit_physics/index.ts';
+import { headPhysicsStep, headRollStep, headHairStep, headMouseMappingStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
 import { angleModelStep, initialAngleSnapshot } from '../angles-step.ts';
@@ -29,7 +35,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const taskRoot = join(root, 'case'), nine = join(taskRoot, 'nine-axis');
   const model = join(nine, angleModelStep), hair = join(nine, headHairStep);
   const kraPath = join(taskRoot, kraTaskPaths.characterAssembled);
-  const names = ['face/face_base', 'hair/front_side_hair/lock', 'hair/side_hair/lock', 'hair/back_hair', 'hair/ahoge'];
+  const names = ['face/face_base', 'hair/front_side_hair/lock', 'hair/side_hair/lock', 'hair/back_hair', 'hair/ahoge', 'neck', 'body'];
   const ids = names.map((_, i) => '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'));
   const png = await sharp({ create: { width: 32, height: 32, channels: 4, background: 'white' } }).png().toBuffer();
   const xml = '<DOC><IMAGE width="32" height="32"><layers>' + names.map((name, i) =>
@@ -80,7 +86,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     ]) assert.ok(task.prompt.includes(input), `Missing hair round path: ${input}`);
     assert.doesNotMatch(task.prompt, /\{uri:/);
     if (state.next === 'side' && interrupt) throw Error('fixture interruption');
-    const targets = !yaw ? ids.slice(1) : state.next === 'remaining' ? ids.slice(4) : [ids[state.completed.length + 1]];
+    const targets = !yaw ? ids.slice(1, 5) : state.next === 'remaining' ? ids.slice(4, 5) : [ids[state.completed.length + 1]];
     const scope = { ...base, stepDir: hair, kraPath: join(hair, 'character-nine-axis.kra') };
     const edit = task.tools?.find(tool => tool.name === 'edit_form');
     assert.ok(edit);
@@ -249,6 +255,201 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.deepEqual(JSON.parse(await readFile(join(hair, 'physics.json'), 'utf8')), physics);
   assert.deepEqual(await readOwned(), before);
   assert.equal(called.length, 10);
+  await t.test('accessories and jaw inherit separate artwork and shadow copies before dispatch and keep interrupted edits', async () => {
+    const accessories = 'step06_head-accessories', jaw = 'step07_jaw-line';
+    const masks = join(taskRoot, 'shadow/step01_mask');
+    await mkdir(masks, { recursive: true });
+    const document = (label: string) => JSON.stringify({ version: 2, shadows: [], excluded: [label] });
+    await writeFile(join(masks, 'shadows.json'), document('original'));
+    const previous = await readFile(join(hair, 'character-nine-axis.kra'));
+    const edited = Buffer.from(zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png, 'fixture': strToU8('edited') }));
+    let calls = 0;
+    const finishingAgent = { async run(task: AgentTask) {
+      const first = calls++ === 0, dir = join(nine, first ? accessories : jaw);
+      assert.equal(task.step, first ? 'nine_axis_head_accessories' : 'nine_axis_head_jaw');
+      assert.equal(!!task.onImageSaved, first);
+      assert.equal(task.tools?.some(tool => tool.name === 'trace_alpha_contour'), first);
+      for (const tool of ['krita', 'inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) {
+        assert.ok(task.tools?.some(t => t.name === tool), tool);
+      }
+      const kra = join(dir, 'character-nine-axis.kra');
+      assert.ok(task.prompt.includes(kra));
+      assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
+      assert.deepEqual(await readFile(kra), first ? previous : edited);
+      const bindings = join(dir, 'shadows.json');
+      assert.equal(await readFile(bindings, 'utf8'), document(first ? 'original' : calls === 2 ? 'accessories' : 'jaw'));
+      await writeFile(kra, edited);
+      await writeFile(bindings, document(first ? 'accessories' : 'jaw'));
+      if (!first) {
+        const { snapshot } = await readRig({ taskRoot, stepDir: dir, exporter });
+        if (calls === 2) {
+          const refined = insertKeyform(snapshot, 'jawXY', 1, 9);
+          await saveStepSnapshot(taskRoot, dir, refined, { writableForms: ['jaw-xy'] });
+          throw Error('interrupted jaw');
+        }
+        assert.ok(snapshot.parameters.bindings.find(b => b.id === 'jawXY')?.axes[1].keys.includes(9));
+      }
+      await writeFile(join(dir, 'notes.md'), 'fixture');
+      return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
+    } };
+    const deps = { ...dependencies, finishingAgent };
+    const range = { name: 'case', dir: root, selection: { fromStep: accessories, toStep: jaw } };
+    await runWorkflow({ ...range, dryRun: true }, deps);
+    await assert.rejects(readFile(join(nine, accessories, 'shadows.json')), { code: 'ENOENT' });
+    await assert.rejects(runWorkflow(range, deps), /interrupted jaw/);
+    await runWorkflow(range, deps);
+    assert.equal(calls, 3);
+    assert.deepEqual(await readFile(join(hair, 'character-nine-axis.kra')), previous);
+    assert.equal(await readFile(join(masks, 'shadows.json'), 'utf8'), document('original'));
+    assert.equal(await readFile(join(nine, accessories, 'shadows.json'), 'utf8'), document('accessories'));
+    assert.deepEqual(await missingDeliveries(nine, 'nine-axis', jaw), []);
+    assert.deepEqual(await readdir(join(nine, jaw, 'forms')), ['jaw-xy.json']);
+    const roll = join(nine, headRollStep), rollOptions = { ...options, step: headRollStep };
+    await runWorkflow(rollOptions, deps);
+    assert.deepEqual(await missingDeliveries(nine, 'nine-axis', headRollStep), []);
+    assert.deepEqual(await readdir(join(roll, 'forms')), ['head-z.json']);
+    const { snapshot, kraPath: rollKra } = await readRig({ taskRoot, stepDir: roll, exporter });
+    assert.equal(rollKra, join(nine, jaw, 'character-nine-axis.kra'));
+    assert.deepEqual(snapshot.physics, physics);
+    const mapped = evaluateVTubeMapping(snapshot.vtube!, { MousePositionX: 1, MousePositionY: -1 });
+    assert.deepEqual(mapped, { ParamAngleX: 30, ParamAngleY: -25 });
+    assert.deepEqual(evaluateVTubeMapping(snapshot.vtube!, { FaceAngleZ: 45 }), { ParamAngleZ: 30 });
+    const originalRig = await readRig({ taskRoot, stepDir: join(nine, jaw), exporter });
+    const beforeRoll = createRigEvaluator(originalRig.snapshot).evaluate(mapped).drawables;
+    const evaluator = createRigEvaluator(snapshot);
+    assert.deepEqual(evaluator.evaluate(mapped).drawables, beforeRoll);
+    for (const z of [-30, 15, 30]) {
+      const frame = evaluator.evaluate({ ...mapped, ParamAngleZ: z }).drawables;
+      for (const item of frame) {
+        const rest = beforeRoll.find(d => d.id === item.id)!.positions;
+        if (ids.slice(5).includes(item.id)) assert.deepEqual(item.positions, rest);
+        else {
+          const angle = z * Math.PI / 360;
+          assert.ok(Math.abs(item.positions[0] - (16 + (rest[0] - 16) * Math.cos(angle) - rest[1] * Math.sin(angle))) < 1e-4);
+          assert.ok(Math.abs(item.positions[1] - ((rest[0] - 16) * Math.sin(angle) + rest[1] * Math.cos(angle))) < 1e-4);
+        }
+      }
+    }
+    const published = await readCubismSources(taskRoot, {
+      version: 1, from: 'part-layering', to: 'nine-axis', status: 'running', standard: false, jobs: 1,
+      createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'running', updatedAt: '' } },
+    });
+    assert.equal(published.document, rollKra);
+    assert.deepEqual(published.rig?.vtube, snapshot.vtube);
+    await rm(join(roll, 'vtube.json'));
+    await assert.rejects(runWorkflow(rollOptions, deps), /vtube.json/);
+    await rename(join(roll, '.completed'), join(roll, '.running'));
+    await runWorkflow(rollOptions, deps);
+    assert.equal(calls, 3);
+    const stepDir = join(nine, headPhysicsStep), physicsOptions = { ...options, step: headPhysicsStep };
+    const beforePhysics = await readRig({ taskRoot, stepDir: roll, exporter });
+    let attempts = 0;
+    const physicsAgent = { async run(task: AgentTask) {
+      attempts++;
+      assert.equal(task.step, 'nine_axis_head_physics');
+      assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
+      assert.ok(task.prompt.includes(join(stepDir, 'physics.json')));
+      const tool = task.tools!.find(t => t.name === 'edit_physics')!;
+      for (const name of ['view_bitmap', 'view_rig']) assert.ok(task.tools!.some(t => t.name === name));
+      assert.ok(!task.tools!.some(t => ['edit_form', 'edit_deformer', 'krita'].includes(t.name)));
+      const call = async (value: object) => {
+        const result = await tool.execute(value, new AbortController().signal);
+        const item = result.contentItems[0];
+        assert.ok(item.type === 'inputText');
+        return JSON.parse(item.text);
+      };
+      const { revision, groups } = await call({ action: 'inspect' });
+      const inputs = [{ type: 'x', param: 'ParamAngleX', weight: 1, scale: 2 },
+        { type: 'y', param: 'ParamAngleY', weight: 1, scale: .5 }];
+      const link = { length: 6, delay: .9, mobility: .85, acceleration: 1 };
+      const rigid = { id: 'drop', inputs, pendulum: [link], primitives: [
+        { type: 'rigid', partId: ids[1], anchor: [16, 0], maxAngle: 16 }] };
+      if (attempts === 1) {
+        assert.deepEqual(groups, []);
+        await assert.rejects(call({ action: 'set', revision, groups: [
+          { ...rigid, primitives: [{ ...rigid.primitives[0], partId: ids[0] }] }] }), /target/);
+        await call({ action: 'set', revision, groups: [rigid] });
+        await assert.rejects(call({ action: 'replace', revision, groups: [rigid] }), /Stale/);
+        throw Error('interrupted physics');
+      }
+      assert.deepEqual(groups, [rigid]);
+      const update = await call({ action: 'set', revision, groups: [
+        { id: 'stream', inputs, pendulum: [link, link, link, link, { ...link, gain: .7 }], primitives: [{ type: 'sway', partId: names[2], anchor: [[2, 2], [30, 2]],
+          direction: [0, 1], fixedRatio: .2, segments: 5, ends: [.3, .5, .65, .8, 1], response: [1, 1, 1, .8, .5], maxAngle: 20, verticalAmplitude: 3 }] },
+        { id: 'spring', inputs, pendulum: [link], primitives: [{ type: 'jelly', partId: names[4], anchor: [16, 30], maxAngle: 18, squash: .2 }] },
+      ] });
+      assert.deepEqual(update.groups, ['drop', 'stream', 'spring']);
+      await writeFile(join(stepDir, 'notes.md'), 'fixture');
+      return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
+    } };
+    const trial = { ...deps, physicsAgent };
+    await runWorkflow({ ...physicsOptions, dryRun: true }, trial);
+    await assert.rejects(runWorkflow(physicsOptions, trial), /interrupted physics/);
+    await runWorkflow(physicsOptions, trial);
+    await runWorkflow(physicsOptions, trial);
+    assert.equal(attempts, 2);
+    assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), true);
+    assert.deepEqual(await missingDeliveries(nine, 'nine-axis', headPhysicsStep), []);
+    assert.equal((await readRig({ taskRoot, stepDir: roll, exporter })).revision, beforePhysics.revision);
+    const { snapshot: dynamic, kraPath: physicsKra } = await readRig({ taskRoot, stepDir, exporter });
+    assert.equal(physicsKra, rollKra);
+    assert.deepEqual(dynamic.vtube, snapshot.vtube);
+    assert.deepEqual(dynamic.deformers, snapshot.deformers);
+    assert.equal(dynamic.physics!.kind, 'physics3');
+    assert.ok(dynamic.physics!.groups.some(g => g.id === 'ParamShapeLag_spring'));
+    const stream = dynamic.physics!.groups.find(g => g.id === 'stream')!;
+    assert.equal(stream.vertices.length, 6);
+    assert.deepEqual(stream.vertices[5], { position: [0, 30], radius: 6, delay: .9, mobility: .85, acceleration: 1 });
+    assert.equal(stream.outputs[4].scale, .7 / (Math.PI / 180));
+    assert.equal(dynamic.parameters.bindings.filter(b => b.id.startsWith('stream_swing_')).length, 5);
+    const motion = sampleMotion(dynamic, [{ time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
+      { time: .3, params: { ParamAngleX: 0 } }, { time: 5, params: {} }]);
+    const keys = [{ time: 0, params: { ParamAngleX: 0 } }, { time: .1, params: { ParamAngleX: 30 } },
+      { time: 1, params: { ParamAngleX: 30 } }];
+    const peaks: Record<string, { percent: number; time: number; clippedFrames: number }> = {};
+    const overload = structuredClone(dynamic);
+    overload.physics!.groups.find(g => g.id === 'drop')!.outputs[0].scale *= 10;
+    const sparse = sampleMotion(overload, keys, 2, peaks);
+    const dense = sampleMotion(overload, keys, 11);
+    assert.equal(dense.length, 11);
+    assert.deepEqual(dense.at(-1), sparse.at(-1));
+    assert.equal(dense[1].params.ParamAngleX, 30);
+    assert.ok(peaks.ParamSwing_drop_0.time > 0 && peaks.ParamSwing_drop_0.time < 1);
+    assert.ok(peaks.ParamSwing_drop_0.percent > 100 && peaks.ParamSwing_drop_0.clippedFrames > 0);
+    assert.throws(() => sampleMotion(dynamic, keys, 17));
+    const swing = 'ParamSwing_drop_0';
+    assert.ok(Math.abs(motion[2].params[swing]) > .1);
+    assert.ok(Math.abs(motion[3].params[swing]) < .1);
+    const animated = createRigEvaluator(dynamic);
+    const deflected = animated.evaluate({ [swing]: 16 }, { applyPhysics: false });
+    const neutral = animated.evaluate({}, { applyPhysics: false });
+    const mesh = (frame: typeof neutral) => frame.drawables.find(d => d.id === ids[1])!.positions;
+    assert.notDeepEqual(mesh(deflected), mesh(neutral));
+    const diagonal = (p: Float32Array) => Math.hypot(p[0] - p.at(-2)!, p[1] - p.at(-1)!);
+    assert.ok(Math.abs(diagonal(mesh(deflected)) - diagonal(mesh(neutral))) < .01);
+    const exported = await readCubismSources(taskRoot, {
+      version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
+      createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
+    });
+    assert.deepEqual(exported.rig?.physics, dynamic.physics);
+    const run = await exportFixture(t);
+    await cp(nine, join(run.root, 'nine-axis'), { recursive: true });
+    const { entries } = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
+    for (const file of ['physics.json', 'parameters.json', 'forms/physics.json', 'notes.md']) {
+      assert.ok(entries.has('nine-axis/' + headPhysicsStep + '/' + file));
+    }
+    assert.ok(![...entries.keys()].some(path => path.includes('/workspace/physics/')));
+    await rm(join(stepDir, 'forms/physics.json'));
+    assert.equal(await sectionDeliveryAvailable(taskRoot, 'nine-axis'), false);
+    await assert.rejects(runWorkflow(physicsOptions, trial), /physics.json/);
+    await rm(join(nine, jaw, 'shadows.json'));
+    await assert.rejects(runWorkflow({ ...options, step: jaw }, deps), /shadows.json/);
+    await applyStepAction({ ...options, step: accessories, section: 'nine-axis', action: 'retry' });
+    assert.equal((await readStep(join(nine, jaw))).status, 'absent');
+    assert.equal((await readStep(roll)).status, 'absent');
+    assert.equal((await readStep(stepDir)).status, 'absent');
+    assert.equal((await readStep(hair)).status, 'completed');
+  });
   const group = join(hair, 'forms/hair-xy.json');
   const broken = structuredClone(original);
   broken.poses['left-up'] = {};

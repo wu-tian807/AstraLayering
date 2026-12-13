@@ -164,7 +164,7 @@ test('head roll follows diagonal X/Y and optional horizontal X->Z with configura
   assert.deepEqual(input, { x: 30, y: 25, z: 4 });
 });
 
-test('the migration gate preserves delivered roll data and the old roll helper can still read legacy corners', async t => {
+test('native roll requires Step07 and preserves delivered legacy roll data and the old roll helper can still read legacy corners', async t => {
   const root = await mkdtemp(join(tmpdir(), 'head-roll-')), task = join(root, 'case'), nine = join(task, 'nine-axis');
   t.after(() => rm(root, { recursive: true, force: true }));
   const upstream = 'step10_head-angle-xy', marker = join(nine, upstream, '.completed'), output = join(nine, headRollStep);
@@ -182,10 +182,10 @@ test('the migration gate preserves delivered roll data and the old roll helper c
     prepareFFmpeg: async () => assert.fail('roll does not require video'),
     fitHeadCorners: async () => assert.fail('roll does not dispatch a head agent'),
   };
-  const migrating = { message: `头部九轴步骤 ${headRollStep} 正在向 Cubism 原生原语迁移，暂不可用` };
-  await assert.rejects(runWorkflow(options, dependencies), migrating);
+  const missing = /step07_jaw-line/;
+  await assert.rejects(runWorkflow(options, dependencies), missing);
   await writeFile(marker, '');
-  await assert.rejects(runWorkflow(options, dependencies), migrating);
+  await assert.rejects(runWorkflow(options, dependencies), missing);
   await finishHeadRoll(output, join(nine, upstream), task);
   await writeFile(join(output, '.completed'), '');
   await runWorkflow(options, dependencies);

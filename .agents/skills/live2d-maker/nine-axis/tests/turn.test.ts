@@ -56,7 +56,7 @@ async function fixture(t: TestContext) {
 
 test('unmigrated head steps report the migration before preparing tools or writing step markers', async t => {
   const { root, task } = await fixture(t);
-  const steps = ['step06_head-accessories', 'step07_jaw-line', 'step08_head-roll', 'step09_head-physics', 'step10_head-coupling'];
+  const steps = ['step10_head-coupling'];
   for (const step of steps) {
     const options = { name: 'case', dir: root };
     const dependencies = {

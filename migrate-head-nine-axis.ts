@@ -31,8 +31,12 @@ import {
 } from './.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from './.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 
+import { createPointDeformer, validateHeadNineAxis } from './.agents/skills/live2d-maker/shared/nine-axis-model.js';
+import { PhysicsSimulation } from './.agents/skills/live2d-maker/shared/physics.js';
+import { compilePhysics, sampled, type LegacyChainAdapter } from './.agents/skills/live2d-maker/shared/physics-compiler.ts';
+
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
-const SHARED_DIR = join(REPO_ROOT, '.agents/skills/live2d-maker/shared');
+
 const OUTPUT_STEP_DIR = 'nine-axis/step14_head-cubism-v3';
 const LEGACY_HEAD_STEPS = [
   'step12_head-roll',
@@ -62,46 +66,82 @@ const HELP = [
   '  -h, --help        显示本帮助',
 ].join('\n');
 
-type LegacyHelpers = {
-  createPointDeformer: (doc: any, x: number, y: number) => (node: any, pts: Float32Array) => Float32Array;
-  validateHeadNineAxis: (raw: any) => any;
-  PhysicsSimulation: new (phy: any, doc: any) => any;
-  createPhysicsEvaluator: (doc: any, phy: any, signals: Record<string, any>) => { apply: (partId: string, pts: Float32Array, neutral: any) => Float32Array };
-  jointChannel: symbol;
-  verticalChannel: symbol;
-  squashChannel: symbol;
-};
-
-let legacyHelpersPromise: Promise<LegacyHelpers> | null = null;
-
-async function loadLegacyHelpers(): Promise<LegacyHelpers> {
-  if (!legacyHelpersPromise) {
-    legacyHelpersPromise = (async () => {
-      const toDataUrl = (js: string) => 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
-      const [warpJs, modelJs, physicsJs] = await Promise.all([
-        readFile(join(SHARED_DIR, 'nine-axis-warp.js'), 'utf8'),
-        readFile(join(SHARED_DIR, 'nine-axis-model.js'), 'utf8'),
-        readFile(join(SHARED_DIR, 'physics.js'), 'utf8'),
-      ]);
-      const oldModelUrl = toDataUrl(modelJs.replace('./nine-axis-warp.js', toDataUrl(warpJs)));
-      const oldModel = await import(oldModelUrl);
-      const oldPhysics = await import(toDataUrl(
-        physicsJs.replace('./nine-axis-model.js', oldModelUrl) +
-        '\nexport { jointChannel, verticalChannel, squashChannel };',
-      ));
-      return {
-        createPointDeformer: oldModel.createPointDeformer,
-        validateHeadNineAxis: oldModel.validateHeadNineAxis,
-        PhysicsSimulation: oldPhysics.PhysicsSimulation,
-        createPhysicsEvaluator: oldPhysics.createPhysicsEvaluator,
-        jointChannel: oldPhysics.jointChannel,
-        verticalChannel: oldPhysics.verticalChannel,
-        squashChannel: oldPhysics.squashChannel,
-      };
-    })();
+// Legacy motion fitting is only for explicit v1 conversions. New tools author native links directly.
+const fitLegacyChain: LegacyChainAdapter = ({ doc, rawPhy, g, swingGroup, physParams, fps }) => {
+  const dt = 1 / fps;
+  for (const [i, link] of g.pendulum.entries()) {
+    const drag = Math.exp(-(1.35 + 12.65 * (1 - link.mobility)) * dt);
+    const rel = i ? Math.min(0.35, (3 + 5 * (1 - link.mobility)) * dt) : 0;
+    Object.assign(swingGroup.vertices[i + 1], {
+      delay: 1, mobility: drag - rel, acceleration: (150 * link.acceleration) / link.delay / 900,
+    });
   }
-  return legacyHelpersPromise;
-}
+  // Fit distal pendulum links so multi-segment follow-through matches legacy inter-link drag
+  const horizontal = g.inputs.find(input => input.type === 'x');
+  if (g.pendulum.length > 1 && horizontal) {
+    const driver = doc.parameters.find(p => p.id === horizontal.param);
+    const span = driver ? (driver.max - driver.min) / 60 : 1;
+    const train = Array.from({ length: 300 }, (_, f) => ({
+      [horizontal.param]: (driver?.default ?? 0) + span * (f < 65 ? 18 * Math.min(1, f / 14) :
+        f < 140 ? 0 : 17 * Math.sin((f - 140) * 0.072) + 6 * Math.sin((f - 140) * 0.14)),
+    }));
+    const baseline = new PhysicsSimulation({ ...rawPhy, groups: [g] }, doc);
+    const desired = train.map(input => {
+      baseline.step(dt, input);
+      return [...baseline.states[0].angles];
+    });
+    const fitParams: ParameterDocument = {
+      version: 1,
+      kind: 'parameters',
+      parameters: [
+        ...doc.parameters.map(({ id, min, max, default: v }) => ({ id, min, max, default: v })),
+        ...physParams,
+      ],
+      bindings: [],
+    };
+    const loss = () => {
+      const runtime = createPhysicsRuntime({ version: 2, kind: 'physics3', fps, groups: [swingGroup] }, fitParams);
+      let error = 0;
+      for (let t = 0; t < train.length; t++) {
+        runtime.step(train[t], dt);
+        const chain = runtime.snapshot().groups[0].particles;
+        for (let j = 2; j < chain.length; j++) {
+          const a = chain[j - 1].position;
+          const b = chain[j].position;
+          error += (Math.atan2(a[0] - b[0], b[1] - a[1]) - desired[t][j - 1]) ** 2;
+        }
+      }
+      return error;
+    };
+    let best = loss();
+    for (const step of [0.25, 0.12, 0.06, 0.03, 0.015]) {
+      for (let sweep = 0; sweep < 3; sweep++) {
+        for (const v of swingGroup.vertices.slice(2)) {
+          for (const field of ['radius', 'acceleration', 'mobility'] as const) {
+            const current = v[field];
+            let selected = current;
+            for (const sign of [-1, 1]) {
+              v[field] = field === 'mobility'
+                ? Math.max(0.05, Math.min(0.995, current + sign * step * 0.35))
+                : current * (1 + sign * step);
+              const e = loss();
+              if (e < best) {
+                best = e;
+                selected = v[field];
+              }
+            }
+            v[field] = selected;
+          }
+        }
+      }
+    }
+    let length = 0;
+    for (const v of swingGroup.vertices.slice(1)) {
+      length += v.radius;
+      v.position = [0, length];
+    }
+  }
+};
 
 const normalizeUuid = (v: string) => v.replace(/[{}]/g, '').toLowerCase();
 
@@ -112,14 +152,6 @@ async function readJsonIfExists<T = any>(path: string): Promise<T | null> {
     if (err?.code === 'ENOENT') return null;
     throw err;
   }
-}
-
-function sampled(bbox: Bbox, cols: number, rows: number, transform: (rest: Float32Array) => Float32Array, keepGrid = false) {
-  const rest = buildRestLattice(bbox, cols, rows);
-  const flat = transform(rest);
-  const points = Array.from(flat, n => Math.round(n * 1000) / 1000);
-  if (!keepGrid && points.every((n, i) => Math.abs(n - rest[i]) < 0.001)) return undefined;
-  return { cols, rows, points };
 }
 
 async function findLegacyDeformers(srcRoot: string): Promise<{ step: string; raw: any } | null> {
@@ -201,9 +233,6 @@ export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Prom
   if (alreadyMigrated && !options.force) {
     return { status: 'skipped', reason: `目标已存在 ${OUTPUT_STEP_DIR}（加 --force 可覆盖）`, srcRoot, dstRoot, sourceStep: found.step };
   }
-
-  const { createPointDeformer, validateHeadNineAxis, PhysicsSimulation, createPhysicsEvaluator, jointChannel, verticalChannel, squashChannel } =
-    await loadLegacyHelpers();
 
   const doc = validateHeadNineAxis(found.raw);
   const rawPhyCandidate = await readJsonIfExists(join(srcRoot, 'nine-axis/step13_head-physics/physics.json'));
@@ -536,278 +565,9 @@ export async function migrateHeadNineAxisTask(options: MigrateTaskOptions): Prom
   } : null;
 
   // 4. Official Cubism physics3 + BlendShape hair physics forms
-  const physParams: ParameterDocument['parameters'] = [];
-  const physBindings: ParameterBinding[] = [];
-  const physPoses: FormGroupDocument['poses'] = {};
-  const physicsGroups: PhysicsDocument['groups'] = [];
-
   const range = (n: number) => ({ minimum: -n, default: 0, maximum: n });
-  const parameter = (id: string, limit: number) => {
-    physParams.push({ id, min: -limit, max: limit, default: 0 });
-    return id;
-  };
-  const output = (param: string, vertexIndex: number, scale: number) =>
-    ({ param, vertexIndex, scale, type: 'angle' as const, weight: 100 });
-
-  if (rawPhy) {
-    const fps = rawPhy.fps ?? 60;
-    const neutral = createPointDeformer(doc, 0, 0);
-    const rad = Math.PI / 180;
-    const dt = 1 / fps;
-    const rootVertex = { position: [0, 0] as [number, number], mobility: 1, delay: 1, acceleration: 1, radius: 0 };
-
-    for (const g of rawPhy.groups) {
-      if (g.enabled === false) continue;
-      if ((g.outputs?.length ?? 0) || g.primitives.some((p: any) => p.outputX || p.outputY)) {
-        throw new Error(`物理组 ${g.id} 含未支持的自定义旧输出通道`);
-      }
-      const parts = doc.parts.filter((p: any) =>
-        g.primitives.some((pr: any) => pr.partId === p.id || (pr.followShadows && p.shadow?.casters?.includes(pr.partId))),
-      );
-      if (!parts.length) continue;
-      const maxAngle = Math.max(1, ...g.primitives.map((p: any) => p.maxAngle ?? 15));
-      const amplitude: Record<string, number> = Object.fromEntries(
-        (g.inputs ?? []).map((i: any) => [i.type, (i.scale ?? 1) * i.weight * (i.reflect ? -1 : 1)]),
-      );
-      const hasJelly = g.primitives.some((p: any) => p.type === 'jelly');
-      const posRange = Math.max(1e-3, Math.abs(amplitude.x ?? 0), Math.abs(amplitude.y ?? 0));
-      const angleIds = g.pendulum.map((_: any, i: number) => parameter(`ParamSwing_${g.id}_${i}`, maxAngle));
-
-      let y = 0;
-      const swingGroup: PhysicsDocument['groups'][number] = {
-        id: g.id,
-        name: g.name,
-        normalization: { position: range(posRange), angle: range(rollRange) },
-        inputs: (g.inputs ?? []).map((i: any) => ({
-          param: i.param,
-          type: i.type,
-          reflect: (amplitude[i.type] ?? 0) >= 0,
-          weight: Math.min(100, (100 * Math.abs(amplitude[i.type] ?? 0)) / (i.type === 'angle' ? 1 : posRange)),
-        })),
-        vertices: [
-          rootVertex,
-          ...g.pendulum.map((link: any, i: number) => {
-            y += link.length;
-            const drag = Math.exp(-(1.35 + 12.65 * (1 - link.mobility)) * dt);
-            const rel = i ? Math.min(0.35, (3 + 5 * (1 - link.mobility)) * dt) : 0;
-            return {
-              position: [0, y] as [number, number],
-              radius: link.length,
-              delay: 1,
-              mobility: drag - rel,
-              acceleration: (150 * link.acceleration) / link.delay / 900,
-            };
-          }),
-        ],
-        outputs: angleIds.map((id: string, i: number) => output(id, i + 1, 1 / rad)),
-      };
-      physicsGroups.push(swingGroup);
-
-      // Fit distal pendulum links so multi-segment follow-through matches legacy inter-link drag
-      if (angleIds.length > 1) {
-        const train = Array.from({ length: 300 }, (_, f) => ({
-          ParamAngleX: f < 65 ? 18 * Math.min(1, f / 14) : f < 140 ? 0 : 17 * Math.sin((f - 140) * 0.072) + 6 * Math.sin((f - 140) * 0.14),
-          ParamAngleY: 0,
-          ParamAngleZ: 0,
-        }));
-        const baseline = new PhysicsSimulation({ ...rawPhy, groups: [g] }, doc);
-        const desired = train.map(input => {
-          baseline.step(dt, input);
-          return [...baseline.states[0].angles];
-        });
-        const fitParams: ParameterDocument = {
-          version: 1,
-          kind: 'parameters',
-          parameters: [
-            ...doc.parameters.map(({ id, min, max, default: v }: any) => ({ id, min, max, default: v })),
-            ...physParams,
-          ],
-          bindings: [],
-        };
-        const loss = () => {
-          const runtime = createPhysicsRuntime({ version: 2, kind: 'physics3', fps, groups: [swingGroup] }, fitParams);
-          let error = 0;
-          for (let t = 0; t < train.length; t++) {
-            runtime.step(train[t], dt);
-            const chain = runtime.snapshot().groups[0].particles;
-            for (let j = 2; j < chain.length; j++) {
-              const a = chain[j - 1].position;
-              const b = chain[j].position;
-              error += (Math.atan2(a[0] - b[0], b[1] - a[1]) - desired[t][j - 1]) ** 2;
-            }
-          }
-          return error;
-        };
-        let best = loss();
-        for (const step of [0.25, 0.12, 0.06, 0.03, 0.015]) {
-          for (let sweep = 0; sweep < 3; sweep++) {
-            for (const v of swingGroup.vertices.slice(2)) {
-              for (const field of ['radius', 'acceleration', 'mobility'] as const) {
-                const current = v[field];
-                let selected = current;
-                for (const sign of [-1, 1]) {
-                  v[field] = field === 'mobility'
-                    ? Math.max(0.05, Math.min(0.995, current + sign * step * 0.35))
-                    : current * (1 + sign * step);
-                  const e = loss();
-                  if (e < best) {
-                    best = e;
-                    selected = v[field];
-                  }
-                }
-                v[field] = selected;
-              }
-            }
-          }
-        }
-        let length = 0;
-        for (const v of swingGroup.vertices.slice(1)) {
-          length += v.radius;
-          v.position = [0, length];
-        }
-      }
-
-      const lagFilter = (id: string, terms: { id: string; gain: number }[], omega: number, zeta: number) => {
-        const radius = 16;
-        const scale = Math.max(1e-3, terms.reduce((a, t) => a + Math.abs(t.gain), 0));
-        const decay = Math.exp(-zeta * omega * dt);
-        const sum = 2 * decay * Math.cos(omega * dt * Math.sqrt(Math.max(1e-6, 1 - zeta * zeta)));
-        const denominator = 1 / Math.max(1e-6, sum - decay * decay);
-        const param = parameter(id, 2);
-        physicsGroups.push({
-          id,
-          name: id,
-          normalization: { position: range(scale), angle: range(1) },
-          inputs: terms.map(t => ({
-            param: t.id,
-            type: 'x' as const,
-            weight: Math.min(100, (100 * Math.abs(t.gain)) / scale),
-            reflect: t.gain < 0,
-          })),
-          vertices: [
-            rootVertex,
-            {
-              position: [0, radius],
-              radius,
-              delay: 1,
-              mobility: decay * decay * denominator,
-              acceleration: ((denominator - 1) * radius) / (30 * dt) ** 2,
-            },
-          ],
-          outputs: [output(param, 1, radius)],
-        });
-        return param;
-      };
-
-      const liftIds: string[] = [];
-      const ampY = amplitude.y ?? 0;
-      const terms: { id: string; gain: number }[] = [{ id: 'ParamAngleY', gain: -ampY }];
-      const specs = g.pendulum.map((l: any) => ({
-        omega: 2 * Math.PI * Math.min(1.85, Math.max(0.75, 1.05 * Math.sqrt(l.acceleration / l.delay))),
-        zeta: 0.28 + 0.5 * (1 - l.mobility),
-      }));
-      if (Math.abs(ampY) > 1e-6 || hasJelly) {
-        for (const [i, spec] of specs.entries()) {
-          const id = lagFilter(`ParamLift_${g.id}_${i}`, terms, spec.omega, spec.zeta);
-          liftIds.push(id);
-          terms.push({ id, gain: 2 });
-        }
-      }
-
-      let shapeLag = '';
-      let lateralLag = '';
-      if (hasJelly && liftIds.length) {
-        const { omega, zeta } = specs[0];
-        shapeLag = lagFilter(`ParamShapeLag_${g.id}`, [{ id: liftIds[0], gain: 2 }], omega * 0.9, zeta * 0.72);
-        const sideInputs = [false, true].map((reflect, i) => {
-          const id = `ParamSide_${g.id}_${i}`;
-          physParams.push({ id, min: 0, max: maxAngle, default: 0 });
-          swingGroup.outputs.push({ ...output(id, 1, 1 / rad), reflect });
-          return { id, gain: (maxAngle * rad) / 2 };
-        });
-        lateralLag = lagFilter(`ParamSideLag_${g.id}`, sideInputs, omega * 0.9, zeta * 0.72);
-      }
-
-      const groupDoc = { ...rawPhy, groups: [g] };
-      const bind = (
-        label: string,
-        axes: { parameterId: string; keys: number[] }[],
-        signals: (values: number[]) => Record<symbol, any>,
-      ) => {
-        const id = `${g.id}_${label}`;
-        const keyforms: Record<string, string> = {};
-        const walk = (i: number, tuple: number[], values: number[]) => {
-          if (i < axes.length) {
-            for (const [j, value] of axes[i].keys.entries()) walk(i + 1, [...tuple, j], [...values, value]);
-            return;
-          }
-          const key = tuple.join(',');
-          if (values.every(v => v === 0)) {
-            keyforms[key] = 'rest';
-            return;
-          }
-          const evaluator = createPhysicsEvaluator(doc, groupDoc, { [g.id]: signals(values) });
-          const pose: Record<string, any> = {};
-          for (const p of parts) {
-            const u = normalizeUuid(p.uuid);
-            const form = sampled(partBboxByUuid.get(u)!, 12, 16, r => evaluator.apply(p.id, r, neutral));
-            if (form) pose[u] = form;
-          }
-          const name = `${id}_${tuple.join('_')}`;
-          if (Object.keys(pose).length) {
-            physPoses[name] = pose;
-            keyforms[key] = name;
-          } else {
-            keyforms[key] = 'rest';
-          }
-        };
-        walk(0, [], []);
-        if (Object.values(keyforms).some(v => v !== 'rest')) {
-          physBindings.push({
-            id,
-            source: 'hair-physics',
-            mode: 'blend',
-            axes: axes.map(a => ({ ...a, outOfRange: 'clamp' as const })),
-            keyforms,
-          });
-        }
-      };
-
-      bind(
-        'swing',
-        angleIds.map((parameterId: string, i: number) => ({
-          parameterId,
-          keys: i ? [-maxAngle, 0, maxAngle] : [-maxAngle, -maxAngle / 2, 0, maxAngle / 2, maxAngle],
-        })),
-        values => ({ [jointChannel]: values.map(a => a * rad) }),
-      );
-      if (liftIds.length) {
-        const liftAxis = (parameterId: string) => ({ parameterId, keys: [-1.5, -0.65, 0, 0.65, 1.5] });
-        bind('lift', liftIds.map(liftAxis), values => {
-          let lag = 0;
-          return { [verticalChannel]: values.map((v, i) => Math.tanh((lag += v) * (0.95 - Math.min(0.18, i * 0.08)))) };
-        });
-      }
-      if (hasJelly && liftIds.length) {
-        const shapeAxis = (parameterId: string) => ({ parameterId, keys: [-1.5, -0.65, -0.25, -0.08, 0, 0.08, 0.25, 0.65, 1.5] });
-        bind(
-          'yield',
-          [shapeAxis(liftIds[0]), shapeAxis(shapeLag)],
-          ([v, lag]) => ({ [squashChannel]: Math.tanh(1.3 * 0.95 * (Math.tanh(0.95 * v) + 0.95 * lag)) }),
-        );
-        bind(
-          'sideYield',
-          [
-            { parameterId: angleIds[0], keys: [-maxAngle, -maxAngle / 2, 0, maxAngle / 2, maxAngle] },
-            { parameterId: lateralLag, keys: [-1.5, -0.6, -0.25, -0.1, -0.04, 0, 0.04, 0.1, 0.25, 0.6, 1.5] },
-          ],
-          ([angle, lag]) => ({
-            [squashChannel]: Math.tanh(0.65 * Math.tanh(2.4 * Math.max(0, Math.abs(angle * rad) + lag))),
-          }),
-        );
-      }
-    }
-  }
+  const { physParams, physBindings, physPoses, physicsGroups } = compilePhysics(
+    doc, rawPhy, rollRange, partBboxByUuid, createPointDeformer(doc, 0, 0), 'hair-physics', rawPhy?.fps ?? 60, fitLegacyChain);
 
   const deformerTree: DeformerTreeDocument = {
     version: 3,

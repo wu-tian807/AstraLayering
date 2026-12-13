@@ -6,9 +6,9 @@ const unit = ([x, y]) => { const length = Math.hypot(x, y); return [x / length, 
 const smooth = t => t * t * (3 - 2 * t);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const defaults = { ParamAngleX: [-30, 0, 30], ParamAngleY: [-25, 0, 25], ParamAngleZ: [-15, 0, 15] };
-const jointChannel = Symbol('unscaled pendulum angles');
-const verticalChannel = Symbol('built-in vertical spring');
-const squashChannel = Symbol('built-in jelly squash');
+export const jointChannel = Symbol('unscaled pendulum angles');
+export const verticalChannel = Symbol('built-in vertical spring');
+export const squashChannel = Symbol('built-in jelly squash');
 const DEFAULT_JELLY_FIXED_RATIO = 0.18;
 const DEFAULT_SWAY_FLARE = 1.8;
 const ROTATIONAL_INERTIA = 0.45;
@@ -113,7 +113,10 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
         const line = Array.isArray(p.anchor) && p.anchor.length === 2 && p.anchor.every(point);
         const transverse = line && direction(p.direction) && (p.anchor[1][0] - p.anchor[0][0]) * p.direction[1] - (p.anchor[1][1] - p.anchor[0][1]) * p.direction[0];
         require((point(p.anchor) || Math.abs(transverse) > 1e-5) && direction(p.direction) && number(p.fixedRatio, 0, .7) &&
-          Number.isInteger(p.segments) && number(p.segments, 1, 3) && number(p.maxAngle, 0, 180) &&
+          Number.isInteger(p.segments) && number(p.segments, 1, 5) &&
+          optional(p.ends, ends => Array.isArray(ends) && ends.length === p.segments && ends.at(-1) === 1 &&
+            ends.every((v, i) => number(v, 0, 1) && v > (ends[i - 1] ?? 0))) &&
+          optional(p.response, gains => Array.isArray(gains) && gains.length === p.segments && gains.every(v => number(v, -3, 3))) && number(p.maxAngle, 0, 180) &&
           (first?.output.vertex ?? 1) + p.segments - 1 <= (first?.group ?? g).pendulum.length, label);
       }
       return { ...structuredClone(p), followShadows: p.followShadows ?? true };
@@ -566,16 +569,18 @@ function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', ou
         return clamp(angle + flareAngle, -limit, limit);
       })
     : angles;
-  const maxCurvature = 1.5 * count * Math.max(...effectiveAngles.map((angle, i) => Math.abs(angle - (effectiveAngles[i - 1] ?? 0))));
+  const span = i => p.ends ? p.ends[i] - (p.ends[i - 1] ?? 0) : 1 / count;
+  const turns = effectiveAngles.map((angle, i) => Math.abs(angle - (effectiveAngles[i - 1] ?? 0)));
+  const maxCurvature = p.ends ? 1.5 * Math.max(...turns.map((turn, i) => turn / span(i))) : 1.5 * count * Math.max(...turns);
   // Wide curtains preserve their lateral offset. On narrow point-anchored
   // strands, limit how much of the tangent rotation the cross-section takes.
   const sectionTurn = line ? 0 : Math.min(1, Math.max(1, end) * (1 - p.fixedRatio) / (2 * halfWidth * maxCurvature));
   const interp = (values, t) => {
     const c = values.length;
     if (c === 1) return values[0] * smooth(t);
-    const i = Math.min(c - 1, Math.floor(t * c));
+    const i = p.ends ? p.ends.findIndex(end => t <= end) : Math.min(c - 1, Math.floor(t * c));
     const a = i === 0 ? 0 : values[i - 1];
-    return a + (values[i] - a) * smooth(t * c - i);
+    return a + (values[i] - a) * smooth(p.ends ? (t - (p.ends[i - 1] ?? 0)) / span(i) : t * c - i);
   };
   const angleAt = t => interp(effectiveAngles, t);
   const liftAt = t => interp(lifts, t);
@@ -656,10 +661,10 @@ function primitiveState(binding, outputs) {
   };
   const limit = p.maxAngle * rad;
   let direction = 0;
-  const angles = binding.channels.map(channel => {
+  const angles = binding.channels.map((channel, i) => {
     const raw = typeof channel?.id === 'number'
       ? outputs.get(channel.group)?.[jointChannel]?.[channel.id - 1] ?? 0 : read(channel) * limit;
-    direction += raw;
+    direction += raw * (p.response?.[i] ?? 1);
     if (p.type === 'jelly') return limit > 0 ? limit * Math.tanh(direction / limit) : 0;
     return clamp(direction, -limit, limit);
   });

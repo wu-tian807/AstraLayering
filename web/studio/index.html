@@ -272,6 +272,17 @@
               <span id="rig-pad-handle" class="rig-pad-handle" aria-hidden="true"></span>
             </div>
             <output id="rig-pad-readout" class="muted"></output>
+            <div id="head-roll-control" class="rig-param-row" hidden>
+              <div class="rig-param-heading">
+                <label for="head-roll">歪头 · ParamAngleZ</label>
+                <output id="head-roll-value" for="head-roll"></output>
+              </div>
+              <input id="head-roll" type="range" step="any">
+              <label class="toggle" id="mouse-roll-control" hidden>
+                <input id="mouse-roll" type="checkbox" autocomplete="off">
+                鼠标联动歪头（仅预览）
+              </label>
+            </div>
           </section>
         </div>
         <div id="facial-workspace" role="tabpanel" aria-labelledby="facial-tab" hidden>

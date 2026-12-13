@@ -129,6 +129,9 @@ export class RigPanel {
       this.showWireframe = e.target.checked;
       this.renderOverlay();
     }, { signal });
+    $('#head-roll')?.addEventListener('input', event => {
+      this.setManualParams({ ParamAngleZ: event.target.valueAsNumber });
+    }, { signal });
     const pad = $('#rig-pad');
     if (pad) {
       const applyPointer = (event) => {
@@ -411,6 +414,14 @@ export class RigPanel {
       container.append(wrap);
       this.paramControls.set(spec.id, { spec, range, num, wrap, keyButtons });
     }
+    const roll = this.paramControls.get('ParamAngleZ');
+    $('#head-roll-control').hidden = !roll;
+    if (roll) {
+      roll.headRange = $('#head-roll');
+      roll.headRange.min = roll.range.min;
+      roll.headRange.max = roll.range.max;
+      roll.headValue = $('#head-roll-value');
+    }
     this.padHandle = $('#rig-pad-handle');
     this.padReadout = $('#rig-pad-readout');
     this.resetBtn = $('#rig-pose-reset');
@@ -515,12 +526,17 @@ export class RigPanel {
       const disabled = this.headVisibility?.locksParameter(id) ?? false;
       if (ctrl.range.disabled !== disabled) {
         ctrl.range.disabled = ctrl.num.disabled = disabled;
+        if (ctrl.headRange) ctrl.headRange.disabled = disabled;
         for (const { btn } of ctrl.keyButtons) btn.disabled = disabled;
       }
       const val = active[id] ?? ctrl.spec.default;
       if (ctrl.value === val && ctrl.num.value === formatValue(val)) continue;
       ctrl.value = val;
       ctrl.range.value = String(val);
+      if (ctrl.headRange) {
+        ctrl.headRange.value = String(val);
+        ctrl.headValue.textContent = formatValue(val);
+      }
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);
       for (const { btn, key } of ctrl.keyButtons) {
         btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
