@@ -1,13 +1,16 @@
 import { constrainHeadPoint, followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
 
-export function defaultTrackingInputs(nx, ny, timeSec) {
+const mouseRoll = (x, y) => constrainHeadPoint({ x, y }).x * y * -15;
+
+export function defaultTrackingInputs(nx, ny, timeSec, independentRoll = false) {
   const head = constrainHeadPoint({ x: nx, y: ny });
   return {
     MousePositionX: nx,
     MousePositionY: ny,
     FaceAngleX: head.x * 30,
     FaceAngleY: ny * 30,
-    FaceAngleZ: head.x * ny * -15,
+    // A pointer has no roll channel. Keep the synthetic input only for older previews.
+    ...independentRoll ? {} : { FaceAngleZ: mouseRoll(nx, ny) },
     FacePositionX: nx * 10,
     FacePositionY: ny * 10,
     Horizontal: nx,
@@ -21,9 +24,11 @@ export function defaultTrackingInputs(nx, ny, timeSec) {
  * Strictly sits outside evaluateRig() so manual slider input and outer tracking never collide.
  */
 export class NineAxisFollow {
-  constructor({ wake, apply, blocked, createVTubeMapper }) {
-    Object.assign(this, { wake, apply, blocked, createVTubeMapper });
+  constructor({ wake, apply, clearRoll, blocked, createVTubeMapper }) {
+    Object.assign(this, { wake, apply, clearRoll, blocked, createVTubeMapper });
     this.following = false;
+    this.rollPreview = false;
+    this.rollMapper = null;
     this.owner = null;
     this.vtubeDoc = null;
     this.mapper = null;
@@ -49,6 +54,7 @@ export class NineAxisFollow {
 
   dispose() {
     this.stop();
+    this.rollMapper = null;
     this.abortController.abort();
     this.owner = null;
     this.vtubeDoc = null;
@@ -57,17 +63,35 @@ export class NineAxisFollow {
 
   setVTube(doc, parametersDoc = null) {
     this.mapper = doc ? this.createVTubeMapper(doc, { parameterDoc: parametersDoc ?? undefined }) : null;
+    this.setRollPreview(false);
     this.lastMapped = null;
     this.vtubeDoc = doc ?? null;
+    this.independentRoll = parametersDoc?.bindings?.some(binding => binding.id === 'headZ') ?? false;
+    // Scope the temporary input to head Z even if another output also uses FaceAngleZ.
+    const roll = this.independentRoll && doc?.ParameterSettings.find(
+      setting => setting.Input === 'FaceAngleZ' && setting.OutputLive2D === 'ParamAngleZ');
+    this.rollMapper = roll ? this.createVTubeMapper({ ParameterSettings: [roll] }, { parameterDoc: parametersDoc }) : null;
     const start = this.lastPointer ?? { x: 0, y: 0 };
-    this.mapper?.map(defaultTrackingInputs(start.x, start.y, 0));
+    this.mapper?.map(defaultTrackingInputs(start.x, start.y, 0, this.independentRoll));
+  }
+
+  setRollPreview(enabled) {
+    const next = !!this.rollMapper && enabled;
+    if (this.rollPreview === next) return;
+    this.rollPreview = next;
+    this.rollMapper?.reset();
+    this.lastMapped = null;
+    // A checkbox click interrupts pointer tracking. Drop the preview value
+    // immediately, even when no new pointer frame will arrive.
+    if (!next) this.clearRoll?.();
   }
 
   configure(owner, following) {
     if (owner !== this.owner || following !== this.following) {
       this.stop();
       this.mapper?.reset();
-      this.mapper?.map(defaultTrackingInputs(0, 0, 0));
+      this.mapper?.map(defaultTrackingInputs(0, 0, 0, this.independentRoll));
+      this.rollMapper?.reset();
     }
     this.owner = owner;
     this.following = !!following;
@@ -115,7 +139,13 @@ export class NineAxisFollow {
     this.pointer = null;
     if (!pointer) return false;
 
-    const params = this.mapper.map(defaultTrackingInputs(pointer.x, pointer.y, now / 1000), { dt: dtMs / 1000 });
+    const inputs = defaultTrackingInputs(pointer.x, pointer.y, now / 1000, this.independentRoll);
+    const options = { dt: dtMs / 1000 };
+    const params = this.mapper.map(inputs, options);
+    if (this.rollPreview) {
+      const roll = this.rollMapper.map({ FaceAngleZ: mouseRoll(pointer.x, pointer.y) }, options);
+      params.ParamAngleZ = roll.ParamAngleZ;
+    }
     // Keep sampling a held target only while a filter or a clock input moves.
     if (this.lastMapped &&
         Object.keys(params).every(id => Math.abs(params[id] - this.lastMapped[id]) < 1e-6)) {

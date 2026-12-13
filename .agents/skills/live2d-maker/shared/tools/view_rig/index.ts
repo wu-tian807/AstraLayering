@@ -68,7 +68,7 @@ export function createViewRigTool(context: RigToolContext) {
     }
     if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
     const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-    const shadows = await readShadowBindings(context.taskRoot);
+    const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
     const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
     const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
     const refImage = reference && await alignedReference(reference, crop, size);

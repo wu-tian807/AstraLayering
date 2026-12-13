@@ -235,7 +235,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   // each step's character-nine-axis.png preview, and layer textures (layers/*.png, plus
   // any texture a deformers.json names). Check and review images stay out of the export.
   const requiredHeadSteps = new Set<string>();
-  if (requireHeadPhysics) {
+  if (requireHeadPhysics && snapshots.includes(headPhysicsStep)) {
+    requiredHeadSteps.add(headPhysicsStep);
+  } else if (requireHeadPhysics) {
     await add(`nine-axis/${prepared ? preparedHeadSteps[0] : nineAxisSteps[0]}/.completed`, true);
     const legacy = !steps.has('nine-axis/' + headPhysicsStep) && !steps.has('nine-axis/' + headCouplingStep)
       && steps.has('nine-axis/' + legacyHeadSteps[headPhysicsStep]);

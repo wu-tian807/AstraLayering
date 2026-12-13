@@ -66,6 +66,13 @@ test('head visibility matches top-level components and excludes the neck from ev
 
   assert.equal(visibility.select('face-hair-accessories'), true);
   assert.equal(visibility.visibilityMap()?.get('clip'), true);
+  visibility.reset();
+  visibility.update(layers, 'nine-axis/step06_head-accessories');
+  assert.equal(visibility.visibilityMap()?.get('neck'), false);
+  visibility.update(layers, 'nine-axis/step07_jaw-line');
+  assert.equal(visibility.visibilityMap(), null);
+  visibility.update(layers, 'nine-axis/step08_head-roll');
+  assert.equal(visibility.visibilityMap(), null);
 });
 
 test('hair preview unlocks Y only when the four corners and both pitch poses are available', () => {

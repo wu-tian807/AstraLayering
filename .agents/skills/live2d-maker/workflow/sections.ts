@@ -13,9 +13,9 @@ import { runWorkflow as assemble, help as assemblyHelp } from '../character-asse
 import { runWorkflow as nineAxis, help as nineAxisHelp } from '../nine-axis/run.ts';
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
-import { missingDeliveries } from '../shared/step-deliveries.ts';
+import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { readStep } from '../shared/step-chain.ts';
-import { headCouplingStep, headHairStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
+import { finishingSteps, headRollStep, headCouplingStep, headHairStep, headMouseMappingStep, headPhysicsStep, nineAxisArtifacts } from '../shared/nine-axis.ts';
 import type { SectionRun } from '../shared/step-section.ts';
 import type { StepAction } from './step-actions.ts';
 import { preflightTaskInputs } from './preflight-inputs.ts';
@@ -116,14 +116,20 @@ export const sections = {
       const summary = await nineAxis(options);
       if (options.dryRun || options.selection || options.step) return { summary };
       const nineDir = join(taskDirectory(options.name, options.dir), 'nine-axis');
-      const folder = join(nineDir, headCouplingStep);
-      const done = (await readStep(folder)).status === 'completed';
-      if (done) {
-        const missing = await missingDeliveries(nineDir, 'nine-axis', headCouplingStep, { includeChildren: false });
-        if (missing.length) throw new Error(`九轴步骤 ${headCouplingStep} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
+      for (const id of [headPhysicsStep, headCouplingStep] as const) {
+        if ((await readStep(join(nineDir, id))).status !== 'completed') continue;
+        if (id === headPhysicsStep && !await nativeHeadStep(nineDir, id)) continue;
+        const missing = await missingDeliveries(nineDir, 'nine-axis', id, { includeChildren: false });
+        if (missing.length) throw Error(`九轴步骤 ${id} 缺少非空交付文件：${missing.join('、')}。请恢复文件，或对该步骤重试。`);
+        const output = id === headPhysicsStep ? nineAxisArtifacts.headPhysics : nineAxisArtifacts.headCoupling;
+        return { summary, output, completed: true };
       }
-      const hairDone = (await readStep(join(nineDir, headHairStep))).status === 'completed';
-      return { summary, output: done ? nineAxisArtifacts.headCoupling : hairDone ? nineAxisArtifacts.hairDeformers : undefined, completed: done };
+      for (const id of [headHairStep, ...finishingSteps, headRollStep].reverse()) {
+        if ((await readStep(join(nineDir, id))).status === 'completed') {
+          return { summary, output: 'nine-axis/' + id + '/deformers.json', completed: false };
+        }
+      }
+      return { summary, completed: false };
     },
   },
 } satisfies Record<SectionId, SectionDefinition> & Record<string, SectionDefinition>;

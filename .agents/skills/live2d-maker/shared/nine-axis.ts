@@ -5,6 +5,12 @@ import { companionPngPath, kraFileNames, kraTaskPaths } from './kra-paths.ts';
 export const headAngleModelStep = 'step03_angles/model';
 export const headMouseMappingStep = 'step04_mouse-mapping';
 export const headHairStep = 'step05_hair';
+export const headAccessoriesStep = 'step06_head-accessories';
+export const headJawStep = 'step07_jaw-line';
+export const headPhysicsStep = 'step09_head-physics';
+export const headRollStep = 'step08_head-roll';
+export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
+export type FinishingStep = typeof finishingSteps[number];
 export const headAngleSource = 'head-xy';
 export const hairSource = 'hair-xy';
 export const hairBindingId = 'hairXY';
@@ -14,12 +20,14 @@ const headChain = <const T extends string>(hair: T, id: string, source: string) 
   { id: headAngleModelStep, forms: { headXY: headAngleSource } },
   { id: headMouseMappingStep, writes: ['vtube'] },
   { id: hair, forms: { [id]: source }, artwork: kraFileNames.characterNineAxis },
+  { id: headAccessoriesStep, forms: { accessoriesXY: 'accessories-xy' }, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headJawStep, forms: { jawXY: 'jaw-xy' }, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headRollStep, forms: { headZ: 'head-z' }, writes: ['vtube'] },
+  { id: headPhysicsStep, blendForm: 'physics', writes: ['physics'] },
 ]);
 export const headModels = headChain(headHairStep, hairBindingId, hairSource);
 export const legacyHairStage = headChain(legacyHairStep, 'hairX', 'hair-x').stage(legacyHairStep);
 export const headModelSteps = headModels.ids;
-export const headRollStep = 'step08_head-roll';
-export const headPhysicsStep = 'step09_head-physics';
 export const headCouplingStep = 'step10_head-coupling';
 export const nineAxisSteps = [
   'step01_video',
@@ -27,8 +35,7 @@ export const nineAxisSteps = [
   'step03_angles',
   headMouseMappingStep,
   headHairStep,
-  'step06_head-accessories',
-  'step07_jaw-line',
+  ...finishingSteps,
   headRollStep,
   headPhysicsStep,
   headCouplingStep,

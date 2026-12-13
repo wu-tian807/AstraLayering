@@ -12,7 +12,7 @@ import { submitJob } from '../krita/bridge/client.mjs';
 import { studioArtifacts } from '../studio-artifacts.ts';
 import { shadowArtifacts } from '../shadow.ts';
 import { fromTaskPath, toTaskPath } from '../task-paths.ts';
-import { headModelArtwork } from '../../nine-axis/angle-artwork.ts';
+import { headModelArtwork, shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import type { Bbox, KraLayerSnapshot, Vec2 } from './types.js';
 
 export const RIG_CACHE_VERSION = 2;
@@ -288,8 +288,8 @@ export async function resolveStepKraPath(root: string, stepDir: string, upstream
   throw Error('No KRA artwork found for ' + stepDir);
 }
 
-export async function readShadowBindings(root: string): Promise<unknown> {
-  const data = await available(readFile(join(root, shadowArtifacts.bindings), 'utf8'));
+export async function readShadowBindings(root: string, step?: string): Promise<unknown> {
+  const data = await available(readFile(join(root, shadowBindingsPath(root, step)), 'utf8'));
   return data === undefined ? undefined : JSON.parse(data);
 }
 

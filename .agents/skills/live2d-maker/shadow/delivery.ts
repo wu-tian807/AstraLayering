@@ -81,15 +81,21 @@ export function validateMaskStructure(layers: ReturnType<typeof kraLayers>, orig
       }
     }
   }
+  validateProjectionLayers(layers, bindings, parts);
+}
+
+// A rig may be opened without the original grouping files. Its native layer
+// identities, compositing and clipping must still agree with the active KRA.
+export function validateProjectionLayers(layers: ReturnType<typeof kraLayers>, bindings: any, parts?: Set<string>) {
   if (![1, 2].includes(bindings.version) || !Array.isArray(bindings.shadows) || !Array.isArray(bindings.excluded)) throw new Error('shadows.json 格式无效');
-  if (!bindings.shadows.length && !bindings.excluded.length) throw new Error('需要记录投影关系或明确说明没有适用关系');
+  if (parts && !bindings.shadows.length && !bindings.excluded.length) throw new Error('需要记录投影关系或明确说明没有适用关系');
   const ids = new Set<string>(), shadowLayers = new Set<string>();
   for (const relation of bindings.shadows) {
     if (typeof relation.id !== 'string' || !relation.id || ids.has(relation.id)) throw new Error('阴影关系 ID 缺失或重复');
     ids.add(relation.id);
     const receivers = relation.receiverPartIds ?? [relation.receiverPartId];
-    if (!parts.has(relation.casterPartId) || !Array.isArray(receivers) || !receivers.length
-      || receivers.some((id: unknown) => typeof id !== 'string' || !parts.has(id))
+    if (typeof relation.casterPartId !== 'string' || (parts && !parts.has(relation.casterPartId)) || !Array.isArray(receivers) || !receivers.length
+      || receivers.some((id: unknown) => typeof id !== 'string' || (parts && !parts.has(id)))
       || new Set(receivers).size !== receivers.length
       || relation.receiverPartIds !== undefined && relation.receiverPartId !== undefined
       || relation.follow !== 'caster') throw new Error('投影关系必须引用真实 part，记录投影运动来源与全部受影部件：' + relation.id);

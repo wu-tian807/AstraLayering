@@ -11,19 +11,25 @@ type Declaration = {
   id: string;
   /** Binding ID -> local group ID. Omitted groups remain owned by their original step. */
   forms?: Record<string, string>;
+  /** A local group of dynamically authored additive bindings. */
+  blendForm?: string;
   writes?: readonly OptionalTable[];
   /** File name of a new working copy. Omit to keep the last artwork. */
   artwork?: string;
+  /** Start a local copy of the shadow bindings together with the artwork. */
+  shadows?: boolean;
 };
 
 export type SnapshotStage = {
   path: string;
   previous?: SnapshotStage;
+  blendForm?: string;
   sources: ReadonlyMap<string, string>;
   writableForms: readonly string[];
   writes: readonly OptionalTable[];
   required: readonly OptionalTable[];
   artwork?: string;
+  shadowPath?: string;
 };
 
 // Declare only the changes at each boundary. Neither a gap in step numbering
@@ -34,7 +40,7 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
   const sources = new Map<string, string>(), required = new Set<OptionalTable>();
   let previous: SnapshotStage | undefined;
   const rules: readonly Declaration[] = declarations;
-  for (const { id, forms = {}, writes = [], artwork } of rules) {
+  for (const { id, forms = {}, blendForm, writes = [], artwork, shadows } of rules) {
     if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
         value.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
       throw Error('Invalid snapshot path: ' + id);
@@ -47,8 +53,14 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
       sources.set(binding, stepFormSource(path, group));
     }
     for (const key of writes) required.add(key);
-    previous = { path, previous, sources: new Map(sources), writableForms: [...new Set(Object.values(forms))],
-      writes, required: [...required], artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
+    const groups = new Set(Object.values(forms));
+    if (blendForm) {
+      if (!/^[A-Za-z0-9_-]+$/.test(blendForm) || groups.has(blendForm)) throw Error('Invalid blend form: ' + blendForm);
+      groups.add(blendForm);
+    }
+    previous = { path, previous, blendForm, sources: new Map(sources), writableForms: [...groups],
+      writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
+      artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
     stages.set(id, previous);
   }
   return {
@@ -68,7 +80,8 @@ function checkSources(stage: SnapshotStage, parameters: ParameterDocument) {
       throw Error(`${stage.path} 的 ${id} 应引用 ${file}，请核对模型或续跑该步骤。`);
     }
   }
-  for (const { id } of parameters.bindings) {
+  for (const { id, source, mode } of parameters.bindings) {
+    if (stage.blendForm === source && mode === 'blend') continue;
     if (!stage.sources.has(id)) throw Error(stage.path + ' 未声明关键形归属：' + id);
   }
 }
@@ -84,7 +97,9 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   const dir = join(root, stage.path), params = join(dir, STEP_FILES.parameters);
   const files = new Set([join(dir, STEP_FILES.deformers), params]);
   for (const source of stage.sources.values()) files.add(join(root, source));
+  if (stage.blendForm) files.add(join(root, stepFormSource(stage.path, stage.blendForm)));
   if (stage.artwork) files.add(join(root, stage.artwork));
+  if (stage.shadowPath) files.add(join(root, stage.shadowPath));
   for (const key of ['vtube', 'physics'] as const) {
     for (let cursor: SnapshotStage | undefined = stage; cursor; cursor = cursor.previous) {
       if (cursor.required.includes(key) || await present(join(root, cursor.path, STEP_FILES[key]))) {
@@ -101,7 +116,8 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
 }
 
 export async function openSnapshotStage(root: string, stage: SnapshotStage, catalog: Pick<StepSnapshot, 'canvas' | 'layers'>,
-  validateParent?: (snapshot: StepSnapshot) => void) {
+  validateParent?: (snapshot: StepSnapshot) => void,
+  generate?: (inherited: StepSnapshot) => StepSnapshot) {
   const parent = stage.previous;
   if (!parent || (await readStep(join(root, parent.path))).status !== 'completed') {
     throw Error(`${stage.path} 需要已完成的 ${parent?.path ?? '上游模型'}`);
@@ -109,7 +125,10 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
   await snapshotFiles(root, parent, true);
   const snapshot = await loadStepSnapshot(root, parent.path, catalog.layers, { canvas: catalog.canvas });
   validateParent?.(snapshot);
-  const base = await inheritStepSnapshot(root, parent.path, snapshot);
+  const inherited = await inheritStepSnapshot(root, parent.path, snapshot);
+  // A generated outer rotation changes every head chain. Protect the full
+  // generated result as the baseline, including the new parent and its poses.
+  const base = generate ? generate(inherited) : inherited;
   const check = (next: StepSnapshot) => assertInheritance(stage, base, next);
   const publish = async (next: StepSnapshot, writableForms: readonly string[]) => {
     check(next);
@@ -163,6 +182,11 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   for (const group of base.forms.values()) {
     for (const pose of Object.values(group.poses)) for (const id of Object.keys(pose)) targets.add(id);
   }
-  assertStepPolicy(base, next, { protectedBindingIds: base.parameters.bindings.map(binding => binding.id),
+  // Compare protected geometry without the stage's additive motion.
+  const inherited = stage.blendForm ? { ...next,
+    parameters: { ...next.parameters, bindings: next.parameters.bindings.filter(b => b.source !== stage.blendForm) },
+    forms: new Map([...next.forms].filter(([source]) => source !== stage.blendForm)),
+  } : next;
+  assertStepPolicy(base, inherited, { protectedBindingIds: base.parameters.bindings.map(binding => binding.id),
     protectedFormSources: [...base.forms.keys()], protectedTargetIds: [...targets] });
 }

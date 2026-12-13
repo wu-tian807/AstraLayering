@@ -88,6 +88,7 @@ function followFixture(t: TestContext) {
     wake() {},
     blocked: () => blocked,
     apply: (params: Record<string, number>) => { applied++; lastParams = params; },
+    clearRoll: () => { delete lastParams.ParamAngleZ; },
     createVTubeMapper,
   });
   input.configure(owner, true);
@@ -117,6 +118,62 @@ test('NineAxisFollow uses only the configured mouse mappings and freezes on poin
   f.move(32, 400);
   f.doc.dispatchEvent(new Event('pointerdown'));
   assert.equal(f.input.tick(30), false);
+});
+
+test('independent head roll keeps manual Z while the mouse moves diagonally', t => {
+  const f = followFixture(t);
+  const settings = ['X', 'Y', 'Z'].map(axis => ({
+    Input: axis === 'Z' ? 'FaceAngleZ' : 'MousePosition' + axis, OutputLive2D: 'ParamAngle' + axis,
+    InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -30, OutputRangeUpper: 30,
+  }));
+  f.input.setVTube({ ParameterSettings: settings }, {
+    version: 1, kind: 'parameters',
+    parameters: settings.map(s => ({ id: s.OutputLive2D, min: -30, max: 30, default: 0 })),
+    bindings: [{ id: 'headZ', source: 'head-z', mode: 'primary', axes: [{ parameterId: 'ParamAngleZ', keys: [-30, 0, 30] }],
+      keyforms: { 0: 'negative', 1: 'rest', 2: 'positive' } }],
+  });
+  f.move(968, 32);
+  assert.equal(f.input.tick(10), true);
+  assert.deepEqual(f.params(), { ParamAngleX: 30, ParamAngleY: 30 });
+});
+
+test('mouse roll preview maps only head Z, drops it immediately and leaves the source intact', t => {
+  const f = followFixture(t);
+  const mapping = { ParameterSettings: [
+    { Input: 'MousePositionX', OutputLive2D: 'ParamAngleX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -30, OutputRangeUpper: 30 },
+    { Input: 'FaceAngleZ', OutputLive2D: 'ParamAngleZ', InputRangeLower: -30, InputRangeUpper: 30, OutputRangeLower: -30, OutputRangeUpper: 30 },
+    { Input: 'FaceAngleZ', OutputLive2D: 'ParamBodyAngleZ', InputRangeLower: -30, InputRangeUpper: 30, OutputRangeLower: -10, OutputRangeUpper: 10 },
+  ] };
+  const model = {
+    version: 1, kind: 'parameters',
+    parameters: mapping.ParameterSettings.map(s => ({ id: s.OutputLive2D, min: -30, max: 30, default: 0 })),
+    bindings: [{ id: 'headZ', source: 'head-z', mode: 'primary', axes: [{ parameterId: 'ParamAngleZ', keys: [-30, 0, 30] }],
+      keyforms: { 0: 'negative', 1: 'rest', 2: 'positive' } }],
+  };
+  const before = structuredClone({ mapping, model });
+  f.input.setVTube(mapping, model);
+  f.input.setRollPreview(true);
+  f.move(968, 32);
+  f.input.tick(10);
+  assert.deepEqual(f.params(), { ParamAngleX: 30, ParamAngleZ: -15 });
+  f.move(968, 400);
+  f.input.tick(20);
+  assert.equal(f.params().ParamAngleZ, 0);
+  f.move(32, 32);
+  f.input.tick(30);
+  assert.deepEqual(f.params(), { ParamAngleX: -30, ParamAngleZ: 15 });
+  f.doc.dispatchEvent(new Event('pointerdown'));
+  f.input.setRollPreview(false);
+  assert.deepEqual(f.params(), { ParamAngleX: -30 });
+  f.input.setRollPreview(true);
+  f.input.setVTube(mapping, model);
+  f.move(968, 32);
+  f.input.tick(40);
+  assert.deepEqual(f.params(), { ParamAngleX: 30 });
+  assert.deepEqual({ mapping, model }, before);
+  f.input.setVTube({ ParameterSettings: [] }, model);
+  f.input.setRollPreview(true);
+  assert.equal(f.input.rollPreview, false);
 });
 
 test('NineAxisFollow drives forward and reverse bindings through standard .vtube.json ParameterSettings', t => {

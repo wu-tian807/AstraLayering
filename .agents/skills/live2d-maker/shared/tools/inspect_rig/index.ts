@@ -36,7 +36,7 @@ export function createInspectRigTool(context: RigToolContext) {
         source, id: group.id, poses: Object.keys(group.poses),
       }));
     }
-    if (has('shadows')) result.shadows = await readShadowBindings(context.taskRoot) ?? null;
+    if (has('shadows')) result.shadows = await readShadowBindings(context.taskRoot, context.stepDir) ?? null;
     return result;
   });
 }

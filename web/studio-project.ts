@@ -6,6 +6,7 @@ import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-ar
 import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
 import { safePath } from './files.ts';
 
@@ -25,7 +26,8 @@ const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-ax
 export const isStudioPath = (path: string) => {
   const clean = posix.normalize(path.replace(/\\/g, '/'));
   if (clean.startsWith('..') || clean.startsWith('/')) return false;
-  return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean);
+  return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean)
+    || shadowBindingsPath('.', posix.dirname(clean)) === clean;
 };
 
 export const artifactVersion = (info: { mtimeMs: number; size: number }) => `${info.mtimeMs}:${info.size}`;
@@ -128,7 +130,7 @@ export async function studioProject(
     ...studioArtifacts,
     maskDocument: shadowArtifacts.maskDocument,
     maskColor: shadowArtifacts.maskColor,
-    bindings: shadowArtifacts.bindings,
+    bindings: shadowBindingsPath(directory),
     draftNormal: shadowArtifacts.draftNormal,
     draftDepth: shadowArtifacts.draftDepth,
   };
@@ -198,6 +200,7 @@ export async function studioProject(
       const kraRel = await resolveStepKraPath(directory, selectedStep);
       const docEntry = await file(kraRel);
       if (!docEntry.available) throw Error('模型步骤引用的 KRA 不可用：' + kraRel);
+      files.bindings = await file(shadowBindingsPath(directory, selectedStep));
       const rigVer = await computeRigVersion(directory, selectedStep, kraRel);
       rig = {
         path: posix.join(selectedStep, STEP_FILES.deformers),
@@ -243,6 +246,7 @@ export async function studioProject(
 
   const rigStepVersions: Record<string, string> = {};
   const rigStepVTube: Record<string, Artifact> = {};
+  const rigStepBindings: Record<string, Artifact> = {};
   for (const step of discoveredSteps) {
     try {
       const stepKra = await resolveStepKraPath(directory, step);
@@ -250,6 +254,7 @@ export async function studioProject(
     } catch {
       // Individual step errors are surfaced when selected
     }
+    rigStepBindings[step] = step === selectedStep ? files.bindings : await file(shadowBindingsPath(directory, step));
     rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
 
@@ -262,6 +267,7 @@ export async function studioProject(
     rigSteps: discoveredSteps,
     rigStepVersions,
     rigStepVTube,
+    rigStepBindings,
     rigDocument,
     physics: describe(physics),
     vtube: describe(vtube),

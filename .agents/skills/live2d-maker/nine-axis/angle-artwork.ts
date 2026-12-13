@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
+import { shadowArtifacts } from '../shared/shadow.ts';
+import { toTaskPath } from '../shared/task-paths.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { hasFile } from '../shared/step-section.ts';
 
@@ -12,10 +14,16 @@ export async function angleArtwork(taskRoot: string) {
 
 // The authoring tools, Studio and both exporters must agree about which
 // steps share the input document and which step owns an editable copy.
+function headStage(step: string) {
+  if (step === legacyHairStage.path) return legacyHairStage;
+  return headModels.ids.map(id => headModels.stage(id)).find(stage => stage.path === step);
+}
+
 export async function headModelArtwork(taskRoot: string, step: string) {
-  if (step === legacyHairStage.path) return legacyHairStage.artwork;
-  for (const id of headModels.ids) {
-    const stage = headModels.stage(id);
-    if (stage.path === step) return stage.artwork ?? angleArtwork(taskRoot);
-  }
+  const stage = headStage(step);
+  if (stage) return stage.artwork ?? angleArtwork(taskRoot);
+}
+
+export function shadowBindingsPath(root: string, step?: string) {
+  return (step && headStage(toTaskPath(root, step))?.shadowPath) || shadowArtifacts.bindings;
 }
