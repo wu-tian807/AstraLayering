@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import {
-  FACE_PARAM_GROUPS, FACE_PARAM_IDS, FACE_QUICK_ACTIONS,
+  FACE_PARAM_GROUPS, FACE_PARAM_IDS,
   buildFacialVisibilityMap, facialVisibilityState,
 } from '../studio/facial-panel.js';
 import { startWorkbench } from './workbench-server.ts';
@@ -25,12 +25,6 @@ test('facial panel groups cover the 14 standard parameters exactly once', () => 
   const grouped = FACE_PARAM_GROUPS.flatMap(group => group.ids);
   assert.equal(new Set(grouped).size, grouped.length, '参数不能重复出现在多个分组');
   assert.equal(grouped.length, FACE_PARAM_IDS.size);
-});
-
-test('facial quick actions only use standard facial parameters', () => {
-  for (const action of FACE_QUICK_ACTIONS) {
-    for (const id of Object.keys(action.patch)) assert.ok(FACE_PARAM_IDS.has(id), `${action.id} 使用了非五官参数 ${id}`);
-  }
 });
 
 test('facial visibility presets isolate eyes or mouth and hide bangs without touching masks', () => {
@@ -142,11 +136,17 @@ async function makeFacialStudioFixture(t: test.TestContext) {
       },
     }],
   }, null, 2));
+  await writeFile(join(rigStep, 'vtube.json'), JSON.stringify({
+    ParameterSettings: [
+      { Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -30, InputRangeUpper: 30, OutputRangeLower: -30, OutputRangeUpper: 30, ClampOutput: true, Smoothing: 0 },
+      { Input: 'EyeLeftX', OutputLive2D: 'ParamEyeBallX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1, ClampOutput: true, Smoothing: 0 },
+    ],
+  }, null, 2));
   await writeFile(join(rigStep, '.completed'), '');
   return { root, dir, project };
 }
 
-test('Studio Facial tab groups parameters, runs acceptance actions and toggles inspection visibility', async t => {
+test('Studio Facial tab focuses on parameter controls and toggles inspection visibility', async t => {
   const page = await openPage(t);
   if (!page) return;
   page.setDefaultTimeout(20_000);
@@ -156,23 +156,33 @@ test('Studio Facial tab groups parameters, runs acceptance actions and toggles i
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=facial`);
   await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded);
   assert.equal(await page.locator('#facial-workspace').isVisible(), true);
+  assert.equal(await page.locator('#facial-actions').count(), 0);
+  assert.equal(await page.locator('#facial-head-poses').count(), 0);
   assert.equal(await page.locator('#facial-params .facial-group').count(), 4);
   assert.equal(await page.locator('#facial-params .facial-param-row').count(), 14);
 
-  await page.locator('#facial-actions [data-facial-action="smile-open"]').click();
-  await page.waitForFunction(() => {
-    const params = (window as any).studioDiagnostics().rig.params;
-    return params.ParamMouthOpenY === 1 && params.ParamMouthForm === 1;
-  });
+  // Move mouse over the stage to turn head via follow tracking, then verify facial edits keep head pose intact.
+  const stageBox = (await page.locator('#stage').boundingBox())!;
+  if (!(await page.isChecked('#effect-nine-axis'))) await page.click('#effect-nine-axis');
+  await page.mouse.move(stageBox.x + stageBox.width * 0.15, stageBox.y + stageBox.height * 0.35, { steps: 3 });
+  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX) > 1);
+  const trackedAngleX = await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamAngleX);
 
-  await page.locator('#facial-head-poses [data-facial-head="turn-left"]').click();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX === -30);
+  await page.locator('[data-param-id="ParamMouthOpenY"] [data-key="1"]').click();
+  await page.locator('[data-param-id="ParamMouthForm"] [data-key="1"]').click();
+  await page.locator('[data-param-id="ParamEyeBallX"] [data-key="-1"]').click();
+  await page.waitForFunction((expectedX: number) => {
+    const params = (window as any).studioDiagnostics().rig.params;
+    return params.ParamMouthOpenY === 1 && params.ParamMouthForm === 1 && params.ParamEyeBallX === -1
+      && Math.abs(params.ParamAngleX - expectedX) < 1e-3;
+  }, trackedAngleX);
 
   await page.locator('#facial-reset').click();
-  await page.waitForFunction(() => {
+  await page.waitForFunction((expectedX: number) => {
     const params = (window as any).studioDiagnostics().rig.params;
-    return params.ParamMouthOpenY === 0 && params.ParamMouthForm === 0;
-  });
+    return params.ParamMouthOpenY === 0 && params.ParamMouthForm === 0 && params.ParamEyeBallX === 0
+      && Math.abs(params.ParamAngleX - expectedX) < 1e-3;
+  }, trackedAngleX);
 
   await page.locator('[data-facial-visibility="eyes-only"]').click();
   await page.waitForFunction(() => {
