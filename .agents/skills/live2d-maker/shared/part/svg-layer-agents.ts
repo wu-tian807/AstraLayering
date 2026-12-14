@@ -348,7 +348,15 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       if (source === 'parent') checkDirect(group, paths, directReason);
       const sourcePath = source === 'candidate' ? paths.draft : artifactPath(context.directory, parent!.id, 'completion');
       const [base, mask] = await Promise.all([readPartition(sourcePath, context.canvas), pathMask(keep, context.canvas)]);
-      for (let i = 0; i < mask.length; i++) if (mask[i] < 128) base.preserve[i] = base.regenerate[i] = 0;
+      const smooth = Math.max(context.canvas.width, context.canvas.height) >= 512;
+      for (let i = 0; i < mask.length; i++) {
+        if (smooth) {
+          base.preserve[i] = Math.min(base.preserve[i], mask[i]);
+          base.regenerate[i] = Math.min(base.regenerate[i], mask[i]);
+        } else if (mask[i] < 128) {
+          base.preserve[i] = base.regenerate[i] = 0;
+        }
+      }
       if (!base.preserve.some(pixel => pixel >= 128) && !base.regenerate.some(pixel => pixel >= 128)) {
         throw new Error('裁取范围与部件无交集，请调整选区。');
       }

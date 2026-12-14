@@ -140,3 +140,46 @@ test('tracePartition traps preserve/regenerate seams watertightly and respects s
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('multi-round soft editPartition + tracePartition preserves smooth contours without ripple bloat or 4K erosion', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'layer-multi-edit-'));
+  try {
+    const canvas = { width: 2752, height: 4096 };
+    const low = await sharp(Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="688" height="1024"><circle cx="344" cy="512" r="120" fill="#222"/></svg>'
+    )).png().toBuffer();
+    const initialSvg = await tracePartImage(low, 'face', canvas);
+    let curPath = join(dir, 'round0.svg');
+    await writeFile(curPath, initialSvg);
+    const initialMask = (await readPartition(curPath, canvas)).preserve;
+
+    // Run 5 consecutive edits on the upper half while leaving the lower arc untouched.
+    for (let round = 1; round <= 5; round++) {
+      const base = await readPartition(curPath, canvas);
+      const edits = round === 1
+        ? { regenerate: [{ d: 'M 800 1500 H 1950 V 1950 H 800 Z' }] }
+        : { erase: [{ d: `M 1100 ${1500 + round * 10} H 1650 V ${1525 + round * 10} H 1100 Z` }] };
+      const edited = await editPartition(base, edits, canvas);
+      curPath = join(dir, `round${round}.svg`);
+      await writeFile(curPath, tracePartition('face', canvas, edited));
+    }
+    const finalSvg = await (await import('node:fs/promises')).readFile(curPath, 'utf8');
+    const finalCubics = (finalSvg.match(/C/g) ?? []).length;
+    assert.ok(finalCubics < 240, `expected smooth Bezier contour after 5 edits, got ${finalCubics} C segments`);
+
+    // Untouched lower arc (y >= 2200) must not suffer cumulative inward erosion on 4K canvas.
+    const finalMask = (await readPartition(curPath, canvas)).preserve;
+    let initLower = 0, finalLower = 0;
+    for (let y = 2200; y < 2600; y++) {
+      for (let x = 800; x < 1950; x++) {
+        const i = y * canvas.width + x;
+        if (initialMask[i] >= 128) initLower++;
+        if (finalMask[i] >= 128) finalLower++;
+      }
+    }
+    assert.ok(Math.abs(finalLower - initLower) / initLower < 0.002,
+      `expected <0.2% area drift on untouched 4K arc after 5 edits, got init=${initLower} final=${finalLower}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

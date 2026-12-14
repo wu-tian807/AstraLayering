@@ -18,8 +18,7 @@ export const edgeFitLevels: Record<EdgeFit, number> = {
 
 const smoothCanvasMinSide = 512;
 const tracedBezierErrorPx = 0.55;
-const partitionIsoAlphaLevel = 164;
-const partitionBezierErrorPx = 0.4;
+const partitionBezierErrorPx = 0.5;
 
 function trapPreserveUnderRegenerate(preserve: Buffer, regenerate: Buffer, { width, height }: Canvas): Buffer {
   const trapped = Buffer.from(preserve);
@@ -111,14 +110,34 @@ export async function editPartition(base: PartPartition, values: Partial<Record<
     }
     return (i, selection) => selection === 2 ? Number((areas[i] & 3) !== 0) | (areas[i] & ~3) : areas[i];
   });
+  const smooth = Math.max(canvas.width, canvas.height) >= smoothCanvasMinSide;
   for (let i = 0; i < base.preserve.length; i++) {
-    if (erase[i] >= 128) {
-      base.preserve[i] = base.regenerate[i] = 0;
-    } else if (regenerate[i] >= 128) {
-      base.preserve[i] = 0; base.regenerate[i] = 255;
-    } else if (preserve[i] >= 128) {
-      base.preserve[i] = 255; base.regenerate[i] = 0;
+    if (!smooth) {
+      if (erase[i] >= 128) {
+        base.preserve[i] = base.regenerate[i] = 0;
+      } else if (regenerate[i] >= 128) {
+        base.preserve[i] = 0; base.regenerate[i] = 255;
+      } else if (preserve[i] >= 128) {
+        base.preserve[i] = 255; base.regenerate[i] = 0;
+      }
+      continue;
     }
+    let p = base.preserve[i], r = base.regenerate[i];
+    if (preserve[i] > 0) {
+      p = Math.max(p, preserve[i]);
+      r = Math.min(r, 255 - preserve[i]);
+    }
+    if (regenerate[i] > 0) {
+      r = Math.max(r, regenerate[i]);
+      p = Math.min(p, 255 - regenerate[i]);
+    }
+    if (erase[i] > 0) {
+      const keep = 255 - erase[i];
+      p = Math.min(p, keep);
+      r = Math.min(r, keep);
+    }
+    base.preserve[i] = p;
+    base.regenerate[i] = r;
   }
   return base;
 }
@@ -132,11 +151,12 @@ export function tracePartition(id: string, canvas: Canvas, masks: PartPartition)
   if (longest < smoothCanvasMinSide) {
     return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
   }
-  // Slightly conservative outer threshold + zero pre-smoothing keeps sliced/edited children strictly inside parent bounds
-  // across 1x/2x/4x checks while 1px interior trapping prevents cracks along preserve/regenerate seams.
+  // Keep 4K canvases at exact midpoint (128) to avoid cumulative inward erosion across multi-round edits;
+  // use conservative thresholds only on <=2560 canvases where checkParentBounds supersamples 2x/4x.
+  const level = longest <= 1536 ? 164 : longest <= 2560 ? 148 : 128;
   const trappedPreserve = trapPreserveUnderRegenerate(masks.preserve, masks.regenerate, canvas);
   return partitionSvg(id, canvas, {
-    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level: partitionIsoAlphaLevel, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
-    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level: partitionIsoAlphaLevel, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
+    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
+    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
   });
 }
