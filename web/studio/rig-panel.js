@@ -32,7 +32,9 @@ function axisMetadata(parameters, bindings) {
       info.bound = true;
       for (const k of axis.keys) info.keys.add(k);
       info.modes.add(axis.interpolation ?? 'linear');
-      info.outOfRange.add(axis.outOfRange ?? 'disable');
+      if (axis.keys[0] > info.spec.min || axis.keys.at(-1) < info.spec.max) {
+        info.outOfRange.add(axis.outOfRange ?? 'disable');
+      }
     }
   }
   return byParam;
@@ -46,7 +48,7 @@ function pickHeadXYPair(parameters) {
   return null;
 }
 
-const HEAD_ANGLE_PARAM_IDS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'];
+const HEAD_ANGLE_PARAM_IDS = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamHeadInputX', 'ParamHeadInputY', 'ParamHeadInputZ'];
 const FACE_PARAM_IDS = new Set([
   'ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeBallX', 'ParamEyeBallY',
   'ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm',
@@ -55,8 +57,7 @@ const FACE_PARAM_IDS = new Set([
 
 /**
  * Unified read-only Cubism Core Rig panel for Studio.
- * Replaces both legacy HeadNineAxisPanel and BodyNineAxisPanel with a single
- * pure shared/deformer/ evaluator + WebGL2 RigRenderer.
+ * All pose panels share one evaluator and WebGL2 renderer.
  */
 export class RigPanel {
   constructor({ stage, layers, headVisibility, toolbarChanged, requestDraw, manualPoseChanged }) {
@@ -130,7 +131,7 @@ export class RigPanel {
       this.renderOverlay();
     }, { signal });
     $('#head-roll')?.addEventListener('input', event => {
-      this.setManualParams({ ParamAngleZ: event.target.valueAsNumber });
+      this.setManualParams({ [this.headDriver('ParamAngleZ')]: event.target.valueAsNumber });
     }, { signal });
     const pad = $('#rig-pad');
     if (pad) {
@@ -142,7 +143,7 @@ export class RigPanel {
         const [px, py] = this.xyPair;
         const vx = px.min + ((nx + 1) / 2) * (px.max - px.min);
         const vy = py.min + ((ny + 1) / 2) * (py.max - py.min);
-        this.setManualParams({ [px.id]: vx, [py.id]: vy });
+        this.setManualParams({ [this.headDriver(px.id)]: vx, [this.headDriver(py.id)]: vy });
       };
       pad.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || !this.xyPair) return;
@@ -160,6 +161,7 @@ export class RigPanel {
   }
 
   clear() {
+    this.body?.configure(null);
     this.epoch++;
     this.controller?.abort();
     this.controller = null;
@@ -292,6 +294,7 @@ export class RigPanel {
       }
       this.mappedParams = null;
       this.docId = docId;
+      this.body?.configure(parameters, data.vtube);
       this.project = project;
       this.stepDir = entry.stepDir;
       this.version = data.version;
@@ -467,15 +470,16 @@ export class RigPanel {
     };
   }
 
-  setManualParams(patch) {
+  setManualParams(patch, preserveTracking = false) {
     if (!this.snapshot) return;
     const hadPose = this.hasPose;
-    this.mappedParams = null;
+    if (!preserveTracking) this.mappedParams = null;
     for (const [id, value] of Object.entries(patch)) {
       if (!Number.isFinite(value) || this.headVisibility?.locksParameter(id)) continue;
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
       this.baseParams[id] = Math.max(spec.min, Math.min(spec.max, value));
+      if (this.mappedParams && id in this.mappedParams) delete this.mappedParams[id];
     }
     this.manualPoseChanged?.();
     this.syncControlValues();
@@ -490,6 +494,7 @@ export class RigPanel {
 
   resetPose() {
     if (!this.snapshot) return;
+    if (this.body) this.body.roll = 0;
     this.mappedParams = null;
     for (const spec of this.snapshot.parameters.parameters) {
       this.baseParams[spec.id] = spec.default;
@@ -498,6 +503,11 @@ export class RigPanel {
     this.syncControlValues();
     this.toolbarChanged?.();
     this.requestDraw?.();
+  }
+
+  headDriver(id) {
+    const input = id.replace('ParamAngle', 'ParamHeadInput');
+    return this.physics?.activeRuntime && this.paramControls.has(input) ? input : id;
   }
 
   resetHeadPose() {
@@ -516,12 +526,14 @@ export class RigPanel {
         if (Number.isFinite(value)) out[id] = value;
       }
     }
+    this.body?.apply(out);
     this.physics?.preview?.apply(out);
     return this.headVisibility?.constrainPose(out) ?? out;
   }
 
   syncControlValues() {
     const pose = this.effectiveParams();
+    this.body?.sync(pose);
     const active = this.physics?.outputParams(pose) ?? pose;
     const simulating = !!this.physics?.activeRuntime;
     $('#rig-simulation-note').hidden = !simulating;
@@ -537,15 +549,18 @@ export class RigPanel {
       const disabled = (simulating && output) || (this.headVisibility?.locksParameter(id) ?? false);
       if (ctrl.range.disabled !== disabled) {
         ctrl.range.disabled = ctrl.num.disabled = disabled;
-        if (ctrl.headRange) ctrl.headRange.disabled = disabled;
+        if (ctrl.headRange) ctrl.headRange.disabled = disabled && this.headDriver(id) === id;
         for (const { btn } of ctrl.keyButtons) btn.disabled = disabled;
       }
       const val = active[id] ?? ctrl.spec.default;
       if (ctrl.value === val && ctrl.num.value === formatValue(val)) continue;
       ctrl.value = val;
       ctrl.range.value = String(val);
+      const span = ctrl.spec.max - ctrl.spec.min;
+      ctrl.range.style.setProperty('--fill', `${span > 0 ? ((val - ctrl.spec.min) / span) * 100 : 0}%`);
       if (ctrl.headRange) {
         ctrl.headRange.value = String(val);
+        ctrl.headRange.style.setProperty('--fill', `${span > 0 ? ((val - ctrl.spec.min) / span) * 100 : 0}%`);
         ctrl.headValue.textContent = formatValue(val);
       }
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);

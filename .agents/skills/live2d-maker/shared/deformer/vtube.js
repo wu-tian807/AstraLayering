@@ -26,7 +26,7 @@ function mapSettings(settings, inputs, { baseParams, dt, blink, breath }, previo
     if (setting.ClampOutput) out = clampRange(out, start, end);
     if (!Number.isFinite(out)) throw new RangeError('Tracking output exceeds numeric range for ' + key);
     if (previous?.has(i) && dt > 0 && setting.Smoothing > 0) {
-      const tau = setting.Smoothing / 60;
+      const tau = setting.Smoothing / 240;
       const alpha = -Math.expm1(-dt / tau);
       out = previous.get(i) * (1 - alpha) + out * alpha;
     }

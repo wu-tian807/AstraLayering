@@ -1,18 +1,45 @@
 # 身体九轴
 
-## Step01 身体物理
+## 累计模型流程
 
 从已完成的头部 `nine-axis/step09_head-physics` 继续。在 skill 目录执行
 
 ```sh
-pnpm body-nine-axis --name <任务名> --step step01_body-physics
+pnpm body-nine-axis --name <任务名> --from-step step01 --to-step step06
 ```
 
-使用 `--dir` 指定绝对运行根目录。加 `--dry-run` 查看组装后的制作提示。制作模型沿用 `body_nine_axis_agent_model`。再次执行同一命令可接续中断的会话，已完成的步骤会跳过。
+用 `--dir` 指定绝对运行根目录，`--step` 选择其中一步，`--dry-run` 查看组装后的制作提示。六步共用 `body_nine_axis_agent_model`。再次执行可以接续中断的会话，跳过已完成的步骤。
 
-直接继承头部模型、画稿、投影和跟踪映射。补齐 `ParamBodyAngleX/Y/Z` 三个输入，Agent 通过共享工具制作各轴共用的身体物理，也可让已有头发物理响应身体运动。身体内收、下蹲等主姿势留给后续步骤。制作目标见[身体物理知识](../knowledge/body-nine-axis/step01_body-physics/prompts/身体物理表现.md)。
+| 步骤 | 本步关键形 | 职责 |
+| --- | --- | --- |
+| `step01_body-y` | `bodyY` | 从原站姿下蹲和起身。屈膝、上身起落和手臂随动共用身体 Y |
+| `step02_body-x` | `bodyX` | 从脚、膝和髋部到胸肩的转身透视，按需在 `bodyXY` 补四角差异 |
+| `step03_body-z` | `bodyZ` | 侧倾、承重、腰侧伸缩和肩颈衔接 |
+| `step04_body-shading` | `bodyShading` | 在独立画稿上制作下蹲接地阴影，按需修补露底与姿态明暗 |
+| `step05_body-physics` | `physics` | 头身惯性和交叉微动，手臂到指尖的滞后，可见大腿的局部弹性，衣物、长发和饰物的余动 |
+| `step06_body-distance` | `bodyDistance` | 前倾和后仰，独立表现上身靠近、下降和身体透视，保留原来的起落 |
 
-`body-nine-axis/step01_body-physics` 保存累计的 `deformers.json`、`parameters.json`、`physics.json`、`vtube.json` 和本步的 `forms/physics.json`。上游关键形仍引用原步骤文件。可在 Studio 的模型工作台调节身体参数预览。
+每步继承前一步，保存累计的 `deformers.json`、`parameters.json`、`physics.json`、`vtube.json` 和本步的 `forms/<关键形>.json`。上游关键形仍引用原步骤文件，沿用最新 KRA 与投影。工作台和工具从同一条快照链读取。导出仅带上已完成的步骤。
+
+前三步、物理和前后倾分别在原制作会话中自查。轮次进度保存在步骤内的 `.rounds.json`。自查中断后续跑只接回未完成的轮次。步骤完成标记和会话记录独立保存，轮次记录不随模型导出。
+
+### 输入、姿势与物理
+
+三个身体姿势参数 `ParamBodyAngleX/Y/Z` 范围均为 -10 到 10。负值依次代表向画面左转、下沉、左倾，正值代表右转、起身、右倾。前三步可以直接查看关键形。
+
+Step04 复用头部收尾步骤的画稿继承逻辑。首次启动时复制最近的 `character-nine-axis.kra` 和 `shadows.json`，后续步骤继承此副本。站姿角色的脚底阴影用实际绘图层 UUID 绑定到身体 Y，中位透明，下蹲时从脚下显出并加宽。需要补画时只处理运动暴露的部分。
+
+Step05 在 `vtube.json` 中将各轴 `FaceAngle` 同时映射到 `ParamHeadInput` 和 `ParamBodyInput` 的对应轴。物理制作会话最后一轮用 `reverseX` 与 `reverseZ` 分别选择身体转身和侧倾的默认方向，只切换身体输入的输出区间。原生 `physics.json` 按顺序求解头部、身体和末梢。旋转输入决定停稳姿势，横向支点运动在转头时带出短暂的起伏和侧倾。制作目标见[身体物理知识](../knowledge/body-nine-axis/step05_body-physics/prompts/身体物理制作.md)。
+
+在 `edit_physics` 中单独预览身体起落用 `ParamBodyInputY`。已选图层的 `motion.offsets` 是相对同一输入停稳时的位移，画布向下为正。比较垂手与躯干的偏移差，能分辨下沉时手留在高处、起身时手落在下方的时间差。
+
+Step06 的 `ParamBodyDistanceInput` 经 `BodyDriveDistance` 驱动 `ParamBodyDistance`（-10 到 10 之间独立叠加），`FacePositionZ` 减小对应靠近。Agent 在本步制作前倾与后仰主姿势，并用 `edit_physics` 调节前倾缓冲及复用已有物理组产生余动。其他三轴的静态停稳姿势保持原值。
+
+Step05 还要回看大腿裸露处或紧身袜、腿环勾出的轮廓。起落、换重心和急停都有局部压缩、回弹与收稳，膝踝和脚底保持稳定。
+
+### 在 Studio 调节身体运动
+
+「静态验收」关闭物理与跟随，只显示已制作的各轴。双击滑杆单独归零。「跟随预览」开启物理，用鼠标模拟转头、抬低头，用 Z 滑杆模拟歪头。X、Z 正反绑仅在本次预览切换。完成前倾后两种模式均可直接调节距离。
 
 ## 旧版独立流程
 

@@ -71,8 +71,14 @@ const rasterSteps = clothing => [
   ...(clothing ? [] : [step('step03', '优化素体内衬与防穿帮', 'pending')]),
 ];
 
+const bodyStage = (id, title, source, note) => ({ ...step(id, title, 'pending', [], note), source });
 export const nativeBodySteps = [
-  step('step01_body-physics', '身体物理', 'pending', [], '在头部模型上制作身体三轴共用的惯性、弹性和重力响应。'),
+  bodyStage('step01_body-y', '身体 Y', 'bodyY', '下蹲、起身、屈膝内收和全身随动。'),
+  bodyStage('step02_body-x', '身体 X', 'bodyX', '从支撑腿和髋部到胸肩的转身透视与斜角修形。'),
+  bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
+  bodyStage('step04_body-shading', '身体明暗', 'bodyShading', '下蹲接地阴影和必要的画稿修补。'),
+  bodyStage('step05_body-physics', '身体物理', 'physics', '头身惯性传导、交叉响应和末梢物理。'),
+  bodyStage('step06_body-distance', '前后倾', 'bodyDistance', '独立前倾与后仰。'),
 ];
 export const sectionSteps = [
   partSteps(false), rasterSteps(false), partSteps(true), rasterSteps(true),
@@ -190,13 +196,17 @@ stepArtifacts.push({
   ...Object.fromEntries(['up','down'].map(direction=>[`step09_head-pitch/${direction}`,[file(`nine-axis/step09_head-pitch/${direction}/deformers.json`,'本方向累计模型'),file(`nine-axis/step09_head-pitch/${direction}/notes.md`,'制作说明')]])),
 });
 stepArtifacts.push({
-  'step01_body-physics': [
-    file('body-nine-axis/step01_body-physics/physics.json', '累计物理'),
-    file('body-nine-axis/step01_body-physics/forms/physics.json', '身体物理关键形'),
-    file('body-nine-axis/step01_body-physics/parameters.json', '参数与绑定'),
-    file('body-nine-axis/step01_body-physics/deformers.json', '累计模型'),
-    file('body-nine-axis/step01_body-physics/vtube.json', '跟踪映射'),
-  ],
+  ...Object.fromEntries(nativeBodySteps.map(({ id, title, source }) => {
+    const dir = 'body-nine-axis/' + id;
+    return [id, [
+      ...(id === 'step04_body-shading' ? [file(dir + '/character-nine-axis.kra', '身体画稿'), file(dir + '/shadows.json', '投影关系')] : []),
+      file(dir + '/physics.json', '累计物理'),
+      file(dir + '/forms/' + source + '.json', title + '关键形'),
+      file(dir + '/parameters.json', '参数与绑定'),
+      file(dir + '/deformers.json', '累计模型'),
+      file(dir + '/vtube.json', '跟踪映射'),
+    ]];
+  })),
   step01_preparation: [
     file('body-nine-axis/step01_preparation/source.json', '工程来源'),
     file('body-nine-axis/step01_preparation/body_parts_manifest.json', '身体图层清单'),

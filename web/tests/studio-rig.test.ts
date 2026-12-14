@@ -10,6 +10,7 @@ import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
+import { seedBodyDistanceDrive, seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
@@ -76,7 +77,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
         { id: 'ParamAngleX', name: '角度 X', min: -30, max: 30, default: 0 },
         { id: 'ParamAngleY', name: '角度 Y', min: -30, max: 30, default: 0 },
         { id: 'ParamBlush', name: '脸红渐变', min: 0, max: 1, default: 0 },
-        { id: 'ParamBadge', name: '徽章突变', min: 0, max: 1, default: 0 },
+        { id: 'ParamBadge', name: '徽章突变', min: -1, max: 1, default: 0 },
         ...(options.withPhysics ? [{ id: 'ParamHairSway', name: '发丝物理', min: -1, max: 1, default: 0 }] : []),
       ],
       bindings: [
@@ -330,6 +331,62 @@ test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluat
   const snapped = evaluateRig(nextSnap, { ParamBlush: 1, ParamBadge: 1 });
   assert.equal(snapped.drawables.find(d => d.id === 'badge-1')!.visible, false);
   assert.ok(Math.abs(snapped.drawables.find(d => d.id === 'blush-1')!.opacity - 1) < 1e-6);
+});
+
+test('body panel isolates direct poses and runs face tracking through physics with reversible X and Z', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withVTube: true });
+  const { snapshot } = f;
+  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance']) {
+    snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
+    snapshot.parameters.bindings.push({ id, source: 'head', mode: 'blend',
+      axes: [{ parameterId: id, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } });
+  }
+  snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
+  const driven = seedBodyDistanceDrive(seedBodyDrives(snapshot));
+  await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=body-nine-axis`);
+  const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
+  await page.waitForSelector('#body-follow:enabled');
+  assert.equal(await page.isChecked('#effect-physics'), false);
+  await page.locator('#body-ParamBodyAngleX').press('End');
+  await page.locator('#body-ParamBodyDistance').press('End');
+  assert.equal((await values()).ParamBodyAngleX, 10);
+  assert.equal((await values()).ParamBodyAngleY, 0);
+  assert.equal((await values()).ParamBodyDistance, 10);
+  await page.click('#body-follow');
+  assert.equal(await page.isChecked('#effect-physics'), true);
+  assert.equal(await page.isChecked('#effect-nine-axis'), true);
+  assert.equal(await page.isVisible('#body-ParamBodyAngleX'), false);
+  assert.equal(await page.isDisabled('#rig-param-ParamBodyAngleX'), true);
+  await page.locator('#body-FaceAngleZ').press('End');
+  assert.equal((await values()).ParamHeadInputZ, 30);
+  assert.equal((await values()).ParamBodyInputZ, 10);
+  await page.click('#body-binding-Z');
+  assert.equal((await values()).ParamBodyInputZ, -10);
+  assert.equal((await values()).ParamHeadInputZ, 30);
+  await page.click('#body-binding-X');
+  await page.mouse.move(360, 340);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics();
+    return d.rig.params.ParamHeadInputX * d.rig.params.ParamBodyInputX < 0 &&
+      d.physics.output.ParamAngleX * d.physics.output.ParamBodyAngleX < 0;
+  }, null, { timeout: 6000 });
+  await page.locator('#body-ParamBodyDistance').press('End');
+  assert.equal((await values()).ParamBodyDistanceInput, 10);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().physics.output.ParamBodyDistance > 5, null, { timeout: 6000 });
+  await page.click('#body-static');
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+  assert.equal(await page.isChecked('#effect-physics'), false);
+  assert.equal(await page.isDisabled('#rig-param-ParamBodyAngleX'), false);
+  await page.locator('#body-ParamBodyAngleX').press('End');
+  assert.equal((await values()).ParamBodyAngleX, 10);
+  await page.click('#body-reset');
+  assert.equal((await values()).ParamBodyAngleX, 0);
+  assert.equal((await values()).ParamBodyDistance, 0);
+  assert.equal(await page.locator('[data-param-id="ParamBodyDistance"] .chip-oor').count(), 0);
 });
 
 test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3, vtube follow, and parameter-driven layer badges', async t => {

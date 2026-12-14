@@ -19,30 +19,6 @@ export const FACE_PARAM_GROUPS = [
 /** 完整五官参数集合，用于判断当前快照是否已准备五官。 */
 export const FACE_PARAM_IDS = new Set(FACE_PARAM_GROUPS.flatMap(group => group.ids));
 
-/** 核心验收动作的快捷参数组合。 */
-export const FACE_QUICK_ACTIONS = [
-  { id: 'blink-left', label: '左眼闭合', patch: { ParamEyeLOpen: 0, ParamEyeROpen: 1 } },
-  { id: 'blink-right', label: '右眼闭合', patch: { ParamEyeROpen: 0, ParamEyeLOpen: 1 } },
-  { id: 'blink-both', label: '双眼闭合', patch: { ParamEyeLOpen: 0, ParamEyeROpen: 0 } },
-  { id: 'gaze-left', label: '视线左', patch: { ParamEyeBallX: -1, ParamEyeBallY: 0 } },
-  { id: 'gaze-right', label: '视线右', patch: { ParamEyeBallX: 1, ParamEyeBallY: 0 } },
-  { id: 'gaze-up', label: '视线上', patch: { ParamEyeBallX: 0, ParamEyeBallY: 1 } },
-  { id: 'gaze-down', label: '视线下', patch: { ParamEyeBallX: 0, ParamEyeBallY: -1 } },
-  { id: 'smile', label: '微笑', patch: { ParamMouthForm: 1, ParamMouthOpenY: 0, ParamEyeLSmile: 1, ParamEyeRSmile: 1 } },
-  { id: 'open-mouth', label: '张嘴', patch: { ParamMouthOpenY: 1, ParamMouthForm: 0 } },
-  { id: 'smile-open', label: '微笑张嘴', patch: { ParamMouthOpenY: 1, ParamMouthForm: 1 } },
-  { id: 'brow-up', label: '挑眉', patch: { ParamBrowLY: 1, ParamBrowRY: 1 } },
-];
-
-/** 侧脸与俯仰快捷视角；超出参数范围时由滑杆写入逻辑钳制。 */
-export const FACE_HEAD_POSES = [
-  { id: 'front', label: '正脸', patch: { ParamAngleX: 0, ParamAngleY: 0, ParamAngleZ: 0 } },
-  { id: 'turn-left', label: '左侧脸', patch: { ParamAngleX: -30, ParamAngleY: 0, ParamAngleZ: 0 } },
-  { id: 'turn-right', label: '右侧脸', patch: { ParamAngleX: 30, ParamAngleY: 0, ParamAngleZ: 0 } },
-  { id: 'look-up', label: '抬头', patch: { ParamAngleX: 0, ParamAngleY: 25, ParamAngleZ: 0 } },
-  { id: 'look-down', label: '低头', patch: { ParamAngleX: 0, ParamAngleY: -25, ParamAngleZ: 0 } },
-];
-
 /** 排查用显隐预设：hide 只隐藏命中图层，isolate 只显示命中图层及其祖先。 */
 export const FACIAL_VISIBILITY_PRESETS = [
   { id: 'bangs-hidden', label: '隐藏刘海', mode: 'hide', test: path => /(^|\/)(bangs|front_side_hair)(\/|$)/i.test(path) || /刘海|前发/.test(path) },
@@ -115,7 +91,7 @@ export function buildFacialVisibilityMap(layers = [], presetId, baselineByKey = 
   return next;
 }
 
-/** 五官工作台：参数分组、快捷动作、视角与排查显隐。 */
+/** 五官工作台：参数分组与排查显隐。 */
 export class FacialPanel {
   constructor({ rig, layers, onVisibilityChange }) {
     this.rig = rig;
@@ -136,13 +112,13 @@ export class FacialPanel {
     params?.addEventListener('input', event => {
       const input = event.target.closest('input[type="range"]');
       if (!input) return;
-      this.rig.setManualParams({ [input.dataset.param]: input.valueAsNumber });
+      this.rig.setManualParams({ [input.dataset.param]: input.valueAsNumber }, true);
       this.syncValues();
     }, { signal });
     params?.addEventListener('change', event => {
       const input = event.target.closest('input[type="number"]');
       if (!input) return;
-      this.rig.setManualParams({ [input.dataset.param]: input.valueAsNumber });
+      this.rig.setManualParams({ [input.dataset.param]: input.valueAsNumber }, true);
       this.syncValues();
     }, { signal });
   }
@@ -180,6 +156,14 @@ export class FacialPanel {
 
   build() {
     const specs = new Map(this.snapshot.parameters.parameters.map(spec => [spec.id, spec]));
+    const keysByParam = new Map();
+    for (const binding of this.snapshot.parameters.bindings ?? []) {
+      for (const axis of binding.axes ?? []) {
+        let set = keysByParam.get(axis.parameterId);
+        if (!set) { set = new Set(); keysByParam.set(axis.parameterId, set); }
+        for (const k of axis.keys ?? []) set.add(k);
+      }
+    }
     const container = $('#facial-params');
     container.replaceChildren();
     this.controls.clear();
@@ -190,58 +174,21 @@ export class FacialPanel {
       section.className = 'facial-group';
       section.dataset.group = group.id;
       section.innerHTML = `<h4>${esc(group.label)}</h4>`;
-      for (const spec of present) section.append(this.paramRow(spec));
+      for (const spec of present) section.append(this.paramRow(spec, keysByParam.get(spec.id)));
       container.append(section);
-    }
-
-    const actions = $('#facial-actions');
-    actions.replaceChildren();
-    for (const action of FACE_QUICK_ACTIONS) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = action.label;
-      button.dataset.facialAction = action.id;
-      button.addEventListener('click', () => {
-        this.rig.setManualParams(action.patch);
-        this.syncValues();
-      });
-      actions.append(button);
-    }
-
-    const poses = $('#facial-head-poses');
-    poses.replaceChildren();
-    for (const pose of FACE_HEAD_POSES) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = pose.label;
-      button.dataset.facialHead = pose.id;
-      button.addEventListener('click', () => {
-        const patch = {};
-        for (const [id, value] of Object.entries(pose.patch)) {
-          const spec = specs.get(id);
-          if (spec) patch[id] = Math.max(spec.min, Math.min(spec.max, value));
-        }
-        this.rig.setManualParams(patch);
-        this.syncValues();
-      });
-      poses.append(button);
     }
   }
 
-  paramRow(spec) {
+  paramRow(spec, boundKeys) {
     const row = document.createElement('div');
-    row.className = 'facial-param-row';
+    row.className = 'body-axis rig-param-row facial-param-row';
     row.dataset.paramId = spec.id;
-    const label = document.createElement('span');
-    label.className = 'facial-param-name';
+    const inputId = `facial-param-${spec.id}`;
+    const head = document.createElement('div');
+    head.className = 'rig-param-heading';
+    const label = document.createElement('label');
+    label.htmlFor = inputId;
     label.textContent = spec.name || spec.id;
-    const range = document.createElement('input');
-    range.type = 'range';
-    range.min = String(spec.min);
-    range.max = String(spec.max);
-    range.step = 'any';
-    range.dataset.param = spec.id;
-    range.setAttribute('aria-label', spec.name || spec.id);
     const num = document.createElement('input');
     num.type = 'number';
     num.className = 'axis-value-input';
@@ -249,21 +196,43 @@ export class FacialPanel {
     num.max = String(spec.max);
     num.step = 'any';
     num.dataset.param = spec.id;
-    const keys = document.createElement('div');
-    keys.className = 'facial-keys';
-    for (const key of [spec.min, spec.default, spec.max].filter((value, index, list) => list.indexOf(value) === index)) {
+    num.setAttribute('aria-label', `${spec.name || spec.id} 数值`);
+    head.append(label, num);
+
+    const range = document.createElement('input');
+    range.id = inputId;
+    range.type = 'range';
+    range.min = String(spec.min);
+    range.max = String(spec.max);
+    range.step = 'any';
+    range.dataset.param = spec.id;
+    range.setAttribute('aria-label', spec.name || spec.id);
+    range.addEventListener('dblclick', () => {
+      this.rig.setManualParams({ [spec.id]: spec.default }, true);
+      this.syncValues();
+    });
+
+    const rawKeys = boundKeys?.size ? [...boundKeys] : [spec.min, spec.default, spec.max];
+    const sortedKeys = [...new Set(rawKeys)].sort((a, b) => a - b);
+    const keyBar = document.createElement('div');
+    keyBar.className = 'nine-keys';
+    const inner = document.createElement('div');
+    const keyButtons = [];
+    for (const key of sortedKeys) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = String(key);
+      button.textContent = String(Math.round(key * 100) / 100 || 0);
       button.dataset.key = String(key);
       button.addEventListener('click', () => {
-        this.rig.setManualParams({ [spec.id]: key });
+        this.rig.setManualParams({ [spec.id]: key }, true);
         this.syncValues();
       });
-      keys.append(button);
+      keyButtons.push({ button, key });
+      inner.append(button);
     }
-    row.append(label, range, num, keys);
-    this.controls.set(spec.id, { spec, range, num });
+    keyBar.append(inner);
+    row.append(head, range, keyBar);
+    this.controls.set(spec.id, { spec, range, num, keyButtons, value: NaN });
     return row;
   }
 
@@ -272,10 +241,15 @@ export class FacialPanel {
     const active = this.rig.effectiveParams();
     for (const [id, control] of this.controls) {
       const value = active[id] ?? control.spec.default;
+      const text = String(Math.round(value * 100) / 100 || 0);
+      if (control.value === value && control.num.value === text) continue;
+      control.value = value;
       if (document.activeElement !== control.range && control.range.value !== String(value)) control.range.value = String(value);
-      if (document.activeElement !== control.num) {
-        const text = String(Math.round(value * 100) / 100 || 0);
-        if (control.num.value !== text) control.num.value = text;
+      const span = control.spec.max - control.spec.min;
+      control.range.style.setProperty('--fill', `${span > 0 ? ((value - control.spec.min) / span) * 100 : 0}%`);
+      if (document.activeElement !== control.num && control.num.value !== text) control.num.value = text;
+      for (const { button, key } of control.keyButtons) {
+        button.classList.toggle('active', Math.abs(key - value) <= 1e-4);
       }
     }
   }
@@ -284,7 +258,7 @@ export class FacialPanel {
     if (!this.snapshot) return;
     const patch = {};
     for (const spec of this.snapshot.parameters.parameters) if (FACE_PARAM_IDS.has(spec.id)) patch[spec.id] = spec.default;
-    this.rig.setManualParams(patch);
+    this.rig.setManualParams(patch, true);
     this.syncValues();
   }
 

@@ -40,9 +40,16 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
 export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
   const { base, source, angleRange } = context;
   const { parts, candidates, boxes } = physicsParts(context, shadows);
-  const scene: PhysicsScene = { canvas: base.canvas, parts, parameters: base.parameters.parameters,
+  const parameters = [...base.parameters.parameters];
+  const scene: PhysicsScene = { canvas: base.canvas, parts, parameters,
     headRoll: { pivot: [base.deformers.axis ?? base.canvas[0] / 2, 0] } };
-  const recipe = validatePhysics({ version: 1, kind: 'physics', groups: groups.map(group => {
+  const fps = base.physics?.fps || 60;
+  const bindings = [...base.parameters.bindings];
+  const physicsGroups = [...base.physics?.groups ?? []];
+  const poses: ReturnType<typeof compilePhysics>['physPoses'] = {};
+  // A later chain in the same edit can use the actual outputs of earlier
+  // chains. Nothing is published until the entire edit has been validated.
+  for (const group of groups) {
     const { id, name = id, primitives } = group;
     if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) || !primitives?.length) throw Error('Expected group id and primitives');
     const { inputs, pendulum } = group;
@@ -50,24 +57,26 @@ export function authorPhysics(context: PhysicsContext, groups: Group[], shadows:
       throw Error(id + ': expected known parameter inputs');
     }
     if (!pendulum?.length || pendulum.some(link => !Number.isFinite(link.gain ?? 1))) throw Error(id + ': invalid pendulum');
-    return { id, name, inputs, pendulum, outputs: [], primitives: primitives.map(p => {
+    const chain = { id, name, inputs, pendulum, outputs: [], primitives: primitives.map(p => {
       const exact = candidates.find(c => c.uuid === p.partId);
       const matches = exact ? [exact] : candidates.filter(c => c.name === p.partId || c.path === p.partId);
       if (matches.length !== 1) throw Error('Unknown or ambiguous physics target: ' + p.partId);
       return { ...p, partId: matches[0].uuid, followShadows: true };
     }) };
-  }) }, scene);
-  const fps = base.physics?.fps || 60;
-  const { physParams, physBindings, physPoses, physicsGroups } = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
+    const recipe = validatePhysics({ version: 1, kind: 'physics', groups: [chain] }, scene);
+    const result = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);
+    parameters.push(...result.physParams);
+    bindings.push(...result.physBindings);
+    physicsGroups.push(...result.physicsGroups);
+    Object.assign(poses, result.physPoses);
+  }
   const forms = new Map(base.forms);
   const id = source.startsWith('forms/') ? source.slice(6, -5) : source;
   const current = forms.get(source) ?? forms.get(id);
   forms.delete(id);
-  forms.set(source, createFormGroup(id, { ...current?.poses, ...physPoses }));
+  forms.set(source, createFormGroup(id, { ...current?.poses, ...poses }));
   const snapshot: StepSnapshot = { ...base, forms,
-    parameters: { ...base.parameters, parameters: [...base.parameters.parameters, ...physParams],
-      bindings: [...base.parameters.bindings, ...physBindings] },
-    physics: { version: 2, kind: 'physics3', fps, ...base.physics,
-      groups: [...base.physics?.groups ?? [], ...physicsGroups] } };
+    parameters: { ...base.parameters, parameters, bindings },
+    physics: { version: 2, kind: 'physics3', fps, ...base.physics, groups: physicsGroups } };
   return snapshot;
 }

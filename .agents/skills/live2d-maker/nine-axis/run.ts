@@ -20,7 +20,7 @@ import { angleScale } from './angles.ts';
 import { beginStep, completeStep, readStep, type ChainStep } from '../shared/step-chain.ts';
 import { readStepSession, writeStepSession } from '../shared/agents/step-session.ts';
 import type { AgentStep, Harness } from '../shared/agents/models.ts';
-import { prepareFinishingStep } from './finishing-step.ts';
+import { prepareFinishingStep, withArtwork } from './finishing-step.ts';
 import { writeHeadRoll } from './roll-step.ts';
 import { prepareHeadPhysics } from './physics-step.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
@@ -45,11 +45,8 @@ import { readOptionalJson } from './internal.ts';
 import { migrateHairDirectory } from './hair-migration.ts';
 import { completeHairRound, hairCallName, isYawRound, hairRounds, readHairState, saveHairPlan } from './hair-progress.ts';
 import { prepareHairRound, prepareHairSnapshot } from './hair-step.ts';
-import { createKritaRigExporter } from '../shared/deformer/materials.ts';
 import { STEP_FILES } from '../shared/deformer/snapshot.js';
-import { kritaRecordFile, SectionKrita } from '../shared/krita/section-krita.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
-import { checkKrita } from '../shared/raster/krita.ts';
 export { requireVideoApi } from '../shared/video.ts';
 
 export const help = `nine-axis — 头部九轴
@@ -337,17 +334,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     }
     return hairRounds.map((id, index) => ({ ...rounds[index], id }));
   };
-  const withArtwork = async (role: AgentStep, injected: Agents | undefined,
-    run: (instance: SectionKrita, exporter: NonNullable<RigToolContext['exporter']>) => Promise<void>) => {
-    const executable = injected ? options.krita ?? '' : (await checkKrita(options.krita ?? '', environment.env)).executable;
-    if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-    const instance = new SectionKrita({ section: directory, krita: executable, env: environment.env,
-      record: join(directory, kritaRecordFile) });
-    try {
-      if (!injected) await instance.reserve(options.signal, progress);
-      await run(instance, dependencies.angleRig?.exporter ?? createKritaRigExporter(task, () => executable, () => {}, instance));
-    } finally { await instance.release(); }
-  };
+  const artwork = { root, task, directory, environment, progress, krita: options.krita, signal: options.signal,
+    exporter: dependencies.angleRig?.exporter };
   const runHair = async () => {
     const initial = await readHairState(hairDirectory);
     const completed = initial?.progress.completed ?? [];
@@ -359,7 +347,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     if (completed.length < hairYawRounds.length) await requireStepInputs(headHairStep, frames, ['left.png']);
     const hair = await prepareHair(initial?.progress.completed.length ? 'resume' : 'start');
     const role = 'nine_axis_head_hair';
-    await withArtwork(role, dependencies.hairAgent, async (instance, exporter) => {
+    await withArtwork({ ...artwork, role, injected: !!dependencies.hairAgent }, async (instance, exporter) => {
       const context: RigToolContext = { ...hair, exporter };
       if (!initial?.plan || extend) await saveHairPlan(hairDirectory, rounds, completed);
       await withStepSession(dependencies.hairAgent ?? agents(), directory, headHairStep, runner => runContinuation({
@@ -403,7 +391,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
     const { context, verify } = await prepareFinishingStep(task, id, 'start');
     const { stepDir } = context;
     const injected = dependencies.finishingAgent;
-    await withArtwork(role, injected, async (instance, exporter) => {
+    await withArtwork({ ...artwork, role, injected: !!injected }, async (instance, exporter) => {
       const scope = { ...context, exporter };
       const contour = role === 'nine_axis_head_accessories'
         ? await contourTools(scope, role, 'left', (await readRig(scope)).canvas) : undefined;

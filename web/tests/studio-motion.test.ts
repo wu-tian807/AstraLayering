@@ -221,7 +221,7 @@ test('mapped follow freezes across interruption and resumes smoothing from the d
   const f = followFixture(t);
   f.input.setVTube({ ParameterSettings: [{
     Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -30, InputRangeUpper: 30,
-    OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 6,
+    OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 24,
   }] });
   f.move(500, 400);
   f.input.tick(0);
@@ -235,4 +235,18 @@ test('mapped follow freezes across interruption and resumes smoothing from the d
   f.move(32, 400);
   f.input.tick(216);
   assert.ok(f.params().ParamAngleX > -10 && f.params().ParamAngleX < before);
+});
+
+test('NineAxisFollow feeds pointer gaze into both EyeLeftX/Y and EyeRightX/Y tracking channels', t => {
+  const f = followFixture(t);
+  f.input.setVTube({
+    ParameterSettings: [
+      { Input: 'EyeLeftX', OutputLive2D: 'ParamEyeBallX', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1, Smoothing: 0 },
+      { Input: 'EyeRightY', OutputLive2D: 'ParamEyeBallY', InputRangeLower: -1, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1, Smoothing: 0 },
+    ],
+  });
+  f.move(968, 24);
+  assert.equal(f.input.tick(16), true);
+  assert.ok(f.params().ParamEyeBallX > 0.7);
+  assert.ok(f.params().ParamEyeBallY > 0.7);
 });

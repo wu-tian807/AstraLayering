@@ -13,18 +13,24 @@ import { prepareWorkspace, workspacePrompt } from '../shared/agents/workspace.ts
 import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge } from '../shared/knowledge.ts';
-import { runContinuation } from '../shared/step-continuation.ts';
+import { runContinuation, saveContinuation, savedContinuation } from '../shared/step-continuation.ts';
 import { checkKrita } from '../shared/raster/krita.ts';
 import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts';
+import { createKritaTool } from '../shared/krita/tool.ts';
+import type { FunctionTool } from '../shared/harness/function-tools.ts';
+import { createFitFormTool, type RigToolContext } from '../shared/tools/rig.ts';
+import { prepareFinishingStep, withArtwork } from '../nine-axis/finishing-step.ts';
+import { seedBodyShading } from './body-poses.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
-import { bodyNineAxisSteps, bodyStepFiles, bodyPhysicsStep, bodyPhysicsFiles } from '../shared/body-nine-axis.ts';
+import { bodyNineAxisSteps, bodyStepFiles, bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyDistanceStep,
+  isNativeBodyStep, nativeBodyFiles, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
 import { createEditDeformerTool } from '../shared/tools/edit_deformer/index.ts';
 import { createViewRigTool } from '../shared/tools/view_rig/index.ts';
 import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
-import { prepareBodyPhysics } from './physics-step.ts';
-import { bodyPhysicsStage } from './physics-stage.ts';
+import { prepareBodyStage } from './physics-step.ts';
+import { bodyModels, firstBodyStage } from './physics-stage.ts';
 import type { RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { resolveBodyInput, type BodyInput } from './materials.ts';
 import { defaultBodyScale, prepareBodyNeutral, type BodyScale } from './preparation.ts';
@@ -43,7 +49,12 @@ import { acquireBodyPlanLock } from './plan-runner-lock.ts';
 export const help = `body-nine-axis — 身体九轴
 pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝对运行根目录>]
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--dry-run]
-step01_body-physics：继承头部 Step09，制作身体三轴共用的物理。
+step01_body-y：身体起落、屈膝和全身随动。
+step02_body-x：身体转身和必要的 XY 四角修形。
+step03_body-z：身体侧倾和承重。
+step04_body-shading：在独立画稿上制作下蹲接地阴影，按需修补露底和姿态明暗。
+step05_body-physics：头身惯性、三轴交叉响应和末梢物理。
+step06_body-distance：独立前倾与后仰。
 旧版流程：
 step01_preparation：从上游最新 KRA 整理身体、脖子、衣物图层 UUID、原始范围、投影关系、虚拟 head_mount 与解剖参考线，不导出像素、不复制 KRA。
 step02_body-y：在准备好的模型上标定骨架，求解并检验身体 Y 轴。
@@ -55,16 +66,23 @@ step06_body-lean：在累计身体 X、Y、Z 模型上制作独立前后迫近�
 
 const outputSchema = { type: 'object', properties: { error: { type: ['string', 'null'] } }, required: ['error'], additionalProperties: false };
 
-async function checkAgentResult(name: string, result: AgentResult) {
-  const error = await asCheck('bad-result', () => {
+const directionSchema = { ...outputSchema, properties: { ...outputSchema.properties,
+  reverseX: { type: 'boolean' }, reverseZ: { type: 'boolean' },
+}, required: ['error', 'reverseX', 'reverseZ'] };
+
+async function checkAgentResult(name: string, result: AgentResult, schema = outputSchema) {
+  const response = await asCheck('bad-result', () => {
     const response = JSON.parse(result.text);
-    if (!response || typeof response !== 'object' || Object.keys(response).length !== 1 ||
+    if (!response || typeof response !== 'object' || Object.keys(response).length !== schema.required.length ||
+        schema.required.some(key => key !== 'error' && typeof response[key] !== 'boolean') ||
         !Object.hasOwn(response, 'error') || (response.error !== null && typeof response.error !== 'string')) {
-      throw Error('结果须为 {"error":null} 或 {"error":"原因"}');
+      throw Error('请按结果格式返回 ' + schema.required.join('、'));
     }
-    return response.error;
+    return response;
   });
+  const { error } = response;
   if (error !== null) throw agentOutcomeError(`${name}：${error || '返回了空错误原因'}`, result);
+  return response;
 }
 
 export type BodyNineAxisOptions = {
@@ -90,7 +108,7 @@ export type BodyNineAxisDependencies = {
 const exists = (path: string) => access(path).then(() => true, () => false);
 
 export async function bodyStepDeliveries(directory: string, id: string): Promise<string[]> {
-  if (id === bodyPhysicsStep) return bodyPhysicsFiles.map(file => join(directory, id, file));
+  if (isNativeBodyStep(id)) return nativeBodyFiles[id].map(file => join(directory, id, file));
   return Object.hasOwn(bodyStepFiles, id)
     ? bodyStepFiles[id as keyof typeof bodyStepFiles].map(file => join(directory, id, file)) : [];
 }
@@ -110,10 +128,12 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
   const task = taskDirectory(options.name, root);
   const directory = join(task, 'body-nine-axis');
   const endpoints = [selection?.fromStep, selection?.toStep];
-  const native = endpoints.includes(bodyPhysicsStep) || (endpoints.every(id => !id || id === 'step01')
-    && await exists(join(task, bodyPhysicsStage.previous!.path)));
-  const range = resolveStepRange(native ? [bodyPhysicsStep] : bodyNineAxisSteps, selection);
-  const steps = native ? [{ number: 1, id: bodyPhysicsStep, requiredFiles: bodyPhysicsFiles }]
+  const native = endpoints.some(id => id && isNativeBodyStep(id)) ||
+    (endpoints.every(id => !id || bodyModels.ids.some(step => step.startsWith(id + '_'))) &&
+      (await exists(join(task, firstBodyStage.path)) ||
+        (!await exists(join(directory, bodyNineAxisSteps[0])) && await exists(join(task, firstBodyStage.previous!.path)))));
+  const range = resolveStepRange(native ? bodyModels.ids : bodyNineAxisSteps, selection);
+  const steps = native ? bodyModels.ids.map((id, i) => ({ number: i + 1, id, requiredFiles: nativeBodyFiles[id] }))
     : bodyNineAxisSteps.map((id, i) => ({ number: i + 1, note: id.slice(7), requiredFiles: bodyStepFiles[id] }));
   const scale = defaultBodyScale();
   const environment = dependencies.environment ?? loadWorkflowEnvironment();
@@ -170,29 +190,75 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     } finally { await session?.close(); }
   };
 
-  const runBodyPhysics = async (output: string) => {
-    const knowledge = know(bodyPhysicsStep);
-    const prompt = knowledge.render('main', {}, { taskRoot: task }).trim();
-    if (options.dryRun) return `[dry-run] body-nine-axis/${bodyPhysicsStep}\n${prompt}`;
-    const role = 'body_nine_axis_physics';
-    if (!dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-    const { context, verify } = await prepareBodyPhysics(task, {
-      krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
-    });
-    const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
-    const tools = knowledge.tools('main', [createEditPhysicsTool(context), createInspectRigTool(context),
-      createViewRigTool(context), createEditFormTool(context), createEditDeformerTool(context),
-      createBitmapTool(directory, join(output, 'observations'))]);
-    await withStepSession(bodyPhysicsStep, agents => checkedTurn({
-      agents, signal: options.signal, records: join(output, 'checks'),
-      task: { step: role, name: '身体物理', cwd: directory, outputDirectory: output, outputSchema,
-        tools, prompt: workspacePrompt(prompt, paths), shell: false },
-      async check(result) {
-        await checkAgentResult('身体物理', result);
-        await asCheck('invalid-output', verify);
-      },
-    }));
-    return 'body-nine-axis/' + bodyPhysicsStep + ' 已完成：身体物理';
+  const runNative = async (id: NativeBodyStep, output: string) => {
+    const knowledge = know(id);
+    const checkpoint = join(output, '.rounds.json');
+    const saved = await savedContinuation(checkpoint);
+    const plan = saved ?? { version: 1 as const, rounds: knowledge.rounds('main'), completed: [] as string[] };
+    const prompt = (round: typeof plan.rounds[number]) => knowledge.render('main', {}, { taskRoot: task, round }).trim();
+    if (options.dryRun) return plan.rounds.slice(plan.completed.length)
+      .map(round => `[dry-run] body-nine-axis/${id} · ${round.id}\n${prompt(round)}`).join('\n');
+    const [role, name] = ({
+      [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
+      [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
+      [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
+      [bodyShadingStep]: ['body_nine_axis_shading', '接地阴影与身体明暗'],
+      [bodyPhysicsStep]: ['body_nine_axis_physics', '身体物理'],
+      [bodyDistanceStep]: ['body_nine_axis_distance', '身体前倾'],
+    } as const)[id];
+    const done = 'body-nine-axis/' + id + ' 已完成：' + name;
+    const pending = plan.completed.length < plan.rounds.length;
+    const author = async (context: RigToolContext, verify: Awaited<ReturnType<typeof prepareBodyStage>>['verify'],
+      specific: FunctionTool[]) => {
+      if (!pending) {
+        await verify();
+        return;
+      }
+      if (!saved && plan.rounds.length > 1) await saveContinuation(checkpoint, plan);
+      const paths = await prepareWorkspace({ cwd: directory, outputDirectory: output }, directory);
+      const tools = knowledge.tools('main', [...specific, createInspectRigTool(context),
+        createViewRigTool(context), createEditFormTool(context), createEditDeformerTool(context),
+        createBitmapTool(directory, join(output, 'observations'))]);
+      await withStepSession(id, agents => runContinuation({
+        ...plan, signal: options.signal,
+        async run(round, { first, last }) {
+          const chooseDirection = last && id === bodyPhysicsStep;
+          const schema = chooseDirection ? directionSchema : outputSchema;
+          await checkedTurn({
+            agents, signal: options.signal, records: join(output, 'checks', round.id),
+            task: { step: role, name: first ? name : name + ' · 自查', cwd: directory, outputDirectory: output,
+              outputSchema: schema,
+              tools, prompt: workspacePrompt(prompt(round), paths), shell: id === bodyShadingStep,
+              resumeContext: first ? undefined : prompt(plan.rounds[0]) },
+            async check(result) {
+              const response = await checkAgentResult(name, result, schema);
+              await asCheck('invalid-output', () => verify(last, chooseDirection ? response : undefined));
+            },
+          });
+        },
+        async commit(round) {
+          if (plan.rounds.length === 1) return;
+          plan.completed.push(round.id);
+          await saveContinuation(checkpoint, plan);
+        },
+      }));
+    };
+    if (id === bodyShadingStep) {
+      const { context, verify } = await prepareFinishingStep(task, { stage: bodyModels.stage(id), initial: seedBodyShading }, 'start');
+      await withArtwork({ root, task, directory, environment, progress, role, injected: !!dependencies.agents,
+        krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, signal: options.signal, exporter: dependencies.rig?.exporter },
+      async (instance, exporter) => {
+        const scope = { ...context, exporter };
+        await author(scope, verify, [createKritaTool(instance, task), createFitFormTool(scope)]);
+      });
+    } else {
+      if (pending && !dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+      const { context, verify } = await prepareBodyStage(task, id, {
+        krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
+      });
+      await author(context, verify, id === bodyPhysicsStep || id === bodyDistanceStep ? [createEditPhysicsTool(context)] : []);
+    }
+    return done;
   };
 
   let releaseBodyPlan: (() => Promise<void>) | undefined;
@@ -393,7 +459,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       },
       step: async (step, status) => {
         if (status === 'completed') return;
-        if (step.id === bodyPhysicsStep) return async () => { summary = await runBodyPhysics(step.directory); };
+        const id = step.id;
+        if (isNativeBodyStep(id)) return async () => { summary = [summary, await runNative(id, step.directory)].filter(Boolean).join('\n'); };
         if (step.id === bodyYStep) return async () => { summary = [summary, await runBodyY(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === bodyPlanStep) return async () => { summary = [summary, await runBodyPlan(step.directory)].filter(Boolean).join('\n'); };
         if (step.id === bodyXStep || step.id === bodyZStep) {

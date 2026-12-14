@@ -13,7 +13,7 @@ import { stepContentVersion } from '../../facial-rig/preparation.ts';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { prepareRigPoses } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
-import { standardParameterGroups } from '../export-cubism.ts';
+import { lowerModelForMoc3V5, standardParameterGroups } from '../export-cubism.ts';
 
 const shift = (x: number): NodePoseForm => ({ cols: 1, rows: 1, points: [[x, 0], [64 + x, 0], [x, 64], [64 + x, 64]] });
 
@@ -162,4 +162,117 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   const stale = await readCubismSources(root, run);
   assert.ok(stale.diagnostics.some(diagnostic => diagnostic.code === 'FACIAL_RIG_STALE'));
   assert.equal(stale.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false);
+});
+
+test('prepareRigPoses splits independent facial/head/body grids into parent warps and skips hidden meshes', () => {
+  const eyeUuid = randomUUID(), refUuid = randomUUID();
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${eyeUuid}}" name="eye_left/sclera" nodetype="paintlayer" visible="1"/>
+    <layer uuid="{${refUuid}}" name="eye_left/ref" nodetype="paintlayer" visible="0"/>
+  </layers></IMAGE></DOC>`;
+  const flatPts = (dy: number): [number, number][] => [[0, dy], [64, dy], [0, 64 + dy], [64, 64 + dy]];
+  const catalog = parseRigCatalog(xml);
+  for (const l of catalog.layers) l.bbox = [0, 0, 64, 64];
+  const bodyWarp = 'BodyWarp';
+  const snapshot: StepSnapshot = {
+    ...catalog,
+    deformers: {
+      version: 3, kind: 'deformer-tree', axis: 32,
+      deformers: [{ id: bodyWarp, name: 'Body', kind: 'warp', parent: null, bbox: [0, 0, 64, 64] }],
+      parents: { [eyeUuid]: bodyWarp, [refUuid]: bodyWarp },
+      layerOverrides: {},
+    },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+        { id: 'ParamAngleY', min: -30, max: 30, default: 0 },
+        { id: 'ParamBodyAngleX', min: -10, max: 10, default: 0 },
+        { id: 'ParamBodyAngleY', min: -10, max: 10, default: 0 },
+        { id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 },
+        { id: 'ParamEyeLSmile', min: 0, max: 1, default: 0.5 },
+      ],
+      bindings: [
+        {
+          id: 'headXY', source: 'head', mode: 'primary',
+          axes: [
+            { parameterId: 'ParamAngleX', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp' },
+            { parameterId: 'ParamAngleY', keys: [-30, 0, 30], interpolation: 'linear', outOfRange: 'clamp' },
+          ],
+          keyforms: Object.fromEntries([0, 1, 2].flatMap(i => [0, 1, 2].map(j => [`${i},${j}`, i === 1 && j === 1 ? 'rest' : 'shift']))),
+        },
+        {
+          id: 'bodyXY', source: 'body', mode: 'primary',
+          axes: [
+            { parameterId: 'ParamBodyAngleX', keys: [-10, 0, 10], interpolation: 'linear', outOfRange: 'clamp' },
+            { parameterId: 'ParamBodyAngleY', keys: [-10, 0, 10], interpolation: 'linear', outOfRange: 'clamp' },
+          ],
+          keyforms: Object.fromEntries([0, 1, 2].flatMap(i => [0, 1, 2].map(j => [`${i},${j}`, i === 1 && j === 1 ? 'rest' : 'shift']))),
+        },
+        {
+          id: 'eye-open-smile', source: 'eye', mode: 'blend',
+          axes: [
+            { parameterId: 'ParamEyeLOpen', keys: [0, 0.5, 1], interpolation: 'linear', outOfRange: 'clamp' },
+            { parameterId: 'ParamEyeLSmile', keys: [0, 0.5, 1], interpolation: 'linear', outOfRange: 'clamp' },
+          ],
+          keyforms: Object.fromEntries([0, 1, 2].flatMap(i => [0, 1, 2].map(j => [`${i},${j}`, i === 0 ? 'closed' : i === 2 && j === 2 ? 'smile' : 'rest']))),
+        },
+      ],
+    },
+    forms: new Map([
+      ['head', { version: 1 as const, kind: 'form-group' as const, id: 'head', poses: { shift: { [eyeUuid]: { cols: 1, rows: 1, points: flatPts(2) }, [refUuid]: { cols: 1, rows: 1, points: flatPts(2) } } } as Record<string, Record<string, NodePoseForm>> }],
+      ['body', { version: 1 as const, kind: 'form-group' as const, id: 'body', poses: { shift: { [bodyWarp]: { cols: 1, rows: 1, points: flatPts(1) } } } as Record<string, Record<string, NodePoseForm>> }],
+      ['eye', { version: 1 as const, kind: 'form-group' as const, id: 'eye', poses: {
+        closed: { [eyeUuid]: { cols: 1, rows: 1, points: flatPts(4), opacity: 0 }, [refUuid]: { cols: 1, rows: 1, points: flatPts(4) } },
+        smile: { [eyeUuid]: { cols: 1, rows: 1, points: flatPts(-1) }, [refUuid]: { cols: 1, rows: 1, points: flatPts(-1) } },
+      } as Record<string, Record<string, NodePoseForm>> }],
+    ]),
+  };
+  const poses = prepareRigPoses(snapshot, [], 'hybrid');
+  const makeTarget = (id: string, name: string, hidden: boolean) => ({
+    mesh: {
+      id, runtimeId: `ArtMesh_${id.slice(0, 8)}`, name, assetId: id, partId: 'p', parentId: '',
+      drawOrder: 500, opacity: 1, blend: 'normal' as const, clipBy: [], invertMask: false,
+      vertices: [], uvs: [], triangles: [], axes: [], forms: [], morphs: [],
+    },
+    bounds: [0, 0, 64, 64] as [number, number, number, number],
+    paintBounds: [0, 0, 64, 64] as [number, number, number, number],
+    hidden, groupMask: false,
+  });
+  const eyeTarget = makeTarget(eyeUuid, 'eye_left/sclera', false);
+  const refTarget = makeTarget(refUuid, 'eye_left/ref', true);
+  poses.bake(new Map([[eyeUuid, eyeTarget], [refUuid, refTarget]]), true);
+
+  assert.equal(eyeTarget.mesh.forms.length, 9, 'appearance component (ParamEyeLOpen x ParamEyeLSmile) stays on ArtMesh');
+  assert.equal(poses.deformers.length, 2, 'headXY and bodyXY each split into independent parent Warp deformers');
+  assert.equal(poses.deformers[0].name.includes('ParamBodyAngleX'), true, 'outer ancestor body deformer wraps inner head deformer');
+  assert.equal(refTarget.mesh.forms.length, 0, 'hidden layers skip keyform baking');
+});
+
+test('lowerModelForMoc3V5 lowers inheritAlpha shadow groups into clipBy and clears Cubism 5.3 offscreens/rawBlend', () => {
+  const model: any = {
+    parts: [
+      { id: 'group-legs', parent_id: '' },
+      { id: 'group-eye', parent_id: '' },
+    ],
+    offscreens: [
+      { id: 'off-legs', part_id: 'group-legs', masks: [] },
+      { id: 'off-eye', part_id: 'group-eye', masks: ['eye-mask'] },
+    ],
+    meshes: [
+      { id: 'leg-l', partId: 'group-legs', drawOrder: 10, opacity: 1, blend: 'normal', clipBy: [] },
+      { id: 'leg-r', partId: 'group-legs', drawOrder: 11, opacity: 1, blend: 'normal', clipBy: [] },
+      { id: 'leg-shadow', partId: 'group-legs', drawOrder: 12, opacity: 0.7, blend: 'multiplicative', rawBlend: 258, clipBy: [] },
+      { id: 'eye-mask', partId: 'group-eye', drawOrder: 20, opacity: 0, blend: 'normal', clipBy: [] },
+      { id: 'eye-iris', partId: 'group-eye', drawOrder: 21, opacity: 1, blend: 'normal', clipBy: [] },
+    ],
+  };
+  lowerModelForMoc3V5(model);
+  assert.deepEqual(model.offscreens, []);
+  const shadow = model.meshes.find((m: any) => m.id === 'leg-shadow');
+  assert.deepEqual(shadow.clipBy, ['leg-l', 'leg-r'], 'inheritAlpha shadow clips to earlier base siblings in its group');
+  assert.equal(shadow.blend, 'multiplicative', 'native multiplicative blend preserved');
+  assert.equal(shadow.rawBlend, undefined, 'Cubism 5.3 rawBlend tag stripped');
+  const iris = model.meshes.find((m: any) => m.id === 'eye-iris');
+  assert.deepEqual(iris.clipBy, ['eye-mask'], 'explicit offscreen mask propagates to descendant ArtMesh');
 });

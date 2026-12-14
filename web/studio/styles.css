@@ -988,8 +988,15 @@ dialog select {
 }
 .workspace-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
 .workspace-tabs button { grid-column: span 2; padding: 7px 4px; }
-.workspace-tabs [data-workspace$="nine-axis"],
-.workspace-tabs [data-workspace="rig"] { grid-column: span 3; }
+.workspace-tabs [data-workspace$="nine-axis"] { grid-column: span 3; }
+.workspace-tabs [data-workspace="rig"], .workspace-tabs [data-workspace="facial"] { grid-column: span 3; }
+#body-mode, #body-switches { display: flex; gap: 5px; }
+#body-mode button, #body-switches button { flex: 1; padding: 7px 2px; font-size: 12px; }
+#body-guide { margin: 10px 0; line-height: 1.6; font-size: 12px; }
+#body-controls [aria-pressed="true"] { color: #e9f0ff; border-color: #849ac9; background: #414b66; }
+#body-controls .body-row { display: grid; grid-template-columns: 64px 1fr 38px; gap: 5px; align-items: center; margin: 10px 0; font-size: 12px; }
+#body-controls input[type=range] { --fill: 0%; height: 16px; background-size: 100% 4px; background-position: center; background-repeat: no-repeat; min-width: 0; }
+#body-controls output { text-align: right; font-variant-numeric: tabular-nums; }
 #physics-workspace > p { margin: 10px 16px 0; }
 #physics-controls .panel { padding-block: 12px; }
 #physics-controls .panel-heading { padding: 0; border: 0; }
@@ -1147,7 +1154,7 @@ dialog select {
 .rig-param-row + .rig-param-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .rig-param-heading { display: grid; grid-template-columns: minmax(0,1fr) 4.5rem; gap: 8px; align-items: center; }
 .rig-param-heading label { min-width: 0; overflow-wrap: anywhere; }
-.rig-param-row > input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+.rig-param-row > input[type="range"] { --fill: 0%; width: 100%; min-width: 0; margin: 0; height: 16px; background-size: 100% 4px; background-position: center; background-repeat: no-repeat; }
 .rig-param-row .nine-keys { margin: 0; }
 .param-chip.chip-face { background: rgba(14, 116, 144, .16); color: #0e7490; }
 .rig-tree { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
@@ -1165,14 +1172,7 @@ dialog select {
 .head-visibility-btn.active { background: #414b66; border-color: #657aa5; color: #e9f0ff; }
 .head-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }
 
-/* Facial workspace: grouped sliders, quick acceptance actions and inspection presets */
-.facial-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.facial-actions button { padding: 5px 9px; border-radius: 5px; font-size: 12px; }
-.facial-group { margin-top: 10px; }
-.facial-group h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
-.facial-param-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; padding: 5px 0; border-top: 1px solid rgba(128,128,128,.14); }
-.facial-param-row .facial-param-name { font-size: 12px; }
-.facial-param-row input[type="range"] { grid-column: 1 / -1; width: 100%; }
-.facial-param-row .axis-value-input { width: 56px; }
-.facial-keys { grid-column: 1 / -1; display: flex; gap: 4px; }
-.facial-keys button { min-width: 38px; padding: 2px 6px; font-size: 11px; }
+/* Facial workspace: grouped parameter sliders using unified .rig-param-row controls */
+.facial-group { margin-top: 12px; }
+.facial-group:first-child { margin-top: 0; }
+.facial-group h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; }

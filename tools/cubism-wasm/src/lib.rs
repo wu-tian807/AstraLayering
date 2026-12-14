@@ -84,6 +84,7 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
     if !payload.is_empty() {
         return Err("unexpected texture bytes".into());
     }
+    let has_offscreens = !model.offscreens.is_empty();
     let model = convert::convert(model)?;
     let mut diagnostics = match format {
         Format::Cmo3 => zipzi_cmo3::inspect_export(&model).map_err(|error| error.to_string())?.diagnostics,
@@ -116,7 +117,12 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
             Ok((json!({ "diagnostics": artifact.report.diagnostics }), artifact.bytes))
         }
         Format::Moc3 => {
-            let artifact = zipzi_moc3::encode_moc3_with_version(&model, zipzi_moc3::Moc3ExportVersion::V53)
+            let version = if has_offscreens {
+                zipzi_moc3::Moc3ExportVersion::V53
+            } else {
+                zipzi_moc3::Moc3ExportVersion::V50
+            };
+            let artifact = zipzi_moc3::encode_moc3_with_version(&model, version)
                 .map_err(convert::describe)?;
             Ok((json!({ "diagnostics": diagnostics, "model3": artifact.model3_json, "textures": artifact.textures }),
                 artifact.bytes))

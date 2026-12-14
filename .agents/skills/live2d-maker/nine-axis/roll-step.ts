@@ -50,7 +50,7 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
     },
     vtube: { ...vtube, ParameterSettings: [...(vtube?.ParameterSettings ?? []), {
       Input: 'FaceAngleZ', OutputLive2D: parameterId, InputRangeLower: -limit, InputRangeUpper: limit,
-      OutputRangeLower: -limit, OutputRangeUpper: limit, ClampOutput: true, Smoothing: 0,
+      OutputRangeLower: -limit, OutputRangeUpper: limit, ClampOutput: true, Smoothing: 30,
     }] },
   });
 }

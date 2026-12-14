@@ -3,7 +3,7 @@ import type { ParameterDocument, VTubeDocument } from './types.js';
 type Values = Record<string, number>;
 interface MapperOptions { parameterDoc?: ParameterDocument }
 export interface VTubeMapOptions {
-  /** Seconds since the last sample. Smoothing uses tau = Smoothing / 60 seconds. */
+  /** Seconds since the last sample. Smoothing uses tau = Smoothing / 240 seconds (VTS 0–100 scale). */
   dt?: number;
   baseParams?: Values;
   blink?: number;

@@ -5,7 +5,7 @@ import { isPromptRounds, type PromptRound } from './prompt-rounds.ts';
 type Continuation = { version: 1; rounds: readonly PromptRound[]; completed: string[] };
 type RunRound<Round extends PromptRound = PromptRound> = (round: Round, position: { first: boolean; last: boolean }) => Promise<void>;
 
-async function savedContinuation(path: string): Promise<Continuation | undefined> {
+export async function savedContinuation(path: string): Promise<Continuation | undefined> {
   let value;
   try { value = JSON.parse(await readFile(path, 'utf8')); }
   catch (error) {
@@ -24,7 +24,7 @@ export function continuationPrefix(rounds: readonly { id: string }[], completed:
   return completed.length <= rounds.length && completed.every((id, index) => id === rounds[index].id);
 }
 
-async function saveContinuation(path: string, state: Continuation): Promise<void> {
+export async function saveContinuation(path: string, state: Continuation): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, JSON.stringify(state, null, 2) + '\n');

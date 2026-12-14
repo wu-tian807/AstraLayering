@@ -174,7 +174,7 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
- if(data.sections[7]?.states?.['step01_body-physics'])sectionSteps[7]=structuredClone(nativeBodySteps);
+ if(data.sections[7]?.states?.['step01_body-y'])sectionSteps[7]=structuredClone(nativeBodySteps);
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
