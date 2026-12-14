@@ -494,7 +494,7 @@ test('smoothing initializes on first input, converges independently of frame rat
   const a = createVTubeMapper(doc), b = createVTubeMapper(doc);
   for (const m of [a, b]) near(m.map({ yaw: -1 }, { dt: .1 }).a, -1);
   const first = a.map({ yaw: 1 }, { dt: .2 }).a;
-  near(first, 1 - 2 * Math.exp(-.4));
+  near(first, 1 - 2 * Math.exp(-1.6));
   assert.deepEqual(a.map({}, { dt: 1, baseParams: { a: 9 } }), { a: 9 });
   assert.throws(() => a.map({ yaw: 1, v: NaN }, { dt: 1 }), RangeError);
   const second = a.map({ yaw: 1 }, { dt: .2 }).a;

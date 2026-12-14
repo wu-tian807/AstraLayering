@@ -297,6 +297,7 @@ function updateStudio(time) {
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
   if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
+  if (posed && !$('#facial-workspace').hidden) facial?.syncValues();
   if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
   if (followInput.pending || cameraFocus.moving || physics.ticking) wakeStudio();

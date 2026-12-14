@@ -479,6 +479,7 @@ export class RigPanel {
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
       this.baseParams[id] = Math.max(spec.min, Math.min(spec.max, value));
+      if (this.mappedParams && id in this.mappedParams) delete this.mappedParams[id];
     }
     this.manualPoseChanged?.();
     this.syncControlValues();
@@ -555,8 +556,11 @@ export class RigPanel {
       if (ctrl.value === val && ctrl.num.value === formatValue(val)) continue;
       ctrl.value = val;
       ctrl.range.value = String(val);
+      const span = ctrl.spec.max - ctrl.spec.min;
+      ctrl.range.style.setProperty('--fill', `${span > 0 ? ((val - ctrl.spec.min) / span) * 100 : 0}%`);
       if (ctrl.headRange) {
         ctrl.headRange.value = String(val);
+        ctrl.headRange.style.setProperty('--fill', `${span > 0 ? ((val - ctrl.spec.min) / span) * 100 : 0}%`);
         ctrl.headValue.textContent = formatValue(val);
       }
       if (document.activeElement !== ctrl.num) ctrl.num.value = formatValue(val);
