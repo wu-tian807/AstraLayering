@@ -67,7 +67,7 @@ for (const [section, upstream, depth, reviewStep, steps, runWorkflow] of [
       calls++;
       assert.ok(isReview(request));
       assert.equal(request.threadId, undefined);
-      assert.equal(request.model, 'gpt-6.2-sol');
+      assert.equal(request.model, 'gpt-6.3-astra');
       assert.equal(request.effort, 'high');
       assert.ok(!/\{\w+\}/.test(request.prompt));
       await readFile(join(f.output, 'step01/.running'));
