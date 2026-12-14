@@ -64,14 +64,16 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      if (step !== 'facial-rig/step06_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
+      if ((step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
+        || !await sourceFile(root, posix.join(step, '.completed'))) return false;
       const source = await facialSource(root);
       if (!source) {
         staleFacial = true;
         return false;
       }
       const upstream = await officialUpstream();
-      if (upstream === undefined || source.step !== upstream || source.document !== await resolveStepKraPath(root, upstream)
+      const upstreamDoc = source.upstreamDocument ?? source.document;
+      if (upstream === undefined || source.step !== upstream || upstreamDoc !== await resolveStepKraPath(root, upstream)
         || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, source.document))) {
         staleFacial = true;
         return false;
@@ -80,8 +82,9 @@ export async function readCubismSources(root: string, run: TaskRun) {
       let previous: string | undefined;
       for (const id of facialRigSteps) {
         const current = posix.join('facial-rig', id);
+        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step03_preparation';
         const reusable = await sourceFile(root, posix.join(current, '.completed'))
-          && (!previous || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous));
+          && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
         if (!reusable) {
           staleFacial = true;
           return false;

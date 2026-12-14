@@ -97,16 +97,16 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   };
   await saveStepSnapshot(root, sourceStep, base);
 
-  // 半成品：step02 已写参数但尚未通过 step06 验收。
-  const midStep = 'facial-rig/step02_eyes';
+  // 半成品：step04 已写参数但尚未通过 step08 验收。
+  const midStep = 'facial-rig/step04_eyes';
   await saveStepSnapshot(root, midStep, {
     ...base,
     parameters: { ...base.parameters, parameters: [...base.parameters.parameters,
       { id: 'ParamEyeLOpen', min: 0, max: 1, default: 1 }] },
   });
   await writeFile(join(root, midStep, '.completed'), '');
-  await mkdir(join(root, 'facial-rig/step01_preparation'), { recursive: true });
-  await writeFile(join(root, 'facial-rig/step01_preparation/source.json'), JSON.stringify({
+  await mkdir(join(root, 'facial-rig/step03_preparation'), { recursive: true });
+  await writeFile(join(root, 'facial-rig/step03_preparation/source.json'), JSON.stringify({
     version: 1, step: sourceStep, document: `${sourceStep}/character.kra`, canvas: [64, 64], preparedAt: '',
   }));
 
@@ -119,8 +119,8 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   assert.equal(mid.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false, '半成品不能抢占导出源');
   assert.ok(mid.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'));
 
-  // step06 验收完成后才作为正式来源。
-  const finalStep = 'facial-rig/step06_verify';
+  // step08 验收完成后才作为正式来源。
+  const finalStep = 'facial-rig/step08_verify';
   await saveStepSnapshot(root, finalStep, {
     ...base,
     parameters: { ...base.parameters, parameters: [...base.parameters.parameters,
@@ -129,10 +129,10 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   await writeFile(join(root, finalStep, '.completed'), '');
   const done = await readCubismSources(root, run);
   assert.equal(done.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), true, '验收完成的五官快照进入导出');
-  assert.ok(done.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'), '仍使用 step01 记录的上游 KRA');
+  assert.ok(done.document.replaceAll('\\', '/').endsWith('nine-axis/step01_model/character.kra'), '仍使用 step03 记录的上游 KRA');
 
   const document = `${sourceStep}/character.kra`;
-  const provenance = join(root, 'facial-rig/step01_preparation/source.json');
+  const provenance = join(root, 'facial-rig/step03_preparation/source.json');
   await rm(provenance);
   for (const invalid of [undefined, '{']) {
     if (invalid) await writeFile(provenance, invalid);
@@ -140,15 +140,16 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
     assert.ok(fallback.diagnostics.some(item => item.code === 'FACIAL_RIG_STALE'));
     assert.ok(!fallback.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'));
   }
-  await writeFile(join(root, 'facial-rig/step01_preparation/source.json'), JSON.stringify({
+  await writeFile(join(root, 'facial-rig/step03_preparation/source.json'), JSON.stringify({
     version: 1, step: sourceStep, document, inputVersion: await stepContentVersion(root, sourceStep, document),
   }));
   let previous: string | undefined;
   for (const id of facialRigSteps) {
     const step = `facial-rig/${id}`;
+    await mkdir(join(root, step), { recursive: true });
     if (step !== midStep && step !== finalStep) await saveStepSnapshot(root, step, base);
     await writeFile(join(root, step, '.completed'), '');
-    if (previous) await writeFile(join(root, step, 'inheritance.json'), JSON.stringify({
+    if (previous && id !== 'step02_clean-overlays' && id !== 'step03_preparation') await writeFile(join(root, step, 'inheritance.json'), JSON.stringify({
       version: await stepContentVersion(root, previous), artwork: document,
     }));
     previous = step;

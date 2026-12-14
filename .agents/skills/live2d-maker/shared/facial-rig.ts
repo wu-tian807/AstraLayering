@@ -10,14 +10,16 @@ export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
   gaze: ['eye-ball-x', 'eye-ball-y'],
 };
 
-/** 五官绑定的步骤顺序：准备、眼、眉、嘴、笑眼、验收。 */
+/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、参数准备、眼、眉、嘴、笑眼、验收。 */
 export const facialRigSteps = [
-  'step01_preparation',
-  'step02_eyes',
-  'step03_brows',
-  'step04_mouth',
-  'step05_smile',
-  'step06_verify',
+  'step01_artwork',
+  'step02_clean-overlays',
+  'step03_preparation',
+  'step04_eyes',
+  'step05_brows',
+  'step06_mouth',
+  'step07_smile',
+  'step08_verify',
 ] as const;
 export type FacialRigStep = typeof facialRigSteps[number];
 
@@ -53,7 +55,27 @@ export const facialFormGroups = {
   browLeft: 'facial-brow-left',
   browRight: 'facial-brow-right',
   mouth: 'facial-mouth',
+  specialOverlays: 'facial-special-overlays',
 } as const;
+
+/** 基础五官准备阶段识别并默认隐藏的特殊表情图案类别（不含原画常驻底妆腮红）。 */
+export type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'symbol';
+
+export type FacialSpecialSpec = {
+  kind: FacialSpecialKind;
+  parameterId: string;
+  name: string;
+};
+
+export const facialSpecialSpecs: Readonly<Record<FacialSpecialKind, FacialSpecialSpec>> = {
+  blush: { kind: 'blush', parameterId: 'ParamFacialBlush', name: '脸红显隐' },
+  tear: { kind: 'tear', parameterId: 'ParamFacialTear', name: '眼泪显隐' },
+  sweat: { kind: 'sweat', parameterId: 'ParamFacialSweat', name: '汗滴显隐' },
+  anger: { kind: 'anger', parameterId: 'ParamFacialAnger', name: '生气符号显隐' },
+  gloom: { kind: 'gloom', parameterId: 'ParamFacialGloom', name: '黑脸阴影显隐' },
+  specialEye: { kind: 'specialEye', parameterId: 'ParamFacialSpecialEye', name: '特殊眼符号显隐' },
+  symbol: { kind: 'symbol', parameterId: 'ParamFacialSymbol', name: '表情符号显隐' },
+};
 
 /** 一条顺应 Cubism 叠加语义的 blend 绑定定义。 */
 export type FacialBindingPlan = {
@@ -267,6 +289,78 @@ export function seedFacialRig(upstream: StepSnapshot, mouthRest = facialMouthRes
     ...upstream,
     forms,
     parameters: { ...upstream.parameters, parameters: [...upstream.parameters.parameters, ...addedSpecs], bindings },
+  });
+}
+
+/**
+ * 为原画中已存在的特殊表情图案（脸红、眼泪、汗滴、生气、黑脸、特殊眼符号等）
+ * 建立 0..1 显隐开关参数与默认隐藏（default=0 -> opacity: 0）的 blend 绑定。
+ * 没有特殊表情图案时原样返回快照；重复执行幂等。
+ */
+export function seedFacialSpecialOverlays(
+  snapshot: StepSnapshot,
+  overlays: readonly { uuid: string; kind: FacialSpecialKind }[],
+): StepSnapshot {
+  if (!overlays.length) return snapshot;
+  const byKind = new Map<FacialSpecialKind, string[]>();
+  for (const overlay of overlays) {
+    const list = byKind.get(overlay.kind) ?? [];
+    if (!list.includes(overlay.uuid)) list.push(overlay.uuid);
+    byKind.set(overlay.kind, list);
+  }
+
+  const existingSpecs = new Map(snapshot.parameters.parameters.map(spec => [spec.id, spec]));
+  const addedSpecs: ParameterSpec[] = [];
+  const bindings: ParameterBinding[] = [...snapshot.parameters.bindings];
+  const forms = new Map(snapshot.forms);
+  const existingGroup = forms.get(facialFormGroups.specialOverlays);
+  const poses = { ...(existingGroup?.poses ?? {}) };
+
+  for (const kind of Object.keys(facialSpecialSpecs) as FacialSpecialKind[]) {
+    const uuids = byKind.get(kind);
+    if (!uuids?.length) continue;
+    const spec = facialSpecialSpecs[kind];
+    const existing = existingSpecs.get(spec.parameterId);
+    if (existing) {
+      if (existing.min !== 0 || existing.max !== 1 || existing.default !== 0) {
+        throw Error(`特殊表情开关参数 ${spec.parameterId} 已存在但范围不一致`);
+      }
+    } else {
+      addedSpecs.push({ id: spec.parameterId, name: spec.name, min: 0, max: 1, default: 0 });
+    }
+
+    const hiddenPose = `${kind}-hidden`;
+    const shownPose = `${kind}-shown`;
+    const hiddenEntries = { ...(poses[hiddenPose] ?? {}) };
+    const shownEntries = { ...(poses[shownPose] ?? {}) };
+    for (const uuid of uuids) {
+      hiddenEntries[uuid] = { ...(hiddenEntries[uuid] ?? {}), visible: false, opacity: 0 };
+      shownEntries[uuid] = { ...(shownEntries[uuid] ?? {}), visible: true, opacity: 1 };
+    }
+    poses[hiddenPose] = hiddenEntries;
+    poses[shownPose] = shownEntries;
+
+    const bindingId = `special-${kind}`;
+    if (!bindings.some(binding => binding.id === bindingId)) {
+      bindings.push({
+        id: bindingId,
+        source: facialFormGroups.specialOverlays,
+        mode: 'primary',
+        axes: [openAxis(spec.parameterId)],
+        keyforms: { '0': hiddenPose, '1': shownPose },
+      });
+    }
+  }
+
+  forms.set(facialFormGroups.specialOverlays, createFormGroup(facialFormGroups.specialOverlays, poses));
+  return validateSnapshot({
+    ...snapshot,
+    forms,
+    parameters: {
+      ...snapshot.parameters,
+      parameters: [...snapshot.parameters.parameters, ...addedSpecs],
+      bindings,
+    },
   });
 }
 

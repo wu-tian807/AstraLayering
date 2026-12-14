@@ -106,12 +106,14 @@ export const sectionSteps = [
     step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
     step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。'),
     step('step06_body-lean', '身体前倾', 'pending', [], '在 X、Y、Z 模型上制作独立前后迫近（前倾为主、轻度后仰惯性回弹）。')],
-  [step('step01_preparation', '五官准备', 'pending', [], '从已完成的九轴快照写入五官参数、空绑定与候选图层清单。'),
-    step('step02_eyes', '眼部绑定', 'pending', [], '制作左右眼开合、视线四向与闭眼中间态。'),
-    step('step03_brows', '眉毛绑定', 'pending', [], '制作左右眉高度、角度与形状，检查刘海遮挡。'),
-    step('step04_mouth', '嘴部绑定', 'pending', [], '制作开合 × 形状六形，核对牙齿、舌头与口腔语义。'),
-    step('step05_smile', '笑眼绑定', 'pending', [], '制作左右笑眼，检查闭眼笑与视线组合。'),
-    step('step06_verify', '五官验收', 'pending', [], '验收全部绑定并生成 validation.json。')],
+  [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
+    step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
+    step('step03_preparation', '五官参数准备', 'pending', [], '继承干净画稿与累计模型，写入五官参数、空绑定与候选图层清单。'),
+    step('step04_eyes', '眼部绑定', 'pending', [], '制作左右眼开合、视线四向与闭眼中间态。'),
+    step('step05_brows', '眉毛绑定', 'pending', [], '制作左右眉高度、角度与形状，检查刘海遮挡。'),
+    step('step06_mouth', '嘴部绑定', 'pending', [], '制作开合 × 形状六形，核对牙齿、舌头与口腔语义。'),
+    step('step07_smile', '笑眼绑定', 'pending', [], '制作左右笑眼，检查闭眼笑与视线组合。'),
+    step('step08_verify', '五官验收', 'pending', [], '验收全部绑定并生成 validation.json。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
 ];
 
@@ -279,17 +281,29 @@ export function replacementGroupDraft(path, section, groups, files, versions = {
 }
 
 stepArtifacts.push({
-  step01_preparation: [
-    file('facial-rig/step01_preparation/parameters.json', '五官参数与绑定'),
-    file('facial-rig/step01_preparation/deformers.json', '上游累计模型'),
-    file('facial-rig/step01_preparation/facial_parts_manifest.json', '五官图层候选'),
-    file('facial-rig/step01_preparation/source.json', '上游步骤'),
+  step01_artwork: [
+    file('facial-rig/step01_artwork/character-facial.kra', '五官画稿 KRA'),
+    file('facial-rig/step01_artwork/shadows.json', '阴影绑定副本'),
+    file('facial-rig/step01_artwork/facial_parts_manifest.json', '五官审计清单'),
+    file('facial-rig/step01_artwork/notes.md', '审计与补绘说明'),
   ],
-  step02_eyes: [file('facial-rig/step02_eyes/validation.json', '眼部验收'), file('facial-rig/step02_eyes/notes.md', '制作说明')],
-  step03_brows: [file('facial-rig/step03_brows/validation.json', '眉部验收'), file('facial-rig/step03_brows/notes.md', '制作说明')],
-  step04_mouth: [file('facial-rig/step04_mouth/validation.json', '嘴部验收'), file('facial-rig/step04_mouth/notes.md', '制作说明')],
-  step05_smile: [file('facial-rig/step05_smile/validation.json', '笑眼验收'), file('facial-rig/step05_smile/notes.md', '制作说明')],
-  step06_verify: [file('facial-rig/step06_verify/validation.json', '五官总验收'), file('facial-rig/step06_verify/parameters.json', '最终参数与绑定')],
+  'step02_clean-overlays': [
+    file('facial-rig/step02_clean-overlays/character-facial.kra', '清理后画稿 KRA'),
+    file('facial-rig/step02_clean-overlays/shadows.json', '阴影绑定副本'),
+    file('facial-rig/step02_clean-overlays/facial_parts_manifest.json', '清理后清单'),
+    file('facial-rig/step02_clean-overlays/notes.md', '隐藏核验说明'),
+  ],
+  step03_preparation: [
+    file('facial-rig/step03_preparation/parameters.json', '五官参数与绑定'),
+    file('facial-rig/step03_preparation/deformers.json', '上游累计模型'),
+    file('facial-rig/step03_preparation/facial_parts_manifest.json', '五官图层候选'),
+    file('facial-rig/step03_preparation/source.json', '上游步骤'),
+  ],
+  step04_eyes: [file('facial-rig/step04_eyes/validation.json', '眼部验收'), file('facial-rig/step04_eyes/notes.md', '制作说明')],
+  step05_brows: [file('facial-rig/step05_brows/validation.json', '眉部验收'), file('facial-rig/step05_brows/notes.md', '制作说明')],
+  step06_mouth: [file('facial-rig/step06_mouth/validation.json', '嘴部验收'), file('facial-rig/step06_mouth/notes.md', '制作说明')],
+  step07_smile: [file('facial-rig/step07_smile/validation.json', '笑眼验收'), file('facial-rig/step07_smile/notes.md', '制作说明')],
+  step08_verify: [file('facial-rig/step08_verify/validation.json', '五官总验收'), file('facial-rig/step08_verify/parameters.json', '最终参数与绑定')],
 });
 stepArtifacts.push({
   step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],

@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/隐藏非基础表情图案.md"],
+    "tools": ["krita", "view_bitmap"]
+  }
+}
