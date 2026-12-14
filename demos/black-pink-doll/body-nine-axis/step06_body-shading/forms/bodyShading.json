@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "kind": "form-group",
+  "id": "bodyShading",
+  "poses": {
+    "pitchDown": {},
+    "pitchUp": {},
+    "left": {},
+    "right": {},
+    "back": {},
+    "forward": {},
+    "shiftLeft": {},
+    "shiftRight": {},
+    "down": {
+      "25ad5b85-b006-47bc-9dcd-a835ff0dc48c": {
+        "opacity": 0.86
+      },
+      "f2a4c10f-7edd-43c4-a980-0967bcf4efc8": {
+        "opacity": 0.86
+      }
+    },
+    "up": {},
+    "tiltLeft": {},
+    "tiltRight": {}
+  }
+}
