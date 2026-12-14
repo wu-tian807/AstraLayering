@@ -11,12 +11,13 @@ import { bodyNineAxisProgress } from '../body-nine-axis-progress.ts';
 import { inventory } from '../files.ts';
 import { nineAxisStepCard } from '../nine-axis-flow.js';
 import { nativeBodySteps, sectionSteps, statusLabel, stepArtifacts } from '../progress.js';
-import { bodyPhysicsStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
+import { bodyModels, firstBodyStage } from '../../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
+import { nativeBodyFiles } from '../../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
 
-test('native body physics shows the inherited artwork and only its own progress', async t => {
+test('native body Y shows the inherited artwork and only its own progress', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const files = new Set([bodyPhysicsStage.artwork!, bodyPhysicsStage.path + '/.completed',
+  const files = new Set([firstBodyStage.artwork!, firstBodyStage.path + '/.completed',
     ...stepArtifacts[7][nativeBodySteps[0].id].map(item => item.path)]);
   for (const file of files) {
     await mkdir(dirname(join(root, file)), { recursive: true });
@@ -25,9 +26,24 @@ test('native body physics shows the inherited artwork and only its own progress'
   const errors: string[] = [];
   const section = await bodyNineAxisProgress(root, files, errors);
   assert.deepEqual(errors, []);
-  assert.equal(section.status, 'done');
-  assert.deepEqual(section.states, { [nativeBodySteps[0].id]: 'done' });
-  assert.equal(section.previews[nativeBodySteps[0].id].path, bodyPhysicsStage.artwork);
+  assert.equal(section.status, 'available');
+  assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
+  assert.deepEqual(Object.values(section.states), ['done', 'pending', 'pending', 'pending', 'pending', 'pending']);
+  assert.equal(section.previews[nativeBodySteps[0].id].path, firstBodyStage.artwork);
+  for (const id of bodyModels.ids.slice(1)) {
+    const prefix = bodyModels.stage(id).path + '/';
+    const paths = nativeBodyFiles[id].map(file => prefix + file);
+    assert.deepEqual(new Set(stepArtifacts[7][id].map(item => item.path)), new Set(paths));
+    for (const file of [...paths, prefix + '.completed']) {
+      files.add(file);
+      await mkdir(dirname(join(root, file)), { recursive: true });
+      await writeFile(join(root, file), '{}');
+    }
+  }
+  const completed = await bodyNineAxisProgress(root, files, errors);
+  assert.deepEqual(errors, []);
+  assert.equal(completed.status, 'done');
+  for (const id of bodyModels.ids) assert.equal(completed.previews[id].path, bodyModels.stage(id).artwork);
 });
 import { snapshot } from '../snapshot.ts';
 

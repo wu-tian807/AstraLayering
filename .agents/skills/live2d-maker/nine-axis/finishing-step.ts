@@ -1,9 +1,14 @@
+import { preflightAgentSteps } from '../shared/agents/preflight.ts';
+import type { AgentStep } from '../shared/agents/models.ts';
+import type { WorkflowEnvironment } from '../shared/harness/environment.ts';
+import { kritaRecordFile, SectionKrita } from '../shared/krita/section-krita.ts';
+import { checkKrita } from '../shared/raster/krita.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { kraContents, kraLayers, validateProjectionLayers } from '../shadow/delivery.ts';
-import { parseKraCatalog } from '../shared/deformer/materials.ts';
+import { createKritaRigExporter, parseKraCatalog, type RigLayerExporter } from '../shared/deformer/materials.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
-import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
+import { openSnapshotStage, type SnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { loadStepSnapshot, readStepTable } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { headModels, type FinishingStep } from '../shared/nine-axis.ts';
@@ -14,10 +19,30 @@ import { writeAtomic } from '../shared/write-atomic.ts';
 import { shadowBindingsPath } from './angle-artwork.ts';
 import { initialHeadXY } from './hair-step.ts';
 
+export async function withArtwork(
+  { root, task, directory, environment, progress, role, injected, exporter, ...options }: {
+    root: string; task: string; directory: string; environment: WorkflowEnvironment; role: AgentStep;
+    injected: boolean; exporter?: RigLayerExporter; krita?: string; signal?: AbortSignal; progress: (message: string) => void;
+  },
+  run: (instance: SectionKrita, exporter: RigLayerExporter) => Promise<void>,
+) {
+  const executable = injected ? options.krita ?? '' : (await checkKrita(options.krita ?? '', environment.env)).executable;
+  if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+  const instance = new SectionKrita({ section: directory, krita: executable, env: environment.env,
+    record: join(directory, kritaRecordFile) });
+  try {
+    if (!injected) await instance.reserve(options.signal, progress);
+    await run(instance, exporter ?? createKritaRigExporter(task, () => executable, () => {}, instance));
+  } finally { await instance.release(); }
+}
+
 // Seed both editable files before exposing the step to Krita. Once authoring
 // has started, never replace a lost or edited file with an upstream copy.
-export async function prepareFinishingStep(root: string, id: FinishingStep, mode: 'start' | 'resume') {
-  const stage = headModels.stage(id), parent = stage.previous!;
+export async function prepareFinishingStep(root: string,
+  step: FinishingStep | { stage: SnapshotStage; initial: (base: StepSnapshot) => StepSnapshot },
+  mode: 'start' | 'resume') {
+  const stage = typeof step === 'string' ? headModels.stage(step) : step.stage;
+  const id = stage.path, parent = stage.previous!;
   const stepDir = join(root, stage.path), kraPath = join(root, stage.artwork!);
   const read = async (path: string) => readFile(await safeTaskPath(root, path));
   const artwork = await read(parent.artwork!);
@@ -45,7 +70,8 @@ export async function prepareFinishingStep(root: string, id: FinishingStep, mode
   await safeTaskPath(root, shadowPath);
   if (!saved) {
     if (mode !== 'start') throw Error(id + ' 缺少已保存的模型。');
-    await seed({ ...initialHeadXY(base, binding, source), ...current });
+    const draft = typeof step === 'string' ? initialHeadXY(base, binding, source) : step.initial(base);
+    await seed({ ...draft, ...current });
   } else {
     const snapshot = await loadStepSnapshot(root, stage.path, current.layers, { canvas: current.canvas });
     if (!snapshot.vtube || (base.physics && !snapshot.physics)) {

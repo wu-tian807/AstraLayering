@@ -1,5 +1,6 @@
 import { readShadowBindings } from '../../deformer/materials.ts';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
+import { createRigEvaluator } from '../../deformer/evaluate.js';
 import type { StepSnapshot, PhysicsGroupDef } from '../../deformer/types.js';
 import { editRig, readRig, rigTool } from '../rig-context.ts';
 import { labeledSheet, previewSize, readCrop, renderRigFrames, savePreview, selectedLayers, type Crop } from '../rig-preview.ts';
@@ -27,8 +28,13 @@ export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: numb
     keys.map(k => Math.round(k.time * 60)));
   const result: { label: string; params: Record<string, number> }[] = [];
   const limits = new Map(snapshot.parameters.parameters.map(p => [p.id, p.max]));
-  function collect(frame: number, params: Record<string, number>) {
-    if (chosen.has(frame)) result.push({ label: (frame / 60).toFixed(2) + ' s', params });
+  function collect(frame: number, raw: Record<string, number>) {
+    const solved = frame ? solver.step(raw, 1 / 60) : solver.stabilize(raw);
+    if (chosen.has(frame)) {
+      const params = { ...raw };
+      for (const id of outputs) params[id] = solved[id];
+      result.push({ label: (frame / 60).toFixed(2) + ' s', params });
+    }
     if (!peaks) return;
     // Read raw output angles before output clamping, including between the displayed frames.
     for (const [i, state] of solver.snapshot().groups.entries()) {
@@ -54,16 +60,50 @@ export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: numb
       if (!spec || !Number.isFinite(value) || value < spec.min || value > spec.max) throw Error('Invalid input: ' + id);
     }
     const target = { ...previous, ...params };
-    if (!i) collect(0, solver.stabilize(target));
+    if (!i) collect(0, target);
     for (let frame = last + 1; frame <= tick; frame++) {
       const t = (frame - last) / (tick - last);
-      const values = solver.step(Object.fromEntries(specs.map(({ id }) => [id, previous[id] + t * (target[id] - previous[id])])), 1 / 60);
-      collect(frame, values);
+      collect(frame, Object.fromEntries(specs.map(({ id }) => [id, previous[id] + t * (target[id] - previous[id])])));
     }
     previous = target;
     last = tick;
   }
   return result;
+}
+
+// Compare each sampled mesh with the same pose after settling. This also
+// works before a later step has authored the primary motion of the body.
+export function motionOffsets(snapshot: StepSnapshot, frames: ReturnType<typeof sampleMotion>, selection: string[]) {
+  const evaluator = createRigEvaluator(snapshot);
+  const outputs = new Set(snapshot.physics!.groups.flatMap(g => g.outputs.map(o => o.param)));
+  const selected = new Set(selection);
+  function centers(params: Record<string, number>) {
+    const result = new Map<string, number[]>();
+    const frame = evaluator.evaluate(params, { applyPhysics: false, readonlyBuffers: true });
+    for (const { id, positions, enabled, visible } of frame.drawables) {
+      if (!selected.has(id) || !enabled || !visible || !positions.length) continue;
+      const center = [0, 1].map(axis => {
+        let min = Infinity, max = -Infinity;
+        for (let i = axis; i < positions.length; i += 2) {
+          min = Math.min(min, positions[i]);
+          max = Math.max(max, positions[i]);
+        }
+        return (min + max) / 2;
+      });
+      result.set(id, center);
+    }
+    return result;
+  }
+  const offsets: Record<string, (number[] | null)[]> = {};
+  for (const [i, { params }] of frames.entries()) {
+    const raw = Object.fromEntries(Object.entries(params).filter(([id]) => !outputs.has(id)));
+    const rest = centers(evaluator.stabilize(raw));
+    for (const [id, xy] of centers(params)) {
+      const ref = rest.get(id);
+      if (ref) (offsets[id] ??= Array(frames.length).fill(null))[i] = xy.map((v, j) => +(v - ref[j]).toFixed(2));
+    }
+  }
+  return { times: frames.map(f => parseFloat(f.label)), offsets };
 }
 
 export function createEditPhysicsTool(context: PhysicsContext) {
@@ -83,7 +123,8 @@ export function createEditPhysicsTool(context: PhysicsContext) {
       const posed = { ...rig, snapshot: { ...snapshot, physics: undefined } };
       const images = await renderRigFrames(posed, frames, selection, crop, size, signal, shadows);
       const sheet = await labeledSheet(images.map(f => f.png), frames.map(f => f.label), size);
-      return { revision, peaks, savedPath: await savePreview(context, sheet, undefined, 'motion', signal), crop, size };
+      const motion = args.only?.length ? motionOffsets(snapshot, frames, selectedLayers(snapshot, args.only)) : undefined;
+      return { revision, peaks, motion, savedPath: await savePreview(context, sheet, undefined, 'motion', signal), crop, size };
     }
     const current = snapshot.physics?.groups ?? [];
     if (args.action === 'inspect') {
@@ -156,5 +197,21 @@ export function updatePhysics(context: PhysicsContext, snapshot: StepSnapshot, e
   }
   const parameters = { ...snapshot.parameters, bindings,
     parameters: snapshot.parameters.parameters.filter(p => !removed.has(p.id)) };
-  return authorPhysics({ ...context, base: { ...snapshot, physics, parameters, forms } }, edits, shadows);
+  const next = authorPhysics({ ...context, base: { ...snapshot, physics, parameters, forms } }, edits, shadows);
+  if (!replace && edits.some(g => drop.has(g.id))) {
+    // The solver reads outputs in file order. A local rebuild must not move
+    // a driver behind its consumers. The compiler emits each chain followed
+    // by its filters, including any new filters added by this edit.
+    const order = new Map(snapshot.physics!.groups.map((g, i) => [g.id, i]));
+    const chains = new Set(edits.map(g => g.id));
+    const groups = next.physics!.groups;
+    const end = order.size;
+    let slot = end;
+    for (const g of groups.slice(current.size)) {
+      if (chains.has(g.id)) slot = order.get(g.id) ?? end;
+      order.set(g.id, slot);
+    }
+    groups.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  }
+  return next;
 }

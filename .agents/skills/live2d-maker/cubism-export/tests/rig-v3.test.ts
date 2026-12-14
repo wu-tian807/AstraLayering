@@ -147,6 +147,21 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(warp.forms[0].positions, warp.forms[1].positions);
   assert.equal(child.forms.length, 81);
   assert.deepEqual(child.forms.at(-1)!.positions[0], [5 / 64, 0]);
+  // An independent physics output can control opacity. It must remain on
+  // the mesh when another output grid is moved to a parent warp.
+  const shaded = structuredClone(layered);
+  shaded.parameters.parameters.push({ id: 'Weight', min: -10, default: 0, max: 10 });
+  shaded.physics!.groups[0].outputs.push({ ...shaded.physics!.groups[0].outputs[0], param: 'Weight' });
+  shaded.parameters.bindings.unshift({ id: 'weight', mode: 'primary', source: 'motion',
+    axes: [{ parameterId: 'Weight', keys: [-10, 0, 10] }], keyforms: { '0': 'shade', '1': 'rest', '2': 'rest' } });
+  shaded.forms.get('motion')!.poses.shade = { [hair]: { opacity: .8 } };
+  shaded.layers.find(l => l.uuid === hair)!.opacity = 0;
+  const withShade = prepareRigPoses(shaded, [], 'bake');
+  const shadowMesh = { ...hairMesh, parentId: '', morphs: [] };
+  withShade.bake(new Map([[hair, { mesh: shadowMesh, bounds: [0, 0, 64, 64], paintBounds: [0, 0, 64, 64],
+    hidden: false, groupMask: false }]]), true);
+  assert.deepEqual(shadowMesh.axes.map(axis => axis.parameter), [withShade.parameters.at(-1)!.id]);
+  assert.deepEqual(shadowMesh.forms.map(f => f.opacity), [.8, 0, 0]);
   // Without a physics boundary the same grid must remain fully materialized.
   const flat = prepareRigPoses({ ...layered, physics: undefined }, [], 'bake');
   const unparented = { ...hairMesh, parentId: '', morphs: [] };

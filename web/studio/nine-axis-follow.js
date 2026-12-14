@@ -66,7 +66,8 @@ export class NineAxisFollow {
     this.setRollPreview(false);
     this.lastMapped = null;
     this.vtubeDoc = doc ?? null;
-    this.independentRoll = parametersDoc?.bindings?.some(binding => binding.id === 'headZ') ?? false;
+    this.independentRoll = !!parametersDoc?.bindings?.some(binding => binding.id === 'headZ') ||
+      !!doc?.ParameterSettings.some(m => m.OutputLive2D === 'ParamHeadInputZ');
     // Scope the temporary input to head Z even if another output also uses FaceAngleZ.
     const roll = this.independentRoll && doc?.ParameterSettings.find(
       setting => setting.Input === 'FaceAngleZ' && setting.OutputLive2D === 'ParamAngleZ');
