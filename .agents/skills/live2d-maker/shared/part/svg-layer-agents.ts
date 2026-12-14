@@ -23,8 +23,8 @@ import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts
 import type { PartRoleSession } from './role-session.ts';
 import type { PartProfile } from './profile.ts';
 import { groupStep } from './part-steps.ts';
-import { alignPartPngToCanvas, blankPartition, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
-  type ImageAlignment } from './layer-geometry.ts';
+import { alignPartPngToCanvas, blankPartition, edgeFitLevels, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
+  type EdgeFit, type ImageAlignment } from './layer-geometry.ts';
 import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
 import { createSvgPreviewTool, observedPath } from '../tools/preview_svg/index.ts';
 import { createReadSvgTool } from '../tools/read_svg/index.ts';
@@ -82,18 +82,19 @@ function formatLayerGroups(context: SvgLayerContext, entries: LayerEntry[], pend
   }).join('\n');
 }
 
-function knownTool(name: string, execute: FunctionTool['execute']): FunctionTool {
-  return { ...toolDefinition(name), execute };
+function knownTool(name: string, execute: FunctionTool['execute'], omitParameters: readonly string[] = []): FunctionTool {
+  return { ...toolDefinition(name, undefined, omitParameters), ...(omitParameters.length ? { omitParameters } : {}), execute };
 }
 
 function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: number, entries: LayerEntry[],
-  pendingIds: string[], tools: FunctionTool[], outputDirectory: string): AgentTask {
+  pendingIds: string[], tools: FunctionTool[], outputDirectory: string, batchId?: string): AgentTask {
   const knowledge = partKnowledge(context.profile, stage);
   const rounds = knowledge.rounds('main');
   const continued = context.roleSession.isContinued();
   const round = continued ? rounds.find(round => round.repeat) : rounds[0];
   if (!round) throw new Error(`${context.profile.id}/${stage} 缺少分层提示词轮次`);
   const depthName = layerItem(depth);
+  const batchSuffix = batchId ? `-${batchId.replaceAll('/', '-')}` : '';
   const baseValues = {
     width: String(context.canvas.width),
     height: String(context.canvas.height),
@@ -104,7 +105,7 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
   const taskRoot = taskRootOf(context.directory);
   return {
     step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory, shell: false,
-    name: `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${depthName}`,
+    name: `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${depthName}${batchSuffix}`,
     prompt: knowledge.render('main', baseValues, { taskRoot, round, groups: pendingIds }),
     ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_todo: '', layer_groups: '' },
       { taskRoot, round: rounds[0] }) }),
@@ -183,8 +184,25 @@ export async function saveSvgChildren(directory: string, id: string, groups: Gro
   await completeStep(step);
 }
 
+async function maskAlignedPng(image: Buffer, mask: Buffer, canvas: Canvas): Promise<Buffer> {
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const resized = info.width === canvas.width && info.height === canvas.height
+    ? mask
+    : await sharp(mask, { raw: { width: canvas.width, height: canvas.height, channels: 1 } })
+      .resize(info.width, info.height, { fit: 'fill', kernel: 'linear' }).raw().toBuffer();
+  for (let i = 0; i < resized.length; i++) {
+    const offset = i * 4;
+    if (resized[i] === 0) {
+      data[offset] = data[offset + 1] = data[offset + 2] = data[offset + 3] = 0;
+    } else if (resized[i] < 255) {
+      data[offset + 3] = Math.round(data[offset + 3] * (resized[i] / 255));
+    }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
+
 export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[], waiting: PendingOutline[], depth: number,
-  environment: WorkflowEnvironment, normalization?: ImageProcessingOptions) {
+  environment: WorkflowEnvironment, normalization?: ImageProcessingOptions, batchId?: string) {
   for (const { entry, status } of waiting) {
     await beginStep(outlinePaths(context.directory, entry.group.id).step, status);
   }
@@ -192,7 +210,10 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
   const observations = new Map<string, Set<string>>();
   const active = new Set<string>();
   const outputDirectory = join(context.directory, partSteps.outline);
-  const observationDirectory = join(outputDirectory, 'workspace', 'observations');
+  const batchSlug = batchId?.replaceAll('/', '-');
+  const observationDirectory = batchSlug
+    ? join(outputDirectory, 'workspace', 'observations', batchSlug)
+    : join(outputDirectory, 'workspace', 'observations');
   const step = partStep(context.profile.id, 'outline');
   const imagegen = imageGenerationTool(environment, step, outputDirectory, normalization);
   const nativeImages = new Map<string, string | undefined>();
@@ -233,8 +254,14 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       throw new Error('可见部件请先提取并追踪。只有边界简单明确的部件可填写 directReason 直接起稿。');
     }
   };
-  const trace = knownTool('trace_part_alpha', grouped(['alignment', 'imagePath'], async ({ group }, paths, { alignment, imagePath }) => {
+  const traceOmit = imagegen ? ['imagePath'] : [];
+  const trace = knownTool('trace_part_alpha', grouped(imagegen ? ['alignment', 'crop', 'edgeFit'] : ['alignment', 'crop', 'edgeFit', 'imagePath'], async ({ group }, paths, { alignment, crop, edgeFit, imagePath }) => {
     if (group.hiddenInReference) throw new Error('完全遮挡部件直接手描。');
+    if (alignment !== undefined && crop !== undefined) throw new Error('alignment 与 crop 只能二选一。');
+    if (edgeFit !== undefined && (typeof edgeFit !== 'string' || !(edgeFit in edgeFitLevels))) {
+      throw new Error('edgeFit 须为 tight、normal 或 loose。');
+    }
+    const requestedFit = edgeFit as EdgeFit | undefined;
     if (imagePath !== undefined) {
       if (typeof imagePath !== 'string' || !nativeImages.has(imagePath) ||
           (nativeImages.get(imagePath) !== undefined && nativeImages.get(imagePath) !== group.id)) {
@@ -253,26 +280,41 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     const imageSha256 = createHash('sha256').update(image).digest('hex');
     const original = await readOptional(paths.traced);
     const previous = original && await readJson(paths.traceInfo);
-    if (alignment === undefined && original && previous?.alignment && previous.sha256 === svgHash(original) &&
-        previous.imageSha256 === imageSha256) {
+    const previousFit: EdgeFit = previous?.edgeFit && previous.edgeFit in edgeFitLevels ? previous.edgeFit : 'tight';
+    const effectiveFit: EdgeFit = requestedFit ?? (alignment === undefined && crop === undefined && !incoming ? previousFit : 'tight');
+    if (alignment === undefined && crop === undefined && original && previous?.alignment && previous.sha256 === svgHash(original) &&
+        previous.imageSha256 === imageSha256 && effectiveFit === previousFit) {
       if (incoming) await rename(paths.incoming, paths.image);
       return existsSync(paths.draft) ? textResult({ path: paths.draft, reused: true }) : saveDraft(paths, original.toString());
     }
+    const { autoOrient: source } = await sharp(image).metadata();
     let registration: ImageAlignment | undefined;
     if (alignment !== undefined) {
       const values = parameters(alignment, ['x', 'y', 'scale']);
       const [x, y, scale] = [values.x, values.y, values.scale] as number[];
       if (![x, y, scale].every(Number.isFinite) || scale <= 0 || scale > 100) throw new Error('对齐须给出场景坐标 x、y 和正数 scale。');
       registration = { x, y, scale };
+    } else if (crop !== undefined) {
+      if (!Array.isArray(crop) || crop.length !== 4 || crop.some(n => !Number.isSafeInteger(n) || n < 0) ||
+          !crop[2] || !crop[3] || crop[0] + crop[2] > context.canvas.width || crop[1] + crop[3] > context.canvas.height) {
+        throw new Error('crop 须为画布内有效的 [x,y,width,height] 整数选框，宽高大于零。');
+      }
+      const [cx, cy, cw, ch] = crop as number[];
+      if (Math.abs((source.width / source.height) / (cw / ch) - 1) > 0.08) {
+        throw new Error('提取图与 crop 选框的宽高比差异过大，请用相近比例的 crop 重新提取，或提供核对过的 alignment。');
+      }
+      const fit = fitPartImage(source, { width: cw, height: ch });
+      registration = { x: cx + fit.x, y: cy + fit.y, scale: fit.scale };
+    } else if (!incoming && requestedFit !== undefined && previous?.alignment && previous.imageSha256 === imageSha256) {
+      registration = previous.alignment as ImageAlignment;
     }
-    const svg = await tracePartImage(image, group.id, context.canvas, registration);
-    const { autoOrient: source } = await sharp(image).metadata();
+    const svg = await tracePartImage(image, group.id, context.canvas, registration, effectiveFit);
     const traceInfo = JSON.stringify({ sha256: svgHash(svg), imageSha256,
-      alignment: registration ?? fitPartImage(source, context.canvas) }) + '\n';
+      alignment: registration ?? fitPartImage(source, context.canvas), edgeFit: effectiveFit }) + '\n';
     if (original?.toString() === svg && !incoming) {
       await writeAtomic(paths.traceInfo, traceInfo);
       if (existsSync(paths.draft)) return textResult({ path: paths.draft, reused: true });
-    } else if (!incoming && alignment === undefined && original && existsSync(paths.draft) &&
+    } else if (!incoming && alignment === undefined && crop === undefined && requestedFit === undefined && original && existsSync(paths.draft) &&
         (!previous?.imageSha256 || previous.imageSha256 === imageSha256)) {
       // Keep a saved, explicitly aligned draft from before placement records existed.
       return textResult({ path: paths.draft, reused: true });
@@ -282,7 +324,7 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     await writeAtomic(paths.traceInfo, traceInfo);
     await writeAtomic(paths.traced, svg);
     return saveDraft(paths, svg);
-  }));
+  }), traceOmit);
   const edit = knownTool('edit_part_svg', grouped(['preserve', 'regenerate', 'erase', 'directReason', 'preview'], async ({ group }, paths, input, signal) => {
     const edits = { preserve: input.preserve, regenerate: input.regenerate, erase: input.erase };
     const hasDraft = existsSync(paths.draft), mode = input.preview;
@@ -306,7 +348,15 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
       if (source === 'parent') checkDirect(group, paths, directReason);
       const sourcePath = source === 'candidate' ? paths.draft : artifactPath(context.directory, parent!.id, 'completion');
       const [base, mask] = await Promise.all([readPartition(sourcePath, context.canvas), pathMask(keep, context.canvas)]);
-      for (let i = 0; i < mask.length; i++) if (mask[i] < 128) base.preserve[i] = base.regenerate[i] = 0;
+      const smooth = Math.max(context.canvas.width, context.canvas.height) >= 512;
+      for (let i = 0; i < mask.length; i++) {
+        if (smooth) {
+          base.preserve[i] = Math.min(base.preserve[i], mask[i]);
+          base.regenerate[i] = Math.min(base.regenerate[i], mask[i]);
+        } else if (mask[i] < 128) {
+          base.preserve[i] = base.regenerate[i] = 0;
+        }
+      }
       if (!base.preserve.some(pixel => pixel >= 128) && !base.regenerate.some(pixel => pixel >= 128)) {
         throw new Error('裁取范围与部件无交集，请调整选区。');
       }
@@ -320,7 +370,10 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     const bytes = await validateGroupSvg(paths.draft, group.id, context.canvas);
     const modes = observations.get(await observedPath(paths.draft));
     const sourceHash = createHash('sha256').update(bytes).digest('hex');
-    if (!modes?.has(sourceHash + ':svg') || !modes.has(sourceHash + ':blend')) throw new Error('请先独显并叠加查看当前草稿。');
+    const needsEdge = !group.hiddenInReference;
+    if (!modes?.has(sourceHash + ':svg') || (needsEdge ? !modes.has(sourceHash + ':edge') : !modes.has(sourceHash + ':blend'))) {
+      throw new Error(needsEdge ? '请先独显（svg）并看边线对照（edge）核对当前草稿。' : '请先独显（svg）并叠加（blend）查看当前草稿。');
+    }
     let approved: Buffer | undefined;
     if (hasExtraction(paths)) {
       if (existsSync(paths.incoming)) throw new Error('已有新提取图，请追踪并核对后再提交。');
@@ -336,10 +389,22 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
         if (info?.sha256 !== svgHash(trace) || !info.alignment) throw new Error('提取图缺少可复用的配准记录。');
         const sha256 = createHash('sha256').update(image).digest('hex');
         if (sha256 !== info.imageSha256) throw new Error('提取图在追踪后发生变化，请重新追踪再附带原图。');
-        if (source.preserve.some((value, i) => (value >= 128) !== isInDraft(i))) {
-          throw new Error('正式轮廓和原提取图的形体不同，请提交修过的 SVG。');
+        const hasRegenerate = edited.regenerate.some(value => value >= 128);
+        const smoothCanvas = Math.max(context.canvas.width, context.canvas.height) >= 512;
+        const { width, height } = context.canvas;
+        const extendsOutside = edited.preserve.some((value, i) => {
+          if (value < 128 || source.preserve[i] >= 128) return false;
+          if (!smoothCanvas) return true;
+          const x = i % width, y = Math.floor(i / width);
+          return !((x > 0 && source.preserve[i - 1] >= 128) || (x + 1 < width && source.preserve[i + 1] >= 128) ||
+            (y > 0 && source.preserve[i - width] >= 128) || (y + 1 < height && source.preserve[i + width] >= 128));
+        });
+        if (hasRegenerate || extendsOutside) {
+          throw new Error('正式轮廓和原提取图的形体不同（含待补全或新增区域），请提交修过的 SVG。');
         }
-        approved = await alignPartPngToCanvas(image, context.canvas, info.alignment);
+        const aligned = await alignPartPngToCanvas(image, context.canvas, info.alignment);
+        const trimmed = source.preserve.some((value, i) => value >= 128 && edited.preserve[i] < 128);
+        approved = trimmed ? await maskAlignedPng(aligned, edited.preserve, context.canvas) : aligned;
       }
     } else if (reuseExtraction) {
       throw new Error('附带原图须有当前部件的透明提取 PNG。');
@@ -358,10 +423,13 @@ export async function drawSvgLayer(context: SvgLayerContext, layer: LayerEntry[]
     return textResult({ path: paths.output, reuseExtraction: !!approved,
       ...(approved && { reuseImagePath: paths.publishedImage }), remaining: [...pending.keys()] });
   }));
-  await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records: join(outputDirectory, 'workspace', 'checks', layerItem(depth)),
+  const records = batchId
+    ? join(outputDirectory, 'workspace', 'checks', layerItem(depth), batchId.replaceAll('/', '-'))
+    : join(outputDirectory, 'workspace', 'checks', layerItem(depth));
+  await checkedTurn({ agents: context.roleSession.session, signal: context.signal, records,
     task: { ...task(context, 'outline', depth, layer, [...pending.keys()],
       [...(imagegen ? [imagegen] : []), trace, edit, copy, preview, groupNote, submit, createReadSvgTool(context.directory),
-        createBitmapTool(context.directory, observationDirectory)], outputDirectory),
+        createBitmapTool(context.directory, observationDirectory)], outputDirectory, batchId),
       onImageSaved: async ({ savedPath }) => { if (!nativeImages.has(savedPath)) nativeImages.set(savedPath, undefined); },
     },
     check() {

@@ -29,7 +29,7 @@ test('范围与递归限制逐层收尾，已完成层续跑时不消耗本轮�
   assert.equal(second.status, 'completed');
   assert.deepEqual(events.map(turn => turn.step), ['part_outline', 'part_children', 'part_occlusion']);
   assert.equal(layerInputs(events[0]).depth, 1);
-  assert.ok(events[0].resumeContext && events[1].resumeContext);
+  assert.ok(!events[0].resumeContext && events[1].resumeContext);
   assert.deepEqual(layerInputs(events[1]).groups.map(group => group.id), ['head/face']);
   await runFixture(f, noTurn);
 });

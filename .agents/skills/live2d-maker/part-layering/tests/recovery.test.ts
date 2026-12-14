@@ -6,10 +6,10 @@ import sharp from 'sharp';
 import { artifactPath } from '../../shared/part/artifact-facts.ts';
 import { GroupStore, writeAtomic } from '../../shared/part/groups.ts';
 import { groupStep } from '../../shared/part/part-steps.ts';
-import { readRoleSession } from '../../shared/part/role-session.ts';
+import { currentPartRoleSession, readRoleSession } from '../../shared/part/role-session.ts';
 import { saveSvgChildren } from '../../shared/part/svg-layer-agents.ts';
 import { readStep } from '../../shared/step-chain.ts';
-import { applyStepAction } from '../../workflow/step-actions.ts';
+import { applyStepAction, listSteps } from '../../workflow/step-actions.ts';
 import {
   callTool, fakeResult, fixture, fixtureEnvironment, layerInputs, mockAgents, runFixture, seedGeometry,
   seedInitialGroups, submitDraft, workingTurn,
@@ -40,7 +40,7 @@ for (const action of ['continue', 'resume'] as const) {
       assert.deepEqual(await readFile(incoming), image);
       const draft = join(directory('neck'), 'workspace/outline.draft.svg');
       await callTool(task, 'trace_part_alpha', { groupId: 'neck' });
-      for (const mode of ['svg', 'blend']) await callTool(task, 'preview_svg', { path: draft, mode });
+      for (const mode of ['svg', 'blend', 'edge']) await callTool(task, 'preview_svg', { path: draft, mode });
       await callTool(task, 'submit_part_svg', { groupId: 'neck', reuseExtraction: true });
       return fakeResult;
     });
@@ -108,3 +108,62 @@ test('an unmarked draft remains available on dispatch, and a child submission su
   }, { range: { from: 12, to: 12 } });
   assert.ok(result.groups.every(group => group.steps.children.status === 'completed'));
 });
+
+for (const action of ['continue', 'resume', 'retry'] as const) {
+  test(`depth>=1 scoped draw session preserves ${action} semantics, listSteps visibility, and history`, async t => {
+    const f = await fixture(t);
+    await seedInitialGroups(f.directory, [{ id: 'arms' }, { id: 'legs' }]);
+    await seedGeometry(f.directory, 'arms');
+    await seedGeometry(f.directory, 'legs');
+    await saveSvgChildren(f.directory, 'arms', [
+      { id: 'arms/a1', name: 'a1', kind: 'part', note: 'a1' },
+      { id: 'arms/a2', name: 'a2', kind: 'part', note: 'a2' },
+    ], 'arms split');
+    await saveSvgChildren(f.directory, 'legs', [
+      { id: 'legs/l1', name: 'l1', kind: 'part', note: 'l1' },
+    ], 'legs split');
+    const options = { ...f, groups: null, range: { from: 9, to: 9 }, maxDepth: 2, maxRecursiveCounts: 1 };
+    let interrupted = false;
+    const seenThreads: Record<string, string[]> = {};
+    const agents = mockAgents(async task => {
+      const { todo } = layerInputs(task);
+      const threadId = (await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId;
+      for (const id of todo) {
+        if (!interrupted && id === 'arms/a2') {
+          interrupted = true;
+          throw new Error('interrupted mid-root');
+        }
+        await submitDraft(task, f.directory, id);
+        (seenThreads[id] ??= []).push(threadId ?? 'other');
+      }
+      return fakeResult;
+    });
+    const environment = fixtureEnvironment(f.directory);
+    await assert.rejects(runSvgLayering(options, agents, environment), /interrupted mid-root/);
+    const originalArms = (await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId;
+    assert.ok(originalArms);
+    const stepsBefore = await listSteps(f.directory, 'part-layering');
+    assert.equal(stepsBefore.find(s => s.id === 'step09_outline/arms/children/a2')?.session, true);
+    assert.equal((await currentPartRoleSession(f.directory, stepsBefore))?.threadId, originalArms);
+    const parent = dirname(f.directory);
+    const msg = await applyStepAction({
+      name: basename(parent), dir: dirname(parent), section: 'part-layering',
+      step: 'step09_outline/arms/children/a2', action,
+    });
+    if (action === 'resume') {
+      assert.match(msg, /已清除会话/);
+      assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-arms'), undefined);
+      const history = await readFile(join(f.directory, 'agents/sessions/draw/depth02-arms.history.jsonl'), 'utf8');
+      assert.match(history, new RegExp(originalArms));
+    }
+    if (action === 'retry') {
+      assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-arms'), undefined);
+      assert.equal((await readStep(groupStep(f.directory, 'arms/a1', 'outline').directory)).status, 'completed');
+    }
+    await runSvgLayering(options, agents, environment);
+    const afterArms = (await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId;
+    assert.equal(afterArms === originalArms, action === 'continue');
+    assert.equal((await readStep(groupStep(f.directory, 'arms/a2', 'outline').directory)).status, 'completed');
+    assert.equal((await readStep(groupStep(f.directory, 'legs/l1', 'outline').directory)).status, 'completed');
+  });
+}

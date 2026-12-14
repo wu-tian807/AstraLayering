@@ -145,7 +145,7 @@ reviewer 逐层检查视觉效果，只提交观察确认的问题。blocked 用
 
 各 CLI 使用同一运行目录约定：`<步骤>/workspace/` 保存中间文件，`<步骤>/` 保存完整交付、报告及报告引用的图片；工作区子目录由 agent 自行选择。CLI 当前目录为 `<步骤>/workspace/`；正文和工具结果给出绝对路径，工具参数及程序读取记录中的相对路径以任务根目录为基准。请求记录携带工作区与输出目录；同一步骤续跑或换 CLI 保留草稿，原生会话数据仍在 `agents/`。
 
-人物和衣服分件各自使用管线目录下的 `agents/sessions/{initial,draw,groups,occlusion}.json`。绘制与直属拆分各自在自己的会话里跨层执行，被替换的会话追加到 `<role>.history.jsonl`。参考准备、绘画及后续步骤使用 `agents/steps/<步骤>/session.json` 和同目录的 `session.json.history.jsonl`。
+人物和衣服分件各自使用管线目录下的 `agents/sessions/{initial,draw,groups,occlusion}.json`。直属拆分在自己的会话里跨层执行；绘制在 Depth 0 使用 `draw.json`，Depth ≥ 1 按 `(层, 一级根组)` 顺序隔离在 `agents/sessions/draw/<scope>.json` 中，被替换的会话追加到对应的 `.history.jsonl`。参考准备、绘画及后续步骤使用 `agents/steps/<步骤>/session.json` 和同目录的 `session.json.history.jsonl`。
 
 Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话按通用提示词接续已有进度。布局转换后从现有产物和步骤标记接续。
 

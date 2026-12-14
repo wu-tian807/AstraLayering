@@ -125,12 +125,19 @@ export function createSvgPreviewTool(options: {
         data = await sharp(vector, { raw: { width: outWidth, height: outHeight, channels: 4 } }).flatten({ background: 'white' }).png().toBuffer();
       } else {
         const overlay = Buffer.from(vector);
+        const partition = document.text.includes('data-part-partition="1"');
+        const isRegenerate = (offset: number) => partition && vector[offset + 3] >= 128
+          && vector[offset] >= 200 && vector[offset + 1] >= 130 && vector[offset + 2] <= 120;
         for (let i = 0; i < overlay.length; i += 4) {
           if (mode === 'blend') { overlay[i + 3] = Math.round(overlay[i + 3] * 0.5); continue; }
           const pixel = i / 4, x = pixel % outWidth, y = Math.floor(pixel / outWidth);
           const edge = vector[i + 3] >= 128 && (x === 0 || x === outWidth - 1 || y === 0 || y === outHeight - 1 ||
             vector[i - 1] < 128 || vector[i + 7] < 128 || vector[i - outWidth * 4 + 3] < 128 || vector[i + outWidth * 4 + 3] < 128);
-          overlay[i] = 235; overlay[i + 1] = 35; overlay[i + 2] = 55; overlay[i + 3] = edge ? 255 : 0;
+          if (edge && isRegenerate(i)) {
+            overlay[i] = 245; overlay[i + 1] = 145; overlay[i + 2] = 20; overlay[i + 3] = 255;
+          } else {
+            overlay[i] = 235; overlay[i + 1] = 35; overlay[i + 2] = 55; overlay[i + 3] = edge ? 255 : 0;
+          }
         }
         let reference: Buffer;
         if (alignment && referenceRegion) {
