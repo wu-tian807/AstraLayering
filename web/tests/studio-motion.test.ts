@@ -221,7 +221,7 @@ test('mapped follow freezes across interruption and resumes smoothing from the d
   const f = followFixture(t);
   f.input.setVTube({ ParameterSettings: [{
     Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -30, InputRangeUpper: 30,
-    OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 6,
+    OutputRangeLower: -30, OutputRangeUpper: 30, Smoothing: 24,
   }] });
   f.move(500, 400);
   f.input.tick(0);
