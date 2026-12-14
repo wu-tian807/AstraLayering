@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { beginStep, completeStep, readStep, type ChainStep } from '../step-chain.ts';
-import { groupStepId, parentGroupId, partSteps } from '../step-paths.js';
+import { groupStepId, layerItem, parentGroupId, partSteps } from '../step-paths.js';
 import { artifactPath, readJson, readOptional, readSvg } from './artifact-facts.ts';
 import { GroupStore, normalizeGroups } from './groups.ts';
 import type { GroupProgress, GroupSeed } from './layering-types.ts';
@@ -11,6 +11,12 @@ export { groupDepth, groupStepId, parentGroupId } from '../step-paths.js';
 
 export const groupSteps = ['outline', 'children'] as const;
 export type GroupStep = typeof groupSteps[number];
+
+// The workbench matches the recorded request to either a whole layer or a parent batch.
+export function layerTaskName(stage: GroupStep, depth: number, batchId?: string): string {
+  const suffix = batchId ? `-${batchId.replaceAll('/', '-')}` : '';
+  return `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${layerItem(depth)}${suffix}`;
+}
 
 export function groupStep(directory: string, id: string, step: GroupStep): ChainStep {
   const stepId = groupStepId(id, step);

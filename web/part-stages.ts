@@ -15,28 +15,33 @@ const namePhases: Record<string, string> = {
   '素体换装': 'base', '纯衣服参考准备': 'clothing', '首次分组识别': 'initial', '最终遮挡层级规划': 'occlusion',
 };
 
-// Observe published files and current calls. This function never restores or writes scheduler state.
-export async function partStages(section: string, calls: AgentCall[], active: boolean,
-  step: (id: string) => Promise<StepStatus> = async () => 'absent', failed = false,
-  files: Set<string> = new Set(), groups: any[] = []) {
+// When the failed request is known, other open markers belong to interrupted work.
+export function partStepStatus(marker: StepStatus, active: boolean, failed: boolean,
+  call: AgentCall | undefined, hasProducts: boolean, local = false): Status {
+  if (marker !== 'running' || !active || call?.failed) return executionStatus(marker, { failed: failed || call?.failed });
+  if (call && !call.finished) return throttled(call) ? 'throttled' : 'running';
+  if (local) return 'running';
+  return hasProducts ? 'available' : 'pending';
+}
+
+export async function partStages(section: string, latest: AgentCall | undefined, active: boolean,
+  step: (id: string) => Promise<StepStatus>, failed: boolean, files: Set<string>, layers: Status) {
   const states: Record<string, Status> = {}, messages: Record<string, string> = {};
   const present = (path: string) => files.has(`${section}/${path}`);
-  const latest = new Map<string, AgentCall>();
-  for (const call of calls) {
-    const phase = stepPhases[call.step] ?? namePhases[call.name];
-    if (phase) latest.set(phase, call);
-  }
+  const currentPhase = latest && (stepPhases[latest.step] ?? namePhases[latest.name]);
   const stage = async (phase: string, id: string, hasProducts: boolean) => {
-    const marker = await step(id);
-    if (marker === 'completed') return 'done' as const;
-    if (marker !== 'running') return executionStatus(marker, { failed });
-    if (!active) return executionStatus(marker, { failed });
-    const call = latest.get(phase);
-    if (call?.failed) return 'failed' as const;
-    if (call && !call.finished) return throttled(call) ? 'throttled' as const : 'running' as const;
-    return hasProducts ? 'available' as const : id === partSteps.passthrough ? 'running' as const : 'pending' as const;
+    const call = currentPhase === phase ? latest : undefined;
+    // These steps run locally without an agent request. Merge follows the entire tree.
+    const local = id === partSteps.passthrough || id === partSteps.merge && layers === 'done';
+    const status = partStepStatus(await step(id), active, failed, call, hasProducts, local);
+    if (call && status === 'failed') messages[phase] = '调用失败，请查看运行记录：' + call.name;
+    if (call && (status === 'running' || status === 'throttled')) {
+      messages[phase] = status === 'throttled' ? call.retryError! : call.name;
+      if (['subject', 'standard', 'simplified', 'base', 'clothing'].includes(phase)) messages.preparation = messages[phase];
+    }
+    return status;
   };
-  states.initial = await stage('initial', partSteps.initial, groups.length > 0);
+  states.initial = await stage('initial', partSteps.initial, present(`${partSteps.initial}/groups.json`) || present('groups.json'));
   if (section === 'part-layering') {
     let standardBranch = partSteps.standard as typeof standardReferenceSteps[number];
     for (const id of standardReferenceSteps) {
@@ -52,27 +57,10 @@ export async function partStages(section: string, calls: AgentCall[], active: bo
     states.base = await stage('base', partSteps.base, present('references/base-subject.png'));
   } else {
     states.clothing = await stage('clothing', clothingPreparationStep, present('references/clothing.png'));
-    states.preparation = states.clothing;
   }
   states.merge = await stage('merge', partSteps.merge, present('preview.svg') || present('preview.draft.svg'));
   states.occlusion = await stage('occlusion', partSteps.occlusion, present('occlusion.json')
     || present(`${partSteps.occlusion}/preview.svg`) || present(`${partSteps.occlusion}/workspace/candidate.svg`));
-  for (const [phase, call] of latest) {
-    if (states[phase] === 'done') continue;
-    if (call.failed) {
-      states[phase] = 'failed'; messages[phase] = '调用失败，请查看运行记录：' + call.name;
-      if (['subject', 'standard', 'simplified', 'base', 'clothing'].includes(phase)) states.preparation = 'failed';
-      continue;
-    }
-    if (!active) continue;
-    if (call.finished) continue;
-    const status = throttled(call) ? 'throttled' : 'running';
-    const message = status === 'throttled' ? call.retryError! : call.name;
-    states[phase] = status; messages[phase] = message;
-    if (['subject', 'standard', 'simplified', 'base', 'clothing'].includes(phase)) {
-      states.preparation = status; messages.preparation = message;
-    }
-  }
   states.preparation = section === 'part-layering'
     ? aggregateStatus(['subject', 'standard', 'simplified', 'base'].flatMap(phase => states[phase] ? [states[phase]] : [])) : states.clothing;
   return { states, messages };

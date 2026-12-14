@@ -6,7 +6,8 @@ import { fromTaskPath, toTaskPath } from '../.agents/skills/live2d-maker/shared/
 // throttledUntil: the call holds its slot while waiting to retry until then; retryError is the error as logged, verbatim.
 export type AgentCall = { name: string; step: string; request: string; mtime: number; finished: boolean; failed: boolean; outputDirectory?: string; throttledUntil?: number; retryError?: string };
 export const throttled = (call: AgentCall, now = Date.now()) => !call.finished && (call.throttledUntil ?? 0) > now;
-const requests = new Map<string, { version: string; name: string; step: string; outputDirectory?: string }>();
+const requests = new Map<string, { version: string; name: string; step: string; outputDirectory?: string;
+  result?: { mtime: number; failed: boolean } }>();
 
 // A request is recorded after acquiring a slot. Read these records, never infer activity from a draft.
 export async function currentAgentCalls(directory: string, section: string, files: Set<string>,
@@ -33,11 +34,16 @@ export async function currentAgentCalls(directory: string, section: string, file
         // A result written after the wait (Codex keeps one record across retries) ends the call.
         const result = request.replace(/request.json$/, 'result.json'), waitPath = request.replace(/request.json$/, retryWaitFile);
         const [resultTime, waitTime] = await Promise.all([result, waitPath].map(path => files.has(path)
-          ? safePath(directory, path).then(lstat).then(info => info.mtimeMs, () => undefined) : undefined));
+          ? safePath(directory, path).then(lstat).then(info => Number(info.mtimeMs), () => undefined) : undefined));
         const pending = waitTime !== undefined && (resultTime === undefined || waitTime >= resultTime);
         const finished = resultTime !== undefined && !pending;
-        const failed = readFailures && finished
-          ? JSON.parse(await readFile(await safePath(directory, result), 'utf8')).status === 'failed' : false;
+        // Another root may still be drawing. Avoid rereading every completed
+        // response on each poll just to distinguish a failed sibling.
+        if (readFailures && finished && cached.result?.mtime !== resultTime) {
+          const value = JSON.parse(await readFile(await safePath(directory, result), 'utf8'));
+          cached.result = { mtime: resultTime, failed: value.status === 'failed' };
+        }
+        const failed = readFailures && finished && cached.result?.failed === true;
         const wait = pending ? JSON.parse(await readFile(await safePath(directory, waitPath), 'utf8')) : undefined;
         const throttledUntil = Date.parse(wait?.until) || undefined;
         calls.push({ name: cached.name, step: cached.step, outputDirectory: cached.outputDirectory, request, mtime: info.mtimeMs, finished, failed,

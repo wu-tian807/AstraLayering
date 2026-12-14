@@ -2,10 +2,11 @@ import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
+import { defaultAgentConcurrency } from '../agents/runtime.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { beginStep, checkStep, completeStep } from '../step-chain.ts';
-import { layerItem, partSteps } from '../step-paths.js';
+import { partSteps } from '../step-paths.js';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
 import { artifactPath, publishSvg, readJson, readSvg } from './artifact-facts.ts';
 import { publishDepthPreview, depthPreviewPath } from './depth-preview.ts';
@@ -16,14 +17,33 @@ import { mergePartSvgs } from './merge-svg.ts';
 import { planPartOcclusion } from './occlusion-agent.ts';
 import { occlusionPath, occlusionSourceHash, restoreOcclusionPlan, validateOcclusionDocument, validateOcclusionPlan } from './occlusion-plan.ts';
 import { groupStep, readChildren, readInitialGroups, reconcileLayer } from './part-steps.ts';
-import { openRoleSession, type PartRoleSession } from './role-session.ts';
+import { drawSessionScope, openRoleSession, type PartRoleSession } from './role-session.ts';
 import { drawSvgLayer, groupSvgLayer, saveSvgChildren, type PendingOutline } from './svg-layer-agents.ts';
 
 type LayerInput = InitialContext & {
   groups: GroupInput | GroupInput[] | null; mergeSvg?: SvgMerger;
-  maxDepth?: number; range?: StepRange; maxRecursiveCounts?: number;
+  maxDepth?: number; range?: StepRange; maxRecursiveCounts?: number; agentConcurrency?: number;
   progress?: (message: string) => void; signal?: AbortSignal;
 };
+
+// Bound open sessions as well as running calls. AgentRuntime still acquires
+// the shared task slot for every turn, including repairs and retries.
+async function drawRoots(roots: Map<string, PendingOutline[]>, limit: number,
+  draw: (root: string, pending: PendingOutline[]) => Promise<void>) {
+  const queue = roots.entries();
+  let failure: { error: unknown } | undefined;
+  const worker = async () => {
+    while (!failure) {
+      const next = queue.next();
+      if (next.done) return;
+      try { await draw(...next.value); }
+      catch (error) { failure ??= { error }; }
+    }
+  };
+  // Drain already-started roots before propagating a failure or releasing the task lock.
+  await Promise.all(Array.from({ length: Math.min(limit, roots.size) }, worker));
+  if (failure) throw failure.error;
+}
 
 export function validateLayeringDepth(maxDepth = Infinity): void {
   if (maxDepth !== Infinity && (!Number.isInteger(maxDepth) || maxDepth < 1)) {
@@ -34,7 +54,8 @@ export function validateLayeringDepth(maxDepth = Infinity): void {
 export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispatcher, 'createSession'>,
   environment: WorkflowEnvironment, normalization?: ImageProcessingOptions): Promise<LayeringResult> {
   validateLayeringDepth(input.maxDepth);
-  const { directory, signal } = input;
+  const { directory, signal, agentConcurrency = defaultAgentConcurrency } = input;
+  if (!Number.isSafeInteger(agentConcurrency) || agentConcurrency < 1) throw new Error('agentConcurrency 必须是正整数');
   const loop = createStepLoop(partSteps.outline, partSteps.children, input.range, input.maxRecursiveCounts);
   const allows = (id: string) => includesStep(input.range, id);
   const mayDraw = allows(partSteps.outline), mayGroup = allows(partSteps.children);
@@ -119,42 +140,31 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
           if (depth === 0) {
             drawing ??= await openRoleSession(directory, agents, 'draw');
             await drawSvgLayer(context(drawing), layer, waiting, depth, environment, normalization);
-            await refresh();
           } else {
-            // Keep execution strictly sequential; isolate sessions per (depth, top-level root)
-            // so left/right siblings (e.g. arms/*, legs/*, face/*) share one clean short session.
+            // Scope identities depend on the whole layer, even when resuming just one root.
             const rootOf = (id: string) => id.split('/')[0];
             const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
-            const totalParents = new Set(layer.map(entry => entry.parent?.id ?? '')).size;
-            const byRoot = new Map<string, PendingOutline[]>();
-            for (const item of waiting) {
-              const key = totalRoots > 1 ? rootOf(item.entry.group.id) : '';
-              const list = byRoot.get(key) ?? [];
-              list.push(item);
-              byRoot.set(key, list);
-            }
-            for (const [rootId, rootWaiting] of byRoot) {
-              const scope = rootId ? `${layerItem(depth)}-${rootId}` : layerItem(depth);
+            const parents = Map.groupBy(layer, entry => entry.parent!.id);
+            const byRoot = Map.groupBy(waiting, item => rootOf(item.entry.group.id));
+            await drawRoots(byRoot, agentConcurrency, async (rootId, rootWaiting) => {
+              signal?.throwIfAborted();
+              const scope = drawSessionScope(depth, totalRoots > 1 ? rootId : undefined);
               const depthSession = await openRoleSession(directory, agents, 'draw', scope);
               try {
-                const byParent = new Map<string, PendingOutline[]>();
-                for (const item of rootWaiting) {
-                  const key = item.entry.parent?.id ?? '';
-                  const list = byParent.get(key) ?? [];
-                  list.push(item);
-                  byParent.set(key, list);
-                }
+                // A root shares one thread; its parent batches must remain sequential.
+                const byParent = Map.groupBy(rootWaiting, item => item.entry.parent!.id);
                 for (const [parentId, batchWaiting] of byParent) {
-                  const batchLayer = layer.filter(entry => (entry.parent?.id ?? '') === parentId);
-                  await drawSvgLayer(context(depthSession), batchLayer, batchWaiting, depth, environment, normalization,
-                    totalParents > 1 && parentId ? parentId : undefined);
-                  await refresh();
+                  signal?.throwIfAborted();
+                  await drawSvgLayer(context(depthSession), parents.get(parentId)!, batchWaiting, depth, environment, normalization,
+                    parents.size > 1 ? parentId : undefined);
                 }
               } finally {
                 await depthSession.close();
               }
-            }
+            });
           }
+          // All note edits must share the same GroupStore write queue until the layer joins.
+          await refresh();
           scoped = layerAt(depth).filter(({ group }) => inScope(group.id));
         }
       }

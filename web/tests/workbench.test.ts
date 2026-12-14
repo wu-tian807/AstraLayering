@@ -14,7 +14,10 @@ import { atomicJSON, jsonFile } from '../files.ts';
 import { acquireTaskLock, configureRun, saveRun, readRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
 import { runTask } from '../../.agents/skills/live2d-maker/workflow/runner.ts';
 import { stopRequestPath } from '../../.agents/skills/live2d-maker/workflow/control.ts';
-import { seedGeometry, seedInitialGroups } from '../../.agents/skills/live2d-maker/part-layering/tests/layering-fixture.ts';
+import { fixtureEnvironment, layerInputs, mockAgents, seedGeometry, seedInitialGroups, workingTurn } from '../../.agents/skills/live2d-maker/part-layering/tests/layering-fixture.ts';
+import { profile } from '../../.agents/skills/live2d-maker/part-layering/profile.ts';
+import { runSvgLayering } from '../../.agents/skills/live2d-maker/shared/part/layer-scheduler.ts';
+import { readRoleSession } from '../../.agents/skills/live2d-maker/shared/part/role-session.ts';
 import { seedReusablePart } from '../../.agents/skills/live2d-maker/shared/tests/upstream-fixture.ts';
 import { saveSvgChildren } from '../../.agents/skills/live2d-maker/shared/part/svg-layer-agents.ts';
 
@@ -526,6 +529,58 @@ test('任务操作接口：恢复、重试人物与衣服分块的未完成步�
   assert.equal(refused.status >= 400, true);
   assert.equal(started.length, 2);
 });
+
+for (const action of ['continue', 'resume', 'retry'] as const) {
+  test(`workbench ${action} restarts both interrupted root sessions and keeps the delivered sibling`, async t => {
+    const f = await fixture(t, async () => { await draw(); return 123; });
+    const task = join(f.dir, 'case'), directory = join(task, 'part-layering');
+    const roots = ['face', 'hair', 'body'];
+    await seedInitialGroups(directory, roots.map(id => ({ id })));
+    for (const root of roots) {
+      await seedGeometry(directory, root);
+      await saveSvgChildren(directory, root, [{ id: root + '/piece', kind: 'part' }], 'split');
+    }
+    const refs = join(directory, 'references'), baseSubject = join(refs, 'base-subject.png');
+    await mkdir(refs);
+    await sharp({ create: { width: 100, height: 100, channels: 4, background: '#fff' } }).png().toFile(baseSubject);
+    const run = await configureRun({ name: 'case', dir: f.dir, standard: false, from: 'part-layering', to: 'part-layering', jobs: 3 }, task);
+    await saveRun(task, run);
+    const delivered = workingTurn(directory), restarted: string[] = [];
+    let initial = true;
+    const agents = mockAgents(async (turn, signal) => {
+      const [id] = layerInputs(turn).todo, root = id.split('/')[0];
+      const workspace = join(directory, 'step09_outline', root, 'children/piece/workspace');
+      if (initial && root !== 'body') {
+        await put(workspace, 'note.txt', id);
+        throw new Error('interrupted root');
+      }
+      if (!initial) {
+        restarted.push(root);
+        const note = readFile(join(workspace, 'note.txt'), 'utf8');
+        if (action === 'retry') await assert.rejects(note, { code: 'ENOENT' });
+        else assert.equal(await note, id);
+      }
+      return delivered(turn, signal);
+    });
+    const draw = () => runSvgLayering({ profile, directory, groups: null, range: { from: 9, to: 9 },
+      references: { directory: refs, baseSubject, simplifiedSubject: baseSubject }, agentConcurrency: run.jobs },
+      agents, fixtureEnvironment(directory));
+    await assert.rejects(draw(), /interrupted root/);
+    const sessions = () => Promise.all(roots.slice(0, 2).map(async id => (await readRoleSession(directory, 'draw', 'depth02-' + id))?.threadId));
+    const previous = await sessions();
+    assert.ok(previous.every(Boolean) && previous[0] !== previous[1]);
+    const sibling = join(directory, 'parts/body/piece.svg'), saved = await readFile(sibling);
+    initial = false;
+    const result = await f.post('task-action', { name: 'case', action });
+    assert.equal(result.status, 202, JSON.stringify(result.value));
+    assert.deepEqual(restarted.sort(), ['face', 'hair']);
+    const current = await sessions();
+    assert.ok(current.every(Boolean) && current[0] !== current[1]);
+    for (const [index, id] of current.entries()) assert.equal(id === previous[index], action === 'continue');
+    assert.deepEqual(await readFile(sibling), saved);
+    assert.equal((await snapshot(task, 'case', f.dir)).sections[0].states.outline, 'done');
+  });
+}
 
 test('single-step HTTP retry resets only the requested branch and refreshes the snapshot', async t => {
   const f = await fixture(t, async () => assert.fail('single-step recovery must wait for an explicit start'));

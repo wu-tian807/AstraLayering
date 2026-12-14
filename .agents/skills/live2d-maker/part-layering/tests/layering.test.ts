@@ -6,10 +6,48 @@ import type { AgentTask } from '../../shared/agents/dispatcher.ts';
 import { GroupStore, normalizeGroups, writeAtomic } from '../../shared/part/groups.ts';
 import { groupStep } from '../../shared/part/part-steps.ts';
 import { readStep } from '../../shared/step-chain.ts';
-import { fixture, layerInputs, runFixture, seedGeometry, seedInitialGroups, shape, workingTurn } from './layering-fixture.ts';
+import { saveSvgChildren } from '../../shared/part/svg-layer-agents.ts';
+import { callTool, fixture, layerInputs, runFixture, seedGeometry, seedInitialGroups, shape, workingTurn } from './layering-fixture.ts';
 
 const split = { head: [{ id: 'head/face', kind: 'group' as const }, { id: 'head/eye', kind: 'part' as const }] };
 const noTurn = async () => assert.fail('unexpected model turn');
+
+for (const jobs of [1, 2]) test(`同层根组按 jobs=${jobs} 并发，同一根组的父批次按序复用会话并保留各组说明`, { timeout: 15_000 }, async t => {
+  const f = await fixture(t), roots = ['face', 'hair', 'body'];
+  await seedInitialGroups(f.directory, roots.map(id => ({ id })));
+  for (const root of roots) {
+    await seedGeometry(f.directory, root);
+    const parents = ['left', 'right'].map(side => ({ id: root + '/' + side }));
+    await saveSvgChildren(f.directory, root, parents, 'split');
+    for (const parent of parents) {
+      await seedGeometry(f.directory, parent.id);
+      await saveSvgChildren(f.directory, parent.id, [{ id: parent.id + '/piece', note: 'before' }], 'piece');
+    }
+  }
+  const active = new Set<string>(), completed = new Set<string>();
+  const together = Promise.withResolvers<void>(), turn = workingTurn(f.directory);
+  let peak = 0;
+  const result = await runFixture(f, async (task, signal) => {
+    const [id] = layerInputs(task).todo, [root, side] = id.split('/');
+    assert.ok(!active.has(root));
+    assert.equal(side === 'right', completed.has(root + '/left/piece'));
+    assert.equal(!!task.resumeContext, side === 'right');
+    active.add(root);
+    peak = Math.max(peak, active.size);
+    if (active.size === jobs) together.resolve();
+    await together.promise;
+    await callTool(task, 'update_group_note', { groupId: id, oldText: 'before', newText: id });
+    const response = await turn(task, signal);
+    active.delete(root); completed.add(id);
+    return response;
+  }, { range: { from: 9, to: 9 }, agentConcurrency: jobs });
+  assert.equal(peak, jobs);
+  assert.equal(completed.size, 6);
+  for (const root of result.groups) for (const parent of root.groups) {
+    assert.equal(parent.groups[0].note, parent.groups[0].id);
+    assert.equal(parent.groups[0].steps.outline.status, 'completed');
+  }
+});
 
 test('无效深度和递归次数在首次分组前被拒绝', async t => {
   const f = await fixture(t);

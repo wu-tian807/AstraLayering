@@ -4,14 +4,16 @@ import { mkdir, mkdtemp, realpath, readFile, rm, stat, symlink, utimes, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshot } from '../snapshot.ts';
+import { openPage } from './browser-page.ts';
+import { startWorkbench } from './workbench-server.ts';
 import { applyStepAction } from '../../.agents/skills/live2d-maker/workflow/step-actions.ts';
 import { acquireTaskLock, configureRun, saveRun } from '../../.agents/skills/live2d-maker/workflow/state.ts';
 import { svgHash } from '../../.agents/skills/live2d-maker/shared/part/artifact-facts.ts';
-import { groupArtifacts, groupStagePreviewArtifacts, groupStageNodes } from '../progress.js';
+import { groupArtifacts, groupStagePreviewArtifacts, groupStageNodes, groupSummary } from '../progress.js';
 
 const partSections = ['part-layering', 'clothing-part-layering'] as const;
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L10 10Z"/></svg>');
-async function fixture(t: any, section = 'part-layering') {
+async function fixture(t: any, section: typeof partSections[number] | 'clothing-raster-layering' = 'part-layering') {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'part-progress-'))), task = join(dir, 'test');
   await mkdir(task);
   let release: (() => Promise<void>) | undefined;
@@ -30,7 +32,16 @@ async function fixture(t: any, section = 'part-layering') {
   };
   // Step markers as the scheduler leaves them (see shared/step-chain.ts).
   const mark = (step: string, status: 'completed' | 'running' = 'completed') => put(`${step}/.${status}`, '');
-  return { dir, task, put, get, mark, lock };
+  const start = async () => {
+    const run = await configureRun({ name: 'test', dir, ...(section === 'part-layering' ? { standard: false } : {}), from: section, to: section }, task);
+    run.status = 'running'; run.activeSections = [section];
+    run.runner = { id: 'live', pid: process.pid, startedAt: new Date(Date.now() - 10_000).toISOString() };
+    run.sections[section]!.status = 'running';
+    await saveRun(task, run);
+    await lock();
+    return run;
+  };
+  return { dir, task, put, get, mark, lock, start };
 }
 
 for (const section of partSections) test(`${section}: outline exposes published PNG and SVG separately from the workspace drafts`, async t => {
@@ -216,7 +227,127 @@ test('a completed merge step is complete before the whole part section finishes'
   assert.equal((await f.get()).part.states.merge, 'interrupted');
 });
 
+test('part tree updates the active batch and selected phases during polling', { timeout: 35_000 }, async t => {
+  const f = await fixture(t);
+  await f.start();
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.dir, 'settings.json') });
+  const page = await openPage(t);
+  if (!page) return;
+  page.setDefaultTimeout(12_000);
+  await page.route('**/api/version', route => route.fulfill({ json: { label: 'test' } }));
+  await f.put('groups.json', { groups: ['face', 'hair'].map(id => ({ id, groups: [{ id: id + '/piece' }] })) });
+  for (const id of ['face', 'hair']) {
+    await f.mark('step09_outline/' + id);
+    await f.mark('step12_children/' + id);
+  }
+  const outline = (id: string) => 'step09_outline/' + id + '/children/piece';
+  const request = (id: string) => f.put('agents/' + id + '/request.json', { task: { step: 'part_outline', name: '分层SVG制作-depth02-' + id } });
+  await f.mark(outline('face'), 'running');
+  await request('face');
+  await page.goto(url + '/?name=test&page=preview&stage=0');
+  const cycle = page.locator('[data-cycle="0"]');
+  const row = (id: string) => cycle.locator(`[data-tree-group="${id}"]`);
+  await row('face/piece').locator('.phase-mark.running').waitFor();
+  assert.equal(await row('face').locator('small').textContent(), '进行中');
+  assert.equal(await row('hair').locator('small').textContent(), '已有产物');
+  await row('face/piece').evaluate(button => (button as HTMLButtonElement).click());
+  await cycle.locator('.cycle-context [data-group-toggle]').evaluate(button => (button as HTMLButtonElement).click());
+  const phase = cycle.locator('[data-phase="0:outline"] .phase-state');
+  await phase.filter({ hasText: '进行中' }).waitFor();
+
+  await f.mark(outline('hair'), 'running');
+  await request('hair');
+  await row('hair').locator('.phase-mark.running').waitFor();
+  assert.equal(await row('face/piece').locator('small').textContent(), '进行中');
+  await f.mark(outline('face'));
+  await f.put('agents/face/result.json', { status: 'completed' });
+  await phase.filter({ hasText: '已完成' }).waitFor();
+  assert.equal(await row('hair').locator('small').textContent(), '进行中');
+  assert.equal(await row('face/piece').locator('small').textContent(), '已有产物');
+  assert.equal(await phase.textContent(), '已完成');
+  assert.equal(await cycle.locator('.cycle-context b').textContent(), 'face/piece');
+});
+
 for (const section of partSections) {
+  test(`${section}: active, throttled, failed and queued roots remain independent`, async t => {
+    const f = await fixture(t, section), run = await f.start();
+    const roots = ['face', 'hair', 'body'];
+    await f.put('groups.json', { groups: roots.map(id => ({ id, groups: [{ id: id + '/piece' }] })) });
+    for (const id of roots) await f.mark(`step09_outline/${id}/children/piece`, 'running');
+    const status = async () => (await f.get()).part.groups.map(group => group.groups[0].webPhases.outline);
+    await f.put('agents/face/request.json', { task: { name: '分层SVG制作-depth02-face' } });
+    await f.put('agents/sessions/draw/depth02-face.json', { threadId: 'face-session' });
+    await f.put('agents/face/retry-wait.json', { error: '429', until: new Date(Date.now() + 60_000).toISOString() });
+    await f.put('agents/hair/request.json', { task: { name: '分层SVG制作-depth02-hair' } });
+    await f.put('agents/sessions/draw/depth02-hair.json', { threadId: 'hair-session' });
+    assert.deepEqual(await status(), ['throttled', 'running', 'pending']);
+    const { part } = await f.get();
+    assert.deepEqual(roots.map(id => part.steps.find(step => step.id === `step09_outline/${id}/children/piece`)?.session),
+      [true, true, false]);
+    await f.put('agents/hair/result.json', { status: 'failed' });
+    assert.deepEqual(await status(), ['throttled', 'failed', 'pending']);
+    await f.mark('step09_outline/face/children/piece');
+    await f.put('agents/face/result.json', { status: 'completed' });
+    run.sections[section]!.status = 'failed';
+    await saveRun(f.task, run);
+    assert.deepEqual(await status(), ['done', 'failed', 'interrupted']);
+  });
+
+  test(`${section}: scoped outline follows only the current parent through retries, failure and interruption`, async t => {
+    const f = await fixture(t, section);
+    const run = await f.start();
+
+    const parents = ['eyes', 'eyes_left'];
+    await f.put('groups.json', { groups: [{ id: 'face', groups: parents.map(id => ({
+      id: 'face/' + id, groups: [{ id: `face/${id}/iris` }, { id: `face/${id}/lash` }],
+    })) }] });
+    for (const parent of parents) {
+      const dir = `step09_outline/face/children/${parent}/children`;
+      await f.mark(dir + '/iris', 'running');
+      await f.put(dir + '/iris/workspace/outline.draft.svg', svg);
+      await f.mark(dir + '/lash');
+    }
+    const name = '分层SVG制作-depth03-face-eyes';
+    const request = { task: { name, step: section === 'part-layering' ? 'part_outline' : 'clothing_outline' } };
+    await f.put('agents/batch/request.json', request);
+    const read = async () => {
+      const { part } = await f.get();
+      const root = part.groups[0], [target, other] = root.groups;
+      assert.equal(target.groups[1].webPhases.outline, 'done');
+      return [part.states.layers, groupSummary(root).status, target.groups[0].webPhases.outline, other.groups[0].webPhases.outline];
+    };
+    assert.deepEqual(await read(), ['running', 'running', 'running', 'available']);
+    await f.put('agents/batch/retry-wait.json', { error: '429', until: new Date(Date.now() + 60_000).toISOString() });
+    assert.deepEqual(await read(), ['throttled', 'throttled', 'throttled', 'available']);
+    const older = new Date(Date.now() - 3000);
+    await utimes(join(f.task, section, 'agents/batch/request.json'), older, older);
+    await f.put('agents/retry/request.json', request);
+    assert.deepEqual(await read(), ['running', 'running', 'running', 'available']);
+    await f.put('agents/retry/result.json', { status: 'failed' });
+    run.sections[section]!.status = 'failed';
+    await saveRun(f.task, run);
+    assert.deepEqual(await read(), ['failed', 'failed', 'failed', 'interrupted']);
+    run.sections[section]!.status = 'interrupted';
+    await saveRun(f.task, run);
+    assert.deepEqual(await read(), ['interrupted', 'interrupted', 'interrupted', 'interrupted']);
+  });
+
+  test(`${section}: a local merge runs only after the layers complete and stops with the lane`, async t => {
+    const f = await fixture(t, section);
+    const run = await f.start();
+    await f.put('groups.json', { groups: [{ id: 'body' }] });
+    await f.mark('step09_outline/body');
+    await f.mark('step13_merge', 'running');
+    assert.equal((await f.get()).part.states.merge, 'pending');
+    await f.mark('step12_children/body');
+    assert.equal((await f.get()).part.states.merge, 'running');
+    await f.put('preview.draft.svg', svg);
+    assert.equal((await f.get()).part.states.merge, 'running');
+    run.runner!.finishedAt = new Date().toISOString();
+    await saveRun(f.task, run);
+    assert.equal((await f.get()).part.states.merge, 'interrupted');
+  });
+
   for (const phase of ['outline', 'children'] as const) test(`${section}: ${phase} calls affect only running nodes at their depth`, async t => {
     const f = await fixture(t, section);
     const outline = phase === 'outline', step = outline ? 'step09_outline' : 'step12_children';

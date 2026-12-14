@@ -16,7 +16,7 @@ import { steps as clothingSteps } from '../.agents/skills/live2d-maker/clothing-
 import { steps as assemblySteps } from '../.agents/skills/live2d-maker/character-assembly/steps.ts';
 import { nextReviewTask } from '../.agents/skills/live2d-maker/shared/raster/review.ts';
 import { agentRecord, inventory, jsonFile, safePath } from './files.ts';
-import { partProgress, phases } from './part-progress.ts';
+import { partProgress } from './part-progress.ts';
 import { currentAgentCalls, throttled, type AgentCall } from './agent-progress.ts';
 import { readTaskLog } from '../.agents/skills/live2d-maker/workflow/log.ts';
 import { projectDisplayName } from './project-metadata.ts';
@@ -40,7 +40,6 @@ export const rasterDefinitions = { 'raster-layering': personSteps, 'clothing-ras
 export type Status = ExecutionStatus;
 export const statusOf = (value?: string): Status => value === 'completed' ? 'done' : value === 'ready' ? 'pending' : ['running', 'failed', 'interrupted'].includes(value ?? '') ? value as Status : 'pending';
 const workflowDefinitions = { ...rasterDefinitions, shadow: maskSteps, 'normal-depth': mapSteps };
-const flatten = (nodes: any[]): any[] => nodes.flatMap(node => [node, ...flatten(node.groups ?? [])]);
 const partPreparationSteps = new Set<string>([
   partSteps.subject, ...standardReferenceSteps, partSteps.simplified, partSteps.base, clothingPreparationStep,
 ]);
@@ -103,7 +102,7 @@ export async function snapshot(directory: string, name: string, dir: string) {
     const current = !!record.run?.activeSections?.includes(id);
     const saved = record.run?.sections[id];
     // A lane that failed stays listed as the one that stopped the run, while the other lane may still be running.
-    const active = record.runnerAlive && record.lockHeld && current && saved?.status !== 'failed';
+    const active = record.runnerAlive && record.lockHeld && current && saved?.status !== 'failed' && saved?.status !== 'interrupted';
     // Only the lane that failed marks its unfinished step failed; a step another lane
     // left marked .running was stopped or interrupted, and continues on the next run.
     const failed = saved?.status === 'failed';
@@ -136,7 +135,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
       const document = await optional(id + '/groups.json');
       try { validateGroups(document?.groups ?? []); groups = document?.groups ?? []; }
       catch (error) { errors.push(id + ': ' + String(error)); }
-      const all = flatten(groups);
       const failedSince = !active && failed && current ? record.run?.runner?.startedAt : undefined;
       const progress = await partProgress(directory, id, groups, fileSet, errors, active ? record.run?.runner?.startedAt : undefined, failedSince, failed);
       Object.assign(states, progress.states); Object.assign(messages, progress.messages);
@@ -144,8 +142,6 @@ export async function snapshot(directory: string, name: string, dir: string) {
         states.subject = states.preparation = 'failed';
         messages.subject = subject.reason;
       }
-      for (const phase of phases) states[phase] = aggregateStatus(all.map(node => node.webPhases[phase]));
-      states.layers = aggregateStatus(phases.map(phase => states[phase]));
     } else {
       stepCalls = active ? await currentAgentCalls(directory, id, fileSet, errors, record.run?.runner?.startedAt) : [];
       for (const step of workflowDefinitions[id]) {
