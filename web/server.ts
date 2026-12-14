@@ -407,7 +407,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           const query = url.searchParams;
           const options = { name, dir: requestDir, krita: settings.krita,
             ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
-            keepNativeRanges: query.get('keepNativeRanges') === '1', allowLoss: query.get('allowLoss') === '1' };
+            keepNativeRanges: query.get('keepNativeRanges') === '1' };
           try {
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);

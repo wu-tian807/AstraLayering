@@ -360,6 +360,7 @@ function apply(snapshot: StepSnapshot, args: Args, op: Operation, contours: Map<
     case 'set_rotation': {
       const def = snapshot.deformers.deformers.find(d => d.id === targetId);
       if (def?.kind !== 'rotation') throw Error('Expected a rotation deformer: ' + targetId);
+      if (!op.rotation) throw Error('set_rotation requires rotation: { origin or translate, angle, scale }');
       if (op.rotation.origin && op.rotation.translate) throw Error('Supply either origin or translate for a rotation');
       if (op.space !== 'world') {
         const rotation = { ...previous.rotation, ...op.rotation };

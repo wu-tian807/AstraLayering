@@ -6,21 +6,21 @@ export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
     name: { type: 'string' }, dir: { type: 'string' }, output: { type: 'string' }, krita: { type: 'string' },
     format: { type: 'string' }, 'deformer-mode': { type: 'string' }, 'keep-native-ranges': { type: 'boolean' },
-    'allow-loss': { type: 'boolean' }, 'inspect-only': { type: 'boolean' }, json: { type: 'boolean' },
+    'inspect-only': { type: 'boolean' }, json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) {
     console.log([
       'pnpm export:cmo3 --name <任务名> [--dir <运行根目录>] [--output <.cmo3、.zip 或目录>]',
       '  [--format cmo3|moc3] [--deformer-mode hybrid|bake|fit] [--keep-native-ranges]',
-      '  [--allow-loss] [--inspect-only] [--krita <可执行路径>] [--json]',
+      '  [--inspect-only] [--krita <可执行路径>] [--json]',
     ].join('\n'));
     return;
   }
   if (!values.name) throw Error('请提供 --name <任务名>');
   const options = { name: values.name, dir: values.dir, krita: values.krita,
     ...cubismChoices(values.format, values['deformer-mode']),
-    allowLoss: values['allow-loss'], keepNativeRanges: values['keep-native-ranges'] };
+    keepNativeRanges: values['keep-native-ranges'] };
   const output = resolve(values.output ?? values.name + (options.format === 'cmo3' ? '.cmo3' : '.zip'));
   try {
     const result = values['inspect-only'] ? await inspectCubism(options) : await exportCubism({ ...options, output });
@@ -28,10 +28,10 @@ export async function main(args = process.argv.slice(2)) {
     if (values.json) console.log(JSON.stringify(result, null, 2));
     else {
       if ('output' in result) console.log('已导出 ' + result.output);
-      for (const item of report.diagnostics) console.log(`[${item.severity}] ${item.code} ${item.message}`);
+      for (const item of report.diagnostics) if (item.severity !== 'info') console.log(`[${item.severity}] ${item.code} ${item.message}`);
       if (values['inspect-only'] && report.ok) console.log('预检通过');
     }
-    if (values['inspect-only'] && (report.hasBlocker || report.hasLoss && !options.allowLoss)) process.exitCode = 1;
+    if (values['inspect-only'] && !report.ok) process.exitCode = 1;
   } catch (error) {
     if (error instanceof CubismPolicyError && values.json) {
       console.log(JSON.stringify({ error: error.message, report: error.report }, null, 2));

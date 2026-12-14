@@ -10,16 +10,17 @@ import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
+import type { VTubeDocument } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
 
 export type CubismOptions = { name: string; dir?: string; format: Format; deformerMode: Mode;
-  keepNativeRanges?: boolean; allowLoss?: boolean; krita?: string };
+  keepNativeRanges?: boolean; krita?: string };
 type Report = ReturnType<typeof reportFor>;
 
 export class CubismPolicyError extends Error {
   readonly report: Report;
   constructor(report: Report) {
-    super(report.hasBlocker ? 'Cubism 导出存在阻塞项' : 'Cubism 导出有转换损失，需要明确确认');
+    super('Cubism 导出失败：' + report.diagnostics.filter(d => d.severity === 'blocker').map(d => d.message).join('、'));
     this.report = report;
   }
 }
@@ -31,8 +32,10 @@ export function cubismChoices(format = 'cmo3', deformerMode = 'hybrid'): { forma
 }
 
 function reportFor(diagnostics: Diagnostic[], model: Awaited<ReturnType<typeof buildCubismIR>>['model'], layers = model.assets.length) {
-  const hasLoss = diagnostics.some(item => item.severity === 'loss'), hasBlocker = diagnostics.some(item => item.severity === 'blocker');
-  return { ok: !hasBlocker && !hasLoss, hasLoss, hasBlocker, diagnostics,
+  // The upstream codec labels omitted channels as losses. Never publish an incomplete model.
+  const issues = diagnostics.map(d => d.severity === 'loss' ? { ...d, severity: 'blocker' as const } : d);
+  const hasBlocker = issues.some(item => item.severity === 'blocker');
+  return { ok: !hasBlocker, hasBlocker, diagnostics: issues,
     summary: { canvas: [model.width, model.height], layers, textures: model.assets.length, parts: model.parts.length,
       meshes: model.meshes.length, parameters: model.parameters.length, deformers: model.deformers.length, physics: Boolean(model.physics) } };
 }
@@ -61,8 +64,9 @@ const mergeDiagnostics = (source: Diagnostic[], codec: (Diagnostic & { object_id
 async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
+  if (options.format === 'moc3') lowerModelForMoc3V5(draft.model);
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await runCubismWasm({
-    operation: 'inspect', format: options.format, name: options.name, model: draft.model, allowLoss: options.allowLoss === true,
+    operation: 'inspect', format: options.format, name: options.name, model: draft.model,
   });
   return { sources, report: reportFor(mergeDiagnostics(draft.diagnostics, result?.diagnostics), draft.model) };
 }
@@ -134,9 +138,21 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   model.offscreens = [];
 }
 
+// Package references belong to the export. Tracking and host movement belong to the final snapshot.
+export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean) {
+  return {
+    Version: 1, ModelID: createHash('md5').update(name).digest('hex'),
+    PhysicsSettings: { Use: hasPhysics, UseLegacyPhysics: false, Live2DPhysicsFPS: 3, PhysicsStrength: 50,
+      WindStrength: 0, DraggingPhysicsStrength: 10 },
+    Hotkeys: [],
+    ...vtube,
+    Name: vtube.Name || name,
+    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: '', IdleAnimationWhenTrackingLost: '' },
+  };
+}
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
   const { sources, report } = await inspect(root, run, options);
-  if (report.hasBlocker || report.hasLoss && !options.allowLoss) throw new CubismPolicyError(report);
+  if (!report.ok) throw new CubismPolicyError(report);
   const executable = options.krita || run.krita;
   if (!executable) throw Error('导出绘制图层需要 Krita，请在全局设置选择 Krita 或传入 --krita');
   const { executable: krita } = await workflowKrita(executable);
@@ -147,16 +163,16 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const after = await lstat(sources.document);
     if (before.size !== after.size || before.mtimeMs !== after.mtimeMs) throw Error('KRA 在导出期间发生变化，请重新预检');
     const upstream = reportFor(ir.diagnostics, ir.model);
-    if (upstream.hasBlocker || upstream.hasLoss && !options.allowLoss) throw new CubismPolicyError(upstream);
+    if (!upstream.ok) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
     if (options.format === 'moc3') lowerModelForMoc3V5(ir.model);
     await packCubismTextures(ir);
-    const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model,
-      allowLoss: options.allowLoss === true }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
+    const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
     const final = reportFor(mergeDiagnostics(ir.diagnostics, result.diagnostics), ir.model, layers);
-    if (final.hasBlocker || final.hasLoss && !options.allowLoss) throw new CubismPolicyError(final);
+    if (!final.ok) throw new CubismPolicyError(final);
     if (!result.bytes.length) throw Error('Cubism 编码器未返回产物');
     if (options.format === 'cmo3') return { files: { [options.name + '.cmo3']: result.bytes }, bytes: result.bytes, report: final };
+    if (result.bytes.toString('ascii', 0, 4) !== 'MOC3' || result.bytes[4] !== 5) throw Error('需要 MOC3 v5 编码');
     const files: Record<string, Uint8Array> = { [options.name + '.moc3']: result.bytes };
     const metadata = JSON.parse(result.model3!);
     const references = metadata.FileReferences;
@@ -173,43 +189,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
     if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
     if (ir.vtube) {
-      const modelId = createHash('md5').update(options.name).digest('hex');
-      const vts = {
-        Version: 1,
-        Name: ir.vtube.Name || options.name,
-        ModelID: modelId,
-        FileReferences: {
-          Icon: '',
-          Model: options.name + '.model3.json',
-          IdleAnimation: '',
-          IdleAnimationWhenTrackingLost: '',
-        },
-        PhysicsSettings: {
-          Use: Boolean(ir.physics),
-          UseLegacyPhysics: false,
-          Live2DPhysicsFPS: 3,
-          PhysicsStrength: 50,
-          WindStrength: 0,
-          DraggingPhysicsStrength: 10,
-        },
-        ParameterSettings: ir.vtube.ParameterSettings.map(s => ({
-          Folder: '',
-          Name: s.Name || s.OutputLive2D,
-          Input: s.Input,
-          InputRangeLower: s.InputRangeLower,
-          InputRangeUpper: s.InputRangeUpper,
-          OutputRangeLower: s.OutputRangeLower,
-          OutputRangeUpper: s.OutputRangeUpper,
-          ClampInput: Boolean(s.ClampInput),
-          ClampOutput: Boolean(s.ClampOutput),
-          UseBlinking: Boolean(s.UseBlinking),
-          UseBreathing: Boolean(s.UseBreathing),
-          OutputLive2D: s.OutputLive2D,
-          Smoothing: s.Smoothing ?? 0,
-          Minimized: Boolean(s.Minimized),
-        })),
-        Hotkeys: [],
-      };
+      const vts = runtimeVtube(options.name, ir.vtube, Boolean(ir.physics));
       files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
     }
     files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
@@ -273,5 +253,5 @@ export async function exportCubism(options: CubismOptions & { output: string }) 
 }
 
 export async function inspectCubismArtifact(path: string, format: Format) {
-  return runCubismWasm<Record<string, unknown>>({ operation: 'roundtrip', name: '', format, allowLoss: false }, [await readFile(path)]);
+  return runCubismWasm<Record<string, unknown>>({ operation: 'roundtrip', name: '', format }, [await readFile(path)]);
 }

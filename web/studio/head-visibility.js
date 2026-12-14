@@ -75,7 +75,7 @@ export class HeadVisibility {
     const step = Number(/^nine-axis\/step(\d\d)_/.exec(stepDir)?.[1]);
     // Historical step05_angle-xy and step07_hair share numbers with unrelated new stages.
     // The jaw pass needs the neck, collar and their shadows in the default view.
-    const limit = /\/(step07_jaw-line|step08_head-roll|step09_head-physics)$/.test(stepDir) ? -1 : /\/step\d{2}_hair$/.test(stepDir) ? 1
+    const limit = /\/(step07_head-roll|step08_jaw-line|step09_head-physics|step10_head-vtube)$/.test(stepDir) ? -1 : /\/step\d{2}_hair$/.test(stepDir) ? 1
       : /\/step\d{2}_head-accessories$/.test(stepDir) || step >= 8
         ? 2 : step >= 3 ? 0 : -1;
     const latest = this.presets.findLast((preset, index) => preset.available && index <= limit)?.id ?? null;

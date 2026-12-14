@@ -35,7 +35,6 @@ struct Request {
     operation: Operation,
     format: Format,
     name: String,
-    allow_loss: bool,
     model: Option<convert::Model>,
 }
 
@@ -51,7 +50,7 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
     let (header, body) = request.split_at_checked(4).ok_or("missing header")?;
     let length = u32::from_le_bytes(header.try_into().unwrap()) as usize;
     let (metadata, mut payload) = body.split_at_checked(length).ok_or("truncated metadata")?;
-    let Request { operation, format, name, allow_loss, model } =
+    let Request { operation, format, name, model } =
         serde_json::from_slice(metadata).map_err(|error| error.to_string())?;
     if matches!(operation, Operation::Roundtrip) {
         let stats = match format {
@@ -99,7 +98,7 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
         }
     }
     if matches!(operation, Operation::Inspect) || diagnostics.iter().any(|item| {
-        item.severity == DiagnosticSeverity::Blocker || !allow_loss && item.severity == DiagnosticSeverity::Loss
+        item.severity == DiagnosticSeverity::Blocker || item.severity == DiagnosticSeverity::Loss
     }) {
         return Ok((json!({ "diagnostics": diagnostics }), Vec::new()));
     }
@@ -111,7 +110,7 @@ fn process(request: &[u8]) -> Result<(Value, Vec<u8>), String> {
             };
             let artifact = zipzi_cmo3::encode_cmo3(&model, &resolver, &Cmo3Options {
                 model_name: name,
-                loss_policy: if allow_loss { LossPolicy::Allow } else { LossPolicy::Reject },
+                loss_policy: LossPolicy::Reject,
                 ..Default::default()
             }).map_err(|error| error.to_string())?;
             Ok((json!({ "diagnostics": artifact.report.diagnostics }), artifact.bytes))

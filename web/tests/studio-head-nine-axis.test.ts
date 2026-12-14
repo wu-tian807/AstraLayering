@@ -69,9 +69,9 @@ test('head visibility matches top-level components and excludes the neck from ev
   visibility.reset();
   visibility.update(layers, 'nine-axis/step06_head-accessories');
   assert.equal(visibility.visibilityMap()?.get('neck'), false);
-  visibility.update(layers, 'nine-axis/step07_jaw-line');
+  visibility.update(layers, 'nine-axis/step08_jaw-line');
   assert.equal(visibility.visibilityMap(), null);
-  visibility.update(layers, 'nine-axis/step08_head-roll');
+  visibility.update(layers, 'nine-axis/step07_head-roll');
   assert.equal(visibility.visibilityMap(), null);
 });
 

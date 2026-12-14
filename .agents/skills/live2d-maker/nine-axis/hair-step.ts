@@ -18,7 +18,7 @@ import { headPoseNames } from './angles-step.ts';
 
 export function initialHeadXY(upstream: StepSnapshot, bindingId: string, source: string): StepSnapshot {
   const head = upstream.parameters.bindings.find(binding => binding.id === 'headXY' && binding.mode === 'primary');
-  if (!head || !upstream.vtube) throw Error('上游缺少 headXY 或鼠标映射。');
+  if (!head) throw Error('上游缺少 headXY。');
   const axes = ['ParamAngleX', 'ParamAngleY'].map(parameterId => {
     const axis = head.axes.find(a => a.parameterId === parameterId);
     const spec = upstream.parameters.parameters.find(p => p.id === parameterId);
@@ -111,7 +111,7 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
   const next = { ...current, forms, parameters: { ...current.parameters, bindings },
     vtube: current.vtube ?? base.vtube, physics: current.physics ?? base.physics };
   assertEdit(next);
-  if (old || duplicate || !current.vtube || (!current.physics && base.physics)) {
+  if (old || duplicate || (!current.vtube && base.vtube) || (!current.physics && base.physics)) {
     const saved = oldIndex >= 0 ? await seedUpgrade(next) : await repairTables(next);
     assertEdit(saved);
     if (old) {

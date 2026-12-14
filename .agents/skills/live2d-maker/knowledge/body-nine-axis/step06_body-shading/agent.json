@@ -1,0 +1,16 @@
+{
+  "main": {
+    "initial": [
+      "prompts/接地阴影与身体明暗.md"
+    ],
+    "tools": [
+      "krita",
+      "view_bitmap",
+      "inspect_rig",
+      "edit_deformer",
+      "edit_form",
+      "fit_form",
+      "view_rig"
+    ]
+  }
+}

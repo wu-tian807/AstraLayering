@@ -14,10 +14,12 @@ import { createPhysicsRuntime } from './physics.js';
 
 let scratchA = new Float64Array(0);
 let scratchB = new Float64Array(0);
+let zeroOffsets = new Float32Array(0);
 function ensureScratch(len) {
   if (scratchA.length < len) {
     scratchA = new Float64Array(len);
     scratchB = new Float64Array(len);
+    zeroOffsets = new Float32Array(len);
   }
 }
 
@@ -299,7 +301,7 @@ function fillLocalPositions(grid, mix, pool, dst) {
   if (!mix) return false;
   const planned = planTermEval(mix.terms, len >> 1, pool);
   if (!planned.direct.length && !planned.buckets.size) return false;
-  applyPlannedUV(planned, grid.sampleUVs, grid.quad, rest, dst, len, grid.cols, grid.rows);
+  applyPlannedUV(planned, grid.sampleUVs, grid.quad, zeroOffsets, dst, len, grid.cols, grid.rows);
   return true;
 }
 
@@ -576,6 +578,13 @@ function prepareEvaluator(snapshot, singleFrame) {
     const parent = own(tree.parents, id);
     const override = own(tree.layerOverrides, id);
     const grid = prepareGrid([...bbox], grids.get(id), true, override?.mesh ?? null);
+    // Resample mesh offsets, not absolute coordinates. On different grid
+    // densities, interpolating a Float32 rest lattice and then subtracting
+    // another lattice injects movement even inside fully pinned cells.
+    for (const form of grids.get(id) ?? []) {
+      const rest = buildRestLattice(bbox, form.cols, form.rows);
+      for (let i = 0; i < rest.length; i++) form.points[i] -= rest[i];
+    }
     const verts = grid.rest.length >> 1;
     let cur = parent;
     while (cur) {

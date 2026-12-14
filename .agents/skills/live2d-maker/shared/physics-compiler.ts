@@ -1,12 +1,13 @@
 import { buildRestLattice } from './deformer/index.js';
 import type { Bbox, FormGroupDocument, ParameterBinding, ParameterDocument, PhysicsDocument } from './deformer/types.js';
-import { createPhysicsEvaluator, jointChannel, verticalChannel, squashChannel,
-  type PhysicsDocument as Recipe, type PhysicsScene, type PoseDeformer } from './physics.js';
+import { CUSHION_ANGLE, createPhysicsEvaluator, jointChannel, verticalChannel, squashChannel,
+  type PhysicsRecipe as Recipe, type PhysicsScene, type PoseDeformer } from './physics.js';
 
 export function sampled(bbox: Bbox, cols: number, rows: number, transform: (rest: Float32Array) => Float32Array, keepGrid = false) {
   const rest = buildRestLattice(bbox, cols, rows);
   const flat = transform(rest);
-  const points = Array.from(flat, n => Math.round(n * 1000) / 1000);
+  // Preserve the exact rest coordinates inside pinned regions, including fractional grid points.
+  const points = Array.from(flat, (n, i) => n === rest[i] ? n : Math.round(n * 1000) / 1000);
   if (!keepGrid && points.every((n, i) => Math.abs(n - rest[i]) < 0.001)) return undefined;
   return { cols, rows, points };
 }
@@ -74,17 +75,32 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
       if ((g.outputs?.length ?? 0) || g.primitives.some((p) => p.outputX || p.outputY)) {
         throw new Error(`物理组 ${g.id} 含未支持的自定义旧输出通道`);
       }
-      const parts = doc.parts.filter((p) =>
-        g.primitives.some((pr) => pr.partId === p.id || (pr.followShadows && p.shadow?.casters?.includes(pr.partId))),
-      );
+      const parts = doc.parts.flatMap(p => {
+        const primitives = g.primitives.filter(pr => pr.partId === p.id ||
+          (pr.followShadows !== false && p.shadow?.casters.includes(pr.partId)));
+        if (!primitives.length) return [];
+        const u = p.uuid?.replace(/[{}]/g, '').toLowerCase();
+        const bounds = u && partBboxByUuid.get(u);
+        if (!u || !bounds) throw Error('Physics target missing UUID or geometry: ' + p.id);
+        let cols = 12, rows = 16;
+        // A whole leg can span many times the width of a pad. Resolve the
+        // projected radius along each sampling direction, even on tilted pads.
+        for (const pr of primitives) if (pr.type === 'cushion') {
+          const [rx, ry] = pr.radius, a = (pr.rotation ?? 0) * rad;
+          const c = Math.cos(a), s = Math.sin(a);
+          cols = Math.max(cols, p.mesh?.[0] ?? 0, Math.ceil(4 * (bounds[2] - bounds[0]) * Math.hypot(c / rx, s / ry)));
+          rows = Math.max(rows, p.mesh?.[1] ?? 0, Math.ceil(4 * (bounds[3] - bounds[1]) * Math.hypot(s / rx, c / ry)));
+        }
+        return [{ p, u, bounds, cols, rows }];
+      });
       if (!parts.length) continue;
-      const maxAngle = Math.max(1, ...g.primitives.map((p) => p.maxAngle ?? 15));
+      const maxAngle = Math.max(1, ...g.primitives.map((p) => p.type === 'cushion' ? CUSHION_ANGLE : p.maxAngle));
       // Native weights share a range per channel. Reserve enough range for all
       // contributors so adding a driver does not attenuate an existing one.
       const inputs = g.inputs.map(i => ({ ...i, gain: (i.scale ?? 1) * i.weight * (i.reflect ? -1 : 1) }));
       const total = { x: 0, y: 0, angle: 0 };
       for (const i of inputs) total[i.type] += Math.abs(i.gain);
-      const hasJelly = g.primitives.some((p) => p.type === 'jelly');
+      const hasShape = g.primitives.some((p) => p.type === 'jelly' || p.type === 'cushion');
       const posRange = Math.max(1e-3, total.x, total.y);
       const angleScale = Math.max(1, total.angle);
       const angleIds = g.pendulum.map((_, i) => parameter(`ParamSwing_${g.id}_${i}`, maxAngle));
@@ -161,7 +177,7 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
 
       let shapeLag = '';
       let lateralLag = '';
-      if (hasJelly) {
+      if (hasShape) {
         const { omega, zeta } = specs[0];
         if (liftIds.length) shapeLag = lagFilter(`ParamShapeLag_${g.id}`, [{ id: liftIds[0], gain: 2 }], omega * 0.9, zeta * 0.72);
         const sideInputs = [false, true].map((reflect, i) => {
@@ -193,13 +209,10 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           }
           const evaluator = createPhysicsEvaluator(doc, groupDoc, { [g.id]: signals(values) });
           const pose: FormGroupDocument['poses'][string] = {};
-          for (const p of parts) {
-            const u = p.uuid?.replace(/[{}]/g, '').toLowerCase();
-            const bounds = u && partBboxByUuid.get(u);
-            if (!u || !bounds) throw Error('Physics target missing UUID or geometry: ' + p.id);
+          for (const { p, u, bounds, cols, rows } of parts) {
             const casters = p.shadow?.casters;
-            const form = sampled(bounds, 12, 16, r => !migrate && casters && casters.length > 1
-              ? sharedProjection(r, casters, partBboxByUuid, id => evaluator.apply(id, r, neutral))
+            const form = sampled(bounds, cols, rows, r => !migrate && casters && casters.length > 1
+              ? sharedProjection(r, casters, partBboxByUuid, id => evaluator.apply(p.id, r, neutral, id))
               : evaluator.apply(p.id, r, neutral));
             if (form) pose[u] = form;
           }
@@ -254,7 +267,7 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           }));
         }
       }
-      if (hasJelly && liftIds.length) {
+      if (hasShape && liftIds.length) {
         const shapeAxis = (parameterId: string) => ({ parameterId, keys: [-1.5, -0.65, -0.25, -0.08, 0, 0.08, 0.25, 0.65, 1.5] });
         bind(
           'yield',
@@ -262,7 +275,7 @@ export function compilePhysics(doc: PhysicsScene, rawPhy: Recipe | undefined, ro
           ([v, lag]) => ({ [squashChannel]: Math.tanh(1.3 * 0.95 * (Math.tanh(0.95 * v) + 0.95 * lag)) }),
         );
       }
-      if (hasJelly) {
+      if (hasShape) {
         bind(
           'sideYield',
           [

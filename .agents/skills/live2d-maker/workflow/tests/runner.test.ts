@@ -515,13 +515,13 @@ test('总入口显式九轴路线独立执行，默认路线仍止于 shadow，�
     calls.push(id);
     assert.equal(run.jobs, 3);
     assert.equal(context.slots?.limit, 3);
-    return { summary: 'nine-axis complete', output: 'nine-axis/step07_jaw-line/deformers.json' };
+    return { summary: 'nine-axis complete', output: 'nine-axis/step08_jaw-line/deformers.json' };
   };
   await runTask({ ...f.options, from: 'nine-axis', to: 'nine-axis' }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);
   const saved = (await readRun(f.directory))!;
   assert.deepEqual(Object.keys(saved.sections), ['nine-axis']);
-  assert.equal(saved.output, 'nine-axis/step07_jaw-line/deformers.json');
+  assert.equal(saved.output, 'nine-axis/step08_jaw-line/deformers.json');
   calls.length = 0;
   await runTask({ name: 'case', dir: f.options.dir }, { preflight, execute });
   assert.deepEqual(calls, ['nine-axis']);

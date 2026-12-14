@@ -14,10 +14,10 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   const paint = base.layers.filter(layer => layer.nodeType === 'paintlayer' && layer.bbox);
   const upper = paint.find(layer => /(?:^|\/)neck\/upper$/.test(paths.get(layer.uuid)!));
   const neck = upper ?? paint.find(layer => /(?:^|\/)neck$/.test(paths.get(layer.uuid)!));
-  if (!neck) throw Error('头部 Z 轴缺少颈部接点，请检查 Step07 的 neck 或 neck/upper 图层');
+  if (!neck) throw Error('头部 Z 轴缺少颈部接点，请检查 Step06 的 neck 或 neck/upper 图层');
   const [left, top, right, bottom] = neck.bbox!;
   const id = 'HeadRoll', source = 'head-z', parameterId = 'ParamAngleZ';
-  const { deformers: tree, parameters, vtube } = base;
+  const { deformers: tree, parameters } = base;
   const parents = { ...tree.parents };
   const byId = new Map(tree.deformers.map(node => [node.id, node]));
   const roots = new Set<string>();
@@ -48,10 +48,6 @@ export function withHeadRoll(base: StepSnapshot): StepSnapshot {
         axes: [{ parameterId, keys: [-limit, 0, limit], interpolation: 'linear', outOfRange: 'clamp' }],
         keyforms: { '0': 'negative', '1': 'rest', '2': 'positive' } }],
     },
-    vtube: { ...vtube, ParameterSettings: [...(vtube?.ParameterSettings ?? []), {
-      Input: 'FaceAngleZ', OutputLive2D: parameterId, InputRangeLower: -limit, InputRangeUpper: limit,
-      OutputRangeLower: -limit, OutputRangeUpper: limit, ClampOutput: true, Smoothing: 30,
-    }] },
   });
 }
 

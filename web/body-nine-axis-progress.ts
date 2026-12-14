@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { bodyNineAxisArtifacts, bodyNineAxisRounds, bodyNineAxisSteps, bodyStepFiles, isNativeBodyStep, nativeBodyFiles } from '../.agents/skills/live2d-maker/shared/body-nine-axis.ts';
-import { bodyModels, firstBodyStage } from '../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
+import { bodyStages, firstBodyStage } from '../.agents/skills/live2d-maker/body-nine-axis/physics-stage.ts';
 import { bodyRoundLabel, readBodyProgress, type BodyProgress } from '../.agents/skills/live2d-maker/body-nine-axis/body-progress.ts';
 import { bodyPlanRunning } from '../.agents/skills/live2d-maker/body-nine-axis/plan-runner-lock.ts';
 import { bodyModelDocument } from '../.agents/skills/live2d-maker/body-nine-axis/kra-materials.ts';
@@ -29,8 +29,10 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
   }
   const listedFile = (path: string) => files.has(path) ? path : foldedFiles.get(path.toLowerCase());
 
-  const native = [...files].some(path => path.startsWith(firstBodyStage.path + '/'));
-  const route = native ? bodyModels.ids : bodyNineAxisSteps;
+  const bodyFiles = [...files].filter(path => path.startsWith('body-nine-axis/step'));
+  const native = !bodyFiles.length || bodyFiles.some(path => path.startsWith(firstBodyStage.path + '/'));
+  const stages = bodyStages;
+  const route = native ? stages.map(stage => stage.path.split('/')[1]) : bodyNineAxisSteps;
   for (const id of route) {
     const prefix = `body-nine-axis/${id}`;
     let status: Awaited<ReturnType<typeof readStep>>['status'] = 'absent';
@@ -42,7 +44,7 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push(prefix + ': ' + String(error)); }
 
-    const required = isNativeBodyStep(id) ? nativeBodyFiles[id] : bodyStepFiles[id];
+    const required = isNativeBodyStep(id) ? nativeBodyFiles[id] : bodyStepFiles[id as keyof typeof bodyStepFiles] ?? ['deformers.json'];
     const hasProducts = required.some(path => listedFile(prefix + '/' + path))
       || [...foldedFiles.keys()].some(path => path.startsWith(prefix.toLowerCase() + '/') && !path.includes('/agents/'));
     products[id] = status === 'running' && hasProducts;
@@ -62,7 +64,7 @@ export async function bodyNineAxisProgress(directory: string, files: Set<string>
     const model = listedFile(prefix + '/deformers.json') ?? (upstreamModel && status !== 'absent' ? listedFile(upstreamModel) : undefined);
     if (model) {
       try {
-        const document = isNativeBodyStep(id) ? bodyModels.stage(id).artwork
+        const document = native ? stages.find(stage => stage.path === prefix)?.artwork
           : bodyModelDocument(directory, JSON.parse(await readFile(await safePath(directory, model), 'utf8')));
         const source = document && await toTaskPathReal(directory, document);
         const kra = source && listedFile(source);
