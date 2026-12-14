@@ -5,7 +5,7 @@ import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import type { WorkflowEnvironment } from '../harness/environment.ts';
 import type { ImageProcessingOptions } from '../image-processing.ts';
 import { beginStep, checkStep, completeStep } from '../step-chain.ts';
-import { partSteps } from '../step-paths.js';
+import { layerItem, partSteps } from '../step-paths.js';
 import { createStepLoop, includesStep, type StepRange } from '../step-range.ts';
 import { artifactPath, publishSvg, readJson, readSvg } from './artifact-facts.ts';
 import { publishDepthPreview, depthPreviewPath } from './depth-preview.ts';
@@ -116,9 +116,45 @@ export async function runSvgLayering(input: LayerInput, agents: Pick<AgentDispat
       if (mayDraw) {
         stoppedAt = partSteps.outline;
         if (waiting.length) {
-          drawing ??= await openRoleSession(directory, agents, 'draw');
-          await drawSvgLayer(context(drawing), layer, waiting, depth, environment, normalization);
-          await refresh();
+          if (depth === 0) {
+            drawing ??= await openRoleSession(directory, agents, 'draw');
+            await drawSvgLayer(context(drawing), layer, waiting, depth, environment, normalization);
+            await refresh();
+          } else {
+            // Keep execution strictly sequential; isolate sessions per (depth, top-level root)
+            // so left/right siblings (e.g. arms/*, legs/*, face/*) share one clean short session.
+            const rootOf = (id: string) => id.split('/')[0];
+            const totalRoots = new Set(layer.map(entry => rootOf(entry.group.id))).size;
+            const totalParents = new Set(layer.map(entry => entry.parent?.id ?? '')).size;
+            const byRoot = new Map<string, PendingOutline[]>();
+            for (const item of waiting) {
+              const key = totalRoots > 1 ? rootOf(item.entry.group.id) : '';
+              const list = byRoot.get(key) ?? [];
+              list.push(item);
+              byRoot.set(key, list);
+            }
+            for (const [rootId, rootWaiting] of byRoot) {
+              const scope = rootId ? `${layerItem(depth)}-${rootId}` : layerItem(depth);
+              const depthSession = await openRoleSession(directory, agents, 'draw', scope);
+              try {
+                const byParent = new Map<string, PendingOutline[]>();
+                for (const item of rootWaiting) {
+                  const key = item.entry.parent?.id ?? '';
+                  const list = byParent.get(key) ?? [];
+                  list.push(item);
+                  byParent.set(key, list);
+                }
+                for (const [parentId, batchWaiting] of byParent) {
+                  const batchLayer = layer.filter(entry => (entry.parent?.id ?? '') === parentId);
+                  await drawSvgLayer(context(depthSession), batchLayer, batchWaiting, depth, environment, normalization,
+                    totalParents > 1 && parentId ? parentId : undefined);
+                  await refresh();
+                }
+              } finally {
+                await depthSession.close();
+              }
+            }
+          }
           scoped = layerAt(depth).filter(({ group }) => inScope(group.id));
         }
       }

@@ -35,15 +35,25 @@ test('服装正常入口运行首次分组、两层角色回合、合并及深�
     const prefix = async (round: typeof initial) => staticPromptPrefix(await readFile(knowledge.files('main', undefined, round)[0], 'utf8'));
     assert.equal(first.resumeContext, undefined);
     assert.ok(first.prompt.startsWith(await prefix(initial)));
-    assert.ok(next.prompt.startsWith(await prefix(then)));
-    assert.equal(next.resumeContext, knowledge.render('main', {
-      width: '100', height: '100', layer_depth: '02', layer_todo: '', layer_groups: '',
-    }, { taskRoot: task, round: initial }));
-    assert.doesNotMatch(next.resumeContext!, /^- coat\/sleeve\b/m);
+    if (stage === 'outline') {
+      assert.equal(next.resumeContext, undefined);
+      assert.ok(next.prompt.startsWith(await prefix(initial)));
+    } else {
+      assert.ok(next.prompt.startsWith(await prefix(then)));
+      assert.equal(next.resumeContext, knowledge.render('main', {
+        width: '100', height: '100', layer_depth: '02', layer_todo: '', layer_groups: '',
+      }, { taskRoot: task, round: initial }));
+      assert.doesNotMatch(next.resumeContext!, /^- coat\/sleeve\b/m);
+    }
     assert.equal(layerInputs(next).depth, 1);
   }
-  assert.equal(new Set(await Promise.all((['initial', 'draw', 'groups', 'occlusion'] as const)
-    .map(async role => (await readRoleSession(f.directory, role))?.threadId))).size, 4);
+  assert.equal(new Set([
+    (await readRoleSession(f.directory, 'initial'))?.threadId,
+    (await readRoleSession(f.directory, 'draw'))?.threadId,
+    (await readRoleSession(f.directory, 'draw', 'depth02'))?.threadId,
+    (await readRoleSession(f.directory, 'groups'))?.threadId,
+    (await readRoleSession(f.directory, 'occlusion'))?.threadId,
+  ]).size, 5);
   assert.match(await readFile(layering!.output!, 'utf8'), /data-preview-color/);
   assert.match(await readFile(join(f.directory, 'step14_occlusion/preview.svg'), 'utf8'), /data-depth-preview/);
 });

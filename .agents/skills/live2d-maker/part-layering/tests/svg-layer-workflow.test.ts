@@ -109,9 +109,13 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   };
   let sessions = 0, interrupt = true;
   const turns: [string, string][] = [];
-  const bake = async (task: AgentTask, id: string, paths: unknown) => {
+  const bake = async (task: AgentTask, id: string, paths: unknown, hidden = false) => {
     await call(task, 'edit_part_svg', { groupId: id, ...(paths as object), preview: 'svg' });
     await call(task, 'edit_part_svg', { groupId: id, preview: 'blend' });
+    if (!hidden) {
+      await assert.rejects(call(task, 'submit_part_svg', { groupId: id }), /edge/);
+      await call(task, 'edit_part_svg', { groupId: id, preview: 'edge' });
+    }
     if (id === 'body') await assert.rejects(call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true }), /形体不同/);
     await call(task, 'submit_part_svg', { groupId: id });
   };
@@ -157,7 +161,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           await writeAtomic(staleImage, fixtureImage);
           await bake(task, 'body', { regenerate: [box(74, 18, 8, 32)], erase: [box(20, 21, 5, 6)] });
         } else {
-          assertResumeContext(task, '02');
+          assert.equal(task.resumeContext, undefined);
           assert.ok(!task.prompt.includes(shoulderBoard));
           await call(task, 'copy_parent_region', { groupId: 'body/torso', directReason: 'straight boundary across the parent', keep: [box(0, 0, 68, 100)] });
           await bake(task, 'body/torso', { erase: [box(32, 30, 2, 2)] });
@@ -165,7 +169,7 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
           await bake(task, 'body/seam', { directReason: 'short seam visible between straight edges',
             preserve: [box(54, 57, 6, 2)], regenerate: [box(60, 57, 3, 2)] });
           await assert.rejects(call(task, 'trace_part_alpha', { groupId: 'body/lining' }), /完全遮挡/);
-          await bake(task, 'body/lining', { regenerate: [box(75, 42, 12, 20)] });
+          await bake(task, 'body/lining', { regenerate: [box(75, 42, 12, 20)] }, true);
         }
         return { images: [], text: '', threadId: id };
       } };
@@ -175,11 +179,14 @@ test('逐层角色复用会话和已付费提取，补形与擦除交付遮挡�
   const drawThread = (await readRoleSession(f.directory, 'draw'))!.threadId;
   const initialThread = (await readRoleSession(f.directory, 'initial'))!.threadId;
   const final = await runSvgLayering({ ...f, groups: null }, agents, environment);
+  const drawDepth2Thread = (await readRoleSession(f.directory, 'draw', 'depth02'))!.threadId;
   const groupThread = (await readRoleSession(f.directory, 'groups'))!.threadId;
   assert.equal(final.status, 'completed');
   assert.equal(fetchMock.mock.callCount(), 2);
-  assert.equal(sessions, 4); // Initial grouping, the two recurring roles, and final depth planning.
-  assert.ok(turns.filter(([name]) => name.startsWith('分层SVG制作')).every(([, id]) => id === drawThread));
+  assert.equal(sessions, 5); // Initial grouping, per-depth draw agents, recurring groups role, and final depth planning.
+  assert.notEqual(drawDepth2Thread, drawThread);
+  assert.ok(turns.filter(([name]) => name === '分层SVG制作-depth01').every(([, id]) => id === drawThread));
+  assert.ok(turns.filter(([name]) => name === '分层SVG制作-depth02').every(([, id]) => id === drawDepth2Thread));
   assert.ok(turns.filter(([name]) => name.startsWith('逐层结构拆分')).every(([, id]) => id === groupThread));
   assert.deepEqual(turns.find(([name]) => name === '首次分组识别'), ['首次分组识别', initialThread]);
   assert.notEqual(groupThread, initialThread);
@@ -246,6 +253,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
           const { path: draft } = await call(task, 'trace_part_alpha', { groupId: 'face', alignment: { x: 4, y: 1, scale: 0.9 } });
           await call(task, 'preview_svg', { path: draft, mode: 'svg' });
           await call(task, 'preview_svg', { path: draft, mode: 'blend' });
+          await call(task, 'preview_svg', { path: draft, mode: 'edge' });
           const savedPath = join(groupStep(f.directory, 'face', 'outline').directory, 'workspace', 'extracted.png');
           await writeFile(savedPath, Buffer.concat([png, Buffer.from('changed after tracing')]));
           await assert.rejects(call(task, 'submit_part_svg', { groupId: 'face', reuseExtraction: true }), /追踪后发生变化/);
@@ -263,6 +271,7 @@ test('提交追踪稿时发布画布对齐 PNG，参考图只依赖正式 SVG', 
           const { path } = await call(task, 'trace_part_alpha', { groupId: 'badge' });
           await call(task, 'preview_svg', { path, mode: 'svg' });
           await call(task, 'preview_svg', { path, mode: 'blend' });
+          await call(task, 'preview_svg', { path, mode: 'edge' });
           const badge = await call(task, 'submit_part_svg', { groupId: 'badge', reuseExtraction: true });
           assert.deepEqual(await readFile(badge.reuseImagePath), png);
         }
@@ -330,7 +339,7 @@ test('原生图片只接收已经登记的 PNG，每张只归一个部件', asyn
             await task.onImageSaved?.({ savedPath: imagePath });
             if (id === 'badge') await assert.rejects(call(task, 'trace_part_alpha', { groupId: id, imagePath: native }), /其他部件/);
             const { path } = await call(task, 'trace_part_alpha', { groupId: id, imagePath });
-            for (const mode of ['svg', 'blend']) await call(task, 'preview_svg', { path, mode });
+            for (const mode of ['svg', 'blend', 'edge']) await call(task, 'preview_svg', { path, mode });
             const approval = await call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true });
             assert.deepEqual(await readFile(approval.reuseImagePath), png);
           }
@@ -340,4 +349,79 @@ test('原生图片只接收已经登记的 PNG，每张只归一个部件', asyn
     },
   };
   await runSvgLayering({ ...f, groups: null, range: { from: 8, to: 9 } }, agents, environment);
+});
+
+test('局部裁剪提取按 crop 自动回贴原画布，纯 erase 清理可复用并裁净透明图，下层按父组拆批执行', async t => {
+  const f = await fixture(t), canvas = { width: 100, height: 100 };
+  const cropPng = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect x="16" y="16" width="48" height="48" fill="#d46"/></svg>')).png().toBuffer();
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    candidates: [{ content: { parts: [{ inlineData: { data: cropPng.toString('base64') } }] } }],
+  }));
+  const environment = loadWorkflowEnvironment({ part_outline_image_model: 'gemini-nano-banana-3',
+    google_image_base_url: 'https://fixture.invalid/v1beta', google_image_api_key: 'fixture' }, f.directory);
+  const outlineBatches: { name: string; todo: string[]; threadId: string }[] = [];
+  let threadSeq = 0;
+  const agents: Pick<AgentDispatcher, 'createSession'> = {
+    createSession(saved, options) {
+      const threadId = saved ?? `scoped-thread-${++threadSeq}`;
+      return { async close() {}, async run(task) {
+        await options?.onSessionStarted?.(threadId, 'codex');
+        if (task.step === 'part_initial_groups') {
+          await call(task, 'write_groups', { groups: [
+            { name: 'arms', groups: [], note: 'arms' }, { name: 'legs', groups: [], note: 'legs' },
+          ] });
+        } else if (task.step === 'part_children') {
+          for (const { id } of layerInputs(task).groups) {
+            const path = artifactPath(f.directory, id, 'completion');
+            await call(task, 'preview_svg', { path, mode: 'svg' });
+            await call(task, 'preview_svg', { path, mode: 'blend' });
+            await call(task, 'submit_layer_groups', { parentId: id, note: 'split', children: [
+              { name: `${id}_a`, kind: 'part', note: 'part a' },
+              { name: `${id}_b`, kind: 'part', note: 'part b' },
+            ] });
+          }
+        } else if (task.step === 'part_outline') {
+          const inputs = layerInputs(task);
+          outlineBatches.push({ name: task.name, todo: inputs.todo, threadId });
+          for (const id of inputs.todo) {
+            if (id === 'arms/arms_a') {
+              await generate(task, id, 'Extract local cropped part.');
+              await assert.rejects(call(task, 'trace_part_alpha', { groupId: id, crop: [20, 20, 40, 40], alignment: { x: 0, y: 0, scale: 1 } }), /二选一/);
+              await assert.rejects(call(task, 'trace_part_alpha', { groupId: id, crop: [20, 20, 60, 20] }), /宽高比/);
+              const traced = await call(task, 'trace_part_alpha', { groupId: id, crop: [20, 20, 40, 40] });
+              // Erase a corner inside the 40x40 crop (mapped to [28..52, 28..52] on 100x100 canvas)
+              await call(task, 'edit_part_svg', { groupId: id, erase: [box(28, 28, 8, 8)], preview: 'svg' });
+              await call(task, 'preview_svg', { path: traced.path, mode: 'edge' });
+              const submitted = await call(task, 'submit_part_svg', { groupId: id, reuseExtraction: true });
+              assert.equal(submitted.reuseExtraction, true);
+              const { data, info } = await sharp(submitted.reuseImagePath).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+              assert.deepEqual([info.width, info.height], [canvas.width, canvas.height]);
+              assert.equal(data[30 * 100 + 30], 0); // erased region is masked transparent
+              assert.equal(data[44 * 100 + 44], 255); // preserved region inside crop remains opaque
+              assert.equal(data[10 * 100 + 10], 0); // outside crop remains transparent
+            } else {
+              await call(task, 'edit_part_svg', { groupId: id, preserve: [box(10, 10, 80, 80)], directReason: 'fixture', preview: 'svg' });
+              await call(task, 'edit_part_svg', { groupId: id, preview: 'edge' });
+              await call(task, 'submit_part_svg', { groupId: id });
+            }
+          }
+        }
+        return { images: [], text: '', threadId };
+      } };
+    },
+  };
+  await runSvgLayering({ ...f, groups: null, range: { from: 8, to: 12 }, maxDepth: 2, maxRecursiveCounts: 1 }, agents, environment);
+  assert.deepEqual(outlineBatches.map(({ name, todo }) => ({ name, todo })), [
+    { name: '分层SVG制作-depth01', todo: ['arms', 'legs'] },
+    { name: '分层SVG制作-depth02-arms', todo: ['arms/arms_a', 'arms/arms_b'] },
+    { name: '分层SVG制作-depth02-legs', todo: ['legs/legs_a', 'legs/legs_b'] },
+  ]);
+  // Sequential per-(depth, root) sessions keep unrelated roots (arms vs legs) isolated and clear on retry.
+  assert.equal(new Set(outlineBatches.map(b => b.threadId)).size, 3);
+  assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId);
+  assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-legs'))?.threadId);
+  await applyStepAction({ name: basename(dirname(f.directory)), dir: dirname(dirname(f.directory)),
+    section: 'part-layering', step: groupStep(f.directory, 'arms/arms_a', 'outline').id, action: 'retry' });
+  assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-arms'), undefined);
+  assert.equal(await readRoleSession(f.directory, 'draw', 'depth02-legs'), undefined);
 });

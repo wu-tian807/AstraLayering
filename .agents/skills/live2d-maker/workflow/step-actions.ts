@@ -8,7 +8,7 @@ import { fromTaskPath, taskRootOf } from '../shared/task-paths.ts';
 import { within } from '../shared/raster/run-store.ts';
 import { clearStepSession, readStepSession } from '../shared/agents/step-session.ts';
 import { invalidatePartArtifacts } from '../shared/part/part-steps.ts';
-import { clearRoleSession, readRoleSession, roleForPartStep, rolesInvalidatedByPartRetry, type PartSessionRole } from '../shared/part/role-session.ts';
+import { clearRoleSession, latestRoleSession, roleForPartStep, rolesInvalidatedByPartRetry, type PartSessionRole } from '../shared/part/role-session.ts';
 import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRecovery, stepNumber, stepPattern } from '../shared/step-paths.js';
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
@@ -87,7 +87,7 @@ export async function listSteps(root: string, section: SectionId): Promise<StepE
     const { status } = await readStep(join(root, id));
     if (status === 'absent') continue;
     const role = partSections.includes(section) ? roleForPartStep(id) : undefined;
-    const session = role ? await readRoleSession(root, role) : await readStepSession(root, id);
+    const session = role ? await latestRoleSession(root, role) : await readStepSession(root, id);
     const missing = status === 'completed' ? (await missingDeliveries(root, section, id)).map(path => relative(root, path).split(/[\\/]/).join('/')) : [];
     steps.push({ id, status, session: !!session?.threadId, ...(missing.length ? { missing } : {}) });
   }

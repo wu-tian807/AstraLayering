@@ -3,10 +3,39 @@ import sharp from 'sharp';
 import { svgSource } from '../xml.ts';
 import { renderSvgAlpha, renderSvgCropAlpha, type Canvas } from '../tools/svg-render.ts';
 
-import { emptyMask, fitPartImage, pathMask, selectionMasks, svgHeader, traceAlpha,
+import { alignPartPngToCanvas, emptyMask, fitPartImage, pathMask, selectionMasks, svgHeader, traceAlpha,
   type ImageAlignment, type PartitionFrame } from '../tools/alpha-trace.ts';
+import { traceSmoothAlpha } from '../tools/bezier-trace.ts';
 export { alignPartPngToCanvas, completionPaths, fitPartImage, pathMask, traceAlpha } from '../tools/alpha-trace.ts';
 export type { CompletionPath, ImageAlignment } from '../tools/alpha-trace.ts';
+
+export type EdgeFit = 'tight' | 'normal' | 'loose';
+export const edgeFitLevels: Record<EdgeFit, number> = {
+  tight: 112,
+  normal: 96,
+  loose: 72,
+};
+
+const smoothCanvasMinSide = 512;
+const tracedBezierErrorPx = 0.55;
+const partitionIsoAlphaLevel = 164;
+const partitionBezierErrorPx = 0.4;
+
+function trapPreserveUnderRegenerate(preserve: Buffer, regenerate: Buffer, { width, height }: Canvas): Buffer {
+  const trapped = Buffer.from(preserve);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const i = row + x;
+      if (regenerate[i] < 128) continue;
+      if ((x > 0 && preserve[i - 1] >= 128) || (x + 1 < width && preserve[i + 1] >= 128) ||
+          (y > 0 && preserve[i - width] >= 128) || (y + 1 < height && preserve[i + width] >= 128)) {
+        trapped[i] = 255;
+      }
+    }
+  }
+  return trapped;
+}
 
 export type Region = 'preserve' | 'regenerate';
 type EditRegion = Region | 'erase';
@@ -23,16 +52,25 @@ export function partitionSvg(id: string, canvas: Canvas, paths: Partial<Record<R
   return `${svgHeader(canvas)}<g id="part-geometry" data-group-path="${id}" data-part-partition="1">${layers.join('')}</g></svg>\n`;
 }
 
-export async function tracePartImage(image: string | Buffer, id: string, canvas: Canvas, alignment?: ImageAlignment): Promise<string> {
-  const source = sharp(image);
-  if (!(await source.metadata()).hasAlpha) throw new Error('提取图需要实际的透明通道。');
+export async function tracePartImage(image: string | Buffer, id: string, canvas: Canvas,
+  alignment?: ImageAlignment, edgeFit: EdgeFit = 'tight'): Promise<string> {
+  const bytes = typeof image === 'string' ? await readFile(image) : image;
+  const source = sharp(bytes);
+  const metadata = await source.metadata();
+  if (!metadata.hasAlpha) throw new Error('提取图需要实际的透明通道。');
   const { data, info } = await source.autoOrient().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
   if (!data.some(value => value < 128)) throw new Error('提取图没有可用于描边的透明背景。');
-  const { x, y, scale } = alignment ?? fitPartImage(info, canvas);
+  const registration = alignment ?? fitPartImage(info, canvas);
   if (!alignment && Math.abs((info.width / info.height) / (canvas.width / canvas.height) - 1) > 0.02) {
     throw new Error('提取图和任务画布的比例不同，请提供核对过的 x、y、scale。');
   }
-  const traced = traceAlpha(data, info, scale, x, y);
+  const pngBytes = metadata.format === 'png' ? bytes : await sharp(bytes).png().toBuffer();
+  const aligned = await alignPartPngToCanvas(pngBytes, canvas, registration, { fullResolution: true });
+  const { data: fullAlpha, info: fullInfo } = await sharp(aligned).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+  const smooth = Math.max(canvas.width, canvas.height) >= smoothCanvasMinSide;
+  const traced = smooth
+    ? traceSmoothAlpha(fullAlpha, fullInfo, { level: edgeFitLevels[edgeFit], errorPx: tracedBezierErrorPx, smoothPasses: 1 })
+    : traceAlpha(fullAlpha, fullInfo);
   if (!traced) throw new Error('提取图没有可用的前景轮廓。');
   return partitionSvg(id, canvas, { preserve: traced });
 }
@@ -90,5 +128,15 @@ export function tracePartition(id: string, canvas: Canvas, masks: PartPartition)
   for (let i = 0; i < masks.regenerate.length; i++) {
     if (masks.regenerate[i] >= 128) masks.preserve[i] = 0;
   }
-  return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
+  const longest = Math.max(canvas.width, canvas.height);
+  if (longest < smoothCanvasMinSide) {
+    return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
+  }
+  // Slightly conservative outer threshold + zero pre-smoothing keeps sliced/edited children strictly inside parent bounds
+  // across 1x/2x/4x checks while 1px interior trapping prevents cracks along preserve/regenerate seams.
+  const trappedPreserve = trapPreserveUnderRegenerate(masks.preserve, masks.regenerate, canvas);
+  return partitionSvg(id, canvas, {
+    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level: partitionIsoAlphaLevel, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
+    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level: partitionIsoAlphaLevel, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
+  });
 }

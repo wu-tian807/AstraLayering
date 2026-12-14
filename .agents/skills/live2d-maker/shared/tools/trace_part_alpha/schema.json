@@ -31,6 +31,25 @@
         }
       }
     },
+    "crop": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "可选：若生图输入来自 view_bitmap 裁剪的局部原画框，原样传入该 [x,y,width,height] 整数选框，工具自动把透明图等比映射回原画布坐标；与 alignment 互斥。"
+    },
+    "edgeFit": {
+      "type": "string",
+      "enum": [
+        "tight",
+        "normal",
+        "loose"
+      ],
+      "description": "可选：外轮廓贴边松紧档位（默认 tight=112，紧贴清晰描边外缘）。一般无需填写；仅当核对 edge 发现默认描边吞掉细线或柔边时，改用 normal（96，略松）或 loose（72，更宽柔边）重追。"
+    },
     "imagePath": {
       "type": "string",
       "minLength": 1,
