@@ -39,7 +39,7 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 `step08_initial` 从素体参考识别顶层结构。一级 `face` 包含脸型、五官和双耳，下一层可单独登记 `face/ears`。之后每层执行相同的两步。
 
-1. `step09_outline` 制作本层各待办节点的完整三态 SVG（Depth 0 整层处理，Depth ≥ 1 按父组顺序分批制作）。蓝色表示保留原图，橙色表示待绘制的形体，透明表示空白。父稿已画出主要外轮廓的简单切分（左右分离对件、单条关节线分段）可直接从父稿裁取，完全遮挡的形体全部标为待绘制。需要生图提取时，`imagegen` 提取透明 PNG（小部件先用 `view_bitmap` 局部裁剪再传 `crop` 给 `trace_part_alpha` 自动回贴原画布），`edit_part_svg` 修正草稿。用 `update_group_note` 可修订本组职责。
+1. `step09_outline` 制作本层各待办节点的完整三态 SVG（Depth 0 整层处理，Depth ≥ 1 按父组分批，同层不同一级根组可并发绘制，同一根组内按序执行）。蓝色表示保留原图，橙色表示待绘制的形体，透明表示空白。父稿已画出主要外轮廓的简单切分（左右分离对件、单条关节线分段）可直接从父稿裁取，完全遮挡的形体全部标为待绘制。需要生图提取时，`imagegen` 提取透明 PNG（小部件先用 `view_bitmap` 局部裁剪再传 `crop` 给 `trace_part_alpha` 自动回贴原画布），`edit_part_svg` 修正草稿。用 `update_group_note` 可修订本组职责。
 2. `step12_children` 在本层轮廓交付后用 `submit_layer_groups` 登记直属节点。能够继续拆分的节点标为 `group`，终止节点标为 `part`。提交空列表可终止当前组，已标为 `part` 的节点由程序写入空的子节点记录。完成本层后按执行范围与回环次数处理下一层。
 
 `submit_part_svg` 要求可见件完成 `svg` 独显与 `edge` 双色边线对照（全遮挡件看 `svg` 与 `blend`），并校验父边界。明确标注 `outOfParent` 的子节点可以超出父轮廓。不含待补全区且保留区未超出已配准提取图时（含纯 `erase` 清理杂点）可提交 `reuseExtraction=true`，程序在不放大的前提下将提取图按原画布比例裁齐、按最终 `preserve` 掩膜裁净并发布为 `parts/<id>.png`。Raster Step01 启动时按文件存在性把终止部件的 `parts/<id>.png` 直接预置到 `step01/workspace/reused-parts/<id>.png`（无额外清单 JSON）；需要重绘时，可随时用 `prepare_part_reference` 从正式三态 `parts/<id>.svg` 直接生成绘画参考图与控制图。
@@ -58,7 +58,9 @@ preparation 完成后，总控同时推进人物线（本管线逐层制作 → 
 
 子组步骤目录按 `<父>/children/<名>` 嵌套。每个节点的轮廓和直属拆分各自记录 `.running` 或 `.completed`。正式树由这些交付重建，根 `groups.json` 保留可编辑的名称和说明。轮廓工作区可保存 `outline.draft.svg`、待追踪的 `extracted.incoming.png`、已追踪的 `extracted.png` 与配准记录。续跑优先核对已保存的交付，校验通过后可补记完成。
 
-首次分组、绘制、直属拆分、深度分别使用 `agents/sessions/{initial,draw,groups,occlusion}.json`。`groups` 跨层复用；`draw` 在 Depth 0 使用 `draw.json`，Depth ≥ 1 严格顺序执行并按 `(层, 一级根组)` 隔离保存在 `agents/sessions/draw/<scope>.json`（防止单线程历史图片膨胀，同时保持左右对称件共享会话与同层去重）。被替换的会话写入对应的 `.history.jsonl`。
+首次分组、绘制、直属拆分、深度分别使用 `agents/sessions/{initial,draw,groups,occlusion}.json`。`groups` 跨层复用；`draw` 在 Depth 0 使用 `draw.json`，Depth ≥ 1 按层和一级根组隔离会话，保存在 `agents/sessions/draw/<scope>.json`。被替换的会话写入对应的 `.history.jsonl`。
+
+人物、衣服与其他同时执行的管线共用总调度的 `--jobs` 名额。设为 `1` 时串行绘制。一个根组失败后，停止派发新的根组，等已启动的根组收尾后报告失败，保留已提交的节点。全部轮廓完成后才开始本层直属拆分。
 
 - 继续（`--continue`）沿用会话与产物，补做待办节点。
 - 恢复（`--resume`）保留产物并清除所选步骤对应的角色会话，下次在新会话中继续。

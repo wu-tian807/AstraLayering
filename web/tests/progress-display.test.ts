@@ -30,13 +30,19 @@ test('failure is explicit, while interrupted execution keeps its intermediate ar
 test('collapsed group shows active descendants before saved parent progress', () => {
   const child = { webPhases: { outline: 'available', children: 'running' } };
   const group = { webPhases: Object.fromEntries(groupPhases.map(([id]) => [id, 'done'])),
-    groups: [{ webPhases: { outline: 'available' }, groups: [child] }] };
+    groups: [{ webPhases: { outline: 'available', children: 'pending' }, groups: [child] }] };
   assert.equal(groupSummary(group).status, 'running');
   child.webPhases.children = 'throttled';
   assert.equal(groupSummary(group).status, 'throttled');
   child.webPhases.children = 'failed';
   assert.equal(groupSummary(group).status, 'failed');
   child.webPhases.children = 'pending';
+  assert.equal(groupSummary(group).status, 'available');
+  assert.deepEqual(group.webPhases, { outline: 'done', children: 'done' });
+  group.groups[0].webPhases = { outline: 'done', children: 'done' };
+  child.webPhases = { outline: 'pending', children: 'pending' };
+  assert.equal(groupSummary(group).status, 'available');
+  child.webPhases = { outline: 'done', children: 'done' };
   assert.equal(groupSummary(group).status, 'done');
   group.webPhases.children = 'pending';
   assert.equal(groupSummary(group).status, 'available');

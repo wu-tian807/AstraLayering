@@ -64,6 +64,7 @@ export async function runPartSection(
   adapters.prepared?.();
   const layerInput = {
     profile: section.profile, directory: layerDirectory, references, groups: input.groups, mergeSvg: adapters.mergeSvg,
+    agentConcurrency: agentOptions.runtime?.concurrency ?? agentOptions.agentConcurrency,
     maxDepth: input.maxDepth, range, maxRecursiveCounts: input.selection?.maxRecursiveCounts, progress: agentOptions.progress, signal: agentOptions.signal,
   };
   const layering = await runSvgLayering(layerInput, agents, environment, normalization);

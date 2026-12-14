@@ -1,13 +1,13 @@
-import { groupStepId } from '../.agents/skills/live2d-maker/shared/step-paths.js';
+import { groupStepId, groupSteps, layerTaskName, parentGroupId } from '../.agents/skills/live2d-maker/shared/part/part-steps.ts';
 import { readStep, type StepStatus } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
 import { safePath } from './files.ts';
-import { currentAgentCalls, throttled, type AgentCall } from './agent-progress.ts';
-import { partStages } from './part-stages.ts';
-import { executionStatus } from './execution-state.js';
+import { currentAgentCalls } from './agent-progress.ts';
+import { partStages, partStepStatus } from './part-stages.ts';
+import { aggregateStatus } from './execution-state.js';
 import { statusLabel } from './progress.js';
 
-export const phases = ['outline', 'children'] as const;
-type Phase = typeof phases[number];
+export { groupSteps as phases };
+type Phase = typeof groupSteps[number];
 
 // Step markers are dotfiles, which the file inventory skips; read them directly.
 export async function stepStatus(directory: string, section: string, id: string): Promise<StepStatus> {
@@ -25,15 +25,12 @@ export async function partProgress(directory: string, section: string, groups: a
     return 'absent' as const;
   });
 
-  // A request is written after obtaining a slot. Use the latest call for each phase and depth.
-  const calls = await currentAgentCalls(directory, section, files, errors, activeSince ?? failedSince, !!failedSince);
-  const latest: Record<Phase, Map<number, AgentCall>> = { outline: new Map(), children: new Map() };
-  for (const call of calls) {
-    const match = /^(分层SVG制作|逐层结构拆分)-depth(\d{2})$/.exec(call.name);
-    if (!match) continue;
-    const phase = match[1] === '分层SVG制作' ? 'outline' : 'children';
-    latest[phase].set(Number(match[2]) - 1, call);
-  }
+  // Independent roots can run, finish or retry in any order. Only a newer
+  // attempt of the same batch supersedes its previous request.
+  const calls = await currentAgentCalls(directory, section, files, errors, activeSince ?? failedSince, true);
+  const latest = calls.at(-1);
+  const batches = new Map(calls.map(call => [call.name, call]));
+  const unassignedFailure = failed && ![...batches.values()].some(call => call.failed);
 
   const inspectNode = async ({ node, depth }: typeof entries[number]) => {
     node.webPhases = {};
@@ -52,22 +49,15 @@ export async function partProgress(directory: string, section: string, groups: a
     const split = present(`${childrenStep}/children.json`) || childCount > 0;
 
     const mark = (phase: Phase, marker: StepStatus, hasProduct: boolean, detail: string) => {
-      // Completed markers also cover archived exports that omit intermediate records.
-      let status = marker === 'running' && activeSince
-        ? hasProduct ? 'available' : 'pending'
-        : executionStatus(marker, { failed });
-      const call = latest[phase].get(depth);
-      // A depth-wide call can outlive a single node retry. Its status only applies to running markers.
-      if (marker === 'running' && call) {
-        if (call.failed) {
-          status = 'failed';
-          detail = '调用失败，请查看运行记录：' + call.name;
-        } else if (activeSince && !call.finished) {
-          status = throttled(call) ? 'throttled' : 'running';
-          detail = status === 'throttled' ? call.retryError!
-            : phase === 'outline' ? '正在提取 / 修刻 SVG' : '正在分析直属结构';
-        }
-      }
+      // A batch can outlive a delivery or a retry. Only its own open markers
+      // belong to the call, even when other parents have drafts at this depth.
+      const parent = phase === 'outline' && parentGroupId(node.id);
+      const call = (parent ? batches.get(layerTaskName(phase, depth, parent)) : undefined)
+        ?? batches.get(layerTaskName(phase, depth));
+      const status = partStepStatus(marker, !!activeSince, unassignedFailure, call, hasProduct);
+      if (status === 'failed' && call?.failed) detail = '调用失败，请查看运行记录：' + call.name;
+      if (status === 'throttled') detail = call!.retryError!;
+      if (status === 'running') detail = phase === 'outline' ? '正在提取 / 修刻 SVG' : '正在分析直属结构';
       node.webPhases[phase] = status;
       node.webMessages[phase] = statusLabel(status);
       node.webHasProducts[phase] = marker === 'running' && hasProduct;
@@ -84,5 +74,9 @@ export async function partProgress(directory: string, section: string, groups: a
   for (let offset = 0; offset < entries.length; offset += 8) {
     await Promise.all(entries.slice(offset, offset + 8).map(inspectNode));
   }
-  return partStages(section, calls, !!activeSince, step, failed, files, groups);
+  const phaseStates = Object.fromEntries(groupSteps.map(phase => [phase, aggregateStatus(entries.map(({ node }) => node.webPhases[phase]))]));
+  const layers = aggregateStatus(Object.values(phaseStates));
+  const progress = await partStages(section, latest, !!activeSince, step, unassignedFailure, files, layers);
+  Object.assign(progress.states, phaseStates, { layers });
+  return progress;
 }

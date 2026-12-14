@@ -144,6 +144,7 @@ for (const action of ['continue', 'resume', 'retry'] as const) {
     assert.ok(originalArms);
     const stepsBefore = await listSteps(f.directory, 'part-layering');
     assert.equal(stepsBefore.find(s => s.id === 'step09_outline/arms/children/a2')?.session, true);
+    assert.equal(stepsBefore.find(s => s.id === 'step09_outline/legs/children/l1')?.status, 'completed');
     assert.equal((await currentPartRoleSession(f.directory, stepsBefore))?.threadId, originalArms);
     const parent = dirname(f.directory);
     const msg = await applyStepAction({
@@ -165,5 +166,6 @@ for (const action of ['continue', 'resume', 'retry'] as const) {
     assert.equal(afterArms === originalArms, action === 'continue');
     assert.equal((await readStep(groupStep(f.directory, 'arms/a2', 'outline').directory)).status, 'completed');
     assert.equal((await readStep(groupStep(f.directory, 'legs/l1', 'outline').directory)).status, 'completed');
+    assert.equal(seenThreads['legs/l1'].length, 1);
   });
 }

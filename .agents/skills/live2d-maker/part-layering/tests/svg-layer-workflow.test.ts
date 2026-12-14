@@ -411,12 +411,13 @@ test('局部裁剪提取按 crop 自动回贴原画布，纯 erase 清理可复�
     },
   };
   await runSvgLayering({ ...f, groups: null, range: { from: 8, to: 12 }, maxDepth: 2, maxRecursiveCounts: 1 }, agents, environment);
-  assert.deepEqual(outlineBatches.map(({ name, todo }) => ({ name, todo })), [
+  assert.equal(outlineBatches[0].name, '分层SVG制作-depth01');
+  assert.deepEqual(outlineBatches.map(({ name, todo }) => ({ name, todo })).sort((a, b) => a.name.localeCompare(b.name)), [
     { name: '分层SVG制作-depth01', todo: ['arms', 'legs'] },
     { name: '分层SVG制作-depth02-arms', todo: ['arms/arms_a', 'arms/arms_b'] },
     { name: '分层SVG制作-depth02-legs', todo: ['legs/legs_a', 'legs/legs_b'] },
   ]);
-  // Sequential per-(depth, root) sessions keep unrelated roots (arms vs legs) isolated and clear on retry.
+  // Concurrent roots have independent sessions and clear on retry.
   assert.equal(new Set(outlineBatches.map(b => b.threadId)).size, 3);
   assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-arms'))?.threadId);
   assert.ok((await readRoleSession(f.directory, 'draw', 'depth02-legs'))?.threadId);

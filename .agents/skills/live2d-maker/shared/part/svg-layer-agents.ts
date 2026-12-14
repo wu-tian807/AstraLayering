@@ -22,7 +22,7 @@ import { findGroup, groupNoteTool, normalizeGroups, setGroupProgress, writeAtomi
 import type { ChildrenAnalysis, GroupNode, GroupSeed } from './layering-types.ts';
 import type { PartRoleSession } from './role-session.ts';
 import type { PartProfile } from './profile.ts';
-import { groupStep } from './part-steps.ts';
+import { groupStep, layerTaskName } from './part-steps.ts';
 import { alignPartPngToCanvas, blankPartition, edgeFitLevels, editPartition, fitPartImage, pathMask, readPartition, tracePartImage, tracePartition,
   type EdgeFit, type ImageAlignment } from './layer-geometry.ts';
 import { checkParentBounds, validateGroupSvg, type Canvas } from '../tools/svg-render.ts';
@@ -94,7 +94,6 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
   const round = continued ? rounds.find(round => round.repeat) : rounds[0];
   if (!round) throw new Error(`${context.profile.id}/${stage} 缺少分层提示词轮次`);
   const depthName = layerItem(depth);
-  const batchSuffix = batchId ? `-${batchId.replaceAll('/', '-')}` : '';
   const baseValues = {
     width: String(context.canvas.width),
     height: String(context.canvas.height),
@@ -105,7 +104,7 @@ function task(context: SvgLayerContext, stage: 'outline' | 'children', depth: nu
   const taskRoot = taskRootOf(context.directory);
   return {
     step: partStep(context.profile.id, stage), cwd: context.directory, outputDirectory, shell: false,
-    name: `${stage === 'outline' ? '分层SVG制作' : '逐层结构拆分'}-${depthName}${batchSuffix}`,
+    name: layerTaskName(stage, depth, batchId),
     prompt: knowledge.render('main', baseValues, { taskRoot, round, groups: pendingIds }),
     ...(continued && { resumeContext: knowledge.render('main', { ...baseValues, layer_todo: '', layer_groups: '' },
       { taskRoot, round: rounds[0] }) }),

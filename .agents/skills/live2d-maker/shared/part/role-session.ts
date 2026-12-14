@@ -2,12 +2,23 @@ import { appendFile, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AgentDispatcher } from '../agents/dispatcher.ts';
 import type { StepSession } from '../agents/step-session.ts';
-import { partSteps } from '../step-paths.js';
+import { layerItem, partSteps } from '../step-paths.js';
 import { readJson } from './artifact-facts.ts';
 import { writeAtomic } from './groups.ts';
 
 const roles = ['initial', 'draw', 'groups', 'occlusion'] as const;
 export type PartSessionRole = typeof roles[number];
+
+export const drawSessionScope = (depth: number, rootId?: string) =>
+  rootId ? `${layerItem(depth)}-${rootId}` : layerItem(depth);
+
+// Step paths alternate node names and "children". A layer with only one
+// root keeps its depth-only session, including on a targeted continuation.
+function drawScopes(step: string) {
+  const [, rootId, ...children] = step.split('/');
+  const depth = children.length / 2;
+  return depth ? [drawSessionScope(depth, rootId), drawSessionScope(depth)] : [];
+}
 
 export const roleSessionPath = (root: string, role: PartSessionRole, scope?: string) =>
   scope ? join(root, 'agents', 'sessions', role, scope + '.json') : join(root, 'agents', 'sessions', role + '.json');
@@ -54,6 +65,18 @@ export async function latestRoleSession(root: string, role: PartSessionRole): Pr
   return (topInfo?.mtimeMs ?? 0) > scoped[0].mtimeMs ? top : scoped[0].session;
 }
 
+// Inspect the draw registry once for a tree. A session from a different
+// root must not make a queued or interrupted branch look resumable.
+export async function drawSessionLookup(root: string) {
+  const sessions = await listScopedRoleSessions(root, 'draw');
+  const top = await readRoleSession(root, 'draw');
+  return (steps: readonly string[]) => {
+    const scopes = new Set(steps.flatMap(drawScopes));
+    if (!scopes.size || !sessions.length) return top;
+    return sessions.find(item => scopes.has(item.scope))?.session;
+  };
+}
+
 export async function clearRoleSession(root: string, role: PartSessionRole, reason: string): Promise<StepSession | undefined> {
   const scoped = await listScopedRoleSessions(root, role);
   const previous = await readRoleSession(root, role);
@@ -86,8 +109,13 @@ export function rolesInvalidatedByPartRetry(step: string): readonly PartSessionR
 }
 
 export async function currentPartRoleSession(root: string, steps: readonly { id: string; status: string }[]): Promise<StepSession | undefined> {
-  const running = steps.find(step => step.status === 'running' && roleForPartStep(step.id));
-  if (running) return latestRoleSession(root, roleForPartStep(running.id)!);
+  const running = steps.filter(step => step.status === 'running' && roleForPartStep(step.id));
+  if (running.length) {
+    const role = roleForPartStep(running[0].id)!;
+    if (role !== 'draw') return latestRoleSession(root, role);
+    const lookup = await drawSessionLookup(root);
+    return lookup(running.filter(step => roleForPartStep(step.id) === 'draw').map(step => step.id));
+  }
   for (const role of new Set([...steps].reverse().map(step => roleForPartStep(step.id)))) {
     if (!role) continue;
     const session = await latestRoleSession(root, role);
