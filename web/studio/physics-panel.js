@@ -60,8 +60,8 @@ class PhysicsPreview {
     for (const spec of rig.snapshot.parameters.parameters) {
       const id = spec.id;
       if (!inputs.has(id)) continue;
-      const conventional = /^Param(Body)?Angle([XYZ])$/.exec(id);
-      const scope = conventional ? conventional[1] ? 'body' : 'head' : 'other';
+      const conventional = /^Param(Body)?Angle([XYZ])$/.exec(id) ?? /^Param(Body|Head)Input([XYZ])$/.exec(id);
+      const scope = conventional ? conventional[1] === 'Body' ? 'body' : 'head' : 'other';
       const axis = conventional?.[2].toLowerCase() ?? (inputs.get(id) === 'angle' ? 'z' : inputs.get(id));
       const label = conventional ? (scope === 'body' ? '身体 ' : '头部 ') + conventional[2] : spec.name || id;
       const control = document.createElement('label');
@@ -230,6 +230,7 @@ export class PhysicsPanel {
     this.enabled = $('#effect-physics');
 
     this.enabled.onchange = () => {
+      if (this.rig.body?.active) return this.rig.body.setDynamic(this.enabled.checked);
       this.requested = this.enabled.checked;
       this.time = undefined;
       if (this.requested && this.runtime) {
@@ -248,8 +249,8 @@ export class PhysicsPanel {
   pauseClock() { this.time = undefined; }
 
   get runnable() { return !!this.runtime && !!this.config?.groups?.length; }
-  get wantsMesh() { return this.requested && this.runnable; }
-  get activeRuntime() { return this.active && this.requested && this.runtime ? this.runtime : null; }
+  get wantsMesh() { return (this.rig?.body?.active ? this.rig.body.dynamic : this.requested) && this.runnable; }
+  get activeRuntime() { return this.active && this.wantsMesh && this.runtime ? this.runtime : null; }
   get ticking() { return !!this.activeRuntime; }
 
   driverParams() {
@@ -279,8 +280,8 @@ export class PhysicsPanel {
   }
 
   syncEnabled() {
-    this.enabled.disabled = !this.runnable || !(this.active || this.canStart);
-    this.enabled.checked = !!(this.requested && this.runnable);
+    this.enabled.disabled = (this.rig?.body?.active && !this.rig.body.hasDrives) || !this.runnable || !(this.active || this.canStart);
+    this.enabled.checked = !!this.wantsMesh;
   }
 
   clear() {

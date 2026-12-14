@@ -1,6 +1,7 @@
 {
   "main": {
     "initial": ["prompts/身体物理制作.md", "prompts/身体物理表现.md"],
+    "then": [{ "id": "self_check", "prompts": ["prompts/惯性自查.md"] }],
     "tools": ["edit_physics", "inspect_rig", "view_rig", "edit_form", "edit_deformer", "view_bitmap"]
   }
 }

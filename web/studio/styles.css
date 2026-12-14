@@ -988,8 +988,15 @@ dialog select {
 }
 .workspace-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
 .workspace-tabs button { grid-column: span 2; padding: 7px 4px; }
-.workspace-tabs [data-workspace$="nine-axis"],
-.workspace-tabs [data-workspace="rig"] { grid-column: span 3; }
+.workspace-tabs [data-workspace$="nine-axis"] { grid-column: span 3; }
+.workspace-tabs [data-workspace="rig"], .workspace-tabs [data-workspace="facial"] { grid-column: span 3; }
+#body-mode, #body-switches { display: flex; gap: 5px; }
+#body-mode button, #body-switches button { flex: 1; padding: 7px 2px; font-size: 12px; }
+#body-guide { margin: 10px 0; line-height: 1.6; font-size: 12px; }
+#body-controls [aria-pressed="true"] { color: #e9f0ff; border-color: #849ac9; background: #414b66; }
+#body-controls .body-row { display: grid; grid-template-columns: 64px 1fr 38px; gap: 5px; align-items: center; margin: 10px 0; font-size: 12px; }
+#body-controls input[type=range] { --fill: 0%; height: 16px; background-size: 100% 4px; background-position: center; background-repeat: no-repeat; min-width: 0; }
+#body-controls output { text-align: right; font-variant-numeric: tabular-nums; }
 #physics-workspace > p { margin: 10px 16px 0; }
 #physics-controls .panel { padding-block: 12px; }
 #physics-controls .panel-heading { padding: 0; border: 0; }

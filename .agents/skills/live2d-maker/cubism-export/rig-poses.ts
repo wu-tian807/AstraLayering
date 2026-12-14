@@ -63,6 +63,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   }
   const tracksByNode = new Map<string, Set<ParameterBinding>>();
   const visibilityNodes = new Set<string>();
+  const appearanceAxes = new Map<string, Set<string>>();
   let blendAppearance = false;
   for (const binding of bindings) {
     const group = resolveGroup(snapshot.forms, binding.source);
@@ -71,8 +72,14 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         if (!tracksByNode.has(id)) tracksByNode.set(id, new Set());
         tracksByNode.get(id)!.add(binding);
         if (form.visible !== undefined) visibilityNodes.add(id);
-        if (binding.mode === 'blend' && (form.visible !== undefined || form.opacity !== undefined
-          || form.drawOrder !== undefined || form.multiplyColor || form.screenColor)) blendAppearance = true;
+        if (form.visible !== undefined || form.opacity !== undefined || form.drawOrder !== undefined
+          || form.multiplyColor || form.screenColor) {
+          if (!appearanceAxes.has(id)) appearanceAxes.set(id, new Set());
+          for (const { parameterId } of binding.axes) {
+            appearanceAxes.get(id)!.add(parameterId);
+            if (byParameter.get(parameterId)?.kind === 'blend_shape') blendAppearance = true;
+          }
+        }
       }
     }
   }
@@ -92,7 +99,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
 
-  function relevantTracks(id: string) {
+  function relevantTracks(id: string, appearance?: Set<string>) {
     const visited = new Set<string>();
     const tracks = new Set<ParameterBinding>();
     const pending = [id];
@@ -100,6 +107,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       const node = pending.pop()!;
       if (visited.has(node)) continue;
       visited.add(node);
+      if (appearance) for (const axis of appearanceAxes.get(node) ?? []) appearance.add(axis);
       for (const binding of tracksByNode.get(node) ?? []) tracks.add(binding);
       const parent = definitions.get(node)?.parent ?? snapshot.deformers.parents?.[node];
       if (parent) pending.push(parent);
@@ -189,7 +197,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       if (driven.length > 1 && !groupMask &&
           primary.every(a => a.parameter.default_value === 0) && driven.some(a => multiAxisBlendIds.has(a.parameter.runtime_id))) {
         const groups = driven.map(a => [a]);
-        for (const track of relevantTracks(id)) {
+        const appearance = new Set<string>();
+        for (const track of relevantTracks(id, appearance)) {
           const ids = new Set(track.axes.map(a => a.parameterId));
           const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
           if (!touched.length) continue;
@@ -210,9 +219,14 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           Math.abs(height / 2 - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
         if (groups.length && regular) {
           const outer = primary.filter(a => !driven.includes(a));
-          primary = groups.pop()!;
-          for (const grid of [outer, ...groups]) {
-            if (!grid.length) continue;
+          // Warp forms store geometry only. Keep every grid that changes
+          // opacity, order or color on the ArtMesh, regardless of axis order.
+          const grids = [outer, ...groups].filter(grid => grid.length);
+          const onMesh = grids.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
+          if (!onMesh.length) onMesh.push(grids.at(-1)!);
+          primary = onMesh.flat();
+          for (const grid of grids) {
+            if (onMesh.includes(grid)) continue;
             const warpId = randomUUID(), toParent = project;
             const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
             for (const form of forms) {

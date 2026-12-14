@@ -60,6 +60,7 @@
             <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace">光照</button>
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
             <button id="head-nine-axis-tab" data-workspace="head-nine-axis" role="tab" aria-controls="head-nine-axis-workspace">头部九轴</button>
+            <button id="body-nine-axis-tab" data-workspace="body-nine-axis" role="tab" aria-controls="body-nine-axis-workspace">身体九轴</button>
             <button id="facial-tab" data-workspace="facial" role="tab" aria-controls="facial-workspace">五官</button>
             <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
           </div>
@@ -309,6 +310,19 @@
                 鼠标联动歪头（仅预览）
               </label>
             </div>
+          </section>
+        </div>
+        <div id="body-nine-axis-workspace" role="tabpanel" aria-labelledby="body-nine-axis-tab" hidden>
+          <div class="panel-heading"><h2>身体九轴</h2><button id="body-reset" class="text-button" disabled>复位</button></div>
+          <p class="muted" id="body-empty">打开含身体关键形的模型后预览</p>
+          <section id="body-controls" class="panel" hidden>
+            <div id="body-mode" role="group" aria-label="预览模式">
+              <button id="body-static" type="button" aria-pressed="true">静态验收</button>
+              <button id="body-follow" type="button" aria-pressed="false" disabled>跟随预览</button>
+            </div>
+            <p class="muted" id="body-guide"></p>
+            <div id="body-switches" hidden></div>
+            <div id="body-axes"></div>
           </section>
         </div>
         <div id="facial-workspace" role="tabpanel" aria-labelledby="facial-tab" hidden>
