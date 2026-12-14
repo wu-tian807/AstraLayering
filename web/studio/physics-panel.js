@@ -19,8 +19,6 @@ class PhysicsPreview {
   constructor(panel) {
     this.panel = panel;
     this.rows = new Map();
-    this.modes = [...document.querySelectorAll('[data-drive]')];
-    for (const button of this.modes) button.onclick = () => this.select(button.dataset.drive);
     $('#physics-default-routes').onclick = () => this.configure();
     $('#physics-neutral').onclick = () => {
       this.clearMotion();
@@ -28,18 +26,23 @@ class PhysicsPreview {
       this.panel.reset();
     };
     $('#physics-calm').onclick = () => this.clearForces();
-    for (const id of ['gravity', 'wind']) {
+    const updateForces = () => {
+      const a = $('#physics-gravity').valueAsNumber * Math.PI / 180;
+      const wx = $('#physics-wind').valueAsNumber;
+      const wy = $('#physics-wind-y')?.valueAsNumber ?? 0;
+      const { gravity: [x, y], wind } = panel.config;
+      this.forces = a || wx || wy ? {
+        gravity: [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)],
+        wind: [wind[0] + wx, wind[1] + wy],
+      } : undefined;
+    };
+    for (const id of ['gravity', 'wind', 'wind-y']) {
       const input = $('#physics-' + id);
+      if (!input) continue;
       input.oninput = () => {
         fillTrack(input);
         input.nextElementSibling.value = input.value + (id === 'gravity' ? '°' : '');
-        const a = $('#physics-gravity').valueAsNumber * Math.PI / 180;
-        const w = $('#physics-wind').valueAsNumber;
-        const { gravity: [x, y], wind } = panel.config;
-        this.forces = a || w ? {
-          gravity: [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)],
-          wind: [wind[0] + w, wind[1]],
-        } : undefined;
+        updateForces();
       };
     }
   }
@@ -60,10 +63,10 @@ class PhysicsPreview {
     for (const spec of rig.snapshot.parameters.parameters) {
       const id = spec.id;
       if (!inputs.has(id)) continue;
-      const conventional = /^Param(Body)?Angle([XYZ])$/.exec(id) ?? /^Param(Body|Head)Input([XYZ])$/.exec(id);
-      const scope = conventional ? conventional[1] === 'Body' ? 'body' : 'head' : 'other';
-      const axis = conventional?.[2].toLowerCase() ?? (inputs.get(id) === 'angle' ? 'z' : inputs.get(id));
-      const label = conventional ? (scope === 'body' ? '身体 ' : '头部 ') + conventional[2] : spec.name || id;
+      const inputType = inputs.get(id);
+      const axis = /X$/.test(id) ? 'x' : /Y$/.test(id) ? 'y' : /Z$/.test(id) ? 'z'
+        : inputType === 'angle' ? 'z' : inputType;
+      const label = spec.name || id;
       const control = document.createElement('label');
       control.className = 'driver-row';
       control.title = id;
@@ -80,13 +83,18 @@ class PhysicsPreview {
       map.firstChild.textContent = label;
       const [, route, gain, invert] = map.children;
       route.replaceChildren(...Object.entries(axes).map(([key, title]) => new Option(title, key)));
-      route.value = axis;
+      route.value = Object.hasOwn(axes, axis) ? axis : 'off';
       route.setAttribute('aria-label', label + ' 方向');
       gain.setAttribute('aria-label', label + ' 影响度');
       invert.setAttribute('aria-label', label + ' 反转');
-      const row = { spec, slider, control, route, gain, invert, scope, label };
+      const row = { spec, slider, control, route, gain, invert, label };
       slider.oninput = () => {
         row.target = slider.valueAsNumber;
+        fillTrack(slider);
+      };
+      slider.ondblclick = () => {
+        row.target = spec.default;
+        slider.value = String(spec.default);
         fillTrack(slider);
       };
       map.onchange = () => this.hint();
@@ -94,40 +102,26 @@ class PhysicsPreview {
       $('#physics-drivers').append(control);
       $('#physics-routes').append(map);
     }
-    for (const button of this.modes) {
-      button.hidden = button.dataset.drive !== 'all' && ![...this.rows.values()].some(row => row.scope === button.dataset.drive);
-    }
-    this.select('all');
+    this.hint();
     this.updateControls();
   }
 
-  select(scope) {
-    this.drag = null;
-    for (const button of this.modes) button.setAttribute('aria-pressed', String(scope === button.dataset.drive));
-    for (const row of this.rows.values()) {
-      row.control.hidden = scope !== 'all' && scope !== row.scope;
-      row.route.parentElement.hidden = row.control.hidden;
-      if (row.control.hidden) row.target = undefined;
-    }
-    this.hint();
-  }
-
   hint() {
-    const active = [...this.rows.values()].filter(row => !row.control.hidden);
+    const active = [...this.rows.values()];
     const gesture = (key, ids) => {
-      const labels = active.filter(row => ids.includes(row.route.value))
-        .map(row => row.scope === 'other' ? row.label : row.label.slice(-1));
-      return labels.length ? key + '拖动 ' + [...new Set(labels)].join(' / ') : '';
+      const labels = active.filter(row => ids.includes(row.route.value)).map(row => row.label);
+      return labels.length ? key + '拖动 ' + [...new Set(labels)].slice(0, 4).join(' / ') : '';
     };
-    $('#physics-gesture-help').textContent = !this.enabled ? '启用物理效果后可拖动画布预览。'
+    $('#physics-gesture-help').textContent = !this.enabled ? '启用物理效果后可直接拖动滑杆或画布，纯模拟 physics.json 输入。'
       : [gesture('左键', ['x', 'y']), gesture('右键', ['z', 'vertical']),
         '松手回位，空格拖动平移画布。'].filter(Boolean).join(' · ');
   }
 
   clearForces() {
     this.forces = undefined;
-    for (const id of ['gravity', 'wind']) {
+    for (const id of ['gravity', 'wind', 'wind-y']) {
       const input = $('#physics-' + id);
+      if (!input) continue;
       input.value = '0';
       fillTrack(input);
       input.nextElementSibling.value = id === 'gravity' ? '0°' : '0';
