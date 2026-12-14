@@ -55,13 +55,13 @@ pnpm web --port 4387
 在“管线配置 → 环境与模型 → 视频服务”填写地址和密钥，在“视频模型”选择模型：
 
 ```ini
-video_provider=volcengine
-video_base_url=https://ark.cn-beijing.volces.com/api/v3
+video_provider=minimax
+video_base_url=https://api.minimax.cn
 video_api_key=你的视频服务密钥
-nine_axis_view_video_model=doubao-seedance-2-5-260628
+nine_axis_view_video_model=MiniMax-H3
 ```
 
-支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 兼容视频服务（含 LiteLLM），模型可选预设或输入。旧兼容配置填写 `video_provider=openai`。仅制作到阴影时无需视频服务。[九轴步骤与依赖](../.agents/skills/live2d-maker/nine-axis/README.md)。
+支持 MiniMax 官方（默认）、火山官方、OpenRouter 和 OpenAI 兼容视频服务（含 LiteLLM），模型可选预设或输入。旧兼容配置填写 `video_provider=openai`。仅制作到阴影时无需视频服务。[九轴步骤与依赖](../.agents/skills/live2d-maker/nine-axis/README.md)。
 
 ## 任务执行与流程预览
 

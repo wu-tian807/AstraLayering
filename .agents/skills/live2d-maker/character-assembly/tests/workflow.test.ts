@@ -81,7 +81,7 @@ test('组装只调一次 agent；完整交付才完成，续跑复用结果', as
   const agent = async (request: AgentRequest) => {
     calls++;
     assert.equal(request.directory, f.output);
-    assert.equal(request.model, 'gpt-6.2-sol'); assert.equal(request.effort, 'high');
+    assert.equal(request.model, 'gpt-6.3-astra'); assert.equal(request.effort, 'high');
     assert.equal(request.threadId, undefined);
 
     await stat(join(f.output, 'step01/.running'));

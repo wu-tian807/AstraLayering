@@ -126,3 +126,38 @@ test('人物和服装轮廓的 Nano Banana 3 使用独立 Vertex ADC 和原生�
   }
   assert.equal(fetchMock.mock.callCount(), 3);
 });
+
+test('Nano Banana 3 使用 Gemini API Key 时省略 Vertex 专属 imageOutputOptions 并保留原生透明输出', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'astra-nano3-gemini-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const settings = loadWorkflowEnvironment({
+    part_outline_image_model: 'gemini-nano-banana-3',
+    raster_step01_image_model: 'gemini-nano-banana-3',
+    google_image_protocol: 'gemini',
+    google_image_base_url: 'https://generativelanguage.googleapis.com/v1beta',
+    google_image_api_key: 'fixture-gemini-key',
+    GOOGLE_CLOUD_PROJECT: 'unused-adc-project',
+  }, directory);
+  assert.equal(settings.vertexImageApi, undefined);
+  assert.equal(settings.imageApis.google?.protocol, 'gemini');
+  const png = await sharp({ create: { width: 3, height: 3, channels: 4, background: '#0000' } }).png().toBuffer();
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
+    assert.equal(target, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent');
+    assert.equal(new Headers(init.headers).get('x-goog-api-key'), 'fixture-gemini-key');
+    assert.deepEqual(JSON.parse(String(init.body)).generationConfig, {
+      responseModalities: ['IMAGE'],
+      imageConfig: { background: 'TRANSPARENT' },
+    });
+    return Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: png.toString('base64') } }] } }] });
+  });
+  const input = join(directory, 'reference.png');
+  await writeFile(input, png);
+  const signal = new AbortController().signal;
+  for (const step of ['part_outline', 'raster_step01'] as const) {
+    const tool = imageGenerationTool(settings, step, directory)!;
+    const output_path = join(directory, step + '.png');
+    await tool.execute({ prompt: 'fixture generation', input_images: [input], background: 'transparent', output_path }, signal);
+    assert.equal((await sharp(output_path).stats()).isOpaque, false);
+  }
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
