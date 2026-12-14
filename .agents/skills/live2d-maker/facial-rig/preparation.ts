@@ -364,7 +364,8 @@ export async function facialCleanOverlaysSource(taskRoot: string): Promise<Facia
 }
 
 export async function facialSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
+  return await readSourceFile(join(taskRoot, 'facial-rig/step91_legacy-preparation/source.json'))
+    ?? await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_preparation/source.json'));
@@ -491,11 +492,14 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   options: { mouthRest?: number; krita?: string; materialBounds?: boolean; documentOverride?: string; repair?: FacialRepairCallback } = {}): Promise<StepSnapshot> {
   const cleanStep = await facialCleanOverlaysSource(taskRoot);
   const artworkStep = cleanStep ?? await facialArtworkSource(taskRoot);
-  const predecessorStep = cleanStep && cleanStep.step === upstreamStep
-    ? 'facial-rig/step02_clean-overlays'
-    : artworkStep && artworkStep.step === upstreamStep
-      ? 'facial-rig/step01_artwork'
-      : upstreamStep;
+  const hasMouthStep = await hasFile(join(taskRoot, 'facial-rig/step03_mouth/parameters.json'));
+  const predecessorStep = hasMouthStep && cleanStep && cleanStep.step === upstreamStep
+    ? 'facial-rig/step03_mouth'
+    : cleanStep && cleanStep.step === upstreamStep
+      ? 'facial-rig/step02_clean-overlays'
+      : artworkStep && artworkStep.step === upstreamStep
+        ? 'facial-rig/step01_artwork'
+        : upstreamStep;
   const documentOverride = options.documentOverride ?? (artworkStep?.step === upstreamStep ? artworkStep.document : undefined);
   const { snapshot: upstream, document: resolvedDocument } = await readFacialSnapshot(taskRoot, predecessorStep, documentOverride);
   const upstreamDocument = artworkStep?.step === upstreamStep ? (artworkStep.upstreamDocument ?? resolvedDocument) : resolvedDocument;

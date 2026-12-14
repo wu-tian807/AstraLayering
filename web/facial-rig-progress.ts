@@ -11,12 +11,12 @@ import { aggregateStatus, executionStatus } from './execution-state.js';
 const stepFiles: Record<string, readonly string[]> = {
   step01_artwork: ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step02_clean-overlays': ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
-  step03_preparation: ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
-  step04_eyes: ['deformers.json', 'parameters.json', 'validation.json'],
-  step05_brows: ['deformers.json', 'parameters.json', 'validation.json'],
-  step06_mouth: ['deformers.json', 'parameters.json', 'validation.json'],
-  step07_smile: ['deformers.json', 'parameters.json', 'validation.json'],
-  step08_verify: ['deformers.json', 'parameters.json', 'validation.json'],
+  step03_mouth: ['deformers.json', 'parameters.json', 'validation.json'],
+  'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
+  'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json'],
+  'step93_legacy-brows': ['deformers.json', 'parameters.json', 'validation.json'],
+  'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json'],
+  'step95_legacy-verify': ['deformers.json', 'parameters.json', 'validation.json'],
 };
 
 /**

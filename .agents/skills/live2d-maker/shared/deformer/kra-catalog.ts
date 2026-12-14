@@ -129,6 +129,7 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   // 五官步骤统一沿用最新 KRA（step02_clean-overlays -> step01_artwork，兼容旧版 step01_preparation）。
   if (stepDir.replace(/\\/g, '/').startsWith('facial-rig/')) {
     for (const sourcePath of [
+      'facial-rig/step91_legacy-preparation/source.json',
       'facial-rig/step03_preparation/source.json',
       'facial-rig/step02_clean-overlays/source.json',
       'facial-rig/step01_artwork/source.json',

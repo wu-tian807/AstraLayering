@@ -140,8 +140,8 @@ export class FacialPanel {
     const available = snapshot.parameters.parameters.filter(spec => FACE_PARAM_IDS.has(spec.id));
     status.textContent = available.length === FACE_PARAM_IDS.size
       ? `只读预览 · ${this.rig.stepDir ?? ''}`
-      : `当前快照只有 ${available.length}/${FACE_PARAM_IDS.size} 个五官参数；请先完成 facial-rig/step03_preparation。`;
-    if (progress && (this.rig.stepDir === 'facial-rig/step04_eyes' || this.rig.stepDir === 'facial-rig/step03_eyes' || this.rig.stepDir === 'facial-rig/step02_eyes')) {
+      : `当前快照包含 ${available.length}/${FACE_PARAM_IDS.size} 个五官参数（${this.rig.stepDir ?? ''}）。`;
+    if (progress && (this.rig.stepDir === 'facial-rig/step92_legacy-eyes' || this.rig.stepDir === 'facial-rig/step04_eyes' || this.rig.stepDir === 'facial-rig/step03_eyes' || this.rig.stepDir === 'facial-rig/step02_eyes')) {
       const labels = { initial: '左眼闭合', right: '右眼闭合', gaze: '双眼视线' };
       const accepted = progress.accepted.map(round => labels[round]).filter(Boolean);
       status.textContent = progress.complete ? '眼部步骤已通过程序验收'
