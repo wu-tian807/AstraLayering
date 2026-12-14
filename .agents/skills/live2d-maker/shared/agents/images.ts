@@ -207,7 +207,7 @@ async function attemptImage(api: ImageApi, model: ImageModel, args: ImageArgumen
         imageConfig: {
           ...(args.size ? { imageSize: args.size } : {}),
           ...(args.background && args.background !== 'auto' ? { background: args.background.toUpperCase() } : {}),
-          imageOutputOptions: { mimeType: 'image/png' },
+          ...(api.protocol === 'vertex' ? { imageOutputOptions: { mimeType: 'image/png' } } : {}),
         },
       } : { responseModalities: ['TEXT', 'IMAGE'] },
     });

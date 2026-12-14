@@ -11,13 +11,13 @@
 在“管线配置 → 环境与模型”的“视频模型”和“视频服务”中配置，也可以编辑 skill 目录下的 `.env`：
 
 ```dotenv
-video_provider=volcengine
-video_base_url=https://video.example.com/v1
+video_provider=minimax
+video_base_url=https://api.minimax.cn
 video_api_key=<视频服务密钥>
-nine_axis_view_video_model=doubao-seedance-2-5-260628
+nine_axis_view_video_model=MiniMax-H3
 ```
 
-支持火山官方（默认）、OpenRouter、MiniMax 官方和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成 Step01 单轴视频时使用这些配置。
+支持 MiniMax 官方（默认）、火山官方、OpenRouter 和 OpenAI 视频兼容服务（含 LiteLLM），模型可选预设或手动输入。切换服务时同步选择其支持的模型；旧兼容接口配置设置 `video_provider=openai`。配置示例与预设见[模型配置](../references/model-presets.md#九轴视频模型与服务)。生成 Step01 单轴视频时使用这些配置。
 
 只制作到阴影时，按原流程配置 Krita 和绘图模型即可。
 

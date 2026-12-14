@@ -63,7 +63,7 @@ test('each drawing stage starts its own thread; review completes before step01 m
   const f = await fixture(t), requests: AgentRequest[] = [];
   await runWorkflow(f.options, { ...f.deps, agent: async request => {
     requests.push(request);
-    assert.equal(request.model, 'gpt-6.2-sol');
+    assert.equal(request.model, 'gpt-6.3-astra');
     if (requests.length === 2) assert.equal(request.threadId, undefined);
     if (requests.length === 2) await assert.rejects(readFile(join(f.output, 'step01/.completed')), { code: 'ENOENT' });
     if (requests.length === 3) assert.equal(request.threadId, undefined);

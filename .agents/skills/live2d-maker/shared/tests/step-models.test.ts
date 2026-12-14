@@ -44,7 +44,7 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   for (const step of ['part_initial_groups', 'part_children', 'clothing_initial_groups', 'clothing_children'] as const) {
     assert.equal(settings.stepModels[step].model, 'gemini-4-argon');
   }
-  assert.equal(settings.stepModels.part_occlusion.model, 'gpt-6.2-sol');
+  assert.equal(settings.stepModels.part_occlusion.model, 'gpt-6.3-astra');
   assert.deepEqual(settings.stepModels.clothing_occlusion, settings.stepModels.part_occlusion);
   for (const step of ['raster_step01', 'raster_step01_repair', 'clothing_raster_step01', 'clothing_raster_step01_repair'] as const) {
     assert.deepEqual(settings.stepModels[step], parseAgentModel('claude-opus-5-5-medium', 'fixture'));
@@ -54,7 +54,7 @@ test('model roles are shared by character/clothing, repairs use drawing roles, g
   for (const [step, role] of Object.entries(stepModelSlots)) if (role === 'preparation') {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel('gpt-6.2-sol-low', 'fixture'));
   }
-  assert.deepEqual(settings.stepModels.raster_step02, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
+  assert.deepEqual(settings.stepModels.raster_step02, parseAgentModel('gpt-6.3-astra-medium', 'fixture'));
   assert.equal(stepModelSlots.nine_axis_head_physics, 'nine_axis_head_physics');
   assert.deepEqual(settings.stepModels.nine_axis_head_physics, parseAgentModel('gpt-6.2-sol-medium', 'fixture'));
   assert.ok(!imageSteps().includes('nine_axis_head_physics'));
@@ -110,10 +110,10 @@ test('template and code defaults resolve all role efforts and native images with
   assert.equal(Object.keys(settings.stepModels).length, Object.keys(stepDefaults).length);
   assert.deepEqual(settings.stepModels, loadWorkflowEnvironment({}, await fixture(t)).stepModels);
   const expected: Record<keyof typeof modelSlotDefaults, string> = {
-    preparation: 'gpt-6.2-sol-low', part_draw: 'gpt-6.2-astra-low',
-    part_groups: 'gpt-6.2-sol-high', part_depth: 'gpt-6.2-sol-high',
-    raster_step01: 'gpt-6.2-sol-xhigh', raster_step01_review: 'gpt-6.2-sol-high', raster_step02: 'gpt-6.2-sol-medium',
-    raster_step03: 'gpt-6.2-sol-medium', assembly: 'gpt-6.2-sol-high', shadow: 'gpt-6.2-sol-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
+    preparation: 'gpt-6.2-sol-low', part_draw: 'gpt-6.3-astra-medium',
+    part_groups: 'gpt-6.3-astra-high', part_depth: 'gpt-6.3-astra-medium',
+    raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
+    raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
     nine_axis_head_physics: 'gpt-6.2-sol-medium', body_nine_axis_plan: 'gpt-6.2-sol-low', body_nine_axis: 'gpt-6.2-sol-medium',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {

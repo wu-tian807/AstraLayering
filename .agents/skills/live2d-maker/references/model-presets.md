@@ -15,15 +15,15 @@
 | 职责 | 模型与力度 | `.env` 配置键 |
 | --- | --- | --- |
 | 主体判断与参考准备 | `gpt-6.2-sol-low` | `preparation_agent_model` |
-| 轮廓与补形（`part_draw`，`step09_outline`） | `gpt-6.2-astra-low` | `part_draw_agent_model` |
-| 首次分组与直属拆分（`part_groups`，`step08_initial`、`step12_children`） | `gpt-6.2-sol-high` | `part_groups_agent_model` |
-| 深度规划（`part_depth`，`step14_occlusion`） | `gpt-6.2-sol-high` | `part_depth_agent_model` |
-| raster step01 绘制与返修 | `gpt-6.2-sol-xhigh` | `raster_step01_agent_model` |
-| raster step01 review | `gpt-6.2-sol-high` | `raster_step01_review_agent_model` |
-| raster step02 | `gpt-6.2-sol-medium` | `raster_step02_agent_model` |
-| raster step03（仅人物） | `gpt-6.2-sol-medium` | `raster_step03_agent_model` |
-| 穿戴组装 | `gpt-6.2-sol-high` | `assembly_agent_model` |
-| 阴影 | `gpt-6.2-sol-medium` | `shadow_agent_model` |
+| 轮廓与补形（`part_draw`，`step09_outline`） | `gpt-6.3-astra-medium` | `part_draw_agent_model` |
+| 首次分组与直属拆分（`part_groups`，`step08_initial`、`step12_children`） | `gpt-6.3-astra-high` | `part_groups_agent_model` |
+| 深度规划（`part_depth`，`step14_occlusion`） | `gpt-6.3-astra-medium` | `part_depth_agent_model` |
+| raster step01 绘制与返修 | `gpt-6.3-astra-xhigh` | `raster_step01_agent_model` |
+| raster step01 review | `gpt-6.3-astra-high` | `raster_step01_review_agent_model` |
+| raster step02 | `gpt-6.3-astra-medium` | `raster_step02_agent_model` |
+| raster step03（仅人物） | `gpt-6.3-astra-medium` | `raster_step03_agent_model` |
+| 穿戴组装 | `gpt-6.3-astra-high` | `assembly_agent_model` |
+| 阴影 | `gpt-6.3-astra-medium` | `shadow_agent_model` |
 | 头部九轴（脸部、头发、头饰、上下与斜角共用） | `gpt-6.2-sol-xhigh` | `nine_axis_head_agent_model` |
 | 头部物理（`step09_head-physics`，可单独设为 `gpt-6.3-astra-medium`） | `gpt-6.2-sol-medium` | `nine_axis_head_physics_agent_model` |
 | 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
@@ -208,12 +208,12 @@ Web 分别提供“视频模型”和“视频服务”。模型支持预设和�
 
 | `video_provider` | 地址示例 | 首帧图生视频接口 |
 | --- | --- | --- |
-| `volcengine`（默认） | `https://ark.cn-beijing.volces.com/api/v3` | 火山原生 `/contents/generations/tasks` |
+| `minimax`（默认） | `https://api.minimax.cn` 或 `https://api.minimax.io` | MiniMax 官方 V2 `/v2/video_generation` |
+| `volcengine` | `https://ark.cn-beijing.volces.com/api/v3` | 火山原生 `/contents/generations/tasks` |
 | `openrouter` | `https://openrouter.ai/api/v1` | OpenRouter `/videos` |
-| `minimax` | `https://api.minimax.cn` 或 `https://api.minimax.io` | MiniMax 官方 V2 `/v2/video_generation` |
 | `openai` | 服务提供的 `/v1` 地址 | OpenAI 视频兼容接口，包含 LiteLLM |
 
-同时填写 `video_base_url` 和 `video_api_key`；`nine_axis_view_video_model` 为模型 ID，默认 `doubao-seedance-2-5-260628`。火山预设另含 `doubao-seedance-2-0-260128`、`doubao-seedance-2-0-fast-260128`、`doubao-seedance-2-0-mini-260615`；OpenRouter 可用 `bytedance/seedance-2.0`，其他 ID 以服务实际支持为准。切换服务时同步选择对应模型。
+同时填写 `video_base_url` 和 `video_api_key`；`nine_axis_view_video_model` 为模型 ID，默认 `MiniMax-H3`。火山预设另含 `doubao-seedance-2-5-260628`、`doubao-seedance-2-0-260128`、`doubao-seedance-2-0-fast-260128`、`doubao-seedance-2-0-mini-260615`；OpenRouter 可用 `minimax/hailuo-3`、`minimax/hailuo-3-max`、`bytedance/seedance-2.0`，其他 ID 以服务实际支持为准。切换服务时同步选择对应模型。
 
 九轴自动按服务和模型设置 H3 的请求分辨率。下面的组合可直接填入工作台或 `.env`：
 
@@ -226,10 +226,10 @@ Web 分别提供“视频模型”和“视频服务”。模型支持预设和�
 API易的 `MiniMax-H3` 通道要求公网 HTTPS 首帧。接入工作台前需要为九轴生成的本地首帧提供公网链接。
 
 ```dotenv
-video_provider=volcengine
-video_base_url=https://ark.cn-beijing.volces.com/api/v3
+video_provider=minimax
+video_base_url=https://api.minimax.cn
 video_api_key=
-nine_axis_view_video_model=doubao-seedance-2-5-260628
+nine_axis_view_video_model=MiniMax-H3
 ```
 
 原 LiteLLM／OpenAI 兼容视频配置须显式设置 `video_provider=openai`，保留其实际模型名。适配器分别处理提交、轮询与下载，九轴统一使用首帧、5 秒参考视频。视频与生图分别鉴权，只有九轴要求视频服务（FFmpeg 由管线自动准备），见[依赖说明](../nine-axis/README.md#依赖与视频配置)。
