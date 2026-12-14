@@ -19,15 +19,17 @@ node_modules/
 
 # Locally held third-party tutorial assets; existing tracked videos are preserved.
 /tutorial/live2d-guidance/local-assets/
-# Layering source models and original packages are versioned under tutorial.
-# Temporary audit and incoming directories remain ignored.
+# Third-party moc3 models and original archives stay local; retain metadata and study records only.
+/tutorial/**/*.moc3
 /tutorial/live2d-guidance/model-originals/*
 !/tutorial/live2d-guidance/model-originals/readme.md
 !/tutorial/live2d-guidance/model-originals/manifest.json
-!/tutorial/live2d-guidance/model-originals/milly/
-!/tutorial/live2d-guidance/model-originals/lier/
-!/tutorial/live2d-guidance/model-originals/cherry-cake-angel/
 !/tutorial/live2d-guidance/model-originals/archives/
+/tutorial/live2d-guidance/model-originals/archives/*
+!/tutorial/live2d-guidance/model-originals/archives/qq-mail-20261009/
+/tutorial/live2d-guidance/model-originals/archives/qq-mail-20261009/*
+!/tutorial/live2d-guidance/model-originals/archives/qq-mail-20261009/*.md
+!/tutorial/live2d-guidance/model-originals/archives/qq-mail-20261009/*.json
 /tutorial/drawing-tutorial/*.mp4
 !/tutorial/drawing-tutorial/画画的基本步骤.mp4
 !/tutorial/drawing-tutorial/上色皮肤肉体的步骤.mp4

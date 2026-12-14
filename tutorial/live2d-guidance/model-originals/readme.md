@@ -1,5 +1,7 @@
 # 模型原件统一入口
 
+> 2026-12-15 更新：仓库内所有第三方 `.moc3` 运行包、原画 PSD 及模型压缩归档已整体移出仓库至本机备份目录，仓库仅保留研究分析、视频、逐帧提取与核对清单（`readme.md`、`manifest.json` 及 `archives/qq-mail-20261009/` 下的文档/校验 JSON）。下文为历史整理记录。
+
 Windows 实际目录：`D:\Resources\workspace\AstraLayering\tutorial\live2d-guidance\model-originals\`。
 
 这里集中保存研究所用原件。原 ZIP 保持原字节；解压模型从既有 `../local-assets/` 复制，保留用户源文件。`local-assets` 是旧副本，本目录是当前统一入口。2026-10-20 按用户要求，将三套解压模型的 35 个原文件、作者说明和两份原 ZIP 纳入 Git，供相关参考资料保存与复现。临时审计和来包目录继续忽略。旧 [manifest.json](manifest.json) 保留 2026-10-08 的原始核对记录，其中 git_policy 是当时状态；当前逐文件哈希与存储状态见 [layering-reference-inventory.json](../layering-reference-inventory.json)。
