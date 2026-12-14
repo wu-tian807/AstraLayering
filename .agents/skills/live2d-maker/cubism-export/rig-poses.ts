@@ -99,19 +99,26 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
 
-  function relevantTracks(id: string, appearance?: Set<string>) {
+  function relevantTracks(id: string, appearance?: Set<string>, paramDepth?: Map<string, number>) {
     const visited = new Set<string>();
     const tracks = new Set<ParameterBinding>();
-    const pending = [id];
+    const pending: [string, number][] = [[id, 0]];
     while (pending.length) {
-      const node = pending.pop()!;
+      const [node, depth] = pending.pop()!;
       if (visited.has(node)) continue;
       visited.add(node);
       if (appearance) for (const axis of appearanceAxes.get(node) ?? []) appearance.add(axis);
-      for (const binding of tracksByNode.get(node) ?? []) tracks.add(binding);
+      for (const binding of tracksByNode.get(node) ?? []) {
+        tracks.add(binding);
+        if (paramDepth) {
+          for (const { parameterId } of binding.axes) {
+            paramDepth.set(parameterId, Math.max(paramDepth.get(parameterId) ?? 0, depth));
+          }
+        }
+      }
       const parent = definitions.get(node)?.parent ?? snapshot.deformers.parents?.[node];
-      if (parent) pending.push(parent);
-      for (const glue of glueByMesh.get(node) ?? []) pending.push(glue.id, glue.meshA, glue.meshB);
+      if (parent) pending.push([parent, depth + 1]);
+      for (const glue of glueByMesh.get(node) ?? []) pending.push([glue.id, depth], [glue.meshA, depth], [glue.meshB, depth]);
     }
     return [...tracks];
   }
@@ -190,22 +197,22 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
       mesh.triangles = Array.from({ length: neutral.indices.length / 3 }, (_, index): Triangle =>
         [neutral.indices[index * 3], neutral.indices[index * 3 + 1], neutral.indices[index * 3 + 2]]);
-      // Keep each connected physics grid intact. Independent grids compose through
-      // parent warps instead of multiplying their key counts into the head grid.
+      // Partition independent primary parameter grids into connected components by shared tracks.
+      // Independent geometry-only components compose through parent Warp deformers instead of
+      // multiplying their key counts into a Cartesian product on a single ArtMesh.
+      const unusedHidden = hidden && !groupMask && !maskSources.has(id);
       let project = positions;
-      const driven = primary.filter(a => outputs.has(a.parameter.runtime_id));
-      if (driven.length > 1 && !groupMask &&
-          primary.every(a => a.parameter.default_value === 0) && driven.some(a => multiAxisBlendIds.has(a.parameter.runtime_id))) {
-        const groups = driven.map(a => [a]);
+      const trackOwner = groupMask && anchorBox ? anchor! : id;
+      const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
+      const hasMultiAxisDriven = primary.some(a => outputs.has(a.parameter.runtime_id) && multiAxisBlendIds.has(a.parameter.runtime_id));
+      if (!unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
+        const groups = primary.map(a => [a]);
         const appearance = new Set<string>();
-        for (const track of relevantTracks(id, appearance)) {
+        const paramDepth = new Map<string, number>();
+        for (const track of relevantTracks(trackOwner, appearance, paramDepth)) {
           const ids = new Set(track.axes.map(a => a.parameterId));
           const touched = groups.filter(group => group.some(a => ids.has(a.parameter.runtime_id)));
-          if (!touched.length) continue;
-          if (track.axes.some(a => !outputs.has(a.parameterId))) {
-            groups.length = 0;
-            break;
-          }
+          if (touched.length < 2) continue;
           for (const other of touched.slice(1)) {
             touched[0].push(...other);
             groups.splice(groups.indexOf(other), 1);
@@ -217,25 +224,38 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         const regular = columns > 0 && rows > 0 && Number.isInteger(rows) && mesh.vertices.every(([x, y], i) =>
           Math.abs(x + width / 2 - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
           Math.abs(height / 2 - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
-        if (groups.length && regular) {
-          const outer = primary.filter(a => !driven.includes(a));
-          // Warp forms store geometry only. Keep every grid that changes
+        const canSplit = regular || (groupMask && columns > 0 && rows > 0 && Number.isInteger(rows));
+        if (groups.length > 1 && canSplit) {
+          // Nest ancestor deformers (Body -> Head -> local) strictly outside leaf grids so
+          // child warps stay inside [0, 1] without Bezier extrapolation distortion.
+          const groupDepth = (g: SampleAxis[]) => Math.max(...g.map(a => paramDepth.get(a.parameter.runtime_id) ?? 0));
+          groups.sort((a, b) =>
+            (groupDepth(b) - groupDepth(a))
+            || (Number(a.some(x => outputs.has(x.parameter.runtime_id))) - Number(b.some(x => outputs.has(x.parameter.runtime_id)))));
+          // Warp forms store geometry only. Keep every component that changes
           // opacity, order or color on the ArtMesh, regardless of axis order.
-          const grids = [outer, ...groups].filter(grid => grid.length);
-          const onMesh = grids.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
-          if (!onMesh.length) onMesh.push(grids.at(-1)!);
+          const onMesh = groups.filter(grid => grid.some(a => appearance.has(a.parameter.runtime_id)));
+          if (!onMesh.length) onMesh.push(groups.at(-1)!);
           primary = onMesh.flat();
-          for (const grid of grids) {
+          // For non-uniform group masks or small layers with dense meshes (e.g. 32x4 eye lids),
+          // use 4-corner bilinear parent warps so child motion outside [0, 1] extrapolates linearly.
+          const cornerIndices = (!regular || (pw < 320 && ph < 320 && (columns > 1 || rows > 1)))
+            ? [0, columns, rows * (columns + 1), rows * (columns + 1) + columns]
+            : null;
+          const warpCols = cornerIndices ? 1 : columns;
+          const warpRows = cornerIndices ? 1 : rows;
+          const sampleWarp = (pts: Vec2[]) => cornerIndices ? cornerIndices.map(i => pts[i]) : pts;
+          for (const grid of groups) {
             if (onMesh.includes(grid)) continue;
             const warpId = randomUUID(), toParent = project;
             const forms = Array.from(samples(grid), keys => ({ keys, positions: [] as Vec2[] }));
             for (const form of forms) {
               enqueue(grid.map((a, i) => [a.parameter.runtime_id, form.keys[i]]), frame => {
-                form.positions = toParent(geometry(frame));
+                form.positions = sampleWarp(toParent(geometry(frame)));
               });
             }
             deformers.push({ id: warpId, runtimeId: 'Warp_' + warpId.replaceAll('-', ''), name: mesh.name + ' ' + grid[0].parameter.runtime_id,
-              kind: 'warp', columns, rows, partId: mesh.partId, parentId: mesh.parentId, forms,
+              kind: 'warp', columns: warpCols, rows: warpRows, partId: mesh.partId, parentId: mesh.parentId, forms,
               axes: grid.map(({ parameter, keys }, index) => ({ parameter: parameter.id, keys, native: keys, index })) });
             mesh.parentId = warpId;
             project = drawable => Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
@@ -244,8 +264,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           mesh.vertices = project(neutral);
         }
       }
-      mesh.axes = primary.map(axis => ({ parameter: axis.parameter.id, keys: axis.keys }));
-      if (primary.length) {
+      mesh.axes = unusedHidden ? [] : primary.map(axis => ({ parameter: axis.parameter.id, keys: axis.keys }));
+      if (!unusedHidden && primary.length) {
         // Even the shortest JSON coordinate pair "[0,0]" needs five characters.
         const minChars = primary.reduce((n, axis) => n * axis.keys.length, mesh.vertices.length * 5);
         if (minChars > constants.MAX_STRING_LENGTH) throw Error(`${mesh.name} 的关键形超过 Node.js 单个 JSON 字符串容量`);
@@ -257,7 +277,7 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           });
         }
       }
-      for (const { parameter, keys } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
+      if (!unusedHidden) for (const { parameter, keys } of axes.filter(axis => axis.parameter.kind === 'blend_shape')) {
         const morph = { parameter: parameter.id, keys, baseIndex: keys.indexOf(parameter.default_value), positions: [] as Vec2[][] };
         mesh.morphs.push(morph);
         keys.forEach((value, index) => enqueue([[parameter.runtime_id, value]], frame => {
