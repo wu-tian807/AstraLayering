@@ -98,7 +98,7 @@ test('Pink Doll archive opens the completed head motion model with its own KRA',
   }
 });
 
-test('Black Pink Doll opens the exported Step09 model with inherited artwork and physics in Studio and Cubism', async () => {
+test('Black Pink Doll opens body Step06 with the Step04 artwork and inherited head and body physics in Studio and Cubism', async () => {
   const base = 'demos/black-pink-doll';
   const task = join(root, base);
   const run = await json(base + '/run.json');
@@ -109,11 +109,11 @@ test('Black Pink Doll opens the exported Step09 model with inherited artwork and
   assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
   assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
 
-  const current = 'nine-axis/step09_head-physics';
+  const current = 'body-nine-axis/step06_body-distance';
   const project = await studioProject(task, 'black-pink-doll', join(root, 'demos'), 'mask');
   assert.equal(project.rig.available, true);
   assert.equal(project.rig.stepDir, current);
-  assert.equal(project.files.document.path, 'nine-axis/step07_jaw-line/character-nine-axis.kra');
+  assert.equal(project.files.document.path, 'body-nine-axis/step04_body-shading/character-nine-axis.kra');
   assert.equal(project.physics.available, true);
   assert.equal(project.physics.path, current + '/physics.json');
   assert.equal(project.vtube.available, true);
@@ -123,11 +123,24 @@ test('Black Pink Doll opens the exported Step09 model with inherited artwork and
   assert.ok(rig.forms.has('nine-axis/step03_angles/model/forms/head-xy.json'));
   for (const file of ['step05_hair/forms/hair-xy', 'step06_head-accessories/forms/accessories-xy',
     'step07_jaw-line/forms/jaw-xy', 'step08_head-roll/forms/head-z']) assert.ok(rig.forms.has('nine-axis/' + file + '.json'), file);
-  assert.ok(rig.forms.has('physics'));
+  assert.ok(rig.forms.has('nine-axis/step09_head-physics/forms/physics.json'));
+  const bodyForms = ['step01_body-y/forms/bodyY', 'step02_body-x/forms/bodyX', 'step03_body-z/forms/bodyZ',
+    'step04_body-shading/forms/bodyShading', 'step05_body-physics/forms/physics'];
+  for (const file of bodyForms) assert.ok(rig.forms.has('body-nine-axis/' + file + '.json'), file);
+  assert.ok(rig.forms.has('bodyDistance'));
   assert.deepEqual(rig.physics, await json(base + '/' + current + '/physics.json'));
-  assert.ok(rig.physics.groups.length);
-  assert.deepEqual(rig.vtube, await json(base + '/nine-axis/step08_head-roll/vtube.json'));
-  assert.ok(rig.vtube.ParameterSettings.some(p => p.Input === 'FaceAngleZ' && p.OutputLive2D === 'ParamAngleZ'));
+  assert.deepEqual(rig.physics, await json(base + '/body-nine-axis/step05_body-physics/physics.json'));
+  const headPhysics = await json(base + '/nine-axis/step09_head-physics/physics.json');
+  const groups = new Set(rig.physics.groups.map(group => group.id));
+  assert.ok(headPhysics.groups.length && headPhysics.groups.every(group => groups.has(group.id)));
+  assert.deepEqual(rig.vtube, await json(base + '/' + current + '/vtube.json'));
+  const mapped = (input, output) => rig.vtube.ParameterSettings.some(p => p.Input === input && p.OutputLive2D === output);
+  for (const axis of ['X', 'Y', 'Z']) {
+    assert.ok(mapped('FaceAngle' + axis, 'ParamHeadInput' + axis));
+    assert.ok(mapped('FaceAngle' + axis, 'ParamBodyInput' + axis));
+    assert.ok(rig.physics.groups.some(group => group.outputs.some(o => o.param === 'ParamBodyAngle' + axis)));
+  }
+  assert.ok(mapped('FacePositionZ', 'ParamBodyDistance'));
 
   const manifest = await json(base + '/manifest.json');
   for (const file of [
@@ -146,6 +159,10 @@ test('Black Pink Doll opens the exported Step09 model with inherited artwork and
     'step06_head-accessories', 'step07_jaw-line', 'step08_head-roll', 'step09_head-physics']) {
     assert.equal(head.states[step], 'done', step);
   }
+  const body = view.sections.find(section => section.id === 'body-nine-axis');
+  assert.equal(body.status, 'done');
+  for (const step of ['step01_body-y', 'step02_body-x', 'step03_body-z', 'step04_body-shading',
+    'step05_body-physics', 'step06_body-distance']) assert.equal(body.states[step], 'done', step);
   assert.equal(head.hair.next, 'done');
   assert.deepEqual(head.hair.rounds, { front: 'done', side: 'done', back: 'done', remaining: 'done', up: 'done', down: 'done', xy: 'done' });
 });
