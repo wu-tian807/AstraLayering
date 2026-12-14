@@ -11,7 +11,6 @@ import { ProjectionPanel } from './projection-panel.js';
 import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
-import { BodyPanel } from './body-panel.js';
 import { FacialPanel } from './facial-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
@@ -34,10 +33,10 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'head-nine-axis', 'body-nine-axis', 'facial', 'rig'];
+const workspaces = ['mask', 'lighting', 'physics', 'facial', 'rig', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
-  value === 'nine-axis' ? 'head-nine-axis' : value;
+  ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
 const normalizedWorkspace = normalizeWorkspace(requestedWorkspace);
 const state = {
   settings: { ...presets.rightSoft.values },
@@ -290,17 +289,17 @@ function requestStudioDraw() {
 }
 function updateStudio(time) {
   studioFrame = undefined;
-  const posed = followInput.tick(time);
+  const posed = followInput.tick(time) || rig.tickCustomMouse(time);
   if (resolvePresentation().backend !== plan.backend) sync();
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
+  if (posed || (simulated && rig.inspecting && (!$('#rig-workspace').hidden || !$('#vtube-workspace').hidden))) rig.syncControlValues();
   if (posed && !$('#facial-workspace').hidden) facial?.syncValues();
   if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || cameraFocus.moving || physics.ticking) wakeStudio();
+  if (followInput.pending || rig.customMousePending || cameraFocus.moving || physics.ticking) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
@@ -407,10 +406,9 @@ function sync() {
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
-  $('#head-nine-axis-workspace').hidden = state.workspace !== 'head-nine-axis';
-  $('#body-nine-axis-workspace').hidden = state.workspace !== 'body-nine-axis';
   $('#facial-workspace').hidden = state.workspace !== 'facial';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
+  $('#vtube-workspace').hidden = state.workspace !== 'vtube';
   facial?.sync(state.source?.project?.eyeProgress);
   syncHeadVisibility();
   syncPreviewEffects();
@@ -700,8 +698,8 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'body-nine-axis' || state.workspace === 'facial'
-    || state.workspace === 'physics' || state.followHead || rig.hasPose || physics.wantsMesh) {
+  if (state.workspace === 'rig' || state.workspace === 'vtube' || state.workspace === 'facial'
+    || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -728,14 +726,13 @@ function syncMotionPreview() {
   }
   $('#split-line').hidden = plan.channel !== 'split';
 
-  const draggingPhysics = state.workspace === 'physics' && physics.wantsMesh;
-  rig.body.present(state.workspace === 'body-nine-axis', state.followHead, ready && !!followInput.mapper);
-  const following = rig.body.active ? rig.body.dynamic : !!(!draggingPhysics && state.followHead && ready && followInput.mapper);
-  rig.activate(state.workspace === 'rig' || state.workspace === 'head-nine-axis' || state.workspace === 'body-nine-axis' || state.workspace === 'facial',
+  const inPhysics = state.workspace === 'physics';
+  const following = !!(!inPhysics && !rig.customMouseFollow && state.followHead && ready && followInput.mapper);
+  rig.activate(state.workspace === 'rig' || state.workspace === 'vtube' || state.workspace === 'facial',
     !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
-    state.workspace === 'physics',
+    inPhysics,
     ready && plan.backend === 'static' && ['auto', 'color'].includes(state.view),
   );
   $('#nine-axis-view').hidden = !motionPreview;
@@ -745,10 +742,12 @@ function syncMotionPreview() {
     full: () => artworkFullBodyRect(stage.source),
   } : {});
   followInput.configure(rig.snapshot, following);
-  $('#mouse-roll-control').hidden = !followInput.rollMapper;
-  $('#mouse-roll').checked = followInput.rollPreview;
-  $('#effect-nine-axis').disabled = (rig.body.active && $('#body-follow').disabled) || draggingPhysics || !ready || !followInput.mapper;
-  $('#effect-nine-axis').title = draggingPhysics ? '物理预览使用独立的鼠标跟踪设置' : '';
+  const canFollow = !inPhysics && ready && (!!followInput.mapper || rig.mouseMap.size > 0);
+  $('#effect-nine-axis').disabled = !canFollow;
+  $('#effect-nine-axis').title = inPhysics
+    ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
+    : '未自定义勾选时默认启用九轴预设；有自定义勾选时启用自定义 2DOF 映射';
+  rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
     requestStudioDraw();
@@ -783,7 +782,7 @@ function syncPreviewEffects() {
   layers.hiddenByEffect = hidden;
   const gpu = layers.gpu;
   $('#gpu-blends').textContent = gpu?.blendWarnings?.length ? 'GPU 以正常模式显示：' + gpu.blendWarnings.join('、') : '';
-  follow.checked = rig.body.active ? rig.body.dynamic : state.followHead && !(state.workspace === 'physics' && physics.wantsMesh);
+  follow.checked = state.workspace !== 'physics' && (rig.customMouseFollow || state.followHead);
   if (rig && !state.busy && !state.layerBusy && !surfaces?.active) void updateShadowPreview(suppressed);
 }
 function redrawStatic(images) {
@@ -867,11 +866,14 @@ rig = new RigPanel({
 });
 const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
 rig.physics = physics;
-rig.body = new BodyPanel(rig, enabled => {
-  state.followHead = enabled;
-  sync();
-  requestStudioDraw();
-});
+rig.onCustomMouseFollow = mode => {
+  if (mode === 'nine-axis') {
+    state.followHead = true;
+  } else if (state.followHead) {
+    state.followHead = false;
+    followInput.setRollPreview(false);
+  }
+};
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
 facial = new FacialPanel({ rig, layers, onVisibilityChange: () => { sync(); requestStudioDraw(); } });
 const presentRig = () => rig.present();
@@ -882,14 +884,21 @@ $('#effect-shadows').onchange = e => {
   layers.render();
 };
 $('#effect-nine-axis').onchange = e => {
-  if (rig.body.active) return rig.body.setDynamic(e.target.checked);
-  state.followHead = e.target.checked;
-  if (!state.followHead) followInput.setRollPreview(false);
-  sync();
-};
-$('#mouse-roll').onchange = e => {
-  followInput.setRollPreview(e.target.checked);
-  if (followInput.rollPreview) state.followHead = true;
+  if (e.target.checked) {
+    if (rig.mouseMap.size > 0) {
+      state.followHead = false;
+      rig.setCustomMouseFollow(true);
+    } else if (followInput.mapper) {
+      rig.setCustomMouseFollow(false);
+      state.followHead = true;
+    } else {
+      rig.applyNineAxisMousePreset();
+    }
+  } else {
+    state.followHead = false;
+    rig.setCustomMouseFollow(false);
+    followInput.setRollPreview(false);
+  }
   sync();
 };
 $('#effect-lighting').onchange = e => {
@@ -1018,6 +1027,7 @@ function closeDiscovery() {
   discovery.close();
   physics.clear();
   followInput.setVTube(null);
+  rig.vtubeDoc = null;
   rig.clear();
 }
 $("#close-document").onclick = () => {
@@ -1089,6 +1099,7 @@ async function deliverModels(session, project) {
     if (previous !== rig.snapshot) {
       physics.clear();
       followInput.setVTube(null);
+  rig.vtubeDoc = null;
     }
     if (rig.loadError) throw rig.loadError;
   });
@@ -1101,11 +1112,17 @@ async function deliverModels(session, project) {
 
   const vtubeTask = session.update('vtube', attach(project.vtube), async entry => {
     if (!entry?.available) {
-      if (session.active && rig.snapshot === snapshot) followInput.setVTube(null);
+      if (session.active && rig.snapshot === snapshot) {
+        followInput.setVTube(null);
+        rig.vtubeDoc = null;
+      }
       return null;
     }
     const raw = await (await artifactResponse(project.folder, entry)).json();
-    if (session.active && rig.snapshot === snapshot) followInput.setVTube(raw, snapshot?.parameters);
+    if (session.active && rig.snapshot === snapshot) {
+      followInput.setVTube(raw, snapshot?.parameters);
+      rig.vtubeDoc = raw;
+    }
     return raw;
   }, snapshot);
 
@@ -1113,6 +1130,7 @@ async function deliverModels(session, project) {
     physics.load(project, snapshot, entry), snapshot);
 
   await deliveries([vtubeTask, physicsTask]);
+  if (session.active && rig.snapshot === snapshot) rig.buildControls();
 }
 
 function reportArtifacts(session) {

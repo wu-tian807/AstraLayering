@@ -333,7 +333,7 @@ test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluat
   assert.ok(Math.abs(snapped.drawables.find(d => d.id === 'blush-1')!.opacity - 1) < 1e-6);
 });
 
-test('body panel isolates direct poses and runs face tracking through physics with reversible X and Z', async t => {
+test('consolidated Model Parameters groups head/body with inline 2D pad linking, vtube.json manages 2DOF follow and body flips, and physics decouples cleanly', async t => {
   const page = await openPage(t);
   if (!page) return;
   const f = await createCubismFixture(t, { withVTube: true });
@@ -347,46 +347,81 @@ test('body panel isolates direct poses and runs face tracking through physics wi
   const driven = seedBodyDistanceDrive(seedBodyDrives(snapshot));
   await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=body-nine-axis`);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.rig?.loaded && d?.vtube?.loaded && d?.physics?.loaded && d?.workspace === 'rig';
+  });
   const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
-  await page.waitForSelector('#body-follow:enabled');
-  assert.equal(await page.isChecked('#effect-physics'), false);
-  await page.locator('#body-ParamBodyAngleX').press('End');
-  await page.locator('#body-ParamBodyDistance').press('End');
+  assert.equal(await page.locator('[data-category="head"]').count(), 1);
+  assert.equal(await page.locator('[data-category="body"]').count(), 1);
+  assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
+
+  // Cubism-style inline linking merges ParamBodyAngleX / ParamBodyAngleY into an inline 2D matrix and persists in localStorage
+  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyAngleX|ParamBodyAngleY"] .rig-pad').isVisible(), true);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyAngleX|ParamBodyAngleY')), true);
+  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
+  assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
+
+  await page.locator('#effect-physics').uncheck();
+  await page.locator('#rig-param-ParamBodyAngleX').press('End');
+  await page.locator('#rig-param-ParamBodyDistance').press('End');
   assert.equal((await values()).ParamBodyAngleX, 10);
   assert.equal((await values()).ParamBodyAngleY, 0);
   assert.equal((await values()).ParamBodyDistance, 10);
-  await page.click('#body-follow');
-  assert.equal(await page.isChecked('#effect-physics'), true);
-  assert.equal(await page.isChecked('#effect-nine-axis'), true);
-  assert.equal(await page.isVisible('#body-ParamBodyAngleX'), false);
-  assert.equal(await page.isDisabled('#rig-param-ParamBodyAngleX'), true);
-  await page.locator('#body-FaceAngleZ').press('End');
-  assert.equal((await values()).ParamHeadInputZ, 30);
-  assert.equal((await values()).ParamBodyInputZ, 10);
-  await page.click('#body-binding-Z');
-  assert.equal((await values()).ParamBodyInputZ, -10);
-  assert.equal((await values()).ParamHeadInputZ, 30);
-  await page.click('#body-binding-X');
-  await page.mouse.move(360, 340);
-  await page.waitForFunction(() => {
-    const d = (window as any).studioDiagnostics();
-    return d.rig.params.ParamHeadInputX * d.rig.params.ParamBodyInputX < 0 &&
-      d.physics.output.ParamAngleX * d.physics.output.ParamBodyAngleX < 0;
-  }, null, { timeout: 6000 });
-  await page.locator('#body-ParamBodyDistance').press('End');
-  assert.equal((await values()).ParamBodyDistanceInput, 10);
-  await page.waitForFunction(() => (window as any).studioDiagnostics().physics.output.ParamBodyDistance > 5, null, { timeout: 6000 });
-  await page.click('#body-static');
-  assert.equal(await page.isChecked('#effect-nine-axis'), false);
-  assert.equal(await page.isChecked('#effect-physics'), false);
-  assert.equal(await page.isDisabled('#rig-param-ParamBodyAngleX'), false);
-  await page.locator('#body-ParamBodyAngleX').press('End');
-  assert.equal((await values()).ParamBodyAngleX, 10);
-  await page.click('#body-reset');
+  await page.click('#rig-pose-reset');
   assert.equal((await values()).ParamBodyAngleX, 0);
   assert.equal((await values()).ParamBodyDistance, 0);
   assert.equal(await page.locator('[data-param-id="ParamBodyDistance"] .chip-oor').count(), 0);
+  await page.locator('#effect-physics').check();
+
+  // Switch to vtube.json tab: physics outputs (ParamBodyAngleX) are filtered out; left-sidebar 鼠标 2DOF 随动 defaults to Nine-Axis Preset when custom pills are empty.
+  await page.click('#vtube-tab');
+  await page.waitForSelector('#rig-mouse-preset-nine-axis');
+  assert.equal(await page.locator('[data-vtube-param="ParamBodyAngleX"]').count(), 0);
+  await page.locator('#effect-nine-axis').check();
+  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
+
+  // Body X flip button genuinely flips ParamBodyInputX between 正绑 (X) and 反绑 (-X).
+  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'false');
+  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '1');
+  await page.click('#vtube-body-x-flip');
+  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '-1');
+  await page.click('#vtube-body-x-flip');
+  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'false');
+
+  // Clear, pick custom X / -X / Y pills, and enable left-sidebar 鼠标 2DOF 随动 -> drives user's custom mapping.
+  await page.click('#rig-mouse-clear');
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]'); // invert -> -X
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyDistanceInput"][data-mouse-axis="y"]');
+  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'true');
+  await page.locator('#effect-nine-axis').check();
+  await page.mouse.move(720, 140);
+  await page.waitForFunction(() => {
+    const p = (window as any).studioDiagnostics().rig.params;
+    return p.ParamHeadInputX > 1 && p.ParamBodyInputX < -0.5 && p.ParamBodyDistanceInput > 0.5;
+  }, null, { timeout: 6000 });
+
+  // Clicking 九轴预设 restores the vtube.json nine-axis preset and keeps left-sidebar 鼠标 2DOF 随动 active.
+  await page.click('#rig-mouse-preset-nine-axis');
+  assert.equal(await page.isChecked('#effect-nine-axis'), true);
+  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
+  await page.click('#rig-mouse-clear');
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+
+  // Entering 物理 disables and unchecks left-sidebar 鼠标 2DOF 随动 and exposes physics.json inputs + gravity/wind.
+  await page.click('#physics-tab');
+  assert.equal(await page.isDisabled('#effect-nine-axis'), true);
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+  assert.equal(await page.locator('[data-drive]').count(), 0);
+  assert.equal(await page.locator('#physics-wind-y').count(), 1);
 });
 
 test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3, vtube follow, and parameter-driven layer badges', async t => {

@@ -211,7 +211,7 @@ async function makeStudioHeadFixture(t: test.TestContext, { includeAccessories }
   return { root, dir, project, rigStep };
 }
 
-test('Studio shares layer visibility across workspaces and keeps the XY pad in Head Nine-Axis', async t => {
+test('Studio shares layer visibility across workspaces and hosts the adjacent-parameter XY pad in Model Parameters', async t => {
   const page = await openPage(t);
   if (!page) return;
   page.setDefaultTimeout(20_000);
@@ -221,18 +221,27 @@ test('Studio shares layer visibility across workspaces and keeps the XY pad in H
     settingsPath: join(f.root, 'settings.json'),
   });
 
-  // Model Parameters workspace has no XY pad preset; only one slider per parameter
+  // Model Parameters lists sliders by default; linking two adjacent parameters turns them into an inline 2D matrix and persists in localStorage
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
   await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded);
-  assert.equal(await page.locator('#rig-workspace #rig-pad').count(), 0);
+  assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
+  assert.equal(await page.locator('#rig-params-list .rig-param-row').count(), 3);
+  assert.equal(await page.locator('[data-workspace="head-nine-axis"]').count(), 0);
+  assert.equal(await page.locator('[data-workspace="body-nine-axis"]').count(), 0);
+
+  await page.locator('.rig-link-btn[data-pair="ParamAngleX|ParamAngleY"]').click();
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamAngleX|ParamAngleY"] .rig-pad').isVisible(), true);
+  assert.equal(await page.locator('#rig-params-list .rig-param-row').count(), 1);
+  // Reload restores the cached linked matrix automatically
+  await page.reload();
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded);
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamAngleX|ParamAngleY"] .rig-pad').isVisible(), true);
+  // Unlink restores the two independent sliders
+  await page.locator('.rig-link-btn[data-pair="ParamAngleX|ParamAngleY"]').click();
+  assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
   assert.equal(await page.locator('#rig-params-list .rig-param-row').count(), 3);
 
   await page.locator('#head-visibility-controls [data-head-visibility="face"][aria-pressed="true"]').waitFor();
-
-  // Switch to Head Nine-Axis tab
-  await page.locator('[data-workspace="head-nine-axis"]').click();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'head-nine-axis');
-  assert.equal(await page.locator('#head-nine-axis-workspace #rig-pad').isVisible(), true);
 
   // Verify disabled rule: head_accessories missing -> preset 3 disabled, presets 1 & 2 enabled
   const btn1 = page.locator('[data-head-visibility="face"]');
@@ -269,8 +278,8 @@ test('Studio shares layer visibility across workspaces and keeps the XY pad in H
     return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
   });
 
-  await page.locator('[data-workspace="rig"]').click();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'rig');
+  await page.locator('[data-workspace="vtube"]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'vtube');
   assert.equal(await btn2.getAttribute('aria-pressed'), 'true');
   assert.equal(await btn2.isVisible(), true);
   await page.waitForFunction(() => {
@@ -279,7 +288,9 @@ test('Studio shares layer visibility across workspaces and keeps the XY pad in H
     return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
   });
 
-  // Cancel the shared preset from Model Parameters and restore the layer visibility.
+  // Cancel the shared preset and restore the layer visibility.
+  await page.locator('[data-workspace="rig"]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'rig');
   await btn2.click();
   assert.equal(await btn2.getAttribute('aria-pressed'), 'false');
   await page.waitForFunction(() => {

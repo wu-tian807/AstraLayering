@@ -59,16 +59,15 @@
             <button data-workspace="mask" role="tab" aria-controls="projection-workspace">贴图投影</button>
             <button data-workspace="lighting" role="tab" aria-controls="lighting-workspace">光照</button>
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
-            <button id="head-nine-axis-tab" data-workspace="head-nine-axis" role="tab" aria-controls="head-nine-axis-workspace">头部九轴</button>
-            <button id="body-nine-axis-tab" data-workspace="body-nine-axis" role="tab" aria-controls="body-nine-axis-workspace">身体九轴</button>
             <button id="facial-tab" data-workspace="facial" role="tab" aria-controls="facial-workspace">五官</button>
             <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
+            <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace">vtube.json</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
             <label class="toggle"><input id="effect-lighting" type="checkbox" checked>实时光照</label>
             <label class="toggle"><input id="effect-physics" type="checkbox" disabled>物理效果</label>
-            <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled>九轴随动</label>
+            <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled>鼠标 2DOF 随动</label>
           </div>
         </section>
         <section class="panel layer-panel">
@@ -240,25 +239,21 @@
           <p id="physics-status" class="muted">当前项目尚未生成物理数据（physics.json v2 / physics3）。</p>
           <div id="physics-controls" hidden>
             <section class="panel physics-preview">
-              <div class="panel-heading"><h3>动作预览</h3><button type="button" id="physics-neutral">恢复默认姿势</button></div>
+              <div class="panel-heading"><h3>physics.json 输入模拟</h3><button type="button" id="physics-neutral">复位输入</button></div>
               <p class="muted" id="physics-gesture-help"></p>
               <fieldset id="physics-drive">
-                <div class="physics-modes" role="group" aria-label="拖动范围">
-                  <button type="button" data-drive="all">头身联动</button>
-                  <button type="button" data-drive="body">仅身体</button>
-                  <button type="button" data-drive="head">仅头部</button>
-                </div>
                 <div id="physics-drivers"></div>
                 <details id="physics-routing">
-                  <summary>鼠标跟踪设置</summary>
-                  <div class="driver-map"><span>参数</span><span>方向</span><span>影响 %</span><span>反转</span></div>
+                  <summary>画布拖拽输入映射</summary>
+                  <div class="driver-map"><span>输入参数</span><span>方向</span><span>影响 %</span><span>反转</span></div>
                   <div id="physics-routes"></div>
                   <button type="button" id="physics-default-routes">恢复默认映射</button>
                 </details>
-                <details>
-                  <summary>重力与风力</summary>
+                <details open>
+                  <summary>重力与风力方向</summary>
                   <label class="driver-row">重力偏转<input id="physics-gravity" type="range" min="-180" max="180" value="0"><output>0°</output></label>
                   <label class="driver-row">水平风力<input id="physics-wind" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
+                  <label class="driver-row">垂直风力<input id="physics-wind-y" type="range" min="-1" max="1" step="0.01" value="0"><output>0</output></label>
                   <button type="button" id="physics-calm">恢复原始外力</button>
                 </details>
               </fieldset>
@@ -286,45 +281,6 @@
             </section>
           </div>
         </div>
-        <div id="head-nine-axis-workspace" role="tabpanel" aria-labelledby="head-nine-axis-tab" hidden>
-          <div class="panel-heading"><h2>头部九轴</h2><button id="head-pose-reset" class="text-button" type="button" disabled>归零</button></div>
-          <section class="panel">
-            <p id="head-nine-axis-status" class="muted" role="status">打开含头部九轴参数（ParamAngleX / ParamAngleY）的项目后预览</p>
-          </section>
-          <section id="rig-pad-wrap" class="panel" hidden>
-            <div class="panel-heading"><h3 id="rig-pad-label">ParamAngleX / ParamAngleY</h3></div>
-            <div id="rig-pad" class="rig-pad" tabindex="0" role="group" aria-label="头部九轴二维参数面板">
-              <span class="rig-pad-cross-h" aria-hidden="true"></span>
-              <span class="rig-pad-cross-v" aria-hidden="true"></span>
-              <span id="rig-pad-handle" class="rig-pad-handle" aria-hidden="true"></span>
-            </div>
-            <output id="rig-pad-readout" class="muted"></output>
-            <div id="head-roll-control" class="rig-param-row" hidden>
-              <div class="rig-param-heading">
-                <label for="head-roll">歪头 · ParamAngleZ</label>
-                <output id="head-roll-value" for="head-roll"></output>
-              </div>
-              <input id="head-roll" type="range" step="any">
-              <label class="toggle" id="mouse-roll-control" hidden>
-                <input id="mouse-roll" type="checkbox" autocomplete="off">
-                鼠标联动歪头（仅预览）
-              </label>
-            </div>
-          </section>
-        </div>
-        <div id="body-nine-axis-workspace" role="tabpanel" aria-labelledby="body-nine-axis-tab" hidden>
-          <div class="panel-heading"><h2>身体九轴</h2><button id="body-reset" class="text-button" disabled>复位</button></div>
-          <p class="muted" id="body-empty">打开含身体关键形的模型后预览</p>
-          <section id="body-controls" class="panel" hidden>
-            <div id="body-mode" role="group" aria-label="预览模式">
-              <button id="body-static" type="button" aria-pressed="true">静态验收</button>
-              <button id="body-follow" type="button" aria-pressed="false" disabled>跟随预览</button>
-            </div>
-            <p class="muted" id="body-guide"></p>
-            <div id="body-switches" hidden></div>
-            <div id="body-axes"></div>
-          </section>
-        </div>
         <div id="facial-workspace" role="tabpanel" aria-labelledby="facial-tab" hidden>
           <div class="panel-heading"><h2>五官</h2><button id="facial-reset" class="text-button" type="button" disabled>归零</button></div>
           <section class="panel">
@@ -350,14 +306,46 @@
           </section>
           <div id="rig-controls" hidden>
             <section class="panel">
-              <h3>参数滑杆</h3>
-              <p id="rig-simulation-note" hidden>物理输出实时跟随求解器。关闭「物理效果」可手调输出，或到<button class="text-button" id="rig-open-physics">物理页</button>拖动画布。</p>
-              <p class="muted">开启九轴随动时，滑杆显示映射后的数值。</p>
+              <h3>参数分组</h3>
+              <p id="rig-simulation-note" hidden>物理输出实时跟随求解器。关闭「物理效果」可手调输出，或到<button class="text-button" id="rig-open-physics">物理页</button>模拟 physics.json 输入。</p>
+              <p class="muted">按头部九轴 / 身体九轴 / 五官 / 物理输出分类；点相邻参数间的 🔗 可合并为二维矩阵（自动记忆）。</p>
               <div id="rig-params-list"></div>
             </section>
             <section class="panel">
               <div class="panel-heading"><h3>变形器树</h3><label class="toggle"><input id="rig-wireframe" type="checkbox">网格线框</label></div>
               <div id="rig-tree" class="rig-tree" aria-label="变形器树"></div>
+            </section>
+          </div>
+        </div>
+        <div id="vtube-workspace" role="tabpanel" aria-labelledby="vtube-tab" hidden>
+          <div class="panel-heading"><h2>vtube.json</h2><button id="rig-mouse-clear" class="text-button" type="button" disabled>清空勾选</button></div>
+          <section class="panel">
+            <p id="vtube-status" class="muted" role="status">打开含 Cubism v3 模型数据的项目后配置面补与鼠标 2DOF 映射</p>
+          </section>
+          <div id="vtube-controls" hidden>
+            <section class="panel" id="rig-mouse-map-bar">
+              <div class="panel-heading">
+                <h3>鼠标 2DOF 预设与方向</h3>
+              </div>
+              <div class="rig-mouse-actions">
+                <button id="rig-mouse-preset-nine-axis" type="button" title="按当前模型 vtube.json 的九轴配置一键载入预设">九轴预设</button>
+              </div>
+              <div id="vtube-body-flips" class="rig-mouse-actions" hidden>
+                <button id="vtube-body-x-flip" type="button" aria-pressed="false">身体 X 正绑</button>
+                <button id="vtube-body-z-flip" type="button" aria-pressed="false">身体 Z 正绑</button>
+              </div>
+              <p id="rig-mouse-summary" class="muted">勾左栏「鼠标 2DOF 随动」开启追踪：未自定义勾选时默认使用九轴预设，勾选下方 X / Y 后使用自定义设置。</p>
+              <details id="rig-mouse-feel" class="compact">
+                <summary>手感参数（平滑 / 灵敏度）</summary>
+                <label class="driver-row">平滑度<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
+                <label class="driver-row">灵敏度<input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
+                <label class="toggle"><input id="rig-mouse-circular" type="checkbox" checked>圆形斜角限幅（对齐九轴手感）</label>
+              </details>
+            </section>
+            <section class="panel">
+              <h3>可配置输入参数</h3>
+              <p id="vtube-filter-note" class="muted">已自动过滤 physics.json 的物理输出参数，仅显示可接受外部输入的参数。</p>
+              <div id="vtube-params-list"></div>
             </section>
           </div>
         </div>
