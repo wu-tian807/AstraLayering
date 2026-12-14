@@ -10,7 +10,7 @@ import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
-import { seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
+import { seedBodyDistanceDrive, seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
@@ -344,7 +344,7 @@ test('body panel isolates direct poses and runs face tracking through physics wi
       axes: [{ parameterId: id, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } });
   }
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
-  const driven = seedBodyDrives(snapshot);
+  const driven = seedBodyDistanceDrive(seedBodyDrives(snapshot));
   await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=body-nine-axis`);
@@ -374,6 +374,9 @@ test('body panel isolates direct poses and runs face tracking through physics wi
     return d.rig.params.ParamHeadInputX * d.rig.params.ParamBodyInputX < 0 &&
       d.physics.output.ParamAngleX * d.physics.output.ParamBodyAngleX < 0;
   }, null, { timeout: 6000 });
+  await page.locator('#body-ParamBodyDistance').press('End');
+  assert.equal((await values()).ParamBodyDistanceInput, 10);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().physics.output.ParamBodyDistance > 5, null, { timeout: 6000 });
   await page.click('#body-static');
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
   assert.equal(await page.isChecked('#effect-physics'), false);

@@ -1,7 +1,13 @@
+import { BODY_AXIS_LIMIT as limit } from '../shared/body-nine-axis-model.js';
 import type { PhysicsGroupDef, StepSnapshot, VTubeParameterSetting } from '../shared/deformer/types.js';
 
 const axes = ['X', 'Y', 'Z'] as const;
 const range = (maximum: number) => ({ minimum: -maximum, default: 0, maximum });
+export const HEAD_INPUT_SMOOTHING = 15;
+export const HEAD_ROLL_SMOOTHING = 30;
+export const BODY_INPUT_SMOOTHING = 20;
+export const DISTANCE_PARAM = 'ParamBodyDistance';
+export const DISTANCE_INPUT = 'ParamBodyDistanceInput';
 export type BodyDirections = { reverseX: boolean; reverseZ: boolean };
 
 // Head first, then body, then all existing consumers. Each pose has one
@@ -27,7 +33,8 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
       mappings.push({
         Input: input, InputRangeLower: face?.InputRangeLower ?? -30, InputRangeUpper: face?.InputRangeUpper ?? 30,
         OutputLive2D: param, OutputRangeLower: previous?.OutputRangeLower ?? spec.min,
-        OutputRangeUpper: previous?.OutputRangeUpper ?? spec.max, ClampOutput: true, Smoothing: 0,
+        OutputRangeUpper: previous?.OutputRangeUpper ?? spec.max, ClampOutput: true,
+        Smoothing: body ? BODY_INPUT_SMOOTHING : axis === 'Z' ? HEAD_ROLL_SMOOTHING : HEAD_INPUT_SMOOTHING,
       });
       // Keep cross-axis impulses above the particle solver's near-zero snap
       // threshold, including at small tracking angles. The position range
@@ -57,6 +64,47 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
     vtube: { ...base.vtube, ParameterSettings: [
       ...base.vtube?.ParameterSettings.filter(m => !replaced.has(m.OutputLive2D)) ?? [], ...mappings,
     ] } };
+}
+
+export function seedBodyDistanceDrive(base: StepSnapshot): StepSnapshot {
+  const parameters = [...base.parameters.parameters];
+  for (const id of [DISTANCE_PARAM, DISTANCE_INPUT]) {
+    if (!parameters.some(p => p.id === id)) {
+      parameters.push({ id, min: -limit, max: limit, default: 0 });
+    }
+  }
+  const drive: PhysicsGroupDef = {
+    id: 'BodyDriveDistance',
+    normalization: { position: range(1), angle: range(limit) },
+    inputs: [
+      { param: DISTANCE_INPUT, type: 'angle', weight: 100 },
+      { param: DISTANCE_INPUT, type: 'x', weight: 36 },
+    ],
+    vertices: [
+      { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
+      { position: [0, 7], mobility: 0.77, delay: 1, acceleration: 1, radius: 7 },
+    ],
+    outputs: [{ param: DISTANCE_PARAM, type: 'angle', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }],
+  };
+  const existing = base.physics?.groups.filter(g => g.id !== drive.id) ?? [];
+  const vtube = base.vtube ? {
+    ...base.vtube,
+    ParameterSettings: [
+      ...base.vtube.ParameterSettings.filter(m => m.OutputLive2D !== DISTANCE_PARAM && m.OutputLive2D !== DISTANCE_INPUT),
+      {
+        Input: 'FacePositionZ', OutputLive2D: DISTANCE_INPUT,
+        InputRangeLower: -10, InputRangeUpper: 10,
+        OutputRangeLower: limit, OutputRangeUpper: -limit,
+        ClampOutput: true, Smoothing: BODY_INPUT_SMOOTHING,
+      },
+    ],
+  } : base.vtube;
+  return {
+    ...base,
+    parameters: { ...base.parameters, parameters },
+    physics: { version: 2, kind: 'physics3', fps: 60, ...base.physics, groups: [drive, ...existing] },
+    vtube,
+  };
 }
 
 export function setBodyDirections(snapshot: StepSnapshot, directions: BodyDirections) {

@@ -472,7 +472,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
           assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
           const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
           for (const name of ['inspect_rig', 'view_rig', 'edit_form', 'view_bitmap']) assert.ok(tools.has(name));
-          assert.ok(!tools.has('edit_physics'));
+          assert.equal(tools.has('edit_physics'), id === bodyDistanceStep);
           const { snapshot, revision } = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
           const pose = ++calls === 1 ? negative : positive;
           if (calls > 2) {
@@ -524,14 +524,21 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(calls, 4);
         assert.equal((await readStep(path)).status, 'completed');
         const next = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
-        assert.deepEqual(next.snapshot.physics, upstream.snapshot.physics);
+        if (id === bodyDistanceStep) {
+          assert.equal(next.snapshot.physics!.groups[0].id, 'BodyDriveDistance');
+          assert.deepEqual(next.snapshot.physics!.groups.slice(1), upstream.snapshot.physics!.groups);
+        } else {
+          assert.deepEqual(next.snapshot.physics, upstream.snapshot.physics);
+        }
         const settings = upstream.snapshot.vtube!.ParameterSettings;
         assert.deepEqual(next.snapshot.vtube!.ParameterSettings.slice(0, settings.length), settings);
         if (id === bodyDistanceStep) {
           const mapped = evaluateVTubeMapping(next.snapshot.vtube!, { FacePositionZ: -10, FaceAngleY: 15 });
-          assert.deepEqual([mapped.ParamBodyDistance, mapped.ParamBodyInputY], [10, 5]);
+          assert.deepEqual([mapped.ParamBodyDistanceInput, mapped.ParamBodyInputY], [10, 5]);
           const ev = createRigEvaluator(next.snapshot);
-          assert.ok(Math.abs(ev.stabilize(mapped).ParamBodyAngleY - 5) < .001);
+          const settled = ev.stabilize(mapped);
+          assert.ok(Math.abs(settled.ParamBodyDistance - 10) < .001);
+          assert.ok(Math.abs(settled.ParamBodyAngleY - 5) < .001);
         }
         await cp(path, join(run.root, 'body-nine-axis', id), { recursive: true });
         const saved = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
@@ -653,7 +660,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal((await readRig({ taskRoot, stepDir: body, exporter: bodyExporter })).revision, rig.revision);
       await runBody({ ...input, step: undefined }, deps);
       const final = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
-      assert.deepEqual(final.rig?.physics, rig.snapshot.physics);
+      assert.equal(final.rig?.physics?.groups[0].id, 'BodyDriveDistance');
+      assert.deepEqual(final.rig?.physics?.groups.slice(1), rig.snapshot.physics?.groups);
       assert.ok(final.rig?.parameters.bindings.some(b => b.id === 'bodyDistance'));
       await rm(join(body, 'forms/physics.json'));
       await assert.rejects(runBody(input, deps), /physics.json/);

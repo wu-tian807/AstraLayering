@@ -33,7 +33,7 @@ Step05 在 `vtube.json` 中将各轴 `FaceAngle` 同时映射到 `ParamHeadInput
 
 在 `edit_physics` 中单独预览身体起落用 `ParamBodyInputY`。已选图层的 `motion.offsets` 是相对同一输入停稳时的位移，画布向下为正。比较垂手与躯干的偏移差，能分辨下沉时手留在高处、起身时手落在下方的时间差。
 
-Step06 的 `ParamBodyDistance` 在 -10 到 10 之间独立叠加。`FacePositionZ` 减小对应靠近。其他三轴和已制作物理保持原值。
+Step06 的 `ParamBodyDistanceInput` 经 `BodyDriveDistance` 驱动 `ParamBodyDistance`（-10 到 10 之间独立叠加），`FacePositionZ` 减小对应靠近。Agent 在本步制作前倾与后仰主姿势，并用 `edit_physics` 调节前倾缓冲及复用已有物理组产生余动。其他三轴的静态停稳姿势保持原值。
 
 Step05 还要回看大腿裸露处或紧身袜、腿环勾出的轮廓。起落、换重心和急停都有局部压缩、回弹与收稳，膝踝和脚底保持稳定。
 

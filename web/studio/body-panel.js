@@ -6,6 +6,7 @@ const axes = [
 ];
 const roll = 'FaceAngleZ';
 const distance = 'ParamBodyDistance';
+const distanceInput = 'ParamBodyDistanceInput';
 
 export class BodyPanel {
   constructor(rig, setFollow) {
@@ -32,11 +33,12 @@ export class BodyPanel {
     $('body-axes').replaceChildren();
     if (!this.available) return;
     this.defaults = Object.fromEntries([...specs.values()].filter(p =>
-      /^(Param(Body)?Angle|Param(Head|Body)Input)[XYZ]$/.test(p.id) || p.id === distance).map(p => [p.id, p.default]));
+      /^(Param(Body)?Angle|Param(Head|Body)Input)[XYZ]$/.test(p.id) || p.id === distance || p.id === distanceInput).map(p => [p.id, p.default]));
     const settings = vtube?.ParameterSettings ?? [];
     this.rollMapping = { ParameterSettings: settings.filter(m => m.Input === roll) };
     this.hasDrives = ['X', 'Y', 'Z'].every(axis => settings.some(m =>
       m.Input === 'FaceAngle' + axis && m.OutputLive2D === 'ParamBodyInput' + axis));
+    this.hasDistanceDrive = specs.has(distanceInput);
     for (const [id, label] of axes) if (bound.has(id)) this.addSlider(id, label, specs.get(id));
     if (this.hasDrives) {
       this.addSlider(roll, 'Z 歪头', { min: -30, max: 30, default: 0 });
@@ -74,6 +76,8 @@ export class BodyPanel {
       if (id === roll) {
         this.roll = value;
         this.rig.setManualParams(evaluateVTubeMapping(this.rollMapping, { [roll]: value }), true);
+      } else if (id === distance && this.dynamic && this.hasDistanceDrive) {
+        this.rig.setManualParams({ [distanceInput]: value }, true);
       } else this.rig.setManualParams({ [id]: value }, this.dynamic);
     };
     input.oninput = () => set(input.valueAsNumber);
@@ -117,7 +121,9 @@ export class BodyPanel {
   sync(pose) {
     if (!this.active) return;
     for (const [id, { input, output }] of this.sliders) {
-      const value = id === roll ? this.roll : pose[id];
+      const value = id === roll ? this.roll
+        : id === distance && this.dynamic && this.hasDistanceDrive ? pose[distanceInput]
+          : pose[id];
       if (!Number.isFinite(value)) continue;
       input.value = String(value);
       output.value = String(Math.round(value * 100) / 100);

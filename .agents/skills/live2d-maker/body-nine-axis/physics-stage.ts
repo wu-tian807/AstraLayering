@@ -10,7 +10,7 @@ export const bodyModels = defineSnapshotChain('body-nine-axis', [
   { id: bodyShadingStep, artwork: kraFileNames.characterNineAxis, shadows: true,
     forms: { bodyShadeY: 'bodyShading', bodyShadeX: 'bodyShading', bodyShadeZ: 'bodyShading' } },
   { id: bodyPhysicsStep, blendForm: 'physics', writes: ['physics', 'vtube'] },
-  { id: bodyDistanceStep, blendForm: 'bodyDistance', writes: ['vtube'] },
+  { id: bodyDistanceStep, blendForm: 'bodyDistance', writes: ['physics', 'vtube'] },
 ], headModels.stage(headPhysicsStep));
 
 export const firstBodyStage = bodyModels.stage(bodyVerticalStep);
