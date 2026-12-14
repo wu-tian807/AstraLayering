@@ -1,13 +1,11 @@
-# 狸猫女孩：4K 人物分层与素体内衬（至组装前）
+# 狸猫女孩：4K 人物部件拆分（新版三态贝塞尔轮廓）
 
-本案例为 4K（`2752×4096`）新版狸猫女孩正式导出，包含完整人物部件拆分（`part-layering`）与人物光栅化分层、边缘柔化及素体内衬防穿帮优化（`raster-layering` `step01`–`step03`）。服装分层、角色组装、阴影与九轴工程暂空，可直接从本阶段继续推进。
+本案例为 4K（`2752×4096`）新版狸猫女孩人物部件拆分（`part-layering` `step01`–`step14`）正式导出，共 105 个结构节点、77 个终止部件，全部采用亚像素三次贝塞尔拟合轮廓并附带 5 件直复用透明部件 PNG（`face/nose`、`arms/arm_left/bracelet_front`、`pelvis`、`legs/leg_right/anklet_front`、`tanuki/tanuki_leaf`）。光栅分层（`raster-layering`）、服装分层、角色组装、阴影与九轴工程暂空，可直接从光栅阶段继续推进。
 
 - [原始参考（4K）](input/original.png)
 - [部件合并矢量预览](part-layering/preview.svg) · [遮挡深度预览](part-layering/step14_occlusion/preview.svg)
-- [光栅分层 KRA（step01）](raster-layering/step01/character-depth.kra) · [合成预览](raster-layering/step01/composite.png) · [报告](raster-layering/step01/report.md)
-- [边缘柔化 KRA（step02）](raster-layering/step02/character-soft-edges.kra) · [合成预览](raster-layering/step02/character-soft-edges.png) · [报告](raster-layering/step02/report.md)
-- [素体内衬 KRA（step03）](raster-layering/step03/character-dressup-base.kra) · [合成预览](raster-layering/step03/character-dressup-base.png) · [报告](raster-layering/step03/report.md)
+- [分组结构](part-layering/groups.json) · [遮挡深度表](part-layering/occlusion.json)
 
-在工作台的「打开项目」中选择此案例查看。可编辑绘画层在 KRA 中。
+在工作台的「打开项目」中选择此案例查看。
 
 [文件清单](manifest.json) · [案例索引](../readme.md)

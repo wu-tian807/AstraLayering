@@ -29,41 +29,33 @@ test('Body material selection reads the saved Pink Doll KRA', async () => {
   assert.ok(!ids.some(id => id.startsWith('face/') || id.startsWith('hair/')));
 });
 
-test('Tanuki 4K pre-assembly export contains finished part and raster layering without live runner state', async () => {
+test('Tanuki 4K part-layering export contains finished Bezier outlines without live runner state', async () => {
   const base = 'demos/tanuki-girl';
   const run = await json(base + '/run.json');
   assert.equal(run.status, 'completed');
-  assert.equal(run.from, 'part-layering'); assert.equal(run.to, 'raster-layering');
+  assert.equal(run.from, 'part-layering'); assert.equal(run.to, 'part-layering');
   assert.equal(run.size, '4K');
-  assert.deepEqual(Object.keys(run.sections).sort(), ['part-layering', 'raster-layering']);
+  assert.deepEqual(Object.keys(run.sections).sort(), ['part-layering']);
   assert.ok(Object.values(run.sections).every(section => section.status === 'completed'));
   assert.equal(run.runner, undefined); assert.equal(run.krita, undefined); assert.equal(run.knowledge, undefined);
   for (const file of [
     'manifest.json', 'input/original.png',
     'part-layering/groups.json', 'part-layering/occlusion.json', 'part-layering/preview.svg',
     'part-layering/step14_occlusion/preview.svg',
-    'raster-layering/step01/character-depth.kra', 'raster-layering/step01/composite.png',
-    'raster-layering/step02/character-soft-edges.kra', 'raster-layering/step02/character-soft-edges.png',
-    'raster-layering/step03/character-dressup-base.kra', 'raster-layering/step03/character-dressup-base.png',
   ]) {
     assert.ok((await stat(join(root, base, file))).size > 0, file);
   }
 });
 
-test('Tanuki 4K pre-assembly export opens cleanly in the workbench with downstream sections pending', async () => {
+test('Tanuki 4K part-layering export opens cleanly in the workbench with downstream sections pending', async () => {
   const run = await json('demos/tanuki-girl/run.json');
   const value = await snapshot(join(root, 'demos/tanuki-girl'), 'tanuki-girl', join(root, 'demos'));
   assert.deepEqual(value.errors, []);
   const included = new Set(Object.keys(run.sections));
   assert.ok(value.sections.filter(section => included.has(section.id)).every(section => section.status === 'done'));
-  const raster = value.sections.find(section => section.id === 'raster-layering');
-  for (const [step, status] of Object.entries(raster.states)) {
-    assert.ok(status === 'done' || (/^(review|repair)-/.test(step) && status === 'skipped'), `${step}: ${status}`);
-  }
-  assert.deepEqual(raster.messages, {});
-  for (const id of ['clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'nine-axis', 'body-nine-axis']) {
+  for (const id of ['raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'nine-axis', 'body-nine-axis']) {
     const section = value.sections.find(section => section.id === id);
-    assert.equal(section?.status, 'pending', `${id} should be pending before assembly`);
+    assert.equal(section?.status, 'pending', `${id} should be pending before raster layering`);
   }
 });
 

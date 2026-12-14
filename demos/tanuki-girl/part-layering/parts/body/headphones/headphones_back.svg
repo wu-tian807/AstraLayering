@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="body/headphones/headphones_back" data-part-partition="1">
+    <path data-region="regenerate" fill="#e9a15a" fill-rule="evenodd"
+      d="M 1337.6 1207.9
+         C 1359.5 1213.6 1398.6 1233.3 1413.5 1233
+         C 1427.5 1232.7 1463.6 1215.5 1484 1207.1
+         C 1493 1203.4 1499 1206.7 1499.8 1213.6
+         C 1500.7 1221.5 1495.6 1226 1487.1 1229.2
+         C 1466.2 1237 1431.4 1253 1413.5 1252.9
+         C 1395.8 1252.8 1358.4 1238.8 1334.6 1231
+         C 1326.4 1228.3 1322.7 1223.4 1324.5 1216
+         C 1325.8 1210.7 1331 1206.2 1337.6 1207.9 Z"/>
+  </g>
+</svg>

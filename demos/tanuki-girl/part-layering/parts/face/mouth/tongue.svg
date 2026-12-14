@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096" data-hidden-in-reference="true"><g transform="scale(2)"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 708.4,502.5 C 711.1,501.8 714.1,503.0 716.0,505.0 C 718.0,507.2 718.7,509.6 718.3,512.0 C 717.8,516.2 713.7,518.65 708.4,518.65 C 703.15,518.65 699.0,516.2 698.5,512.0 C 698.1,509.6 698.8,507.2 700.8,505.0 C 702.7,503.0 705.7,501.8 708.4,502.5 Z" fill-rule="nonzero"/></g><g id="source" data-group-path="face/mouth/tongue"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="face/mouth/tongue" data-part-partition="1">
+    <path data-region="regenerate" fill="#e9a15a" fill-rule="evenodd" d="
+      M1407.51 1017.24
+      C1407.3 1015.97 1408.89 1014.62 1410.23 1014.24
+      C1411.27 1013.95 1412.28 1014.09 1413.21 1014.21
+      C1414.19 1014.02 1415.47 1013.98 1416.44 1014.33
+      C1417.95 1014.83 1419.43 1016.02 1419.22 1017.42
+      C1418.95 1019.23 1417.69 1021.64 1415.94 1022.64
+      C1414.53 1023.42 1412.59 1023.44 1411.21 1022.7
+      C1409.56 1021.79 1407.78 1019.04 1407.51 1017.24 Z"/>
+  </g>
+</svg>

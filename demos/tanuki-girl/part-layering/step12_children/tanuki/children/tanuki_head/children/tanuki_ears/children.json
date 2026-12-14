@@ -1,0 +1,18 @@
+{
+  "groupId": "tanuki/tanuki_head/tanuki_ears",
+  "groups": [
+    {
+      "id": "tanuki/tanuki_head/tanuki_ears/tanuki_ear_left",
+      "name": "tanuki_ear_left",
+      "kind": "part",
+      "note": "小狸左耳在画面右侧，从顶叶右旁的内上缘，沿竖尾前的完整外圆弧绕至脸缘，内下根藏在圆脸之后。浅色内耳面随棕耳身共同变形。可参考右耳近似镜像，按本侧耳缘、脸的遮挡和尾的位置对齐，整耳绕自身耳根转动。"
+    },
+    {
+      "id": "tanuki/tanuki_head/tanuki_ears/tanuki_ear_right",
+      "name": "tanuki_ear_right",
+      "kind": "part",
+      "note": "小狸右耳在画面左侧，从顶叶旁沿露出的上弧、外弧及下弧至圆脸左上缘，浅色内耳面在脸缘上方可见。内下根与圆脸后方搭接，整耳作独立转动。以本侧清楚的外圆弧和内耳边为近似同型参照，浅色面随耳身。"
+    }
+  ],
+  "note": "小狸两只圆耳均露在脸部上方，完整范围均在画内。两耳形态近似镜像，内耳浅色区贴耳身，随各自整耳转动变形。脸缘遮住内下耳根，顶叶与竖尾沿用原归属。"
+}

@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096" data-hidden-in-reference="true"><g transform="scale(2)"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 697.9,500.6 C 698.7,498.0 703.2,496.4 708.4,496.4 C 713.6,496.4 718.1,498.0 718.9,500.6 C 719.25,501.75 718.65,502.7 717.3,503.05 C 711.65,504.4 705.15,504.4 699.5,503.05 C 698.15,502.7 697.55,501.75 697.9,500.6 Z" fill-rule="nonzero"/></g><g id="source" data-group-path="face/mouth/upper_teeth"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="face/mouth/upper_teeth" data-part-partition="1">
+    <path data-region="regenerate" fill="#e9a15a" fill-rule="evenodd" d="
+      M1406.43 1010.73
+      C1407.27 1008.68 1410.21 1006.55 1413.06 1006.45
+      C1415.96 1006.38 1418.32 1008.22 1420.24 1010.81
+      C1419.03 1011.77 1417.4 1012.32 1415.97 1012.49
+      C1414.43 1012.67 1412.7 1012.67 1411.14 1012.46
+      C1409.26 1012.25 1407.6 1011.67 1406.43 1010.73 Z"/>
+  </g>
+</svg>

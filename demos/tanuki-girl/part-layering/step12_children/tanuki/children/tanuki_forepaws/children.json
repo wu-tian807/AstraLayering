@@ -1,0 +1,18 @@
+{
+  "groupId": "tanuki/tanuki_forepaws",
+  "groups": [
+    {
+      "id": "tanuki/tanuki_forepaws/tanuki_forepaw_left",
+      "name": "tanuki_forepaw_left",
+      "kind": "part",
+      "note": "小狸左前爪在画面右侧，自角色左圆耳内上缘旁、被遮挡的胸肩搭接处向发顶中央伸出，至深棕圆爪尖。爪身盖在角色头发和小狸下颊边前，根部局部藏于角色圆耳之后。与右爪近似同型，按本侧根、爪尖和耳缘调整，整爪绕根独立抬落，短爪纹随本体。"
+    },
+    {
+      "id": "tanuki/tanuki_forepaws/tanuki_forepaw_right",
+      "name": "tanuki_forepaw_right",
+      "kind": "part",
+      "note": "小狸右前爪在画面左侧，从靠角色右圆耳内上侧的胸肩搭接处向内下伸至圆爪尖。爪身压住发顶并和小狸下颊边交叠，根部一小段被角色圆耳遮住。可作为同型参照，整爪单独俯按和放松，爪尖及短纹随本体。"
+    }
+  ],
+  "note": "两前爪同型近似镜像，全部位于画内并各自连入小狸胸肩。参考中的中央间隙露出角色发顶，两个整爪分别控制抬落和按压。"
+}

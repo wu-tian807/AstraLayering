@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096" data-hidden-in-reference="true"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 613.2 2100.2 C 619 2095.4 628 2093.3 635.3 2090.2 C 642.8 2087 647.9 2081.3 654.5 2076.2 C 663.8 2069 673.4 2063 683.1 2059.4 C 689.1 2057.2 695 2059.1 697.1 2063.6 C 699.6 2069 696.9 2074.7 691.4 2077.7 C 683.2 2082.1 673.2 2085.4 664.5 2091 C 657.7 2095.4 650.6 2101.2 643.7 2104.3 C 635.3 2108.1 625.7 2111.2 617.8 2110.8 C 611.6 2110.45 608.3 2104.25 613.2 2100.2 Z" fill-rule="nonzero"/></g><g id="source" data-group-path="arms/arm_right/hand/little_finger"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="arms/arm_right/hand/little_finger" data-part-partition="1">
+    <path data-region="regenerate" fill="#e9a15a" fill-rule="evenodd" d="M686.5 2072.2 C695.6 2069.7 704 2074.2 704.7 2082.2 C705.5 2090.3 699.1 2093.3 691.3 2095.6 C675.5 2100.1 662.7 2110.7 649.5 2119.3 C641.2 2124.6 630.3 2131.8 623 2132.5 C617.3 2133 615.7 2128.8 619.5 2124.2 C626.5 2116.3 635.3 2111.1 643.7 2104.3 C658.4 2092.3 671.2 2077.1 686.5 2072.2 Z"/>
+  </g>
+</svg>

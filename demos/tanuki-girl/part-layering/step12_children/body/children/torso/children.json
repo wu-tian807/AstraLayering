@@ -1,1 +1,5 @@
-{"groupId": "body/torso", "groups": []}
+{
+  "groupId": "body/torso",
+  "groups": [],
+  "note": "终止 part"
+}

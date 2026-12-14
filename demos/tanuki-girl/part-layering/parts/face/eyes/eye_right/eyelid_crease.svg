@@ -1,5 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096"><g transform="scale(2)"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 663.8,402.2 C 669.4,403.6 674.1,406.8 678.0,410.6 C 678.5,411.1 678.1,411.5 677.5,411.1 C 674.4,408.6 670.4,406.5 666.5,405.0 L 663.5,404.0 Z" fill-rule="nonzero"/></g>
-  <g id="eye-right-eyelid-crease" data-group-path="face/eyes/eye_right/eyelid_crease" fill="#b97f67" stroke="none">
-    <path d="M 631.8,406.1 C 641,400.9 655.7,399.3 665.8,402.8 L 666.5,405 C 655.2,401.4 642.4,402.4 631.8,406.1 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="face/eyes/eye_right/eyelid_crease" data-part-partition="1">
+    <path data-region="preserve" fill="#5797d8" fill-rule="evenodd" d="
+      M1275.3 806.5 C1286.08 802.3 1305.2 799.9 1317.4 803.24
+      C1323.91 804.78 1327.5 806.68 1331.21 807.66
+      C1332.58 808.04 1333.75 808.44 1334.91 809.05
+      L1336.02 811.22 C1333.99 810.3 1332.63 809.78 1330.89 809.36
+      C1326.54 808.3 1322.62 806.33 1316.97 805.24
+      C1304.21 802.06 1288.05 803.41 1275.3 806.5 Z"/>
   </g>
-</g></svg>
+</svg>

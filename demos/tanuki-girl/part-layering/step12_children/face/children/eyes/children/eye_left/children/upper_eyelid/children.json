@@ -1,1 +1,5 @@
-{"groupId": "face/eyes/eye_left/upper_eyelid", "groups": []}
+{
+  "groupId": "face/eyes/eye_left/upper_eyelid",
+  "groups": [],
+  "note": "终止 part"
+}
