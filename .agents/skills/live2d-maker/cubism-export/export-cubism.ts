@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -87,6 +88,52 @@ export function standardParameterGroups(ids: Iterable<string>) {
   }
   return groups;
 }
+const ALPHA_COMPOSITION_ATOP = 0x100;
+
+/** Lower Cubism 5.3 Offscreen / rawBlend features into VTube Studio-compatible MOC3 v5. */
+export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubismIR>>['model']) {
+  const partParents = new Map(model.parts.map(p => [p.id, p.parent_id]));
+  const masksByPart = new Map<string, string[]>();
+  for (const off of model.offscreens) {
+    if (off.masks?.length) masksByPart.set(off.part_id, [...(masksByPart.get(off.part_id) ?? []), ...off.masks]);
+  }
+  const maskIds = new Set<string>();
+  for (const masks of masksByPart.values()) for (const id of masks) maskIds.add(id);
+  for (const mesh of model.meshes) for (const id of mesh.clipBy) maskIds.add(id);
+
+  // Index visible non-mask, non-inheritAlpha base ArtMeshes under every enclosing partId
+  // so Krita inheritAlpha shadow layers clip directly to their group's base ArtMeshes in MOC3 v5.
+  const basesByPart = new Map<string, typeof model.meshes>();
+  for (const mesh of model.meshes) {
+    const raw = (mesh as { rawBlend?: number }).rawBlend ?? 0;
+    if (maskIds.has(mesh.id) || mesh.opacity <= 0 || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
+    let cur = mesh.partId;
+    while (cur) {
+      let list = basesByPart.get(cur);
+      if (!list) { list = []; basesByPart.set(cur, list); }
+      list.push(mesh);
+      cur = partParents.get(cur) ?? '';
+    }
+  }
+  for (const list of basesByPart.values()) list.sort((a, b) => a.drawOrder - b.drawOrder);
+
+  for (const mesh of model.meshes) {
+    let cur = mesh.partId;
+    while (cur) {
+      const extra = masksByPart.get(cur);
+      if (extra) for (const m of extra) if (m !== mesh.id && !mesh.clipBy.includes(m)) mesh.clipBy.push(m);
+      cur = partParents.get(cur) ?? '';
+    }
+    const raw = (mesh as { rawBlend?: number }).rawBlend;
+    if (raw !== undefined && (raw & ALPHA_COMPOSITION_ATOP) !== 0 && mesh.clipBy.length === 0) {
+      const bases = (basesByPart.get(mesh.partId) ?? []).filter(s => s.id !== mesh.id && s.drawOrder <= mesh.drawOrder);
+      for (const base of bases) if (!mesh.clipBy.includes(base.id)) mesh.clipBy.push(base.id);
+    }
+    delete (mesh as { rawBlend?: number }).rawBlend;
+  }
+  model.offscreens = [];
+}
+
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
   const { sources, report } = await inspect(root, run, options);
   if (report.hasBlocker || report.hasLoss && !options.allowLoss) throw new CubismPolicyError(report);
@@ -102,6 +149,7 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const upstream = reportFor(ir.diagnostics, ir.model);
     if (upstream.hasBlocker || upstream.hasLoss && !options.allowLoss) throw new CubismPolicyError(upstream);
     const layers = ir.model.assets.length;
+    if (options.format === 'moc3') lowerModelForMoc3V5(ir.model);
     await packCubismTextures(ir);
     const result = await runCubismWasm({ operation: 'encode', format: options.format, name: options.name, model: ir.model,
       allowLoss: options.allowLoss === true }, ir.model.assets.map(asset => ir.pngs.get(asset.id)!));
@@ -124,7 +172,46 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
       ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
     files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
     if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
-    if (ir.vtube) files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(ir.vtube, null, 2));
+    if (ir.vtube) {
+      const modelId = createHash('md5').update(options.name).digest('hex');
+      const vts = {
+        Version: 1,
+        Name: ir.vtube.Name || options.name,
+        ModelID: modelId,
+        FileReferences: {
+          Icon: '',
+          Model: options.name + '.model3.json',
+          IdleAnimation: '',
+          IdleAnimationWhenTrackingLost: '',
+        },
+        PhysicsSettings: {
+          Use: Boolean(ir.physics),
+          UseLegacyPhysics: false,
+          Live2DPhysicsFPS: 3,
+          PhysicsStrength: 50,
+          WindStrength: 0,
+          DraggingPhysicsStrength: 10,
+        },
+        ParameterSettings: ir.vtube.ParameterSettings.map(s => ({
+          Folder: '',
+          Name: s.Name || s.OutputLive2D,
+          Input: s.Input,
+          InputRangeLower: s.InputRangeLower,
+          InputRangeUpper: s.InputRangeUpper,
+          OutputRangeLower: s.OutputRangeLower,
+          OutputRangeUpper: s.OutputRangeUpper,
+          ClampInput: Boolean(s.ClampInput),
+          ClampOutput: Boolean(s.ClampOutput),
+          UseBlinking: Boolean(s.UseBlinking),
+          UseBreathing: Boolean(s.UseBreathing),
+          OutputLive2D: s.OutputLive2D,
+          Smoothing: s.Smoothing ?? 0,
+          Minimized: Boolean(s.Minimized),
+        })),
+        Hotkeys: [],
+      };
+      files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
+    }
     files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
     return { files, bytes: zipSync(files, { level: 0 }), report: final };
   } finally {
