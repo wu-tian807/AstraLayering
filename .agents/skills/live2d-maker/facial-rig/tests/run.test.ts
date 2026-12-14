@@ -69,13 +69,15 @@ test('五官专用工具不进入共享目录，视线轮独立装配', () => {
     assert.ok(!shared.names().includes(name));
     assert.ok(!head.toolNames('main').includes(name));
   }
-  const eyes = stepKnowledge('facial-rig', 'step04_eyes');
+  const eyes = stepKnowledge('facial-rig', 'step92_legacy-eyes');
   const [left, right, gaze] = eyes.rounds('main').map(round => eyes.files('main', undefined, round));
   assert.ok(left.some(path => right.includes(path)));
   assert.ok(gaze.length && gaze.every(path => !left.includes(path) && !right.includes(path)));
+  const mouth = stepKnowledge('facial-rig', 'step03_mouth');
+  assert.ok(mouth.files('main').length > 0);
 });
 
-test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_preparation 继承画稿写参数', async t => {
+test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_mouth 直接承接并制作 4×4 嘴形', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-run-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
@@ -89,7 +91,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   for (const name of ['character-facial.kra', 'deformers.json', 'parameters.json', 'shadows.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
     assert.ok((await stat(join(artDir, name))).size > 0, name);
   }
-  assert.equal(JSON.parse(await readFile(join(artDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+  assert.equal(JSON.parse(await readFile(join(artDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamMouthOpenY'), false);
 
   const cleanSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step02_clean-overlays' }, { agents: kraStageAgents(task) });
   assert.match(cleanSummary, /step02_clean-overlays/);
@@ -97,14 +99,40 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   for (const name of ['character-facial.kra', 'deformers.json', 'parameters.json', 'shadows.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
     assert.ok((await stat(join(cleanDir, name))).size > 0, name);
   }
-  assert.equal(JSON.parse(await readFile(join(cleanDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
-  assert.equal(shadowBindingsPath(task, 'facial-rig/step04_eyes'), 'facial-rig/step02_clean-overlays/shadows.json');
+  assert.equal(JSON.parse(await readFile(join(cleanDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamMouthOpenY'), false);
+  assert.equal(shadowBindingsPath(task, 'facial-rig/step03_mouth'), 'facial-rig/step02_clean-overlays/shadows.json');
 
-  const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step03_preparation' });
-  assert.match(summary, /step03_preparation/);
+  // step03_mouth 直接继承 step02_clean-overlays，只新增 ParamMouthOpenY + ParamMouthForm（4×4），不写 vtube.json。
+  const mouthSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step03_mouth' }, {
+    agents: {
+      async run() {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
+        const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
+        const [plan] = facialBindingsForStage('mouth', 0);
+        const group = resolveGroup(snapshot.forms, plan.source);
+        snapshot.forms.set(plan.source, {
+          ...group,
+          poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])),
+        });
+        await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
+        await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), '4x4 mouth ok');
+        return { text: '{"error":null}' } as AgentResult;
+      },
+    },
+  });
+  assert.match(mouthSummary, /step03_mouth/);
+  const mouthParams = JSON.parse(await readFile(join(task, 'facial-rig/step03_mouth/parameters.json'), 'utf8'));
+  assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthOpenY').length, 1);
+  assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthForm').length, 1);
+  assert.equal(mouthParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+  await assert.rejects(stat(join(task, 'facial-rig/step03_mouth/vtube.json')), { code: 'ENOENT' });
+
+  const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step91_legacy-preparation' });
+  assert.match(summary, /step91_legacy-preparation/);
 
   // 交付文件必须落在 facial-rig/<step>，不能写进任务根目录。
-  const step = join(task, 'facial-rig/step03_preparation');
+  const step = join(task, 'facial-rig/step91_legacy-preparation');
   for (const name of ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
     assert.ok((await stat(join(step, name))).size > 0, name);
   }
@@ -163,12 +191,12 @@ test('单步运行会按 needs 解析已完成的前置步骤', async t => {
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareUpstream(task);
-  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step03_preparation' } }, { agents: kraStageAgents(task) });
+  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step02_clean-overlays' } }, { agents: kraStageAgents(task) });
 
   // 前置已完成时，单步运行必须进入制作阶段，而不是在 needs 解析处报缺少步骤。
   const agents = { run: async () => { throw Error('fake agent stop'); } };
   await assert.rejects(
-    () => runWorkflow({ name: 'demo', dir: root, step: 'step04_eyes' }, { agents: agents as never }),
+    () => runWorkflow({ name: 'demo', dir: root, step: 'step03_mouth' }, { agents: agents as never }),
     /fake agent stop/,
   );
 });
@@ -178,9 +206,25 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareUpstream(task);
-  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step03_preparation' } }, { agents: kraStageAgents(task) });
-  const eyes = { name: 'demo', dir: root, step: 'step04_eyes' };
-  const step = 'facial-rig/step04_eyes';
+  const setupAgents = {
+    async run(agent: AgentTask) {
+      if (agent.step === 'facial_rig_mouth') {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
+        const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
+        const [plan] = facialBindingsForStage('mouth', 0);
+        const group = resolveGroup(snapshot.forms, plan.source);
+        snapshot.forms.set(plan.source, { ...group, poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) });
+        await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
+        await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), 'mouth ok');
+        return { text: '{"error":null}' } as AgentResult;
+      }
+      return kraStageAgents(task).run(agent);
+    },
+  };
+  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step91_legacy-preparation' } }, { agents: setupAgents });
+  const eyes = { name: 'demo', dir: root, step: 'step92_legacy-eyes' };
+  const step = 'facial-rig/step92_legacy-eyes';
   const facialKra = 'facial-rig/step02_clean-overlays/character-facial.kra';
   const writePoses = async (ids: string[], delta = 3) => {
     const { snapshot } = await readFacialSnapshot(task, step, facialKra);
@@ -250,8 +294,9 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   };
   const eyeCalls = [['eye-l-open'], ['eye-r-open'], ['eye-ball-x', 'eye-ball-y']];
   const stages: Record<string, [string, FacialRigStage]> = {
-    facial_rig_eyes: ['step04_eyes', 'eyes'], facial_rig_brows: ['step05_brows', 'brows'],
-    facial_rig_mouth: ['step06_mouth', 'mouth'], facial_rig_smile: ['step07_smile', 'smile'],
+    facial_rig_mouth: ['step03_mouth', 'mouth'],
+    facial_rig_eyes: ['step92_legacy-eyes', 'eyes'], facial_rig_brows: ['step93_legacy-brows', 'brows'],
+    facial_rig_smile: ['step94_legacy-smile', 'smile'],
   };
   const calls: string[] = [];
   const agents = { async run(agent: AgentTask) {
@@ -276,7 +321,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     return { text: '{"error":null}' } as AgentResult;
   } };
   await runWorkflow(taskOptions, { agents });
-  const final = 'facial-rig/step08_verify';
+  const final = 'facial-rig/step95_legacy-verify';
   const output = await readFacialSnapshot(task, final, document);
   const headSource = output.snapshot.parameters.bindings.find(binding => binding.id === 'headXY')!.source;
   assert.ok(headSource.startsWith(upstream + '/forms/'));
@@ -286,11 +331,11 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   await runWorkflow(taskOptions, { agents });
   assert.deepEqual(calls, []);
   assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.parameters, output.snapshot.parameters);
-  await rm(join(task, final, 'forms/facial-mouth.json'));
+  await rm(join(task, final, 'forms/facial-brow-left.json'));
   await runWorkflow(taskOptions, { agents });
   assert.deepEqual(calls, []);
   assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.forms, output.snapshot.forms);
-  await makePoses('step04_eyes', 'eyes', ['eye-r-open'], 6);
+  await makePoses('step92_legacy-eyes', 'eyes', ['eye-r-open'], 6);
   calls.length = 0;
   await runWorkflow(taskOptions, { agents });
   const updated = await readFacialSnapshot(task, final, document);

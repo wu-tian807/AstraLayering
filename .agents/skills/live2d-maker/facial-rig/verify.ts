@@ -37,9 +37,13 @@ function poseHasGeometry(form: NodePoseForm | undefined): boolean {
   return Boolean(form.points?.length || form.rotation);
 }
 
+function bindingSource(snapshot: StepSnapshot, plan: FacialBindingPlan): string {
+  return snapshot.parameters.bindings.find(binding => binding.id === plan.id)?.source ?? plan.source;
+}
+
 /** 收集一条绑定在 keyform 中实际引用的目标节点。 */
 function bindingTargets(snapshot: StepSnapshot, plan: FacialBindingPlan): Set<string> {
-  const group = resolveGroup(snapshot.forms, plan.source), targets = new Set<string>();
+  const group = resolveGroup(snapshot.forms, bindingSource(snapshot, plan)), targets = new Set<string>();
   for (const pose of plan.poses) {
     for (const [id, form] of Object.entries(group.poses[pose] ?? {})) {
       if (poseHasGeometry(form)) targets.add(id);
@@ -106,6 +110,19 @@ function checkBlinkOpacity(snapshot: StepSnapshot, plan: FacialBindingPlan, ids:
   }
 }
 
+/** Check opacity on mouth interior / teeth / tongue so lips close via clipping mask rather than opacity fade. */
+function checkMouthOpacity(snapshot: StepSnapshot, plan: FacialBindingPlan, ids: ReadonlySet<string>,
+  rest: Frame, frame: Frame, params: Record<string, number>) {
+  for (const layer of snapshot.layers) {
+    if (!ids.has(layer.uuid)) continue;
+    const original = rest.get(layer.uuid), current = frame.get(layer.uuid);
+    if (!original?.visible || original.opacity <= 0) continue;
+    if (current && current.visible && current.opacity > 0.01 && current.opacity < original.opacity * 0.9) {
+      throw Error(`${plan.label}在参数 ${JSON.stringify(params)} 下让 ${layer.name} 变成半透明（${current.opacity.toFixed(2)}）。请用口腔蒙版与上下唇遮挡收口，不要靠降低透明度藏牙或藏口腔。`);
+    }
+  }
+}
+
 /** 由 keyform 下标元组构造参数取值。 */
 function parametersFor(plan: FacialBindingPlan, tuple: readonly number[]): Record<string, number> {
   return Object.fromEntries(plan.axes.map((axis, index) => [axis.parameterId, axis.keys[tuple[index]]]));
@@ -117,7 +134,7 @@ function parametersFor(plan: FacialBindingPlan, tuple: readonly number[]): Recor
  */
 function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan, rest: Frame,
   getFrame: (params: Record<string, number>) => Frame): FacialBindingReport {
-  const group = resolveGroup(snapshot.forms, plan.source);
+  const group = resolveGroup(snapshot.forms, bindingSource(snapshot, plan));
   const authored = plan.poses.filter(pose =>
     Object.values(group.poses[pose] ?? {}).some(form => poseHasGeometry(form)));
   const missing = plan.poses.filter(pose => !authored.includes(pose));
@@ -143,6 +160,14 @@ function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan, rest: Fr
       checkBlinkOpacity(snapshot, plan, ids, rest, getFrame({ [plan.axes[0].parameterId]: open }), open);
     }
   }
+  if (plan.id === 'mouth-shape') {
+    for (const open of [0.15, 0.25, 0.6, 1]) {
+      for (const form of [-1, -0.35, 0, 1]) {
+        const params = { ParamMouthOpenY: open, ParamMouthForm: form };
+        checkMouthOpacity(snapshot, plan, ids, rest, getFrame(params), params);
+      }
+    }
+  }
   return { id: plan.id, poses: [...plan.poses], authored, effects };
 }
 
@@ -154,7 +179,7 @@ function verifyBinding(snapshot: StepSnapshot, plan: FacialBindingPlan, rest: Fr
  */
 export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 'all',
   plans = facialBindingsForStage(stage, facialMouthRest(snapshot))): FacialRigReport {
-  assertFacialContract(snapshot);
+  assertFacialContract(snapshot, facialMouthRest(snapshot), stage);
   const diagnostics: FacialDiagnostic[] = [];
   const evaluator = plans.length ? createRigEvaluator(snapshot) : undefined;
   const getFrame = (params: Record<string, number>): Frame => evaluator ? frameAt(evaluator, params) : new Map();

@@ -245,7 +245,7 @@ async function checkMouthContact(rig: Rig, ids: ReadonlySet<string>): Promise<Fa
   const lipEdges = await Promise.all([alphaEdge(rig, upperLip), alphaEdge(rig, lowerLip)]);
   const samples = edge.samples.filter(({ x }) => x > start + width * 0.2 && x < end - width * 0.2);
   const issues: FacialDiagnostic[] = [];
-  for (const form of [-1, 0, 1]) {
+  for (const form of [-1, -0.35, 0, 1]) {
     const params = { ParamMouthOpenY: 0, ParamMouthForm: form };
     const geometry = rigGeometry(rig.snapshot, params);
     const geometryDistance = (a: string, b: string, x: number, upper: number, lower: number) => {

@@ -5,7 +5,7 @@ import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { facialBindingsForStage, facialMouthRest, type FacialRigStage } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-import { facialSource, readFacialSnapshot, stepContentVersion } from './preparation.ts';
+import { facialArtworkSource, facialCleanOverlaysSource, facialSource, readFacialSnapshot, stepContentVersion } from './preparation.ts';
 import { facialEditScope } from './scope.ts';
 
 type Inheritance = { version: string; artwork?: string; artworkVersion?: string };
@@ -67,10 +67,14 @@ function mergeAuthored(old: StepSnapshot, draft: StepSnapshot, upstream: StepSna
 /** Keep a content-addressed copy of the input so a stale draft can be reconciled against its actual predecessor. */
 export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, previousStep: string,
   stage?: FacialRigStage, candidates: ReadonlySet<string> = new Set(), baselineOwner = stepDir,
-  materials?: Pick<StepSnapshot, 'layers' | 'canvas'>) {
-  const source = await facialSource(taskRoot);
+  materials?: Pick<StepSnapshot, 'layers' | 'canvas'>,
+  seed?: (snapshot: StepSnapshot) => StepSnapshot) {
+  const source = await facialSource(taskRoot)
+    ?? await facialCleanOverlaysSource(taskRoot)
+    ?? await facialArtworkSource(taskRoot);
   const { snapshot, document } = await readFacialSnapshot(taskRoot, previousStep, source?.document);
-  const upstream = { ...snapshot, ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}) };
+  const rawUpstream = { ...snapshot, ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}) };
+  const upstream = seed ? seed(rawUpstream) : rawUpstream;
   const version = await stepContentVersion(taskRoot, previousStep);
   const baselinePath = (digest: string) => posix.join(baselineOwner, '.inputs', digest);
   const load = (path: string) => loadStepSnapshot(taskRoot, path, upstream.layers, { canvas: upstream.canvas, includeLocalForms: true });
