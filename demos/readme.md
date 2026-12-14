@@ -1,10 +1,10 @@
 # 人物分层成果
 
-从角色原图制作人物与衣服的独立图层，补全遮挡，组装角色并绘制阴影。带有 `-old` 的目录保存差异，构建方法见[九轴工程](#九轴工程)。Pink Doll 附头部与身体九轴工程，狸猫女孩为新版 4K 人物分层与素体内衬（至组装前）。
+从角色原图制作人物与衣服的独立图层，补全遮挡，组装角色并绘制阴影。带有 `-old` 的目录保存差异，构建方法见[九轴工程](#九轴工程)。Pink Doll 附头部与身体九轴工程，狸猫女孩为新版 4K 人物部件拆分（`part-layering`）。
 
 | 案例 | 成果 | 文件 |
 | --- | --- | --- |
-| 狸猫女孩 | 新版 4K 人物部件拆分、光栅分层、边缘柔化与素体内衬（至组装前） | [案例](tanuki-girl/README.md) · [KRA](tanuki-girl/raster-layering/step03/character-dressup-base.kra) |
+| 狸猫女孩 | 新版 4K 人物部件拆分（77 个终止件，三态贝塞尔轮廓 + 5 件直复用 PNG） | [案例](tanuki-girl/README.md) · [矢量预览](tanuki-girl/part-layering/preview.svg) |
 | Pink Doll | 60 层人物、11 层衣服，组装、阴影与完整头部九轴 | [案例](pink-doll/README.md) · [KRA](pink-doll/shadow/step01_mask/character-shadowed.kra) |
 | Black Pink Doll | 头部九轴至 Step09，含头饰、下颌与颈部、歪头和头发物理 | [案例](black-pink-doll/README.md) · [头部 KRA](black-pink-doll/nine-axis/step07_jaw-line/character-nine-axis.kra) · [物理](black-pink-doll/nine-axis/step09_head-physics/physics.json) |
 | Pink Doll (old) | 前倾、后仰及依赖的身体 Z 轴差异 | [案例](pink-doll-old/README.md) · [前倾模型](pink-doll-old/body-nine-axis/step06_body-lean/deformers.json) |

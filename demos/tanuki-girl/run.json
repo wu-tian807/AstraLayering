@@ -1,21 +1,17 @@
 {
   "version": 1,
   "from": "part-layering",
-  "to": "raster-layering",
-  "jobs": 2,
+  "to": "part-layering",
+  "jobs": 3,
   "standard": false,
   "size": "4K",
   "status": "completed",
-  "createdAt": "2026-12-06T15:29:00.000Z",
-  "updatedAt": "2026-12-08T05:08:00.000Z",
+  "createdAt": "2026-12-14T10:57:27.143Z",
+  "updatedAt": "2026-12-14T10:57:27.143Z",
   "sections": {
     "part-layering": {
       "status": "completed",
-      "updatedAt": "2026-12-08T04:50:15.000Z"
-    },
-    "raster-layering": {
-      "status": "completed",
-      "updatedAt": "2026-12-08T05:08:00.000Z"
+      "updatedAt": "2026-12-14T10:57:27.143Z"
     }
   }
 }

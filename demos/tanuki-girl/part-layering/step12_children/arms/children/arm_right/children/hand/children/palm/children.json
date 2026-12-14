@@ -1,1 +1,5 @@
-{"groupId": "arms/arm_right/hand/palm", "groups": []}
+{
+  "groupId": "arms/arm_right/hand/palm",
+  "groups": [],
+  "note": "终止 part"
+}

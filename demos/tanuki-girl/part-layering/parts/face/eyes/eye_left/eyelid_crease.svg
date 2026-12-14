@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096"><g transform="scale(2)"><g data-completion-additions="v1" fill="#58b8a9" stroke="none"><path d="M 774.2,401.7 C 777.2,402.2 779.9,403.4 781.8,404.8 C 782.2,405.1 782.0,405.4 781.5,405.2 C 779.9,404.7 778.2,404.3 776.5,403.9 L 774.6,403.5 Z" fill-rule="nonzero"/></g>
-  <g id="eye-left-eyelid-crease-outline" data-group-path="face/eyes/eye_left/eyelid_crease" fill="#ad7963" stroke="none">
-    <path d="M 733.6,409.9 C 744.4,401.6 761.9,398.9 776.5,402.1 L 778.1,404.2 C 762.4,401.4 745.9,403.3 733.6,409.9 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="2752" height="4096" viewBox="0 0 2752 4096">
+  <g id="part-geometry" data-group-path="face/eyes/eye_left/eyelid_crease" data-part-partition="1">
+    <path data-region="preserve" fill="#5797d8" fill-rule="evenodd" d="
+      M1464.8 822.65 C1474.4 814.2 1489.3 807.1 1503.7 803.4
+      C1513.7 800.9 1526.9 800.1 1532.8 803.1
+      C1528.6 803.9 1523.7 803.5 1518.8 803.9
+      C1498.4 805.1 1483.5 812.7 1464.8 822.65 Z"/>
   </g>
-</g></svg>
+</svg>

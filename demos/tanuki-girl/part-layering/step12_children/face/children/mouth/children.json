@@ -1,1 +1,52 @@
-{"groupId": "face/mouth", "groups": [{"id": "face/mouth/upper_lip", "name": "upper_lip", "note": "上嘴整体，包含以闭嘴线为下沿的上侧肤色及嘴角遮挡区域。参考只见一条柔和棕色短弧线，因此上嘴保有该线的一份，闭合时与下嘴线重合；肤色与周围脸底一致。完整上侧及两侧遮挡片可超出父稿局部底形，属于嘴部覆盖职责。随脸部转动、俯仰，并独立承担上嘴开合位移与网格变形；遮住口腔上缘、上牙根及嘴角，与下嘴平顺衔接。唇线与贴合肤色之间无夹层，作为一个 part。", "kind": "part"}, {"id": "face/mouth/lower_lip", "name": "lower_lip", "note": "下嘴整体，包含以闭嘴线为上沿的下侧肤色及包住两侧嘴角的 U 形遮挡区域。参考仅一条闭嘴线，下嘴保有同线的一份，闭合时与上嘴线重合并共同盖住口内；参考肤色与周围脸底一致。完整下侧与嘴角遮挡片可超出父稿局部底形。随脸部转动、俯仰，独立承担下嘴开合位移与网格变形，遮住口腔下缘及两侧，与上嘴平顺衔接。唇线与贴合肤色作为一个 part。", "kind": "part"}, {"id": "face/mouth/mouth_interior", "name": "mouth_interior", "note": "完整口腔底形，属于画布内嘴部，参考因闭嘴被上下嘴肤色完全遮住。范围包含唇线以内及上下嘴、嘴角遮住的口腔部分，与上下牙及舌头存在前后覆盖关系，开合时经两片嘴部之间的开口显露。参考不能确认口内颜色或细节。作为整体 part 随脸和口部转动、俯仰及开合变形，不把单一底形再拆层。", "kind": "part", "hiddenInReference": true}, {"id": "face/mouth/upper_teeth", "name": "upper_teeth", "note": "正常张嘴所需的整体上牙列，位于画布内口腔上部，当前因闭合及上嘴遮挡而完全不可见；牙根与上嘴相邻并被其遮住，牙列位于口腔底形前。参考未显示牙形、颜色或特殊虎牙。作为一个 part，不逐颗拆分，随上颌及脸部转动、俯仰，由口部开合与上嘴遮挡控制显露。", "kind": "part", "hiddenInReference": true}, {"id": "face/mouth/lower_teeth", "name": "lower_teeth", "note": "正常张嘴所需的整体下牙列，位于画布内口腔下部，当前被闭合嘴部完全遮住；与下嘴相邻，位于口腔底形前，显露受下嘴及口部开口控制。参考未显示具体牙形或颜色。作为一个 part，不逐颗拆分，随下颌及下嘴开合运动，并随脸部转动、俯仰。", "kind": "part", "hiddenInReference": true}, {"id": "face/mouth/tongue", "name": "tongue", "note": "正常张嘴所需的完整舌头，位于画布内口腔中，参考因闭嘴完全不可见，处于口腔底形前并受上下嘴及牙列遮挡。参考未显示舌头外观细节。舌根与舌尖合为一个 part，随口腔和下颌运动，保留独立局部变形及显隐职责，转动和俯仰的形变由整体网格承担。", "kind": "part", "hiddenInReference": true}]}
+{
+  "groupId": "face/mouth",
+  "groups": [
+    {
+      "id": "face/mouth/upper_lip",
+      "name": "upper_lip",
+      "kind": "part",
+      "note": "以下沿对齐原图短闭口弧，整片上唇面朝鼻下和两嘴角外侧延伸，超出父稿的上端与侧缘。上唇上移时独立带动上唇线，连同上方及两角连续肤色盖住口腔上缘和上牙根，和脸底自然接合。",
+      "outOfParent": true
+    },
+    {
+      "id": "face/mouth/lower_lip",
+      "name": "lower_lip",
+      "kind": "part",
+      "note": "以上沿贴原图短闭口弧，与上唇共享两个嘴角。其下方连续唇面向下巴方向及两角外侧延伸，超出父稿下缘和侧缘。下唇下移时带动唇线，下方与两端上翘的肤面包住口内下缘和两角，并同脸底接合。",
+      "outOfParent": true
+    },
+    {
+      "id": "face/mouth/mouth_interior",
+      "name": "mouth_interior",
+      "kind": "part",
+      "note": "闭口线后完整的口腔底形，正常张口的内腔在上、下唇及嘴角肤面后有连续搭接，由闭口父线向上缘、下缘及嘴角两侧延伸。闭唇时整体盖住，开合可见范围随上下唇开口变化，承接牙排和舌片。",
+      "hiddenInReference": true,
+      "outOfParent": true
+    },
+    {
+      "id": "face/mouth/upper_teeth",
+      "name": "upper_teeth",
+      "kind": "part",
+      "note": "完整上牙排位于内腔上部，沿上唇后横向贯通。牙根的承接区伸至短闭口线父稿上缘以外，闭口时整体被唇盖住，张口时牙排随上颌保持整体形状，根部仍受上唇覆盖。",
+      "hiddenInReference": true,
+      "outOfParent": true
+    },
+    {
+      "id": "face/mouth/lower_teeth",
+      "name": "lower_teeth",
+      "kind": "part",
+      "note": "完整下牙排位于内腔下部，承接下颌与下唇后的牙根范围向下超出闭口父稿。闭口时整体受遮挡，张口时随下颌和下方口形移动，受下唇开口的下缘约束。",
+      "hiddenInReference": true,
+      "outOfParent": true
+    },
+    {
+      "id": "face/mouth/tongue",
+      "name": "tongue",
+      "kind": "part",
+      "note": "从口内底部舌根至舌尖的一整片舌体，在两侧牙排之间的深处，正常打开时的口底和藏根延伸到闭口父稿下方。闭口时整体不可见，开口时可在口腔底前作整片局部变形，显隐受唇面开口约束。",
+      "hiddenInReference": true,
+      "outOfParent": true
+    }
+  ],
+  "note": "原图为一条短闭口弧，父稿仅含闭口线及其下很小的补形。上下唇闭合时沿原弧重合，张口时分开并控制口内显隐。完整唇面和正常开合所需的口内范围超出父稿，均仍在脸底和画布内。"
+}

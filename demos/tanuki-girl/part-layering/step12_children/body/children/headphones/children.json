@@ -1,0 +1,19 @@
+{
+  "groupId": "body/headphones",
+  "groups": [
+    {
+      "id": "body/headphones/headphones_front",
+      "name": "headphones_front",
+      "kind": "part",
+      "note": "左右两只可见耳罩组成同一副耳机的前件，覆盖颈根两侧及锁骨外端，右耳罩外缘局部与辫发交叠。各罩的硬壳、饰边和深色耳垫随该件保形，同步绕两侧与连接带的交接处移动。"
+    },
+    {
+      "id": "body/headphones/headphones_back",
+      "name": "headphones_back",
+      "kind": "part",
+      "note": "两耳罩之间被颈根与肩部挡住的环绕连接带。归属依据为两侧相向耳罩及父稿已有的橙色隐藏连接范围，全段在参考中不可见。与左右耳罩分别在内侧根部相接，随整副耳机摆动并处于颈肩之后。",
+      "hiddenInReference": true
+    }
+  ],
+  "note": "完成稿含两侧可见耳罩及颈根投影中的隐藏连接带范围。一副耳机随颈肩轻摆，颈肩夹在耳罩与颈后连接之间，按真实深度登记前后两件，均在画内。"
+}
