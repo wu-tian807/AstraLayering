@@ -88,6 +88,8 @@ export const stepModelSlots = {
   body_nine_axis_x: 'body_nine_axis',
   body_nine_axis_z: 'body_nine_axis',
   body_nine_axis_lean: 'body_nine_axis',
+  facial_rig_artwork: 'nine_axis_head',
+  facial_rig_clean_overlays: 'nine_axis_head',
   facial_rig_eyes: 'nine_axis_head',
   facial_rig_brows: 'nine_axis_head',
   facial_rig_mouth: 'nine_axis_head',

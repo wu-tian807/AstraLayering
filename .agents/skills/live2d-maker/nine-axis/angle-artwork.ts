@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
 import { bodyModels } from '../body-nine-axis/physics-stage.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
@@ -27,5 +28,14 @@ export async function headModelArtwork(taskRoot: string, step: string) {
 }
 
 export function shadowBindingsPath(root: string, step?: string) {
-  return (step && headStage(toTaskPath(root, step))?.shadowPath) || shadowArtifacts.bindings;
+  const normalized = step && toTaskPath(root, step);
+  if (normalized?.startsWith('facial-rig/')) {
+    const candidates = normalized === 'facial-rig/step01_artwork'
+      ? ['facial-rig/step01_artwork/shadows.json']
+      : ['facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json'];
+    for (const candidate of candidates) {
+      if (existsSync(join(root, candidate))) return candidate;
+    }
+  }
+  return (normalized && headStage(normalized)?.shadowPath) || shadowArtifacts.bindings;
 }

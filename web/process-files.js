@@ -1,10 +1,12 @@
 const latestFirst = (a, b, versions) => Number((versions[b] || '0').split(':')[0]) - Number((versions[a] || '0').split(':')[0]) || a.localeCompare(b);
 
 const facialPreviewLabels = {
+  step04_eyes: { initial: '左眼开合', right: '右眼开合', gaze: '视线与组合' },
+  step05_brows: { initial: '眉形对照' },
+  step06_mouth: { initial: '口型与开合', transition: '口型过渡' },
+  step07_smile: { initial: '笑眼与表情组合' },
+  step08_verify: { initial: '五官总览' },
   step02_eyes: { initial: '左眼开合', right: '右眼开合', gaze: '视线与组合' },
-  step03_brows: { initial: '眉形对照' },
-  step04_mouth: { initial: '口型与开合', transition: '口型过渡' },
-  step05_smile: { initial: '笑眼与表情组合' },
   step06_verify: { initial: '五官总览' },
 };
 

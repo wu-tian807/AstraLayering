@@ -9,12 +9,14 @@ import { aggregateStatus, executionStatus } from './execution-state.js';
 
 /** 五官步骤的交付文件；用于判断步骤是否已有产物。 */
 const stepFiles: Record<string, readonly string[]> = {
-  step01_preparation: ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
-  step02_eyes: ['deformers.json', 'parameters.json', 'validation.json'],
-  step03_brows: ['deformers.json', 'parameters.json', 'validation.json'],
-  step04_mouth: ['deformers.json', 'parameters.json', 'validation.json'],
-  step05_smile: ['deformers.json', 'parameters.json', 'validation.json'],
-  step06_verify: ['deformers.json', 'parameters.json', 'validation.json'],
+  step01_artwork: ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
+  'step02_clean-overlays': ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
+  step03_preparation: ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
+  step04_eyes: ['deformers.json', 'parameters.json', 'validation.json'],
+  step05_brows: ['deformers.json', 'parameters.json', 'validation.json'],
+  step06_mouth: ['deformers.json', 'parameters.json', 'validation.json'],
+  step07_smile: ['deformers.json', 'parameters.json', 'validation.json'],
+  step08_verify: ['deformers.json', 'parameters.json', 'validation.json'],
 };
 
 /**

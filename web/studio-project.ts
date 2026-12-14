@@ -261,7 +261,9 @@ export async function studioProject(
     rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
   let eyeProgress: { complete: boolean; accepted: string[] } | undefined;
-  const eyeStep = 'facial-rig/step02_eyes';
+  const eyeStep = discoveredSteps.includes('facial-rig/step04_eyes')
+    ? 'facial-rig/step04_eyes'
+    : discoveredSteps.includes('facial-rig/step03_eyes') ? 'facial-rig/step03_eyes' : 'facial-rig/step02_eyes';
   if (discoveredSteps.includes(eyeStep)) {
     const { status } = await readStep(await safePath(directory, eyeStep));
     const rounds = Object.keys(facialEyeRounds).map(id => ({ id }));

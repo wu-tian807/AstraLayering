@@ -13,6 +13,7 @@ import { facialBindingsForStage, type FacialRigStage } from '../../shared/facial
 import type { AgentResult, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge.ts';
 import { ToolCatalog } from '../../shared/harness/tool-config.ts';
+import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
 import { readFacialSnapshot } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
@@ -22,7 +23,22 @@ async function prepareUpstream(root: string): Promise<string> {
   const upstream = 'nine-axis/step03_angles/model';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
-  const entries = ['eye', 'brow', 'mouth'].map(id => `<layer uuid="{${id}}" name="${id}" nodetype="paintlayer"/>`);
+  const specs = [
+    ['eye-l-lid', 'face/eyes/eye_left/upper_eyelid'],
+    ['eye-l-lash', 'face/eyes/eye_left/upper_eyelashes'],
+    ['eye-l-sclera', 'face/eyes/eye_left/sclera'],
+    ['eye-l-iris', 'face/eyes/eye_left/iris'],
+    ['eye-r-lid', 'face/eyes/eye_right/upper_eyelid'],
+    ['eye-r-lash', 'face/eyes/eye_right/upper_eyelashes'],
+    ['eye-r-sclera', 'face/eyes/eye_right/sclera'],
+    ['eye-r-iris', 'face/eyes/eye_right/iris'],
+    ['brow-l', 'face/eyebrows/eyebrow_left'],
+    ['brow-r', 'face/eyebrows/eyebrow_right'],
+    ['mouth-in', 'face/mouth/mouth_interior'],
+    ['lip-u', 'face/mouth/upper_lip'],
+    ['lip-l', 'face/mouth/lower_lip'],
+  ];
+  const entries = specs.map(([id, name]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer"/>`);
   const kra = zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`) });
   await writeFile(join(root, kraTaskPaths.characterAssembled), kra);
   const { canvas, layers } = parseKraCatalog(kra);
@@ -31,6 +47,21 @@ async function prepareUpstream(root: string): Promise<string> {
   return upstream;
 }
 
+const kraStageAgents = (task: string, onClean?: (kraPath: string) => Promise<void>) => ({
+  async run(agent: AgentTask) {
+    assert.ok(agent.tools!.some(tool => tool.name === 'krita'));
+    assert.ok(agent.tools!.some(tool => tool.name === 'view_bitmap'));
+    if (agent.step === 'facial_rig_artwork') {
+      await writeFile(join(task, 'facial-rig/step01_artwork/notes.md'), '基础五官与嘴唇构型齐全，无需补绘。\n');
+      return { text: '{"error":null}', harness: 'claude', threadId: 'artwork-fixture' } as AgentResult;
+    }
+    assert.equal(agent.step, 'facial_rig_clean_overlays');
+    if (onClean) await onClean(join(task, 'facial-rig/step02_clean-overlays/character-facial.kra'));
+    await writeFile(join(task, 'facial-rig/step02_clean-overlays/notes.md'), '已确认所有非基础特殊表情图案在 KRA 中关闭默认开关。\n');
+    return { text: '{"error":null}', harness: 'claude', threadId: 'clean-fixture' } as AgentResult;
+  },
+});
+
 test('五官专用工具不进入共享目录，视线轮独立装配', () => {
   const shared = new ToolCatalog();
   const head = stepKnowledge('nine-axis', 'step03_angles');
@@ -38,28 +69,93 @@ test('五官专用工具不进入共享目录，视线轮独立装配', () => {
     assert.ok(!shared.names().includes(name));
     assert.ok(!head.toolNames('main').includes(name));
   }
-  const eyes = stepKnowledge('facial-rig', 'step02_eyes');
+  const eyes = stepKnowledge('facial-rig', 'step04_eyes');
   const [left, right, gaze] = eyes.rounds('main').map(round => eyes.files('main', undefined, round));
   assert.ok(left.some(path => right.includes(path)));
   assert.ok(gaze.length && gaze.every(path => !left.includes(path) && !right.includes(path)));
 });
 
-test('runWorkflow 把准备成果写入 facial-rig 步骤目录', async t => {
+test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增五官参数，step03_preparation 继承画稿写参数', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-run-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareUpstream(task);
+  await mkdir(join(task, 'shadow/step01_mask'), { recursive: true });
+  await writeFile(join(task, 'shadow/step01_mask/shadows.json'), '{"version":1,"bindings":[]}\n');
 
-  const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' });
-  assert.match(summary, /step01_preparation/);
+  const artSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step01_artwork' }, { agents: kraStageAgents(task) });
+  assert.match(artSummary, /step01_artwork/);
+  const artDir = join(task, 'facial-rig/step01_artwork');
+  for (const name of ['character-facial.kra', 'deformers.json', 'parameters.json', 'shadows.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
+    assert.ok((await stat(join(artDir, name))).size > 0, name);
+  }
+  assert.equal(JSON.parse(await readFile(join(artDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+
+  const cleanSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step02_clean-overlays' }, { agents: kraStageAgents(task) });
+  assert.match(cleanSummary, /step02_clean-overlays/);
+  const cleanDir = join(task, 'facial-rig/step02_clean-overlays');
+  for (const name of ['character-facial.kra', 'deformers.json', 'parameters.json', 'shadows.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
+    assert.ok((await stat(join(cleanDir, name))).size > 0, name);
+  }
+  assert.equal(JSON.parse(await readFile(join(cleanDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+  assert.equal(shadowBindingsPath(task, 'facial-rig/step04_eyes'), 'facial-rig/step02_clean-overlays/shadows.json');
+
+  const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step03_preparation' });
+  assert.match(summary, /step03_preparation/);
 
   // 交付文件必须落在 facial-rig/<step>，不能写进任务根目录。
-  const step = join(task, 'facial-rig/step01_preparation');
+  const step = join(task, 'facial-rig/step03_preparation');
   for (const name of ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md']) {
     assert.ok((await stat(join(step, name))).size > 0, name);
   }
+  const source = JSON.parse(await readFile(join(step, 'source.json'), 'utf8'));
+  assert.equal(source.document, 'facial-rig/step02_clean-overlays/character-facial.kra');
+  assert.equal(source.shadows, 'facial-rig/step02_clean-overlays/shadows.json');
   const parameters = JSON.parse(await readFile(join(step, 'parameters.json'), 'utf8'));
   assert.equal(parameters.parameters.filter((spec: { id: string }) => spec.id === 'ParamEyeLOpen').length, 1);
+});
+
+test('step02_clean-overlays 拦截仍默认可见的特殊表情图案，关掉 KRA 开关后放行', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'facial-clean-gate-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'demo');
+  const upstream = 'nine-axis/step03_angles/model';
+  await mkdir(join(task, upstream), { recursive: true });
+  await mkdir(join(task, 'character-assembly/step01'), { recursive: true });
+  const makeKra = (sweatVisible: '0' | '1') => {
+    const specs = [
+      ['eye-l-lid', 'face/eyes/eye_left/upper_eyelid', '1'],
+      ['eye-l-sclera', 'face/eyes/eye_left/sclera', '1'],
+      ['eye-l-iris', 'face/eyes/eye_left/iris', '1'],
+      ['eye-r-lid', 'face/eyes/eye_right/upper_eyelid', '1'],
+      ['eye-r-sclera', 'face/eyes/eye_right/sclera', '1'],
+      ['eye-r-iris', 'face/eyes/eye_right/iris', '1'],
+      ['brow-l', 'face/eyebrows/eyebrow_left', '1'],
+      ['brow-r', 'face/eyebrows/eyebrow_right', '1'],
+      ['mouth-in', 'face/mouth/mouth_interior', '1'],
+      ['lip-u', 'face/mouth/upper_lip', '1'],
+      ['lip-l', 'face/mouth/lower_lip', '1'],
+      ['sweat', 'face/汗滴', sweatVisible],
+    ];
+    const entries = specs.map(([id, name, v]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer" visible="${v}"/>`);
+    return zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`) });
+  };
+  const initialKra = makeKra('1');
+  await writeFile(join(task, kraTaskPaths.characterAssembled), initialKra);
+  const { canvas, layers } = parseKraCatalog(initialKra);
+  await saveStepSnapshot(task, upstream, initialAngleSnapshot(canvas, layers));
+  await writeFile(join(task, upstream, '.completed'), '');
+
+  await runWorkflow({ name: 'demo', dir: root, step: 'step01_artwork' }, { agents: kraStageAgents(task) });
+
+  let attempt = 0;
+  await runWorkflow({ name: 'demo', dir: root, step: 'step02_clean-overlays' }, {
+    agents: kraStageAgents(task, async kraPath => {
+      attempt++;
+      if (attempt >= 2) await writeFile(kraPath, makeKra('0'));
+    }),
+  });
+  assert.equal(attempt, 2);
 });
 
 test('单步运行会按 needs 解析已完成的前置步骤', async t => {
@@ -67,12 +163,12 @@ test('单步运行会按 needs 解析已完成的前置步骤', async t => {
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareUpstream(task);
-  await runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' });
+  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step03_preparation' } }, { agents: kraStageAgents(task) });
 
   // 前置已完成时，单步运行必须进入制作阶段，而不是在 needs 解析处报缺少步骤。
   const agents = { run: async () => { throw Error('fake agent stop'); } };
   await assert.rejects(
-    () => runWorkflow({ name: 'demo', dir: root, step: 'step02_eyes' }, { agents: agents as never }),
+    () => runWorkflow({ name: 'demo', dir: root, step: 'step04_eyes' }, { agents: agents as never }),
     /fake agent stop/,
   );
 });
@@ -82,18 +178,19 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareUpstream(task);
-  const preparation = { name: 'demo', dir: root, step: 'step01_preparation' };
-  const eyes = { ...preparation, step: 'step02_eyes' };
-  const step = 'facial-rig/step02_eyes';
-  await runWorkflow(preparation);
+  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step03_preparation' } }, { agents: kraStageAgents(task) });
+  const eyes = { name: 'demo', dir: root, step: 'step04_eyes' };
+  const step = 'facial-rig/step04_eyes';
+  const facialKra = 'facial-rig/step02_clean-overlays/character-facial.kra';
   const writePoses = async (ids: string[], delta = 3) => {
-    const { snapshot } = await readFacialSnapshot(task, step, kraTaskPaths.characterAssembled);
-    const layer = snapshot.layers.find(item => item.uuid === 'eye')!;
+    const { snapshot } = await readFacialSnapshot(task, step, facialKra);
+    const layer = snapshot.layers.find(item => item.uuid === 'eye-l-lid')!;
     const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (coordinate, index) => coordinate + (index % 2 ? delta : 0));
     for (const plan of facialBindingsForStage('eyes').filter(plan => ids.includes(plan.id))) {
       const group = resolveGroup(snapshot.forms, plan.source);
+      const targetUuid = plan.id === 'eye-r-open' ? 'eye-r-lid' : 'eye-l-lid';
       snapshot.forms.set(plan.source, { ...group, poses: { ...group.poses, ...Object.fromEntries(plan.poses.map(pose =>
-        [pose, { [layer.uuid]: { cols: 2, rows: 2, points } }])) } });
+        [pose, { [targetUuid]: { cols: 2, rows: 2, points } }])) } });
     }
     await saveStepSnapshot(task, step, snapshot);
   };
@@ -132,18 +229,20 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   const upstream = await prepareUpstream(task);
-  const document = kraTaskPaths.characterAssembled;
+  const document = 'facial-rig/step02_clean-overlays/character-facial.kra';
   const taskOptions = { name: 'demo', dir: root };
   const makePoses = async (step: string, stage: FacialRigStage, ids?: string[], shift = 3) => {
     const relative = 'facial-rig/' + step;
     const { snapshot } = await readFacialSnapshot(task, relative, document);
-    const target = stage === 'brows' ? 'brow' : stage === 'mouth' ? 'mouth' : 'eye';
-    const layer = snapshot.layers.find(item => item.uuid === target)!;
+    const layer = snapshot.layers.find(item => item.uuid === 'eye-l-lid')!;
     const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (value, index) => value + (index % 2 ? shift : 0));
     for (const plan of facialBindingsForStage(stage).filter(plan => !ids || ids.includes(plan.id))) {
       const group = resolveGroup(snapshot.forms, plan.source);
+      const targetUuid = stage === 'brows' ? (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l')
+        : stage === 'mouth' ? 'mouth-in'
+          : plan.id.includes('-r-') ? 'eye-r-lid' : 'eye-l-lid';
       const poses = { ...group.poses };
-      for (const pose of plan.poses) poses[pose] = { [layer.uuid]: { cols: 2, rows: 2, points } };
+      for (const pose of plan.poses) poses[pose] = { [targetUuid]: { cols: 2, rows: 2, points } };
       snapshot.forms.set(plan.source, { ...group, poses });
     }
     await saveStepSnapshot(task, relative, snapshot);
@@ -151,12 +250,18 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   };
   const eyeCalls = [['eye-l-open'], ['eye-r-open'], ['eye-ball-x', 'eye-ball-y']];
   const stages: Record<string, [string, FacialRigStage]> = {
-    facial_rig_eyes: ['step02_eyes', 'eyes'], facial_rig_brows: ['step03_brows', 'brows'],
-    facial_rig_mouth: ['step04_mouth', 'mouth'], facial_rig_smile: ['step05_smile', 'smile'],
+    facial_rig_eyes: ['step04_eyes', 'eyes'], facial_rig_brows: ['step05_brows', 'brows'],
+    facial_rig_mouth: ['step06_mouth', 'mouth'], facial_rig_smile: ['step07_smile', 'smile'],
   };
   const calls: string[] = [];
   const agents = { async run(agent: AgentTask) {
     calls.push(agent.step!);
+    if (agent.step === 'facial_rig_artwork' || agent.step === 'facial_rig_clean_overlays') {
+      assert.ok(agent.tools!.some(tool => tool.name === 'krita'));
+      const dir = agent.step === 'facial_rig_artwork' ? 'step01_artwork' : 'step02_clean-overlays';
+      await writeFile(join(task, 'facial-rig', dir, 'notes.md'), 'fixture kra ok');
+      return { text: '{"error":null}' } as AgentResult;
+    }
     const [step, stage] = stages[agent.step!];
     const tools = agent.tools!;
     assert.ok(agent.prompt.includes(task));
@@ -171,7 +276,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     return { text: '{"error":null}' } as AgentResult;
   } };
   await runWorkflow(taskOptions, { agents });
-  const final = 'facial-rig/step06_verify';
+  const final = 'facial-rig/step08_verify';
   const output = await readFacialSnapshot(task, final, document);
   const headSource = output.snapshot.parameters.bindings.find(binding => binding.id === 'headXY')!.source;
   assert.ok(headSource.startsWith(upstream + '/forms/'));
@@ -185,7 +290,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   await runWorkflow(taskOptions, { agents });
   assert.deepEqual(calls, []);
   assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.forms, output.snapshot.forms);
-  await makePoses('step02_eyes', 'eyes', ['eye-r-open'], 6);
+  await makePoses('step04_eyes', 'eyes', ['eye-r-open'], 6);
   calls.length = 0;
   await runWorkflow(taskOptions, { agents });
   const updated = await readFacialSnapshot(task, final, document);

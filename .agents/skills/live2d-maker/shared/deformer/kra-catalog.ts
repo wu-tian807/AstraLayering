@@ -126,16 +126,23 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  // 五官步骤不复制画稿；step01 记录了继承的上游 KRA，导出与预览都以它为准。
+  // 五官步骤统一沿用最新 KRA（step02_clean-overlays -> step01_artwork，兼容旧版 step01_preparation）。
   if (stepDir.replace(/\\/g, '/').startsWith('facial-rig/')) {
-    try {
-      const source = JSON.parse(await readFile(await safeTaskPath(root, 'facial-rig/step01_preparation/source.json'), 'utf8'));
-      if (typeof source?.document === 'string') {
-        const info = await lstat(await safeTaskPath(root, source.document));
-        if (info.isFile() && info.size > 0) return source.document;
+    for (const sourcePath of [
+      'facial-rig/step03_preparation/source.json',
+      'facial-rig/step02_clean-overlays/source.json',
+      'facial-rig/step01_artwork/source.json',
+      'facial-rig/step01_preparation/source.json',
+    ]) {
+      try {
+        const source = JSON.parse(await readFile(await safeTaskPath(root, sourcePath), 'utf8'));
+        if (typeof source?.document === 'string') {
+          const info = await lstat(await safeTaskPath(root, source.document));
+          if (info.isFile() && info.size > 0) return source.document;
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
   for (const fallback of [shadowArtifacts.maskDocument, studioArtifacts.document]) {
