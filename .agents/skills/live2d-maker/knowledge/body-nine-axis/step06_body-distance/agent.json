@@ -2,6 +2,6 @@
   "main": {
     "initial": ["prompts/自然前倾.md"],
     "then": [{ "id": "self_check", "prompts": ["prompts/前倾自查.md"] }],
-    "tools": ["inspect_rig", "view_rig", "edit_form", "edit_deformer", "view_bitmap"]
+    "tools": ["edit_physics", "inspect_rig", "view_rig", "edit_form", "edit_deformer", "view_bitmap"]
   }
 }

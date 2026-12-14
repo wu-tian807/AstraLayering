@@ -1,6 +1,6 @@
-import { seedBodyDrives, setBodyDirections, type BodyDirections } from './body-drives.ts';
+import { seedBodyDistanceDrive, seedBodyDrives, setBodyDirections, type BodyDirections } from './body-drives.ts';
 import { join } from 'node:path';
-import { bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
+import { bodyDistanceStep, bodyPhysicsStep, type bodyShadingStep, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { BODY_AXIS_LIMIT } from '../shared/body-nine-axis-model.js';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
@@ -15,7 +15,7 @@ export async function prepareBodyStage(taskRoot: string, id: Exclude<NativeBodyS
   const stepDir = join(taskRoot, stage.path);
   const materials = await loadRigMaterials(taskRoot, stage.previous!.path, options);
   const { base, seed, check, repairTables } = await openSnapshotStage(taskRoot, stage, materials, undefined,
-    id === bodyPhysicsStep ? seedBodyDrives : undefined);
+    id === bodyPhysicsStep ? seedBodyDrives : id === bodyDistanceStep ? seedBodyDistanceDrive : undefined);
   const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source: stage.blendForm!,
     kraPath: materials.kraPath, writableForms: stage.writableForms, assertEdit: check,
     angleRange: BODY_AXIS_LIMIT, drivers };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { bodyDistanceStep, bodyTiltStep, bodyTurnStep, bodyVerticalStep } from '../../shared/body-nine-axis.ts';
-import { seedBodyDrives, setBodyDirections } from '../body-drives.ts';
+import { BODY_INPUT_SMOOTHING, HEAD_INPUT_SMOOTHING, HEAD_ROLL_SMOOTHING, seedBodyDistanceDrive, seedBodyDrives, setBodyDirections } from '../body-drives.ts';
 import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/index.js';
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
@@ -41,7 +41,7 @@ function character(parts: string[], corner = false) {
     [bodyTiltStep, 'bodyZ', 'left', 'right', -2, 0],
     [bodyDistanceStep, 'bodyDistance', 'back', 'forward', 0, -1],
   ] as const) {
-    if (step === bodyDistanceStep) snapshot = validateSnapshot(seedBodyDrives(snapshot));
+    if (step === bodyDistanceStep) snapshot = validateSnapshot(seedBodyDistanceDrive(seedBodyDrives(snapshot)));
     const draft = seedBodyPose(snapshot, step, source);
     const { poses } = draft.forms.get(source)!;
     for (const part of parts) {
@@ -65,10 +65,18 @@ test('absolute axes compose once, optional XY correction vanishes on each axis, 
   assert.equal(pose(0, 10).drawables[0].positions[0], 0);
   assert.equal(pose(10, 10).drawables[0].positions[0], 4);
   const near = evaluateVTubeMapping(s.vtube!, { FacePositionZ: -10 });
-  assert.deepEqual(near, { ParamBodyDistance: 10 });
+  assert.deepEqual(near, { ParamBodyDistanceInput: 10 });
   const frame = ev.evaluate(ev.stabilize(near), { applyPhysics: false });
+  assert.ok(Math.abs(frame.parameters.ParamBodyDistance - 10) < .001);
   assert.equal(frame.parameters.ParamBodyAngleY, 0);
-  assert.equal(frame.drawables[0].positions[1], 1);
+  assert.ok(Math.abs(frame.drawables[0].positions[1] - 1) < .001);
+  for (const setting of s.vtube!.ParameterSettings) {
+    if (setting.OutputLive2D === 'ParamHeadInputZ') assert.equal(setting.Smoothing, HEAD_ROLL_SMOOTHING);
+    else if (setting.OutputLive2D.startsWith('ParamHeadInput')) assert.equal(setting.Smoothing, HEAD_INPUT_SMOOTHING);
+    if (setting.OutputLive2D.startsWith('ParamBodyInput') || setting.OutputLive2D === 'ParamBodyDistanceInput') {
+      assert.equal(setting.Smoothing, BODY_INPUT_SMOOTHING);
+    }
+  }
 });
 
 test('tracking reverses either body input independently of head, static poses and physics', () => {
@@ -102,5 +110,31 @@ test('small turn leads, overshoots and settles with temporary cross-axis motion 
   }
   const { PhysicsSettings: settings } = prepareRigPoses(s, [], 'bake').physics!.wire;
   assert.deepEqual(settings.map(g => g.Output[0].Destination.Id), s.physics!.groups.map(g => g.outputs[0].param));
-  assert.equal(settings[3].Input[0].Source.Id, 'ParamBodyInputX');
+  assert.equal(settings[0].Input[0].Source.Id, 'ParamBodyDistanceInput');
+  assert.equal(settings.find(g => g.Output[0].Destination.Id === 'ParamBodyAngleX')!.Input[0].Source.Id, 'ParamBodyInputX');
+});
+
+test('distance drive overshoots and settles and can feed existing body physics groups', () => {
+  const s = character(['torso']);
+  const coupled: StepSnapshot = {
+    ...s,
+    physics: {
+      ...s.physics!,
+      groups: s.physics!.groups.map(g => g.id === 'BodyDriveY'
+        ? { ...g, inputs: [...g.inputs, { param: 'ParamBodyDistance', type: 'x' as const, weight: 12 }] }
+        : g),
+    },
+  };
+  const [, moving, overshot, held] = sampleMotion(coupled, [
+    { time: 0, params: {} },
+    { time: 1 / 6, params: { ParamBodyDistanceInput: 8 } },
+    { time: .35, params: {} },
+    { time: 2, params: {} },
+  ]);
+  assert.ok(moving.params.ParamBodyDistance > 0 && moving.params.ParamBodyDistance < 8);
+  assert.ok(overshot.params.ParamBodyDistance > 8);
+  assert.ok(Math.abs(moving.params.ParamBodyAngleY) > .02);
+  assert.ok(Math.abs(moving.params.sway) > .001);
+  assert.ok(Math.abs(held.params.ParamBodyDistance - 8) < .001);
+  assert.ok(Math.abs(held.params.ParamBodyAngleY) < .001);
 });

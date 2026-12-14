@@ -256,7 +256,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const { context, verify } = await prepareBodyStage(task, id, {
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
-      await author(context, verify, id === bodyPhysicsStep ? [createEditPhysicsTool(context)] : []);
+      await author(context, verify, id === bodyPhysicsStep || id === bodyDistanceStep ? [createEditPhysicsTool(context)] : []);
     }
     return done;
   };

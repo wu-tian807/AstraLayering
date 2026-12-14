@@ -32,15 +32,7 @@ export function seedBodyPose(base: StepSnapshot, id: PoseStep, source: string): 
   const names = local.flatMap(b => Object.values(b.keyforms)).filter(p => p !== 'rest');
   const forms = new Map(base.forms);
   forms.set(source, createFormGroup(source, Object.fromEntries(names.map(name => [name, {}]))));
-  const snapshot = { ...base, forms, parameters: { ...base.parameters, parameters, bindings: [...base.parameters.bindings, ...local] } };
-  if (id === bodyDistanceStep && snapshot.vtube) {
-    snapshot.vtube = { ...snapshot.vtube, ParameterSettings: [
-      ...snapshot.vtube.ParameterSettings.filter(m => m.OutputLive2D !== driver),
-      { Input: 'FacePositionZ', OutputLive2D: driver, InputRangeLower: -10, InputRangeUpper: 10,
-        OutputRangeLower: limit, OutputRangeUpper: -limit, ClampOutput: true, Smoothing: 0 },
-    ] };
-  }
-  return snapshot;
+  return { ...base, forms, parameters: { ...base.parameters, parameters, bindings: [...base.parameters.bindings, ...local] } };
 }
 
 export function seedBodyShading(base: StepSnapshot): StepSnapshot {
