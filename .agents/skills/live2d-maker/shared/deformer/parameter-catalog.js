@@ -53,6 +53,7 @@ for (const [group, axes] of Object.entries(POSE_AXES)) {
     definitions.set(driver, { group, role });
   }
 }
+export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
 export function physicsOutputIds(physics) {
   return new Set(physics?.groups.flatMap(group => group.outputs.map(output => output.param)));

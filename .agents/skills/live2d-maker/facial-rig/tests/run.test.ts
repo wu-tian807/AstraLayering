@@ -458,12 +458,21 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         assert.ok(textBlock && textBlock.type === 'inputText');
         const inspected = JSON.parse(textBlock.text);
 
-        // 不能修改上游头部参数。
+        // 不能修改上游头部参数，且工具应返回结构化错误而非抛出异常。
         const forbidden = await editParam.execute({
           revision: inspected.revision,
-          operations: [{ op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -10, max: 10, default: 0 } }],
-        }, signal).catch(error => ({ success: false, contentItems: [{ type: 'inputText' as const, text: String(error) }] }));
+          operations: [{ op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -40, max: 40, default: 0 } }],
+        }, signal);
         assert.equal(forbidden.success, false);
+        assert.match(JSON.stringify(forbidden.contentItems), /ParamAngleX/);
+
+        // 未在 parameter-catalog.js 注册的参数 ID 应返回结构化错误而非抛出异常。
+        const unregistered = await editParam.execute({
+          revision: inspected.revision,
+          operations: [{ op: 'set_parameter', parameter: { id: 'ParamMadeUpThing', min: 0, max: 1, default: 0 } }],
+        }, signal);
+        assert.equal(unregistered.success, false);
+        assert.match(JSON.stringify(unregistered.contentItems), /未注册|标准参数目录/);
 
         // 自主将微张原画的 rest 放到 OpenY=0.25，并把 OpenY=0 设为闭口关键形。
         const updated = await editParam.execute({

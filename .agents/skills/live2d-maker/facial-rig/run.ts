@@ -21,6 +21,7 @@ import {
 } from '../shared/tools/rig.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
+import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
   facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
   seedFacialBrows, seedFacialMouth, type FacialRigStage,
@@ -352,10 +353,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   const runAgentStep = async (id: string, config: NonNullable<typeof agentSteps[string]>) => {
     const step = stepPath(id);
     const previous = previousStep(id)!;
+    const faceGroupIds = (groupId: string) => FACE_PARAM_GROUPS.find(group => group.id === groupId)?.ids ?? [];
     const freeStep = id === 'step03_mouth'
-      ? { params: ['ParamMouthOpenY', 'ParamMouthForm'], forms: ['facial-mouth'] }
+      ? { params: faceGroupIds('mouth'), forms: ['facial-mouth'] }
       : id === 'step04_brows'
-        ? { params: ['ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm'], forms: ['facial-brow-left', 'facial-brow-right'] }
+        ? { params: faceGroupIds('brows'), forms: ['facial-brow-left', 'facial-brow-right'] }
         : undefined;
     const manifest = await readManifest(id);
     const candidates = manifest.groups[config.stage === 'brows' ? 'brow' : config.stage === 'mouth' ? 'mouth' : 'eye'];

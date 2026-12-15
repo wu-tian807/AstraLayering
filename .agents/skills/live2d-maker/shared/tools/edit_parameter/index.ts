@@ -1,3 +1,4 @@
+import { STANDARD_PARAM_IDS } from '../../deformer/parameter-catalog.js';
 import type { ParameterBinding, ParameterSpec, StepSnapshot } from '../../deformer/types.js';
 import { editRig, operations, rigTool, type RigToolContext } from '../rig-context.ts';
 
@@ -12,15 +13,52 @@ function upsertById<T extends { id: string }>(items: readonly T[], next: T): T[]
   return index === -1 ? [...items, next] : items.map((item, i) => i === index ? next : item);
 }
 
+function pruneOrphanedPoses(
+  forms: Map<string, NonNullable<ReturnType<StepSnapshot['forms']['get']>>>,
+  bindings: readonly ParameterBinding[],
+  previous: ParameterBinding | undefined,
+): void {
+  if (!previous || previous.source.includes('/')) return;
+  const existing = forms.get(previous.source);
+  if (!existing) return;
+  const stillReferenced = new Set(
+    bindings.filter(item => item.source === previous.source).flatMap(item => Object.values(item.keyforms)),
+  );
+  const poses = { ...existing.poses };
+  let changed = false;
+  for (const oldPose of Object.values(previous.keyforms)) {
+    if (oldPose !== 'rest' && !stillReferenced.has(oldPose) && oldPose in poses) {
+      delete poses[oldPose];
+      changed = true;
+    }
+  }
+  if (changed) forms.set(previous.source, { ...existing, poses });
+}
+
 function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
   const doc = snapshot.parameters;
   switch (operation.op) {
-    case 'set_parameter':
+    case 'set_parameter': {
+      const id = operation.parameter.id;
+      const exists = doc.parameters.some(item => item.id === id);
+      if (!exists && !STANDARD_PARAM_IDS.has(id)) {
+        throw Error(`参数 ${id} 不在已注册标准参数目录中，请先调用 inspect_paramaters 查看可用参数`);
+      }
       return { ...snapshot, parameters: { ...doc, parameters: upsertById(doc.parameters, operation.parameter) } };
-    case 'remove_parameter':
-      return { ...snapshot, parameters: { ...doc, parameters: doc.parameters.filter(item => item.id !== operation.id) } };
+    }
+    case 'remove_parameter': {
+      const id = operation.id;
+      const usedInPhysics = snapshot.physics?.groups.some(group =>
+        group.inputs.some(input => input.param === id) || group.outputs.some(output => output.param === id));
+      if (usedInPhysics) throw Error(`参数 ${id} 仍被 physics 引用，不能删除`);
+      const usedInVtube = snapshot.vtube?.ParameterSettings?.some(setting => setting.OutputLive2D === id);
+      if (usedInVtube) throw Error(`参数 ${id} 仍被 vtube.json 引用，不能删除`);
+      return { ...snapshot, parameters: { ...doc, parameters: doc.parameters.filter(item => item.id !== id) } };
+    }
     case 'set_binding': {
       const binding = operation.binding;
+      const previous = doc.bindings.find(item => item.id === binding.id);
+      const bindings = upsertById(doc.bindings, binding);
       const forms = new Map(snapshot.forms);
       const sourceId = binding.source;
       if (!sourceId.includes('/')) {
@@ -31,20 +69,38 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
         }
         forms.set(sourceId, { ...existing, poses });
       }
-      return { ...snapshot, forms, parameters: { ...doc, bindings: upsertById(doc.bindings, binding) } };
+      pruneOrphanedPoses(forms, bindings, previous);
+      return { ...snapshot, forms, parameters: { ...doc, bindings } };
     }
-    case 'remove_binding':
-      return { ...snapshot, parameters: { ...doc, bindings: doc.bindings.filter(item => item.id !== operation.id) } };
+    case 'remove_binding': {
+      const previous = doc.bindings.find(item => item.id === operation.id);
+      const bindings = doc.bindings.filter(item => item.id !== operation.id);
+      const forms = new Map(snapshot.forms);
+      pruneOrphanedPoses(forms, bindings, previous);
+      return { ...snapshot, forms, parameters: { ...doc, bindings } };
+    }
     default:
       throw Error('Unknown parameter operation');
   }
 }
 
 export function createEditParameterTool(context: RigToolContext) {
-  return rigTool<{ revision: string; operations: Operation[] }>('edit_parameter', (args, signal) =>
+  const base = rigTool<{ revision: string; operations: Operation[] }>('edit_parameter', (args, signal) =>
     editRig(context, args.revision, signal, rig => {
       const edits = operations(args.operations);
       const snapshot = edits.reduce(edit, rig.snapshot);
       return { snapshot, result: { applied: edits.map(operation => operation.op) } };
     }));
+  return {
+    ...base,
+    async execute(value: unknown, signal: AbortSignal) {
+      try {
+        return await base.execute(value, signal);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        return { success: false, contentItems: [{ type: 'inputText' as const, text: JSON.stringify({ error: message }) }] };
+      }
+    },
+  };
 }
