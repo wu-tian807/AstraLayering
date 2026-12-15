@@ -378,7 +378,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           ? new Set(candidates.filter(layer => !layer.side || layer.side === side).map(layer => layer.uuid)) : layerIds;
         const scope = facialEditScope(accepted, plans, editableLayers, frozen);
         if (multi) scope.assertEdit(await load(step));
-        const aperture = config.stage === 'smile' ? 'smile' : config.stage === 'mouth' ? 'mouth-shape' : multi && round.id !== 'gaze'
+        const aperture = config.stage === 'smile' ? 'smile' : multi && round.id !== 'gaze'
           ? side === 'left' ? 'eye-l-open' : 'eye-r-open' : multi ? 'gaze' : undefined;
         const context: RigToolContext = {
           taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
@@ -473,12 +473,46 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         const title = isArtwork ? '五官画稿补全' : '隐藏非基础表情图案';
         return async () => {
           const stepDir = stepPath(id);
-          const { snapshot: baseline } = isArtwork
+          const { snapshot: baseline, source: preparedSource } = isArtwork
             ? await prepareFacialArtwork(task, stepDir, upstreamChoice ?? await (dependencies.upstream ?? discoverFacialUpstream)(task))
             : await prepareFacialCleanOverlays(task, stepDir);
           const knowledge = stepKnowledge('facial-rig', id);
           const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
           const notesPath = join(stepDirectory(id), 'notes.md');
+          const assertArtworkDeformers = (next: StepSnapshot) => {
+            if (!equalJson(next.parameters, baseline.parameters)
+              || !equalJson(next.physics, baseline.physics)
+              || !equalJson(next.vtube, baseline.vtube)) {
+              throw Error(`${title}不能改写上游参数、物理或面捕映射表`);
+            }
+            const baseRest = { ...baseline.deformers, parents: undefined };
+            const nextRest = { ...next.deformers, parents: undefined };
+            if (!equalJson(nextRest, baseRest)) {
+              throw Error(`${title}只允许为新建图层挂接已有上游父变形器，不能增删或改写已有变形器`);
+            }
+            const baseParents = baseline.deformers.parents ?? {};
+            const nextParents = next.deformers.parents ?? {};
+            for (const [uuid, parent] of Object.entries(baseParents)) {
+              if (nextParents[uuid] !== parent) {
+                throw Error(`${title}不能改动已有图层 ${uuid} 的上游父变形器归属`);
+              }
+            }
+          };
+          const artworkTools = (instance: Parameters<typeof createKritaTool>[0]) => {
+            const baseTools = [createKritaTool(instance, task), createBitmapTool(task, join(stepDirectory(id), 'observations'))];
+            if (!isArtwork) return baseTools;
+            const rigContext: RigToolContext = {
+              taskRoot: task, stepDir, kraPath: preparedSource.document,
+              krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
+              upstream: baseline, writableForms: [], assertEdit: assertArtworkDeformers,
+            };
+            return knowledge.tools('main', [
+              ...baseTools,
+              createInspectRigTool(rigContext),
+              createEditDeformerTool(rigContext),
+              createViewRigTool(rigContext),
+            ]);
+          };
           if (options.resume) await clearStepSession(sectionDir, id, 'resume');
           await withArtwork({
             root, task, directory: sectionDir, environment, progress, role,
@@ -491,7 +525,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                 task: {
                   step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
                   outputSchema, shell: true,
-                  tools: [createKritaTool(instance, task), createBitmapTool(task, join(stepDirectory(id), 'observations'))],
+                  tools: artworkTools(instance),
                   prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
                 },
                 async check(result) {
@@ -502,7 +536,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     }
                     const { manifest, source } = await finalizeFacialArtwork(task, stepDir);
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
-                    if (!equalJson(current.parameters, baseline.parameters)
+                    if (isArtwork) {
+                      assertArtworkDeformers(current);
+                    } else if (!equalJson(current.parameters, baseline.parameters)
                       || !equalJson(current.deformers, baseline.deformers)
                       || !equalJson(current.physics, baseline.physics)
                       || !equalJson(current.vtube, baseline.vtube)) {
@@ -511,6 +547,20 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     if (isArtwork && !manifest.audit.complete) {
                       throw Error('五官画稿仍缺少基础部件：' + manifest.audit.missing.map(item =>
                         `${item.region}${item.side ? '/' + item.side : ''}/${item.part}`).join('、'));
+                    }
+                    if (isArtwork && baseline.deformers.deformers.length > 0) {
+                      const layerById = new Map(current.layers.map(item => [item.uuid, item]));
+                      const deformerIds = new Set(current.deformers.deformers.map(item => item.id));
+                      const parents = current.deformers.parents ?? {};
+                      const unbound = [...manifest.groups.eye, ...manifest.groups.brow, ...manifest.groups.mouth]
+                        .filter(item => {
+                          const parent = parents[item.uuid];
+                          return layerById.get(item.uuid)?.effectiveVisible && (!parent || !deformerIds.has(parent));
+                        });
+                      if (unbound.length) {
+                        throw Error('以下可见五官图层尚未挂入上游父变形器（请用 edit_deformer 挂回对应变形器）：'
+                          + unbound.map(item => `${item.path}（${item.uuid}）`).join('、'));
+                      }
                     }
                     if (!isArtwork) {
                       const layerById = new Map(current.layers.map(item => [item.uuid, item]));
