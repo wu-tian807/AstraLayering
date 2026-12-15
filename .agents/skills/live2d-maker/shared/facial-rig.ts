@@ -1,3 +1,4 @@
+import { facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
 import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
 import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
 
@@ -26,26 +27,7 @@ export type FacialRigStep = typeof facialRigSteps[number];
 /** 需要完成的制作阶段；preparation 只写入参数与空绑定。 */
 export type FacialRigStage = 'preparation' | 'eyes' | 'brows' | 'mouth' | 'smile' | 'all';
 
-/** 五官参数固定范围。ID 与 Cubism 标准参数一致，便于 SDK 直接识别。 */
-export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[] = [
-  { id: 'ParamEyeLOpen', name: '左眼开合', min: 0, max: 1, default: 1 },
-  { id: 'ParamEyeROpen', name: '右眼开合', min: 0, max: 1, default: 1 },
-  { id: 'ParamEyeBallX', name: '视线 X', min: -1, max: 1, default: 0 },
-  { id: 'ParamEyeBallY', name: '视线 Y', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowLY', name: '左眉高度', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowRY', name: '右眉高度', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowLAngle', name: '左眉角度', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowRAngle', name: '右眉角度', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowLForm', name: '左眉形状', min: -1, max: 1, default: 0 },
-  { id: 'ParamBrowRForm', name: '右眉形状', min: -1, max: 1, default: 0 },
-  { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0 },
-  { id: 'ParamMouthForm', name: '嘴部形状', min: -1, max: 1, default: 0 },
-  { id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
-  { id: 'ParamEyeRSmile', name: '右眼微笑', min: 0, max: 1, default: 0 },
-];
-
-/** 五官参数 ID 集合。 */
-export const facialParameterIds: ReadonlySet<string> = new Set(facialParameterSpecs.map(spec => spec.id));
+export { facialParameterSpecs, facialParameterIds };
 
 /** 五官绑定使用的 form group；直接写成裸 ID，保存为 forms/<ID>.json。 */
 export const facialFormGroups = {

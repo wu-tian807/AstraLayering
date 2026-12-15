@@ -28,6 +28,7 @@
       "edit_deformer",
       "edit_form",
       "fit_form",
+      "inspect_paramaters",
       "view_rig",
       "trace_alpha_contour",
       "edit_contour_svg",

@@ -5,6 +5,6 @@
       { "id": "right", "prompts": ["prompts/眼部绑定.md", "prompts/右眼闭合.md"] },
       { "id": "gaze", "prompts": ["prompts/视线.md"] }
     ],
-    "tools": ["fit_facial_aperture", "review_facial_pose", "inspect_rig", "edit_deformer", "edit_form", "view_rig", "view_bitmap"]
+    "tools": ["fit_facial_aperture", "review_facial_pose", "inspect_rig", "edit_deformer", "edit_form", "inspect_paramaters", "view_rig", "view_bitmap"]
   }
 }

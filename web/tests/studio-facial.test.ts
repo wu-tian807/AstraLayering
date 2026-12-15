@@ -10,7 +10,7 @@ import {
   buildFacialVisibilityMap, facialVisibilityState,
 } from '../studio/facial-panel.js';
 import { startWorkbench } from './workbench-server.ts';
-import { constrainHeadPoint, headPointerPosition } from '../head-motion.js';
+import { headPointerPosition } from '../head-motion.js';
 import { openPage } from './browser-page.ts';
 
 async function pngBytes(color: string, width = 32, height = 32) {
@@ -168,13 +168,18 @@ test('Studio Facial tab focuses on parameter controls and toggles inspection vis
   const x = Math.round(stageBox.x + stageBox.width * .15), y = Math.round(stageBox.y + stageBox.height * .35);
   const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   // Wait for the last of the three pointer events, not an intermediate nonzero angle.
-  const trackedAngleX = constrainHeadPoint(headPointerPosition(x, y, width, height)).x * 30;
+  const trackedAngleX = headPointerPosition(x, y, width, height).x * 30;
   assert.ok(Math.abs(trackedAngleX) > 1);
   await page.mouse.move(x, y, { steps: 3 });
   await page.waitForFunction((expected: number) =>
     Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX - expected) < 1e-3, trackedAngleX);
 
-  await page.locator('[data-param-id="ParamMouthOpenY"] [data-key="1"]').click();
+  const openMouth = page.locator('[data-param-id="ParamMouthOpenY"] [data-key="1"]');
+  await openMouth.hover();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const afterHover = await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamAngleX);
+  assert.ok(Math.abs(afterHover - trackedAngleX) < 1e-3, `Facial control hover changed head X from ${trackedAngleX} to ${afterHover}`);
+  await openMouth.click();
   await page.locator('[data-param-id="ParamMouthForm"] [data-key="1"]').click();
   await page.locator('[data-param-id="ParamEyeBallX"] [data-key="-1"]').click();
   await page.waitForFunction((expectedX: number) => {

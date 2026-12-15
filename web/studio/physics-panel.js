@@ -49,21 +49,14 @@ class PhysicsPreview {
 
   get enabled() { return !!(this.panel.inspecting && this.panel.activeRuntime); }
 
-  configure() {
+  configure(catalog = this.panel.rig.parameterCatalog()) {
     this.clearMotion();
     this.rows.clear();
-    const { rig, config } = this.panel;
-    const inputs = new Map();
-    const outputs = new Set(config.groups.flatMap(group => group.outputs.map(out => out.param)));
-    for (const group of config.groups) for (const input of group.inputs) {
-      if (!outputs.has(input.param) && !inputs.has(input.param)) inputs.set(input.param, input.type);
-    }
     $('#physics-drivers').replaceChildren();
     $('#physics-routes').replaceChildren();
-    for (const spec of rig.snapshot.parameters.parameters) {
+    for (const { spec, physicsInput: inputType } of catalog.inputs) {
+      if (!inputType) continue;
       const id = spec.id;
-      if (!inputs.has(id)) continue;
-      const inputType = inputs.get(id);
       const axis = /X$/.test(id) ? 'x' : /Y$/.test(id) ? 'y' : /Z$/.test(id) ? 'z'
         : inputType === 'angle' ? 'z' : inputType;
       const label = spec.name || id;
@@ -218,7 +211,6 @@ export class PhysicsPanel {
     this.trace = [];
     this.peaks = new Map();
     this.preview = new PhysicsPreview(this);
-    this.outputs = new Set();
 
     this.groupSelect = $('#physics-group');
     this.enabled = $('#effect-physics');
@@ -284,7 +276,6 @@ export class PhysicsPanel {
     this.preview.clearMotion();
     this.preview.clearForces();
     this.preview.rows.clear();
-    this.outputs.clear();
     this.loaded = this.delivered = this.runtime = this.config = null;
     this.time = undefined;
     this.lastOutput = null;
@@ -334,7 +325,6 @@ export class PhysicsPanel {
   install(config) {
     const selected = this.groupSelect.value;
     this.config = config;
-    this.outputs = new Set(config.groups.flatMap(g => g.outputs.map(out => out.param)));
     this.preview.configure();
     this.preview.clearForces();
     this.rebuildRuntime();

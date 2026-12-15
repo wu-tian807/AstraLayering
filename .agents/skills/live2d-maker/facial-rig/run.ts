@@ -17,7 +17,7 @@ import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditFormTool, createViewRigTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -392,7 +392,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             ...(config.stage === 'smile' ? manifest.groups.mouth : [])].map(layer => layer.uuid)) : undefined;
         const visual = createFacialReview(context, plans, editableLayers, round.id, faceIds);
         const provided = [
-          createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context), createViewRigTool(context),
+          createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
           createBitmapTool(task, observation), visual.tool,
         ];
         if (aperture) {
@@ -511,6 +511,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             return knowledge.tools('main', [
               ...baseTools,
               createInspectRigTool(rigContext),
+              createInspectParametersTool(rigContext),
               createEditDeformerTool(rigContext),
               createViewRigTool(rigContext),
             ]);

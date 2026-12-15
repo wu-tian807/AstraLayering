@@ -25,6 +25,14 @@
 - 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。
 - 交付清单用 `snapshotFiles` 同时列出本步表和依赖的画稿、关键形。引用文件属于上游，清理本步时必须保留。新增步骤须覆盖跨多步引用、丢失依赖、冲突保留和中断续跑。
 
+## 模型参数目录
+
+标准参数 ID、功能分组、显示顺序和姿势对应的驱动统一维护在 [deformer/parameter-catalog.js](deformer/parameter-catalog.js)。新增标准参数时在这里登记。五官制作、头身姿势和驱动生成、面捕映射及 Studio 直接引用相应定义。
+
+`inspect_paramaters` 和 Studio 通过 `buildParameterCatalog` 查询当前快照。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出与本轮锁定项，物理页再从中选出物理组实际使用的输入。
+
+`vtube.json` 按信号列出有效目标与失效原因，目标参数同时保留原功能分组。无映射时仍可查直接输入。自定义 ID 归入其他，同样参与物理和面捕关系计算。
+
 ## 工具与模型
 
 每个步骤的 `agent.json` 声明工具，启动时一次注册。工具参数、说明和实现分别维护：

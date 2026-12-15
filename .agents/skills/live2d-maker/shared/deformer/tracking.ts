@@ -1,3 +1,4 @@
+import { POSE_AXES } from './parameter-catalog.js';
 import type { ParameterDocument, VTubeDocument, VTubeParameterSetting } from './types.js';
 import { equalJson } from './mutate.js';
 import { validateVTube } from './validate.js';
@@ -18,14 +19,14 @@ export function trackingMap(parameters: ParameterDocument, body?: BodyDirections
       ClampOutput: true, Smoothing });
   }
   for (const axis of ['X', 'Y', 'Z'] as const) {
-    map('FaceAngle' + axis, (body ? 'ParamHeadInput' : 'ParamAngle') + axis, angles[axis], axis === 'Z' ? 30 : 15);
-    if (body) map('FaceAngle' + axis, 'ParamBodyInput' + axis, axis === 'Y' ? [-30, 30] : angles[axis], 20,
+    map('FaceAngle' + axis, body ? POSE_AXES.head[axis].driver : POSE_AXES.head[axis].id, angles[axis], axis === 'Z' ? 30 : 15);
+    if (body) map('FaceAngle' + axis, POSE_AXES.body[axis].driver, axis === 'Y' ? [-30, 30] : angles[axis], 20,
       axis === 'X' ? body.reverseX : axis === 'Z' && body.reverseZ);
   }
   if (!body) return validateVTube({ ParameterSettings }, parameters);
-  map('FacePositionX', 'ParamBodyPosInputX', [-3.5, 3.5], 18);
-  map('FacePositionY', 'ParamBodyPosInputY', [-2.5, 2.5], 18);
-  map('FacePositionZ', 'ParamBodyDistanceInput', [-3, 3], 20, true);
+  map('FacePositionX', POSE_AXES.position.PosX.driver, [-3.5, 3.5], 18);
+  map('FacePositionY', POSE_AXES.position.PosY.driver, [-2.5, 2.5], 18);
+  map('FacePositionZ', POSE_AXES.position.Distance.driver, [-3, 3], 20, true);
   const weight = weights[body.movement];
   return validateVTube({ ParameterSettings, ModelPositionMovement: {
     Use: weight > 0, X: weight, Y: weight, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
@@ -34,8 +35,8 @@ export function trackingMap(parameters: ParameterDocument, body?: BodyDirections
 
 /** An interrupted final publication may still contain only the inherited head map. */
 export function checkBodyTracking(parameters: ParameterDocument, vtube?: VTubeDocument) {
-  const reversed = (axis: string) => {
-    const setting = vtube?.ParameterSettings.find(s => s.OutputLive2D === 'ParamBodyInput' + axis);
+  const reversed = (axis: 'X' | 'Z') => {
+    const setting = vtube?.ParameterSettings.find(s => s.OutputLive2D === POSE_AXES.body[axis].driver);
     return !!setting && setting.OutputRangeLower > setting.OutputRangeUpper;
   };
   const reverseX = reversed('X'), reverseZ = reversed('Z');

@@ -14,7 +14,7 @@ import { RigPanel } from './rig-panel.js';
 import { FacialPanel } from './facial-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
-import { createVTubeMapper } from './deformer/index.js';
+import { createVTubeMapper, validateVTube } from './deformer/index.js';
 import { NineAxisFollow } from './nine-axis-follow.js';
 import { pickServerPath } from '../server-picker.js';
 import {
@@ -105,7 +105,10 @@ function syncHeadVisibility() {
     appliedHeadVisibility = { id, saved, bindings, epoch: layers.epoch, rows: layers.layers, snapshot: rig.snapshot };
     if (map) layers.applyVisibilityMap(map);
   }
-  if (rigReady()) rig.syncControlValues();
+  if (rigReady()) {
+    rig.refreshLocks();
+    rig.syncControlValues();
+  }
 }
 function toast(message) {
   if (pageState !== 'active') return;
@@ -295,7 +298,7 @@ function updateStudio(time) {
   const moved = cameraFocus.tick(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || (simulated && rig.inspecting && (!$('#rig-workspace').hidden || !$('#vtube-workspace').hidden))) rig.syncControlValues();
+  if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
   if (posed && !$('#facial-workspace').hidden) facial?.syncValues();
   if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
@@ -304,7 +307,7 @@ function updateStudio(time) {
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
   wake: wakeStudio,
-  apply: (params) => rig?.receiveFollowParams(params),
+  apply: (params, inputs) => rig?.receiveFollowParams(params, inputs),
   clearRoll: () => {
     if (!rig?.mappedParams) return;
     const { ParamAngleZ, ...other } = rig.mappedParams;
@@ -698,7 +701,7 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (state.workspace === 'rig' || state.workspace === 'vtube' || state.workspace === 'facial'
+  if (['rig', 'vtube', 'facial'].includes(state.workspace)
     || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
@@ -728,7 +731,7 @@ function syncMotionPreview() {
 
   const inPhysics = state.workspace === 'physics';
   const following = !!(!inPhysics && !rig.customMouseFollow && state.followHead && ready && followInput.mapper);
-  rig.activate(state.workspace === 'rig' || state.workspace === 'vtube' || state.workspace === 'facial',
+  rig.activate(['rig', 'vtube', 'facial'].includes(state.workspace),
     !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
@@ -742,11 +745,11 @@ function syncMotionPreview() {
     full: () => artworkFullBodyRect(stage.source),
   } : {});
   followInput.configure(rig.snapshot, following);
-  const canFollow = !inPhysics && ready && (!!followInput.mapper || rig.mouseMap.size > 0);
+  const canFollow = !inPhysics && ready && (rig.mouseMap.size > 0 || rig.nineAxisPresetEntries().size > 0);
   $('#effect-nine-axis').disabled = !canFollow;
   $('#effect-nine-axis').title = inPhysics
     ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
-    : '未自定义勾选时默认启用九轴预设；有自定义勾选时启用自定义 2DOF 映射';
+    : '在模型参数中给面捕信号或单个参数绑定鼠标 X / Y，未指定时使用九轴预设';
   rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
@@ -866,6 +869,10 @@ rig = new RigPanel({
 });
 const physics = new PhysicsPanel(rig, () => { sync(); requestStudioDraw(); });
 rig.physics = physics;
+rig.onMappingsChanged = doc => {
+  rig.mappedParams = null;
+  followInput.setVTube(doc, rig.snapshot.parameters);
+};
 rig.onCustomMouseFollow = mode => {
   if (mode === 'nine-axis') {
     state.followHead = true;
@@ -888,9 +895,6 @@ $('#effect-nine-axis').onchange = e => {
     if (rig.mouseMap.size > 0) {
       state.followHead = false;
       rig.setCustomMouseFollow(true);
-    } else if (followInput.mapper) {
-      rig.setCustomMouseFollow(false);
-      state.followHead = true;
     } else {
       rig.applyNineAxisMousePreset();
     }
@@ -1027,7 +1031,6 @@ function closeDiscovery() {
   discovery.close();
   physics.clear();
   followInput.setVTube(null);
-  rig.vtubeDoc = null;
   rig.clear();
 }
 $("#close-document").onclick = () => {
@@ -1099,7 +1102,6 @@ async function deliverModels(session, project) {
     if (previous !== rig.snapshot) {
       physics.clear();
       followInput.setVTube(null);
-  rig.vtubeDoc = null;
     }
     if (rig.loadError) throw rig.loadError;
   });
@@ -1110,27 +1112,24 @@ async function deliverModels(session, project) {
     ? { ...entry, available: false, status: 'stale', error: '等待匹配的模型快照' }
     : entry;
 
+  // ProjectSession skips unchanged artifacts. Keep the live inputs and open groups on an idle poll.
+  let controlsChanged = false;
   const vtubeTask = session.update('vtube', attach(project.vtube), async entry => {
-    if (!entry?.available) {
-      if (session.active && rig.snapshot === snapshot) {
-        followInput.setVTube(null);
-        rig.vtubeDoc = null;
-      }
-      return null;
-    }
-    const raw = await (await artifactResponse(project.folder, entry)).json();
-    if (session.active && rig.snapshot === snapshot) {
-      followInput.setVTube(raw, snapshot?.parameters);
-      rig.vtubeDoc = raw;
-    }
+    controlsChanged = true;
+    if (session.active && rig.snapshot === snapshot) rig.setVTubeSource(null);
+    if (!entry?.available) return null;
+    const raw = validateVTube(await (await artifactResponse(project.folder, entry)).json());
+    if (session.active && rig.snapshot === snapshot) rig.setVTubeSource(raw);
     return raw;
   }, snapshot);
 
-  const physicsTask = session.update('physics', attach(project.physics), entry =>
-    physics.load(project, snapshot, entry), snapshot);
+  const physicsTask = session.update('physics', attach(project.physics), entry => {
+    controlsChanged = true;
+    return physics.load(project, snapshot, entry);
+  }, snapshot);
 
   await deliveries([vtubeTask, physicsTask]);
-  if (session.active && rig.snapshot === snapshot) rig.buildControls();
+  if (controlsChanged && session.active && rig.snapshot === snapshot) rig.buildControls();
 }
 
 function reportArtifacts(session) {

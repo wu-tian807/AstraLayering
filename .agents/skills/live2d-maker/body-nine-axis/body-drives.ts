@@ -1,4 +1,5 @@
 import { BODY_AXIS_LIMIT as limit } from '../shared/body-nine-axis-model.js';
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import type { PhysicsGroupDef, StepSnapshot } from '../shared/deformer/types.js';
 
 const axes = ['X', 'Y', 'Z'] as const;
@@ -8,11 +9,9 @@ const range = (maximum: number) => ({ minimum: -maximum, default: 0, maximum });
 export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
   const parameters = [...base.parameters.parameters];
   const groups: PhysicsGroupDef[] = [];
-  for (const suffix of ['PosX', 'PosY', 'Distance']) {
-    const target = 'ParamBody' + suffix;
+  for (const [suffix, { id: target, driver: param }] of Object.entries(POSE_AXES.position)) {
     const spec = parameters.find(p => p.id === target);
     if (!spec) throw Error('缺少身体姿势参数 ' + target);
-    const param = suffix === 'Distance' ? 'ParamBodyDistanceInput' : 'ParamBodyPosInput' + suffix.at(-1);
     parameters.push({ ...spec, id: param });
     // Cushion the planted squat in its own drive, without feeding in head or torso pitch.
     const vertical = suffix === 'PosY';
@@ -31,10 +30,9 @@ export function seedBodyDrives(base: StepSnapshot): StepSnapshot {
     const body = part === 'Body';
     const radius = body ? 7 : 0.85;
     for (const axis of axes) {
-      const target = (body ? 'ParamBodyAngle' : 'ParamAngle') + axis;
+      const { id: target, driver: param } = POSE_AXES[body ? 'body' : 'head'][axis];
       const spec = parameters.find(p => p.id === target);
       if (!spec) throw Error('缺少头身姿势参数 ' + target);
-      const param = 'Param' + part + 'Input' + axis;
       parameters.push({ ...spec, id: param });
       // Keep cross-axis impulses above the particle solver's near-zero snap
       // threshold, including at small tracking angles. The position range

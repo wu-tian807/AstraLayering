@@ -10,6 +10,7 @@
       "edit_deformer",
       "edit_form",
       "fit_form",
+      "inspect_paramaters",
       "view_rig"
     ]
   }

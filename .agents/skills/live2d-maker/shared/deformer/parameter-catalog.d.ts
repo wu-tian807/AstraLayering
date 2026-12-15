@@ -1,0 +1,33 @@
+import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTubeParameterSetting } from './types.js';
+
+export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[];
+export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
+export const FACE_PARAM_IDS: ReadonlySet<string>;
+interface Axis { id: string; driver: string; label: string }
+export const POSE_AXES: {
+  head: Record<'X' | 'Y' | 'Z', Axis>;
+  body: Record<'X' | 'Y' | 'Z', Axis>;
+  position: Record<'PosX' | 'PosY' | 'Distance', Axis>;
+};
+export type ParameterGroup = 'face' | 'head' | 'body' | 'position' | 'other';
+export const PARAMETER_GROUPS: Record<ParameterGroup | 'vtube', string>;
+export interface CatalogEntry {
+  spec: ParameterSpec;
+  group: ParameterGroup;
+  driver?: string;
+  role?: string;
+  reason?: '物理输出' | '本轮锁定';
+  physicsInput?: PhysicsInputDef['type'];
+  mappings: VTubeParameterSetting[];
+}
+export function physicsOutputIds(physics?: PhysicsDocument): Set<string>;
+export function buildParameterCatalog(snapshot: Pick<StepSnapshot, 'parameters' | 'physics' | 'vtube'>,
+  lockedIds?: Iterable<string>): {
+  groups: { key: ParameterGroup; label: string; items: CatalogEntry[] }[];
+  byId: Map<string, CatalogEntry>;
+  inputs: CatalogEntry[];
+  outputs: Set<string>;
+  settings: VTubeParameterSetting[];
+  signals: Map<string, VTubeParameterSetting[]>;
+  inactive: { input: string; target: string; reason: string }[];
+};

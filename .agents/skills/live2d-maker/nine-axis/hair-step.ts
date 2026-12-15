@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
@@ -19,7 +20,7 @@ import { headPoseNames } from './angles-step.ts';
 export function initialHeadXY(upstream: StepSnapshot, bindingId: string, source: string): StepSnapshot {
   const head = upstream.parameters.bindings.find(binding => binding.id === 'headXY' && binding.mode === 'primary');
   if (!head) throw Error('上游缺少 headXY。');
-  const axes = ['ParamAngleX', 'ParamAngleY'].map(parameterId => {
+  const axes = [POSE_AXES.head.X.id, POSE_AXES.head.Y.id].map(parameterId => {
     const axis = head.axes.find(a => a.parameterId === parameterId);
     const spec = upstream.parameters.parameters.find(p => p.id === parameterId);
     if (!axis || !spec) throw Error('上游缺少头部参数 ' + parameterId);

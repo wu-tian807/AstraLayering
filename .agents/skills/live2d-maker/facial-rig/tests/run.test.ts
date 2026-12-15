@@ -304,6 +304,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
       await writeFile(join(task, 'facial-rig', dir, 'notes.md'), 'fixture kra ok');
       return { text: '{"error":null}' } as AgentResult;
     }
+    assert.ok(agent.tools!.some(tool => tool.name === 'inspect_paramaters'));
     const [step, stage] = stages[agent.step!];
     assert.ok(agent.prompt.includes(task));
     await makePoses(step, stage, stage === 'eyes' ? eyeCalls.shift() : undefined);
@@ -394,6 +395,13 @@ test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图�
         const textBlock = inspectOut.contentItems.find(item => item.type === 'inputText');
         assert.ok(textBlock && textBlock.type === 'inputText');
         const inspected = JSON.parse(textBlock.text);
+        const query = agent.tools!.find(tool => tool.name === 'inspect_paramaters');
+        assert.ok(query);
+        const [answer] = (await query.execute({ group: 'head' }, signal)).contentItems;
+        assert.equal(answer.type, 'inputText');
+        const { revision, head } = JSON.parse(answer.text);
+        assert.equal(revision, inspected.revision);
+        assert.ok(head.some((entry: { id: string }) => entry.id === 'ParamAngleX'));
         // 不能改动已有图层的父变形器归属。
         const forbidden = await editDeformer.execute({
           revision: inspected.revision,

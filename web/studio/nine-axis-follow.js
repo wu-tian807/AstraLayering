@@ -1,26 +1,48 @@
-import { constrainHeadPoint, followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
+import { followElapsedMs, headPointerPosition, headRollInputBlocked } from '../head-motion.js';
 
-const mouseRoll = (x, y) => constrainHeadPoint({ x, y }).x * y * -15;
+const mouseRoll = (x, y) => x * y * -15;
+
+// Moving onto a facial control precedes its click. Keep the pose being edited.
+export function isTrackingPointer(event) {
+  return event.pointerType !== 'touch' && !event.target?.closest?.('#facial-workspace');
+}
+
+// Both the preset and an explicit X/Y binding use these signal units.
+const pointerChannels = new Map([
+  ['MousePositionX', ['x', 1]], ['MousePositionY', ['y', 1]],
+  ['FaceAngleX', ['x', 30]], ['FaceAngleY', ['y', 30]],
+  ['FacePositionX', ['x', 10]], ['FacePositionY', ['y', 10]],
+  ['EyeLeftX', ['x', 1]], ['EyeRightX', ['x', 1]],
+  ['EyeLeftY', ['y', 1]], ['EyeRightY', ['y', 1]],
+  ['Horizontal', ['x', 1]], ['Vertical', ['y', 1]],
+]);
+
+export function presetMouseAxis(input) {
+  return pointerChannels.get(input)?.[0];
+}
+
+export function pointerSignal(settings, axis, point, reverse = false) {
+  const input = settings[0].Input;
+  const sign = reverse ? -1 : 1;
+  const channel = pointerChannels.get(input);
+  if (channel) return point[axis] * channel[1] * sign;
+  // Z has no implicit mouse axis. A user may assign one explicitly.
+  if (input === 'FaceAngleZ') return point[axis] * 30 * sign;
+  if (input === 'FacePositionZ') return point[axis] * 10 * sign;
+  const endpoints = settings.flatMap(s => [s.InputRangeLower, s.InputRangeUpper]);
+  const min = Math.min(...endpoints), max = Math.max(...endpoints);
+  return min + (point[axis] * sign + 1) * 0.5 * (max - min);
+}
 
 export function defaultTrackingInputs(nx, ny, timeSec, independentRoll = false) {
-  const head = constrainHeadPoint({ x: nx, y: ny });
-  return {
-    MousePositionX: nx,
-    MousePositionY: ny,
-    FaceAngleX: head.x * 30,
-    FaceAngleY: ny * 30,
-    // A pointer has no roll channel. Keep the synthetic input only for older previews.
-    ...independentRoll ? {} : { FaceAngleZ: mouseRoll(nx, ny) },
-    FacePositionX: nx * 10,
-    FacePositionY: ny * 10,
-    EyeLeftX: head.x,
-    EyeLeftY: ny,
-    EyeRightX: head.x,
-    EyeRightY: ny,
-    Horizontal: nx,
-    Vertical: ny,
-    Breath: (Math.sin(timeSec * 1.8) + 1) * 0.5,
-  };
+  const raw = { x: nx, y: ny };
+  const inputs = {};
+  for (const [input, [axis, scale]] of pointerChannels) {
+    inputs[input] = raw[axis] * scale;
+  }
+  if (!independentRoll) inputs.FaceAngleZ = mouseRoll(nx, ny);
+  inputs.Breath = (Math.sin(timeSec * 1.8) + 1) * 0.5;
+  return inputs;
 }
 
 /**
@@ -119,7 +141,7 @@ export class NineAxisFollow {
   }
 
   pointerMove(event) {
-    if (!this.following || !this.mapper || event.pointerType === 'touch') return;
+    if (!this.following || !this.mapper || !isTrackingPointer(event)) return;
     if (event.buttons || this.inputBlocked(event.target)) {
       this.stop();
       return;
@@ -158,7 +180,7 @@ export class NineAxisFollow {
       return false;
     }
     this.lastMapped = params;
-    this.apply(params);
+    this.apply(params, inputs);
     return true;
   }
 }

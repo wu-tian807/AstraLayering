@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "group": { "type": "string", "enum": ["face", "head", "body", "position", "vtube", "other"] },
+    "includeReadOnly": { "type": "boolean" }
+  }
+}
