@@ -94,7 +94,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             const inspect = tool(task, 'inspect_rig'), edit = tool(task, 'edit_form');
             let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             if (state.next === 'xy') {
-              assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_form', 'fit_form', 'view_rig', 'view_bitmap']);
+              assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig', 'view_bitmap']);
               const missing = 'right-up';
               const [x, y] = rig.bindings[0].axes.map((axis: { keys: number[] }) => axis.keys);
               if (xyCalls++ < 2) {
@@ -119,7 +119,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               return success('model-thread');
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
-              'inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig',
+              'inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
               'trace_alpha_contour', 'edit_contour_svg', 'edit_angle_keyforms', 'view_bitmap', 'preview_svg',
             ]);
             const deformer = tool(task, 'edit_deformer'), keys = tool(task, 'edit_angle_keyforms');

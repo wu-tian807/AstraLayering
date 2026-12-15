@@ -1,3 +1,4 @@
+import { FACE_PARAM_GROUPS, FACE_PARAM_IDS } from '../parameter-catalog.js';
 import { normalizeLayerUuid } from './layer-model.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -5,19 +6,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[c]);
 
-/** 五官工作台展示的参数分组，顺序即面板顺序。 */
-export const FACE_PARAM_GROUPS = [
-  { id: 'eyes', label: '眼部', ids: ['ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeLSmile', 'ParamEyeRSmile'] },
-  { id: 'gaze', label: '视线', ids: ['ParamEyeBallX', 'ParamEyeBallY'] },
-  {
-    id: 'brows', label: '眉毛',
-    ids: ['ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm'],
-  },
-  { id: 'mouth', label: '嘴部', ids: ['ParamMouthOpenY', 'ParamMouthForm'] },
-];
-
-/** 完整五官参数集合，用于判断当前快照是否已准备五官。 */
-export const FACE_PARAM_IDS = new Set(FACE_PARAM_GROUPS.flatMap(group => group.ids));
+export { FACE_PARAM_GROUPS, FACE_PARAM_IDS };
 
 /** 排查用显隐预设：hide 只隐藏命中图层，isolate 只显示命中图层及其祖先。 */
 export const FACIAL_VISIBILITY_PRESETS = [

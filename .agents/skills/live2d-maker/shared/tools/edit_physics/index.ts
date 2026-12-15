@@ -1,4 +1,5 @@
 import { readShadowBindings } from '../../deformer/materials.ts';
+import { physicsOutputIds } from '../../deformer/parameter-catalog.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import { createRigEvaluator } from '../../deformer/evaluate.js';
 import type { StepSnapshot, PhysicsGroupDef } from '../../deformer/types.js';
@@ -17,7 +18,7 @@ export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: numb
     throw Error('Expected 2–16 motion keys starting at 0 seconds');
   }
   const solver = createPhysicsRuntime(snapshot.physics!, snapshot.parameters);
-  const outputs = new Set(snapshot.physics!.groups.flatMap(g => g.outputs.map(o => o.param)));
+  const outputs = physicsOutputIds(snapshot.physics);
   const specs = snapshot.parameters.parameters.filter(p => !outputs.has(p.id));
   let previous = Object.fromEntries(specs.map(p => [p.id, p.default])), last = 0;
   const duration = Math.round(keys.at(-1)!.time * 60);
@@ -75,7 +76,7 @@ export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: numb
 // works before a later step has authored the primary motion of the body.
 export function motionOffsets(snapshot: StepSnapshot, frames: ReturnType<typeof sampleMotion>, selection: string[]) {
   const evaluator = createRigEvaluator(snapshot);
-  const outputs = new Set(snapshot.physics!.groups.flatMap(g => g.outputs.map(o => o.param)));
+  const outputs = physicsOutputIds(snapshot.physics);
   const selected = new Set(selection);
   function centers(params: Record<string, number>) {
     const result = new Map<string, number[]>();

@@ -278,8 +278,8 @@ test('Studio shares layer visibility across workspaces and hosts the adjacent-pa
     return byName['face/face_base'] === true && byName['neck'] === false && byName['hair/bangs'] === true && byName['body/torso'] === false;
   });
 
-  await page.locator('[data-workspace="vtube"]').click();
-  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'vtube');
+  await page.locator('[data-workspace="lighting"]').click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'lighting');
   assert.equal(await btn2.getAttribute('aria-pressed'), 'true');
   assert.equal(await btn2.isVisible(), true);
   await page.waitForFunction(() => {
@@ -376,9 +376,13 @@ test('workflow and Studio use the same automatic head visibility as new rig step
   assert.equal(status.rigStepVTube['nine-axis/step03_angles/model'].available, false);
   assert.equal(status.vtube.path, 'nine-axis/step05_hair/vtube.json');
   await studioPage.locator('[data-workspace="rig"]').click();
+  await studioPage.locator('[data-param-filter="all"]').click();
   const pitch = studioPage.locator('[data-param-id="ParamAngleY"] input[type="range"]');
+  const pitchAxes = studioPage.locator('[data-mouse-param="ParamAngleY"]');
+  assert.equal(await pitchAxes.count(), 0);
   assert.equal(await pitch.isDisabled(), true, 'a hair combination supports the authored horizontal axis');
   await studio.locator('[data-head-visibility="face"]').click();
+  assert.equal(await pitchAxes.count(), 2);
   assert.equal(await pitch.isEnabled(), true, 'the inherited face still exposes the full angle table');
   await studioPage.waitForFunction(() => (window as any).studioDiagnostics().layerStates.some((layer: any) =>
     layer.name === 'neck' && !layer.visible));

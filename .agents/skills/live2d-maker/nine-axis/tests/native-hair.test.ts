@@ -78,7 +78,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
     }
     assert.equal(!!task.onImageSaved, single);
     assert.equal(task.onlyTools?.includes('imagegen') ?? true, single);
-    for (const name of ['view_rig', 'view_bitmap', 'inspect_rig', 'edit_form', 'fit_form', 'krita']) {
+    for (const name of ['view_rig', 'view_bitmap', 'inspect_paramaters', 'inspect_rig', 'edit_form', 'fit_form', 'krita']) {
       assert.ok(task.tools?.some(tool => tool.name === name));
     }
     for (const input of [
@@ -93,6 +93,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
     const edit = task.tools?.find(tool => tool.name === 'edit_form');
     assert.ok(edit);
     const signal = new AbortController().signal;
+    const query = task.tools!.find(tool => tool.name === 'inspect_paramaters')!;
+    const [answer] = (await query.execute({ group: 'head' }, signal)).contentItems;
+    assert.equal(answer.type, 'inputText');
+    const { head } = JSON.parse(answer.text);
+    assert.equal(head.some((entry: { id: string }) => entry.id === 'ParamAngleY'), !yaw);
     if (state.next === 'front') {
       const trace = task.tools!.find(tool => tool.name === 'trace_alpha_contour')!;
       const path = task.tools!.find(tool => tool.name === 'edit_contour_svg')!;

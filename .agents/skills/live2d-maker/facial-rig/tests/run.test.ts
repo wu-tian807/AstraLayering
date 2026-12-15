@@ -304,6 +304,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
       await writeFile(join(task, 'facial-rig', dir, 'notes.md'), 'fixture kra ok');
       return { text: '{"error":null}' } as AgentResult;
     }
+    assert.ok(agent.tools!.some(tool => tool.name === 'inspect_paramaters'));
     const [step, stage] = stages[agent.step!];
     assert.ok(agent.prompt.includes(task));
     await makePoses(step, stage, stage === 'eyes' ? eyeCalls.shift() : undefined);

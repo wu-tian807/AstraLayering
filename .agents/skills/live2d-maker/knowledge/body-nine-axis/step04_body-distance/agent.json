@@ -13,6 +13,7 @@
     ],
     "tools": [
       "inspect_rig",
+      "inspect_paramaters",
       "view_rig",
       "draw_hip_line",
       "edit_form",

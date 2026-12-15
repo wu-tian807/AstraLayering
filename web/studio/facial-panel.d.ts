@@ -1,8 +1,6 @@
-export type FacialParamGroup = { id: string; label: string; ids: string[] };
-
-export declare const FACE_PARAM_GROUPS: FacialParamGroup[];
-
-export declare const FACE_PARAM_IDS: Set<string>;
+import { FACE_PARAM_GROUPS, FACE_PARAM_IDS } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
+export { FACE_PARAM_GROUPS, FACE_PARAM_IDS };
+export type FacialParamGroup = typeof FACE_PARAM_GROUPS[number];
 
 export declare const FACE_QUICK_ACTIONS: { id: string; label: string; patch: Record<string, number> }[];
 

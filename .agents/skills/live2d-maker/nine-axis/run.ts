@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
@@ -34,7 +35,7 @@ import { runContinuation } from '../shared/step-continuation.ts';
 import type { Bbox } from '../shared/deformer/types.js';
 import { readRig } from '../shared/tools/rig-context.ts';
 import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, createEditFormTool,
-  createFitFormTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
+  createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
 import { angleModelStep, protectNextAngleRound, readAcceptedAngles, readAngleSnapshot, seedAngleModel,
   verifyAngleProtection, verifyAngleRound, verifyAngleTable } from './angles-step.ts';
@@ -267,7 +268,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const snapshot = saved.completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
       const observationDirectory = join(angleModel, 'observations');
       const formTools = (scope: RigToolContext) => [
-        createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope), createViewRigTool(scope),
+        createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
         createBitmapTool(directory, observationDirectory),
       ];
       await withStepSession(dependencies.angleAgent ?? agents(), directory, angleModelStep, runner => runContinuation({
@@ -358,15 +359,17 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           if (round.id === 'up' || round.id === 'down') await requireStepInputs(headHairStep, frames, [round.id + '.png']);
           const { scope, canvas, shown, verify } = await prepareHairRound(context, round.id);
           const view = createViewRigTool(scope);
+          const locked = isYawRound(round.id) ? [POSE_AXES.head.Y.id] : [];
           const direction = round.id === 'up' || round.id === 'down' ? round.id : 'left';
           const contour = round.id === 'xy' ? undefined : await contourTools(scope, role, direction, canvas);
           const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
             createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope),
+            createInspectParametersTool(scope, locked),
             ...(isYawRound(round.id) ? [createEditDeformerTool(scope)] : []), ...(contour?.tools ?? []), {
               ...view,
               async execute(value: unknown, signal: AbortSignal) {
                 const args = value as { only?: string[]; frames?: { params?: Record<string, number> }[] } | null;
-                if (isYawRound(round.id) && Array.isArray(args?.frames) && args.frames.some(frame => (frame?.params?.ParamAngleY ?? 0) !== 0)) {
+                if (Array.isArray(args?.frames) && args.frames.some(frame => locked.some(id => (frame?.params?.[id] ?? 0) !== 0))) {
                   throw Error('头发制作预览使用 Y=0。');
                 }
                 return view.execute({ ...args, only: args?.only ?? [...shown] }, signal);
@@ -399,7 +402,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         ? await contourTools(scope, role, 'left', (await readRig(scope)).canvas) : undefined;
       const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(stepDir, 'observations')),
         createInspectRigTool(scope), createEditDeformerTool(scope), createEditFormTool(scope),
-        createFitFormTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
+        createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
       await withStepSession(injected ?? agents(), directory, id, runner => runAgentTurn(runner, directory, stepDir, {
         step: role, knowledge: id, name, tools, prompt, verify, onImageSaved: contour?.onImageSaved,
       }, options.signal));
@@ -421,7 +424,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const { context, verify } = await prepareHeadPhysics(task, { krita: options.krita, ...dependencies.angleRig });
       const injected = dependencies.physicsAgent;
       if (!injected) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-      const tools = [createEditPhysicsTool(context), createViewRigTool(context),
+      const tools = [createEditPhysicsTool(context), createInspectParametersTool(context), createViewRigTool(context),
         createBitmapTool(directory, join(context.stepDir, 'observations'))];
       await withStepSession(injected ?? agents(), directory, id, runner => runAgentTurn(runner, directory, context.stepDir, {
         step: role, knowledge: id, name: '头部物理', tools, prompt, verify,

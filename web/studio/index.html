@@ -61,7 +61,7 @@
             <button id="physics-tab" data-workspace="physics" role="tab" aria-controls="physics-workspace">物理</button>
             <button id="facial-tab" data-workspace="facial" role="tab" aria-controls="facial-workspace">五官</button>
             <button id="rig-tab" data-workspace="rig" role="tab" aria-controls="rig-workspace">模型参数</button>
-            <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace">vtube.json</button>
+            <button id="vtube-tab" data-workspace="vtube" role="tab" aria-controls="vtube-workspace">VTuber 参数</button>
           </div>
           <div class="preview-effects" aria-label="预览效果">
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
@@ -306,9 +306,26 @@
           </section>
           <div id="rig-controls" hidden>
             <section class="panel">
-              <h3>参数分组</h3>
-              <p id="rig-simulation-note" hidden>物理输出实时跟随求解器。关闭「物理效果」可手调输出，或到<button class="text-button" id="rig-open-physics">物理页</button>模拟 physics.json 输入。</p>
-              <p class="muted">按头部九轴 / 身体九轴 / 五官 / 物理输出分类；点相邻参数间的 🔗 可合并为二维矩阵（自动记忆）。</p>
+              <details id="rig-mouse-map-bar" class="rig-category">
+                <summary>鼠标 2DOF <span id="rig-mouse-summary" class="muted"></span></summary>
+                <p class="muted">点 X 或 Y 依次单独绑定、反向、取消。单独绑定优先，取消后恢复信号随动。</p>
+                <div class="rig-mouse-actions">
+                  <button id="rig-mouse-preset-nine-axis" type="button" title="按当前面捕映射或可控轴启用九轴预设">九轴预设</button>
+                  <button id="rig-mouse-clear" type="button" disabled>清空绑定</button>
+                </div>
+                <div id="rig-body-flips" class="rig-mouse-actions" hidden>
+                  <button id="rig-body-x-flip" type="button" aria-pressed="false">身体 X 正绑</button>
+                  <button id="rig-body-z-flip" type="button" aria-pressed="false">身体 Z 正绑</button>
+                </div>
+                <label class="driver-row">未映射平滑<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
+                <label class="driver-row">灵敏度<input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
+              </details>
+              <details id="rig-signals" class="rig-category" hidden>
+                <summary></summary>
+                <div class="rig-category-body"></div>
+              </details>
+              <div id="rig-param-filter" role="group" aria-label="筛选模型参数"></div>
+              <p id="rig-simulation-note" hidden>物理输出由求解器驱动。关闭「物理效果」可手调，或到<button class="text-button" id="rig-open-physics">物理页</button>模拟输入。</p>
               <div id="rig-params-list"></div>
             </section>
             <section class="panel">
@@ -318,36 +335,11 @@
           </div>
         </div>
         <div id="vtube-workspace" role="tabpanel" aria-labelledby="vtube-tab" hidden>
-          <div class="panel-heading"><h2>vtube.json</h2><button id="rig-mouse-clear" class="text-button" type="button" disabled>清空勾选</button></div>
+          <div class="panel-heading"><h2>VTuber 参数</h2><button id="vtube-restore" class="text-button" type="button" disabled>还原映射</button></div>
           <section class="panel">
-            <p id="vtube-status" class="muted" role="status">打开含 Cubism v3 模型数据的项目后配置面补与鼠标 2DOF 映射</p>
+            <p class="muted" id="vtube-status" role="status">打开含面捕映射的模型后试调</p>
+            <div id="vtube-controls"></div>
           </section>
-          <div id="vtube-controls" hidden>
-            <section class="panel" id="rig-mouse-map-bar">
-              <div class="panel-heading">
-                <h3>鼠标 2DOF 预设与方向</h3>
-              </div>
-              <div class="rig-mouse-actions">
-                <button id="rig-mouse-preset-nine-axis" type="button" title="按当前模型 vtube.json 的九轴配置一键载入预设">九轴预设</button>
-              </div>
-              <div id="vtube-body-flips" class="rig-mouse-actions" hidden>
-                <button id="vtube-body-x-flip" type="button" aria-pressed="false">身体 X 正绑</button>
-                <button id="vtube-body-z-flip" type="button" aria-pressed="false">身体 Z 正绑</button>
-              </div>
-              <p id="rig-mouse-summary" class="muted">勾左栏「鼠标 2DOF 随动」开启追踪：未自定义勾选时默认使用九轴预设，勾选下方 X / Y 后使用自定义设置。</p>
-              <details id="rig-mouse-feel" class="compact">
-                <summary>手感参数（平滑 / 灵敏度）</summary>
-                <label class="driver-row">平滑度<input id="rig-mouse-smoothing" type="range" min="0" max="100" step="1" value="15"><output id="rig-mouse-smoothing-val">15</output></label>
-                <label class="driver-row">灵敏度<input id="rig-mouse-sensitivity" type="range" min="0.5" max="3" step="0.1" value="1"><output id="rig-mouse-sensitivity-val">1.0×</output></label>
-                <label class="toggle"><input id="rig-mouse-circular" type="checkbox" checked>圆形斜角限幅（对齐九轴手感）</label>
-              </details>
-            </section>
-            <section class="panel">
-              <h3>可配置输入参数</h3>
-              <p id="vtube-filter-note" class="muted">已自动过滤 physics.json 的物理输出参数，仅显示可接受外部输入的参数。</p>
-              <div id="vtube-params-list"></div>
-            </section>
-          </div>
         </div>
         <div id="projection-workspace" role="tabpanel" hidden>
           <div class="panel-heading"><h2>贴图投影</h2><span id="projection-count" class="muted"></span></div>

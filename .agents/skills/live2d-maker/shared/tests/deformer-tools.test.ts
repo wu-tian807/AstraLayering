@@ -6,8 +6,10 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
+import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
+import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
+import { trackingMap } from '../deformer/tracking.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
 import { createEditPhysicsTool, sampleMotion } from '../tools/edit_physics/index.ts';
 import { authorPhysics, type PhysicsContext } from '../tools/edit_physics/author.ts';
@@ -82,6 +84,44 @@ const pose = 'headXY_key_1', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
+
+test('inspect_paramaters reads current files after edits and distinguishes external controls from inherited targets', async t => {
+  const { context, taskRoot, step } = await fixture(t);
+  const snapshot = await readSnapshot(context);
+  snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
+    'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyDistance'].map(param);
+  const inspect = createInspectParametersTool(context);
+  await saveStepSnapshot(taskRoot, step, snapshot);
+  const first = await call(inspect, {});
+  assert.deepEqual(first.vtube, {});
+  assert.equal(first.position.length, 3);
+  const locked = createInspectParametersTool(context, ['ParamAngleY']);
+  assert.equal((await call(locked, { group: 'head' })).head.length, 2);
+  assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
+  assert.equal((await readRig(context)).revision, first.revision);
+
+  snapshot.vtube = trackingMap(snapshot.parameters);
+  await saveStepSnapshot(taskRoot, step, snapshot);
+  assert.deepEqual((await call(inspect, {})).vtube.FaceAngleX, ['ParamAngleX']);
+  const driven = seedBodyDrives(snapshot);
+  await saveStepSnapshot(taskRoot, step, driven);
+  const pending = await call(inspect, {});
+  assert.notEqual(pending.revision, first.revision);
+  assert.deepEqual(pending.vtube, {});
+  assert.equal(pending.inactive[0].reason, '物理输出');
+  assert.equal(pending.head[0].id, 'ParamHeadInputX');
+  assert.equal(pending.head[0].physicsInput, true);
+  assert.equal(pending.head.length, 3);
+  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'off' });
+  await saveStepSnapshot(taskRoot, step, driven);
+  const final = await call(inspect, {});
+  assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);
+  assert.deepEqual(final.position[0].vtube, ['FacePositionX']);
+  const routes = await call(inspect, { group: 'vtube' });
+  assert.equal(routes.head, undefined);
+  assert.deepEqual(routes.vtube.FaceAngleX[1].output, [30, -30]);
+  assert.equal(routes.vtube.FaceAngleX[1].smoothing, driven.vtube.ParameterSettings[1].Smoothing);
+});
 
 test('a shared cast follows both physics groups without double motion, even with a scoped edit', async t => {
   const { context } = await fixture(t);
@@ -615,7 +655,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -677,7 +717,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) {
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }

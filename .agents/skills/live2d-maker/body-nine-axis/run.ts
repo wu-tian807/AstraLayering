@@ -31,6 +31,7 @@ import { bodyNineAxisSteps, bodyStepFiles, bodyShadingStep, bodyPhysicsStep, bod
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
 import { createEditDeformerTool } from '../shared/tools/edit_deformer/index.ts';
+import { createInspectParametersTool } from '../shared/tools/inspect_paramaters/index.ts';
 import { createViewRigTool } from '../shared/tools/view_rig/index.ts';
 import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
 import { prepareBodyStage } from './physics-step.ts';
@@ -224,7 +225,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const guide = id === bodyTurnStep || id === bodyTiltStep ? 'draw_body_axis'
         : id === bodyDistanceStep ? 'draw_hip_line' : undefined;
       const tools = knowledge.tools('main', [...specific, ...(guide ? [createBodyGuideTool(context, guide)] : []), createInspectRigTool(context),
-        createViewRigTool(context), ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditFormTool(context), createEditDeformerTool(context)]),
+        createInspectParametersTool(context), createViewRigTool(context), ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditFormTool(context), createEditDeformerTool(context)]),
         createBitmapTool(directory, join(output, 'observations'))]);
       await withStepSession(id, agents => runContinuation({
         ...plan, signal: options.signal,
