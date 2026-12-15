@@ -233,6 +233,7 @@ test('表情差分 section 贯通全部差分并生成运行包', async t => {
     agents: { async run(agent: AgentTask) {
       artworkCalls++;
       assert.equal(agent.step, 'expressions_artwork');
+      assert.ok(agent.tools!.some(tool => tool.name === 'inspect_paramaters'));
       assert.ok(agent.prompt.includes('差分画稿'));
       await drawArtwork(task);
       return success;
@@ -252,6 +253,7 @@ test('表情差分 section 贯通全部差分并生成运行包', async t => {
   await runWorkflow({ name: 'demo', dir: root, step: 'step03_binding' }, { agents: { async run(agent: AgentTask) {
     calls++;
     assert.equal(agent.step, 'expressions_binding');
+    assert.ok(agent.tools!.some(tool => tool.name === 'inspect_paramaters'));
     assert.ok(agent.prompt.length > 0);
     assert.ok(agent.tools!.some(tool => tool.name === 'edit_form'));
     await authorAllPoses(task);

@@ -19,7 +19,7 @@ import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { SectionKrita, kritaRecordFile } from '../shared/krita/section-krita.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditFormTool, createViewRigTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { loadStepSnapshot, readStepForm } from '../shared/deformer/snapshot.js';
 import { openSnapshotStage, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
@@ -363,7 +363,7 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
       taskRoot: task, stepDir: step, kraPath: copied, krita: options.krita, upstream: draftSnapshot,
     };
     const provided = [
-      createInspectRigTool(context), createViewRigTool(context), createBitmapTool(task, observation),
+      createInspectRigTool(context), createInspectParametersTool(context), createViewRigTool(context), createBitmapTool(task, observation),
       ...(kritaTool ? [kritaTool] : []),
     ];
     // 未启动 Krita 的注入测试仍保留声明的工具名，便于检查提示与权限。
@@ -463,8 +463,8 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
     };
     const observation = join(stepDirectory(id), 'observations');
     const provided = [
-      createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context), createViewRigTool(context),
-      createBitmapTool(task, observation),
+      createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context),
+      createInspectParametersTool(context), createViewRigTool(context), createBitmapTool(task, observation),
     ];
     if (options.resume) await clearStepSession(sectionDir, id, 'resume');
     if (!dependencies.agents) {
