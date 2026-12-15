@@ -11,6 +11,7 @@ import { ProjectionPanel } from './projection-panel.js';
 import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
+import { ExpressionsPanel } from './expressions-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { createVTubeMapper, validateVTube } from './deformer/index.js';
@@ -32,7 +33,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'rig', 'vtube'];
+const workspaces = ['mask', 'lighting', 'physics', 'expressions', 'rig', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -55,7 +56,7 @@ const state = {
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, rig, motionPreview, layers;
+let surfaces, projections, rig, motionPreview, layers, expressionsPanel;
 let projectionEditing = false;
 let plan = presentationPlan({});
 const headVisibility = new HeadVisibility();
@@ -407,8 +408,10 @@ function sync() {
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
+  $('#expressions-workspace').hidden = state.workspace !== 'expressions';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
   $('#vtube-workspace').hidden = state.workspace !== 'vtube';
+  expressionsPanel?.syncButtons();
   syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
@@ -878,6 +881,7 @@ rig.onCustomMouseFollow = mode => {
   }
 };
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
+expressionsPanel = new ExpressionsPanel({ rig });
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
   shadowFailure = null;
@@ -997,6 +1001,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     ]);
     state.lightingEnabled = source.project?.previewMode !== 'mask';
   }
+  if (reset) expressionsPanel?.clear();
   state.source = source;
   state.workspace = workspace;
   surfaces.clear();
@@ -1025,6 +1030,7 @@ function closeDiscovery() {
   discovery.close();
   physics.clear();
   followInput.setVTube(null);
+  expressionsPanel?.clear();
   rig.clear();
 }
 $("#close-document").onclick = () => {
@@ -1122,7 +1128,24 @@ async function deliverModels(session, project) {
     return physics.load(project, snapshot, entry);
   }, snapshot);
 
-  await deliveries([vtubeTask, physicsTask]);
+  // 表情差分依赖同一模型快照；读取目录后由面板按参数可用性启用按钮。
+  const readExpressionDocs = async (entry) => entry?.available
+    ? consistentRead(async () => (await artifactResponse(project.folder, entry)).json()) : null;
+  const expressionsTask = session.update('expressions-docs', attach(project.expressions), async entry => {
+    const expressions = await readExpressionDocs(entry);
+    if (session.active && rig.snapshot === snapshot) {
+      if (!expressions) expressionsPanel.clear();
+      else {
+        const overview = project.expressionsOverview?.available
+          ? './studio-artifact?' + new URLSearchParams({ folder: project.folder, path: project.expressionsOverview.path, version: project.expressionsOverview.version })
+          : null;
+        expressionsPanel.load(expressions, overview, project.displayName || project.name);
+      }
+    }
+    return { expressions };
+  }, snapshot);
+
+  await deliveries([vtubeTask, physicsTask, expressionsTask]);
   if (controlsChanged && session.active && rig.snapshot === snapshot) rig.buildControls();
 }
 

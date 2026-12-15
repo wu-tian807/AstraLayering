@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/差分绑定.md"],
+    "tools": ["inspect_rig", "edit_deformer", "edit_form", "inspect_paramaters", "view_rig", "view_bitmap"]
+  }
+}

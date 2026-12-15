@@ -21,7 +21,7 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+|expressions\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json|expressions\.json|validation\.json|expressions-overview\.(?:svg|png))$/;
 
 export const isStudioPath = (path: string) => {
   const clean = posix.normalize(path.replace(/\\/g, '/'));
@@ -257,6 +257,15 @@ export async function studioProject(
     rigStepBindings[step] = step === selectedStep ? files.bindings : await file(shadowBindingsPath(directory, step));
     rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
+  // 表情差分是运行包附加产物，不改变模型快照；单独暴露给 Studio 面板。
+  const expressionStep = 'expressions/step04_verify';
+  const [expressions, overviewSvg, overviewPng] = await Promise.all([
+    file(posix.join(expressionStep, 'expressions.json')),
+    file(posix.join(expressionStep, 'expressions-overview.svg')),
+    file(posix.join(expressionStep, 'expressions-overview.png')),
+  ]);
+  const expressionsOverview = overviewPng.available ? overviewPng : overviewSvg;
+
   return {
     name,
     dir,
@@ -267,6 +276,9 @@ export async function studioProject(
     rigStepVersions,
     rigStepVTube,
     rigStepBindings,
+    expressions: describe(expressions),
+    expressionsOverview: describe(expressionsOverview),
+    expressionsStep: expressionStep,
     rigDocument,
     physics: describe(physics),
     vtube: describe(vtube),

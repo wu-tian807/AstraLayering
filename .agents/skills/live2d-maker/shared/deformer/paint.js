@@ -14,7 +14,9 @@ export function paintStack(layers, byId, overrides) {
     for (const l of siblings.get(parent) ?? []) {
       const alpha = inherit || l.alphaInherit;
       if (l.nodeType === 'grouplayer') {
-        if (!l.visible || !l.opacity) continue;
+        // The evaluator already folds inherited visibility into each paint layer.
+        // A keyed replacement can be visible inside an otherwise hidden group.
+        if (!l.opacity) continue;
         if (l.passThrough) {
           nodes.push(...visit(l.uuid, opacity * l.opacity, alpha));
           continue;

@@ -18,7 +18,7 @@ export function resolveRunsDirectory(dir = runsDirectory): string {
 export const sectionIds = ['part-layering', 'raster-layering', 'clothing-part-layering', 'clothing-raster-layering', 'character-assembly', 'shadow', 'normal-depth', 'nine-axis'] as const;
 export type SectionId = typeof sectionIds[number];
 
-export type WorkflowSectionId = SectionId | 'body-nine-axis' | 'facial-rig';
+export type WorkflowSectionId = SectionId | 'body-nine-axis' | 'facial-rig' | 'expressions';
 export type SectionDependency<T extends string = SectionId> = { id: T; prepared?: true };
 export type WorkflowSectionNode = {
   id: WorkflowSectionId;
@@ -43,6 +43,7 @@ export const workflowGraph: readonly WorkflowSectionNode[] = [
   ...sectionIds.map(id => ({ id, dependsOn: sectionDependencies[id], orchestrated: true })),
   { id: 'body-nine-axis', dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
   { id: 'facial-rig', dependsOn: [{ id: 'nine-axis' }], orchestrated: false },
+  { id: 'expressions', dependsOn: [{ id: 'facial-rig' }], orchestrated: false },
 ];
 
 export function taskDirectory(name: string, root = runsDirectory): string {

@@ -23,7 +23,7 @@ import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
-  facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
+  facialTongueAuthored, facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
   seedFacialBrows, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
@@ -404,6 +404,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           return Object.keys(group?.poses ?? {}).filter(name => name !== 'rest' && Object.keys(group!.poses[name] ?? {}).length > 0);
         });
         if (!authoredPoses.length) throw Error(`${config.title}尚未写入任何关键形`);
+        if (id === 'step03_mouth' && manifest.tongue && !facialTongueAuthored(snapshot)) {
+          throw Error('请用 ParamTongue 制作外舌形变，配合口内舌显隐并检查闭口复位');
+        }
         await writeAtomic(reportPath, JSON.stringify({ stage: config.stage, authoredPoses }, null, 2) + '\n');
         return;
       }
@@ -646,8 +649,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             ? '基础眼、眉、嘴部件齐全。'
             : `缺失基础部件（需按拆分先验补绘并摆入 KRA）：${manifest.audit.missing.map(item =>
               `${item.region}${item.side ? `/${item.side}` : ''}/${item.part}${item.replacedBySpecial ? '（被特殊符号替代）' : ''}`).join('、')}。`;
+          const tongueLine = manifest.tongue
+            ? `原舌 ${manifest.tongue.source} 与外舌副本 ${manifest.tongue.outer} 已登记，外舌默认隐藏并位于口腔蒙版外、下唇上方。`
+            : '未找到原舌素材，吐舌不可用；普通五官可继续制作。';
           await writeAtomic(join(stepDirectory(id), 'notes.md'),
-            `# 五官参数准备（旧版占位）\n\n- 已继承上游画稿与累计快照，补齐旧版眼/眉/笑眼参数与空绑定，候选图层见 facial_parts_manifest.json。\n- 非基础特殊表情图案（已在 KRA 关掉默认开关，留待后续特殊表情篇）：${hiddenList}。\n- 基础五官完整性检查：${auditLine}\n`);
+            `# 五官参数准备（旧版占位）\n\n- 已继承上游画稿与累计快照，补齐旧版眼/眉/笑眼参数与空绑定，候选图层见 facial_parts_manifest.json。\n- 非基础特殊表情图案（已在 KRA 关掉默认开关，留待后续特殊表情篇）：${hiddenList}。\n- 基础五官完整性检查：${auditLine}\n- 吐舌检查：${tongueLine}\n`);
           await checkDeliveries(task, stepPath(id), id);
           summary = 'facial-rig/step91_legacy-preparation 已完成：五官参数与空绑定';
         };
@@ -671,6 +677,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const plans = facialBindingsForStage('all', facialMouthRest(snapshot));
             for (const plan of plans) {
               if (plan.id === 'eye-ball-y' || plan.id === 'eye-r-smile') continue;
+              if (plan.id === 'mouth-tongue' && !manifest.tongue) continue;
               const candidates = plan.stage === 'mouth' ? mouth : plan.stage === 'brows' ? manifest.groups.brow : eye;
               const side = plan.id === 'eye-l-open' ? 'left' : plan.id === 'eye-r-open' ? 'right' : undefined;
               const ids = new Set(candidates.filter(layer => !side || !layer.side || layer.side === side).map(layer => layer.uuid));
@@ -685,7 +692,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const errors = report.diagnostics.filter(item => item.severity === 'error');
           if (errors.length) throw Error(errors.map(item => item.message).join('\n'));
           await checkDeliveries(task, stepPath(id), id);
-          summary = 'facial-rig/step06_verify 已完成：五官验收记录';
+          summary = 'facial-rig/step95_legacy-verify 已完成：五官验收记录';
         };
       }
       const config = agentSteps[id];

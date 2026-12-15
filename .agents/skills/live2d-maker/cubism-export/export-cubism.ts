@@ -12,6 +12,7 @@ import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
 import type { VTubeDocument } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
+import { registerRuntime } from '../expressions/export.ts';
 
 export type CubismOptions = { name: string; dir?: string; format: Format; deformerMode: Mode;
   keepNativeRanges?: boolean; krita?: string };
@@ -65,6 +66,10 @@ async function inspect(root: string, run: TaskRun, options: CubismOptions) {
   const sources = await readCubismSources(root, run);
   const draft = await buildCubismIR(sources, options.deformerMode, Boolean(options.keepNativeRanges));
   if (options.format === 'moc3') lowerModelForMoc3V5(draft.model);
+  if (options.format === 'cmo3' && sources.expressionsRuntime) {
+    draft.diagnostics.push({ severity: 'blocker', code: 'EXPRESSIONS_CMO3',
+      message: 'cmo3 工程无法包含 exp3 表情文件，请选择 moc3 运行包' });
+  }
   const result = draft.diagnostics.some(item => item.severity === 'blocker') ? undefined : await runCubismWasm({
     operation: 'inspect', format: options.format, name: options.name, model: draft.model,
   });
@@ -182,13 +187,21 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const groups = Array.isArray(metadata.Groups) ? metadata.Groups : [];
     groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
     if (groups.length) metadata.Groups = groups;
+    // 表情差分随运行包注册；热键与本工作台配置写入扩展元数据。
+    if (sources.expressionsRuntime) {
+      registerRuntime(metadata, sources.expressionsRuntime);
+      for (const [path, document] of Object.entries(sources.expressionsRuntime.files)) {
+        files[path] = Buffer.from(JSON.stringify(document, null, 2));
+      }
+    }
     for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
     const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
       ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
     files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
     if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
-    if (ir.vtube) {
-      const vts = runtimeVtube(options.name, ir.vtube, Boolean(ir.physics));
+    const vtube = sources.expressionsRuntime?.vtube ?? ir.vtube;
+    if (vtube) {
+      const vts = runtimeVtube(options.name, vtube, Boolean(ir.physics));
       files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
     }
     files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));

@@ -18,6 +18,8 @@ type Declaration = {
   artwork?: string;
   /** Start a local copy of the shadow bindings together with the artwork. */
   shadows?: boolean;
+  /** Allow this step's new forms to animate targets already used by upstream forms. */
+  sharedTargets?: boolean;
 };
 
 export type SnapshotStage = {
@@ -30,6 +32,7 @@ export type SnapshotStage = {
   required: readonly OptionalTable[];
   artwork?: string;
   shadowPath?: string;
+  sharedTargets?: boolean;
 };
 
 // Declare only the changes at each boundary. Neither a gap in step numbering
@@ -40,7 +43,7 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
   const sources = new Map(predecessor?.sources), required = new Set(predecessor?.required);
   let previous = predecessor;
   const rules: readonly Declaration[] = declarations;
-  for (const { id, forms = {}, blendForm, writes = [], artwork, shadows } of rules) {
+  for (const { id, forms = {}, blendForm, writes = [], artwork, shadows, sharedTargets } of rules) {
     if ([section, id, ...(artwork ? [artwork] : [])].some(value => value.includes('\\') ||
         value.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
       throw Error('Invalid snapshot path: ' + id);
@@ -65,7 +68,7 @@ export function defineSnapshotChain<const T extends readonly Declaration[]>(sect
     }
     previous = { path, previous, blendForm: localBlend, sources: new Map(sources), writableForms: [...groups],
       writes, required: [...required], shadowPath: shadows ? posix.join(path, 'shadows.json') : previous?.shadowPath,
-      artwork: artwork ? posix.join(path, artwork) : previous?.artwork };
+      artwork: artwork ? posix.join(path, artwork) : previous?.artwork, ...(sharedTargets ? { sharedTargets: true } : {}) };
     stages.set(id, previous);
   }
   return {
@@ -222,5 +225,6 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   } : next;
   const upstream = { ...base, parameters: { ...base.parameters, bindings: retained }, forms: protectedForms };
   assertStepPolicy(upstream, inherited, { protectedBindingIds: retained.map(binding => binding.id),
-    protectedFormSources: [...protectedForms.keys()], protectedTargetIds: [...targets] });
+    protectedFormSources: [...protectedForms.keys()], protectedTargetIds: [...targets],
+    allowedNewFormSources: stage.writableForms, allowNewFormSourcesOnProtectedTargets: stage.sharedTargets === true });
 }

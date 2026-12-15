@@ -1315,6 +1315,10 @@ dialog select {
   background: #6b4530;
   border-color: #d9956a;
 }
+.expression-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.expression-button { padding: 5px 9px; border-radius: 5px; font-size: 12px; }
+.expression-button[disabled] { opacity: .45; cursor: not-allowed; }
+.expression-button[aria-pressed="true"] { outline: 2px solid var(--accent, #2a8a78); }
 .chip-vtube[data-following] { color: #c3ddff; background: #284363; }
 .rig-signal-override { font-size: 11px; color: #ffbc7a; overflow-wrap: anywhere; }
 .rig-signal-override:empty { display: none; }

@@ -14,11 +14,11 @@ async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-test('facial parameter groups cover the 14 standard parameters exactly once', () => {
+test('facial parameter groups cover the 15 standard parameters exactly once', () => {
   assert.deepEqual([...FACE_PARAM_IDS].sort(), [
     'ParamBrowLAngle', 'ParamBrowLForm', 'ParamBrowLY', 'ParamBrowRAngle', 'ParamBrowRForm', 'ParamBrowRY',
     'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeLSmile', 'ParamEyeLOpen',
-    'ParamEyeRSmile', 'ParamEyeROpen', 'ParamMouthForm', 'ParamMouthOpenY',
+    'ParamEyeRSmile', 'ParamEyeROpen', 'ParamMouthForm', 'ParamMouthOpenY', 'ParamTongue',
   ].sort());
   const grouped = FACE_PARAM_GROUPS.flatMap(group => group.ids);
   assert.equal(new Set(grouped).size, grouped.length, '参数不能重复出现在多个分组');
@@ -30,7 +30,7 @@ async function makeFacialStudioFixture(t: test.TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
   const project = join(dir, 'facial-demo');
-  const rigStep = join(project, 'facial-rig', 'step06_verify');
+  const rigStep = join(project, 'facial-rig', 'step08_verify');
   await mkdir(join(rigStep, 'forms'), { recursive: true });
   await mkdir(join(rigStep, 'layers'), { recursive: true });
   await writeFile(join(project, 'run.json'), JSON.stringify({ version: 1, status: 'ready', sections: {} }));
@@ -68,6 +68,7 @@ async function makeFacialStudioFixture(t: test.TestContext) {
     ['ParamBrowLAngle', '左眉角度', -1, 1, 0], ['ParamBrowRAngle', '右眉角度', -1, 1, 0],
     ['ParamBrowLForm', '左眉形状', -1, 1, 0], ['ParamBrowRForm', '右眉形状', -1, 1, 0],
     ['ParamMouthOpenY', '嘴部开合', 0, 1, 0], ['ParamMouthForm', '嘴部形状', -1, 1, 0],
+    ['ParamTongue', '吐舌', 0, 1, 0],
     ['ParamEyeLSmile', '左眼微笑', 0, 1, 0], ['ParamEyeRSmile', '右眼微笑', 0, 1, 0],
   ];
   await writeFile(join(rigStep, 'parameters.json'), JSON.stringify({

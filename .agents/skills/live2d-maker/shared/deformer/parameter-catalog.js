@@ -12,6 +12,7 @@ const face = [
   { section: 'brows', id: 'ParamBrowLForm', name: '左眉形状', min: -1, max: 1, default: 0 },
   { section: 'brows', id: 'ParamBrowRForm', name: '右眉形状', min: -1, max: 1, default: 0 },
   { section: 'mouth', id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0 },
+  { section: 'mouth', id: 'ParamTongue', name: '吐舌', min: 0, max: 1, default: 0 },
   { section: 'mouth', id: 'ParamMouthForm', name: '嘴部形状', min: -1, max: 1, default: 0 },
   { section: 'eyes', id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
   { section: 'eyes', id: 'ParamEyeRSmile', name: '右眼微笑', min: 0, max: 1, default: 0 },

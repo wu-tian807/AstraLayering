@@ -1,0 +1,14 @@
+{
+  "main": {
+    "initial": [
+      "prompts/差分画稿.md"
+    ],
+    "tools": [
+      "krita",
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig",
+      "view_bitmap"
+    ]
+  }
+}

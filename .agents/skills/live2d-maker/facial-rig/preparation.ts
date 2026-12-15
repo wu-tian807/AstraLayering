@@ -9,16 +9,20 @@ import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot } from '../shar
 import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
 import { shadowBindingsPath } from '../nine-axis/angle-artwork.ts';
 import {
-  facialSpecialSpecs, seedFacialRig, type FacialSpecialKind,
+  facialSpecialSpecs, facialTongueLayers, seedFacialRig, type FacialSpecialKind,
 } from '../shared/facial-rig.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath, safeTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
+import { outerTongueIssues, syncTongueParents } from './tongue.ts';
 
 /** step01_artwork 复制到本步骤目录的独立五官画稿文件名。 */
 export const facialArtworkKraName = 'character-facial.kra';
 
-/** 上游工程记录，写入 step01_artwork 与 step02_preparation 的 source.json。 */
+/** 原舌与外舌副本的稳定 UUID 记录。 */
+export type FacialTongueRecord = { source: string; outer: string };
+
+/** 上游工程记录，写入 step01_artwork、step02_clean-overlays 与 step03_preparation 的 source.json。 */
 export type FacialSource = {
   version: 1;
   step: string;
@@ -31,6 +35,8 @@ export type FacialSource = {
   inputVersion?: string;
   artworkVersion?: string;
   mouthRest?: number;
+  /** 稳定的原舌与外舌副本 UUID；缺少可用原舌时省略。 */
+  tongue?: FacialTongueRecord;
   canvas: [number, number];
   preparedAt: string;
 };
@@ -95,6 +101,8 @@ export type FacialPartsManifest = {
     special: FacialSpecialCandidate[];
   };
   audit: FacialPartsAudit;
+  /** 稳定的原舌与外舌副本 UUID；缺少可用原舌时省略。 */
+  tongue?: FacialTongueRecord;
 };
 
 /** 由图层父子关系还原可读路径。 */
@@ -307,7 +315,7 @@ export async function currentFacialVerification(taskRoot: string, step: string):
   }
 }
 
-async function artworkVersion(taskRoot: string, document: string): Promise<string> {
+export async function artworkVersion(taskRoot: string, document: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(await safeTaskPath(taskRoot, document))) hash.update(chunk);
   return hash.digest('hex');
@@ -342,7 +350,7 @@ export async function readFacialSnapshot(taskRoot: string, step: string,
   return { snapshot, document };
 }
 
-/** 读取步骤记录的 KRA 来源；优先读取 step02_preparation，再回退 step01_artwork 或旧版 step01_preparation。 */
+/** 读取步骤记录的 KRA 来源；优先读取 step03_preparation，再回退 step02_clean-overlays、step01_artwork 或旧版 step01_preparation。 */
 export async function facialDocument(taskRoot: string): Promise<string | undefined> {
   return (await facialSource(taskRoot))?.document;
 }
@@ -373,9 +381,39 @@ export async function facialSource(taskRoot: string): Promise<FacialSource | und
 }
 
 /**
+ * 读取原舌与外舌副本记录；两者都存在时返回稳定 UUID。
+ * @param layers 当前画稿图层
+ * @returns 舌层 UUID 记录或 undefined
+ */
+function tongueRecord(layers: readonly KraLayerSnapshot[]): FacialTongueRecord | undefined {
+  const { source, outer } = facialTongueLayers(layers);
+  return source && outer ? { source: source.uuid, outer: outer.uuid } : undefined;
+}
+
+/**
+ * 为步骤生成完整候选清单与舌层记录。
+ * @param step 上游步骤标识
+ * @param canvas 画布尺寸
+ * @param layers 当前画稿图层
+ * @param deformers 当前变形器树
+ */
+function facialManifest(step: string, canvas: readonly [number, number], layers: readonly KraLayerSnapshot[],
+  deformers: StepSnapshot['deformers']): FacialPartsManifest {
+  const groups = facialCandidates(layers, deformers);
+  const tongue = tongueRecord(layers);
+  return {
+    version: 1, step, canvas: [canvas[0], canvas[1]],
+    groups,
+    audit: auditFacialParts(groups),
+    ...(tongue ? { tongue } : {}),
+  };
+}
+
+/**
  * KRA 准备/清理类步骤的共用逻辑（step01_artwork 与 step02_clean-overlays 复用）：
  * - 通过 inheritStepSnapshot 自动继承前驱的 deformers/parameters/physics/vtube（原址引用上游 forms，不新增参数）；
  * - 复制前驱 KRA 为本步 character-facial.kra，并成对复制 shadows.json（续跑保留已编辑副本）；
+ * - step02 核对口腔蒙版外、下唇上方的外舌默认隐藏；
  * - 输出本步 source.json 与 facial_parts_manifest.json。
  */
 export async function prepareFacialKraStage(
@@ -412,13 +450,8 @@ export async function prepareFacialKraStage(
     : await inheritStepSnapshot(taskRoot, predecessorStep, predecessor);
   const { canvas, layers } = parseKraCatalog(await readFile(targetKra));
   const snapshot: StepSnapshot = { ...inherited, canvas: [...canvas] as [number, number], layers };
-  const groups = facialCandidates(layers, snapshot.deformers);
-  const manifest: FacialPartsManifest = {
-    version: 1, step: options.upstreamStep ?? prevSource?.step ?? predecessorStep,
-    canvas: [...canvas] as [number, number],
-    groups,
-    audit: auditFacialParts(groups),
-  };
+  syncTongueParents(snapshot);
+  const manifest = facialManifest(options.upstreamStep ?? prevSource?.step ?? predecessorStep, canvas, layers, snapshot.deformers);
   const saved = await readSourceFile(join(targetDir, 'source.json'));
   const inputVersion = await stepContentVersion(taskRoot, predecessorStep, predecessorDoc);
   const source: FacialSource = {
@@ -429,6 +462,7 @@ export async function prepareFacialKraStage(
     ...(shadows ? { shadows } : {}),
     inputVersion,
     artworkVersion: await artworkVersion(taskRoot, document),
+    ...(manifest.tongue ? { tongue: manifest.tongue } : {}),
     canvas: [...canvas] as [number, number],
     preparedAt: saved?.inputVersion === inputVersion ? saved.preparedAt : new Date().toISOString(),
   };
@@ -443,7 +477,7 @@ export async function prepareFacialArtwork(taskRoot: string, stepDir: string, up
   return prepareFacialKraStage(taskRoot, stepDir, upstreamStep, { upstreamStep });
 }
 
-/** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json 供 Krita agent 关掉非基础特殊图案开关。 */
+/** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json，并登记已有外舌。 */
 export async function prepareFacialCleanOverlays(taskRoot: string, stepDir: string, artworkStep = 'facial-rig/step01_artwork') {
   return prepareFacialKraStage(taskRoot, stepDir, artworkStep);
 }
@@ -458,17 +492,19 @@ export async function finalizeFacialArtwork(taskRoot: string, stepDir: string): 
   const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
   if (!saved) throw Error(`缺少 ${stepDir}/source.json`);
   const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, saved.document);
-  const groups = facialCandidates(snapshot.layers, snapshot.deformers);
-  const manifest: FacialPartsManifest = {
-    version: 1, step: saved.step, canvas: [...snapshot.canvas] as [number, number],
-    groups,
-    audit: auditFacialParts(groups),
-  };
+  syncTongueParents(snapshot);
+  const issues = posix.basename(stepDir.replace(/\\/g, '/')) === 'step02_clean-overlays'
+    ? outerTongueIssues(snapshot.layers, snapshot.deformers) : [];
+  if (issues.length) throw Error(`外舌副本检查失败：${issues.join('；')}`);
+  const manifest = facialManifest(saved.step, snapshot.canvas, snapshot.layers, snapshot.deformers);
   const source: FacialSource = {
     ...saved,
     artworkVersion: await artworkVersion(taskRoot, saved.document),
+    ...(manifest.tongue ? { tongue: manifest.tongue } : {}),
     canvas: [...snapshot.canvas] as [number, number],
   };
+  if (!manifest.tongue) delete source.tongue;
+  await saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms: [] });
   await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
   await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return { source, manifest };
@@ -508,7 +544,8 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   const { snapshot: upstream, document: resolvedDocument } = await readFacialSnapshot(taskRoot, predecessorStep, documentOverride);
   const upstreamDocument = artworkStep?.step === upstreamStep ? (artworkStep.upstreamDocument ?? resolvedDocument) : resolvedDocument;
   const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
-  const mouthRest = options.mouthRest ?? saved?.mouthRest ?? 0;
+  const mouthRest = options.mouthRest ?? upstream.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default
+    ?? saved?.mouthRest ?? 0;
   // Root-local forms have no task-relative step owner. Keep those embedded.
   const inherited = predecessorStep === '.' ? upstream : await inheritStepSnapshot(taskRoot, predecessorStep, upstream);
   const baseSeeded = seedFacialRig(inherited, mouthRest);
@@ -535,6 +572,10 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
     audit = auditFacialParts(groups);
   }
   const seeded = layers === baseSeeded.layers ? baseSeeded : { ...baseSeeded, layers: [...layers] };
+  const pair = syncTongueParents(seeded);
+  groups = facialCandidates(layers, seeded.deformers);
+  audit = auditFacialParts(groups);
+  const tongue = pair.source && pair.outer ? { source: pair.source.uuid, outer: pair.outer.uuid } : undefined;
   const inputVersion = await stepContentVersion(taskRoot, upstreamStep, document);
   if (!saved && await hasFile(join(taskRoot, stepDir, 'parameters.json')) && await hasFile(join(taskRoot, stepDir, 'deformers.json'))) {
     const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, document);
@@ -547,13 +588,14 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
     version: 1, step: upstreamStep, document, upstreamDocument,
     ...(artworkStep?.shadows ? { shadows: artworkStep.shadows } : {}),
     inputVersion, artworkVersion: await artworkVersion(taskRoot, document),
-    mouthRest, canvas: [...seeded.canvas] as [number, number],
+    mouthRest, ...(tongue ? { tongue } : {}), canvas: [...seeded.canvas] as [number, number],
     preparedAt: saved?.inputVersion === inputVersion ? saved.preparedAt : new Date().toISOString(),
   };
   const manifest: FacialPartsManifest = {
     version: 1, step: upstreamStep, canvas: [...seeded.canvas] as [number, number],
     groups,
     audit,
+    ...(tongue ? { tongue } : {}),
   };
   // Persist provenance first so a partial snapshot can be reconstructed on restart.
   await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');

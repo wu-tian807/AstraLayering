@@ -1225,6 +1225,12 @@ export class RigPanel {
     if (Object.keys(patch).length) this.setManualParams(patch, true);
   }
 
+  setExpressionParams(patch) {
+    this.expressionParams = patch;
+    this.syncControlValues();
+    this.requestDraw?.();
+  }
+
   effectiveParams() {
     const out = { ...this.baseParams };
     if (this.following && this.mappedParams) {
@@ -1243,6 +1249,7 @@ export class RigPanel {
       }
     }
     this.physics?.preview?.apply(out);
+    Object.assign(out, this.expressionParams);
     return this.headVisibility?.constrainPose(out) ?? out;
   }
 

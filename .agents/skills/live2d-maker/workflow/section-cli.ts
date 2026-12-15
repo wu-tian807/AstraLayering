@@ -78,7 +78,7 @@ export async function runSectionCommand(
           if (options.size !== '1K') {
             await ensureUpscayl({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }
-          if (sectionId(id) === 'nine-axis' && needsNineAxisFFmpeg(options)) {
+          if (id === 'nine-axis' && needsNineAxisFFmpeg(options)) {
             await prepareFFmpeg({ signal: controller.signal, report: event => taskLog.preparation('standalone', event) });
           }
         }

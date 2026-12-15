@@ -1,5 +1,5 @@
 import { facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
-import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
+import { createFormGroup, resolveGroup, validateSnapshot } from './deformer/mutate.js';
 import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
 
 /** 五官绑定的独立 section 标识。 */
@@ -80,6 +80,105 @@ function signedAxis(parameterId: string, keys: readonly number[]): BindingAxis {
 const openAxis = (id: string) => signedAxis(id, [0, 1]);
 const signed3 = (id: string) => signedAxis(id, [-1, 0, 1]);
 
+/** 吐舌绑定的嘴部开合取样键；包含验收对照的 0、0.25、0.5、0.7、1 与模型中性开度。 */
+export function facialTongueOpenKeys(mouthRest = 0): number[] {
+  const keys = new Set([0, 0.25, 0.5, 0.7, 1]);
+  if (Number.isFinite(mouthRest) && mouthRest >= 0 && mouthRest <= 1) keys.add(mouthRest);
+  return [...keys].sort((a, b) => a - b);
+}
+
+/** 把开合数值转换为稳定的姿势名片段。 */
+function tongueOpenTag(open: number): string {
+  return String(open).replace('.', '_');
+}
+
+/**
+ * 生成吐舌与嘴部开合的联合关键形定义。
+ * 舌面强度 0 或闭口时映射到 rest，其余组合各对应一个需要实际制作的姿势。
+ * @param mouthRest 原画中性嘴部开合
+ * @returns 吐舌绑定契约
+ */
+export function facialTongueBinding(mouthRest = 0): FacialBindingPlan {
+  const tongueKeys = [0, 0.5, 1];
+  const openKeys = facialTongueOpenKeys(mouthRest);
+  const keyforms: Record<string, string> = {};
+  const poses: string[] = [];
+  for (const [ti, tongue] of tongueKeys.entries()) {
+    for (const [oi, open] of openKeys.entries()) {
+      if (tongue === 0 || open === 0) {
+        keyforms[`${ti},${oi}`] = 'rest';
+        continue;
+      }
+      const pose = `mouth-tongue-${tongue === 0.5 ? 'half' : 'full'}-${tongueOpenTag(open)}`;
+      keyforms[`${ti},${oi}`] = pose;
+      poses.push(pose);
+    }
+  }
+  return {
+    id: 'mouth-tongue', label: '吐舌与嘴部开合', source: facialFormGroups.mouth, stage: 'mouth',
+    axes: [signedAxis('ParamTongue', tongueKeys), signedAxis('ParamMouthOpenY', openKeys)],
+    keyforms, poses,
+  };
+}
+
+/** 原舌与外舌副本层识别：名称精确匹配原舌，外舌副本单独命名。 */
+const sourceTongueName = /(?:^|[\\/])(?:tongue|舌头|舌)$/i;
+const outerTongueName = /(?:^|[\\/])(?:tongue[ _-]?out(?:er)?|外舌头?|吐舌)$/i;
+
+/**
+ * 从图层目录识别五官原舌与外舌副本。
+ * @param layers 当前累计快照或画稿解析出的图层
+ * @returns 找到的原舌与外舌副本图层
+ */
+export function facialTongueLayers<L extends { uuid: string; name: string; nodeType: string }>(
+  layers: readonly L[],
+): { source?: L; outer?: L } {
+  const paint = layers.filter(layer => layer.nodeType === 'paintlayer');
+  const source = paint.find(layer => sourceTongueName.test(layer.name) && !outerTongueName.test(layer.name));
+  const outer = paint.find(layer => /(?:^|[\\/])(?:tongue[ _-]?out|外舌头?|吐舌)$/i.test(layer.name))
+    ?? paint.find(layer => outerTongueName.test(layer.name));
+  return { ...(source ? { source } : {}), ...(outer ? { outer } : {}) };
+}
+
+/**
+ * 判断五官吐舌绑定是否已经制作可用的原舌与外舌关键形。
+ * @param snapshot 表情继承的累计快照
+ * @returns 参数、绑定与关键形是否齐备
+ */
+export function facialTongueAuthored(snapshot: StepSnapshot): boolean {
+  const binding = snapshot.parameters.bindings.find(entry => entry.id === 'mouth-tongue'
+    || entry.axes.some(axis => axis.parameterId === 'ParamTongue'));
+  if (!binding) return false;
+  const tongueAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamTongue');
+  const openAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamMouthOpenY');
+  if (tongueAxis < 0 || openAxis < 0) return false;
+  const { source, outer } = facialTongueLayers(snapshot.layers);
+  if (!source || !outer) return false;
+  const group = resolveGroup(snapshot.forms, binding.source);
+  const poses = new Set<string>();
+  for (const [slot, pose] of Object.entries(binding.keyforms)) {
+    const indices = slot.split(',').map(Number);
+    const tongue = binding.axes[tongueAxis].keys[indices[tongueAxis]];
+    if (!(tongue > 0) || !(binding.axes[openAxis].keys[indices[openAxis]] > 0)) {
+      if (pose !== 'rest') return false;
+      continue;
+    }
+    if (pose === 'rest') return false;
+    poses.add(pose);
+  }
+  if (!poses.size) return false;
+  return [...poses].every(pose => {
+    const targets = group.poses[pose];
+    const inner = targets?.[source.uuid], outside = targets?.[outer.uuid];
+    return Boolean(outside?.points?.length && outside.visible && outside.opacity !== 0 && (inner?.visible === false || inner?.opacity === 0));
+  });
+}
+
+/** 判断图层是否为原舌或外舌副本，供表情阶段排除重复舌形变。 */
+export function isFacialTongueLayerName(name: string): boolean {
+  return sourceTongueName.test(name) || outerTongueName.test(name);
+}
+
 /** 4×4 精细二维嘴形的标准横轴（嘴形）与纵轴（开合）关键点。 */
 export const facialMouthFormKeys = [-1, -0.35, 0, 1] as const;
 export const facialMouthOpenBaseKeys = [0, 0.25, 0.6, 1] as const;
@@ -127,7 +226,7 @@ function buildMouthPlan(mouthRest: number): FacialBindingPlan {
   };
 }
 
-/** 首版与第二阶段共 14 个参数；每个参数只由一条 blend 绑定驱动。 */
+/** 五官共 15 个参数，嘴部开合同时参与口型和吐舌绑定。 */
 export const facialBindingPlans: readonly FacialBindingPlan[] = [
   {
     id: 'eye-l-open', label: '左眼开合', source: facialFormGroups.eyeLeft, stage: 'eyes',
@@ -190,6 +289,7 @@ export const facialBindingPlans: readonly FacialBindingPlan[] = [
     poses: ['brow-r-frown', 'brow-r-arch'],
   },
   buildMouthPlan(0),
+  facialTongueBinding(0),
   {
     id: 'eye-l-smile', label: '左眼微笑', source: facialFormGroups.eyeLeft, stage: 'smile',
     axes: [openAxis('ParamEyeLSmile')],
@@ -209,10 +309,17 @@ export function facialMouthRest(snapshot: StepSnapshot): number {
   return snapshot.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default ?? 0;
 }
 
+/**
+ * 按原画中性开度展开嘴部绑定。
+ * 嘴形绑定补出中性行，吐舌绑定按同一开度重新生成联合关键形。
+ * @param mouthRest 原画中性嘴部开合
+ * @returns 含嘴部动态键位的全部五官绑定
+ */
 function plansWithMouthRest(mouthRest: number): readonly FacialBindingPlan[] {
   if (mouthRest === 0) return facialBindingPlans;
   const mouthPlan = buildMouthPlan(mouthRest);
-  return facialBindingPlans.map(plan => plan.stage === 'mouth' ? mouthPlan : plan);
+  return facialBindingPlans.map(plan => plan.id === 'mouth-tongue' ? facialTongueBinding(mouthRest)
+    : plan.id === 'mouth-shape' ? mouthPlan : plan);
 }
 
 export function facialBindingsForStage(stage: FacialRigStage, mouthRest = 0): readonly FacialBindingPlan[] {
@@ -257,7 +364,8 @@ export function facialParameterBindings(parameterId: string): readonly FacialBin
  */
 export function seedFacialMouth(upstream: StepSnapshot, mouthRest = facialMouthRest(upstream)): StepSnapshot {
   const mouthPlan = buildMouthPlan(mouthRest);
-  const mouthParamIds = new Set(['ParamMouthOpenY', 'ParamMouthForm']);
+  const tonguePlan = facialTongueBinding(mouthRest);
+  const mouthParamIds = new Set(facialParametersForStage('mouth'));
   const existingSpecs = new Map(upstream.parameters.parameters.map(spec => [spec.id, spec]));
   const addedSpecs: ParameterSpec[] = [];
   for (const template of facialParameterSpecs) {
@@ -273,11 +381,12 @@ export function seedFacialMouth(upstream: StepSnapshot, mouthRest = facialMouthR
     addedSpecs.push({ id: spec.id, name: spec.name, min: spec.min, max: spec.max, default: spec.default });
   }
   const forms = new Map(upstream.forms);
+  const poseNames = [...mouthPlan.poses, ...tonguePlan.poses];
   const existingGroup = forms.get(mouthPlan.source);
   if (existingGroup) {
     const poses = { ...existingGroup.poses };
     let changed = false;
-    for (const pose of mouthPlan.poses) {
+    for (const pose of poseNames) {
       if (Object.hasOwn(poses, pose)) continue;
       poses[pose] = {};
       changed = true;
@@ -285,16 +394,17 @@ export function seedFacialMouth(upstream: StepSnapshot, mouthRest = facialMouthR
     if (changed) forms.set(mouthPlan.source, createFormGroup(existingGroup.id, poses));
   } else {
     forms.set(mouthPlan.source, createFormGroup(mouthPlan.source,
-      Object.fromEntries(mouthPlan.poses.map(pose => [pose, {}]))));
+      Object.fromEntries(poseNames.map(pose => [pose, {}]))));
   }
   const bindings: ParameterBinding[] = [...upstream.parameters.bindings];
-  if (!bindings.some(binding => binding.id === mouthPlan.id)) {
+  for (const plan of [mouthPlan, tonguePlan]) {
+    if (bindings.some(binding => binding.id === plan.id)) continue;
     bindings.push({
-      id: mouthPlan.id,
-      source: mouthPlan.source,
+      id: plan.id,
+      source: plan.source,
       mode: 'blend',
-      axes: mouthPlan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
-      keyforms: { ...mouthPlan.keyforms },
+      axes: plan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
+      keyforms: { ...plan.keyforms },
     });
   }
   return validateSnapshot({
@@ -539,6 +649,17 @@ export function assertFacialContract(snapshot: StepSnapshot, mouthRest = facialM
       throw Error(`五官绑定 ${plan.id} 的模式或来源被改写`);
     }
     if (binding.axes.length !== plan.axes.length) throw Error(`五官绑定 ${plan.id} 的轴数量被改写`);
+    if (plan.stage === 'mouth' || plan.stage === 'brows') {
+      // 自由制作步骤允许交换轴、细分采样点和重命名姿势。按参数 ID 核对控制范围。
+      for (const expected of plan.axes) {
+        const axis = binding.axes.find(item => item.parameterId === expected.parameterId);
+        const spec = specs.get(expected.parameterId)!;
+        if (!axis || axis.keys[0] !== spec.min || axis.keys.at(-1) !== spec.max) {
+          throw Error(`五官绑定 ${plan.id} 的轴 ${expected.parameterId} 未覆盖参数范围`);
+        }
+      }
+      continue;
+    }
     for (const [index, axis] of binding.axes.entries()) {
       const expected = plan.axes[index];
       if (axis.parameterId !== expected.parameterId

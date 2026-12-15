@@ -71,6 +71,8 @@ pnpm section raster-layering --name my-character --dir /绝对路径/运行根�
 | [shadow](../shadow/README.md) | Live2D 阴影蒙版 |
 | [normal-depth](../shadow/README.md) | 可选的法线和深度贴图，与阴影蒙版并行 |
 | [nine-axis](../nine-axis/README.md) | 头部九轴 |
+| [facial-rig](../facial-rig/README.md) | 五官绑定（独立入口） |
+| [expressions](../expressions/README.md) | 表情差分（可选终点，独立入口或 `pnpm section`） |
 
 ## 生效配置核对
 
@@ -96,7 +98,9 @@ pnpm env:check
 ├── character-assembly/       穿戴组装
 ├── shadow/                   Live2D 阴影蒙版
 ├── normal-depth/             可选的法线和深度贴图
-└── nine-axis/                头部九轴
+├── nine-axis/                头部九轴
+├── facial-rig/               五官绑定（独立入口）
+└── expressions/      表情差分（独立入口）
 ```
 
 默认任务目录为仓库下的 `.run/<任务名>/`。独立安装时，`.run/` 位于技能目录的上一级。相对路径以任务目录为基准，传给绘制 agent 的文件路径使用绝对路径。各步骤的 `workspace/` 用于草稿。人物和衣服在各自的管线目录下保存 `parts/<id>.svg`、批准复用时的 `parts/<id>.png`、`preview.svg`、`occlusion.json` 和分件角色会话 `agents/sessions/{initial,draw,groups,occlusion}.json`。参考准备、绘画及后续步骤会话在对应管线的 `agents/steps/<步骤>/session.json`。

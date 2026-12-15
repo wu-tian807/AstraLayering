@@ -267,6 +267,12 @@ function mixChannels(plan, selections) {
           if (channel === 'visible' && form?.visible === false && track.base?.visible !== false && w >= 0.5) {
             mix.hide = true;
           }
+          // A replacement drawn hidden in the KRA must be able to enter on a blend key.
+          // At the midpoint of two replacement poses select only the higher key.
+          if (channel === 'visible' && form?.visible === true && track.base?.visible !== true && w >= 0.5 &&
+              !slots.some(slot => slot.index > index && slot.weight >= weight && track.poses[slot.index] !== track.base)) {
+            mix.show = true;
+          }
         } else {
           if (!mix.hasFirst) {
             mix.hasFirst = true;
@@ -323,7 +329,7 @@ function evaluateLocal(plan, selections) {
   }
   const layer = plan.layer;
   const appearance = {
-    enabled, visible: !mixes.visible?.hide && (mixes.visible?.dominant?.visible ?? layer?.effectiveVisible ?? true),
+    enabled, visible: !mixes.visible?.hide && (mixes.visible?.show || (mixes.visible?.dominant?.visible ?? layer?.effectiveVisible ?? true)),
     opacity: unit(sample(mixes.opacity, layer?.effectiveOpacity ?? 1, f => f.opacity)),
     multiplyColor: WHITE.map((v, i) => unit(sample(mixes.color, v, f => f.multiplyColor?.[i]))),
     screenColor: BLACK.map((v, i) => unit(sample(mixes.color, v, f => f.screenColor?.[i]))),

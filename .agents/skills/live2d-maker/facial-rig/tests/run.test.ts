@@ -1,3 +1,4 @@
+import { authorFacialTonguePoses } from './tongue-fixture.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,11 +16,12 @@ import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge
 import { ToolCatalog } from '../../shared/harness/tool-config.ts';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { validateFacialDelivery } from '../delivery.ts';
 import { readFacialSnapshot } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
 /** 在临时任务里准备上游九轴快照，供 runWorkflow 发现。 */
-async function prepareUpstream(root: string): Promise<string> {
+async function prepareUpstream(root: string, withTongue = false): Promise<string> {
   const upstream = 'nine-axis/step03_angles/model';
   await mkdir(join(root, upstream), { recursive: true });
   await mkdir(join(root, 'character-assembly/step01'), { recursive: true });
@@ -39,7 +41,12 @@ async function prepareUpstream(root: string): Promise<string> {
     ['lip-l', 'face/mouth/lower_lip'],
   ];
   const entries = specs.map(([id, name]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer"/>`);
-  const kra = zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`) });
+  if (withTongue) entries.unshift('<layer uuid="{native-outer}" name="face/mouth/tongue_out" nodetype="paintlayer" visible="0"/>');
+  if (withTongue) entries.push('<layer uuid="{tongue}" name="face/mouth/tongue" nodetype="paintlayer" filename="layer1" visible="1"/>');
+  const kra = zipSync({
+    'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`),
+    ...(withTongue ? { 'layers/layer1': strToU8('tongue-pixels') } : {}),
+  });
   await writeFile(join(root, kraTaskPaths.characterAssembled), kra);
   const { canvas, layers } = parseKraCatalog(kra);
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
@@ -79,7 +86,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-run-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  await prepareUpstream(task);
+  await prepareUpstream(task, true);
   await mkdir(join(task, 'shadow/step01_mask'), { recursive: true });
   await writeFile(join(task, 'shadow/step01_mask/shadows.json'), '{"version":1,"bindings":[]}\n');
 
@@ -100,7 +107,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   assert.equal(JSON.parse(await readFile(join(cleanDir, 'parameters.json'), 'utf8')).parameters.some((spec: { id: string }) => spec.id === 'ParamMouthOpenY'), false);
   assert.equal(shadowBindingsPath(task, 'facial-rig/step03_mouth'), 'facial-rig/step02_clean-overlays/shadows.json');
 
-  // step03_mouth 直接继承 step02_clean-overlays，只新增 ParamMouthOpenY + ParamMouthForm（4×4），不写 vtube.json。
+  // step03_mouth 直接继承 step02_clean-overlays，新增 ParamMouthOpenY × ParamMouthForm（4×4）与 ParamTongue，不写 vtube.json。
   const mouthSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step03_mouth' }, {
     agents: {
       async run() {
@@ -111,18 +118,26 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
         const group = resolveGroup(snapshot.forms, plan.source);
         snapshot.forms.set(plan.source, {
           ...group,
-          poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])),
+          poses: { ...group.poses, ...Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) },
         });
-        await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
+        await saveStepSnapshot(task, 'facial-rig/step03_mouth', authorFacialTonguePoses(snapshot));
         await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), '4x4 mouth ok');
         return { text: '{"error":null}' } as AgentResult;
       },
     },
   });
   assert.match(mouthSummary, /step03_mouth/);
+  await validateFacialDelivery(task, 'facial-rig/step03_mouth');
+  const mouth = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
+  const extended = resolveGroup(mouth.snapshot.forms, 'facial-mouth').poses['mouth-tongue-full-0_5'];
+  assert.equal(extended.tongue.visible, false);
+  assert.equal(extended['native-outer'].visible, true);
+  assert.equal(mouth.snapshot.layers.some(layer => layer.name.endsWith('tongue_outer')), false);
+  assert.equal(Object.values(extended).filter(form => form.visible === true).length, 1);
   const mouthParams = JSON.parse(await readFile(join(task, 'facial-rig/step03_mouth/parameters.json'), 'utf8'));
   assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthOpenY').length, 1);
   assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthForm').length, 1);
+  assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamTongue').length, 1);
   assert.equal(mouthParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
   await assert.rejects(stat(join(task, 'facial-rig/step03_mouth/vtube.json')), { code: 'ENOENT' });
 
@@ -147,6 +162,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
     },
   });
   assert.match(browsSummary, /step04_brows/);
+  await validateFacialDelivery(task, 'facial-rig/step04_brows');
   const browsParams = JSON.parse(await readFile(join(task, 'facial-rig/step04_brows/parameters.json'), 'utf8'));
   assert.equal(browsParams.parameters.filter((spec: { id: string }) => spec.id.startsWith('ParamBrow')).length, 6);
   assert.equal(browsParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
@@ -195,7 +211,7 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
         const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
         const [plan] = facialBindingsForStage('mouth', 0);
         const group = resolveGroup(snapshot.forms, plan.source);
-        snapshot.forms.set(plan.source, { ...group, poses: Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) });
+        snapshot.forms.set(plan.source, { ...group, poses: { ...group.poses, ...Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) } });
         await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
         await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), 'mouth ok');
         return { text: '{"error":null}' } as AgentResult;
@@ -276,7 +292,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     const { snapshot } = await readFacialSnapshot(task, relative, document);
     const layer = snapshot.layers.find(item => item.uuid === 'eye-l-lid')!;
     const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (value, index) => value + (index % 2 ? shift : 0));
-    for (const plan of facialBindingsForStage(stage).filter(plan => !ids || ids.includes(plan.id))) {
+    for (const plan of facialBindingsForStage(stage).filter(plan => plan.id !== 'mouth-tongue' && (!ids || ids.includes(plan.id)))) {
       const group = resolveGroup(snapshot.forms, plan.source);
       const targetUuid = stage === 'brows' ? (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l')
         : stage === 'mouth' ? 'mouth-in'
@@ -507,6 +523,7 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         snapshot.forms.set('facial-mouth', {
           ...group,
           poses: {
+            ...group.poses,
             'mouth-closed-frown': { 'mouth-in': { cols: 2, rows: 2, points } },
             'mouth-closed-neutral': { 'mouth-in': { cols: 2, rows: 2, points } },
             'mouth-closed-smile': { 'mouth-in': { cols: 2, rows: 2, points } },

@@ -51,6 +51,8 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   facial_rig_eyes: { section: 'facial-rig', step: 'step92_legacy-eyes' },
   facial_rig_brows: { section: 'facial-rig', step: 'step04_brows' },
   facial_rig_smile: { section: 'facial-rig', step: 'step94_legacy-smile' },
+  expressions_artwork: { section: 'expressions', step: 'step02_artwork' },
+  expressions_binding: { section: 'expressions', step: 'step03_binding' },
 };
 
 export function agentImageGeneration(step: AgentStep, directory?:string): boolean {
