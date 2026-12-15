@@ -59,7 +59,7 @@ export const facialFormGroups = {
 } as const;
 
 /** 基础五官准备阶段识别并默认隐藏的特殊表情图案类别（不含原画常驻底妆腮红）。 */
-export type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'symbol';
+export type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'tongueOut' | 'symbol';
 
 export type FacialSpecialSpec = {
   kind: FacialSpecialKind;
@@ -74,6 +74,7 @@ export const facialSpecialSpecs: Readonly<Record<FacialSpecialKind, FacialSpecia
   anger: { kind: 'anger', parameterId: 'ParamFacialAnger', name: '生气符号显隐' },
   gloom: { kind: 'gloom', parameterId: 'ParamFacialGloom', name: '黑脸阴影显隐' },
   specialEye: { kind: 'specialEye', parameterId: 'ParamFacialSpecialEye', name: '特殊眼符号显隐' },
+  tongueOut: { kind: 'tongueOut', parameterId: 'ParamFacialTongueOut', name: '外舌头显隐' },
   symbol: { kind: 'symbol', parameterId: 'ParamFacialSymbol', name: '表情符号显隐' },
 };
 
