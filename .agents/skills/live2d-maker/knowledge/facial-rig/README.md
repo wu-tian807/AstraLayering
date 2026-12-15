@@ -2,7 +2,7 @@
 
 各步的 `agent.json` 选择本轮提示词和可用工具。提示词说明制作范围、素材判断和验收要求。角色左右、图层 UUID 和父级关系以原画、候选清单和当前快照为准。
 
-与上游九轴共用的查询、结构、姿势和预览工具见 [shared/tools](../shared/tools/)。五官专用的[开合与表情拟合](tools/fit_facial_aperture/description.md)和[姿势对照](tools/review_facial_pose/description.md)只在本管线提供。眉毛步骤只使用后者及共用工具。
+各轮共用[模型查询、编辑和预览工具](../shared/tools/)。同一取景下比较独立表情姿势，带时间的过渡可查看连续帧图集与原速视频。
 
 | 目录 | 内容 |
 | --- | --- |

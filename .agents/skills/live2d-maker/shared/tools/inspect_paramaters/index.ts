@@ -1,7 +1,8 @@
 import { buildParameterCatalog, PARAMETER_GROUPS, type CatalogEntry } from '../../deformer/parameter-catalog.js';
 import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
+import { describeBindings, type BindingQuery } from './bindings.ts';
 
-type Args = { group?: keyof typeof PARAMETER_GROUPS; includeReadOnly?: boolean };
+type Args = BindingQuery & { group?: keyof typeof PARAMETER_GROUPS; includeReadOnly?: boolean };
 
 function describe({ spec, role, physicsInput, mappings, reason }: CatalogEntry) {
   return {
@@ -12,8 +13,11 @@ function describe({ spec, role, physicsInput, mappings, reason }: CatalogEntry) 
 }
 
 export function createInspectParametersTool(context: RigToolContext, lockedIds: readonly string[] = []) {
-  return rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly }) => {
+  return rigTool<Args>('inspect_paramaters', async ({ group, includeReadOnly, ...query }) => {
     const { snapshot, revision } = await readRig(context);
+    if (query.include || query.sources || query.targetIds || query.pathPrefix || query.bindingStatus) {
+      return { revision, ...describeBindings(snapshot, query) };
+    }
     const { groups, signals, inactive } = buildParameterCatalog(snapshot, lockedIds);
     const result: Record<string, unknown> = { revision };
     for (const { key, items } of groups) {

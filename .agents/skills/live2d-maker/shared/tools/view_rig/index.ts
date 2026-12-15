@@ -1,16 +1,24 @@
+import { rm } from 'node:fs/promises';
 import { readShadowBindings } from '../../deformer/materials.ts';
 import sharp from 'sharp';
 import { escapeXml } from '../../preview-layout.ts';
 import { rigGeometry } from '../../deformer/mutate.js';
 import { buildRestLattice, resolveRenderDensity } from '../../deformer/uv-grid.js';
 import type { Bbox, StepSnapshot, Vec2 } from '../../deformer/types.js';
-import { readRig, rigTool, type RigToolContext } from '../rig-context.ts';
+import { readRig, type RigToolContext } from '../rig-context.ts';
 import { latticeTarget, pairs } from '../rig-form-state.ts';
-import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewSize, project, readCrop, renderRigFrames,
-  savePreview, selectedLayers, svgOverlay, type Crop, type Reference, type RenderFrame } from '../rig-preview.ts';
+import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewSize, project, readCrop, renderSequence,
+  savePreview, selectedLayers, svgOverlay, type Crop, type Reference } from '../rig-preview.ts';
+
+import { toolDefinition } from '../../harness/tool-config.ts';
+import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
+import type { BodyDirections } from '../../deformer/tracking.ts';
+import { planPreview, type Key, type PreviewScope } from './motion.ts';
+import { writeVideo } from './video.ts';
 
 type Args = {
-  frames: RenderFrame[];
+  frames: Key[];
+  candidate?: BodyDirections;
   only?: string[];
   hidden?: string[];
   mode?: 'color' | 'edge' | 'wireframe';
@@ -55,44 +63,63 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
     });
     return `<path d="${lines.join(' ')}" fill="none" stroke="${color}" stroke-opacity=".75"/>${handles.join('')}`;
   });
-  return { svg: svgOverlay(size, overlay.join('')), controls };
+  return svgOverlay(size, overlay.join(''));
 }
 
-export function createViewRigTool(context: RigToolContext) {
-  return rigTool<Args>('view_rig', async (args, signal) => {
-    const { frames, mode = 'color' } = args;
-    if (!Array.isArray(frames) || frames.length < 1 || frames.length > 16 ||
-      frames.some(frame => !frame || !frame.params || typeof frame.params !== 'object' || Array.isArray(frame.params) ||
-        Object.values(frame.params).some(n => !Number.isFinite(n)) || (frame.label !== undefined && typeof frame.label !== 'string'))) {
-      throw Error('Expected 1–16 frames with finite parameter values');
-    }
-    if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
-    const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-    const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
-    const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
-    const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
-    const refImage = reference && await alignedReference(reference, crop, size);
-    const ids = args.overlayNodes ?? selection.slice(0, 8);
-    if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
-      throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
-    }
-    const rendered = await renderRigFrames(rig, frames, selection, crop, size, signal, shadows);
-    const images: Buffer[] = [], metadata = [];
-    for (const [i, frame] of rendered.entries()) {
-      signal.throwIfAborted();
-      const label = frames[i].label ?? (Object.entries(frames[i].params).map(([id, value]) => id + ' ' + value).join(' · ') || 'Default');
-      const { png, parameters, drawnLayers, blendWarnings } = frame;
-      const grid = mode === 'wireframe' ? wireframe(rig.snapshot, frame.parameters, ids, crop, size) : undefined;
-      if (mode === 'edge') images.push(await edgeOverlay(png, refImage));
-      else if (grid) images.push(await sharp(png).composite([{ input: grid.svg }]).png().toBuffer());
-      else images.push(png);
-      metadata.push({ label, drawnLayerCount: drawnLayers.length,
-        parameters: Object.fromEntries(Object.keys(frames[i].params).map(id => [id, parameters[id]])),
-        ...(blendWarnings.length && { blendWarnings }), ...(grid && args.overlayNodes && { controls: grid.controls }) });
-    }
-    const sheet = frames.length > 1 || frames[0].label !== undefined
-      ? await labeledSheet(images, metadata.map(frame => frame.label), size) : images[0];
-    const savedPath = await savePreview(context, sheet, args.output, 'rig', signal);
-    return { revision: rig.revision, savedPath, crop, size, mode, frames: metadata, reference: reference?.path };
-  });
+export function createViewRigTool(context: RigToolContext, scope: PreviewScope = {}): FunctionTool {
+  const omitParameters = scope.bodyMapping ? [] : ['candidate'];
+  return {
+    ...toolDefinition('view_rig', undefined, omitParameters), omitParameters,
+    async execute(value, signal) {
+      const args = value as Args;
+      const { mode = 'color' } = args;
+      if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
+      const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
+      const { frames, sheet, timed, tailTruncated } = planPreview(rig.snapshot, args.frames, scope, args.candidate);
+      const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
+      const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
+      const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
+      const refImage = reference && await alignedReference(reference, crop, size);
+      const ids = args.overlayNodes ?? selection.slice(0, 8);
+      if (mode === 'wireframe' && (!Array.isArray(ids) || ids.length > 16 || ids.some(id => typeof id !== 'string' || !id))) {
+        throw Error('overlayNodes accepts up to 16 Warp, Rotation, or paint layer IDs');
+      }
+      const images: Buffer[] = [], labels: string[] = [];
+      // The timeline already includes the solver outputs. Never re-stabilize a moving frame.
+      const posed = timed ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
+      async function* draw() {
+        let i = 0;
+        for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows)) {
+          let image: Buffer = frame.png;
+          if (mode === 'edge') image = await edgeOverlay(image, refImage);
+          if (mode === 'wireframe') {
+            const grid = wireframe(rig.snapshot, frame.parameters, ids, crop, size);
+            image = await sharp(image).composite([{ input: grid }]).png().toBuffer();
+          }
+          // Video has no alpha. Keep the same neutral backing in its contact sheet.
+          if (timed) image = await sharp(image).flatten({ background: '#8791a3' }).png().toBuffer();
+          if (sheet.includes(i)) {
+            images.push(image);
+            labels.push(frames[i].label ?? String(i + 1));
+          }
+          i++;
+          yield image;
+        }
+      }
+      const videoPath = timed ? await writeVideo(context, draw(), signal) : undefined;
+      try {
+        if (!timed) for await (const _ of draw()) { /* collect independent poses */ }
+        const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
+        const thumbnail = await sharp(png).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+        const savedPath = await savePreview(context, png, args.output, 'rig', signal);
+        const result = textResult({ revision: rig.revision, savedPath, videoPath,
+          ...(tailTruncated && { note: '尾段已达录制上限，物理或平滑仍未收稳' }) });
+        result.contentItems.push({ type: 'inputImage', imageUrl: 'data:image/png;base64,' + thumbnail.toString('base64') });
+        return result;
+      } catch (error) {
+        if (videoPath) await rm(videoPath, { force: true });
+        throw error;
+      }
+    },
+  };
 }

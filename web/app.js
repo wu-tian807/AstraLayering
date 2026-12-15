@@ -1,5 +1,5 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, nativeBodySteps, groupLayers, stepArtifacts, groupArtifacts, shadowInspectionArtifacts,
+import { sectionSteps as stepTemplates, nativeBodySteps, groupLayers, stepArtifacts, groupArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
@@ -389,7 +389,7 @@ function kraPreviewPanel(index) {
  const record=latestKraPreview(data.sections[index]?.previews);
  const step=record&&sectionSteps[index].find(step=>step.id===record.stepId);
  const sourceTitle=stages[index].id==='shadow'?'Live2D 蒙版':step?.title||record?.stepId;
- return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}${stages[index].id==='facial-rig'?`<a href="./studio?${new URLSearchParams({project:state.name,workspace:'facial'})}">${icon('eye')}打开模型工作台</a>`:''}</section>`;
+ return `<section class="kra-preview-panel" data-kra-preview="${index}" aria-label="${esc(stages[index].name)}最新 KRA 预览"><h3>${icon('layers')}Krita 最新画面</h3>${record?`<p class="preview-source">${esc(sourceTitle)}</p>${artifacts([{path:record.path,label:'最新保存画面',kind:'image',sharedPreview:true}],index,record.stepId,'live-kra-artifacts')}`:'<p class="archive-gap">等待首次保存 KRA</p>'}${stages[index].id==='facial-rig'?`<a href="./studio?${new URLSearchParams({project:state.name,workspace:'rig'})}">${icon('eye')}打开模型工作台</a>`:''}</section>`;
 }
 function reportEvidence(index, stepId) {
  const report=data.sections[index]?.reports?.[stepId];
@@ -438,7 +438,7 @@ function stepNode(index,step,nested=false) {
  ${index===0&&step.id==='subject'?subjectPanel():''}
  ${reportEvidence(index,step.id)}
  ${artifacts(intermediatePreviews(index,step.id),index,step.id,'facial-intermediate-previews')}
- ${artifacts(stages[index].id==='shadow'?[...rasterItems(index,step.id),...shadowInspectionArtifacts(data.files)]:rasterItems(index,step.id),index,step.id)}
+ ${artifacts(rasterItems(index,step.id),index,step.id)}
  ${data.sections[index]?.products?.[step.id]?'<p class="step-activity">已有产物</p>':''}
  ${!(index===0&&step.id==='subject'&&data.subjectSelection?.mode==='blocked')&&data.sections[index]?.messages[step.id]?(step.status==='throttled'?waitBox(data.sections[index].messages[step.id]):['failed','interrupted'].includes(step.status)?errorBox(data.sections[index].messages[step.id]):`<p class="step-activity">${esc(data.sections[index].messages[step.id])}</p>`):''}
  ${processArtifacts(index,step)}
@@ -485,7 +485,7 @@ function processArtifacts(index, step) {
  const directory=step.processDirectory||(step.id.startsWith('step')?stages[index].id+'/'+step.id:null);
  if(!directory)return '';
  const prefix=directory+'/';
- const known=new Set([...Object.values(stepArtifacts[index]).flat(),...shadowInspectionArtifacts(data.files)].map(item=>item.path));
+ const known=new Set(Object.values(stepArtifacts[index]).flat().map(item=>item.path));
  const facial=stages[index].id==='facial-rig';
  if(facial)for(const item of intermediatePreviews(index,step.id))known.add(item.path);
  const roots=facial?[directory+'/workspace',directory+'/observations']:[directory+'/workspace'];

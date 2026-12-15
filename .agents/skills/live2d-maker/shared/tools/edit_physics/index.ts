@@ -1,139 +1,21 @@
 import { readShadowBindings } from '../../deformer/materials.ts';
-import { physicsOutputIds } from '../../deformer/parameter-catalog.js';
-import { createPhysicsRuntime } from '../../deformer/physics.js';
-import { createRigEvaluator } from '../../deformer/evaluate.js';
 import type { StepSnapshot, PhysicsGroupDef } from '../../deformer/types.js';
 import { editRig, readRig, rigTool } from '../rig-context.ts';
-import { labeledSheet, previewSize, readCrop, renderRigFrames, savePreview, selectedLayers, type Crop } from '../rig-preview.ts';
 import { authorPhysics, physicsParts, type Group, type PhysicsContext } from './author.ts';
 
-type Key = { time: number; params: Record<string, number> };
-type Args = { action: 'inspect' | 'set' | 'replace' | 'preview'; revision: string; groups?: Group[]; native?: (Partial<PhysicsGroupDef> & { id: string })[]; remove?: string[];
-  motion: Key[]; samples?: number; crop?: Crop; size?: number; only?: string[] };
-
-type Peak = { percent: number; time: number; clippedFrames: number };
-
-export function sampleMotion(snapshot: StepSnapshot, keys: Key[], samples?: number, peaks?: Record<string, Peak>) {
-  if (!Array.isArray(keys) || keys.length < 2 || keys.length > 16 || keys[0].time !== 0) {
-    throw Error('Expected 2–16 motion keys starting at 0 seconds');
-  }
-  const solver = createPhysicsRuntime(snapshot.physics!, snapshot.parameters);
-  const outputs = physicsOutputIds(snapshot.physics);
-  const specs = snapshot.parameters.parameters.filter(p => !outputs.has(p.id));
-  let previous = Object.fromEntries(specs.map(p => [p.id, p.default])), last = 0;
-  const duration = Math.round(keys.at(-1)!.time * 60);
-  if (samples !== undefined && (!Number.isInteger(samples) || samples < 2 || samples > 16 || samples > duration + 1)) {
-    throw Error('Expected 2–16 distinct samples within motion duration');
-  }
-  const chosen = new Set(samples ? Array.from({ length: samples }, (_, i) => Math.round(duration * i / (samples - 1))) :
-    keys.map(k => Math.round(k.time * 60)));
-  const result: { label: string; params: Record<string, number> }[] = [];
-  const limits = new Map(snapshot.parameters.parameters.map(p => [p.id, p.max]));
-  function collect(frame: number, raw: Record<string, number>) {
-    const solved = frame ? solver.step(raw, 1 / 60) : solver.stabilize(raw);
-    if (chosen.has(frame)) {
-      const params = { ...raw };
-      for (const id of outputs) params[id] = solved[id];
-      result.push({ label: (frame / 60).toFixed(2) + ' s', params });
-    }
-    if (!peaks) return;
-    // Read raw output angles before output clamping, including between the displayed frames.
-    for (const [i, state] of solver.snapshot().groups.entries()) {
-      for (const [j, out] of snapshot.physics!.groups[i].outputs.entries()) {
-        if (!out.param.startsWith('ParamSwing_')) continue;
-        const value = Math.abs(state.outputs[j] * out.scale) / limits.get(out.param)!;
-        const peak = peaks[out.param] ??= { percent: 0, time: 0, clippedFrames: 0 };
-        if (value > 1) peak.clippedFrames++;
-        if (value * 100 > peak.percent) {
-          peak.percent = value * 100;
-          peak.time = frame / 60;
-        }
-      }
-    }
-  }
-  for (const [i, { time, params }] of keys.entries()) {
-    const tick = Math.round(time * 60);
-    if (!Number.isFinite(time) || time > 12 || (i && tick <= last) || !params || typeof params !== 'object' || Array.isArray(params)) {
-      throw Error('Expected increasing motion keys, at least one frame apart, up to 12 seconds');
-    }
-    for (const [id, value] of Object.entries(params)) {
-      const spec = specs.find(p => p.id === id);
-      if (!spec || !Number.isFinite(value) || value < spec.min || value > spec.max) throw Error('Invalid input: ' + id);
-    }
-    const target = { ...previous, ...params };
-    if (!i) collect(0, target);
-    for (let frame = last + 1; frame <= tick; frame++) {
-      const t = (frame - last) / (tick - last);
-      collect(frame, Object.fromEntries(specs.map(({ id }) => [id, previous[id] + t * (target[id] - previous[id])])));
-    }
-    previous = target;
-    last = tick;
-  }
-  return result;
-}
-
-// Compare each sampled mesh with the same pose after settling. This also
-// works before a later step has authored the primary motion of the body.
-export function motionOffsets(snapshot: StepSnapshot, frames: ReturnType<typeof sampleMotion>, selection: string[]) {
-  const evaluator = createRigEvaluator(snapshot);
-  const outputs = physicsOutputIds(snapshot.physics);
-  const selected = new Set(selection);
-  function centers(params: Record<string, number>) {
-    const result = new Map<string, number[]>();
-    const frame = evaluator.evaluate(params, { applyPhysics: false, readonlyBuffers: true });
-    for (const { id, positions, enabled, visible } of frame.drawables) {
-      if (!selected.has(id) || !enabled || !visible || !positions.length) continue;
-      const center = [0, 1].map(axis => {
-        let min = Infinity, max = -Infinity;
-        for (let i = axis; i < positions.length; i += 2) {
-          min = Math.min(min, positions[i]);
-          max = Math.max(max, positions[i]);
-        }
-        return (min + max) / 2;
-      });
-      result.set(id, center);
-    }
-    return result;
-  }
-  const offsets: Record<string, (number[] | null)[]> = {};
-  for (const [i, { params }] of frames.entries()) {
-    const raw = Object.fromEntries(Object.entries(params).filter(([id]) => !outputs.has(id)));
-    const rest = centers(evaluator.stabilize(raw));
-    for (const [id, xy] of centers(params)) {
-      const ref = rest.get(id);
-      if (ref) (offsets[id] ??= Array(frames.length).fill(null))[i] = xy.map((v, j) => +(v - ref[j]).toFixed(2));
-    }
-  }
-  return { times: frames.map(f => parseFloat(f.label)), offsets };
-}
+type Args = { action: 'inspect' | 'set' | 'replace'; revision: string; groups?: Group[]; native?: (Partial<PhysicsGroupDef> & { id: string })[]; remove?: string[] };
 
 export function createEditPhysicsTool(context: PhysicsContext, readOnly = false) {
   const tool = rigTool<Args>('edit_physics', async (args, signal) => {
     const rig = await readRig(context), { snapshot, revision } = rig;
     const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
-    if (args.action === 'preview') {
-      const peaks: Record<string, Peak> = {};
-      const frames = sampleMotion(snapshot, args.motion, args.samples, peaks);
-      for (const value of Object.values(peaks)) {
-        value.percent = +value.percent.toFixed(1);
-        value.time = +value.time.toFixed(3);
-      }
-      const selection = selectedLayers(snapshot, args.only, undefined, shadows);
-      const crop = readCrop(snapshot, args.crop), size = previewSize(crop, args.size);
-      // Already simulated. Stabilizing each sample again would erase inertia.
-      const posed = { ...rig, snapshot: { ...snapshot, physics: undefined } };
-      const images = await renderRigFrames(posed, frames, selection, crop, size, signal, shadows);
-      const sheet = await labeledSheet(images.map(f => f.png), frames.map(f => f.label), size);
-      const motion = args.only?.length ? motionOffsets(snapshot, frames, selectedLayers(snapshot, args.only)) : undefined;
-      return { revision, peaks, motion, savedPath: await savePreview(context, sheet, undefined, 'motion', signal), crop, size };
-    }
     const current = snapshot.physics?.groups ?? [];
     if (args.action === 'inspect') {
       return { revision, canvas: snapshot.canvas, drivers: context.drivers, angleRange: context.angleRange,
         parameters: snapshot.parameters.parameters, candidates: physicsParts({ ...context, base: snapshot }, shadows).candidates,
         native: current };
     }
-    if (readOnly) throw Error('此步骤只允许 inspect 和 preview');
+    if (readOnly) throw Error('此步骤只允许 inspect');
     if (args.action !== 'replace' && args.action !== 'set') throw Error('Unknown edit_physics action');
     if (args.revision !== revision) throw Error('Stale revision, inspect physics again');
     const edits = args.groups ?? [], native = args.native ?? [], remove = args.remove ?? [];
@@ -147,10 +29,8 @@ export function createEditPhysicsTool(context: PhysicsContext, readOnly = false)
     });
   });
   if (!readOnly) return tool;
-  const properties = tool.inputSchema.properties as Record<string, unknown>;
   return { ...tool, inputSchema: { ...tool.inputSchema, properties: {
-    action: { type: 'string', enum: ['inspect', 'preview'] },
-    motion: properties.motion, samples: properties.samples, crop: properties.crop, size: properties.size, only: properties.only,
+    action: { type: 'string', enum: ['inspect'] },
   } } };
 }
 

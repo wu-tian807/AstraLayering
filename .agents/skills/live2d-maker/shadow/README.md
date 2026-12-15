@@ -11,11 +11,11 @@ pnpm section normal-depth --name jianma --knowledge /path/to/knowledge
 pnpm start --name jianma --from shadow --to shadow --normal-depth
 ```
 
-`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，并使用 `krita` 和 `inspect_shadow_mask` 工具。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
+`--dir` 指定运行根目录；输入从 `<dir>/<name>` 的固定产物读取。总入口范围包含 `shadow` 时固定制作蒙版。贴图由 `--normal-depth` 开启，续跑时可用 `--no-normal-depth` 关闭。两个独立入口都需要 `--knowledge`。蒙版阶段还需要 `--krita`，并使用 `krita` 和 `inspect_rig` 工具。私有 Krita 见 [Krita 与显示环境](../references/setup.md#krita-与显示环境)。`--dry-run` 检查输入与提示词，不写任务或调用模型。
 
 | 阶段 | 输入 | 交付 |
 | --- | --- | --- |
-| `shadow` | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character-shadowed.kra`、同名 PNG、`shadows.json`、`face-review.png`、`report.md`；agent 调用检查工具时另写 `inspection.json` 与 `inspection/` 检查图，不作为交付门槛 |
+| `shadow` | 组装 KRA / PNG、simplified、人物与衣服分组和遮挡顺序 | `shadow/step01_mask/character-shadowed.kra`、同名 PNG、`shadows.json`、`face-review.png`、`report.md` |
 | `normal-depth` | 组装 KRA / PNG、simplified | 生成 `normal-depth/step01_normal-depth/normal.png`、`depth.png`、`report.md`；验收后发布贴图至 `lighting/` |
 
 只制作随部件运动的投影，褶皱等固有明暗保留。用 simplified 判断实际投影范围，以组装图的位置和尺寸制作。优先复用分件绘制已经去掉投影的底色；残留旧影时仅局部补画新工程。蒙版直接在 Krita 绘制，完整面积一般远大于静帧可见投影，并包含充分运动延伸，按投影物运动设计形变、由受影面裁切；后续可独立修正阴影形状与相位，不强制同一 deformer；本工作流不制作动作关键形。
@@ -24,7 +24,7 @@ Krita 阴影采用隔离组和透明度继承，JSON 保存真实 part ID 与最
 
 复用现有 raster runner 的模型调用、日志、thread 与完成标记。两个阶段共享已完成的 character-assembly，各自保存完成标记和会话。需要重做时，按各自的 section 和步骤重试。
 
-检查原尺寸、KRA 合成与 PNG 一致、真实图层与 part 引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。原生检查由 agent 通过 `inspect_shadow_mask` 工具在本 section 的 Krita 中运行；交付不核对检查结果。绘制 agent 同时逐图评估画法与覆盖余量。
+检查原尺寸、KRA 合成与 PNG 一致、真实图层与 part 引用、原生裁切和模式；地图检查原尺寸、深度灰度、原画 alpha。通过 `inspect_rig` 核对已保存工程的图层、蒙版和透明度继承。画法与偏移后的覆盖余量由 agent 看图判断。
 
 交付检查通过后，各阶段发布自己的来源记录。法线和深度阶段同时发布光照贴图。发布成功后写入步骤完成标记。发布中断时，继续使用已验收的产物补发。两套产物都与当前组装匹配时，角色工作台可预览蒙版 KRA 和贴图的混合效果。工作台分别核对两个阶段的 `source.json`，预览设置独立于制作参数。源输入变化时暂停旧结果，等待对应模式续跑生成。
 
@@ -42,12 +42,6 @@ Krita 阴影采用隔离组和透明度继承，JSON 保存真实 part ID 与最
 
 开工前在 `step01_mask/workspace/references/` 生成 `inputs.json`：真实 part、单深度／多深度区域、KRA UUID 和明确的名称归属。未匹配的层仍需查看像素确认。随后把 [制作格式](../knowledge/shadow/step01_mask/references/production.md)、[裙影示意](../knowledge/shadow/step01_mask/references/skirt.png) 与 [发影示意](../knowledge/shadow/step01_mask/references/hair.png) 复制到同一目录。两图是依据原模型结构绘制的原创示意，不再分发模型原画。
 
-保存后，agent 调用本 section 专属的 `inspect_shadow_mask` 工具检查，检查时机和次数由 agent 决定。工具使用本 section 的 Krita，未启动时自动启动，并把问题、提示和检查图路径直接返回给 agent。
+保存工程后，用 `inspect_rig` 查询 KRA 图层、蒙版和透明度继承关系。结合原尺寸头脸对照与合成图检查边缘、覆盖余量和透明背景。结构校验读取真实 KRA 与交付表，视觉判断由制作者完成。
 
-`shadows.json` v2 必须为每处影层声明 `testOffsets`（原画像素，含复位与非零偏移）与依据。完整影层没有裁切外像素只提示复核，不按固定面积倍率拒绝；空影层、错误归属与越界新增 alpha 作为 problems 返回给 agent 处理；原生结构错误由交付结构检查拒绝。
-
-检查作为桥接任务在该 Krita 中打开保存工程的副本，不保存修改，结束后关闭副本；导出去影对照、完整影层、联合接收面和全部相对偏移。不转换工程色深，目前原始像素检查支持 RGBA U8。其他色深明确报错，不压缩素材以绕过检查。
-
-Jianma 从头测试及环境问题见仓库 `tutorial/live2d-guidance/formal/sources/jianma-shadow-fresh-run.md`。
-
-工作台阴影栏目提供参考图、去影对照、逐处余量拼图和检查记录；拼图只供比较，记录中的完整 PNG 保持原分辨率。此检查覆盖素材与原生裁切，尚不验证实际 deformer／物理动画或 Cubism 导出。
+工作台展示合成图、头脸对照、KRA、跟随与裁切关系和绘制报告。运动中的裁切效果可在模型预览中观察。

@@ -1,10 +1,10 @@
-import { buildParameterCatalog, FACE_PARAM_IDS, POSE_AXES } from '../parameter-catalog.js';
+import { buildParameterCatalog, clampParameter, FACE_PARAM_IDS, POSE_AXES } from '../parameter-catalog.js';
 import { isTrackingPointer, presetMouseAxis, pointerSignal } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
-import { createVTubeMapper, evaluateVTubeMapping, createRigEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
-import { applyBaseLayersToSnapshot, normalizeLayerUuid, rigPaintLayers } from './layer-model.js';
+import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
 import { headPointerPosition, headRollInputBlocked } from '../head-motion.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -871,7 +871,7 @@ export class RigPanel {
       if (!Number.isFinite(value) || this.headVisibility?.locksParameter(id)) continue;
       const spec = this.snapshot.parameters.parameters.find(p => p.id === id);
       if (!spec) continue;
-      this.baseParams[id] = Math.max(spec.min, Math.min(spec.max, value));
+      this.baseParams[id] = clampParameter(spec, value);
       if (this.mappedParams) delete this.mappedParams[id];
       if (this.customMouseParams) delete this.customMouseParams[id];
       if (this.customMouseTarget) delete this.customMouseTarget[id];
@@ -1174,7 +1174,7 @@ export class RigPanel {
       if (setting && this.mouseInverted(id, entry.signal ? null : entry)) {
         value = setting.OutputRangeLower + setting.OutputRangeUpper - value;
       }
-      value = Math.max(spec.min, Math.min(spec.max, value));
+      value = clampParameter(spec, value);
       next[id] = value;
       if (Math.abs(value - current) > 1e-6) moved = true;
     }
@@ -1234,7 +1234,7 @@ export class RigPanel {
         const spec = this.catalog?.byId.get(id)?.spec;
         const result = setting && this.mouseInverted(id)
           ? setting.OutputRangeLower + setting.OutputRangeUpper - value : value;
-        out[id] = spec ? Math.max(spec.min, Math.min(spec.max, result)) : result;
+        out[id] = spec ? clampParameter(spec, result) : result;
       }
     }
     if (this.customMouseFollow && this.customMouseParams && !this.physics?.inspecting) {
@@ -1349,7 +1349,7 @@ export class RigPanel {
       l.uuid, l.visible, l.opacity, l.effectiveVisible, l.nativeBlend, l.passThrough, l.alphaInherit,
     ]));
     if (!this.evaluator || this.evaluatorLayerKey !== key) {
-      this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(baseLayers) });
+      this.evaluator = createPaintEvaluator({ ...this.snapshot, layers: baseLayers });
       this.evaluatorLayerKey = key;
       this.evaluatorLayers = baseLayers;
       this.baseByUuid = new Map(baseLayers.map(l => [normalizeLayerUuid(l.uuid), l]));

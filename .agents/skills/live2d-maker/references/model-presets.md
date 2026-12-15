@@ -26,7 +26,6 @@
 | 阴影 | `gpt-6.3-astra-medium` | `shadow_agent_model` |
 | 头部九轴（脸部、头发、头饰、上下与斜角共用） | `gpt-6.2-sol-xhigh` | `nine_axis_head_agent_model` |
 | 头部物理（`step09_head-physics`，可单独设为 `gpt-6.3-astra-medium`） | `gpt-6.2-sol-medium` | `nine_axis_head_physics_agent_model` |
-| 身体九轴方案判断 | `gpt-6.2-sol-low` | `body_nine_axis_plan_agent_model` |
 | 身体九轴（Y、X、Z 与前倾后仰共用） | `gpt-6.2-sol-medium` | `body_nine_axis_agent_model` |
 
 模板设置 `default_image_model=codex-native`，步骤覆盖键默认留空。支持原生生图的步骤可继承宿主 Codex 内置工具，但必须实际走 ChatGPT 订阅路线。人物和服装的 `step09_outline` 同样可以继承全局配置或为步骤单独配置。逐步骤键与服务配置见下方[生图表](#生图模型与配置键)。图片数 compact 留空时关闭。

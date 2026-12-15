@@ -10,6 +10,7 @@ import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
+import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
 import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
 import { trackingMap } from '../../.agents/skills/live2d-maker/shared/deformer/tracking.ts';
 import { seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
@@ -19,7 +20,7 @@ import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths
 import { readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
-import { evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
+import { createPaintEvaluator, evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { FormGroupDocument, StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
@@ -27,7 +28,7 @@ async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-async function createCubismFixture(t: any, options: { withPhysics?: boolean; withVTube?: boolean } = {}) {
+async function createCubismFixture(t: any, options: { withPhysics?: boolean; withVTube?: boolean; groupOpacity?: number } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-rig-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
@@ -42,7 +43,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
   const badgePng = await pngBytes('#4080ff', 24, 20);
 
   const xml = `<DOC><IMAGE width="64" height="64"><layers>
-    <layer name="Group" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" uuid="{grp-1}">
+    <layer name="Group" nodetype="grouplayer" visible="1" opacity="${options.groupOpacity ?? 255}" compositeop="normal" uuid="{grp-1}">
       <layers>
         <layer name="Badge" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="12" y="16" uuid="{badge-1}"/>
         <layer name="Blush" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" alphainherit="1" uuid="{blush-1}"/>
@@ -782,9 +783,45 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   assert.notEqual(await page.locator('#rig-param-ParamHairSway').inputValue(), '1');
 });
 
+test('Studio and view_rig paint the same mapped pose through a translucent KRA group', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
+  const settings = f.snapshot.vtube!.ParameterSettings;
+  settings.push(
+    { ...settings[0], Name: 'Blush', OutputLive2D: 'ParamBlush', OutputRangeLower: 0, OutputRangeUpper: .5 },
+    { ...settings[0], Name: 'Badge', OutputLive2D: 'ParamBadge', OutputRangeLower: 0, OutputRangeUpper: 1 },
+  );
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
+  await page.click('#rig-signals > summary');
+  await page.locator('#rig-signal-FaceAngleX').press('End');
+  await page.waitForFunction(() => {
+    const { presentation, rig } = (window as any).studioDiagnostics();
+    return presentation === 'rig' && rig.params.ParamAngleX === 30
+      && rig.drawables.find((d: any) => d.id === 'blush-1')?.opacity === .5
+      && rig.drawables.find((d: any) => d.id === 'badge-1')?.visible === false;
+  });
+  const urlData = await page.locator('#stage').evaluate(el => (el as HTMLCanvasElement).toDataURL());
+  const result = await createViewRigTool({ taskRoot: f.project, stepDir: f.stepDir }).execute(
+    { frames: [{ signals: { FaceAngleX: 30 } }], size: 64 }, new AbortController().signal);
+  const item = result.contentItems[0];
+  assert.equal(item.type, 'inputText');
+  // Compare uncomposited RGBA inside a solid patch, independent of Studio zoom and device pixel ratio.
+  async function center(src: string | Buffer) {
+    const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const i = 4 * (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2));
+    return [...data.subarray(i, i + 4)];
+  }
+  const studio = await center(Buffer.from(urlData.split(',')[1], 'base64'));
+  const preview = await center(JSON.parse(item.text).savedPath);
+  assert.ok(Math.abs(studio[3] - 128) <= 1, String(studio));
+  assert.ok(studio.every((v, i) => Math.abs(v - preview[i]) <= 2), `Studio ${studio}, view_rig ${preview}`);
+});
+
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {
   const { paintStack } = await import('../../.agents/skills/live2d-maker/shared/deformer/paint.js');
-  const { rigPaintLayers } = await import('../studio/layer-model.js');
   const xml = `<DOC><IMAGE width="8" height="8"><layers>
     <layer uuid="{pass}" nodetype="grouplayer" passthrough="1" opacity="128"><layers>
       <layer uuid="{ink}" nodetype="paintlayer" alphainherit="1"/>
@@ -797,9 +834,9 @@ test('KRA masks, pass-through and isolated opacity reach the paint stack in sibl
   const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': await pngBytes('#000',8,8) });
   const layers = parseKraCatalog(kra).layers;
   const base = applyBaseLayersToSnapshot(layers, [{id:'top',depth:1,opacity:255} as any]);
-  const frame = evaluateRig({layers:rigPaintLayers(base),canvas:[8,8],
+  const frame = createPaintEvaluator({layers:base,canvas:[8,8],
     deformers:{version:3,kind:'deformer-tree',deformers:[]},
-    parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}, {});
+    parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}).evaluate();
   const plan = paintStack(base, new Map(frame.drawables.map(d => [d.id,d])), {});
   assert.equal(plan.length, 2);
   assert.deepEqual(plan[0].children!.map((n: any) => n.id), ['bottom','top']);

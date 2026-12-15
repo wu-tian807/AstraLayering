@@ -21,6 +21,7 @@ export interface CatalogEntry {
   physicsInput?: PhysicsInputDef['type'];
   mappings: VTubeParameterSetting[];
 }
+export function clampParameter(spec: ParameterSpec, value: number): number;
 export function physicsOutputIds(physics?: PhysicsDocument): Set<string>;
 export function buildParameterCatalog(snapshot: Pick<StepSnapshot, 'parameters' | 'physics' | 'vtube'>,
   lockedIds?: Iterable<string>): {

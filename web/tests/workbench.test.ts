@@ -393,16 +393,17 @@ test('终端总调度没有 web worker 记录仍可在网页停止；旧请求�
   assert.equal((await readRun(task))?.status, 'completed');
 });
 
-test('shadow reference routes serve only bundled guides, and inspection previews use declared files', async t => {
+test('shadow reference routes serve only bundled guides, and mask previews use the delivered images', async t => {
   const f=await fixture(t);
   for(const name of ['skirt','hair']) {
     const response=await fetch(f.url+'/shadow-reference/'+name+'.png');assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');
     const meta=await sharp(Buffer.from(await response.arrayBuffer())).metadata();assert.equal(meta.width,2048);assert.equal(meta.height,1280);
   }
   assert.equal((await fetch(f.url+'/shadow-reference/native_worker.py')).status,404);
-  const {shadowInspectionArtifacts}=await import(new URL('../progress.js',import.meta.url).href);
-  const path='shadow/step01_mask/inspection/relation-001-review.png';
-  assert.deepEqual(shadowInspectionArtifacts([path,'shadow/step01_mask/inspection/native-123/offset.png','shadow/step01_normal-depth/inspection/relation-000-review.png']).map((a:any)=>a.path),[path]);
+  const {stepArtifacts}=await import('../progress.js');
+  const paths=stepArtifacts[5].step01.map(item=>item.path);
+  assert.ok(paths.includes('shadow/step01_mask/face-review.png'));
+  assert.ok(paths.every(path=>!path.includes('/inspection')));
 });
 
 test('raster step output stays available until that step has a current agent call', async t => {

@@ -2,7 +2,63 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "group": { "type": "string", "enum": ["face", "head", "body", "position", "vtube", "other"] },
-    "includeReadOnly": { "type": "boolean" }
+    "group": {
+      "type": "string",
+      "enum": [
+        "face",
+        "head",
+        "body",
+        "position",
+        "vtube",
+        "other"
+      ]
+    },
+    "includeReadOnly": {
+      "type": "boolean"
+    },
+    "targetIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 16
+    },
+    "pathPrefix": {
+      "type": "string",
+      "minLength": 1
+    },
+    "bindingStatus": {
+      "type": "string",
+      "enum": [
+        "all",
+        "bound",
+        "unbound"
+      ]
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "layers",
+          "deformers",
+          "parameters",
+          "forms"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 4
+    }
   }
 }

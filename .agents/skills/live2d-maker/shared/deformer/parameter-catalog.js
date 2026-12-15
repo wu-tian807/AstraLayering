@@ -55,6 +55,12 @@ for (const [group, axes] of Object.entries(POSE_AXES)) {
 }
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
+// Apply model limits after the mapping's own range, direction and smoothing.
+// This also bounds extrapolation before the solver interpolates between inputs.
+export function clampParameter(spec, value) {
+  return Math.max(spec.min, Math.min(spec.max, value));
+}
+
 export function physicsOutputIds(physics) {
   return new Set(physics?.groups.flatMap(group => group.outputs.map(output => output.param)));
 }

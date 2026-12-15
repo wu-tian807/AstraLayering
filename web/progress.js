@@ -171,7 +171,7 @@ export const stepArtifacts = [
 ];
 
 stepArtifacts.push({
-  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), image('shadow/step01_mask/inspection/overview.png', '去影对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/inspection.json', '裁切检查'), file('shadow/step01_mask/report.md', '绘制报告')],
+  step01: [image('shadow/step01_mask/character-shadowed.png', '投影阴影'), image('shadow/step01_mask/face-review.png', '头脸投影 · 原尺寸对照'), file('shadow/step01_mask/character-shadowed.kra', '阴影 KRA'), file('shadow/step01_mask/shadows.json', '跟随与裁切关系'), file('shadow/step01_mask/report.md', '绘制报告')],
 });
 const nineFrameArtifacts = (stepId, names) => [...names.flatMap(name => [image(`nine-axis/${stepId}/${name}.png`, `${viewName(name)}参考帧`)]), file(`nine-axis/${stepId}/selected-frames.json`, '选帧记录')];
 stepArtifacts.push({
@@ -240,11 +240,6 @@ stepArtifacts.push({
     file('body-nine-axis/step06_body-lean/notes.md', '制作说明'),
   ],
 });
-export function shadowInspectionArtifacts(files) {
-  return files.filter(path => /^shadow\/step01_mask\/inspection\/relation-\d{3,}-review\.png$/.test(path)).sort()
-    .map((path,i) => image(path, `投影 ${i+1} · 余量检查`));
-}
-
 for (const index of [1, 3]) {
   const section = index === 1 ? "raster-layering" : "clothing-raster-layering";
   for (const phase of ["review-01", "repair-01", "review-02", "repair-02"])

@@ -159,9 +159,3 @@ export function applyBaseLayersToSnapshot(snapshotLayers, panelLayers, hiddenUui
     };
   });
 }
-
-// Group opacity and alpha inheritance are framebuffer operations. Evaluate the
-// local paint once, then let the native group compositor apply its ancestors.
-export function rigPaintLayers(layers) {
-  return layers.map(l => ({ ...l, effectiveOpacity: l.opacity, alphaInheritedFrom: [] }));
-}

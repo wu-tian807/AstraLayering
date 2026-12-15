@@ -6,9 +6,6 @@ import { studioArtifacts } from '../.agents/skills/live2d-maker/shared/studio-ar
 import { legacyNormalDepthDirectory, normalDepthDirectory, shadowArtifacts, shadowMode } from '../.agents/skills/live2d-maker/shared/shadow.ts';
 import { inspectDraftPreview } from '../.agents/skills/live2d-maker/shadow/preview.ts';
 import { STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
-import { facialEyeRounds } from '../.agents/skills/live2d-maker/shared/facial-rig.ts';
-import { readStep } from '../.agents/skills/live2d-maker/shared/step-chain.ts';
-import { continuationPrefix } from '../.agents/skills/live2d-maker/shared/step-continuation.ts';
 import { shadowBindingsPath } from '../.agents/skills/live2d-maker/nine-axis/angle-artwork.ts';
 import { computeRigVersion, discoverRigSteps, resolveStepKraPath } from './rig-materials.ts';
 import { safePath } from './files.ts';
@@ -260,20 +257,6 @@ export async function studioProject(
     rigStepBindings[step] = step === selectedStep ? files.bindings : await file(shadowBindingsPath(directory, step));
     rigStepVTube[step] = step === selectedStep ? vtube : await file(posix.join(step, STEP_FILES.vtube));
   }
-  let eyeProgress: { complete: boolean; accepted: string[] } | undefined;
-  const eyeStep = discoveredSteps.includes('facial-rig/step92_legacy-eyes')
-    ? 'facial-rig/step92_legacy-eyes'
-    : discoveredSteps.includes('facial-rig/step04_eyes')
-      ? 'facial-rig/step04_eyes'
-      : discoveredSteps.includes('facial-rig/step03_eyes') ? 'facial-rig/step03_eyes' : 'facial-rig/step02_eyes';
-  if (discoveredSteps.includes(eyeStep)) {
-    const { status } = await readStep(await safePath(directory, eyeStep));
-    const rounds = Object.keys(facialEyeRounds).map(id => ({ id }));
-    const saved = await safePath(directory, eyeStep + '/rounds.json').then(path => readFile(path, 'utf8')).then(JSON.parse)
-      .catch(() => []);
-    eyeProgress = { complete: status === 'completed', accepted: Array.isArray(saved) && continuationPrefix(rounds, saved) ? saved : [] };
-  }
-
   return {
     name,
     dir,
@@ -283,7 +266,6 @@ export async function studioProject(
     rigSteps: discoveredSteps,
     rigStepVersions,
     rigStepVTube,
-    eyeProgress,
     rigStepBindings,
     rigDocument,
     physics: describe(physics),

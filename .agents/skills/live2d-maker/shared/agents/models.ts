@@ -44,7 +44,7 @@ export function modelHarness(model:string,catalog:ModelCatalog={},key='模型'):
 export const modelSlots = [
   'preparation', 'part_draw',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
-  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis_plan', 'body_nine_axis',
+  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis',
   'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
@@ -86,11 +86,6 @@ export const stepModelSlots = {
   body_nine_axis_translation: 'body_nine_axis',
   body_nine_axis_vtube: 'body_nine_axis',
   body_nine_axis_distance: 'body_nine_axis',
-  body_nine_axis_y: 'body_nine_axis',
-  body_nine_axis_plan: 'body_nine_axis_plan',
-  body_nine_axis_x: 'body_nine_axis',
-  body_nine_axis_z: 'body_nine_axis',
-  body_nine_axis_lean: 'body_nine_axis',
   facial_rig_artwork: 'facial_rig_artwork',
   facial_rig_clean_overlays: 'facial_rig_clean_overlays',
   facial_rig_eyes: 'nine_axis_head',

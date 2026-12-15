@@ -24,21 +24,23 @@ test('人物与衣服共用分组与轮廓工具', () => {
   }
 });
 
-test('moved tools have shared schemas and the legacy head tools are absent from every catalog', () => {
+test('moved tools have shared schemas and the retired tools are absent from every catalog', () => {
   const shared = new ToolCatalog();
   for (const name of ['view_bitmap', 'preview_svg', 'read_svg', 'extract_video_frame']) {
     assert.equal(shared.get(name).inputSchema.type, 'object');
   }
   const all = toolSchemaNames();
-  for (const name of ['edit_nine_axis', 'fit_nine_axis', 'view_nine_axis', 'edit_head_physics', 'view_head_physics', 'edit_head_coupling']) {
+  for (const name of ['edit_nine_axis', 'fit_nine_axis', 'view_nine_axis', 'edit_head_physics', 'view_head_physics', 'edit_head_coupling',
+    'view_body_nine_axis', 'edit_body_nine_axis', 'plan_body_nine_axis', 'solve_body_rig', 'solve_body_y', 'solve_body_x',
+    'solve_body_z', 'solve_body_lean', 'review_facial_pose', 'fit_facial_aperture', 'inspect_shadow_mask']) {
     assert.ok(!all.includes(name), name);
   }
 });
 
 test('管线自有工具只出现在该管线的 catalog；缺文件明确报错', async t => {
-  const own = fileURLToPath(new URL('../../shadow/tools/', import.meta.url));
-  assert.ok(new ToolCatalog(toolsDirectory, own).names().includes('inspect_shadow_mask'));
-  assert.ok(!new ToolCatalog().names().includes('inspect_shadow_mask'));
+  const own = fileURLToPath(new URL('../../body-nine-axis/tools/', import.meta.url));
+  assert.ok(new ToolCatalog(toolsDirectory, own).names().includes('draw_hip_line'));
+  assert.ok(!new ToolCatalog().names().includes('draw_hip_line'));
   const root = await mkdtemp(join(tmpdir(), 'tool-own-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'only_description'));

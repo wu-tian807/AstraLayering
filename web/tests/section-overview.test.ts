@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { displayStatus, sectionSteps, shadowInspectionArtifacts, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowSectionVisible } from '../progress.js';
+import { displayStatus, sectionSteps, statusLabel, stepArtifacts, workflowSectionHasProducts, workflowSectionVisible } from '../progress.js';
 
 const source = await readFile(new URL('../app.js', import.meta.url), 'utf8');
 const renderer = source.slice(source.indexOf('function overviewCard('), source.indexOf('function graph('));
@@ -131,17 +131,17 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
   const component = source.slice(source.indexOf('function processArtifacts('), source.indexOf('function flowCard('));
   const mask = sectionSteps[5][0], maps = sectionSteps[9][0];
   const render = (section: string, step: object, files: string[], known: typeof stepArtifacts[number]) => runInNewContext(component + '\nprocessArtifacts(0, step);', {
-    processFileList, stages: [{ id: section }], step, data: { files, sections: [{ reports: {} }] }, stepArtifacts: [known], shadowInspectionArtifacts,
+    processFileList, stages: [{ id: section }], step, data: { files, sections: [{ reports: {} }] }, stepArtifacts: [known],
     reportEvidence: () => '',
     esc: String, artifacts: (items: { path: string; label: string }[]) => JSON.stringify(items),
   }) as string;
-  const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/inspection/relation-001-review.png',
+  const files = ['shadow/step01_mask/character-shadowed.kra', 'shadow/step01_mask/face-review.png',
     'shadow/step01_mask/workspace/inspection/native-case/clip-base.png', 'normal-depth/step01_normal-depth/workspace/draft.png',
     'shadow/agents/request/workspace/temporary.png'];
   const maskHtml = render('shadow', mask, files, stepArtifacts[5]);
   assert.match(maskHtml, /<details/);
   assert.match(maskHtml, /inspection\/native-case\/clip-base\.png/);
-  assert.doesNotMatch(maskHtml, /character-shadowed|relation-001-review|step01_normal-depth|\/agents\//);
+  assert.doesNotMatch(maskHtml, /character-shadowed|face-review|step01_normal-depth|\/agents\//);
   const mapsHtml = render('normal-depth', maps, files, stepArtifacts[9]);
   assert.match(mapsHtml, /<details/); assert.match(mapsHtml, /step01_normal-depth\/workspace\/draft\.png/);
   assert.doesNotMatch(mapsHtml, /shadow\/step01_mask/);
