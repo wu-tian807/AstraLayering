@@ -55,7 +55,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'body-nine-axis', step: 'step04_body-x', required: ['solve_body_x', 'view_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step05_body-z', required: ['solve_body_z', 'view_body_nine_axis'] },
   { section: 'body-nine-axis', step: 'step06_body-lean', required: ['solve_body_lean'] },
-  { section: 'facial-rig', step: 'step01_artwork', required: ['krita', 'view_bitmap'] },
+  { section: 'facial-rig', step: 'step01_artwork', required: ['krita', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'view_rig'] },
   { section: 'facial-rig', step: 'step02_clean-overlays', required: ['krita', 'view_bitmap'] },
   { section: 'facial-rig', step: 'step03_mouth', required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },
   { section: 'facial-rig', step: 'step04_brows', required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },
