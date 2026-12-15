@@ -4,7 +4,7 @@
       "prompts/下颌线与脖子.md"
     ],
     "tools": [
-      "krita", "view_bitmap", "inspect_rig", "edit_deformer", "edit_form", "fit_form", "inspect_paramaters", "view_rig"
+      "krita", "view_bitmap", "inspect_rig", "edit_deformer", "edit_parameter", "edit_form", "fit_form", "inspect_paramaters", "view_rig"
     ]
   }
 }

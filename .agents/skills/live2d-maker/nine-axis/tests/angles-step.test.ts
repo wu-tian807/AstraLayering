@@ -94,7 +94,7 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
             const inspect = tool(task, 'inspect_rig'), edit = tool(task, 'edit_form');
             let rig = await call(inspect, { include: ['layers', 'deformers', 'parameters'] });
             if (state.next === 'xy') {
-              assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig', 'view_bitmap']);
+              assert.deepEqual(task.tools?.map(tool => tool.name), ['inspect_rig', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig', 'view_bitmap']);
               const missing = 'right-up';
               const [x, y] = rig.bindings[0].axes.map((axis: { keys: number[] }) => axis.keys);
               if (xyCalls++ < 2) {
@@ -119,16 +119,17 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               return success('model-thread');
             }
             assert.deepEqual(task.tools?.map(tool => tool.name), [
-              'inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
-              'trace_alpha_contour', 'edit_contour_svg', 'edit_angle_keyforms', 'view_bitmap', 'preview_svg',
+              'inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig',
+              'trace_alpha_contour', 'edit_contour_svg', 'view_bitmap', 'preview_svg',
             ]);
-            const deformer = tool(task, 'edit_deformer'), keys = tool(task, 'edit_angle_keyforms');
+            const deformer = tool(task, 'edit_deformer'), paramsTool = tool(task, 'edit_parameter');
+            const currentBinding = rig.bindings[0];
             if (state.next === 'left') {
               assert.equal(rig.axis, 11);
-              assert.deepEqual(rig.bindings[0].axes.map((axis: { keys: number[] }) => axis.keys), [
+              assert.deepEqual(currentBinding.axes.map((axis: { keys: number[] }) => axis.keys), [
                 [scale.x[0], 0, scale.x[1]], [scale.y[0], 0, scale.y[1]],
               ]);
-              assert.deepEqual(rig.bindings[0].keyforms, {
+              assert.deepEqual(currentBinding.keyforms, {
                 '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down', '0,1': 'left', '1,1': 'rest', '2,1': 'right',
                 '0,2': 'left-up', '1,2': 'up', '2,2': 'right-up',
               });
@@ -139,26 +140,58 @@ test('Step 03 uses one agent session to author and repair the full headXY table'
               rig = await call(deformer, { revision: rig.revision,
                 operations: [{ op: 'create_warp', id: 'face', bbox: contourBounds, targets: [rig.layers[0].uuid] }] });
               rig = await call(edit, formEdit(rig.revision, 'left', -3, 0));
-              await call(edit, formEdit(rig.revision, 'right', 3, 0));
-              const inserted = await call(keys, { op: 'insert_keyform', value: scale.x[0] / 2, posePrefix: 'x' });
-              assert.equal(inserted.poses.length, 3);
-              for (const value of [scale.x[0], scale.x[1], 0]) await assert.rejects(keys.execute({ op: 'remove_keyform', value }, signal), /strictly inside/);
-              const added = await call(keys, { op: 'insert_keyform', value: scale.x[1] / 2 });
-              assert.equal(added.poses.length, 3);
-              await call(keys, { op: 'remove_keyform', value: scale.x[1] / 2 });
+              rig = await call(edit, formEdit(rig.revision, 'right', 3, 0));
+              // Insert an intermediate X keypoint (-15) via general edit_parameter.
+              rig = await call(paramsTool, {
+                revision: rig.revision,
+                operations: [{
+                  op: 'set_binding',
+                  binding: {
+                    ...currentBinding,
+                    axes: [
+                      { ...currentBinding.axes[0], keys: [scale.x[0], scale.x[0] / 2, 0, scale.x[1]] },
+                      currentBinding.axes[1],
+                    ],
+                    keyforms: {
+                      '0,0': 'left-down', '1,0': 'x_1', '2,0': 'down', '3,0': 'right-down',
+                      '0,1': 'left', '1,1': 'x_2', '2,1': 'rest', '3,1': 'right',
+                      '0,2': 'left-up', '1,2': 'x_3', '2,2': 'up', '3,2': 'right-up',
+                    },
+                  },
+                }],
+              });
+              rig = await call(edit, formEdit(rig.revision, 'x_2', -1.5, 0));
             } else if (state.next === 'up') {
               assert.deepEqual(state.completed, ['left']);
               await assert.rejects(edit.execute(formEdit(rig.revision, 'left', -1, 0), signal), /POLICY/);
               await assert.rejects(edit.execute(formEdit(rig.revision, 'down', 0, 2), signal), /POLICY/);
-              await assert.rejects(keys.execute({ op: 'insert_keyform', value: scale.y[0] / 2 }, signal), /strictly inside/);
-              await call(edit, formEdit(rig.revision, 'up', 0, -2));
-              await call(keys, { op: 'insert_keyform', value: scale.y[1] / 2, posePrefix: 'y' });
+              rig = await call(edit, formEdit(rig.revision, 'up', 0, -2));
+              // Insert an intermediate Y keypoint (+12.5) via general edit_parameter.
+              rig = await call(paramsTool, {
+                revision: rig.revision,
+                operations: [{
+                  op: 'set_binding',
+                  binding: {
+                    ...currentBinding,
+                    axes: [
+                      currentBinding.axes[0],
+                      { ...currentBinding.axes[1], keys: [scale.y[0], 0, scale.y[1] / 2, scale.y[1]] },
+                    ],
+                    keyforms: {
+                      '0,0': 'left-down', '1,0': 'x_1', '2,0': 'down', '3,0': 'right-down',
+                      '0,1': 'left', '1,1': 'x_2', '2,1': 'rest', '3,1': 'right',
+                      '0,2': 'y_1', '1,2': 'y_2', '2,2': 'y_3', '3,2': 'y_4',
+                      '0,3': 'left-up', '1,3': 'x_3', '2,3': 'up', '3,3': 'right-up',
+                    },
+                  },
+                }],
+              });
+              await call(edit, formEdit(rig.revision, 'y_3', 0, -1));
             } else {
               assert.deepEqual(state.completed, ['left', 'up']);
               for (const pose of ['left', 'right', 'up', 'x_2']) {
                 await assert.rejects(edit.execute(formEdit(rig.revision, pose, 0, 1), signal), /POLICY/);
               }
-              await assert.rejects(keys.execute({ op: 'insert_keyform', value: scale.y[1] / 3 }, signal), /strictly inside/);
               await call(edit, formEdit(rig.revision, 'down', 0, 2));
             }
             await put(join(f.context.stepDir, 'notes.md'), seen.join('\n'));
