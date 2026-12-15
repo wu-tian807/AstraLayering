@@ -3,6 +3,7 @@ import type { ParameterSpec, PhysicsDocument, PhysicsInputDef, StepSnapshot, VTu
 export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[];
 export const FACE_PARAM_GROUPS: { id: string; label: string; ids: string[] }[];
 export const FACE_PARAM_IDS: ReadonlySet<string>;
+export const STANDARD_PARAM_IDS: ReadonlySet<string>;
 interface Axis { id: string; driver: string; label: string }
 export const POSE_AXES: {
   head: Record<'X' | 'Y' | 'Z', Axis>;
