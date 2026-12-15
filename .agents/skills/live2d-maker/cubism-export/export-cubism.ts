@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { zipSync } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from '../workflow/state.ts';
 import { completeRun, sourceFile } from '../workflow/export.ts';
@@ -166,11 +166,14 @@ function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): Runti
 // Package references belong to the export. Tracking and host movement belong to the final snapshot.
 export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean,
   motions: RuntimeMotions = { triggers: [] }) {
-  const hotkeys = Array.isArray(vtube.Hotkeys) ? [...vtube.Hotkeys] : [];
+  const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key =>
+    key?.Action === 'TriggerAnimation' && typeof key.File === 'string'
+      ? { ...key, File: basename(key.File) } : key) : [];
   for (const trigger of motions.triggers) {
-    if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === trigger.file)) continue;
+    const file = basename(trigger.file);
+    if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
     hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + trigger.file).digest('hex'),
-      Name: trigger.name, Action: 'TriggerAnimation', File: trigger.file, Folder: '', AutoCreated: true, IsActive: true });
+      Name: trigger.name, Action: 'TriggerAnimation', File: file, Folder: '', AutoCreated: true, IsActive: true });
   }
   return {
     Version: 1, ModelID: createHash('md5').update(name).digest('hex'),
@@ -179,7 +182,7 @@ export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boo
     ...vtube,
     Hotkeys: hotkeys,
     Name: vtube.Name || name,
-    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: motions.idle ?? '', IdleAnimationWhenTrackingLost: '' },
+    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
   };
 }
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {

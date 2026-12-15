@@ -1,7 +1,7 @@
 import { buildParameterCatalog, clampParameter, FACE_PARAM_IDS, POSE_AXES } from '../parameter-catalog.js';
 import { isTrackingPointer, presetMouseAxis, pointerSignal } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
-import { createMotionPlayer, motionCounts, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createMotionPlayer, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
@@ -1272,7 +1272,7 @@ export class RigPanel {
     const tracks = doc.Curves.filter(c => c.Target === 'Parameter' && Object.hasOwn(this.motionDefaults, c.Id));
     if (!tracks.length) throw Error('动画与当前模型没有同名参数');
     const ref = { id: 'preview', role: 'trigger', source: 'preview' };
-    const preview = { ...doc, Curves: tracks, Meta: { ...doc.Meta, ...motionCounts(tracks, doc.UserData) } };
+    const preview = { ...doc, Curves: tracks };
     this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]));
     $('#rig-drop-trigger')?.remove();
     const button = this.addTrigger(name, this.droppedPlayer, ref.id);
@@ -1297,7 +1297,15 @@ export class RigPanel {
     return true;
   }
 
+  // PhysicsPanel passes this animated pose to runtime.step before rendering.
   effectiveParams() {
+    const out = this.inputParams();
+    this.player?.apply(out, this.motionDefaults);
+    this.droppedPlayer?.apply(out, this.motionDefaults);
+    return this.headVisibility?.constrainPose(out) ?? out;
+  }
+
+  inputParams() {
     const out = { ...this.baseParams };
     if (this.following && this.mappedParams) {
       for (const [id, value] of Object.entries(this.mappedParams)) {
@@ -1314,10 +1322,8 @@ export class RigPanel {
         if (Number.isFinite(value)) out[id] = value;
       }
     }
-    this.physics?.preview?.apply(out);
-    this.player?.apply(out, this.motionDefaults);
-    this.droppedPlayer?.apply(out, this.motionDefaults);
-    return this.headVisibility?.constrainPose(out) ?? out;
+    this.physics?.preview?.applyInputs(out);
+    return out;
   }
 
   syncValueRow(ctrl, val) {

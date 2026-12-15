@@ -1026,7 +1026,7 @@ test('RigRenderer, RigPanel, and RigPreview release GPU targets, bitmaps, evalua
 test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {
   const page = await openPage(t);
   if (!page) return;
-  const f = await createCubismFixture(t);
+  const f = await createCubismFixture(t, { withPhysics: true });
   const owner = 'nine-axis/step00_anim';
   const source = owner + '/animations/rest.motion3.json';
   const clip = (Id: string, value: number) => ({
@@ -1054,13 +1054,19 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
     .some((item: any) => item.id === 'badge-1' && !item.visible));
   const external = clip('ParamAngleX', 15);
   external.Curves.push(...clip('UnrelatedParameter', 1).Curves);
-  Object.assign(external.Meta, { CurveCount: 2, TotalSegmentCount: 2, TotalPointCount: 4 });
+  // The metadata still describes a single curve. Audition the actual matched track
+  // while the physics tab also supplies its manual inputs.
+  await page.click('#physics-tab');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().physics.output.ParamHairSway === 0);
   await page.evaluate(doc => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.motion3.json'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer }));
   }, external);
-  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX === 15);
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics();
+    return d.rig.params.ParamAngleX === 15 && Math.abs(d.physics.output.ParamHairSway) > .01;
+  });
   assert.equal(await page.evaluate(() => 'UnrelatedParameter' in (window as any).studioDiagnostics().rig.params), false);
   assert.equal(await page.locator('#rig-drop-trigger').textContent(), 'external.motion3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'motions.json'), 'utf8')), f.snapshot.motions);

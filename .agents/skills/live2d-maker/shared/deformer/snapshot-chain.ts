@@ -198,7 +198,9 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
       if (stage.writes.includes('motions')) {
         for (const [source, doc] of next.animations ?? []) {
           const existing = await readStepAnimation(root, stage.path, source);
-          if (existing !== undefined && !equalJson(existing, doc)) throw Error(stage.path + ' 已有不同的动画：' + source);
+          if (existing !== undefined && !equalJson(validateMotion3Document(existing), doc)) {
+            throw Error(stage.path + ' 已有不同的动画：' + source);
+          }
         }
       }
       for (const group of stage.writableForms) {

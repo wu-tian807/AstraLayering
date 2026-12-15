@@ -1,5 +1,5 @@
 import type { Motion3Document, Motion3Curve, MotionRef } from '../../deformer/types.js';
-import { motionCounts } from '../../deformer/validate.js';
+import { validateMotion3Document } from '../../deformer/validate.js';
 import { stepAnimationSource } from '../../deformer/snapshot.js';
 import { editRig, readRig, rigTool, type RigToolContext } from '../rig-context.ts';
 import type { FunctionTool } from '../../harness/function-tools.ts';
@@ -24,7 +24,7 @@ function fromKeys(args: SetMotion): Motion3Document {
     return { Target: 'Parameter', Id: parameterId, Segments };
   });
   return { Version: 3, Meta: { Duration, Fps: args.fps ?? 60, Loop: args.ref.loop ?? args.ref.role === 'idle',
-    AreBeziersRestricted: true, ...motionCounts(Curves) }, Curves };
+    AreBeziersRestricted: true }, Curves };
 }
 
 export function createEditMotionTool(context: RigToolContext): FunctionTool {
@@ -57,7 +57,7 @@ export function createEditMotionTool(context: RigToolContext): FunctionTool {
         const ref = { ...args.ref, source };
         if (index < 0) motions.push(ref);
         else motions[index] = ref;
-        animations.set(source, args.doc ?? fromKeys(args));
+        animations.set(source, validateMotion3Document(args.doc ?? fromKeys(args), snapshot.parameters));
       } else throw Error('Unknown edit_motion action');
       return { snapshot: { ...snapshot, motions: { version: 1, kind: 'motions', motions }, animations }, result: { motions } };
     });

@@ -14,7 +14,7 @@ v3 物理使用源快照的摆锤、归一化、参数绑定和输出比例。�
 
 运行时包在 `animations/` 下单独交付标准 Cubism v3 动画。单条待机动画原样输出为 `idle.motion3.json`。有多条时，导出器按公共周期平铺曲线和事件，保留独立轨道的插值。同一目标的后续覆盖轨道取代在先轨道，重叠的加算轨道按最高源帧率采样。公共周期按微秒计算，展开量超过 200 万点的组合会报错。每条触发动画按 `<id>.motion3.json` 原样输出。
 
-`.model3.json` 中的 `FileReferences.Motions.Idle` 和 `Tap` 分别引用待机和触发动画。`.vtube.json` 将待机文件写入 `FileReferences.IdleAnimation`，保留原有热键，并为缺少触发项的动画追加 `TriggerAnimation`。编辑模型的 `.cmo3` 文件不嵌入动画时间轴。
+`.model3.json` 中的 `FileReferences.Motions.Idle` 和 `Tap` 分别用带 `animations/` 的相对路径引用待机和触发动画。`.vtube.json` 的 `FileReferences.IdleAnimation` 和 `TriggerAnimation` 热键的 `File` 只写文件名。导出保留原有热键，并为缺少触发项的动画追加热键。编辑模型的 `.cmo3` 文件不嵌入动画时间轴。
 
 ## 模块组成
 

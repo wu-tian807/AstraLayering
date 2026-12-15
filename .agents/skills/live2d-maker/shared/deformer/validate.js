@@ -571,14 +571,11 @@ export function validateMotionDocument(doc) {
   return manifest(doc, '$');
 }
 
-const count = (v, path) => range(0, Infinity)(integer(v, path), path);
 const fades = { FadeInTime: finite, FadeOutTime: finite };
 const motion3 = shape({
   Version: oneOf(3),
   Meta: shape({
     Duration: positive, Fps: positive, Loop: bool, AreBeziersRestricted: bool,
-    CurveCount: count, TotalSegmentCount: count, TotalPointCount: count,
-    UserDataCount: count, TotalUserDataSize: count,
   }, fades, copyMetadata),
   Curves: list(shape({
     Target: oneOf('Parameter', 'PartOpacity', 'Model'), Id: id, Segments: list(finite),
@@ -597,10 +594,11 @@ export function motionCounts(curves, events = []) {
       if (![0, 1, 2, 3].includes(type)) fail('ENUM', path, 'unknown segment type');
       const n = type === 1 ? 3 : 1;
       if (i + 2 * n > data.length) fail('LENGTH', path, 'incomplete segment');
-      for (let j = 0; j < n; j++, i += 2) {
-        if (data[i] < time) fail('RANGE', path, 'decreasing segment time');
-        time = data[i];
-      }
+      // Only keyframe endpoints define the timeline. Bezier handles can cross.
+      i += 2 * n;
+      const end = data[i - 2];
+      if (end < time) fail('RANGE', path, 'decreasing segment time');
+      time = end;
       points += n;
       segments++;
     }
@@ -611,10 +609,7 @@ export function motionCounts(curves, events = []) {
 
 export function validateMotion3Document(doc, parameters) {
   const result = motion3(doc, '$');
-  const counts = motionCounts(result.Curves, result.UserData);
-  for (const key of ['CurveCount', 'TotalSegmentCount', 'TotalPointCount', 'UserDataCount']) {
-    if (result.Meta[key] !== counts[key]) fail('LENGTH', '$.Meta.' + key, 'expected ' + counts[key]);
-  }
+  Object.assign(result.Meta, motionCounts(result.Curves, result.UserData));
   if (parameters) {
     const ids = new Set(parameters.parameters.map(p => p.id));
     for (const curve of result.Curves) {

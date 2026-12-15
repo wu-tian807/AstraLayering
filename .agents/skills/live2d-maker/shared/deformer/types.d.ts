@@ -230,16 +230,18 @@ export interface StepSnapshot {
   animations?: Map<string, Motion3Document>;
 }
 
-export interface Motion3Meta {
-  Duration: number;
-  Fps: number;
-  Loop: boolean;
-  AreBeziersRestricted: boolean;
+export interface Motion3Counts {
   CurveCount: number;
   TotalSegmentCount: number;
   TotalPointCount: number;
   UserDataCount: number;
   TotalUserDataSize: number;
+}
+export interface Motion3Meta extends Partial<Motion3Counts> {
+  Duration: number;
+  Fps: number;
+  Loop: boolean;
+  AreBeziersRestricted: boolean;
   FadeInTime?: number;
   FadeOutTime?: number;
 }
@@ -256,6 +258,7 @@ export interface Motion3Document {
   Curves: Motion3Curve[];
   UserData?: Array<{ Time: number; Value: string }>;
 }
+export type NormalizedMotion3Document = Motion3Document & { Meta: Motion3Meta & Motion3Counts };
 export interface MotionRef {
   id: string;
   name?: string;

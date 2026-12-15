@@ -176,7 +176,8 @@ export function mergeIdleMotions(entries, defaults = {}) {
   let budget = 2_000_000;
   for (const { ref, doc } of entries) {
     const repeats = ref.loop === false ? 1 : Math.round(Duration / doc.Meta.Duration);
-    budget -= repeats * (1 + doc.Meta.TotalPointCount + doc.Meta.UserDataCount);
+    const counts = motionCounts(doc.Curves, doc.UserData);
+    budget -= repeats * (1 + counts.TotalPointCount + counts.UserDataCount);
     if (budget < 0) throw Error('Idle periods produce too many points');
     for (const curve of doc.Curves) {
       const key = JSON.stringify([curve.Target, curve.Id]);
@@ -211,6 +212,6 @@ export function mergeIdleMotions(entries, defaults = {}) {
   const order = { Model: 0, Parameter: 1, PartOpacity: 2 };
   Curves.sort((a, b) => order[a.Target] - order[b.Target]);
   UserData.sort((a, b) => a.Time - b.Time);
-  return validateMotion3Document({ Version: 3, Meta: { Duration, Fps, Loop: true, AreBeziersRestricted,
-    ...motionCounts(Curves, UserData) }, Curves, ...(UserData.length && { UserData }) });
+  return validateMotion3Document({ Version: 3, Meta: { Duration, Fps, Loop: true, AreBeziersRestricted },
+    Curves, ...(UserData.length && { UserData }) });
 }

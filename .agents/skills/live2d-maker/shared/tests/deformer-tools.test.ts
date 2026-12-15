@@ -1068,9 +1068,12 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
   doc.Curves[0].Segments[4] = 10;
   await writeFile(file, JSON.stringify(doc));
   await failed({ ...set, revision: added.revision }, /Stale/);
-  doc.Curves[0].Segments[4] = 9;
+  doc.Curves[0].Segments = [0, 0, 1, .9, 12, .1, -12, 1, 0];
+  delete doc.Meta.TotalPointCount;
   const changed = await call(tool, { action: 'set_motion', revision: (await list()).revision, ref: set.ref, doc });
-  assert.deepEqual((await readSnapshot(context)).animations?.get('turn'), doc);
+  const normalized = { ...doc, Meta: { ...doc.Meta, TotalSegmentCount: 1, TotalPointCount: 4 } };
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), normalized);
+  assert.deepEqual((await readSnapshot(context)).animations?.get('turn'), normalized);
   await call(tool, { action: 'remove_motion', revision: changed.revision, id: 'turn' });
   assert.deepEqual((await list()).motions, []);
   assert.deepEqual((await readSnapshot(context)).animations, new Map());

@@ -2,7 +2,7 @@ import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { assertStepPolicy, equalJson, resolveGroup, validateSnapshot } from './mutate.js';
-import { DeformerValidationError, animationSource, validateFormGroup, validateMotionDocument, validateParameters } from './validate.js';
+import { DeformerValidationError, animationSource, validateFormGroup, validateMotion3Document, validateMotionDocument, validateParameters } from './validate.js';
 
 export { assertStepPolicy };
 export const STEP_FILES = Object.freeze({
@@ -249,7 +249,10 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
     if (byFile.has(key) && !equalJson(doc, byFile.get(key))) fail('POLICY', source, 'conflicting animation aliases');
     byFile.set(key, doc);
     if (!inside(paths.animationsDir, path) || (writableClips && !writableClips.has(key))) {
-      if (!equalJson(await readDocument(root, path, true), doc)) fail('POLICY', source, 'read-only animation is missing or differs from disk');
+      const existing = await readDocument(root, path, true);
+      if (existing === undefined || !equalJson(validateMotion3Document(existing), doc)) {
+        fail('POLICY', source, 'read-only animation is missing or differs from disk');
+      }
     } else {
       await inspect(root, path, 'file', true);
       writes.set(path, doc);

@@ -52,13 +52,33 @@ test('commercial-style mixed targets, all four segment kinds, exact keys and tim
   assert.deepEqual(merged.Curves.map(c => c.Target), ['Model', 'Parameter', 'Parameter', 'PartOpacity']);
 });
 
-test('invalid curves, counts, parameter references and unsafe sources fail before writing', () => {
+test('motion3 recalculates absent or stale metadata and accepts crossing Bezier handles', () => {
+  const doc: Motion3Document = {
+    Version: 3, Meta: { Duration: 1, Fps: 60, Loop: false, AreBeziersRestricted: false, CurveCount: 99, TotalPointCount: 3 },
+    Curves: [{ Target: 'Parameter', Id: 'x', Segments: [0, 0, 1, .9, 0, .1, 1, 1, 1] }],
+    UserData: [{ Time: .25, Value: '闪' }],
+  };
+  for (const restricted of [true, false]) {
+    doc.Meta.AreBeziersRestricted = restricted;
+    const parsed = parseMotion3(doc);
+    assert.deepEqual(parsed.Meta, { ...doc.Meta, CurveCount: 1, TotalSegmentCount: 1, TotalPointCount: 4,
+      UserDataCount: 1, TotalUserDataSize: 3 });
+    near(evaluateMotion3Curve(parsed.Curves[0], .5, 1, false, restricted), .5);
+    assert.equal(doc.Meta.CurveCount, 99);
+    assert.equal(doc.Meta.TotalSegmentCount, undefined);
+  }
+  const data = doc.Curves[0].Segments;
+  data[data.length - 2] = -1;
+  assert.throws(() => validateMotion3Document(doc), /decreasing segment time/);
+});
+
+test('invalid curves, parameter references and unsafe sources fail before writing', () => {
   for (const data of [[0], [0, 1, 0, 1], [0, 1, 1, 1, 1], [0, 1, 4, 2, 1], [0, 1, 0, 1, 1, 2, .5, 0], [0, NaN]]) {
     const doc = clip();
     doc.Curves[0].Segments = data;
     assert.throws(() => validateMotion3Document(doc));
   }
-  for (const patch of [{ Duration: 0 }, { Fps: -1 }, { TotalPointCount: 99 }]) {
+  for (const patch of [{ Duration: 0 }, { Fps: -1 }]) {
     const doc = clip();
     Object.assign(doc.Meta, patch);
     assert.throws(() => validateMotion3Document(doc));
@@ -144,6 +164,10 @@ test('multi-step publication preserves the original owner through resume, protec
   const mark = (step: string) => writeFile(join(root, step, '.completed'), '');
   await assert.rejects(saveStepSnapshot(root, a.path, original, { writableAnimations: [] }), /read-only animation/);
   await saveStepSnapshot(root, a.path, original, { writableAnimations: [idle.id] });
+  const external = clip();
+  delete external.Meta.TotalPointCount;
+  external.Meta.CurveCount = 99;
+  await writeFile(join(root, owner), JSON.stringify(external));
   await mark(a.path);
   const second = await openSnapshotStage(root, b, original);
   assert.equal(second.base.motions?.motions[0].source, owner);
@@ -167,7 +191,7 @@ test('multi-step publication preserves the original owner through resume, protec
   changed.animations!.get(owner)!.Curves[0].Segments[1] = 1;
   assert.throws(() => third.check(changed), /motions\.json/);
   await assert.rejects(saveStepSnapshot(root, c.path, changed, { writableAnimations: [owner] }), /read-only animation/);
-  assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), clip());
+  assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), external);
   const version = await stepContentVersion(root, c.path);
   await writeFile(join(root, owner), JSON.stringify(clip('x', 2, .5)));
   assert.notEqual(await stepContentVersion(root, c.path), version);
