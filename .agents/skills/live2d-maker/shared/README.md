@@ -162,6 +162,8 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 前端按工作区实际目录分组过程文件，最新 KRA 预览包含工作区保存的工程。报告引用的工作区图片随报告发布到步骤目录，链接一并更新；没有被报告引用的图片继续作为中间产物。旧任务搬迁必须先确认制作已完成并持有任务锁。
 ## 物理数据
 
+[inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，使用同一条 WebGL 渲染序列生成按时间排列的图集和原速视频，保留末键之后的余韵。
+
 [edit_physics](../knowledge/shared/tools/edit_physics/description.md) 提供 `rigid`、`sway`、`jelly` 和 `cushion`。后者在静止画布上对椭圆内部采样，同层各区域的位移相加，边界及外侧保持原位。调用方提供基础快照、可编辑范围、驱动参数与旋转角度。工具把每个制作组编译为原生摆链、输出参数和局部加算关键形。一个制作组可生成多个求解组。每个输入独立保留权重与方向，同轴输入共用满足原生权重总量的归一化范围。投影自动跟随投射部件，共用投影按网格点到各投射部件包围盒的距离混合位移。接收层及裁切仍由原模型负责。
 
 跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。

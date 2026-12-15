@@ -44,7 +44,6 @@ import {
 import { inheritFacialSnapshot, readInheritance } from './inheritance.ts';
 import { facialEditScope } from './scope.ts';
 import { facialTracking, verifyFacialRig } from './verify.ts';
-import { createFitFacialApertureTool } from './aperture.ts';
 import { checkHighlights, createFacialReview, expressionReview, facialMeasurements, rejectContactRegression } from './visual-review.ts';
 import { readRig } from '../shared/tools/rig-context.ts';
 
@@ -440,11 +439,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           ? freeFacialScope(accepted, freeStep.params, freeStep.forms)
           : facialEditScope(accepted, plans, editableLayers, frozen);
         if (multi) scope.assertEdit(await load(step));
-        const aperture = config.stage === 'smile' ? 'smile' : multi && round.id !== 'gaze'
-          ? side === 'left' ? 'eye-l-open' : 'eye-r-open' : multi ? 'gaze' : undefined;
+        const checkContact = config.stage === 'smile' || (multi && round.id !== 'gaze');
         const context: RigToolContext = {
           taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
-          reviewEdit: aperture && aperture !== 'gaze' ? (current, next) => rejectContactRegression(current, next, plans, editableLayers) : undefined,
+          reviewEdit: checkContact ? (current, next) => rejectContactRegression(current, next, plans, editableLayers) : undefined,
         };
         const observation = join(stepDirectory(id), 'observations');
         const faceIds = config.stage === 'smile' || config.stage === 'brows'
@@ -456,13 +454,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           ...(freeStep ? [createEditParameterTool(context)] : []),
           createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
           createBitmapTool(task, observation),
-          ...(visual ? [visual.tool] : []),
         ];
-        if (aperture && visual) {
-          provided.push(createFitFacialApertureTool(context, aperture, editableLayers,
-            signal => visual.tool.execute({}, signal), new Map(['left', 'right'].map(side =>
-              [side, new Set(candidates.filter(layer => layer.side === side).map(layer => layer.uuid))]))));
-        }
         const title = multi ? `${config.title} · ${round.id}` : config.title;
         const agentTask: AgentTask = {
           step: config.agent, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),

@@ -4,42 +4,16 @@
   "properties": {
     "targetIds": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "minItems": 1,
       "maxItems": 64
-    },
-    "sources": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "minItems": 1,
-      "maxItems": 16
     },
     "pathPrefix": {
       "type": "string",
       "minLength": 1
-    },
-    "bindingStatus": {
-      "type": "string",
-      "enum": [
-        "all",
-        "bound",
-        "unbound"
-      ]
-    },
-    "include": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "layers",
-          "deformers",
-          "parameters",
-          "forms",
-          "shadows"
-        ]
-      },
-      "minItems": 0,
-      "maxItems": 5
     }
   }
 }

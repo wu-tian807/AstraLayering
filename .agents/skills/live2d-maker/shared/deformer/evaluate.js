@@ -658,6 +658,13 @@ export function createRigEvaluator(snapshot) {
   return prepareEvaluator(snapshot, false);
 }
 
+// In WebGL the native paint stack applies group opacity and inherited alpha.
+// Keep explicit model clips, but don't bake the KRA ancestors into each mesh too.
+export function createPaintEvaluator(snapshot) {
+  const layers = snapshot.layers.map(layer => ({ ...layer, effectiveOpacity: layer.opacity, alphaInheritedFrom: [] }));
+  return createRigEvaluator({ ...snapshot, layers });
+}
+
 export function evaluateRig(snapshot, params, options) {
   return prepareEvaluator(snapshot, true).evaluate(params, options);
 }

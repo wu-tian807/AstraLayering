@@ -1,5 +1,4 @@
 import { posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { blinkKeys, outerSpur } from './eye-shape.ts';
 import { evaluateRig } from '../shared/deformer/evaluate.js';
@@ -10,7 +9,7 @@ import type { Bbox, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import type { FacialDiagnostic } from './verify.ts';
 import { openingLayers, type FacialPartsManifest } from './preparation.ts';
 import type { FacialBindingPlan } from '../shared/facial-rig.ts';
-import { readRig, rigTool, type RigToolContext } from '../shared/tools/rig-context.ts';
+import { readRig, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { readShadowBindings } from '../shared/deformer/materials.ts';
 import { labeledSheet, previewSize, renderRigFrames, savePreview, selectedLayers, type RenderFrame, type Rig } from '../shared/tools/rig-preview.ts';
 import { alphaEdge, ApertureMaterialError, eyeAperture, isHighlight, mouthAperture } from './aperture.ts';
@@ -481,16 +480,5 @@ export function createFacialReview(context: RigToolContext, plans: readonly Faci
     cached = evidence;
     return cached;
   }
-  const tool = rigTool<Record<string, never>>('review_facial_pose', (_args, signal) => review(signal),
-    fileURLToPath(new URL('./tools/', import.meta.url)));
-  return { review, tool: { ...tool, async execute(args: unknown, signal: AbortSignal) {
-    const result = await tool.execute(args, signal);
-    const metadata = result.contentItems[0];
-    const savedPath = metadata?.type === 'inputText' ? (JSON.parse(metadata.text) as { savedPath?: string }).savedPath : undefined;
-    if (savedPath) {
-      const img = await sharp(savedPath).resize(1450, 1450, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-      result.contentItems.push({ type: 'inputImage', imageUrl: `data:image/png;base64,${img.toString('base64')}` });
-    }
-    return result;
-  } } };
+  return { review };
 }

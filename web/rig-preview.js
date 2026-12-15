@@ -1,6 +1,6 @@
 import {
   createPhysicsRuntime,
-  createRigEvaluator,
+  createPaintEvaluator,
   createVTubeMapper,
   validateDeformerTree,
   validateFormGroup,
@@ -11,7 +11,7 @@ import { RigRenderer, createRigBitmap } from './studio/rig-renderer.js';
 import { followElapsedMs } from './head-motion.js';
 
 import { NineAxisFollow } from './studio/nine-axis-follow.js';
-import { applyBaseLayersToSnapshot, rigPaintLayers } from './studio/layer-model.js';
+import { applyBaseLayersToSnapshot } from './studio/layer-model.js';
 import { HeadVisibility } from './studio/head-visibility.js';
 import { createShadowVisibility, includeVisibleShadows } from './studio/deformer/shadow-visibility.js';
 import { artifactResponse } from './studio/project-discovery.js';
@@ -281,7 +281,7 @@ export class RigPreview {
     this.renderLayers = map
       ? applyBaseLayersToSnapshot(layers, [...map].map(([uuid, visible]) => ({ uuid, visible })))
       : layers;
-    this.evaluator = createRigEvaluator({ ...this.snapshot, layers: rigPaintLayers(this.renderLayers) });
+    this.evaluator = createPaintEvaluator({ ...this.snapshot, layers: this.renderLayers });
     this.projections = createShadowVisibility(this.renderLayers, this.shadows);
     this.selectedLayers = map ? new Set(this.renderLayers.filter(layer => layer.effectiveVisible).map(layer => layer.uuid)) : undefined;
     this.headBounds = map ? headPreviewBounds(this.evaluator, this.snapshot.parameters.parameters, this.projections, this.selectedLayers) : null;

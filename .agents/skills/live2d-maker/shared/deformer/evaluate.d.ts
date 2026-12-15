@@ -20,5 +20,7 @@ export interface RigEvaluator {
 }
 /** The persistent solver starts in equilibrium at the default parameters. */
 export function createRigEvaluator(snapshot: StepSnapshot): RigEvaluator;
+/** Evaluate local paint for RigRenderer, which composites the original KRA layer hierarchy. */
+export function createPaintEvaluator(snapshot: StepSnapshot): RigEvaluator;
 /** With its own solver a single frame starts at equilibrium for the supplied parameters, then advances by dt. */
 export function evaluateRig(snapshot: StepSnapshot, params?: Values, options?: EvaluateOptions): EvaluatedRigFrame;

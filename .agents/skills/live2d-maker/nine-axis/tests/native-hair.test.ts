@@ -21,7 +21,7 @@ import { insertKeyform, resolveGroup } from '../../shared/deformer/mutate.js';
 import type { PhysicsDocument } from '../../shared/deformer/types.js';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
-import { motionOffsets, sampleMotion } from '../../shared/tools/edit_physics/index.ts';
+import { planPreview, fps } from '../../shared/tools/view_rig/motion.ts';
 import { headVtubeStep, headPhysicsStep, headRollStep, headHairStep, headMouseMappingStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
 import { readStep } from '../../shared/step-chain.ts';
 import { readRig } from '../../shared/tools/rig-context.ts';
@@ -399,10 +399,15 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const retuned = await call({ action: 'set', revision: update.revision,
         groups: [{ ...rigid, pendulum: [{ ...link, mobility: .8 }] }] });
       assert.deepEqual(retuned.groups, update.groups);
-      const preview = await call({ action: 'preview', size: 128, samples: 4, motion: [
+      const view = task.tools!.find(t => t.name === 'view_rig')!;
+      const result = await view.execute({ size: 128, frames: [
         { time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
         { time: .3, params: {} }, { time: .6, params: { ParamAngleX: 0 } },
-      ] });
+      ] }, new AbortController().signal);
+      const [text, image] = result.contentItems;
+      assert.ok(text.type === 'inputText' && image.type === 'inputImage');
+      const preview = JSON.parse(text.text);
+      assert.ok((await readFile(preview.videoPath)).subarray(4, 8).equals(Buffer.from('ftyp')));
       await task.tools!.find(t => t.name === 'view_bitmap')!.execute({ path: preview.savedPath }, new AbortController().signal);
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
@@ -435,28 +440,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.deepEqual(stream.vertices[5], { position: [0, 30], radius: 6, delay: .9, mobility: .85, acceleration: 1 });
     assert.equal(stream.outputs[4].scale, .7 / (Math.PI / 180));
     assert.equal(dynamic.parameters.bindings.filter(b => b.id.startsWith('stream_swing_')).length, 5);
-    const motion = sampleMotion(dynamic, [{ time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
-      { time: .3, params: { ParamAngleX: 0 } }, { time: 5, params: {} }]);
-    const keys = [{ time: 0, params: { ParamAngleX: 0 } }, { time: .1, params: { ParamAngleX: 30 } },
-      { time: 1, params: { ParamAngleX: 30 } }];
-    const peaks: Record<string, { percent: number; time: number; clippedFrames: number }> = {};
-    const overload = structuredClone(dynamic);
-    overload.physics!.groups.find(g => g.id === 'drop')!.outputs[0].scale *= 10;
-    const sparse = sampleMotion(overload, keys, 2, peaks);
-    const dense = sampleMotion(overload, keys, 11);
-    assert.equal(dense.length, 11);
-    assert.deepEqual(dense.at(-1), sparse.at(-1));
-    assert.equal(dense[1].params.ParamAngleX, 30);
-    assert.ok(peaks.ParamSwing_drop_0.time > 0 && peaks.ParamSwing_drop_0.time < 1);
-    assert.ok(peaks.ParamSwing_drop_0.percent > 100 && peaks.ParamSwing_drop_0.clippedFrames > 0);
-    assert.throws(() => sampleMotion(dynamic, keys, 17));
+    const { frames, sheet } = planPreview(dynamic, [{ time: 0, params: {} },
+      { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
+    const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
+    assert.ok(frames.length > 19 && sheet.includes(18) && sheet.at(-1) === frames.length - 1);
     const swing = 'ParamSwing_drop_0';
-    const track = motionOffsets(dynamic, motion, [ids[1]]);
-    assert.deepEqual(track.times, [0, .15, .3, 5]);
-    assert.deepEqual(Object.keys(track.offsets), [ids[1]]);
-    assert.deepEqual(track.offsets[ids[1]][0], [0, 0]);
-    assert.ok(track.offsets[ids[1]][2]!.some(v => Math.abs(v) > .01));
-    assert.deepEqual(track.offsets[ids[1]].at(-1), [0, 0]);
     assert.ok(Math.abs(motion[2].params[swing]) > .1);
     assert.ok(Math.abs(motion[2].params.ParamSwing_spring_0) > .01);
     assert.ok(Math.abs(motion[3].params[swing]) < .1);
@@ -497,8 +485,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const frames = [0, 10, 10, 0].map((v, i) => ({
           time: i * .15, params: Object.fromEntries(axes.map(id => [id, v])),
         }));
-        const result = dynamic ? await call('edit_physics', { action: 'preview', motion: frames, size: 128 })
-          : await call('view_rig', { frames: frames.map(({ params }) => ({ params })), size: 128 });
+        const result = await call('view_rig', { frames: dynamic ? frames : frames.map(({ params }) => ({ params })), size: 128 });
+        assert.equal(result.contentItems[1].type, 'inputImage');
         const item = result.contentItems[0];
         assert.ok(item.type === 'inputText');
         await call('view_bitmap', { path: JSON.parse(item.text).savedPath });
@@ -694,7 +682,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
         }
         assert.equal(!!task.resumeContext, turns >= 4);
         await view(task, ['ParamHeadInputX', 'ParamHeadInputZ', 'ParamBodyInputY', 'ParamBodyInputX',
-          'ParamBodyInputZ', 'ParamBodyPosInputX', 'ParamBodyPosInputY', 'ParamBodyDistanceInput'], true);
+          'ParamBodyInputZ', 'ParamBodyPosInputX', 'ParamBodyPosInputY', 'ParamBodyDistanceInput'], turns === 2);
         const text = '{"error":null}';
         return { text, threadId: task.step, images: [], harness: 'codex' as const };
       } };
@@ -718,8 +706,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(task.step, 'body_nine_axis_vtube');
         const tool = task.tools!.find(t => t.name === 'edit_physics')!;
         await assert.rejects(tool.execute({ action: 'set' }, new AbortController().signal), /inspect/);
-        await view(task, ['ParamHeadInputX', 'ParamHeadInputZ', 'ParamBodyInputY', 'ParamBodyInputX',
-          'ParamBodyInputZ', 'ParamBodyPosInputX', 'ParamBodyPosInputY', 'ParamBodyDistanceInput'], true);
+        const view = task.tools!.find(t => t.name === 'view_rig')!;
+        const preview = await view.execute({ size: 128, candidate: { reverseX: true, reverseZ: false, movement: 'off' },
+          frames: [{ signals: { FaceAngleX: 12 } }, { signals: { FaceAngleX: -12 } }] }, new AbortController().signal);
+        assert.equal(preview.contentItems[1].type, 'inputImage');
+        assert.deepEqual((await readRig({ taskRoot, stepDir: finalStep, exporter: bodyExporter })).snapshot.vtube, head.snapshot.vtube);
         return { text: '{"error":null,"reverseX":true,"reverseZ":false,"movement":"off"}',
           threadId: task.step, images: [], harness: 'codex' as const };
       } } };
@@ -732,8 +723,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.deepEqual([face.ParamBodyPosInputX, face.ParamBodyPosInputY, face.ParamBodyDistanceInput], [10, -10, 10]);
       assert.ok(rig.snapshot.forms.has('nine-axis/' + headPhysicsStep + '/forms/physics.json'));
       assert.ok(rig.snapshot.forms.has('forms/physics.json'));
-      const motion = sampleMotion(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
-      assert.ok(Math.abs(motion[1].params.ParamSwing_cloth_0) > .01);
+      const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
+      assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamSwing_cloth_0) > .01);
       assert.equal((await readRig({ taskRoot, stepDir, exporter })).revision, before.revision);
       await cp(body, join(run.root, 'body-nine-axis', bodyPhysicsStep), { recursive: true });
       const archive = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });

@@ -356,8 +356,8 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
         async run(round) {
           if (round.id === 'up' || round.id === 'down') await requireStepInputs(headHairStep, frames, [round.id + '.png']);
           const { scope, canvas, shown, verify } = await prepareHairRound(context, round.id);
-          const view = createViewRigTool(scope);
           const locked = isYawRound(round.id) ? [POSE_AXES.head.Y.id] : [];
+          const view = createViewRigTool(scope, { lockedIds: locked });
           const direction = round.id === 'up' || round.id === 'down' ? round.id : 'left';
           const contour = round.id === 'xy' ? undefined : await contourTools(scope, role, direction, canvas);
           const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
@@ -366,10 +366,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
             ...(isYawRound(round.id) ? [createEditDeformerTool(scope)] : []), ...(contour?.tools ?? []), {
               ...view,
               async execute(value: unknown, signal: AbortSignal) {
-                const args = value as { only?: string[]; frames?: { params?: Record<string, number> }[] } | null;
-                if (Array.isArray(args?.frames) && args.frames.some(frame => locked.some(id => (frame?.params?.[id] ?? 0) !== 0))) {
-                  throw Error('头发制作预览使用 Y=0。');
-                }
+                const args = value as { only?: string[] } | null;
                 return view.execute({ ...args, only: args?.only ?? [...shown] }, signal);
               },
             }];

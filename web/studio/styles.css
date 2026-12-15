@@ -986,8 +986,9 @@ dialog select {
   color: #dde1e8;
   font: inherit;
 }
-.workspace-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
-.workspace-tabs button { padding: 7px 3px; }
+.workspace-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+.workspace-tabs button { grid-column: span 2; padding: 7px 3px; }
+.workspace-tabs :is(#rig-tab, #vtube-tab) { grid-column: span 3; }
 #vtube-tab { font-size: 12px; }
 #body-mode, #body-switches { display: flex; gap: 5px; }
 #body-mode button, #body-switches button { flex: 1; padding: 7px 2px; font-size: 12px; }
@@ -1184,11 +1185,6 @@ dialog select {
 .head-visibility-btn { width: 100%; text-align: left; padding: 7px 10px; border-radius: 5px; transition: background-color .12s, border-color .12s; }
 .head-visibility-btn.active { background: #414b66; border-color: #657aa5; color: #e9f0ff; }
 .head-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }
-
-/* Facial workspace: grouped parameter sliders using unified .rig-param-row controls */
-.facial-group { margin-top: 12px; }
-.facial-group:first-child { margin-top: 0; }
-.facial-group h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
 
 /* Model parameter 2DOF custom mouse mapping */
 .rig-mouse-actions { display: flex; gap: 6px; margin-bottom: 6px; }

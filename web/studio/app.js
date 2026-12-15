@@ -11,7 +11,6 @@ import { ProjectionPanel } from './projection-panel.js';
 import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow-visibility.js';
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
-import { FacialPanel } from './facial-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { createVTubeMapper, validateVTube } from './deformer/index.js';
@@ -33,7 +32,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'facial', 'rig', 'vtube'];
+const workspaces = ['mask', 'lighting', 'physics', 'rig', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -56,7 +55,7 @@ const state = {
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, rig, motionPreview, layers, facial;
+let surfaces, projections, rig, motionPreview, layers;
 let projectionEditing = false;
 let plan = presentationPlan({});
 const headVisibility = new HeadVisibility();
@@ -299,7 +298,6 @@ function updateStudio(time) {
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
   if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
-  if (posed && !$('#facial-workspace').hidden) facial?.syncValues();
   if (studioDirty || posed || moved || simulated) stage.render();
   studioDirty = false;
   if (followInput.pending || rig.customMousePending || cameraFocus.moving || physics.ticking) wakeStudio();
@@ -409,10 +407,8 @@ function sync() {
   $('#projection-workspace').hidden = state.workspace !== 'mask';
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
-  $('#facial-workspace').hidden = state.workspace !== 'facial';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
   $('#vtube-workspace').hidden = state.workspace !== 'vtube';
-  facial?.sync(state.source?.project?.eyeProgress);
   syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
@@ -701,7 +697,7 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (['rig', 'vtube', 'facial'].includes(state.workspace)
+  if (['rig', 'vtube'].includes(state.workspace)
     || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
@@ -731,7 +727,7 @@ function syncMotionPreview() {
 
   const inPhysics = state.workspace === 'physics';
   const following = !!(!inPhysics && !rig.customMouseFollow && state.followHead && ready && followInput.mapper);
-  rig.activate(['rig', 'vtube', 'facial'].includes(state.workspace),
+  rig.activate(['rig', 'vtube'].includes(state.workspace),
     !!motionPreview, following);
   physics.setPresentation(
     plan.backend === 'rig',
@@ -882,7 +878,6 @@ rig.onCustomMouseFollow = mode => {
   }
 };
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
-facial = new FacialPanel({ rig, layers, onVisibilityChange: () => { sync(); requestStudioDraw(); } });
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
   shadowFailure = null;
@@ -1002,7 +997,6 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     ]);
     state.lightingEnabled = source.project?.previewMode !== 'mask';
   }
-  if (reset) facial?.clearVisibility();
   state.source = source;
   state.workspace = workspace;
   surfaces.clear();

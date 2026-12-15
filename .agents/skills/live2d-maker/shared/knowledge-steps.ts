@@ -1,5 +1,4 @@
 import { nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
-import { bodyNineAxisRounds } from './body-nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
 // The code decides whether a step has a review; `required` names the tools a
@@ -29,7 +28,7 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'clothing-raster-layering', step: 'step01', review: {} },
   { section: 'clothing-raster-layering', step: 'step02' },
   { section: 'character-assembly', step: 'step01' },
-  { section: 'shadow', step: 'step01_mask' },
+  { section: 'shadow', step: 'step01_mask', required: ['inspect_rig'] },
   { section: 'shadow', step: 'step01_normal-depth' },
   { section: 'nine-axis', step: 'step01_video', references: ['angles.json'] },
   { section: 'nine-axis', step: 'step02_frames', required: ['extract_video_frame'] },
@@ -41,20 +40,15 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
       'trace_alpha_contour', 'edit_contour_svg', 'preview_svg'] },
   { section: 'nine-axis', step: 'step06_head-accessories', required: ['krita', 'edit_parameter'] },
   { section: 'nine-axis', step: 'step08_jaw-line', required: ['krita', 'edit_parameter'] },
-  { section: 'nine-axis', step: 'step09_head-physics' },
+  { section: 'nine-axis', step: 'step09_head-physics', required: ['edit_physics', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step01_body-y', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step02_body-x', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step03_body-z', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step06_body-shading', required: ['krita', 'view_rig', 'edit_form'] },
-  { section: 'body-nine-axis', step: 'step07_body-physics', mainContinuation: ['x', 'z', 'translation', 'distance', 'combined'], required: ['edit_physics', 'view_bitmap'] },
+  { section: 'body-nine-axis', step: 'step07_body-physics', mainContinuation: ['x', 'z', 'translation', 'distance', 'combined'], required: ['edit_physics', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step05_body-translation', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step08_body-vtube', required: ['edit_physics', 'view_bitmap'] },
+  { section: 'body-nine-axis', step: 'step08_body-vtube', required: ['edit_physics', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step04_body-distance', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step02_body-y', mainContinuation: bodyNineAxisRounds.slice(1), required: ['solve_body_rig', 'solve_body_y'] },
-  { section: 'body-nine-axis', step: 'step03_body-plan', required: ['plan_body_nine_axis'] },
-  { section: 'body-nine-axis', step: 'step04_body-x', required: ['solve_body_x', 'view_body_nine_axis'] },
-  { section: 'body-nine-axis', step: 'step05_body-z', required: ['solve_body_z', 'view_body_nine_axis'] },
-  { section: 'body-nine-axis', step: 'step06_body-lean', required: ['solve_body_lean'] },
   { section: 'facial-rig', step: 'step01_artwork', required: ['krita', 'view_bitmap', 'inspect_rig', 'edit_deformer', 'view_rig'] },
   { section: 'facial-rig', step: 'step02_clean-overlays', required: ['krita', 'view_bitmap'] },
   { section: 'facial-rig', step: 'step03_mouth', required: ['inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'view_rig'] },

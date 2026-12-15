@@ -14,7 +14,6 @@ import {
   seedFacialMouth, seedFacialRig,
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
-import { mouthReveal } from '../aperture.ts';
 import { prepareMouthKeys } from '../params.ts';
 import { facialEditScope } from '../scope.ts';
 import { inheritSnapshot } from '../run.ts';
@@ -174,17 +173,6 @@ test('契约被改写时拒绝验收', () => {
   const spec = seeded.parameters.parameters.find(item => item.id === 'ParamEyeLOpen')!;
   spec.max = 2;
   assert.throws(() => assertFacialContract(seeded), /范围被改写/);
-});
-
-test('口腔由微张到中性逐渐露出舌头，保留中性原画', () => {
-  for (const rest of [0.05, 0.3, 0.5, 0.8]) {
-    const samples = Array.from({ length: 101 }, (_, i) => mouthReveal(i / 100, rest));
-    assert.equal(samples[0], 0);
-    assert.equal(mouthReveal(rest, rest), 1);
-    assert.ok(samples.every((v, i) => v >= (samples[i - 1] ?? 0) && v <= 1));
-  }
-  assert.equal(mouthReveal(0.06, 0.5), 0);
-  assert.ok(mouthReveal(0.14, 0.5) > 0 && mouthReveal(0.14, 0.5) < mouthReveal(0.25, 0.5));
 });
 
 test('按图层路径归类五官候选', () => {

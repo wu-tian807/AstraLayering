@@ -116,9 +116,9 @@ test('directory/ZIP exports retain artwork and completion facts without report-o
     assert.ok(manifest.files[path.replace(/\.png$/, '.svg')]);
     assert.equal(manifest.files[path.replace('front.png', 'rear.png')], undefined);
   }
-  // Shadow inspection images are previewFiles declared by the step definition, so they stay.
-  assert.ok(manifest.files['shadow/step01_mask/inspection/overview.png']);
-  assert.ok(manifest.files['shadow/step01_mask/inspection/relation-000-review.png']);
+  // Keep the delivered review image and exclude orphaned scratch previews.
+  assert.ok(manifest.files['shadow/step01_mask/face-review.png']);
+  assert.ok(!Object.keys(manifest.files).some(path => path.startsWith('shadow/step01_mask/inspection/')));
   const run = JSON.parse(await readFile(join(destination, 'run.json'), 'utf8'));
   assert.equal(run.archive, undefined); assert.equal(run.krita, undefined); assert.equal(run.runner, undefined); assert.equal('dir' in run, false);
   assert.equal(JSON.stringify(run).includes(f.root), false);

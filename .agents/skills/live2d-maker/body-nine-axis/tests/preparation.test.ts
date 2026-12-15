@@ -14,7 +14,6 @@ import { resolveTestPython } from '../../shared/tests/python-fixture.ts';
 import { resolveBodyInput, selectBodyMaterials, type BodyInput } from '../materials.ts';
 import { BodyKraMaterials } from '../kra-materials.ts';
 import { prepareBodyNeutral } from '../preparation.ts';
-import { runWorkflow } from '../run.ts';
 
 test('resolveBodyInput skips an interrupted head-corners draft and uses completed head pitch', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-head-input-'));
@@ -257,42 +256,6 @@ test('prepareBodyNeutral queries KRA metadata read-only, excludes head parts, ke
     const content = JSON.parse(await readFile(file, 'utf8'));
     assert.ok(content);
   }
-});
-
-test('runWorkflow step01_preparation supports dry-run and idempotent completion', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'body-run-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const runsRoot = root;
-  const taskName = 'demo-body';
-  const taskDir = join(runsRoot, taskName);
-  await mkdir(join(taskDir, 'shadow/step01_mask'), { recursive: true });
-  const kraPath = join(taskDir, 'shadow/step01_mask/character-shadowed.kra');
-  await writeFile(kraPath, 'placeholder');
-
-  const dry = await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation', dryRun: true }, {
-    resolveInput: async () => ({ document: kraPath }),
-  });
-  assert.match(dry, /dry-run/);
-
-  let calls = 0;
-  await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation' }, {
-    resolveInput: async () => ({ document: kraPath }),
-    prepareBodyNeutral: async dir => {
-      calls++;
-      await mkdir(dir, { recursive: true });
-      for (const file of ['deformers.json', 'body_parts_manifest.json', 'export-record.json', 'source.json']) {
-        await writeFile(join(dir, file), '{}\n');
-      }
-    },
-  });
-  assert.equal(calls, 1);
-
-  // Second run sees completed step and skips re-running.
-  await runWorkflow({ name: taskName, dir: runsRoot, step: 'step01_preparation' }, {
-    resolveInput: async () => ({ document: kraPath }),
-    prepareBodyNeutral: async () => { calls++; },
-  });
-  assert.equal(calls, 1);
 });
 
 test('KRA material export attaches unmodeled head paint by UUID and ancestry, while keeping neck paint on the body', async t => {

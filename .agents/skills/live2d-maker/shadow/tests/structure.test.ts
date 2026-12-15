@@ -5,7 +5,6 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {zipSync,strToU8} from 'fflate';
 import {kraLayers,validateClipBase,validateMaskStructure} from '../delivery.ts';
-import {alphaGain} from '../inspection.ts';
 import {inputIndex} from '../preparation.ts';
 const xml = (extra='',reverse=false) => `<layers><layer uuid="group" name="Clipping" nodetype="grouplayer" passthrough="0"><layers>${reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"/>':''}<layer uuid="shadow" name="Shadow" nodetype="paintlayer" colorspacename="RGBA" channelflags="1110" compositeop="normal"/>${!reverse?'<layer uuid="base" name="Base" nodetype="grouplayer"><layers><layer uuid="left" name="人物 | 001 legs/left" nodetype="paintlayer"/><layer uuid="right" name="人物 | 002 legs/right" nodetype="paintlayer"/></layers></layer>':''}${extra}</layers></layer></layers>`;
 const relation = {id:'skirt',casterPartId:'clothing:skirt',receiverPartIds:['character:legs/left','character:legs/right'],casterLayerUuids:['right'],receiverLayerUuids:['left','right'],shadowLayerUuid:'shadow',clipBaseLayerUuid:'base',follow:'caster',blendMode:'normal',testOffsets:[[0,0],[10,0]],notes:'test'};
@@ -32,11 +31,6 @@ test('原生透明度继承不可只声明 JSON，像素偏移必须真实有效
  assert.doesNotThrow(()=>validateMaskStructure(kraLayers(xml()),new Map(),parts,bindings));
  assert.throws(()=>validateMaskStructure(kraLayers(xml().replace('1110','1111')),new Map(),parts,bindings),Error);
  for(const testOffsets of [[[0,0]],[[0,0],[0,0]],[[0,0],[1.2,0]],[[0,0],[17000,0]]]) assert.throws(()=>validateClipBase(kraLayers(xml()),{...relation,testOffsets}),Error);
-});
-test('alpha 检查只比较覆盖变化，允许阴影改变已有像素的颜色',()=>{
- assert.equal(alphaGain(new Uint8Array([255,200,100,255]),new Uint8Array([0,0,0,255])),0);
- assert.equal(alphaGain(new Uint8Array([255,200,100,0]),new Uint8Array([0,0,0,128])),1);
- assert.throws(()=>alphaGain(new Uint8Array(4),new Uint8Array(8)),Error);
 });
 test('接收层重组保留原穿戴蒙版；删除、错误归属和关闭蒙版均拒绝',()=>{
  const source = '<layers><layer uuid="torso" name="Torso" nodetype="paintlayer"><masks><mask uuid="wear" name="Wear mask" nodetype="transparencymask" visible="1" x="0" y="0"/></masks></layer><layer uuid="leg" name="Leg" nodetype="paintlayer"/></layers>';

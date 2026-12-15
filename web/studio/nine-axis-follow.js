@@ -2,9 +2,9 @@ import { followElapsedMs, headPointerPosition, headRollInputBlocked } from '../h
 
 const mouseRoll = (x, y) => x * y * -15;
 
-// Moving onto a facial control precedes its click. Keep the pose being edited.
+// Hovering a key before selecting it should leave other axes in place.
 export function isTrackingPointer(event) {
-  return event.pointerType !== 'touch' && !event.target?.closest?.('#facial-workspace');
+  return event.pointerType !== 'touch' && !event.target?.closest?.('#rig-params-list [data-key]');
 }
 
 // Both the preset and an explicit X/Y binding use these signal units.

@@ -27,7 +27,7 @@ const html = `<!doctype html><meta charset="utf-8">
 <canvas></canvas>
 <script type="module">
 import { RigRenderer, createRigBitmap } from '/render.js';
-import { createRigEvaluator } from '/evaluate.js';
+import { createPaintEvaluator } from '/evaluate.js';
 import { createShadowVisibility } from '/shadow-visibility.js';
 try {
   const { snapshot, forms, baseline, ids, selection, crop, size, shadows } = await (await fetch('/rig.json')).json();
@@ -42,8 +42,8 @@ try {
   const [x0, y0, right, bottom] = crop;
   const shown = new Set(selection);
   const projections = createShadowVisibility(snapshot.layers, shadows);
-  const evaluator = createRigEvaluator(snapshot);
-  const baselineEvaluator = baseline && createRigEvaluator({ ...baseline.snapshot, forms: new Map(baseline.forms) });
+  const evaluator = createPaintEvaluator(snapshot);
+  const baselineEvaluator = baseline && createPaintEvaluator({ ...baseline.snapshot, forms: new Map(baseline.forms) });
   window.drawRig = (params, useBaseline) => {
     // Single-frame evaluation matches Studio at equilibrium and keeps each
     // contact-sheet cell independent of the order of the sampled parameters.
@@ -123,6 +123,13 @@ export function selectedLayers(snapshot: StepSnapshot, only?: string[], hidden?:
 
 export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
   shadows?: unknown, baseline?: StepSnapshot) {
+  const rendered = [];
+  for await (const frame of renderSequence(rig, frames, selection, crop, size, signal, shadows, baseline)) rendered.push(frame);
+  return rendered;
+}
+
+export async function* renderSequence(rig: Rig, frames: RenderFrame[], selection: string[], crop: Bbox, size: Vec2, signal: AbortSignal,
+  shadows?: unknown, baseline?: StepSnapshot) {
   const textures = [...rig.textures.entries()];
   const payload = JSON.stringify({
     snapshot: rig.snapshot, forms: [...rig.snapshot.forms], ids: textures.map(([id]) => id), selection, crop, size, shadows,
@@ -163,16 +170,14 @@ export async function renderRigFrames(rig: Rig, frames: RenderFrame[], selection
     });
     const error = await page.evaluate(() => (globalThis as unknown as BrowserRig).rigError);
     if (error) throw Error('WebGL rig preview failed: ' + error);
-    const rendered = [];
     const draws = frames.map(({ params }) => ({ params, useBaseline: false }));
     if (baseline) draws.push({ params: {}, useBaseline: true });
     for (const draw of draws) {
       signal.throwIfAborted();
       const { png, ...metadata } = await page.evaluate(({ params, useBaseline }) =>
         (globalThis as unknown as BrowserRig).drawRig(params, useBaseline), draw);
-      rendered.push({ png: Buffer.from(png, 'base64'), ...metadata });
+      yield { png: Buffer.from(png, 'base64'), ...metadata };
     }
-    return rendered;
   } finally {
     signal.removeEventListener('abort', abort);
     await browser.close();
@@ -243,14 +248,19 @@ export function labeledSheet(images: Buffer[], labels: string[], size: Vec2) {
     }).join('')).toString());
 }
 
-export async function savePreview(context: RigToolContext, png: Buffer, output: string | undefined, prefix: string, signal: AbortSignal) {
+export async function previewPath(context: RigToolContext, output: string | undefined, prefix: string) {
   const path = output ? fromTaskPath(context.taskRoot, output) : join(stepPath(context), 'workspace', 'views', prefix + '-' + randomUUID() + '.png');
   const lexical = await toTaskPathReal(context.taskRoot, path);
   // Also check physical parent resolution for absolute paths under a symlink.
   const parent = await toTaskPathReal(context.taskRoot, await physicalParent(dirname(path)));
   if (isAbsolute(lexical) || isAbsolute(parent) || !path.toLowerCase().endsWith('.png')) throw Error('Output must be a PNG inside the task');
-  signal.throwIfAborted();
   await mkdir(dirname(path), { recursive: true });
+  return path;
+}
+
+export async function savePreview(context: RigToolContext, png: Buffer, output: string | undefined, prefix: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const path = await previewPath(context, output, prefix);
   const tmp = path + '.tmp.' + randomUUID();
   try {
     await writeFile(tmp, png, { flag: 'wx' });

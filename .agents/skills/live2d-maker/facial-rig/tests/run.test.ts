@@ -391,7 +391,7 @@ test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图�
           return { text: '{"error":null}', harness: 'claude', threadId: 'attach-fixture' } as AgentResult;
         }
         repairPrompt = agent.prompt;
-        const inspectOut = await inspectRig.execute({ sections: ['deformers'] }, signal);
+        const inspectOut = await inspectRig.execute({}, signal);
         const textBlock = inspectOut.contentItems.find(item => item.type === 'inputText');
         assert.ok(textBlock && textBlock.type === 'inputText');
         const inspected = JSON.parse(textBlock.text);
@@ -451,9 +451,9 @@ test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值�
         ]) {
           await writeFile(join(layersDir, `${uuid}.png`), png1x1);
         }
-        const inspectRig = agent.tools!.find(tool => tool.name === 'inspect_rig')!;
+        const inspectParameters = agent.tools!.find(tool => tool.name === 'inspect_paramaters')!;
         const editParam = agent.tools!.find(tool => tool.name === 'edit_parameter')!;
-        const inspectOut = await inspectRig.execute({ sections: ['parameters'] }, signal);
+        const inspectOut = await inspectParameters.execute({ include: ['parameters'] }, signal);
         const textBlock = inspectOut.contentItems.find(item => item.type === 'inputText');
         assert.ok(textBlock && textBlock.type === 'inputText');
         const inspected = JSON.parse(textBlock.text);
