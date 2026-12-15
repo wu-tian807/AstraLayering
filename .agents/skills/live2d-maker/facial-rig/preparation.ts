@@ -5,7 +5,7 @@ import { join, posix } from 'node:path';
 import { loadRigMaterials, parseKraCatalog, resolveStepKraPath, sha256 } from '../shared/deformer/materials.ts';
 import { discoverRigSteps, isOfficialNineAxisStep } from '../shared/deformer/kra-catalog.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
-import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepMotionFiles } from '../shared/deformer/snapshot.js';
 import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
 import { shadowBindingsPath } from '../nine-axis/angle-artwork.ts';
 import {
@@ -292,6 +292,9 @@ export async function stepContentVersion(taskRoot: string, step: string, artwork
       }
     }
   }
+  for (const file of await stepMotionFiles(taskRoot, step)) {
+    parts.push([file, sha256(await readFile(await safeTaskPath(taskRoot, file)))]);
+  }
   if (artwork) parts.push([artwork, await artworkVersion(taskRoot, artwork)]);
   return sha256(JSON.stringify(parts));
 }
@@ -374,7 +377,7 @@ export async function facialSource(taskRoot: string): Promise<FacialSource | und
 
 /**
  * KRA 准备/清理类步骤的共用逻辑（step01_artwork 与 step02_clean-overlays 复用）：
- * - 通过 inheritStepSnapshot 自动继承前驱的 deformers/parameters/physics/vtube（原址引用上游 forms，不新增参数）；
+ * - 通过 inheritStepSnapshot 自动继承前驱的 轻量表（原址引用上游 forms 和 animations，不新增参数）；
  * - 复制前驱 KRA 为本步 character-facial.kra，并成对复制 shadows.json（续跑保留已编辑副本）；
  * - 输出本步 source.json 与 facial_parts_manifest.json。
  */
@@ -433,7 +436,8 @@ export async function prepareFacialKraStage(
     preparedAt: saved?.inputVersion === inputVersion ? saved.preparedAt : new Date().toISOString(),
   };
   await writeAtomic(join(targetDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
-  await saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms: [] });
+  await saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms: [],
+    writeMotions: await hasFile(join(taskRoot, predecessorStep, 'motions.json')) });
   await writeAtomic(join(targetDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return { snapshot, source, manifest };
 }
@@ -538,7 +542,8 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   const inputVersion = await stepContentVersion(taskRoot, upstreamStep, document);
   if (!saved && await hasFile(join(taskRoot, stepDir, 'parameters.json')) && await hasFile(join(taskRoot, stepDir, 'deformers.json'))) {
     const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, document);
-    const comparable = (value: StepSnapshot) => ({ ...value, forms: Object.fromEntries(value.forms) });
+    const comparable = (value: StepSnapshot) => ({ ...value, forms: Object.fromEntries(value.forms),
+      animations: Object.fromEntries(value.animations ?? []) });
     if (!equalJson(comparable(snapshot), comparable(seeded))) {
       throw Error('现有五官准备快照缺少来源记录，且与当前九轴输入不一致。请恢复原 source.json 或重试准备步骤。');
     }
@@ -557,7 +562,8 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   };
   // Persist provenance first so a partial snapshot can be reconstructed on restart.
   await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
-  await saveStepSnapshot(taskRoot, stepDir, seeded, { writableForms: [...seeded.forms.keys()] });
+  await saveStepSnapshot(taskRoot, stepDir, seeded, { writableForms: [...seeded.forms.keys()],
+    writeMotions: await hasFile(join(taskRoot, predecessorStep, 'motions.json')) });
   await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return seeded;
 }

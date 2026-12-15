@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { trackingMap } from '../../shared/deformer/tracking.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -13,9 +13,9 @@ import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../nine-axis/mouse-mapping.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
+import type { Motion3Document, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
-import { lowerModelForMoc3V5, runtimeVtube } from '../export-cubism.ts';
+import { lowerModelForMoc3V5, packageRuntime, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
 import { readCubismSources, type Diagnostic } from '../sources.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
@@ -82,6 +82,19 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const document = join(root, step, 'character.kra');
   await writeFile(document, zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
+  const motion = (Id: string, Duration: number): Motion3Document => ({
+    Version: 3, Meta: { Duration, Fps: 30, Loop: true, AreBeziersRestricted: true, CurveCount: 1,
+      TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
+    Curves: [{ Target: 'Parameter', Id, Segments: [0, 0, 0, Duration / 2, 5, 0, Duration, 0] }],
+  });
+  const wave = motion('ParamAngleX', 1);
+  const existing = { Action: 'ToggleExpression', File: 'smile.exp3.json' };
+  driven.vtube.Hotkeys = [existing];
+  driven.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'breath', source: 'breath', role: 'idle' }, { id: 'glance', source: 'glance', role: 'idle' },
+    { id: 'wave', source: 'wave', role: 'trigger', name: 'Wave' },
+  ] };
+  driven.animations = new Map([['breath', motion('ParamBodyPosY', 4)], ['glance', motion('ParamAngleX', 2)], ['wave', wave]]);
   await saveStepSnapshot(root, step, driven);
   const sources = await readCubismSources(root, {
     version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
@@ -146,6 +159,28 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
   assert.equal(moc.bytes.toString('ascii', 0, 4), 'MOC3');
   assert.equal(moc.bytes[4], 5);
+  for (const asset of ir.model.assets) ir.pngs.set(asset.id, png);
+  const zip = unzipSync(packageRuntime('physics', ir, moc).bytes);
+  const json = (path: string) => JSON.parse(Buffer.from(zip[path]).toString());
+  const idleFile = 'animations/idle.motion3.json', waveFile = 'animations/wave.motion3.json';
+  assert.equal(json(idleFile).Meta.Duration, 4);
+  assert.equal(json(idleFile).Meta.TotalSegmentCount, 6);
+  assert.deepEqual(json(waveFile), wave);
+  assert.deepEqual(json('physics.model3.json').FileReferences.Motions, {
+    Idle: [{ File: idleFile }], Tap: [{ File: waveFile }],
+  });
+  const vts = json('physics.vtube.json');
+  assert.equal(vts.FileReferences.IdleAnimation, 'idle.motion3.json');
+  assert.deepEqual(vts.Hotkeys[0], existing);
+  assert.equal(vts.Hotkeys[1].Action, 'TriggerAnimation');
+  assert.equal(vts.Hotkeys[1].File, 'wave.motion3.json');
+  const previous = { ...vts.Hotkeys[1], File: waveFile, Name: 'Existing shortcut' };
+  const updated = runtimeVtube('physics', { ...ir.vtube!, Hotkeys: [existing, previous] }, true,
+    { triggers: [{ file: waveFile, name: 'Wave' }] });
+  assert.deepEqual(updated.Hotkeys, [existing, { ...previous, File: 'wave.motion3.json' }]);
+  assert.equal(previous.File, waveFile);
+  assert.equal(vts.Hotkeys[1].Name, 'Wave');
+  assert.deepEqual(driven.vtube.Hotkeys, [existing]);
   for (const id of ['ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyPosInputX', 'ParamBodyPosInputY']) {
     assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
   }

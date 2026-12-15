@@ -1,7 +1,7 @@
 import { readFile, rename } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { equalJson, resolveGroup, validateSnapshot } from '../shared/deformer/mutate.js';
-import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { inheritMotions, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { facialBindingsForStage, facialMouthRest, type FacialRigStage } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
@@ -73,13 +73,14 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
     ?? await facialCleanOverlaysSource(taskRoot)
     ?? await facialArtworkSource(taskRoot);
   const { snapshot, document } = await readFacialSnapshot(taskRoot, previousStep, source?.document);
-  const rawUpstream = { ...snapshot, ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}) };
+  const rawUpstream = { ...snapshot, ...inheritMotions(previousStep, snapshot), ...(materials ? { layers: materials.layers, canvas: materials.canvas } : {}) };
   const upstream = seed ? seed(rawUpstream) : rawUpstream;
   const version = await stepContentVersion(taskRoot, previousStep);
   const baselinePath = (digest: string) => posix.join(baselineOwner, '.inputs', digest);
   const load = (path: string) => loadStepSnapshot(taskRoot, path, upstream.layers, { canvas: upstream.canvas, includeLocalForms: true });
+  const writeMotions = await readStepTable(taskRoot, previousStep, 'motions') !== undefined;
   const save = (path: string, snapshot: StepSnapshot) =>
-    saveStepSnapshot(taskRoot, path, snapshot, { writableForms: [...snapshot.forms.keys()] });
+    saveStepSnapshot(taskRoot, path, snapshot, { writableForms: [...snapshot.forms.keys()], writeMotions, writableAnimations: [] });
   const artwork = source?.document ?? document;
   const pendingPath = join(taskRoot, stepDir, 'inheritance.pending.json');
   const receiptPath = join(taskRoot, stepDir, 'inheritance.json');
@@ -105,7 +106,14 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
   });
   const artworkChanged = !!record && (record.artwork !== artwork
     || !!record.artworkVersion && record.artworkVersion !== source?.artworkVersion);
-  if (record?.version === version && !artworkChanged && draft) return { upstream, draft, changed: !!pending };
+  if (record?.version === version && !artworkChanged && draft) {
+    if (writeMotions && await readStepTable(taskRoot, stepDir, 'motions') === undefined) {
+      const recovered = { ...draft, motions: upstream.motions, animations: upstream.animations };
+      await save(stepDir, recovered);
+      return { upstream, draft: recovered, changed: true };
+    }
+    return { upstream, draft, changed: !!pending };
+  }
   let merged = upstream;
   if (draft && stage) {
     if (artworkChanged) throw Error('五官源画稿改变，请核对对应阶段的关键形后重试。');

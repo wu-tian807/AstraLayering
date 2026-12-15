@@ -11,6 +11,7 @@ import { openPage } from './browser-page.ts';
 import { startWorkbench } from "./workbench-server.ts";
 import { studioArtifacts } from "../../.agents/skills/live2d-maker/shared/studio-artifacts.ts";
 import { steps } from "../../.agents/skills/live2d-maker/character-assembly/steps.ts";
+import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { shadowArtifacts } from '../../.agents/skills/live2d-maker/shared/shadow.ts';
 
 async function fixture(t: any) {
@@ -325,4 +326,32 @@ test('Studio rejects legacy mesh writes and honors revision-checked reads', asyn
   assert.equal(await (await read(second)).text(), 'new bytes');
   await rm(join(f.project, file));
   assert.equal((await read(second)).status, 409);
+});
+
+test('Studio discovers the motion table, serves inherited clips and tracks owner revisions', async t => {
+  const f = await fixture(t);
+  const step = 'nine-axis/step05_hair';
+  const source = 'nine-axis/step03_angles/model/animations/eye-sparkle.motion3.json';
+  const manifest = { version: 1, kind: 'motions', motions: [{ id: 'sparkle', source, role: 'idle' }] };
+  await f.put(kraTaskPaths.nineAxisHair);
+  await f.put(step + '/deformers.json', JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] }));
+  await f.put(step + '/parameters.json', JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] }));
+  const get = async () => (await f.get({ rigStep: step })).json();
+  assert.equal((await get()).motions.available, false);
+  await f.put(step + '/motions.json', JSON.stringify(manifest));
+  await f.put(source, '{}');
+  const project = await get();
+  assert.equal(project.motions.available, true);
+  assert.equal(project.motions.path, step + '/motions.json');
+  assert.ok(project.rig.version.includes(source));
+  const artifact = (path: string) => fetch(f.base + '/studio-artifact?' + new URLSearchParams({ folder: f.project, path }));
+  assert.deepEqual(await (await artifact(project.motions.path)).json(), manifest);
+  assert.deepEqual(await (await artifact(source)).json(), {});
+  await f.put(source, '{"Version":3}');
+  assert.notEqual((await get()).rig.version, project.rig.version);
+  for (const path of [step + '/animations/other.json', step + '/animations/nested/other.motion3.json',
+    step + '/private/../animations/other.motion3.json']) {
+    await f.put(path, '{}');
+    assert.equal((await artifact(path)).ok, false, path);
+  }
 });

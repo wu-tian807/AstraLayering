@@ -79,7 +79,9 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-run-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
-  await prepareUpstream(task);
+  const owner = await prepareUpstream(task);
+  const empty = { version: 1, kind: 'motions', motions: [] };
+  await writeFile(join(task, owner, 'motions.json'), JSON.stringify(empty));
   await mkdir(join(task, 'shadow/step01_mask'), { recursive: true });
   await writeFile(join(task, 'shadow/step01_mask/shadows.json'), '{"version":1,"bindings":[]}\n');
 
@@ -163,6 +165,9 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   const source = JSON.parse(await readFile(join(step, 'source.json'), 'utf8'));
   assert.equal(source.document, 'facial-rig/step02_clean-overlays/character-facial.kra');
   assert.equal(source.shadows, 'facial-rig/step02_clean-overlays/shadows.json');
+  for (const dir of [artDir, cleanDir, join(task, 'facial-rig/step03_mouth'), join(task, 'facial-rig/step04_brows'), step]) {
+    assert.deepEqual(JSON.parse(await readFile(join(dir, 'motions.json'), 'utf8')), empty);
+  }
   const parameters = JSON.parse(await readFile(join(step, 'parameters.json'), 'utf8'));
   assert.equal(parameters.parameters.filter((spec: { id: string }) => spec.id === 'ParamEyeLOpen').length, 1);
 });

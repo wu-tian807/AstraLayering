@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { zipSync } from 'fflate';
 import { acquireTaskLock, directoryFor, readRun, taskStatus, type TaskRun } from '../workflow/state.ts';
 import { completeRun, sourceFile } from '../workflow/export.ts';
@@ -10,6 +10,7 @@ import { buildCubismIR } from './ir-builder.ts';
 import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
+import { mergeIdleMotions } from '../shared/deformer/motion.js';
 import type { VTubeDocument } from '../shared/deformer/types.js';
 import type { Mode } from './poses.ts';
 
@@ -137,16 +138,51 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   model.offscreens = [];
 }
 
+type RuntimeIR = Awaited<ReturnType<typeof buildCubismIR>>;
+type RuntimeMotions = { idle?: string; triggers: { file: string; name: string }[] };
+
+function packageMotions(ir: RuntimeIR, files: Record<string, Uint8Array>): RuntimeMotions {
+  const entries = ir.motions ?? [];
+  const idle = entries.filter(e => e.ref.role === 'idle');
+  const result: RuntimeMotions = { triggers: [] };
+  const used = new Set<string>();
+  if (idle.length) {
+    const defaults = Object.fromEntries(ir.model.parameters.map(p => [p.runtime_id, p.default_value]));
+    result.idle = 'animations/idle.motion3.json';
+    files[result.idle] = Buffer.from(JSON.stringify(mergeIdleMotions(idle, defaults), null, 2));
+    used.add(result.idle);
+  }
+  for (const { ref, doc } of entries) {
+    if (ref.role !== 'trigger') continue;
+    const file = 'animations/' + ref.id + '.motion3.json';
+    if (used.has(file.toLowerCase())) throw Error('导出动画文件名冲突：' + file);
+    used.add(file.toLowerCase());
+    files[file] = Buffer.from(JSON.stringify(doc, null, 2));
+    result.triggers.push({ file, name: ref.name || ref.id });
+  }
+  return result;
+}
+
 // Package references belong to the export. Tracking and host movement belong to the final snapshot.
-export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean) {
+export function runtimeVtube(name: string, vtube: VTubeDocument, hasPhysics: boolean,
+  motions: RuntimeMotions = { triggers: [] }) {
+  const hotkeys = Array.isArray(vtube.Hotkeys) ? vtube.Hotkeys.map(key =>
+    key?.Action === 'TriggerAnimation' && typeof key.File === 'string'
+      ? { ...key, File: basename(key.File) } : key) : [];
+  for (const trigger of motions.triggers) {
+    const file = basename(trigger.file);
+    if (hotkeys.some(key => key?.Action === 'TriggerAnimation' && key.File === file)) continue;
+    hotkeys.push({ HotkeyID: createHash('md5').update(name + '/' + trigger.file).digest('hex'),
+      Name: trigger.name, Action: 'TriggerAnimation', File: file, Folder: '', AutoCreated: true, IsActive: true });
+  }
   return {
     Version: 1, ModelID: createHash('md5').update(name).digest('hex'),
     PhysicsSettings: { Use: hasPhysics, UseLegacyPhysics: false, Live2DPhysicsFPS: 3, PhysicsStrength: 50,
       WindStrength: 0, DraggingPhysicsStrength: 10 },
-    Hotkeys: [],
     ...vtube,
+    Hotkeys: hotkeys,
     Name: vtube.Name || name,
-    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: '', IdleAnimationWhenTrackingLost: '' },
+    FileReferences: { Icon: '', Model: name + '.model3.json', IdleAnimation: basename(motions.idle ?? ''), IdleAnimationWhenTrackingLost: '' },
   };
 }
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
@@ -171,31 +207,44 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     if (!final.ok) throw new CubismPolicyError(final);
     if (!result.bytes.length) throw Error('Cubism 编码器未返回产物');
     if (options.format === 'cmo3') return { files: { [options.name + '.cmo3']: result.bytes }, bytes: result.bytes, report: final };
-    if (result.bytes.toString('ascii', 0, 4) !== 'MOC3' || result.bytes[4] !== 5) throw Error('需要 MOC3 v5 编码');
-    const files: Record<string, Uint8Array> = { [options.name + '.moc3']: result.bytes };
-    const metadata = JSON.parse(result.model3!);
-    const references = metadata.FileReferences;
-    references.Moc = options.name + '.moc3';
-    references.DisplayInfo = options.name + '.cdi3.json';
-    if (ir.physics) references.Physics = options.name + '.physics3.json';
-    // 标准参数分组让 Cubism / VTube Studio 直接驱动眨眼与口型同步。
-    const groups = Array.isArray(metadata.Groups) ? metadata.Groups : [];
-    groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
-    if (groups.length) metadata.Groups = groups;
-    for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
-    const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
-      ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
-    files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
-    if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
-    if (ir.vtube) {
-      const vts = runtimeVtube(options.name, ir.vtube, Boolean(ir.physics));
-      files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
-    }
-    files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
-    return { files, bytes: zipSync(files, { level: 0 }), report: final };
+    return packageRuntime(options.name, ir, result, final);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+export function packageRuntime(name: string, ir: RuntimeIR, result: Awaited<ReturnType<typeof runCubismWasm>>,
+  report = reportFor(ir.diagnostics, ir.model)): Package {
+  if (result.bytes.toString('ascii', 0, 4) !== 'MOC3' || result.bytes[4] !== 5) throw Error('需要 MOC3 v5 编码');
+  const files: Record<string, Uint8Array> = { [name + '.moc3']: result.bytes };
+  const metadata = JSON.parse(result.model3!);
+  const references = metadata.FileReferences;
+  references.Moc = name + '.moc3';
+  references.DisplayInfo = name + '.cdi3.json';
+  if (ir.physics) references.Physics = name + '.physics3.json';
+  // 标准参数分组让 Cubism / VTube Studio 直接驱动眨眼与口型同步。
+  const groups = Array.isArray(metadata.Groups) ? metadata.Groups : [];
+  groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
+  if (groups.length) metadata.Groups = groups;
+  for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
+  const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
+    ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
+  files[references.DisplayInfo] = Buffer.from(JSON.stringify(cdi, null, 2));
+  if (ir.physics) files[references.Physics] = Buffer.from(JSON.stringify(ir.physics, null, 2));
+  const motions = packageMotions(ir, files);
+  if (ir.motions?.length) {
+    references.Motions = {
+      ...references.Motions,
+      ...(motions.idle && { Idle: [{ File: motions.idle }] }),
+      ...(motions.triggers.length && { Tap: motions.triggers.map(({ file }) => ({ File: file })) }),
+    };
+  }
+  if (ir.vtube || ir.motions?.length) {
+    const vts = runtimeVtube(name, ir.vtube ?? { ParameterSettings: [] }, Boolean(ir.physics), motions);
+    files[name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
+  }
+  files[name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
+  return { files, bytes: zipSync(files, { level: 0 }), report };
 }
 
 export const buildCubism = (options: CubismOptions) => withTask(options, (root, run) => encode(root, run, options));

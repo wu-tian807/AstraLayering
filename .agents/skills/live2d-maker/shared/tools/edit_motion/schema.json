@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["list_motions", "set_motion", "remove_motion"] },
+    "revision": { "type": "string", "minLength": 1 },
+    "id": { "type": "string" },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "source": { "type": "string" },
+        "role": { "enum": ["idle", "trigger"] },
+        "loop": { "type": "boolean" },
+        "fadeIn": { "type": "number", "minimum": 0 },
+        "fadeOut": { "type": "number", "minimum": 0 },
+        "blend": { "enum": ["override", "add"] }
+      }
+    },
+    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "doc": {
+      "type": "object", "required": ["Version", "Meta", "Curves"],
+      "properties": {
+        "Version": { "const": 3 },
+        "Meta": { "type": "object" },
+        "Curves": { "type": "array", "items": { "type": "object" } },
+        "UserData": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "keyframes": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["parameterId", "keys"], "additionalProperties": false,
+        "properties": {
+          "parameterId": { "type": "string" },
+          "keys": { "type": "array", "minItems": 1, "items": {
+            "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }
+          } }
+        }
+      }
+    }
+  }
+}

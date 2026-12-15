@@ -1,4 +1,4 @@
-import { assertStepPolicy, equalJson, resolveGroup } from '../shared/deformer/mutate.js';
+import { assertStepPolicy, equalJson, equalMotions, resolveGroup } from '../shared/deformer/mutate.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { assertFacialContract, facialMouthRest, type FacialBindingPlan } from '../shared/facial-rig.ts';
 import { checkLattice } from '../shared/tools/rig-form-state.ts';
@@ -66,6 +66,7 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
         || next.deformers.axis !== axis || !plans.length && next.deformers.deformers.length !== kept.length) {
         throw Error('五官制作不能改写上游变形器、图层挂载或接缝');
       }
+      if (!equalMotions(base, next)) throw Error('五官制作不能改写上游动画');
       if (!equalJson(base.physics, next.physics) || !equalJson(base.vtube, next.vtube)) {
         throw Error('五官制作不能改写上游物理或 VTube 参数设置');
       }

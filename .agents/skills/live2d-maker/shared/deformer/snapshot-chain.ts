@@ -1,12 +1,14 @@
 import { lstat } from 'node:fs/promises';
 import { join, posix } from 'node:path';
+import { writeAtomic } from '../write-atomic.ts';
 import { readStep } from '../step-chain.ts';
-import { assertStepPolicy, equalJson, validateSnapshot } from './mutate.js';
-import { inheritStepSnapshot, loadStepSnapshot, readStepForm, readStepTable, saveStepSnapshot, stepFormSource, STEP_FILES } from './snapshot.js';
+import { assertStepPolicy, equalJson, equalMotions, validateSnapshot } from './mutate.js';
+import { inheritStepSnapshot, loadStepSnapshot, readStepAnimation, readStepForm, readStepTable, saveStepSnapshot, stepAnimationSource, stepMotionFiles, stepFormSource, STEP_FILES } from './snapshot.js';
 import type { ParameterDocument, StepSnapshot } from './types.js';
-import { validateParameters } from './validate.js';
+import { validateMotionDocument, validateMotion3Document, validateParameters } from './validate.js';
 
-type OptionalTable = 'physics' | 'vtube';
+export const optionalTables = ['physics', 'vtube', 'motions'] as const;
+type OptionalTable = typeof optionalTables[number];
 type Declaration = {
   id: string;
   /** Binding ID -> local group ID. Omitted groups remain owned by their original step. */
@@ -105,6 +107,25 @@ const present = (file: string) => lstat(file).then(stat => stat.isFile() && stat
   return false;
 });
 
+// Called only under the task lock during a real resume. A read-only stage can
+// recover a missing index without opening its artwork or rewriting local edits.
+export async function recoverMotionTable(root: string, stage: SnapshotStage) {
+  const parent = stage.previous;
+  if (!parent || stage.writes.includes('motions') ||
+      !await present(join(root, parent.path, STEP_FILES.motions)) ||
+      !await present(join(root, stage.path, STEP_FILES.deformers)) ||
+      !await present(join(root, stage.path, STEP_FILES.parameters)) ||
+      (await readStep(join(root, parent.path))).status !== 'completed' ||
+      await readStepTable(root, stage.path, 'motions') !== undefined) return;
+  const parameters = validateParameters(await readStepTable(root, stage.path, 'parameters'));
+  const table = validateMotionDocument(await readStepTable(root, parent.path, 'motions'));
+  for (const ref of table.motions) {
+    ref.source = stepAnimationSource(parent.path, ref.source);
+    validateMotion3Document(await readStepAnimation(root, stage.path, ref.source), parameters);
+  }
+  await writeAtomic(join(root, stage.path, STEP_FILES.motions), JSON.stringify(table, null, 2) + '\n', { createParent: false });
+}
+
 // List requirements even for an interrupted publication. Inherited tables
 // present in older runs also travel forward, irrespective of their first writer.
 export async function snapshotFiles(root: string, stage: SnapshotStage, strict = false) {
@@ -119,13 +140,16 @@ export async function snapshotFiles(root: string, stage: SnapshotStage, strict =
   }
   if (stage.artwork) files.add(join(root, stage.artwork));
   if (stage.shadowPath) files.add(join(root, stage.shadowPath));
-  for (const key of ['vtube', 'physics'] as const) {
+  for (const key of optionalTables) {
     for (let cursor: SnapshotStage | undefined = stage; cursor; cursor = cursor.previous) {
       if (cursor.required.includes(key) || await present(join(root, cursor.path, STEP_FILES[key]))) {
         files.add(join(dir, STEP_FILES[key]));
         break;
       }
     }
+  }
+  if (await present(join(dir, STEP_FILES.motions))) {
+    for (const file of await stepMotionFiles(root, stage.path)) files.add(join(root, file));
   }
   if (strict) {
     for (const file of files) if (!await present(file)) throw Error('模型缺少交付文件，请先续跑对应步骤：' + file);
@@ -149,10 +173,12 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
   // generated result as the baseline, including the new parent and its poses.
   const base = generate ? generate(inherited) : inherited;
   const check = (next: StepSnapshot) => assertInheritance(stage, base, next);
-  const publish = async (next: StepSnapshot, writableForms: readonly string[]) => {
+  const writeMotions = stage.required.includes('motions') || await present(join(root, parent.path, STEP_FILES.motions));
+  const publish = async (next: StepSnapshot, writableForms: readonly string[], tablesOnly = false) => {
     check(next);
     if (stage.artwork && !await present(join(root, stage.artwork))) throw Error('缺少模型画稿：' + stage.artwork);
-    await saveStepSnapshot(root, stage.path, next, { writableForms });
+    await saveStepSnapshot(root, stage.path, next, { writableForms, writeMotions,
+      writableAnimations: !tablesOnly && stage.writes.includes('motions') ? undefined : [] });
     const saved = await loadStepSnapshot(root, stage.path, next.layers, { canvas: next.canvas });
     check(saved);
     return saved;
@@ -165,9 +191,17 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
     async seed(draft: StepSnapshot) {
       check(draft);
       const next = validateSnapshot(draft);
-      for (const key of ['parameters', 'physics', 'vtube', 'deformers'] as const) {
+      for (const key of ['parameters', ...optionalTables, 'deformers'] as const) {
         const value = await readStepTable(root, stage.path, key);
         if (value !== undefined && !equalJson(value, next[key])) throw Error(stage.path + ' 快照冲突：' + STEP_FILES[key]);
+      }
+      if (stage.writes.includes('motions')) {
+        for (const [source, doc] of next.animations ?? []) {
+          const existing = await readStepAnimation(root, stage.path, source);
+          if (existing !== undefined && !equalJson(validateMotion3Document(existing), doc)) {
+            throw Error(stage.path + ' 已有不同的动画：' + source);
+          }
+        }
       }
       for (const group of stage.writableForms) {
         const value = await readStepForm(root, stage.path, group);
@@ -177,7 +211,7 @@ export async function openSnapshotStage(root: string, stage: SnapshotStage, cata
     },
     // For an explicit schema migration, the caller first compares the old and new groups.
     seedUpgrade: (next: StepSnapshot) => publish(next, stage.writableForms),
-    repairTables: (next: StepSnapshot) => publish(next, []),
+    repairTables: (next: StepSnapshot) => publish(next, [], true),
   };
 }
 
@@ -186,8 +220,10 @@ function assertInheritance(stage: SnapshotStage, base: StepSnapshot, next: StepS
   for (const key of stage.required) {
     if (!next[key]) throw Error(stage.path + ' 缺少 ' + STEP_FILES[key]);
   }
-  for (const key of ['physics', 'vtube'] as const) {
-    if (!stage.writes.includes(key) && !equalJson(base[key], next[key])) throw Error(stage.path + ' 不得改变 ' + STEP_FILES[key]);
+  for (const key of optionalTables) {
+    if (stage.writes.includes(key)) continue;
+    const unchanged = key === 'motions' ? equalMotions(base, next) : equalJson(base[key], next[key]);
+    if (!unchanged) throw Error(stage.path + ' 不得改变 ' + STEP_FILES[key]);
   }
   // Only a physics writer can retire an upstream additive binding or move
   // it to its own forms. Keep every other source and parameter protected.

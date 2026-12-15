@@ -1,4 +1,4 @@
-import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
+import { recoverMotionTable, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { movementModes } from '../shared/deformer/tracking.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
 import { clearAgentAttempts } from '../workflow/step-actions.ts';
@@ -249,6 +249,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       signal: options.signal,
       check: async inspected => {
         for (const step of inspected.chain) {
+          if (!options.dryRun && isNativeBodyStep(step.id)) await recoverMotionTable(task, bodyModels.stage(step.id));
           if (inspected.statuses.get(step.id) !== 'completed') continue;
           if (isNativeBodyStep(step.id)) await snapshotFiles(task, bodyModels.stage(step.id), true);
           const missing = await missingBodyDeliveries(directory, step.id);

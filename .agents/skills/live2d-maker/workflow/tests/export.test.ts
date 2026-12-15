@@ -175,7 +175,12 @@ test('a standalone native handoff exports its authored form and rejects broken d
   const f = await exportFixture(t);
   const model = 'nine-axis/step03_angles/model', step = 'nine-axis/' + headMouseMappingStep;
   await f.put(kraTaskPaths.characterShadowed, await readFile(contourKra));
-  await saveStepSnapshot(f.root, model, initialAngleSnapshot([24, 20], []));
+  await saveStepSnapshot(f.root, model, { ...initialAngleSnapshot([24, 20], []),
+    motions: { version: 1, kind: 'motions', motions: [{ id: 'turn', source: 'turn', role: 'idle' }] },
+    animations: new Map([['turn', { Version: 3, Meta: { Duration: 1, Fps: 30, Loop: true, AreBeziersRestricted: true,
+      CurveCount: 1, TotalSegmentCount: 1, TotalPointCount: 2, UserDataCount: 0, TotalUserDataSize: 0 },
+      Curves: [{ Target: 'Parameter', Id: 'ParamAngleX', Segments: [0, 0, 0, 1, 10] }] }]]),
+  });
   await f.put(model + '/.completed', '');
   await f.put('nine-axis/step03_angles/.completed', '');
   await writeHeadMouseMapping(join(f.root, 'nine-axis'));
@@ -184,6 +189,8 @@ test('a standalone native handoff exports its authored form and rejects broken d
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const snapshot = await loadStepSnapshot(output, step, []);
   assert.ok(snapshot.forms.has(model + '/forms/head-xy.json'));
+  assert.ok(snapshot.animations?.has(model + '/animations/turn.motion3.json'));
+  await assert.rejects(readFile(join(output, step, 'animations/turn.motion3.json')), { code: 'ENOENT' });
   assert.equal(snapshot.vtube, undefined);
   await assert.rejects(readFile(join(output, step, 'forms/head-xy.json')), { code: 'ENOENT' });
   await rm(join(f.root, model, 'forms/head-xy.json'));

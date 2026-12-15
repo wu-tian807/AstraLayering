@@ -13,6 +13,7 @@ export interface RigToolContext extends RigMaterialOptions {
   taskRoot: string;
   stepDir: string;
   writableForms?: readonly string[];
+  writableAnimations?: readonly string[];
   latticeJacobianFloors?: ReadonlyMap<string, number>;
   upstream?: StepSnapshot;
   policy?: StepPolicy;
@@ -43,7 +44,8 @@ function loadAuthoringSnapshot(context: RigToolContext, materials: Awaited<Retur
 
 function revisionOf(materials: Awaited<ReturnType<typeof loadRigMaterials>>, snapshot: StepSnapshot) {
   return sha256(canonical({
-    ...snapshot, forms: Object.fromEntries(snapshot.forms), kraPath: materials.kraPath, kraHash: materials.kraHash,
+    ...snapshot, forms: Object.fromEntries(snapshot.forms), animations: Object.fromEntries(snapshot.animations ?? []),
+    kraPath: materials.kraPath, kraHash: materials.kraHash,
   }));
 }
 

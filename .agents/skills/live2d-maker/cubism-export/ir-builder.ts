@@ -421,5 +421,8 @@ export async function buildCubismIR(
   if (!meshes.length) diagnostics.push({ severity: 'blocker', code: 'NO_PAINT', message: 'KRA 没有可导出的有效绘制图层' });
   return { model: { id: randomUUID(), width: sources.width, height: sources.height, parameters: rig?.parameters ?? poses.params, parts, offscreens,
     assets, meshes, deformers: rig?.deformers ?? poses.deformers, physics: (rig?.physics ?? physics)?.persistent },
-  pngs, physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics };
+  pngs, physics: (rig?.physics ?? physics)?.wire, vtube: sources.rig?.vtube, diagnostics,
+  ...(sources.rig?.motions?.motions.length && { motions: sources.rig.motions.motions.map(ref => ({
+    ref, doc: sources.rig!.animations!.get(ref.source)!,
+  })) }) };
 }

@@ -150,7 +150,7 @@ class PhysicsPreview {
     else this.drag = null;
   }
 
-  apply(params) {
+  applyInputs(params) {
     if (this.enabled) for (const [id, row] of this.rows) {
       if (row.value !== undefined) params[id] = row.value;
     }

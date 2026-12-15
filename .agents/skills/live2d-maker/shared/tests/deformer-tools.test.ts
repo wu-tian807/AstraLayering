@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { trackingMap } from '../deformer/tracking.ts';
@@ -673,7 +673,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -735,7 +735,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }
@@ -1031,4 +1031,70 @@ test('ArtMesh mesh override, curved-Warp auto density floor, asymmetric/self mir
   const fitted = await call(fit, { ...traceArgs, action: 'fit', revision: inspected.revision, cols: 1, rows: 1 });
   assert.ok(fitted.rmsError < 0.05, JSON.stringify(fitted));
   assert.deepEqual(fitted.features.map((f: { id: string }) => f.id), ['top', 'right', 'bottom', 'left-edge']);
+});
+
+test('edit_motion lists, creates, validates and removes local clips with revision and scope checks', async t => {
+  const { context, step } = await fixture(t);
+  const snapshot = await readSnapshot(context);
+  snapshot.parameters.parameters = [param('ParamAngleX')];
+  await saveStepSnapshot(context.taskRoot, step, snapshot);
+  const tool = createEditMotionTool({ ...context, writableAnimations: ['turn'] });
+  const list = () => call(tool, { action: 'list_motions' });
+  const { revision } = await list();
+  const set = { action: 'set_motion', revision, ref: { id: 'turn', role: 'idle' },
+    keyframes: [{ parameterId: 'ParamAngleX', keys: [[0, 0], [.25, 12], [1, 0]] }] };
+  const failed = async (args: object, pattern: RegExp, target = tool) => {
+    const response = await target.execute(args, signal);
+    assert.equal(response.success, false);
+    const item = response.contentItems[0];
+    assert.equal(item.type, 'inputText');
+    const body = JSON.parse(item.text);
+    assert.equal(body.success, false);
+    assert.match(body.error, pattern);
+  };
+  await failed({ ...set, keyframes: [{ ...set.keyframes[0], parameterId: 'Ghost' }] }, /Ghost/);
+  await failed({ ...set, ref: { id: 'other', role: 'idle' } }, /Read-only/);
+  await failed(set, /denied/, createEditMotionTool({ ...context, assertEdit() { throw Error('denied'); } }));
+  assert.equal((await list()).revision, revision);
+  const added = await call(tool, set);
+  assert.deepEqual(added.motions, [{ ...set.ref, source: 'turn' }]);
+  await failed({ ...set, revision: added.revision, ref: { ...set.ref, source: 'other' } }, /Read-only/,
+    createEditMotionTool({ ...context, writableAnimations: ['other'] }));
+  const file = join(step, 'animations/turn.motion3.json');
+  const doc = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(doc.Curves[0].Segments, [0, 0, 0, .25, 12, 0, 1, 0]);
+  assert.deepEqual(doc.Meta, { Duration: 1, Fps: 60, Loop: true, AreBeziersRestricted: true,
+    CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 });
+  doc.Curves[0].Segments[4] = 10;
+  await writeFile(file, JSON.stringify(doc));
+  await failed({ ...set, revision: added.revision }, /Stale/);
+  doc.Curves[0].Segments = [0, 0, 1, .9, 12, .1, -12, 1, 0];
+  delete doc.Meta.TotalPointCount;
+  const changed = await call(tool, { action: 'set_motion', revision: (await list()).revision, ref: set.ref, doc });
+  const normalized = { ...doc, Meta: { ...doc.Meta, TotalSegmentCount: 1, TotalPointCount: 4 } };
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), normalized);
+  assert.deepEqual((await readSnapshot(context)).animations?.get('turn'), normalized);
+  await call(tool, { action: 'remove_motion', revision: changed.revision, id: 'turn' });
+  assert.deepEqual((await list()).motions, []);
+  assert.deepEqual((await readSnapshot(context)).animations, new Map());
+});
+
+test('view_rig records motion3-driven visibility in the same WebGL frames as its MP4', async t => {
+  const { context, step } = await fixture(t);
+  const snapshot = await readSnapshot(context);
+  snapshot.parameters.parameters = [{ id: 'hide', min: 0, max: 1, default: 0 }];
+  snapshot.parameters.bindings = [{ id: 'blink', mode: 'primary', axes: [axis('hide', [0, 1])],
+    source: 'blink', keyforms: { 0: 'rest', 1: 'closed' } }];
+  snapshot.forms.set('blink', createFormGroup('blink', { closed: { left: { opacity: 0 } } }));
+  await saveStepSnapshot(context.taskRoot, step, snapshot);
+  const { revision } = await readRig(context);
+  await call(createEditMotionTool(context), { action: 'set_motion', revision,
+    ref: { id: 'blink', role: 'idle', fadeIn: 0 },
+    keyframes: [{ parameterId: 'hide', keys: [[0, 0], [1 / fps, 1], [1, 0]] }] });
+  const view = await call(createViewRigTool(context), {
+    frames: [{ time: 0, params: {} }, { time: 1 / fps, params: {} }], size: 128, only: ['left'],
+  });
+  assert.equal((await readFile(view.videoPath)).toString('ascii', 4, 8), 'ftyp');
+  assert.ok((await alphaAt(view.savedPath, 36, 24 + 36))[0] > 220);
+  assert.deepEqual((await alphaAt(view.savedPath, 128 + 36, 24 + 36)).slice(0, 3), [135, 145, 163]);
 });
