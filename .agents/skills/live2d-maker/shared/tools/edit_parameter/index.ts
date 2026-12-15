@@ -67,14 +67,6 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
         for (const poseName of Object.values(binding.keyforms)) {
           if (poseName !== 'rest' && !(poseName in poses)) poses[poseName] = {};
         }
-        if (previous && previous.source === sourceId) {
-          const stillReferenced = new Set(
-            bindings.filter(item => item.source === sourceId).flatMap(item => Object.values(item.keyforms)),
-          );
-          for (const oldPose of Object.values(previous.keyforms)) {
-            if (oldPose !== 'rest' && !stillReferenced.has(oldPose)) delete poses[oldPose];
-          }
-        }
         forms.set(sourceId, { ...existing, poses });
       }
       pruneOrphanedPoses(forms, bindings, previous);

@@ -22,7 +22,6 @@ import { angleRoundLabel, angleRounds, readAngleProgress } from '../angle-progre
 import { angleModelStep, headAngleSource, headBinding, seedAngleModel, verifyAngleRound } from '../angles-step.ts';
 import { angleScale } from '../angles.ts';
 import { needsNineAxisFFmpeg, runWorkflow } from '../run.ts';
-import { createEditAngleKeyformsTool } from '../tools/edit-angle-keyforms.ts';
 
 const signal = new AbortController().signal;
 const success = (threadId: string) => ({ text: '{"error":null}', threadId, images: [], harness: 'codex' as const });
