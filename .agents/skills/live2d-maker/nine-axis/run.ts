@@ -34,14 +34,13 @@ import { requireVideoApi } from '../shared/video.ts';
 import { runContinuation } from '../shared/step-continuation.ts';
 import type { Bbox } from '../shared/deformer/types.js';
 import { readRig } from '../shared/tools/rig-context.ts';
-import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, createEditFormTool,
+import { createEditContourSvgTool, createTraceAlphaContourTool, createEditDeformerTool, createEditParameterTool, createEditFormTool,
   createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool, type RigToolContext } from '../shared/tools/rig.ts';
 import { createSvgPreviewTool } from '../shared/tools/preview_svg/index.ts';
 import { angleModelStep, protectNextAngleRound, readAcceptedAngles, readAngleSnapshot, seedAngleModel,
   verifyAngleProtection, verifyAngleRound, verifyAngleTable } from './angles-step.ts';
 import { writeHeadMouseMapping } from './mouse-mapping.ts';
 import { angleRoundLabel, angleRounds, completeAngleRound, readAngleProgress } from './angle-progress.ts';
-import { createEditAngleKeyformsTool } from './tools/edit-angle-keyforms.ts';
 import { angleArtwork } from './angle-artwork.ts';
 import { readOptionalJson } from './internal.ts';
 import { migrateHairDirectory } from './hair-migration.ts';
@@ -268,7 +267,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const snapshot = saved.completed.length ? (await readRig(context)).snapshot : await seedAngleModel(context, join(videos, 'crop.json'));
       const observationDirectory = join(angleModel, 'observations');
       const formTools = (scope: RigToolContext) => [
-        createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
+        createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope),
         createBitmapTool(directory, observationDirectory),
       ];
       await withStepSession(dependencies.angleAgent ?? agents(), directory, angleModelStep, runner => runContinuation({
@@ -287,8 +286,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const scope: RigToolContext = { ...context, assertEdit: next => verifyAngleProtection(next, id, accepted) };
           await requireStepInputs(angleModelStep, frames, [id + '.png']);
           const { tools: contours, onImageSaved } = await contourTools(scope, 'nine_axis_head', id, snapshot.canvas);
-          const tools = [...formTools(scope), createEditDeformerTool(scope),
-            createEditAngleKeyformsTool(scope, { allowedAxis: id === 'left' ? 'x' : 'y', direction: id }), ...contours];
+          const tools = [...formTools(scope), createEditDeformerTool(scope), ...contours];
           await runAgentTurn(runner, directory, angleModel, {
             ...turn, tools, onImageSaved,
             async verify() {
@@ -363,7 +361,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
           const direction = round.id === 'up' || round.id === 'down' ? round.id : 'left';
           const contour = round.id === 'xy' ? undefined : await contourTools(scope, role, direction, canvas);
           const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(hairDirectory, 'observations')),
-            createInspectRigTool(scope), createEditFormTool(scope), createFitFormTool(scope),
+            createInspectRigTool(scope), createEditParameterTool(scope), createEditFormTool(scope), createFitFormTool(scope),
             createInspectParametersTool(scope, locked),
             ...(isYawRound(round.id) ? [createEditDeformerTool(scope)] : []), ...(contour?.tools ?? []), {
               ...view,
@@ -401,7 +399,7 @@ export async function runWorkflow(options: NineAxisOptions, dependencies: NineAx
       const contour = role === 'nine_axis_head_accessories'
         ? await contourTools(scope, role, 'left', (await readRig(scope)).canvas) : undefined;
       const tools = [createKritaTool(instance, task), createBitmapTool(directory, join(stepDir, 'observations')),
-        createInspectRigTool(scope), createEditDeformerTool(scope), createEditFormTool(scope),
+        createInspectRigTool(scope), createEditDeformerTool(scope), createEditParameterTool(scope), createEditFormTool(scope),
         createFitFormTool(scope), createInspectParametersTool(scope), createViewRigTool(scope), ...(contour?.tools ?? [])];
       await withStepSession(injected ?? agents(), directory, id, runner => runAgentTurn(runner, directory, stepDir, {
         step: role, knowledge: id, name, tools, prompt, verify, onImageSaved: contour?.onImageSaved,
