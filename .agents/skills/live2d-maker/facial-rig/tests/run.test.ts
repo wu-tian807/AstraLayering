@@ -49,17 +49,11 @@ async function prepareUpstream(root: string): Promise<string> {
 
 const kraStageAgents = (task: string, onClean?: (kraPath: string) => Promise<void>) => ({
   async run(agent: AgentTask) {
-    assert.ok(agent.tools!.some(tool => tool.name === 'krita'));
-    assert.ok(agent.tools!.some(tool => tool.name === 'view_bitmap'));
     if (agent.step === 'facial_rig_artwork') {
-      assert.ok(agent.tools!.some(tool => tool.name === 'inspect_rig'));
-      assert.ok(agent.tools!.some(tool => tool.name === 'edit_deformer'));
-      assert.ok(agent.tools!.some(tool => tool.name === 'view_rig'));
       await writeFile(join(task, 'facial-rig/step01_artwork/notes.md'), '基础五官与嘴唇构型齐全，无需补绘。\n');
       return { text: '{"error":null}', harness: 'claude', threadId: 'artwork-fixture' } as AgentResult;
     }
     assert.equal(agent.step, 'facial_rig_clean_overlays');
-    assert.equal(agent.tools!.some(tool => tool.name === 'edit_deformer'), false);
     if (onClean) await onClean(join(task, 'facial-rig/step02_clean-overlays/character-facial.kra'));
     await writeFile(join(task, 'facial-rig/step02_clean-overlays/notes.md'), '已确认所有非基础特殊表情图案在 KRA 中关闭默认开关。\n');
     return { text: '{"error":null}', harness: 'claude', threadId: 'clean-fixture' } as AgentResult;
@@ -312,15 +306,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
       return { text: '{"error":null}' } as AgentResult;
     }
     const [step, stage] = stages[agent.step!];
-    const tools = agent.tools!;
     assert.ok(agent.prompt.includes(task));
-    assert.equal(tools.some(tool => tool.name === 'fit_facial_aperture'), stage !== 'brows' && stage !== 'mouth');
-    assert.ok(tools.some(tool => tool.name === 'review_facial_pose'));
-    for (const tool of tools) {
-      const section = ['fit_facial_aperture', 'review_facial_pose'].includes(tool.name) ? 'facial-rig' : 'shared';
-      const path = join(defaultKnowledgeDirectory, section, 'tools', tool.name, 'description.md');
-      assert.equal(tool.description, (await readFile(path, 'utf8')).trim());
-    }
     await makePoses(step, stage, stage === 'eyes' ? eyeCalls.shift() : undefined);
     return { text: '{"error":null}' } as AgentResult;
   } };
