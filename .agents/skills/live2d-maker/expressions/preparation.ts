@@ -5,7 +5,6 @@ import { resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import { openSnapshotStage, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
-import { assertFacialContract } from '../shared/facial-rig.ts';
 import { seedExpressionParameters } from '../shared/expressions.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath, toTaskPath } from '../shared/task-paths.ts';
@@ -84,12 +83,12 @@ const patterns = {
  * @returns 分组后的候选清单
  */
 export function expressionCandidates(layers: readonly KraLayerSnapshot[],
-  tree?: DeformerTreeDocument): ExpressionsPartsManifest['groups'] {
+  tree?: DeformerTreeDocument, assets: ReadonlySet<string> = new Set()): ExpressionsPartsManifest['groups'] {
   const paths = pathMap(layers), groups: ExpressionsPartsManifest['groups'] = { face: [], eye: [] };
   for (const layer of layers) {
     if (layer.nodeType !== 'paintlayer' || !layer.bbox) continue;
     const path = paths.get(layer.uuid) ?? layer.name;
-    if (/^\s*(?:\d+\s+)?投影\s*\/.*→/.test(layer.name)) continue;
+    if (!assets.has(layer.uuid) && /^\s*(?:\d+\s+)?投影\s*\/.*→/.test(layer.name)) continue;
     const override = tree?.layerOverrides?.[layer.uuid];
     const candidate: ExpressionLayerCandidate = {
       uuid: layer.uuid, name: layer.name, path, side: sideOf(path), bbox: layer.bbox,
@@ -99,15 +98,16 @@ export function expressionCandidates(layers: readonly KraLayerSnapshot[],
     };
     if (patterns.face.test(path)) groups.face.push(candidate);
     else if (patterns.eye.test(path)) groups.eye.push(candidate);
+    else if (assets.has(layer.uuid)) groups.face.push(candidate);
   }
   return groups;
 }
 
 /**
  * 查找可用于表情制作的上游快照。
- * 只接受新版八步五官链中已验收且结构有效的 step95_legacy-verify；旧六步只能通过显式兼容入口读取。
+ * 接受已交付的口型、眉毛或完整五官快照；旧六步只能通过显式兼容入口读取。
  * @param taskRoot 任务根目录
- * @returns `facial-rig/step95_legacy-verify`
+ * @returns 实际选中的五官步骤路径
  */
 export async function discoverExpressionsUpstream(taskRoot: string): Promise<string> {
   // 演示包归档走独立导入路径：记录来源、原生画稿结构与物理依赖，
@@ -163,7 +163,6 @@ export async function prepareExpressions(taskRoot: string, stepDir: string, upst
     facial = options.facial;
   } else if (archived) {
     const { snapshot, document } = await readFacialSnapshot(taskRoot, upstreamStep, archived);
-    assertFacialContract(snapshot);
     facial = { step: upstreamStep, snapshot, document };
   } else {
     facial = await validateFacialUpstream(taskRoot);
@@ -171,7 +170,7 @@ export async function prepareExpressions(taskRoot: string, stepDir: string, upst
   if (facial.step !== upstreamStep) throw Error(`表情上游与当前五官验收不一致：${upstreamStep}`);
   const { canvas, layers } = parseKraCatalog(await readFile(fromTaskPath(taskRoot, facial.document)));
   const stage = expressionModels(facialPredecessorStage(facial.snapshot, facial.document, facial.step)).stage('step01_preparation');
-  const opened = await openSnapshotStage(taskRoot, stage, { canvas, layers }, snapshot => assertFacialContract(snapshot));
+  const opened = await openSnapshotStage(taskRoot, stage, { canvas, layers });
   const seeded = seedExpressionParameters(opened.base);
   const saved = await opened.seed(seeded);
   const bounds = options.materialBounds

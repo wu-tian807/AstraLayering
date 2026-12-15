@@ -10,8 +10,9 @@ import {
   assertExpressionsContract, expressionBindingPlans, expressionParameterSpecs,
   validateExpressionCatalog, type ExpressionCatalog,
 } from '../shared/expressions.ts';
-import { assertFacialContract, facialRigSteps } from '../shared/facial-rig.ts';
-import { facialSource, readFacialSnapshot } from '../facial-rig/preparation.ts';
+import { facialRigSteps } from '../shared/facial-rig.ts';
+import { facialDeliveryStep, validateFacialDelivery } from '../facial-rig/delivery.ts';
+import { readFacialSnapshot } from '../facial-rig/preparation.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath } from '../shared/task-paths.ts';
@@ -20,7 +21,6 @@ import { verifyBindingStep } from './verify.ts';
 import { readArchiveImport, verifyArchiveImport } from './archive.ts';
 import { expressionsSteps, type ExpressionsStep } from '../shared/expressions.ts';
 
-const facialStep = 'facial-rig/step95_legacy-verify';
 const expressionParameterIds = new Set(expressionParameterSpecs.map(spec => spec.id));
 
 /** 读取可读的非空 UTF-8/JSON 文件；失败时抛出带路径的错误。 */
@@ -77,21 +77,14 @@ export type AcceptedFacial = {
 };
 
 /**
- * 校验已验收的八步五官上游。
+ * 校验实际选中的五官步骤及其前驱。
  * 检查全部步骤完成状态、来源与前驱、快照引用可读，以及 KRA 原生图层与当前绑定的结构一致性。
  * @param taskRoot 任务根目录
  * @returns 五官末步、已加载快照与继承画稿
  */
 export async function validateFacialUpstream(taskRoot: string): Promise<AcceptedFacial> {
-  const finalStatus = (await readStep(join(taskRoot, facialStep))).status;
-  if (finalStatus !== 'completed') {
-    const legacy = (await readStep(join(taskRoot, 'facial-rig/step06_verify'))).status === 'completed';
-    throw Error(`未找到已完成的 facial-rig/step95_legacy-verify。${legacy
-      ? '检测到旧六步五官工程，请通过显式兼容入口迁移已验收画稿，不能直接补写新完成标记。'
-      : '请先完成新版八步五官流程与验收，再制作表情差分。'}`);
-  }
-  const source = await facialSource(taskRoot);
-  if (!source) throw Error('五官步骤缺少 step91_legacy-preparation/source.json，无法确认表情继承来源');
+  const facialStep = await facialDeliveryStep(taskRoot);
+  const source = await validateFacialDelivery(taskRoot, facialStep);
   if (source.step.startsWith('facial-rig/') || source.step.startsWith('expressions/')) {
     throw Error('五官来源记录不是正式九轴上游：' + source.step);
   }
@@ -145,7 +138,7 @@ export async function validateFacialUpstream(taskRoot: string): Promise<Accepted
     await requireFile(taskRoot, posix.join(step, 'parameters.json'), `五官步骤 ${step} 参数`);
     if (id === 'step01_artwork' || id === 'step02_clean-overlays' || id === 'step91_legacy-preparation') {
       await requireFile(taskRoot, posix.join(step, 'source.json'), `五官步骤 ${step} 来源`);
-    } else if (step === facialStep) {
+    } else if (id === 'step95_legacy-verify') {
       const report = await readJsonFile<{ stage?: string; diagnostics?: { severity?: string }[] }>(
         taskRoot, posix.join(step, 'validation.json'), `五官步骤 ${step} 验收记录`);
       if (report.stage !== 'all') throw Error('五官验收记录阶段无效：' + step);
@@ -163,15 +156,10 @@ export async function validateFacialUpstream(taskRoot: string): Promise<Accepted
     if (snapshot.canvas[0] !== catalog.canvas[0] || snapshot.canvas[1] !== catalog.canvas[1]) {
       throw Error(`五官步骤 ${step} 的画布与 KRA 不一致`);
     }
-    if (id === 'step95_legacy-verify') finalSnapshot = snapshot;
+    if (step === facialStep) { finalSnapshot = snapshot; break; }
     previousDocument = document;
   }
   if (!finalSnapshot) throw Error('缺少五官验收累计快照');
-  try {
-    assertFacialContract(finalSnapshot);
-  } catch (error) {
-    throw Error(`五官验收契约无效：${(error as Error).message}`);
-  }
   return { step: facialStep, snapshot: finalSnapshot, document: source.document };
 }
 
@@ -249,7 +237,6 @@ export async function validateExpressionsUpstream(taskRoot: string,
   if (!facial && archive) {
     const step = await verifyArchiveImport(taskRoot, archive);
     const { snapshot } = await readFacialSnapshot(taskRoot, step, archive.document.path);
-    assertFacialContract(snapshot);
     facial = { step, snapshot, document: archive.document.path };
   }
   facial ??= await validateFacialUpstream(taskRoot);
@@ -273,7 +260,6 @@ export async function validateExpressionsUpstream(taskRoot: string,
   let snapshot = facial.snapshot;
   let document = source.document;
   let catalog: ExpressionCatalog | undefined;
-  let previousStepSnapshot: StepSnapshot | undefined;
   for (let index = 0; index <= lastIndex; index++) {
     const id = expressionsSteps[index];
     const stepPath = 'expressions/' + id;
@@ -295,7 +281,6 @@ export async function validateExpressionsUpstream(taskRoot: string,
       const chained = expressionLayoutIsChained(stepPath, staged, facial);
       if (chained) await snapshotFiles(taskRoot, stage, true);
       snapshot = staged;
-      previousStepSnapshot = previousStepSnapshot ?? snapshot;
       continue;
     }
     const stepCatalog = id === 'step03_binding' || id === 'step04_verify'
@@ -349,7 +334,6 @@ export async function validateExpressionsUpstream(taskRoot: string,
       }
     }
     snapshot = loaded;
-    previousStepSnapshot = loaded;
   }
   return { facial, snapshot, document, catalog };
 }

@@ -1,6 +1,6 @@
 import { createFormGroup, resolveGroup, validateSnapshot } from './deformer/mutate.js';
 import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
-import { facialTongueLayers } from './facial-rig.ts';
+import { facialTongueAuthored, facialTongueLayers } from './facial-rig.ts';
 
 /** 表情差分的独立 section 标识；位于五官验收之后。 */
 export const expressionsSection = 'expressions';
@@ -249,36 +249,6 @@ export function bindingAuthored(snapshot: StepSnapshot, plan: ExpressionBindingP
   return required.every(pose => authored.has(pose));
 }
 
-/**
- * 判断五官吐舌绑定是否已经制作可用的原舌与外舌关键形。
- * @param snapshot 表情继承的累计快照
- * @returns 参数、绑定与关键形是否齐备
- */
-function facialTongueAuthored(snapshot: StepSnapshot): boolean {
-  const binding = snapshot.parameters.bindings.find(entry => entry.id === 'mouth-tongue'
-    || entry.axes.some(axis => axis.parameterId === 'ParamTongue'));
-  if (!binding) return false;
-  const tongueAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamTongue');
-  const openAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamMouthOpenY');
-  if (tongueAxis < 0) return false;
-  const { source, outer } = facialTongueLayers(snapshot.layers);
-  if (!source || !outer) return false;
-  const group = resolveGroup(snapshot.forms, binding.source);
-  const poses = new Set<string>();
-  for (const [slot, pose] of Object.entries(binding.keyforms)) {
-    if (pose === 'rest') continue;
-    const indices = slot.split(',').map(Number);
-    const tongue = binding.axes[tongueAxis].keys[indices[tongueAxis]];
-    if (!(tongue > 0)) continue;
-    if (openAxis >= 0 && !(binding.axes[openAxis].keys[indices[openAxis]] > 0)) continue;
-    poses.add(pose);
-  }
-  if (!poses.size) return false;
-  return [...poses].every(pose => {
-    const targets = group.poses[pose];
-    return Boolean(targets?.[source.uuid]?.points?.length && targets?.[outer.uuid]?.points?.length);
-  });
-}
 
 /** 一个预设的可用性与缺失原因；导出与面板共用同一判断。 */
 export function presetAvailability(snapshot: StepSnapshot, item: ExpressionPreset): { available: boolean; missing: string[] } {
@@ -561,7 +531,7 @@ export function validateExpressionCatalog(snapshot: StepSnapshot, catalog: Expre
     if (!state.available) {
       // 缺少原舌只让吐舌不可用；其余 14 项表情仍可验收并明确报告缺失。
       const onlyTongueAsset = presetId === 'tongue-out'
-        && state.missing.length > 0 && state.missing.every(reason => /缺少原舌|缺少外舌副本/.test(reason));
+        && state.missing.length > 0 && state.missing.every(reason => /缺少原舌|缺少外舌副本|缺少参数 ParamTongue|缺少五官吐舌绑定|缺少吐舌联合关键形/.test(reason));
       diagnostics.push({
         severity: onlyTongueAsset ? 'warning' : 'error',
         code: onlyTongueAsset ? 'TONGUE_UNAVAILABLE' : 'REQUIRED_EXPRESSION_MISSING',

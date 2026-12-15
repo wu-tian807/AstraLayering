@@ -40,7 +40,9 @@ export function preserveOriginalEyes(snapshot: StepSnapshot) {
 
 /** 比较原生图层目录时忽略稳定外舌副本。 */
 function baseLayers(layers: readonly KraLayerSnapshot[]) {
-  return layers.filter(layer => layer.uuid !== facialTongueLayers(layers).outer?.uuid)
+  const { source, outer } = facialTongueLayers(layers);
+  const clone = source && outer?.name === outerTongueName && outer.uuid === outerTongueUuid(source.uuid) ? outer.uuid : undefined;
+  return layers.filter(layer => layer.uuid !== clone)
     .map(layer => JSON.stringify([layer.uuid, layer.nodeType, layer.name, layer.parentUuid, layer.visible,
       Math.round(layer.opacity * 255), layer.blendMode, layer.bbox]));
 }
@@ -107,7 +109,7 @@ export async function readReusableExpressions(task: string, origin: string) {
   if (typeof source?.step !== 'string' || typeof source?.document !== 'string') {
     throw Error('复用来源缺少有效的五官来源记录');
   }
-  const legacy = /^facial-rig\/step0[1-6]_/.test(source.step);
+  const legacy = source.step === 'facial-rig/step06_verify';
   const targetBytes = await readFile(fromTaskPath(task, target.document)).catch(() => undefined);
   const originBytes = await readFile(fromTaskPath(origin, source.document)).catch(() => undefined);
   if (!targetBytes || !originBytes) throw Error('复用来源或目标的底模画稿无法读取');
@@ -161,7 +163,10 @@ export async function readReusableExpressions(task: string, origin: string) {
     }
     groups.set(id, group);
   }
-  return { bytes, apply(snapshot: StepSnapshot) {
+  const upstreamIds = new Set(parseKraCatalog(targetBytes).layers.map(layer => layer.uuid));
+  const reused = [...new Set([...groups.values()].flatMap(group => Object.values(group.poses)
+    .flatMap(targets => Object.keys(targets).filter(id => upstreamIds.has(id)))))];
+  return { bytes, reused, apply(snapshot: StepSnapshot) {
     for (const source of Object.values(expressionFormGroups)) {
       const group = groups.get(source)!;
       const poses: FormGroupDocument['poses'] = {};

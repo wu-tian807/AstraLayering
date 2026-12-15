@@ -1,5 +1,5 @@
 import { facialParameterSpecs, FACE_PARAM_IDS as facialParameterIds } from './deformer/parameter-catalog.js';
-import { createFormGroup, validateSnapshot } from './deformer/mutate.js';
+import { createFormGroup, resolveGroup, validateSnapshot } from './deformer/mutate.js';
 import type { BindingAxis, ParameterBinding, ParameterSpec, StepSnapshot } from './deformer/types.js';
 
 /** 五官绑定的独立 section 标识。 */
@@ -123,7 +123,7 @@ export function facialTongueBinding(mouthRest = 0): FacialBindingPlan {
 
 /** 原舌与外舌副本层识别：名称精确匹配原舌，外舌副本单独命名。 */
 const sourceTongueName = /(?:^|[\\/])(?:tongue|舌头|舌)$/i;
-const outerTongueName = /(?:^|[\\/])(?:tongue[ _-]?outer|外舌)$/i;
+const outerTongueName = /(?:^|[\\/])(?:tongue[ _-]?out(?:er)?|外舌头?|吐舌)$/i;
 
 /**
  * 从图层目录识别五官原舌与外舌副本。
@@ -135,8 +135,43 @@ export function facialTongueLayers<L extends { uuid: string; name: string; nodeT
 ): { source?: L; outer?: L } {
   const paint = layers.filter(layer => layer.nodeType === 'paintlayer');
   const source = paint.find(layer => sourceTongueName.test(layer.name) && !outerTongueName.test(layer.name));
-  const outer = paint.find(layer => outerTongueName.test(layer.name));
+  const outer = paint.find(layer => /(?:^|[\\/])(?:tongue[ _-]?out|外舌头?|吐舌)$/i.test(layer.name))
+    ?? paint.find(layer => outerTongueName.test(layer.name));
   return { ...(source ? { source } : {}), ...(outer ? { outer } : {}) };
+}
+
+/**
+ * 判断五官吐舌绑定是否已经制作可用的原舌与外舌关键形。
+ * @param snapshot 表情继承的累计快照
+ * @returns 参数、绑定与关键形是否齐备
+ */
+export function facialTongueAuthored(snapshot: StepSnapshot): boolean {
+  const binding = snapshot.parameters.bindings.find(entry => entry.id === 'mouth-tongue'
+    || entry.axes.some(axis => axis.parameterId === 'ParamTongue'));
+  if (!binding) return false;
+  const tongueAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamTongue');
+  const openAxis = binding.axes.findIndex(axis => axis.parameterId === 'ParamMouthOpenY');
+  if (tongueAxis < 0 || openAxis < 0) return false;
+  const { source, outer } = facialTongueLayers(snapshot.layers);
+  if (!source || !outer) return false;
+  const group = resolveGroup(snapshot.forms, binding.source);
+  const poses = new Set<string>();
+  for (const [slot, pose] of Object.entries(binding.keyforms)) {
+    const indices = slot.split(',').map(Number);
+    const tongue = binding.axes[tongueAxis].keys[indices[tongueAxis]];
+    if (!(tongue > 0) || !(binding.axes[openAxis].keys[indices[openAxis]] > 0)) {
+      if (pose !== 'rest') return false;
+      continue;
+    }
+    if (pose === 'rest') return false;
+    poses.add(pose);
+  }
+  if (!poses.size) return false;
+  return [...poses].every(pose => {
+    const targets = group.poses[pose];
+    const inner = targets?.[source.uuid], outside = targets?.[outer.uuid];
+    return Boolean(outside?.points?.length && outside.visible && outside.opacity !== 0 && (inner?.visible === false || inner?.opacity === 0));
+  });
 }
 
 /** 判断图层是否为原舌或外舌副本，供表情阶段排除重复舌形变。 */
@@ -614,6 +649,17 @@ export function assertFacialContract(snapshot: StepSnapshot, mouthRest = facialM
       throw Error(`五官绑定 ${plan.id} 的模式或来源被改写`);
     }
     if (binding.axes.length !== plan.axes.length) throw Error(`五官绑定 ${plan.id} 的轴数量被改写`);
+    if (plan.stage === 'mouth' || plan.stage === 'brows') {
+      // 自由制作步骤允许交换轴、细分采样点和重命名姿势。按参数 ID 核对控制范围。
+      for (const expected of plan.axes) {
+        const axis = binding.axes.find(item => item.parameterId === expected.parameterId);
+        const spec = specs.get(expected.parameterId)!;
+        if (!axis || axis.keys[0] !== spec.min || axis.keys.at(-1) !== spec.max) {
+          throw Error(`五官绑定 ${plan.id} 的轴 ${expected.parameterId} 未覆盖参数范围`);
+        }
+      }
+      continue;
+    }
     for (const [index, axis] of binding.axes.entries()) {
       const expected = plan.axes[index];
       if (axis.parameterId !== expected.parameterId

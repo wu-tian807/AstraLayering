@@ -1,3 +1,4 @@
+import { facialDeliveryStep } from '../facial-rig/delivery.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseKraCatalog } from '../shared/deformer/materials.ts';
@@ -62,7 +63,7 @@ export type ArchiveImportOptions = {
   shadows: string;
   /** 身体物理步骤，默认 body-nine-axis/step06_body-distance。 */
   bodyStep?: string;
-  /** 五官验收步骤，默认新版 facial-rig/step95_legacy-verify；旧六步工程须显式指定旧步骤。 */
+  /** 五官验收步骤，默认最近已完成的五官步骤；旧六步工程须显式指定旧步骤。 */
   facialStep?: string;
   /** 期望的原生节点数，黑粉人偶归档为 207。 */
   expectedLayers: number;
@@ -217,7 +218,7 @@ export async function importArchiveBaseModel(taskRoot: string, options: ArchiveI
   if (!await isArchiveTask(taskRoot)) {
     throw Error('归档导入需要任务 run.json 标记 archive: true；普通任务请先完成五官制作链');
   }
-  const facialStep = options.facialStep ?? 'facial-rig/step95_legacy-verify';
+  const facialStep = options.facialStep ?? await facialDeliveryStep(taskRoot);
   const bodyStep = options.bodyStep ?? 'body-nine-axis/step06_body-distance';
   if ((await readStep(join(taskRoot, facialStep))).status !== 'completed') {
     throw Error(`归档缺少已完成的 ${facialStep}`);

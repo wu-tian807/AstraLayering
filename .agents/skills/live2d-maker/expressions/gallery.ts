@@ -49,8 +49,10 @@ export function galleryFrames(catalog: ExpressionCatalog, defaults: Record<strin
   const checks = [
     frame('blush-heart', '脸红 + 爱心眼', { ...byId('blush'), ...byId('heart-eyes') }),
     frame('star-combo', '星光 + 星星眼', { ...byId('star-sparkle'), ...byId('star-eyes') }),
-    frame('blink', '爱心眼 · 闭眼', { ...byId('heart-eyes'), ParamEyeLOpen: 0, ParamEyeROpen: 0 }),
-    frame('turn', '转头 · 侧看', { ...byId('heart-eyes'), ParamAngleX: 25, ParamEyeBallX: 0.7 }),
+    ...('ParamEyeLOpen' in defaults && 'ParamEyeROpen' in defaults
+      ? [frame('blink', '爱心眼 · 闭眼', { ...byId('heart-eyes'), ParamEyeLOpen: 0, ParamEyeROpen: 0 })] : []),
+    frame('turn', 'ParamEyeBallX' in defaults ? '转头 · 侧看' : '转头', { ...byId('heart-eyes'), ParamAngleX: 25,
+      ...('ParamEyeBallX' in defaults ? { ParamEyeBallX: 0.7 } : {}) }),
     // 缺少原舌时 tongue-out 不可用；其余 14 项继续生成对照，不阻断验收。
     ...(presets.some(p => p.id === 'tongue-out') ? [
       frame('closed-mouth', '吐舌 · 闭口', { ...byId('tongue-out'), ParamMouthOpenY: 0 }),
@@ -86,7 +88,7 @@ export async function renderGallery(context: RigToolContext, catalog: Expression
   const irises = catalog.presets.filter(p => p.available && p.eyeStyle?.replacement === 'iris');
   const turns = irises.flatMap(p => [-1, 1].map(sign => ({
     id: p.id + (sign < 0 ? '-left' : '-right'), label: p.label,
-    params: { ...defaults, ...p.params, ParamAngleX: sign * 25, ParamEyeBallX: sign * 0.7 },
+    params: { ...defaults, ...p.params, ParamAngleX: sign * 25, ...('ParamEyeBallX' in defaults ? { ParamEyeBallX: sign * 0.7 } : {}) },
   })));
   const controls = [
     { id: 'mouth-open', label: '口型对照', params: { ...defaults, ParamMouthOpenY: 0.5 } },
@@ -106,14 +108,7 @@ export async function renderGallery(context: RigToolContext, catalog: Expression
   const end = portraits.length + checks.length;
   await writeAtomic(join(directory, 'expressions-checks.png'), await sheet(tiles.slice(portraits.length, end), size));
   const tonguePair = facialTongueLayers(rig.snapshot.layers);
-  const tongueForm = [...rig.snapshot.forms.entries()].find(([source]) =>
-    source === 'facial-mouth' || source.endsWith('/forms/facial-mouth.json'))?.[1];
-  const tonguePose = tongueForm?.poses ?? {};
-  const tongueBinding = rig.snapshot.parameters.bindings.find(binding => binding.id === 'mouth-tongue');
-  const tongueReady = Boolean(tonguePair.source?.bbox && tonguePair.outer?.bbox && tongueBinding)
-    && Object.entries(tongueBinding?.keyforms ?? {}).some(([, pose]) =>
-      Object.keys(tonguePose[pose] ?? {}).some(id => tonguePair.source!.uuid === id || tonguePair.outer!.uuid === id));
-  if (tongueReady) {
+  if (tonguePair.source?.bbox && catalog.presets.some(item => item.id === 'tongue-out' && item.available)) {
     const [x, y, right, bottom] = tonguePair.source!.bbox!;
     const w = right - x;
     const box = readCrop(rig.snapshot, [x - w, y - w * 0.68, right + w, bottom + w * 1.15]);

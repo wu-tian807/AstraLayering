@@ -1,3 +1,4 @@
+import { authorFacialTonguePoses } from './tongue-fixture.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import {
   facialBindingsForStage, facialTongueBinding, facialTongueLayers, seedFacialRig, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
 import type { KraLayerSnapshot, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
-import { ensureOuterTongueInKra, authorFacialTonguePoses, outerTongueIssues, outerTongueUuid } from '../tongue.ts';
+import { ensureOuterTongueInKra, outerTongueIssues, outerTongueUuid } from '../tongue.ts';
 import { verifyFacialRig } from '../verify.ts';
 
 /** 构造带口腔蒙版、原舌与下唇的最小 KRA 字节。 */

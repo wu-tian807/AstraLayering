@@ -1,5 +1,4 @@
 import { mkdir, readFile, rename } from 'node:fs/promises';
-import { authorFacialTonguePoses } from './tongue.ts';
 import { randomUUID } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -24,7 +23,7 @@ import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
-  facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
+  facialTongueAuthored, facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
   seedFacialBrows, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
@@ -405,14 +404,8 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           return Object.keys(group?.poses ?? {}).filter(name => name !== 'rest' && Object.keys(group!.poses[name] ?? {}).length > 0);
         });
         if (!authoredPoses.length) throw Error(`${config.title}尚未写入任何关键形`);
-        if (id === 'step03_mouth' && manifest.tongue) {
-          const completed = authorFacialTonguePoses(snapshot);
-          wholeStep.assertEdit(completed);
-          if (completed !== snapshot) {
-            const tongue = completed.parameters.bindings.find(binding => binding.id === 'mouth-tongue')!;
-            authoredPoses.push(...new Set(Object.values(tongue.keyforms).filter(pose => pose !== 'rest')));
-            await saveStepSnapshot(task, step, completed, { writableForms: freeStep.forms });
-          }
+        if (id === 'step03_mouth' && manifest.tongue && !facialTongueAuthored(snapshot)) {
+          throw Error('请用 ParamTongue 制作外舌形变，配合口内舌显隐并检查闭口复位');
         }
         await writeAtomic(reportPath, JSON.stringify({ stage: config.stage, authoredPoses }, null, 2) + '\n');
         return;

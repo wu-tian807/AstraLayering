@@ -25,13 +25,12 @@ import { loadStepSnapshot, readStepForm } from '../shared/deformer/snapshot.js';
 import { openSnapshotStage, snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { createKritaRigExporter, loadRigMaterials, parseKraCatalog, readShadowBindings } from '../shared/deformer/materials.ts';
-import { assertFacialContract } from '../shared/facial-rig.ts';
 import { seedExpressions } from '../shared/expressions.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
 import { renderGallery } from './gallery.ts';
 import { attachReplacements, mountReplacements } from './follow.ts';
 import { readReusableExpressions, classifyReusedArtwork } from './reuse.ts';
-import { ensureOuterTongueInKra } from '../facial-rig/tongue.ts';
+import { ensureOuterTongueInKra, outerTongueName } from '../facial-rig/tongue.ts';
 import {
   expressionsSection, expressionsSteps,
   expressionFormGroups, expressionParameterSpecs, overviewSvg, type ExpressionsStep,
@@ -110,16 +109,19 @@ export type ExpressionsDependencies = {
   upstream?: typeof discoverExpressionsUpstream;
 };
 
-/** 校验 agent 返回的单字段约定。 */
-function checkResult(name: string, result: AgentResult): void {
+/** 校验制作结果，画稿步骤可登记复用图层。 */
+function checkResult(name: string, result: AgentResult, artwork = false): string[] {
   let value: unknown;
   try { value = JSON.parse(result.text); }
   catch { throw Error(`${name}没有返回结果`); }
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 || !('error' in value)) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => key !== 'error' && !(artwork && key === 'reused')) || !('error' in value)) {
     throw Error(`${name}结果须为 {"error":null} 或 {"error":"原因"}`);
   }
   if (typeof value.error === 'string' && value.error.trim()) throw agentOutcomeError(`${name}：${value.error}`, result);
   if (value.error !== null && value.error !== '') throw Error(`${name}结果须为 {"error":null} 或 {"error":"原因"}`);
+  const reused = 'reused' in value ? value.reused : [];
+  if (!Array.isArray(reused) || reused.some(id => typeof id !== 'string')) throw Error('reused 须为原生图层 UUID 数组');
+  return reused;
 }
 
 async function checkDeliveries(taskRoot: string, stepDir: string, id: string): Promise<void> {
@@ -210,7 +212,6 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
     if (!archived) return validateFacialUpstream(task);
     const step = await (dependencies.upstream ?? discoverExpressionsUpstream)(task);
     const { snapshot } = await readExpressionsSnapshot(task, step, archived);
-    assertFacialContract(snapshot);
     return { step, snapshot, document: archived };
   })();
 
@@ -285,7 +286,9 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
         await writeAtomic(existing, reuse.bytes);
       }
       // 旧六步表情画稿不含外舌副本；复用后在目标副本补齐默认隐藏的外舌层（幂等）。
-      await ensureOuterTongueInKra(existing);
+      if ((await acceptedFacial()).snapshot.layers.some(layer => layer.name === outerTongueName)) {
+        await ensureOuterTongueInKra(existing);
+      }
       await writeAtomic(notesPath, '复用已验收表情，来源 ' + options.reuseFrom + '\n');
       const catalog = await readCatalog(copied);
       const { stage, opened } = await openExpressionStage('step02_artwork', copied);
@@ -295,12 +298,12 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
         const snapshot = await loadStepSnapshot(task, stepPath(id), layers, { canvas, includeLocalForms: true });
         opened.check(snapshot);
         const report = await verifyArtwork(task, source.document, copied,
-          createKritaRigExporter(task, () => options.krita, () => {}, resources.krita));
+          createKritaRigExporter(task, () => options.krita, () => {}, resources.krita), reuse.reused);
         const errors = report.diagnostics.filter(item => item.severity === 'error');
         await writeAtomic(reportPath, JSON.stringify(report, null, 2) + '\n');
         if (errors.length) throw Error(errors.map(item => item.message).join('\n'));
         if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) throw Error(`${config.title}缺少 notes.md 制作记录`);
-        const groups = expressionCandidates(layers, snapshot.deformers);
+        const groups = expressionCandidates(layers, snapshot.deformers, new Set(report.assetIds));
         const manifest: ExpressionsPartsManifest = {
           version: 1, step: source.step, canvas: [...snapshot.canvas] as [number, number], groups,
         };
@@ -323,18 +326,18 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
     const catalog = await readCatalog(copied);
     const { stage, opened } = await openExpressionStage('step02_artwork', copied);
     draftSnapshot = await opened.seed(opened.base);
-    const validate = async () => {
+    const validate = async (reused: string[]) => {
       const { canvas, layers } = await readCatalog(copied);
       const snapshot = await loadStepSnapshot(task, stepPath(id), layers, { canvas, includeLocalForms: true });
       opened.check(snapshot);
       const report = await verifyArtwork(task, source.document, copied,
-        createKritaRigExporter(task, () => options.krita, () => {}, resources.krita));
+        createKritaRigExporter(task, () => options.krita, () => {}, resources.krita), reused);
       const errors = report.diagnostics.filter(item => item.severity === 'error');
       await writeAtomic(reportPath, JSON.stringify(report, null, 2) + '\n');
       if (errors.length) throw Error(errors.map(item => item.message).join('\n'));
       if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) throw Error(`${config.title}缺少 notes.md 制作记录`);
       // 保存后重读画稿，让新增图层进入累计快照、绑定权限和预览。
-      const groups = expressionCandidates(layers, snapshot.deformers);
+      const groups = expressionCandidates(layers, snapshot.deformers, new Set(report.assetIds));
       const manifest: ExpressionsPartsManifest = {
         version: 1, step: source.step, canvas: [...snapshot.canvas] as [number, number], groups,
       };
@@ -374,15 +377,16 @@ async function runExpressionsSection(task: string, root: string, sectionDir: str
     }
     const agentTask: AgentTask = {
       step: config.agent, name: config.title, cwd: sectionDir, outputDirectory: stepDirectory(id),
-      outputSchema, tools,
+      outputSchema: { ...outputSchema, properties: { ...outputSchema.properties,
+        reused: { type: 'array', items: { type: 'string' } } }, required: ['error', 'reused'] }, tools,
       prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }), paths),
     };
     const started = performance.now();
     await withStepSession(dependencies.agents ?? agents(), sectionDir, id, runner => checkedTurn({
       agents: runner, task: agentTask, records: join(stepDirectory(id), 'checks', 'artwork'), signal: options.signal,
       check: async result => {
-        checkResult(config.title, result);
-        return asCheck('invalid-output', validate);
+        const reused = checkResult(config.title, result, true);
+        return asCheck('invalid-output', () => validate(reused));
       },
     }));
     progress(`expressions/${id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);

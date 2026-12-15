@@ -11,8 +11,10 @@ import { resolveGroup } from '../../shared/deformer/mutate.js';
 import { buildRestLattice } from '../../shared/deformer/uv-grid.js';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
-import { facialRigSteps, seedFacialRig } from '../../shared/facial-rig.ts';
-import { authorFacialTonguePoses, outerTongueUuid } from '../../facial-rig/tongue.ts';
+import { stepContentVersion } from '../../facial-rig/preparation.ts';
+import { facialRigSteps, seedFacialRig, seedFacialMouth, seedFacialBrows } from '../../shared/facial-rig.ts';
+import { outerTongueUuid } from '../../facial-rig/tongue.ts';
+import { authorFacialTonguePoses } from '../../facial-rig/tests/tongue-fixture.ts';
 import {
   expressionBindingPlans, expressionFormGroups, type ExpressionDiagnostic,
 } from '../../shared/expressions.ts';
@@ -21,7 +23,7 @@ import type { AgentResult, AgentTask } from '../../shared/agents/dispatcher.ts';
 import { readExpressionsSnapshot } from '../preparation.ts';
 import { readExpressionsRuntime, registerRuntime } from '../export.ts';
 import { readCubismSources } from '../../cubism-export/sources.ts';
-import { validateExpressionsUpstream } from '../upstream.ts';
+import { validateExpressionsUpstream, validateFacialUpstream } from '../upstream.ts';
 import { runWorkflow } from '../run.ts';
 
 /** 外舌副本使用与程序一致的稳定 UUID。 */
@@ -212,6 +214,84 @@ async function completeExpressionsFixture(task: string, root: string, includeTon
   });
   await runWorkflow({ name: 'demo', dir: root, step: 'step04_verify' }, { gallery: galleryFixture });
 }
+
+test('自由口型和眉毛可直接交付表情，保留自定义轴、姿势名并拦截过期继承', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'expressions-modern-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'demo');
+  await prepareFacialUpstream(task, false);
+  for (const id of facialRigSteps.slice(4)) await rm(join(task, 'facial-rig', id), { recursive: true });
+  const upstream = 'nine-axis/step03_angles/model';
+  const art = 'facial-rig/step01_artwork', clean = 'facial-rig/step02_clean-overlays';
+  const mouth = 'facial-rig/step03_mouth', brows = 'facial-rig/step04_brows';
+  const doc = clean + '/character-facial.kra';
+  for (const [step, prev, kra] of [[art, upstream, kraTaskPaths.characterAssembled], [clean, art, art + '/character-facial.kra']]) {
+    const path = join(task, step, 'source.json');
+    const source = JSON.parse(await readFile(path, 'utf8'));
+    source.inputVersion = await stepContentVersion(task, prev, kra);
+    await writeFile(path, JSON.stringify(source));
+  }
+  const { snapshot } = await readExpressionsSnapshot(task, clean, doc);
+  const model = seedFacialMouth(snapshot, 0.25);
+  const binding = model.parameters.bindings.find(entry => entry.id === 'mouth-shape')!;
+  binding.axes.reverse();
+  const group = resolveGroup(model.forms, binding.source);
+  const old = binding.keyforms['3,2'];
+  group.poses.custom = { mouth: { cols: 1, rows: 1, points: [[0, 0], [128, 0], [0, 130], [128, 130]] } };
+  binding.keyforms = Object.fromEntries(Object.entries(binding.keyforms)
+    .map(([slot, name]) => [slot.split(',').reverse().join(','), name === old ? 'custom' : name]));
+  await rm(join(task, brows), { recursive: true });
+  for (const [step, previous, rig] of [[mouth, clean, model], [brows, mouth, seedFacialBrows(model)]] as const) {
+    await saveStepSnapshot(task, step, rig);
+    await writeFile(join(task, step, '.completed'), '');
+    await writeFile(join(task, step, 'validation.json'), JSON.stringify({ stage: step.split('_').at(-1), authoredPoses: ['custom'] }));
+    await writeFile(join(task, step, 'inheritance.json'), JSON.stringify({ version: await stepContentVersion(task, previous) }));
+    assert.equal((await validateFacialUpstream(task)).step, step);
+    const exported = await readCubismSources(task, runFixture(task, root));
+    assert.equal(exported.rig?.parameters.bindings.find(entry => entry.id === 'mouth-shape')?.keyforms['2,3'], 'custom');
+  }
+  await runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' });
+  await runWorkflow({ name: 'demo', dir: root, step: 'step02_artwork' }, {
+    agents: { async run() { await drawArtwork(task, false); return success; } },
+  });
+  await runWorkflow({ name: 'demo', dir: root, step: 'step03_binding' }, {
+    agents: { async run() { await authorAllPoses(task); return success; } },
+  });
+  await runWorkflow({ name: 'demo', dir: root, step: 'step04_verify' }, { gallery: galleryFixture });
+  const result = await readCubismSources(task, runFixture(task, root));
+  assert.equal(Object.keys(result.expressionsRuntime!.files).length, 14);
+  assert.equal(result.rig!.parameters.bindings.find(entry => entry.id === 'mouth-shape')!.keyforms['2,3'], 'custom');
+  await writeFile(join(task, brows, 'inheritance.json'), JSON.stringify({ version: '0'.repeat(64) }));
+  await assert.rejects(validateFacialUpstream(task), /继承记录已失效/);
+  const stale = await readCubismSources(task, runFixture(task, root));
+  assert.equal(stale.expressionsRuntime, undefined);
+  assert.ok(stale.diagnostics.some(item => item.code === 'EXPRESSIONS_SOURCE_STALE'));
+});
+
+test('画稿可仅登记已有的非标准命名差分，按 UUID 核对像素并进入绑定清单', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'expressions-reuse-native-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'demo');
+  await prepareFacialUpstream(task);
+  const path = join(task, 'facial-rig/step02_clean-overlays/character-facial.kra');
+  const merged = Buffer.from(unzipSync(await readFile(path))['mergedimage.png']);
+  await writeFile(path, await kraBytes([...originalLayers, ['drawn-native', '表情/特效 A']], merged));
+  await runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' });
+  const dir = join(task, 'expressions/step02_artwork');
+  await runWorkflow({ name: 'demo', dir: root, step: 'step02_artwork' }, {
+    agents: { async run() {
+      await mkdir(join(dir, 'layers'), { recursive: true });
+      for (const [id] of [...originalLayers, ['drawn-native']]) await writeFile(join(dir, 'layers', id + '.png'), merged);
+      await writeFile(join(dir, 'notes.md'), '复用已有差分');
+      return { ...success, text: JSON.stringify({ error: null, reused: ['drawn-native'] }) };
+    } },
+  });
+  const report = JSON.parse(await readFile(join(dir, 'artwork.json'), 'utf8'));
+  assert.equal(report.layers.added, 0);
+  assert.deepEqual(report.assetIds, ['drawn-native']);
+  const manifest = JSON.parse(await readFile(join(dir, 'expressions_parts_manifest.json'), 'utf8'));
+  assert.ok(manifest.groups.face.some((layer: { uuid: string }) => layer.uuid === 'drawn-native'));
+});
 
 test('表情差分 section 贯通全部差分并生成运行包', async t => {
   const root = await mkdtemp(join(tmpdir(), 'expressions-'));
@@ -432,7 +512,7 @@ test('缺少有效五官验收时不再回退九轴', async t => {
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
   await writeFile(join(root, upstream, '.completed'), '');
   await assert.rejects(() => runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' }),
-    /facial-rig\/step95_legacy-verify/);
+    /facial-rig\/step03_mouth/);
 });
 
 test('五官验收记录失效时拒绝开始表情制作', async t => {

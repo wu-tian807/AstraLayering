@@ -146,21 +146,22 @@ function checkTongueDeformation(snapshot: StepSnapshot, plans: readonly FacialBi
   if (!plans.some(plan => plan.stage === 'mouth')) return diagnostics;
   const pair = facialTongueLayers(snapshot.layers);
   if (!pair.source) return diagnostics;
-  if (!pair.outer) throw Error('缺少外舌副本，请重新运行 facial-rig/step02_clean-overlays 准备舌层。');
+  if (!pair.outer) return diagnostics;
+  const cloned = /(?:^|[\\/])tongue[ _-]?outer$/i.test(pair.outer.name);
   if (!plans.some(plan => plan.id === 'mouth-tongue')) {
     diagnostics.push({ severity: 'warning', code: 'TONGUE_ASSET_MISSING', message: '缺少原舌素材，吐舌不可用' });
     return diagnostics;
   }
   const inner = pair.source.uuid, outer = pair.outer.uuid;
   for (const plan of plans.filter(item => item.stage === 'mouth')) {
-    const group = resolveGroup(snapshot.forms, plan.source);
+    const group = resolveGroup(snapshot.forms, bindingSource(snapshot, plan));
     for (const [pose, targets] of Object.entries(group.poses)) {
       const a = targets[inner], b = targets[outer];
       if (!a && !b) continue;
-      if (Boolean(a?.points) !== Boolean(b?.points)) {
+      if (cloned && Boolean(a?.points) !== Boolean(b?.points)) {
         throw Error(`嘴部姿势 ${pose} 需要同时为原舌与外舌提供同源几何`);
       }
-      if (a?.points && b?.points) {
+      if (cloned && a?.points && b?.points) {
         const left = flatPoints(a.points), right = flatPoints(b.points);
         if (a.cols !== b.cols || a.rows !== b.rows || left.length !== right.length
           || left.some((value, index) => Math.abs(value - right[index]) > 1e-4)) {
@@ -168,7 +169,7 @@ function checkTongueDeformation(snapshot: StepSnapshot, plans: readonly FacialBi
         }
       }
       if (plan.id === 'mouth-tongue' && plan.poses.includes(pose)) {
-        if (!a?.points || !b?.points) throw Error(`吐舌姿势 ${pose} 需要同时制作原舌与外舌的同源几何`);
+        if (!a || !b?.points || (cloned && !a.points)) throw Error(`吐舌姿势 ${pose} 缺少舌层形变或显隐`);
         if (!(a.visible === false || a.opacity === 0)) throw Error(`吐舌姿势 ${pose} 必须隐藏口内原舌`);
         if (b.visible !== true || b.opacity === 0) throw Error(`吐舌姿势 ${pose} 必须显示外舌副本`);
       }
@@ -194,6 +195,7 @@ function checkTongueDeformation(snapshot: StepSnapshot, plans: readonly FacialBi
   if (!outInner || !outOuter) throw Error('吐舌关键形缺少原舌或外舌副本');
   if (outInner.visible || outInner.opacity > 1e-6) throw Error('吐舌时口内原舌应隐藏，避免与外舌双影');
   if (!outOuter.visible || outOuter.opacity < 1 - 1e-6) throw Error('吐舌时外舌副本应完全显示');
+  if (!cloned) return diagnostics;
   if (outInner.positions.length !== outOuter.positions.length) throw Error('吐舌时原舌与外舌网格密度不一致');
   for (let i = 0; i < outInner.positions.length; i++) {
     if (Math.abs(outInner.positions[i] - outOuter.positions[i]) > 1e-4) {
@@ -257,11 +259,17 @@ export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 
   assertFacialContract(snapshot, facialMouthRest(snapshot), stage);
   const diagnostics: FacialDiagnostic[] = [];
   const tongue = facialTongueLayers(snapshot.layers);
-  if (plans.some(plan => plan.stage === 'mouth') && !tongue.source) {
-    diagnostics.push({ severity: 'warning', code: 'TONGUE_ASSET_MISSING', message: '缺少原舌素材，吐舌不可用；普通五官可继续交付' });
+  if (plans.some(plan => plan.stage === 'mouth') && (!tongue.source || !tongue.outer)) {
+    diagnostics.push({ severity: 'warning', code: 'TONGUE_ASSET_MISSING', message: '缺少原舌或外舌素材，吐舌不可用；普通五官可继续交付' });
   }
   // 缺少原舌时不要求吐舌联合关键形；存在原舌时必须完成并验收。
-  const effective = plans.filter(plan => plan.id !== 'mouth-tongue' || Boolean(tongue.source && tongue.outer));
+  const effective = plans.filter(plan => plan.id !== 'mouth-tongue' || Boolean(tongue.source && tongue.outer))
+    .map(plan => {
+      if (plan.stage !== 'mouth' && plan.stage !== 'brows') return plan;
+      const binding = snapshot.parameters.bindings.find(entry => entry.id === plan.id)!;
+      const poses = [...new Set(Object.values(binding.keyforms).filter(name => name !== 'rest'))];
+      return { ...plan, axes: binding.axes, keyforms: binding.keyforms, poses };
+    });
   const evaluator = effective.length ? createRigEvaluator(snapshot) : undefined;
   const getFrame = (params: Record<string, number>): Frame => evaluator ? frameAt(evaluator, params) : new Map();
   const rest = getFrame({});

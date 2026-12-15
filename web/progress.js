@@ -115,8 +115,8 @@ export const sectionSteps = [
     step('step94_legacy-smile', '旧版笑眼绑定', 'pending', [], '旧版占位：制作左右笑眼与视线组合。'),
     step('step95_legacy-verify', '旧版五官验收', 'pending', [], '旧版占位：验收全部旧版绑定并生成 validation.json。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
-  [step('step01_preparation', '表情准备', 'pending', [], '继承 step95_legacy-verify 五官验收快照，写入表情参数、差分绑定与素材候选。'),
-    step('step02_artwork', '差分画稿', 'pending', [], '核对五官原舌与外舌副本，补齐其余差分，检查中性帧与图层像素。'),
+  [step('step01_preparation', '表情准备', 'pending', [], '继承已完成的嘴部、眉毛或完整五官快照，写入表情参数、差分绑定与素材候选。'),
+    step('step02_artwork', '差分画稿', 'pending', [], '复用已有图层，补齐缺少的差分，检查中性帧与图层像素。'),
     step('step03_binding', '差分绑定', 'pending', [], '绑定部件显隐与虹膜替换；吐舌只引用五官 ParamTongue。'),
     step('step04_verify', '表情差分验收', 'pending', [], '综合验收，写出 validation.json、总览图与 VTube 映射。')],
 ];

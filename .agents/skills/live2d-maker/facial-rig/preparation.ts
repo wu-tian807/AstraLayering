@@ -14,7 +14,7 @@ import {
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath, safeTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
-import { ensureOuterTongueInKra, outerTongueIssues, syncTongueParents, type TonguePair } from './tongue.ts';
+import { outerTongueIssues, syncTongueParents } from './tongue.ts';
 
 /** step01_artwork 复制到本步骤目录的独立五官画稿文件名。 */
 export const facialArtworkKraName = 'character-facial.kra';
@@ -315,7 +315,7 @@ export async function currentFacialVerification(taskRoot: string, step: string):
   }
 }
 
-async function artworkVersion(taskRoot: string, document: string): Promise<string> {
+export async function artworkVersion(taskRoot: string, document: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(await safeTaskPath(taskRoot, document))) hash.update(chunk);
   return hash.digest('hex');
@@ -413,14 +413,14 @@ function facialManifest(step: string, canvas: readonly [number, number], layers:
  * KRA 准备/清理类步骤的共用逻辑（step01_artwork 与 step02_clean-overlays 复用）：
  * - 通过 inheritStepSnapshot 自动继承前驱的 deformers/parameters/physics/vtube（原址引用上游 forms，不新增参数）；
  * - 复制前驱 KRA 为本步 character-facial.kra，并成对复制 shadows.json（续跑保留已编辑副本）；
- * - step02 在口腔蒙版外、下唇上方准备默认隐藏的外舌副本；
+ * - step02 核对口腔蒙版外、下唇上方的外舌默认隐藏；
  * - 输出本步 source.json 与 facial_parts_manifest.json。
  */
 export async function prepareFacialKraStage(
   taskRoot: string,
   stepDir: string,
   predecessorStep: string,
-  options: { upstreamStep?: string; upstreamDocument?: string; prepareOuterTongue?: boolean } = {},
+  options: { upstreamStep?: string; upstreamDocument?: string } = {},
 ): Promise<{ snapshot: StepSnapshot; source: FacialSource; manifest: FacialPartsManifest }> {
   const prevSource = await readSourceFile(join(taskRoot, predecessorStep, 'source.json'));
   const { snapshot: predecessor, document: predecessorDoc } = await readFacialSnapshot(
@@ -432,11 +432,6 @@ export async function prepareFacialKraStage(
   const targetKra = fromTaskPath(taskRoot, document);
   if (!await hasFile(targetKra)) {
     await copyFile(fromTaskPath(taskRoot, predecessorDoc), targetKra);
-  }
-  let tongue: TonguePair | undefined;
-  if (options.prepareOuterTongue) {
-    const prepared = await ensureOuterTongueInKra(targetKra);
-    if (prepared) tongue = prepared;
   }
   const siblingShadows = prevSource?.shadows ?? posix.join(posix.dirname(predecessorDoc), 'shadows.json');
   const upstreamShadows = await hasFile(fromTaskPath(taskRoot, siblingShadows))
@@ -455,12 +450,8 @@ export async function prepareFacialKraStage(
     : await inheritStepSnapshot(taskRoot, predecessorStep, predecessor);
   const { canvas, layers } = parseKraCatalog(await readFile(targetKra));
   const snapshot: StepSnapshot = { ...inherited, canvas: [...canvas] as [number, number], layers };
-  const pair = syncTongueParents(snapshot);
-  if (options.prepareOuterTongue && pair.source && !pair.outer) {
-    throw Error('原舌存在但未能准备外舌副本，请核对画稿的下唇图层与口腔蒙版');
-  }
+  syncTongueParents(snapshot);
   const manifest = facialManifest(options.upstreamStep ?? prevSource?.step ?? predecessorStep, canvas, layers, snapshot.deformers);
-  if (tongue && !manifest.tongue) manifest.tongue = { source: tongue.source, outer: tongue.outer };
   const saved = await readSourceFile(join(targetDir, 'source.json'));
   const inputVersion = await stepContentVersion(taskRoot, predecessorStep, predecessorDoc);
   const source: FacialSource = {
@@ -486,9 +477,9 @@ export async function prepareFacialArtwork(taskRoot: string, stepDir: string, up
   return prepareFacialKraStage(taskRoot, stepDir, upstreamStep, { upstreamStep });
 }
 
-/** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json，并准备默认隐藏的外舌副本。 */
+/** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json，并登记已有外舌。 */
 export async function prepareFacialCleanOverlays(taskRoot: string, stepDir: string, artworkStep = 'facial-rig/step01_artwork') {
-  return prepareFacialKraStage(taskRoot, stepDir, artworkStep, { prepareOuterTongue: true });
+  return prepareFacialKraStage(taskRoot, stepDir, artworkStep);
 }
 
 /**
@@ -500,13 +491,10 @@ export async function finalizeFacialArtwork(taskRoot: string, stepDir: string): 
 }> {
   const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
   if (!saved) throw Error(`缺少 ${stepDir}/source.json`);
-  // step02 保存后再次核对外舌副本：幂等补齐缺失副本，并阻止误改默认隐藏或蒙版归属。
-  if (posix.basename(stepDir.replace(/\\/g, '/')) === 'step02_clean-overlays') {
-    await ensureOuterTongueInKra(fromTaskPath(taskRoot, saved.document));
-  }
   const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, saved.document);
   syncTongueParents(snapshot);
-  const issues = outerTongueIssues(snapshot.layers, snapshot.deformers);
+  const issues = posix.basename(stepDir.replace(/\\/g, '/')) === 'step02_clean-overlays'
+    ? outerTongueIssues(snapshot.layers, snapshot.deformers) : [];
   if (issues.length) throw Error(`外舌副本检查失败：${issues.join('；')}`);
   const manifest = facialManifest(saved.step, snapshot.canvas, snapshot.layers, snapshot.deformers);
   const source: FacialSource = {
@@ -515,7 +503,7 @@ export async function finalizeFacialArtwork(taskRoot: string, stepDir: string): 
     ...(manifest.tongue ? { tongue: manifest.tongue } : {}),
     canvas: [...snapshot.canvas] as [number, number],
   };
-  if (!source.tongue) delete source.tongue;
+  if (!manifest.tongue) delete source.tongue;
   await saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms: [] });
   await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
   await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -585,9 +573,6 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   }
   const seeded = layers === baseSeeded.layers ? baseSeeded : { ...baseSeeded, layers: [...layers] };
   const pair = syncTongueParents(seeded);
-  if (pair.source && !pair.outer) {
-    throw Error('五官画稿缺少外舌副本，请重新运行 facial-rig/step02_clean-overlays 准备舌层。');
-  }
   groups = facialCandidates(layers, seeded.deformers);
   audit = auditFacialParts(groups);
   const tongue = pair.source && pair.outer ? { source: pair.source.uuid, outer: pair.outer.uuid } : undefined;

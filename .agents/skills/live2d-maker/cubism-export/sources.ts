@@ -20,9 +20,7 @@ import { parseXml } from '../shared/xml.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { discoverRigSteps, isOfficialNineAxisStep, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
-import { facialRigSteps } from '../shared/facial-rig.ts';
-import { currentFacialVerification, facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
-import { readInheritance } from '../facial-rig/inheritance.ts';
+import { facialDeliveryStep, validateFacialDelivery } from '../facial-rig/delivery.ts';
 import { readExpressionsRuntime, type ExpressionsRuntime } from '../expressions/export.ts';
 import { checkExpressionsUpstream } from '../expressions/upstream.ts';
 
@@ -69,35 +67,17 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      if ((step !== 'facial-rig/step95_legacy-verify' && step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
-        || !await sourceFile(root, posix.join(step, '.completed'))) return false;
-      const source = await facialSource(root);
-      if (!source) {
+      const scoped = step === 'facial-rig/step03_mouth' || step === 'facial-rig/step04_brows';
+      if (!scoped && !/^facial-rig\/(?:step95_legacy-verify|step0[678]_verify)$/.test(step)) return false;
+      if (!await sourceFile(root, posix.join(step, '.completed'))) return false;
+      try {
+        if (scoped && step !== await facialDeliveryStep(root)) return false;
+        await validateFacialDelivery(root, step, await officialUpstream());
+        return true;
+      } catch {
         staleFacial = true;
         return false;
       }
-      const upstream = await officialUpstream();
-      const upstreamDoc = source.upstreamDocument ?? source.document;
-      if (upstream === undefined || source.step !== upstream || upstreamDoc !== await resolveStepKraPath(root, upstream)
-        || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, source.document))) {
-        staleFacial = true;
-        return false;
-      }
-      if (source.inputVersion === undefined) return true;
-      let previous: string | undefined;
-      for (const id of facialRigSteps) {
-        const current = posix.join('facial-rig', id);
-        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step91_legacy-preparation';
-        const reusable = await sourceFile(root, posix.join(current, '.completed'))
-          && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
-        if (!reusable) {
-          staleFacial = true;
-          return false;
-        }
-        previous = current;
-      }
-      staleFacial = !await currentFacialVerification(root, step);
-      return !staleFacial;
     }
     if (step.startsWith('expressions/')) {
       if (step !== 'expressions/step04_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;

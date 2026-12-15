@@ -26,17 +26,17 @@
 
 ## 吐舌舌层
 
-原舌位于口腔开合组的透明蒙版内；只靠原舌不能跨越蒙版伸出下唇。`step02_clean-overlays` 复制画稿后，程序按原舌像素和坐标在外舌副本中生成 `face/mouth/tongue_outer`：位于口腔蒙版外、下唇上方，默认隐藏，UUID 由原舌 UUID 稳定派生，重复执行不重复创建。稳定 UUID 写入 `source.json` 与 `facial_parts_manifest.json` 的 `tongue` 字段。缺少原舌时跳过副本准备，普通五官仍可交付，验收报告明确标记吐舌不可用。
+`step01_artwork` 优先沿用原画的 `tongue_out`，可按需补绘。`step02_clean-overlays` 保留口内舌，隐藏蒙版外、下唇上方的外舌。原生 UUID 记入 `source.json` 与 `facial_parts_manifest.json`，缺少配对时仍可交付普通五官。
 
-`step03_mouth` 的 `mouth-tongue` 绑定以 `ParamTongue` 与 `ParamMouthOpenY` 联合关键形驱动两层舌：舌面强度为 0 或闭口时回到 `rest`；伸舌时口内原舌与外舌副本使用相同控制点，原舌隐藏、外舌显示，闭口和参数归零恢复原口型。嘴形绑定同步为两层舌写入相同几何，保证任意开合与嘴形下舌根连贯、无重影或透明缝。半开全强度露出长度约为嘴宽六分之一，舌根宽、舌尖短圆略偏一侧。
+`step03_mouth` 由制作者按角色绘制 `ParamTongue × ParamMouthOpenY` 联合关键形。原生外舌可独立形变，旧版 `tongue_outer` 像素副本保持同源几何。两层互补显隐，闭口或参数归零时恢复原口型。
 
 ## 步骤
 
 | 步骤 | 内容 |
 | --- | --- |
 | `step01_artwork` | 继承上游累计快照并复制最新 KRA 与 `shadows.json`，由 Krita agent 审计眼、眉、嘴基础部件和嘴唇构型并按需补绘，不新增五官参数。 |
-| `step02_clean-overlays` | 继承并复制 `step01_artwork` 画稿，由 Krita agent 关闭非基础特殊表情图案的默认显隐；程序准备默认隐藏的外舌副本并登记稳定 UUID。 |
-| `step03_mouth` | `开合 × 形状` 4×4 嘴形，以及 `ParamTongue` 与 `ParamMouthOpenY` 的联合关键形，覆盖内外舌同源形变、互补显隐和闭口收回。 |
+| `step02_clean-overlays` | 继承并复制 `step01_artwork` 画稿，由 Krita agent 关闭非基础特殊表情图案的默认显隐；登记已有内外舌的原生 UUID。 |
+| `step03_mouth` | `开合 × 形状` 4×4 嘴形，以及 `ParamTongue` 与 `ParamMouthOpenY` 的联合关键形，覆盖内外舌舌层形变、互补显隐和闭口收回。 |
 | `step04_brows` | 左右眉高度、角度、形状。三条绑定共享图层，按偏移叠加。 |
 | `step91_legacy-preparation` | 继承嘴部、眉毛累计模型，补齐眼部和笑眼参数及候选清单，并对齐外舌的上游变形器挂载。 |
 | `step92_legacy-eyes` | 左眼闭合、右眼闭合、双眼视线三个轮次。每轮验收后保存进度，后续轮次保护已经通过的姿势。 |
@@ -53,7 +53,6 @@
 pnpm facial-rig --name my-character --dir /绝对路径/运行根目录
 pnpm facial-rig --name my-character --dir /绝对路径/运行根目录 --step step92_legacy-eyes
 pnpm facial-rig --name my-character --from-step step04_brows --to-step step94_legacy-smile
-pnpm facial-rig --name my-character --mouth-rest 0.5
 pnpm facial-rig --name my-character --step step92_legacy-eyes --resume
 pnpm facial-rig --name my-character --step step92_legacy-eyes --retry
 pnpm facial-rig --name my-character --step step92_legacy-eyes --to-eye-round initial
@@ -62,7 +61,7 @@ pnpm facial-rig --name my-character --dry-run
 
 `--krita` 指向 Krita 可执行文件；未传时沿用全局设置或环境配置。`--knowledge` 可替换先验知识目录。任务需要先完成头部九轴或身体九轴的单轴模型；两处都有 v3 快照时优先继承身体九轴（包含头部）。
 
-原画嘴部有开口时，用 `--mouth-rest` 指定原画对应的中性键。准备阶段保留原画默认值，同时为闭口和张口各保留三种嘴形，并为中性开度的两端嘴形建立关键形。省略该选项时沿用已有记录，新的闭口模型默认使用 0。
+根据原画用 `edit_parameter` 设置嘴部中性值，检查闭口到张口的连续性。
 
 再次运行会沿用制作会话及眼部轮次。`--resume` 用新会话继续已有轮次，当前草稿与已验收关键形同时保留。`--retry` 归档指定步骤的草稿并从其前置交付重做。
 
@@ -100,7 +99,7 @@ pnpm facial-rig --name my-character --dry-run
 
 Cubism 导出会把 v3 绑定采样成 ArtMesh 关键形：
 
-- 正式导出采用已通过 `step95_legacy-verify` 且继承版本仍匹配的五官快照；旧六步工程只通过显式兼容入口读取，不自动补写新步骤完成标记。工作台可逐步骤预览。
+- 正式导出采用已完成且继承有效的嘴部、眉毛或旧版完整五官快照；旧六步工程只通过显式兼容入口读取，不自动补写新步骤完成标记。工作台可逐步骤预览。
 - 眼开合默认值为 1，按普通参数轴采样，会与头部角度组合。
 - 视线、眉形、笑眼等单轴 blend 且默认值为 0 的参数导出为 BlendShape。
 - 嘴部 `ParamMouthOpenY × ParamMouthForm` 是多轴 blend，导出时保留二维关键形网格。采样覆盖参数区间端点，避免运行时超出关键形范围后隐藏网格。

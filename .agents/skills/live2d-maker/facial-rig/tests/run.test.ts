@@ -1,3 +1,4 @@
+import { authorFacialTonguePoses } from './tongue-fixture.ts';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,7 @@ import { defaultKnowledgeDirectory, stepKnowledge } from '../../shared/knowledge
 import { ToolCatalog } from '../../shared/harness/tool-config.ts';
 import { shadowBindingsPath } from '../../nine-axis/angle-artwork.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
+import { validateFacialDelivery } from '../delivery.ts';
 import { readFacialSnapshot } from '../preparation.ts';
 import { runWorkflow } from '../run.ts';
 
@@ -39,6 +41,7 @@ async function prepareUpstream(root: string, withTongue = false): Promise<string
     ['lip-l', 'face/mouth/lower_lip'],
   ];
   const entries = specs.map(([id, name]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer"/>`);
+  if (withTongue) entries.unshift('<layer uuid="{native-outer}" name="face/mouth/tongue_out" nodetype="paintlayer" visible="0"/>');
   if (withTongue) entries.push('<layer uuid="{tongue}" name="face/mouth/tongue" nodetype="paintlayer" filename="layer1" visible="1"/>');
   const kra = zipSync({
     'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`),
@@ -117,16 +120,19 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
           ...group,
           poses: { ...group.poses, ...Object.fromEntries(plan.poses.map(pose => [pose, { 'mouth-in': { cols: 2, rows: 2, points } }])) },
         });
-        await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
+        await saveStepSnapshot(task, 'facial-rig/step03_mouth', authorFacialTonguePoses(snapshot));
         await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), '4x4 mouth ok');
         return { text: '{"error":null}' } as AgentResult;
       },
     },
   });
   assert.match(mouthSummary, /step03_mouth/);
+  await validateFacialDelivery(task, 'facial-rig/step03_mouth');
   const mouth = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
   const extended = resolveGroup(mouth.snapshot.forms, 'facial-mouth').poses['mouth-tongue-full-0_5'];
   assert.equal(extended.tongue.visible, false);
+  assert.equal(extended['native-outer'].visible, true);
+  assert.equal(mouth.snapshot.layers.some(layer => layer.name.endsWith('tongue_outer')), false);
   assert.equal(Object.values(extended).filter(form => form.visible === true).length, 1);
   const mouthParams = JSON.parse(await readFile(join(task, 'facial-rig/step03_mouth/parameters.json'), 'utf8'));
   assert.equal(mouthParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthOpenY').length, 1);
@@ -156,6 +162,7 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
     },
   });
   assert.match(browsSummary, /step04_brows/);
+  await validateFacialDelivery(task, 'facial-rig/step04_brows');
   const browsParams = JSON.parse(await readFile(join(task, 'facial-rig/step04_brows/parameters.json'), 'utf8'));
   assert.equal(browsParams.parameters.filter((spec: { id: string }) => spec.id.startsWith('ParamBrow')).length, 6);
   assert.equal(browsParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);

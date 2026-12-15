@@ -17,7 +17,7 @@ import { verifyBindingStep } from '../verify.ts';
 import {
   facialBindingPlans, facialParameterSpecs, seedFacialRig,
 } from '../../shared/facial-rig.ts';
-import { authorFacialTonguePoses } from '../../facial-rig/tongue.ts';
+import { authorFacialTonguePoses } from '../../facial-rig/tests/tongue-fixture.ts';
 import type { KraLayerSnapshot } from '../../shared/deformer/types.js';
 
 test('吐舌由五官参数驱动，表情契约不再重复注册原舌绑定', () => {
@@ -203,11 +203,11 @@ test('可用性要求全部必需姿势，共享组中未被绑定引用的姿�
   assert.equal(catalog.presets.find(item => item.id === 'star-eyes')?.available, true);
 });
 
-test('缺少 15 个参考预设素材时严格验收阻断', () => {
+test('未绑定的 14 个必需表情阻断交付，吐舌按能力启用', () => {
   const snapshot = seedExpressions(restSnapshot());
   const expressions = buildExpressionCatalog(snapshot);
   const errors = validateExpressionCatalog(snapshot, expressions).filter(item => item.severity === 'error');
-  assert.ok(errors.filter(item => item.code === 'REQUIRED_EXPRESSION_MISSING').length >= 15);
+  assert.equal(errors.filter(item => item.code === 'REQUIRED_EXPRESSION_MISSING').length, 14);
   assert.ok(errors.some(item => item.code === 'REQUIRED_ASSET_MISSING'));
 });
 
