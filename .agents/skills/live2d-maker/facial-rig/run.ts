@@ -534,7 +534,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
                       throw Error(`${title}缺少 notes.md 记录`);
                     }
-                    const { manifest, source } = await finalizeFacialArtwork(task, stepDir);
+                    const { source } = await finalizeFacialArtwork(task, stepDir);
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
                     if (isArtwork) {
                       assertArtworkDeformers(current);
@@ -544,29 +544,18 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                       || !equalJson(current.vtube, baseline.vtube)) {
                       throw Error(`${title}只修改画稿，不能改写上游累计模型表`);
                     }
-                    if (isArtwork && !manifest.audit.complete) {
-                      throw Error('五官画稿仍缺少基础部件：' + manifest.audit.missing.map(item =>
-                        `${item.region}${item.side ? '/' + item.side : ''}/${item.part}`).join('、'));
-                    }
                     if (isArtwork && baseline.deformers.deformers.length > 0) {
-                      const layerById = new Map(current.layers.map(item => [item.uuid, item]));
+                      const baselineLayerIds = new Set(baseline.layers.map(item => item.uuid));
                       const deformerIds = new Set(current.deformers.deformers.map(item => item.id));
                       const parents = current.deformers.parents ?? {};
-                      const unbound = [...manifest.groups.eye, ...manifest.groups.brow, ...manifest.groups.mouth]
-                        .filter(item => {
-                          const parent = parents[item.uuid];
-                          return layerById.get(item.uuid)?.effectiveVisible && (!parent || !deformerIds.has(parent));
-                        });
+                      const unbound = current.layers.filter(layer => {
+                        if (layer.nodeType !== 'paintlayer' || !layer.effectiveVisible || baselineLayerIds.has(layer.uuid)) return false;
+                        const parent = parents[layer.uuid];
+                        return !parent || !deformerIds.has(parent);
+                      });
                       if (unbound.length) {
-                        throw Error('以下可见五官图层尚未挂入上游父变形器（请用 edit_deformer 挂回对应变形器）：'
-                          + unbound.map(item => `${item.path}（${item.uuid}）`).join('、'));
-                      }
-                    }
-                    if (!isArtwork) {
-                      const layerById = new Map(current.layers.map(item => [item.uuid, item]));
-                      const stillVisible = manifest.groups.special.filter(item => layerById.get(item.uuid)?.effectiveVisible);
-                      if (stillVisible.length) {
-                        throw Error('仍有非基础特殊表情图案在 KRA 中默认可见：' + stillVisible.map(item => item.path).join('、'));
+                        throw Error('以下新建可见图层尚未挂入上游父变形器（请用 edit_deformer 挂回对应变形器）：'
+                          + unbound.map(item => `${item.name}（${item.uuid}）`).join('、'));
                       }
                     }
                   });

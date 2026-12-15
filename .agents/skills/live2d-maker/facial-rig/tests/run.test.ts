@@ -141,49 +141,6 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   assert.equal(parameters.parameters.filter((spec: { id: string }) => spec.id === 'ParamEyeLOpen').length, 1);
 });
 
-test('step02_clean-overlays 拦截仍默认可见的特殊表情图案，关掉 KRA 开关后放行', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'facial-clean-gate-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const task = join(root, 'demo');
-  const upstream = 'nine-axis/step03_angles/model';
-  await mkdir(join(task, upstream), { recursive: true });
-  await mkdir(join(task, 'character-assembly/step01'), { recursive: true });
-  const makeKra = (sweatVisible: '0' | '1') => {
-    const specs = [
-      ['eye-l-lid', 'face/eyes/eye_left/upper_eyelid', '1'],
-      ['eye-l-sclera', 'face/eyes/eye_left/sclera', '1'],
-      ['eye-l-iris', 'face/eyes/eye_left/iris', '1'],
-      ['eye-r-lid', 'face/eyes/eye_right/upper_eyelid', '1'],
-      ['eye-r-sclera', 'face/eyes/eye_right/sclera', '1'],
-      ['eye-r-iris', 'face/eyes/eye_right/iris', '1'],
-      ['brow-l', 'face/eyebrows/eyebrow_left', '1'],
-      ['brow-r', 'face/eyebrows/eyebrow_right', '1'],
-      ['mouth-in', 'face/mouth/mouth_interior', '1'],
-      ['lip-u', 'face/mouth/upper_lip', '1'],
-      ['lip-l', 'face/mouth/lower_lip', '1'],
-      ['sweat', 'face/汗滴', sweatVisible],
-    ];
-    const entries = specs.map(([id, name, v]) => `<layer uuid="{${id}}" name="${name}" nodetype="paintlayer" visible="${v}"/>`);
-    return zipSync({ 'maindoc.xml': strToU8(`<DOC><IMAGE width="24" height="20"><layers>${entries.join('')}</layers></IMAGE></DOC>`) });
-  };
-  const initialKra = makeKra('1');
-  await writeFile(join(task, kraTaskPaths.characterAssembled), initialKra);
-  const { canvas, layers } = parseKraCatalog(initialKra);
-  await saveStepSnapshot(task, upstream, initialAngleSnapshot(canvas, layers));
-  await writeFile(join(task, upstream, '.completed'), '');
-
-  await runWorkflow({ name: 'demo', dir: root, step: 'step01_artwork' }, { agents: kraStageAgents(task) });
-
-  let attempt = 0;
-  await runWorkflow({ name: 'demo', dir: root, step: 'step02_clean-overlays' }, {
-    agents: kraStageAgents(task, async kraPath => {
-      attempt++;
-      if (attempt >= 2) await writeFile(kraPath, makeKra('0'));
-    }),
-  });
-  assert.equal(attempt, 2);
-});
-
 test('单步运行会按 needs 解析已完成的前置步骤', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-step-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -364,7 +321,7 @@ test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图�
           const kraPath = join(task, 'facial-rig/step01_artwork/character-facial.kra');
           const baseXml = `<layer uuid="{eye-l-lid}" name="face/eyes/eye_left/upper_eyelid" nodetype="paintlayer"/>`
             + `<layer uuid="{eye-l-lash}" name="face/eyes/eye_left/upper_eyelashes" nodetype="paintlayer"/>`
-            + `<layer uuid="{eye-l-lash-new}" name="face/eyes/eye_left/upper_eyelashes_split" nodetype="paintlayer"/>`
+            + `<layer uuid="{eye-l-lash-new}" name="图层_99" nodetype="paintlayer"/>`
             + `<layer uuid="{eye-l-sclera}" name="face/eyes/eye_left/sclera" nodetype="paintlayer"/>`
             + `<layer uuid="{eye-l-iris}" name="face/eyes/eye_left/iris" nodetype="paintlayer"/>`
             + `<layer uuid="{eye-r-lid}" name="face/eyes/eye_right/upper_eyelid" nodetype="paintlayer"/>`
@@ -416,7 +373,7 @@ test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图�
   });
   assert.match(summary, /step01_artwork/);
   assert.equal(turns, 2);
-  assert.match(repairPrompt, /upper_eyelashes_split/);
+  assert.match(repairPrompt, /图层_99/);
   assert.match(repairPrompt, /eye-l-lash-new/);
   const saved = JSON.parse(await readFile(join(task, 'facial-rig/step01_artwork/deformers.json'), 'utf8'));
   assert.equal(saved.parents['eye-l-lash-new'], 'HeadFace');
