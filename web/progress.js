@@ -108,10 +108,14 @@ export const sectionSteps = [
     step('step03_preparation', '五官参数准备', 'pending', [], '继承干净画稿与累计模型，写入五官参数、空绑定与候选图层清单。'),
     step('step04_eyes', '眼部绑定', 'pending', [], '制作左右眼开合、视线四向与闭眼中间态。'),
     step('step05_brows', '眉毛绑定', 'pending', [], '制作左右眉高度、角度与形状，检查刘海遮挡。'),
-    step('step06_mouth', '嘴部绑定', 'pending', [], '制作开合 × 形状六形，核对牙齿、舌头与口腔语义。'),
-    step('step07_smile', '笑眼绑定', 'pending', [], '制作左右笑眼，检查闭眼笑与视线组合。'),
-    step('step08_verify', '五官验收', 'pending', [], '验收全部绑定并生成 validation.json。')],
+    step('step06_mouth', '嘴部绑定', 'pending', [], '制作开合 × 形状六形，以及 ParamTongue 与开合的联合关键形，核对牙齿、内外舌与口腔语义。'),
+    step('step07_smile', '笑眼绑定', 'pending', [], '制作左右笑眼，检查闭眼笑、笑嘴与撇嘴组合。'),
+    step('step08_verify', '五官验收', 'pending', [], '验收全部绑定（含吐舌）并生成 validation.json。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
+  [step('step01_preparation', '表情准备', 'pending', [], '继承 step08_verify 五官验收快照，写入表情参数、差分绑定与素材候选。'),
+    step('step02_artwork', '差分画稿', 'pending', [], '核对五官原舌与外舌副本，补齐其余差分，检查中性帧与图层像素。'),
+    step('step03_binding', '差分绑定', 'pending', [], '绑定部件显隐与虹膜替换；吐舌只引用五官 ParamTongue。'),
+    step('step04_verify', '表情差分验收', 'pending', [], '综合验收，写出 validation.json、总览图与 VTube 映射。')],
 ];
 
 export function groupLayers(groups) {
@@ -305,6 +309,28 @@ stepArtifacts.push({
 stepArtifacts.push({
   step01: [image('normal-depth/step01_normal-depth/normal.png', '法线'), image('normal-depth/step01_normal-depth/depth.png', '深度'), file('normal-depth/step01_normal-depth/report.md', '贴图报告')],
 });
+stepArtifacts.push({
+  step01_preparation: [
+    file('expressions/step01_preparation/parameters.json', '表情参数与绑定'),
+    file('expressions/step01_preparation/expressions_parts_manifest.json', '差分素材候选'),
+    file('expressions/step01_preparation/source.json', '上游步骤'),
+  ],
+  step02_artwork: [
+    file('expressions/step02_artwork/character.kra', '差分画稿'),
+    file('expressions/step02_artwork/artwork.json', '素材验收'),
+    file('expressions/step02_artwork/expressions_parts_manifest.json', '素材候选清单'),
+  ],
+  step03_binding: [file('expressions/step03_binding/validation.json', '差分验收'), file('expressions/step03_binding/notes.md', '制作说明')],
+  step04_verify: [file('expressions/step04_verify/expressions.json', '表情目录'),
+    image('expressions/step04_verify/expressions-checks.png', '组合、闭眼、闭口与复位'),
+    image('expressions/step04_verify/expressions-tears.png', '原眼与泪光细节'),
+    image('expressions/step04_verify/expressions-tongue.png', '原口型与伸舌对照'),
+    file('expressions/step04_verify/validation.json', '综合验收'),
+    image('expressions/step04_verify/expressions-overview.png', '表情缩略总览'),
+    image('expressions/step04_verify/expressions-overview.svg', '表情差分总览'),
+    file('expressions/step04_verify/vtube.json', 'VTube 参数映射'),
+  ],
+});
 
 export function workflowSectionVisible(id, run, observed) {
   if (id.startsWith('clothing-')) return run?.clothingMode !== 'off' && observed;
@@ -313,6 +339,7 @@ export function workflowSectionVisible(id, run, observed) {
   if (id === 'nine-axis') return observed || run?.to === id;
   if (id === 'body-nine-axis') return observed;
   if (id === 'facial-rig') return observed;
+  if (id === 'expressions') return observed;
   return true;
 }
 
@@ -322,7 +349,8 @@ export function workflowSectionHasProducts(id, files, versions = {}) {
     return ['normal-depth/step01_normal-depth', 'shadow/step01_normal-depth', 'lighting']
       .some(directory => ['normal.png', 'depth.png'].some(name => has(directory + '/' + name)));
   }
-  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : undefined;
+  const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8
+    : id === 'expressions' ? 10 : undefined;
   if (index === undefined) return false;
   return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
     !/\/(?:source|head_parts_manifest|body_parts_manifest|body-progress|selected-frames)\.json$|\.md$/.test(path) && has(path));

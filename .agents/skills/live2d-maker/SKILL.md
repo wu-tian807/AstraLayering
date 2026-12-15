@@ -77,6 +77,8 @@ Agent 代跑时，确认任务完成且执行器已退出后，在本技能目�
 
 用户需要眨眼、视线、眉形或口型时，在头部九轴完成后单独运行[五官绑定](facial-rig/README.md)。它和身体九轴一样暂未接入总调度，但会写入与九轴同格式的累计快照；Cubism 导出会优先使用最新的五官步骤。
 
+用户需要表情差分时，在五官验收后单独运行[表情差分](expressions/README.md)，或显式运行 `pnpm section expressions`。检查 15 个预设、实渲总览、组合与复位图，导出时核对 `exp3` 和 `model3` 引用。
+
 ## 按需查阅
 
 - 配置模型或服务时查阅[模型配置](references/model-presets.md)。

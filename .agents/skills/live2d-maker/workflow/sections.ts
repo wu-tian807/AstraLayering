@@ -11,6 +11,7 @@ import { runWorkflow as characterRaster, help as characterRasterHelp } from '../
 import { runWorkflow as clothingRaster, help as clothingRasterHelp } from '../clothing-raster-layering/run.ts';
 import { runWorkflow as assemble, help as assemblyHelp } from '../character-assembly/run.ts';
 import { runWorkflow as nineAxis, help as nineAxisHelp } from '../nine-axis/run.ts';
+import { runWorkflow as expressions, help as expressionsHelp } from '../expressions/run.ts';
 import { resolveInput, taskDirectory, type SectionId } from '../shared/paths.ts';
 import { taskOriginal, type TaskOptions, type TaskRun } from './state.ts';
 import { missingDeliveries, nativeHeadStep } from '../shared/step-deliveries.ts';
@@ -103,6 +104,15 @@ export const sections = {
   'character-assembly': kritaSection(assemblyHelp, assemble, kraTaskPaths.characterAssembled),
   shadow: kritaSection(shadowHelp, shadow, shadowArtifacts.maskDocument),
   'normal-depth': kritaSection(normalDepthHelp, options => shadow({ ...options, shadowMode: 'normal-depth' }), shadowArtifacts.draftNormal),
+  // 可选终点：不进入默认调度，但可从统一 section 入口显式运行。
+  'expressions': {
+    help: expressionsHelp, dryRun: true,
+    async run(options) {
+      const summary = await expressions(options);
+      return options.dryRun || options.selection ? { summary }
+        : { summary, output: 'expressions/step04_verify/deformers.json' };
+    },
+  },
   'nine-axis': {
     help: nineAxisHelp, dryRun: true, targetedSteps: true,
     async checkRecovery(options, action) {

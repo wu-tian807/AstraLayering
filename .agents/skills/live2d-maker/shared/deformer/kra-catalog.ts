@@ -126,8 +126,9 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  // 五官步骤统一沿用最新 KRA（step02_clean-overlays -> step01_artwork，兼容旧版 step01_preparation）。
-  if (stepDir.replace(/\\/g, '/').startsWith('facial-rig/')) {
+  // 五官步骤统一沿用最新 KRA（step03_preparation -> step02_clean-overlays -> step01_artwork，兼容旧版 step01_preparation）。
+  const normalizedDir = stepDir.replace(/\\/g, '/');
+  if (normalizedDir.startsWith('facial-rig/')) {
     for (const sourcePath of [
       'facial-rig/step03_preparation/source.json',
       'facial-rig/step02_clean-overlays/source.json',
@@ -143,6 +144,26 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
+    }
+  }
+  // 表情步骤沿用 step02 画稿；旧任务由 step01_preparation 记录继承的上游 KRA。
+  if (normalizedDir.startsWith('expressions/')) {
+    const copied = 'expressions/step02_artwork/character.kra';
+    try {
+      const info = await lstat(await safeTaskPath(root, copied));
+      if (info.isFile() && info.size > 0) return copied;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    try {
+      const source = JSON.parse(await readFile(await safeTaskPath(root,
+        'expressions/step01_preparation/source.json'), 'utf8'));
+      if (typeof source?.document === 'string') {
+        const info = await lstat(await safeTaskPath(root, source.document));
+        if (info.isFile() && info.size > 0) return source.document;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
   for (const fallback of [shadowArtifacts.maskDocument, studioArtifacts.document]) {
@@ -204,7 +225,8 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
       if (await isCubismStep(root, candidate)) found.push(candidate);
     }
   };
-  // 五官绑定位于九轴之后，优先作为最终模型来源。
+  // 表情差分位于五官之后，优先作为最终模型来源。
+  await scanSection('expressions');
   await scanSection('facial-rig');
   await scanSection('body-nine-axis', true);
   await scanSection('nine-axis', true);

@@ -214,6 +214,8 @@ export interface EvaluatedRigFrame {
 }
 export interface StepPolicy {
   protectedTargetIds?: readonly string[];
+  allowedNewFormSources?: readonly string[];
+  allowNewFormSourcesOnProtectedTargets?: boolean;
   allowedParameters?: readonly string[];
   protectedBindingIds?: readonly string[];
   protectedFormSources?: readonly string[];

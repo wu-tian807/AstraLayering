@@ -12,6 +12,7 @@ import { createShadowVisibility, includeVisibleShadows } from './deformer/shadow
 import { projectionLayers, projectionOnlyEdit } from './projection-model.js';
 import { RigPanel } from './rig-panel.js';
 import { FacialPanel } from './facial-panel.js';
+import { ExpressionsPanel } from './expressions-panel.js';
 import { PhysicsPanel } from './physics-panel.js';
 import { CameraFocus, artworkFullBodyRect, artworkHalfBodyRect } from './camera-focus.js';
 import { createVTubeMapper } from './deformer/index.js';
@@ -33,7 +34,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'facial', 'rig', 'vtube'];
+const workspaces = ['mask', 'lighting', 'physics', 'facial', 'expressions', 'rig', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -56,7 +57,7 @@ const state = {
 };
 let pageState = 'active';
 const pageLifetime = new AbortController();
-let surfaces, projections, rig, motionPreview, layers, facial;
+let surfaces, projections, rig, motionPreview, layers, facial, expressionsPanel;
 let projectionEditing = false;
 let plan = presentationPlan({});
 const headVisibility = new HeadVisibility();
@@ -407,9 +408,11 @@ function sync() {
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#facial-workspace').hidden = state.workspace !== 'facial';
+  $('#expressions-workspace').hidden = state.workspace !== 'expressions';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
   $('#vtube-workspace').hidden = state.workspace !== 'vtube';
   facial?.sync(state.source?.project?.eyeProgress);
+  expressionsPanel?.syncButtons();
   syncHeadVisibility();
   syncPreviewEffects();
   const backendLabel = { rig: '模型网格', static: '原生合成', surface: '部件试验' };
@@ -876,6 +879,7 @@ rig.onCustomMouseFollow = mode => {
 };
 $('#rig-open-physics').onclick = () => $('#physics-tab').click();
 facial = new FacialPanel({ rig, layers, onVisibilityChange: () => { sync(); requestStudioDraw(); } });
+expressionsPanel = new ExpressionsPanel({ rig });
 const presentRig = () => rig.present();
 $('#effect-shadows').onchange = e => {
   shadowFailure = null;
@@ -999,6 +1003,7 @@ function install(source, images, { reset = true, workspace = state.workspace } =
     state.lightingEnabled = source.project?.previewMode !== 'mask';
   }
   if (reset) facial?.clearVisibility();
+  if (reset) expressionsPanel?.clear();
   state.source = source;
   state.workspace = workspace;
   surfaces.clear();
@@ -1028,6 +1033,7 @@ function closeDiscovery() {
   physics.clear();
   followInput.setVTube(null);
   rig.vtubeDoc = null;
+  expressionsPanel?.clear();
   rig.clear();
 }
 $("#close-document").onclick = () => {
@@ -1129,7 +1135,24 @@ async function deliverModels(session, project) {
   const physicsTask = session.update('physics', attach(project.physics), entry =>
     physics.load(project, snapshot, entry), snapshot);
 
-  await deliveries([vtubeTask, physicsTask]);
+  // 表情差分依赖同一模型快照；读取目录后由面板按参数可用性启用按钮。
+  const readExpressionDocs = async (entry) => entry?.available
+    ? consistentRead(async () => (await artifactResponse(project.folder, entry)).json()) : null;
+  const expressionsTask = session.update('expressions-docs', attach(project.expressions), async entry => {
+    const expressions = await readExpressionDocs(entry);
+    if (session.active && rig.snapshot === snapshot) {
+      if (!expressions) expressionsPanel.clear();
+      else {
+        const overview = project.expressionsOverview?.available
+          ? './studio-artifact?' + new URLSearchParams({ folder: project.folder, path: project.expressionsOverview.path, version: project.expressionsOverview.version })
+          : null;
+        expressionsPanel.load(expressions, overview, project.displayName || project.name);
+      }
+    }
+    return { expressions };
+  }, snapshot);
+
+  await deliveries([vtubeTask, physicsTask, expressionsTask]);
   if (session.active && rig.snapshot === snapshot) rig.buildControls();
 }
 

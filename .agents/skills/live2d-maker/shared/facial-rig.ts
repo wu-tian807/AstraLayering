@@ -40,6 +40,7 @@ export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[]
   { id: 'ParamBrowRForm', name: '右眉形状', min: -1, max: 1, default: 0 },
   { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0 },
   { id: 'ParamMouthForm', name: '嘴部形状', min: -1, max: 1, default: 0 },
+  { id: 'ParamTongue', name: '吐舌', min: 0, max: 1, default: 0 },
   { id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
   { id: 'ParamEyeRSmile', name: '右眼微笑', min: 0, max: 1, default: 0 },
 ];
@@ -97,7 +98,71 @@ function signedAxis(parameterId: string, keys: readonly number[]): BindingAxis {
 const openAxis = (id: string) => signedAxis(id, [0, 1]);
 const signed3 = (id: string) => signedAxis(id, [-1, 0, 1]);
 
-/** 首版与第二阶段共 14 个参数；每个参数只由一条 blend 绑定驱动。 */
+/** 吐舌绑定的嘴部开合取样键；包含验收对照的 0、0.25、0.5、0.7、1 与模型中性开度。 */
+export function facialTongueOpenKeys(mouthRest = 0): number[] {
+  const keys = new Set([0, 0.25, 0.5, 0.7, 1]);
+  if (Number.isFinite(mouthRest) && mouthRest >= 0 && mouthRest <= 1) keys.add(mouthRest);
+  return [...keys].sort((a, b) => a - b);
+}
+
+/** 把开合数值转换为稳定的姿势名片段。 */
+function tongueOpenTag(open: number): string {
+  return String(open).replace('.', '_');
+}
+
+/**
+ * 生成吐舌与嘴部开合的联合关键形定义。
+ * 舌面强度 0 或闭口时映射到 rest，其余组合各对应一个需要实际制作的姿势。
+ * @param mouthRest 原画中性嘴部开合
+ * @returns 吐舌绑定契约
+ */
+export function facialTongueBinding(mouthRest = 0): FacialBindingPlan {
+  const tongueKeys = [0, 0.5, 1];
+  const openKeys = facialTongueOpenKeys(mouthRest);
+  const keyforms: Record<string, string> = {};
+  const poses: string[] = [];
+  for (const [ti, tongue] of tongueKeys.entries()) {
+    for (const [oi, open] of openKeys.entries()) {
+      if (tongue === 0 || open === 0) {
+        keyforms[`${ti},${oi}`] = 'rest';
+        continue;
+      }
+      const pose = `mouth-tongue-${tongue === 0.5 ? 'half' : 'full'}-${tongueOpenTag(open)}`;
+      keyforms[`${ti},${oi}`] = pose;
+      poses.push(pose);
+    }
+  }
+  return {
+    id: 'mouth-tongue', label: '吐舌与嘴部开合', source: facialFormGroups.mouth, stage: 'mouth',
+    axes: [signedAxis('ParamTongue', tongueKeys), signedAxis('ParamMouthOpenY', openKeys)],
+    keyforms, poses,
+  };
+}
+
+/** 原舌与外舌副本层识别：名称精确匹配原舌，外舌副本单独命名。 */
+const sourceTongueName = /(?:^|[\\/])(?:tongue|舌头|舌)$/i;
+const outerTongueName = /(?:^|[\\/])(?:tongue[ _-]?outer|外舌)$/i;
+
+/**
+ * 从图层目录识别五官原舌与外舌副本。
+ * @param layers 当前累计快照或画稿解析出的图层
+ * @returns 找到的原舌与外舌副本图层
+ */
+export function facialTongueLayers<L extends { uuid: string; name: string; nodeType: string }>(
+  layers: readonly L[],
+): { source?: L; outer?: L } {
+  const paint = layers.filter(layer => layer.nodeType === 'paintlayer');
+  const source = paint.find(layer => sourceTongueName.test(layer.name) && !outerTongueName.test(layer.name));
+  const outer = paint.find(layer => outerTongueName.test(layer.name));
+  return { ...(source ? { source } : {}), ...(outer ? { outer } : {}) };
+}
+
+/** 判断图层是否为原舌或外舌副本，供表情阶段排除重复舌形变。 */
+export function isFacialTongueLayerName(name: string): boolean {
+  return sourceTongueName.test(name) || outerTongueName.test(name);
+}
+
+/** 首版与第二阶段共 15 个参数；每个参数只由一条 blend 绑定驱动。 */
 export const facialBindingPlans: readonly FacialBindingPlan[] = [
   {
     id: 'eye-l-open', label: '左眼开合', source: facialFormGroups.eyeLeft, stage: 'eyes',
@@ -168,6 +233,7 @@ export const facialBindingPlans: readonly FacialBindingPlan[] = [
     },
     poses: ['mouth-closed-frown', 'mouth-closed-smile', 'mouth-open-frown', 'mouth-open-natural', 'mouth-open-smile'],
   },
+  facialTongueBinding(0),
   {
     id: 'eye-l-smile', label: '左眼微笑', source: facialFormGroups.eyeLeft, stage: 'smile',
     axes: [openAxis('ParamEyeLSmile')],
@@ -187,19 +253,29 @@ export function facialMouthRest(snapshot: StepSnapshot): number {
   return snapshot.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default ?? 0;
 }
 
+/**
+ * 按原画中性开度展开嘴部绑定。
+ * 嘴形绑定补出中性行，吐舌绑定按同一开度重新生成联合关键形。
+ * @param mouthRest 原画中性嘴部开合
+ * @returns 含嘴部动态键位的全部五官绑定
+ */
 function plansWithMouthRest(mouthRest: number): readonly FacialBindingPlan[] {
   if (mouthRest === 0) return facialBindingPlans;
   if (!Number.isFinite(mouthRest) || mouthRest <= 0 || mouthRest >= 1) throw Error('嘴部中性开合须为 0 或介于 0 与 1 之间');
-  return facialBindingPlans.map(plan => plan.stage === 'mouth' ? {
-    ...plan,
-    axes: [signedAxis('ParamMouthOpenY', [0, mouthRest, 1]), plan.axes[1]],
-    keyforms: {
-      '0,0': 'mouth-closed-frown', '0,1': 'mouth-closed-neutral', '0,2': 'mouth-closed-smile',
-      '1,0': 'mouth-neutral-frown', '1,1': 'rest', '1,2': 'mouth-neutral-smile',
-      '2,0': 'mouth-open-frown', '2,1': 'mouth-open-natural', '2,2': 'mouth-open-smile',
-    },
-    poses: [...plan.poses, 'mouth-closed-neutral', 'mouth-neutral-frown', 'mouth-neutral-smile'],
-  } : plan);
+  return facialBindingPlans.map(plan => {
+    if (plan.id === 'mouth-tongue') return facialTongueBinding(mouthRest);
+    if (plan.id !== 'mouth-shape') return plan;
+    return {
+      ...plan,
+      axes: [signedAxis('ParamMouthOpenY', [0, mouthRest, 1]), plan.axes[1]],
+      keyforms: {
+        '0,0': 'mouth-closed-frown', '0,1': 'mouth-closed-neutral', '0,2': 'mouth-closed-smile',
+        '1,0': 'mouth-neutral-frown', '1,1': 'rest', '1,2': 'mouth-neutral-smile',
+        '2,0': 'mouth-open-frown', '2,1': 'mouth-open-natural', '2,2': 'mouth-open-smile',
+      },
+      poses: [...plan.poses, 'mouth-closed-neutral', 'mouth-neutral-frown', 'mouth-neutral-smile'],
+    };
+  });
 }
 
 export function facialBindingsForStage(stage: FacialRigStage, mouthRest = 0): readonly FacialBindingPlan[] {
@@ -398,7 +474,7 @@ export function assertFacialContract(snapshot: StepSnapshot, mouthRest = facialM
   const specs = new Map(snapshot.parameters.parameters.map(spec => [spec.id, spec]));
   for (const spec of facialParameterSpecs) {
     const current = specs.get(spec.id);
-    if (!current) throw Error(`缺少五官参数 ${spec.id}，请先完成 step01_preparation`);
+    if (!current) throw Error(`缺少五官参数 ${spec.id}，请先完成 step03_preparation`);
     const expectedDefault = spec.id === 'ParamMouthOpenY' ? mouthRest : spec.default;
     if (current.min !== spec.min || current.max !== spec.max || current.default !== expectedDefault) {
       throw Error(`五官参数 ${spec.id} 的范围被改写`);

@@ -94,6 +94,8 @@ export const stepModelSlots = {
   facial_rig_brows: 'nine_axis_head',
   facial_rig_mouth: 'nine_axis_head',
   facial_rig_smile: 'nine_axis_head',
+  expressions_artwork: 'raster_step01',
+  expressions_binding: 'nine_axis_head',
 } as const satisfies Record<string, ModelSlot>;
 export type AgentStep = keyof typeof stepModelSlots;
 export const isPartOutlineImageStep = (step?: AgentStep) => step === 'part_outline' || step === 'clothing_outline';

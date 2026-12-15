@@ -260,6 +260,9 @@ export function assertStepPolicy(upstream, next, policy) {
       glues: (tree.glues ?? []).filter(g => g.id === id || g.meshA === id || g.meshB === id),
     };
   }
+  const allowedNew = new Set(policy.allowedNewFormSources ?? []);
+  const allowedNewSource = source => policy.allowNewFormSourcesOnProtectedTargets === true
+    && !upstream.forms.has(source) && allowedNew.has(source);
   for (const id of policy.protectedTargetIds ?? []) {
     const before = targetStructure(upstream, id), after = targetStructure(next, id);
     policyEqual(before, after, 'targets.' + id);
@@ -268,10 +271,13 @@ export function assertStepPolicy(upstream, next, policy) {
       .map(([name, entries]) => [name, Object.fromEntries(Object.entries(entries).filter(([id]) => targets.has(id)))])
       .filter(([, entries]) => Object.keys(entries).length));
     for (const source of new Set([...upstream.forms.keys(), ...next.forms.keys()])) {
+      if (allowedNewSource(source)) continue;
       policyEqual(extract(tryResolveGroup(upstream.forms, source)), extract(tryResolveGroup(next.forms, source)),
         'targets.' + id + '.forms.' + source);
     }
     const affectingBindings = snapshot => snapshot.parameters.bindings.filter(binding => {
+      if (snapshot === next && !upstream.parameters.bindings.some(existing => existing.id === binding.id)
+        && allowedNewSource(binding.source)) return false;
       const forms = extract(tryResolveGroup(snapshot.forms, binding.source));
       return Object.values(binding.keyforms).some(name => Object.hasOwn(forms, name));
     }).map(binding => ({

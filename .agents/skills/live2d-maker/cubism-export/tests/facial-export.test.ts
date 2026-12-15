@@ -11,7 +11,7 @@ import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { facialRigSteps } from '../../shared/facial-rig.ts';
 import { stepContentVersion } from '../../facial-rig/preparation.ts';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
-import { prepareRigPoses } from '../rig-poses.ts';
+import { prepareRigPoses, type BakeTarget } from '../rig-poses.ts';
 import { readCubismSources } from '../sources.ts';
 import { lowerModelForMoc3V5, standardParameterGroups } from '../export-cubism.ts';
 
@@ -68,6 +68,74 @@ test('multi-axis mouth blend keeps a 2D key grid instead of a 1D blend_shape', (
   assert.equal(mesh.axes.length, 2, '嘴部两个参数都进入普通关键形轴');
   assert.equal(mesh.morphs.length, 0, '不生成单轴 BlendShape');
   assert.equal(mesh.forms.length, 6, '保留开合 × 形状的六种组合');
+});
+
+test('tongue joint blend exports both tongue meshes with shared geometry and complementary visibility', () => {
+  const inner = randomUUID(), outer = randomUUID();
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${inner}}" name="face/mouth/tongue" nodetype="paintlayer" visible="1"/>
+    <layer uuid="{${outer}}" name="face/mouth/tongue_outer" nodetype="paintlayer" visible="0"/>
+  </layers></IMAGE></DOC>`;
+  const catalog = parseRigCatalog(xml);
+  for (const layer of catalog.layers) layer.bbox = [0, 0, 64, 64];
+  const pose = (visible: boolean, opacity: number): NodePoseForm => ({
+    cols: 1, rows: 1, points: [[0, 12], [64, 12], [0, 76], [64, 76]], visible, opacity,
+  });
+  const keyforms: Record<string, string> = {};
+  for (let ti = 0; ti < 3; ti++) for (let oi = 0; oi < 3; oi++) {
+    keyforms[`${ti},${oi}`] = ti > 0 && oi > 0 ? 'tongue-out' : 'rest';
+  }
+  const snapshot: StepSnapshot = {
+    ...catalog,
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {}, layerOverrides: {} },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamTongue', name: '吐舌', min: 0, max: 1, default: 0 },
+        { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0.5 },
+      ],
+      bindings: [{
+        id: 'mouth-tongue', mode: 'blend', source: 'facial-mouth',
+        axes: [
+          { parameterId: 'ParamTongue', keys: [0, 0.5, 1], interpolation: 'linear', outOfRange: 'clamp' },
+          { parameterId: 'ParamMouthOpenY', keys: [0, 0.5, 1], interpolation: 'linear', outOfRange: 'clamp' },
+        ],
+        keyforms,
+      }],
+    },
+    forms: new Map([['facial-mouth', {
+      version: 1, kind: 'form-group', id: 'facial-mouth',
+      poses: { 'tongue-out': { [inner]: pose(false, 0), [outer]: pose(true, 1) } },
+    }]]),
+  };
+  const diagnostics: any[] = [];
+  const poses = prepareRigPoses(snapshot, diagnostics, 'bake');
+  assert.equal(poses.parameters.find(item => item.runtime_id === 'ParamTongue')?.kind, undefined, '联合关键形保留普通参数网格');
+  assert.equal(diagnostics.some(item => item.code === 'RIG_V3_BLEND_APPEARANCE'), false);
+  const make = (id: string, name: string, hidden: boolean): BakeTarget => ({
+    mesh: {
+      id, runtimeId: `ArtMesh_${id.slice(0, 8)}`, name, assetId: id, partId: 'p', parentId: '',
+      drawOrder: 500, opacity: 1, blend: 'normal' as const, clipBy: [], invertMask: false,
+      vertices: [] as [number, number][], uvs: [] as [number, number][], triangles: [] as [number, number, number][],
+      axes: [] as any[], forms: [] as any[], morphs: [] as any[],
+    } as unknown as BakeTarget['mesh'],
+    bounds: [0, 0, 64, 64] as [number, number, number, number],
+    paintBounds: [0, 0, 64, 64] as [number, number, number, number],
+    hidden, groupMask: false,
+  });
+  const innerTarget = make(inner, 'face/mouth/tongue', false);
+  const outerTarget = make(outer, 'face/mouth/tongue_outer', false);
+  poses.bake(new Map([[inner, innerTarget], [outer, outerTarget]]), true);
+  for (const target of [innerTarget, outerTarget]) {
+    assert.deepEqual(target.mesh.axes.map(axis => axis.parameter).sort(), poses.parameters
+      .filter(parameter => ['ParamTongue', 'ParamMouthOpenY'].includes(parameter.runtime_id))
+      .map(parameter => parameter.id).sort());
+    assert.equal(target.mesh.forms.length, 9);
+  }
+  assert.equal(innerTarget.mesh.opacity, 1);
+  assert.equal(outerTarget.mesh.opacity, 0, '外舌副本在默认状态隐藏');
+  assert.ok(outerTarget.mesh.forms.some(form => form.opacity === 1), '伸舌关键形可显示外舌副本');
+  assert.ok(innerTarget.mesh.forms.some(form => form.opacity === 0), '伸舌关键形同时隐藏口内原舌');
 });
 
 test('standard parameter groups only include parameters present in the model', () => {

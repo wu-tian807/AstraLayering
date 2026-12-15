@@ -6,7 +6,7 @@
 
 ## 参数
 
-首版 10 个参数，第二阶段补齐笑眼与眉形，共 14 个：
+首版 10 个参数，第二阶段补齐笑眼与眉形，第三阶段在嘴部加入吐舌，共 15 个：
 
 | 部位 | 参数 | 范围 |
 | --- | --- | --- |
@@ -17,22 +17,31 @@
 | 眉 | `ParamBrowLForm`、`ParamBrowRForm` | -1–1，默认 0 |
 | 嘴 | `ParamMouthOpenY` | 0–1，闭口原画默认 0，原画有开口时用准备阶段记录的中性值 |
 | 嘴 | `ParamMouthForm` | -1–1，默认 0 |
+| 嘴 | `ParamTongue` | 0–1，默认 0；与 `ParamMouthOpenY` 联合驱动口内外舌 |
 | 笑眼 | `ParamEyeLSmile`、`ParamEyeRSmile` | 0–1，默认 0 |
 
 准备阶段按 [shared/facial-rig.ts](../shared/facial-rig.ts) 生成参数、基础键位和姿势映射。上游 `headXY` 等主绑定决定五官随头部的位置，五官通过 `blend` 叠加局部偏移。笑眼修正同时读取同侧开合和笑眼参数。
 
 视线和眉毛的方向键、嘴形组合与原画中性键由准备阶段确定。眼睑和口腔拟合按 [params.ts](params.ts) 补齐开合过渡。手工闭眼稿可从已有姿势插值补齐相同的开度，保留原有关键形和裁切。制作时根据画面判断运动幅度、闭合线、遮挡和需要修正的姿势。共享的 `edit_deformer` 只编辑结构，`edit_form` 编辑姿势。
 
+## 吐舌舌层
+
+原舌位于口腔开合组的透明蒙版内；只靠原舌不能跨越蒙版伸出下唇。`step02_clean-overlays` 复制画稿后，程序按原舌像素和坐标在外舌副本中生成 `face/mouth/tongue_outer`：位于口腔蒙版外、下唇上方，默认隐藏，UUID 由原舌 UUID 稳定派生，重复执行不重复创建。稳定 UUID 写入 `source.json` 与 `facial_parts_manifest.json` 的 `tongue` 字段。缺少原舌时跳过副本准备，普通五官仍可交付，验收报告明确标记吐舌不可用。
+
+`step06_mouth` 的 `mouth-tongue` 绑定以 `ParamTongue` 与 `ParamMouthOpenY` 联合关键形驱动两层舌：舌面强度为 0 或闭口时回到 `rest`；伸舌时口内原舌与外舌副本使用相同控制点，原舌隐藏、外舌显示，闭口和参数归零恢复原口型。嘴形绑定同步为两层舌写入相同几何，保证任意开合与嘴形下舌根连贯、无重影或透明缝。半开全强度露出长度约为嘴宽六分之一，舌根宽、舌尖短圆略偏一侧。
+
 ## 步骤
 
 | 步骤 | 内容 |
 | --- | --- |
-| `step01_preparation` | 读取上游累计快照，写入 14 个参数、空绑定和空姿势组；输出 `source.json` 与 `facial_parts_manifest.json`（候选图层的 UUID、路径、左右、包围盒、父级变形器、裁切来源和网格密度）。 |
-| `step02_eyes` | 左眼闭合、右眼闭合、双眼视线三个轮次。每轮验收后保存进度，后续轮次保护已经通过的姿势。 |
-| `step03_brows` | 左右眉高度、角度、形状。三条绑定共享图层，按偏移叠加。 |
-| `step04_mouth` | `开合 × 形状` 六形，覆盖闭口/张口的撇、自然、上扬。 |
-| `step05_smile` | 睁眼笑围绕原视线收拢上下眼睑，闭眼笑单独拟合眼线弧度。 |
-| `step06_verify` | 验收全部绑定，写 `validation.json` 并补齐缺失的面捕映射。加载画稿时重测双眼接触、视线、闭口和笑眼弧度，保存整脸对照。 |
+| `step01_artwork` | 继承上游累计快照并复制最新 KRA 与 `shadows.json`，由 Krita agent 审计眼、眉、嘴基础部件和嘴唇构型并按需补绘，不新增五官参数。 |
+| `step02_clean-overlays` | 继承并复制 `step01_artwork` 画稿，由 Krita agent 关闭非基础特殊表情图案的默认显隐；程序准备默认隐藏的外舌副本并登记稳定 UUID。 |
+| `step03_preparation` | 继承干净画稿与累计模型，写入 15 个参数、空绑定和候选清单，并对齐外舌的上游变形器挂载。 |
+| `step04_eyes` | 左眼闭合、右眼闭合、双眼视线三个轮次。每轮验收后保存进度，后续轮次保护已经通过的姿势。 |
+| `step05_brows` | 左右眉高度、角度、形状。三条绑定共享图层，按偏移叠加。 |
+| `step06_mouth` | `开合 × 形状` 六形，以及 `ParamTongue` 与 `ParamMouthOpenY` 的联合关键形，覆盖内外舌同源形变、互补显隐和闭口收回。 |
+| `step07_smile` | 睁眼笑围绕原视线收拢上下眼睑，闭眼笑单独拟合眼线弧度；核对微笑与撇嘴组合。 |
+| `step08_verify` | 验收全部绑定（含吐舌），写 `validation.json` 并补齐缺失的面捕映射。加载画稿时重测双眼接触、视线、闭口和笑眼弧度，保存整脸对照。 |
 
 每个制作步骤先继承上一步的累计快照。程序记录继承版本，并用任务工具的同一写入策略检查落盘文件。上游变化时，将本步骤兼容的姿势重新合入最新快照。若同一个目标存在冲突，错误会指出对应姿势或图层。
 
@@ -42,12 +51,12 @@
 
 ```sh
 pnpm facial-rig --name my-character --dir /绝对路径/运行根目录
-pnpm facial-rig --name my-character --dir /绝对路径/运行根目录 --step step02_eyes
-pnpm facial-rig --name my-character --from-step step03_brows --to-step step05_smile
+pnpm facial-rig --name my-character --dir /绝对路径/运行根目录 --step step04_eyes
+pnpm facial-rig --name my-character --from-step step05_brows --to-step step07_smile
 pnpm facial-rig --name my-character --mouth-rest 0.5
-pnpm facial-rig --name my-character --step step02_eyes --resume
-pnpm facial-rig --name my-character --step step02_eyes --retry
-pnpm facial-rig --name my-character --step step02_eyes --to-eye-round initial
+pnpm facial-rig --name my-character --step step04_eyes --resume
+pnpm facial-rig --name my-character --step step04_eyes --retry
+pnpm facial-rig --name my-character --step step04_eyes --to-eye-round initial
 pnpm facial-rig --name my-character --dry-run
 ```
 
@@ -61,11 +70,12 @@ pnpm facial-rig --name my-character --dry-run
 
 ## 验收
 
-`step06_verify` 与每个制作步骤的交付检查使用同一套规则：
+`step08_verify` 与每个制作步骤的交付检查使用同一套规则：
 
 - 参数范围与默认值未被改写。
 - 保留原有绑定、轴和关键形映射。仅本轮的开合轴可细分，笑眼修正使用预定义的组合键。没有候选图层时不开放其他部位。
 - 每条绑定所需的作者姿势都有可测量的顶点位移。制作时按同裁切对照观察闭合线、视线边缘、眉弧、口腔与牙舌以及笑眼叠加，程序在 `validation.json` 记录几何检查结果。
+- 存在原舌时，`step06_mouth` 检查吐舌姿势同时具备原舌与外舌的同源几何、互补显隐，闭口时完全收回，伸舌时两层位置一致；缺少原舌时记录 `TONGUE_ASSET_MISSING` 警告并保持其他五官可用。
 - `fit_facial_aperture` 从独立眼白、睫毛或带原生开口蒙版的口腔素材一次生成开合初稿。眼部开合使用中央弧线与眼角过渡，并让独立高光随开合下移和等比缩放。口型拟合需要准备步骤记录中性开度。图层不满足拟合条件时可继续使用现有编辑工具。
 - 视线轮次在虹膜四向网格完成后传入当前 `revision` 调用同一工具，只拟合高光。视线复核与最终验收通过隐藏高光前后的渲染差值检查两侧相对可见量。八成开度笑或抬眼笑低于默认值 20%、双侧相差超过 45 个百分点、闭眼笑漏光会报错。半闭时只提示。未拆出高光时跳过。
 - `review_facial_pose` 一次渲染本轮的固定取景。检查结果和图片位于 `observations`，对同一版本的重复调用复用结果。可测量的睫毛缝隙、闭合残留和图层覆盖导致的默认帧变化会阻断轮次，返修沿用当前会话。
@@ -90,7 +100,7 @@ pnpm facial-rig --name my-character --dry-run
 
 Cubism 导出会把 v3 绑定采样成 ArtMesh 关键形：
 
-- 正式导出采用已通过 `step06_verify` 且继承版本仍匹配的五官快照；工作台可逐步骤预览。
+- 正式导出采用已通过 `step08_verify` 且继承版本仍匹配的五官快照；旧六步工程只通过显式兼容入口读取，不自动补写新步骤完成标记。工作台可逐步骤预览。
 - 眼开合默认值为 1，按普通参数轴采样，会与头部角度组合。
 - 视线、眉形、笑眼等单轴 blend 且默认值为 0 的参数导出为 BlendShape。
 - 嘴部 `ParamMouthOpenY × ParamMouthForm` 是多轴 blend，导出时保留二维关键形网格。采样覆盖参数区间端点，避免运行时超出关键形范围后隐藏网格。

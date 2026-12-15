@@ -7,6 +7,7 @@ import { warpPointUV } from '../shared/deformer/uv-grid.js';
 import { removeNodePose, resolveGroup, rigGeometry, setLayerOverride } from '../shared/deformer/mutate.js';
 import type { Bbox, KraLayerSnapshot, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { facialMouthRest } from '../shared/facial-rig.ts';
+import { authorFacialTonguePoses } from './tongue.ts';
 import { editRig, readRig, rigTool, type RigToolContext } from '../shared/tools/rig-context.ts';
 import { checkLattice, groupFor, poseAt, putPose, withGroup } from '../shared/tools/rig-form-state.ts';
 import type { ToolResult } from '../shared/harness/function-tools.ts';
@@ -490,6 +491,7 @@ async function fitMouth(rig: Rig, ids: ReadonlySet<string>) {
     }
   }
   snapshot = await refineClosedLips({ ...rig, snapshot }, ids);
+  snapshot = authorFacialTonguePoses(snapshot);
   return { snapshot, result: { binding: binding.id, opening: mask.uuid, samples: edge.samples.length } };
 }
 
@@ -531,8 +533,9 @@ export function createFitFacialApertureTool(context: RigToolContext, id: FacialA
         const poses = Object.fromEntries(prepared.binding.axes[0].keys.map((open, i) => [open, prepared.binding.keyforms[i]]));
         return { snapshot: prepared.snapshot, result: { binding: id, poses } };
       }
-      if (!args.revision && hasFacialDraft(rig.snapshot, id)) {
-        throw Error('已有关键形。需要重新拟合时，请先检查 revision 并明确传入。');
+      if (!args.revision && (hasFacialDraft(rig.snapshot, id)
+        || (id === 'mouth-shape' && hasFacialDraft(rig.snapshot, 'mouth-tongue')))) {
+        throw Error('已有关键形（含 mouth-tongue）。需要重新拟合时，请先检查 revision 并明确传入。');
       }
       return id === 'mouth-shape' ? fitMouth(rig, ids) : fitEye(rig, id, ids, meeting);
     });

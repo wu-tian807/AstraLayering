@@ -42,7 +42,7 @@ const optionalSections = (prepared: boolean, nativeBody: boolean) => [
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
   ['workspace', 'agents', 'recovery', 'archive', 'node_modules'].includes(name) || name.startsWith('.')
-  || (name === 'observations' && path.startsWith('body-nine-axis/')));
+  || (name === 'observations' && (path.startsWith('body-nine-axis/') || path.startsWith('expressions/'))));
 const retiredOutlineDelivery = /^(?:clothing-)?part-layering\/step09_outline\/.+\/(?:geometry\.json|outline\.svg)$/;
 // Relative PNG paths named anywhere inside a delivered JSON document.
 const pngReferences = (value: unknown): string[] => typeof value === 'string'

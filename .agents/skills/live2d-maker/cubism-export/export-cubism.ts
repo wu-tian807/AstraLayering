@@ -11,6 +11,7 @@ import { readCubismSources, type Diagnostic } from './sources.ts';
 import { runCubismWasm, type Format } from './wasm-runner.ts';
 import { packCubismTextures } from './texture-atlas.ts';
 import type { Mode } from './poses.ts';
+import { registerRuntime } from '../expressions/export.ts';
 
 export type CubismOptions = { name: string; dir?: string; format: Format; deformerMode: Mode;
   keepNativeRanges?: boolean; allowLoss?: boolean; krita?: string };
@@ -136,6 +137,13 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
 
 async function encode(root: string, run: TaskRun, options: CubismOptions): Promise<Package> {
   const { sources, report } = await inspect(root, run, options);
+  if (options.format === 'cmo3' && sources.expressionsRuntime) {
+    // 编辑器工程保存模型本体；表情差分属于运行时产物。
+    report.diagnostics.push({ severity: 'loss', code: 'EXPRESSIONS_CMO3',
+      message: '表情差分只写入 moc3 运行包；cmo3 工程不包含 exp3 文件' });
+    report.hasLoss = true;
+    report.ok = false;
+  }
   if (report.hasBlocker || report.hasLoss && !options.allowLoss) throw new CubismPolicyError(report);
   const executable = options.krita || run.krita;
   if (!executable) throw Error('导出绘制图层需要 Krita，请在全局设置选择 Krita 或传入 --krita');
@@ -167,6 +175,13 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
     const groups = Array.isArray(metadata.Groups) ? metadata.Groups : [];
     groups.push(...standardParameterGroups(ir.model.parameters.map(item => item.runtime_id)));
     if (groups.length) metadata.Groups = groups;
+    // 表情差分随运行包注册；热键与本工作台配置写入扩展元数据。
+    if (sources.expressionsRuntime) {
+      registerRuntime(metadata, sources.expressionsRuntime);
+      for (const [path, document] of Object.entries(sources.expressionsRuntime.files)) {
+        files[path] = Buffer.from(JSON.stringify(document, null, 2));
+      }
+    }
     for (const texture of result.textures!) files[texture.package_path] = ir.pngs.get(texture.asset_id)!;
     const cdi = { Version: 3, Parameters: ir.model.parameters.map(item => ({ Id: item.runtime_id, Name: item.name, GroupId: '' })),
       ParameterGroups: [], Parts: ir.model.parts.map(item => ({ Id: item.runtime_id, Name: item.name })) };
@@ -210,7 +225,11 @@ async function encode(root: string, run: TaskRun, options: CubismOptions): Promi
         })),
         Hotkeys: [],
       };
-      files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vts, null, 2));
+      // 表情验收已合并既有映射；存在时使用合并结果，避免差分参数丢失。
+      const vtube = sources.expressionsRuntime?.vtube ?? vts;
+      files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(vtube, null, 2));
+    } else if (sources.expressionsRuntime?.vtube) {
+      files[options.name + '.vtube.json'] = Buffer.from(JSON.stringify(sources.expressionsRuntime.vtube, null, 2));
     }
     files[options.name + '.model3.json'] = Buffer.from(JSON.stringify(metadata, null, 2));
     return { files, bytes: zipSync(files, { level: 0 }), report: final };

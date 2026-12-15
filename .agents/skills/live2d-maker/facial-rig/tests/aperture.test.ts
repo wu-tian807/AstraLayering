@@ -6,13 +6,13 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
-import type { Bbox, StepSnapshot } from '../../shared/deformer/types.js';
+import type { Bbox, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { facialBindingsForStage, seedFacialRig } from '../../shared/facial-rig.ts';
 import { createEditFormTool } from '../../shared/tools/edit_form/index.ts';
 import { readRig, type RigToolContext } from '../../shared/tools/rig-context.ts';
 import { createFitFacialApertureTool } from '../aperture.ts';
 import { outerSpur, retractSpur, smileCorrection } from '../eye-shape.ts';
-import { rigGeometry } from '../../shared/deformer/mutate.js';
+import { rigGeometry, resolveGroup } from '../../shared/deformer/mutate.js';
 import { facialEditScope } from '../scope.ts';
 import { verifyFacialRig } from '../verify.ts';
 import { checkEyeContact, createFacialReview, facialMeasurements, highlightDiagnostics, rejectContactRegression } from '../visual-review.ts';
@@ -53,8 +53,7 @@ async function fixture(t: TestContext) {
   return { plans, ids, context: { ...context, upstream: base, ...facialEditScope(base, plans, ids) } };
 }
 
-test('brow review flags weak or reversed inner travel and accepts a readable angle change', async t => {
-  for (const distance of [2, -5, 5]) {
+test('brow review flags weak or reversed inner travel and accepts a readable angle change', async t => {  for (const distance of [2, -5, 5]) {
     const { context } = await fixture(t);
     const rig = await readRig(context);
     const plans = facialBindingsForStage('brows').filter(plan => plan.id === 'brow-l-angle');
@@ -264,4 +263,54 @@ test('visual gate rejects a translating lash gap and a wide closed opening that 
   const problems = await checkEyeContact(rig, plans[0], ids);
   assert.ok(problems.some(item => item.code === 'BLINK_LASH_GAP'));
   assert.ok(problems.some(item => item.code === 'BLINK_CLOSED_RESIDUAL'));
+});
+
+test('mouth fit requires revision when only a mouth-tongue draft exists', async t => {
+  const taskRoot = await mkdtemp(join(tmpdir(), 'facial-mouth-guard-'));
+  t.after(() => rm(taskRoot, { recursive: true, force: true }));
+  const stepDir = 'facial-rig/step06_mouth';
+  const layers: Record<string, { name: string; color: string; bbox: Bbox }> = {
+    'mouth-in': { name: 'mouth_interior', color: '#3a1418', bbox: [20, 30, 80, 60] },
+    'lip-u': { name: 'upper_lip', color: '#7a2634', bbox: [20, 26, 80, 36] },
+    'lip-l': { name: 'lower_lip', color: '#7a2634', bbox: [20, 52, 80, 64] },
+    'tongue-src': { name: 'face/mouth/tongue', color: '#d06672', bbox: [32, 36, 68, 54] },
+    'tongue-outer': { name: 'face/mouth/tongue_outer', color: '#d06672', bbox: [32, 56, 68, 74] },
+  };
+  const layerXML = Object.entries(layers).map(([id, layer]) =>
+    `<layer uuid="{${id}}" name="${layer.name}" nodetype="paintlayer"/>`).join('');
+  const xml = `<DOC><IMAGE width="100" height="80"><layers>${layerXML}</layers></IMAGE></DOC>`;
+  await mkdir(join(taskRoot, stepDir), { recursive: true });
+  await writeFile(join(taskRoot, stepDir, 'character.kra'), zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const context: RigToolContext = { taskRoot, stepDir, async exporter(_document, cache, entries) {
+    return Promise.all(entries.map(async ({ uuid }) => {
+      const { color, bbox } = layers[uuid];
+      const [left, top, right, bottom] = bbox;
+      const file = join(cache, `${uuid}.png`);
+      await sharp({ create: { width: right - left, height: bottom - top, channels: 4, background: color } }).png().toFile(file);
+      return { uuid, bbox, file };
+    }));
+  } };
+  const rig = await readRig(context);
+  const base: StepSnapshot = seedFacialRig(rig.snapshot);
+  const plan = facialBindingsForStage('mouth').find(item => item.id === 'mouth-tongue')!;
+  const binding = base.parameters.bindings.find(item => item.id === plan.id)!;
+  const slot = Object.entries(binding.keyforms).find(([, pose]) => pose !== 'rest')![0];
+  const pose = binding.keyforms[slot];
+  const group = resolveGroup(base.forms, binding.source);
+  const box = layers['tongue-src'].bbox;
+  const lattice: NodePoseForm = { cols: 1, rows: 1, points: [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]] };
+  base.forms.set(binding.source, { ...group, poses: {
+    ...group.poses,
+    [pose]: {
+      'tongue-src': { ...lattice, visible: false, opacity: 0 },
+      'tongue-outer': { ...lattice, visible: true, opacity: 1 },
+    },
+  } });
+  await saveStepSnapshot(taskRoot, stepDir, base);
+  const scope = { ...context, upstream: base, ...facialEditScope(base, [plan], new Set(['tongue-src', 'tongue-outer'])) };
+  const tool = createFitFacialApertureTool(scope, 'mouth-shape', new Set(Object.keys(layers)),
+    async () => ({ success: true, contentItems: [] }));
+  const before = (await readRig(context)).revision;
+  await assert.rejects(tool.execute({}, signal), /mouth-tongue|revision|已有关键形/);
+  assert.equal((await readRig(context)).revision, before);
 });

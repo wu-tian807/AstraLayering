@@ -79,7 +79,7 @@ function author(snapshot: StepSnapshot, source: string, pose: string, target: st
   return validateSnapshot({ ...snapshot, forms });
 }
 
-test('准备步骤写入 14 个参数与完整空绑定，重复执行保持幂等', () => {
+test('准备步骤写入 15 个参数与完整空绑定，重复执行保持幂等', () => {
   const seeded = seedFacialRig(baseSnapshot());
   assert.equal(seeded.parameters.parameters.length, facialParameterSpecs.length);
   assert.equal(seeded.parameters.bindings.length, facialBindingPlans.length);
@@ -148,7 +148,8 @@ test('嘴部六形齐全时通过，二维组合不再触发单轴近似告警',
   const report = verifyFacialRig(snapshot, 'mouth');
   assert.equal(report.bindings.length, 1);
   assert.equal(report.bindings[0].authored.length, 5);
-  assert.deepEqual(report.diagnostics, []);
+  assert.ok(report.diagnostics.some(item => item.severity === 'warning' && item.code === 'TONGUE_ASSET_MISSING'));
+  assert.equal(report.diagnostics.some(item => item.severity === 'error'), false);
 });
 
 test('已有口缝的原画保留中性开合，闭口另有形状', () => {

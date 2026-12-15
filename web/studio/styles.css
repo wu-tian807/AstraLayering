@@ -1337,3 +1337,7 @@ dialog select {
 .vtube-param-name { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
 .vtube-param-val { font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .vtube-param-meta { font-size: 11px; color: var(--muted); }
+.expression-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.expression-button { padding: 5px 9px; border-radius: 5px; font-size: 12px; }
+.expression-button[disabled] { opacity: .45; cursor: not-allowed; }
+.expression-button[aria-pressed="true"] { outline: 2px solid var(--accent, #2a8a78); }

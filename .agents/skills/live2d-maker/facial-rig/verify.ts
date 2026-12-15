@@ -1,7 +1,8 @@
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
 import { resolveGroup } from '../shared/deformer/mutate.js';
 import {
-  assertFacialContract, facialBindingsForStage, facialMouthRest, type FacialBindingPlan, type FacialRigStage,
+  assertFacialContract, facialBindingsForStage, facialMouthRest, facialTongueLayers,
+  type FacialBindingPlan, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import type { EvaluatedDrawable, NodePoseForm, StepSnapshot } from '../shared/deformer/types.js';
 import { openingLayers } from './preparation.ts';
@@ -111,6 +112,80 @@ function parametersFor(plan: FacialBindingPlan, tuple: readonly number[]): Recor
   return Object.fromEntries(plan.axes.map((axis, index) => [axis.parameterId, axis.keys[tuple[index]]]));
 }
 
+/** 把控制点统一展开为数值数组，兼容嵌套与扁平表示。 */
+function flatPoints(points: NodePoseForm['points']): readonly number[] {
+  if (!points?.length) return [];
+  return Array.isArray(points[0]) ? (points as number[][]).flat() : points as number[];
+}
+
+/**
+ * 检查原舌与外舌副本的联合形变、互补显隐和闭口复位。
+ * @param snapshot 当前累计快照
+ * @param plans 本轮需要验收的绑定
+ */
+function checkTongueDeformation(snapshot: StepSnapshot, plans: readonly FacialBindingPlan[],
+  getFrame: (params: Record<string, number>) => Frame): FacialDiagnostic[] {
+  const diagnostics: FacialDiagnostic[] = [];
+  if (!plans.some(plan => plan.stage === 'mouth')) return diagnostics;
+  const pair = facialTongueLayers(snapshot.layers);
+  if (!pair.source) return diagnostics;
+  if (!pair.outer) throw Error('缺少外舌副本，请重新运行 facial-rig/step02_clean-overlays 准备舌层。');
+  if (!plans.some(plan => plan.id === 'mouth-tongue')) {
+    diagnostics.push({ severity: 'warning', code: 'TONGUE_ASSET_MISSING', message: '缺少原舌素材，吐舌不可用' });
+    return diagnostics;
+  }
+  const inner = pair.source.uuid, outer = pair.outer.uuid;
+  for (const plan of plans.filter(item => item.stage === 'mouth')) {
+    const group = resolveGroup(snapshot.forms, plan.source);
+    for (const [pose, targets] of Object.entries(group.poses)) {
+      const a = targets[inner], b = targets[outer];
+      if (!a && !b) continue;
+      if (Boolean(a?.points) !== Boolean(b?.points)) {
+        throw Error(`嘴部姿势 ${pose} 需要同时为原舌与外舌提供同源几何`);
+      }
+      if (a?.points && b?.points) {
+        const left = flatPoints(a.points), right = flatPoints(b.points);
+        if (a.cols !== b.cols || a.rows !== b.rows || left.length !== right.length
+          || left.some((value, index) => Math.abs(value - right[index]) > 1e-4)) {
+          throw Error(`嘴部姿势 ${pose} 的原舌与外舌几何不一致`);
+        }
+      }
+      if (plan.id === 'mouth-tongue' && plan.poses.includes(pose)) {
+        if (!a?.points || !b?.points) throw Error(`吐舌姿势 ${pose} 需要同时制作原舌与外舌的同源几何`);
+        if (!(a.visible === false || a.opacity === 0)) throw Error(`吐舌姿势 ${pose} 必须隐藏口内原舌`);
+        if (b.visible !== true || b.opacity === 0) throw Error(`吐舌姿势 ${pose} 必须显示外舌副本`);
+      }
+    }
+  }
+  const framesEqual = (left: Frame, right: Frame, ids: readonly string[]) => ids.every(id => {
+    const a = left.get(id), b = right.get(id);
+    if (!a || !b) return !a && !b;
+    if (a.visible !== b.visible || Math.abs(a.opacity - b.opacity) > 1e-6
+      || a.positions.length !== b.positions.length) return false;
+    for (let i = 0; i < a.positions.length; i++) if (Math.abs(a.positions[i] - b.positions[i]) > 1e-4) return false;
+    return true;
+  });
+  const closedBase = getFrame({ ParamMouthOpenY: 0, ParamTongue: 0 });
+  const closedTongue = getFrame({ ParamMouthOpenY: 0, ParamTongue: 1 });
+  if (!framesEqual(closedBase, closedTongue, [inner, outer])) {
+    throw Error('吐舌在闭口时必须完全收回并恢复原口型');
+  }
+  const rest = facialMouthRest(snapshot);
+  const open = rest > 0 ? rest : 0.5;
+  const out = getFrame({ ParamMouthOpenY: open, ParamTongue: 1 });
+  const outInner = out.get(inner), outOuter = out.get(outer);
+  if (!outInner || !outOuter) throw Error('吐舌关键形缺少原舌或外舌副本');
+  if (outInner.visible || outInner.opacity > 1e-6) throw Error('吐舌时口内原舌应隐藏，避免与外舌双影');
+  if (!outOuter.visible || outOuter.opacity < 1 - 1e-6) throw Error('吐舌时外舌副本应完全显示');
+  if (outInner.positions.length !== outOuter.positions.length) throw Error('吐舌时原舌与外舌网格密度不一致');
+  for (let i = 0; i < outInner.positions.length; i++) {
+    if (Math.abs(outInner.positions[i] - outOuter.positions[i]) > 1e-4) {
+      throw Error('吐舌时原舌与外舌副本必须保持同源形变，避免舌根断开');
+    }
+  }
+  return diagnostics;
+}
+
 /**
  * 逐条绑定比较极值姿态与默认姿态，返回每个姿势的顶点位移。
  * @throws 当姿势缺少几何、目标为空或数值不收敛时
@@ -156,10 +231,17 @@ export function verifyFacialRig(snapshot: StepSnapshot, stage: FacialRigStage = 
   plans = facialBindingsForStage(stage, facialMouthRest(snapshot))): FacialRigReport {
   assertFacialContract(snapshot);
   const diagnostics: FacialDiagnostic[] = [];
-  const evaluator = plans.length ? createRigEvaluator(snapshot) : undefined;
+  const tongue = facialTongueLayers(snapshot.layers);
+  if (plans.some(plan => plan.stage === 'mouth') && !tongue.source) {
+    diagnostics.push({ severity: 'warning', code: 'TONGUE_ASSET_MISSING', message: '缺少原舌素材，吐舌不可用；普通五官可继续交付' });
+  }
+  // 缺少原舌时不要求吐舌联合关键形；存在原舌时必须完成并验收。
+  const effective = plans.filter(plan => plan.id !== 'mouth-tongue' || Boolean(tongue.source && tongue.outer));
+  const evaluator = effective.length ? createRigEvaluator(snapshot) : undefined;
   const getFrame = (params: Record<string, number>): Frame => evaluator ? frameAt(evaluator, params) : new Map();
   const rest = getFrame({});
-  const bindings = plans.map(plan => verifyBinding(snapshot, plan, rest, getFrame));
+  const bindings = effective.map(plan => verifyBinding(snapshot, plan, rest, getFrame));
+  if (evaluator) diagnostics.push(...checkTongueDeformation(snapshot, effective, getFrame));
   return {
     stage,
     parameters: snapshot.parameters.parameters

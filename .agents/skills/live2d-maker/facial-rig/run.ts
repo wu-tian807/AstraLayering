@@ -54,7 +54,7 @@ step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita age
 step03_preparation：继承 step02_clean-overlays 画稿与累计模型，写入五官参数与空绑定。
 step04_eyes：制作左右眼开合、视线 X/Y。
 step05_brows：制作左右眉高度、角度与形状。
-step06_mouth：制作嘴部开合 × 形状六形。
+step06_mouth：制作嘴部开合 × 形状六形，以及 ParamTongue 与开合的联合关键形（口内外舌同源形变与互补显隐）。
 step07_smile：制作左右笑眼。
 step08_verify：验收全部五官绑定并写入 validation.json。
 `;
@@ -308,7 +308,8 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const { upstream, draft, changed } = await inheritFacialSnapshot(task, step, stepPath(previous), config.stage, layerIds, step, materials);
     const knowledge = stepKnowledge('facial-rig', id);
     const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
-    const stagePlans = facialBindingsForStage(config.stage, facialMouthRest(upstream));
+    const stagePlans = facialBindingsForStage(config.stage, facialMouthRest(upstream))
+      .filter(plan => plan.id !== 'mouth-tongue' || Boolean(manifest.tongue));
     const wholeStep = facialEditScope(upstream, stagePlans, layerIds, config.stage === 'smile' ? layerIds : undefined);
     const rounds = knowledge.rounds('main');
     const multi = config.stage === 'eyes';
@@ -531,8 +532,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             ? '基础眼、眉、嘴部件齐全。'
             : `缺失基础部件（需按拆分先验补绘并摆入 KRA）：${manifest.audit.missing.map(item =>
               `${item.region}${item.side ? `/${item.side}` : ''}/${item.part}${item.replacedBySpecial ? '（被特殊符号替代）' : ''}`).join('、')}。`;
+          const tongueLine = manifest.tongue
+            ? `原舌 ${manifest.tongue.source} 与外舌副本 ${manifest.tongue.outer} 已登记，外舌默认隐藏并位于口腔蒙版外、下唇上方。`
+            : '未找到原舌素材，吐舌不可用；普通五官可继续制作。';
           await writeAtomic(join(stepDirectory(id), 'notes.md'),
-            `# 五官参数准备\n\n- 已继承 step02_clean-overlays 画稿与上游九轴快照，写入 14 个基础五官参数与空绑定，候选图层见 facial_parts_manifest.json。\n- 非基础特殊表情图案（已在 KRA 关掉默认开关，留待后续特殊表情篇）：${hiddenList}。\n- 基础五官完整性检查：${auditLine}\n`);
+            `# 五官参数准备\n\n- 已继承 step02_clean-overlays 画稿与上游九轴快照，写入 15 个基础五官参数（含 ParamTongue）与空绑定，候选图层见 facial_parts_manifest.json。\n- 非基础特殊表情图案（已在 KRA 关掉默认开关，留待后续特殊表情篇）：${hiddenList}。\n- 基础五官完整性检查：${auditLine}\n- 吐舌检查：${tongueLine}\n`);
           await checkDeliveries(task, stepPath(id), id);
           summary = 'facial-rig/step03_preparation 已完成：五官参数与空绑定';
         };
@@ -556,6 +560,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             const plans = facialBindingsForStage('all', facialMouthRest(snapshot));
             for (const plan of plans) {
               if (plan.id === 'eye-ball-y' || plan.id === 'eye-r-smile') continue;
+              if (plan.id === 'mouth-tongue' && !manifest.tongue) continue;
               const candidates = plan.stage === 'mouth' ? mouth : plan.stage === 'brows' ? manifest.groups.brow : eye;
               const side = plan.id === 'eye-l-open' ? 'left' : plan.id === 'eye-r-open' ? 'right' : undefined;
               const ids = new Set(candidates.filter(layer => !side || !layer.side || layer.side === side).map(layer => layer.uuid));
@@ -570,7 +575,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const errors = report.diagnostics.filter(item => item.severity === 'error');
           if (errors.length) throw Error(errors.map(item => item.message).join('\n'));
           await checkDeliveries(task, stepPath(id), id);
-          summary = 'facial-rig/step06_verify 已完成：五官验收记录';
+          summary = 'facial-rig/step08_verify 已完成：五官验收记录';
         };
       }
       const config = agentSteps[id];

@@ -13,7 +13,7 @@ export const FACE_PARAM_GROUPS = [
     id: 'brows', label: '眉毛',
     ids: ['ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm'],
   },
-  { id: 'mouth', label: '嘴部', ids: ['ParamMouthOpenY', 'ParamMouthForm'] },
+  { id: 'mouth', label: '嘴部', ids: ['ParamMouthOpenY', 'ParamMouthForm', 'ParamTongue'] },
 ];
 
 /** 完整五官参数集合，用于判断当前快照是否已准备五官。 */

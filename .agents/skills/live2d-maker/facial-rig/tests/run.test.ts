@@ -236,7 +236,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     const { snapshot } = await readFacialSnapshot(task, relative, document);
     const layer = snapshot.layers.find(item => item.uuid === 'eye-l-lid')!;
     const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (value, index) => value + (index % 2 ? shift : 0));
-    for (const plan of facialBindingsForStage(stage).filter(plan => !ids || ids.includes(plan.id))) {
+    for (const plan of facialBindingsForStage(stage).filter(plan => plan.id !== 'mouth-tongue' && (!ids || ids.includes(plan.id)))) {
       const group = resolveGroup(snapshot.forms, plan.source);
       const targetUuid = stage === 'brows' ? (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l')
         : stage === 'mouth' ? 'mouth-in'

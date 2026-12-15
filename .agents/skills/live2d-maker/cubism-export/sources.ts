@@ -21,6 +21,8 @@ import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 import { facialRigSteps } from '../shared/facial-rig.ts';
 import { currentFacialVerification, facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
 import { readInheritance } from '../facial-rig/inheritance.ts';
+import { readExpressionsRuntime, type ExpressionsRuntime } from '../expressions/export.ts';
+import { checkExpressionsUpstream } from '../expressions/upstream.ts';
 
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
 export type Shadow = { id: string; shadowLayerUuid: string; clipBaseLayerUuid?: string;
@@ -61,11 +63,11 @@ export async function readCubismSources(root: string, run: TaskRun) {
     }
   };
   let staleFacial = false;
+  let expressionsError: string | undefined;
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      if ((step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
-        || !await sourceFile(root, posix.join(step, '.completed'))) return false;
+      if (step !== 'facial-rig/step08_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
       const source = await facialSource(root);
       if (!source) {
         staleFacial = true;
@@ -93,6 +95,15 @@ export async function readCubismSources(root: string, run: TaskRun) {
       }
       staleFacial = !await currentFacialVerification(root, step);
       return !staleFacial;
+    }
+    if (step.startsWith('expressions/')) {
+      if (step !== 'expressions/step04_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
+      const checked = await checkExpressionsUpstream(root, { through: 'step04_verify' });
+      if (!checked.ok) {
+        expressionsError = checked.error;
+        return false;
+      }
+      return true;
     }
     return isOfficialNineAxisStep(root, step, run.sections);
   };
@@ -125,6 +136,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;
   const physics = rawPhysics ? validatePhysics(rawPhysics, head) : undefined;
   if (!rigStep && run.to === 'nine-axis' && (!head || !physics && !run.archive)) {
+    if (expressionsError) throw Error('表情差分上游已失效，已阻止导出：' + expressionsError);
     throw Error('头部九轴路线缺少已完成的九轴模型或物理产物');
   }
   if (rawCoupling && head) head.secondaryCoupling = validateHeadCouplingDocument(rawCoupling).secondaryCoupling;
@@ -148,6 +160,30 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const layers = kraLayers(xml);
   const rig = rigStep ? await loadStepSnapshot(root, rigStep, parseRigCatalog(xml, layers).layers, { canvas: [width, height] }) : undefined;
   const diagnostics: Diagnostic[] = [];
+  // 表情差分不属于 moc3 模型本身；验收通过后单独读取，供运行包注册。
+  let expressionsRuntime: ExpressionsRuntime | undefined;
+  if (await sourceFile(root, 'expressions/step04_verify/.completed')) {
+    if (rigStep === 'expressions/step04_verify' && rig) {
+      const runtime = await readExpressionsRuntime(root, rig);
+      expressionsRuntime = runtime.runtime;
+      if (!runtime.runtime && !runtime.diagnostics.some(item => item.severity === 'error')) {
+        diagnostics.push({ code: 'EXPRESSIONS_RUNTIME_MISSING', message: '表情差分运行目录不完整，请重新验收', severity: 'blocker' });
+      }
+      for (const item of runtime.diagnostics) {
+        // 缺少原舌只让吐舌不可用，其余表情按正常交付处理。
+        const tongueOnly = item.objectId === 'tongue-out'
+          && ['TONGUE_UNAVAILABLE', 'EXPRESSION_ASSET_MISSING', 'EXPRESSION_UNAVAILABLE'].includes(item.code);
+        const severity: Diagnostic['severity'] = item.severity === 'error' ? 'blocker'
+          : item.severity === 'warning' && !tongueOnly ? 'loss' : 'info';
+        diagnostics.push({ code: item.code, message: item.message, objectId: item.objectId, severity });
+      }
+    } else {
+      diagnostics.push({ code: 'EXPRESSIONS_SOURCE_STALE',
+        message: '表情差分快照与当前上游不匹配，请重新验收后再导出'
+          + (expressionsError ? '：' + expressionsError : ''),
+        severity: 'blocker' });
+    }
+  }
   const add = (code: string, message: string, objectId?: string, severity: Diagnostic['severity'] = 'loss') =>
     diagnostics.push({ code, message, objectId, severity });
   if (staleFacial) add('FACIAL_RIG_STALE', '五官验收对应的上游或快照已变化，当前选用最近正式九轴模型');
@@ -212,8 +248,10 @@ export async function readCubismSources(root: string, run: TaskRun) {
       add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id);
     }
   }
-  return { document, width, height, layers, head, body, physics, shadows, diagnostics, rig };
+  return { document, width, height, layers, head, body, physics, shadows, diagnostics, rig, expressionsRuntime };
 }
 
 type TaskSources = Awaited<ReturnType<typeof readCubismSources>>;
-export type Sources = Omit<TaskSources, 'rig'> & { rig?: TaskSources['rig'] };
+export type Sources = Omit<TaskSources, 'rig' | 'expressionsRuntime'> & {
+  rig?: TaskSources['rig']; expressionsRuntime?: TaskSources['expressionsRuntime'];
+};
