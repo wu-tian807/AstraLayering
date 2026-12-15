@@ -181,7 +181,7 @@ test('the shipped WASM encodes and reads both formats with editable mesh and Ble
     }],
   };
   for (const format of ['cmo3', 'moc3'] as const) {
-    const packed = await runCubismWasm({ operation: 'encode', name: 'case', format, model, allowLoss: false }, [png]);
+    const packed = await runCubismWasm({ operation: 'encode', name: 'case', format, model }, [png]);
     assert.equal(packed.bytes.toString('ascii', 0, 4), format === 'cmo3' ? 'CAFF' : 'MOC3');
     if (format === 'moc3') {
       // The second section offset after the 64-byte header points to CanvasInfo.
@@ -191,7 +191,7 @@ test('the shipped WASM encodes and reads both formats with editable mesh and Ble
       assert.equal(packed.bytes.readFloatLE(canvas + 16), model.height);
     }
     const decoded = await runCubismWasm<{ meshes: number; parameters: number; blendShapes?: number }>(
-      { operation: 'roundtrip', name: '', format, allowLoss: false }, [packed.bytes]);
+      { operation: 'roundtrip', name: '', format }, [packed.bytes]);
     assert.equal(decoded.meshes, 1);
     assert.equal(decoded.parameters, 2);
     if (format === 'cmo3') assert.equal(decoded.blendShapes, 1);
@@ -213,7 +213,6 @@ test('physics export converts gravity to Y-up, derives radian-normalized scale, 
     operation: 'inspect',
     format: 'cmo3',
     name: 'physics-check',
-    allowLoss: false,
     model: {
       id: randomUUID(),
       width: 128,
@@ -381,9 +380,9 @@ test('deformer modes (bake vs fit) and parameter range options encode and roundt
   };
 
   for (const format of ['cmo3', 'moc3'] as const) {
-    const packed = await runCubismWasm({ operation: 'encode', name: 'fit-case', format, model, allowLoss: true }, [png]);
+    const packed = await runCubismWasm({ operation: 'encode', name: 'fit-case', format, model }, [png]);
     const stats = await runCubismWasm<{ deformers: number; warps?: number; meshes: number }>(
-      { operation: 'roundtrip', name: '', format, allowLoss: false }, [packed.bytes]);
+      { operation: 'roundtrip', name: '', format }, [packed.bytes]);
     assert.equal(stats.meshes, 1);
     assert.ok(stats.deformers >= 2);
     if (format === 'moc3') assert.ok((stats.warps ?? 0) >= 1);
@@ -476,9 +475,9 @@ test('4K atlas with 60 2-axis meshes and BlendShape morphs encodes cleanly in WA
     meshes,
   };
   for (const format of ['cmo3', 'moc3'] as const) {
-    const encoded = await runCubismWasm({ operation: 'encode', name: 'stress-4k', format, model, allowLoss: false }, [atlas]);
+    const encoded = await runCubismWasm({ operation: 'encode', name: 'stress-4k', format, model }, [atlas]);
     const stats = await runCubismWasm<{ meshes: number; parameters: number; blendShapes?: number }>(
-      { operation: 'roundtrip', name: '', format, allowLoss: false }, [encoded.bytes]);
+      { operation: 'roundtrip', name: '', format }, [encoded.bytes]);
     assert.equal(stats.meshes, 60);
     assert.equal(stats.parameters, 3);
     if (format === 'cmo3') assert.equal(stats.blendShapes, 60);
@@ -544,7 +543,7 @@ test('mask-only groups drop both their Part and orphan group mask without blocki
   assert.equal(ir.model.offscreens.length, 0);
   assert.deepEqual(ir.model.meshes.map(m => m.name), ['OuterPaint']);
   const inspected = await runCubismWasm({
-    operation: 'inspect', format: 'cmo3', name: 'mask-only-check', allowLoss: true, model: ir.model,
+    operation: 'inspect', format: 'cmo3', name: 'mask-only-check', model: ir.model,
   });
   assert.equal(inspected.diagnostics?.some(d => d.severity === 'blocker'), false);
 });

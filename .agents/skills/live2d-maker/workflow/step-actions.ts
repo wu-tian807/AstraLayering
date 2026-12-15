@@ -13,7 +13,7 @@ import { clothingPreparationStep, partSteps, standardReferenceSteps, stepNeedsRe
 import { readClothingDecision } from '../shared/part/dressup.ts';
 import { sectionIds, type SectionId } from '../shared/paths.ts';
 import { migrateHairDirectory } from '../nine-axis/hair-migration.ts';
-import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headModels, headModelSteps, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
+import { headHairStep, legacyHairStep, legacyHeadArtifacts, legacyHeadSteps, headModels, headModelSteps, headVtubeStep, headPhysicsStep, headRollStep, nineAxisProgressSteps, nineAxisBranchSteps, nineAxisPitchSteps } from '../shared/nine-axis.ts';
 import { acquireTaskLock, directoryFor, readRun, sectionId, selectedSections, taskRoute, type TaskOptions } from './state.ts';
 
 // Step recovery, for one step (CLI --section/--step) or for every step still
@@ -251,8 +251,8 @@ async function actOnStep(root: string, section: SectionId, step: string, action:
   for (const path of outputs) await rm(path, { force: true });
   if (section === 'nine-axis') {
     // Invalidate the tail belonging to the selected generation only.
-    const tail = [headRollStep, headPhysicsStep] as const;
-    const historical = ['step10_head-angle-xy', ...tail.map(id => legacyHeadSteps[id])];
+    const tail = [headPhysicsStep, headVtubeStep] as const;
+    const historical = ['step10_head-angle-xy', legacyHeadSteps[headRollStep], legacyHeadSteps[headPhysicsStep]];
     const order: readonly string[] = historical.includes(step) ? historical : tail;
     const index = order.indexOf(step);
     if (index >= 0) for (const id of order.slice(index + 1)) {
@@ -316,7 +316,7 @@ async function reopenStage(root: string): Promise<void> {
 // sessions.json entry. A retried step drops the ones whose output went to that step,
 // so its new agent does not find and repeat the earlier attempts. Attempts with no
 // recorded output directory are kept: their step is unknown.
-async function clearAgentAttempts(root: string, stepDirectory: string): Promise<number> {
+export async function clearAgentAttempts(root: string, stepDirectory: string): Promise<number> {
   const agents = join(root, 'agents'), taskRoot = taskRootOf(root);
   const inside = (directory: string, path: unknown) => {
     if (typeof path !== 'string') return false;

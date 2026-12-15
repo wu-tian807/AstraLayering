@@ -8,7 +8,8 @@ const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const defaults = { ParamAngleX: [-30, 0, 30], ParamAngleY: [-25, 0, 25], ParamAngleZ: [-15, 0, 15] };
 export const jointChannel = Symbol('unscaled pendulum angles');
 export const verticalChannel = Symbol('built-in vertical spring');
-export const squashChannel = Symbol('built-in jelly squash');
+export const squashChannel = Symbol('built-in squash');
+export const CUSHION_ANGLE = 15;
 const DEFAULT_JELLY_FIXED_RATIO = 0.18;
 const DEFAULT_SWAY_FLARE = 1.8;
 const ROTATIONAL_INERTIA = 0.45;
@@ -95,6 +96,16 @@ export function validatePhysics(physicsDoc, nineAxisDoc) {
       require(object(p) && string(p.partId) && bool(p.followShadows), label);
       const part = parts?.get(p.partId);
       if (parts) require(part && part.material !== 'transparent' && part.role !== 'mask' && !part.shadow, `${label}.partId (${p.partId})`);
+      if (p.type === 'cushion') {
+        require(point(p.center), `${label}.center`);
+        require(point(p.radius) && p.radius.every(v => v > 0), `${label}.radius`);
+        require(optional(p.rotation, Number.isFinite), `${label}.rotation`);
+        require(optional(p.amplitude, a => point(a) && a.every(v => v >= 0)), `${label}.amplitude`);
+        require(optional(p.squash, v => number(v, 0, Infinity)), `${label}.squash`);
+        return { type: p.type, partId: p.partId, maxAngle: CUSHION_ANGLE, center: [...p.center], radius: [...p.radius],
+          rotation: p.rotation ?? 0, amplitude: p.amplitude ? [...p.amplitude] : p.radius.map(v => v * .1),
+          squash: p.squash ?? .1, followShadows: p.followShadows ?? true };
+      }
       require(p.type === 'sway' || p.type === 'rigid' || p.type === 'jelly', `${label}.type`);
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       require((p.outputX === undefined || first) && optional(p.outputY, ref => resolvePhysicsOutput(groups, g, ref)) &&
@@ -231,10 +242,10 @@ export class PhysicsSimulation {
         zeta: 0.28 + 0.50 * (1 - link.mobility),
       }));
       const hasVertical = group.primitives.some(p => !p.outputY && (p.verticalAmplitude ?? 0) > 0);
-      const hasJelly = group.primitives.some(p => p.type === 'jelly');
+      const hasShape = group.primitives.some(p => p.type === 'jelly' || p.type === 'cushion');
       return { group, gravity, wind, rest, restAngle: Math.atan2(-rest[0], rest[1]), used: this.rig?.usedChannels.get(group.id),
-        firstLength: p0.length, springSpecs, hasVertical: hasVertical || hasJelly, hasJelly, prevAngle: 0,
-        verticals: springSpecs.map(() => ({ p: 0, v: 0 })), jellyShape: { p: 0, v: 0 },
+        firstLength: p0.length, springSpecs, hasVertical: hasVertical || hasShape, hasShape, prevAngle: 0,
+        verticals: springSpecs.map(() => ({ p: 0, v: 0 })), shapeSpring: { p: 0, v: 0 },
         verticalSignals: springSpecs.map(() => 0), verticalSignal: 0, squashSignal: 0,
         particles: [{ span: 0, vx: 0, vy: 0 }, ...group.pendulum.map((p, idx) => ({
         length: p.length, span: span += p.length,
@@ -260,7 +271,7 @@ export class PhysicsSimulation {
       state.prevAngle = state.input.angle;
       state.peak = Object.create(null);
       for (const v of state.verticals) { v.p = state.input.springY; v.v = 0; }
-      state.jellyShape = { p: 0, v: 0 };
+      state.shapeSpring = { p: 0, v: 0 };
       state.verticalSignals.fill(0);
       state.verticalSignal = 0;
       state.squashSignal = 0;
@@ -274,7 +285,7 @@ export class PhysicsSimulation {
       state.peak = Object.create(null);
       for (const p of state.particles) p.vx = p.vy = 0;
       for (const v of state.verticals) v.v = 0;
-      state.jellyShape.v = 0;
+      state.shapeSpring.v = 0;
     }
     this.updateOutputs();
   }
@@ -369,26 +380,26 @@ export class PhysicsSimulation {
       }
       state.verticalSignal = 0;
     }
-    if (state.hasJelly) {
+    if (state.hasShape) {
       const p1 = chain[1], p0 = chain[0];
       const gravityAngle = Math.atan2(-gx, gy);
       const dynamicSwing = state.settledDirection ? 0 : wrapAngle(Math.atan2(p0.x - p1.x, p1.y - p0.y) - gravityAngle);
       const lateralDrive = Math.tanh(Math.abs(dynamicSwing) * 2.4);
       const spec0 = state.springSpecs[0];
-      // Secondary shape stage lags primary vertical & lateral motion (05-chest-jelly.md).
+      // Shape recovery lags both vertical and lateral motion.
       const shapeTarget = state.verticalSignals[0] * 0.95 + lateralDrive * 0.5;
-      stepDampedSpring(state.jellyShape, shapeTarget, spec0.omega * 0.9, spec0.zeta * 0.72, dt);
-      if (Math.abs(state.jellyShape.p) <= 1e-4 && Math.abs(state.jellyShape.v) <= 1e-3 && Math.abs(shapeTarget) <= 1e-4) {
-        state.jellyShape.p = 0;
-        state.jellyShape.v = 0;
+      stepDampedSpring(state.shapeSpring, shapeTarget, spec0.omega * 0.9, spec0.zeta * 0.72, dt);
+      if (Math.abs(state.shapeSpring.p) <= 1e-4 && Math.abs(state.shapeSpring.v) <= 1e-3 && Math.abs(shapeTarget) <= 1e-4) {
+        state.shapeSpring.p = 0;
+        state.shapeSpring.v = 0;
         state.squashSignal = 0;
       } else {
-        state.squashSignal = Math.tanh(state.jellyShape.p * 1.3);
+        state.squashSignal = Math.tanh(state.shapeSpring.p * 1.3);
         springMoving = true;
       }
     } else {
-      state.jellyShape.p = 0;
-      state.jellyShape.v = 0;
+      state.shapeSpring.p = 0;
+      state.shapeSpring.v = 0;
       state.squashSignal = 0;
     }
     return pendulumMoving || springMoving;
@@ -431,11 +442,11 @@ export class PhysicsSimulation {
   }
   evaluator() { return this.frame; }
   snapshot() {
-    const groups = this.states.map(({ group, particles, angles, outputs, peak, verticalSignal, squashSignal, hasVertical, hasJelly }) => ({
+    const groups = this.states.map(({ group, particles, angles, outputs, peak, verticalSignal, squashSignal, hasVertical, hasShape }) => ({
       id: group.id, nodes: particles.map(({ x, y }) => [x, y]), angles: angles.map(angle => angle / rad),
       outputs: { ...outputs }, maxOutputPercent: { ...peak },
       ...(hasVertical ? { vertical: verticalSignal } : {}),
-      ...(hasJelly ? { squash: squashSignal } : {}),
+      ...(hasShape ? { squash: squashSignal } : {}),
     }));
     return { fps: this.document.fps, settled: !this.active, groups };
   }
@@ -450,6 +461,7 @@ function boundsAlong([x0, y0, x1, y1], [ox, oy], [dx, dy]) {
 
 function poseBinding(binding, deform) {
   const { part, primitive: p } = binding;
+  if (p.type === 'cushion') return { origin: p.center };
   if (p.type === 'rigid') return { origin: deform(part, new Float32Array(p.anchor)) };
   if (p.type === 'jelly') {
     const [ox, oy] = p.anchor, [x0, y0, x1, y1] = part.bbox;
@@ -462,9 +474,8 @@ function poseBinding(binding, deform) {
   const line = Array.isArray(p.anchor[0]) ? p.anchor : null;
   const origin = line ? line[0] : p.anchor;
   const axis = p.direction;
-  const [start, end] = boundsAlong(part.bbox, origin, axis);
+  const { start, end, v0, v1 } = binding.span;
   const side = [-axis[1], axis[0]];
-  const [v0, v1] = boundsAlong(part.bbox, origin, side);
   const posed = deform(part, new Float32Array([...origin, ...expandPoint(origin, axis, Math.max(1, (end - start) / 4)),
     ...expandPoint(origin, axis, end), ...expandPoint(origin, side, v0), ...expandPoint(origin, side, v1), ...(line ? line[1] : [])]));
   const [x, y, px, py, ex, ey, ax, ay, bx, by, lx, ly] = posed;
@@ -486,6 +497,29 @@ function collectChannels(keys, channels) {
   }
 }
 
+// A continuous attachment (e.g. sleeve, cuff and hand) has one longitudinal
+// coordinate system. Project each rest box before taking the union so a
+// diagonal chain doesn't acquire the empty corners of a combined box.
+function swaySpan(spans, p, bbox, flare) {
+  const key = JSON.stringify([p.anchor, p.direction, p.fixedRatio, p.segments, p.ends,
+    p.response, p.maxAngle, p.verticalAmplitude, flare, p.outputX, p.outputY]);
+  const origin = Array.isArray(p.anchor[0]) ? p.anchor[0] : p.anchor;
+  const [dx, dy] = p.direction;
+  const [start, end] = boundsAlong(bbox, origin, p.direction);
+  const [v0, v1] = boundsAlong(bbox, origin, [-dy, dx]);
+  const span = spans.get(key);
+  if (!span) {
+    const first = { start, end, v0, v1 };
+    spans.set(key, first);
+    return first;
+  }
+  span.start = Math.min(start, span.start);
+  span.end = Math.max(end, span.end);
+  span.v0 = Math.min(v0, span.v0);
+  span.v1 = Math.max(v1, span.v1);
+  return span;
+}
+
 function createRig(doc, physicsDoc) {
   const parts = new Map(doc.parts.map(p => [p.id, p])), direct = new Map(), inherited = new Map();
   const groups = physicsDoc.groups, usedChannels = new Map();
@@ -497,6 +531,7 @@ function createRig(doc, physicsDoc) {
   };
   for (const g of groups) {
     if (!g.enabled) continue;
+    const spans = new Map();
     for (const p of g.primitives) {
       const first = resolvePhysicsOutput(groups, g, p.outputX);
       const source = first?.group ?? g;
@@ -508,8 +543,8 @@ function createRig(doc, physicsDoc) {
       });
       const vertical = resolvePhysicsOutput(groups, g, p.outputY);
       const lift = vertical ? (vertical.group.enabled ? { group: vertical.group.id, id: vertical.output.id } : undefined)
-        : (p.verticalAmplitude ? { group: g.id, id: verticalChannel } : undefined);
-      const squash = p.type === 'jelly' && p.squash ? { group: g.id, id: squashChannel } : undefined;
+        : (p.type === 'cushion' || p.verticalAmplitude ? { group: g.id, id: verticalChannel } : undefined);
+      const squash = (p.type === 'jelly' || p.type === 'cushion') && p.squash ? { group: g.id, id: squashChannel } : undefined;
       collectChannels(usedChannels, [...channels, lift, squash]);
       // Infer structural Y-bloom mode for sway primitives using headSpan-relative thresholds
       // so behavior stays identical from 1K to 4K canvases.
@@ -520,7 +555,7 @@ function createRig(doc, physicsDoc) {
         if (line) {
           const minX = Math.min(line[0][0], line[1][0]), maxX = Math.max(line[0][0], line[1][0]);
           const width = maxX - minX, midX = (minX + maxX) * 0.5;
-          if (width >= headSpan * 0.18 && minX < headCenterX && maxX > headCenterX) bloomMode = 'fan';
+          if (midX === headCenterX || (width >= headSpan * 0.18 && minX < headCenterX && maxX > headCenterX)) bloomMode = 'fan';
           else {
             bloomMode = 'outward';
             outwardV = -Math.sign(midX - headCenterX) * Math.sign(p.direction[1] || 1);
@@ -534,6 +569,7 @@ function createRig(doc, physicsDoc) {
         }
       }
       const binding = { part: parts.get(p.partId), group: g.id, primitive: p, channels, lift, squash, flare, bloomMode, outwardV };
+      if (p.type === 'sway') binding.span = swaySpan(spans, p, binding.part.bbox, flare);
       if (!direct.has(p.partId)) direct.set(p.partId, []);
       direct.get(p.partId).push(binding);
       if (p.followShadows) for (const part of doc.parts) if (part.shadow?.casters.includes(p.partId)) add(part.id, binding);
@@ -552,47 +588,59 @@ function posedBinding(rig, deform, binding) {
 function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', outwardV = 0) {
   const { origin: [ox, oy], dx, dy, end, rootSlope, rootWidth, line, halfWidth } = pose;
   const count = angles.length, n = 24 * count;
-  const amp = Math.max(1e-6, p.verticalAmplitude ?? 0);
-  // Dimensionless C-infinity asymmetric bloom gain on normalized lift u in [-1, 1]:
-  // resolution-invariant from 1K to 4K canvases, zero derivative kink across u = 0.
-  const smoothNorm = u => -u * (0.78 + 0.22 * Math.tanh(-u * 2.5));
-  // For left/right locks ('outward'), express structural Y-bloom as an arc-length-preserving
-  // outward bend angle rather than shearing the strand sideways.
-  const effectiveAngles = (flare > 0 && bloomMode === 'outward' && outwardV && p.verticalAmplitude > 0)
-    ? angles.map((angle, idx) => {
-        const segLift = lifts[Math.min(lifts.length - 1, idx)] ?? 0;
-        if (!segLift) return angle;
-        const limit = p.maxAngle * rad;
-        const u = clamp(segLift / amp, -1, 1);
-        // outwardV (+1 = canvas-left, -1 = canvas-right); positive sway angle bends toward +v (left).
-        const flareAngle = outwardV * smoothNorm(u) * flare * 0.05;
-        return clamp(angle + flareAngle, -limit, limit);
-      })
-    : angles;
-  const span = i => p.ends ? p.ends[i] - (p.ends[i - 1] ?? 0) : 1 / count;
-  const turns = effectiveAngles.map((angle, i) => Math.abs(angle - (effectiveAngles[i - 1] ?? 0)));
-  const maxCurvature = p.ends ? 1.5 * Math.max(...turns.map((turn, i) => turn / span(i))) : 1.5 * count * Math.max(...turns);
-  // Wide curtains preserve their lateral offset. On narrow point-anchored
-  // strands, limit how much of the tangent rotation the cross-section takes.
-  const sectionTurn = line ? 0 : Math.min(1, Math.max(1, end) * (1 - p.fixedRatio) / (2 * halfWidth * maxCurvature));
-  const interp = (values, t) => {
-    const c = values.length;
-    if (c === 1) return values[0] * smooth(t);
-    const i = p.ends ? p.ends.findIndex(end => t <= end) : Math.min(c - 1, Math.floor(t * c));
-    const a = i === 0 ? 0 : values[i - 1];
-    return a + (values[i] - a) * smooth(p.ends ? (t - (p.ends[i - 1] ?? 0)) / span(i) : t * c - i);
+  const amp = p.verticalAmplitude ?? 0;
+  const bloom = flare > 0 && amp > 0 && lifts.some(Boolean);
+  const fan = bloom && bloomMode === 'fan';
+  const vCenter = line ? rootWidth / 2 : 0;
+  const vSpan = Math.max(1, line ? Math.abs(rootWidth) / 2 : halfWidth);
+  const freeSpan = Math.max(1, end - vCenter * rootSlope) * (1 - p.fixedRatio);
+  const lastStart = p.ends?.[count - 2] ?? (count - 1) / count;
+  const interpolate = (values, t, swing = false) => {
+    if (values.length === 1) return values[0] * smooth(swing ? t * (2 - t) : t);
+    const i = p.ends ? p.ends.findIndex(stop => t <= stop) : Math.min(count - 1, Math.floor(t * count));
+    const start = p.ends?.[i - 1] ?? i / count;
+    const f = (t - start) / ((p.ends?.[i] ?? (i + 1) / count) - start);
+    const prev = values[i - 1] ?? 0;
+    // Carry the joint's turn through the strand earlier, still tangent at
+    // both ends. A short lock gets useful travel without clipping its output.
+    return prev + (values[i] - prev) * smooth(swing ? f * (2 - f) : f);
   };
-  const angleAt = t => interp(effectiveAngles, t);
-  const liftAt = t => interp(lifts, t);
-  // Arc length in units of the free portion of the strand.
-  const along = new Float64Array(n + 1), side = new Float64Array(n + 1);
-  for (let i = 1; i <= n; i++) {
-    const a = angleAt((i - .5) / n);
-    along[i] = along[i - 1] + Math.cos(a) / n;
-    side[i] = side[i - 1] + Math.sin(a) / n;
+
+  // Convert projected rise into bend, using 1 - cos(theta) ~ theta² / 2.
+  // Use each segment's delayed lift, opening farther than on the return.
+  // A curtain can contract only into the space available on its own side.
+  const strength = flare * Math.sqrt(2 * amp / freeSpan);
+  const swing = [], bend = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    swing.push(interpolate(angles, t, true));
+    if (!bloom) { bend.push(0); continue; }
+    const rise = -interpolate(lifts, t) / amp;
+    const curl = smooth(Math.max(0, (t - lastStart) / (1 - lastStart)));
+    const turn = strength * rise * (.68 + .32 * Math.tanh(2 * rise)) * (.6 + .55 * curl);
+    const limit = fan ? Math.min(1.1, (turn < 0 ? .38 : .95) * vSpan / freeSpan) : 1.1;
+    bend.push(limit * Math.tanh(turn / limit));
   }
-  const vCenter = line ? rootWidth * 0.5 : 0;
-  const vSpan = Math.max(1, line ? Math.abs(rootWidth) * 0.5 : halfWidth);
+
+  // Integrate unit tangents, including the final curl. A pure horizontal
+  // swing already lifts the tip through its shorter vertical projection.
+  const arcs = new Map();
+  function arcAt(across) {
+    if (arcs.has(across)) return arcs.get(across);
+    const theta = swing.map((a, i) => a + across * bend[i]);
+    const along = new Float64Array(n + 1), side = new Float64Array(n + 1);
+    let curvature = 0;
+    for (let i = 1; i <= n; i++) {
+      const mid = (theta[i - 1] + theta[i]) / 2;
+      along[i] = along[i - 1] + Math.cos(mid) / n;
+      side[i] = side[i - 1] + Math.sin(mid) / n;
+      curvature = Math.max(curvature, n * Math.abs(theta[i] - theta[i - 1]));
+    }
+    const section = line || bloomMode === 'fan' ? 0 : Math.min(1, freeSpan / Math.max(1e-6, 2 * halfWidth * curvature));
+    const arc = { theta, along, side, section };
+    arcs.set(across, arc);
+    return arc;
+  }
   return (x, y, out, i) => {
     const ax = x - ox, ay = y - oy;
     const u = ax * dx + ay * dy, v = -ax * dy + ay * dx;
@@ -601,23 +649,18 @@ function swayTransform(p, pose, angles, lifts, flare = 0, bloomMode = 'none', ou
     if (u <= fixed) return;
     const free = length * (1 - p.fixedRatio), progress = (u - fixed) / free;
     const t = Math.min(1, progress), k = Math.min(n - 1, Math.floor(t * n));
-    const fractional = t - k / n, mid = angleAt(k / n + fractional / 2);
-    const a = angleAt(t), cos = Math.cos(a), sin = Math.sin(a);
-    const tangent = fractional * Math.cos(mid) + (progress - t) * cos;
-    const normal = fractional * Math.sin(mid) + (progress - t) * sin;
-    const sectionAngle = a * sectionTurn;
-    const localLift = liftAt(t);
-    let movedU = fixed + free * (along[k] + tangent) - v * Math.sin(sectionAngle);
-    let movedV = free * (side[k] + normal) + v * Math.cos(sectionAngle);
-    // For wide centered curtains ('fan'), apply a subtle, smooth lateral airy puff
-    // proportional to verticalAmplitude without ballooning the inner hair texture.
-    if (flare > 0 && bloomMode === 'fan' && localLift && p.verticalAmplitude > 0) {
-      const bloom = smoothNorm(clamp(localLift / amp, -1, 1)) * amp * flare * 0.42;
-      const vNorm = clamp((v - vCenter) / vSpan, -1, 1);
-      movedV += Math.sin(vNorm * Math.PI * 0.5) * bloom * smooth(t);
-    }
+    const across = fan ? clamp((v - vCenter) / vSpan, -1, 1) : outwardV;
+    const { theta, along, side, section } = arcAt(across);
+    const a = theta[k] + (theta[k + 1] - theta[k]) * (t * n - k);
+    const mid = (theta[k] + theta[k + 1]) / 2;
+    const tangent = (t - k / n) * Math.cos(mid) + (progress - t) * Math.cos(a);
+    const normal = (t - k / n) * Math.sin(mid) + (progress - t) * Math.sin(a);
+    const movedU = fixed + free * (along[k] + tangent) - v * Math.sin(a * section);
+    const movedV = free * (side[k] + normal) + v * Math.cos(a * section);
     out[i] = ox + dx * movedU - dy * movedV;
-    out[i + 1] = oy + dy * movedU + dx * movedV + localLift;
+    out[i + 1] = oy + dy * movedU + dx * movedV;
+    // Explicit non-flaring translations keep their authored canvas units.
+    if (!flare) out[i + 1] += interpolate(lifts, t);
   };
 }
 
@@ -668,7 +711,7 @@ function primitiveState(binding, outputs) {
     if (p.type === 'jelly') return limit > 0 ? limit * Math.tanh(direction / limit) : 0;
     return clamp(direction, -limit, limit);
   });
-  const amp = p.verticalAmplitude ?? 0;
+  const amp = p.type === 'cushion' ? p.amplitude[1] : (p.verticalAmplitude ?? 0);
   let lifts;
   if (binding.lift?.id === verticalChannel) {
     const raw = outputs.get(binding.lift.group)?.[verticalChannel];
@@ -684,14 +727,34 @@ function primitiveState(binding, outputs) {
     lifts = [v];
   }
   const lift = lifts.at(-1) ?? 0;
-  const squash = p.type === 'jelly' ? read(binding.squash) * p.squash : 0;
+  const squash = binding.squash ? read(binding.squash) * p.squash : 0;
   return { angles, lifts, lift, squash };
+}
+
+// All pads sample the same canvas point. Only the footprint and anisotropic
+// stretch rotate with the ellipse; inertia follows the canvas axes.
+function cushionTransform(p, angle, lift, squash) {
+  const [cx, cy] = p.center, [rx, ry] = p.radius;
+  const c = Math.cos(p.rotation * rad), s = Math.sin(p.rotation * rad);
+  const side = p.amplitude[0] * angle / (CUSHION_ANGLE * rad);
+  return (x, y, out, i) => {
+    const dx = x - cx, dy = y - cy;
+    const u = c * dx + s * dy, v = c * dy - s * dx;
+    const r = Math.hypot(u / rx, v / ry);
+    if (r >= 1) return;
+    const w = .5 * (1 + Math.cos(Math.PI * r));
+    // Reciprocal stretches preserve area at the core and fade to identity.
+    const du = u * Math.expm1(w * squash), dv = v * Math.expm1(-w * squash);
+    out[i] += side * w + c * du - s * dv;
+    out[i + 1] += lift * w + s * du + c * dv;
+  };
 }
 
 function primitiveTransform(binding, pose, outputs) {
   const { angles, lifts, lift, squash } = primitiveState(binding, outputs);
   if (lift || lifts.some(Boolean) || squash || angles.some(Boolean)) {
     const p = binding.primitive;
+    if (p.type === 'cushion') return cushionTransform(p, angles[0], lift, squash);
     if (p.type === 'rigid') return rigidTransform(pose.origin, angles[0], lift);
     if (p.type === 'jelly') return jellyTransform(p, pose, angles[0], lift, squash);
     return swayTransform(p, pose, angles, lifts, binding.flare, binding.bloomMode, binding.outwardV);
@@ -702,16 +765,16 @@ function createFrame(rig, outputs) {
   const frames = new WeakMap();
   const bindings = (id, casterId) => {
     const direct = rig.direct.get(casterId ?? id);
-    if (direct && !casterId) return direct;
+    if (!casterId) return direct ?? rig.inherited.get(id);
     const following = direct?.filter(b => b.primitive.followShadows);
-    return following?.length ? following : rig.inherited.get(id);
+    return following?.length ? following : undefined;
   };
   return {
     affects: (id, casterId) => !!bindings(id, casterId),
     states: () => [...rig.direct.values()].flat().map(b => {
       const { angles, lift, squash } = primitiveState(b, outputs);
       return { partId: b.part.id, groupId: b.group, angles: angles.map(angle => angle / rad), lift,
-        ...(b.primitive.type === 'jelly' ? { squash } : {}) };
+        ...(b.primitive.type === 'jelly' || b.primitive.type === 'cushion' ? { squash } : {}) };
     }),
     anchors: (deform, guides = false) => [...rig.direct.values()].flat().map(b => {
       const pose = posedBinding(rig, deform, b);
@@ -736,18 +799,20 @@ function createFrame(rig, outputs) {
       if (!list) return points;
       let transforms = frames.get(deform);
       if (!transforms) { transforms = new Map(); frames.set(deform, transforms); }
-      let result = points;
+      const rest = out === points ? points.slice() : points;
+      let result;
       for (const b of list) {
         if (!transforms.has(b)) transforms.set(b, primitiveTransform(b, posedBinding(rig, deform, b), outputs));
         const transform = transforms.get(b);
         if (!transform) continue;
-        if (result === points) {
+        if (!result) {
           result = out ?? new Float32Array(points.length);
-          result.set(points);
+          result.set(rest);
         }
-        for (let i = 0; i < points.length; i += 2) transform(result[i], result[i + 1], result, i);
+        const input = b.primitive.type === 'cushion' ? rest : result;
+        for (let i = 0; i < points.length; i += 2) transform(input[i], input[i + 1], result, i);
       }
-      return result;
+      return result ?? points;
     },
   };
 }

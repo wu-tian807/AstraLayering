@@ -10,6 +10,7 @@ import {
   buildFacialVisibilityMap, facialVisibilityState,
 } from '../studio/facial-panel.js';
 import { startWorkbench } from './workbench-server.ts';
+import { constrainHeadPoint, headPointerPosition } from '../head-motion.js';
 import { openPage } from './browser-page.ts';
 
 async function pngBytes(color: string, width = 32, height = 32) {
@@ -164,9 +165,14 @@ test('Studio Facial tab focuses on parameter controls and toggles inspection vis
   // Move mouse over the stage to turn head via follow tracking, then verify facial edits keep head pose intact.
   const stageBox = (await page.locator('#stage').boundingBox())!;
   if (!(await page.isChecked('#effect-nine-axis'))) await page.click('#effect-nine-axis');
-  await page.mouse.move(stageBox.x + stageBox.width * 0.15, stageBox.y + stageBox.height * 0.35, { steps: 3 });
-  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX) > 1);
-  const trackedAngleX = await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamAngleX);
+  const x = Math.round(stageBox.x + stageBox.width * .15), y = Math.round(stageBox.y + stageBox.height * .35);
+  const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  // Wait for the last of the three pointer events, not an intermediate nonzero angle.
+  const trackedAngleX = constrainHeadPoint(headPointerPosition(x, y, width, height)).x * 30;
+  assert.ok(Math.abs(trackedAngleX) > 1);
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.waitForFunction((expected: number) =>
+    Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX - expected) < 1e-3, trackedAngleX);
 
   await page.locator('[data-param-id="ParamMouthOpenY"] [data-key="1"]').click();
   await page.locator('[data-param-id="ParamMouthForm"] [data-key="1"]').click();

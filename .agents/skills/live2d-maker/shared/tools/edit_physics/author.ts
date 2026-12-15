@@ -2,7 +2,7 @@ import { createFormGroup } from '../../deformer/mutate.js';
 import { createShadowVisibility } from '../../deformer/shadow-visibility.js';
 import type { StepSnapshot, Bbox } from '../../deformer/types.js';
 import { compilePhysics } from '../../physics-compiler.ts';
-import { validatePhysics, type PhysicsGroup, type PhysicsScene, type PhysicsInput } from '../../physics.js';
+import { validatePhysics, type PhysicsRecipe, type PhysicsScene, type PhysicsInput } from '../../physics.js';
 import { layerPaths, type RigToolContext } from '../rig-context.ts';
 
 export interface PhysicsContext extends RigToolContext {
@@ -13,7 +13,7 @@ export interface PhysicsContext extends RigToolContext {
   targets?: ReadonlySet<string>;
 }
 
-export type Group = Pick<PhysicsGroup, 'id' | 'primitives' | 'inputs' | 'pendulum'> & { name?: string };
+export type Group = Pick<PhysicsRecipe['groups'][number], 'id' | 'primitives' | 'inputs' | 'pendulum'> & { name?: string };
 
 export function physicsParts(context: PhysicsContext, shadows: unknown) {
   const { base, targets } = context, paths = layerPaths(base);
@@ -40,6 +40,19 @@ export function physicsParts(context: PhysicsContext, shadows: unknown) {
 export function authorPhysics(context: PhysicsContext, groups: Group[], shadows: unknown) {
   const { base, source, angleRange } = context;
   const { parts, candidates, boxes } = physicsParts(context, shadows);
+  // Sample pads directly on at least the inherited render mesh. Upsampling a
+  // coarser pad across its edge would move otherwise pinned vertices.
+  if (groups.some(g => g.primitives?.some(p => p.type === 'cushion'))) {
+    const byId = new Map(parts.map(p => [p.id, p]));
+    for (const p of parts) p.mesh = base.deformers.layerOverrides?.[p.id]?.mesh ?? [2, 2];
+    for (const group of base.forms.values()) for (const pose of Object.values(group.poses)) {
+      for (const [id, form] of Object.entries(pose)) {
+        const part = byId.get(id);
+        if (!part?.mesh || !form.points) continue;
+        part.mesh = [Math.max(part.mesh[0], form.cols!), Math.max(part.mesh[1], form.rows!)];
+      }
+    }
+  }
   const parameters = [...base.parameters.parameters];
   const scene: PhysicsScene = { canvas: base.canvas, parts, parameters,
     headRoll: { pivot: [base.deformers.axis ?? base.canvas[0] / 2, 0] } };
@@ -61,7 +74,7 @@ export function authorPhysics(context: PhysicsContext, groups: Group[], shadows:
       const exact = candidates.find(c => c.uuid === p.partId);
       const matches = exact ? [exact] : candidates.filter(c => c.name === p.partId || c.path === p.partId);
       if (matches.length !== 1) throw Error('Unknown or ambiguous physics target: ' + p.partId);
-      return { ...p, partId: matches[0].uuid, followShadows: true };
+      return { ...p, partId: matches[0].uuid, followShadows: p.followShadows ?? true };
     }) };
     const recipe = validatePhysics({ version: 1, kind: 'physics', groups: [chain] }, scene);
     const result = compilePhysics(scene, recipe, angleRange, boxes, undefined, source, fps);

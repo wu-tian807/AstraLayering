@@ -83,6 +83,8 @@ export const stepModelSlots = {
   body_nine_axis_tilt: 'body_nine_axis',
   body_nine_axis_shading: 'body_nine_axis',
   body_nine_axis_physics: 'body_nine_axis',
+  body_nine_axis_translation: 'body_nine_axis',
+  body_nine_axis_vtube: 'body_nine_axis',
   body_nine_axis_distance: 'body_nine_axis',
   body_nine_axis_y: 'body_nine_axis',
   body_nine_axis_plan: 'body_nine_axis_plan',

@@ -1,7 +1,7 @@
 export function openCubismExport(task, name, notify) {
   const dialog = document.querySelector('#cubism-export-dialog');
   dialog.innerHTML = `<div class="modal-heading"><div><h1 id="cubism-export-title">导出 Cubism</h1>
-    <p>目标版本为 Cubism 5.3 或更新版本。</p></div></div>
+    <p>可编辑工程适用于 Cubism 5.3 及以上版本，运行时包使用 MOC3 v5。</p></div></div>
     <form method="dialog">
       <div class="cubism-export-fields">
         <label class="field-label">格式
@@ -30,14 +30,14 @@ export function openCubismExport(task, name, notify) {
 
   function showReport(value) {
     report = value;
-    issues.replaceChildren(...value.diagnostics.map(issue => {
+    issues.replaceChildren(...value.diagnostics.filter(issue => issue.severity !== 'info').map(issue => {
       const row = document.createElement('li');
       row.textContent = issue.message;
       return row;
     }));
     issues.hidden = !issues.childElementCount;
-    status.textContent = value.hasBlocker ? '存在阻塞项' : value.hasLoss ? '有转换损失，请核对后确认下载。' : '预检通过';
-    action.textContent = value.hasLoss && !value.hasBlocker ? '接受损失并下载' : value.hasBlocker ? '重新预检' : '下载';
+    status.textContent = value.hasBlocker ? '存在阻塞项' : '预检通过';
+    action.textContent = value.hasBlocker ? '重新预检' : '下载';
   }
 
   form.addEventListener('change', () => {
@@ -53,7 +53,6 @@ export function openCubismExport(task, name, notify) {
     query.set('format', format.value);
     query.set('deformerMode', mode.value);
     if (nativeRanges.checked) query.set('keepNativeRanges', '1');
-    if (downloading && report.hasLoss) query.set('allowLoss', '1');
     const controls = [action, format, mode, nativeRanges];
     controls.forEach(control => { control.disabled = true; });
     status.textContent = downloading ? '正在导出…' : '正在预检…';

@@ -6,10 +6,10 @@ import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
-import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
+import { headSnapshotSteps, headVtubeStep, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
-import { bodyModels, firstBodyStage } from '../body-nine-axis/physics-stage.ts';
+import { bodyStages, firstBodyStage } from '../body-nine-axis/physics-stage.ts';
 import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { isCubismStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
@@ -32,12 +32,12 @@ const slash = (path: string) => path.split(sep).join('/');
 const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
-const optionalSections = (prepared: boolean, nativeBody: boolean) => [
+const optionalSections = (prepared: boolean, nativeBody: string[] | undefined) => [
   prepared ? { id: 'nine-axis', steps: preparedHeadSteps, readySteps: preparedHeadSteps.slice(6) } :
   { id: 'nine-axis', steps: headDeliverySteps.filter(id => !id.includes('/')) as readonly string[],
     readySteps: [...nineAxisSteps.slice(4), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
-  { id: 'body-nine-axis', steps: nativeBody ? bodyModels.ids : bodyNineAxisSteps as readonly string[],
-    readySteps: nativeBody ? bodyModels.ids : bodyNineAxisSteps.slice(1) as readonly string[] },
+  { id: 'body-nine-axis', steps: nativeBody ?? bodyNineAxisSteps as readonly string[],
+    readySteps: nativeBody ?? bodyNineAxisSteps.slice(1) as readonly string[] },
 ] as const;
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
@@ -99,7 +99,8 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const nine = join(root, 'nine-axis');
   const prepared = await hasPreparedHead(root);
   const nativeBody = !!await sourceFile(root, firstBodyStage.path + '/.completed');
-  const sections = optionalSections(prepared, nativeBody);
+  const stages = nativeBody ? bodyStages : undefined;
+  const sections = optionalSections(prepared, stages?.map(stage => stage.path.split('/')[1]));
   const optionalStepsById = new Map<string, readonly string[]>(sections.map(section => [section.id, section.steps]));
   const snapshots: (typeof headSnapshotSteps[number])[] = [];
   for (const id of headSnapshotSteps) {
@@ -241,6 +242,8 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const requiredHeadSteps = new Set<string>();
   if (requireHeadPhysics && snapshots.includes(headPhysicsStep)) {
     requiredHeadSteps.add(headPhysicsStep);
+    await add('nine-axis/' + headVtubeStep + '/.completed', true);
+    requiredHeadSteps.add(headVtubeStep);
   } else if (requireHeadPhysics) {
     await add(`nine-axis/${prepared ? preparedHeadSteps[0] : nineAxisSteps[0]}/.completed`, true);
     const legacy = !steps.has('nine-axis/' + headPhysicsStep)
@@ -291,8 +294,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
     }
   }
   if (nativeBody) {
-    for (const id of bodyModels.ids) {
-      const stage = bodyModels.stage(id);
+    for (const stage of stages!) {
       if (!steps.has(stage.path)) continue;
       for (const file of await snapshotFiles(root, stage, true)) await add(relative(root, file), true);
     }

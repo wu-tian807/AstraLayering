@@ -5,17 +5,21 @@ import { kraFileNames } from './kra-paths.ts';
 export const bodyVerticalStep = 'step01_body-y';
 export const bodyTurnStep = 'step02_body-x';
 export const bodyTiltStep = 'step03_body-z';
-export const bodyShadingStep = 'step04_body-shading';
-export const bodyPhysicsStep = 'step05_body-physics';
-export const bodyDistanceStep = 'step06_body-distance';
+export const bodyShadingStep = 'step06_body-shading';
+export const bodyPhysicsStep = 'step07_body-physics';
+export const bodyDistanceStep = 'step04_body-distance';
+export const bodyTranslationStep = 'step05_body-translation';
+export const bodyVtubeStep = 'step08_body-vtube';
 const bodyTables = ['deformers.json', 'parameters.json', 'physics.json', 'vtube.json'] as const;
 export const nativeBodyFiles = {
   [bodyVerticalStep]: [...bodyTables, 'forms/bodyY.json'],
   [bodyTurnStep]: [...bodyTables, 'forms/bodyX.json'],
   [bodyTiltStep]: [...bodyTables, 'forms/bodyZ.json'],
+  [bodyDistanceStep]: [...bodyTables, 'forms/bodyDistance.json'],
+  [bodyTranslationStep]: [...bodyTables, 'forms/bodyTranslation.json'],
   [bodyShadingStep]: [...bodyTables, 'forms/bodyShading.json', kraFileNames.characterNineAxis, 'shadows.json'],
   [bodyPhysicsStep]: [...bodyTables, 'forms/physics.json'],
-  [bodyDistanceStep]: [...bodyTables, 'forms/bodyDistance.json'],
+  [bodyVtubeStep]: [...bodyTables],
 } as const;
 export type NativeBodyStep = keyof typeof nativeBodyFiles;
 export const isNativeBodyStep = (id: string): id is NativeBodyStep => Object.hasOwn(nativeBodyFiles, id);

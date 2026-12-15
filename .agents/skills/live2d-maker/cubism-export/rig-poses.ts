@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:buffer';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
-import { resolveGroup } from '../shared/deformer/mutate.js';
+import { resolveGroup, rigGeometry } from '../shared/deformer/mutate.js';
 import type { Bbox, EvaluatedDrawable, ParameterBinding, StepSnapshot, Vec2 } from '../shared/deformer/types.js';
 import { groupMaskGeometry } from '../shared/deformer/uv-grid.js';
 import type { Mesh } from './ir-builder.ts';
@@ -85,8 +85,6 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
   }
   const maskSources = new Set(Object.values(snapshot.deformers.layerOverrides ?? {}).flatMap(override => override.clip?.by ?? []));
   const animatedVisibility = new Set(snapshot.layers.filter(layer => visibilityNodes.has(layer.uuid)).map(layer => layer.uuid));
-  if (bindings.length || glues.length) diagnostics.push({ severity: 'loss', code: 'RIG_V3_ARTMESH_BAKED',
-    message: 'v3 变形树采样为 ArtMesh 关键形。关键形之间的插值与物理叠加可能有偏差。' });
   if (mode === 'fit') diagnostics.push({ severity: 'loss', code: 'RIG_V3_FIT_UNSUPPORTED',
     message: 'v3 快照使用 ArtMesh 烘焙，Warp 拟合仅适用于旧版九轴模型。' });
   if (bindings.some(track => track.mode === 'blend' && track.constraints?.length)) {
@@ -99,6 +97,11 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     diagnostics.push({ severity: 'loss', code: 'RIG_V3_TEXTURE_REPEAT', message: '贴图图集使用 Clamp，省略 v3 贴图重复设置。' });
   }
 
+  const parents = (id: string) => definitions.get(id)?.parent ?? snapshot.deformers.parents?.[id];
+  const rotations = new Map<string, { id: string; pivot: Vec2 }>();
+  function rotationParent(id: string) {
+    for (let p = parents(id); p; p = parents(p)) if (rotations.has(p)) return rotations.get(p);
+  }
   function relevantTracks(id: string, appearance?: Set<string>, paramDepth?: Map<string, number>) {
     const visited = new Set<string>();
     const tracks = new Set<ParameterBinding>();
@@ -116,8 +119,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
           }
         }
       }
-      const parent = definitions.get(node)?.parent ?? snapshot.deformers.parents?.[node];
-      if (parent) pending.push([parent, depth + 1]);
+      const parent = parents(node);
+      if (parent && !rotations.has(parent)) pending.push([parent, depth + 1]);
       for (const glue of glueByMesh.get(node) ?? []) pending.push([glue.id, depth], [glue.meshA, depth], [glue.meshB, depth]);
     }
     return [...tracks];
@@ -144,6 +147,42 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
     }).filter(axis => axis.keys.length > 1);
   }
 
+  // Keep a root rotation above its meshes. Interpolating world-space vertices
+  // cuts across the rotation arc and leaves additive motion in canvas space.
+  function extractRotations() {
+    if (mode !== 'hybrid' || glues.length) return;
+    for (const def of definitions.values()) {
+      if (def.kind !== 'rotation' || def.parent || appearanceAxes.has(def.id)) continue;
+      const tracks = [...tracksByNode.get(def.id) ?? []];
+      if (!tracks.length || tracks.some(track => {
+        const { poses } = resolveGroup(snapshot.forms, track.source);
+        return track.constraints?.length || track.axes.some(axis => axis.interpolation === 'step') ||
+          Object.values(track.keyforms).some(name => {
+            const form = poses[name]?.[def.id]?.rotation;
+            return form?.reflectX || form?.reflectY;
+          });
+      })) continue;
+      const axes = axesFor(def.id);
+      if (!axes.length || axes.some(a => a.parameter.kind === 'blend_shape' || a.parameter.default_value !== 0) ||
+        axes.reduce((n, a) => n * a.keys.length, 1) > 4096) continue;
+      // Keys are the authored poses. Runtime physics drives them after export.
+      const local = { ...snapshot, physics: undefined, parameters: { ...snapshot.parameters, bindings: tracks } };
+      const forms = Array.from(samples(axes), keys => {
+        const values = Object.fromEntries(axes.map((a, i) => [a.parameter.runtime_id, keys[i]]));
+        const space = rigGeometry(local, values).deformerSpace(def.id);
+        const [x, y] = space.point(def.pivot);
+        const origin: Vec2 = [x - snapshot.canvas[0] / 2, snapshot.canvas[1] / 2 - y];
+        return { keys, origin, angle: -space.angle(def.pivot), scale: space.scale };
+      });
+      if (forms.some(f => Math.abs(f.angle) >= 180)) continue;
+      const id = randomUUID();
+      rotations.set(def.id, { id, pivot: def.pivot });
+      deformers.push({ id, runtimeId: 'Rotation_' + id.replaceAll('-', ''), name: def.id, kind: 'rotation',
+        parentId: '', partId: '', forms, axes: axes.map(({ parameter, keys }, index) =>
+          ({ parameter: parameter.id, keys, native: keys, index })) });
+    }
+  }
+
   function bake(targets: Map<string, BakeTarget>, materialized: boolean) {
     if (!targets.size) return;
     const [width, height] = snapshot.canvas;
@@ -152,11 +191,15 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       // The KRA groups carry their own opacity in the Offscreen stack.
       return { ...layer, effectiveOpacity: layer.opacity, bbox: bounds ? bbox(bounds) : layer.bbox };
     });
-    const evaluator = createRigEvaluator({ ...snapshot, layers: catalog });
+    if (materialized) extractRotations();
+    const tree = snapshot.deformers;
+    const localTree = rotations.size ? { ...tree,
+      deformers: tree.deformers.map(d => d.parent && rotations.has(d.parent) ? { ...d, parent: null } : d),
+      parents: Object.fromEntries(Object.entries(tree.parents ?? {}).filter(([, p]) => !p || !rotations.has(p))),
+    } : tree;
+    const evaluator = createRigEvaluator({ ...snapshot, deformers: localTree, layers: catalog });
     const evaluate = (pose?: Pose) => evaluator.evaluate(pose, { applyPhysics: false, includeHiddenGeometry: true });
     const base = new Map(evaluate().drawables.map(drawable => [drawable.id, drawable]));
-    const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) => Array.from({ length: drawable.positions.length / 2 }, (_, index): Vec2 =>
-      [drawable.positions[index * 2] - width / 2, height / 2 - drawable.positions[index * 2 + 1]]);
     const jobs = new Map<string, { pose: Pose; callbacks: ((frame: Frame) => void)[] }>();
     const enqueue = (values: [string, number][], callback: (frame: Frame) => void) => {
       const entries = values.filter(([id, value]) => value !== byParameter.get(id)!.default_value).sort(([a], [b]) => a.localeCompare(b));
@@ -192,6 +235,13 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       // bounds and vertex keyforms are evaluated only for an accepted export.
       if (!materialized) continue;
       const neutral = geometry(base);
+      const trackOwner = groupMask && anchorBox ? anchor! : id;
+      const rotation = rotationParent(trackOwner);
+      if (rotation) mesh.parentId = rotation.id;
+      const [cx, cy] = rotation?.pivot ?? [width / 2, height / 2];
+      const positions = (drawable: Pick<EvaluatedDrawable, 'positions'>) =>
+        Array.from({ length: drawable.positions.length / 2 }, (_, i): Vec2 =>
+          [drawable.positions[i * 2] - cx, cy - drawable.positions[i * 2 + 1]]);
       mesh.vertices = positions(neutral);
       mesh.uvs = Array.from({ length: neutral.uvs.length / 2 }, (_, index) =>
         [(px - x + pw * neutral.uvs[index * 2]) / w, 1 - (py - y + ph * neutral.uvs[index * 2 + 1]) / h]);
@@ -202,7 +252,6 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
       // multiplying their key counts into a Cartesian product on a single ArtMesh.
       const unusedHidden = hidden && !groupMask && !maskSources.has(id);
       let project = positions;
-      const trackOwner = groupMask && anchorBox ? anchor! : id;
       const totalForms = primary.reduce((n, axis) => n * axis.keys.length, 1);
       const hasMultiAxisDriven = primary.some(a => outputs.has(a.parameter.runtime_id) && multiAxisBlendIds.has(a.parameter.runtime_id));
       if (!unusedHidden && primary.length > 1 && (hasMultiAxisDriven || (mode !== 'bake' && totalForms > 64))) {
@@ -222,8 +271,8 @@ export function prepareRigPoses(snapshot: StepSnapshot, diagnostics: Diagnostic[
         const rows = mesh.vertices.length / (columns + 1) - 1;
         // Warp child coordinates are normalized in the parent's regular rest grid.
         const regular = columns > 0 && rows > 0 && Number.isInteger(rows) && mesh.vertices.every(([x, y], i) =>
-          Math.abs(x + width / 2 - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
-          Math.abs(height / 2 - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
+          Math.abs(x + cx - px - pw * (i % (columns + 1)) / columns) < 0.001 &&
+          Math.abs(cy - y - py - ph * Math.floor(i / (columns + 1)) / rows) < 0.001);
         const canSplit = regular || (groupMask && columns > 0 && rows > 0 && Number.isInteger(rows));
         if (groups.length > 1 && canSplit) {
           // Nest ancestor deformers (Body -> Head -> local) strictly outside leaf grids so

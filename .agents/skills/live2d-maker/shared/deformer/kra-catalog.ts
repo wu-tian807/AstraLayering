@@ -1,5 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
+import { bodyModels } from '../../body-nine-axis/physics-stage.ts';
 import { headModelArtwork } from '../../nine-axis/angle-artwork.ts';
 import { kraLayers } from '../../shadow/delivery.ts';
 import { parseXml } from '../xml.ts';
@@ -198,7 +199,9 @@ export async function discoverRigSteps(root: string): Promise<string[]> {
     let entries;
     try { entries = await readdir(await safeTaskPath(root, section), { withFileTypes: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
-    const dirs = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
+    const names = entries.filter(e => e.isDirectory()).map(e => e.name);
+    const route = section === 'body-nine-axis' ? bodyModels.ids : [];
+    const dirs = route.length ? route.filter(id => names.includes(id)).reverse() : names.sort().reverse();
     for (const name of dirs) {
       const candidate = posix.join(section, name);
       if (branches) await scanSection(candidate);

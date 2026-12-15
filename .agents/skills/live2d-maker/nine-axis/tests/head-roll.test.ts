@@ -182,7 +182,7 @@ test('native roll requires Step07 and preserves delivered legacy roll data and t
     prepareFFmpeg: async () => assert.fail('roll does not require video'),
     fitHeadCorners: async () => assert.fail('roll does not dispatch a head agent'),
   };
-  const missing = /step07_jaw-line/;
+  const missing = /step06_head-accessories/;
   await assert.rejects(runWorkflow(options, dependencies), missing);
   await writeFile(marker, '');
   await assert.rejects(runWorkflow(options, dependencies), missing);

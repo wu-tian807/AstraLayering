@@ -6,9 +6,10 @@ export const headAngleModelStep = 'step03_angles/model';
 export const headMouseMappingStep = 'step04_mouse-mapping';
 export const headHairStep = 'step05_hair';
 export const headAccessoriesStep = 'step06_head-accessories';
-export const headJawStep = 'step07_jaw-line';
+export const headJawStep = 'step08_jaw-line';
+export const headVtubeStep = 'step10_head-vtube';
 export const headPhysicsStep = 'step09_head-physics';
-export const headRollStep = 'step08_head-roll';
+export const headRollStep = 'step07_head-roll';
 export const finishingSteps = [headAccessoriesStep, headJawStep] as const;
 export type FinishingStep = typeof finishingSteps[number];
 export const headAngleSource = 'head-xy';
@@ -18,12 +19,13 @@ export const legacyHairStep = 'step07_hair';
 // Only these steps publish native model snapshots, in inheritance order.
 const headChain = <const T extends string>(hair: T, id: string, source: string) => defineSnapshotChain('nine-axis', [
   { id: headAngleModelStep, forms: { headXY: headAngleSource } },
-  { id: headMouseMappingStep, writes: ['vtube'] },
+  { id: headMouseMappingStep },
   { id: hair, forms: { [id]: source }, artwork: kraFileNames.characterNineAxis },
   { id: headAccessoriesStep, forms: { accessoriesXY: 'accessories-xy' }, artwork: kraFileNames.characterNineAxis, shadows: true },
+  { id: headRollStep, forms: { headZ: 'head-z' } },
   { id: headJawStep, forms: { jawXY: 'jaw-xy' }, artwork: kraFileNames.characterNineAxis, shadows: true },
-  { id: headRollStep, forms: { headZ: 'head-z' }, writes: ['vtube'] },
   { id: headPhysicsStep, blendForm: 'physics', writes: ['physics'] },
+  { id: headVtubeStep, writes: ['vtube'] },
 ]);
 export const headModels = headChain(headHairStep, hairBindingId, hairSource);
 export const legacyHairStage = headChain(legacyHairStep, 'hairX', 'hair-x').stage(legacyHairStep);
@@ -34,9 +36,11 @@ export const nineAxisSteps = [
   'step03_angles',
   headMouseMappingStep,
   headHairStep,
-  ...finishingSteps,
+  headAccessoriesStep,
   headRollStep,
+  headJawStep,
   headPhysicsStep,
+  headVtubeStep,
 ] as const;
 export const nativeNineAxisSteps = ['step01_video', 'step02_frames', ...headModelSteps.map(id => id.split('/')[0])];
 export const nineAxisAngleRounds = ['left', 'up', 'down'] as const;
@@ -46,7 +50,7 @@ export const hairYawRounds = ['front', 'side', 'back', 'remaining'] as const;
 export const nineAxisHairRounds = [...hairYawRounds, 'up', 'down', 'xy'] as const;
 export const legacyHeadSteps = {
   [headHairStep]: legacyHairStep, 'step06_head-accessories': 'step08_head-accessories',
-  'step07_jaw-line': 'step06_jaw-line', [headRollStep]: 'step11_head-roll',
+  'step08_jaw-line': 'step06_jaw-line', [headRollStep]: 'step11_head-roll',
   [headPhysicsStep]: 'step12_head-physics',
 } as const;
 export const legacyHeadArtifacts = [...Object.values(legacyHeadSteps), 'step09_head-pitch', 'step10_head-angle-xy'] as const;
@@ -66,11 +70,11 @@ export const nineAxisArtifacts = {
   turnLeftVideo: 'nine-axis/step01_video/left.mp4', turnUpVideo: 'nine-axis/step01_video/up.mp4', turnDownVideo: 'nine-axis/step01_video/down.mp4',
   turnRecord: 'nine-axis/step02_frames/views.json',
   headDeformers: `nine-axis/${headAngleModelStep}/deformers.json`,
-  headMouseMapping: `nine-axis/${headMouseMappingStep}/vtube.json`,
+  headVtube: `nine-axis/${headVtubeStep}/vtube.json`,
   cornerUpVideo: 'nine-axis/step03_angles/video/left-up.mp4', cornerDownVideo: 'nine-axis/step03_angles/video/left-down.mp4',
   cornerVideoRecord: 'nine-axis/step03_angles/video/videos.json',
   cornerUp: 'nine-axis/step04_frames/left-up.png', cornerDown: 'nine-axis/step04_frames/left-down.png',
-  angleXYDeformers: 'nine-axis/step05_angle-xy/deformers.json', jawLineDeformers: 'nine-axis/step07_jaw-line/deformers.json',
+  angleXYDeformers: 'nine-axis/step05_angle-xy/deformers.json', jawLineDeformers: 'nine-axis/step08_jaw-line/deformers.json',
   jawLineDocument: kraTaskPaths.nineAxisJawLine, jawLineColor: companionPngPath(kraTaskPaths.nineAxisJawLine),
   hairAuthor: `nine-axis/${headHairStep}/hair.json`, hairDeformers: `nine-axis/${headHairStep}/deformers.json`,
   hairDocument: kraTaskPaths.nineAxisHair, hairColor: companionPngPath(kraTaskPaths.nineAxisHair),
@@ -97,7 +101,7 @@ export function previousHeadPath(path: string) {
 }
 const { headRollDeformers: roll, jawLineDeformers: jaw, accessoriesDeformers: accessories, hairDeformers: hair } = nineAxisArtifacts;
 export const headModelCandidates = [
-  roll, jaw, accessories, hair, previousHeadPath(roll),
+  jaw, roll, accessories, hair, previousHeadPath(roll),
   nineAxisArtifacts.headCornersDeformers, nineAxisArtifacts.headPitchDeformers,
   ...[accessories, hair, jaw].map(previousHeadPath),
 ];

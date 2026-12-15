@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
+import { trackingMap } from '../../shared/deformer/tracking.ts';
+import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { parseRigCatalog } from '../../shared/deformer/kra-catalog.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../nine-axis/mouse-mapping.ts';
@@ -13,6 +15,7 @@ import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import type { NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { buildCubismIR, normalizeDrawOrders } from '../ir-builder.ts';
+import { lowerModelForMoc3V5, runtimeVtube } from '../export-cubism.ts';
 import { prepareRigPoses } from '../rig-poses.ts';
 import { readCubismSources, type Diagnostic } from '../sources.ts';
 import { runCubismWasm } from '../wasm-runner.ts';
@@ -69,11 +72,17 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
       }],
     },
   };
+  for (const id of ['ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ',
+    'ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyDistance']) {
+    snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
+  }
+  const driven = seedBodyDrives(snapshot);
+  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: true, movement: 'off' });
   await mkdir(join(root, step), { recursive: true });
   const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
   const document = join(root, step, 'character.kra');
   await writeFile(document, zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png }));
-  await saveStepSnapshot(root, step, snapshot);
+  await saveStepSnapshot(root, step, driven);
   const sources = await readCubismSources(root, {
     version: 1, from: 'part-layering', to: 'nine-axis', status: 'completed', standard: false, jobs: 1,
     createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
@@ -81,6 +90,17 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.equal(sources.document, document);
   assert.ok(sources.rig);
   const ir = await buildCubismIR(sources, 'hybrid', false);
+  assert.deepEqual(ir.diagnostics.filter(item => item.severity !== 'info'), []);
+  const packaged = JSON.parse(JSON.stringify(runtimeVtube('physics', ir.vtube!, true)));
+  assert.equal(packaged.FileReferences.Model, 'physics.model3.json');
+  assert.deepEqual(packaged.ParameterSettings, driven.vtube.ParameterSettings);
+  assert.deepEqual(packaged.ModelPositionMovement, driven.vtube.ModelPositionMovement);
+  assert.deepEqual(ir.vtube?.ModelPositionMovement, {
+    Use: false, X: 0, Y: 0, Z: 0, SmoothingX: 18, SmoothingY: 18, SmoothingZ: 20,
+  });
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyPosInputX', 'ParamBodyPosInputY']) {
+    assert.ok(ir.model.parameters.some(p => p.runtime_id === id), id);
+  }
   const hairMesh = ir.model.meshes.find(mesh => mesh.name === 'Hair')!;
   const maskMesh = ir.model.meshes.find(mesh => mesh.name === 'Group Mask')!;
   assert.equal(ir.model.offscreens[0].masks[0], maskMesh.id);
@@ -104,22 +124,66 @@ test('completed v3 KRA, group masking, native parameters and physics reach the C
   assert.deepEqual(movedMask.positions[0], movedHair.positions[0]);
   assert.deepEqual(hairMesh.morphs[0].keys, [-2, 0, 3, 6]);
   assert.equal(hairMesh.morphs[0].baseIndex, 1);
-  assert.equal(poses.physics?.wire.PhysicsSettings[0].Input[1].Type, 'Y');
+  assert.equal(poses.physics?.wire.PhysicsSettings.at(-1)!.Input[1].Type, 'Y');
   for (const asset of ir.model.assets) asset.bytes = png.length;
   const textures = ir.model.assets.map(() => png);
-  const request = { name: 'physics', model: ir.model, allowLoss: true };
-  const cmo = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
-  assert.ok(cmo.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
+  const request = { name: 'physics', model: ir.model };
+  const blocked = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
+  assert.ok(blocked.diagnostics?.some(item => item.code === 'PHYSICS_Y'));
+  assert.equal(blocked.bytes.length, 0);
+  // Separate supported CMO3 fixture. The runtime model below still has the Y channel.
+  const editable = structuredClone(ir.model);
+  const fringe = editable.physics!.data.settings.find(group => group.external_id === 'fringe')!;
+  fringe.inputs = fringe.inputs.filter(input => input.kind !== 'Y');
+  const cmo = await runCubismWasm({ ...request, model: editable, format: 'cmo3', operation: 'encode' }, textures);
   const cmoRead = await runCubismWasm<{ physicsGroups: unknown; blendShapes: number }>(
-    { operation: 'roundtrip', format: 'cmo3', name: '', allowLoss: false }, [cmo.bytes],
+    { operation: 'roundtrip', format: 'cmo3', name: '' }, [cmo.bytes],
   );
-  assert.deepEqual(cmoRead.physicsGroups, [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
+  assert.equal((cmoRead.physicsGroups as unknown[]).length, driven.physics!.groups.length);
+  assert.deepEqual((cmoRead.physicsGroups as unknown[]).slice(-1), [{ id: 'fringe', inputs: 1, outputs: 1, vertices: 2 }]);
   assert.equal(cmoRead.blendShapes, 2);
+  lowerModelForMoc3V5(request.model);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
-  assert.ok(moc.bytes.length);
+  assert.equal(moc.bytes.toString('ascii', 0, 4), 'MOC3');
+  assert.equal(moc.bytes[4], 5);
+  for (const id of ['ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyPosInputX', 'ParamBodyPosInputY']) {
+    assert.ok(moc.bytes.includes(Buffer.from(id + '\0')), id);
+  }
+
+  // A pendulum on a turning head must swing in the rotating local frame.
+  const rotated = structuredClone(driven);
+  rotated.deformers.deformers[0].parent = 'Roll';
+  rotated.deformers.deformers.push({ id: 'Roll', kind: 'rotation', parent: null, pivot: [28, 45] });
+  rotated.parameters.bindings.push({ id: 'headZ', mode: 'primary', source: 'motion',
+    axes: [{ parameterId: 'ParamAngleZ', keys: [-10, 0, 10] }],
+    keyforms: { 0: 'negative', 1: 'rest', 2: 'positive' } });
+  Object.assign(rotated.forms.get('motion')!.poses, {
+    negative: { Roll: { rotation: { angle: -15 } } }, positive: { Roll: { rotation: { angle: 15 } } },
+  });
+  const hybrid = prepareRigPoses(rotated, [], 'hybrid');
+  const localHair: typeof hairMesh = { ...hairMesh, morphs: [], axes: [], forms: [] };
+  const localMask: typeof maskMesh = { ...maskMesh, morphs: [], axes: [], forms: [] };
+  hybrid.bake(new Map([
+    [hair, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: localHair, groupMask: false }],
+    [mask, { ...target, bounds: [...target.bounds], paintBounds: [...target.paintBounds], mesh: localMask, groupMask: true, anchor: hair, hidden: true }],
+  ]), true);
+  const roll = hybrid.deformers[0];
+  assert.ok(roll.kind === 'rotation');
+  assert.equal(localHair.parentId, roll.id);
+  assert.equal(localMask.parentId, roll.id);
+  assert.deepEqual(roll.forms[1].origin, [-4, -13]);
+  assert.ok(Math.abs(roll.forms[2].angle + 15) < 1e-6);
+  assert.deepEqual(localHair.vertices[0], [-28, 45]);
+  assert.deepEqual(localHair.morphs[0].positions, hairMesh.morphs[0].positions);
+  assert.ok(localHair.axes.every(axis => axis.parameter !== roll.axes[0].parameter));
+  const hybridModel = { ...request.model, meshes: [localHair, localMask], parameters: hybrid.parameters,
+    deformers: hybrid.deformers, physics: hybrid.physics?.persistent };
+  const native = await runCubismWasm({ ...request, model: hybridModel, format: 'moc3', operation: 'encode' }, textures);
+  assert.equal(native.bytes[4], 5);
+  assert.ok(native.bytes.includes(Buffer.from(roll.runtimeId + '\0')));
 
   // 65 authored head keys plus the clamped minimum, each with 9 × 9 physics keys.
-  const layered = structuredClone(sources.rig);
+  const layered = structuredClone(snapshot);
   const [turn, sway] = layered.parameters.bindings;
   const keys = Array.from({ length: 65 }, (_, i) => i * 25 / 64);
   turn.axes[0].keys = keys;
@@ -259,8 +323,9 @@ test('high-order v3 snapshots normalize Part, ArtMesh, and form draw orders to [
 
   for (const asset of ir.model.assets) asset.bytes = png.length;
   const textures = ir.model.assets.map(() => png);
-  const request = { name: 'order-check', model: ir.model, allowLoss: true };
+  const request = { name: 'order-check', model: ir.model };
   const cmo = await runCubismWasm({ ...request, format: 'cmo3', operation: 'encode' }, textures);
+  lowerModelForMoc3V5(request.model);
   const moc = await runCubismWasm({ ...request, format: 'moc3', operation: 'encode' }, textures);
   assert.ok(!cmo.diagnostics?.some(item => item.code === 'FRACTIONAL_DRAW_ORDER'));
   assert.ok(!moc.diagnostics?.some(item => item.code === 'FRACTIONAL_DRAW_ORDER'));
@@ -342,10 +407,8 @@ test('readCubismSources discovers nested step03_angles/model with completion gat
   await writeFile(join(mapping, '.completed'), '');
   const mapped = await readCubismSources(root, runningHead);
   assert.equal(mapped.document, shadow);
-  assert.equal(mapped.rig?.vtube?.ParameterSettings.length, 2);
+  assert.equal(mapped.rig?.vtube, undefined);
   assert.ok(mapped.rig?.forms.has(step + '/forms/head-xy.json'));
-  await rm(join(mapping, 'vtube.json'));
-  await assert.rejects(readCubismSources(root, runningHead), /vtube\.json/);
   await rm(join(mapping, 'parameters.json'));
   await assert.rejects(readCubismSources(root, runningHead), /parameters\.json/);
 });

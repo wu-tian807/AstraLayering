@@ -1,7 +1,7 @@
-import { join } from 'node:path';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { headModels, legacyHairStage } from '../shared/nine-axis.ts';
-import { bodyModels } from '../body-nine-axis/physics-stage.ts';
+import { bodyStages } from '../body-nine-axis/physics-stage.ts';
 import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { shadowArtifacts } from '../shared/shadow.ts';
 import { toTaskPath } from '../shared/task-paths.ts';
@@ -17,7 +17,7 @@ export async function angleArtwork(taskRoot: string) {
 // The authoring tools, Studio and both exporters must agree about which
 // steps share the input document and which step owns an editable copy.
 function headStage(step: string) {
-  if (step.startsWith('body-nine-axis/')) return bodyModels.ids.map(id => bodyModels.stage(id)).find(stage => stage.path === step);
+  if (step.startsWith('body-nine-axis/')) return bodyStages.find(stage => stage.path === step);
   if (step === legacyHairStage.path) return legacyHairStage;
   return headModels.ids.map(id => headModels.stage(id)).find(stage => stage.path === step);
 }

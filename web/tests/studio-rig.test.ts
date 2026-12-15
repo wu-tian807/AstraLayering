@@ -10,12 +10,12 @@ import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
-import { seedBodyDistanceDrive, seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
+import { trackingMap } from '../../.agents/skills/live2d-maker/shared/deformer/tracking.ts';
+import { seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
-import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
 import { evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
@@ -197,7 +197,7 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step06_head-accessories', 'step07_jaw-line']) {
+  for (const id of ['step06_head-accessories', 'step08_jaw-line']) {
     const step = 'nine-axis/' + id, local = step + '/shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, step, 'character-nine-axis.kra'));
@@ -254,14 +254,10 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(mapped.rig.stepDir, 'nine-axis/step04_mouse-mapping');
   assert.equal(mapped.files.document.path, kraTaskPaths.characterShadowed);
   assert.ok(mapped.rig.version?.includes(step + '/forms/head-xy.json'));
-  assert.equal(mapped.vtube.path, nineAxisArtifacts.headMouseMapping);
-  assert.equal(mapped.vtube.available, true);
-  assert.equal(mapped.rigStepVTube['nine-axis/step04_mouse-mapping'].version, mapped.vtube.version);
-  assert.equal((await materials.get(f.project, 'nine-axis/step04_mouse-mapping')).snapshot.vtube?.ParameterSettings.length, 2);
-  await rm(join(f.project, nineAxisArtifacts.headMouseMapping));
-  const withoutMapping = await studioProject(f.project, 'demo', f.dir);
-  assert.notEqual(withoutMapping.rig.version, mapped.rig.version);
-  assert.equal(withoutMapping.vtube.available, false);
+  assert.equal(mapped.vtube.available, false);
+  const handoff = await materials.get(f.project, mapped.rig.stepDir!);
+  assert.equal(handoff.snapshot.vtube, undefined);
+  assert.equal(evaluateRig(handoff.snapshot, { ParamAngleX: 15, ParamAngleY: -5 }).drawables.length, 1);
 });
 
 test('Studio and Cubism export select the same step03_angles/model and KRA while preserving export completion gate', async t => {
@@ -338,13 +334,14 @@ test('consolidated Model Parameters groups head/body with inline 2D pad linking,
   if (!page) return;
   const f = await createCubismFixture(t, { withVTube: true });
   const { snapshot } = f;
-  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance']) {
+  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance', 'ParamBodyPosX', 'ParamBodyPosY']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
     snapshot.parameters.bindings.push({ id, source: 'head', mode: 'blend',
       axes: [{ parameterId: id, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } });
   }
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
-  const driven = seedBodyDistanceDrive(seedBodyDrives(snapshot));
+  const driven = seedBodyDrives(snapshot);
+  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'off' });
   await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
@@ -358,22 +355,27 @@ test('consolidated Model Parameters groups head/body with inline 2D pad linking,
   assert.equal(await page.locator('[data-category="body"]').count(), 1);
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
 
-  // Cubism-style inline linking merges ParamBodyAngleX / ParamBodyAngleY into an inline 2D matrix and persists in localStorage
-  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
-  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyAngleX|ParamBodyAngleY"] .rig-pad').isVisible(), true);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyAngleX|ParamBodyAngleY')), true);
-  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
+  // Cubism-style inline linking merges ParamBodyPosX / ParamBodyPosY into an inline 2D matrix and persists in localStorage
+  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyPosX|ParamBodyPosY"] .rig-pad').isVisible(), true);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyPosX|ParamBodyPosY')), true);
+  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
-
   await page.locator('#effect-physics').uncheck();
   await page.locator('#rig-param-ParamBodyAngleX').press('End');
   await page.locator('#rig-param-ParamBodyDistance').press('End');
+  await page.locator('#rig-param-ParamBodyPosX').press('End');
+  await page.locator('#rig-param-ParamBodyPosY').press('Home');
   assert.equal((await values()).ParamBodyAngleX, 10);
   assert.equal((await values()).ParamBodyAngleY, 0);
   assert.equal((await values()).ParamBodyDistance, 10);
+  assert.equal((await values()).ParamBodyPosX, 10);
+  assert.equal((await values()).ParamBodyPosY, -10);
   await page.click('#rig-pose-reset');
   assert.equal((await values()).ParamBodyAngleX, 0);
   assert.equal((await values()).ParamBodyDistance, 0);
+  assert.equal((await values()).ParamBodyPosX, 0);
+  assert.equal((await values()).ParamBodyPosY, 0);
   assert.equal(await page.locator('[data-param-id="ParamBodyDistance"] .chip-oor').count(), 0);
   await page.locator('#effect-physics').check();
 
@@ -397,16 +399,16 @@ test('consolidated Model Parameters groups head/body with inline 2D pad linking,
   // Clear, pick custom X / -X / Y pills, and enable left-sidebar 鼠标 2DOF 随动 -> drives user's custom mapping.
   await page.click('#rig-mouse-clear');
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
-  await page.click('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]'); // invert -> -X
-  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyDistanceInput"][data-mouse-axis="y"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputY"][data-mouse-axis="y"]');
   assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'true');
   await page.locator('#effect-nine-axis').check();
   await page.mouse.move(720, 140);
   await page.waitForFunction(() => {
     const p = (window as any).studioDiagnostics().rig.params;
-    return p.ParamHeadInputX > 1 && p.ParamBodyInputX < -0.5 && p.ParamBodyDistanceInput > 0.5;
+    return p.ParamBodyPosInputX > 0.5 && p.ParamBodyInputX < -0.5 && p.ParamBodyPosInputY > 0.5;
   }, null, { timeout: 6000 });
 
   // Clicking 九轴预设 restores the vtube.json nine-axis preset and keeps left-sidebar 鼠标 2DOF 随动 active.

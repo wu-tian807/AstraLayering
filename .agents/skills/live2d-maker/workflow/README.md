@@ -142,7 +142,7 @@ pnpm start --name my-character --retry --section raster-layering --step step02 -
 
 ## 导出成果
 
-任务完成并停止运行后，在工作台点击「导出成果」下载 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。原生头部九轴路线须完成 Step09 物理，旧版路线仍需完成物理与联动。头部九轴已有单轴视频和下颌线或更后一步的完成标记时，纳入该阶段的已完成步骤。身体九轴已有准备和 Body Y 或更后一步的完成标记时，同样按已完成步骤打包。身体九轴无需为导出额外启动。
+任务完成并停止运行后，在工作台点击「导出成果」下载 ZIP，或在本技能目录使用 CLI。静态路线须完成到阴影。启用法线和深度的任务还须完成贴图交付。原生头部九轴路线须完成 Step10 面捕收尾。头部九轴已有单轴视频和下颌线或更后一步的完成标记时，纳入该阶段的已完成步骤。身体九轴已有准备和 Body Y 或更后一步的完成标记时，同样按已完成步骤打包。身体九轴无需为导出额外启动。
 
 Agent 代跑任务时，启动前确认是否导出以及放在哪里。默认建议把目录包保存到当前安装的 `.run` 同级的 `demos/<任务名>`。用户给的是存放目录时，在其中创建 `<任务名>` 子目录。用户给出明确的输出目录或 `.zip` 文件路径时，使用该路径。启动前核对最终目标是否已存在，已存在时请用户指定新的目标。
 
@@ -164,7 +164,7 @@ pnpm export --name my-character --dir "/绝对路径/运行根目录" --output "
 
 ### 导出 Cubism
 
-在任务页选择「导出 Cubism」，或在本技能目录运行以下命令。编辑器工程和运行时包面向 Cubism 5.3 及以上版本。工作台使用全局设置中的 Krita，CLI 使用任务记录的 Krita，也可通过 `--krita` 指定。
+在任务页选择「导出 Cubism」，或在本技能目录运行以下命令。编辑器工程面向 Cubism 5.3 及以上版本，运行时包使用 MOC3 v5。工作台使用全局设置中的 Krita，CLI 使用任务记录的 Krita，也可通过 `--krita` 指定。
 
 ```sh
 pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --inspect-only --json
@@ -172,10 +172,10 @@ pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --output "/绝�
 pnpm export:cmo3 --name my-character --dir "/绝对路径/.run" --format moc3 --output "/绝对路径/my-character.zip"
 ```
 
-预检读取已完成的模型、物理和 KRA 元数据。出现转换损失时，核对诊断后用 `--allow-loss` 或工作台中的确认按钮继续。阻塞项须修正后才能导出。CLI 默认写入当前目录。`--format moc3` 的输出可指定 ZIP 或新目录。
+预检读取已完成的模型、物理和 KRA 元数据。正常采样和插值直接导出。发现明显形变偏差时应修复导出链路并复验。遇到无法保留的内容时，导出会停止并列出具体原因。CLI 默认写入当前目录。`--format moc3` 的输出可指定 ZIP 或新目录。
 
 默认 `--deformer-mode hybrid` 保留旋转变形器，简单变形可拟合为 Warp，其余采样为 ArtMesh 关键形。`bake` 使用 ArtMesh 烘焙，`fit` 扩大 Warp 拟合范围。`--keep-native-ranges` 保留源参数区间。Cubism 工程保留可编辑部件、网格、变形器和参数。需要修改源画时使用任务内保存的 KRA。
 
-已完成的 v3 Rig 快照采用 ArtMesh 烘焙，保留源参数区间，并将摆锤配置写入 Cubism 的物理设置。预检会报告 `.cmo3` 中省略的 Y 平移通道。运行时 ZIP 附带完整的 `.physics3.json`，并随源快照交付可用的 `.vtube.json`。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
+已完成的 v3 Rig 快照采用 ArtMesh 烘焙，保留源参数区间，并将摆锤配置写入 Cubism 的物理设置。可编辑格式无法保留 Y 物理通道时预检会阻止生成不完整的 `.cmo3`。运行时 ZIP 附带完整的 `.physics3.json`，并随源快照交付可用的 `.vtube.json`。参见 [Cubism 导出说明](../../../../docs/cubism-export.md#v3-快照)。
 
 物理摆锤、垂直运动、组蒙版和程序化阴影可能产生近似，见预检。动态光照和自动轴联动由原工作台预览提供。Cubism FREE 版的模型与图集数量上限也适用于导出的工程，超过上限的工程需要相应版本才能保存或再次导出。

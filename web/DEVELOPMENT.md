@@ -64,18 +64,20 @@ Krita 使用独立选择与扫描组件。扫描先检查 PATH 和常见安装�
 | 头部单轴视频及裁切 | `nine-axis/step01_video/{left,up,down}.mp4`、`upper-body.png`、`crop.json` |
 | 九轴单轴参考帧 | `nine-axis/step02_frames/{left,up,down}.png`、`views.json` |
 | 九轴二维模型 | `nine-axis/step03_angles/model/{deformers.json,parameters.json,forms/head-xy.json,angle-progress.json,notes.md}` |
-| 九轴鼠标映射 | `nine-axis/step04_mouse-mapping/{deformers.json,parameters.json,vtube.json}`，脸部关键形只读引用 Step03 |
+| 九轴快照交接 | `nine-axis/step04_mouse-mapping/{deformers.json,parameters.json}`，脸部关键形只读引用 Step03 |
 | 旧版九轴斜角视频与选帧 | `nine-axis/step03_angles/video/{left-up,left-down}.mp4`、`nine-axis/step04_frames/{left-up,left-down}.png` |
 | 旧版九轴斜角 | `nine-axis/step05_angle-xy/deformers.json` |
-| 九轴头发交付及分轮进度 | `nine-axis/step05_hair/{deformers.json,parameters.json,vtube.json,forms/hair-xy.json,character-nine-axis.kra,notes.md,hair-progress.json}`，脸部关键形只读引用 Step03 |
-| 九轴头饰与投影 | `nine-axis/step06_head-accessories/{deformers.json,parameters.json,vtube.json,forms/accessories-xy.json,character-nine-axis.kra,shadows.json,notes.md}` |
-| 九轴头颈衔接与转面明暗 | `nine-axis/step07_jaw-line/{deformers.json,parameters.json,vtube.json,forms/jaw-xy.json,character-nine-axis.kra,shadows.json,notes.md}` |
+| 九轴头发交付及分轮进度 | `nine-axis/step05_hair/{deformers.json,parameters.json,forms/hair-xy.json,character-nine-axis.kra,notes.md,hair-progress.json}`，脸部关键形只读引用 Step03 |
+| 九轴头饰与投影 | `nine-axis/step06_head-accessories/{deformers.json,parameters.json,forms/accessories-xy.json,character-nine-axis.kra,shadows.json,notes.md}` |
+| 九轴头颈衔接与转面明暗 | `nine-axis/step08_jaw-line/{deformers.json,parameters.json,forms/jaw-xy.json,character-nine-axis.kra,shadows.json,notes.md}` |
 | 旧版完整头部上下 | `nine-axis/step09_head-pitch/{up,down}/head-{up,down}.json`、`deformers.json`、`notes.md`，父级 `deformers.json` 为合并结果 |
 | 旧版完整头部斜角 | `nine-axis/step10_head-angle-xy/head-xy.json`、`deformers.json`、`source.json`、`notes.md`；单会话完成四角 |
-| 头部 Z 轴 | `nine-axis/step08_head-roll/{deformers.json,parameters.json,forms/head-z.json,vtube.json}`。共用 Step07 画稿与投影关系。头部九轴面板的歪头滑杆和 `FaceAngleZ` 分别用于手动预览与面捕，鼠标默认只驱动 X/Y。勾选「鼠标联动歪头（仅预览）」会开启九轴随动，并在内存中按鼠标位置模拟 `FaceAngleZ`，只送至 `ParamAngleZ`。取消勾选即恢复手动 Z 值，关闭九轴随动或重载模型也会清除此选项 |
-| 头部物理 | `nine-axis/step09_head-physics/{deformers.json,parameters.json,forms/physics.json,physics.json,vtube.json}`。跟踪、三轴与画稿沿用 Step08。Studio 使用同一份原生物理表。模型配置「头部物理制作」对应 `nine_axis_head_physics_agent_model`。 |
+| 头部 Z 轴 | `nine-axis/step07_head-roll/{deformers.json,parameters.json,forms/head-z.json}`。共用 Step06 画稿与投影关系。头部九轴面板的歪头滑杆和 `FaceAngleZ` 分别用于手动预览与面捕，鼠标默认只驱动 X/Y。勾选「鼠标联动歪头（仅预览）」会开启九轴随动，并在内存中按鼠标位置模拟 `FaceAngleZ`，只送至 `ParamAngleZ`。取消勾选即恢复手动 Z 值，关闭九轴随动或重载模型也会清除此选项 |
+| 头部物理 | `nine-axis/step09_head-physics/{deformers.json,parameters.json,forms/physics.json,physics.json}`。三轴与画稿沿用 Step08。Studio 使用同一份原生物理表。模型配置「头部物理制作」对应 `nine_axis_head_physics_agent_model`。 |
+| 头部面捕收尾 | `nine-axis/step10_head-vtube/vtube.json`，中间步骤可直接按参数预览 |
+| 身体九轴 | [八步累计模型](../.agents/skills/live2d-maker/body-nine-axis/README.md)，Step06 继承画稿并补画，Step07 物理，Step08 更新头身映射 |
 
-工作台、流程预览与模型工具统一通过 `shadowBindingsPath` 选择阴影表。Step05 及之前读取 `shadow/step01_mask/shadows.json`，Step06 和 Step07 各自读取本步副本。项目接口按模型步骤提供 `rigStepBindings`，切换模型时同时切换画稿和投影。显隐联动按当前图层 UUID 判断投射者和受影者。预览过滤只改变当次绘制，阴影图层保存的显隐及 Rig 形变数据由各自的编辑入口维护。
+工作台、流程预览与模型工具统一通过 `shadowBindingsPath` 选择阴影表。Step05 及之前读取 `shadow/step01_mask/shadows.json`，Step06 和 Step08 各自读取本步副本，Step07 沿用 Step06。项目接口按模型步骤提供 `rigStepBindings`，切换模型时同时切换画稿和投影。显隐联动按当前图层 UUID 判断投射者和受影者。预览过滤只改变当次绘制，阴影图层保存的显隐及 Rig 形变数据由各自的编辑入口维护。
 
 流程预览每 4 秒同步变化。过程文件按文件夹分配展示名额，上限为 1000 个；agent 请求与会话由服务器保留。九轴预览使用共享模型和渲染器，中间成果保存后即可读取。
 

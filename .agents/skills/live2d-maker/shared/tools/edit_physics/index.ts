@@ -106,8 +106,8 @@ export function motionOffsets(snapshot: StepSnapshot, frames: ReturnType<typeof 
   return { times: frames.map(f => parseFloat(f.label)), offsets };
 }
 
-export function createEditPhysicsTool(context: PhysicsContext) {
-  return rigTool<Args>('edit_physics', async (args, signal) => {
+export function createEditPhysicsTool(context: PhysicsContext, readOnly = false) {
+  const tool = rigTool<Args>('edit_physics', async (args, signal) => {
     const rig = await readRig(context), { snapshot, revision } = rig;
     const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
     if (args.action === 'preview') {
@@ -132,6 +132,7 @@ export function createEditPhysicsTool(context: PhysicsContext) {
         parameters: snapshot.parameters.parameters, candidates: physicsParts({ ...context, base: snapshot }, shadows).candidates,
         native: current };
     }
+    if (readOnly) throw Error('此步骤只允许 inspect 和 preview');
     if (args.action !== 'replace' && args.action !== 'set') throw Error('Unknown edit_physics action');
     if (args.revision !== revision) throw Error('Stale revision, inspect physics again');
     const edits = args.groups ?? [], native = args.native ?? [], remove = args.remove ?? [];
@@ -144,6 +145,12 @@ export function createEditPhysicsTool(context: PhysicsContext) {
       return { snapshot: next, result: { groups: next.physics!.groups.map(g => g.id), nativeGroups: next.physics!.groups.length } };
     });
   });
+  if (!readOnly) return tool;
+  const properties = tool.inputSchema.properties as Record<string, unknown>;
+  return { ...tool, inputSchema: { ...tool.inputSchema, properties: {
+    action: { type: 'string', enum: ['inspect', 'preview'] },
+    motion: properties.motion, samples: properties.samples, crop: properties.crop, size: properties.size, only: properties.only,
+  } } };
 }
 
 // Native patches change only the supplied fields. In particular, adding inputs

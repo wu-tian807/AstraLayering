@@ -16,7 +16,7 @@ import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { groupStepId } from '../../shared/part/part-steps.ts';
 import { stepDeliveries } from '../../shared/step-deliveries.ts';
-import { headMouseMappingStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
+import { headVtubeStep, headMouseMappingStep, nineAxisSteps, nineAxisLegacyCornerSteps } from '../../shared/nine-axis.ts';
 import { relative } from 'node:path';
 
 test('configured simulation publishes its maps alongside the mandatory mask in the export', async t => {
@@ -171,7 +171,7 @@ test('records naming the task through a symlinked runs root still export task-re
   assert.doesNotMatch(report, /!\[检查图\]/);
 });
 
-test('a standalone native mapping exports its authored form and rejects broken dependencies', async t => {
+test('a standalone native handoff exports its authored form and rejects broken dependencies', async t => {
   const f = await exportFixture(t);
   const model = 'nine-axis/step03_angles/model', step = 'nine-axis/' + headMouseMappingStep;
   await f.put(kraTaskPaths.characterShadowed, await readFile(contourKra));
@@ -184,14 +184,14 @@ test('a standalone native mapping exports its authored form and rejects broken d
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const snapshot = await loadStepSnapshot(output, step, []);
   assert.ok(snapshot.forms.has(model + '/forms/head-xy.json'));
-  assert.equal(snapshot.vtube?.ParameterSettings.length, 2);
+  assert.equal(snapshot.vtube, undefined);
   await assert.rejects(readFile(join(output, step, 'forms/head-xy.json')), { code: 'ENOENT' });
   await rm(join(f.root, model, 'forms/head-xy.json'));
   await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'broken') }), /head-xy\.json/);
 });
 
 for (const legacy of [false, true]) test(`a completed ${legacy ? 'legacy' : 'current'} nine-axis route exports the original model paths`, async t => {
-  const jaw = legacy ? 'step06_jaw-line' : 'step07_jaw-line';
+  const jaw = legacy ? 'step06_jaw-line' : 'step08_jaw-line';
   const f = await exportFixture(t), nine = join(f.root, 'nine-axis');
   for (const step of ['step03_angles/model', 'step03_angles/model/merged', ...['left','up','down'].map(g => 'step03_angles/model/' + g), 'step05_angle-xy', jaw]) {
     await f.put(`nine-axis/${step}/deformers.json`, JSON.stringify({ parts: [{ texture: 'layers/face.png' }] }));
@@ -199,7 +199,7 @@ for (const legacy of [false, true]) test(`a completed ${legacy ? 'legacy' : 'cur
   const steps = legacy ? [...nineAxisSteps.slice(0, 4), 'step06_jaw-line', 'step07_hair', 'step08_head-accessories',
     'step09_head-pitch', 'step10_head-angle-xy', 'step11_head-roll', 'step12_head-physics'] : nineAxisSteps;
   for (const id of [...steps, ...nineAxisLegacyCornerSteps]) {
-    if (id === headMouseMappingStep) continue; // Legacy models predate the native mapping snapshot.
+    if (id === headMouseMappingStep || id === headVtubeStep) continue; // Legacy models predate the native mapping snapshot.
     for (const path of await stepDeliveries(nine, 'nine-axis', id)) {
       try { await readFile(path); } catch { await f.put(relative(f.root, path), path.endsWith('.kra') ? f.kra : path.endsWith('.png') ? f.png : path.endsWith('.json') ? '{}' : 'delivery'); }
     }
@@ -375,7 +375,7 @@ test('a static route keeps its endpoint and exports only completed optional step
   await f.put('run.json', JSON.stringify(run));
 
   await f.put('nine-axis/step01_video/.completed', '');
-  for (const step of ['nine-axis/step07_jaw-line',
+  for (const step of ['nine-axis/step08_jaw-line',
     'body-nine-axis/step01_preparation', 'body-nine-axis/step02_body-y']) {
     await f.put(step + '/.completed', '');
     await f.put(step + '/deformers.json', '{}');
@@ -387,7 +387,7 @@ test('a static route keeps its endpoint and exports only completed optional step
 
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
-  assert.ok(manifest.files['nine-axis/step07_jaw-line/deformers.json']);
+  assert.ok(manifest.files['nine-axis/step08_jaw-line/deformers.json']);
   assert.ok(manifest.files['body-nine-axis/step02_body-y/deformers.json']);
   assert.ok(Object.keys(manifest.files).every(path => !path.startsWith('nine-axis/step05_hair/')
     && !path.startsWith('body-nine-axis/step03_body-plan/')));

@@ -111,7 +111,8 @@
                   "enum": [
                     "rigid",
                     "sway",
-                    "jelly"
+                    "jelly",
+                    "cushion"
                   ]
                 },
                 "anchor": {
@@ -164,7 +165,8 @@
                   "type": "number"
                 },
                 "squash": {
-                  "type": "number"
+                  "type": "number",
+                  "minimum": 0
                 },
                 "ends": {
                   "type": "array",
@@ -179,13 +181,75 @@
                     "type": "number"
                   },
                   "minItems": 1
+                },
+                "center": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "radius": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "rotation": {
+                  "type": "number"
+                },
+                "amplitude": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "followShadows": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "partId",
-                "type",
-                "anchor",
-                "maxAngle"
+                "type"
+              ],
+              "anyOf": [
+                {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "rigid",
+                        "sway",
+                        "jelly"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "anchor",
+                    "maxAngle"
+                  ]
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "cushion"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "center",
+                    "radius"
+                  ]
+                }
               ]
             },
             "minItems": 1
