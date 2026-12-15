@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/五官画稿补全.md"],
-    "tools": ["krita", "view_bitmap", "imagegen", "inspect_rig", "edit_deformer", "view_rig"]
+    "tools": ["krita", "view_bitmap", "imagegen", "inspect_rig", "inspect_paramaters", "edit_deformer", "view_rig"]
   }
 }

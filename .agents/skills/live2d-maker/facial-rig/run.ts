@@ -511,6 +511,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             return knowledge.tools('main', [
               ...baseTools,
               createInspectRigTool(rigContext),
+              createInspectParametersTool(rigContext),
               createEditDeformerTool(rigContext),
               createViewRigTool(rigContext),
             ]);
