@@ -145,6 +145,7 @@ test('task retry preserves completed hair missing only an inherited table', asyn
   await f.deliver(headHairStep);
   const hair = join(f.root, headHairStep);
   await rm(join(hair, 'physics.json'));
+  await put(join(f.root, headMouseMappingStep, 'motions.json'), JSON.stringify({ version: 1, kind: 'motions', motions: [] }));
   const before = await snapshot(hair);
   await f.all('retry');
   assert.deepEqual(await snapshot(hair), before);

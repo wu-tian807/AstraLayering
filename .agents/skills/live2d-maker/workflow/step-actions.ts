@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { readStep, type StepStatus } from '../shared/step-chain.ts';
 import { missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
+import { optionalTables } from '../shared/deformer/snapshot-chain.ts';
 import { readStepTable, STEP_FILES } from '../shared/deformer/snapshot.js';
 import { fromTaskPath, taskRootOf } from '../shared/task-paths.ts';
 import { within } from '../shared/raster/run-store.ts';
@@ -154,10 +155,10 @@ export async function applyTaskAction(options: Pick<TaskOptions, 'name' | 'dir' 
         const model = section === 'nine-axis' && headModelSteps.find(id => step.id === id);
         if (model && action === 'retry' && step.status === 'completed' && step.missing?.length) {
           const stage = headModels.stage(model);
-          const inherited = (['vtube', 'physics'] as const).filter(key => !stage.writes.includes(key))
+          const inherited = optionalTables.filter(key => !stage.writes.includes(key))
             .map(key => model + '/' + STEP_FILES[key]);
           if (stage.previous && step.missing.every(path => inherited.includes(path))) {
-            messages.push(model + ' 已保留，续跑时补齐继承的映射或物理文件。');
+            messages.push(model + ' 已保留，续跑时补齐继承的映射、物理或动画文件。');
             continue;
           }
         }

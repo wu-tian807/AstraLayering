@@ -2,12 +2,16 @@ import type { FormGroupDocument, KraLayerSnapshot, StepPolicy, StepSnapshot, Vec
 export { assertStepPolicy } from './mutate.js';
 export const STEP_FILES: Readonly<{
   deformers: 'deformers.json'; parameters: 'parameters.json'; physics: 'physics.json';
-  vtube: 'vtube.json'; formsDir: 'forms';
+  vtube: 'vtube.json'; motions: 'motions.json'; formsDir: 'forms'; animationsDir: 'animations';
 }>;
 export function stepFormSource(stepDir: string, source: string): string;
+export function stepAnimationSource(stepDir: string, source: string): string;
+export function inheritMotions(fromStep: string, snapshot: StepSnapshot): Required<Pick<StepSnapshot, 'motions' | 'animations'>>;
 export function inheritStepSnapshot(taskRoot: string, fromStep: string, snapshot: StepSnapshot): Promise<StepSnapshot>;
 export function readStepTable(taskRoot: string, stepDir: string,
-  key: 'deformers' | 'parameters' | 'physics' | 'vtube'): Promise<unknown>;
+  key: 'deformers' | 'parameters' | 'physics' | 'vtube' | 'motions'): Promise<unknown>;
+export function stepMotionFiles(taskRoot: string, stepDir: string): Promise<string[]>;
+export function readStepAnimation(taskRoot: string, stepDir: string, source: string): Promise<unknown>;
 export function readStepForm(taskRoot: string, stepDir: string, source: string): Promise<FormGroupDocument | undefined>;
 /** stepDir may be absolute or task-relative. Omitted canvas dimensions are the ceiling
  * of the largest layer right/bottom edges, each at least one pixel. */
@@ -16,4 +20,4 @@ export function loadStepSnapshot(taskRoot: string, stepDir: string, layers: KraL
 /** Referenced forms outside the current forms directory are verified against disk.
  * Omitting an optional document clears its previous file when replacing a saved snapshot. */
 export function saveStepSnapshot(taskRoot: string, stepDir: string, snapshot: StepSnapshot,
-  options?: { writableForms?: readonly string[]; upstream?: StepSnapshot; policy?: StepPolicy }): Promise<void>;
+  options?: { writableForms?: readonly string[]; writableAnimations?: readonly string[]; writeMotions?: boolean; upstream?: StepSnapshot; policy?: StepPolicy }): Promise<void>;

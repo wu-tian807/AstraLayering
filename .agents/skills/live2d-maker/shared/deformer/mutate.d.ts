@@ -61,6 +61,8 @@ export function validateSnapshot(snapshot: StepSnapshot): StepSnapshot;
 /** @internal Uses the same source lookup rules as parameter validation. */
 export function resolveGroup(forms: ReadonlyMap<string, FormGroupDocument>, source: string,
   options?: { createLocal?: boolean }): FormGroupDocument;
+/** @internal Compare the manifest and all referenced clips, including inherited ones. */
+export function equalMotions(a: StepSnapshot, b: StepSnapshot): boolean;
 /** @internal Structural JSON comparison independent of object key order. */
 export function equalJson(a: unknown, b: unknown): boolean;
 

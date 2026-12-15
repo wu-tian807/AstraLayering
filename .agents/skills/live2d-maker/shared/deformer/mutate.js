@@ -1,5 +1,5 @@
 import { DeformerValidationError, validateDeformerTree, validateFormGroup, validateParameters,
-  validatePhysics, validateVTube } from './validate.js';
+  validatePhysics, validateMotionDocument, validateMotion3Document, validateVTube } from './validate.js';
 import { assertGridCapacity, buildRestLattice, evaluateWarpPoint, inverseWarpPoint, resampleGrid,
   resolveRenderDensity, warpExtrapBasis } from './uv-grid.js';
 import { evaluateRig } from './evaluate.js';
@@ -46,7 +46,17 @@ export function validateSnapshot(snapshot) {
     forms.set(source, checked.get(group));
   }
   const parameters = validateParameters(snapshot.parameters, { formGroups: forms, deformerTree: deformers, layers });
+  const motions = snapshot.motions === undefined ? undefined : validateMotionDocument(snapshot.motions);
+  const animations = new Map();
+  if (!motions && snapshot.animations?.size) fail('REFERENCE', 'animations', 'missing motions manifest');
+  for (const { source } of motions?.motions ?? []) {
+    if (animations.has(source)) continue;
+    const doc = snapshot.animations?.get(source);
+    if (!doc) fail('REFERENCE', source, 'missing motion3 document');
+    animations.set(source, validateMotion3Document(doc, parameters));
+  }
   return { ...snapshot, deformers, forms, parameters,
+    ...(motions && { motions, animations }),
     ...(snapshot.physics !== undefined && { physics: validatePhysics(snapshot.physics, parameters) }),
     ...(snapshot.vtube !== undefined && { vtube: validateVTube(snapshot.vtube, parameters) }),
   };
@@ -206,6 +216,11 @@ export function setVTubeParameterSetting(doc, setting, { index, parameterDoc } =
 export function removeVTubeParameterSetting(doc, index) {
   at(doc.ParameterSettings, index, 'ParameterSettings');
   return validateVTube({ ...doc, ParameterSettings: doc.ParameterSettings.filter((_, i) => i !== index) });
+}
+
+export function equalMotions(a, b) {
+  return equalJson(a.motions?.motions ?? [], b.motions?.motions ?? []) &&
+    (a.motions?.motions ?? []).every(({ source }) => equalJson(a.animations?.get(source), b.animations?.get(source)));
 }
 
 export function equalJson(a, b) {

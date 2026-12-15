@@ -113,7 +113,8 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
         const thumbnail = await sharp(png).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
         const savedPath = await savePreview(context, png, args.output, 'rig', signal);
         const result = textResult({ revision: rig.revision, savedPath, videoPath,
-          ...(tailTruncated && { note: '尾段已达录制上限，物理或平滑仍未收稳' }) });
+          ...(tailTruncated && { note: rig.snapshot.motions?.motions.some(m => m.role === 'idle' && m.loop !== false)
+            ? '循环待机仍在播放，末键后已跟拍两秒' : '尾段已达录制上限，物理或平滑仍未收稳' }) });
         result.contentItems.push({ type: 'inputImage', imageUrl: 'data:image/png;base64,' + thumbnail.toString('base64') });
         return result;
       } catch (error) {

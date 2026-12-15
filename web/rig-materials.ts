@@ -6,7 +6,7 @@ export { createKritaRigExporter, parseKraCatalog, RIG_CACHE_VERSION, type RigLay
 import { lstat, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { SectionKrita } from '../.agents/skills/live2d-maker/shared/krita/section-krita.ts';
-import { loadStepSnapshot, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
+import { loadStepSnapshot, stepMotionFiles, stepFormSource, STEP_FILES } from '../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { StepSnapshot, Vec2 } from '../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { safePath, webFilePath } from './files.ts';
 
@@ -20,13 +20,14 @@ export interface BuiltRigSnapshot {
   textures: Map<string, string>;
 }
 
-/** Include all snapshot tables and dependencies, including inherited form files. */
+/** Include all snapshot tables and their inherited form and animation files. */
 export async function computeRigVersion(root: string, stepDir: string, kraPath: string): Promise<string> {
   const files = new Set<string>([
     posix.join(stepDir, STEP_FILES.deformers),
     posix.join(stepDir, STEP_FILES.parameters),
     posix.join(stepDir, STEP_FILES.physics),
     posix.join(stepDir, STEP_FILES.vtube),
+    posix.join(stepDir, STEP_FILES.motions),
     kraPath, shadowBindingsPath(root, stepDir),
   ]);
   try {
@@ -37,6 +38,11 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
     }
   } catch {
     // Validation errors surface on snapshot load.
+  }
+  try {
+    for (const file of await stepMotionFiles(root, stepDir)) files.add(file);
+  } catch {
+    // Keep discovery available while the author is replacing an invalid manifest.
   }
   const parts: string[] = [];
   for (const rel of [...files].sort()) {
@@ -51,7 +57,7 @@ export async function computeRigVersion(root: string, stepDir: string, kraPath: 
 }
 
 /**
- * Unified Cubism 5-file Rig materializer for Web Studio and inline previews.
+ * Unified Cubism Rig materializer for Web Studio and inline previews.
  * Reads native KRA layers + cached PNG textures + loadStepSnapshot() with zero legacy dual-track.
  */
 export class RigMaterials {

@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createMotionPlayer, evaluateMotion3Curve, mergeIdleMotions, parseMotion3 } from '../deformer/motion.js';
+import { validateMotion3Document, validateMotionDocument } from '../deformer/validate.js';
+import { validateSnapshot } from '../deformer/mutate.js';
+import { defineSnapshotChain, openSnapshotStage, recoverMotionTable, snapshotFiles } from '../deformer/snapshot-chain.ts';
+import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepAnimationSource } from '../deformer/snapshot.js';
+import { stepContentVersion } from '../../facial-rig/preparation.ts';
+import { createPhysicsRuntime } from '../deformer/physics.js';
+import { fps, planPreview } from '../tools/view_rig/motion.ts';
+import type { Motion3Document, MotionDocument, MotionRef, StepSnapshot } from '../deformer/types.js';
+
+const idle: MotionRef = { id: 'eye-sparkle', source: 'eye-sparkle', role: 'idle', fadeIn: 0 };
+const trigger: MotionRef = { id: 'tap', source: 'tap', role: 'trigger', fadeIn: 0.5, fadeOut: 0.5 };
+const manifest = (...motions: MotionRef[]): MotionDocument => ({ version: 1, kind: 'motions', motions });
+function clip(Id = 'x', Duration = 2, value = 1): Motion3Document {
+  return { Version: 3, Meta: { Duration, Fps: 30, Loop: true, AreBeziersRestricted: true,
+    CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
+    Curves: [{ Target: 'Parameter', Id, Segments: [0, 0, 0, Duration / 2, value, 0, Duration, 0] }] };
+}
+function rig(): StepSnapshot {
+  return { canvas: [16, 16], layers: [], forms: new Map(), deformers: { version: 3, kind: 'deformer-tree', deformers: [] },
+    parameters: { version: 1, kind: 'parameters', bindings: [], parameters: ['x', 'y'].map(id => ({ id, min: -1, default: 0, max: 1 })) },
+    motions: manifest(idle), animations: new Map([[idle.source, clip()]]) };
+}
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
+
+test('commercial-style mixed targets, all four segment kinds, exact keys and time inversion', () => {
+  const doc: Motion3Document = { Version: 3, Meta: {
+    Duration: 4, Fps: 60, Loop: true, AreBeziersRestricted: false, CurveCount: 3, TotalSegmentCount: 6, TotalPointCount: 11,
+    UserDataCount: 1, TotalUserDataSize: 3,
+  }, Curves: [
+    { Target: 'Parameter', Id: 'x', Segments: [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 1, 3, 4, 3, 5, 4, 6] },
+    { Target: 'PartOpacity', Id: 'PartArmL', Segments: [0, 1, 2, 4, 0] },
+    { Target: 'Model', Id: 'EyeBlink', Segments: [0, 0, 3, 4, 1] },
+  ], UserData: [{ Time: 1, Value: '闪' }] };
+  const parsed = parseMotion3(validateMotion3Document(doc, rig().parameters));
+  const [curve, part, model] = parsed.Curves;
+  const at = (time: number, loop = false, restricted = false) => evaluateMotion3Curve(curve, time, 4, loop, restricted);
+  assert.deepEqual([at(-1), at(0.5), at(1.5), at(2), at(2.75), at(3), at(4), at(8)], [0, .5, 1, 3, 3, 3, 6, 6]);
+  assert.equal(at(4, true), 0);
+  assert.equal(at(-3.5, true), .5);
+  near(at(3.125), 4.5); // x(u)=3+u^3
+  near(at(3.125, false, true), 3.375);
+  assert.equal(evaluateMotion3Curve(part, 3, 4), 1);
+  assert.equal(evaluateMotion3Curve(model, 0, 4), 1);
+  assert.deepEqual(doc.Curves[0].Segments, curve.Segments);
+  const merged = mergeIdleMotions([{ ref: idle, doc }, { ref: idle, doc: clip('y') }]);
+  assert.deepEqual(merged.Curves.map(c => c.Target), ['Model', 'Parameter', 'Parameter', 'PartOpacity']);
+});
+
+test('invalid curves, counts, parameter references and unsafe sources fail before writing', () => {
+  for (const data of [[0], [0, 1, 0, 1], [0, 1, 1, 1, 1], [0, 1, 4, 2, 1], [0, 1, 0, 1, 1, 2, .5, 0], [0, NaN]]) {
+    const doc = clip();
+    doc.Curves[0].Segments = data;
+    assert.throws(() => validateMotion3Document(doc));
+  }
+  for (const patch of [{ Duration: 0 }, { Fps: -1 }, { TotalPointCount: 99 }]) {
+    const doc = clip();
+    Object.assign(doc.Meta, patch);
+    assert.throws(() => validateMotion3Document(doc));
+  }
+  assert.throws(() => validateMotion3Document({ ...clip(), Version: 2 }));
+  assert.throws(() => validateMotionDocument(manifest(idle, idle)));
+  assert.throws(() => validateMotionDocument(manifest({ ...idle, role: 'bad' } as unknown as MotionRef)));
+  assert.throws(() => validateSnapshot({ ...rig(), animations: new Map() }), /missing motion/);
+  assert.throws(() => validateSnapshot({ ...rig(), animations: new Map([[idle.source, clip('absent')]]) }), /absent/);
+  for (const source of ['..', '../animations/a.motion3.json', '/animations/a.motion3.json', 'animations/a.json',
+    'a\\b', 'C:/animations/a.motion3.json', 'x/./animations/a.motion3.json', 'animations/../a.motion3.json']) {
+    assert.throws(() => stepAnimationSource('step', source), source);
+  }
+  assert.equal(stepAnimationSource('step', 'animations/a.motion3.json'), 'step/animations/a.motion3.json');
+});
+
+test('idles run together, triggers override, stop, fade automatically and reset, add uses the parameter default', () => {
+  const other = { ...idle, id: 'other', source: 'other' };
+  const docs = new Map([[idle.source, clip()], ['other', clip('y', 4)], ['tap', clip('x', 2, 3)]]);
+  const player = createMotionPlayer(manifest(trigger, idle, other), docs);
+  player.step(.5);
+  assert.deepEqual(player.apply({}), { x: .5, y: .25 });
+  player.trigger('tap');
+  player.step(.125);
+  near(player.apply({}).x, .5625); // 25% of the way from .625 to .375
+  player.step(.125);
+  near(player.apply({}).x, .75);
+  player.step(.25);
+  near(player.apply({}).x, 1.5);
+  player.stop('tap');
+  player.step(.25);
+  near(player.apply({}).x, 1.5);
+  player.step(.25);
+  near(player.apply({}).x, .5);
+  player.idleEnabled = false;
+  assert.deepEqual(player.apply({ x: 7 }), { x: 7 });
+  player.trigger('tap');
+  player.step(1.75);
+  near(player.apply({ x: 1 }).x, .875);
+  player.step(.25);
+  assert.equal(player.playing, false);
+  player.trigger('tap');
+  player.reset();
+  assert.equal(player.playing, false);
+  const add = createMotionPlayer(manifest({ ...trigger, blend: 'add', loop: true }), docs);
+  add.trigger('tap');
+  add.step(2.5);
+  near(add.apply({ x: 4 }, { x: 1 }).x, 4.5);
+  add.stop('tap');
+  add.step(.5);
+  assert.equal(add.playing, false);
+});
+
+test('idle merge tiles independent periods, events and handles, recalculating standard statistics', () => {
+  const a = clip(), b = clip('y', 3);
+  a.Curves[0].Segments = [0, 0, 1, 0, 1, 1, 1, 2, 0];
+  Object.assign(a.Meta, { TotalSegmentCount: 1, TotalPointCount: 4, UserDataCount: 1, TotalUserDataSize: 3 });
+  a.UserData = [{ Time: .5, Value: '闪' }];
+  b.Meta.AreBeziersRestricted = false;
+  const entries = [{ ref: idle, doc: a }, { ref: { ...idle, id: 'long' }, doc: b }];
+  assert.equal(mergeIdleMotions(entries.slice(0, 1)), a);
+  const merged = mergeIdleMotions(entries);
+  assert.deepEqual(merged.Meta, { ...b.Meta, Duration: 6, CurveCount: 2, TotalSegmentCount: 7, TotalPointCount: 15,
+    UserDataCount: 3, TotalUserDataSize: 9 });
+  assert.deepEqual(merged.UserData?.map(e => e.Time), [.5, 2.5, 4.5]);
+  for (let i = 0; i < 60; i++) {
+    const time = i / 10;
+    for (const [j, doc] of [a, b].entries()) {
+      near(evaluateMotion3Curve(merged.Curves[j], time, 6, true, false),
+        evaluateMotion3Curve(doc.Curves[0], time, doc.Meta.Duration, true, doc.Meta.AreBeziersRestricted));
+    }
+  }
+  const sum = mergeIdleMotions([{ ref: idle, doc: clip() }, { ref: { ...idle, blend: 'add' }, doc: clip() }], { x: .5 });
+  near(evaluateMotion3Curve(sum.Curves[0], 1, 2), 1.5);
+});
+
+test('multi-step publication preserves the original owner through resume, protects files, and reads legacy snapshots', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'motion3-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const chain = defineSnapshotChain('model', [{ id: 'A', writes: ['motions'] }, { id: 'B' }, { id: 'C' }]);
+  const [a, b, c] = chain.ids.map(chain.stage);
+  const original = rig(), owner = 'model/A/animations/eye-sparkle.motion3.json';
+  const mark = (step: string) => writeFile(join(root, step, '.completed'), '');
+  await assert.rejects(saveStepSnapshot(root, a.path, original, { writableAnimations: [] }), /read-only animation/);
+  await saveStepSnapshot(root, a.path, original, { writableAnimations: [idle.id] });
+  await mark(a.path);
+  const second = await openSnapshotStage(root, b, original);
+  assert.equal(second.base.motions?.motions[0].source, owner);
+  await second.seed(second.base);
+  await unlink(join(root, b.path, 'motions.json'));
+  await assert.rejects(snapshotFiles(root, b, true), /motions.json/);
+  await second.seed(second.base);
+  await unlink(join(root, b.path, 'motions.json'));
+  await recoverMotionTable(root, b);
+  assert.equal((await loadStepSnapshot(root, b.path, [])).motions?.motions[0].source, owner);
+  await mark(b.path);
+  const third = await openSnapshotStage(root, c, original);
+  const saved = await third.seed(third.base);
+  assert.equal(saved.motions?.motions[0].source, owner);
+  assert.deepEqual(saved.animations?.get(owner), clip());
+  for (const stage of [b, c]) {
+    await assert.rejects(stat(join(root, stage.path, 'animations')), { code: 'ENOENT' });
+    assert.ok((await snapshotFiles(root, stage, true)).includes(join(root, owner)));
+  }
+  const changed = structuredClone(saved);
+  changed.animations!.get(owner)!.Curves[0].Segments[1] = 1;
+  assert.throws(() => third.check(changed), /motions\.json/);
+  await assert.rejects(saveStepSnapshot(root, c.path, changed, { writableAnimations: [owner] }), /read-only animation/);
+  assert.deepEqual(JSON.parse(await readFile(join(root, owner), 'utf8')), clip());
+  const version = await stepContentVersion(root, c.path);
+  await writeFile(join(root, owner), JSON.stringify(clip('x', 2, .5)));
+  assert.notEqual(await stepContentVersion(root, c.path), version);
+  await unlink(join(root, owner));
+  await assert.rejects(snapshotFiles(root, c, true), /eye-sparkle/);
+  await saveStepSnapshot(root, 'legacy', { ...original, motions: undefined, animations: undefined });
+  const legacy = await loadStepSnapshot(root, 'legacy', []);
+  assert.deepEqual(legacy.motions, manifest());
+  assert.equal(legacy.animations?.size, 0);
+  await saveStepSnapshot(root, 'next', await inheritStepSnapshot(root, 'legacy', legacy));
+  await assert.rejects(stat(join(root, 'next/motions.json')), { code: 'ENOENT' });
+  await saveStepSnapshot(root, 'next', { ...legacy, motions: undefined }, { writeMotions: true });
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'next/motions.json'), 'utf8')), manifest());
+});
+
+test('timed view_rig applies idles after mapping and before the pendulum, without changing independent poses', () => {
+  const snapshot = rig();
+  snapshot.vtube = { ParameterSettings: [{ Input: 'FaceAngleX', OutputLive2D: 'x', InputRangeLower: -1,
+    InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }] };
+  snapshot.physics = { version: 2, kind: 'physics3', fps, groups: [{
+    id: 'sway', inputs: [{ param: 'x', type: 'angle', weight: 100 }],
+    outputs: [{ param: 'y', type: 'angle', weight: 100, vertexIndex: 1, scale: 1 }],
+    normalization: { position: { minimum: -1, maximum: 1, default: 0 }, angle: { minimum: -30, maximum: 30, default: 0 } },
+    vertices: [0, 1].map(y => ({ position: [0, y], radius: y, mobility: .9, delay: .8, acceleration: 1 })),
+  }] };
+  const signals = { FaceAngleX: -1 };
+  assert.equal(planPreview(snapshot, [{ signals }]).frames[0].params.x, -1);
+  const result = planPreview(snapshot, [{ time: 0, signals }, { time: 1, signals }]);
+  const solver = createPhysicsRuntime(snapshot.physics, snapshot.parameters);
+  solver.stabilize({ x: 0 });
+  for (let i = 1; i <= fps; i++) {
+    const expected = solver.step({ x: i / fps }, 1 / fps);
+    near(result.frames[i].params.x, i / fps);
+    near(result.frames[i].params.y, expected.y);
+  }
+  assert.ok(result.frames.some(frame => Math.abs(frame.params.y) > .001));
+  assert.ok(result.frames.length <= 3 * fps + 1);
+});

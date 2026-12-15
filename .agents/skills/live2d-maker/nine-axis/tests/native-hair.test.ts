@@ -52,7 +52,13 @@ test('native hair continues the same seven-round snapshot after interruption wit
   const base = { taskRoot, stepDir: model, kraPath, exporter };
   const { canvas, layers } = await readRig(base);
   const physics: PhysicsDocument = { version: 2, kind: 'physics3', groups: [], fps: 30, gravity: [0, 1], wind: [0, 0] };
-  await saveStepSnapshot(taskRoot, model, { ...initialAngleSnapshot(canvas, layers), physics });
+  const animation = 'nine-axis/step03_angles/model/animations/nod.motion3.json';
+  await saveStepSnapshot(taskRoot, model, { ...initialAngleSnapshot(canvas, layers), physics,
+    motions: { version: 1, kind: 'motions', motions: [{ id: 'nod', source: 'nod', role: 'trigger' }] },
+    animations: new Map([['nod', { Version: 3, Meta: { Duration: 1, Fps: 30, Loop: false, AreBeziersRestricted: true,
+      CurveCount: 1, TotalSegmentCount: 2, TotalPointCount: 3, UserDataCount: 0, TotalUserDataSize: 0 },
+      Curves: [{ Target: 'Parameter', Id: 'ParamAngleY', Segments: [0, 0, 0, .5, -10, 0, 1, 0] }] }]]),
+  });
   await writeFile(join(model, '.completed'), '');
   await writeFile(join(model, 'angle-progress.json'), JSON.stringify({
     version: 2, order: nineAxisModelRounds, completed: nineAxisModelRounds, next: 'done',
@@ -175,6 +181,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
   assert.equal(exported.document, join(hair, 'character-nine-axis.kra'));
   assert.deepEqual([...exported.rig!.forms.keys()], [source, 'hair-xy']);
   assert.deepEqual(exported.rig!.vtube, undefined);
+  assert.ok(exported.rig!.animations?.has(animation));
   assert.equal(await readFile(join(model, 'forms/head-xy.json'), 'utf8'), xBefore);
   assert.equal((await readStep(join(nine, 'step08_jaw-line'))).status, 'absent');
   await runWorkflow(options, dependencies);
@@ -254,12 +261,14 @@ test('native hair continues the same seven-round snapshot after interruption wit
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   await rename(join(hair, '.completed'), join(hair, '.running'));
   await rm(join(hair, 'physics.json'));
+  await rm(join(hair, 'motions.json'));
   await runWorkflow(options, dependencies);
   assert.equal((await readStep(hair)).status, 'completed');
   await assert.rejects(readFile(join(hair, 'vtube.json')), { code: 'ENOENT' });
   assert.deepEqual(JSON.parse(await readFile(join(hair, 'physics.json'), 'utf8')), physics);
   assert.deepEqual(await readOwned(), before);
   assert.equal(called.length, 10);
+  assert.equal(JSON.parse(await readFile(join(hair, 'motions.json'), 'utf8')).motions[0].source, animation);
   await t.test('accessories and jaw inherit separate artwork and shadow copies before dispatch and keep interrupted edits', async headTest => {
     const accessories = 'step06_head-accessories', jaw = 'step08_jaw-line';
     const masks = join(taskRoot, 'shadow/step01_mask');
@@ -736,6 +745,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const final = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
       assert.deepEqual(final.rig?.physics, rig.snapshot.physics);
       assert.deepEqual(final.rig?.vtube, tracked.snapshot.vtube);
+      assert.ok(final.rig?.animations?.has(animation));
+      assert.ok(archive.entries.has(animation));
       assert.ok(final.rig?.forms.has('body-nine-axis/' + bodyTranslationStep + '/forms/bodyTranslation.json'));
       assert.ok(final.rig?.parameters.bindings.some(b => b.id === 'bodyDistance'));
       await rm(join(body, 'forms/physics.json'));

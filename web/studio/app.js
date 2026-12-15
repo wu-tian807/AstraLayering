@@ -295,12 +295,13 @@ function updateStudio(time) {
   if (resolvePresentation().backend !== plan.backend) sync();
   physics.syncEnabled();
   const moved = cameraFocus.tick(time);
+  const animated = rig.tickMotions(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || (simulated && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
-  if (studioDirty || posed || moved || simulated) stage.render();
+  if (posed || ((animated || simulated) && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
+  if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
-  if (followInput.pending || rig.customMousePending || cameraFocus.moving || physics.ticking) wakeStudio();
+  if (followInput.pending || rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
 }
 const cameraFocus = new CameraFocus(stage, $('#framing'), $('#fit'), requestStudioDraw);
 const followInput = new NineAxisFollow({
@@ -698,7 +699,7 @@ function rigReady() {
 function meshCandidate() {
   if (!rigReady()) return null;
   if (['rig', 'vtube'].includes(state.workspace)
-    || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.hasPose || physics.wantsMesh) {
+    || state.workspace === 'physics' || state.followHead || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
   return null;
@@ -1054,9 +1055,21 @@ $("#close-document").onclick = () => {
   for (const key of ['preview', 'rigStep']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
-// Files are not opened by dropping; keep a stray drop from navigating away from the editor.
+// A dropped motion is a local audition on the loaded rig. It never changes the snapshot.
 window.addEventListener("dragover", (e) => e.preventDefault());
-window.addEventListener("drop", (e) => e.preventDefault());
+window.addEventListener("drop", async e => {
+  e.preventDefault();
+  const file = e.dataTransfer?.files[0];
+  if (!file?.name.toLowerCase().endsWith('.motion3.json')) return;
+  if (!rigReady()) return toast('请先打开含模型参数的项目');
+  const snapshot = rig.snapshot;
+  try {
+    const doc = JSON.parse(await file.text());
+    if (snapshot !== rig.snapshot) return;
+    const count = rig.previewMotion(file.name, doc);
+    toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+  } catch (error) { toast(error.message); }
+});
 async function openJianma() {
   const id = begin("正在打开 Jianma…");
   try {

@@ -1,5 +1,6 @@
 import {
   createPhysicsRuntime,
+  createMotionPlayer,
   createPaintEvaluator,
   createVTubeMapper,
   validateDeformerTree,
@@ -62,6 +63,7 @@ export class RigPreview {
     this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
+    this.motionPlayer = null;
     this.trackedParams = {};
     this.renderer = null;
     this.canvas = null;
@@ -94,6 +96,7 @@ export class RigPreview {
     this.headBounds = null;
     this.lastTime = undefined;
     this.physicsRuntime = null;
+    this.motionPlayer = null;
     this.followInput.configure(null, false);
     this.followInput.setVTube(null);
     this.trackedParams = {};
@@ -238,6 +241,9 @@ export class RigPreview {
         this.headVisibility.update(rows, matchingStep, this.snapshot);
       }
       this.applyHeadVisibility();
+      this.motionPlayer = data.motions?.motions.some(ref => ref.role === 'idle')
+        ? createMotionPlayer(data.motions, new Map(Object.entries(data.animations))) : null;
+      this.motionDefaults = Object.fromEntries(parameters.parameters.map(p => [p.id, p.default]));
       this.physicsRuntime = data.physics
         ? createPhysicsRuntime(validatePhysics(data.physics, parameters), parameters)
         : null;
@@ -332,7 +338,9 @@ export class RigPreview {
     const dtSec = Math.min(0.1, Math.max(0, dtMs / 1000));
     this.followInput.tick(now);
     const overrides = this.snapshot.deformers.layerOverrides;
-    const params = this.headVisibility?.constrainPose(this.trackedParams) ?? this.trackedParams;
+    this.motionPlayer?.step(dtSec);
+    const input = this.motionPlayer?.apply({ ...this.trackedParams }, this.motionDefaults) ?? this.trackedParams;
+    const params = this.headVisibility?.constrainPose(input) ?? input;
     const frame = this.evaluator.evaluate(params, {
       dt: dtSec,
       includeHiddenGeometry: this.wantMaskGeometry,
@@ -349,6 +357,6 @@ export class RigPreview {
       frameRect = { x0: (left + right - width) / 2, y0: (top + bottom - height) / 2, width, height };
     }
     this.renderer.renderFrame(this.projections.apply(frame, { selected: this.selectedLayers }), frameRect, this.renderLayers, overrides);
-    if (this.physicsRuntime || this.followInput.pending) this.wake();
+    if (this.physicsRuntime || this.motionPlayer?.playing || this.followInput.pending) this.wake();
   }
 }

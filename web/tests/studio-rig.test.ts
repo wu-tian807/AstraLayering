@@ -1022,3 +1022,46 @@ test('RigRenderer, RigPanel, and RigPreview release GPU targets, bitmaps, evalua
   assert.ok(result.partialCreated >= 1, 'at least one bitmap decoded before sibling texture failed');
   assert.equal(result.partialClosed, result.partialCreated, 'every partially decoded ImageBitmap must be closed on error');
 });
+
+test('Studio plays inherited idle, toggles it independently and triggers and auditions clips on the live rig', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t);
+  const owner = 'nine-axis/step00_anim';
+  const source = owner + '/animations/rest.motion3.json';
+  const clip = (Id: string, value: number) => ({
+    Version: 3 as const, Meta: { Duration: 5, Fps: 30, Loop: false, AreBeziersRestricted: true, CurveCount: 1,
+      TotalSegmentCount: 1, TotalPointCount: 2, UserDataCount: 0, TotalUserDataSize: 0 },
+    Curves: [{ Target: 'Parameter' as const, Id, Segments: [0, value, 0, 5, value] }],
+  });
+  const idle = clip('ParamBlush', 0.5);
+  await mkdir(join(f.project, owner, 'animations'), { recursive: true });
+  await writeFile(join(f.project, source), JSON.stringify(idle));
+  f.snapshot.motions = { version: 1, kind: 'motions', motions: [
+    { id: 'rest', source, role: 'idle', fadeIn: 0 },
+    { id: 'hide', name: '隐藏徽章', source: 'hide', role: 'trigger', fadeIn: 0 },
+  ] };
+  f.snapshot.animations = new Map([[source, idle], ['hide', clip('ParamBadge', 1)]]);
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot);
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamBlush === 0.5);
+  assert.ok(await page.isChecked('#effect-idle'));
+  await page.uncheck('#effect-idle');
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamBlush === 0);
+  await page.getByRole('button', { name: '隐藏徽章' }).click();
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.drawables
+    .some((item: any) => item.id === 'badge-1' && !item.visible));
+  const external = clip('ParamAngleX', 15);
+  external.Curves.push(...clip('UnrelatedParameter', 1).Curves);
+  Object.assign(external.Meta, { CurveCount: 2, TotalSegmentCount: 2, TotalPointCount: 4 });
+  await page.evaluate(doc => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.motion3.json'));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer }));
+  }, external);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX === 15);
+  assert.equal(await page.evaluate(() => 'UnrelatedParameter' in (window as any).studioDiagnostics().rig.params), false);
+  assert.equal(await page.locator('#rig-drop-trigger').textContent(), 'external.motion3.json');
+  assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'motions.json'), 'utf8')), f.snapshot.motions);
+});

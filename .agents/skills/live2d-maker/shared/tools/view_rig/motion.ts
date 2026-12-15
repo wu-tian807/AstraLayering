@@ -1,4 +1,5 @@
 import { buildParameterCatalog, clampParameter } from '../../deformer/parameter-catalog.js';
+import { createMotionPlayer } from '../../deformer/motion.js';
 import { createPhysicsRuntime } from '../../deformer/physics.js';
 import { createVTubeMapper } from '../../deformer/vtube.js';
 import { trackingMap, movementModes, type BodyDirections } from '../../deformer/tracking.ts';
@@ -54,6 +55,15 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
   if (ticks.length < 2 || keys[0].time !== 0 || keys.some((k, i) => !Number.isFinite(k.time) || k.time! > 12 ||
     (i > 0 && ticks[i] <= ticks[i - 1]))) throw Error('Use increasing times from 0 to at most 12 seconds, at least one frame apart');
   const solver = snapshot.physics && createPhysicsRuntime(snapshot.physics, snapshot.parameters);
+  const player = snapshot.motions?.motions.some(ref => ref.role === 'idle')
+    ? createMotionPlayer(snapshot.motions, snapshot.animations!) : undefined;
+  const defaults = Object.fromEntries(snapshot.parameters.parameters.map(p => [p.id, p.default]));
+  function animated(input: Values, dt: number) {
+    const raw = drivers(input, 1 / fps);
+    if (!player) return raw;
+    player.step(dt);
+    return player.apply({ ...raw }, defaults);
+  }
   const frames: RenderFrame[] = [];
   let start: Values = Object.fromEntries(names.map(id => [id, tracking ? 0 : catalog.byId.get(id)!.spec.default]));
   // A sparse key changes only the listed channels. Holding keeps the whole solver running.
@@ -62,7 +72,7 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     for (let tick = i ? from + 1 : 0; tick <= ticks[i]; tick++) {
       const t = i ? (tick - from) / (ticks[i] - from) : 1;
       const input = Object.fromEntries(names.map(id => [id, start[id] + t * (end[id] - start[id])]));
-      const raw = drivers(input, 1 / fps);
+      const raw = animated(input, tick ? 1 / fps : 0);
       const params = solver ? tick ? solver.step(raw, 1 / fps) : solver.stabilize(raw) : raw;
       const title = tick === ticks[i] && keys[i].label;
       frames.push({ label: (tick / fps).toFixed(2) + ' s' + (title ? ' · ' + title : ''), params: { ...params } });
@@ -77,9 +87,11 @@ export function planPreview(snapshot: StepSnapshot, keys: Key[], scope: PreviewS
     const last = frames.length - 1;
     let quiet = 0;
     // A non-decaying pendulum must not leave the preview running indefinitely.
-    const maxTailFrames = 30 * fps;
+    // An idle can keep the solver moving forever. Show a short follow-through.
+    const looping = player?.playing && snapshot.motions?.motions.some(ref => ref.role === 'idle' && ref.loop !== false);
+    const maxTailFrames = (looping ? 2 : 30) * fps;
     for (let i = 1; i <= maxTailFrames; i++) {
-      const raw = drivers(start, 1 / fps);
+      const raw = animated(start, 1 / fps);
       const params = solver?.step(raw, 1 / fps) ?? raw;
       const previous = frames.at(-1)!.params;
       const changing = Object.keys(params).some(id => Math.abs(params[id] - previous[id]) > 1e-5);

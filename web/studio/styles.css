@@ -1187,6 +1187,8 @@ dialog select {
 .head-visibility-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* Model parameter 2DOF custom mouse mapping */
+#rig-triggers { flex-wrap: wrap; margin-bottom: 0; }
+#rig-triggers button { overflow-wrap: anywhere; }
 .rig-mouse-actions { display: flex; gap: 6px; margin-bottom: 6px; }
 .rig-mouse-actions > button { flex: 1; padding: 6px 10px; font-size: 12px; }
 #rig-body-flips > button[aria-pressed="true"] { background: #6b4530; border-color: #d9956a; color: #fff3eb; }

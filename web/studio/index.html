@@ -66,6 +66,7 @@
             <label class="toggle"><input id="effect-shadows" type="checkbox" checked disabled>阴影显示</label>
             <label class="toggle"><input id="effect-lighting" type="checkbox" checked>实时光照</label>
             <label class="toggle"><input id="effect-physics" type="checkbox" disabled>物理效果</label>
+            <label class="toggle" hidden><input id="effect-idle" type="checkbox">待机动画</label>
             <label class="toggle"><input id="effect-nine-axis" type="checkbox" disabled>鼠标 2DOF 随动</label>
           </div>
         </section>
@@ -287,6 +288,10 @@
             <p id="rig-meta" class="muted"></p>
           </section>
           <div id="rig-controls" hidden>
+            <section id="rig-motions" class="panel" hidden>
+              <div class="section-heading"><h2>触发动画</h2></div>
+              <div class="rig-mouse-actions" id="rig-triggers"></div>
+            </section>
             <section class="panel">
               <details id="rig-mouse-map-bar" class="rig-category">
                 <summary>鼠标 2DOF <span id="rig-mouse-summary" class="muted"></span></summary>

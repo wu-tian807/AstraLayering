@@ -545,3 +545,81 @@ export function validateVTube(doc, parameterDoc) {
   }
   return result;
 }
+
+// A motion ID also becomes a file name in a portable runtime package.
+function motionId(value, path) {
+  if (!/^[\p{L}\p{N}_.-]+$/u.test(id(value, path)) || value === '.' || value === '..') {
+    fail('SOURCE', path, 'expected a motion file identifier');
+  }
+  return value;
+}
+export function animationSource(source, path = 'source') {
+  const parts = id(source, path).split('/');
+  if (parts.length === 1) return motionId(source, path);
+  if (parts.at(-2) !== 'animations' || !parts.at(-1).endsWith('.motion3.json') ||
+      parts.some(p => !p || p === '.' || p === '..' || /[\\:\0]/.test(p))) {
+    fail('SOURCE', path, 'expected an ID or relative animations/*.motion3.json');
+  }
+  motionId(parts.at(-1).slice(0, -'.motion3.json'.length), path);
+  return source;
+}
+const fade = range(0, Infinity);
+const motionRef = shape({ id: motionId, source: animationSource, role: oneOf('idle', 'trigger') },
+  { name: text, loop: bool, fadeIn: fade, fadeOut: fade, blend: oneOf('override', 'add') });
+const manifest = shape({ version: oneOf(1), kind: oneOf('motions'), motions: identified(motionRef) });
+export function validateMotionDocument(doc) {
+  return manifest(doc, '$');
+}
+
+const count = (v, path) => range(0, Infinity)(integer(v, path), path);
+const fades = { FadeInTime: finite, FadeOutTime: finite };
+const motion3 = shape({
+  Version: oneOf(3),
+  Meta: shape({
+    Duration: positive, Fps: positive, Loop: bool, AreBeziersRestricted: bool,
+    CurveCount: count, TotalSegmentCount: count, TotalPointCount: count,
+    UserDataCount: count, TotalUserDataSize: count,
+  }, fades, copyMetadata),
+  Curves: list(shape({
+    Target: oneOf('Parameter', 'PartOpacity', 'Model'), Id: id, Segments: list(finite),
+  }, fades, copyMetadata)),
+}, { UserData: list(shape({ Time: finite, Value: text })) }, copyMetadata);
+
+// Cubism counts both Bezier handles as points, and the first point of each curve.
+export function motionCounts(curves, events = []) {
+  let points = curves.length, segments = 0;
+  for (const [index, { Segments: data }] of curves.entries()) {
+    const path = '$.Curves[' + index + '].Segments';
+    if (data.length < 2) fail('LENGTH', path, 'missing initial point');
+    let time = data[0];
+    for (let i = 2; i < data.length;) {
+      const type = data[i++];
+      if (![0, 1, 2, 3].includes(type)) fail('ENUM', path, 'unknown segment type');
+      const n = type === 1 ? 3 : 1;
+      if (i + 2 * n > data.length) fail('LENGTH', path, 'incomplete segment');
+      for (let j = 0; j < n; j++, i += 2) {
+        if (data[i] < time) fail('RANGE', path, 'decreasing segment time');
+        time = data[i];
+      }
+      points += n;
+      segments++;
+    }
+  }
+  return { CurveCount: curves.length, TotalSegmentCount: segments, TotalPointCount: points,
+    UserDataCount: events.length, TotalUserDataSize: events.reduce((n, e) => n + new TextEncoder().encode(e.Value).length, 0) };
+}
+
+export function validateMotion3Document(doc, parameters) {
+  const result = motion3(doc, '$');
+  const counts = motionCounts(result.Curves, result.UserData);
+  for (const key of ['CurveCount', 'TotalSegmentCount', 'TotalPointCount', 'UserDataCount']) {
+    if (result.Meta[key] !== counts[key]) fail('LENGTH', '$.Meta.' + key, 'expected ' + counts[key]);
+  }
+  if (parameters) {
+    const ids = new Set(parameters.parameters.map(p => p.id));
+    for (const curve of result.Curves) {
+      if (curve.Target === 'Parameter') requireRef(ids, curve.Id, '$.Curves.Id');
+    }
+  }
+  return result;
+}

@@ -19,7 +19,7 @@ import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
   createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
-import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
+import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
@@ -32,7 +32,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { continuationPrefix, runContinuation } from '../shared/step-continuation.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { equalJson } from '../shared/deformer/mutate.js';
+import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
 import {
@@ -315,6 +315,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     return {
       writableForms: writableFormIds,
       assertEdit(next: StepSnapshot): void {
+        if (!equalMotions(upstream, next)) throw Error('本步不能修改上游动画');
         if (!equalJson(next.physics, upstream.physics) || !equalJson(next.vtube, upstream.vtube)) {
           throw Error('本步不能修改 physics 或 vtube 配置');
         }
@@ -487,7 +488,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       },
       async commit(round) {
         if (!multi) return;
-        await saveStepSnapshot(task, checkpoint(round.id), accepted, { writableForms: [...accepted.forms.keys()] });
+        await saveStepSnapshot(task, checkpoint(round.id), accepted, {
+          writableForms: [...accepted.forms.keys()], writableAnimations: [],
+          writeMotions: await readStepTable(task, step, 'motions') !== undefined,
+        });
         // The checkpoint has the same parent as the step itself.
         const receipt = await readInheritance(task, step);
         if (!receipt) throw Error('缺少眼部继承记录');
@@ -539,7 +543,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
           const notesPath = join(stepDirectory(id), 'notes.md');
           const assertArtworkDeformers = (next: StepSnapshot) => {
-            if (!equalJson(next.parameters, baseline.parameters)
+            if (!equalMotions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
               || !equalJson(next.physics, baseline.physics)
               || !equalJson(next.vtube, baseline.vtube)) {
               throw Error(`${title}不能改写上游参数、物理或面捕映射表`);
@@ -598,7 +602,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
                     if (isArtwork) {
                       assertArtworkDeformers(current);
-                    } else if (!equalJson(current.parameters, baseline.parameters)
+                    } else if (!equalMotions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
                       || !equalJson(current.deformers, baseline.deformers)
                       || !equalJson(current.physics, baseline.physics)
                       || !equalJson(current.vtube, baseline.vtube)) {

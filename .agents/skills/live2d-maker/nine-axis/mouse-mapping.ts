@@ -1,5 +1,5 @@
 import { dirname } from 'node:path';
-import { equalJson } from '../shared/deformer/mutate.js';
+import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { openSnapshotStage } from '../shared/deformer/snapshot-chain.ts';
 import { STEP_FILES } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -18,6 +18,7 @@ export async function writeHeadMouseMapping(directory: string) {
 }
 
 export function verifyHeadMouseMapping(snapshot: StepSnapshot, expected: StepSnapshot) {
+  if (!equalMotions(snapshot, expected)) throw Error('Step04 动画已变化');
   for (const key of tables) {
     if (!equalJson(snapshot[key], expected[key])) throw Error('Step04 快照已变化：' + STEP_FILES[key]);
   }

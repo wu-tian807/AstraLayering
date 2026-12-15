@@ -226,4 +226,48 @@ export interface StepSnapshot {
   parameters: ParameterDocument;
   physics?: PhysicsDocument;
   vtube?: VTubeDocument;
+  motions?: MotionDocument;
+  animations?: Map<string, Motion3Document>;
+}
+
+export interface Motion3Meta {
+  Duration: number;
+  Fps: number;
+  Loop: boolean;
+  AreBeziersRestricted: boolean;
+  CurveCount: number;
+  TotalSegmentCount: number;
+  TotalPointCount: number;
+  UserDataCount: number;
+  TotalUserDataSize: number;
+  FadeInTime?: number;
+  FadeOutTime?: number;
+}
+export interface Motion3Curve {
+  Target: 'Parameter' | 'PartOpacity' | 'Model';
+  Id: string;
+  FadeInTime?: number;
+  FadeOutTime?: number;
+  Segments: number[];
+}
+export interface Motion3Document {
+  Version: 3;
+  Meta: Motion3Meta;
+  Curves: Motion3Curve[];
+  UserData?: Array<{ Time: number; Value: string }>;
+}
+export interface MotionRef {
+  id: string;
+  name?: string;
+  source: string;
+  role: 'idle' | 'trigger';
+  loop?: boolean;
+  fadeIn?: number;
+  fadeOut?: number;
+  blend?: 'override' | 'add';
+}
+export interface MotionDocument {
+  version: 1;
+  kind: 'motions';
+  motions: MotionRef[];
 }

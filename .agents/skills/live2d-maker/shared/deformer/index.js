@@ -2,6 +2,7 @@ export * from './uv-grid.js';
 export * from './glue.js';
 export * from './validate.js';
 export * from './physics.js';
+export * from './motion.js';
 export * from './evaluate.js';
 export * from './vtube.js';
 export {

@@ -1,7 +1,7 @@
 import { buildParameterCatalog, clampParameter, FACE_PARAM_IDS, POSE_AXES } from '../parameter-catalog.js';
 import { isTrackingPointer, presetMouseAxis, pointerSignal } from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
-import { createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
+import { createMotionPlayer, motionCounts, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
 import { RigRenderer, createRigBitmap } from './rig-renderer.js';
 import { applyBaseLayersToSnapshot, normalizeLayerUuid } from './layer-model.js';
@@ -100,6 +100,7 @@ export class RigPanel {
     this.stepDir = null;
     this.version = null;
     this.snapshot = null;
+    this.configureMotions();
     this.catalog = null;
     this.setVTubeSource(null);
     this.loadError = null;
@@ -165,6 +166,13 @@ export class RigPanel {
 
   bindUI() {
     const { signal } = this.uiAbort;
+    $('#effect-idle').addEventListener('change', e => {
+      if (!this.player) return;
+      this.player.idleEnabled = e.target.checked;
+      this.motionTime = undefined;
+      this.syncControlValues();
+      this.requestDraw();
+    }, { signal });
     $('#rig-pose-reset').addEventListener('click', () => this.resetPose(), { signal });
     $('#vtube-restore').addEventListener('click', () => this.restoreVTube(), { signal });
     $('#rig-mouse-preset-nine-axis')?.addEventListener('click', () => this.applyNineAxisMousePreset(), { signal });
@@ -202,6 +210,7 @@ export class RigPanel {
     this.stepDir = null;
     this.version = null;
     this.snapshot = null;
+    this.configureMotions();
     this.catalog = null;
     this.setVTubeSource(null);
     this.loadError = null;
@@ -323,6 +332,8 @@ export class RigPanel {
         deformers,
         parameters,
         forms,
+        motions: data.motions,
+        animations: new Map(Object.entries(data.animations ?? {})),
       };
       this.lastFrame = null;
       this.lastEvalEvaluator = null;
@@ -351,6 +362,7 @@ export class RigPanel {
       this.stepDir = entry.stepDir;
       this.version = data.version;
       this.snapshot = snapshot;
+      this.configureMotions();
       this.wantMaskGeometry = Object.values(deformers.layerOverrides ?? {}).some(o => o.clip)
         || snapshot.layers.some(layer => layer.nodeType === 'transparencymask');
       this.renderer.setTextures(snapshot.canvas, new Map(decoded), snapshot.layers);
@@ -1225,6 +1237,66 @@ export class RigPanel {
     if (Object.keys(patch).length) this.setManualParams(patch, true);
   }
 
+  configureMotions() {
+    this.motionTime = undefined;
+    this.droppedPlayer = null;
+    const { motions, animations, parameters } = this.snapshot ?? {};
+    this.motionDefaults = Object.fromEntries((parameters?.parameters ?? []).map(p => [p.id, p.default]));
+    this.player = motions?.motions.length ? createMotionPlayer(motions, animations) : null;
+    const idle = $('#effect-idle');
+    idle.checked = !!motions?.motions.some(ref => ref.role === 'idle');
+    idle.parentElement.hidden = !idle.checked;
+    $('#rig-triggers').replaceChildren();
+    $('#rig-motions').hidden = true;
+    for (const ref of motions?.motions ?? []) {
+      if (ref.role === 'trigger') this.addTrigger(ref.name || ref.id, this.player, ref.id);
+    }
+  }
+
+  addTrigger(name, player, id) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.onclick = () => {
+      if (!this.animating) this.motionTime = undefined;
+      player.trigger(id);
+      this.requestDraw();
+    };
+    $('#rig-triggers').append(button);
+    $('#rig-motions').hidden = false;
+    return button;
+  }
+
+  previewMotion(name, raw) {
+    const doc = validateMotion3Document(raw);
+    const tracks = doc.Curves.filter(c => c.Target === 'Parameter' && Object.hasOwn(this.motionDefaults, c.Id));
+    if (!tracks.length) throw Error('动画与当前模型没有同名参数');
+    const ref = { id: 'preview', role: 'trigger', source: 'preview' };
+    const preview = { ...doc, Curves: tracks, Meta: { ...doc.Meta, ...motionCounts(tracks, doc.UserData) } };
+    this.droppedPlayer = createMotionPlayer({ version: 1, kind: 'motions', motions: [ref] }, new Map([['preview', preview]]));
+    $('#rig-drop-trigger')?.remove();
+    const button = this.addTrigger(name, this.droppedPlayer, ref.id);
+    button.id = 'rig-drop-trigger';
+    button.click();
+    return tracks.length;
+  }
+
+  get animating() {
+    return this.player?.playing || this.droppedPlayer?.playing;
+  }
+
+  tickMotions(now) {
+    if (!this.animating || !this.active) {
+      this.motionTime = undefined;
+      return false;
+    }
+    const dt = Math.min(0.1, Math.max(0, (now - (this.motionTime ?? now)) / 1000));
+    this.motionTime = now;
+    this.player?.step(dt);
+    this.droppedPlayer?.step(dt);
+    return true;
+  }
+
   effectiveParams() {
     const out = { ...this.baseParams };
     if (this.following && this.mappedParams) {
@@ -1243,6 +1315,8 @@ export class RigPanel {
       }
     }
     this.physics?.preview?.apply(out);
+    this.player?.apply(out, this.motionDefaults);
+    this.droppedPlayer?.apply(out, this.motionDefaults);
     return this.headVisibility?.constrainPose(out) ?? out;
   }
 

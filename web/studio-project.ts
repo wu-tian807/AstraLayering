@@ -21,9 +21,10 @@ export const studioPaths = new Set<string>([
   ...['normal.png', 'depth.png'].map(name => legacyNormalDepthDirectory + '/' + name),
 ]);
 
-const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/;
+const CUBISM_ARTIFACT_RE = /^(?:(?:nine-axis\/[\w.-]+(?:\/[\w.-]+)?|body-nine-axis\/[\w.-]+|facial-rig\/[\w.-]+)\/)?(?:deformers\.json|parameters\.json|physics\.json|vtube\.json|motions\.json|animations\/[\p{L}\p{N}_.-]+\.motion3\.json|character\.kra|[\w.-]+\.kra|forms\/[\w.-]+\.json)$/u;
 
 export const isStudioPath = (path: string) => {
+  if (path.split(/[\\/]/).includes('..')) return false;
   const clean = posix.normalize(path.replace(/\\/g, '/'));
   if (clean.startsWith('..') || clean.startsWith('/')) return false;
   return studioPaths.has(clean) || CUBISM_ARTIFACT_RE.test(clean)
@@ -177,7 +178,7 @@ export async function studioProject(
   };
   const baseFiles = { ...files };
 
-  // Discover Cubism v3 5-file step snapshots (deformers.json v3 + parameters.json v1 + optional physics/vtube)
+  // Discover cumulative Cubism v3 snapshots and their optional tables.
   const discoveredSteps = await discoverRigSteps(directory);
   const selectedStep = rigStep
     ? posix.normalize(rigStep.replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '') || '.'
@@ -190,6 +191,7 @@ export async function studioProject(
   };
   let rigDocument = false;
   let physics: Artifact = { path: '', available: false, version: null };
+  let motions: Artifact = { path: '', available: false, version: null };
   let vtube: Artifact = { path: '', available: false, version: null };
 
   if (selectedStep) {
@@ -232,9 +234,10 @@ export async function studioProject(
           }
         }
       }
-      [physics, vtube] = await Promise.all([
+      [physics, vtube, motions] = await Promise.all([
         file(posix.join(selectedStep, STEP_FILES.physics)),
         file(posix.join(selectedStep, STEP_FILES.vtube)),
+        file(posix.join(selectedStep, STEP_FILES.motions)),
       ]);
     } catch (error) {
       rig = { ...rig, available: false, status: 'error', error: (error as Error).message };
@@ -270,6 +273,7 @@ export async function studioProject(
     rigDocument,
     physics: describe(physics),
     vtube: describe(vtube),
+    motions: describe(motions),
     previewMode: mode,
     previewModes: availableModes,
     maskStale,

@@ -2,11 +2,12 @@ import { constants, lstat, mkdir, open, readdir, realpath, rename, unlink } from
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { assertStepPolicy, equalJson, resolveGroup, validateSnapshot } from './mutate.js';
-import { DeformerValidationError, validateFormGroup, validateParameters } from './validate.js';
+import { DeformerValidationError, animationSource, validateFormGroup, validateMotionDocument, validateParameters } from './validate.js';
 
 export { assertStepPolicy };
 export const STEP_FILES = Object.freeze({
-  deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json', formsDir: 'forms',
+  deformers: 'deformers.json', parameters: 'parameters.json', physics: 'physics.json', vtube: 'vtube.json',
+  motions: 'motions.json', formsDir: 'forms', animationsDir: 'animations',
 });
 
 function fail(code, path, message) { throw new DeformerValidationError(code, path, message); }
@@ -28,7 +29,7 @@ async function layout(taskRoot, stepDir) {
   const root = await realpath(lexicalRoot), requested = resolve(lexicalRoot, stepDir);
   const step = inside(lexicalRoot, requested) ? join(root, relative(lexicalRoot, requested)) : requested;
   if (!inside(root, step)) fail('PATH', stepDir, 'step outside task');
-  return { root, step, formsDir: join(step, STEP_FILES.formsDir) };
+  return { root, step, formsDir: join(step, STEP_FILES.formsDir), animationsDir: join(step, STEP_FILES.animationsDir) };
 }
 
 // Binding sources can be local IDs, local forms/*.json or task-relative files.
@@ -46,6 +47,33 @@ export function stepFormSource(stepDir, source) {
   const step = stepDir.split(sep).join('/');
   if (parts.length === 1) return posix.join(step, STEP_FILES.formsDir, source + '.json');
   return parts.length === 2 ? posix.join(step, source) : source;
+}
+
+export function stepAnimationSource(stepDir, source) {
+  rejectTraversal(stepDir);
+  if (isAbsolute(stepDir) || /^[A-Za-z]:/.test(stepDir)) fail('PATH', stepDir, 'expected a task-relative step');
+  const parts = animationSource(source).split('/');
+  const step = stepDir.split(sep).join('/');
+  if (parts.length === 1) return posix.join(step, STEP_FILES.animationsDir, source + '.motion3.json');
+  return parts.length === 2 ? posix.join(step, source) : source;
+}
+
+function animationPath({ root, step }, source) {
+  return join(root, stepAnimationSource(relative(root, step), source));
+}
+
+export function inheritMotions(fromStep, snapshot) {
+  const animations = new Map();
+  const manifest = snapshot.motions ?? { version: 1, kind: 'motions', motions: [] };
+  const motions = manifest.motions.map(ref => {
+    const source = stepAnimationSource(fromStep, ref.source);
+    if (source.startsWith('animations/')) fail('SOURCE', source, 'root-local animation has no step owner');
+    const doc = snapshot.animations?.get(ref.source);
+    if (animations.has(source) && !equalJson(animations.get(source), doc)) fail('POLICY', source, 'conflicting animation aliases');
+    animations.set(source, doc);
+    return { ...ref, source };
+  });
+  return { motions: { ...manifest, motions }, animations };
 }
 
 function formPath({ root, step }, source) {
@@ -66,13 +94,26 @@ export async function inheritStepSnapshot(taskRoot, fromStep, snapshot) {
     forms.set(source, group);
     return { ...binding, source };
   });
-  return validateSnapshot({ ...snapshot, parameters: { ...snapshot.parameters, bindings }, forms });
+  return validateSnapshot({ ...snapshot, ...inheritMotions(relative(root, step), snapshot), parameters: { ...snapshot.parameters, bindings }, forms });
 }
 
 // Read a single optional table safely when recovering a partially published step.
 export async function readStepTable(taskRoot, stepDir, key) {
   const { root, step } = await layout(taskRoot, stepDir);
   return readDocument(root, join(step, STEP_FILES[key]), true);
+}
+
+// Task-relative dependencies for delivery, recovery and revision tracking.
+export async function stepMotionFiles(taskRoot, stepDir) {
+  const manifest = await readStepTable(taskRoot, stepDir, 'motions');
+  if (manifest === undefined) return [];
+  const sources = validateMotionDocument(manifest).motions.map(ref => stepAnimationSource(stepDir, ref.source));
+  return [posix.join(stepDir, STEP_FILES.motions), ...new Set(sources)];
+}
+
+export async function readStepAnimation(taskRoot, stepDir, source) {
+  const paths = await layout(taskRoot, stepDir);
+  return readDocument(paths.root, animationPath(paths, source), true);
 }
 
 export async function readStepForm(taskRoot, stepDir, source) {
@@ -111,7 +152,7 @@ async function readDocument(root, path, optional = false) {
   catch (error) { if (optional && error.code === 'ENOENT') return undefined; throw error; }
   try {
     if (!(await file.stat()).isFile()) fail('PATH', path, 'expected a regular file');
-    return JSON.parse(await file.readFile('utf8'));
+    return JSON.parse((await file.readFile('utf8')).replace(/^\uFEFF/, ''));
   } finally { await file.close(); }
 }
 function inferCanvas(layers) {
@@ -127,8 +168,8 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
   const paths = await layout(taskRoot, stepDir), { root, step } = paths;
   await inspect(root, step, 'directory', allowEmpty);
   const read = (key, optional) => readDocument(root, join(step, STEP_FILES[key]), optional);
-  const [deformers, paramDoc, physics, vtube] = await Promise.all([
-    read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true),
+  const [deformers, paramDoc, physics, vtube, motionDoc] = await Promise.all([
+    read('deformers', allowEmpty), read('parameters', allowEmpty), read('physics', true), read('vtube', true), read('motions', true),
   ]);
   const parameters = validateParameters(allowEmpty && !deformers && !paramDoc
     ? { version: 1, kind: 'parameters', parameters: [], bindings: [] } : paramDoc);
@@ -148,7 +189,14 @@ export async function loadStepSnapshot(taskRoot, stepDir, layers, { canvas = inf
     if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
     forms.set(source, byFile.get(key));
   }
-  return validateSnapshot({ canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,
+  const motions = motionDoc === undefined ? { version: 1, kind: 'motions', motions: [] } : validateMotionDocument(motionDoc);
+  const animations = new Map();
+  for (const { source } of motions.motions) {
+    const path = animationPath(paths, source), key = fileKey(path);
+    if (!byFile.has(key)) byFile.set(key, await readDocument(root, path));
+    animations.set(source, byFile.get(key));
+  }
+  return validateSnapshot({ motions, animations, canvas: [...canvas], layers: structuredClone(layers), deformers: tree, parameters, forms,
     ...(physics !== undefined && { physics }), ...(vtube !== undefined && { vtube }),
   });
 }
@@ -168,7 +216,7 @@ async function stageWrite(root, path, json) {
   }
 }
 
-export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms, upstream, policy } = {}) {
+export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableForms, writableAnimations, writeMotions, upstream, policy } = {}) {
   if (policy !== undefined && !upstream) fail('POLICY', 'policy', 'policy requires an upstream snapshot');
   const checked = validateSnapshot(snapshot);
   if (upstream && policy) assertStepPolicy(upstream, checked, policy);
@@ -195,9 +243,25 @@ export async function saveStepSnapshot(taskRoot, stepDir, snapshot, { writableFo
       fail('REFERENCE', source, 'binding would resolve to a different or missing file on reload');
     }
   }
-  for (const key of ['parameters', 'physics', 'vtube', 'deformers']) {
+  const writableClips = writableAnimations && new Set(writableAnimations.map(entry => fileKey(animationPath(paths, entry))));
+  for (const [source, doc] of checked.animations ?? []) {
+    const path = animationPath(paths, source), key = fileKey(path);
+    if (byFile.has(key) && !equalJson(doc, byFile.get(key))) fail('POLICY', source, 'conflicting animation aliases');
+    byFile.set(key, doc);
+    if (!inside(paths.animationsDir, path) || (writableClips && !writableClips.has(key))) {
+      if (!equalJson(await readDocument(root, path, true), doc)) fail('POLICY', source, 'read-only animation is missing or differs from disk');
+    } else {
+      await inspect(root, path, 'file', true);
+      writes.set(path, doc);
+    }
+  }
+  for (const key of ['parameters', 'physics', 'vtube', 'motions', 'deformers']) {
     const path = join(step, STEP_FILES[key]);
     const exists = await inspect(root, path, 'file', true);
+    if (key === 'motions') {
+      if (!exists && !writeMotions && !writableAnimations?.length && !checked.motions?.motions.length) continue;
+      if (!checked.motions && writeMotions) checked.motions = { version: 1, kind: 'motions', motions: [] };
+    }
     if (checked[key] !== undefined) writes.set(path, checked[key]);
     else if (exists) removals.push(path);
   }
