@@ -101,16 +101,15 @@ export function lowerModelForMoc3V5(model: Awaited<ReturnType<typeof buildCubism
   for (const off of model.offscreens) {
     if (off.masks?.length) masksByPart.set(off.part_id, [...(masksByPart.get(off.part_id) ?? []), ...off.masks]);
   }
-  const maskIds = new Set<string>();
-  for (const masks of masksByPart.values()) for (const id of masks) maskIds.add(id);
-  for (const mesh of model.meshes) for (const id of mesh.clipBy) maskIds.add(id);
+  const groupMaskIds = new Set<string>();
+  for (const masks of masksByPart.values()) for (const id of masks) groupMaskIds.add(id);
 
-  // Index visible non-mask, non-inheritAlpha base ArtMeshes under every enclosing partId
-  // so Krita inheritAlpha shadow layers clip directly to their group's base ArtMeshes in MOC3 v5.
+  // A visible base can supply both an explicit clipBy and the inherited alpha
+  // of other shadows in its own group or any enclosing group.
   const basesByPart = new Map<string, typeof model.meshes>();
   for (const mesh of model.meshes) {
     const raw = (mesh as { rawBlend?: number }).rawBlend ?? 0;
-    if (maskIds.has(mesh.id) || mesh.opacity <= 0 || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
+    if (groupMaskIds.has(mesh.id) || mesh.opacity <= 0 || (raw & ALPHA_COMPOSITION_ATOP) !== 0) continue;
     let cur = mesh.partId;
     while (cur) {
       let list = basesByPart.get(cur);
