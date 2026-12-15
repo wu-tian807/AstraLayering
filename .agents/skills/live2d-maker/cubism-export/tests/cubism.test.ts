@@ -11,6 +11,7 @@ import type { PhysicsDocument } from '../../shared/physics.js';
 import { nineAxisArtifacts } from '../../shared/nine-axis.ts';
 import type { TaskRun } from '../../workflow/state.ts';
 import { buildCubismIR } from '../ir-builder.ts';
+import { lowerModelForMoc3V5 } from '../export-cubism.ts';
 import { trimMesh } from '../mesh-trim.ts';
 import { bakePhysics } from '../physics-bake.ts';
 import { preparePoses } from '../poses.ts';
@@ -387,6 +388,49 @@ test('deformer modes (bake vs fit) and parameter range options encode and roundt
     assert.ok(stats.deformers >= 2);
     if (format === 'moc3') assert.ok((stats.warps ?? 0) >= 1);
   }
+});
+
+test('MOC3 v5 keeps shared visible receivers for explicit clips and inherited shadows', async () => {
+  const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#ffffff' } }).png().toBuffer();
+  const asset = { id: randomUUID(), name: 'paint', width: 64, height: 64, bytes: png.length };
+  const [face, legs, left, right, skin, legL, legR] = Array.from({ length: 7 }, () => randomUUID());
+  const shadow = { blend: 'multiplicative', rawBlend: 0x102 };
+  const { model } = atlasTestIr([asset], [
+    { partId: face, id: skin, runtimeId: 'Skin' },
+    { partId: face, runtimeId: 'Cheek', clipBy: [skin], ...shadow },
+    { partId: face, runtimeId: 'BangsShadow', ...shadow },
+    { partId: left, id: legL, runtimeId: 'LegL' },
+    { partId: left, runtimeId: 'CrouchL', clipBy: [legL], ...shadow },
+    { partId: right, id: legR, runtimeId: 'LegR' },
+    { partId: right, runtimeId: 'CrouchR', clipBy: [legR], ...shadow },
+    { partId: legs, runtimeId: 'SkirtShadow', ...shadow },
+  ], new Map([[asset.id, png]]));
+  model.parts = [face, legs, left, right].map((id, index) => ({
+    id, parent_id: id === left || id === right ? legs : '', runtime_id: 'Part' + index,
+    name: 'Part' + index, enabled: true, draw_order: index,
+  }));
+  lowerModelForMoc3V5(model);
+  const { bytes } = await runCubismWasm({ operation: 'encode', format: 'moc3', name: 'shared-clips', model }, [png]);
+  assert.equal(bytes.toString('ascii', 0, 4), 'MOC3');
+  assert.equal(bytes[4], 5);
+  // Read the encoded v5 ArtMesh IDs, mask spans and source indices, independent of mesh order.
+  const section = (slot: number) => bytes.readUInt32LE(64 + slot * 4);
+  const value = (slot: number, index: number) => bytes.readUInt32LE(section(slot) + index * 4);
+  const ids = Array.from({ length: value(0, 4) }, (_, i) => {
+    const start = section(33) + i * 64;
+    return bytes.toString('ascii', start, start + 64).split('\0')[0];
+  });
+  function masks(id: string) {
+    const index = ids.indexOf(id);
+    assert.ok(index >= 0, id);
+    const first = value(47, index);
+    return Array.from({ length: value(48, index) }, (_, i) => ids[value(80, first + i)]).sort();
+  }
+  assert.deepEqual(masks('Cheek'), ['Skin']);
+  assert.deepEqual(masks('BangsShadow'), ['Skin']);
+  assert.deepEqual(masks('CrouchL'), ['LegL']);
+  assert.deepEqual(masks('CrouchR'), ['LegR']);
+  assert.deepEqual(masks('SkirtShadow'), ['LegL', 'LegR']);
 });
 
 test('packCubismTextures packs multiple textures into power-of-two atlas pages with valid UVs', async () => {
