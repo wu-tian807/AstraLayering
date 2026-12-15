@@ -45,7 +45,7 @@ export const modelSlots = [
   'preparation', 'part_draw',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
   'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis_plan', 'body_nine_axis',
-  'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth',
+  'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -94,7 +94,7 @@ export const stepModelSlots = {
   facial_rig_artwork: 'facial_rig_artwork',
   facial_rig_clean_overlays: 'facial_rig_clean_overlays',
   facial_rig_eyes: 'nine_axis_head',
-  facial_rig_brows: 'nine_axis_head',
+  facial_rig_brows: 'facial_rig_brows',
   facial_rig_mouth: 'facial_rig_mouth',
   facial_rig_smile: 'nine_axis_head',
 } as const satisfies Record<string, ModelSlot>;

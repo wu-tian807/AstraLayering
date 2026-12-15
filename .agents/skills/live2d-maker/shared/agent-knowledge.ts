@@ -54,7 +54,7 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   facial_rig_clean_overlays: { section: 'facial-rig', step: 'step02_clean-overlays' },
   facial_rig_mouth: { section: 'facial-rig', step: 'step03_mouth' },
   facial_rig_eyes: { section: 'facial-rig', step: 'step92_legacy-eyes' },
-  facial_rig_brows: { section: 'facial-rig', step: 'step93_legacy-brows' },
+  facial_rig_brows: { section: 'facial-rig', step: 'step04_brows' },
   facial_rig_smile: { section: 'facial-rig', step: 'step94_legacy-smile' },
 };
 

@@ -10,14 +10,14 @@ export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
   gaze: ['eye-ball-x', 'eye-ball-y'],
 };
 
-/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（新版 step03），其余旧步骤暂迁至 step91–step95。 */
+/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（step03）、眉毛（step04），其余旧步骤暂迁至 step91–step95。 */
 export const facialRigSteps = [
   'step01_artwork',
   'step02_clean-overlays',
   'step03_mouth',
+  'step04_brows',
   'step91_legacy-preparation',
   'step92_legacy-eyes',
-  'step93_legacy-brows',
   'step94_legacy-smile',
   'step95_legacy-verify',
 ] as const;
@@ -313,6 +313,60 @@ export function seedFacialMouth(upstream: StepSnapshot, mouthRest = facialMouthR
       axes: mouthPlan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
       keyforms: { ...mouthPlan.keyforms },
     });
+  }
+  return validateSnapshot({
+    ...upstream,
+    forms,
+    parameters: { ...upstream.parameters, parameters: [...upstream.parameters.parameters, ...addedSpecs], bindings },
+  });
+}
+
+/**
+ * 仅在上游快照上补齐眉毛六轴参数（ParamBrowLY/RY、Angle、Form）、blend 绑定与空姿势组（step04_brows 专用）。
+ * 幂等可重复执行；保留上游嘴部 4×4 关键形，不触碰眼/笑眼参数，也不改动 vtube.json。
+ */
+export function seedFacialBrows(upstream: StepSnapshot): StepSnapshot {
+  const browPlans = facialBindingsForStage('brows');
+  const browParamIds = new Set(facialParametersForStage('brows'));
+  const existingSpecs = new Map(upstream.parameters.parameters.map(spec => [spec.id, spec]));
+  const addedSpecs: ParameterSpec[] = [];
+  for (const template of facialParameterSpecs) {
+    if (!browParamIds.has(template.id)) continue;
+    const existing = existingSpecs.get(template.id);
+    if (existing) {
+      if (existing.min !== template.min || existing.max !== template.max || existing.default !== template.default) {
+        throw Error(`眉部参数 ${template.id} 已存在但范围不一致，请清理旧数据或换用未制作五官的任务`);
+      }
+      continue;
+    }
+    addedSpecs.push({ id: template.id, name: template.name, min: template.min, max: template.max, default: template.default });
+  }
+  const forms = new Map(upstream.forms);
+  const bindings: ParameterBinding[] = [...upstream.parameters.bindings];
+  for (const plan of browPlans) {
+    const existingGroup = forms.get(plan.source);
+    if (existingGroup) {
+      const poses = { ...existingGroup.poses };
+      let changed = false;
+      for (const pose of plan.poses) {
+        if (Object.hasOwn(poses, pose)) continue;
+        poses[pose] = {};
+        changed = true;
+      }
+      if (changed) forms.set(plan.source, createFormGroup(existingGroup.id, poses));
+    } else {
+      forms.set(plan.source, createFormGroup(plan.source,
+        Object.fromEntries(plan.poses.map(pose => [pose, {}]))));
+    }
+    if (!bindings.some(binding => binding.id === plan.id)) {
+      bindings.push({
+        id: plan.id,
+        source: plan.source,
+        mode: 'blend',
+        axes: plan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
+        keyforms: { ...plan.keyforms },
+      });
+    }
   }
   return validateSnapshot({
     ...upstream,

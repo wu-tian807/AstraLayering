@@ -128,6 +128,32 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   assert.equal(mouthParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
   await assert.rejects(stat(join(task, 'facial-rig/step03_mouth/vtube.json')), { code: 'ENOENT' });
 
+  // step04_brows 继承 step03_mouth，仅新增六轴眉部参数（ParamBrowLY/RY、Angle、Form），不写 vtube.json。
+  const browsSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step04_brows' }, {
+    agents: {
+      async run() {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        for (const plan of facialBindingsForStage('brows')) {
+          const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
+          const layer = snapshot.layers.find(item => item.uuid === uuid)!;
+          const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
+          const group = resolveGroup(snapshot.forms, plan.source);
+          const poses = { ...group.poses };
+          for (const pose of plan.poses) poses[pose] = { [uuid]: { cols: 2, rows: 2, points } };
+          snapshot.forms.set(plan.source, { ...group, poses });
+        }
+        await saveStepSnapshot(task, 'facial-rig/step04_brows', snapshot);
+        await writeFile(join(task, 'facial-rig/step04_brows/notes.md'), '6-axis brows ok');
+        return { text: '{"error":null}' } as AgentResult;
+      },
+    },
+  });
+  assert.match(browsSummary, /step04_brows/);
+  const browsParams = JSON.parse(await readFile(join(task, 'facial-rig/step04_brows/parameters.json'), 'utf8'));
+  assert.equal(browsParams.parameters.filter((spec: { id: string }) => spec.id.startsWith('ParamBrow')).length, 6);
+  assert.equal(browsParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+  await assert.rejects(stat(join(task, 'facial-rig/step04_brows/vtube.json')), { code: 'ENOENT' });
+
   const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step91_legacy-preparation' });
   assert.match(summary, /step91_legacy-preparation/);
 
@@ -219,6 +245,21 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
         await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), 'mouth ok');
         return { text: '{"error":null}' } as AgentResult;
       }
+      if (agent.step === 'facial_rig_brows') {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        for (const plan of facialBindingsForStage('brows')) {
+          const uuid = plan.source === 'facial-brow-left' ? 'brow-l' : 'brow-r';
+          const layer = snapshot.layers.find(item => item.uuid === uuid)!;
+          const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
+          const group = resolveGroup(snapshot.forms, plan.source);
+          const poses = { ...group.poses };
+          for (const pose of plan.poses) poses[pose] = { [uuid]: { cols: 2, rows: 2, points } };
+          snapshot.forms.set(plan.source, { ...group, poses });
+        }
+        await saveStepSnapshot(task, 'facial-rig/step04_brows', snapshot);
+        await writeFile(join(task, 'facial-rig/step04_brows/notes.md'), 'brows ok');
+        return { text: '{"error":null}' } as AgentResult;
+      }
       return kraStageAgents(task).run(agent);
     },
   };
@@ -295,7 +336,8 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   const eyeCalls = [['eye-l-open'], ['eye-r-open'], ['eye-ball-x', 'eye-ball-y']];
   const stages: Record<string, [string, FacialRigStage]> = {
     facial_rig_mouth: ['step03_mouth', 'mouth'],
-    facial_rig_eyes: ['step92_legacy-eyes', 'eyes'], facial_rig_brows: ['step93_legacy-brows', 'brows'],
+    facial_rig_brows: ['step04_brows', 'brows'],
+    facial_rig_eyes: ['step92_legacy-eyes', 'eyes'],
     facial_rig_smile: ['step94_legacy-smile', 'smile'],
   };
   const calls: string[] = [];
@@ -331,7 +373,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   await runWorkflow(taskOptions, { agents });
   assert.deepEqual(calls, []);
   assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.parameters, output.snapshot.parameters);
-  await rm(join(task, final, 'forms/facial-brow-left.json'));
+  await rm(join(task, final, 'forms/facial-eye-left.json'));
   await runWorkflow(taskOptions, { agents });
   assert.deepEqual(calls, []);
   assert.deepEqual((await readFacialSnapshot(task, final, document)).snapshot.forms, output.snapshot.forms);
