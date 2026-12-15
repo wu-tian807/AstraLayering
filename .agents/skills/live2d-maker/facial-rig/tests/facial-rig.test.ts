@@ -80,11 +80,11 @@ function author(snapshot: StepSnapshot, source: string, pose: string, target: st
   return validateSnapshot({ ...snapshot, forms });
 }
 
-test('准备步骤写入 14 个参数与完整空绑定，重复执行保持幂等', () => {
+test('准备步骤写入全部五官参数与完整空绑定，重复执行保持幂等', () => {
   const seeded = seedFacialRig(baseSnapshot());
   assert.equal(seeded.parameters.parameters.length, facialParameterSpecs.length);
   assert.equal(seeded.parameters.bindings.length, facialBindingPlans.length);
-  assert.equal(seeded.forms.size, 6);
+  assert.equal(seeded.forms.size, 7);
   assert.deepEqual(seedFacialRig(seeded), seeded);
   assert.doesNotThrow(() => assertFacialContract(seeded));
   assert.deepEqual(verifyFacialRig(seeded, 'preparation').bindings, []);

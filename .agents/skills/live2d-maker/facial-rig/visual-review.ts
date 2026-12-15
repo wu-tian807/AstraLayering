@@ -125,6 +125,12 @@ function framesFor(plans: readonly FacialBindingPlan[]): RenderFrame[] {
     frames.push(...[0.06, 0.14, 0.25, 0.7].map(value => ({ label: `Open ${value}`, params: { ParamMouthOpenY: value } })));
     frames.push({ label: 'Turn + open smile', params: { ParamAngleX: 20, ParamMouthOpenY: 0.75, ParamMouthForm: 1 } });
   }
+  if (plans[0].stage === 'mouthExtra') {
+    frames.push({ label: 'Closed smile + MouthX +1', params: { ParamMouthOpenY: 0, ParamMouthForm: 1, ParamMouthX: 1 } });
+    frames.push({ label: 'Open + MouthX -1', params: { ParamMouthOpenY: 0.75, ParamMouthForm: 0, ParamMouthX: -1 } });
+    frames.push({ label: 'Closed + CheekPuff +1', params: { ParamMouthOpenY: 0, ParamMouthForm: 0, ParamCheekPuff: 1 } });
+    frames.push({ label: 'Turn + CheekPuff +1', params: { ParamAngleX: 18, ParamMouthOpenY: 0, ParamCheekPuff: 1 } });
+  }
   if (plans[0].id === 'eye-ball-x') {
     for (const x of [-1, 1]) for (const y of [-1, 1]) {
       frames.push({ label: `Gaze ${x}, ${y}`, params: { ParamEyeBallX: x, ParamEyeBallY: y } });

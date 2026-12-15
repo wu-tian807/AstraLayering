@@ -128,6 +128,31 @@ test('step01_artwork 与 step02_clean-overlays 自动传递累计表且不新增
   assert.equal(mouthParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
   await assert.rejects(stat(join(task, 'facial-rig/step03_mouth/vtube.json')), { code: 'ENOENT' });
 
+  // step04_mouth-extra 继承 step03_mouth，只新增 ParamMouthX + ParamCheekPuff，不改 step03 嘴形、不写 vtube.json。
+  const extraSummary = await runWorkflow({ name: 'demo', dir: root, step: 'step04_mouth-extra' }, {
+    agents: {
+      async run() {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_mouth-extra', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
+        const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 0 : 4));
+        const extraPlans = facialBindingsForStage('mouthExtra');
+        const group = resolveGroup(snapshot.forms, extraPlans[0].source);
+        const poses: Record<string, Record<string, { cols: number; rows: number; points: number[] }>> = {};
+        for (const plan of extraPlans) for (const pose of plan.poses) poses[pose] = { 'mouth-in': { cols: 2, rows: 2, points } };
+        snapshot.forms.set(extraPlans[0].source, { ...group, poses });
+        await saveStepSnapshot(task, 'facial-rig/step04_mouth-extra', snapshot);
+        await writeFile(join(task, 'facial-rig/step04_mouth-extra/notes.md'), 'mouth-extra ok');
+        return { text: '{"error":null}' } as AgentResult;
+      },
+    },
+  });
+  assert.match(extraSummary, /step04_mouth-extra/);
+  const extraParams = JSON.parse(await readFile(join(task, 'facial-rig/step04_mouth-extra/parameters.json'), 'utf8'));
+  assert.equal(extraParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamMouthX').length, 1);
+  assert.equal(extraParams.parameters.filter((spec: { id: string }) => spec.id === 'ParamCheekPuff').length, 1);
+  assert.equal(extraParams.parameters.some((spec: { id: string }) => spec.id === 'ParamEyeLOpen'), false);
+  await assert.rejects(stat(join(task, 'facial-rig/step04_mouth-extra/vtube.json')), { code: 'ENOENT' });
+
   const summary = await runWorkflow({ name: 'demo', dir: root, step: 'step91_legacy-preparation' });
   assert.match(summary, /step91_legacy-preparation/);
 
@@ -219,6 +244,19 @@ test('眼部可停在指定轮次，继续时保护已验收的实际落盘成�
         await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), 'mouth ok');
         return { text: '{"error":null}' } as AgentResult;
       }
+      if (agent.step === 'facial_rig_mouth_extra') {
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step04_mouth-extra', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
+        const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 0 : 4));
+        const extraPlans = facialBindingsForStage('mouthExtra');
+        const group = resolveGroup(snapshot.forms, extraPlans[0].source);
+        const poses: Record<string, Record<string, { cols: number; rows: number; points: number[] }>> = {};
+        for (const plan of extraPlans) for (const pose of plan.poses) poses[pose] = { 'mouth-in': { cols: 2, rows: 2, points } };
+        snapshot.forms.set(extraPlans[0].source, { ...group, poses });
+        await saveStepSnapshot(task, 'facial-rig/step04_mouth-extra', snapshot);
+        await writeFile(join(task, 'facial-rig/step04_mouth-extra/notes.md'), 'mouth-extra ok');
+        return { text: '{"error":null}' } as AgentResult;
+      }
       return kraStageAgents(task).run(agent);
     },
   };
@@ -283,7 +321,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     for (const plan of facialBindingsForStage(stage).filter(plan => !ids || ids.includes(plan.id))) {
       const group = resolveGroup(snapshot.forms, plan.source);
       const targetUuid = stage === 'brows' ? (plan.id.startsWith('brow-r') ? 'brow-r' : 'brow-l')
-        : stage === 'mouth' ? 'mouth-in'
+        : stage === 'mouth' || stage === 'mouthExtra' ? 'mouth-in'
           : plan.id.includes('-r-') ? 'eye-r-lid' : 'eye-l-lid';
       const poses = { ...group.poses };
       for (const pose of plan.poses) poses[pose] = { [targetUuid]: { cols: 2, rows: 2, points } };
@@ -295,6 +333,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
   const eyeCalls = [['eye-l-open'], ['eye-r-open'], ['eye-ball-x', 'eye-ball-y']];
   const stages: Record<string, [string, FacialRigStage]> = {
     facial_rig_mouth: ['step03_mouth', 'mouth'],
+    facial_rig_mouth_extra: ['step04_mouth-extra', 'mouthExtra'],
     facial_rig_eyes: ['step92_legacy-eyes', 'eyes'], facial_rig_brows: ['step93_legacy-brows', 'brows'],
     facial_rig_smile: ['step94_legacy-smile', 'smile'],
   };
@@ -310,7 +349,7 @@ test('上游眼部变化时重新继承，眉毛和嘴形保留已制作结果',
     const [step, stage] = stages[agent.step!];
     const tools = agent.tools!;
     assert.ok(agent.prompt.includes(task));
-    assert.equal(tools.some(tool => tool.name === 'fit_facial_aperture'), stage !== 'brows');
+    assert.equal(tools.some(tool => tool.name === 'fit_facial_aperture'), stage !== 'brows' && stage !== 'mouthExtra');
     assert.ok(tools.some(tool => tool.name === 'review_facial_pose'));
     for (const tool of tools) {
       const section = ['fit_facial_aperture', 'review_facial_pose'].includes(tool.name) ? 'facial-rig' : 'shared';

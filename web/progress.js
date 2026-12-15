@@ -109,6 +109,7 @@ export const sectionSteps = [
   [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
     step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
     step('step03_mouth', '嘴部绑定（4×4）', 'pending', [], '继承干净画稿与累计模型，制作 ParamMouthForm × ParamMouthOpenY 4×4 精细二维嘴形（不做 vtube.json）。'),
+    step('step04_mouth-extra', '二阶嘴部（歪嘴与鼓腮）', 'pending', [], '纯几何加算制作 ParamMouthX 左右歪嘴与 ParamCheekPuff 鼓腮，叠加在 4×4 基础嘴形之上。'),
     step('step91_legacy-preparation', '旧版参数准备', 'pending', [], '旧版占位：补齐旧版眼/眉/笑眼参数与空绑定。'),
     step('step92_legacy-eyes', '旧版眼部绑定', 'pending', [], '旧版占位：制作左右眼开合、视线四向与闭眼中间态。'),
     step('step93_legacy-brows', '旧版眉毛绑定', 'pending', [], '旧版占位：制作左右眉高度、角度与形状。'),
@@ -295,6 +296,7 @@ stepArtifacts.push({
     file('facial-rig/step02_clean-overlays/notes.md', '隐藏核验说明'),
   ],
   step03_mouth: [file('facial-rig/step03_mouth/validation.json', '嘴部 4×4 验收'), file('facial-rig/step03_mouth/notes.md', '制作说明')],
+  'step04_mouth-extra': [file('facial-rig/step04_mouth-extra/validation.json', '二阶嘴部验收'), file('facial-rig/step04_mouth-extra/notes.md', '制作说明')],
   'step91_legacy-preparation': [
     file('facial-rig/step91_legacy-preparation/parameters.json', '五官参数与绑定'),
     file('facial-rig/step91_legacy-preparation/deformers.json', '上游累计模型'),

@@ -10,11 +10,12 @@ export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
   gaze: ['eye-ball-x', 'eye-ball-y'],
 };
 
-/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（新版 step03），其余旧步骤暂迁至 step91–step95。 */
+/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、基础嘴形（step03）、二阶嘴部（step04），其余旧步骤暂迁至 step91–step95。 */
 export const facialRigSteps = [
   'step01_artwork',
   'step02_clean-overlays',
   'step03_mouth',
+  'step04_mouth-extra',
   'step91_legacy-preparation',
   'step92_legacy-eyes',
   'step93_legacy-brows',
@@ -24,7 +25,7 @@ export const facialRigSteps = [
 export type FacialRigStep = typeof facialRigSteps[number];
 
 /** 需要完成的制作阶段；preparation 只写入参数与空绑定。 */
-export type FacialRigStage = 'preparation' | 'eyes' | 'brows' | 'mouth' | 'smile' | 'all';
+export type FacialRigStage = 'preparation' | 'eyes' | 'brows' | 'mouth' | 'mouthExtra' | 'smile' | 'all';
 
 /** 五官参数固定范围。ID 与 Cubism 标准参数一致，便于 SDK 直接识别。 */
 export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[] = [
@@ -40,6 +41,8 @@ export const facialParameterSpecs: readonly (ParameterSpec & { name: string })[]
   { id: 'ParamBrowRForm', name: '右眉形状', min: -1, max: 1, default: 0 },
   { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0 },
   { id: 'ParamMouthForm', name: '嘴部形状', min: -1, max: 1, default: 0 },
+  { id: 'ParamMouthX', name: '嘴部左右', min: -1, max: 1, default: 0 },
+  { id: 'ParamCheekPuff', name: '鼓腮', min: 0, max: 1, default: 0 },
   { id: 'ParamEyeLSmile', name: '左眼微笑', min: 0, max: 1, default: 0 },
   { id: 'ParamEyeRSmile', name: '右眼微笑', min: 0, max: 1, default: 0 },
 ];
@@ -55,11 +58,12 @@ export const facialFormGroups = {
   browLeft: 'facial-brow-left',
   browRight: 'facial-brow-right',
   mouth: 'facial-mouth',
+  mouthExtra: 'facial-mouth-extra',
   specialOverlays: 'facial-special-overlays',
 } as const;
 
 /** 基础五官准备阶段识别并默认隐藏的特殊表情图案类别（不含原画常驻底妆腮红）。 */
-export type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'symbol';
+export type FacialSpecialKind = 'blush' | 'tear' | 'sweat' | 'anger' | 'gloom' | 'specialEye' | 'tongueOut' | 'symbol';
 
 export type FacialSpecialSpec = {
   kind: FacialSpecialKind;
@@ -74,6 +78,7 @@ export const facialSpecialSpecs: Readonly<Record<FacialSpecialKind, FacialSpecia
   anger: { kind: 'anger', parameterId: 'ParamFacialAnger', name: '生气符号显隐' },
   gloom: { kind: 'gloom', parameterId: 'ParamFacialGloom', name: '黑脸阴影显隐' },
   specialEye: { kind: 'specialEye', parameterId: 'ParamFacialSpecialEye', name: '特殊眼符号显隐' },
+  tongueOut: { kind: 'tongueOut', parameterId: 'ParamFacialTongueOut', name: '外舌头显隐' },
   symbol: { kind: 'symbol', parameterId: 'ParamFacialSymbol', name: '表情符号显隐' },
 };
 
@@ -208,6 +213,18 @@ export const facialBindingPlans: readonly FacialBindingPlan[] = [
   },
   buildMouthPlan(0),
   {
+    id: 'mouth-x', label: '嘴部左右（歪嘴）', source: facialFormGroups.mouthExtra, stage: 'mouthExtra',
+    axes: [signed3('ParamMouthX')],
+    keyforms: { '0': 'mouth-x-left', '1': 'rest', '2': 'mouth-x-right' },
+    poses: ['mouth-x-left', 'mouth-x-right'],
+  },
+  {
+    id: 'cheek-puff', label: '鼓腮', source: facialFormGroups.mouthExtra, stage: 'mouthExtra',
+    axes: [openAxis('ParamCheekPuff')],
+    keyforms: { '0': 'rest', '1': 'cheek-puff' },
+    poses: ['cheek-puff'],
+  },
+  {
     id: 'eye-l-smile', label: '左眼微笑', source: facialFormGroups.eyeLeft, stage: 'smile',
     axes: [openAxis('ParamEyeLSmile')],
     keyforms: { '0': 'rest', '1': 'eye-l-smile' },
@@ -313,6 +330,60 @@ export function seedFacialMouth(upstream: StepSnapshot, mouthRest = facialMouthR
       axes: mouthPlan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
       keyforms: { ...mouthPlan.keyforms },
     });
+  }
+  return validateSnapshot({
+    ...upstream,
+    forms,
+    parameters: { ...upstream.parameters, parameters: [...upstream.parameters.parameters, ...addedSpecs], bindings },
+  });
+}
+
+/**
+ * 仅在上游快照上补齐二阶嘴部参数（ParamMouthX 歪嘴、ParamCheekPuff 鼓腮）、blend 绑定与空姿势组（step04_mouth-extra 专用）。
+ * 幂等可重复执行；不触碰 step03_mouth 的 4×4 嘴形，也不改动 vtube.json。
+ */
+export function seedFacialMouthExtra(upstream: StepSnapshot): StepSnapshot {
+  const extraPlans = facialBindingsForStage('mouthExtra');
+  const extraParamIds = new Set(['ParamMouthX', 'ParamCheekPuff']);
+  const existingSpecs = new Map(upstream.parameters.parameters.map(spec => [spec.id, spec]));
+  const addedSpecs: ParameterSpec[] = [];
+  for (const spec of facialParameterSpecs) {
+    if (!extraParamIds.has(spec.id)) continue;
+    const existing = existingSpecs.get(spec.id);
+    if (existing) {
+      if (existing.min !== spec.min || existing.max !== spec.max || existing.default !== spec.default) {
+        throw Error(`二阶嘴部参数 ${spec.id} 已存在但范围不一致，请清理旧数据或换用未制作五官的任务`);
+      }
+      continue;
+    }
+    addedSpecs.push({ id: spec.id, name: spec.name, min: spec.min, max: spec.max, default: spec.default });
+  }
+  const forms = new Map(upstream.forms);
+  const bindings: ParameterBinding[] = [...upstream.parameters.bindings];
+  for (const plan of extraPlans) {
+    const existingGroup = forms.get(plan.source);
+    if (existingGroup) {
+      const poses = { ...existingGroup.poses };
+      let changed = false;
+      for (const pose of plan.poses) {
+        if (Object.hasOwn(poses, pose)) continue;
+        poses[pose] = {};
+        changed = true;
+      }
+      if (changed) forms.set(plan.source, createFormGroup(existingGroup.id, poses));
+    } else {
+      forms.set(plan.source, createFormGroup(plan.source,
+        Object.fromEntries(plan.poses.map(pose => [pose, {}]))));
+    }
+    if (!bindings.some(binding => binding.id === plan.id)) {
+      bindings.push({
+        id: plan.id,
+        source: plan.source,
+        mode: 'blend',
+        axes: plan.axes.map(axis => ({ ...axis, keys: [...axis.keys] })),
+        keyforms: { ...plan.keyforms },
+      });
+    }
   }
   return validateSnapshot({
     ...upstream,

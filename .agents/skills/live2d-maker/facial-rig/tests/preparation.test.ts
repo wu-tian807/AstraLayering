@@ -32,8 +32,8 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
 
   const step = 'facial-rig/step01_preparation';
   const snapshot = await prepareFacialRig(root, step, upstream);
-  assert.equal(snapshot.parameters.parameters.length, 16);
-  assert.equal(snapshot.parameters.bindings.length, 14);
+  assert.equal(snapshot.parameters.parameters.length, 18);
+  assert.equal(snapshot.parameters.bindings.length, 16);
   assert.doesNotThrow(() => verifyFacialRig(snapshot, 'preparation'));
 
   const source = JSON.parse(await readFile(join(root, step, 'source.json'), 'utf8'));
@@ -47,7 +47,7 @@ test('准备步骤发现上游九轴模型并写入参数、来源和候选清�
   await rm(join(root, step, 'facial_parts_manifest.json'));
   const repeated = await prepareFacialRig(root, step, upstream);
   assert.deepEqual(JSON.parse(await readFile(join(root, step, 'facial_parts_manifest.json'), 'utf8')), manifest);
-  assert.equal(repeated.parameters.parameters.length, 16);
+  assert.equal(repeated.parameters.parameters.length, 18);
   assert.deepEqual(seedFacialRig(repeated), repeated);
 });
 

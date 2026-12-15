@@ -12,6 +12,7 @@ const stepFiles: Record<string, readonly string[]> = {
   step01_artwork: ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step02_clean-overlays': ['character-facial.kra', 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   step03_mouth: ['deformers.json', 'parameters.json', 'validation.json'],
+  'step04_mouth-extra': ['deformers.json', 'parameters.json', 'validation.json'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json'],
   'step93_legacy-brows': ['deformers.json', 'parameters.json', 'validation.json'],
