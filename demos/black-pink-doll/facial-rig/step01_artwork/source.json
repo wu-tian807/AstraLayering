@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "step": "body-nine-axis/step08_body-vtube",
+  "document": "facial-rig/step01_artwork/character-facial.kra",
+  "upstreamDocument": "body-nine-axis/step06_body-shading/character-nine-axis.kra",
+  "shadows": "facial-rig/step01_artwork/shadows.json",
+  "inputVersion": "b800648bece14299813040c184df84d0f2de208bedca4b842eca927194cff868",
+  "artworkVersion": "1945e73608878fb22a933a82c2b3ab99836b78004b63670bcd438da07c264d1d",
+  "canvas": [
+    2736,
+    4096
+  ],
+  "preparedAt": "2026-12-14T21:34:19.750Z"
+}
