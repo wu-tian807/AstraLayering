@@ -109,9 +109,9 @@ export const sectionSteps = [
   [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
     step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
     step('step03_mouth', '嘴部绑定（4×4）', 'pending', [], '继承干净画稿与累计模型，制作 ParamMouthForm × ParamMouthOpenY 4×4 精细二维嘴形（不做 vtube.json）。'),
-    step('step91_legacy-preparation', '旧版参数准备', 'pending', [], '旧版占位：补齐旧版眼/眉/笑眼参数与空绑定。'),
+    step('step04_brows', '眉毛绑定（6 轴）', 'pending', [], '继承嘴部累计模型，制作左右眉高度、角度与形状六轴（不做 vtube.json）。'),
+    step('step91_legacy-preparation', '旧版参数准备', 'pending', [], '旧版占位：补齐旧版眼/笑眼参数与空绑定。'),
     step('step92_legacy-eyes', '旧版眼部绑定', 'pending', [], '旧版占位：制作左右眼开合、视线四向与闭眼中间态。'),
-    step('step93_legacy-brows', '旧版眉毛绑定', 'pending', [], '旧版占位：制作左右眉高度、角度与形状。'),
     step('step94_legacy-smile', '旧版笑眼绑定', 'pending', [], '旧版占位：制作左右笑眼与视线组合。'),
     step('step95_legacy-verify', '旧版五官验收', 'pending', [], '旧版占位：验收全部旧版绑定并生成 validation.json。')],
   [{ ...step('step01', '生成与验收贴图', 'pending'), processDirectory: 'normal-depth/step01_normal-depth' }],
@@ -295,6 +295,7 @@ stepArtifacts.push({
     file('facial-rig/step02_clean-overlays/notes.md', '隐藏核验说明'),
   ],
   step03_mouth: [file('facial-rig/step03_mouth/validation.json', '嘴部 4×4 验收'), file('facial-rig/step03_mouth/notes.md', '制作说明')],
+  step04_brows: [file('facial-rig/step04_brows/validation.json', '眉部六轴验收'), file('facial-rig/step04_brows/notes.md', '制作说明')],
   'step91_legacy-preparation': [
     file('facial-rig/step91_legacy-preparation/parameters.json', '五官参数与绑定'),
     file('facial-rig/step91_legacy-preparation/deformers.json', '上游累计模型'),
@@ -302,7 +303,6 @@ stepArtifacts.push({
     file('facial-rig/step91_legacy-preparation/source.json', '上游步骤'),
   ],
   'step92_legacy-eyes': [file('facial-rig/step92_legacy-eyes/validation.json', '眼部验收'), file('facial-rig/step92_legacy-eyes/notes.md', '制作说明')],
-  'step93_legacy-brows': [file('facial-rig/step93_legacy-brows/validation.json', '眉部验收'), file('facial-rig/step93_legacy-brows/notes.md', '制作说明')],
   'step94_legacy-smile': [file('facial-rig/step94_legacy-smile/validation.json', '笑眼验收'), file('facial-rig/step94_legacy-smile/notes.md', '制作说明')],
   'step95_legacy-verify': [file('facial-rig/step95_legacy-verify/validation.json', '五官总验收'), file('facial-rig/step95_legacy-verify/parameters.json', '最终参数与绑定')],
 });

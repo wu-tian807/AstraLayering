@@ -23,7 +23,7 @@ import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import {
   facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
-  seedFacialMouth, type FacialRigStage,
+  seedFacialBrows, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import { hasFile } from '../shared/step-section.ts';
@@ -53,9 +53,9 @@ pnpm facial-rig --name <任务名> [--dir <绝对运行根目录>] [--krita <可
 step01_artwork：继承上游九轴轻量表，复制上游最新 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
 step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
-step91_legacy-preparation（旧版占位）：补齐旧版眼/眉/笑眼参数与空绑定。
+step04_brows：继承 step03_mouth 累计模型，制作左右眉六轴（ParamBrowLY/RY、Angle、Form，不写 vtube.json）。
+step91_legacy-preparation（旧版占位）：补齐旧版眼/笑眼参数与空绑定。
 step92_legacy-eyes（旧版占位）：旧版眼部绑定。
-step93_legacy-brows（旧版占位）：旧版眉毛绑定。
 step94_legacy-smile（旧版占位）：旧版笑眼绑定。
 step95_legacy-verify（旧版占位）：旧版五官总验收。
 `;
@@ -65,9 +65,9 @@ const deliveries: Record<string, readonly string[]> = {
   step01_artwork: [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step02_clean-overlays': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   step03_mouth: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
+  step04_brows: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
-  'step93_legacy-brows': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step95_legacy-verify': ['deformers.json', 'parameters.json', 'validation.json'],
 };
@@ -76,17 +76,17 @@ const stepSpecs = [
   { number: 1, note: 'artwork', requiredFiles: deliveries.step01_artwork, needs: [] },
   { number: 2, note: 'clean-overlays', requiredFiles: deliveries['step02_clean-overlays'], needs: [1] },
   { number: 3, note: 'mouth', requiredFiles: deliveries.step03_mouth, needs: [2] },
-  { number: 91, note: 'legacy-preparation', requiredFiles: deliveries['step91_legacy-preparation'], needs: [3] },
+  { number: 4, note: 'brows', requiredFiles: deliveries.step04_brows, needs: [3] },
+  { number: 91, note: 'legacy-preparation', requiredFiles: deliveries['step91_legacy-preparation'], needs: [4] },
   { number: 92, note: 'legacy-eyes', requiredFiles: deliveries['step92_legacy-eyes'], needs: [91] },
-  { number: 93, note: 'legacy-brows', requiredFiles: deliveries['step93_legacy-brows'], needs: [92] },
-  { number: 94, note: 'legacy-smile', requiredFiles: deliveries['step94_legacy-smile'], needs: [93] },
+  { number: 94, note: 'legacy-smile', requiredFiles: deliveries['step94_legacy-smile'], needs: [92] },
   { number: 95, note: 'legacy-verify', requiredFiles: deliveries['step95_legacy-verify'], needs: [94] },
 ] as const;
 
 const agentSteps: Partial<Record<string, { agent: AgentStep; stage: FacialRigStage; title: string }>> = {
   step03_mouth: { agent: 'facial_rig_mouth', stage: 'mouth', title: '嘴部绑定' },
+  step04_brows: { agent: 'facial_rig_brows', stage: 'brows', title: '眉毛绑定' },
   'step92_legacy-eyes': { agent: 'facial_rig_eyes', stage: 'eyes', title: '眼部绑定' },
-  'step93_legacy-brows': { agent: 'facial_rig_brows', stage: 'brows', title: '眉毛绑定' },
   'step94_legacy-smile': { agent: 'facial_rig_smile', stage: 'smile', title: '笑眼绑定' },
 };
 
@@ -280,7 +280,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         if (source || complete) {
           upstreamChoice ??= artwork?.step ?? await (dependencies.upstream ?? discoverFacialUpstream)(task);
           const document = artwork?.document ?? toTaskPath(task, await resolveStepKraPath(task, upstreamChoice));
-          current = !refresh.has('step03_mouth') && !refresh.has('step02_clean-overlays') && complete && !!source
+          current = !refresh.has('step04_brows') && !refresh.has('step03_mouth') && !refresh.has('step02_clean-overlays') && complete && !!source
             && source.step === upstreamChoice && source.document === document
             && (options.mouthRest === undefined || options.mouthRest === (source.mouthRest ?? 0))
             && source.inputVersion === await stepContentVersion(task, upstreamChoice, document);
@@ -299,7 +299,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   }
 
   const readManifest = async (id: string): Promise<FacialPartsManifest> => {
-    const candidates = id === 'step03_mouth'
+    const candidates = id === 'step03_mouth' || id === 'step04_brows'
       ? ['step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
       : ['step91_legacy-preparation', 'step02_clean-overlays', 'step01_artwork'];
     for (const dir of candidates) {
@@ -320,7 +320,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       : await loadRigMaterials(task, stepDirectory(id), { kraPath, krita: options.krita });
     const seed = id === 'step03_mouth'
       ? (snapshot: StepSnapshot) => seedFacialMouth(snapshot, mouthRest ?? facialMouthRest(snapshot))
-      : undefined;
+      : id === 'step04_brows'
+        ? seedFacialBrows
+        : undefined;
     const { upstream, draft, changed } = await inheritFacialSnapshot(task, step, stepPath(previous), config.stage, layerIds, step, materials, seed);
     const knowledge = stepKnowledge('facial-rig', id);
     const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
