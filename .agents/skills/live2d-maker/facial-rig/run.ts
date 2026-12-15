@@ -17,7 +17,7 @@ import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { loadStepSnapshot, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
@@ -49,7 +49,7 @@ import { readRig } from '../shared/tools/rig-context.ts';
 
 export const help = `facial-rig — 五官绑定
 pnpm facial-rig --name <任务名> [--dir <绝对运行根目录>] [--krita <可执行文件>] [--knowledge <先验知识目录>]
-  [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--mouth-rest <0..1>] [--resume | --retry] [--to-eye-round <initial|right|gaze>] [--dry-run]
+  [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--resume | --retry] [--to-eye-round <initial|right|gaze>] [--dry-run]
 step01_artwork：继承上游九轴轻量表，复制上游最新 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇内部构型与睫毛投影，并按需补绘（不新增五官参数）。
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
 step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
@@ -103,7 +103,6 @@ export type FacialRigOptions = {
   resume?: boolean;
   retry?: boolean;
   toEyeRound?: string;
-  mouthRest?: number;
   materialBounds?: boolean;
   signal?: AbortSignal;
   progress?: (message: string) => void;
@@ -235,7 +234,6 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
 
   const refresh = new Set<string>();
   let upstreamChoice: string | undefined;
-  const mouthRest = options.mouthRest ?? (options.retry && (options.step === 'step03_mouth' || options.step?.startsWith('step91')) ? (await facialSource(task))?.mouthRest : undefined);
   if (!options.dryRun) {
     for (const [index, id] of facialRigSteps.entries()) {
       const stepNum = stepSpecs[index].number;
@@ -282,7 +280,6 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const document = artwork?.document ?? toTaskPath(task, await resolveStepKraPath(task, upstreamChoice));
           current = !refresh.has('step04_brows') && !refresh.has('step03_mouth') && !refresh.has('step02_clean-overlays') && complete && !!source
             && source.step === upstreamChoice && source.document === document
-            && (options.mouthRest === undefined || options.mouthRest === (source.mouthRest ?? 0))
             && source.inputVersion === await stepContentVersion(task, upstreamChoice, document);
         }
       } else if (current && previous) {
@@ -309,9 +306,57 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     throw Error(`缺少五官候选图层清单（facial_parts_manifest.json）`);
   };
 
+  /** 现代通用自由步骤的最小写入边界：只守上游表不被破坏，不限制图层名或固定关键点。 */
+  const freeFacialScope = (upstream: StepSnapshot, allowedParameterIds: readonly string[], writableFormIds: readonly string[]) => {
+    const allowedParams = new Set(allowedParameterIds);
+    const allowedForms = new Set(writableFormIds);
+    const upstreamParams = new Map(upstream.parameters.parameters.filter(p => !allowedParams.has(p.id)).map(p => [p.id, p]));
+    const upstreamBindings = new Map(upstream.parameters.bindings.filter(b => !allowedForms.has(b.source)).map(b => [b.id, b]));
+    return {
+      writableForms: writableFormIds,
+      assertEdit(next: StepSnapshot): void {
+        if (!equalJson(next.physics, upstream.physics) || !equalJson(next.vtube, upstream.vtube)) {
+          throw Error('本步不能修改 physics 或 vtube 配置');
+        }
+        for (const [paramId, spec] of upstreamParams) {
+          const current = next.parameters.parameters.find(p => p.id === paramId);
+          if (!equalJson(current, spec)) throw Error(`本步不能改动上游参数 ${paramId}`);
+        }
+        for (const spec of next.parameters.parameters) {
+          if (!upstreamParams.has(spec.id) && !allowedParams.has(spec.id)) {
+            throw Error(`本步只能增改 ${allowedParameterIds.join(' / ')} 参数，不能新增 ${spec.id}`);
+          }
+        }
+        for (const [bindingId, binding] of upstreamBindings) {
+          const current = next.parameters.bindings.find(b => b.id === bindingId);
+          if (!equalJson(current, binding)) throw Error(`本步不能改动上游绑定 ${bindingId}`);
+        }
+        for (const binding of next.parameters.bindings) {
+          if (!upstreamBindings.has(binding.id) && !allowedForms.has(binding.source)) {
+            throw Error(`本步新增或修改的绑定 ${binding.id} 只能指向 ${writableFormIds.join(' / ')}`);
+          }
+        }
+        for (const [source, group] of upstream.forms) {
+          if (allowedForms.has(source)) continue;
+          if (!equalJson(next.forms.get(source), group)) throw Error(`本步不能改写上游表单 ${source}`);
+        }
+        for (const source of next.forms.keys()) {
+          if (!upstream.forms.has(source) && !allowedForms.has(source)) {
+            throw Error(`本步不能新建表单 ${source}`);
+          }
+        }
+      },
+    };
+  };
+
   const runAgentStep = async (id: string, config: NonNullable<typeof agentSteps[string]>) => {
     const step = stepPath(id);
     const previous = previousStep(id)!;
+    const freeStep = id === 'step03_mouth'
+      ? { params: ['ParamMouthOpenY', 'ParamMouthForm'], forms: ['facial-mouth'] }
+      : id === 'step04_brows'
+        ? { params: ['ParamBrowLY', 'ParamBrowRY', 'ParamBrowLAngle', 'ParamBrowRAngle', 'ParamBrowLForm', 'ParamBrowRForm'], forms: ['facial-brow-left', 'facial-brow-right'] }
+        : undefined;
     const manifest = await readManifest(id);
     const candidates = manifest.groups[config.stage === 'brows' ? 'brow' : config.stage === 'mouth' ? 'mouth' : 'eye'];
     const layerIds = new Set(candidates.map(layer => layer.uuid));
@@ -319,7 +364,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const materials = dependencies.agents && !options.materialBounds ? undefined
       : await loadRigMaterials(task, stepDirectory(id), { kraPath, krita: options.krita });
     const seed = id === 'step03_mouth'
-      ? (snapshot: StepSnapshot) => seedFacialMouth(snapshot, mouthRest ?? facialMouthRest(snapshot))
+      ? (snapshot: StepSnapshot) => seedFacialMouth(snapshot, facialMouthRest(snapshot))
       : id === 'step04_brows'
         ? seedFacialBrows
         : undefined;
@@ -327,7 +372,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const knowledge = stepKnowledge('facial-rig', id);
     const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
     const stagePlans = facialBindingsForStage(config.stage, facialMouthRest(upstream));
-    const wholeStep = facialEditScope(upstream, stagePlans, layerIds, config.stage === 'smile' ? layerIds : undefined);
+    const wholeStep = freeStep
+      ? freeFacialScope(upstream, freeStep.params, freeStep.forms)
+      : facialEditScope(upstream, stagePlans, layerIds, config.stage === 'smile' ? layerIds : undefined);
     const rounds = knowledge.rounds('main');
     const multi = config.stage === 'eyes';
     const selectedRounds = multi && eyeLimit !== undefined ? rounds.slice(0, eyeLimit) : rounds;
@@ -350,6 +397,15 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const validate = async (snapshot: StepSnapshot) => {
       wholeStep.assertEdit(snapshot);
       if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) throw Error(`${config.title}缺少 notes.md 制作记录`);
+      if (freeStep) {
+        const authoredPoses = freeStep.forms.flatMap(source => {
+          const group = snapshot.forms.get(source);
+          return Object.keys(group?.poses ?? {}).filter(name => name !== 'rest' && Object.keys(group!.poses[name] ?? {}).length > 0);
+        });
+        if (!authoredPoses.length) throw Error(`${config.title}尚未写入任何关键形`);
+        await writeAtomic(reportPath, JSON.stringify({ stage: config.stage, authoredPoses }, null, 2) + '\n');
+        return;
+      }
       const report = verifyFacialRig(snapshot, config.stage);
       report.diagnostics.push(...visualDiagnostics);
       await writeAtomic(reportPath, JSON.stringify(report, null, 2) + '\n');
@@ -378,7 +434,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         const side = round.id === 'initial' ? 'left' : 'right';
         const editableLayers = multi && round.id !== 'gaze'
           ? new Set(candidates.filter(layer => !layer.side || layer.side === side).map(layer => layer.uuid)) : layerIds;
-        const scope = facialEditScope(accepted, plans, editableLayers, frozen);
+        const scope = freeStep
+          ? freeFacialScope(accepted, freeStep.params, freeStep.forms)
+          : facialEditScope(accepted, plans, editableLayers, frozen);
         if (multi) scope.assertEdit(await load(step));
         const aperture = config.stage === 'smile' ? 'smile' : multi && round.id !== 'gaze'
           ? side === 'left' ? 'eye-l-open' : 'eye-r-open' : multi ? 'gaze' : undefined;
@@ -390,12 +448,15 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         const faceIds = config.stage === 'smile' || config.stage === 'brows'
           ? new Set([...manifest.groups.brow, ...manifest.groups.eye,
             ...(config.stage === 'smile' ? manifest.groups.mouth : [])].map(layer => layer.uuid)) : undefined;
-        const visual = createFacialReview(context, plans, editableLayers, round.id, faceIds);
+        const visual = freeStep ? undefined : createFacialReview(context, plans, editableLayers, round.id, faceIds);
         const provided = [
-          createInspectRigTool(context), createEditDeformerTool(context), createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
-          createBitmapTool(task, observation), visual.tool,
+          createInspectRigTool(context), createEditDeformerTool(context),
+          ...(freeStep ? [createEditParameterTool(context)] : []),
+          createEditFormTool(context), createInspectParametersTool(context), createViewRigTool(context),
+          createBitmapTool(task, observation),
+          ...(visual ? [visual.tool] : []),
         ];
-        if (aperture) {
+        if (aperture && visual) {
           provided.push(createFitFacialApertureTool(context, aperture, editableLayers,
             signal => visual.tool.execute({}, signal), new Map(['left', 'right'].map(side =>
               [side, new Set(candidates.filter(layer => layer.side === side).map(layer => layer.uuid))]))));
@@ -414,12 +475,14 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             return asCheck('invalid-output', async () => {
               const snapshot = await load(step);
               scope.assertEdit(snapshot);
-              verifyFacialRig(snapshot, config.stage, plans);
-              if (materials) {
-                const evidence = await visual.review(options.signal ?? new AbortController().signal);
-                const problems = evidence.diagnostics.filter(item => item.severity === 'error');
-                if (problems.length) throw Error(problems.map(item => item.message).join('\n') + `\n${evidence.savedPath}`);
-                visualDiagnostics.push(...evidence.diagnostics);
+              if (!freeStep) {
+                verifyFacialRig(snapshot, config.stage, plans);
+                if (materials && visual) {
+                  const evidence = await visual.review(options.signal ?? new AbortController().signal);
+                  const problems = evidence.diagnostics.filter(item => item.severity === 'error');
+                  if (problems.length) throw Error(problems.map(item => item.message).join('\n') + `\n${evidence.savedPath}`);
+                  visualDiagnostics.push(...evidence.diagnostics);
+                }
               }
               if (last && !multi) await validate(snapshot);
               return snapshot;
@@ -576,7 +639,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const artwork = clean ?? await facialArtworkSource(task);
           await (dependencies.prepare ?? prepareFacialRig)(task, stepPath(id),
             upstreamChoice ?? artwork?.step ?? await (dependencies.upstream ?? discoverFacialUpstream)(task), {
-              mouthRest, krita: options.krita,
+              krita: options.krita,
               documentOverride: artwork?.document,
               materialBounds: options.materialBounds ?? Boolean(options.krita),
               repair: dependencies.repair,
@@ -651,7 +714,6 @@ if (import.meta.main) {
       resume: { type: 'boolean' },
       retry: { type: 'boolean' },
       'to-eye-round': { type: 'string' },
-      'mouth-rest': { type: 'string' },
       'dry-run': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -667,7 +729,7 @@ if (import.meta.main) {
     name: values.name, dir: values.dir, krita: values.krita, knowledge: values.knowledge,
     step: values.step,
     selection: { fromStep: values['from-step'], toStep: values['to-step'] },
-    mouthRest: values['mouth-rest'] === undefined ? undefined : Number(values['mouth-rest']), materialBounds: true,
+    materialBounds: true,
     dryRun: values['dry-run'], resume: values.resume, retry: values.retry, toEyeRound: values['to-eye-round'], signal: controller.signal,
     progress: message => console.log(message),
   }).then(summary => { if (summary) console.log(summary); },

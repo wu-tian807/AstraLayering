@@ -429,3 +429,93 @@ test('step01_artwork 拦截未挂入上游父变形器的新建可见五官图�
   assert.equal(saved.parents['eye-l-lash-new'], 'HeadFace');
   assert.equal(saved.parents['eye-l-lid'], 'HeadFace');
 });
+
+test('step03_mouth 可用 edit_parameter 自主调整 ParamMouthOpenY 默认值与 rest 格，同时保护上游参数', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'facial-rig-mouth-param-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = join(root, 'demo');
+  await prepareUpstream(task);
+  await runWorkflow({ name: 'demo', dir: root, selection: { fromStep: 'step01_artwork', toStep: 'step02_clean-overlays' } }, { agents: kraStageAgents(task) });
+
+  const signal = new AbortController().signal;
+  await runWorkflow({ name: 'demo', dir: root, step: 'step03_mouth' }, {
+    agents: {
+      async run(agent: AgentTask) {
+        const layersDir = join(task, 'facial-rig/step03_mouth/layers');
+        await mkdir(layersDir, { recursive: true });
+        const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+        for (const uuid of [
+          'eye-l-lid', 'eye-l-lash', 'eye-l-sclera', 'eye-l-iris',
+          'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris',
+          'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l',
+        ]) {
+          await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+        }
+        const inspectRig = agent.tools!.find(tool => tool.name === 'inspect_rig')!;
+        const editParam = agent.tools!.find(tool => tool.name === 'edit_parameter')!;
+        const inspectOut = await inspectRig.execute({ sections: ['parameters'] }, signal);
+        const textBlock = inspectOut.contentItems.find(item => item.type === 'inputText');
+        assert.ok(textBlock && textBlock.type === 'inputText');
+        const inspected = JSON.parse(textBlock.text);
+
+        // 不能修改上游头部参数。
+        const forbidden = await editParam.execute({
+          revision: inspected.revision,
+          operations: [{ op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -10, max: 10, default: 0 } }],
+        }, signal).catch(error => ({ success: false, contentItems: [{ type: 'inputText' as const, text: String(error) }] }));
+        assert.equal(forbidden.success, false);
+
+        // 自主将微张原画的 rest 放到 OpenY=0.25，并把 OpenY=0 设为闭口关键形。
+        const updated = await editParam.execute({
+          revision: inspected.revision,
+          operations: [
+            { op: 'set_parameter', parameter: { id: 'ParamMouthOpenY', name: '嘴部开合', min: 0, max: 1, default: 0.25 } },
+            {
+              op: 'set_binding',
+              binding: {
+                id: 'mouth-shape',
+                source: 'facial-mouth',
+                mode: 'primary',
+                axes: [
+                  { parameterId: 'ParamMouthForm', keys: [-1, 0, 1] },
+                  { parameterId: 'ParamMouthOpenY', keys: [0, 0.25, 1] },
+                ],
+                keyforms: {
+                  '0,0': 'mouth-closed-frown', '1,0': 'mouth-closed-neutral', '2,0': 'mouth-closed-smile',
+                  '0,1': 'mouth-parted-frown', '1,1': 'rest', '2,1': 'mouth-parted-smile',
+                  '0,2': 'mouth-open-frown', '1,2': 'mouth-open-a', '2,2': 'mouth-open-smile',
+                },
+              },
+            },
+          ],
+        }, signal);
+        assert.equal(updated.success, true);
+
+        const { snapshot } = await readFacialSnapshot(task, 'facial-rig/step03_mouth', 'facial-rig/step02_clean-overlays/character-facial.kra');
+        const layer = snapshot.layers.find(item => item.uuid === 'mouth-in')!;
+        const points = Array.from(buildRestLattice(layer.bbox!, 2, 2), (v, i) => v + (i % 2 ? 3 : 0));
+        const group = resolveGroup(snapshot.forms, 'facial-mouth');
+        snapshot.forms.set('facial-mouth', {
+          ...group,
+          poses: {
+            'mouth-closed-frown': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-closed-neutral': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-closed-smile': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-parted-frown': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-parted-smile': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-open-frown': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-open-a': { 'mouth-in': { cols: 2, rows: 2, points } },
+            'mouth-open-smile': { 'mouth-in': { cols: 2, rows: 2, points } },
+          },
+        });
+        await saveStepSnapshot(task, 'facial-rig/step03_mouth', snapshot);
+        await writeFile(join(task, 'facial-rig/step03_mouth/notes.md'), '自由设定 rest=0.25 并完成嘴形。\n');
+        return { text: '{"error":null}' } as AgentResult;
+      },
+    },
+  });
+
+  const savedParams = JSON.parse(await readFile(join(task, 'facial-rig/step03_mouth/parameters.json'), 'utf8'));
+  assert.equal(savedParams.parameters.find((p: { id: string }) => p.id === 'ParamMouthOpenY').default, 0.25);
+  assert.equal(savedParams.bindings.find((b: { id: string }) => b.id === 'mouth-shape').keyforms['1,1'], 'rest');
+});
