@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,15 +10,17 @@ import { startWorkbench } from './workbench-server.ts';
 import { isStudioPath, studioProject } from '../studio-project.ts';
 import { initialAngleSnapshot } from '../../.agents/skills/live2d-maker/nine-axis/angles-step.ts';
 import { writeHeadMouseMapping } from '../../.agents/skills/live2d-maker/nine-axis/mouse-mapping.ts';
-import { seedBodyDistanceDrive, seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
+import { createViewRigTool } from '../../.agents/skills/live2d-maker/shared/tools/view_rig/index.ts';
+import { buildParameterCatalog } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
+import { trackingMap } from '../../.agents/skills/live2d-maker/shared/deformer/tracking.ts';
+import { seedBodyDrives } from '../../.agents/skills/live2d-maker/body-nine-axis/body-drives.ts';
 import { readCubismSources } from '../../.agents/skills/live2d-maker/cubism-export/sources.ts';
 import { contourKra, exportContourLayer } from '../../.agents/skills/live2d-maker/shared/tests/contour-fixture.ts';
 import { kraTaskPaths } from '../../.agents/skills/live2d-maker/shared/kra-paths.ts';
 import { readShadowBindings } from '../../.agents/skills/live2d-maker/shared/deformer/materials.ts';
-import { nineAxisArtifacts } from '../../.agents/skills/live2d-maker/shared/nine-axis.ts';
 import { RigMaterials, parseKraCatalog, discoverRigSteps } from '../rig-materials.ts';
 import { applyBaseLayersToSnapshot } from '../studio/layer-model.js';
-import { evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
+import { createPaintEvaluator, evaluateRig } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 import { saveStepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/snapshot.js';
 import type { FormGroupDocument, StepSnapshot } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
@@ -26,7 +28,7 @@ async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-async function createCubismFixture(t: any, options: { withPhysics?: boolean; withVTube?: boolean } = {}) {
+async function createCubismFixture(t: any, options: { withPhysics?: boolean; withVTube?: boolean; groupOpacity?: number } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-rig-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
@@ -41,7 +43,7 @@ async function createCubismFixture(t: any, options: { withPhysics?: boolean; wit
   const badgePng = await pngBytes('#4080ff', 24, 20);
 
   const xml = `<DOC><IMAGE width="64" height="64"><layers>
-    <layer name="Group" nodetype="grouplayer" visible="1" opacity="255" compositeop="normal" uuid="{grp-1}">
+    <layer name="Group" nodetype="grouplayer" visible="1" opacity="${options.groupOpacity ?? 255}" compositeop="normal" uuid="{grp-1}">
       <layers>
         <layer name="Badge" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" x="12" y="16" uuid="{badge-1}"/>
         <layer name="Blush" nodetype="paintlayer" visible="1" opacity="255" compositeop="normal" alphainherit="1" uuid="{blush-1}"/>
@@ -197,7 +199,7 @@ test('RigMaterials discovers Cubism v3 5-file snapshots, parses native alphaInhe
 
 test('Studio and rig tools select the same local shadows and refresh when only the bindings change', async t => {
   const f = await createCubismFixture(t);
-  for (const id of ['step06_head-accessories', 'step07_jaw-line']) {
+  for (const id of ['step06_head-accessories', 'step08_jaw-line']) {
     const step = 'nine-axis/' + id, local = step + '/shadows.json';
     await saveStepSnapshot(f.project, step, initialAngleSnapshot([24, 20], []));
     await copyFile(contourKra, join(f.project, step, 'character-nine-axis.kra'));
@@ -254,14 +256,10 @@ test('Studio discovers the nested Step 03 model and loads it from the same compl
   assert.equal(mapped.rig.stepDir, 'nine-axis/step04_mouse-mapping');
   assert.equal(mapped.files.document.path, kraTaskPaths.characterShadowed);
   assert.ok(mapped.rig.version?.includes(step + '/forms/head-xy.json'));
-  assert.equal(mapped.vtube.path, nineAxisArtifacts.headMouseMapping);
-  assert.equal(mapped.vtube.available, true);
-  assert.equal(mapped.rigStepVTube['nine-axis/step04_mouse-mapping'].version, mapped.vtube.version);
-  assert.equal((await materials.get(f.project, 'nine-axis/step04_mouse-mapping')).snapshot.vtube?.ParameterSettings.length, 2);
-  await rm(join(f.project, nineAxisArtifacts.headMouseMapping));
-  const withoutMapping = await studioProject(f.project, 'demo', f.dir);
-  assert.notEqual(withoutMapping.rig.version, mapped.rig.version);
-  assert.equal(withoutMapping.vtube.available, false);
+  assert.equal(mapped.vtube.available, false);
+  const handoff = await materials.get(f.project, mapped.rig.stepDir!);
+  assert.equal(handoff.snapshot.vtube, undefined);
+  assert.equal(evaluateRig(handoff.snapshot, { ParamAngleX: 15, ParamAngleY: -5 }).drawables.length, 1);
 });
 
 test('Studio and Cubism export select the same step03_angles/model and KRA while preserving export completion gate', async t => {
@@ -333,18 +331,19 @@ test('applyBaseLayersToSnapshot projects base KRA eye/opacity edits into evaluat
   assert.ok(Math.abs(snapped.drawables.find(d => d.id === 'blush-1')!.opacity - 1) < 1e-6);
 });
 
-test('consolidated Model Parameters groups head/body with inline 2D pad linking, vtube.json manages 2DOF follow and body flips, and physics decouples cleanly', async t => {
-  const page = await openPage(t);
+test('Model Parameters combines signal simulation with per-target overrides, filters and linked pads', async t => {
+  const page = await openPage(t, { viewport: { width: 1280, height: 800 } });
   if (!page) return;
   const f = await createCubismFixture(t, { withVTube: true });
   const { snapshot } = f;
-  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance']) {
+  for (const id of ['ParamBodyAngleX', 'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyDistance', 'ParamBodyPosX', 'ParamBodyPosY']) {
     snapshot.parameters.parameters.push({ id, min: -10, max: 10, default: 0 });
     snapshot.parameters.bindings.push({ id, source: 'head', mode: 'blend',
       axes: [{ parameterId: id, keys: [-10, 0, 10] }], keyforms: { 0: 'left', 1: 'rest', 2: 'right' } });
   }
   snapshot.parameters.parameters.push({ id: 'ParamAngleZ', min: -30, max: 30, default: 0 });
-  const driven = seedBodyDistanceDrive(seedBodyDrives(snapshot));
+  const driven = seedBodyDrives(snapshot);
+  driven.vtube = trackingMap(driven.parameters, { reverseX: false, reverseZ: false, movement: 'off' });
   await saveStepSnapshot(f.project, f.stepDir, driven, { writableForms: [] });
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   // Legacy body-nine-axis URL redirects into consolidated Model Parameters (rig)
@@ -356,63 +355,191 @@ test('consolidated Model Parameters groups head/body with inline 2D pad linking,
   const values = () => page.evaluate(() => (window as any).studioDiagnostics().rig.params);
   assert.equal(await page.locator('[data-category="head"]').count(), 1);
   assert.equal(await page.locator('[data-category="body"]').count(), 1);
+  const catalog = buildParameterCatalog(driven);
+  const filter = (key: string) => page.locator(`[data-param-filter="${key}"]`);
+  const visibleIds = () => page.locator('#rig-params-list [data-param-id]')
+    .evaluateAll(nodes => nodes.map(el => el.getAttribute('data-param-id')));
+  assert.equal(await page.locator('[data-workspace="vtube"]').count(), 1);
+  assert.equal(await filter('vtube').count(), 0);
+  assert.equal(await page.locator('#rig-workspace [data-field]').count(), 0);
+  assert.equal(await page.locator('#vtube-workspace input[type=range], #vtube-workspace [data-mouse-axis]').count(), 0);
+  assert.deepEqual(await page.locator('#rig-signals [data-signal-id]').evaluateAll(nodes =>
+    nodes.map(el => el.getAttribute('data-signal-id'))), [...catalog.signals.keys()]);
+  assert.equal(await filter('inputs').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await visibleIds(), catalog.inputs.map(e => e.spec.id));
+  await filter('all').click();
+  for (const { key, items } of catalog.groups) {
+    const rows = page.locator('[data-category="' + key + '"] [data-param-id]');
+    assert.deepEqual(await rows.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-param-id'))), items.map(e => e.spec.id));
+  }
+  for (const axis of ['x', 'y']) {
+    const pills = page.locator(`#rig-params-list [data-mouse-axis="${axis}"]`);
+    assert.deepEqual(await pills.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-mouse-param'))),
+      catalog.inputs.map(e => e.spec.id));
+  }
+  assert.deepEqual(await page.locator('#physics-drivers [data-driver]').evaluateAll(nodes => nodes.map(el => el.getAttribute('data-driver'))),
+    catalog.inputs.filter(e => e.physicsInput).map(e => e.spec.id));
+  assert.equal(await page.locator('[data-category="position"] [data-param-id="ParamBodyPosInputX"] .chip-vtube').count(), 1);
+  assert.equal(await page.locator('[data-category="body"] [data-param-id="ParamBodyPosInputX"]').count(), 0);
+  assert.equal(await page.locator('[data-param-id="ParamAngleX"] .chip-vtube').count(), 0);
+  await page.click('#vtube-tab');
+  const summary = page.locator('#vtube-workspace [data-signal="FaceAngleX"] > summary');
+  await summary.click();
+  const disclosure = await summary.elementHandle();
+  assert.ok(disclosure);
+  await page.waitForResponse(response => new URL(response.url()).pathname === '/api/studio/project');
+  await page.waitForLoadState('networkidle');
+  assert.ok(await disclosure.evaluate(node => node.isConnected && node.parentElement?.hasAttribute('open')));
+  const routes = page.locator('#vtube-workspace [data-signal="FaceAngleX"] [data-target]');
+  assert.deepEqual(await routes.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-target'))),
+    ['ParamHeadInputX', 'ParamBodyInputX']);
+  const headSmooth = routes.first().locator('[data-field="Smoothing"]');
+  const bodySmooth = routes.last().locator('[data-field="Smoothing"]');
+  const bodyInitial = await bodySmooth.inputValue();
+  await headSmooth.fill('7');
+  assert.equal(await bodySmooth.inputValue(), bodyInitial);
+  await routes.last().locator('[data-field="OutputRangeUpper"]').fill('4');
+  await page.click('#rig-tab');
+  await page.click('#rig-signals > summary');
+  await page.locator('#rig-signal-FaceAngleX').press('End');
+  assert.equal((await values()).ParamHeadInputX, 30);
+  assert.equal((await values()).ParamBodyInputX, 4);
+  await page.click('#vtube-tab');
+  assert.equal(await headSmooth.inputValue(), '7');
+  await page.click('#vtube-restore');
+  await page.click('#rig-tab');
+  assert.equal((await values()).ParamBodyInputX, 10);
+  await page.click('#rig-pose-reset');
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
 
-  // Cubism-style inline linking merges ParamBodyAngleX / ParamBodyAngleY into an inline 2D matrix and persists in localStorage
-  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
-  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyAngleX|ParamBodyAngleY"] .rig-pad').isVisible(), true);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyAngleX|ParamBodyAngleY')), true);
-  await page.locator('.rig-link-btn[data-pair="ParamBodyAngleX|ParamBodyAngleY"]').click();
+  // Cubism-style inline linking merges ParamBodyPosX / ParamBodyPosY into an inline 2D matrix and persists in localStorage
+  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
+  assert.equal(await page.locator('.rig-linked-pair[data-linked-pair="ParamBodyPosX|ParamBodyPosY"] .rig-pad').isVisible(), true);
+  assert.ok(await page.locator('#rig-signal-FaceAngleX').isVisible());
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra-studio-linked-param-pairs') || '[]').includes('ParamBodyPosX|ParamBodyPosY')), true);
+  await page.locator('.rig-link-btn[data-pair="ParamBodyPosX|ParamBodyPosY"]').click();
   assert.equal(await page.locator('#rig-workspace .rig-pad').count(), 0);
-
   await page.locator('#effect-physics').uncheck();
   await page.locator('#rig-param-ParamBodyAngleX').press('End');
   await page.locator('#rig-param-ParamBodyDistance').press('End');
+  await page.locator('#rig-param-ParamBodyPosX').press('End');
+  await page.locator('#rig-param-ParamBodyPosY').press('Home');
   assert.equal((await values()).ParamBodyAngleX, 10);
   assert.equal((await values()).ParamBodyAngleY, 0);
   assert.equal((await values()).ParamBodyDistance, 10);
+  assert.equal((await values()).ParamBodyPosX, 10);
+  assert.equal((await values()).ParamBodyPosY, -10);
   await page.click('#rig-pose-reset');
   assert.equal((await values()).ParamBodyAngleX, 0);
   assert.equal((await values()).ParamBodyDistance, 0);
+  assert.equal((await values()).ParamBodyPosX, 0);
+  assert.equal((await values()).ParamBodyPosY, 0);
   assert.equal(await page.locator('[data-param-id="ParamBodyDistance"] .chip-oor').count(), 0);
   await page.locator('#effect-physics').check();
 
-  // Switch to vtube.json tab: physics outputs (ParamBodyAngleX) are filtered out; left-sidebar 鼠标 2DOF 随动 defaults to Nine-Axis Preset when custom pills are empty.
+  // A VTube target uses the same controls, values and pairings as any input.
+  await filter('inputs').click();
+  assert.deepEqual(await visibleIds(), catalog.inputs.map(e => e.spec.id));
+  await page.locator('#rig-param-ParamBodyPosInputX').press('End');
+  assert.equal((await values()).ParamBodyPosInputX, 10);
+  const pair = page.locator('.rig-link-btn[data-pair="ParamBodyPosInputX|ParamBodyPosInputY"]');
+  await pair.click();
+  const matrix = page.locator('[data-linked-pair="ParamBodyPosInputX|ParamBodyPosInputY"]');
+  assert.ok(await matrix.locator('.rig-pad').isVisible());
+  const posNumber = matrix.locator('[data-param-id="ParamBodyPosInputX"] input[type="number"]');
+  assert.equal(await posNumber.inputValue(), '10');
+  await posNumber.fill('4');
+  await posNumber.press('Tab');
+  const posPill = matrix.locator('[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]');
+  await posPill.click();
   await page.click('#vtube-tab');
-  await page.waitForSelector('#rig-mouse-preset-nine-axis');
-  assert.equal(await page.locator('[data-vtube-param="ParamBodyAngleX"]').count(), 0);
-  await page.locator('#effect-nine-axis').check();
-  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
-  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
+  await page.click('#rig-tab');
+  assert.equal(await posNumber.inputValue(), '4');
+  assert.equal(await posPill.getAttribute('aria-pressed'), 'true');
+  await pair.click();
+  assert.equal(await page.locator('#rig-param-ParamBodyPosInputX').inputValue(), '4');
+  await page.click('#rig-pose-reset');
+  assert.equal(await page.locator('[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]').getAttribute('aria-pressed'), 'true');
+  await page.click('#rig-mouse-map-bar > summary');
+  await page.click('#rig-mouse-clear');
+  const signalX = page.locator('[data-mouse-signal="FaceAngleX"][data-mouse-axis="x"]');
+  const headY = page.locator('[data-mouse-param="ParamHeadInputX"][data-mouse-axis="y"]');
+  const follow = page.locator('#effect-nine-axis');
+  const checkOverride = async () => {
+    await page.mouse.move(860, 540);
+    await page.waitForFunction(() => {
+      const p = (window as any).studioDiagnostics().rig.params;
+      return p.ParamHeadInputX < -1 && p.ParamBodyInputX > 1;
+    });
+    assert.equal(await signalX.getAttribute('aria-pressed'), 'true');
+    assert.equal(await headY.getAttribute('aria-pressed'), 'true');
+    await headY.click(); // reverse
+    await headY.click(); // cancel just this override
+    assert.equal(await headY.getAttribute('aria-pressed'), 'false');
+    await page.mouse.move(860, 540);
+    await page.waitForFunction(() => {
+      const p = (window as any).studioDiagnostics().rig.params;
+      return p.ParamHeadInputX > 1 && p.ParamBodyInputX > 1;
+    });
+  };
+  for (const first of ['signal', 'target', 'preset']) {
+    if (first === 'preset') await page.click('#rig-mouse-preset-nine-axis');
+    else if (first === 'signal') await signalX.click();
+    await headY.click();
+    if (first === 'target') await signalX.click();
+    await follow.check();
+    await checkOverride();
+    await page.click('#rig-mouse-clear');
+  }
 
-  // Body X flip button genuinely flips ParamBodyInputX between 正绑 (X) and 反绑 (-X).
-  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'false');
-  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '1');
-  await page.click('#vtube-body-x-flip');
-  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'true');
-  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '-1');
-  await page.click('#vtube-body-x-flip');
-  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'false');
+  await follow.check();
+  assert.equal(await signalX.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-mouse-signal="FaceAngleY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-mouse-signal="FacePositionX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-mouse-signal="FacePositionZ"][aria-pressed="true"]').count(), 0);
+  assert.equal(await page.locator('[data-mouse-param][aria-pressed="true"]').count(), 0);
+  const bodySource = page.locator('[data-param-id="ParamBodyInputX"] .chip-vtube[data-following]');
+
+  // The body flip reverses just the body route while the signal still follows X.
+  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'false');
+  await page.click('#rig-body-x-flip');
+  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'true');
+  assert.equal(await signalX.getAttribute('data-sign'), '1');
+  assert.ok(await bodySource.isVisible());
+  await page.mouse.move(860, 350);
+  await page.waitForFunction(() => {
+    const p = (window as any).studioDiagnostics().rig.params;
+    return p.ParamHeadInputX > 1 && p.ParamBodyInputX < -1;
+  });
+  await page.click('#rig-body-x-flip');
+  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'false');
 
   // Clear, pick custom X / -X / Y pills, and enable left-sidebar 鼠标 2DOF 随动 -> drives user's custom mapping.
   await page.click('#rig-mouse-clear');
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
-  await page.click('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]');
   await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]'); // invert -> -X
-  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyDistanceInput"][data-mouse-axis="y"]');
-  assert.equal(await page.getAttribute('#vtube-body-x-flip', 'aria-pressed'), 'true');
+  await page.click('.rig-mouse-pill[data-mouse-param="ParamBodyPosInputY"][data-mouse-axis="y"]');
+  assert.equal(await page.getAttribute('#rig-body-x-flip', 'aria-pressed'), 'true');
   await page.locator('#effect-nine-axis').check();
+  // Filtering to outputs must not silence hidden input bindings.
+  await filter('outputs').click();
+  assert.deepEqual(new Set(await visibleIds()), catalog.outputs);
+  assert.equal(await page.locator('#rig-params-list .rig-mouse-pill').count(), 0);
   await page.mouse.move(720, 140);
   await page.waitForFunction(() => {
     const p = (window as any).studioDiagnostics().rig.params;
-    return p.ParamHeadInputX > 1 && p.ParamBodyInputX < -0.5 && p.ParamBodyDistanceInput > 0.5;
+    return p.ParamBodyPosInputX > 0.5 && p.ParamBodyInputX < -0.5 && p.ParamBodyPosInputY > 0.5;
   }, null, { timeout: 6000 });
 
+  await filter('inputs').click();
+  assert.equal(await page.getAttribute('[data-mouse-param="ParamBodyInputX"][data-mouse-axis="x"]', 'data-sign'), '-1');
   // Clicking 九轴预设 restores the vtube.json nine-axis preset and keeps left-sidebar 鼠标 2DOF 随动 active.
   await page.click('#rig-mouse-preset-nine-axis');
   assert.equal(await page.isChecked('#effect-nine-axis'), true);
-  assert.equal(await page.getAttribute('.rig-mouse-pill[data-mouse-param="ParamHeadInputX"][data-mouse-axis="x"]', 'aria-pressed'), 'true');
+  assert.equal(await signalX.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-mouse-param][aria-pressed="true"]').count(), 0);
   await page.click('#rig-mouse-clear');
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
 
@@ -422,6 +549,94 @@ test('consolidated Model Parameters groups head/body with inline 2D pad linking,
   assert.equal(await page.isChecked('#effect-nine-axis'), false);
   assert.equal(await page.locator('[data-drive]').count(), 0);
   assert.equal(await page.locator('#physics-wind-y').count(), 1);
+  const labels = page.locator('#physics-drivers .driver-row span');
+  assert.deepEqual(await labels.allTextContents(), catalog.inputs.filter(e => e.physicsInput).map(e => e.spec.name || e.spec.id));
+  assert.ok(await labels.evaluateAll(rows => rows.every(row => row.scrollWidth <= row.clientWidth)));
+});
+
+test('VTuber edits drive both preset and custom mouse without changing the snapshot', async t => {
+  const page = await openPage(t, { viewport: { width: 1280, height: 800 } });
+  if (!page) return;
+  const f = await createCubismFixture(t, { withVTube: true });
+  const path = join(f.project, f.stepDir, 'vtube.json');
+  const original = await readFile(path, 'utf8');
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=vtube`);
+  const openEditor = async () => {
+    await page.waitForFunction(() => (window as any).studioDiagnostics?.().vtube.loaded);
+    assert.ok(await page.locator('#vtube-workspace').isVisible());
+    await page.click('[data-signal="FaceAngleX"] > summary');
+  };
+  await openEditor();
+  const field = (key: string) => page.locator(`[data-target="ParamAngleX"] [data-field="${key}"]`);
+  await field('InputRangeLower').fill('-15');
+  await field('InputRangeUpper').fill('-15');
+  assert.ok(await page.locator('.vtuber-error').isVisible());
+  await field('InputRangeUpper').fill('15');
+  await field('OutputRangeLower').fill('-9');
+  await field('OutputRangeUpper').fill('9');
+  await field('ClampInput').uncheck();
+  await field('Smoothing').fill('10');
+  await page.locator('.vtuber-route button').click();
+  assert.equal(await field('OutputRangeLower').inputValue(), '9');
+  await page.click('#rig-tab');
+  await page.click('#rig-signals > summary');
+  await page.locator('#rig-signal-FaceAngleX').press('End');
+  assert.equal(await page.locator('#rig-param-ParamAngleX').inputValue(), '-9');
+  assert.equal(await page.locator('#rig-signal-FaceAngleX').inputValue(), '15');
+  await page.click('#rig-pose-reset');
+  assert.equal(await page.locator('#rig-signal-FaceAngleX').inputValue(), '0');
+  const follow = page.locator('#effect-nine-axis');
+  const pill = page.locator('[data-mouse-param="ParamAngleX"][data-mouse-axis="x"]');
+  const signal = page.locator('[data-mouse-signal="FaceAngleX"][data-mouse-axis="x"]');
+  for (const mode of ['preset', 'signal', 'custom']) {
+    if (mode === 'signal') await signal.click();
+    if (mode === 'custom') await pill.click();
+    await follow.check();
+    if (mode === 'custom') assert.equal(await pill.getAttribute('data-sign'), '-1');
+    else assert.equal(await signal.getAttribute('aria-pressed'), 'true');
+    // The signal is +7.5 degrees at a quarter of the horizontal range.
+    await page.mouse.move(792, 400);
+    await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX + 4.5) < .02);
+    await page.mouse.move(1096, 400);
+    await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX + 9) < .02);
+    await follow.uncheck();
+  }
+  await page.click('#vtube-tab');
+  await page.click('#vtube-restore');
+  assert.equal(await field('OutputRangeLower').inputValue(), '-30');
+  await field('Smoothing').fill('24');
+  await page.reload();
+  await openEditor();
+  assert.equal(await field('Smoothing').inputValue(), '0');
+  assert.equal(await readFile(path, 'utf8'), original);
+});
+
+test('Studio excludes inherited mappings to solver outputs and handles a snapshot without vtube.json', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withPhysics: true, withVTube: true });
+  f.snapshot.vtube!.ParameterSettings[0].OutputLive2D = 'ParamHairSway';
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForSelector('#vtube-workspace .inactive', { state: 'attached' });
+  assert.ok(await page.locator('#rig-signals').isHidden());
+  await page.click('#vtube-tab');
+  assert.equal(await page.locator('#vtube-workspace .inactive').count(), 1);
+  assert.equal(await page.locator('.chip-vtube').count(), 0);
+  assert.equal(await page.evaluate(() => (window as any).studioDiagnostics().vtube.loaded), false);
+  await rm(join(f.project, f.stepDir, 'vtube.json'));
+  await page.reload();
+  await page.waitForSelector('#physics-drivers [data-driver="ParamAngleX"]', { state: 'attached' });
+  assert.equal(await page.locator('#vtube-workspace .inactive').count(), 0);
+  assert.ok(await page.locator('#vtube-status').isVisible());
+  await page.click('#rig-tab');
+  assert.ok(await page.locator('#rig-signals').isHidden());
+  await page.click('[data-mouse-param="ParamAngleX"][data-mouse-axis="x"]');
+  await page.locator('#effect-nine-axis').check();
+  await page.mouse.move(880, 320);
+  await page.waitForFunction(() => (window as any).studioDiagnostics().rig.params.ParamAngleX > 5);
 });
 
 test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3, vtube follow, and parameter-driven layer badges', async t => {
@@ -518,6 +733,7 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   });
   assert.deepEqual(clock,{steps:1,received:[[{x:3,hair:.4},false],[{x:3,hair:.4},false]],duplicateTime:false});
 
+  await page.click('[data-param-filter="outputs"]');
   // Switch to physics tab and confirm Cubism physics3 group is active
   await page.locator('[data-workspace="physics"]').click();
   await page.waitForFunction(() => (window as any).studioDiagnostics().workspace === 'physics');
@@ -567,9 +783,45 @@ test('Web Studio loads unified Cubism v3 rig, shows step/linear chips, physics3,
   assert.notEqual(await page.locator('#rig-param-ParamHairSway').inputValue(), '1');
 });
 
+test('Studio and view_rig paint the same mapped pose through a translucent KRA group', async t => {
+  const page = await openPage(t);
+  if (!page) return;
+  const f = await createCubismFixture(t, { withVTube: true, withPhysics: true, groupOpacity: 128 });
+  const settings = f.snapshot.vtube!.ParameterSettings;
+  settings.push(
+    { ...settings[0], Name: 'Blush', OutputLive2D: 'ParamBlush', OutputRangeLower: 0, OutputRangeUpper: .5 },
+    { ...settings[0], Name: 'Badge', OutputLive2D: 'ParamBadge', OutputRangeLower: 0, OutputRangeUpper: 1 },
+  );
+  await saveStepSnapshot(f.project, f.stepDir, f.snapshot, { writableForms: [] });
+  const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
+  await page.click('#rig-signals > summary');
+  await page.locator('#rig-signal-FaceAngleX').press('End');
+  await page.waitForFunction(() => {
+    const { presentation, rig } = (window as any).studioDiagnostics();
+    return presentation === 'rig' && rig.params.ParamAngleX === 30
+      && rig.drawables.find((d: any) => d.id === 'blush-1')?.opacity === .5
+      && rig.drawables.find((d: any) => d.id === 'badge-1')?.visible === false;
+  });
+  const urlData = await page.locator('#stage').evaluate(el => (el as HTMLCanvasElement).toDataURL());
+  const result = await createViewRigTool({ taskRoot: f.project, stepDir: f.stepDir }).execute(
+    { frames: [{ signals: { FaceAngleX: 30 } }], size: 64 }, new AbortController().signal);
+  const item = result.contentItems[0];
+  assert.equal(item.type, 'inputText');
+  // Compare uncomposited RGBA inside a solid patch, independent of Studio zoom and device pixel ratio.
+  async function center(src: string | Buffer) {
+    const { data, info } = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const i = 4 * (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2));
+    return [...data.subarray(i, i + 4)];
+  }
+  const studio = await center(Buffer.from(urlData.split(',')[1], 'base64'));
+  const preview = await center(JSON.parse(item.text).savedPath);
+  assert.ok(Math.abs(studio[3] - 128) <= 1, String(studio));
+  assert.ok(studio.every((v, i) => Math.abs(v - preview[i]) <= 2), `Studio ${studio}, view_rig ${preview}`);
+});
+
 test('KRA masks, pass-through and isolated opacity reach the paint stack in sibling order', async t => {
   const { paintStack } = await import('../../.agents/skills/live2d-maker/shared/deformer/paint.js');
-  const { rigPaintLayers } = await import('../studio/layer-model.js');
   const xml = `<DOC><IMAGE width="8" height="8"><layers>
     <layer uuid="{pass}" nodetype="grouplayer" passthrough="1" opacity="128"><layers>
       <layer uuid="{ink}" nodetype="paintlayer" alphainherit="1"/>
@@ -582,9 +834,9 @@ test('KRA masks, pass-through and isolated opacity reach the paint stack in sibl
   const kra = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': await pngBytes('#000',8,8) });
   const layers = parseKraCatalog(kra).layers;
   const base = applyBaseLayersToSnapshot(layers, [{id:'top',depth:1,opacity:255} as any]);
-  const frame = evaluateRig({layers:rigPaintLayers(base),canvas:[8,8],
+  const frame = createPaintEvaluator({layers:base,canvas:[8,8],
     deformers:{version:3,kind:'deformer-tree',deformers:[]},
-    parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}, {});
+    parameters:{version:1,kind:'parameters',parameters:[],bindings:[]},forms:new Map()}).evaluate();
   const plan = paintStack(base, new Map(frame.drawables.map(d => [d.id,d])), {});
   assert.equal(plan.length, 2);
   assert.deepEqual(plan[0].children!.map((n: any) => n.id), ['bottom','top']);

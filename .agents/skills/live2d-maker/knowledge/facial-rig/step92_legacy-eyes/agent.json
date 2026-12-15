@@ -1,0 +1,10 @@
+{
+  "main": {
+    "initial": ["prompts/眼部绑定.md", "prompts/左眼闭合.md"],
+    "then": [
+      { "id": "right", "prompts": ["prompts/眼部绑定.md", "prompts/右眼闭合.md"] },
+      { "id": "gaze", "prompts": ["prompts/视线.md"] }
+    ],
+    "tools": ["inspect_rig", "edit_deformer", "edit_form", "inspect_paramaters", "view_rig", "view_bitmap"]
+  }
+}

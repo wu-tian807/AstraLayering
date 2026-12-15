@@ -407,7 +407,7 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
           const query = url.searchParams;
           const options = { name, dir: requestDir, krita: settings.krita,
             ...cubismChoices(query.get('format') ?? undefined, query.get('deformerMode') ?? undefined),
-            keepNativeRanges: query.get('keepNativeRanges') === '1', allowLoss: query.get('allowLoss') === '1' };
+            keepNativeRanges: query.get('keepNativeRanges') === '1' };
           try {
             if (path.endsWith('/inspect')) { json(await inspectCubism(options)); return; }
             const result = await buildCubism(options);
@@ -587,11 +587,12 @@ export async function createWorkbench({ settingsPath = join(root, '.web/settings
       staticFiles['/flow-step-ui.js'] = 'flow-step-ui.js';
       staticFiles['/cubism-export-dialog.js'] = 'cubism-export-dialog.js';
       staticFiles['/video-preview.js'] = 'video-preview.js';
+      staticFiles['/parameter-catalog.js'] = '../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
       staticFiles['/step-paths.js'] = '../.agents/skills/live2d-maker/shared/step-paths.js';
       for (const name of ['index.js', 'uv-grid.js', 'glue.js', 'validate.js', 'physics.js', 'evaluate.js', 'vtube.js', 'mutate.js', 'paint.js', 'render.js', 'shadow-visibility.js']) {
         staticFiles['/studio/deformer/' + name] = '../.agents/skills/live2d-maker/shared/deformer/' + name;
       }
-      for (const name of ['document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'facial-panel.js', 'expressions-panel.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'physics-panel.js', 'body-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
+      for (const name of ['expressions-panel.js', 'document-loader.js', 'document-worker.js', 'layer-panel.js', 'layer-model.js', 'head-visibility.js', 'surface-preview.js', 'surface-worker.js', 'surface-coverage.js', 'part-maps.js', 'harmonic-fill.js', 'projection-model.js', 'projection-panel.js', 'rig-renderer.js', 'rig-paint.js', 'rig-panel.js', 'vtuber-panel.js', 'physics-panel.js', 'camera-focus.js', 'nine-axis-follow.js', 'project-discovery.js', 'project-document.js', 'presentation.js']) staticFiles['/studio/' + name] = 'studio/' + name;
       if (!staticFiles[path]) { json({ error: 'Not found' }, 404); return; }
       const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html';
       // The shell is identical for every project. Allow history navigation to

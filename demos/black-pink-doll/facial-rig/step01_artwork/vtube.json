@@ -1,0 +1,103 @@
+{
+  "ParameterSettings": [
+    {
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamHeadInputX",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampOutput": true,
+      "Smoothing": 15
+    },
+    {
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamBodyInputX",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampOutput": true,
+      "Smoothing": 20
+    },
+    {
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamHeadInputY",
+      "InputRangeLower": -18,
+      "InputRangeUpper": 20,
+      "OutputRangeLower": -25,
+      "OutputRangeUpper": 25,
+      "ClampOutput": true,
+      "Smoothing": 15
+    },
+    {
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamBodyInputY",
+      "InputRangeLower": -30,
+      "InputRangeUpper": 30,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampOutput": true,
+      "Smoothing": 20
+    },
+    {
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamHeadInputZ",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampOutput": true,
+      "Smoothing": 30
+    },
+    {
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamBodyInputZ",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": 10,
+      "OutputRangeUpper": -10,
+      "ClampOutput": true,
+      "Smoothing": 20
+    },
+    {
+      "Input": "FacePositionX",
+      "OutputLive2D": "ParamBodyPosInputX",
+      "InputRangeLower": -3.5,
+      "InputRangeUpper": 3.5,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampOutput": true,
+      "Smoothing": 18
+    },
+    {
+      "Input": "FacePositionY",
+      "OutputLive2D": "ParamBodyPosInputY",
+      "InputRangeLower": -2.5,
+      "InputRangeUpper": 2.5,
+      "OutputRangeLower": -10,
+      "OutputRangeUpper": 10,
+      "ClampOutput": true,
+      "Smoothing": 18
+    },
+    {
+      "Input": "FacePositionZ",
+      "OutputLive2D": "ParamBodyDistanceInput",
+      "InputRangeLower": -3,
+      "InputRangeUpper": 3,
+      "OutputRangeLower": 10,
+      "OutputRangeUpper": -10,
+      "ClampOutput": true,
+      "Smoothing": 20
+    }
+  ],
+  "ModelPositionMovement": {
+    "Use": false,
+    "X": 0,
+    "Y": 0,
+    "Z": 0,
+    "SmoothingX": 18,
+    "SmoothingY": 18,
+    "SmoothingZ": 20
+  }
+}

@@ -125,13 +125,13 @@ async function prepareFacialUpstream(root: string, includeTongue = true): Promis
     await mkdir(join(root, step), { recursive: true });
     await saveStepSnapshot(root, step, prepared);
     await writeFile(join(root, step, '.completed'), '');
-    if (id === 'step03_preparation') {
+    if (id === 'step91_legacy-preparation') {
       await writeFile(join(root, step, 'source.json'), JSON.stringify({
         version: 1, step: upstream, document: cleanDoc, upstreamDocument: kraTaskPaths.characterAssembled, canvas,
       }) + '\n');
     }
   }
-  const facialStep = 'facial-rig/step08_verify';
+  const facialStep = 'facial-rig/step95_legacy-verify';
   await writeFile(join(root, facialStep, 'validation.json'), JSON.stringify({
     stage: 'all', diagnostics: [],
   }) + '\n');
@@ -430,7 +430,7 @@ test('缺少有效五官验收时不再回退九轴', async t => {
   await saveStepSnapshot(root, upstream, initialAngleSnapshot(canvas, layers));
   await writeFile(join(root, upstream, '.completed'), '');
   await assert.rejects(() => runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' }),
-    /facial-rig\/step08_verify/);
+    /facial-rig\/step95_legacy-verify/);
 });
 
 test('五官验收记录失效时拒绝开始表情制作', async t => {
@@ -438,7 +438,7 @@ test('五官验收记录失效时拒绝开始表情制作', async t => {
   t.after(() => rm(root, { recursive: true, force: true }));
   const task = join(root, 'demo');
   await prepareFacialUpstream(task);
-  await writeFile(join(task, 'facial-rig/step08_verify/validation.json'),
+  await writeFile(join(task, 'facial-rig/step95_legacy-verify/validation.json'),
     JSON.stringify({ stage: 'all', diagnostics: [{ severity: 'error', code: 'BROKEN', message: '失败' }] }) + '\n');
   await assert.rejects(() => runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' }), /验收记录仍包含错误/);
 });
@@ -452,8 +452,8 @@ test('旧六步五官工程不会自动识别，也不会伪造新步骤完成�
     await writeFile(join(task, 'facial-rig', id, '.completed'), '');
   }
   await assert.rejects(() => runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' }),
-    /step08_verify[\s\S]*旧六步/);
-  await assert.rejects(stat(join(task, 'facial-rig/step08_verify')), { code: 'ENOENT' });
+    /step95_legacy-verify[\s\S]*旧六步/);
+  await assert.rejects(stat(join(task, 'facial-rig/step95_legacy-verify')), { code: 'ENOENT' });
 });
 
 test('缺少原舌时其余 14 项正常验收、预览与导出', async t => {
@@ -504,13 +504,13 @@ test('上游退出完成状态、缺失依赖与修改目录都被同一有效�
     assert.equal(sources.rig?.parameters.parameters.some(spec => spec.id === 'ParamCheek') ?? false, false);
   };
 
-  // 上游退出完成状态：step08_verify 从 completed 改为 running。
-  const marker = join(task, 'facial-rig/step08_verify/.completed');
-  const running = join(task, 'facial-rig/step08_verify/.running');
+  // 上游退出完成状态：step95_legacy-verify 从 completed 改为 running。
+  const marker = join(task, 'facial-rig/step95_legacy-verify/.completed');
+  const running = join(task, 'facial-rig/step95_legacy-verify/.running');
   await renamePath(marker, running);
-  await blocked(/facial-rig\/step08_verify/);
+  await blocked(/facial-rig\/step95_legacy-verify/);
   await assert.rejects(() => runWorkflow({ name: 'demo', dir: root, step: 'step01_preparation' }),
-    /facial-rig\/step08_verify/);
+    /facial-rig\/step95_legacy-verify/);
   // 生产校验失败会把待重跑步骤标记为 running；恢复完成标记以继续其他阻断用例。
   for (const id of ['step01_preparation', 'step02_artwork', 'step03_binding', 'step04_verify']) {
     const runningStep = join(task, 'expressions', id, '.running');
@@ -520,7 +520,7 @@ test('上游退出完成状态、缺失依赖与修改目录都被同一有效�
   await renamePath(running, marker);
 
   // 缺失依赖：五官关键形与表情绑定拥有的关键形被移除。
-  const facialForm = join(task, 'facial-rig/step08_verify/forms/facial-mouth.json');
+  const facialForm = join(task, 'facial-rig/step95_legacy-verify/forms/facial-mouth.json');
   const facialBytes = await readFile(facialForm);
   await rm(facialForm);
   await blocked(/无法读取|不存在|missing|ENOENT/);

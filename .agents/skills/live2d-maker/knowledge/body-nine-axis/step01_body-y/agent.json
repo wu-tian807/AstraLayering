@@ -1,7 +1,23 @@
 {
   "main": {
-    "initial": ["prompts/身体起落.md"],
-    "then": [{ "id": "self_check", "prompts": ["prompts/起落自查.md"] }],
-    "tools": ["inspect_rig", "view_rig", "edit_form", "edit_deformer", "view_bitmap"]
+    "initial": [
+      "prompts/身体起落.md"
+    ],
+    "then": [
+      {
+        "id": "self_check",
+        "prompts": [
+          "prompts/起落自查.md"
+        ]
+      }
+    ],
+    "tools": [
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig",
+      "edit_form",
+      "edit_deformer",
+      "view_bitmap"
+    ]
   }
 }

@@ -33,15 +33,16 @@ async function fixture(t: any) {
 }
 
 test('web presents every current workflow step and keeps hair rounds inside one executable step', () => {
-  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_jaw-line','step08_head-roll','step09_head-physics']);
+  assert.deepEqual(nineAxisSteps, ['step01_video','step02_frames','step03_angles','step04_mouse-mapping','step05_hair','step06_head-accessories','step07_head-roll','step08_jaw-line','step09_head-physics','step10_head-vtube']);
   const steps = sectionSteps[6]; assert.deepEqual(steps.map(step => step.id), nineAxisSteps);
   const [, , angles, mapping, hair] = steps;
   for (const step of [mapping, hair, steps.find(s => s.id === 'step09_head-physics')!]) {
-    for (const name of ['deformers.json', 'parameters.json', 'vtube.json']) {
+    for (const name of ['deformers.json', 'parameters.json']) {
       assert.ok(stepArtifacts[6][step.id].some(item => item.path === `nine-axis/${step.id}/${name}`));
     }
     assert.ok(!stepArtifacts[6][step.id].some(item => item.path.endsWith('/forms/head-xy.json')));
   }
+  assert.ok(stepArtifacts[6]['step10_head-vtube'].some(item => item.path.endsWith('/vtube.json')));
   assert.deepEqual(angles.children, []);
   assert.deepEqual(angles.rounds?.map(round => [round.id, round.title]), angleRounds.map(round => [round, angleRoundLabel(round)]));
   for (const file of ['deformers.json', 'parameters.json', 'forms/head-xy.json', 'notes.md']) {
@@ -56,12 +57,15 @@ test('web presents every current workflow step and keeps hair rounds inside one 
   }
 });
 
-test('native head progress completes at physics without requiring legacy coupling', async t => {
+test('native head progress completes at tracking without requiring legacy coupling', async t => {
   const f = await fixture(t);
-  for (const step of nativeNineAxisSteps) {
+  for (const step of nativeNineAxisSteps.slice(0, -1)) {
     await f.put((step === 'step03_angles' ? step + '/model' : step) + '/.completed');
   }
   await f.put('step09_head-physics/parameters.json', {});
+  await f.put('step09_head-physics/vtube.json', {});
+  assert.notEqual((await f.get()).status, 'done');
+  await f.put('step10_head-vtube/.completed');
   const state = await f.get();
   assert.deepEqual(state.nativeSteps, nativeNineAxisSteps);
   assert.equal(state.status, 'done');
@@ -105,7 +109,7 @@ test('a saved horizontal project keeps its own four rounds and paths without bec
   const view = await f.get();
   assert.equal(view.aliases.step05_hair, 'step07_hair');
   assert.equal(view.states.step05_hair, 'done');
-  assert.equal(view.states['step07_jaw-line'], 'pending');
+  assert.equal(view.states['step08_jaw-line'], 'pending');
   assert.equal(view.threadId, 'original');
   assert.deepEqual(Object.keys(view.hair!.rounds), completed);
   await assert.rejects(readFile(join(f.root, 'nine-axis/step05_hair/hair-progress.json')), { code: 'ENOENT' });

@@ -12,7 +12,6 @@ import { shadowArtifacts } from '../shadow.ts';
 import { studioArtifacts } from '../studio-artifacts.ts';
 import { nineAxisArtifacts } from '../nine-axis.ts';
 import { modelVersion } from '../../nine-axis/source.ts';
-import { createBodyPlanTool } from '../../body-nine-axis/plan-tool.ts';
 import { sectionDependencies as runnerDependencies } from '../../workflow/runner.ts';
 import { linkFile } from './link-fixture.ts';
 
@@ -72,53 +71,5 @@ test('assertRegularKraFile and modelVersion accept regular KRA files and reject 
     if (!await linkFile(t, externalKra, kraPath)) return;
     await assert.rejects(assertRegularKraFile(kraPath, root), /符号链接/);
     await assert.rejects(modelVersion(root, model, 'v1'), /符号链接/);
-  });
-});
-
-test('plan_body_nine_axis falls back to KRA mergedimage.png when sourceColor is omitted and rejects symlinked KRA', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'body-plan-kra-fallback-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-
-  const prepDir = join(root, 'body-nine-axis/step01_preparation');
-  const bodyYDir = join(root, 'body-nine-axis/step02_body-y');
-  const shadowDir = join(root, 'shadow/step01_mask');
-  await Promise.all([
-    mkdir(prepDir, { recursive: true }),
-    mkdir(bodyYDir, { recursive: true }),
-    mkdir(shadowDir, { recursive: true }),
-  ]);
-
-  const kraPath = join(shadowDir, kraFileNames.characterShadowed);
-  await writeFile(kraPath, await testKra('#aa4422'));
-  await writeFile(join(prepDir, 'source.json'), JSON.stringify({
-    version: 1,
-    document: kraTaskPaths.characterShadowed,
-  }));
-  await writeFile(join(bodyYDir, 'rig.json'), JSON.stringify({
-    version: 1,
-    framing: 'bust',
-    pelvis: [8, 12],
-    chest: [8, 6],
-    neckBase: [8, 3],
-    headPivot: [8, 2],
-    assignments: {},
-  }));
-
-  const tool = createBodyPlanTool(root);
-  const preview = await tool.execute({}, new AbortController().signal);
-  assert.equal(preview.success, true);
-  assert.equal(preview.contentItems.length, 2);
-  const meta = JSON.parse((preview.contentItems[0] as { text: string }).text);
-  assert.equal(meta.image.width, 16);
-  assert.equal(meta.image.height, 16);
-
-  await t.test('reject a symbolic link even if the KRA has a merged image', async t => {
-    const outside = await mkdtemp(join(tmpdir(), 'body-plan-kra-outside-'));
-    t.after(() => rm(outside, { recursive: true, force: true }));
-    const externalKra = join(outside, 'external.kra');
-    await writeFile(externalKra, await testKra('#00ff00'));
-    await rm(kraPath);
-    if (!await linkFile(t, externalKra, kraPath)) return;
-    await assert.rejects(tool.execute({}, new AbortController().signal), /符号链接/);
   });
 });

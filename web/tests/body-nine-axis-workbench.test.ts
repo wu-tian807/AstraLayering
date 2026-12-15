@@ -17,6 +17,8 @@ import { nativeBodyFiles } from '../../.agents/skills/live2d-maker/shared/body-n
 test('native body Y shows the inherited artwork and only its own progress', async t => {
   const root = await mkdtemp(join(tmpdir(), 'body-physics-workbench-'));
   t.after(() => rm(root, { recursive: true, force: true }));
+  const empty = await bodyNineAxisProgress(root, new Set(), []);
+  assert.deepEqual(Object.keys(empty.states), bodyModels.ids);
   const files = new Set([firstBodyStage.artwork!, firstBodyStage.path + '/.completed',
     ...stepArtifacts[7][nativeBodySteps[0].id].map(item => item.path)]);
   for (const file of files) {
@@ -28,7 +30,7 @@ test('native body Y shows the inherited artwork and only its own progress', asyn
   assert.deepEqual(errors, []);
   assert.equal(section.status, 'available');
   assert.deepEqual(nativeBodySteps.map(step => step.id), bodyModels.ids);
-  assert.deepEqual(Object.values(section.states), ['done', 'pending', 'pending', 'pending', 'pending', 'pending']);
+  assert.deepEqual(Object.values(section.states), ['done', ...Array(7).fill('pending')]);
   assert.equal(section.previews[nativeBodySteps[0].id].path, firstBodyStage.artwork);
   for (const id of bodyModels.ids.slice(1)) {
     const prefix = bodyModels.stage(id).path + '/';
@@ -207,7 +209,7 @@ test('body-nine-axis .running is active only while an independent Krita reservat
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'demo');
   const section = join(directory, 'body-nine-axis');
-  const step = join(section, 'step01_preparation');
+  const step = join(directory, firstBodyStage.path);
   await mkdir(step, { recursive: true });
   await writeFile(join(step, '.running'), '');
   const status = async () => (await snapshot(directory, 'demo', root)).sections

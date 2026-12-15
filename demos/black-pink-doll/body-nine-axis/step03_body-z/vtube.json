@@ -1,1 +1,34 @@
-{"ParameterSettings":[{"Input":"MousePositionX","OutputLive2D":"ParamAngleX","InputRangeLower":-1,"InputRangeUpper":1,"OutputRangeLower":-30,"OutputRangeUpper":30,"Smoothing":0},{"Input":"MousePositionY","OutputLive2D":"ParamAngleY","InputRangeLower":-1,"InputRangeUpper":1,"OutputRangeLower":-25,"OutputRangeUpper":25,"Smoothing":0},{"Input":"FaceAngleZ","OutputLive2D":"ParamAngleZ","InputRangeLower":-30,"InputRangeUpper":30,"OutputRangeLower":-30,"OutputRangeUpper":30,"ClampOutput":true,"Smoothing":0}]}
+{
+  "ParameterSettings": [
+    {
+      "Input": "FaceAngleX",
+      "OutputLive2D": "ParamAngleX",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampOutput": true,
+      "Smoothing": 15
+    },
+    {
+      "Input": "FaceAngleY",
+      "OutputLive2D": "ParamAngleY",
+      "InputRangeLower": -18,
+      "InputRangeUpper": 20,
+      "OutputRangeLower": -25,
+      "OutputRangeUpper": 25,
+      "ClampOutput": true,
+      "Smoothing": 15
+    },
+    {
+      "Input": "FaceAngleZ",
+      "OutputLive2D": "ParamAngleZ",
+      "InputRangeLower": -25,
+      "InputRangeUpper": 25,
+      "OutputRangeLower": -30,
+      "OutputRangeUpper": 30,
+      "ClampOutput": true,
+      "Smoothing": 30
+    }
+  ]
+}

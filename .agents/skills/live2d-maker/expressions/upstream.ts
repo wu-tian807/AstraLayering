@@ -20,7 +20,7 @@ import { verifyBindingStep } from './verify.ts';
 import { readArchiveImport, verifyArchiveImport } from './archive.ts';
 import { expressionsSteps, type ExpressionsStep } from '../shared/expressions.ts';
 
-const facialStep = 'facial-rig/step08_verify';
+const facialStep = 'facial-rig/step95_legacy-verify';
 const expressionParameterIds = new Set(expressionParameterSpecs.map(spec => spec.id));
 
 /** 读取可读的非空 UTF-8/JSON 文件；失败时抛出带路径的错误。 */
@@ -86,12 +86,12 @@ export async function validateFacialUpstream(taskRoot: string): Promise<Accepted
   const finalStatus = (await readStep(join(taskRoot, facialStep))).status;
   if (finalStatus !== 'completed') {
     const legacy = (await readStep(join(taskRoot, 'facial-rig/step06_verify'))).status === 'completed';
-    throw Error(`未找到已完成的 facial-rig/step08_verify。${legacy
+    throw Error(`未找到已完成的 facial-rig/step95_legacy-verify。${legacy
       ? '检测到旧六步五官工程，请通过显式兼容入口迁移已验收画稿，不能直接补写新完成标记。'
       : '请先完成新版八步五官流程与验收，再制作表情差分。'}`);
   }
   const source = await facialSource(taskRoot);
-  if (!source) throw Error('五官步骤缺少 step03_preparation/source.json，无法确认表情继承来源');
+  if (!source) throw Error('五官步骤缺少 step91_legacy-preparation/source.json，无法确认表情继承来源');
   if (source.step.startsWith('facial-rig/') || source.step.startsWith('expressions/')) {
     throw Error('五官来源记录不是正式九轴上游：' + source.step);
   }
@@ -143,7 +143,7 @@ export async function validateFacialUpstream(taskRoot: string): Promise<Accepted
     if (status !== 'completed') throw Error(`五官步骤 ${step} 尚未完成，不能开始表情制作`);
     await requireFile(taskRoot, posix.join(step, 'deformers.json'), `五官步骤 ${step} 模型`);
     await requireFile(taskRoot, posix.join(step, 'parameters.json'), `五官步骤 ${step} 参数`);
-    if (id === 'step01_artwork' || id === 'step02_clean-overlays' || id === 'step03_preparation') {
+    if (id === 'step01_artwork' || id === 'step02_clean-overlays' || id === 'step91_legacy-preparation') {
       await requireFile(taskRoot, posix.join(step, 'source.json'), `五官步骤 ${step} 来源`);
     } else if (step === facialStep) {
       const report = await readJsonFile<{ stage?: string; diagnostics?: { severity?: string }[] }>(
@@ -163,7 +163,7 @@ export async function validateFacialUpstream(taskRoot: string): Promise<Accepted
     if (snapshot.canvas[0] !== catalog.canvas[0] || snapshot.canvas[1] !== catalog.canvas[1]) {
       throw Error(`五官步骤 ${step} 的画布与 KRA 不一致`);
     }
-    if (id === 'step08_verify') finalSnapshot = snapshot;
+    if (id === 'step95_legacy-verify') finalSnapshot = snapshot;
     previousDocument = document;
   }
   if (!finalSnapshot) throw Error('缺少五官验收累计快照');

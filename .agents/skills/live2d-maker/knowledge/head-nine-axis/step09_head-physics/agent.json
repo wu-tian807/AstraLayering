@@ -1,6 +1,6 @@
 {
   "main": {
     "initial": ["prompts/头部物理制作.md"],
-    "tools": ["edit_physics", "view_rig", "view_bitmap"]
+    "tools": ["edit_physics", "inspect_paramaters", "view_rig", "view_bitmap"]
   }
 }

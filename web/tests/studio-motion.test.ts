@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { createVTubeMapper } from '../../.agents/skills/live2d-maker/shared/deformer/index.js';
 
 const { CameraFocus } = await import(new URL('../studio/camera-focus.js', import.meta.url).href);
-const { NineAxisFollow } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
+const { NineAxisFollow, defaultTrackingInputs, pointerSignal } = await import(new URL('../studio/nine-axis-follow.js', import.meta.url).href);
 
 test('shared framing eases for 260 ms across free, half and full presets, switches back to free on interrupt, and gates fit to free mode', () => {
   const home = { zoom: 2, pan: [-0.5, 0] }, halfTarget = { zoom: 8, pan: [0.5, 0.4] }, fullTarget = { zoom: 4, pan: [0, 0] };
@@ -97,6 +97,17 @@ function followFixture(t: TestContext) {
   });
   return { doc, root, win, input, move, owner, count: () => applied, params: () => lastParams, block: () => { blocked = true; } };
 }
+
+test('preset and custom mouse keep full horizontal tracking at intermediate pitch', () => {
+  for (const x of [-1, 1]) for (const y of [-.5, .5]) {
+    const inputs = defaultTrackingInputs(x, y, 0, true);
+    for (const [Input, scale] of [['FaceAngleX', 30], ['EyeLeftX', 1], ['EyeRightX', 1]] as const) {
+      assert.equal(inputs[Input], x * scale);
+      assert.equal(pointerSignal([{ Input }], 'x', { x, y }), inputs[Input]);
+    }
+    assert.equal(inputs.FaceAngleY, y * 30);
+  }
+});
 
 test('NineAxisFollow uses only the configured mouse mappings and freezes on pointer interruption', t => {
   const f = followFixture(t);

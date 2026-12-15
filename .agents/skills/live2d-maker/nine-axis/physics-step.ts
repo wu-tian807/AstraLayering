@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { join } from 'node:path';
 import { loadRigMaterials, readShadowBindings, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { equalJson } from '../shared/deformer/mutate.js';
@@ -34,7 +35,7 @@ export async function prepareHeadPhysics(taskRoot: string, options: RigMaterialO
   }
   const context: PhysicsContext = { ...options, taskRoot, stepDir, base, source, targets, assertEdit,
     kraPath: materials.kraPath, writableForms: stage.writableForms, angleRange: HEAD_ROLL_LIMIT,
-    drivers: { x: 'ParamAngleX', y: 'ParamAngleY', angle: 'ParamAngleZ' } };
+    drivers: { x: POSE_AXES.head.X.id, y: POSE_AXES.head.Y.id, angle: POSE_AXES.head.Z.id } };
   const { candidates } = physicsParts(context, shadows);
   for (const part of candidates) for (const cast of part.shadows) editable.add(cast);
   if (!await hasFile(join(stepDir, 'deformers.json'))) await seed(authorPhysics(context, [], shadows));

@@ -109,7 +109,7 @@ export function operations<T>(value: T[]): T[] {
   return value;
 }
 
-export function layerPaths(snapshot: StepSnapshot) {
+export function layerPaths(snapshot: Pick<StepSnapshot, 'layers'>) {
   const paths = new Map<string, string>(), byId = new Map(snapshot.layers.map(layer => [layer.uuid, layer]));
   function path(id: string): string {
     if (paths.has(id)) return paths.get(id)!;

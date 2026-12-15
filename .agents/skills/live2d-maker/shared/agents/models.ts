@@ -44,7 +44,8 @@ export function modelHarness(model:string,catalog:ModelCatalog={},key='模型'):
 export const modelSlots = [
   'preparation', 'part_draw',
   'part_groups', 'part_depth', 'raster_step01', 'raster_step02', 'raster_step01_review',
-  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis_plan', 'body_nine_axis',
+  'raster_step03', 'assembly', 'shadow', 'nine_axis_head', 'nine_axis_head_physics', 'body_nine_axis',
+  'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -82,17 +83,14 @@ export const stepModelSlots = {
   body_nine_axis_tilt: 'body_nine_axis',
   body_nine_axis_shading: 'body_nine_axis',
   body_nine_axis_physics: 'body_nine_axis',
+  body_nine_axis_translation: 'body_nine_axis',
+  body_nine_axis_vtube: 'body_nine_axis',
   body_nine_axis_distance: 'body_nine_axis',
-  body_nine_axis_y: 'body_nine_axis',
-  body_nine_axis_plan: 'body_nine_axis_plan',
-  body_nine_axis_x: 'body_nine_axis',
-  body_nine_axis_z: 'body_nine_axis',
-  body_nine_axis_lean: 'body_nine_axis',
-  facial_rig_artwork: 'nine_axis_head',
-  facial_rig_clean_overlays: 'nine_axis_head',
+  facial_rig_artwork: 'facial_rig_artwork',
+  facial_rig_clean_overlays: 'facial_rig_clean_overlays',
   facial_rig_eyes: 'nine_axis_head',
-  facial_rig_brows: 'nine_axis_head',
-  facial_rig_mouth: 'nine_axis_head',
+  facial_rig_brows: 'facial_rig_brows',
+  facial_rig_mouth: 'facial_rig_mouth',
   facial_rig_smile: 'nine_axis_head',
   expressions_artwork: 'raster_step01',
   expressions_binding: 'nine_axis_head',

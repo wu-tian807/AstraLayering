@@ -6,10 +6,13 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectRigTool, createViewRigTool,
+import { createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
+import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
+import { trackingMap } from '../deformer/tracking.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
-import { createEditPhysicsTool, sampleMotion } from '../tools/edit_physics/index.ts';
+import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
+import { planPreview, fps } from '../tools/view_rig/motion.ts';
 import { authorPhysics, type PhysicsContext } from '../tools/edit_physics/author.ts';
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
@@ -28,7 +31,10 @@ const signal = new AbortController().signal;
 async function call(tool: FunctionTool, args: object) {
   const result = await tool.execute(args, signal);
   assert.equal(result.success, true);
-  assert.equal(result.contentItems.length, 1);
+  if (tool.name === 'view_rig') {
+    const attachment = result.contentItems[1];
+    assert.ok(attachment.type === 'inputImage' && attachment.imageUrl.startsWith('data:image/png;base64,'));
+  } else assert.equal(result.contentItems.length, 1);
   const item = result.contentItems[0];
   assert.equal(item.type, 'inputText');
   return JSON.parse(item.text);
@@ -82,6 +88,44 @@ const pose = 'headXY_key_1', source = 'head-xy';
 const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
+
+test('inspect_paramaters reads current files after edits and distinguishes external controls from inherited targets', async t => {
+  const { context, taskRoot, step } = await fixture(t);
+  const snapshot = await readSnapshot(context);
+  snapshot.parameters.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX',
+    'ParamBodyAngleY', 'ParamBodyAngleZ', 'ParamBodyPosX', 'ParamBodyPosY', 'ParamBodyDistance'].map(param);
+  const inspect = createInspectParametersTool(context);
+  await saveStepSnapshot(taskRoot, step, snapshot);
+  const first = await call(inspect, {});
+  assert.deepEqual(first.vtube, {});
+  assert.equal(first.position.length, 3);
+  const locked = createInspectParametersTool(context, ['ParamAngleY']);
+  assert.equal((await call(locked, { group: 'head' })).head.length, 2);
+  assert.equal((await call(locked, { group: 'head', includeReadOnly: true })).head[1].readOnly, '本轮锁定');
+  assert.equal((await readRig(context)).revision, first.revision);
+
+  snapshot.vtube = trackingMap(snapshot.parameters);
+  await saveStepSnapshot(taskRoot, step, snapshot);
+  assert.deepEqual((await call(inspect, {})).vtube.FaceAngleX, ['ParamAngleX']);
+  const driven = seedBodyDrives(snapshot);
+  await saveStepSnapshot(taskRoot, step, driven);
+  const pending = await call(inspect, {});
+  assert.notEqual(pending.revision, first.revision);
+  assert.deepEqual(pending.vtube, {});
+  assert.equal(pending.inactive[0].reason, '物理输出');
+  assert.equal(pending.head[0].id, 'ParamHeadInputX');
+  assert.equal(pending.head[0].physicsInput, true);
+  assert.equal(pending.head.length, 3);
+  driven.vtube = trackingMap(driven.parameters, { reverseX: true, reverseZ: false, movement: 'off' });
+  await saveStepSnapshot(taskRoot, step, driven);
+  const final = await call(inspect, {});
+  assert.deepEqual(final.vtube.FaceAngleX, ['ParamHeadInputX', 'ParamBodyInputX']);
+  assert.deepEqual(final.position[0].vtube, ['FacePositionX']);
+  const routes = await call(inspect, { group: 'vtube' });
+  assert.equal(routes.head, undefined);
+  assert.deepEqual(routes.vtube.FaceAngleX[1].output, [30, -30]);
+  assert.equal(routes.vtube.FaceAngleX[1].smoothing, driven.vtube.ParameterSettings[1].Smoothing);
+});
 
 test('a shared cast follows both physics groups without double motion, even with a scoped edit', async t => {
   const { context } = await fixture(t);
@@ -186,7 +230,7 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   assert.deepEqual(after.physics!.groups.find(g => g.id === 'right'), before.physics!.groups.find(g => g.id === 'right'));
   const sequence = (params: Record<string, number>) => [{ time: 0, params: {} }, { time: .1, params }, { time: .3, params: {} }];
   const lift = (model: StepSnapshot, values: Record<string, number>) =>
-    sampleMotion(model, sequence(values))[1].params.ParamLift_left_0;
+    planPreview(model, sequence(values)).frames[fps / 10].params.ParamLift_left_0;
   const response = lift(before, { Y: 12 });
   assert.ok(Math.abs(response) > .01);
   assert.ok(Math.abs(lift(after, { Y: 12 }) - response) < 1e-8);
@@ -216,17 +260,20 @@ async function alphaAt(path: string, x: number, y: number) {
 
 test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const { taskRoot, context, step, kra, exports } = await fixture(t);
-  const inspect = createInspectRigTool(context), deform = createEditDeformerTool(context);
+  const inspect = createInspectParametersTool(context), deform = createEditDeformerTool(context);
   const form = createEditFormTool(context);
   const fit = createFitFormTool(context), view = createViewRigTool(context);
   const shadowDir = join(taskRoot, 'shadow', 'step01_mask');
   await mkdir(shadowDir, { recursive: true });
   await writeFile(join(shadowDir, 'shadows.json'), JSON.stringify({ bindings: [{ layer: 'mask', receiver: 'left' }] }));
-  const initial = await call(inspect, { include: ['layers', 'deformers', 'shadows'] });
-  assert.equal(initial.kraPath, kra);
-  assert.deepEqual(initial.canvas, [128, 128]);
+  const initial = await call(inspect, { include: ['layers', 'deformers'] });
+  const artwork = await call(createInspectRigTool(context), { pathPrefix: 'face/eyes' });
+  assert.equal(artwork.kraPath, kra);
+  assert.deepEqual(artwork.canvas, [128, 128]);
+  assert.ok(!('shadows' in artwork) && !('parameters' in artwork));
+  assert.equal(artwork.layers.length, 4);
   assert.deepEqual(initial.deformers, []);
-  assert.deepEqual(initial.shadows.bindings, [{ layer: 'mask', receiver: 'left' }]);
+  assert.ok(!('shadows' in initial));
   assert.equal(initial.layers.find((l: { uuid: string }) => l.uuid === 'left').path, 'face/eyes/left');
   assert.deepEqual(await readdir(step), ['character.kra']);
 
@@ -355,10 +402,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   const sheet = await call(view, { frames: [{ label: 'Rest', params: {} }, { label: 'Turn', params: x }],
     only: ['face/'], hidden: ['face/eyes/right'], size: 128, output: 'sheet.png' });
   assert.equal(sheet.revision, fitted.revision);
-  assert.deepEqual(sheet.frames.map((frame: { drawnLayerCount: number }) => frame.drawnLayerCount), [1, 1]);
-  assert.deepEqual(sheet.frames[0].parameters, {});
-  assert.deepEqual(sheet.frames[1].parameters, x);
-  assert.ok(!('selection' in sheet) && !('drawnLayers' in sheet.frames[0]));
+  assert.deepEqual(Object.keys(sheet).sort(), ['revision', 'savedPath']);
   const { width, height } = await sharp(sheet.savedPath).metadata();
   assert.deepEqual([width, height], [256, 152]);
   const paint = await alphaAt(sheet.savedPath, 26, 24 + 27);
@@ -369,9 +413,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.ok(hidden[1] < 80, 'the excluded green layer is absent');
   const wire = await call(view, { frames: [{ params: x }], only: ['eyes'], hidden: ['left'],
     mode: 'wireframe', overlayNodes: ['faceWarp', 'pivot', 'right'], crop: [8, 8, 120, 64], size: 224 });
-  assert.equal(wire.frames[0].drawnLayerCount, 1);
-  assert.equal(wire.frames[0].controls.length, 3);
-  assert.equal(wire.frames[0].controls[0].points.length, 4);
+  assert.ok(!('videoPath' in wire));
   const wirePixels = await sharp(wire.savedPath).ensureAlpha().raw().toBuffer();
   assert.ok(wirePixels.some((n, i) => i % 4 === 3 && n > 0));
   const edge = await call(view, { frames: [{ params: x }], only: ['right'], mode: 'edge', reference, size: 128 });
@@ -381,7 +423,7 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
   assert.ok(hasColor((r, g, b) => r < 100 && g > 150 && b > 200), 'model contour');
   assert.ok(hasColor((r, g, b) => r > 200 && g < 175 && b < 120), 'reference contour');
   const wirePreview = await call(view, { frames: [{ params: {} }], size: 128, mode: 'wireframe', only: ['left'] });
-  assert.ok(!('controls' in wirePreview.frames[0]));
+  assert.ok(!('frames' in wirePreview));
   assert.equal(exports.length, 1);
   assert.deepEqual((await readdir(step)).sort(), ['character.kra', 'deformers.json', 'forms', 'parameters.json', 'workspace']);
 });
@@ -389,11 +431,11 @@ test('KRA-only rig authoring, fitting and Chromium rendering', async t => {
 test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
   const { taskRoot, context, kra, exports } = await fixture(t);
   const inspect = createInspectRigTool(context);
-  const original = await call(inspect, { include: ['layers'] });
+  const original = await call(inspect, {});
   const right = original.layers.find((l: { uuid: string }) => l.uuid === 'right');
   assert.deepEqual(right.bbox, boxes.right);
   await writeKra(kra, 'changed');
-  const refresh = await call(inspect, { include: ['layers'] });
+  const refresh = await call(inspect, {});
   assert.equal(refresh.layers.some((l: { uuid: string }) => l.uuid === 'right'), false);
   assert.deepEqual(refresh.layers.find((l: { uuid: string }) => l.uuid === 'changed').bbox, boxes.changed);
   assert.notEqual(refresh.revision, original.revision);
@@ -405,6 +447,24 @@ test('current KRA UUIDs and tight bounds refresh by content hash', async t => {
     const manifest = JSON.parse(await readFile(join(cache, dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.kraHash, dir.slice(3));
   }
+});
+
+test('view_rig composites KRA group opacity and inherited alpha once, as in Studio', async t => {
+  const { context, kra } = await fixture(t);
+  const xml = `<DOC><IMAGE width="128" height="128"><layers>
+    <layer uuid="{eyes}" name="eyes" nodetype="grouplayer" opacity="128"><layers>
+      <layer uuid="{mask}" name="highlight" nodetype="paintlayer" alphainherit="1"/>
+      <layer uuid="{left}" name="left" nodetype="paintlayer" opacity="128"/>
+      <layer uuid="{right}" name="right" nodetype="paintlayer"/>
+    </layers></layer>
+  </layers></IMAGE></DOC>`;
+  await writeFile(kra, zipSync({ 'maindoc.xml': strToU8(xml) }));
+  const result = await call(createViewRigTool(context), { frames: [{ params: {} }], size: 128 });
+  const pixel = (x: number) => alphaAt(result.savedPath, x, 34);
+  assert.ok(Math.abs((await pixel(90))[3] - 128) <= 1, 'opaque sibling receives group opacity once');
+  assert.ok(Math.abs((await pixel(26))[3] - 64) <= 1, 'local opacity combines with group opacity');
+  const [r, g, b, a] = await pixel(34);
+  assert.ok(Math.abs(a - 64) <= 1 && Math.min(r, g, b) > 245, 'white inherits the base alpha without a second mesh clip');
 });
 
 test('view_rig selects linked shadows and removes them with either endpoint or an explicit hide', async t => {
@@ -469,7 +529,7 @@ test('edit_form applies existing geometry to a pose before local refinements', a
 
 test('a batch of form edits writes one revision and rolls back if a later pose fails', async t => {
   const { context } = await fixture(t);
-  const inspect = createInspectRigTool(context), form = createEditFormTool(context);
+  const inspect = createInspectParametersTool(context), form = createEditFormTool(context);
   const initial = await call(inspect, {});
   const up = { pose: 'up', operations: [{ op: 'transform', targetId: 'left', translate: [0, -4] }] };
   const down = { pose: 'down', operations: [{ op: 'transform', targetId: 'left', translate: [0, 4] }] };
@@ -498,7 +558,7 @@ test('a batch of form edits writes one revision and rolls back if a later pose f
 test('local inspection and cross-group mirroring keep the source and destination rest geometry separate', async t => {
   const { context, kra } = await fixture(t);
   await writeKra(kra, 'changed');
-  const inspect = createInspectRigTool(context), form = createEditFormTool(context);
+  const inspect = createInspectParametersTool(context), form = createEditFormTool(context);
   let { revision } = await call(inspect, {});
   ({ revision } = await call(createEditDeformerTool(context), { revision, operations: [
     { op: 'create_warp', id: 'eye-warp', targets: ['left', 'changed'] },
@@ -513,14 +573,12 @@ test('local inspection and cross-group mirroring keep the source and destination
   assert.deepEqual(local.deformers.map((node: { id: string }) => node.id), ['eye-warp']);
   assert.deepEqual(local.forms[0].authored.close, ['left']);
   assert.equal(local.revision, revision);
-  const restricted = createInspectRigTool({ ...context, writableForms: ['right-eye'] });
+  const restricted = createInspectParametersTool({ ...context, writableForms: ['right-eye'] });
   const summary = await call(restricted, {});
   assert.deepEqual(summary, await call(inspect, {}));
-  assert.deepEqual(summary.counts, { layers: 6, deformers: 1, forms: 1, parameters: 0, bindings: 0 });
-  assert.deepEqual(Object.keys(summary).sort(), ['canvas', 'counts', 'kraPath', 'revision']);
   const body = await call(restricted, { pathPrefix: 'body' });
   assert.deepEqual(body.layers.map((layer: { uuid: string }) => layer.uuid), ['body']);
-  assert.deepEqual(Object.keys(body).sort(), ['canvas', 'kraPath', 'layers', 'revision']);
+  assert.deepEqual(Object.keys(body).sort(), ['layers', 'revision']);
   const other = await call(restricted, { sources: ['left-eye'] });
   assert.deepEqual(other.forms, local.forms);
   assert.ok(!('layers' in other) && !('deformers' in other));
@@ -615,7 +673,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -677,7 +735,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'view_rig']) {
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }

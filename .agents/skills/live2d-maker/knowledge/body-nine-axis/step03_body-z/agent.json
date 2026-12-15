@@ -1,7 +1,24 @@
 {
   "main": {
-    "initial": ["prompts/侧倾与重心.md"],
-    "then": [{ "id": "self_check", "prompts": ["prompts/侧倾自查.md"] }],
-    "tools": ["inspect_rig", "view_rig", "edit_form", "edit_deformer", "view_bitmap"]
+    "initial": [
+      "prompts/侧倾与重心.md"
+    ],
+    "then": [
+      {
+        "id": "self_check",
+        "prompts": [
+          "prompts/侧倾自查.md"
+        ]
+      }
+    ],
+    "tools": [
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig",
+      "draw_body_axis",
+      "edit_form",
+      "edit_deformer",
+      "view_bitmap"
+    ]
   }
 }

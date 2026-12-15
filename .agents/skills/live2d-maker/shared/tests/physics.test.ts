@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsJellyPrimitive, type PhysicsPrimitive, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
+import { PhysicsSimulation, checkPhysicsGeometry, createPhysicsEvaluator, validatePhysics, type PhysicsDocument, type PhysicsJellyPrimitive, type PhysicsCushionPrimitive, type PhysicsRecipe, jointChannel, verticalChannel, squashChannel, type PhysicsRigidPrimitive, type PhysicsSwayPrimitive } from '../physics.js';
 import { createPointDeformer, lattice, rollEvaluatedPoints, type HeadDeformer, type HeadNineAxis, type Point } from '../nine-axis-model.js';
+import { createPhysicsRuntime } from '../deformer/physics.js';
+import { compilePhysics } from '../physics-compiler.ts';
 import { flatPaintStack } from './paint-stack-fixture.ts';
 
 const link = { length: 8, mobility: .9, delay: 1, acceleration: 1 };
@@ -28,7 +30,7 @@ function model(...parts: HeadDeformer[]): HeadNineAxis {
   return { version: 2, kind: 'head-nine-axis', parts, deformers: [], levels: [{ id: 'hair', includes: ['hair'] }],
     headRoll: { pivot: [5, 0], parts: parts.map(p => p.id) }, parameters: [{id: 'ParamAngleZ', min: -15, max: 15, default: 0}] };
 }
-function withPrimitives(primitives: PhysicsPrimitive[]): PhysicsDocument {
+function withPrimitives(primitives: PhysicsDocument['groups'][number]['primitives']): PhysicsDocument {
   const doc = structuredClone(profile); doc.groups[0].primitives = primitives; return doc;
 }
 const sway: PhysicsSwayPrimitive = { type: 'sway', partId: 'strand', anchor: [[0, 0], [10, 1]], direction: [0, 1], segments: 2,
@@ -730,4 +732,143 @@ test('structural Y-bloom scales identically across 1K and 4K canvas resolutions'
   assert.ok(low.dxNorm < -1, `expected outward leftward flare, got ${low.dxNorm}`);
   near(low.dxNorm, high.dxNorm, 1e-4);
   near(low.dyNorm, high.dyNorm, 1e-4);
+});
+
+test('cushions translate the core, stretch reciprocally and pin a rotated boundary exactly', () => {
+  const pad: PhysicsCushionPrimitive = {
+    type: 'cushion', partId: 'cloth', center: [40, 60], radius: [20, 10],
+    rotation: 90, amplitude: [6, 4], squash: .2,
+  };
+  const scene = { parameters: [], parts: [
+    { id: 'cloth', bbox: [0, 0, 100, 200] }, { id: 'trim', bbox: [33, 50, 52, 70] },
+    { id: 'shade', bbox: [30, 30, 55, 75], shadow: { casters: ['cloth'] } },
+  ] };
+  const recipe = (...primitives: PhysicsCushionPrimitive[]): PhysicsRecipe => ({
+    version: 1, kind: 'physics', groups: [{ ...profile.groups[0], pendulum: [link], outputs: [], primitives }],
+  });
+  for (const [field, invalid] of Object.entries({
+    radius: [[0, 2], [2, -1], [2], [NaN, 4]], center: [[1], [0, Infinity]],
+    amplitude: [[-1, 0], [1]], rotation: [NaN], squash: [-1, Infinity], followShadows: ['false'],
+  })) for (const value of invalid) {
+    assert.throws(() => validatePhysics(recipe({ ...pad, [field]: value }), scene));
+  }
+  const rest = Float32Array.of(40, 60, 40, 70, 45, 60, 40, 80, 50, 60, 40, 39, 51, 60, 40, 200);
+  const deform = (_: unknown, p: Float32Array) => p;
+  const motion = { g: { [jointChannel]: [Math.PI / 2], [verticalChannel]: [-1], [squashChannel]: 1 } };
+  const frame = createPhysicsEvaluator(scene, recipe(pad, { ...pad, partId: 'trim' }), motion);
+  const moved = frame.apply('cloth', rest, deform);
+  assert.deepEqual([...moved.slice(0, 2)], [46, 56]);
+  near(moved[2], 43);
+  near(moved[3], 58 + 10 * Math.exp(.1));
+  near(moved[4], 43 + 5 * Math.exp(-.1));
+  near(moved[5], 58);
+  assert.deepEqual(moved.slice(6), rest.slice(6));
+  assert.deepEqual(frame.apply('trim', rest, deform), moved);
+  assert.deepEqual(frame.apply('shade', rest, deform), moved);
+  assert.equal(createPhysicsEvaluator(scene, recipe({ ...pad, followShadows: false }), motion)
+    .apply('shade', rest, deform), rest);
+  const plain: PhysicsCushionPrimitive = { type: 'cushion', partId: 'cloth', center: [40, 60], radius: [20, 10] };
+  const sim = new PhysicsSimulation(recipe(plain), scene);
+  sim.reset();
+  sim.step(1 / 60, { ParamAngleX: 30, ParamAngleY: 25 });
+  const live = sim.evaluator()!.apply('cloth', rest, deform);
+  assert.notEqual(live[0], rest[0]);
+  assert.notEqual(live[1], rest[1]);
+  assert.deepEqual(live.slice(-2), rest.slice(-2));
+});
+
+const neutralPoints = (_: unknown, points: Float32Array) => points;
+const lockScene = { canvas: [200, 160], parameters: [], parts: [
+  { id: 'left', uuid: 'left', bbox: [30, 0, 50, 120] },
+  { id: 'right', uuid: 'right', bbox: [150, 0, 170, 120] },
+] };
+function swingRecipe(primitives: PhysicsSwayPrimitive[]): PhysicsRecipe {
+  return { version: 1, kind: 'physics', groups: [{ ...profile.groups[0], outputs: [], primitives }] };
+}
+const locks = swingRecipe(lockScene.parts.map(({ id, bbox }) => ({
+  type: 'sway', partId: id, anchor: [bbox[0] + 10, 0], direction: [0, 1],
+  fixedRatio: .2, segments: 2, ends: [.5, 1], maxAngle: 40, verticalAmplitude: 12,
+})));
+
+test('sway converts lift to mirrored, asymmetric arcs with independent tip curl and pinned roots', () => {
+  const sample = (x: number, first: number, tip: number, angle = 0) => {
+    const points = Float32Array.from(Array.from({ length: 61 }, (_, i) => [x, 2 * i]).flat());
+    const ev = createPhysicsEvaluator(lockScene, locks, {
+      g: { [verticalChannel]: [first, tip], [jointChannel]: [angle, 0] },
+    });
+    const moved = ev.apply(x === 40 ? 'left' : 'right', points, neutralPoints);
+    assert.deepEqual(moved.slice(0, 26), points.slice(0, 26));
+    let length = 0;
+    for (let i = 2; i < moved.length; i += 2) {
+      length += Math.hypot(moved[i] - moved[i - 2], moved[i + 1] - moved[i - 1]);
+    }
+    near(length, 120, .002);
+    return moved;
+  };
+  const open = sample(40, -1, -1), mirror = sample(160, -1, -1), closed = sample(40, 1, 1);
+  for (let i = 0; i < open.length; i += 2) {
+    near(open[i] + mirror[i], 200);
+    near(open[i + 1], mirror[i + 1]);
+  }
+  assert.ok(closed[120] > 40 && 40 - open[120] > closed[120] - 40);
+  assert.ok(open[121] < closed[121] && closed[121] <= 120);
+  assert.ok(open[118] - open[120] > open[72] - open[74]);
+  const late = sample(40, 0, -1);
+  near(late[72], 40);
+  near(late[73], 72);
+  assert.ok(late[120] < 40);
+  const a = sample(40, 0, 0, .25), b = sample(40, 0, 0, -.25);
+  near(a[120] + b[120], 80);
+  near(a[121], b[121]);
+  assert.ok(a[121] < 120 && a[120] < 40);
+  assert.ok(sample(40, -1, -1, .25)[120] < open[120]);
+});
+
+test('native swing and lift forms each carry two-dimensional motion through the compiler', () => {
+  const { physPoses, physicsGroups, physParams, physBindings } = compilePhysics(lockScene, locks, 30,
+    new Map(lockScene.parts.map(p => [p.id, p.bbox as [number, number, number, number]])));
+  const inputs = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ'].map(id => ({ id, min: -30, max: 30, default: 0 }));
+  const runtime = createPhysicsRuntime({ version: 2, kind: 'physics3', groups: physicsGroups, fps: 60 },
+    { version: 1, kind: 'parameters', parameters: [...inputs, ...physParams], bindings: physBindings });
+  const yaw = Array.from({ length: 300 }, (_, i) =>
+    runtime.step({ ParamAngleX: Math.min(i, 6) * 2 }, 1 / 60).ParamSwing_g_0);
+  assert.ok(Math.max(...yaw) > 0 && Math.min(...yaw.slice(7)) < 0);
+  near(yaw.at(-1)!, 0);
+  runtime.reset();
+  const pitch = Array.from({ length: 60 }, (_, i) => runtime.step({ ParamAngleY: -Math.min(i, 6) * 2 }, 1 / 60));
+  assert.ok(pitch.some(v => v.ParamLift_g_0 !== 0 && v.ParamLift_g_1 !== v.ParamLift_g_0));
+  assert.ok(physicsGroups.some(g => g.outputs.some(o => o.param === 'ParamLift_g_1')));
+  for (const key of ['g_swing_0_8', 'g_lift_0_0', 'g_lift_1_0']) {
+    const form = physPoses[key].left;
+    const points = form.points as number[];
+    const i = 2 * (form.rows! * (form.cols! + 1) + form.cols! / 2);
+    assert.ok(points[i] < 40 && points[i + 1] < 120, key);
+    near(points[form.cols!], 40);
+    near(points[form.cols! + 1], 0);
+  }
+});
+
+test('one shoulder chain keeps overlapping sleeve, cuff and palm contacts together regardless of layer order', () => {
+  const parts = [
+    { id: 'sleeve', bbox: [0, 0, 40, 85] },
+    { id: 'cuff', bbox: [6, 72, 30, 92] },
+    { id: 'hand', bbox: [10, 80, 27, 120] },
+  ];
+  const scene = { parameters: [], parts: [...parts, { id: 'shade', bbox: [0, 0, 40, 120], shadow: { casters: ['cuff'] } }] };
+  const pieces: PhysicsSwayPrimitive[] = parts.map(({ id }) => ({
+    type: 'sway', partId: id, anchor: [20, 0], direction: [0, 1], fixedRatio: .1,
+    segments: 2, ends: [.45, 1], maxAngle: 36, verticalAmplitude: 6, flare: 0,
+  }));
+  const seam = Float32Array.of(13, 82, 21, 83, 25, 84);
+  for (const sign of [-1, 1]) {
+    const motion = { g: { [jointChannel]: [.3 * sign, -.16 * sign], [verticalChannel]: [.1, -.7] } };
+    const ev = createPhysicsEvaluator(scene, swingRecipe(pieces), motion);
+    const contact = ev.apply('sleeve', seam, neutralPoints);
+    assert.notDeepEqual(contact, seam);
+    for (const id of ['cuff', 'hand', 'shade']) assert.deepEqual(ev.apply(id, seam, neutralPoints), contact);
+    const reverse = createPhysicsEvaluator(scene, swingRecipe([...pieces].reverse()), motion);
+    assert.deepEqual(reverse.apply('hand', seam, neutralPoints), contact);
+    const root = Float32Array.of(20, 0);
+    assert.deepEqual(ev.apply('sleeve', root, neutralPoints), root);
+  }
 });

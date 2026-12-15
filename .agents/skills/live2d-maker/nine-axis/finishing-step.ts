@@ -74,7 +74,7 @@ export async function prepareFinishingStep(root: string,
     await seed({ ...draft, ...current });
   } else {
     const snapshot = await loadStepSnapshot(root, stage.path, current.layers, { canvas: current.canvas });
-    if (!snapshot.vtube || (base.physics && !snapshot.physics)) {
+    if ((base.vtube && !snapshot.vtube) || (base.physics && !snapshot.physics)) {
       await repairTables({ ...snapshot, vtube: snapshot.vtube ?? base.vtube, physics: snapshot.physics ?? base.physics });
     } else assertEdit(snapshot);
   }

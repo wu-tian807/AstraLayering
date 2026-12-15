@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseKraCatalog } from '../shared/deformer/materials.ts';
@@ -20,7 +21,7 @@ import { readOptionalJson } from './internal.ts';
 
 export const angleModelStep = headAngleModelStep;
 export { headAngleSource };
-const xId = 'ParamAngleX', yId = 'ParamAngleY';
+const xId = POSE_AXES.head.X.id, yId = POSE_AXES.head.Y.id;
 const bindingId = 'headXY';
 export const headPoseNames = {
   '0,0': 'left-down', '1,0': 'down', '2,0': 'right-down',

@@ -20,11 +20,19 @@
 
 原生变形模型按 [defineSnapshotChain](deformer/snapshot-chain.ts) 的声明顺序继承。每步只声明本步新增的绑定与关键形组 `forms`、负责写入的可选表 `writes`，以及需要独立编辑时的画稿文件名 `artwork`。省略画稿即沿用上一份。当前示例见 [headModels](nine-axis.ts)。
 
-- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json` 和 `vtube.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。
+- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json` 和 `vtube.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step07 基于头饰完成时的颈部接点建立 Z 轴，Step08 继承三轴做头颈修补。Step09 制作无源物理，Step10 首次写入面捕映射。此前可直接按参数预览。身体链从头部 Step10 接续，前五步仅编辑姿势，Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 统一更新面捕映射。
 - `forms/*.json` 只由创建它的步骤写入。跨步时，绑定的 `source` 和内存中的关键形索引一同改为相对任务根目录的路径。连续继承仍引用最初的文件。
 - 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。
 - 交付清单用 `snapshotFiles` 同时列出本步表和依赖的画稿、关键形。引用文件属于上游，清理本步时必须保留。新增步骤须覆盖跨多步引用、丢失依赖、冲突保留和中断续跑。
 - 新步骤的新关键形若需驱动上游已动画的部件，在声明中设置 `sharedTargets: true`；它允许本步声明拥有的新关键形驱动这些目标，同时继续保护上游关键形、绑定、参数与目标结构。表情链声明见 [expressions/chain.ts](../expressions/chain.ts)。
+
+## 模型参数目录
+
+标准参数 ID、功能分组、显示顺序和姿势对应的驱动统一维护在 [deformer/parameter-catalog.js](deformer/parameter-catalog.js)。新增标准参数时在这里登记。五官制作、头身姿势和驱动生成、面捕映射及 Studio 直接引用相应定义。
+
+`inspect_paramaters` 和 Studio 通过 `buildParameterCatalog` 查询当前快照。参数是否存在及其范围、默认值取自 `parameters.json`。物理输出取自所有物理组的 `outputs`，即使同时作为下游输入也保留输出身份。外部可控项排除物理输出与本轮锁定项，物理页再从中选出物理组实际使用的输入。
+
+`vtube.json` 按信号列出有效目标与失效原因，目标参数同时保留原功能分组。无映射时仍可查直接输入。自定义 ID 归入其他，同样参与物理和面捕关系计算。
 
 ## 工具与模型
 
@@ -155,7 +163,9 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 前端按工作区实际目录分组过程文件，最新 KRA 预览包含工作区保存的工程。报告引用的工作区图片随报告发布到步骤目录，链接一并更新；没有被报告引用的图片继续作为中间产物。旧任务搬迁必须先确认制作已完成并持有任务锁。
 ## 物理数据
 
-[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 提供 `rigid`、`sway` 和 `jelly`。调用方提供基础快照、可编辑范围、驱动参数与旋转角度。工具把每个制作组编译为原生摆链、输出参数和局部加算关键形。一个制作组可生成多个求解组。每个输入独立保留权重与方向，同轴输入共用满足原生权重总量的归一化范围。投影自动跟随投射部件，共用投影按网格点到各投射部件包围盒的距离混合位移。接收层及裁切仍由原模型负责。
+[inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，使用同一条 WebGL 渲染序列生成按时间排列的图集和原速视频，保留末键之后的余韵。
+
+[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 提供 `rigid`、`sway`、`jelly` 和 `cushion`。后者在静止画布上对椭圆内部采样，同层各区域的位移相加，边界及外侧保持原位。调用方提供基础快照、可编辑范围、驱动参数与旋转角度。工具把每个制作组编译为原生摆链、输出参数和局部加算关键形。一个制作组可生成多个求解组。每个输入独立保留权重与方向，同轴输入共用满足原生权重总量的归一化范围。投影自动跟随投射部件，共用投影按网格点到各投射部件包围盒的距离混合位移。接收层及裁切仍由原模型负责。
 
 跨流程调用 `defineSnapshotChain` 时可传入前一段的末步作为第三个参数。只读步骤复制物理表，沿用上游关键形引用。物理编辑步骤声明 `writes: ['physics']` 和 `blendForm`，将解析后的 `stage.blendForm` 传给工具作为 source。工具直接编辑当前快照的原生组，继承的物理同样可以调整。只改输入时沿用原有关键形。
 

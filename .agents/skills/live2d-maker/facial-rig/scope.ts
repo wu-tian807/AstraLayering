@@ -45,7 +45,9 @@ export function facialEditScope(base: StepSnapshot, plans: readonly FacialBindin
     writableForms: [...sources], policy, latticeJacobianFloors,
     assertEdit(next: StepSnapshot) {
       assertStepPolicy(base, next, policy);
-      assertFacialContract(next, facialMouthRest(base));
+      const stages = new Set(plans.map(plan => plan.stage));
+      const contractStage = stages.size === 1 ? [...stages][0] : 'all';
+      assertFacialContract(next, facialMouthRest(base), contractStage);
       if (!equalJson(base.parameters.parameters, next.parameters.parameters)) throw Error('五官制作不能改写参数定义');
       for (const id of refinable) {
         const before = base.parameters.bindings.find(b => b.id === id)!;

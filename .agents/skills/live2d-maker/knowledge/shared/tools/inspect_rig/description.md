@@ -1,9 +1,3 @@
-Read the live Cubism rig for the current step. The tool reads the saved KRA and obtains texture bounds from its content-addressed cache or native layer export. A step without rig documents starts with an empty deformer tree and parameter list.
+读取当前已保存的 Krita 工程。空参数列出画布、原生图层和组的名称、UUID、路径、父子关系、顺序、显隐、透明度与混合模式。masks 列出直接附着的蒙版，alphaInherit 和 alphaInheritedFrom 显示透明度继承与组内裁切来源。图层边界按已有画布数据提供。
 
-With no arguments, get counts of layers, deformers, parameters, bindings and form groups. Every query includes the canvas, absolute KRA path and current revision. Pass that revision to an edit tool.
-
-Use `include` to select sections explicitly: `layers`, `deformers`, `parameters` (including bindings), `forms` or `shadows`. Without `include`, the filters determine which sections are returned.
-
-- `pathPrefix` matches a path in the KRA layer tree such as `face/eyes/` and its descendants. `bindingStatus` selects layers by whether they have a parent deformer. Both filter only the layer list.
-- `targetIds` selects layer UUIDs or deformer IDs. Results include selected layers and their clipping sources, paint-layer bounds and mesh density, parent deformers, related parameters and bindings, and authored targets per pose.
-- `sources` selects form groups and their parameters and bindings, including groups with empty poses. Combined with `targetIds`, these groups are added to the related groups.
+用 pathPrefix 选取一个组或子树，用 targetIds 选择图层或蒙版 UUID。保留原画中的名称和层级。模型编辑时可用返回的 revision 提交下一次修改。

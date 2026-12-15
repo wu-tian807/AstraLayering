@@ -133,8 +133,8 @@ export async function ensureOuterTongueInKra(kraPath: string): Promise<TonguePai
     + '/>';
   // 保持与相邻图层一致的缩进，便于后续 Krita 保存差异最小化。
   const lineStart = xml.lastIndexOf('\n', anchor.start) + 1;
-  const indent = anchor.start > lineStart ? xml.slice(lineStart, anchor.start) : '';
-  const editedXml = xml.slice(0, anchor.start) + indent + tag + '\n' + xml.slice(anchor.start);
+  const indent = xml.slice(lineStart, anchor.start).match(/^[ \t]*/)?.[0] ?? '';
+  const editedXml = xml.slice(0, anchor.start) + tag + '\n' + indent + xml.slice(anchor.start);
   const prefix = pixelKey.slice(0, pixelKey.length - sourceFile.length);
   const next: Record<string, Uint8Array> = { ...entries };
   next['maindoc.xml'] = new TextEncoder().encode(editedXml);
@@ -241,6 +241,9 @@ export function authorFacialTonguePoses(snapshot: StepSnapshot): StepSnapshot {
   const plan = snapshot.parameters.bindings.find(binding => binding.id === 'mouth-tongue');
   const source = pair.source, outer = pair.outer;
   if (!source?.bbox || !outer?.bbox || !plan) return snapshot;
+  // 已有任一吐舌关键形时保留手工稿，缺失项由验收指出。
+  const group = resolveGroup(snapshot.forms, plan.source);
+  if (Object.values(plan.keyforms).some(pose => pose !== 'rest' && Object.keys(group.poses[pose] ?? {}).length)) return snapshot;
   const sourceBbox: Bbox = source.bbox;
   const [cols, rows] = snapshot.deformers.layerOverrides?.[source.uuid]?.mesh ?? [12, 4];
   let next = snapshot;

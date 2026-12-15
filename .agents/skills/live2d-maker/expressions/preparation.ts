@@ -105,9 +105,9 @@ export function expressionCandidates(layers: readonly KraLayerSnapshot[],
 
 /**
  * 查找可用于表情制作的上游快照。
- * 只接受新版八步五官链中已验收且结构有效的 step08_verify；旧六步只能通过显式兼容入口读取。
+ * 只接受新版八步五官链中已验收且结构有效的 step95_legacy-verify；旧六步只能通过显式兼容入口读取。
  * @param taskRoot 任务根目录
- * @returns `facial-rig/step08_verify`
+ * @returns `facial-rig/step95_legacy-verify`
  */
 export async function discoverExpressionsUpstream(taskRoot: string): Promise<string> {
   // 演示包归档走独立导入路径：记录来源、原生画稿结构与物理依赖，

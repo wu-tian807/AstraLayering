@@ -11,7 +11,7 @@ const files = [
   'shared/tools/submit_review/description.md',
   'shared/tools/inspect_layers/description.md',
   'shadow/prompts/mask.md',
-  'shadow/tools/inspect_shadow_mask/description.md',
+  'body-nine-axis/tools/draw_hip_line/description.md',
   'head-nine-axis/prompts/face-contour.md',
   'head-nine-axis/tools/extract_video_frame/description.md',
   'head-nine-axis/step05_hair/prompts/前发制作.md',
@@ -42,8 +42,8 @@ const folder = (html: string, path: string) => html.match(new RegExp(`<details c
 
 test('tools are folders holding their description', () => {
   const html = render('README.md');
-  // shadow/tools holds one tool, so the two share a row; shared/tools holds two.
-  assert.match(html, /<span>tools \/ inspect_shadow_mask<\/span>/);
+  // body-nine-axis/tools holds one tool, so the two share a row; shared/tools holds two.
+  assert.match(html, /<span>tools \/ draw_hip_line<\/span>/);
   assert.match(html, /<span>tools<\/span>[\s\S]*<span>submit_review<\/span>/);
 });
 
@@ -78,7 +78,7 @@ test('a folder the user opened or closed keeps that state; a search opens everyt
   const html = render(selected, '', new Map([['part-layering/prompts/groups/face', false], ['shared/tools/submit_review', true]]));
   assert.doesNotMatch(folder(html, 'part-layering/prompts/groups/face'), / open>$/);
   assert.match(folder(html, 'shared/tools/submit_review'), / open>$/);
-  const searched = render(selected, 'mask', new Map([['shadow/tools/inspect_shadow_mask', false]]));
-  assert.match(folder(searched, 'shadow/tools/inspect_shadow_mask'), / open>$/);
+  const searched = render(selected, 'hip_line', new Map([['body-nine-axis/tools/draw_hip_line', false]]));
+  assert.match(folder(searched, 'body-nine-axis/tools/draw_hip_line'), / open>$/);
   assert.ok(!searched.includes('data-config-file="README.md"'));
 });

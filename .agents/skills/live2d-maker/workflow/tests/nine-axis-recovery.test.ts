@@ -141,9 +141,10 @@ test('the parent resume clears the pending model session and preserves rounds, v
 test('task retry preserves completed hair missing only an inherited table', async t => {
   const f = await fixture(t);
   await put(join(f.root, headHairStep, 'parameters.json'), '{}');
+  await put(join(f.root, headMouseMappingStep, 'physics.json'), '{}');
   await f.deliver(headHairStep);
   const hair = join(f.root, headHairStep);
-  await rm(join(hair, 'vtube.json'));
+  await rm(join(hair, 'physics.json'));
   const before = await snapshot(hair);
   await f.all('retry');
   assert.deepEqual(await snapshot(hair), before);

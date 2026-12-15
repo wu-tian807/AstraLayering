@@ -16,8 +16,9 @@ test('Cubism HTTP preflight reads KRA metadata and refuses lossy export before n
   const preflight = await fetch(`${url}/api/export/cmo3/inspect?${params}`);
   assert.equal(preflight.status, 200);
   const result = await preflight.json();
-  assert.equal(result.hasLoss, true);
-  assert.equal(result.hasBlocker, false);
+  assert.equal(result.ok, false);
+  assert.equal(result.hasBlocker, true);
+  assert.equal(result.diagnostics[0].severity, 'blocker');
   assert.equal(result.summary.meshes, 1);
   assert.equal(result.diagnostics[0].code, 'KRA_BLEND_UNSUPPORTED');
   const blocked = await fetch(`${url}/api/export/cmo3?${params}`);

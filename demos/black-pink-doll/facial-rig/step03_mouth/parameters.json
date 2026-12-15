@@ -1,0 +1,2963 @@
+{
+  "version": 1,
+  "kind": "parameters",
+  "parameters": [
+    {
+      "id": "ParamAngleX",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamAngleY",
+      "min": -25,
+      "max": 25,
+      "default": 0
+    },
+    {
+      "id": "ParamAngleZ",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailR_0",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailR_1",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailR_2",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailR_3",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailR_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailR_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailR_2",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailR_3",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailL_0",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailL_1",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailL_2",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_TailL_3",
+      "min": -32,
+      "max": 32,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailL_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailL_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailL_2",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_TailL_3",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_BobR_0",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_BobR_1",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_BobR_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_BobR_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_BobL_0",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_BobL_1",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_BobL_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_BobL_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_Fringe_0",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_Fringe_1",
+      "min": -22,
+      "max": 22,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_Fringe_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_Fringe_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_Forelock_0",
+      "min": -26,
+      "max": 26,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_Forelock_1",
+      "min": -26,
+      "max": 26,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_Forelock_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_Forelock_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_CrownCurl_0",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_CrownCurl_1",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_CrownCurl_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_CrownCurl_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_RuffleR_0",
+      "min": -48,
+      "max": 48,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_RuffleR_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_RuffleL_0",
+      "min": -48,
+      "max": 48,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_RuffleL_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyAngleY",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyAngleX",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyAngleZ",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyDistance",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyPosX",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyPosY",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyPosInputX",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyPosInputY",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyDistanceInput",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamHeadInputX",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamHeadInputY",
+      "min": -25,
+      "max": 25,
+      "default": 0
+    },
+    {
+      "id": "ParamHeadInputZ",
+      "min": -30,
+      "max": 30,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyInputX",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyInputY",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamBodyInputZ",
+      "min": -10,
+      "max": 10,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ArmFollowL_0",
+      "min": -6.2,
+      "max": 6.2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ArmFollowR_0",
+      "min": -6.1,
+      "max": 6.1,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_SkirtHem_0",
+      "min": -4,
+      "max": 4,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_SkirtHem_1",
+      "min": -4,
+      "max": 4,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_SkirtHem_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_SkirtHem_1",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ClothEnds_0",
+      "min": -3.8,
+      "max": 3.8,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ClothEnds_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ArmSweep_0",
+      "min": -4.3,
+      "max": 4.3,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_WristFollow_0",
+      "min": -7.8,
+      "max": 7.8,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_FingerFollow_0",
+      "min": -12,
+      "max": 12,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_FingerFollow_1",
+      "min": -12,
+      "max": 12,
+      "default": 0
+    },
+    {
+      "id": "ParamSwing_ThighSoft_0",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamLift_ThighSoft_0",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamShapeLag_ThighSoft",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ThighSoft_0",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamSide_ThighSoft_1",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "id": "ParamSideLag_ThighSoft",
+      "min": -2,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "id": "ParamMouthOpenY",
+      "name": "嘴部开合",
+      "min": 0,
+      "max": 1,
+      "default": 0.25
+    },
+    {
+      "id": "ParamMouthForm",
+      "name": "嘴部形状",
+      "min": -1,
+      "max": 1,
+      "default": 0
+    }
+  ],
+  "bindings": [
+    {
+      "id": "headXY",
+      "source": "nine-axis/step03_angles/model/forms/head-xy.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            0,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "left-down",
+        "1,0": "down",
+        "2,0": "right-down",
+        "0,1": "left",
+        "1,1": "rest",
+        "2,1": "right",
+        "0,2": "left-up",
+        "1,2": "up",
+        "2,2": "right-up"
+      }
+    },
+    {
+      "id": "hairXY",
+      "source": "nine-axis/step05_hair/forms/hair-xy.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            0,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "left-down",
+        "1,0": "down",
+        "2,0": "right-down",
+        "0,1": "left",
+        "1,1": "rest",
+        "2,1": "right",
+        "0,2": "left-up",
+        "1,2": "up",
+        "2,2": "right-up"
+      }
+    },
+    {
+      "id": "accessoriesXY",
+      "source": "nine-axis/step06_head-accessories/forms/accessories-xy.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            0,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "left-down",
+        "1,0": "down",
+        "2,0": "right-down",
+        "0,1": "left",
+        "1,1": "rest",
+        "2,1": "right",
+        "0,2": "left-up",
+        "1,2": "up",
+        "2,2": "right-up"
+      }
+    },
+    {
+      "id": "headZ",
+      "mode": "primary",
+      "source": "nine-axis/step07_head-roll/forms/head-z.json",
+      "axes": [
+        {
+          "parameterId": "ParamAngleZ",
+          "keys": [
+            -30,
+            0,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0": "negative",
+        "1": "rest",
+        "2": "positive"
+      }
+    },
+    {
+      "id": "jawXY",
+      "source": "nine-axis/step08_jaw-line/forms/jaw-xy.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamAngleX",
+          "keys": [
+            -30,
+            -15,
+            -7.5,
+            0,
+            7.5,
+            15,
+            30
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamAngleY",
+          "keys": [
+            -25,
+            -12.5,
+            0,
+            5,
+            12.5,
+            25
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "left-down",
+        "1,0": "jaw-x1-y0",
+        "2,0": "jaw-x2-y0",
+        "3,0": "down",
+        "4,0": "jaw-x4-y0",
+        "5,0": "jaw-x5-y0",
+        "6,0": "right-down",
+        "0,1": "jaw-x0-y1",
+        "1,1": "jaw-x1-y1",
+        "2,1": "jaw-x2-y1",
+        "3,1": "jaw-x3-y1",
+        "4,1": "jaw-x4-y1",
+        "5,1": "jaw-x5-y1",
+        "6,1": "jaw-x6-y1",
+        "0,2": "left",
+        "0,3": "jaw-lift-contact_1",
+        "1,2": "jaw-x1-y2",
+        "1,3": "jaw-lift-contact_2",
+        "2,2": "jaw-x2-y2",
+        "2,3": "jaw-lift-contact_3",
+        "3,2": "jaw-neutral",
+        "3,3": "jaw-lift-contact_4",
+        "4,2": "jaw-x4-y2",
+        "4,3": "jaw-lift-contact_5",
+        "5,2": "jaw-x5-y2",
+        "5,3": "jaw-lift-contact_6",
+        "6,2": "right",
+        "6,3": "jaw-lift-contact_7",
+        "0,4": "jaw-x0-y3",
+        "1,4": "jaw-x1-y3",
+        "2,4": "jaw-x2-y3",
+        "3,4": "jaw-x3-y3",
+        "4,4": "jaw-x4-y3",
+        "5,4": "jaw-x5-y3",
+        "6,4": "jaw-x6-y3",
+        "0,5": "left-up",
+        "1,5": "jaw-x1-y4",
+        "2,5": "jaw-x2-y4",
+        "3,5": "up",
+        "4,5": "jaw-x4-y4",
+        "5,5": "jaw-x5-y4",
+        "6,5": "right-up"
+      }
+    },
+    {
+      "id": "TailR_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailR_0",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_swing_0_0",
+        "1": "TailR_swing_0_1",
+        "2": "TailR_swing_0_2",
+        "3": "TailR_swing_0_3",
+        "4": "rest",
+        "5": "TailR_swing_0_5",
+        "6": "TailR_swing_0_6",
+        "7": "TailR_swing_0_7",
+        "8": "TailR_swing_0_8"
+      }
+    },
+    {
+      "id": "TailR_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailR_1",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_swing_1_0",
+        "1": "TailR_swing_1_1",
+        "2": "TailR_swing_1_2",
+        "3": "TailR_swing_1_3",
+        "4": "rest",
+        "5": "TailR_swing_1_5",
+        "6": "TailR_swing_1_6",
+        "7": "TailR_swing_1_7",
+        "8": "TailR_swing_1_8"
+      }
+    },
+    {
+      "id": "TailR_swing_2",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailR_2",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_swing_2_0",
+        "1": "TailR_swing_2_1",
+        "2": "TailR_swing_2_2",
+        "3": "TailR_swing_2_3",
+        "4": "rest",
+        "5": "TailR_swing_2_5",
+        "6": "TailR_swing_2_6",
+        "7": "TailR_swing_2_7",
+        "8": "TailR_swing_2_8"
+      }
+    },
+    {
+      "id": "TailR_swing_3",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailR_3",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_swing_3_0",
+        "1": "TailR_swing_3_1",
+        "2": "TailR_swing_3_2",
+        "3": "TailR_swing_3_3",
+        "4": "rest",
+        "5": "TailR_swing_3_5",
+        "6": "TailR_swing_3_6",
+        "7": "TailR_swing_3_7",
+        "8": "TailR_swing_3_8"
+      }
+    },
+    {
+      "id": "TailR_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailR_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_lift_0_0",
+        "1": "TailR_lift_0_1",
+        "2": "TailR_lift_0_2",
+        "3": "rest",
+        "4": "TailR_lift_0_4",
+        "5": "TailR_lift_0_5",
+        "6": "TailR_lift_0_6"
+      }
+    },
+    {
+      "id": "TailR_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailR_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_lift_1_0",
+        "1": "TailR_lift_1_1",
+        "2": "TailR_lift_1_2",
+        "3": "rest",
+        "4": "TailR_lift_1_4",
+        "5": "TailR_lift_1_5",
+        "6": "TailR_lift_1_6"
+      }
+    },
+    {
+      "id": "TailR_lift_2",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailR_2",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_lift_2_0",
+        "1": "TailR_lift_2_1",
+        "2": "TailR_lift_2_2",
+        "3": "rest",
+        "4": "TailR_lift_2_4",
+        "5": "TailR_lift_2_5",
+        "6": "TailR_lift_2_6"
+      }
+    },
+    {
+      "id": "TailR_lift_3",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailR_3",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailR_lift_3_0",
+        "1": "TailR_lift_3_1",
+        "2": "TailR_lift_3_2",
+        "3": "rest",
+        "4": "TailR_lift_3_4",
+        "5": "TailR_lift_3_5",
+        "6": "TailR_lift_3_6"
+      }
+    },
+    {
+      "id": "TailL_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailL_0",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_swing_0_0",
+        "1": "TailL_swing_0_1",
+        "2": "TailL_swing_0_2",
+        "3": "TailL_swing_0_3",
+        "4": "rest",
+        "5": "TailL_swing_0_5",
+        "6": "TailL_swing_0_6",
+        "7": "TailL_swing_0_7",
+        "8": "TailL_swing_0_8"
+      }
+    },
+    {
+      "id": "TailL_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailL_1",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_swing_1_0",
+        "1": "TailL_swing_1_1",
+        "2": "TailL_swing_1_2",
+        "3": "TailL_swing_1_3",
+        "4": "rest",
+        "5": "TailL_swing_1_5",
+        "6": "TailL_swing_1_6",
+        "7": "TailL_swing_1_7",
+        "8": "TailL_swing_1_8"
+      }
+    },
+    {
+      "id": "TailL_swing_2",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailL_2",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_swing_2_0",
+        "1": "TailL_swing_2_1",
+        "2": "TailL_swing_2_2",
+        "3": "TailL_swing_2_3",
+        "4": "rest",
+        "5": "TailL_swing_2_5",
+        "6": "TailL_swing_2_6",
+        "7": "TailL_swing_2_7",
+        "8": "TailL_swing_2_8"
+      }
+    },
+    {
+      "id": "TailL_swing_3",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_TailL_3",
+          "keys": [
+            -32,
+            -24,
+            -16,
+            -8,
+            0,
+            8,
+            16,
+            24,
+            32
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_swing_3_0",
+        "1": "TailL_swing_3_1",
+        "2": "TailL_swing_3_2",
+        "3": "TailL_swing_3_3",
+        "4": "rest",
+        "5": "TailL_swing_3_5",
+        "6": "TailL_swing_3_6",
+        "7": "TailL_swing_3_7",
+        "8": "TailL_swing_3_8"
+      }
+    },
+    {
+      "id": "TailL_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailL_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_lift_0_0",
+        "1": "TailL_lift_0_1",
+        "2": "TailL_lift_0_2",
+        "3": "rest",
+        "4": "TailL_lift_0_4",
+        "5": "TailL_lift_0_5",
+        "6": "TailL_lift_0_6"
+      }
+    },
+    {
+      "id": "TailL_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailL_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_lift_1_0",
+        "1": "TailL_lift_1_1",
+        "2": "TailL_lift_1_2",
+        "3": "rest",
+        "4": "TailL_lift_1_4",
+        "5": "TailL_lift_1_5",
+        "6": "TailL_lift_1_6"
+      }
+    },
+    {
+      "id": "TailL_lift_2",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailL_2",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_lift_2_0",
+        "1": "TailL_lift_2_1",
+        "2": "TailL_lift_2_2",
+        "3": "rest",
+        "4": "TailL_lift_2_4",
+        "5": "TailL_lift_2_5",
+        "6": "TailL_lift_2_6"
+      }
+    },
+    {
+      "id": "TailL_lift_3",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_TailL_3",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "TailL_lift_3_0",
+        "1": "TailL_lift_3_1",
+        "2": "TailL_lift_3_2",
+        "3": "rest",
+        "4": "TailL_lift_3_4",
+        "5": "TailL_lift_3_5",
+        "6": "TailL_lift_3_6"
+      }
+    },
+    {
+      "id": "BobR_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_BobR_0",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobR_swing_0_0",
+        "1": "BobR_swing_0_1",
+        "2": "BobR_swing_0_2",
+        "3": "BobR_swing_0_3",
+        "4": "rest",
+        "5": "BobR_swing_0_5",
+        "6": "BobR_swing_0_6",
+        "7": "BobR_swing_0_7",
+        "8": "BobR_swing_0_8"
+      }
+    },
+    {
+      "id": "BobR_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_BobR_1",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobR_swing_1_0",
+        "1": "BobR_swing_1_1",
+        "2": "BobR_swing_1_2",
+        "3": "BobR_swing_1_3",
+        "4": "rest",
+        "5": "BobR_swing_1_5",
+        "6": "BobR_swing_1_6",
+        "7": "BobR_swing_1_7",
+        "8": "BobR_swing_1_8"
+      }
+    },
+    {
+      "id": "BobR_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_BobR_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobR_lift_0_0",
+        "1": "BobR_lift_0_1",
+        "2": "BobR_lift_0_2",
+        "3": "rest",
+        "4": "BobR_lift_0_4",
+        "5": "BobR_lift_0_5",
+        "6": "BobR_lift_0_6"
+      }
+    },
+    {
+      "id": "BobR_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_BobR_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobR_lift_1_0",
+        "1": "BobR_lift_1_1",
+        "2": "BobR_lift_1_2",
+        "3": "rest",
+        "4": "BobR_lift_1_4",
+        "5": "BobR_lift_1_5",
+        "6": "BobR_lift_1_6"
+      }
+    },
+    {
+      "id": "BobL_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_BobL_0",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobL_swing_0_0",
+        "1": "BobL_swing_0_1",
+        "2": "BobL_swing_0_2",
+        "3": "BobL_swing_0_3",
+        "4": "rest",
+        "5": "BobL_swing_0_5",
+        "6": "BobL_swing_0_6",
+        "7": "BobL_swing_0_7",
+        "8": "BobL_swing_0_8"
+      }
+    },
+    {
+      "id": "BobL_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_BobL_1",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobL_swing_1_0",
+        "1": "BobL_swing_1_1",
+        "2": "BobL_swing_1_2",
+        "3": "BobL_swing_1_3",
+        "4": "rest",
+        "5": "BobL_swing_1_5",
+        "6": "BobL_swing_1_6",
+        "7": "BobL_swing_1_7",
+        "8": "BobL_swing_1_8"
+      }
+    },
+    {
+      "id": "BobL_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_BobL_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobL_lift_0_0",
+        "1": "BobL_lift_0_1",
+        "2": "BobL_lift_0_2",
+        "3": "rest",
+        "4": "BobL_lift_0_4",
+        "5": "BobL_lift_0_5",
+        "6": "BobL_lift_0_6"
+      }
+    },
+    {
+      "id": "BobL_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_BobL_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "BobL_lift_1_0",
+        "1": "BobL_lift_1_1",
+        "2": "BobL_lift_1_2",
+        "3": "rest",
+        "4": "BobL_lift_1_4",
+        "5": "BobL_lift_1_5",
+        "6": "BobL_lift_1_6"
+      }
+    },
+    {
+      "id": "Fringe_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_Fringe_0",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Fringe_swing_0_0",
+        "1": "Fringe_swing_0_1",
+        "2": "Fringe_swing_0_2",
+        "3": "Fringe_swing_0_3",
+        "4": "rest",
+        "5": "Fringe_swing_0_5",
+        "6": "Fringe_swing_0_6",
+        "7": "Fringe_swing_0_7",
+        "8": "Fringe_swing_0_8"
+      }
+    },
+    {
+      "id": "Fringe_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_Fringe_1",
+          "keys": [
+            -22,
+            -16.5,
+            -11,
+            -5.5,
+            0,
+            5.5,
+            11,
+            16.5,
+            22
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Fringe_swing_1_0",
+        "1": "Fringe_swing_1_1",
+        "2": "Fringe_swing_1_2",
+        "3": "Fringe_swing_1_3",
+        "4": "rest",
+        "5": "Fringe_swing_1_5",
+        "6": "Fringe_swing_1_6",
+        "7": "Fringe_swing_1_7",
+        "8": "Fringe_swing_1_8"
+      }
+    },
+    {
+      "id": "Fringe_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_Fringe_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Fringe_lift_0_0",
+        "1": "Fringe_lift_0_1",
+        "2": "Fringe_lift_0_2",
+        "3": "rest",
+        "4": "Fringe_lift_0_4",
+        "5": "Fringe_lift_0_5",
+        "6": "Fringe_lift_0_6"
+      }
+    },
+    {
+      "id": "Fringe_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_Fringe_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Fringe_lift_1_0",
+        "1": "Fringe_lift_1_1",
+        "2": "Fringe_lift_1_2",
+        "3": "rest",
+        "4": "Fringe_lift_1_4",
+        "5": "Fringe_lift_1_5",
+        "6": "Fringe_lift_1_6"
+      }
+    },
+    {
+      "id": "Forelock_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_Forelock_0",
+          "keys": [
+            -26,
+            -19.5,
+            -13,
+            -6.5,
+            0,
+            6.5,
+            13,
+            19.5,
+            26
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Forelock_swing_0_0",
+        "1": "Forelock_swing_0_1",
+        "2": "Forelock_swing_0_2",
+        "3": "Forelock_swing_0_3",
+        "4": "rest",
+        "5": "Forelock_swing_0_5",
+        "6": "Forelock_swing_0_6",
+        "7": "Forelock_swing_0_7",
+        "8": "Forelock_swing_0_8"
+      }
+    },
+    {
+      "id": "Forelock_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_Forelock_1",
+          "keys": [
+            -26,
+            -19.5,
+            -13,
+            -6.5,
+            0,
+            6.5,
+            13,
+            19.5,
+            26
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Forelock_swing_1_0",
+        "1": "Forelock_swing_1_1",
+        "2": "Forelock_swing_1_2",
+        "3": "Forelock_swing_1_3",
+        "4": "rest",
+        "5": "Forelock_swing_1_5",
+        "6": "Forelock_swing_1_6",
+        "7": "Forelock_swing_1_7",
+        "8": "Forelock_swing_1_8"
+      }
+    },
+    {
+      "id": "Forelock_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_Forelock_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Forelock_lift_0_0",
+        "1": "Forelock_lift_0_1",
+        "2": "Forelock_lift_0_2",
+        "3": "rest",
+        "4": "Forelock_lift_0_4",
+        "5": "Forelock_lift_0_5",
+        "6": "Forelock_lift_0_6"
+      }
+    },
+    {
+      "id": "Forelock_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_Forelock_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "Forelock_lift_1_0",
+        "1": "Forelock_lift_1_1",
+        "2": "Forelock_lift_1_2",
+        "3": "rest",
+        "4": "Forelock_lift_1_4",
+        "5": "Forelock_lift_1_5",
+        "6": "Forelock_lift_1_6"
+      }
+    },
+    {
+      "id": "CrownCurl_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_CrownCurl_0",
+          "keys": [
+            -30,
+            -22.5,
+            -15,
+            -7.5,
+            0,
+            7.5,
+            15,
+            22.5,
+            30
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "CrownCurl_swing_0_0",
+        "1": "CrownCurl_swing_0_1",
+        "2": "CrownCurl_swing_0_2",
+        "3": "CrownCurl_swing_0_3",
+        "4": "rest",
+        "5": "CrownCurl_swing_0_5",
+        "6": "CrownCurl_swing_0_6",
+        "7": "CrownCurl_swing_0_7",
+        "8": "CrownCurl_swing_0_8"
+      }
+    },
+    {
+      "id": "CrownCurl_swing_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_CrownCurl_1",
+          "keys": [
+            -30,
+            -22.5,
+            -15,
+            -7.5,
+            0,
+            7.5,
+            15,
+            22.5,
+            30
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "CrownCurl_swing_1_0",
+        "1": "CrownCurl_swing_1_1",
+        "2": "CrownCurl_swing_1_2",
+        "3": "CrownCurl_swing_1_3",
+        "4": "rest",
+        "5": "CrownCurl_swing_1_5",
+        "6": "CrownCurl_swing_1_6",
+        "7": "CrownCurl_swing_1_7",
+        "8": "CrownCurl_swing_1_8"
+      }
+    },
+    {
+      "id": "CrownCurl_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_CrownCurl_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "CrownCurl_lift_0_0",
+        "1": "CrownCurl_lift_0_1",
+        "2": "CrownCurl_lift_0_2",
+        "3": "rest",
+        "4": "CrownCurl_lift_0_4",
+        "5": "CrownCurl_lift_0_5",
+        "6": "CrownCurl_lift_0_6"
+      }
+    },
+    {
+      "id": "CrownCurl_lift_1",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_CrownCurl_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "CrownCurl_lift_1_0",
+        "1": "CrownCurl_lift_1_1",
+        "2": "CrownCurl_lift_1_2",
+        "3": "rest",
+        "4": "CrownCurl_lift_1_4",
+        "5": "CrownCurl_lift_1_5",
+        "6": "CrownCurl_lift_1_6"
+      }
+    },
+    {
+      "id": "RuffleR_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_RuffleR_0",
+          "keys": [
+            -48,
+            -36,
+            -24,
+            -12,
+            0,
+            12,
+            24,
+            36,
+            48
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "RuffleR_swing_0_0",
+        "1": "RuffleR_swing_0_1",
+        "2": "RuffleR_swing_0_2",
+        "3": "RuffleR_swing_0_3",
+        "4": "rest",
+        "5": "RuffleR_swing_0_5",
+        "6": "RuffleR_swing_0_6",
+        "7": "RuffleR_swing_0_7",
+        "8": "RuffleR_swing_0_8"
+      }
+    },
+    {
+      "id": "RuffleR_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_RuffleR_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "RuffleR_lift_0_0",
+        "1": "RuffleR_lift_0_1",
+        "2": "RuffleR_lift_0_2",
+        "3": "rest",
+        "4": "RuffleR_lift_0_4",
+        "5": "RuffleR_lift_0_5",
+        "6": "RuffleR_lift_0_6"
+      }
+    },
+    {
+      "id": "RuffleL_swing_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_RuffleL_0",
+          "keys": [
+            -48,
+            -36,
+            -24,
+            -12,
+            0,
+            12,
+            24,
+            36,
+            48
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "RuffleL_swing_0_0",
+        "1": "RuffleL_swing_0_1",
+        "2": "RuffleL_swing_0_2",
+        "3": "RuffleL_swing_0_3",
+        "4": "rest",
+        "5": "RuffleL_swing_0_5",
+        "6": "RuffleL_swing_0_6",
+        "7": "RuffleL_swing_0_7",
+        "8": "RuffleL_swing_0_8"
+      }
+    },
+    {
+      "id": "RuffleL_lift_0",
+      "source": "nine-axis/step09_head-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_RuffleL_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "RuffleL_lift_0_0",
+        "1": "RuffleL_lift_0_1",
+        "2": "RuffleL_lift_0_2",
+        "3": "rest",
+        "4": "RuffleL_lift_0_4",
+        "5": "RuffleL_lift_0_5",
+        "6": "RuffleL_lift_0_6"
+      }
+    },
+    {
+      "id": "bodyY",
+      "source": "body-nine-axis/step01_body-y/forms/bodyY.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleY",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "down",
+        "1": "rest",
+        "2": "up"
+      }
+    },
+    {
+      "id": "bodyX",
+      "source": "body-nine-axis/step02_body-x/forms/bodyX.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "left",
+        "1": "rest",
+        "2": "right"
+      }
+    },
+    {
+      "id": "bodyZ",
+      "source": "body-nine-axis/step03_body-z/forms/bodyZ.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleZ",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "left",
+        "1": "rest",
+        "2": "right"
+      }
+    },
+    {
+      "id": "bodyDistance",
+      "source": "body-nine-axis/step04_body-distance/forms/bodyDistance.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyDistance",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "back",
+        "1": "rest",
+        "2": "forward"
+      }
+    },
+    {
+      "id": "bodyPosX",
+      "source": "body-nine-axis/step05_body-translation/forms/bodyTranslation.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyPosX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "left",
+        "1": "rest",
+        "2": "right"
+      }
+    },
+    {
+      "id": "bodyPosY",
+      "source": "body-nine-axis/step05_body-translation/forms/bodyTranslation.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyPosY",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0": "down",
+        "1": "rest",
+        "2": "up"
+      }
+    },
+    {
+      "id": "bodyXPosY",
+      "source": "body-nine-axis/step05_body-translation/forms/bodyTranslation.json",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        },
+        {
+          "parameterId": "ParamBodyPosY",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "mode": "blend",
+      "keyforms": {
+        "0,0": "leftDown",
+        "0,1": "rest",
+        "0,2": "leftUp",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "rest",
+        "2,0": "rightDown",
+        "2,1": "rest",
+        "2,2": "rightUp"
+      }
+    },
+    {
+      "id": "bodyShadeY",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleY",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "pitchDown",
+        "1": "rest",
+        "2": "pitchUp"
+      }
+    },
+    {
+      "id": "bodyShadeX",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "left",
+        "1": "rest",
+        "2": "right"
+      }
+    },
+    {
+      "id": "bodyShadeDistance",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyDistance",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "back",
+        "1": "rest",
+        "2": "forward"
+      }
+    },
+    {
+      "id": "bodyShadePosX",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyPosX",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "shiftLeft",
+        "1": "rest",
+        "2": "shiftRight"
+      }
+    },
+    {
+      "id": "bodyShadePosY",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyPosY",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "down",
+        "1": "rest",
+        "2": "up"
+      }
+    },
+    {
+      "id": "bodyShadeZ",
+      "source": "body-nine-axis/step06_body-shading/forms/bodyShading.json",
+      "mode": "primary",
+      "axes": [
+        {
+          "parameterId": "ParamBodyAngleZ",
+          "keys": [
+            -10,
+            0,
+            10
+          ],
+          "interpolation": "linear",
+          "outOfRange": "disable"
+        }
+      ],
+      "keyforms": {
+        "0": "tiltLeft",
+        "1": "rest",
+        "2": "tiltRight"
+      }
+    },
+    {
+      "id": "ArmFollowL_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ArmFollowL_0",
+          "keys": [
+            -6.2,
+            -4.65,
+            -3.1,
+            -1.55,
+            0,
+            1.55,
+            3.1,
+            4.65,
+            6.2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ArmFollowL_swing_0_0",
+        "1": "ArmFollowL_swing_0_1",
+        "2": "ArmFollowL_swing_0_2",
+        "3": "ArmFollowL_swing_0_3",
+        "4": "rest",
+        "5": "ArmFollowL_swing_0_5",
+        "6": "ArmFollowL_swing_0_6",
+        "7": "ArmFollowL_swing_0_7",
+        "8": "ArmFollowL_swing_0_8"
+      }
+    },
+    {
+      "id": "ArmFollowR_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ArmFollowR_0",
+          "keys": [
+            -6.1,
+            -4.574999999999999,
+            -3.05,
+            -1.525,
+            0,
+            1.525,
+            3.05,
+            4.574999999999999,
+            6.1
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ArmFollowR_swing_0_0",
+        "1": "ArmFollowR_swing_0_1",
+        "2": "ArmFollowR_swing_0_2",
+        "3": "ArmFollowR_swing_0_3",
+        "4": "rest",
+        "5": "ArmFollowR_swing_0_5",
+        "6": "ArmFollowR_swing_0_6",
+        "7": "ArmFollowR_swing_0_7",
+        "8": "ArmFollowR_swing_0_8"
+      }
+    },
+    {
+      "id": "SkirtHem_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_SkirtHem_0",
+          "keys": [
+            -4,
+            -3,
+            -2,
+            -1,
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "SkirtHem_swing_0_0",
+        "1": "SkirtHem_swing_0_1",
+        "2": "SkirtHem_swing_0_2",
+        "3": "SkirtHem_swing_0_3",
+        "4": "rest",
+        "5": "SkirtHem_swing_0_5",
+        "6": "SkirtHem_swing_0_6",
+        "7": "SkirtHem_swing_0_7",
+        "8": "SkirtHem_swing_0_8"
+      }
+    },
+    {
+      "id": "SkirtHem_swing_1",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_SkirtHem_1",
+          "keys": [
+            -4,
+            -3,
+            -2,
+            -1,
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "SkirtHem_swing_1_0",
+        "1": "SkirtHem_swing_1_1",
+        "2": "SkirtHem_swing_1_2",
+        "3": "SkirtHem_swing_1_3",
+        "4": "rest",
+        "5": "SkirtHem_swing_1_5",
+        "6": "SkirtHem_swing_1_6",
+        "7": "SkirtHem_swing_1_7",
+        "8": "SkirtHem_swing_1_8"
+      }
+    },
+    {
+      "id": "SkirtHem_lift_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_SkirtHem_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "SkirtHem_lift_0_0",
+        "1": "SkirtHem_lift_0_1",
+        "2": "SkirtHem_lift_0_2",
+        "3": "rest",
+        "4": "SkirtHem_lift_0_4",
+        "5": "SkirtHem_lift_0_5",
+        "6": "SkirtHem_lift_0_6"
+      }
+    },
+    {
+      "id": "SkirtHem_lift_1",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_SkirtHem_1",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "SkirtHem_lift_1_0",
+        "1": "SkirtHem_lift_1_1",
+        "2": "SkirtHem_lift_1_2",
+        "3": "rest",
+        "4": "SkirtHem_lift_1_4",
+        "5": "SkirtHem_lift_1_5",
+        "6": "SkirtHem_lift_1_6"
+      }
+    },
+    {
+      "id": "ClothEnds_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ClothEnds_0",
+          "keys": [
+            -3.8,
+            -2.8499999999999996,
+            -1.9,
+            -0.95,
+            0,
+            0.95,
+            1.9,
+            2.8499999999999996,
+            3.8
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ClothEnds_swing_0_0",
+        "1": "ClothEnds_swing_0_1",
+        "2": "ClothEnds_swing_0_2",
+        "3": "ClothEnds_swing_0_3",
+        "4": "rest",
+        "5": "ClothEnds_swing_0_5",
+        "6": "ClothEnds_swing_0_6",
+        "7": "ClothEnds_swing_0_7",
+        "8": "ClothEnds_swing_0_8"
+      }
+    },
+    {
+      "id": "ClothEnds_lift_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ClothEnds_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ClothEnds_lift_0_0",
+        "1": "ClothEnds_lift_0_1",
+        "2": "ClothEnds_lift_0_2",
+        "3": "rest",
+        "4": "ClothEnds_lift_0_4",
+        "5": "ClothEnds_lift_0_5",
+        "6": "ClothEnds_lift_0_6"
+      }
+    },
+    {
+      "id": "ArmSweep_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ArmSweep_0",
+          "keys": [
+            -4.3,
+            -3.2249999999999996,
+            -2.15,
+            -1.075,
+            0,
+            1.075,
+            2.15,
+            3.2249999999999996,
+            4.3
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ArmSweep_swing_0_0",
+        "1": "ArmSweep_swing_0_1",
+        "2": "ArmSweep_swing_0_2",
+        "3": "ArmSweep_swing_0_3",
+        "4": "rest",
+        "5": "ArmSweep_swing_0_5",
+        "6": "ArmSweep_swing_0_6",
+        "7": "ArmSweep_swing_0_7",
+        "8": "ArmSweep_swing_0_8"
+      }
+    },
+    {
+      "id": "WristFollow_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_WristFollow_0",
+          "keys": [
+            -7.8,
+            -5.85,
+            -3.9,
+            -1.95,
+            0,
+            1.95,
+            3.9,
+            5.85,
+            7.8
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "WristFollow_swing_0_0",
+        "1": "WristFollow_swing_0_1",
+        "2": "WristFollow_swing_0_2",
+        "3": "WristFollow_swing_0_3",
+        "4": "rest",
+        "5": "WristFollow_swing_0_5",
+        "6": "WristFollow_swing_0_6",
+        "7": "WristFollow_swing_0_7",
+        "8": "WristFollow_swing_0_8"
+      }
+    },
+    {
+      "id": "FingerFollow_swing_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_FingerFollow_0",
+          "keys": [
+            -12,
+            -9,
+            -6,
+            -3,
+            0,
+            3,
+            6,
+            9,
+            12
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "FingerFollow_swing_0_0",
+        "1": "FingerFollow_swing_0_1",
+        "2": "FingerFollow_swing_0_2",
+        "3": "FingerFollow_swing_0_3",
+        "4": "rest",
+        "5": "FingerFollow_swing_0_5",
+        "6": "FingerFollow_swing_0_6",
+        "7": "FingerFollow_swing_0_7",
+        "8": "FingerFollow_swing_0_8"
+      }
+    },
+    {
+      "id": "FingerFollow_swing_1",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_FingerFollow_1",
+          "keys": [
+            -12,
+            -9,
+            -6,
+            -3,
+            0,
+            3,
+            6,
+            9,
+            12
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "FingerFollow_swing_1_0",
+        "1": "FingerFollow_swing_1_1",
+        "2": "FingerFollow_swing_1_2",
+        "3": "FingerFollow_swing_1_3",
+        "4": "rest",
+        "5": "FingerFollow_swing_1_5",
+        "6": "FingerFollow_swing_1_6",
+        "7": "FingerFollow_swing_1_7",
+        "8": "FingerFollow_swing_1_8"
+      }
+    },
+    {
+      "id": "ThighSoft_lift_0",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ThighSoft_0",
+          "keys": [
+            -2,
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1,
+            2
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0": "ThighSoft_lift_0_0",
+        "1": "ThighSoft_lift_0_1",
+        "2": "ThighSoft_lift_0_2",
+        "3": "rest",
+        "4": "ThighSoft_lift_0_4",
+        "5": "ThighSoft_lift_0_5",
+        "6": "ThighSoft_lift_0_6"
+      }
+    },
+    {
+      "id": "ThighSoft_yield",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamLift_ThighSoft_0",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamShapeLag_ThighSoft",
+          "keys": [
+            -1.5,
+            -0.65,
+            -0.25,
+            -0.08,
+            0,
+            0.08,
+            0.25,
+            0.65,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "ThighSoft_yield_0_0",
+        "0,1": "ThighSoft_yield_0_1",
+        "0,2": "ThighSoft_yield_0_2",
+        "0,3": "ThighSoft_yield_0_3",
+        "0,4": "ThighSoft_yield_0_4",
+        "0,5": "ThighSoft_yield_0_5",
+        "0,6": "ThighSoft_yield_0_6",
+        "0,7": "ThighSoft_yield_0_7",
+        "0,8": "ThighSoft_yield_0_8",
+        "1,0": "ThighSoft_yield_1_0",
+        "1,1": "ThighSoft_yield_1_1",
+        "1,2": "ThighSoft_yield_1_2",
+        "1,3": "ThighSoft_yield_1_3",
+        "1,4": "ThighSoft_yield_1_4",
+        "1,5": "ThighSoft_yield_1_5",
+        "1,6": "ThighSoft_yield_1_6",
+        "1,7": "ThighSoft_yield_1_7",
+        "1,8": "ThighSoft_yield_1_8",
+        "2,0": "ThighSoft_yield_2_0",
+        "2,1": "ThighSoft_yield_2_1",
+        "2,2": "ThighSoft_yield_2_2",
+        "2,3": "ThighSoft_yield_2_3",
+        "2,4": "ThighSoft_yield_2_4",
+        "2,5": "ThighSoft_yield_2_5",
+        "2,6": "ThighSoft_yield_2_6",
+        "2,7": "ThighSoft_yield_2_7",
+        "2,8": "ThighSoft_yield_2_8",
+        "3,0": "ThighSoft_yield_3_0",
+        "3,1": "ThighSoft_yield_3_1",
+        "3,2": "ThighSoft_yield_3_2",
+        "3,3": "ThighSoft_yield_3_3",
+        "3,4": "ThighSoft_yield_3_4",
+        "3,5": "ThighSoft_yield_3_5",
+        "3,6": "ThighSoft_yield_3_6",
+        "3,7": "ThighSoft_yield_3_7",
+        "3,8": "ThighSoft_yield_3_8",
+        "4,0": "ThighSoft_yield_4_0",
+        "4,1": "ThighSoft_yield_4_1",
+        "4,2": "ThighSoft_yield_4_2",
+        "4,3": "ThighSoft_yield_4_3",
+        "4,4": "rest",
+        "4,5": "ThighSoft_yield_4_5",
+        "4,6": "ThighSoft_yield_4_6",
+        "4,7": "ThighSoft_yield_4_7",
+        "4,8": "ThighSoft_yield_4_8",
+        "5,0": "ThighSoft_yield_5_0",
+        "5,1": "ThighSoft_yield_5_1",
+        "5,2": "ThighSoft_yield_5_2",
+        "5,3": "ThighSoft_yield_5_3",
+        "5,4": "ThighSoft_yield_5_4",
+        "5,5": "ThighSoft_yield_5_5",
+        "5,6": "ThighSoft_yield_5_6",
+        "5,7": "ThighSoft_yield_5_7",
+        "5,8": "ThighSoft_yield_5_8",
+        "6,0": "ThighSoft_yield_6_0",
+        "6,1": "ThighSoft_yield_6_1",
+        "6,2": "ThighSoft_yield_6_2",
+        "6,3": "ThighSoft_yield_6_3",
+        "6,4": "ThighSoft_yield_6_4",
+        "6,5": "ThighSoft_yield_6_5",
+        "6,6": "ThighSoft_yield_6_6",
+        "6,7": "ThighSoft_yield_6_7",
+        "6,8": "ThighSoft_yield_6_8",
+        "7,0": "ThighSoft_yield_7_0",
+        "7,1": "ThighSoft_yield_7_1",
+        "7,2": "ThighSoft_yield_7_2",
+        "7,3": "ThighSoft_yield_7_3",
+        "7,4": "ThighSoft_yield_7_4",
+        "7,5": "ThighSoft_yield_7_5",
+        "7,6": "ThighSoft_yield_7_6",
+        "7,7": "ThighSoft_yield_7_7",
+        "7,8": "ThighSoft_yield_7_8",
+        "8,0": "ThighSoft_yield_8_0",
+        "8,1": "ThighSoft_yield_8_1",
+        "8,2": "ThighSoft_yield_8_2",
+        "8,3": "ThighSoft_yield_8_3",
+        "8,4": "ThighSoft_yield_8_4",
+        "8,5": "ThighSoft_yield_8_5",
+        "8,6": "ThighSoft_yield_8_6",
+        "8,7": "ThighSoft_yield_8_7",
+        "8,8": "ThighSoft_yield_8_8"
+      }
+    },
+    {
+      "id": "ThighSoft_sideYield",
+      "source": "body-nine-axis/step07_body-physics/forms/physics.json",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamSwing_ThighSoft_0",
+          "keys": [
+            -1,
+            -0.5,
+            0,
+            0.5,
+            1
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        },
+        {
+          "parameterId": "ParamSideLag_ThighSoft",
+          "keys": [
+            -1.5,
+            -0.6,
+            -0.25,
+            -0.1,
+            -0.04,
+            0,
+            0.04,
+            0.1,
+            0.25,
+            0.6,
+            1.5
+          ],
+          "outOfRange": "clamp",
+          "interpolation": "linear"
+        }
+      ],
+      "keyforms": {
+        "0,0": "rest",
+        "0,1": "rest",
+        "0,2": "rest",
+        "0,3": "rest",
+        "0,4": "rest",
+        "0,5": "ThighSoft_sideYield_0_5",
+        "0,6": "ThighSoft_sideYield_0_6",
+        "0,7": "ThighSoft_sideYield_0_7",
+        "0,8": "ThighSoft_sideYield_0_8",
+        "0,9": "ThighSoft_sideYield_0_9",
+        "0,10": "ThighSoft_sideYield_0_10",
+        "1,0": "rest",
+        "1,1": "rest",
+        "1,2": "rest",
+        "1,3": "rest",
+        "1,4": "rest",
+        "1,5": "ThighSoft_sideYield_1_5",
+        "1,6": "ThighSoft_sideYield_1_6",
+        "1,7": "ThighSoft_sideYield_1_7",
+        "1,8": "ThighSoft_sideYield_1_8",
+        "1,9": "ThighSoft_sideYield_1_9",
+        "1,10": "ThighSoft_sideYield_1_10",
+        "2,0": "rest",
+        "2,1": "rest",
+        "2,2": "rest",
+        "2,3": "rest",
+        "2,4": "rest",
+        "2,5": "rest",
+        "2,6": "ThighSoft_sideYield_2_6",
+        "2,7": "ThighSoft_sideYield_2_7",
+        "2,8": "ThighSoft_sideYield_2_8",
+        "2,9": "ThighSoft_sideYield_2_9",
+        "2,10": "ThighSoft_sideYield_2_10",
+        "3,0": "rest",
+        "3,1": "rest",
+        "3,2": "rest",
+        "3,3": "rest",
+        "3,4": "rest",
+        "3,5": "ThighSoft_sideYield_3_5",
+        "3,6": "ThighSoft_sideYield_3_6",
+        "3,7": "ThighSoft_sideYield_3_7",
+        "3,8": "ThighSoft_sideYield_3_8",
+        "3,9": "ThighSoft_sideYield_3_9",
+        "3,10": "ThighSoft_sideYield_3_10",
+        "4,0": "rest",
+        "4,1": "rest",
+        "4,2": "rest",
+        "4,3": "rest",
+        "4,4": "rest",
+        "4,5": "ThighSoft_sideYield_4_5",
+        "4,6": "ThighSoft_sideYield_4_6",
+        "4,7": "ThighSoft_sideYield_4_7",
+        "4,8": "ThighSoft_sideYield_4_8",
+        "4,9": "ThighSoft_sideYield_4_9",
+        "4,10": "ThighSoft_sideYield_4_10"
+      }
+    },
+    {
+      "id": "mouth-shape",
+      "source": "facial-mouth",
+      "mode": "blend",
+      "axes": [
+        {
+          "parameterId": "ParamMouthOpenY",
+          "keys": [
+            0,
+            0.25,
+            0.6,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        },
+        {
+          "parameterId": "ParamMouthForm",
+          "keys": [
+            -1,
+            -0.35,
+            0,
+            1
+          ],
+          "interpolation": "linear",
+          "outOfRange": "clamp"
+        }
+      ],
+      "keyforms": {
+        "0,0": "mouth-closed-frown",
+        "0,1": "mouth-closed-pout",
+        "0,2": "mouth-closed-neutral",
+        "0,3": "mouth-closed-smile",
+        "1,0": "mouth-parted-frown",
+        "1,1": "mouth-parted-u",
+        "1,2": "rest",
+        "1,3": "mouth-parted-i",
+        "2,0": "mouth-half-frown",
+        "2,1": "mouth-half-o",
+        "2,2": "mouth-half-e",
+        "2,3": "mouth-half-smile",
+        "3,0": "mouth-open-frown",
+        "3,1": "mouth-open-o",
+        "3,2": "mouth-open-a",
+        "3,3": "mouth-open-smile"
+      }
+    }
+  ]
+}

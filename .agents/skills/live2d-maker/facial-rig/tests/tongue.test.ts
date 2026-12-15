@@ -8,7 +8,7 @@ import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { rigGeometry, validateSnapshot } from '../../shared/deformer/mutate.js';
 import { putPose } from '../../shared/tools/rig-form-state.ts';
 import {
-  facialBindingsForStage, facialTongueBinding, facialTongueLayers, seedFacialRig,
+  facialBindingsForStage, facialTongueBinding, facialTongueLayers, seedFacialRig, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
 import type { KraLayerSnapshot, NodePoseForm, StepSnapshot } from '../../shared/deformer/types.js';
 import { ensureOuterTongueInKra, authorFacialTonguePoses, outerTongueIssues, outerTongueUuid } from '../tongue.ts';
@@ -108,7 +108,7 @@ function tongueSnapshot() {
 }
 
 test('吐舌联合关键形使用内外舌同源几何、互补显隐，并保持闭口复位', () => {
-  let snapshot: StepSnapshot = seedFacialRig(tongueSnapshot(), 0.5);
+  let snapshot: StepSnapshot = seedFacialMouth(tongueSnapshot(), 0.5);
   const shape = facialBindingsForStage('mouth', 0.5).find(plan => plan.id === 'mouth-shape')!;
   const lip = snapshot.layers.find(layer => layer.uuid === 'lip-l')!;
   for (const pose of shape.poses) {
@@ -118,6 +118,7 @@ test('吐舌联合关键形使用内外舌同源几何、互补显隐，并保�
       { cols: 1, rows: 1, points } as NodePoseForm);
   }
   const authored = authorFacialTonguePoses(snapshot);
+  assert.equal(authorFacialTonguePoses(authored), authored, '重复交付保留已有吐舌稿');
   const report = verifyFacialRig(authored, 'mouth');
   assert.equal(report.diagnostics.some(item => item.severity === 'error'), false);
   assert.equal(report.bindings.length, 2);

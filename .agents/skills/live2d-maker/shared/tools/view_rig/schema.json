@@ -17,10 +17,30 @@
             "additionalProperties": {
               "type": "number"
             }
+          },
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "signals": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
           }
         },
-        "required": [
-          "params"
+        "oneOf": [
+          {
+            "required": [
+              "params"
+            ]
+          },
+          {
+            "required": [
+              "signals"
+            ]
+          }
         ]
       },
       "minItems": 1,
@@ -130,6 +150,32 @@
     "output": {
       "type": "string",
       "minLength": 1
+    },
+    "candidate": {
+      "description": "仅与 signals 搭配，在内存中试调头身映射。reverseX、reverseZ 分别反转身体转向和侧倾，movement 指定宿主移动模式。省略时使用已保存的映射。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reverseX": {
+          "type": "boolean"
+        },
+        "reverseZ": {
+          "type": "boolean"
+        },
+        "movement": {
+          "type": "string",
+          "enum": [
+            "off",
+            "minimal",
+            "seated"
+          ]
+        }
+      },
+      "required": [
+        "reverseX",
+        "reverseZ",
+        "movement"
+      ]
     }
   },
   "required": [

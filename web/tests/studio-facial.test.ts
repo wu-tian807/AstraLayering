@@ -1,22 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
-import {
-  FACE_PARAM_GROUPS, FACE_PARAM_IDS,
-  buildFacialVisibilityMap, facialVisibilityState,
-} from '../studio/facial-panel.js';
 import { startWorkbench } from './workbench-server.ts';
+import { headPointerPosition } from '../head-motion.js';
+import { FACE_PARAM_GROUPS, FACE_PARAM_IDS } from '../../.agents/skills/live2d-maker/shared/deformer/parameter-catalog.js';
 import { openPage } from './browser-page.ts';
 
 async function pngBytes(color: string, width = 32, height = 32) {
   return sharp({ create: { width, height, channels: 4, background: color } }).png().toBuffer();
 }
 
-test('facial panel groups cover the 15 standard parameters exactly once', () => {
+test('facial parameter groups cover the 15 standard parameters exactly once', () => {
   assert.deepEqual([...FACE_PARAM_IDS].sort(), [
     'ParamBrowLAngle', 'ParamBrowLForm', 'ParamBrowLY', 'ParamBrowRAngle', 'ParamBrowRForm', 'ParamBrowRY',
     'ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeLSmile', 'ParamEyeLOpen',
@@ -27,52 +25,8 @@ test('facial panel groups cover the 15 standard parameters exactly once', () => 
   assert.equal(grouped.length, FACE_PARAM_IDS.size);
 });
 
-test('facial visibility presets isolate eyes or mouth and hide bangs without touching masks', () => {
-  const layers = [
-    { id: 'g-face', uuid: '{g-face}', name: 'face', parentId: null, group: true, mask: false, visible: true, type: 'grouplayer' },
-    { id: 'face', uuid: '{face}', name: 'face_base', parentId: 'g-face', group: false, mask: false, visible: true, type: 'paintlayer' },
-    { id: 'mask', uuid: '{mask}', name: '眼部开口蒙版', parentId: 'g-face', group: false, mask: true, visible: true, type: 'transparencymask' },
-    { id: 'iris', uuid: '{iris}', name: 'face/eyes/eye_left/iris', parentId: 'g-face', group: false, mask: false, visible: true, type: 'paintlayer' },
-    { id: 'lip', uuid: '{lip}', name: 'face/mouth/upper_lip', parentId: 'g-face', group: false, mask: false, visible: true, type: 'paintlayer' },
-    { id: 'teeth', uuid: '{teeth}', name: 'face/mouth/upper_teeth', parentId: 'g-face', group: false, mask: false, visible: true, type: 'paintlayer' },
-    { id: 'bangs', uuid: '{bangs}', name: 'hair/bangs/lock_center', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
-    { id: 'body', uuid: '{body}', name: 'body/torso', parentId: null, group: false, mask: false, visible: true, type: 'paintlayer' },
-  ];
-  const state = facialVisibilityState(layers);
-  const byId = Object.fromEntries(state.map(preset => [preset.id, preset]));
-  assert.equal(byId['bangs-hidden'].available, true);
-  assert.equal(byId['eyes-only'].available, true);
-  assert.equal(byId['mouth-only'].available, true);
-  assert.equal(byId['hide-upper-teeth'].available, true);
-
-  const eyes = buildFacialVisibilityMap(layers, 'eyes-only')!;
-  assert.equal(eyes.get('iris'), true);
-  assert.equal(eyes.get('g-face'), true, '祖先分组保持可见');
-  assert.equal(eyes.get('lip'), false);
-  assert.equal(eyes.get('bangs'), false);
-  assert.equal(eyes.get('mask'), true, '蒙版保持基线显隐');
-
-  const mouth = buildFacialVisibilityMap(layers, 'mouth-only')!;
-  assert.equal(mouth.get('lip'), true);
-  assert.equal(mouth.get('teeth'), true);
-  assert.equal(mouth.get('iris'), false);
-
-  const bangs = buildFacialVisibilityMap(layers, 'bangs-hidden')!;
-  assert.equal(bangs.get('bangs'), false);
-  assert.equal(bangs.get('iris'), true);
-  assert.equal(bangs.get('body'), true);
-  const hidden = buildFacialVisibilityMap(layers.map(layer => layer.id === 'lip' ? { ...layer, visible: false } : layer),
-    'bangs-hidden', new Map([['body', false]]))!;
-  assert.equal(hidden.get('lip'), false);
-  assert.equal(hidden.get('body'), false);
-
-  const teeth = buildFacialVisibilityMap(layers, 'hide-upper-teeth')!;
-  assert.equal(teeth.get('teeth'), false);
-  assert.equal(teeth.get('lip'), true);
-});
-
 async function makeFacialStudioFixture(t: test.TestContext) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-studio-facial-tab-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-studio-face-params-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
   const project = join(dir, 'facial-demo');
@@ -147,62 +101,47 @@ async function makeFacialStudioFixture(t: test.TestContext) {
   return { root, dir, project };
 }
 
-test('Studio Facial tab focuses on parameter controls and toggles inspection visibility', async t => {
+test('Studio model parameters combine editable face controls with the tracked head pose', async t => {
   const page = await openPage(t);
   if (!page) return;
   page.setDefaultTimeout(20_000);
   const f = await makeFacialStudioFixture(t);
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
 
-  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=facial`);
+  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=rig`);
   await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded);
-  assert.equal(await page.locator('#facial-workspace').isVisible(), true);
-  assert.equal(await page.locator('#facial-actions').count(), 0);
-  assert.equal(await page.locator('#facial-head-poses').count(), 0);
-  assert.equal(await page.locator('#facial-params .facial-group').count(), 4);
-  assert.equal(await page.locator('#facial-params .facial-param-row').count(), 15);
+  assert.equal(await page.locator('[data-workspace="facial"], #facial-workspace').count(), 0);
+  const face = page.locator('#rig-params-list [data-category="face"]');
+  assert.equal(await face.isVisible(), true);
+  assert.equal(await face.locator('[data-param-id]').count(), FACE_PARAM_IDS.size);
+  for (const axis of ['x', 'y']) {
+    assert.equal(await face.locator(`[data-mouse-axis="${axis}"]`).count(), FACE_PARAM_IDS.size);
+  }
 
   // Move mouse over the stage to turn head via follow tracking, then verify facial edits keep head pose intact.
   const stageBox = (await page.locator('#stage').boundingBox())!;
   if (!(await page.isChecked('#effect-nine-axis'))) await page.click('#effect-nine-axis');
-  await page.mouse.move(stageBox.x + stageBox.width * 0.15, stageBox.y + stageBox.height * 0.35, { steps: 3 });
-  await page.waitForFunction(() => Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX) > 1);
-  const trackedAngleX = await page.evaluate(() => (window as any).studioDiagnostics().rig.params.ParamAngleX);
+  const x = Math.round(stageBox.x + stageBox.width * .15), y = Math.round(stageBox.y + stageBox.height * .35);
+  const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  // Wait for the last of the three pointer events, not an intermediate nonzero angle.
+  const trackedAngleX = headPointerPosition(x, y, width, height).x * 30;
+  assert.ok(Math.abs(trackedAngleX) > 1);
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.waitForFunction((expected: number) =>
+    Math.abs((window as any).studioDiagnostics().rig.params.ParamAngleX - expected) < 1e-3, trackedAngleX);
 
-  await page.locator('[data-param-id="ParamMouthOpenY"] [data-key="1"]').click();
-  await page.locator('[data-param-id="ParamMouthForm"] [data-key="1"]').click();
-  await page.locator('[data-param-id="ParamEyeBallX"] [data-key="-1"]').click();
+  await face.locator('#rig-param-ParamMouthOpenY').press('End');
+  await face.locator('#rig-param-ParamMouthForm').press('End');
+  await face.locator('#rig-param-ParamEyeBallX').press('Home');
   await page.waitForFunction((expectedX: number) => {
     const params = (window as any).studioDiagnostics().rig.params;
     return params.ParamMouthOpenY === 1 && params.ParamMouthForm === 1 && params.ParamEyeBallX === -1
       && Math.abs(params.ParamAngleX - expectedX) < 1e-3;
   }, trackedAngleX);
-
-  await page.locator('#facial-reset').click();
-  await page.waitForFunction((expectedX: number) => {
+  await page.locator('#rig-pose-reset').click();
+  await page.waitForFunction(() => {
     const params = (window as any).studioDiagnostics().rig.params;
     return params.ParamMouthOpenY === 0 && params.ParamMouthForm === 0 && params.ParamEyeBallX === 0
-      && Math.abs(params.ParamAngleX - expectedX) < 1e-3;
-  }, trackedAngleX);
-
-  await page.locator('[data-facial-visibility="eyes-only"]').click();
-  await page.waitForFunction(() => {
-    const byName = Object.fromEntries((window as any).studioDiagnostics().layerStates.map((l: any) => [l.name, l.visible]));
-    return byName['face/eyes/eye_left/iris'] === true && byName['face/mouth/upper_lip'] === false;
+      && params.ParamEyeLOpen === 1 && params.ParamAngleX === 0;
   });
-  await page.locator('[data-facial-visibility="eyes-only"]').click();
-  await page.waitForFunction(() => {
-    const byName = Object.fromEntries((window as any).studioDiagnostics().layerStates.map((l: any) => [l.name, l.visible]));
-    return byName['face/mouth/upper_lip'] === true;
-  });
-
-  const eyes = join(f.project, 'facial-rig/step04_eyes');
-  await cp(join(f.project, 'facial-rig/step08_verify'), eyes, { recursive: true, preserveTimestamps: true });
-  await rename(join(eyes, '.completed'), join(eyes, '.running'));
-  await writeFile(join(eyes, 'rounds.json'), '["initial"]');
-  await page.goto(`${url}/studio?folder=${encodeURIComponent(f.project)}&workspace=facial&rigStep=facial-rig%2Fstep04_eyes`);
-  await page.waitForFunction(() => document.querySelector('#facial-status')?.textContent?.includes('1/3'));
-  await writeFile(join(eyes, 'rounds.json'), '["initial","right","gaze"]');
-  await rename(join(eyes, '.running'), join(eyes, '.completed'));
-  await page.waitForFunction(() => document.querySelector('#facial-status')?.textContent?.includes('步骤已通过程序验收'));
 });

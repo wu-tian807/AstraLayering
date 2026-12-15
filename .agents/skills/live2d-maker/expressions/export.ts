@@ -13,7 +13,7 @@ export type ExpressionsRuntime = {
   files: Record<string, unknown>;
   warnings: string[];
   /** 已合并既有映射的 VTube 参数设置。 */
-  vtube?: Record<string, unknown>;
+  vtube?: StepSnapshot['vtube'];
 };
 
 /** 判断文件是否存在且非空。 */
@@ -38,7 +38,6 @@ export async function readExpressionsRuntime(taskRoot: string, snapshot: StepSna
   const step = join(taskRoot, 'expressions/step04_verify');
   const [expressionsPath, validationPath] = ['expressions.json', 'validation.json']
     .map(name => join(step, name));
-  const vtubePath = join(step, 'vtube.json');
   if (!await hasFile(expressionsPath) || !await hasFile(validationPath)) {
     return { diagnostics: [] };
   }
@@ -85,7 +84,7 @@ export async function readExpressionsRuntime(taskRoot: string, snapshot: StepSna
     if (!item.available) { warnings.push(`未导出表情 ${item.id}：${(item.missing ?? []).join('、')}`); continue; }
     files[`expressions/${item.id}.exp3.json`] = expressionDocument(item);
   }
-  const vtube = await hasFile(vtubePath) ? await readFile(vtubePath, 'utf8').then(JSON.parse).catch(() => undefined) : undefined;
+  const vtube = snapshot.vtube;
   return { runtime: { expressions, files, warnings, ...(vtube ? { vtube } : {}) }, diagnostics };
 }
 

@@ -6,6 +6,8 @@ import type { TaskRun } from '../workflow/state.ts';
 import { headModelCandidates, headSnapshotSteps, nineAxisArtifacts, previousHeadPath } from '../shared/nine-axis.ts';
 import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts';
 import { hasPreparedHead, preparedHeadCoupling, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
+import { bodyStages } from '../body-nine-axis/physics-stage.ts';
+import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
 import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
 import { hasHeadSecondaryCoupling, validateHeadCouplingDocument, validateHeadNineAxis, nodes } from '../shared/nine-axis-model.js';
@@ -67,7 +69,8 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      if (step !== 'facial-rig/step08_verify' || !await sourceFile(root, posix.join(step, '.completed'))) return false;
+      if ((step !== 'facial-rig/step95_legacy-verify' && step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
+        || !await sourceFile(root, posix.join(step, '.completed'))) return false;
       const source = await facialSource(root);
       if (!source) {
         staleFacial = true;
@@ -84,7 +87,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
       let previous: string | undefined;
       for (const id of facialRigSteps) {
         const current = posix.join('facial-rig', id);
-        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step03_preparation';
+        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step91_legacy-preparation';
         const reusable = await sourceFile(root, posix.join(current, '.completed'))
           && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
         if (!reusable) {
@@ -116,6 +119,14 @@ export async function readCubismSources(root: string, run: TaskRun) {
   }
   // Discovery skips broken table pairs. Never silently fall back to an older
   // face-only model if a later completed native head snapshot lost a table.
+  if (rigStep !== '.' && !rigStep?.startsWith('facial-rig/') && rigStep !== 'expressions/step04_verify') {
+    for (const stage of bodyStages.toReversed()) {
+      if (!await sourceFile(root, stage.path + '/.completed')) continue;
+      await snapshotFiles(root, stage, true);
+      if (rigStep !== stage.path) throw Error('已完成的身体模型无法读取：' + stage.path);
+      break;
+    }
+  }
   const nine = join(root, 'nine-axis');
   for (const id of headSnapshotSteps.toReversed()) {
     const path = 'nine-axis/' + id;
@@ -205,17 +216,17 @@ export async function readCubismSources(root: string, run: TaskRun) {
     add('BODY_PARAMETER_COUPLING', '头身自动参数联动会省略，身体挂载头部的几何关系仍保留');
   }
   if (body?.yDynamics || body?.leanDynamics) add('BODY_SPRING_DYNAMICS', '身体弹簧会省略，保留静态关键形');
-  if (body?.squatShadow) add('SQUAT_SHADOW_APPROXIMATED', '下蹲阴影转换为随身体 Y 轴变化的乘算图层');
+  if (body?.squatShadow) add('SQUAT_SHADOW_APPROXIMATED', '下蹲阴影转换为随身体 Y 轴变化的乘算图层', undefined, 'info');
   if (head && nodes(head).some(node => node.parameterInterpolation?.x === 'ellipse')) {
-    add('ELLIPSE_KEYFORM_SAMPLED', '椭圆插值使用加密关键形近似');
+    add('ELLIPSE_KEYFORM_SAMPLED', '椭圆插值使用加密关键形近似', undefined, 'info');
   }
   if (physics?.groups.some(group => group.enabled !== false && (group.inputs.some(item => item.type === 'y')
     || group.outputs.some(item => item.type === 'y') || group.primitives.some(p => p.verticalAmplitude || p.type === 'sway' && p.flare)))) {
-    add('PHYSICS_Y_APPROXIMATED', '物理垂直输入、输出与弹簧通过横向摆锤通道近似');
+    add('PHYSICS_Y_APPROXIMATED', '物理垂直输入、输出与弹簧通过横向摆锤通道近似', undefined, 'info');
   }
   if (physics?.groups.some(group => group.enabled !== false && (group.inputs.some(item => item.scale !== undefined || item.normalization)
     || group.gravity || group.wind || group.primitives.some(p => p.type === 'jelly' && p.squash)))) {
-    add('PHYSICS_ENGINE_APPROXIMATED', '物理输入归一化、分组环境力与果冻响应由 Cubism 摆锤近似');
+    add('PHYSICS_ENGINE_APPROXIMATED', '物理输入归一化、分组环境力与果冻响应由 Cubism 摆锤近似', undefined, 'info');
   }
   const childrenByParent = Map.groupBy([...layers.keys()], id => layers.get(id)!.parent);
   const visiblePaintCache = new Map<string, boolean>();
@@ -245,7 +256,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
       add('KRA_LAYER_UNSUPPORTED', `图层 ${layer.name} 的类型 ${layer.nodetype} 会省略`, id);
     }
     if (!rig && parentGroup && layer.nodetype === 'transparencymask') {
-      add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id);
+      add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id, 'info');
     }
   }
   return { document, width, height, layers, head, body, physics, shadows, diagnostics, rig, expressionsRuntime };

@@ -11,7 +11,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
   { timeout: 30_000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'flow-viewport-'));
     t.after(() => rm(root, { recursive: true, force: true }));
-    const workspace = join(root, 'case/nine-axis/step07_jaw-line/workspace');
+    const workspace = join(root, 'case/nine-axis/step08_jaw-line/workspace');
     await mkdir(workspace, { recursive: true });
     await writeFile(join(root, 'case/run.json'), JSON.stringify({
       version: 1, from: 'nine-axis', to: 'nine-axis', status: 'ready', jobs: 1, sections: {},
@@ -41,7 +41,7 @@ test('flow preview retains the right edge, manual zoom and a middle position acr
     await viewport.evaluate(element => { element.scrollLeft = element.scrollWidth; });
     const refresh = async (number: number) => {
       await writeFile(join(workspace, `poll-${number}.md`), 'saved research');
-      await page.locator(`[data-details="process:6:step07_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
+      await page.locator(`[data-details="process:6:step08_jaw-line"] [data-asset$="/poll-${number}.md"]`).waitFor({ state: 'attached' });
       await page.waitForTimeout(100);
       assert.equal(await page.locator('#zoom-label').textContent(), '90%');
     };

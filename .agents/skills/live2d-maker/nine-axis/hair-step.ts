@@ -1,3 +1,4 @@
+import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createRigEvaluator } from '../shared/deformer/evaluate.js';
@@ -18,8 +19,8 @@ import { headPoseNames } from './angles-step.ts';
 
 export function initialHeadXY(upstream: StepSnapshot, bindingId: string, source: string): StepSnapshot {
   const head = upstream.parameters.bindings.find(binding => binding.id === 'headXY' && binding.mode === 'primary');
-  if (!head || !upstream.vtube) throw Error('上游缺少 headXY 或鼠标映射。');
-  const axes = ['ParamAngleX', 'ParamAngleY'].map(parameterId => {
+  if (!head) throw Error('上游缺少 headXY。');
+  const axes = [POSE_AXES.head.X.id, POSE_AXES.head.Y.id].map(parameterId => {
     const axis = head.axes.find(a => a.parameterId === parameterId);
     const spec = upstream.parameters.parameters.find(p => p.id === parameterId);
     if (!axis || !spec) throw Error('上游缺少头部参数 ' + parameterId);
@@ -49,7 +50,24 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
   const expected = initialHeadXY(base, hairBindingId, hairSource);
   const assertEdit = (next: StepSnapshot) => {
     check(next);
-    if (!equalJson(next.parameters, expected.parameters)) throw Error('Step05 须沿用上游参数与头发二维绑定。');
+    if (!equalJson(next.parameters.parameters, expected.parameters.parameters)) {
+      throw Error('Step05 须沿用上游参数定义。');
+    }
+    const upstreamBindings = expected.parameters.bindings.filter(b => b.id !== hairBindingId);
+    const nextUpstream = next.parameters.bindings.filter(b => b.id !== hairBindingId);
+    if (!equalJson(nextUpstream, upstreamBindings)) {
+      throw Error('Step05 不能改动上游绑定。');
+    }
+    const hairBinding = next.parameters.bindings.find(b => b.id === hairBindingId);
+    const expectedHair = expected.parameters.bindings.find(b => b.id === hairBindingId)!;
+    if (!hairBinding || hairBinding.source !== expectedHair.source || hairBinding.mode !== 'primary'
+        || hairBinding.axes.length !== 2
+        || hairBinding.axes.some((axis, i) => axis.parameterId !== expectedHair.axes[i].parameterId
+          || axis.keys[0] !== expectedHair.axes[i].keys[0]
+          || axis.keys.at(-1) !== expectedHair.axes[i].keys.at(-1)
+          || !axis.keys.includes(0))) {
+      throw Error('Step05 的 hairXY 须保留 ParamAngleX / ParamAngleY 的端点与零点。');
+    }
   };
   const kraPath = join(taskRoot, stage.artwork!);
   const saved = await readStepTable(taskRoot, stage.path, 'deformers') !== undefined;
@@ -111,7 +129,7 @@ export async function prepareHairSnapshot(taskRoot: string, mapping: StepSnapsho
   const next = { ...current, forms, parameters: { ...current.parameters, bindings },
     vtube: current.vtube ?? base.vtube, physics: current.physics ?? base.physics };
   assertEdit(next);
-  if (old || duplicate || !current.vtube || (!current.physics && base.physics)) {
+  if (old || duplicate || (!current.vtube && base.vtube) || (!current.physics && base.physics)) {
     const saved = oldIndex >= 0 ? await seedUpgrade(next) : await repairTables(next);
     assertEdit(saved);
     if (old) {
@@ -184,13 +202,31 @@ export async function prepareHairRound(context: RigToolContext, round: HairRound
   const [{ snapshot }, shadows] = await Promise.all([readRig(context), readShadowBindings(context.taskRoot)]);
   const { required, shown, protectedIds } = hairRoundScopes(snapshot, round, shadows);
   const policy = { protectedTargetIds: protectedIds, protectedFormSources: [...snapshot.forms.keys()].filter(source => source !== hairSource) };
+  const allowedFor = (snap: StepSnapshot) => {
+    const binding = snap.parameters.bindings.find(b => b.id === hairBindingId);
+    if (!binding) return new Set(isYawRound(round) ? ['left', 'right'] : round === 'xy' ? ['left-up', 'right-up', 'left-down', 'right-down'] : [round]);
+    const [xAxis, yAxis] = binding.axes;
+    const names = new Set<string>();
+    for (const [slot, name] of Object.entries(binding.keyforms)) {
+      if (name === 'rest') continue;
+      const [i, j] = slot.split(',').map(Number);
+      const x = xAxis.keys[i], y = yAxis.keys[j];
+      const matches = isYawRound(round) ? y === 0 && x !== 0
+        : round === 'up' ? x === 0 && y > 0
+          : round === 'down' ? x === 0 && y < 0
+            : x !== 0 && y !== 0;
+      if (matches) names.add(name);
+    }
+    return names;
+  };
   const allowed = isYawRound(round) ? ['left', 'right'] : round === 'xy'
     ? ['left-up', 'right-up', 'left-down', 'right-down'] : [round];
   const assertEdit = (next: StepSnapshot) => {
     context.assertEdit?.(next);
+    const dynamicAllowed = allowedFor(next);
     const before = snapshot.forms.get(hairSource)!.poses, after = next.forms.get(hairSource)!.poses;
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      if (!allowed.includes(key) && !equalJson(before[key], after[key])) throw Error('本轮不能修改头发姿势 ' + key);
+      if (!dynamicAllowed.has(key) && !equalJson(before[key], after[key])) throw Error('本轮不能修改头发姿势 ' + key);
     }
     if (!isYawRound(round) && !equalJson(snapshot.deformers, next.deformers)) throw Error('上下和斜角沿用左右轮的绑定与层级。');
   };

@@ -10,10 +10,10 @@ import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
 import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from '../../shared/deformer/types.js';
 import {
-  assertFacialContract, facialBindingPlans, facialBindingsForStage, facialParameterSpecs, facialStageScope, seedFacialRig,
+  assertFacialContract, facialBindingPlans, facialBindingsForStage, facialParameterSpecs, facialStageScope,
+  seedFacialMouth, seedFacialRig,
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
-import { mouthReveal } from '../aperture.ts';
 import { prepareMouthKeys } from '../params.ts';
 import { facialEditScope } from '../scope.ts';
 import { inheritSnapshot } from '../run.ts';
@@ -136,29 +136,33 @@ test('中间键修复半闭不透明度后仍需检查更接近闭合的眼口',
     closing), 'eyes', scope));
 });
 
-test('嘴部六形齐全时通过，二维组合不再触发单轴近似告警', () => {
-  let snapshot = seedFacialRig(baseSnapshot());
+test('嘴部 4×4 十六格齐全时通过，半透明藏牙/藏口腔会被拦截', () => {
+  let snapshot = seedFacialMouth(baseSnapshot());
+  const [mouth] = facialBindingsForStage('mouth', 0);
+  assert.equal(mouth.poses.length, 15);
+  assert.equal(mouth.keyforms['0,2'], 'rest');
   const bbox: [number, number, number, number] = [40, 80, 110, 120];
-  snapshot = author(snapshot, 'facial-mouth', 'mouth-closed-frown', 'mouth', mesh(bbox, { tl: [-4, 0] }));
-  snapshot = author(snapshot, 'facial-mouth', 'mouth-closed-smile', 'mouth', mesh(bbox, { tr: [4, 0] }));
-  snapshot = author(snapshot, 'facial-mouth', 'mouth-open-natural', 'mouth', mesh(bbox, { bl: [0, -8], br: [0, -8] }));
-  snapshot = author(snapshot, 'facial-mouth', 'mouth-open-frown', 'mouth', mesh(bbox, { bl: [-4, -8], br: [0, -8] }));
-  // 微笑张嘴单独塑形，与两个单轴线性相加不同，属于正常作者姿势。
-  snapshot = author(snapshot, 'facial-mouth', 'mouth-open-smile', 'mouth', mesh(bbox, { bl: [4, -14], br: [4, -8] }));
+  for (const [i, pose] of mouth.poses.entries()) {
+    snapshot = author(snapshot, 'facial-mouth', pose, 'mouth', mesh(bbox, { bl: [0, -(2 + (i % 5))], br: [0, -(2 + (i % 5))] }));
+  }
   const report = verifyFacialRig(snapshot, 'mouth');
   assert.equal(report.bindings.length, 1);
-  assert.equal(report.bindings[0].authored.length, 5);
+  assert.equal(report.bindings[0].authored.length, 15);
   assert.ok(report.diagnostics.some(item => item.severity === 'warning' && item.code === 'TONGUE_ASSET_MISSING'));
   assert.equal(report.diagnostics.some(item => item.severity === 'error'), false);
+
+  // 若某个姿势把口腔/牙齿调成半透明（0.4），验收必须拦截。
+  const faded = author(snapshot, 'facial-mouth', 'mouth-parted-neutral', 'mouth', { ...mesh(bbox, { bl: [0, -3] }), opacity: 0.4 });
+  assert.throws(() => verifyFacialRig(faded, 'mouth'), /半透明/);
 });
 
 test('已有口缝的原画保留中性开合，闭口另有形状', () => {
-  const neutral = 0.5;
-  let snapshot = seedFacialRig(baseSnapshot(), neutral);
+  const neutral = 0.25;
+  let snapshot = seedFacialMouth(baseSnapshot(), neutral);
   const [mouth] = facialBindingsForStage('mouth', neutral);
-  assert.equal(mouth.keyforms['1,1'], 'rest');
-  assert.equal(mouth.keyforms['0,1'], 'mouth-closed-neutral');
-  assert.deepEqual(seedFacialRig(snapshot), snapshot);
+  assert.equal(mouth.keyforms['1,2'], 'rest');
+  assert.equal(mouth.keyforms['0,2'], 'mouth-closed-neutral');
+  assert.deepEqual(seedFacialMouth(snapshot), snapshot);
   for (const pose of mouth.poses) {
     snapshot = author(snapshot, 'facial-mouth', pose, 'mouth', mesh([40, 80, 110, 120], { tl: [0, 3] }));
   }
@@ -170,17 +174,6 @@ test('契约被改写时拒绝验收', () => {
   const spec = seeded.parameters.parameters.find(item => item.id === 'ParamEyeLOpen')!;
   spec.max = 2;
   assert.throws(() => assertFacialContract(seeded), /范围被改写/);
-});
-
-test('口腔由微张到中性逐渐露出舌头，保留中性原画', () => {
-  for (const rest of [0.05, 0.3, 0.5, 0.8]) {
-    const samples = Array.from({ length: 101 }, (_, i) => mouthReveal(i / 100, rest));
-    assert.equal(samples[0], 0);
-    assert.equal(mouthReveal(rest, rest), 1);
-    assert.ok(samples.every((v, i) => v >= (samples[i - 1] ?? 0) && v <= 1));
-  }
-  assert.equal(mouthReveal(0.06, 0.5), 0);
-  assert.ok(mouthReveal(0.14, 0.5) > 0 && mouthReveal(0.14, 0.5) < mouthReveal(0.25, 0.5));
 });
 
 test('按图层路径归类五官候选', () => {
@@ -258,10 +251,10 @@ test('口腔过渡键按中性开度与下牙舌头生成，只细分开合轴',
   const base = seedFacialRig(baseSnapshot(), 0.5);
   const scope = facialEditScope(base, facialBindingsForStage('mouth', 0.5), new Set(['mouth']));
   const plain = prepareMouthKeys(base, false);
-  assert.deepEqual(plain.binding.axes[0].keys, [0, 0.14, 0.5, 1]);
+  assert.deepEqual(plain.binding.axes[0].keys, [0, 0.14, 0.5, 0.6, 1]);
   const details = prepareMouthKeys(plain.snapshot, true);
-  assert.deepEqual(details.binding.axes[0].keys, [0, 0.14, 0.25, 0.5, 1]);
-  assert.equal(details.binding.keyforms['3,1'], 'rest');
+  assert.deepEqual(details.binding.axes[0].keys, [0, 0.14, 0.25, 0.5, 0.6, 1]);
+  assert.equal(details.binding.keyforms['3,2'], 'rest');
   scope.assertEdit(details.snapshot);
   assert.equal(prepareMouthKeys(details.snapshot, true).snapshot, details.snapshot);
   assert.throws(() => scope.assertEdit(insertKeyform(base, 'mouth-shape', 1, 0.5)), /只能细分开合轴/);

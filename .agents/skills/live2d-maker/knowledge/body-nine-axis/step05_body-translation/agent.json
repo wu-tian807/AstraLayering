@@ -1,0 +1,23 @@
+{
+  "main": {
+    "initial": [
+      "prompts/重心平移.md"
+    ],
+    "then": [
+      {
+        "id": "self_check",
+        "prompts": [
+          "prompts/平移自查.md"
+        ]
+      }
+    ],
+    "tools": [
+      "inspect_rig",
+      "inspect_paramaters",
+      "view_rig",
+      "edit_form",
+      "edit_deformer",
+      "view_bitmap"
+    ]
+  }
+}

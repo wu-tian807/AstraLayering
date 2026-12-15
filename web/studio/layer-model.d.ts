@@ -25,4 +25,3 @@ export function applyBaseLayersToSnapshot(
   panelLayers: any[],
   hiddenUuids?: ReadonlySet<string> | null,
 ): any[];
-export function rigPaintLayers(layers: any[]): any[];

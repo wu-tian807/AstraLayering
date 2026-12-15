@@ -8,7 +8,8 @@ import { assemblyStep, inputDirectories, isShadowInput, resolveShadowInput, file
 import { buildPrompt, stepsFor } from './steps.ts';
 import { prepareMaps, validateDelivery } from './delivery.ts';
 import { prepareMaskReferences } from './preparation.ts';
-import { createInspectionTool } from './inspection.ts';
+import { createInspectRigTool } from '../shared/tools/inspect_rig/index.ts';
+import { kraFileNames } from '../shared/kra-paths.ts';
 
 export const help = `shadow — 制作 Live2D 投影阴影蒙版
 pnpm shadow --name <任务名> --krita <可执行文件> --knowledge <先验知识目录> [--dir <绝对运行根目录>]
@@ -27,8 +28,9 @@ export function makeSection(mode: ShadowMode): KritaSection<ShadowInput> {
     inputDirectories, buildPrompt,
     upstreamStep: assemblyStep,
     ...(mode === 'normal-depth' ? { prepareDelivery: async (output, input, step) => { if (step.id === shadowStep(mode)) await prepareMaps(output, input); } } : { prepareStep: prepareMaskReferences }),
-    // The mask agent inspects its own work in the section's Krita whenever it chooses.
-    ...(mode === 'mask' ? { tools: (output, _input, _step, _phase, krita) => krita?.reserved ? [createInspectionTool(output, krita)] : [] } : {}),
+    ...(mode === 'mask' ? { tools: (output) => [
+      createInspectRigTool({ document: join(output, kraFileNames.characterShadowed) }),
+    ] } : {}),
     validateDelivery: (output, input) => validateDelivery(output, input, mode),
     publishDelivery: (output, input) => publishDelivery(output, input, mode) };
 }

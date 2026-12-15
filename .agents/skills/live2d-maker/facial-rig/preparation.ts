@@ -140,6 +140,7 @@ const nonFacialOverlayPath = /(?:^|\/)(?:head_accessories|hair_?accessories|hair
 /** 显式特殊表情图案匹配规则（不含原画常驻底妆腮红/脸底）。 */
 const specialOverlayPatterns: readonly [FacialSpecialKind, RegExp][] = [
   ['specialEye', /星星眼|爱心眼|心形眼|蚊香眼|晕晕眼|豆豆眼|钱眼|美元眼|人民币眼|(?:^|[^a-z])(?:star_?eyes?|heart_?eyes?|spiral_?eyes?|dizzy_?eyes?|dot_?eyes?)(?=$|[^a-z])/i],
+  ['tongueOut', /外舌头?|吐舌|伸舌|(?:^|[^a-z])(?:tongue_?out|protruding_?tongue|sticking_?tongue)(?=$|[^a-z])/i],
   ['tear', /眼泪|泪目|泪珠|流泪|哭泣|(?:^|[^a-z])(?:tears?|tear_?drops?|crying)(?=$|[^a-z])/i],
   ['sweat', /汗滴|流汗|冷汗|大汗|(?:^|[^a-z])(?:sweat(?:_?drops?)?)(?=$|[^a-z])/i],
   ['anger', /生气|怒筋|青筋|愤怒|井字|(?:^|[^a-z])(?:anger(?:_?mark)?|angry|vein)(?=$|[^a-z])/i],
@@ -372,7 +373,8 @@ export async function facialCleanOverlaysSource(taskRoot: string): Promise<Facia
 }
 
 export async function facialSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
+  return await readSourceFile(join(taskRoot, 'facial-rig/step91_legacy-preparation/source.json'))
+    ?? await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_preparation/source.json'));
@@ -539,16 +541,23 @@ export async function prepareFacialRig(taskRoot: string, stepDir: string, upstre
   options: { mouthRest?: number; krita?: string; materialBounds?: boolean; documentOverride?: string; repair?: FacialRepairCallback } = {}): Promise<StepSnapshot> {
   const cleanStep = await facialCleanOverlaysSource(taskRoot);
   const artworkStep = cleanStep ?? await facialArtworkSource(taskRoot);
-  const predecessorStep = cleanStep && cleanStep.step === upstreamStep
-    ? 'facial-rig/step02_clean-overlays'
-    : artworkStep && artworkStep.step === upstreamStep
-      ? 'facial-rig/step01_artwork'
-      : upstreamStep;
+  const hasBrowsStep = await hasFile(join(taskRoot, 'facial-rig/step04_brows/parameters.json'));
+  const hasMouthStep = await hasFile(join(taskRoot, 'facial-rig/step03_mouth/parameters.json'));
+  const predecessorStep = hasBrowsStep && cleanStep && cleanStep.step === upstreamStep
+    ? 'facial-rig/step04_brows'
+    : hasMouthStep && cleanStep && cleanStep.step === upstreamStep
+      ? 'facial-rig/step03_mouth'
+      : cleanStep && cleanStep.step === upstreamStep
+        ? 'facial-rig/step02_clean-overlays'
+        : artworkStep && artworkStep.step === upstreamStep
+          ? 'facial-rig/step01_artwork'
+          : upstreamStep;
   const documentOverride = options.documentOverride ?? (artworkStep?.step === upstreamStep ? artworkStep.document : undefined);
   const { snapshot: upstream, document: resolvedDocument } = await readFacialSnapshot(taskRoot, predecessorStep, documentOverride);
   const upstreamDocument = artworkStep?.step === upstreamStep ? (artworkStep.upstreamDocument ?? resolvedDocument) : resolvedDocument;
   const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
-  const mouthRest = options.mouthRest ?? saved?.mouthRest ?? 0;
+  const mouthRest = options.mouthRest ?? upstream.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default
+    ?? saved?.mouthRest ?? 0;
   // Root-local forms have no task-relative step owner. Keep those embedded.
   const inherited = predecessorStep === '.' ? upstream : await inheritStepSnapshot(taskRoot, predecessorStep, upstream);
   const baseSeeded = seedFacialRig(inherited, mouthRest);

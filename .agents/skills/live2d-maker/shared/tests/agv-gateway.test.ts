@@ -16,7 +16,7 @@ import { genaiGateway, prepareGenaiTools, rewriteGenaiTools, type GatewayEvent }
 import { ToolCatalog, toolDefinition, toolsDirectory } from '../harness/tool-config.ts';
 import { profile as character } from '../../part-layering/profile.ts';
 import { profile as clothing } from '../../clothing-part-layering/profile.ts';
-const shadowTools = fileURLToPath(new URL('../../shadow/tools/', import.meta.url));
+const bodyTools = fileURLToPath(new URL('../../body-nine-axis/tools/', import.meta.url));
 
 test('AGV gateway forwards headers before delayed SSE content and records phases without request secrets', async t => {
   const root = await mkdtemp(join(tmpdir(), 'agv-headers-'));
@@ -276,7 +276,7 @@ test('all real shared, character and clothing tool schemas retain every constrai
   t.after(() => rm(root, { recursive: true, force: true }));
   const shared = (await readdir(toolsDirectory, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name);
   assert.ok(shared.includes('write_groups') && shared.includes('propose_occlusion') && shared.includes('imagegen'));
-  for (const [label, overrides] of [['shared', undefined], ['character', character.toolsDirectory], ['clothing', clothing.toolsDirectory], ['shadow', shadowTools]] as const) {
+  for (const [label, overrides] of [['shared', undefined], ['character', character.toolsDirectory], ['clothing', clothing.toolsDirectory], ['body', bodyTools]] as const) {
     const catalog = new ToolCatalog(toolsDirectory, overrides), names = catalog.names();
     const definitions = names.map(name => catalog.get(name));
     const snapshot = structuredClone(definitions);

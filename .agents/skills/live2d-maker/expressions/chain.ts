@@ -32,7 +32,7 @@ export function expressionModels(predecessor?: SnapshotStage) {
  * @param document 表情继承使用的五官画稿相对路径
  */
 export function facialPredecessorStage(snapshot: StepSnapshot, document: string,
-  path = 'facial-rig/step08_verify'): SnapshotStage {
+  path = 'facial-rig/step95_legacy-verify'): SnapshotStage {
   const sources = new Map(snapshot.parameters.bindings.map(binding =>
     [binding.id, stepFormSource(path, binding.source)]));
   return { path, sources, writableForms: [], writes: [], required: [], artwork: document };

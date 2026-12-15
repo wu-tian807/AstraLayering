@@ -21,14 +21,14 @@ function kraBytes(layerCount = 2) {
 
 /** 写入归档任务所需的最小目录与快照。 */
 async function fixture(root: string, archive = true) {
-  await mkdir(join(root, 'facial-rig/step08_verify'), { recursive: true });
+  await mkdir(join(root, 'facial-rig/step95_legacy-verify'), { recursive: true });
   await mkdir(join(root, 'body-nine-axis/step06_body-distance'), { recursive: true });
   await mkdir(join(root, 'body-nine-axis/step04_body-shading'), { recursive: true });
   await mkdir(join(root, 'expressions/step01_preparation'), { recursive: true });
   await writeFile(join(root, 'run.json'), JSON.stringify({ version: 1, archive, status: 'completed' }) + '\n');
   const emptyTree = JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] });
   const emptyParams = JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] });
-  for (const step of ['facial-rig/step08_verify', 'body-nine-axis/step06_body-distance']) {
+  for (const step of ['facial-rig/step95_legacy-verify', 'body-nine-axis/step06_body-distance']) {
     await writeFile(join(root, step, 'deformers.json'), emptyTree);
     await writeFile(join(root, step, 'parameters.json'), emptyParams);
     await writeFile(join(root, step, '.completed'), '');
@@ -41,7 +41,7 @@ async function fixture(root: string, archive = true) {
   const record: ArchiveImportRecord = {
     version: 1, kind: 'expressions-archive-import', importedAt: new Date().toISOString(),
     source: { archive: 'fixture', commit: 'fixture' },
-    facial: { step: 'facial-rig/step08_verify' },
+    facial: { step: 'facial-rig/step95_legacy-verify' },
     document: { path: document, canvas: [canvas[0], canvas[1]], layers: 2 },
     shadows: { path: shadows },
     body: { step: 'body-nine-axis/step06_body-distance', physicsGroups: 0 },
@@ -58,7 +58,7 @@ test('归档导入记录只在 archive 任务中生效，并校验画稿与快�
   t.after(() => rm(root, { recursive: true, force: true }));
   const { record, document } = await fixture(root);
   assert.equal((await readArchiveImport(root))?.kind, record.kind);
-  assert.equal(await verifyArchiveImport(root, record), 'facial-rig/step08_verify');
+  assert.equal(await verifyArchiveImport(root, record), 'facial-rig/step95_legacy-verify');
 
   // 画稿目录被改写后拒绝继续使用归档记录。
   await writeFile(join(root, document), kraBytes(1));
@@ -78,7 +78,7 @@ test('普通任务不能用归档导入，缺失完成标记时也拒绝', async
   const archiveRoot = await mkdtemp(join(tmpdir(), 'expressions-archive-missing-'));
   t.after(() => rm(archiveRoot, { recursive: true, force: true }));
   const archived = await fixture(archiveRoot);
-  await rm(join(archiveRoot, 'facial-rig/step08_verify/.completed'));
+  await rm(join(archiveRoot, 'facial-rig/step95_legacy-verify/.completed'));
   await assert.rejects(() => verifyArchiveImport(archiveRoot, archived.record), /未完成/);
 });
 
