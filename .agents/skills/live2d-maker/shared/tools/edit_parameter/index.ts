@@ -60,6 +60,9 @@ function edit(snapshot: StepSnapshot, operation: Operation): StepSnapshot {
       if (usedInPhysics) throw Error(`参数 ${id} 仍被 physics 引用，不能删除`);
       const usedInVtube = snapshot.vtube?.ParameterSettings?.some(setting => setting.OutputLive2D === id);
       if (usedInVtube) throw Error(`参数 ${id} 仍被 vtube.json 引用，不能删除`);
+      const usedInExpressions = [...(snapshot.expressionDocs?.values() ?? [])].some(exp =>
+        exp.Parameters.some(param => param.Id === id));
+      if (usedInExpressions) throw Error(`参数 ${id} 仍被 expressions 引用，不能删除`);
       return { ...snapshot, parameters: { ...doc, parameters: doc.parameters.filter(item => item.id !== id) } };
     }
     case 'set_binding': {

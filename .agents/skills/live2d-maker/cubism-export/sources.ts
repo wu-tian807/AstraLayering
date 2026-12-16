@@ -61,10 +61,10 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      const modernFinal = step === 'facial-rig/step08_facial-vtube';
+      const modernFinal = step === 'facial-rig/step09_expressions' || step === 'facial-rig/step08_facial-vtube';
       if ((!modernFinal && step !== 'facial-rig/step95_legacy-verify' && step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
         || !await sourceFile(root, posix.join(step, '.completed'))) return false;
-      const source = modernFinal ? (await facialArtworkSource(root) ?? await facialSource(root)) : await facialSource(root);
+      const source = modernFinal ? await facialArtworkSource(root) : await facialSource(root);
       if (!source) {
         staleFacial = true;
         return false;
@@ -72,14 +72,14 @@ export async function readCubismSources(root: string, run: TaskRun) {
       const upstream = await officialUpstream();
       const upstreamDoc = source.upstreamDocument ?? source.document;
       if (upstream === undefined || source.step !== upstream || upstreamDoc !== await resolveStepKraPath(root, upstream)
-        || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, source.document))) {
+        || (source.inputVersion !== undefined && source.inputVersion !== await stepContentVersion(root, upstream, upstreamDoc))) {
         staleFacial = true;
         return false;
       }
       if (source.inputVersion === undefined) return true;
       const stepsToCheck = modernFinal
-        ? facialRigSteps.slice(0, facialRigSteps.indexOf('step08_facial-vtube') + 1)
-        : facialRigSteps;
+        ? facialRigSteps.slice(0, facialRigSteps.indexOf(posix.basename(step) as (typeof facialRigSteps)[number]) + 1)
+        : facialRigSteps.filter(id => id !== 'step09_expressions');
       let previous: string | undefined;
       for (const id of stepsToCheck) {
         const current = posix.join('facial-rig', id);
@@ -98,8 +98,12 @@ export async function readCubismSources(root: string, run: TaskRun) {
     }
     return isOfficialNineAxisStep(root, step, run.sections);
   };
+  const ordered = [
+    ...discovered.filter(s => s === 'facial-rig/step09_expressions' || s === 'facial-rig/step08_facial-vtube'),
+    ...discovered.filter(s => s !== 'facial-rig/step09_expressions' && s !== 'facial-rig/step08_facial-vtube'),
+  ];
   let rigStep: string | undefined;
-  for (const step of discovered) {
+  for (const step of ordered) {
     if (await usable(step)) {
       rigStep = step;
       break;

@@ -14,5 +14,6 @@
 | `step06_eyes` | 分三轮（`initial` 定位与睁闭弧线 → `smile` 笑眼二维 → `gaze` 视线二维与分层微视差）完成左右眼基础几何绑定。 |
 | `step07_eye-physics` | 继承 `step06_eyes` 与上游头身物理，制作上眼睑/真睫毛果冻回弹与眼内晶体液体物理（支持 `opacity` 明灭）。 |
 | `step08_facial-vtube` | 继承 `step07_eye-physics` 与上游头身映射，基于真实面捕读数校准五官 `vtube.json` 映射并验收视觉表现。 |
+| `step09_expressions` | 继承 `step08_facial-vtube`，结合 12 基础情绪参考图制作不改模型的 `.exp3.json` 基础表情包，并对照视觉验收切换与淡入淡出效果。 |
 
 各步按原画形态通过 `edit_parameter` 自主确定参数范围、默认静息点与关键点布局，再用 `edit_deformer` / `edit_form` 完成塑形。遇到需要上游修复的缺画等问题时，在 `notes.md` 记录涉及图层和现象并返回错误。

@@ -31,7 +31,7 @@ const esc = (s) =>
       ],
   );
 const requested = new URLSearchParams(location.search);
-const workspaces = ['mask', 'lighting', 'physics', 'rig', 'vtube'];
+const workspaces = ['mask', 'lighting', 'physics', 'rig', 'expressions', 'vtube'];
 const requestedWorkspace = requested.get('workspace');
 const normalizeWorkspace = (value) =>
   ['nine-axis', 'head-nine-axis', 'body-nine-axis'].includes(value) ? 'rig' : value;
@@ -296,7 +296,7 @@ function updateStudio(time) {
   const animated = rig.tickMotions(time);
   const simulated = physics.tick(time);
   // Show the mapped inputs and this frame's solved outputs together.
-  if (posed || ((animated || simulated) && rig.inspecting && !$('#rig-workspace').hidden)) rig.syncControlValues();
+  if (posed || ((animated || simulated) && rig.inspecting && (!$('#rig-workspace').hidden || !$('#expressions-workspace').hidden))) rig.syncControlValues();
   if (studioDirty || posed || moved || animated || simulated) stage.render();
   studioDirty = false;
   if (rig.customMousePending || cameraFocus.moving || physics.ticking || animated) wakeStudio();
@@ -394,6 +394,7 @@ function sync() {
   $('#lighting-workspace').hidden = !lighting;
   $('#physics-workspace').hidden = state.workspace !== 'physics';
   $('#rig-workspace').hidden = state.workspace !== 'rig';
+  $('#expressions-workspace').hidden = state.workspace !== 'expressions';
   $('#vtube-workspace').hidden = state.workspace !== 'vtube';
   syncHeadVisibility();
   syncPreviewEffects();
@@ -682,7 +683,7 @@ function rigReady() {
 // Select the pixels from installed geometry, the active workspace/pose, and explicit view intent.
 function meshCandidate() {
   if (!rigReady()) return null;
-  if (['rig', 'vtube'].includes(state.workspace)
+  if (['rig', 'expressions', 'vtube'].includes(state.workspace)
     || state.workspace === 'physics' || rig.customMouseFollow || rig.animating || rig.hasPose || physics.wantsMesh) {
     return 'rig';
   }
@@ -711,7 +712,7 @@ function syncMotionPreview() {
   $('#split-line').hidden = plan.channel !== 'split';
 
   const inPhysics = state.workspace === 'physics';
-  rig.activate(['rig', 'vtube'].includes(state.workspace), !!motionPreview);
+  rig.activate(['rig', 'expressions', 'vtube'].includes(state.workspace), !!motionPreview);
   physics.setPresentation(
     plan.backend === 'rig',
     inPhysics,
@@ -1007,19 +1008,27 @@ $("#close-document").onclick = () => {
   for (const key of ['preview', 'rigStep']) u.searchParams.delete(key);
   history.replaceState(null, "", u);
 };
-// A dropped motion is a local audition on the loaded rig. It never changes the snapshot.
+// A dropped motion or expression is a local audition on the loaded rig. It never changes the snapshot.
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async e => {
   e.preventDefault();
   const file = e.dataTransfer?.files[0];
-  if (!file?.name.toLowerCase().endsWith('.motion3.json')) return;
+  const lower = file?.name.toLowerCase() ?? '';
+  const isMotion = lower.endsWith('.motion3.json');
+  const isExpression = lower.endsWith('.exp3.json');
+  if (!isMotion && !isExpression) return;
   if (!rigReady()) return toast('请先打开含模型参数的项目');
   const snapshot = rig.snapshot;
   try {
     const doc = JSON.parse(await file.text());
     if (snapshot !== rig.snapshot) return;
-    const count = rig.previewMotion(file.name, doc);
-    toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+    if (isMotion) {
+      const count = rig.previewMotion(file.name, doc);
+      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 条参数曲线');
+    } else {
+      const count = rig.previewExpression(file.name, doc);
+      toast('临时预览 ' + file.name + ' · 匹配 ' + count + ' 项参数叠加');
+    }
   } catch (error) { toast(error.message); }
 });
 async function openJianma() {

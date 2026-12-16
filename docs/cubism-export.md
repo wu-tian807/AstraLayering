@@ -6,7 +6,7 @@ CLI 与工作台用法见[工作流说明](../.agents/skills/live2d-maker/workfl
 
 ## v3 快照
 
-导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json`、`motions.json` 及其引用的 `animations/*.motion3.json` 组成。旧版任务继续使用旧九轴交付文件。
+导出器与 Studio 共用快照发现规则、KRA 图层目录和 Rig 求值器。任务已完成时，导出优先读取正式 v3 快照及其配套 KRA。快照由 `deformers.json`、`parameters.json`、被引用的 `forms/*.json` 以及可选的 `physics.json`、`vtube.json`、`motions.json`（及 `animations/*.motion3.json`）、`expressions.json`（及 `expressions/*.exp3.json`）组成。旧版任务继续使用旧九轴交付文件。
 
 v3 导出保留参数 ID、范围与默认值。默认 hybrid 模式下，满足普通参数、线性插值、无胶合等条件的顶层旋转保留为原生旋转变形器，子网格与物理位移使用对应的局部坐标。其余变形树与组蒙版按原求值器采样成网格关键形。单参数 BlendShape 保留采样键，多轴或带约束的 BlendShape 按独立参数采样。采样和网格插值属于常规转换，不触发损失确认。明显变形、穿帮或丢失随动按导出缺陷处理，应使用相同输入对照原始与导出画面。旧版的 Warp 拟合和参数范围重映射只适用于旧九轴模型。
 
@@ -14,7 +14,7 @@ v3 物理使用源快照的摆锤、归一化、参数绑定和输出比例。�
 
 运行时包在 `animations/` 下单独交付标准 Cubism v3 动画。单条待机动画原样输出为 `idle.motion3.json`。有多条时，导出器按公共周期平铺曲线和事件，保留独立轨道的插值。同一目标的后续覆盖轨道取代在先轨道，重叠的加算轨道按最高源帧率采样。公共周期按微秒计算，展开量超过 200 万点的组合会报错。每条触发动画按 `<id>.motion3.json` 原样输出。
 
-`.model3.json` 中的 `FileReferences.Motions.Idle` 和 `Tap` 分别用带 `animations/` 的相对路径引用待机和触发动画。`.vtube.json` 的 `FileReferences.IdleAnimation` 和 `TriggerAnimation` 热键的 `File` 只写文件名。导出保留原有热键，并为缺少触发项的动画追加热键。编辑模型的 `.cmo3` 文件不嵌入动画时间轴。
+`.model3.json` 中的 `FileReferences.Motions.Idle` 和 `Tap` 分别用带 `animations/` 的相对路径引用待机和触发动画，`FileReferences.Expressions` 用 `expressions/<id>.exp3.json` 引用表情预设。`.vtube.json` 的 `FileReferences.IdleAnimation`、`TriggerAnimation` 与 `ToggleExpression` 热键的 `File` 只写文件名。导出保留原有热键，并为缺少触发项的动画和表情追加热键。编辑模型的 `.cmo3` 文件不嵌入动画与表情文件。
 
 ## 模块组成
 

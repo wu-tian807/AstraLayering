@@ -27,6 +27,7 @@
 | `step06_eyes` | 三轮眼部基础几何绑定：`initial`（原画二维定位与睁闭弧线）→ `smile`（笑眼二维）→ `gaze`（视线二维与分层微视差）。 |
 | `step07_eye-physics` | 眼部果冻与光效物理：基于眼部与头部输入制作上眼睑/真睫毛回弹、眼内晶体液体弹性与高光/星芒 `opacity` 明灭。 |
 | `step08_facial-vtube` | 五官面捕映射：保留上游头身映射与模型几何/物理，为可控五官参数校准 VTube Studio `vtube.json` 映射。 |
+| `step09_expressions` | 基础表情预设：继承五官几何、物理与面捕映射，基于现有可控五官参数制作 12 组标准基础情绪 `.exp3.json` 预设，支持下游增量扩充。 |
 
 *(旧版 `step91_legacy-preparation`、`step92_legacy-eyes`、`step94_legacy-smile`、`step95_legacy-verify` 仅作历史兼容保留。)*
 

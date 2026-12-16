@@ -9,7 +9,7 @@ import { sectionIds } from '../shared/paths.ts';
 import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
 import { bodyStages, bodyModels } from '../body-nine-axis/physics-stage.ts';
-import { stepMotionFiles } from '../shared/deformer/snapshot.js';
+import { stepExpressionFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
 import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
 import { isCubismStep, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
@@ -262,6 +262,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
         for (const file of ['character.kra', 'deformers.json', 'parameters.json']) await add(migrated + '/' + file, true);
         await add(migrated + '/physics.json');
         for (const file of await stepMotionFiles(root, migrated)) await add(file, true);
+        for (const file of await stepExpressionFiles(root, migrated)) await add(file, true);
         const table = JSON.parse(await readFile(join(root, migrated, 'parameters.json'), 'utf8'));
         for (const { source } of table.bindings) {
           if (!/^[\w.-]+$/.test(source)) throw Error('无效的迁移模型关键形来源');

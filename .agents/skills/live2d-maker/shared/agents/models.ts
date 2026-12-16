@@ -48,7 +48,7 @@ export const modelSlots = [
   'body_nine_axis_xyz', 'body_nine_axis_distance', 'body_nine_axis_translation',
   'body_nine_axis_shading', 'body_nine_axis_physics', 'body_nine_axis_vtube',
   'facial_rig_artwork', 'facial_rig_clean_overlays', 'facial_rig_mouth', 'facial_rig_brows',
-  'facial_rig_eye_detail', 'facial_rig_eyes', 'facial_rig_eye_physics', 'facial_rig_vtube',
+  'facial_rig_eye_detail', 'facial_rig_eyes', 'facial_rig_eye_physics', 'facial_rig_vtube', 'facial_rig_expressions',
 ] as const;
 export type ModelSlot = typeof modelSlots[number];
 export const modelSlotKey = (slot: ModelSlot) => `${slot}_agent_model`;
@@ -95,6 +95,7 @@ export const stepModelSlots = {
   facial_rig_eyes: 'facial_rig_eyes',
   facial_rig_eye_physics: 'facial_rig_eye_physics',
   facial_rig_vtube: 'facial_rig_vtube',
+  facial_rig_expressions: 'facial_rig_expressions',
   facial_rig_brows: 'facial_rig_brows',
   facial_rig_mouth: 'facial_rig_mouth',
   facial_rig_smile: 'nine_axis_head',

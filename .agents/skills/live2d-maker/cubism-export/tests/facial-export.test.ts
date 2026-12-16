@@ -166,6 +166,78 @@ test('incomplete facial-rig snapshots never replace the upstream model in formal
   assert.equal(stale.rig!.parameters.parameters.some(spec => spec.id === 'ParamEyeLOpen'), false);
 });
 
+test('modern completed step09_expressions exports cleanly using upstreamDoc inputVersion', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'astra-facial-step09-export-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sourceStep = 'nine-axis/step01_model';
+  const uuid = randomUUID();
+  const xml = `<DOC><IMAGE width="64" height="64"><layers>
+    <layer uuid="{${uuid}}" name="Head" nodetype="paintlayer"/>
+  </layers></IMAGE></DOC>`;
+  await mkdir(join(root, sourceStep), { recursive: true });
+  const png = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f8c3aa' } }).png().toBuffer();
+  const kraBytes = zipSync({ 'maindoc.xml': strToU8(xml), 'mergedimage.png': png });
+  const upstreamDoc = `${sourceStep}/character.kra`;
+  await writeFile(join(root, upstreamDoc), kraBytes);
+  const base: StepSnapshot = {
+    ...parseRigCatalog(xml),
+    deformers: { version: 3, kind: 'deformer-tree', deformers: [], parents: {} },
+    parameters: {
+      version: 1, kind: 'parameters',
+      parameters: [
+        { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+        { id: 'ParamMouthForm', min: -1, max: 1, default: 0 },
+      ],
+      bindings: [],
+    },
+    forms: new Map(),
+  };
+  await saveStepSnapshot(root, sourceStep, base);
+
+  const facialDoc = 'facial-rig/step01_artwork/character-facial.kra';
+  const modernSteps = facialRigSteps.slice(0, facialRigSteps.indexOf('step09_expressions') + 1);
+  let previous: string | undefined;
+  for (const id of modernSteps) {
+    const step = `facial-rig/${id}`;
+    await mkdir(join(root, step), { recursive: true });
+    if (id === 'step01_artwork') {
+      await writeFile(join(root, facialDoc), kraBytes);
+      await writeFile(join(root, step, 'source.json'), JSON.stringify({
+        version: 1,
+        step: sourceStep,
+        document: facialDoc,
+        upstreamDocument: upstreamDoc,
+        inputVersion: await stepContentVersion(root, sourceStep, upstreamDoc),
+      }));
+    }
+    const snap: StepSnapshot = id === 'step09_expressions'
+      ? {
+          ...base,
+          expressions: { version: 1, kind: 'expressions', expressions: [{ id: 'smile', name: '微笑', source: 'smile' }] },
+          expressionDocs: new Map([['smile', { Type: 'Live2D Expression', Parameters: [{ Id: 'ParamMouthForm', Value: 0.5, Blend: 'Add' }] }]]),
+        }
+      : base;
+    await saveStepSnapshot(root, step, snap, id === 'step09_expressions' ? { writeExpressions: true } : undefined);
+    await writeFile(join(root, step, '.completed'), '');
+    if (previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail') {
+      await writeFile(join(root, step, 'inheritance.json'), JSON.stringify({
+        version: await stepContentVersion(root, previous),
+        artwork: facialDoc,
+      }));
+    }
+    previous = step;
+  }
+
+  const run = {
+    version: 1 as const, from: 'part-layering' as const, to: 'nine-axis' as const, status: 'completed' as const,
+    standard: false, jobs: 1, createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed' as const, updatedAt: '' } },
+  };
+  const sources = await readCubismSources(root, run);
+  assert.equal(sources.diagnostics.some(d => d.code === 'FACIAL_RIG_STALE'), false);
+  assert.equal(sources.rig?.expressions?.expressions.length, 1);
+  assert.equal(sources.rig?.expressions?.expressions[0].id, 'smile');
+});
+
 test('prepareRigPoses splits independent facial/head/body grids into parent warps and skips hidden meshes', () => {
   const eyeUuid = randomUUID(), refUuid = randomUUID();
   const xml = `<DOC><IMAGE width="64" height="64"><layers>

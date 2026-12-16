@@ -18,11 +18,12 @@ import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, createEditVTubeTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, createEditVTubeTool, createEditExpressionTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
 import { prepareFacialVtube } from './facial-vtube.ts';
+import { prepareFacialExpressions } from './expressions.ts';
 import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
@@ -36,7 +37,7 @@ import type { AgentStep, Harness } from '../shared/agents/models.ts';
 import { readStep } from '../shared/step-chain.ts';
 import { continuationPrefix, runContinuation } from '../shared/step-continuation.ts';
 import { acquireTaskLock } from '../workflow/state.ts';
-import { equalJson, equalMotions } from '../shared/deformer/mutate.js';
+import { equalExpressions, equalJson, equalMotions } from '../shared/deformer/mutate.js';
 import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
 import {
@@ -62,6 +63,7 @@ step05_eye-detail：继承 step04_brows 累计模型，对眼珠按角色画风�
 step06_eyes：继承 step05_eye-detail 画稿与累计模型，3 轮制作左右眼睁闭弧线、笑眼二维与视线二维（不写 vtube.json）。
 step07_eye-physics：继承 step06_eyes 累计模型，制作上眼睑/真睫毛与眼内光影的果冻与晶体液体物理（支持 opacity 明灭，不改上游物理与几何）。
 step08_facial-vtube：继承 step07_eye-physics 累计模型与上游头身映射，为可控五官参数校准 VTube Studio 面捕映射（vtube.json）。
+step09_expressions：继承 step08_facial-vtube 累计模型，基于可控五官参数制作 12 项基础 Cubism 表情预设（expressions.json 与 expressions/*.exp3.json）。
 step91_legacy-preparation（旧版占位）：补齐旧版眼/笑眼参数与空绑定。
 step92_legacy-eyes（旧版占位）：旧版眼部绑定。
 step94_legacy-smile（旧版占位）：旧版笑眼绑定。
@@ -78,6 +80,7 @@ const deliveries: Record<string, readonly string[]> = {
   step06_eyes: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step07_eye-physics': ['deformers.json', 'parameters.json', 'physics.json', 'notes.md'],
   'step08_facial-vtube': ['deformers.json', 'parameters.json', 'vtube.json', 'notes.md'],
+  'step09_expressions': ['deformers.json', 'parameters.json', 'expressions.json', 'notes.md'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
@@ -93,6 +96,7 @@ const stepSpecs = [
   { number: 6, note: 'eyes', requiredFiles: deliveries.step06_eyes, needs: [5] },
   { number: 7, note: 'eye-physics', requiredFiles: deliveries['step07_eye-physics'], needs: [6] },
   { number: 8, note: 'facial-vtube', requiredFiles: deliveries['step08_facial-vtube'], needs: [7] },
+  { number: 9, note: 'expressions', requiredFiles: deliveries['step09_expressions'], needs: [8] },
   { number: 91, note: 'legacy-preparation', requiredFiles: deliveries['step91_legacy-preparation'], needs: [4] },
   { number: 92, note: 'legacy-eyes', requiredFiles: deliveries['step92_legacy-eyes'], needs: [91] },
   { number: 94, note: 'legacy-smile', requiredFiles: deliveries['step94_legacy-smile'], needs: [92] },
@@ -325,7 +329,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   }
 
   const readManifest = async (id: string): Promise<FacialPartsManifest> => {
-    const candidates = id === 'step06_eyes' || id === 'step07_eye-physics' || id === 'step08_facial-vtube'
+    const candidates = id === 'step06_eyes' || id === 'step07_eye-physics' || id === 'step08_facial-vtube' || id === 'step09_expressions'
       ? ['step05_eye-detail', 'step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
       : id === 'step03_mouth' || id === 'step04_brows'
         ? ['step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
@@ -347,6 +351,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       writableForms: writableFormIds,
       assertEdit(next: StepSnapshot): void {
         if (!equalMotions(upstream, next)) throw Error('本步不能修改上游动画');
+        if (!equalExpressions(upstream, next)) throw Error('本步不能修改上游表情');
         if (!equalJson(next.physics, upstream.physics) || !equalJson(next.vtube, upstream.vtube)) {
           throw Error('本步不能修改 physics 或 vtube 配置');
         }
@@ -523,8 +528,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       async commit(round) {
         if (!multi) return;
         await saveStepSnapshot(task, checkpoint(round.id), accepted, {
-          writableForms: [...accepted.forms.keys()], writableAnimations: [],
+          writableForms: [...accepted.forms.keys()], writableAnimations: [], writableExpressions: [],
           writeMotions: await readStepTable(task, step, 'motions') !== undefined,
+          writeExpressions: await readStepTable(task, step, 'expressions') !== undefined,
         });
         // The checkpoint has the same parent as the step itself.
         const receipt = await readInheritance(task, step);
@@ -589,10 +595,10 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
           const notesPath = join(stepDirectory(id), 'notes.md');
           const assertArtworkDeformers = (next: StepSnapshot) => {
-            if (!equalMotions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
+            if (!equalMotions(baseline, next) || !equalExpressions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
               || !equalJson(next.physics, baseline.physics)
               || !equalJson(next.vtube, baseline.vtube)) {
-              throw Error(`${title}不能改写上游参数、物理、动画或面捕映射表`);
+              throw Error(`${title}不能改写上游参数、物理、动画、表情或面捕映射表`);
             }
             const baseRest = { ...baseline.deformers, parents: undefined };
             const nextRest = { ...next.deformers, parents: undefined };
@@ -649,7 +655,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
                     if (editsDeformers) {
                       assertArtworkDeformers(current);
-                    } else if (!equalMotions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
+                    } else if (!equalMotions(baseline, current) || !equalExpressions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
                       || !equalJson(current.deformers, baseline.deformers)
                       || !equalJson(current.physics, baseline.physics)
                       || !equalJson(current.vtube, baseline.vtube)) {
@@ -765,6 +771,56 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             createInspectRigTool(context),
             createInspectParametersTool(context),
             createEditVTubeTool(context, { allowedOutputs }),
+            createViewRigTool(context),
+            createBitmapTool(task, join(stepDirectory(id), 'observations')),
+          ];
+          const started = performance.now();
+          await withStepSession(dependencies.agents ?? agents(), sectionDir, id, async runner => {
+            await checkedTurn({
+              agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks'),
+              task: {
+                step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
+                outputSchema, tools: knowledge.tools('main', provided),
+                prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
+              },
+              async check(result) {
+                checkResult(title, result);
+                await asCheck('invalid-output', async () => {
+                  await verify();
+                  if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
+                    throw Error(`${title}缺少 notes.md 制作记录`);
+                  }
+                });
+              },
+            });
+          });
+          progress(`facial-rig/${id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
+          await checkDeliveries(task, stepDir, id);
+          summary = `facial-rig/${id} 已完成：${title}`;
+        };
+      }
+      if (id === 'step09_expressions') {
+        return async () => {
+          const stepDir = stepPath(id);
+          const previous = stepPath(previousStep(id)!);
+          const { context, allowedParameters, verify } = await prepareFacialExpressions(task, stepDir, previous, {
+            krita: options.krita,
+            materialBounds: options.materialBounds,
+            injectedAgents: Boolean(dependencies.agents),
+          });
+          const knowledge = stepKnowledge('facial-rig', id);
+          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
+          const notesPath = join(stepDirectory(id), 'notes.md');
+          const role: AgentStep = 'facial_rig_expressions';
+          const title = '基础表情预设';
+          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
+          if (!dependencies.agents) {
+            await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+          }
+          const provided = [
+            createInspectRigTool(context),
+            createInspectParametersTool(context),
+            createEditExpressionTool(context, { allowedParameters }),
             createViewRigTool(context),
             createBitmapTool(task, join(stepDirectory(id), 'observations')),
           ];

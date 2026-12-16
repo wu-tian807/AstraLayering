@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action"],
+  "properties": {
+    "action": { "enum": ["list_expressions", "set_expression", "remove_expression"] },
+    "revision": { "type": "string", "minLength": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "source": { "type": "string", "minLength": 1 },
+        "defaultActive": { "type": "boolean" },
+        "fadeIn": { "type": "number", "minimum": 0 },
+        "fadeOut": { "type": "number", "minimum": 0 }
+      }
+    },
+    "merge": { "type": "boolean" },
+    "fadeInTime": { "type": "number", "minimum": 0 },
+    "fadeOutTime": { "type": "number", "minimum": 0 },
+    "doc": {
+      "type": "object",
+      "required": ["Type", "Parameters"],
+      "properties": {
+        "Type": { "const": "Live2D Expression" },
+        "FadeInTime": { "type": "number" },
+        "FadeOutTime": { "type": "number" },
+        "IsModelCustomizationExpression": { "type": "boolean" },
+        "Parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["Id", "Value"],
+            "properties": {
+              "Id": { "type": "string", "minLength": 1 },
+              "Value": { "type": "number" },
+              "Blend": { "enum": ["Add", "Overwrite", "Multiply"] }
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Id", "Value"],
+        "properties": {
+          "Id": { "type": "string", "minLength": 1 },
+          "Value": { "type": "number" },
+          "Blend": { "enum": ["Add", "Overwrite", "Multiply"] }
+        }
+      }
+    }
+  }
+}

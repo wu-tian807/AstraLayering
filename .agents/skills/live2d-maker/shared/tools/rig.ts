@@ -9,4 +9,5 @@ export { createViewRigTool } from './view_rig/index.ts';
 export { createTraceAlphaContourTool } from './trace_alpha_contour/index.ts';
 export { createEditContourSvgTool } from './edit_contour_svg/index.ts';
 export { createEditMotionTool } from './edit_motion/index.ts';
+export { createEditExpressionTool } from './edit_expression/index.ts';
 export { createEditVTubeTool } from './edit_vtube/index.ts';
