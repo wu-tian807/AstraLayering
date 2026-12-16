@@ -16,6 +16,7 @@ import { asCheck, checkedTurn } from '../shared/harness/checked-turn.ts';
 import { agentOutcomeError } from '../shared/harness/diagnostics.ts';
 import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
+import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
   createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
@@ -23,8 +24,8 @@ import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/def
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
 import {
-  facialBindingsForStage, facialEyeRounds, facialMouthRest, facialRigSection, facialRigSteps,
-  seedFacialBrows, seedFacialMouth, type FacialRigStage,
+  facialBindingsForStage, facialEyeRounds, facialFormGroups, facialMouthRest, facialRigSection, facialRigSteps,
+  seedFacialBrows, seedFacialEyes, seedFacialMouth, type FacialRigStage,
 } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import { hasFile } from '../shared/step-section.ts';
@@ -37,8 +38,8 @@ import { createKritaTool } from '../shared/krita/tool.ts';
 import { withArtwork } from '../nine-axis/finishing-step.ts';
 import {
   currentFacialVerification, discoverFacialUpstream, facialArtworkKraName, facialArtworkSource,
-  facialCleanOverlaysSource, facialDocument, facialSource, finalizeFacialArtwork, prepareFacialArtwork,
-  prepareFacialCleanOverlays, prepareFacialRig, readFacialSnapshot, stepContentVersion,
+  facialCleanOverlaysSource, facialDocument, facialEyeDetailSource, facialSource, finalizeFacialArtwork, prepareFacialArtwork,
+  prepareFacialCleanOverlays, prepareFacialEyeDetail, prepareFacialRig, readFacialSnapshot, stepContentVersion,
   type FacialPartsManifest, type FacialRepairCallback,
 } from './preparation.ts';
 import { inheritFacialSnapshot, readInheritance } from './inheritance.ts';
@@ -54,6 +55,8 @@ step01_artwork：继承上游九轴轻量表，复制上游最新 KRA 与 shadow
 step02_clean-overlays：继承 step01_artwork 轻量表与画稿，由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认显隐开关（不新增五官参数）。
 step03_mouth：继承 step02_clean-overlays 画稿与累计模型，制作 4×4 精细二维嘴形（ParamMouthForm × ParamMouthOpenY，不写 vtube.json）。
 step04_brows：继承 step03_mouth 累计模型，制作左右眉六轴（ParamBrowLY/RY、Angle、Form，不写 vtube.json）。
+step05_eye-detail：继承 step04_brows 累计模型，对眼珠按角色画风做晶体精修与细节分层（不新增参数）。
+step06_eyes：继承 step05_eye-detail 画稿与累计模型，3 轮制作左右眼睁闭弧线、笑眼二维与视线二维（不写 vtube.json）。
 step91_legacy-preparation（旧版占位）：补齐旧版眼/笑眼参数与空绑定。
 step92_legacy-eyes（旧版占位）：旧版眼部绑定。
 step94_legacy-smile（旧版占位）：旧版笑眼绑定。
@@ -66,6 +69,8 @@ const deliveries: Record<string, readonly string[]> = {
   'step02_clean-overlays': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   step03_mouth: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   step04_brows: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
+  'step05_eye-detail': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
+  step06_eyes: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
@@ -77,6 +82,8 @@ const stepSpecs = [
   { number: 2, note: 'clean-overlays', requiredFiles: deliveries['step02_clean-overlays'], needs: [1] },
   { number: 3, note: 'mouth', requiredFiles: deliveries.step03_mouth, needs: [2] },
   { number: 4, note: 'brows', requiredFiles: deliveries.step04_brows, needs: [3] },
+  { number: 5, note: 'eye-detail', requiredFiles: deliveries['step05_eye-detail'], needs: [4] },
+  { number: 6, note: 'eyes', requiredFiles: deliveries.step06_eyes, needs: [5] },
   { number: 91, note: 'legacy-preparation', requiredFiles: deliveries['step91_legacy-preparation'], needs: [4] },
   { number: 92, note: 'legacy-eyes', requiredFiles: deliveries['step92_legacy-eyes'], needs: [91] },
   { number: 94, note: 'legacy-smile', requiredFiles: deliveries['step94_legacy-smile'], needs: [92] },
@@ -86,7 +93,8 @@ const stepSpecs = [
 const agentSteps: Partial<Record<string, { agent: AgentStep; stage: FacialRigStage; title: string }>> = {
   step03_mouth: { agent: 'facial_rig_mouth', stage: 'mouth', title: '嘴部绑定' },
   step04_brows: { agent: 'facial_rig_brows', stage: 'brows', title: '眉毛绑定' },
-  'step92_legacy-eyes': { agent: 'facial_rig_eyes', stage: 'eyes', title: '眼部绑定' },
+  step06_eyes: { agent: 'facial_rig_eyes', stage: 'eyes', title: '眼部绑定' },
+  'step92_legacy-eyes': { agent: 'facial_rig_eyes', stage: 'eyes', title: '旧版眼部绑定' },
   'step94_legacy-smile': { agent: 'facial_rig_smile', stage: 'smile', title: '笑眼绑定' },
 };
 
@@ -204,9 +212,16 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   dependencies: FacialRigDependencies): Promise<string> {
   const selection = options.step ? { fromStep: options.step, toStep: options.step } : options.selection;
   const range = resolveStepRange(facialRigSteps, selection);
-  const eyeLimit = options.toEyeRound === undefined ? undefined : Object.keys(facialEyeRounds).indexOf(options.toEyeRound) + 1;
-  if (eyeLimit !== undefined && (!eyeLimit || range?.from !== 92 || range.to !== 92)) {
-    throw Error('--to-eye-round 需要指定 --step step92_legacy-eyes，取值为 initial、right 或 gaze');
+  const modernEyeRounds = ['initial', 'smile', 'gaze'] as const;
+  const legacyEyeRounds = Object.keys(facialEyeRounds);
+  const eyeLimit = options.toEyeRound === undefined ? undefined
+    : range?.from === 6 && range.to === 6
+      ? modernEyeRounds.indexOf(options.toEyeRound as typeof modernEyeRounds[number]) + 1
+      : range?.from === 92 && range.to === 92
+        ? legacyEyeRounds.indexOf(options.toEyeRound) + 1
+        : 0;
+  if (eyeLimit !== undefined && !eyeLimit) {
+    throw Error('--to-eye-round 需配合 --step step06_eyes（initial/smile/gaze）或 --step step92_legacy-eyes（initial/right/gaze）');
   }
   let partialEyeStep = false;
   if (options.retry && (!options.step || options.resume)) throw Error('--retry 需要指定一个 --step，且不能与 --resume 一起使用');
@@ -271,6 +286,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
         const artwork = await facialArtworkSource(task);
         current = !refresh.has('step01_artwork') && complete && !!source && !!artwork
           && source.inputVersion === await stepContentVersion(task, 'facial-rig/step01_artwork', artwork.document);
+      } else if (id === 'step05_eye-detail') {
+        const source = await facialEyeDetailSource(task);
+        const prevDoc = await facialDocument(task, 'step04_brows');
+        current = !refresh.has('step04_brows') && complete && !!source && !!prevDoc
+          && source.inputVersion === await stepContentVersion(task, 'facial-rig/step04_brows', prevDoc);
       } else if (id === 'step91_legacy-preparation') {
         const source = await facialSource(task);
         const clean = await facialCleanOverlaysSource(task);
@@ -296,9 +316,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   }
 
   const readManifest = async (id: string): Promise<FacialPartsManifest> => {
-    const candidates = id === 'step03_mouth' || id === 'step04_brows'
-      ? ['step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
-      : ['step91_legacy-preparation', 'step02_clean-overlays', 'step01_artwork'];
+    const candidates = id === 'step06_eyes'
+      ? ['step05_eye-detail', 'step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
+      : id === 'step03_mouth' || id === 'step04_brows'
+        ? ['step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
+        : ['step91_legacy-preparation', 'step05_eye-detail', 'step02_clean-overlays', 'step01_artwork'];
     for (const dir of candidates) {
       const file = join(stepDirectory(dir), 'facial_parts_manifest.json');
       if (await hasFile(file)) return JSON.parse(await readFile(file, 'utf8')) as FacialPartsManifest;
@@ -355,21 +377,25 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     const previous = previousStep(id)!;
     const faceGroupIds = (groupId: string) => FACE_PARAM_GROUPS.find(group => group.id === groupId)?.ids ?? [];
     const freeStep = id === 'step03_mouth'
-      ? { params: faceGroupIds('mouth'), forms: ['facial-mouth'] }
+      ? { params: faceGroupIds('mouth'), forms: [facialFormGroups.mouth] }
       : id === 'step04_brows'
-        ? { params: faceGroupIds('brows'), forms: ['facial-brow-left', 'facial-brow-right'] }
-        : undefined;
+        ? { params: faceGroupIds('brows'), forms: [facialFormGroups.browLeft, facialFormGroups.browRight] }
+        : id === 'step06_eyes'
+          ? { params: [...faceGroupIds('eyes'), ...faceGroupIds('gaze')], forms: [facialFormGroups.eyeLeft, facialFormGroups.eyeRight, facialFormGroups.eyeBall] }
+          : undefined;
     const manifest = await readManifest(id);
     const candidates = manifest.groups[config.stage === 'brows' ? 'brow' : config.stage === 'mouth' ? 'mouth' : 'eye'];
     const layerIds = new Set(candidates.map(layer => layer.uuid));
-    const kraPath = await facialDocument(task) ?? toTaskPath(task, await resolveStepKraPath(task, stepPath(previous)));
+    const kraPath = await facialDocument(task, id) ?? toTaskPath(task, await resolveStepKraPath(task, stepPath(previous)));
     const materials = dependencies.agents && !options.materialBounds ? undefined
       : await loadRigMaterials(task, stepDirectory(id), { kraPath, krita: options.krita });
     const seed = id === 'step03_mouth'
       ? (snapshot: StepSnapshot) => seedFacialMouth(snapshot, facialMouthRest(snapshot))
       : id === 'step04_brows'
         ? seedFacialBrows
-        : undefined;
+        : id === 'step06_eyes'
+          ? seedFacialEyes
+          : undefined;
     const { upstream, draft, changed } = await inheritFacialSnapshot(task, step, stepPath(previous), config.stage, layerIds, step, materials, seed);
     const knowledge = stepKnowledge('facial-rig', id);
     const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
@@ -378,10 +404,11 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       ? freeFacialScope(upstream, freeStep.params, freeStep.forms)
       : facialEditScope(upstream, stagePlans, layerIds, config.stage === 'smile' ? layerIds : undefined);
     const rounds = knowledge.rounds('main');
-    const multi = config.stage === 'eyes';
+    const multi = id === 'step06_eyes' || id === 'step92_legacy-eyes';
     const selectedRounds = multi && eyeLimit !== undefined ? rounds.slice(0, eyeLimit) : rounds;
-    if (multi && rounds.map(round => round.id).join(',') !== Object.keys(facialEyeRounds).join(',')) {
-      throw Error('眼部步骤需要依次配置 initial、right、gaze 三个轮次');
+    const expectedRoundIds = id === 'step06_eyes' ? modernEyeRounds.join(',') : Object.keys(facialEyeRounds).join(',');
+    if (multi && rounds.map(round => round.id).join(',') !== expectedRoundIds) {
+      throw Error(`眼部步骤 ${id} 需要依次配置 ${expectedRoundIds} 三个轮次`);
     }
     const progressPath = join(stepDirectory(id), 'rounds.json');
     const completed = multi ? await readCompletedRounds(progressPath, rounds) : [];
@@ -391,7 +418,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     let accepted = lastAccepted ? await load(checkpoint(lastAccepted)) : upstream;
     if (lastAccepted) {
       // Rebase the accepted prefix as well, using its own authored contribution.
-      accepted = (await inheritFacialSnapshot(task, checkpoint(lastAccepted), stepPath(previous), 'eyes', layerIds, step, materials)).draft;
+      accepted = (await inheritFacialSnapshot(task, checkpoint(lastAccepted), stepPath(previous), 'eyes', layerIds, step, materials, seed)).draft;
     }
     const notesPath = join(stepDirectory(id), 'notes.md');
     const reportPath = join(stepDirectory(id), 'validation.json');
@@ -424,9 +451,9 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     await withStepSession(dependencies.agents ?? agents(), sectionDir, id, runner => runContinuation({
       rounds: selectedRounds, completed, signal: options.signal,
       async run(round, { last }) {
-        const plans = multi ? stagePlans.filter(plan => facialEyeRounds[round.id].includes(plan.id)) : stagePlans;
+        const plans = multi && !freeStep ? stagePlans.filter(plan => facialEyeRounds[round.id].includes(plan.id)) : stagePlans;
         const frozen = new Set(config.stage === 'smile' ? layerIds : []);
-        if (multi && completed.length) {
+        if (multi && !freeStep && completed.length) {
           for (const source of new Set(stagePlans.map(plan => plan.source))) {
             for (const pose of Object.values(accepted.forms.get(source)?.poses ?? {})) {
               for (const id of Object.keys(pose)) frozen.add(id);
@@ -434,13 +461,13 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           }
         }
         const side = round.id === 'initial' ? 'left' : 'right';
-        const editableLayers = multi && round.id !== 'gaze'
+        const editableLayers = multi && !freeStep && round.id !== 'gaze'
           ? new Set(candidates.filter(layer => !layer.side || layer.side === side).map(layer => layer.uuid)) : layerIds;
         const scope = freeStep
           ? freeFacialScope(accepted, freeStep.params, freeStep.forms)
           : facialEditScope(accepted, plans, editableLayers, frozen);
         if (multi) scope.assertEdit(await load(step));
-        const checkContact = config.stage === 'smile' || (multi && round.id !== 'gaze');
+        const checkContact = !freeStep && (config.stage === 'smile' || (multi && round.id !== 'gaze'));
         const context: RigToolContext = {
           taskRoot: task, stepDir: step, kraPath, krita: options.krita, upstream: accepted, ...scope,
           reviewEdit: checkContact ? (current, next) => rejectContactRegression(current, next, plans, editableLayers) : undefined,
@@ -507,7 +534,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
     }
     if (multi) {
       const snapshot = await load(step);
-      facialEditScope(accepted, [], new Set()).assertEdit(snapshot);
+      if (!freeStep) facialEditScope(accepted, [], new Set()).assertEdit(snapshot);
       // 多轮眼部由管线分轮验收，agent 可能没有单独写记录；这里补齐可审计的轮次摘要。
       if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
         await writeAtomic(notesPath,
@@ -520,7 +547,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
 
   const plan = await runSection({
     directory: sectionDir, steps, range, dryRun: options.dryRun, signal: options.signal, progress,
-    async finished(step) { return step.id !== 'step92_legacy-eyes' || !partialEyeStep; },
+    async finished(step) { return (step.id !== 'step06_eyes' && step.id !== 'step92_legacy-eyes') || !partialEyeStep; },
     async step(step, status): Promise<(() => Promise<void>) | undefined> {
       if (status === 'completed') {
         await checkDeliveries(task, stepPath(step.id), step.id);
@@ -530,15 +557,27 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
       if (options.dryRun) {
         return async () => { summary = `[dry-run] facial-rig/${id}`; };
       }
-      if (id === 'step01_artwork' || id === 'step02_clean-overlays') {
+      if (id === 'step01_artwork' || id === 'step02_clean-overlays' || id === 'step05_eye-detail') {
         const isArtwork = id === 'step01_artwork';
-        const role: AgentStep = isArtwork ? 'facial_rig_artwork' : 'facial_rig_clean_overlays';
-        const title = isArtwork ? '五官画稿补全' : '隐藏非基础表情图案';
+        const isEyeDetail = id === 'step05_eye-detail';
+        const editsDeformers = isArtwork || isEyeDetail;
+        const role: AgentStep = isArtwork
+          ? 'facial_rig_artwork'
+          : isEyeDetail
+            ? 'facial_rig_eye_detail'
+            : 'facial_rig_clean_overlays';
+        const title = isArtwork
+          ? '五官画稿补全'
+          : isEyeDetail
+            ? '眼部晶体精修与细节分层'
+            : '隐藏非基础表情图案';
         return async () => {
           const stepDir = stepPath(id);
           const { snapshot: baseline, source: preparedSource } = isArtwork
             ? await prepareFacialArtwork(task, stepDir, upstreamChoice ?? await (dependencies.upstream ?? discoverFacialUpstream)(task))
-            : await prepareFacialCleanOverlays(task, stepDir);
+            : isEyeDetail
+              ? await prepareFacialEyeDetail(task, stepDir)
+              : await prepareFacialCleanOverlays(task, stepDir);
           const knowledge = stepKnowledge('facial-rig', id);
           const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
           const notesPath = join(stepDirectory(id), 'notes.md');
@@ -546,7 +585,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             if (!equalMotions(baseline, next) || !equalJson(next.parameters, baseline.parameters)
               || !equalJson(next.physics, baseline.physics)
               || !equalJson(next.vtube, baseline.vtube)) {
-              throw Error(`${title}不能改写上游参数、物理或面捕映射表`);
+              throw Error(`${title}不能改写上游参数、物理、动画或面捕映射表`);
             }
             const baseRest = { ...baseline.deformers, parents: undefined };
             const nextRest = { ...next.deformers, parents: undefined };
@@ -563,7 +602,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
           };
           const artworkTools = (instance: Parameters<typeof createKritaTool>[0]) => {
             const baseTools = [createKritaTool(instance, task), createBitmapTool(task, join(stepDirectory(id), 'observations'))];
-            if (!isArtwork) return baseTools;
+            if (!editsDeformers) return baseTools;
             const rigContext: RigToolContext = {
               taskRoot: task, stepDir, kraPath: preparedSource.document,
               krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA,
@@ -571,6 +610,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
             };
             return knowledge.tools('main', [
               ...baseTools,
+              ...(isEyeDetail ? [createUpscaleImageTool()] : []),
               createInspectRigTool(rigContext),
               createInspectParametersTool(rigContext),
               createEditDeformerTool(rigContext),
@@ -600,7 +640,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                     }
                     const { source } = await finalizeFacialArtwork(task, stepDir);
                     const { snapshot: current } = await readFacialSnapshot(task, stepDir, source.document);
-                    if (isArtwork) {
+                    if (editsDeformers) {
                       assertArtworkDeformers(current);
                     } else if (!equalMotions(baseline, current) || !equalJson(current.parameters, baseline.parameters)
                       || !equalJson(current.deformers, baseline.deformers)
@@ -608,7 +648,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
                       || !equalJson(current.vtube, baseline.vtube)) {
                       throw Error(`${title}只修改画稿，不能改写上游累计模型表`);
                     }
-                    if (isArtwork && baseline.deformers.deformers.length > 0) {
+                    if (editsDeformers && baseline.deformers.deformers.length > 0) {
                       const baselineLayerIds = new Set(baseline.layers.map(item => item.uuid));
                       const deformerIds = new Set(current.deformers.deformers.map(item => item.id));
                       const parents = current.deformers.parents ?? {};

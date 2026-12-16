@@ -30,9 +30,15 @@ export async function headModelArtwork(taskRoot: string, step: string) {
 export function shadowBindingsPath(root: string, step?: string) {
   const normalized = step && toTaskPath(root, step);
   if (normalized?.startsWith('facial-rig/')) {
+    const preEyeDetail = normalized === 'facial-rig/step01_artwork'
+      || normalized === 'facial-rig/step02_clean-overlays'
+      || normalized === 'facial-rig/step03_mouth'
+      || normalized === 'facial-rig/step04_brows';
     const candidates = normalized === 'facial-rig/step01_artwork'
       ? ['facial-rig/step01_artwork/shadows.json']
-      : ['facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json'];
+      : preEyeDetail
+        ? ['facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json']
+        : ['facial-rig/step05_eye-detail/shadows.json', 'facial-rig/step02_clean-overlays/shadows.json', 'facial-rig/step01_artwork/shadows.json'];
     for (const candidate of candidates) {
       if (existsSync(join(root, candidate))) return candidate;
     }

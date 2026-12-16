@@ -1,0 +1,10 @@
+{
+  "main": {
+    "initial": ["prompts/睁闭眼与弧线.md"],
+    "then": [
+      { "id": "smile", "prompts": ["prompts/笑眼二维.md"] },
+      { "id": "gaze", "prompts": ["prompts/视线二维.md"] }
+    ],
+    "tools": ["inspect_rig", "inspect_paramaters", "edit_deformer", "edit_parameter", "edit_form", "view_rig", "view_bitmap"]
+  }
+}

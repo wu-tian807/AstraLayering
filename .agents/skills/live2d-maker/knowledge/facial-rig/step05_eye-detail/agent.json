@@ -1,0 +1,6 @@
+{
+  "main": {
+    "initial": ["prompts/眼部晶体精修.md"],
+    "tools": ["krita", "imagegen", "upscale_image", "inspect_rig", "inspect_paramaters", "edit_deformer", "view_rig", "view_bitmap"]
+  }
+}

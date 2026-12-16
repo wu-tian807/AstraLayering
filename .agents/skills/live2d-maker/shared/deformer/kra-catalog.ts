@@ -127,15 +127,20 @@ export async function resolveStepKraPath(root: string, stepDir: string): Promise
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  // 五官步骤统一沿用最新 KRA（step02_clean-overlays -> step01_artwork，兼容旧版 step01_preparation）。
-  if (stepDir.replace(/\\/g, '/').startsWith('facial-rig/')) {
-    for (const sourcePath of [
+  // 五官步骤按阶段沿用对应最新 KRA（step05_eye-detail -> step02_clean-overlays -> step01_artwork，兼容旧版）。
+  if (normalizedStep.startsWith('facial-rig/')) {
+    const stepId = posix.basename(normalizedStep);
+    const preEyeDetail = stepId === 'step01_artwork' || stepId === 'step02_clean-overlays'
+      || stepId === 'step03_mouth' || stepId === 'step04_brows';
+    const candidates = [
+      ...(preEyeDetail ? [] : ['facial-rig/step05_eye-detail/source.json']),
       'facial-rig/step91_legacy-preparation/source.json',
       'facial-rig/step03_preparation/source.json',
       'facial-rig/step02_clean-overlays/source.json',
       'facial-rig/step01_artwork/source.json',
       'facial-rig/step01_preparation/source.json',
-    ]) {
+    ];
+    for (const sourcePath of candidates) {
       try {
         const source = JSON.parse(await readFile(await safeTaskPath(root, sourcePath), 'utf8'));
         if (typeof source?.document === 'string') {
