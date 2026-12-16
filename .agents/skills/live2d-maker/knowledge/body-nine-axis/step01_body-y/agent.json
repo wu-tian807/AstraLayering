@@ -16,8 +16,7 @@
       "inspect_paramaters",
       "view_rig",
       "edit_form",
-      "edit_deformer",
-      "view_bitmap"
+      "edit_deformer"
     ]
   }
 }

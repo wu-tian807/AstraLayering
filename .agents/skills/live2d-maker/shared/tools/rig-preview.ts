@@ -258,6 +258,12 @@ export async function previewPath(context: RigToolContext, output: string | unde
   return path;
 }
 
+// Keep the original sheet on disk and bound only the image sent to the agent.
+export async function previewImage(png: Buffer) {
+  const thumbnail = await sharp(png).resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  return { type: 'inputImage' as const, imageUrl: 'data:image/png;base64,' + thumbnail.toString('base64') };
+}
+
 export async function savePreview(context: RigToolContext, png: Buffer, output: string | undefined, prefix: string, signal: AbortSignal) {
   signal.throwIfAborted();
   const path = await previewPath(context, output, prefix);

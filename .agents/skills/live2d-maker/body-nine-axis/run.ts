@@ -177,7 +177,7 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const tools = knowledge.tools('main', [...specific, ...(guide ? [createBodyGuideTool(context, guide)] : []), createInspectRigTool(context),
         createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep }),
         ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditFormTool(context), createEditDeformerTool(context)]),
-        createBitmapTool(directory, join(output, 'observations'))]);
+        ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       await withStepSession(id, agents => runContinuation({
         ...plan, signal: options.signal,
         async run(round, { first, last }) {
