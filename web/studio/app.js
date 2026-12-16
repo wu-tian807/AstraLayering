@@ -724,10 +724,12 @@ function syncMotionPreview() {
     full: () => artworkFullBodyRect(stage.source),
   } : {});
   const follow = $('#effect-nine-axis');
-  follow.disabled = inPhysics || !ready || !rig.mouseMap.size;
+  const canFollow = rig.mouseMap.size > 0 || rig.hasNineAxisPreset;
+  follow.disabled = inPhysics || !ready || !canFollow;
   follow.title = inPhysics
     ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
-    : rig.mouseMap.size ? '启停随动，保留当前鼠标绑定' : '先到「模型参数」绑定 X/Y 或应用九轴预设';
+    : rig.mouseMap.size ? '启停随动，保留当前鼠标绑定'
+    : canFollow ? '应用九轴预设并开启随动' : '请先在「模型参数」中绑定鼠标 X/Y';
   rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();

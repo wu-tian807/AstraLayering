@@ -503,8 +503,10 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
         ['ParamBodyInput' + axis, 'ParamBodyPosInput' + axis, 'ParamHeadInput' + axis]);
     }
   };
-  assert.ok(await follow.isDisabled());
-  await page.click('#rig-mouse-preset-nine-axis');
+  // Clearing stops follow. One click with no bindings restores the direct preset.
+  assert.equal(await follow.isChecked(), false);
+  assert.equal(await page.locator('.rig-mouse-pill[aria-pressed="true"]').count(), 0);
+  await follow.click();
   await checkPreset();
   await page.mouse.move(860, 540);
   await page.waitForFunction(() => {
@@ -628,8 +630,8 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   const movePastLimit = () => page.mouse.move(982, 584);
   // The preset uses the full model range even with a reversed and clamped VTuber route.
   const checkDirectPreset = async () => {
-    assert.ok(await follow.isDisabled());
-    await page.click('#rig-mouse-preset-nine-axis');
+    assert.equal(await follow.isChecked(), false);
+    await follow.click();
     assert.ok(await follow.isChecked());
     assert.equal(await pill.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getAttribute('[data-mouse-param="ParamAngleY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
@@ -656,7 +658,7 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   await page.locator('#rig-param-ParamBlush').press('End');
   await page.click('#rig-mouse-clear');
   assert.equal(await follow.isChecked(), false);
-  assert.ok(await follow.isDisabled());
+  assert.ok(await follow.isEnabled());
   assert.ok(await page.isDisabled('#rig-mouse-clear'));
   await page.mouse.move(300, 620, { steps: 4 });
   await expectAngles(0, 0);

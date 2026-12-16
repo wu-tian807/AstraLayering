@@ -970,6 +970,10 @@ export class RigPanel {
     this.requestDraw?.();
   }
 
+  get hasNineAxisPreset() {
+    return nineAxisPresetEntries(this.catalog).size > 0;
+  }
+
   applyNineAxisMousePreset() {
     if (!this.snapshot) return;
     this.signalBindings.clear();
@@ -993,7 +997,8 @@ export class RigPanel {
   }
 
   setCustomMouseFollow(enabled) {
-    const next = !!(enabled && this.mouseMap.size > 0 && this.snapshot);
+    if (enabled && !this.mouseMap.size) return this.applyNineAxisMousePreset();
+    const next = !!(enabled && this.snapshot);
     if (this.customMouseFollow === next) return;
     if (next) this.customMouseFollow = true;
     else this.pauseMouseFollow();
@@ -1054,7 +1059,7 @@ export class RigPanel {
     }
     this.syncBodyFlipUI();
     const preset = $('#rig-mouse-preset-nine-axis');
-    if (preset) preset.disabled = !nineAxisPresetEntries(this.catalog).size;
+    if (preset) preset.disabled = !this.hasNineAxisPreset;
     const clear = $('#rig-mouse-clear');
     if (clear) clear.disabled = !this.mouseMap.size && !this.bodyFlips.size;
     const summary = $('#rig-mouse-summary');
