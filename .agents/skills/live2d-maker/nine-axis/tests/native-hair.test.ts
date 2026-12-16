@@ -21,6 +21,7 @@ import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { insertKeyform, resolveGroup } from '../../shared/deformer/mutate.js';
 import type { PhysicsDocument } from '../../shared/deformer/types.js';
 import { loadWorkflowEnvironment } from '../../shared/harness/environment.ts';
+import { stepKnowledge } from '../../shared/knowledge.ts';
 import { kraTaskPaths } from '../../shared/kra-paths.ts';
 import { planPreview, fps } from '../../shared/tools/view_rig/motion.ts';
 import { headVtubeStep, headPhysicsStep, headRollStep, headHairStep, headMouseMappingStep, nineAxisModelRounds } from '../../shared/nine-axis.ts';
@@ -375,6 +376,8 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(task.step, 'nine_axis_head_physics');
       assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
       assert.ok(task.prompt.includes(join(stepDir, 'physics.json')));
+      const sample = stepKnowledge('nine-axis', headPhysicsStep).reference('hair-motion.mp4');
+      assert.ok(task.prompt.includes(sample));
       const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
       for (const name of ['view_rig', 'inspect_paramaters', 'edit_physics', 'edit_parameter', 'edit_form']) assert.ok(tools.has(name));
       for (const name of ['view_bitmap', 'edit_deformer', 'krita']) assert.ok(!tools.has(name));

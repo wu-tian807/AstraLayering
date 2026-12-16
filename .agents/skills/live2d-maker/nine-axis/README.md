@@ -81,6 +81,8 @@ nine_axis_head_physics_agent_model=gpt-6.3-astra-medium
 
 [头发物理教程](../../../../tutorial/live2d-guidance/formal/头部九轴/03-头发九轴物理.md)中的重点是发根贴合、发身弧长与厚度、不同发绺的先后和回落时的连续性。独立制作从 Step08 当前画稿和三轴结果出发。旧版参数拟合仅用于显式运行迁移脚本。
 
+Step09 的[原速样片](../knowledge/head-nine-axis/step09_head-physics/references/hair-motion.mp4)依次展示转头慢停、微转、左右换向和俯仰。参考的是相近转幅和速度下，额前与脸侧的行程、长发的展开与余摆。翘梢和软饰在样片中偏静。制作时根据当前角色的自由长度、材质和支撑关系判断各处的表现。样片随知识目录加载，独立于角色的姿势快照和视频生成步骤。
+
 Step09 通过 edit_parameter 定义增量通道与绑定、edit_form 制作发片和头饰的局部网格。[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 只编辑原生摆链。静态对照可隔离物理关键形，连续预览始终运行求解器。中断后保留已画的关键形和驱动，交付时检查本地通道均已连接。工作台和导出使用与模型同一步的原生表，切回 Step08 可对照无新增物理的头部运动。
 
 Step07 由程序生成。`ParamAngleZ` 的 -30、0、30 分别对应 -15°、0°、15°。工作台允许用独立滑杆歪头，鼠标移动只驱动 X/Y。Z 归零时应与 Step06 的同一姿态完全重合。
