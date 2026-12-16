@@ -503,7 +503,8 @@ test('Model Parameters combines signal simulation with per-target overrides, fil
         ['ParamBodyInput' + axis, 'ParamBodyPosInput' + axis, 'ParamHeadInput' + axis]);
     }
   };
-  await follow.check();
+  assert.ok(await follow.isDisabled());
+  await page.click('#rig-mouse-preset-nine-axis');
   await checkPreset();
   await page.mouse.move(860, 540);
   await page.waitForFunction(() => {
@@ -623,20 +624,44 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
       return Math.abs(p.ParamAngleX - x) < .02 && Math.abs(p.ParamAngleY - y) < .02;
     }, [x, y]);
   };
+  // Stay on the canvas. At this viewport x=982 gives 16.875°, beyond the 15° signal limit.
+  const movePastLimit = () => page.mouse.move(982, 584);
   // The preset uses the full model range even with a reversed and clamped VTuber route.
   const checkDirectPreset = async () => {
-    await follow.check();
+    assert.ok(await follow.isDisabled());
+    await page.click('#rig-mouse-preset-nine-axis');
+    assert.ok(await follow.isChecked());
     assert.equal(await pill.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getAttribute('[data-mouse-param="ParamAngleY"][data-mouse-axis="y"]', 'aria-pressed'), 'true');
     assert.equal(await page.locator('[data-mouse-signal][aria-pressed="true"]').count(), 0);
     await page.mouse.move(792, 216);
     await expectAngles(7.5, 15);
-    await page.mouse.move(1096, 584);
-    await expectAngles(22.5, -15);
+    await movePastLimit();
+    await expectAngles(16.875, -15);
   };
   await checkDirectPreset();
-  await page.click('#rig-mouse-map-bar > summary');
+
+  // Reset restores defaults and pauses follow. Moving the pointer cannot reapply the pose.
+  await page.click('#rig-pose-reset');
+  assert.equal(await follow.isChecked(), false);
+  assert.equal(await pill.getAttribute('aria-pressed'), 'true');
+  await page.mouse.move(300, 620, { steps: 4 });
+  await expectAngles(0, 0);
+  await follow.check();
+  await page.mouse.move(792, 216);
+  await expectAngles(7.5, 15);
+
+  // Clear both direct and signal bindings while retaining a hand-edited parameter.
+  await signal.click();
+  await page.locator('#rig-param-ParamBlush').press('End');
   await page.click('#rig-mouse-clear');
+  assert.equal(await follow.isChecked(), false);
+  assert.ok(await follow.isDisabled());
+  assert.ok(await page.isDisabled('#rig-mouse-clear'));
+  await page.mouse.move(300, 620, { steps: 4 });
+  await expectAngles(0, 0);
+  assert.equal(await page.locator('.rig-mouse-pill[aria-pressed="true"]').count(), 0);
+  assert.equal(await page.locator('#rig-param-ParamBlush').inputValue(), '1');
 
   // The same pointer can instead send two signals with independent VTuber settings.
   await signal.click();
@@ -644,7 +669,7 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   await follow.check();
   await page.mouse.move(792, 216);
   await expectAngles(-4.5, 6);
-  await page.mouse.move(1096, 584);
+  await movePastLimit();
   await expectAngles(-9, -6);
   await follow.uncheck();
 
@@ -654,8 +679,8 @@ test('VTuber edits affect signal bindings and leave direct model bindings indepe
   assert.equal(await pill.getAttribute('data-sign'), '1');
   await page.mouse.move(792, 216);
   await expectAngles(7.5, 6);
-  await page.mouse.move(1096, 584);
-  await expectAngles(22.5, -6);
+  await movePastLimit();
+  await expectAngles(16.875, -6);
   await pill.click();
   await page.mouse.move(792, 216);
   await expectAngles(-7.5, 6);

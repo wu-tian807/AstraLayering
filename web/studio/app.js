@@ -723,11 +723,11 @@ function syncMotionPreview() {
     half: () => artworkHalfBodyRect(stage.source, {}),
     full: () => artworkFullBodyRect(stage.source),
   } : {});
-  const canFollow = !inPhysics && ready && (rig.mouseMap.size > 0 || rig.nineAxisPresetEntries().size > 0);
-  $('#effect-nine-axis').disabled = !canFollow;
-  $('#effect-nine-axis').title = inPhysics
+  const follow = $('#effect-nine-axis');
+  follow.disabled = inPhysics || !ready || !rig.mouseMap.size;
+  follow.title = inPhysics
     ? '物理页独立模拟 physics.json 输入，鼠标 2DOF 随动已禁用'
-    : '启用当前鼠标绑定。未指定时，九轴预设会直绑多组模型参数用于组合调试';
+    : rig.mouseMap.size ? '启停随动，保留当前鼠标绑定' : '先到「模型参数」绑定 X/Y 或应用九轴预设';
   rig.syncMouseMapUI();
   if (previous.backend !== plan.backend || previous.colorLayers !== plan.colorLayers) {
     layers.onPreviewModeChanged();
@@ -854,10 +854,7 @@ $('#effect-shadows').onchange = e => {
   if (rig.active) requestStudioDraw();
   layers.render();
 };
-$('#effect-nine-axis').onchange = e => {
-  if (e.target.checked && !rig.mouseMap.size) rig.applyNineAxisMousePreset();
-  else rig.setCustomMouseFollow(e.target.checked);
-};
+$('#effect-nine-axis').onchange = e => rig.setCustomMouseFollow(e.target.checked);
 $('#effect-lighting').onchange = e => {
   state.lightingEnabled = e.target.checked;
   if (!state.lightingEnabled) selectTool('move');

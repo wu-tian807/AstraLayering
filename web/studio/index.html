@@ -282,7 +282,10 @@
           </div>
         </div>
         <div id="rig-workspace" role="tabpanel" aria-labelledby="rig-tab" hidden>
-          <div class="panel-heading"><h2>模型参数</h2><button id="rig-pose-reset" class="text-button" type="button" disabled>归零</button></div>
+          <div class="panel-heading">
+            <h2>模型参数</h2>
+            <button id="rig-pose-reset" class="text-button" type="button" title="恢复参数默认值并暂停鼠标随动，保留绑定" disabled>重置参数</button>
+          </div>
           <section class="panel">
             <p id="rig-status" class="muted" role="status">打开含 Cubism v3 模型数据的项目后预览</p>
             <p id="rig-meta" class="muted"></p>
@@ -293,13 +296,13 @@
               <div class="rig-mouse-actions" id="rig-triggers"></div>
             </section>
             <section class="panel">
+              <div class="rig-mouse-actions">
+                <button id="rig-mouse-preset-nine-axis" type="button" title="替换当前绑定，启用头部、身体、视线和身体位置 X/Y 随动">应用九轴预设</button>
+                <button id="rig-mouse-clear" type="button" title="移除模型参数和面捕信号的鼠标绑定，保留手调参数" disabled>清除鼠标绑定</button>
+              </div>
               <details id="rig-mouse-map-bar" class="rig-category">
                 <summary>鼠标 2DOF <span id="rig-mouse-summary" class="muted"></span></summary>
-                <p class="muted">九轴预设用于组合调试。点 X 或 Y 依次绑定、反向、取消。直绑用模型范围且优先，面捕信号用 VTuber 设置。</p>
-                <div class="rig-mouse-actions">
-                  <button id="rig-mouse-preset-nine-axis" type="button" title="直绑可用的头部、身体、视线和身体位置 X/Y，可逐项调整">九轴预设</button>
-                  <button id="rig-mouse-clear" type="button" disabled>清空绑定</button>
-                </div>
+                <p class="muted">点 X 或 Y 依次绑定、反向、取消。左栏开关控制随动。直绑用模型范围且优先，面捕信号用 VTuber 设置。</p>
                 <div id="rig-body-flips" class="rig-mouse-actions" hidden>
                   <button id="rig-body-x-flip" type="button" aria-pressed="false">身体 X 正绑</button>
                   <button id="rig-body-z-flip" type="button" aria-pressed="false">身体 Z 正绑</button>

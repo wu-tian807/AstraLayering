@@ -216,11 +216,7 @@ export class RigPanel {
     this.signalBindings.clear();
     this.mouseMap.clear();
     this.mouseMappers = new Map();
-    this.mousePoint = null;
-    this.customMouseFollow = false;
-    this.customMouseParams = null;
-    this.customMouseTarget = null;
-    this.customMouseLastTime = undefined;
+    this.pauseMouseFollow();
     this.lastFrame = null;
     this.lastEvalEvaluator = null;
     this.lastEvalHidden = false;
@@ -907,8 +903,8 @@ export class RigPanel {
       }
     }
     this.mouseMap = this.resolveMouseMap(this.signalBindings, this.paramBindings);
+    if (!this.mouseMap.size) return this.pauseMouseFollow();
     this.liveSignals.clear();
-    if (!this.mouseMap.size) this.customMouseFollow = false;
     this.customMouseTarget = null;
     this.customMouseLastTime = undefined;
     if (this.customMouseFollow && this.mousePoint) this.updateMouseTarget(this.mousePoint);
@@ -1005,17 +1001,20 @@ export class RigPanel {
     this.requestDraw?.();
   }
 
+  pauseMouseFollow() {
+    this.customMouseFollow = false;
+    this.mousePoint = null;
+    this.liveSignals.clear();
+    this.customMouseParams = null;
+    this.customMouseTarget = null;
+    this.customMouseLastTime = undefined;
+  }
+
   setCustomMouseFollow(enabled) {
     const next = !!(enabled && this.mouseMap.size > 0 && this.snapshot);
     if (this.customMouseFollow === next) return;
-    this.customMouseFollow = next;
-    if (!next) {
-      this.mousePoint = null;
-      this.liveSignals.clear();
-      this.customMouseParams = null;
-      this.customMouseTarget = null;
-      this.customMouseLastTime = undefined;
-    }
+    if (next) this.customMouseFollow = true;
+    else this.pauseMouseFollow();
     this.syncMouseMapUI();
     this.syncControlValues();
     this.toolbarChanged?.();
@@ -1025,7 +1024,7 @@ export class RigPanel {
   clearMouseMap() {
     this.paramBindings.clear();
     this.signalBindings.clear();
-    this.mousePoint = null;
+    this.bodyFlips.clear();
     this.rebuildMouseMap();
     this.syncMouseMapUI();
     this.syncControlValues();
@@ -1075,11 +1074,11 @@ export class RigPanel {
     const preset = $('#rig-mouse-preset-nine-axis');
     if (preset) preset.disabled = !this.nineAxisPresetEntries().size;
     const clear = $('#rig-mouse-clear');
-    if (clear) clear.disabled = this.mouseMap.size === 0;
+    if (clear) clear.disabled = !this.mouseMap.size && !this.bodyFlips.size;
     const summary = $('#rig-mouse-summary');
     if (summary) {
-      const mode = this.customMouseFollow ? '随动中' : '待机';
-      summary.textContent = `${mode} · X ${xCount} / Y ${yCount}`;
+      const mode = this.customMouseFollow ? '随动中' : '已暂停';
+      summary.textContent = !this.mouseMap.size ? '未绑定' : `${mode} · X ${xCount} / Y ${yCount}`;
     }
   }
 
@@ -1160,12 +1159,8 @@ export class RigPanel {
 
   resetPose() {
     if (!this.snapshot) return;
-    this.customMouseParams = null;
-    this.customMouseTarget = null;
-    this.customMouseLastTime = undefined;
-    this.mousePoint = null;
+    this.pauseMouseFollow();
     this.trialSignals.clear();
-    this.liveSignals.clear();
     for (const spec of this.snapshot.parameters.parameters) {
       this.baseParams[spec.id] = spec.default;
     }
@@ -1321,7 +1316,7 @@ export class RigPanel {
     }
     const resetBtn = this.resetBtn;
     if (resetBtn) {
-      const disabled = !this.hasPose && !this.trialSignals.size;
+      const disabled = !this.customMouseFollow && !this.trialSignals.size && !this.hasPose;
       if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
     }
   }

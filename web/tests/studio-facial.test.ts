@@ -119,7 +119,8 @@ test('Studio model parameters combine editable face controls with the tracked he
 
   // Include gaze on both axes even though the fixture only maps EyeLeftX.
   const stageBox = (await page.locator('#stage').boundingBox())!;
-  if (!(await page.isChecked('#effect-nine-axis'))) await page.click('#effect-nine-axis');
+  assert.ok(await page.isDisabled('#effect-nine-axis'));
+  await page.click('#rig-mouse-preset-nine-axis');
   for (const axis of ['x', 'y']) {
     const gaze = face.locator('[data-mouse-param="ParamEyeBall' + axis.toUpperCase() + '"][data-mouse-axis="' + axis + '"]');
     assert.equal(await gaze.getAttribute('aria-pressed'), 'true');
@@ -142,6 +143,9 @@ test('Studio model parameters combine editable face controls with the tracked he
       && Math.abs(params.ParamAngleX - expectedX) < 1e-3;
   }, trackedAngleX);
   await page.locator('#rig-pose-reset').click();
+  assert.equal(await page.isChecked('#effect-nine-axis'), false);
+  assert.ok(await page.isEnabled('#effect-nine-axis'));
+  await page.mouse.move(width - x, height - y, { steps: 3 });
   await page.waitForFunction(() => {
     const params = (window as any).studioDiagnostics().rig.params;
     return params.ParamMouthOpenY === 0 && params.ParamMouthForm === 0 && params.ParamEyeBallX === 0
