@@ -1,5 +1,8 @@
 import { buildParameterCatalog, clampParameter, POSE_AXES } from '../parameter-catalog.js';
-import { isTrackingPointer, pointerSignal } from './nine-axis-follow.js';
+import {
+  DEFAULT_MOUSE_SMOOTHING, controllable, directMouseTarget, isTrackingPointer, mouseDeltaSeconds,
+  nineAxisPresetEntries, pointerSignal, poseInput, smoothMouseValue,
+} from './nine-axis-follow.js';
 import { vtuberEditor } from './vtuber-panel.js';
 import { createMotionPlayer, validateMotion3Document, createVTubeMapper, evaluateVTubeMapping, createPaintEvaluator, validateDeformerTree, validateFormGroup, validateParameters } from './deformer/index.js';
 import { createShadowVisibility } from './deformer/shadow-visibility.js';
@@ -119,7 +122,7 @@ export class RigPanel {
     this.customMouseParams = null;
     this.customMouseTarget = null;
     this.customMouseLastTime = undefined;
-    this.customMouseSmoothing = 15;
+    this.customMouseSmoothing = DEFAULT_MOUSE_SMOOTHING;
     this.customMouseSensitivity = 1;
     this.lastFrame = null;
     this.lastEvalEvaluator = null;
@@ -178,7 +181,7 @@ export class RigPanel {
     $('#rig-body-z-flip')?.addEventListener('click', () => this.toggleBodyFlip('Z'), { signal });
     $('#rig-mouse-smoothing')?.addEventListener('input', event => {
       const value = event.target.valueAsNumber;
-      this.customMouseSmoothing = Number.isFinite(value) ? value : 15;
+      this.customMouseSmoothing = Number.isFinite(value) ? value : DEFAULT_MOUSE_SMOOTHING;
       const out = $('#rig-mouse-smoothing-val');
       if (out) out.value = String(Math.round(this.customMouseSmoothing));
       event.target.style.setProperty('--fill', `${this.customMouseSmoothing}%`);
@@ -874,8 +877,7 @@ export class RigPanel {
   }
 
   isInput(id) {
-    const entry = this.catalog?.byId.get(id);
-    return !!entry && !entry.reason;
+    return controllable(this.catalog, id);
   }
 
   // Expand signals first. A direct binding replaces only its own target and
@@ -910,13 +912,8 @@ export class RigPanel {
     if (this.customMouseFollow && this.mousePoint) this.updateMouseTarget(this.mousePoint);
   }
 
-  poseInput({ id, driver }) {
-    if (this.isInput(driver)) return driver;
-    return this.isInput(id) ? id : null;
-  }
-
   bodyParamId(axis) {
-    return this.poseInput(POSE_AXES.body[axis]);
+    return poseInput(this.catalog, POSE_AXES.body[axis]);
   }
 
   mouseInverted(id, entry) {
@@ -960,21 +957,6 @@ export class RigPanel {
     }
   }
 
-  nineAxisPresetEntries() {
-    const entries = new Map();
-    for (const axis of ['X', 'Y']) {
-      const inputs = [
-        this.poseInput(POSE_AXES.head[axis]),
-        this.bodyParamId(axis),
-        this.poseInput(POSE_AXES.position['Pos' + axis]),
-      ];
-      const gaze = 'ParamEyeBall' + axis;
-      if (this.isInput(gaze)) inputs.push(gaze);
-      for (const id of inputs) if (id) entries.set(id, { axis: axis.toLowerCase() });
-    }
-    return entries;
-  }
-
   toggleMouseAxis(kind, id, axis) {
     const bindings = kind === 'signal' ? this.signalBindings : this.paramBindings;
     const current = bindings.get(id);
@@ -991,7 +973,7 @@ export class RigPanel {
   applyNineAxisMousePreset() {
     if (!this.snapshot) return;
     this.signalBindings.clear();
-    this.paramBindings = this.nineAxisPresetEntries();
+    this.paramBindings = nineAxisPresetEntries(this.catalog);
     this.mousePoint = null;
     this.rebuildMouseMap();
     this.customMouseFollow = this.mouseMap.size > 0;
@@ -1072,7 +1054,7 @@ export class RigPanel {
     }
     this.syncBodyFlipUI();
     const preset = $('#rig-mouse-preset-nine-axis');
-    if (preset) preset.disabled = !this.nineAxisPresetEntries().size;
+    if (preset) preset.disabled = !nineAxisPresetEntries(this.catalog).size;
     const clear = $('#rig-mouse-clear');
     if (clear) clear.disabled = !this.mouseMap.size && !this.bodyFlips.size;
     const summary = $('#rig-mouse-summary');
@@ -1109,9 +1091,9 @@ export class RigPanel {
       if (signal) {
         target[id] = this.liveSignals.get(signal);
       } else {
-        const { min, max, default: rest } = this.catalog.byId.get(id).spec;
+        const { spec } = this.catalog.byId.get(id);
         const t = point[axis] * (this.mouseInverted(id, binding) ? -1 : 1);
-        target[id] = t >= 0 ? rest + t * (max - rest) : rest + t * (rest - min);
+        target[id] = directMouseTarget(spec, t);
       }
     }
     this.customMouseTarget = target;
@@ -1120,7 +1102,7 @@ export class RigPanel {
 
   tickCustomMouse(now) {
     if (!this.customMousePending) return false;
-    const dt = this.customMouseLastTime === undefined ? 1 / 60 : Math.min(0.1, Math.max(0.001, (now - this.customMouseLastTime) / 1000));
+    const dt = mouseDeltaSeconds(now, this.customMouseLastTime);
     this.customMouseLastTime = now;
     const prev = this.customMouseParams ?? {};
     const next = {};
@@ -1136,8 +1118,7 @@ export class RigPanel {
         // Only explicitly bound signals use VTube ranges, clamps and smoothing.
         value = this.mouseMappers.get(setting).map({ [setting.Input]: target }, { dt })[id];
       } else {
-        const alpha = this.customMouseSmoothing ? -Math.expm1(-dt / (this.customMouseSmoothing / 240)) : 1;
-        value = Math.abs(target - current) < (spec.max - spec.min) * 1e-4 ? target : current + (target - current) * alpha;
+        value = smoothMouseValue(spec, current, target, dt, this.customMouseSmoothing);
       }
       // Signal reversal has already happened before mapping. Body flips are per target.
       if (setting && this.mouseInverted(id)) {
