@@ -9,7 +9,7 @@ import { loadWorkflowEnvironment } from '../harness/environment.ts';
 import { nodeExecutables } from '../../part-layering/tests/node-executables.ts';
 import { fakeDebug } from './fake-codex.ts';
 
-test('Codex isolates profiles and grants only video reading to rig previews on start and resume', { timeout: 10_000 }, async t => {
+test('Codex isolates profiles and grants only video reading with or without preview tools on start and resume', { timeout: 10_000 }, async t => {
   nodeExecutables(t);
   const root = await mkdtemp(join(tmpdir(), 'codex-profile-wire-')); t.after(() => rm(root, { recursive: true, force: true }));
   const native = join(root, 'native'), capture = join(root, 'launches.jsonl'), executable = join(root, 'codex.mjs');
@@ -46,21 +46,21 @@ for await(const line of createInterface({input:process.stdin})){
 `, { mode: 0o700 });
   const environment = loadWorkflowEnvironment({ CODEX_HOME: native }, root);
   const options = { environment, codexPathOverride: executable, cwd: root, logDirectory: join(root, 'agents'),
-    configOverrides: ['apps.personal.enabled=true'],
+    configOverrides: ['apps.personal.enabled=true', 'features.apps=false'],
     config: { model_provider: 'fixture', model_providers: { fixture: { name: 'Fixture', base_url: 'https://fixture.invalid/v1', wire_api: 'responses' } },
       apps: { personal: { enabled: true } }, 'apps._default.enabled': true,
-      features: { apps: true, plugins: true, hooks: true, memories: true }, project_doc_max_bytes: 9999, 'skills.include_instructions': true } };
+      features: { apps: false, plugins: true, hooks: true, memories: true }, project_doc_max_bytes: 9999, 'skills.include_instructions': true } };
   const task = { name: 'profile', cwd: root, outputDirectory: 'step', prompt: 'formal workflow task' };
   const preview = { ...task, tools: [{ name: 'view_rig', description: 'preview', inputSchema: { type: 'object' },
     async execute() { return { success: true, contentItems: [] }; } }] };
   const first = createFunctionToolSession(options);
   let id: string;
-  try { id = (await first.run(preview, t.signal)).threadId!; } finally { await first.close(); }
+  try { id = (await first.run(task, t.signal)).threadId!; } finally { await first.close(); }
   const resumed = createFunctionToolSession(options, id);
-  try { assert.equal((await resumed.run(preview, t.signal)).threadId, id); } finally { await resumed.close(); }
+  try { assert.equal((await resumed.run(task, t.signal)).threadId, id); } finally { await resumed.close(); }
   assert.match(JSON.parse(await readFile(join(root, 'agents/sessions.json'), 'utf8'))[id].rollout, /saved-thread/);
   const fresh = createFunctionToolSession(options);
-  try { await fresh.run(task, t.signal); } finally { await fresh.close(); }
+  try { await fresh.run(preview, t.signal); } finally { await fresh.close(); }
   const launches = (await readFile(capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   const servers = launches.filter(row => row.args?.[0] === 'app-server');
   assert.equal(servers.length, 3);
@@ -73,19 +73,18 @@ for await(const line of createInterface({input:process.stdin})){
   for (const [index, row] of threads.entries()) {
     assert.equal(row.config.project_doc_max_bytes, 0); assert.equal(row.config['skills.include_instructions'], false);
     for (const key of ['plugins', 'hooks', 'memories']) assert.equal(row.config['features.' + key], false);
-    const enabled = index < 2;
-    const expected = enabled ? {
+    const expected = {
       _default: { enabled: false },
       connector_openai_video_tool: { enabled: true, default_tools_enabled: false,
         tools: { get_metadata: { enabled: true }, video_view: { enabled: true } } },
-    } : undefined;
+    };
     const args = servers[index].args.filter((arg: string) => /^(apps\.|features\.)/.test(arg));
     const entries = Object.entries(row.config).filter(([key]) => key.startsWith('apps.') || key.startsWith('features.'));
     const fromThread = entries.map(([key, value]) => key + '=' + JSON.stringify(value));
     for (const source of [await readFile(join(row.profile, 'config.toml'), 'utf8'), args.join('\n'), fromThread.join('\n')]) {
       // Compare the same JSON values as the app-server wire protocol, without TOML table prototypes.
       const config = JSON.parse(JSON.stringify(parseToml(source)));
-      assert.equal(config.features.apps, enabled);
+      assert.equal(config.features.apps, true);
       assert.equal(config.features.plugins, false);
       assert.deepEqual(config.apps, expected);
     }

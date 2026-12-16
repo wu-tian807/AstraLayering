@@ -67,6 +67,8 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
 
+所有 Codex 制作会话都允许使用官方 Video Understanding 的 `get_metadata` 和 `video_view`，与步骤注册的工具无关。配置文件、CLI 启动、新建和恢复线程共用同一份授权，其他应用和个人插件保持关闭。实际可用性取决于当前账号和连接，读取本地视频可能上传文件。
+
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 
 若提交仍遇到 `ActiveTurnOutputSchemaMismatch`，重新查询活动回合、中断后立即重试一次；仍不能安全恢复时，由共享的有界会话替换机制保留记录与产物新建 thread，不占用网络退避次数。
@@ -168,8 +170,6 @@ Raster reviewer 每次新建独立会话。配置切换 harness 时，新会话�
 
 前端按工作区实际目录分组过程文件，最新 KRA 预览包含工作区保存的工程。报告引用的工作区图片随报告发布到步骤目录，链接一并更新；没有被报告引用的图片继续作为中间产物。旧任务搬迁必须先确认制作已完成并持有任务锁。
 ## 物理数据
-
-注册了 `view_rig` 的 Codex 会话只为官方 Video Understanding 开放 `get_metadata` 和 `video_view`。读取本地视频可能上传预览文件。独立配置目录、CLI 启动与线程恢复使用同一组授权，个人插件、其他应用保持关闭。能否读取视频取决于当前账号和连接提供的工具。图集与视频路径仍由渲染工具直接返回。
 
 [inspect_rig](../knowledge/shared/tools/inspect_rig/description.md) 查询原始图层和蒙版。[inspect_paramaters](../knowledge/shared/tools/inspect_paramaters/description.md) 与工作台共用可调输入目录，按需返回模型绑定和关键形结构。[view_rig](../knowledge/shared/tools/view_rig/description.md) 统一显示姿势与运动。独立姿势分别求稳，连续片段先映射后求解，使用同一条 WebGL 渲染序列生成按时间排列的图集和原速视频，保留末键之后的余韵。
 

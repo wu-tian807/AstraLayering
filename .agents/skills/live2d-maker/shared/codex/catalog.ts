@@ -19,13 +19,13 @@ export function flattenConfig(value: Record<string, unknown>, prefix = '', resul
   }
   return result;
 }
-export function catalogConfigArgs(options: CodexOptions, policy = productionCodexConfig): string[] {
+export function catalogConfigArgs(options: CodexOptions): string[] {
   const connection = Object.entries(flattenConfig(options.config ?? {}))
     .filter(([key]) => key === 'model_provider' || key === 'openai_base_url' || key.startsWith('model_providers.'))
     .map(([key, value]) => `${key}=${JSON.stringify(value)}`);
   const overrides = (options.configOverrides ?? []).filter(arg => !isAppSetting(arg.split('=', 1)[0]));
   return ['features.code_mode=false', 'features.code_mode_only=false', ...overrides, ...connection,
-    ...Object.entries(policy).map(([key, value]) => `${key}=${JSON.stringify(value)}`)].flatMap(config => ['-c', config]);
+    ...Object.entries(productionCodexConfig).map(([key, value]) => `${key}=${JSON.stringify(value)}`)].flatMap(config => ['-c', config]);
 }
 export async function catalogSignature(executable: Executable, options: CodexOptions): Promise<{ signature: string; dynamic: boolean }> {
   const auth = await codexAuthenticationSource(options.env ?? process.env);

@@ -11,7 +11,13 @@ export const productionCodexConfig = {
   project_root_markers: ['.astra-layering-workspace-root'],
   'skills.include_instructions': false,
   'skills.bundled.enabled': false,
-  'features.apps': false,
+  // Video reading is available independently of the workflow's dynamic tools.
+  'features.apps': true,
+  'apps._default.enabled': false,
+  'apps.connector_openai_video_tool.enabled': true,
+  'apps.connector_openai_video_tool.default_tools_enabled': false,
+  'apps.connector_openai_video_tool.tools.get_metadata.enabled': true,
+  'apps.connector_openai_video_tool.tools.video_view.enabled': true,
   'features.plugins': false,
   'features.hooks': false,
   'features.codex_hooks': false,
@@ -19,24 +25,9 @@ export const productionCodexConfig = {
   'features.goals': false,
 };
 
-// The Codex app connector is independent of user-installed plugins. Grant
-// just the two read operations to sessions that can render motion previews.
-export function productionConfigForTools(tools: ReadonlyMap<string, unknown>) {
-  if (!tools.has('view_rig')) return productionCodexConfig;
-  return {
-    ...productionCodexConfig,
-    'features.apps': true,
-    'apps._default.enabled': false,
-    'apps.connector_openai_video_tool.enabled': true,
-    'apps.connector_openai_video_tool.default_tools_enabled': false,
-    'apps.connector_openai_video_tool.tools.get_metadata.enabled': true,
-    'apps.connector_openai_video_tool.tools.video_view.enabled': true,
-  };
-}
-
 // Exclude explicit app grants from caller overrides as well as profile imports.
 export function isAppSetting(key: string) {
-  return /^apps(?:\.|$)/.test(key.replace(/['"\s]/g, ''));
+  return /^(?:apps(?:\.|$)|features\.apps$)/.test(key.replace(/['"\s]/g, ''));
 }
 
 export async function prepareCodexWorkspace(workspace: string): Promise<void> {
@@ -113,7 +104,7 @@ export async function verifyCodexSubscriptionProvider(
   }
 }
 
-export async function codexSessionEnvironment(data: string, source: NodeJS.ProcessEnv, policy = productionCodexConfig): Promise<NodeJS.ProcessEnv> {
+export async function codexSessionEnvironment(data: string, source: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
   const directory = join(data, 'codex');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (relative(await realpath(data), await realpath(directory)) !== 'codex') throw Error('Codex 配置目录不能指向会话数据目录外的路径');
@@ -128,7 +119,7 @@ export async function codexSessionEnvironment(data: string, source: NodeJS.Proce
   // plugins and unrelated provider profiles out of this private CODEX_HOME.
   const config = join(directory, 'config.toml');
   await writeFile(config,
-    'cli_auth_credentials_store = "file"\n' + Object.entries(policy).map(([key, value]) => `${key} = ${JSON.stringify(value)}\n`).join('') +
+    'cli_auth_credentials_store = "file"\n' + Object.entries(productionCodexConfig).map(([key, value]) => `${key} = ${JSON.stringify(value)}\n`).join('') +
       (providerConfig ? `\n${providerConfig}` : ''), { mode: 0o600 });
   await chmod(config, 0o600);
   return { ...source, CODEX_HOME: directory };
