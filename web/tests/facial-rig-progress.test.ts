@@ -9,7 +9,7 @@ test('五官进度按步骤标记与验证警告生成只读卡片状态', async
   const root = await mkdtemp(join(tmpdir(), 'facial-progress-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const mouth = join(root, 'facial-rig/step03_mouth');
-  const eyes = join(root, 'facial-rig/step92_legacy-eyes');
+  const eyes = join(root, 'facial-rig/step06_eyes');
   await mkdir(mouth, { recursive: true });
   await mkdir(eyes, { recursive: true });
   await writeFile(join(mouth, 'parameters.json'), '{}\n');
@@ -24,17 +24,17 @@ test('五官进度按步骤标记与验证警告生成只读卡片状态', async
 
   const files = new Set([
     'facial-rig/step03_mouth/parameters.json', 'facial-rig/step03_mouth/deformers.json',
-    'facial-rig/step92_legacy-eyes/parameters.json', 'facial-rig/step92_legacy-eyes/deformers.json',
-    'facial-rig/step92_legacy-eyes/validation.json',
+    'facial-rig/step06_eyes/parameters.json', 'facial-rig/step06_eyes/deformers.json',
+    'facial-rig/step06_eyes/validation.json',
   ]);
   const errors: string[] = [];
   const progress = await facialRigProgress(root, files, errors);
 
   assert.equal(progress.id, 'facial-rig');
   assert.equal(progress.states.step03_mouth, 'done');
-  assert.equal(progress.states['step92_legacy-eyes'], 'running');
-  assert.equal(progress.products['step92_legacy-eyes'], true);
-  assert.equal(progress.messages['step92_legacy-eyes'], '组合偏差 1.2 px');
+  assert.equal(progress.states.step06_eyes, 'running');
+  assert.equal(progress.products.step06_eyes, true);
+  assert.equal(progress.messages.step06_eyes, '组合偏差 1.2 px');
   assert.deepEqual(progress.steps, []);
   assert.deepEqual(errors, []);
 });

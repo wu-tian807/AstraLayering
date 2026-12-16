@@ -3,10 +3,8 @@ import { join, posix } from 'node:path';
 import { equalJson, resolveGroup, validateSnapshot } from '../shared/deformer/mutate.js';
 import { inheritExpressions, inheritMotions, loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
-import { facialBindingsForStage, facialMouthRest, type FacialRigStage } from '../shared/facial-rig.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
 import { facialArtworkSource, facialCleanOverlaysSource, facialSource, readFacialSnapshot, stepContentVersion } from './preparation.ts';
-import { facialEditScope } from './scope.ts';
 
 type Inheritance = { version: string; artwork?: string; artworkVersion?: string };
 
@@ -37,12 +35,9 @@ function applyChanges<T>(old: Record<string, T>, draft: Record<string, T>, upstr
   return result;
 }
 
-function mergeAuthored(old: StepSnapshot, draft: StepSnapshot, upstream: StepSnapshot, stage: FacialRigStage,
-  layers: ReadonlySet<string>) {
-  const plans = facialBindingsForStage(stage, facialMouthRest(old));
-  facialEditScope(old, plans, layers).assertEdit(draft);
+function mergeAuthored(old: StepSnapshot, draft: StepSnapshot, upstream: StepSnapshot, writableForms: readonly string[]) {
   const forms = new Map(upstream.forms);
-  for (const source of new Set(plans.map(plan => plan.source))) {
+  for (const source of new Set(writableForms)) {
     const group = resolveGroup(upstream.forms, source);
     const poses = applyChanges(resolveGroup(old.forms, source).poses, resolveGroup(draft.forms, source).poses, group.poses, source);
     for (const [key, candidate] of forms) if (candidate === group) forms.set(key, { ...group, poses });
@@ -56,17 +51,15 @@ function mergeAuthored(old: StepSnapshot, draft: StepSnapshot, upstream: StepSna
     upstream.deformers.layerOverrides ?? {}, 'layerOverrides');
   const deformers = applyChanges(byId(old.deformers.deformers), byId(draft.deformers.deformers),
     byId(upstream.deformers.deformers), 'deformers');
-  const result = validateSnapshot({ ...upstream, forms,
+  return validateSnapshot({ ...upstream, forms,
     parameters: { ...upstream.parameters, bindings: Object.values(bindings), parameters: Object.values(parameters) },
     deformers: { ...upstream.deformers, deformers: Object.values(deformers), layerOverrides },
   });
-  facialEditScope(upstream, plans, layers).assertEdit(result);
-  return result;
 }
 
 /** Keep a content-addressed copy of the input so a stale draft can be reconciled against its actual predecessor. */
 export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, previousStep: string,
-  stage?: FacialRigStage, candidates: ReadonlySet<string> = new Set(), baselineOwner = stepDir,
+  writableForms?: readonly string[], baselineOwner = stepDir,
   materials?: Pick<StepSnapshot, 'layers' | 'canvas'>,
   seed?: (snapshot: StepSnapshot) => StepSnapshot) {
   const stepId = posix.basename(baselineOwner);
@@ -93,8 +86,7 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
   const artwork = source?.document ?? document;
   const pendingPath = join(taskRoot, stepDir, 'inheritance.pending.json');
   const receiptPath = join(taskRoot, stepDir, 'inheritance.json');
-  // The verification step has no authored draft to merge or recover.
-  if (!stage) {
+  if (!writableForms?.length) {
     await save(stepDir, upstream);
     await writeAtomic(receiptPath, JSON.stringify({ version, artwork, artworkVersion: source?.artworkVersion }) + '\n');
     return { upstream, draft: upstream, changed: true };
@@ -130,17 +122,15 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
     return { upstream, draft, changed: !!pending };
   }
   let merged = upstream;
-  if (draft && stage) {
+  if (draft) {
     if (artworkChanged) throw Error('五官源画稿改变，请核对对应阶段的关键形后重试。');
     if (record) {
-      merged = mergeAuthored(await load(baselinePath(record.version)), draft, upstream, stage, candidates);
+      merged = mergeAuthored(await load(baselinePath(record.version)), draft, upstream, writableForms);
     } else {
-      // Legacy stages have no stored predecessor. Keep only drafts that can be checked against today's input.
-      facialEditScope(upstream, facialBindingsForStage(stage), candidates).assertEdit(draft);
       merged = draft;
     }
   }
-  if (stage) await save(baselinePath(version), upstream);
+  await save(baselinePath(version), upstream);
   const receipt = JSON.stringify({ version, artwork, artworkVersion: source?.artworkVersion }) + '\n';
   if (record) {
     await save(staged(version), merged);

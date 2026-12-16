@@ -4,14 +4,9 @@ const facialPreviewLabels = {
   step03_mouth: { initial: '4×4 口型与开合', transition: '口型过渡' },
   step04_brows: { initial: '六轴眉形对照' },
   step06_eyes: { initial: '睁闭与睫毛弧线', smile: '笑眼二维', gaze: '视线与组合' },
-  'step92_legacy-eyes': { initial: '左眼开合', right: '右眼开合', gaze: '视线与组合' },
-  'step94_legacy-smile': { initial: '笑眼与表情组合' },
-  'step95_legacy-verify': { initial: '五官总览' },
-  step04_eyes: { initial: '左眼开合', right: '右眼开合', gaze: '视线与组合' },
-  step06_mouth: { initial: '口型与开合', transition: '口型过渡' },
-  step08_verify: { initial: '五官总览' },
-  step02_eyes: { initial: '左眼开合', right: '右眼开合', gaze: '视线与组合' },
-  step06_verify: { initial: '五官总览' },
+  'step07_eye-physics': { initial: '眼睑与睫毛物理', inner: '眼内果冻与光效' },
+  'step08_facial-vtube': { initial: '五官面捕映射' },
+  step09_expressions: { initial: '12 项基础表情' },
 };
 
 // Each review is saved by revision. Keep older versions in process files and

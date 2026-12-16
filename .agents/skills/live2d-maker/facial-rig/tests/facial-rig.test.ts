@@ -3,37 +3,17 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { insertKeyform, resolveGroup, validateSnapshot } from '../../shared/deformer/mutate.js';
+import { resolveGroup, validateSnapshot } from '../../shared/deformer/mutate.js';
 import { parseKraCatalog } from '../../shared/deformer/materials.ts';
 import { saveStepSnapshot } from '../../shared/deformer/snapshot.js';
 import { contourKra } from '../../shared/tests/contour-fixture.ts';
 import { initialAngleSnapshot } from '../../nine-axis/angles-step.ts';
 import type { DeformerTreeDocument, KraLayerSnapshot, NodePoseForm, StepSnapshot, Vec2 } from '../../shared/deformer/types.js';
 import {
-  assertFacialContract, facialBindingPlans, facialBindingsForStage, facialParameterSpecs, facialStageScope,
-  seedFacialMouth, seedFacialRig,
+  facialBindingsForStage, seedFacialBrows, seedFacialEyes, seedFacialMouth,
 } from '../../shared/facial-rig.ts';
 import { facialCandidates } from '../preparation.ts';
-import { prepareMouthKeys } from '../params.ts';
-import { facialEditScope } from '../scope.ts';
 import { inheritSnapshot } from '../run.ts';
-import { facialTracking, verifyFacialRig } from '../verify.ts';
-import { evaluateVTubeMapping } from '../../shared/deformer/vtube.js';
-
-test('tracking preserves existing settings and maps independent eyes, gaze, brows and smile', () => {
-  const snapshot = seedFacialRig(baseSnapshot(), 0.5);
-  const custom = { Input: 'CustomEye', OutputLive2D: 'ParamEyeLOpen', InputRangeLower: 0,
-    InputRangeUpper: 1, OutputRangeLower: 0, OutputRangeUpper: 1 };
-  snapshot.vtube = { ParameterSettings: [custom] };
-  const mapped = facialTracking(snapshot);
-  assert.deepEqual(facialTracking({ ...snapshot, vtube: mapped }), mapped);
-  assert.deepEqual(snapshot.vtube.ParameterSettings, [custom]);
-  assert.deepEqual(evaluateVTubeMapping(mapped, { CustomEye: 0.25, EyeOpenRight: 1, EyeLeftX: -0.6,
-    BrowRightY: 0.5, MouthOpen: 0, MouthSmile: 0.8 }, { parameterDoc: snapshot.parameters }), {
-    ParamEyeLOpen: 0.25, ParamEyeROpen: 1, ParamEyeBallX: -0.6, ParamBrowRY: 0,
-    ParamMouthOpenY: 0, ParamMouthForm: 0.8, ParamEyeLSmile: 0.8, ParamEyeRSmile: 0.8,
-  });
-});
 
 /** 构造一个只包含原生图层的空快照。 */
 function baseSnapshot(): StepSnapshot {
@@ -71,108 +51,39 @@ function mesh(bbox: [number, number, number, number], corner: Partial<Record<'tl
   return { cols: 1, rows: 1, points: points.flat() };
 }
 
-/** 在指定 form group 的姿势上写入一个目标。 */
-function author(snapshot: StepSnapshot, source: string, pose: string, target: string, form: NodePoseForm): StepSnapshot {
-  const group = resolveGroup(snapshot.forms, source);
-  const poses = { ...group.poses, [pose]: { ...(group.poses[pose] ?? {}), [target]: form } };
-  const forms = new Map(snapshot.forms).set(source, { ...group, poses });
-  return validateSnapshot({ ...snapshot, forms });
-}
+test('嘴部 4×4 十六格按中性开合铺设且幂等', () => {
+  const closedRest = seedFacialMouth(baseSnapshot(), 0);
+  const [mouth0] = facialBindingsForStage('mouth', 0);
+  assert.equal(mouth0.poses.length, 15);
+  assert.equal(mouth0.keyforms['0,2'], 'rest');
+  assert.deepEqual(seedFacialMouth(closedRest), closedRest);
+  assert.deepEqual(closedRest.parameters.parameters.map(spec => spec.id), ['ParamMouthOpenY', 'ParamMouthForm']);
 
-test('准备步骤写入 14 个参数与完整空绑定，重复执行保持幂等', () => {
-  const seeded = seedFacialRig(baseSnapshot());
-  assert.equal(seeded.parameters.parameters.length, facialParameterSpecs.length);
-  assert.equal(seeded.parameters.bindings.length, facialBindingPlans.length);
-  assert.equal(seeded.forms.size, 6);
-  assert.deepEqual(seedFacialRig(seeded), seeded);
-  assert.doesNotThrow(() => assertFacialContract(seeded));
-  assert.deepEqual(verifyFacialRig(seeded, 'preparation').bindings, []);
+  const partedRest = seedFacialMouth(baseSnapshot(), 0.25);
+  const [mouthParted] = facialBindingsForStage('mouth', 0.25);
+  assert.equal(mouthParted.keyforms['1,2'], 'rest');
+  assert.equal(mouthParted.keyforms['0,2'], 'mouth-closed-neutral');
+  assert.deepEqual(seedFacialMouth(partedRest), partedRest);
+  assert.equal(partedRest.parameters.parameters.find(spec => spec.id === 'ParamMouthOpenY')?.default, 0.25);
 });
 
-test('未制作几何的绑定不能通过阶段验收', () => {
-  const seeded = seedFacialRig(baseSnapshot());
-  assert.throws(() => verifyFacialRig(seeded, 'eyes'), /缺少几何关键形/);
-});
+test('眉毛六轴与眼部六参种子函数幂等且互不干扰', () => {
+  const withMouth = seedFacialMouth(baseSnapshot(), 0);
+  const withBrows = seedFacialBrows(withMouth);
+  assert.deepEqual(seedFacialBrows(withBrows), withBrows);
+  assert.equal(withBrows.parameters.parameters.filter(spec => spec.id.startsWith('ParamBrow')).length, 6);
+  assert.equal(withBrows.parameters.bindings.some(binding => binding.id === 'mouth-shape'), true);
+  assert.equal(withBrows.forms.has('facial-brow-left'), true);
+  assert.equal(withBrows.forms.has('facial-brow-right'), true);
 
-test('眼部四个绑定制作后通过验收并记录位移', () => {
-  let snapshot = seedFacialRig(baseSnapshot());
-  snapshot = author(snapshot, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 12], tr: [0, 12] }));
-  snapshot = author(snapshot, 'facial-eye-right', 'eye-r-closed', 'eye-right', mesh([70, 10, 120, 60], { tl: [0, 12], tr: [0, 12] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-left', 'eye-left', mesh([10, 10, 60, 60], { tl: [-3, 0], bl: [-3, 0] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-right', 'eye-left', mesh([10, 10, 60, 60], { tl: [3, 0], bl: [3, 0] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-down', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 2], tr: [0, 2] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-up', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, -2], tr: [0, -2] }));
-  const report = verifyFacialRig(snapshot, 'eyes');
-  assert.equal(report.bindings.length, 4);
-  for (const binding of report.bindings) {
-    assert.equal(binding.authored.length, binding.poses.length);
-    for (const delta of Object.values(binding.effects)) assert.ok(delta > 1e-3, `${binding.id} 的位移过小`);
+  const withEyes = seedFacialEyes(withBrows);
+  assert.deepEqual(seedFacialEyes(withEyes), withEyes);
+  for (const id of ['ParamEyeLOpen', 'ParamEyeROpen', 'ParamEyeLSmile', 'ParamEyeRSmile', 'ParamEyeBallX', 'ParamEyeBallY']) {
+    assert.ok(withEyes.parameters.parameters.some(spec => spec.id === id), id);
   }
-});
-
-test('静止关键形被判为无有效形变', () => {
-  let snapshot = seedFacialRig(baseSnapshot());
-  snapshot = author(snapshot, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60]));
-  snapshot = author(snapshot, 'facial-eye-right', 'eye-r-closed', 'eye-right', mesh([70, 10, 120, 60], { tl: [0, 12] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-left', 'eye-left', mesh([10, 10, 60, 60], { tl: [-3, 0] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-right', 'eye-left', mesh([10, 10, 60, 60], { tl: [3, 0] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-down', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 2] }));
-  snapshot = author(snapshot, 'facial-eye-ball', 'eye-ball-up', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, -2] }));
-  assert.throws(() => verifyFacialRig(snapshot, 'eyes'), /没有可测量的形变/);
-});
-
-test('中间键修复半闭不透明度后仍需检查更接近闭合的眼口', () => {
-  const base = baseSnapshot();
-  const snapshot = seedFacialRig({ ...base, layers: base.layers.map(layer =>
-    layer.uuid === 'eye-left' ? { ...layer, name: 'eye_left/iris' } : layer) });
-  const closing = mesh([10, 10, 60, 60], { tl: [0, 12], tr: [0, 12] });
-  const scope = facialBindingsForStage('eyes').filter(plan => plan.id === 'eye-l-open');
-  const fade = author(snapshot, 'facial-eye-left', 'eye-l-closed', 'eye-left', { ...closing, opacity: 0 });
-  const middle = insertKeyform(fade, 'eye-l-open', 0, 0.5);
-  const half = resolveGroup(middle.forms, 'facial-eye-left').poses['eye-l-open_key_1']['eye-left'];
-  const halfOpaque = author(middle, 'facial-eye-left', 'eye-l-open_key_1', 'eye-left', { ...half, opacity: 1 });
-  assert.throws(() => verifyFacialRig(halfOpaque, 'eyes', scope), /0\.25.*淡出/);
-  assert.doesNotThrow(() => verifyFacialRig(author(snapshot, 'facial-eye-left', 'eye-l-closed', 'eye-left',
-    closing), 'eyes', scope));
-});
-
-test('嘴部 4×4 十六格齐全时通过，半透明藏牙/藏口腔会被拦截', () => {
-  let snapshot = seedFacialMouth(baseSnapshot());
-  const [mouth] = facialBindingsForStage('mouth', 0);
-  assert.equal(mouth.poses.length, 15);
-  assert.equal(mouth.keyforms['0,2'], 'rest');
-  const bbox: [number, number, number, number] = [40, 80, 110, 120];
-  for (const [i, pose] of mouth.poses.entries()) {
-    snapshot = author(snapshot, 'facial-mouth', pose, 'mouth', mesh(bbox, { bl: [0, -(2 + (i % 5))], br: [0, -(2 + (i % 5))] }));
-  }
-  const report = verifyFacialRig(snapshot, 'mouth');
-  assert.equal(report.bindings.length, 1);
-  assert.equal(report.bindings[0].authored.length, 15);
-  assert.deepEqual(report.diagnostics, []);
-
-  // 若某个姿势把口腔/牙齿调成半透明（0.4），验收必须拦截。
-  const faded = author(snapshot, 'facial-mouth', 'mouth-parted-neutral', 'mouth', { ...mesh(bbox, { bl: [0, -3] }), opacity: 0.4 });
-  assert.throws(() => verifyFacialRig(faded, 'mouth'), /半透明/);
-});
-
-test('已有口缝的原画保留中性开合，闭口另有形状', () => {
-  const neutral = 0.25;
-  let snapshot = seedFacialMouth(baseSnapshot(), neutral);
-  const [mouth] = facialBindingsForStage('mouth', neutral);
-  assert.equal(mouth.keyforms['1,2'], 'rest');
-  assert.equal(mouth.keyforms['0,2'], 'mouth-closed-neutral');
-  assert.deepEqual(seedFacialMouth(snapshot), snapshot);
-  for (const pose of mouth.poses) {
-    snapshot = author(snapshot, 'facial-mouth', pose, 'mouth', mesh([40, 80, 110, 120], { tl: [0, 3] }));
-  }
-  assert.ok(verifyFacialRig(snapshot, 'mouth').bindings[0].effects['mouth-closed-neutral'] > 1e-3);
-});
-
-test('契约被改写时拒绝验收', () => {
-  const seeded = structuredClone(seedFacialRig(baseSnapshot()));
-  const spec = seeded.parameters.parameters.find(item => item.id === 'ParamEyeLOpen')!;
-  spec.max = 2;
-  assert.throws(() => assertFacialContract(seeded), /范围被改写/);
+  assert.equal(withEyes.forms.has('facial-eye-left'), true);
+  assert.equal(withEyes.forms.has('facial-eye-right'), true);
+  assert.equal(withEyes.forms.has('facial-eye-ball'), true);
 });
 
 test('按图层路径归类五官候选', () => {
@@ -212,71 +123,6 @@ test('候选清单带出包围盒、父级变形器、裁切来源与网格密�
   assert.deepEqual(candidate.mesh, [4, 6]);
 });
 
-test('阶段写入范围只开放本阶段的 form 与参数', () => {
-  const seeded = seedFacialRig(baseSnapshot());
-  const eyes = facialStageScope(seeded, 'eyes');
-  assert.deepEqual([...eyes.writableForms].sort(), ['facial-eye-ball', 'facial-eye-left', 'facial-eye-right']);
-  assert.deepEqual([...eyes.allowedParameters].sort(), ['ParamEyeBallX', 'ParamEyeBallY', 'ParamEyeLOpen', 'ParamEyeROpen']);
-  assert.ok(eyes.protectedBindingIds.includes('brow-l-height'), '其他阶段绑定必须冻结');
-  assert.ok(!eyes.protectedBindingIds.includes('eye-l-open'));
-  assert.ok(eyes.protectedFormSources.includes('facial-mouth'));
-  assert.ok(!eyes.protectedFormSources.includes('facial-eye-left'));
-
-  const smile = facialStageScope(seeded, 'smile');
-  assert.deepEqual([...smile.allowedParameters].sort(), ['ParamEyeLSmile', 'ParamEyeRSmile']);
-  assert.ok(smile.protectedBindingIds.includes('eye-l-open'), '笑眼阶段不能改写开合绑定');
-  assert.deepEqual([...smile.writableForms].sort(), ['facial-eye-left', 'facial-eye-right']);
-});
-
-test('本轮没有候选时不能把动作写到其他部位，笑眼不能借中间键接管闭眼姿势', () => {
-  const base = seedFacialRig(baseSnapshot());
-  const right = facialBindingsForStage('eyes').filter(plan => plan.id === 'eye-r-open');
-  const wrong = author(base, 'facial-eye-right', 'eye-r-closed', 'mouth', mesh([40, 80, 110, 120], { tl: [0, 8] }));
-  assert.throws(() => facialEditScope(base, right, new Set()).assertEdit(wrong), /之外的目标/);
-
-  const closed = author(base, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 3] }));
-  const scope = facialEditScope(closed, facialBindingsForStage('smile'), new Set(['eye-left']));
-  const changed = author(closed, 'facial-eye-left', 'eye-l-closed', 'eye-left', mesh([10, 10, 60, 60], { tl: [0, 9] }));
-  const alias = insertKeyform(changed, 'eye-l-smile', 0, 0.5);
-  alias.parameters.bindings.find(b => b.id === 'eye-l-smile')!.keyforms['1'] = 'eye-l-closed';
-  assert.throws(() => scope.assertEdit(validateSnapshot(alias)), /bindings.eye-l-smile/);
-  const blink = facialBindingsForStage('eyes').filter(plan => plan.id === 'eye-l-open');
-  const reverse = insertKeyform(closed, 'eye-l-open', 0, 0.5);
-  reverse.parameters.bindings.find(b => b.id === 'eye-l-open')!.keyforms['1'] = 'eye-l-smile';
-  assert.throws(() => facialEditScope(base, blink, new Set(['eye-left'])).assertEdit(validateSnapshot(reverse)), /其他绑定/);
-});
-
-test('口腔过渡键按中性开度与下牙舌头生成，只细分开合轴', () => {
-  const base = seedFacialRig(baseSnapshot(), 0.5);
-  const scope = facialEditScope(base, facialBindingsForStage('mouth', 0.5), new Set(['mouth']));
-  const plain = prepareMouthKeys(base, false);
-  assert.deepEqual(plain.binding.axes[0].keys, [0, 0.14, 0.5, 0.6, 1]);
-  const details = prepareMouthKeys(plain.snapshot, true);
-  assert.deepEqual(details.binding.axes[0].keys, [0, 0.14, 0.25, 0.5, 0.6, 1]);
-  assert.equal(details.binding.keyforms['3,2'], 'rest');
-  scope.assertEdit(details.snapshot);
-  assert.equal(prepareMouthKeys(details.snapshot, true).snapshot, details.snapshot);
-  assert.throws(() => scope.assertEdit(insertKeyform(base, 'mouth-shape', 1, 0.5)), /只能细分开合轴/);
-});
-
-test('契约允许边界之间追加中间关键形，但边界姿势不可改写', () => {
-  const seeded = structuredClone(seedFacialRig(baseSnapshot()));
-  const binding = seeded.parameters.bindings.find(item => item.id === 'eye-l-open')!;
-  binding.axes[0].keys = [0, 0.5, 1];
-  binding.keyforms = { '0': 'eye-l-closed', '1': 'eye-half', '2': 'rest' };
-  assert.doesNotThrow(() => assertFacialContract(seeded));
-
-  binding.keyforms['0'] = 'rest';
-  assert.throws(() => assertFacialContract(seeded), /边界 keyform/);
-
-  binding.keyforms = { '0': 'eye-l-closed', '1': 'rest' };
-  binding.axes[0].keys = [0, 1];
-  assert.doesNotThrow(() => assertFacialContract(seeded));
-
-  binding.axes[0].keys = [0.5, 1];
-  assert.throws(() => assertFacialContract(seeded), /轴 ParamEyeLOpen 被改写/);
-});
-
 test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const root = await mkdtemp(join(tmpdir(), 'facial-rig-inherit-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -288,21 +134,22 @@ test('上游步骤重跑后，下游继承快照会刷新', async t => {
   const base = initialAngleSnapshot(canvas, layers);
   await saveStepSnapshot(task, upstream, base);
 
-  const seeded = seedFacialRig(base);
-  await saveStepSnapshot(task, 'facial-rig/step01_preparation', seeded);
-  await writeFile(join(task, 'facial-rig/step01_preparation/source.json'), JSON.stringify({
+  await mkdir(join(task, 'facial-rig/step01_artwork'), { recursive: true });
+  await writeFile(join(task, 'facial-rig/step01_artwork/source.json'), JSON.stringify({
     version: 1, step: upstream, document: `${upstream}/character.kra`, canvas, preparedAt: '',
   }));
-  await saveStepSnapshot(task, 'facial-rig/step02_eyes', seeded);
+  const seeded = seedFacialMouth(base);
+  await saveStepSnapshot(task, 'facial-rig/step03_mouth', seeded);
+  await saveStepSnapshot(task, 'facial-rig/step04_brows', seeded);
 
-  // 上游（step01）在本步继承之后重跑：追加一个嘴部姿势。
+  // 上游（step03_mouth）在本步继承之后重跑：追加一个嘴部姿势。
   const target = layers.find(layer => layer.nodeType === 'paintlayer')!.uuid;
   const group = resolveGroup(seeded.forms, 'facial-mouth');
   const poses = { ...group.poses, 'mouth-closed-smile': { [target]: mesh([0, 0, 10, 10], { tl: [1, 0] }) } };
   const updated = validateSnapshot({ ...seeded, forms: new Map(seeded.forms).set('facial-mouth', { ...group, poses }) });
-  await saveStepSnapshot(task, 'facial-rig/step01_preparation', updated);
+  await saveStepSnapshot(task, 'facial-rig/step03_mouth', updated);
 
-  const merged = await inheritSnapshot(task, 'facial-rig/step02_eyes', 'facial-rig/step01_preparation');
+  const merged = await inheritSnapshot(task, 'facial-rig/step04_brows', 'facial-rig/step03_mouth');
   assert.ok(merged, '应继承上游累计快照');
   assert.ok(merged.forms.get('facial-mouth')?.poses['mouth-closed-smile'], '下游应刷新为最新上游内容');
 });

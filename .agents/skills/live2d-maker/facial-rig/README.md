@@ -29,8 +29,6 @@
 | `step08_facial-vtube` | 五官面捕映射：保留上游头身映射与模型几何/物理，为可控五官参数校准 VTube Studio `vtube.json` 映射。 |
 | `step09_expressions` | 基础表情预设：继承五官几何、物理与面捕映射，基于现有可控五官参数制作 12 组标准基础情绪 `.exp3.json` 预设，支持下游增量扩充。 |
 
-*(旧版 `step91_legacy-preparation`、`step92_legacy-eyes`、`step94_legacy-smile`、`step95_legacy-verify` 仅作历史兼容保留。)*
-
 每个步骤先通过 [snapshot-chain.ts](../shared/deformer/snapshot-chain.ts) 继承直接上游的累计快照；上游画稿更新（如 `step01_artwork`、`step02_clean-overlays`、`step05_eye-detail`）会同步作为下游 KRA 与阴影来源。
 
 步骤依赖与交付文件声明在 `run.ts` 的 `stepSpecs` 中，`runSection` 据此检查交付并在重跑时保留有效步骤。

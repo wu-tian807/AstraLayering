@@ -30,7 +30,7 @@ async function makeFacialStudioFixture(t: test.TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, 'runs');
   const project = join(dir, 'facial-demo');
-  const rigStep = join(project, 'facial-rig', 'step06_verify');
+  const rigStep = join(project, 'facial-rig', 'step08_facial-vtube');
   await mkdir(join(rigStep, 'forms'), { recursive: true });
   await mkdir(join(rigStep, 'layers'), { recursive: true });
   await writeFile(join(project, 'run.json'), JSON.stringify({ version: 1, status: 'ready', sections: {} }));

@@ -157,13 +157,13 @@ test('studio discovers Cubism v3 rig, physics3 and vtube.json from the active st
 
 test('Studio pairs a facial snapshot with its recorded source artwork', async t => {
   const f = await fixture(t);
-  const step = 'facial-rig/step02_eyes';
+  const step = 'facial-rig/step06_eyes';
   const sourceStep = 'nine-axis/step14_head-cubism-v3';
   const document = `${sourceStep}/character.kra`;
   await Promise.all([
     f.put(shadowArtifacts.maskDocument, 'old artwork'),
     f.put(document, 'facial source artwork'),
-    f.put('facial-rig/step01_preparation/source.json', JSON.stringify({ version: 1, step: sourceStep, document })),
+    f.put('facial-rig/step01_artwork/source.json', JSON.stringify({ version: 1, step: sourceStep, document })),
     f.put(`${step}/deformers.json`, JSON.stringify({ version: 3, kind: 'deformer-tree', deformers: [] })),
     f.put(`${step}/parameters.json`, JSON.stringify({ version: 1, kind: 'parameters', parameters: [], bindings: [] })),
   ]);
