@@ -58,6 +58,8 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
     required: ['inspect_rig', 'edit_deformer', 'edit_parameter', 'edit_form', 'view_rig'] },
   { section: 'facial-rig', step: 'step07_eye-physics', mainContinuation: ['inner'],
     required: ['edit_physics', 'edit_parameter', 'edit_form', 'inspect_rig', 'inspect_paramaters', 'view_rig'] },
+  { section: 'facial-rig', step: 'step08_facial-vtube',
+    required: ['edit_vtube', 'inspect_rig', 'inspect_paramaters', 'view_rig'] },
   { section: 'facial-rig', step: 'step92_legacy-eyes', mainContinuation: ['right', 'gaze'],
     required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },
   { section: 'facial-rig', step: 'step94_legacy-smile', required: ['inspect_rig', 'edit_deformer', 'edit_form', 'view_rig'] },

@@ -18,10 +18,11 @@ import { stepKnowledge, selectKnowledge } from '../shared/knowledge.ts';
 import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { createUpscaleImageTool } from '../shared/tools/upscale_image/index.ts';
 import {
-  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, type RigToolContext,
+  createInspectRigTool, createEditDeformerTool, createEditParameterTool, createEditFormTool, createInspectParametersTool, createViewRigTool, createEditVTubeTool, type RigToolContext,
 } from '../shared/tools/rig.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
 import { prepareEyePhysics } from './eye-physics.ts';
+import { prepareFacialVtube } from './facial-vtube.ts';
 import { loadStepSnapshot, readStepTable, saveStepSnapshot } from '../shared/deformer/snapshot.js';
 import type { StepSnapshot } from '../shared/deformer/types.js';
 import { FACE_PARAM_GROUPS } from '../shared/deformer/parameter-catalog.js';
@@ -60,6 +61,7 @@ step04_brows：继承 step03_mouth 累计模型，制作左右眉六轴（ParamB
 step05_eye-detail：继承 step04_brows 累计模型，对眼珠按角色画风做晶体精修与细节分层（不新增参数）。
 step06_eyes：继承 step05_eye-detail 画稿与累计模型，3 轮制作左右眼睁闭弧线、笑眼二维与视线二维（不写 vtube.json）。
 step07_eye-physics：继承 step06_eyes 累计模型，制作上眼睑/真睫毛与眼内光影的果冻与晶体液体物理（支持 opacity 明灭，不改上游物理与几何）。
+step08_facial-vtube：继承 step07_eye-physics 累计模型与上游头身映射，为可控五官参数校准 VTube Studio 面捕映射（vtube.json）。
 step91_legacy-preparation（旧版占位）：补齐旧版眼/笑眼参数与空绑定。
 step92_legacy-eyes（旧版占位）：旧版眼部绑定。
 step94_legacy-smile（旧版占位）：旧版笑眼绑定。
@@ -75,6 +77,7 @@ const deliveries: Record<string, readonly string[]> = {
   'step05_eye-detail': [facialArtworkKraName, 'deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   step06_eyes: ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step07_eye-physics': ['deformers.json', 'parameters.json', 'physics.json', 'notes.md'],
+  'step08_facial-vtube': ['deformers.json', 'parameters.json', 'vtube.json', 'notes.md'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json', 'notes.md'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
   'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json', 'notes.md'],
@@ -89,6 +92,7 @@ const stepSpecs = [
   { number: 5, note: 'eye-detail', requiredFiles: deliveries['step05_eye-detail'], needs: [4] },
   { number: 6, note: 'eyes', requiredFiles: deliveries.step06_eyes, needs: [5] },
   { number: 7, note: 'eye-physics', requiredFiles: deliveries['step07_eye-physics'], needs: [6] },
+  { number: 8, note: 'facial-vtube', requiredFiles: deliveries['step08_facial-vtube'], needs: [7] },
   { number: 91, note: 'legacy-preparation', requiredFiles: deliveries['step91_legacy-preparation'], needs: [4] },
   { number: 92, note: 'legacy-eyes', requiredFiles: deliveries['step92_legacy-eyes'], needs: [91] },
   { number: 94, note: 'legacy-smile', requiredFiles: deliveries['step94_legacy-smile'], needs: [92] },
@@ -321,7 +325,7 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
   }
 
   const readManifest = async (id: string): Promise<FacialPartsManifest> => {
-    const candidates = id === 'step06_eyes' || id === 'step07_eye-physics'
+    const candidates = id === 'step06_eyes' || id === 'step07_eye-physics' || id === 'step08_facial-vtube'
       ? ['step05_eye-detail', 'step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
       : id === 'step03_mouth' || id === 'step04_brows'
         ? ['step02_clean-overlays', 'step01_artwork', 'step91_legacy-preparation']
@@ -735,6 +739,56 @@ async function runFacialSection(task: string, root: string, sectionDir: string, 
               await writeAtomic(progressPath, JSON.stringify(completed) + '\n');
             },
           }));
+          await checkDeliveries(task, stepDir, id);
+          summary = `facial-rig/${id} 已完成：${title}`;
+        };
+      }
+      if (id === 'step08_facial-vtube') {
+        return async () => {
+          const stepDir = stepPath(id);
+          const previous = stepPath(previousStep(id)!);
+          const { context, allowedOutputs, verify } = await prepareFacialVtube(task, stepDir, previous, {
+            krita: options.krita,
+            materialBounds: options.materialBounds,
+            injectedAgents: Boolean(dependencies.agents),
+          });
+          const knowledge = stepKnowledge('facial-rig', id);
+          const paths = await prepareWorkspace({ cwd: sectionDir, outputDirectory: stepDirectory(id) }, sectionDir);
+          const notesPath = join(stepDirectory(id), 'notes.md');
+          const role: AgentStep = 'facial_rig_vtube';
+          const title = '五官面捕映射';
+          if (options.resume) await clearStepSession(sectionDir, id, 'resume');
+          if (!dependencies.agents) {
+            await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
+          }
+          const provided = [
+            createInspectRigTool(context),
+            createInspectParametersTool(context),
+            createEditVTubeTool(context, { allowedOutputs }),
+            createViewRigTool(context),
+            createBitmapTool(task, join(stepDirectory(id), 'observations')),
+          ];
+          const started = performance.now();
+          await withStepSession(dependencies.agents ?? agents(), sectionDir, id, async runner => {
+            await checkedTurn({
+              agents: runner, signal: options.signal, records: join(stepDirectory(id), 'checks'),
+              task: {
+                step: role, name: title, cwd: sectionDir, outputDirectory: stepDirectory(id),
+                outputSchema, tools: knowledge.tools('main', provided),
+                prompt: workspacePrompt(knowledge.render('main', {}, { taskRoot: task }).trim(), paths),
+              },
+              async check(result) {
+                checkResult(title, result);
+                await asCheck('invalid-output', async () => {
+                  await verify();
+                  if (!(await readFile(notesPath, 'utf8').catch(() => '')).trim()) {
+                    throw Error(`${title}缺少 notes.md 制作记录`);
+                  }
+                });
+              },
+            });
+          });
+          progress(`facial-rig/${id} 已通过程序验收，${Math.round((performance.now() - started) / 1000)} 秒`);
           await checkDeliveries(task, stepDir, id);
           summary = `facial-rig/${id} 已完成：${title}`;
         };

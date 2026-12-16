@@ -798,4 +798,78 @@ test('step05_eye-detail 继承 step04_brows 后交接 step06_eyes 三轮自由�
   assert.equal(eyePhysForm.poses['sparkle-dim']['eye-l-iris'].opacity, 0.35);
   assert.equal(await resolveStepKraPath(task, physStep), join(task, 'facial-rig/step05_eye-detail/character-facial.kra'));
   assert.equal(shadowBindingsPath(task, physStep), 'facial-rig/step05_eye-detail/shadows.json');
+
+  // step08_facial-vtube：继承 step07_eye-physics 与上游头身映射，用通用 edit_vtube 校准五官映射并保护上游规则。
+  // 先在 step07_eye-physics 上写入一条模拟上游头身映射以验证保留逻辑。
+  await writeFile(join(task, physStep, 'vtube.json'), JSON.stringify({
+    Name: 'UpstreamHeadBody',
+    ParameterSettings: [{
+      Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX',
+      InputRangeLower: -25, InputRangeUpper: 25, OutputRangeLower: -30, OutputRangeUpper: 30,
+      ClampOutput: true, Smoothing: 15,
+    }],
+  }, null, 2) + '\n');
+
+  const vtubeStep = 'facial-rig/step08_facial-vtube';
+  let vtubeAttempt = 0;
+  const vtubeAgents = {
+    async run(agentTask: AgentTask) {
+      vtubeAttempt++;
+      assert.equal(agentTask.step, 'facial_rig_vtube');
+      const editVtube = agentTask.tools!.find(item => item.name === 'edit_vtube')!;
+      assert.ok(editVtube);
+      const signal = new AbortController().signal;
+      if (vtubeAttempt === 1) {
+        const layersDir = join(task, vtubeStep, 'layers');
+        await mkdir(layersDir, { recursive: true });
+        const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+        for (const uuid of ['eye-l-lid', 'eye-l-lash', 'eye-l-sclera', 'eye-l-iris', 'eye-r-lid', 'eye-r-lash', 'eye-r-sclera', 'eye-r-iris', 'brow-l', 'brow-r', 'mouth-in', 'lip-u', 'lip-l']) {
+          await writeFile(join(layersDir, `${uuid}.png`), png1x1);
+        }
+        const listItem = (await editVtube.execute({ action: 'list_mappings' }, signal)).contentItems[0];
+        assert.equal(listItem.type, 'inputText');
+        const listed = JSON.parse(listItem.text);
+        assert.equal(listed.mappings.length, 1);
+        assert.equal(listed.mappings[0].OutputLive2D, 'ParamAngleX');
+        // 越界修改上游头部映射应被拒绝且返回结构化失败。
+        const deniedHead = await editVtube.execute({
+          action: 'set_mappings',
+          revision: listed.revision,
+          mappings: [{ Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -10, InputRangeUpper: 10, OutputRangeLower: -30, OutputRangeUpper: 30 }],
+        }, signal);
+        assert.equal(deniedHead.success, false);
+        // 物理输出不能绑定面捕信号。
+        const deniedPhys = await editVtube.execute({
+          action: 'set_mappings',
+          revision: listed.revision,
+          mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeSparklePhys', InputRangeLower: 0, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }],
+        }, signal);
+        assert.equal(deniedPhys.success, false);
+        const saved = await editVtube.execute({
+          action: 'set_mappings',
+          revision: listed.revision,
+          mappings: [
+            { Name: 'Eye Open L', Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeLOpen', InputRangeLower: 0.05, InputRangeUpper: 0.65, OutputRangeLower: 0, OutputRangeUpper: 1, Smoothing: 10 },
+            { Name: 'Mouth Open', Input: 'MouthOpen', OutputLive2D: 'ParamMouthOpenY', InputRangeLower: 0, InputRangeUpper: 0.45, OutputRangeLower: 0, OutputRangeUpper: 1, Smoothing: 0 },
+          ],
+        }, signal);
+        assert.equal(saved.success, true);
+        throw Error('模拟五官面捕步骤中途中断');
+      }
+      await writeFile(join(task, vtubeStep, 'notes.md'), '五官面捕映射已校准并保留上游头身映射。\n');
+      return { text: '{"error":null}', harness: 'claude', threadId: 'step08-fixture' } as AgentResult;
+    },
+  };
+  await assert.rejects(
+    runWorkflow({ name: 'demo', dir: root, step: 'step08_facial-vtube' }, { agents: vtubeAgents }),
+    /模拟五官面捕步骤中途中断/,
+  );
+  await runWorkflow({ name: 'demo', dir: root, step: 'step08_facial-vtube', resume: true }, { agents: vtubeAgents });
+  await stat(join(task, vtubeStep, '.completed'));
+  const finalVtube = JSON.parse(await readFile(join(task, vtubeStep, 'vtube.json'), 'utf8'));
+  assert.equal(finalVtube.ParameterSettings.length, 3);
+  assert.equal(finalVtube.ParameterSettings[0].OutputLive2D, 'ParamAngleX');
+  assert.ok(finalVtube.ParameterSettings.some((s: { OutputLive2D: string }) => s.OutputLive2D === 'ParamEyeLOpen'));
+  assert.ok(finalVtube.ParameterSettings.some((s: { OutputLive2D: string }) => s.OutputLive2D === 'ParamMouthOpenY'));
+  assert.equal(shadowBindingsPath(task, vtubeStep), 'facial-rig/step05_eye-detail/shadows.json');
 });

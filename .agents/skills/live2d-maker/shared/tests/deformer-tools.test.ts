@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditParameterTool, createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditParameterTool, createEditMotionTool, createEditVTubeTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
 import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
@@ -758,7 +758,7 @@ test('stale and concurrent writes, protected targets, parameters and forms, writ
   }), /read-only form/);
   assert.equal((await call(inspect, {})).revision, revision);
   const shared = new ToolCatalog();
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) assert.ok(shared.names().includes(name));
 });
 
 test('ArtMesh fits invert non-affine ancestors, anneal conflicts, and reject folds', async t => {
@@ -820,7 +820,7 @@ test('shared rig implementations sit beside registered tool schemas', async () =
   const catalog = new ToolCatalog();
   const entries = await readdir(toolsDirectory, { withFileTypes: true });
   assert.deepEqual(catalog.names(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort());
-  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
+  for (const name of ['inspect_rig', 'edit_deformer', 'edit_motion', 'edit_vtube', 'edit_form', 'fit_form', 'inspect_paramaters', 'view_rig']) {
     assert.ok((await readdir(join(toolsDirectory, name))).includes('index.ts'));
     assert.equal(catalog.get(name).inputSchema.type, 'object');
   }
@@ -1162,6 +1162,110 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
   await call(tool, { action: 'remove_motion', revision: changed.revision, id: 'turn' });
   assert.deepEqual((await list()).motions, []);
   assert.deepEqual((await readSnapshot(context)).animations, new Map());
+});
+
+test('edit_vtube lists, upserts, removes mappings with scope/physics checks and feeds view_rig signals', async t => {
+  const { context, step } = await fixture(t);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = [
+    { id: 'ParamAngleX', min: -30, max: 30, default: 0 },
+    { id: 'ParamEyeLOpen', min: 0, max: 1.25, default: 1 },
+    { id: 'ParamMouthOpenY', min: 0, max: 1, default: 0 },
+    { id: 'ParamSwingOut', min: -1, max: 1, default: 0 },
+  ];
+  base.physics = {
+    version: 2,
+    kind: 'physics3',
+    fps: 60,
+    gravity: [0, 1],
+    wind: [0, 0],
+    groups: [{
+      id: 'EyeChain',
+      normalization: { position: { minimum: -10, maximum: 10, default: 0 }, angle: { minimum: -10, maximum: 10, default: 0 } },
+      inputs: [{ param: 'ParamEyeLOpen', type: 'y', weight: 100, reflect: false }],
+      vertices: [
+        { position: [0, 0], radius: 0, delay: 1, mobility: 1, acceleration: 1 },
+        { position: [0, 8], radius: 8, delay: 0.9, mobility: 0.9, acceleration: 1.2 },
+      ],
+      outputs: [{ param: 'ParamSwingOut', type: 'angle', vertexIndex: 1, scale: 10, weight: 100, reflect: false }],
+    }],
+  };
+  base.vtube = {
+    Name: 'Demo',
+    ParameterSettings: [{
+      Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX',
+      InputRangeLower: -25, InputRangeUpper: 25, OutputRangeLower: -30, OutputRangeUpper: 30,
+      ClampOutput: true, Smoothing: 15,
+    }],
+  };
+  await saveStepSnapshot(context.taskRoot, step, base);
+
+  const allowedOutputs = new Set(['ParamEyeLOpen', 'ParamMouthOpenY']);
+  const tool = createEditVTubeTool(context, { allowedOutputs });
+  const failed = async (args: object, pattern: RegExp) => {
+    const response = await tool.execute(args, signal);
+    assert.equal(response.success, false);
+    const item = response.contentItems[0];
+    assert.equal(item.type, 'inputText');
+    const body = JSON.parse(item.text);
+    assert.equal(body.success, false);
+    assert.match(body.error, pattern);
+  };
+
+  const listed = await call(tool, { action: 'list_mappings' });
+  assert.equal(listed.mappings.length, 1);
+  assert.equal(listed.controllableInputs.some((p: { id: string }) => p.id === 'ParamSwingOut'), false);
+  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamAngleX').writable, false);
+  assert.equal(listed.controllableInputs.find((p: { id: string }) => p.id === 'ParamEyeLOpen').writable, true);
+
+  await failed({
+    action: 'set_mappings',
+    revision: listed.revision,
+    mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamSwingOut', InputRangeLower: 0, InputRangeUpper: 1, OutputRangeLower: -1, OutputRangeUpper: 1 }],
+  }, /物理输出参数/);
+  await failed({
+    action: 'set_mappings',
+    revision: listed.revision,
+    mappings: [{ Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', InputRangeLower: -20, InputRangeUpper: 20, OutputRangeLower: -30, OutputRangeUpper: 30 }],
+  }, /不允许编辑|范围/);
+  await failed({
+    action: 'remove_mappings',
+    revision: listed.revision,
+    targets: ['ParamAngleX'],
+  }, /受保护/);
+
+  const saved = await call(tool, {
+    action: 'set_mappings',
+    revision: listed.revision,
+    mappings: [
+      { Name: 'Eye Open L', Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeLOpen', InputRangeLower: 0.05, InputRangeUpper: 0.85, OutputRangeLower: 0, OutputRangeUpper: 1.25, Smoothing: 10 },
+      { Name: 'Mouth Open', Input: 'MouthOpen', OutputLive2D: 'ParamMouthOpenY', InputRangeLower: 0, InputRangeUpper: 0.45, OutputRangeLower: 0, OutputRangeUpper: 1, Smoothing: 0 },
+    ],
+  });
+  assert.equal(saved.mappings.length, 3);
+  assert.equal(saved.mappings[0].OutputLive2D, 'ParamAngleX');
+
+  // Upsert by OutputLive2D updates in place without duplicating.
+  const updated = await call(tool, {
+    action: 'set_mappings',
+    revision: saved.revision,
+    mappings: [{ Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeLOpen', InputRangeLower: 0, InputRangeUpper: 0.65, OutputRangeLower: 0, OutputRangeUpper: 1, Smoothing: 12 }],
+  });
+  assert.equal(updated.mappings.length, 3);
+  assert.equal(updated.mappings.find((m: { OutputLive2D: string }) => m.OutputLive2D === 'ParamEyeLOpen').Smoothing, 12);
+
+  // Verify view_rig consumes the updated vtube.json via signals seamlessly.
+  const snapshotAfter = await readSnapshot(context);
+  const preview = planPreview(snapshotAfter, [
+    { label: 'rest', signals: { EyeOpenLeft: 0.65, MouthOpen: 0 } },
+    { label: 'talk', signals: { EyeOpenLeft: 0.65, MouthOpen: 0.45 } },
+  ]);
+  assert.equal(preview.frames[0].params.ParamEyeLOpen, 1);
+  assert.equal(preview.frames[1].params.ParamMouthOpenY, 1);
+
+  const removed = await call(tool, { action: 'remove_mappings', revision: updated.revision, targets: ['ParamMouthOpenY'] });
+  assert.equal(removed.mappings.length, 2);
+  assert.equal(removed.mappings.some((m: { OutputLive2D: string }) => m.OutputLive2D === 'ParamMouthOpenY'), false);
 });
 
 test('view_rig measures small channels between thumbnails, plateaus and delayed reversals about a held pose', () => {
