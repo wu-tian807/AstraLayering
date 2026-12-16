@@ -151,17 +151,17 @@ test('蒙版与贴图的过程文件分别读取各自目录，排除已展示�
 });
 
 test('五官步骤按轮展示最新对照图，有旧预览的任务也能展示', () => {
-  const root = 'facial-rig/step02_eyes/';
+  const root = 'facial-rig/step06_eyes/';
   const old = root + 'observations/initial-facial-review-aaaaaaaaaaaa.png';
   const current = root + 'observations/initial-facial-review-bbbbbbbbbbbb.png';
-  const right = root + 'observations/right-facial-review.png';
+  const smile = root + 'observations/smile-facial-review.png';
   const draft = root + 'workspace/views/rig-edit.png';
-  const mouth = 'facial-rig/step04_mouth/observations/initial-facial-review.png';
+  const mouth = 'facial-rig/step03_mouth/observations/initial-facial-review.png';
   const versions = { [old]: '10:1024', [current]: '20:512', [draft]: '30:512' };
-  const previews = facialStepPreviews([draft, right, old, mouth, current], 'step02_eyes', versions);
-  assert.deepEqual(previews.map(item => item.path), [current, right]);
-  assert.deepEqual(facialStepPreviews([mouth, draft], 'step02_eyes', versions).map(item => item.path), [draft]);
-  assert.deepEqual(facialStepPreviews([mouth, root + 'workspace/other/internal.png'], 'step02_eyes'), []);
+  const previews = facialStepPreviews([draft, smile, old, mouth, current], 'step06_eyes', versions);
+  assert.deepEqual(previews.map(item => item.path), [current, smile]);
+  assert.deepEqual(facialStepPreviews([mouth, draft], 'step06_eyes', versions).map(item => item.path), [draft]);
+  assert.deepEqual(facialStepPreviews([mouth, root + 'workspace/other/internal.png'], 'step06_eyes'), []);
 });
 
 test('任务的执行范围与可选贴图决定总览和画布的阶段可见性', () => {

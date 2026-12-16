@@ -2,15 +2,12 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { loadRigMaterials, parseKraCatalog, resolveStepKraPath, sha256 } from '../shared/deformer/materials.ts';
+import { parseKraCatalog, resolveStepKraPath, sha256 } from '../shared/deformer/materials.ts';
 import { discoverRigSteps, isOfficialNineAxisStep } from '../shared/deformer/kra-catalog.ts';
-import { equalJson } from '../shared/deformer/mutate.js';
 import { inheritStepSnapshot, loadStepSnapshot, saveStepSnapshot, stepExpressionFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
 import type { Bbox, DeformerTreeDocument, KraLayerSnapshot, StepSnapshot } from '../shared/deformer/types.js';
 import { shadowBindingsPath } from '../nine-axis/angle-artwork.ts';
-import {
-  facialSpecialSpecs, seedFacialRig, type FacialSpecialKind,
-} from '../shared/facial-rig.ts';
+import { facialSpecialSpecs, type FacialSpecialKind } from '../shared/facial-rig.ts';
 import { hasFile } from '../shared/step-section.ts';
 import { fromTaskPath, safeTaskPath, toTaskPath } from '../shared/task-paths.ts';
 import { writeAtomic } from '../shared/write-atomic.ts';
@@ -302,17 +299,6 @@ export async function stepContentVersion(taskRoot: string, step: string, artwork
   return sha256(JSON.stringify(parts));
 }
 
-export async function currentFacialVerification(taskRoot: string, step: string): Promise<boolean> {
-  try {
-    const report = JSON.parse(await readFile(await safeTaskPath(taskRoot, posix.join(step, 'validation.json')), 'utf8'));
-    return report?.stage === 'all' && typeof report.outputVersion === 'string'
-      && report.outputVersion === await stepContentVersion(taskRoot, step);
-  } catch (error) {
-    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
 async function artworkVersion(taskRoot: string, document: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(await safeTaskPath(taskRoot, document))) hash.update(chunk);
@@ -379,11 +365,8 @@ const preEyeDetailSteps = new Set(['step01_artwork', 'step02_clean-overlays', 's
 export async function facialSource(taskRoot: string, stepId?: string): Promise<FacialSource | undefined> {
   const allowEyeDetail = !stepId || !preEyeDetailSteps.has(stepId);
   return (allowEyeDetail ? await facialEyeDetailSource(taskRoot) : undefined)
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step91_legacy-preparation/source.json'))
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'))
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'))
-    ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_preparation/source.json'));
+    ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'));
 }
 
 /**
@@ -497,97 +480,4 @@ export async function finalizeFacialArtwork(taskRoot: string, stepDir: string): 
   await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
   await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return { source, manifest };
-}
-
-export type FacialRepairCallback = (context: {
-  taskRoot: string;
-  stepDir: string;
-  document: string;
-  manifest: FacialPartsManifest;
-}) => Promise<{ document?: string; layers?: readonly KraLayerSnapshot[] } | void>;
-
-/**
- * 准备 step01：复制上游累计快照并补齐五官契约。
- * 重复执行时保留已制作的姿势，只补缺失参数与绑定。
- * 当基础五官部件齐全时直接跳过补绘；仅在 audit.complete === false 且提供 repair 回调时触发补绘兜底。
- * @param taskRoot 任务根目录
- * @param stepDir 本步骤相对任务根目录的路径
- * @param upstreamStep 上游步骤路径
- */
-export async function prepareFacialRig(taskRoot: string, stepDir: string, upstreamStep: string,
-  options: { mouthRest?: number; krita?: string; materialBounds?: boolean; documentOverride?: string; repair?: FacialRepairCallback } = {}): Promise<StepSnapshot> {
-  const cleanStep = await facialCleanOverlaysSource(taskRoot);
-  const artworkStep = cleanStep ?? await facialArtworkSource(taskRoot);
-  const hasBrowsStep = await hasFile(join(taskRoot, 'facial-rig/step04_brows/parameters.json'));
-  const hasMouthStep = await hasFile(join(taskRoot, 'facial-rig/step03_mouth/parameters.json'));
-  const predecessorStep = hasBrowsStep && cleanStep && cleanStep.step === upstreamStep
-    ? 'facial-rig/step04_brows'
-    : hasMouthStep && cleanStep && cleanStep.step === upstreamStep
-      ? 'facial-rig/step03_mouth'
-      : cleanStep && cleanStep.step === upstreamStep
-        ? 'facial-rig/step02_clean-overlays'
-        : artworkStep && artworkStep.step === upstreamStep
-          ? 'facial-rig/step01_artwork'
-          : upstreamStep;
-  const documentOverride = options.documentOverride ?? (artworkStep?.step === upstreamStep ? artworkStep.document : undefined);
-  const { snapshot: upstream, document: resolvedDocument } = await readFacialSnapshot(taskRoot, predecessorStep, documentOverride);
-  const upstreamDocument = artworkStep?.step === upstreamStep ? (artworkStep.upstreamDocument ?? resolvedDocument) : resolvedDocument;
-  const saved = await readSourceFile(join(taskRoot, stepDir, 'source.json'));
-  const mouthRest = options.mouthRest ?? saved?.mouthRest ?? 0;
-  // Root-local forms have no task-relative step owner. Keep those embedded.
-  const inherited = predecessorStep === '.' ? upstream : await inheritStepSnapshot(taskRoot, predecessorStep, upstream);
-  const baseSeeded = seedFacialRig(inherited, mouthRest);
-  let document = resolvedDocument;
-  let layers = options.materialBounds
-    ? (await loadRigMaterials(taskRoot, join(taskRoot, stepDir), { kraPath: document, krita: options.krita })).layers
-    : baseSeeded.layers;
-  let groups = facialCandidates(layers, baseSeeded.deformers);
-  let audit = auditFacialParts(groups);
-  if (!audit.complete && options.repair) {
-    const repaired = await options.repair({
-      taskRoot, stepDir, document,
-      manifest: { version: 1, step: upstreamStep, canvas: [...baseSeeded.canvas] as [number, number], groups, audit },
-    });
-    if (repaired?.document) document = repaired.document;
-    if (repaired?.layers) {
-      layers = [...repaired.layers];
-    } else if (repaired?.document) {
-      layers = options.materialBounds
-        ? (await loadRigMaterials(taskRoot, join(taskRoot, stepDir), { kraPath: document, krita: options.krita })).layers
-        : parseKraCatalog(await readFile(fromTaskPath(taskRoot, document))).layers;
-    }
-    groups = facialCandidates(layers, baseSeeded.deformers);
-    audit = auditFacialParts(groups);
-  }
-  const seeded = layers === baseSeeded.layers ? baseSeeded : { ...baseSeeded, layers: [...layers] };
-  const inputVersion = await stepContentVersion(taskRoot, upstreamStep, document);
-  if (!saved && await hasFile(join(taskRoot, stepDir, 'parameters.json')) && await hasFile(join(taskRoot, stepDir, 'deformers.json'))) {
-    const { snapshot } = await readFacialSnapshot(taskRoot, stepDir, document);
-    const comparable = (value: StepSnapshot) => ({ ...value, forms: Object.fromEntries(value.forms),
-      animations: Object.fromEntries(value.animations ?? []) });
-    if (!equalJson(comparable(snapshot), comparable(seeded))) {
-      throw Error('现有五官准备快照缺少来源记录，且与当前九轴输入不一致。请恢复原 source.json 或重试准备步骤。');
-    }
-  }
-  const source: FacialSource = {
-    version: 1, step: upstreamStep, document, upstreamDocument,
-    ...(artworkStep?.shadows ? { shadows: artworkStep.shadows } : {}),
-    inputVersion, artworkVersion: await artworkVersion(taskRoot, document),
-    mouthRest, canvas: [...seeded.canvas] as [number, number],
-    preparedAt: saved?.inputVersion === inputVersion ? saved.preparedAt : new Date().toISOString(),
-  };
-  const manifest: FacialPartsManifest = {
-    version: 1, step: upstreamStep, canvas: [...seeded.canvas] as [number, number],
-    groups,
-    audit,
-  };
-  // Persist provenance first so a partial snapshot can be reconstructed on restart.
-  await writeAtomic(join(taskRoot, stepDir, 'source.json'), JSON.stringify(source, null, 2) + '\n');
-  await saveStepSnapshot(taskRoot, stepDir, seeded, {
-    writableForms: [...seeded.forms.keys()],
-    writeMotions: await hasFile(join(taskRoot, predecessorStep, 'motions.json')),
-    writeExpressions: await hasFile(join(taskRoot, predecessorStep, 'expressions.json')),
-  });
-  await writeAtomic(join(taskRoot, stepDir, 'facial_parts_manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  return seeded;
 }

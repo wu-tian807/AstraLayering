@@ -21,7 +21,7 @@ import { kraTaskPaths } from '../shared/kra-paths.ts';
 import { discoverRigSteps, isOfficialNineAxisStep, parseRigCatalog, resolveStepKraPath } from '../shared/deformer/kra-catalog.ts';
 import { loadStepSnapshot } from '../shared/deformer/snapshot.js';
 import { facialRigSteps } from '../shared/facial-rig.ts';
-import { currentFacialVerification, facialArtworkSource, facialSource, stepContentVersion } from '../facial-rig/preparation.ts';
+import { facialArtworkSource, stepContentVersion } from '../facial-rig/preparation.ts';
 import { readInheritance } from '../facial-rig/inheritance.ts';
 
 export type Diagnostic = { severity: 'info' | 'loss' | 'blocker'; code: string; message: string; objectId?: string };
@@ -66,10 +66,9 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const usable = async (step: string) => {
     if (step === '.') return true;
     if (step.startsWith('facial-rig/')) {
-      const modernFinal = step === 'facial-rig/step09_expressions' || step === 'facial-rig/step08_facial-vtube';
-      if ((!modernFinal && step !== 'facial-rig/step95_legacy-verify' && step !== 'facial-rig/step08_verify' && step !== 'facial-rig/step07_verify' && step !== 'facial-rig/step06_verify')
+      if ((step !== 'facial-rig/step09_expressions' && step !== 'facial-rig/step08_facial-vtube')
         || !await sourceFile(root, posix.join(step, '.completed'))) return false;
-      const source = modernFinal ? await facialArtworkSource(root) : await facialSource(root);
+      const source = await facialArtworkSource(root);
       if (!source) {
         staleFacial = true;
         return false;
@@ -82,13 +81,11 @@ export async function readCubismSources(root: string, run: TaskRun) {
         return false;
       }
       if (source.inputVersion === undefined) return true;
-      const stepsToCheck = modernFinal
-        ? facialRigSteps.slice(0, facialRigSteps.indexOf(posix.basename(step) as (typeof facialRigSteps)[number]) + 1)
-        : facialRigSteps.filter(id => id !== 'step09_expressions');
+      const stepsToCheck = facialRigSteps.slice(0, facialRigSteps.indexOf(posix.basename(step) as (typeof facialRigSteps)[number]) + 1);
       let previous: string | undefined;
       for (const id of stepsToCheck) {
         const current = posix.join('facial-rig', id);
-        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail' && id !== 'step91_legacy-preparation';
+        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail';
         const reusable = await sourceFile(root, posix.join(current, '.completed'))
           && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
         if (!reusable) {
@@ -97,18 +94,12 @@ export async function readCubismSources(root: string, run: TaskRun) {
         }
         previous = current;
       }
-      if (modernFinal) return true;
-      staleFacial = !await currentFacialVerification(root, step);
-      return !staleFacial;
+      return true;
     }
     return isOfficialNineAxisStep(root, step, run.sections);
   };
-  const ordered = [
-    ...discovered.filter(s => s === 'facial-rig/step09_expressions' || s === 'facial-rig/step08_facial-vtube'),
-    ...discovered.filter(s => s !== 'facial-rig/step09_expressions' && s !== 'facial-rig/step08_facial-vtube'),
-  ];
   let rigStep: string | undefined;
-  for (const step of ordered) {
+  for (const step of discovered) {
     if (await usable(step)) {
       rigStep = step;
       break;
