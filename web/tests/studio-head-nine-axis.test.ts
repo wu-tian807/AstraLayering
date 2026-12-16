@@ -403,7 +403,7 @@ test('flow follows the mouse without vtube and opens the displayed head snapshot
   }
   await writeFile(formPath, JSON.stringify(form));
   const head = 'nine-axis/step09_head-physics';
-  const body = 'body-nine-axis/step01_body-y';
+  const body = 'body-nine-axis/step01_body-x';
   await mkdir(join(f.project, 'nine-axis/step08_jaw-line'), { recursive: true });
   await cp(join(f.rigStep, 'character.kra'), join(f.project, 'nine-axis/step08_jaw-line/character-nine-axis.kra'));
   for (const step of [head, body]) await cp(f.rigStep, join(f.project, step), { recursive: true });

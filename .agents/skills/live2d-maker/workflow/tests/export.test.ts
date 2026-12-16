@@ -292,65 +292,18 @@ test('CLI arguments follow --name/--dir and provide directory/ZIP output without
   assert.throws(() => parseExportArguments(['--name', 'case', '--model', 'anything']), Error);
 });
 
-test('a completed body-nine-axis section exports Step01 through Step05 deliverables without observations or workspace files', async t => {
+test('body export requires the first native snapshot and its inherited deliveries', async t => {
   const f = await exportFixture(t);
-  const compact = JSON.stringify({ version: 2, kind: 'body-nine-axis', source: { document: 'shadow/step01_mask/character-shadowed.kra' }, parts: [] }) + '\n';
-  await f.put('body-nine-axis/step01_preparation/.completed', '');
-  await f.put('body-nine-axis/step01_preparation/deformers.json', compact);
-  await f.put('body-nine-axis/step01_preparation/source.json', JSON.stringify({ version: 1, document: join(f.root, 'shadow/step01_mask/character-shadowed.kra') }));
+  const output = join(f.base, 'body');
   await f.put('body-nine-axis/step02_body-y/.completed', '');
-  await f.put('body-nine-axis/step02_body-y/deformers.json', compact);
-  await f.put('body-nine-axis/step02_body-y/rig.json', JSON.stringify({ version: 1, framing: 'full-body' }));
-  await f.put('body-nine-axis/step02_body-y/notes.md', '已校准 Y 轴\n![检查](observations/check.png)\n');
-  await f.put('body-nine-axis/step02_body-y/observations/check.png', f.png);
-  await f.put('body-nine-axis/step02_body-y/workspace/draft.json', '{}');
-  await f.put('body-nine-axis/step02_body-xyz/deformers.json', '{}');
-  const bodyPlan = { version: 1, deformationStyle: 'upright', binding: { x: 'forward', z: 'forward' }, reason: '正装与挺拔站姿。' };
-  const planStep = 'body-nine-axis/step03_body-plan';
-  await f.put(planStep + '/.completed', '');
-  await f.put(planStep + '/plan.json', JSON.stringify(bodyPlan));
-  await f.put(planStep + '/workspace/draft.json', '{}');
-  await f.put(planStep + '/observations/detail.png', f.png);
-  await f.put(planStep + '/observations/metadata.json', '{}');
-  const rotations = [['step04_body-x', 'x.json'], ['step05_body-z', 'z.json']] as const;
-  for (const [id, state] of rotations) {
-    const step = 'body-nine-axis/' + id;
-    await f.put(step + '/.completed', '');
-    await f.put(step + '/deformers.json', compact);
-    await f.put(step + '/' + state, JSON.stringify({ version: 1, plan: bodyPlan }));
-    await f.put(step + '/notes.md', '已检查。\n');
-    await f.put(step + '/workspace/draft.json', '{}');
-    await f.put(step + '/observations/frame.json', '{}');
-  }
-  const output = join(f.base, 'body-result');
+  await f.put('body-nine-axis/step02_body-y/deformers.json', '{}');
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
-  for (const path of [
-    'body-nine-axis/step01_preparation/.completed',
-    'body-nine-axis/step01_preparation/deformers.json',
-    'body-nine-axis/step01_preparation/source.json',
-    'body-nine-axis/step02_body-y/.completed',
-    'body-nine-axis/step02_body-y/deformers.json',
-    'body-nine-axis/step02_body-y/rig.json',
-    'body-nine-axis/step02_body-y/notes.md',
-    planStep + '/.completed',
-    planStep + '/plan.json',
-    ...rotations.flatMap(([id, state]) => ['.completed', 'deformers.json', state, 'notes.md'].map(name => 'body-nine-axis/' + id + '/' + name)),
-  ]) assert.ok(manifest.files[path], path);
-  assert.ok(!Object.keys(manifest.files).some(path => path.startsWith(planStep + '/workspace/') || path.startsWith(planStep + '/observations/')));
-  for (const [id] of rotations) {
-    const step = 'body-nine-axis/' + id;
-    assert.equal(manifest.files[step + '/workspace/draft.json'], undefined);
-    assert.equal(manifest.files[step + '/observations/frame.json'], undefined);
-    assert.equal(manifest.files[step + '/body-progress.json'], undefined);
-  }
-  assert.deepEqual(JSON.parse(await readFile(join(output, planStep, 'plan.json'), 'utf8')), bodyPlan);
-  assert.equal(manifest.files['body-nine-axis/step02_body-y/observations/check.png'], undefined);
-  assert.equal(manifest.files['body-nine-axis/step02_body-y/workspace/draft.json'], undefined);
-  assert.equal(manifest.files['body-nine-axis/step02_body-xyz/deformers.json'], undefined);
-  assert.equal(await readFile(join(output, 'body-nine-axis/step02_body-y/deformers.json'), 'utf8'), compact);
-  assert.equal(JSON.parse(await readFile(join(output, 'body-nine-axis/step01_preparation/source.json'), 'utf8')).document, 'shadow/step01_mask/character-shadowed.kra');
-  assert.doesNotMatch(await readFile(join(output, 'body-nine-axis/step02_body-y/notes.md'), 'utf8'), /check\.png/);
+  assert.ok(!Object.keys(manifest.files).some(path => path.startsWith('body-nine-axis/')));
+
+  await f.put('body-nine-axis/step01_body-x/.completed', '');
+  await assert.rejects(exportCompletedRun({ name: f.name, dir: f.dir, output: join(f.base, 'missing') }),
+    /step01_body-x/);
 });
 
 test('a live route needs a completed nine-axis section and its final deliveries', async t => {
@@ -382,22 +335,18 @@ test('a static route keeps its endpoint and exports only completed optional step
   await f.put('run.json', JSON.stringify(run));
 
   await f.put('nine-axis/step01_video/.completed', '');
-  for (const step of ['nine-axis/step08_jaw-line',
-    'body-nine-axis/step01_preparation', 'body-nine-axis/step02_body-y']) {
-    await f.put(step + '/.completed', '');
-    await f.put(step + '/deformers.json', '{}');
-  }
+  await f.put('nine-axis/step08_jaw-line/.completed', '');
+  await f.put('nine-axis/step08_jaw-line/deformers.json', '{}');
   await f.put('nine-axis/step05_hair/.running', '');
   await f.put('nine-axis/step05_hair/deformers.json', '{}');
   await f.put('nine-axis/step05_hair/character-nine-axis.kra', f.kra);
-  await f.put('body-nine-axis/step03_body-plan/plan.json', '{}');
+  await f.put('body-nine-axis/step01_body-x/.running', '');
 
   await exportCompletedRun({ name: f.name, dir: f.dir, output });
   const manifest = JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'));
   assert.ok(manifest.files['nine-axis/step08_jaw-line/deformers.json']);
-  assert.ok(manifest.files['body-nine-axis/step02_body-y/deformers.json']);
   assert.ok(Object.keys(manifest.files).every(path => !path.startsWith('nine-axis/step05_hair/')
-    && !path.startsWith('body-nine-axis/step03_body-plan/')));
+    && !path.startsWith('body-nine-axis/')));
   const archived = JSON.parse(await readFile(join(output, 'run.json'), 'utf8'));
   assert.equal(archived.to, 'shadow');
 });

@@ -321,7 +321,6 @@ test('deformer modes (bake vs fit) and parameter range options encode and roundt
     height: 128,
     layers: new Map([[partUuid, { uuid: partUuid, name: 'bangs', nodetype: 'paintlayer', visible: '1', opacity: '255', compositeop: 'normal', parent: '' }]]),
     head,
-    body: undefined,
     physics: undefined,
     shadows: [],
     diagnostics: [],
@@ -539,7 +538,6 @@ test('shadows with hidden receivers or casters are hidden without spurious Offsc
     height: 64,
     diagnostics: [],
     head: undefined,
-    body: undefined,
     physics: undefined,
     shadows: [
       { id: 's-hidden-rec', shadowLayerUuid: shadowHiddenRecId, casterLayerUuids: [casterId], receiverLayerUuids: [receiverId] },

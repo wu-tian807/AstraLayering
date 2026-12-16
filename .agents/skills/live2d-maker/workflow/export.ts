@@ -8,8 +8,7 @@ import { Zip, ZipDeflate, ZipPassThrough, unzipSync } from 'fflate';
 import { sectionIds } from '../shared/paths.ts';
 import { headSnapshotSteps, headPhysicsStep, nineAxisSteps, headDeliverySteps, legacyHeadSteps, legacyHeadArtifacts } from '../shared/nine-axis.ts';
 import { hasPreparedHead, migratedHeadStep, preparedHeadAliases, preparedHeadRoll, preparedHeadSteps } from '../shared/head-archive.ts';
-import { bodyNineAxisSteps } from '../shared/body-nine-axis.ts';
-import { bodyStages, firstBodyStage } from '../body-nine-axis/physics-stage.ts';
+import { bodyStages, bodyModels } from '../body-nine-axis/physics-stage.ts';
 import { stepExpressionFiles, stepMotionFiles } from '../shared/deformer/snapshot.js';
 import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
 import { headSnapshotFiles, missingDeliveries, nativeHeadStep, stepDeliveries } from '../shared/step-deliveries.ts';
@@ -33,12 +32,11 @@ const slash = (path: string) => path.split(sep).join('/');
 const exportSectionIds = sectionIds.slice(0, sectionIds.indexOf('shadow') + 1);
 const deliverySections = (run: TaskRun) => exportSectionIds.filter(id =>
   !id.startsWith('clothing-') || run.clothingMode !== 'off' && !run.sections[id]?.skipped);
-const optionalSections = (prepared: boolean, nativeBody: string[] | undefined) => [
+const optionalSections = (prepared: boolean) => [
   prepared ? { id: 'nine-axis', steps: preparedHeadSteps, readySteps: preparedHeadSteps.slice(6) } :
   { id: 'nine-axis', steps: headDeliverySteps.filter(id => !id.includes('/')) as readonly string[],
     readySteps: [...nineAxisSteps.slice(4), ...legacyHeadArtifacts, 'step05_angle-xy'] as readonly string[] },
-  { id: 'body-nine-axis', steps: nativeBody ?? bodyNineAxisSteps as readonly string[],
-    readySteps: nativeBody ?? bodyNineAxisSteps.slice(1) as readonly string[] },
+  { id: 'body-nine-axis', steps: bodyModels.ids, readySteps: bodyModels.ids },
 ] as const;
 const inside = (root: string, path: string) => path === root || path.startsWith(root + sep);
 const excluded = (path: string) => path.split(/[\\/]/).some(name =>
@@ -99,9 +97,7 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
   const includedOptional = new Set<string>();
   const nine = join(root, 'nine-axis');
   const prepared = await hasPreparedHead(root);
-  const nativeBody = !!await sourceFile(root, firstBodyStage.path + '/.completed');
-  const stages = nativeBody ? bodyStages : undefined;
-  const sections = optionalSections(prepared, stages?.map(stage => stage.path.split('/')[1]));
+  const sections = optionalSections(prepared);
   const optionalStepsById = new Map<string, readonly string[]>(sections.map(section => [section.id, section.steps]));
   const snapshots: (typeof headSnapshotSteps[number])[] = [];
   for (const id of headSnapshotSteps) {
@@ -294,14 +290,9 @@ export async function exportFiles(root: string, run: TaskRun, aliases: readonly 
       }
     }
   }
-  if (nativeBody) {
-    for (const stage of stages!) {
-      if (!steps.has(stage.path)) continue;
-      for (const file of await snapshotFiles(root, stage, true)) await add(relative(root, file), true);
-    }
-  } else if (includedOptional.has('body-nine-axis')) for (const path of files) {
-    if (!path.startsWith('body-nine-axis/')) continue;
-    if (/\.(?:json|md)$/i.test(path)) await add(path);
+  for (const stage of bodyStages) {
+    if (!steps.has(stage.path)) continue;
+    for (const file of await snapshotFiles(root, stage, true)) await add(relative(root, file), true);
   }
   // Report images are review views, not deliverables: their image syntax is
   // dropped and the prose stays. Other path mentions remain as plain text.

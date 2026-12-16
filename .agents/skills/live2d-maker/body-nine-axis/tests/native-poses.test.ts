@@ -46,8 +46,8 @@ function character(parts: string[], corner = false) {
       parameters: [...Object.values(drivers), 'ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'fringe', 'sway'].map(id => ({ id, min: -10, max: 10, default: 0 })) },
   };
   for (const [step, source, a, b, dx, dy] of [
-    [bodyVerticalStep, 'bodyY', 'down', 'up', 0, 4],
     [bodyTurnStep, 'bodyX', 'left', 'right', -3, 0],
+    [bodyVerticalStep, 'bodyY', 'down', 'up', 0, 4],
     [bodyTiltStep, 'bodyZ', 'left', 'right', -2, 0],
     [bodyDistanceStep, 'bodyDistance', 'back', 'forward', 0, -1],
   ] as const) {
@@ -57,7 +57,7 @@ function character(parts: string[], corner = false) {
       poses[a][part] = move(dx, dy);
       poses[b][part] = move(-dx, -dy);
     }
-    if (step === bodyTurnStep && corner) poses.rightUp[parts[0]] = move(1, 0);
+    if (step === bodyVerticalStep && corner) poses.rightUp[parts[0]] = move(1, 0);
     snapshot = validateSnapshot(finishBodyPose(draft, step, source));
   }
   const translated = seedBodyPose(snapshot, bodyTranslationStep, 'bodyTranslation');
@@ -151,8 +151,10 @@ test('direct inputs work before tracking and candidate previews match saved mapp
 
 test('absolute axes compose once, optional XY correction vanishes on each axis, distance has no Y input', () => {
   const plain = character(['torso', 'sleeve']);
-  assert.deepEqual(plain.parameters.bindings.map(b => b.id), ['bodyY', 'bodyX', 'bodyZ', 'bodyDistance', 'bodyPosX', 'bodyPosY']);
+  assert.deepEqual(plain.parameters.bindings.map(b => b.id), ['bodyX', 'bodyY', 'bodyZ', 'bodyDistance', 'bodyPosX', 'bodyPosY']);
   const s = character(['torso'], true);
+  assert.equal(s.parameters.bindings.find(b => b.id === 'bodyXY')?.source, 'bodyY');
+  assert.deepEqual(Object.keys(s.forms.get('bodyX')!.poses).sort(), ['left', 'right']);
   const ev = createRigEvaluator(s);
   const pose = (x: number, y: number) => ev.evaluate({ ParamBodyAngleX: x, ParamBodyAngleY: y }, { applyPhysics: false });
   assert.equal(pose(-10, 0).drawables[0].positions[0], -3);
@@ -356,7 +358,13 @@ test('two cushions add on one layer in rest space, compile native forms and expo
 test('body workflow selects only the eight cumulative stages', async () => {
   const { runWorkflow } = await import('../run.ts');
   const { bodyModels } = await import('../physics-stage.ts');
-  assert.equal(bodyModels.ids.length, 8);
+  assert.deepEqual(bodyModels.ids, [
+    'step01_body-x', 'step02_body-y', 'step03_body-z', 'step04_body-distance',
+    'step05_body-translation', 'step06_body-shading', 'step07_body-physics', 'step08_body-vtube',
+  ]);
+  for (const step of ['step01_body-y', 'step02_body-x']) {
+    await assert.rejects(runWorkflow({ name: 'example', step, dryRun: true }));
+  }
   await assert.rejects(runWorkflow({ name: 'example', step: 'step03_body-plan', dryRun: true }));
 });
 

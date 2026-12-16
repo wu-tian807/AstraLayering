@@ -8,10 +8,8 @@ import { headSnapshotFiles, nativeHeadStep } from '../shared/step-deliveries.ts'
 import { hasPreparedHead, preparedHeadCoupling, preparedHeadModels, preparedHeadPhysics } from '../shared/head-archive.ts';
 import { bodyStages } from '../body-nine-axis/physics-stage.ts';
 import { snapshotFiles } from '../shared/deformer/snapshot-chain.ts';
-import { bodyNineAxisArtifacts } from '../shared/body-nine-axis.ts';
 import { normalDepthDirectory, legacyNormalDepthDirectory, shadowArtifacts } from '../shared/shadow.ts';
 import { hasHeadSecondaryCoupling, validateHeadCouplingDocument, validateHeadNineAxis, nodes } from '../shared/nine-axis-model.js';
-import { hasBodySecondaryCoupling, validateBodyNineAxis } from '../shared/body-nine-axis-model.js';
 import { validatePhysics } from '../shared/physics.js';
 import { kraLayers } from '../shadow/delivery.ts';
 import { savedLayerVisible } from '../nine-axis/materials.ts';
@@ -34,9 +32,6 @@ export const supportedPaint = new Set(['paintlayer', 'shapelayer', 'filelayer', 
 export const supportedBlend = (blend?: string) => !blend || ['normal', 'over', 'multiply', 'add', 'linear_dodge'].includes(blend);
 
 const headModels = [...headModelCandidates, nineAxisArtifacts.angleXYDeformers];
-const bodyModels = [bodyNineAxisArtifacts.bodyLeanDeformers, bodyNineAxisArtifacts.bodyZDeformers,
-  bodyNineAxisArtifacts.bodyXDeformers, bodyNineAxisArtifacts.bodyYDeformers];
-
 async function requireFile(root: string, path: string) {
   const file = await sourceFile(root, path);
   if (!file) throw Error('完成记录缺少正式产物：' + path);
@@ -135,13 +130,12 @@ export async function readCubismSources(root: string, run: TaskRun) {
     break;
   }
   const prepared = !rigStep && await hasPreparedHead(root);
-  const [rawHead, rawBody, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
-    latestModel(root, prepared ? preparedHeadModels : headModels), latestModel(root, bodyModels),
+  const [rawHead, rawPhysics, rawCoupling] = rigStep ? [] : await Promise.all([
+    latestModel(root, prepared ? preparedHeadModels : headModels),
     latestModel(root, prepared ? [preparedHeadPhysics] : [nineAxisArtifacts.headPhysics, previousHeadPath(nineAxisArtifacts.headPhysics)]),
     prepared ? latestModel(root, [preparedHeadCoupling]) : undefined,
   ]);
   const head = rawHead ? validateHeadNineAxis(rawHead) : undefined;
-  const body = rawBody ? validateBodyNineAxis(rawBody) : undefined;
   const physics = rawPhysics ? validatePhysics(rawPhysics, head) : undefined;
   if (!rigStep && run.to === 'nine-axis' && (!head || !physics && !run.archive)) {
     throw Error('头部九轴路线缺少已完成的九轴模型或物理产物');
@@ -150,10 +144,9 @@ export async function readCubismSources(root: string, run: TaskRun) {
   const shadowDoc = rigStep ? undefined : await officialJson(root, shadowArtifacts.bindings);
   const shadows: Shadow[] = shadowDoc?.shadows ?? [];
   const fallback = shadowDoc ? shadowArtifacts.maskDocument : kraTaskPaths.characterAssembled;
-  const locations = [head?.source?.document, body?.source?.document].filter((path): path is string => Boolean(path));
-  const files = await Promise.all(locations.map(path => requireFile(root, relative(root, resolve(root, path)).split(sep).join('/'))));
-  if (new Set(files).size > 1) throw Error('头部和身体九轴绑定了不同的 KRA，请从同一份已保存 KRA 交付');
-  const document = files[0] ?? await requireFile(root, rigStep ? await resolveStepKraPath(root, rigStep) : fallback);
+  const source = head?.source?.document;
+  const document = await requireFile(root, rigStep ? await resolveStepKraPath(root, rigStep)
+    : source ? relative(root, resolve(root, source)).split(sep).join('/') : fallback);
   // Read the ZIP directory and XML only. PNG and Krita decoding are deferred.
   const entry = unzipSync(await readFile(document), { filter: file => {
     if (file.name !== 'maindoc.xml') return false;
@@ -171,7 +164,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
     diagnostics.push({ code, message, objectId, severity });
   if (staleFacial) add('FACIAL_RIG_STALE', '五官验收对应的上游或快照已变化，当前选用最近正式九轴模型');
   const names = Map.groupBy([...layers], ([, layer]) => layerPartName(layer.name ?? '').name);
-  for (const model of [head, body]) for (const part of model?.parts ?? []) {
+  for (const part of head?.parts ?? []) {
     if (part.material === 'transparent') continue;
     const candidates = names.get(part.id) ?? [];
     part.uuid = uuidKey(part.uuid || (candidates.length === 1 ? candidates[0][0] : undefined));
@@ -184,11 +177,6 @@ export async function readCubismSources(root: string, run: TaskRun) {
   if (head?.secondaryCoupling && hasHeadSecondaryCoupling(head)) {
     add('NONLINEAR_HEAD_COUPLING', '头部联动曲线会省略，保留各轴独立控制');
   }
-  if (body && (hasBodySecondaryCoupling(body) || body.headCoupling && Object.values(body.headCoupling.gain ?? {}).some(Boolean))) {
-    add('BODY_PARAMETER_COUPLING', '头身自动参数联动会省略，身体挂载头部的几何关系仍保留');
-  }
-  if (body?.yDynamics || body?.leanDynamics) add('BODY_SPRING_DYNAMICS', '身体弹簧会省略，保留静态关键形');
-  if (body?.squatShadow) add('SQUAT_SHADOW_APPROXIMATED', '下蹲阴影转换为随身体 Y 轴变化的乘算图层', undefined, 'info');
   if (head && nodes(head).some(node => node.parameterInterpolation?.x === 'ellipse')) {
     add('ELLIPSE_KEYFORM_SAMPLED', '椭圆插值使用加密关键形近似', undefined, 'info');
   }
@@ -231,7 +219,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
       add('KRA_GROUP_MASK_SAMPLED', `组蒙版 ${layer.name} 的运动使用组内绑定部件近似`, id, 'info');
     }
   }
-  return { document, width, height, layers, head, body, physics, shadows, diagnostics, rig };
+  return { document, width, height, layers, head, physics, shadows, diagnostics, rig };
 }
 
 type TaskSources = Awaited<ReturnType<typeof readCubismSources>>;

@@ -42,8 +42,8 @@ export const help = `body-nine-axis — 身体九轴
 pnpm body-nine-axis --name <任务名> [--krita <可执行文件>] [--dir <绝对运行根目录>]
   [--step <步骤> | --from-step <步骤> --to-step <步骤>] [--dry-run]
 原生步骤默认继续。--step 可搭配 --resume 保留成果并换会话，或 --retry 清除本步与后续步骤重做。
-step01_body-y：胸肩轻微俯仰，下肢不动。
-step02_body-x：身体转身和必要的 XY 四角修形。
+${bodyTurnStep}：全身转向、近远透视与支撑。
+${bodyVerticalStep}：胸肩俯仰和必要的 XY 四角修形。
 step03_body-z：身体侧倾和承重。
 step04_body-distance：独立前倾与后仰。
 step05_body-translation：横移换重心和上下平移，自查轮验收身体姿势组合。
@@ -154,8 +154,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
     if (options.dryRun) return plan.rounds.slice(plan.completed.length)
       .map(round => `[dry-run] body-nine-axis/${id} · ${round.id}\n${prompt(round)}`).join('\n');
     const [role, name] = ({
-      [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTurnStep]: ['body_nine_axis_turn', '身体 X'],
+      [bodyVerticalStep]: ['body_nine_axis_vertical', '身体 Y'],
       [bodyTiltStep]: ['body_nine_axis_tilt', '身体 Z'],
       [bodyTranslationStep]: ['body_nine_axis_translation', '身体平移'],
       [bodyVtubeStep]: ['body_nine_axis_vtube', '头身面捕映射'],

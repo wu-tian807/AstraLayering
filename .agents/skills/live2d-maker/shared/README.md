@@ -20,7 +20,7 @@
 
 原生变形模型按 [defineSnapshotChain](deformer/snapshot-chain.ts) 的声明顺序继承。每步只声明本步新增的绑定与关键形组 `forms`、负责写入的可选表 `writes`，以及需要独立编辑时的画稿文件名 `artwork`。省略画稿即沿用上一份。当前示例见 [headModels](nine-axis.ts)。
 
-- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json`、`vtube.json` 和 `motions.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step07 基于头饰完成时的颈部接点建立 Z 轴，Step08 继承三轴做头颈修补。Step09 完成头部无源物理并将快照交给身体 Step01。身体前五步编辑姿势，Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 首次写入头身面捕映射。此前可直接用模型参数或工作台鼠标 X/Y 绑定预览。
+- 每步交付完整的 `deformers.json`、`parameters.json`。`physics.json`、`vtube.json` 和 `motions.json` 自首次产生起逐步随模型保存。预览和导出按所选步骤读取本地表。头部 Step07 基于头饰完成时的颈部接点建立 Z 轴，Step08 继承三轴做头颈修补。Step09 完成头部无源物理并将快照交给身体 Step01。身体[累计快照链](../body-nine-axis/physics-stage.ts)依次编辑 X 转身、Y 俯仰、Z 侧倾、前后倾和平移。X 建立全身姿势结构，XY 叠加修形由 Y 写入本步的 `forms/bodyY.json`。Step06 编辑画稿和姿态明暗，Step07 编辑物理，Step08 首次写入头身面捕映射。此前可直接用模型参数或工作台鼠标 X/Y 绑定预览。
 - `forms/*.json` 只由创建它的步骤写入。跨步时，绑定的 `source` 和内存中的关键形索引一同改为相对任务根目录的路径。连续继承仍引用最初的文件。
 - `motions.json` 列出待机与触发动画。旧快照缺少清单时按空表读取。本步的 `source` 可以是动画 ID 或 `animations/<id>.motion3.json`，后继步骤统一引用原作者步骤在任务中的完整相对路径。续跑只补缺失的清单，导出同时收集被引用的文件。
 - 后继步骤用 `openSnapshotStage` 读取已完成的直接上游，从 `base` 构造初始模型并调用 `seed`。续跑先核对已存成果，只有缺失项可补齐。关键形工具只开放 `writableForms`，编辑和完成前均用 `check` 检查继承内容。修复旧表时 `repairTables` 禁止写入任何关键形。

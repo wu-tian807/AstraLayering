@@ -1,3 +1,4 @@
+import { bodyTurnStep, bodyVerticalStep, bodyTiltStep } from './body-nine-axis.ts';
 import { stepKnowledge, type KnowledgeRole } from './knowledge.ts';
 import type { AgentStep } from './agents/models.ts';
 
@@ -37,9 +38,9 @@ const agents: Record<AgentStep, { section: string; step: string; role?: Knowledg
   nine_axis_head_hair: { section: 'nine-axis', step: 'step05_hair' },
   nine_axis_head_accessories: { section: 'nine-axis', step: 'step06_head-accessories' },
   nine_axis_head_physics: { section: 'nine-axis', step: 'step09_head-physics' },
-  body_nine_axis_vertical: { section: 'body-nine-axis', step: 'step01_body-y' },
-  body_nine_axis_turn: { section: 'body-nine-axis', step: 'step02_body-x' },
-  body_nine_axis_tilt: { section: 'body-nine-axis', step: 'step03_body-z' },
+  body_nine_axis_turn: { section: 'body-nine-axis', step: bodyTurnStep },
+  body_nine_axis_vertical: { section: 'body-nine-axis', step: bodyVerticalStep },
+  body_nine_axis_tilt: { section: 'body-nine-axis', step: bodyTiltStep },
   body_nine_axis_shading: { section: 'body-nine-axis', step: 'step06_body-shading' },
   body_nine_axis_physics: { section: 'body-nine-axis', step: 'step07_body-physics' },
   body_nine_axis_translation: { section: 'body-nine-axis', step: 'step05_body-translation' },
