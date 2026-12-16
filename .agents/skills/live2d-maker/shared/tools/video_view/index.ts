@@ -24,11 +24,17 @@ async function sample(file: string, start: number, end: number | undefined, fps:
     'format=rgb24', 'showinfo',
   ].join(',');
   const count = pageSize + 1;
-  const { stdout, stderr } = await promisify(execFile)(await previewFFmpeg(signal), [
+  const ffmpeg = await previewFFmpeg(signal);
+  const extract = (...sync: string[]) => promisify(execFile)(ffmpeg, [
     '-hide_banner', '-nostdin', '-nostats', '-protocol_whitelist', 'file', '-copyts', '-start_at_zero',
     '-ss', String(Math.floor(start)), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
-    '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', String(count), '-f', 'rawvideo', 'pipe:1',
+    '-vf', filter, ...sync, '-frames:v', String(count), '-f', 'rawvideo', 'pipe:1',
   ], { signal, encoding: 'buffer', maxBuffer: count * edge * edge * 3 });
+  // Keep exactly one RGB frame per showinfo entry, including across gaps in variable-rate video.
+  const { stdout, stderr } = await extract('-fps_mode', 'passthrough').catch(error => {
+    if (!/^Unrecognized option 'fps_mode'\./m.test(String(error.stderr))) throw error;
+    return extract('-vsync', '0');
+  });
   const log = stderr.toString();
   const base = /showinfo.*config in time_base:\s*(\d+)\/(\d+)/.exec(log);
   const frames = Array.from(log.matchAll(/showinfo.*\bn:\s*\d+\s+pts:\s*(-?\d+).*?\bs:(\d+)x(\d+)/g)).slice(0, count);
