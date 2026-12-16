@@ -17,6 +17,7 @@ const stepFiles: Record<string, readonly string[]> = {
   step06_eyes: ['deformers.json', 'parameters.json', 'validation.json'],
   'step07_eye-physics': ['deformers.json', 'parameters.json', 'physics.json', 'notes.md'],
   'step08_facial-vtube': ['deformers.json', 'parameters.json', 'vtube.json', 'notes.md'],
+  step09_expressions: ['deformers.json', 'parameters.json', 'expressions.json', 'notes.md'],
   'step91_legacy-preparation': ['deformers.json', 'parameters.json', 'source.json', 'facial_parts_manifest.json'],
   'step92_legacy-eyes': ['deformers.json', 'parameters.json', 'validation.json'],
   'step94_legacy-smile': ['deformers.json', 'parameters.json', 'validation.json'],
