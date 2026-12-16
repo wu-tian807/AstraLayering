@@ -102,6 +102,7 @@ export class RigPanel {
     this.stepDir = null;
     this.version = null;
     this.snapshot = null;
+    this.expressionMode = 'stack';
     this.configureMotions();
     this.configureExpressions();
     this.catalog = null;
@@ -130,6 +131,7 @@ export class RigPanel {
     this.lastEvalHidden = false;
     this.lastEvalParams = null;
     this.lastLayerSignature = '';
+    this.lastExpressionActiveSig = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
@@ -175,6 +177,10 @@ export class RigPanel {
       this.requestDraw();
     }, { signal });
     $('#rig-pose-reset').addEventListener('click', () => this.resetPose(), { signal });
+    $('#expressions-reset')?.addEventListener('click', () => this.clearExpressions(), { signal });
+    for (const btn of document.querySelectorAll('#expressions-mode [data-expression-mode]')) {
+      btn.addEventListener('click', () => this.setExpressionMode(btn.dataset.expressionMode), { signal });
+    }
     $('#vtube-restore').addEventListener('click', () => this.restoreVTube(), { signal });
     $('#rig-mouse-preset-nine-axis')?.addEventListener('click', () => this.applyNineAxisMousePreset(), { signal });
     $('#rig-mouse-clear')?.addEventListener('click', () => this.clearMouseMap(), { signal });
@@ -211,6 +217,7 @@ export class RigPanel {
     this.stepDir = null;
     this.version = null;
     this.snapshot = null;
+    this.expressionMode = 'stack';
     this.configureMotions();
     this.configureExpressions();
     this.catalog = null;
@@ -227,6 +234,7 @@ export class RigPanel {
     this.lastEvalHidden = false;
     this.lastEvalParams = null;
     this.lastLayerSignature = '';
+    this.lastExpressionActiveSig = '';
     this.evaluator = null;
     this.evaluatorLayerKey = '';
     this.evaluatorLayers = null;
@@ -372,6 +380,7 @@ export class RigPanel {
       $('#rig-controls').hidden = false;
       $('#rig-status').textContent = `只读预览 · ${entry.stepDir}`;
       $('#rig-meta').textContent = `${parameters.parameters.length} 参数 · ${deformers.deformers.length} 变形器 · ${snapshot.layers.filter(l => l.nodeType === 'paintlayer').length} 图层`;
+      this.syncExpressionUI();
       this.toolbarChanged?.();
       this.requestDraw?.();
       return true;
@@ -403,7 +412,7 @@ export class RigPanel {
 
     const tools = document.createElement('div');
     tools.className = 'rig-param-tools';
-    tools.innerHTML = badges.join('');
+    tools.innerHTML = badges.join('') + '<span class="param-chip chip-exp" hidden></span>';
     wrap.append(tools);
     if (entry.reason) return;
 
@@ -537,7 +546,8 @@ export class RigPanel {
       keyBar.append(inner);
       wrap.append(keyBar);
     }
-    this.paramControls.set(spec.id, { spec, range, num, keyButtons, mouseButtons });
+    const expBadge = wrap.querySelector('.chip-exp');
+    this.paramControls.set(spec.id, { spec, range, num, keyButtons, mouseButtons, expBadge });
     return wrap;
   }
 
@@ -585,7 +595,8 @@ export class RigPanel {
       field.append(text, num);
       const mouseButtons = this.buildParameterTools(spec, field);
       card.append(field);
-      this.paramControls.set(spec.id, { spec, range: null, num, keyButtons: [], mouseButtons });
+      const expBadge = field.querySelector('.chip-exp');
+      this.paramControls.set(spec.id, { spec, range: null, num, keyButtons: [], mouseButtons, expBadge });
       return num;
     };
     makeNum(px, 'X');
@@ -1224,8 +1235,17 @@ export class RigPanel {
     return tracks.length;
   }
 
+  setExpressionMode(mode) {
+    if (mode !== 'single' && mode !== 'stack') return;
+    this.expressionMode = mode;
+    for (const btn of document.querySelectorAll('#expressions-mode [data-expression-mode]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.expressionMode === mode));
+    }
+  }
+
   configureExpressions() {
     this.droppedExpressionPlayer = null;
+    this.droppedExpressionMeta = null;
     const { expressions, expressionDocs } = this.snapshot ?? {};
     this.expressionPlayer = expressions?.expressions.length
       ? createExpressionPlayer(expressions, expressionDocs) : null;
@@ -1234,33 +1254,150 @@ export class RigPanel {
     list.replaceChildren();
     $('#rig-expressions').hidden = true;
     for (const ref of expressions?.expressions ?? []) {
-      this.addExpressionToggle(ref.name || ref.id, this.expressionPlayer, ref.id, !!ref.defaultActive);
+      const doc = expressionDocs?.get(ref.source);
+      this.addExpressionToggle(ref.name || ref.id, this.expressionPlayer, ref.id, !!ref.defaultActive, doc);
     }
+    this.setExpressionMode(this.expressionMode ?? 'stack');
+    this.syncExpressionUI();
   }
 
-  addExpressionToggle(name, player, id, pressed = false) {
+  addExpressionToggle(name, player, id, pressed = false, doc = null) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
     button.setAttribute('aria-pressed', String(pressed));
-    button.onclick = () => {
-      if (!this.animating) this.motionTime = undefined;
-      const active = player.toggle(id);
-      button.setAttribute('aria-pressed', String(active));
-      this.toolbarChanged?.();
-      this.requestDraw();
-    };
+    const entryKey = `${player === this.droppedExpressionPlayer ? 'drop' : 'model'}:${id}`;
+    button.onclick = () => this.toggleExpression(entryKey);
     $('#rig-expression-toggles').append(button);
     $('#rig-expressions').hidden = false;
-    this.expressionButtons.set(id, { button, player });
+    this.expressionButtons.set(entryKey, { id, name, button, player, doc });
+    this.syncExpressionUI();
     return button;
+  }
+
+  toggleExpression(entryKey) {
+    const item = this.expressionButtons?.get(entryKey);
+    if (!item) return;
+    if (!this.animating) this.motionTime = undefined;
+    const isActive = item.player.activeIds.includes(item.id);
+    if (this.expressionMode === 'single') {
+      if (isActive) {
+        item.player.toggle(item.id, false);
+      } else {
+        this.expressionPlayer?.setActive([], false);
+        this.droppedExpressionPlayer?.setActive([], false);
+        item.player.toggle(item.id, true);
+      }
+    } else {
+      item.player.toggle(item.id);
+    }
+    this.syncExpressionUI();
+    this.syncControlValues();
+    this.toolbarChanged?.();
+    this.requestDraw();
+  }
+
+  get hasActiveExpressions() {
+    return !!(this.expressionPlayer?.active || this.droppedExpressionPlayer?.active);
+  }
+
+  clearExpressions() {
+    if (!this.hasActiveExpressions) return;
+    if (!this.animating) this.motionTime = undefined;
+    this.expressionPlayer?.setActive([], false);
+    this.droppedExpressionPlayer?.setActive([], false);
+    this.syncExpressionUI();
+    this.syncControlValues();
+    this.toolbarChanged?.();
+    this.requestDraw();
   }
 
   resetExpressions() {
     this.expressionPlayer?.reset();
     this.droppedExpressionPlayer?.setActive([], false);
-    for (const [id, { button, player }] of this.expressionButtons ?? []) {
-      button.setAttribute('aria-pressed', String(player.activeIds.includes(id)));
+    this.syncExpressionUI();
+  }
+
+  syncExpressionUI() {
+    const controls = $('#expressions-controls');
+    const status = $('#expressions-status');
+    const baselineEl = $('#expressions-baseline');
+    const empty = $('#expressions-empty');
+    const resetBtn = $('#expressions-reset');
+    const activePanel = $('#expressions-active-panel');
+    const activeCount = $('#expressions-active-count');
+    const activeList = $('#expressions-active-list');
+    if (!controls || !status) return;
+
+    const loaded = !!this.snapshot;
+    controls.hidden = !loaded;
+    if (!loaded) {
+      status.textContent = '打开含模型数据的项目后可点击预览或叠加表情';
+      if (baselineEl) baselineEl.hidden = true;
+      if (resetBtn) resetBtn.disabled = true;
+      if (activePanel) activePanel.hidden = true;
+      return;
+    }
+
+    const total = this.expressionButtons?.size ?? 0;
+    $('#rig-expressions').hidden = total === 0;
+    if (empty) empty.hidden = total > 0;
+    status.textContent = total
+      ? `已加载 ${total} 项表情 · ${this.stepDir}`
+      : `当前快照暂无预设表情 · ${this.stepDir}`;
+
+    const activeItems = [];
+    for (const entry of this.expressionButtons?.values() ?? []) {
+      const pressed = entry.player.activeIds.includes(entry.id);
+      entry.button.setAttribute('aria-pressed', String(pressed));
+      if (pressed) activeItems.push(entry);
+    }
+
+    if (resetBtn) resetBtn.disabled = !activeItems.length && !this.hasActiveExpressions;
+
+    if (baselineEl) {
+      let editedCount = 0;
+      for (const spec of this.snapshot.parameters.parameters) {
+        if (this.catalog?.outputs.has(spec.id)) continue;
+        if (Math.abs((this.baseParams[spec.id] ?? spec.default) - spec.default) > 1e-4) editedCount++;
+      }
+      const parts = [editedCount ? `已手调 ${editedCount} 项模型参数` : '模型参数默认姿态'];
+      if (this.customMouseFollow && !this.physics?.inspecting) parts.push('鼠标 2DOF 随动已开启');
+      const baselineText = `叠加基线：${parts.join(' · ')}`;
+      if (baselineEl.textContent !== baselineText) baselineEl.textContent = baselineText;
+      baselineEl.hidden = false;
+    }
+
+    if (activePanel && activeList && activeCount) {
+      const activeSig = `${this.stepDir ?? ''}|${activeItems.map(item => `${item.id}:${item.name}:${item.doc?.Parameters?.length ?? 0}`).join(',')}`;
+      if (this.lastExpressionActiveSig === activeSig) return;
+      this.lastExpressionActiveSig = activeSig;
+      activePanel.hidden = activeItems.length === 0;
+      activeCount.textContent = `${activeItems.length} 项`;
+      activeList.replaceChildren();
+      const paramNames = new Map(this.snapshot.parameters.parameters.map(p => [p.id, p.name || p.id]));
+      for (const entry of activeItems) {
+        const card = document.createElement('div');
+        card.className = 'expression-active-card';
+        const head = document.createElement('div');
+        head.className = 'expression-active-head';
+        const fadeIn = entry.doc?.FadeInTime ?? 0.3;
+        const fadeOut = entry.doc?.FadeOutTime ?? 0.3;
+        head.innerHTML = `<strong>${esc(entry.name)}</strong><span class="muted">${formatValue(fadeIn)}s / ${formatValue(fadeOut)}s</span>`;
+        const paramsWrap = document.createElement('div');
+        paramsWrap.className = 'expression-active-params';
+        for (const p of entry.doc?.Parameters ?? []) {
+          const blend = p.Blend ?? 'Add';
+          const op = blend === 'Overwrite' ? '=' : blend === 'Multiply' ? '×' : (p.Value >= 0 ? '+' : '');
+          const chip = document.createElement('span');
+          chip.className = 'param-chip';
+          chip.title = `${p.Id} (${blend} ${formatValue(p.Value)})`;
+          chip.textContent = `${paramNames.get(p.Id) || p.Id} ${op}${formatValue(p.Value)}`;
+          paramsWrap.append(chip);
+        }
+        card.append(head, paramsWrap);
+        activeList.append(card);
+      }
     }
   }
 
@@ -1274,8 +1411,10 @@ export class RigPanel {
       { version: 1, kind: 'expressions', expressions: [ref] },
       new Map([['preview', preview]]),
     );
+    this.droppedExpressionMeta = { name, doc: preview };
     $('#rig-drop-expression')?.remove();
-    const button = this.addExpressionToggle(name, this.droppedExpressionPlayer, ref.id, false);
+    this.expressionButtons?.delete('drop:preview');
+    const button = this.addExpressionToggle(name, this.droppedExpressionPlayer, ref.id, false, preview);
     button.id = 'rig-drop-expression';
     button.click();
     return params.length;
@@ -1339,9 +1478,11 @@ export class RigPanel {
   }
 
   syncControlValues() {
+    const baseline = this.inputParams();
     const pose = this.effectiveParams();
     this.body?.sync(pose);
     const active = this.physics?.outputParams(pose) ?? pose;
+    const exprActive = this.hasActiveExpressions;
     for (const [id, ctrl] of this.signalControls) {
       const live = this.customMouseFollow ? this.liveSignals.get(id) : undefined;
       this.syncValueRow(ctrl, live ?? this.trialSignals.get(id) ?? 0);
@@ -1356,7 +1497,15 @@ export class RigPanel {
         ctrl.num.disabled = disabled;
         for (const { btn } of ctrl.keyButtons) btn.disabled = disabled;
       }
-      const val = active[id] ?? ctrl.spec.default;
+      const effVal = active[id] ?? ctrl.spec.default;
+      const baseVal = baseline[id] ?? ctrl.spec.default;
+      const exprDriven = !output && exprActive && Math.abs(effVal - baseVal) > 1e-4;
+      if (ctrl.expBadge) {
+        ctrl.expBadge.hidden = !exprDriven;
+        if (exprDriven) ctrl.expBadge.textContent = `表情 → ${formatValue(effVal)}`;
+      }
+      // Keep baseline sliders editable without jumping when an active expression offsets this parameter.
+      const val = exprDriven ? baseVal : effVal;
       if (!this.syncValueRow(ctrl, val)) continue;
       for (const { btn, key } of ctrl.keyButtons) {
         btn.classList.toggle('active', Math.abs(key - val) <= 1e-4);
@@ -1378,6 +1527,7 @@ export class RigPanel {
       const disabled = !this.customMouseFollow && !this.trialSignals.size && !this.hasPose;
       if (resetBtn.disabled !== disabled) resetBtn.disabled = disabled;
     }
+    this.syncExpressionUI();
   }
 
   activate(inspecting, active) {

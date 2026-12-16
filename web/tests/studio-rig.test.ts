@@ -1174,7 +1174,7 @@ test('Studio plays inherited idle, toggles it independently and triggers and aud
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'motions.json'), 'utf8')), f.snapshot.motions);
 });
 
-test('Studio toggles inherited expressions in parallel with fade and auditions dropped exp3 without modifying task files', async t => {
+test('Studio expressions tab supports single/stack preview, preserves model baseline, and auditions dropped exp3', async t => {
   const page = await openPage(t);
   if (!page) return;
   const f = await createCubismFixture(t, { withPhysics: true });
@@ -1207,27 +1207,69 @@ test('Studio toggles inherited expressions in parallel with fade and auditions d
 
   const { url } = await startWorkbench(t, { defaultDir: f.dir, settingsPath: join(f.root, 'settings.json') });
   await page.goto(url + '/studio?folder=' + encodeURIComponent(f.project) + '&workspace=rig');
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.()?.rig?.loaded === true, null, { timeout: 15_000 });
 
-  // Toggle both expressions in parallel and verify combined effect.
+  // Establish a custom model-parameter baseline in 模型参数 first.
+  await page.locator('[data-param-id="ParamAngleX"] .axis-value-input').fill('10');
+  await page.locator('[data-param-id="ParamAngleX"] .axis-value-input').press('Enter');
+  await page.locator('[data-param-id="ParamBlush"] .axis-value-input').fill('0.2');
+  await page.locator('[data-param-id="ParamBlush"] .axis-value-input').press('Enter');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.rig.params.ParamAngleX === 10 && Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4;
+  });
+
+  // Switch to the dedicated 表情 workspace tab; baseline stays intact and is reported.
+  await page.click('#expressions-tab');
+  await page.waitForSelector('#expressions-workspace:not([hidden])');
+  assert.match(await page.locator('#expressions-baseline').textContent() ?? '', /已手调 2 项模型参数/);
+
+  // Toggle both expressions in parallel (default stack mode) on top of baseline.
   const blushBtn = page.getByRole('button', { name: '害羞' });
   const badgeBtn = page.getByRole('button', { name: '隐藏徽章' });
   await blushBtn.click();
   await badgeBtn.click();
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
-    return d?.rig.params.ParamBlush === 0.75 && d?.rig.params.ParamBadge === 1;
+    return d?.rig.params.ParamAngleX === 10
+      && Math.abs(d?.rig.params.ParamBlush - 0.95) < 1e-4
+      && d?.rig.params.ParamBadge === 1;
   });
   assert.equal(await blushBtn.getAttribute('aria-pressed'), 'true');
   assert.equal(await badgeBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#expressions-active-count').textContent(), '2 项');
 
-  // Toggle blush off while keeping hide_badge active.
-  await blushBtn.click();
+  // Switch back to 模型参数: baseline slider remains 0.2 (no jump) while chip shows post-expression value.
+  await page.click('#rig-tab');
+  assert.equal(await page.locator('#rig-param-ParamBlush').inputValue(), '0.2');
+  assert.match(await page.locator('[data-param-id="ParamBlush"] .chip-exp').textContent() ?? '', /0\.95/);
+
+  // Switch back to 表情 and test single-preview mode switching cleanly between presets.
+  await page.click('#expressions-tab');
+  await page.click('[data-expression-mode="single"]');
+  await blushBtn.click(); // clicking active turns it off
   await page.waitForFunction(() => {
     const d = (window as any).studioDiagnostics?.();
-    return d?.rig.params.ParamBlush === 0 && d?.rig.params.ParamBadge === 1;
+    return Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4 && d?.rig.params.ParamBadge === 1;
+  });
+  await blushBtn.click(); // exclusive switch activates 害羞 and turns off 隐藏徽章
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return Math.abs(d?.rig.params.ParamBlush - 0.95) < 1e-4 && d?.rig.params.ParamBadge === 0;
+  });
+  assert.equal(await blushBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(await badgeBtn.getAttribute('aria-pressed'), 'false');
+
+  // Clear all expressions without resetting the 模型参数 baseline.
+  await page.click('#expressions-reset');
+  await page.waitForFunction(() => {
+    const d = (window as any).studioDiagnostics?.();
+    return d?.rig.params.ParamAngleX === 10
+      && Math.abs(d?.rig.params.ParamBlush - 0.2) < 1e-4
+      && d?.rig.params.ParamBadge === 0;
   });
 
-  // Audition an external .exp3.json via drag-and-drop without mutating expressions.json on disk.
+  // Audition an external .exp3.json via drag-and-drop on top of baseline without mutating disk files.
   const external = {
     Type: 'Live2D Expression',
     FadeInTime: 0,
@@ -1242,7 +1284,7 @@ test('Studio toggles inherited expressions in parallel with fade and auditions d
     dataTransfer.items.add(new File([JSON.stringify(doc)], 'external.exp3.json'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer }));
   }, external);
-  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === 12);
+  await page.waitForFunction(() => (window as any).studioDiagnostics?.().rig.params.ParamAngleX === 22);
   assert.equal(await page.evaluate(() => 'UnknownParam' in (window as any).studioDiagnostics().rig.params), false);
   assert.equal(await page.locator('#rig-drop-expression').textContent(), 'external.exp3.json');
   assert.deepEqual(JSON.parse(await readFile(join(f.project, f.stepDir, 'expressions.json'), 'utf8')), f.snapshot.expressions);
