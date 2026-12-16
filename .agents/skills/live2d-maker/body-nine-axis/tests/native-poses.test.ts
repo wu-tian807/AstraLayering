@@ -8,7 +8,7 @@ import { createRigEvaluator, evaluateVTubeMapping } from '../../shared/deformer/
 import { validateSnapshot } from '../../shared/deformer/mutate.js';
 import type { NodePoseForm, PhysicsGroupDef, StepSnapshot } from '../../shared/deformer/types.js';
 import type { PhysicsPrimitive } from '../../shared/physics.js';
-import { authorPhysics } from '../../shared/tools/edit_physics/author.ts';
+import { authorPhysics } from '../../shared/tests/physics-fixture.ts';
 import { drivers, finishBodyPose, seedBodyPose } from '../body-poses.ts';
 import { createVTubeMapper } from '../../shared/deformer/vtube.js';
 import { createPhysicsRuntime } from '../../shared/deformer/physics.js';
@@ -81,18 +81,35 @@ test('timed signal previews apply the Studio mapper and solver once, through a s
   const mapper = createVTubeMapper(s.vtube);
   const solver = createPhysicsRuntime(s.physics!, s.parameters);
   for (const [i, frame] of stop.frames.entries()) {
-    const raw = mapper.map({ FaceAngleX: 10 * Math.min(i / 6, 1) }, { dt: 1 / fps });
+    const t = Math.min(i / 6, 1);
+    const raw = mapper.map({ FaceAngleX: 10 * t * t * (3 - 2 * t) }, { dt: 1 / fps });
     const expected = i ? solver.step(raw, 1 / fps) : solver.stabilize(raw);
     assert.deepEqual(frame.params, expected);
   }
   assert.ok(stop.sheet.includes(6) && stop.sheet.some(i => i > 6 && i < stop.frames.length - 1));
   assert.equal(stop.sheet.at(-1), stop.frames.length - 1);
   assert.equal(stop.tailTruncated, false);
+  const focus = planPreview(s, turn, {}, { window: [.1, .35] });
+  assert.deepEqual(focus.frames, stop.frames);
+  assert.deepEqual(focus.sheet, Array.from({ length: 16 }, (_, i) => 6 + i));
+  assert.equal(focus.physics?.stop, .1);
+  assert.deepEqual(focus.physics?.span, [.1, .35]);
+  assert.equal(focus.physics?.channels.fringe.decay10, stop.physics?.channels.fringe.decay10);
   const end = stop.frames.at(-1)!.params;
   assert.ok(end.ParamHeadInputX > stop.frames[6].params.ParamHeadInputX);
   assert.ok(end.ParamBodyInputX > 0);
   assert.ok(Math.abs(end.fringe) < .001);
-  const back = planPreview(s, [...turn, { time: .3, signals: {} }, { time: .5, signals: { FaceAngleX: 0 } }]);
+  const returns = [...turn, { time: .3, signals: {} }, { time: .5, signals: { FaceAngleX: 0 } }];
+  const back = planPreview(s, returns);
+  const interrupted = planPreview(s, returns, {}, { window: [.1, .25] });
+  assert.deepEqual(interrupted.frames, back.frames);
+  assert.equal(interrupted.physics?.stop, .1);
+  assert.equal(interrupted.physics?.channels.fringe.decay10, null);
+  assert.equal(back.physics?.stop, .5);
+  const rested = planPreview(s, [...turn, { time: 6, signals: {} }, { time: 7, signals: { FaceAngleX: 0 } }],
+    {}, { window: [.1, .25] });
+  assert.equal(rested.physics?.stop, .1);
+  assert.ok(typeof rested.physics?.channels.fringe.decay10 === 'number');
   assert.ok(back.frames[18].params.ParamBodyInputX > back.frames[6].params.ParamBodyInputX);
   assert.ok(back.frames.length > 31 && back.sheet.includes(30));
   assert.ok(Math.abs(back.frames.at(-1)!.params.ParamBodyAngleX) < .001);
@@ -115,12 +132,12 @@ test('direct inputs work before tracking and candidate previews match saved mapp
   const pending = { ...s, vtube: undefined };
   const keys: Key[] = [{ time: 0, signals: {} }, { time: .1, signals: { FaceAngleX: 10 } }];
   const candidate = { reverseX: true, reverseZ: false, movement: 'off' } as const;
-  const draft = planPreview(pending, keys, { bodyMapping: true }, candidate);
+  const draft = planPreview(pending, keys, { bodyMapping: true }, { candidate });
   assert.deepEqual(draft, planPreview({ ...s, vtube: trackingMap(s.parameters, candidate) }, keys));
   assert.ok(draft.frames.at(-1)!.params.ParamBodyInputX < 0);
   assert.equal(pending.vtube, undefined);
   assert.throws(() => planPreview(pending, keys), /FaceAngleX/);
-  assert.throws(() => planPreview(pending, keys, {}, candidate), /Candidate/);
+  assert.throws(() => planPreview(pending, keys, {}, { candidate }), /Candidate/);
   const lockedIds = ['ParamHeadInputX'];
   const one = planPreview(s, keys, { lockedIds }).frames.at(-1)!.params;
   assert.equal(one.ParamHeadInputX, 0);
@@ -344,4 +361,57 @@ test('body workflow selects only the eight cumulative stages', async () => {
   const { bodyModels } = await import('../physics-stage.ts');
   assert.equal(bodyModels.ids.length, 8);
   await assert.rejects(runWorkflow({ name: 'example', step: 'step03_body-plan', dryRun: true }));
+});
+
+test('timed previews pass through unequal same-direction keys, ease at reversals and hold sparse channels', () => {
+  const s = { ...character(['torso']), physics: undefined, vtube: undefined };
+  const track = (seconds: number) => planPreview(s, [
+    { time: 0, params: {} },
+    { time: seconds, params: { ParamAngleX: 3, ParamAngleY: -8 } },
+    { time: 3 * seconds, params: { ParamAngleX: 9 } },
+    { time: 4 * seconds, params: { ParamAngleX: -10 } },
+    { time: 5 * seconds, params: {} },
+  ]).frames.map(f => f.params);
+  const fast = track(.2), slow = track(.4);
+  const x = fast.map(f => f.ParamAngleX);
+  assert.equal(x[0], 0);
+  assert.equal(x[12], 3);
+  assert.equal(x[36], 9);
+  assert.equal(x[48], -10);
+  assert.ok(x[1] > 0 && x[1] < x[6] / 6);
+  assert.ok(x[13] - x[11] > .4);
+  assert.ok(x[36] - x[35] < x[24] - x[23]);
+  assert.ok(x.slice(1, 37).every((v, i) => v > x[i]));
+  assert.ok(x.slice(37, 49).every((v, i) => v < x[i + 36]));
+  assert.ok(x.slice(48).every(v => v === -10));
+  assert.ok(fast.slice(12).every(f => f.ParamAngleY === -8));
+  assert.deepEqual(slow.filter((_,i) => i % 2 === 0), fast);
+});
+
+test('window selects distinct samples inside the requested time span independently of the key count', () => {
+  const s = { ...character(['torso']), physics: undefined, vtube: undefined };
+  const keys: Key[] = [{ time: 0, params: {} }, { time: 3, params: { ParamAngleX: 9 } }];
+  const view = (window: [number, number]) => planPreview(s, keys, {}, { window });
+  assert.deepEqual(view([1, 2.5]).sheet, Array.from({ length: 16 }, (_, i) => 60 + 6 * i));
+  assert.deepEqual(view([1.001, 1.06]).sheet, [61, 62, 63]);
+  assert.deepEqual(view([3, 4]).sheet, [180]);
+  assert.equal(view([0, 1]).physics, undefined);
+  assert.throws(() => view([3.1, 4]), /window/);
+  for (const range of [[-1, 1], [1, 1], [1, 0], [0, NaN], [0, Infinity]] as [number, number][]) {
+    assert.throws(() => view(range), /window/);
+  }
+  assert.throws(() => planPreview(s, [{ params: {} }], {}, { window: [0, 1] }), /window/);
+});
+
+test('contact sheet retains authored times and follow-through without spending spare cells on a long stationary hold', () => {
+  const snapshot = character(['torso']);
+  const keys = [0, .2, .4, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((time, i) =>
+    ({ time, params: { ParamHeadInputX: i === 1 ? 10 : 0 } }));
+  const { sheet, frames } = planPreview(snapshot, keys.slice(0, 14));
+  for (const key of keys.slice(0, 14)) assert.ok(sheet.includes(Math.round(key.time * fps)));
+  assert.deepEqual(sheet, [...new Set(sheet)].sort((a, b) => a - b));
+  assert.ok(sheet.some(t => t > 11 * fps && t < frames.length - 1));
+  assert.equal(sheet.at(-1), frames.length - 1);
+  const sparse = planPreview(snapshot, [keys[0], keys[1], keys[2], keys.at(-1)!]);
+  assert.ok(sparse.sheet.some(t => t > .4 * fps && t < fps));
 });

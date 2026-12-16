@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildParameterCatalog, PARAMETER_GROUPS } from '../deformer/parameter-catalog.js';
+import { standardParameter } from '../deformer/parameter-defaults.ts';
+import { buildParameterCatalog, PARAMETER_GROUPS, STANDARD_PARAM_IDS, standardParameterIds } from '../deformer/parameter-catalog.js';
 import type { ParameterDocument, PhysicsDocument, PhysicsGroupDef, VTubeParameterSetting } from '../deformer/types.js';
 import { knowledgeSteps } from '../knowledge-steps.ts';
 import { stepKnowledge } from '../knowledge.ts';
@@ -22,6 +23,16 @@ const chain = (param: string, output: string): PhysicsGroupDef => ({
     { position: [0, 0], mobility: 1, delay: 1, acceleration: 1, radius: 0 },
     { position: [0, 5], mobility: 1, delay: 1, acceleration: 1, radius: 5 },
   ],
+});
+
+test('every registered ID has a default for first use and drivers take the authored range', () => {
+  const ids = Object.values(standardParameterIds()).flat();
+  assert.deepEqual(new Set(ids), STANDARD_PARAM_IDS);
+  for (const id of ids) assert.equal(standardParameter(id, [])?.id, id);
+  const target = params('ParamAngleX').parameters[0];
+  assert.deepEqual(standardParameter('ParamHeadInputX', [target]), { ...target, id: 'ParamHeadInputX' });
+  assert.equal(standardParameter('ParamEyeLOpen', [])?.default, 1);
+  assert.equal(standardParameter('ParamMadeUp', []), undefined);
 });
 
 test('only present standard IDs have fixed groups, ranges come from the snapshot', () => {
@@ -50,6 +61,11 @@ test('physics outputs and locks are dynamic, including intermediate channels fee
   assert.deepEqual(catalog.inputs.map(p => p.spec.id), ['ParamHeadInputX', 'ParamBodyInputX']);
   assert.deepEqual(catalog.inputs.filter(p => p.physicsInput).map(p => p.spec.id), ['ParamHeadInputX']);
   assert.deepEqual([...catalog.outputs], ['ParamAngleX', 'custom']);
+  assert.deepEqual(catalog.views.outputs.groups.map(g => [g.key, g.items.map(e => e.spec.id)]),
+    [['head', ['ParamAngleX']], ['other', ['custom']]]);
+  assert.equal(catalog.views.inputs.count, 2);
+  assert.equal(catalog.views.outputs.count, 2);
+  assert.equal(catalog.views.all.count, 5);
   assert.equal(catalog.byId.get('ParamAngleX')?.group, 'head');
   assert.equal(catalog.byId.get('ParamAngleX')?.physicsInput, undefined);
   assert.equal(catalog.byId.get('ParamAngleX')?.mappings.length, 0);
@@ -57,6 +73,8 @@ test('physics outputs and locks are dynamic, including intermediate channels fee
   assert.deepEqual(catalog.inactive.map(p => p.reason), ['物理输出', '本轮锁定', '目标不存在']);
   const unlocked = buildParameterCatalog({ parameters, vtube });
   assert.equal(unlocked.inputs.length, 5);
+  assert.equal(unlocked.views.outputs.count, 0);
+  assert.ok(unlocked.views.inputs.groups.some(g => g.items.some(e => e.spec.id === 'custom')));
   assert.equal(unlocked.signals.get('FaceAngleX')?.length, 4);
 });
 

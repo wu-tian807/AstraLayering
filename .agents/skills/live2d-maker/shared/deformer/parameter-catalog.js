@@ -55,6 +55,16 @@ for (const [group, axes] of Object.entries(POSE_AXES)) {
 }
 export const STANDARD_PARAM_IDS = new Set(definitions.keys());
 
+// The registry is searchable before a model uses any of its parameters.
+// Only actual snapshot entries participate in simulation and mapping.
+export function standardParameterIds(group) {
+  const ids = {};
+  for (const [id, definition] of definitions) {
+    if (!group || group === definition.group) (ids[definition.group] ??= []).push(id);
+  }
+  return ids;
+}
+
 // Apply model limits after the mapping's own range, direction and smoothing.
 // This also bounds extrapolation before the solver interpolates between inputs.
 export function clampParameter(spec, value) {
@@ -106,5 +116,16 @@ export function buildParameterCatalog({ parameters, physics, vtube }, lockedIds 
     signals.get(setting.Input).push(setting);
     entry.mappings.push(setting);
   }
-  return { groups, byId, inputs: entries.filter(entry => !entry.reason), outputs, settings, signals, inactive };
+  const view = (label, include) => {
+    const selected = groups.map(group => ({ ...group, items: group.items.filter(include) }))
+      .filter(group => group.items.length);
+    return { label, groups: selected, count: selected.reduce((total, group) => total + group.items.length, 0) };
+  };
+  const views = {
+    inputs: view('可控输入', entry => !entry.reason),
+    outputs: view('物理输出', entry => outputs.has(entry.spec.id)),
+    all: { label: '全部', groups, count: entries.length },
+  };
+  const inputs = views.inputs.groups.flatMap(group => group.items);
+  return { groups, views, byId, inputs, outputs, settings, signals, inactive };
 }

@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { readCubismSources } from '../../cubism-export/sources.ts';
 import { strToU8, zipSync } from 'fflate';
 import sharp from 'sharp';
@@ -374,42 +375,72 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.equal(task.step, 'nine_axis_head_physics');
       assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
       assert.ok(task.prompt.includes(join(stepDir, 'physics.json')));
-      const tool = task.tools!.find(t => t.name === 'edit_physics')!;
-      for (const name of ['view_bitmap', 'view_rig']) assert.ok(task.tools!.some(t => t.name === name));
-      assert.ok(!task.tools!.some(t => ['edit_form', 'edit_deformer', 'krita'].includes(t.name)));
-      const call = async (value: object) => {
-        const result = await tool.execute(value, new AbortController().signal);
+      const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
+      for (const name of ['view_rig', 'inspect_paramaters', 'edit_physics', 'edit_parameter', 'edit_form']) assert.ok(tools.has(name));
+      for (const name of ['view_bitmap', 'edit_deformer', 'krita']) assert.ok(!tools.has(name));
+      assert.doesNotMatch(JSON.stringify(tools.get('edit_physics')!.inputSchema), /primitives/);
+      const signal = new AbortController().signal;
+      const call = async (value: object, tool = 'edit_physics') => {
+        const result = await tools.get(tool)!.execute(value, signal);
         const item = result.contentItems[0];
         assert.ok(item.type === 'inputText');
+        assert.ok(result.success, item.text);
         return JSON.parse(item.text);
       };
-      const { revision, native } = await call({ action: 'inspect' });
-      const inputs = [{ type: 'x', param: 'ParamAngleX', weight: 1, scale: 2 },
-        { type: 'y', param: 'ParamAngleY', weight: 1, scale: .5 }];
+      const { revision, groups, source } = await call({ action: 'inspect' });
+      assert.equal(source, 'physics');
+      const inputs = [{ type: 'x', param: 'ParamAngleX', reflect: true, weight: 80 },
+        { type: 'x', param: 'ParamAngleY', weight: 20 }];
       const link = { length: 6, delay: .9, mobility: .85, acceleration: 1 };
-      const rigid = { id: 'drop', inputs, pendulum: [link], primitives: [
-        { type: 'rigid', partId: ids[1], anchor: [16, 0], maxAngle: 16 }] };
+      const normalization = { position: { minimum: -2.5, default: 0, maximum: 2.5 }, angle: { minimum: -10, default: 0, maximum: 10 } };
+      const drop = { id: 'drop', inputs, normalization, pendulum: [link],
+        outputs: [{ param: 'ParamFringe', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }] };
+      const formPath = join(stepDir, 'forms/physics.json');
       if (attempts === 1) {
-        assert.deepEqual(native, []);
-        await assert.rejects(call({ action: 'set', revision, groups: [
-          { ...rigid, primitives: [{ ...rigid.primitives[0], partId: ids[0] }] }] }), /target/);
-        await call({ action: 'set', revision, groups: [rigid] });
-        await assert.rejects(call({ action: 'replace', revision, groups: [rigid] }), /Stale/);
+        assert.deepEqual(groups, []);
+        await assert.rejects(call({ action: 'set', revision, groups: [{ ...drop, primitives: [] }] }), /pendulum/);
+        const forbidden = await tools.get('edit_parameter')!.execute({ revision, operations: [
+          { op: 'set_parameter', parameter: { id: 'ParamAngleX', min: -1, max: 1, default: 0 } },
+        ] }, signal);
+        assert.equal(forbidden.success, false);
+        const params = await call({ revision, operations: ['ParamFringe', 'ParamTip', 'ParamEcho'].flatMap(id => [
+          { op: 'create_parameter', parameter: { id, min: -16, max: 16, default: 0 } },
+          { op: 'set_binding', binding: { id, mode: 'blend', source, axes: [{ parameterId: id, keys: [-16, 0, 16] }],
+            keyforms: { 0: id + 'In', 1: 'rest', 2: id + 'Out' } } },
+        ]) }, 'edit_parameter');
+        await assert.rejects(call({ source, revision: params.revision, pose: 'ParamFringeOut',
+          operations: [{ op: 'transform', targetId: ids[0], translate: [2, 0] }] }, 'edit_form'), /候选图层/);
+        const sculpt = await call({ source, revision: params.revision, poses: [
+          { pose: 'ParamFringeIn', operations: [{ op: 'transform', targetId: ids[1], rotateDeg: -8, origin: [16, 0] }] },
+          { pose: 'ParamFringeOut', operations: [{ op: 'transform', targetId: ids[1], rotateDeg: 12, origin: [16, 0] }] },
+          { pose: 'ParamTipOut', operations: [{ op: 'drag', targetId: ids[2], row: 2, col: 1, delta: [3, -1] }] },
+          { pose: 'ParamEchoIn', operations: [{ op: 'drag', targetId: ids[4], row: 2, col: 1, delta: [-2, -1] }] },
+        ] }, 'edit_form');
+        await assert.rejects(call({ action: 'set', revision: sculpt.revision, groups: [
+          { ...drop, outputs: [{ ...drop.outputs[0], param: 'ParamAngleX' }] }] }), /本地通道/);
+        await call({ action: 'set', revision: sculpt.revision, groups: [drop] });
+        await assert.rejects(call({ action: 'set', revision: sculpt.revision, groups: [drop] }), /Stale/);
         throw Error('interrupted physics');
       }
-      assert.deepEqual(native.map((g: { id: string }) => g.id), ['drop', 'ParamLift_drop_0']);
+      assert.deepEqual(groups, [drop]);
+      const original = await readFile(formPath);
       const update = await call({ action: 'set', revision, groups: [
-        rigid,
-        { id: 'stream', inputs, pendulum: [link, link, link, link, { ...link, gain: .7 }], primitives: [{ type: 'sway', partId: names[2], anchor: [[2, 2], [30, 2]],
-          direction: [0, 1], fixedRatio: .2, segments: 5, ends: [.3, .5, .65, .8, 1], response: [1, 1, 1, .8, .5], maxAngle: 20, verticalAmplitude: 3 }] },
-        { id: 'spring', inputs: [{ ...inputs[0], param: 'ParamSwing_drop_0' }, inputs[1]], pendulum: [link],
-          primitives: [{ type: 'jelly', partId: names[4], anchor: [16, 30], maxAngle: 18, squash: .2 }] },
+        { id: 'stream', normalization, inputs, pendulum: [link, link, link, link, link],
+          outputs: [{ param: 'ParamTip', vertexIndex: 5, scale: .7 * (180 / Math.PI), reflect: true, weight: 100 }] },
+        { id: 'spring', inputs: [{ ...inputs[0], param: 'ParamFringe' }], pendulum: [link],
+          outputs: [{ param: 'ParamEcho', vertexIndex: 1, scale: 180 / Math.PI, weight: 100 }] },
       ] });
-      for (const id of ['drop', 'stream', 'spring']) assert.ok(update.groups.includes(id));
+      assert.deepEqual(update.groups, ['drop', 'stream', 'spring']);
       const retuned = await call({ action: 'set', revision: update.revision,
-        groups: [{ ...rigid, pendulum: [{ ...link, mobility: .8 }] }] });
+        groups: [{ ...drop, pendulum: [{ ...link, mobility: .8 }] }] });
       assert.deepEqual(retuned.groups, update.groups);
-      const view = task.tools!.find(t => t.name === 'view_rig')!;
+      assert.deepEqual(await readFile(formPath), original);
+      const view = tools.get('view_rig')!;
+      const key = { params: { ParamFringe: 16 } };
+      await assert.rejects(view.execute({ frames: [key] }, signal), /Invalid input/);
+      await assert.rejects(view.execute({ isolate: true, frames: [{ time: 0, ...key }] }, signal), /static params/);
+      const isolated = await view.execute({ isolate: true, size: 128, frames: [key] }, signal);
+      assert.equal(isolated.contentItems[1].type, 'inputImage');
       const result = await view.execute({ size: 128, frames: [
         { time: 0, params: {} }, { time: .15, params: { ParamAngleX: 22 } },
         { time: .3, params: {} }, { time: .6, params: { ParamAngleX: 0 } },
@@ -418,7 +449,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(text.type === 'inputText' && image.type === 'inputImage');
       const preview = JSON.parse(text.text);
       assert.ok((await readFile(preview.videoPath)).subarray(4, 8).equals(Buffer.from('ftyp')));
-      await task.tools!.find(t => t.name === 'view_bitmap')!.execute({ path: preview.savedPath }, new AbortController().signal);
+      assert.equal((await sharp(preview.savedPath).metadata()).format, 'png');
       return { text: '{"error":null}', threadId: task.step, images: [], harness: 'codex' as const };
     } };
     const trial = { ...deps, physicsAgent };
@@ -444,19 +475,23 @@ test('native hair continues the same seven-round snapshot after interruption wit
     assert.deepEqual(dynamic.vtube, snapshot.vtube);
     assert.deepEqual(dynamic.deformers, snapshot.deformers);
     assert.equal(dynamic.physics!.kind, 'physics3');
-    assert.ok(dynamic.physics!.groups.some(g => g.id === 'ParamShapeLag_spring'));
+    assert.equal(dynamic.physics!.groups[0].vertices[1].mobility, .8);
     const stream = dynamic.physics!.groups.find(g => g.id === 'stream')!;
     assert.equal(stream.vertices.length, 6);
     assert.deepEqual(stream.vertices[5], { position: [0, 30], radius: 6, delay: .9, mobility: .85, acceleration: 1 });
-    assert.equal(stream.outputs[4].scale, .7 / (Math.PI / 180));
-    assert.equal(dynamic.parameters.bindings.filter(b => b.id.startsWith('stream_swing_')).length, 5);
+    assert.equal(stream.outputs[0].scale, .7 * (180 / Math.PI));
+    assert.equal(stream.outputs[0].reflect, true);
+    assert.equal(stream.outputs[0].vertexIndex, 5);
+    assert.equal(dynamic.parameters.bindings.filter(b => b.source === 'physics').length, 3);
+    assert.throws(() => planPreview(dynamic, [{ params: { ParamFringe: 16 } }], {}, { isolate: true }), /static params/);
+    assert.throws(() => planPreview(dynamic, [{ signals: {} }], { editablePhysics: 'physics' }, { isolate: true }), /static params/);
     const { frames, sheet } = planPreview(dynamic, [{ time: 0, params: {} },
       { time: .15, params: { ParamAngleX: 22 } }, { time: .3, params: { ParamAngleX: 0 } }]);
     const motion = [frames[0], frames[9], frames[18], frames.at(-1)!];
     assert.ok(frames.length > 19 && sheet.includes(18) && sheet.at(-1) === frames.length - 1);
-    const swing = 'ParamSwing_drop_0';
+    const swing = 'ParamFringe';
     assert.ok(Math.abs(motion[2].params[swing]) > .1);
-    assert.ok(Math.abs(motion[2].params.ParamSwing_spring_0) > .01);
+    assert.ok(Math.abs(motion[2].params.ParamEcho) > .01);
     assert.ok(Math.abs(motion[3].params[swing]) < .1);
     const animated = createRigEvaluator(dynamic);
     const deflected = animated.evaluate({ [swing]: 16 }, { applyPhysics: false });
@@ -470,6 +505,14 @@ test('native hair continues the same seven-round snapshot after interruption wit
       createdAt: '', updatedAt: '', sections: { 'nine-axis': { status: 'completed', updatedAt: '' } },
     });
     assert.deepEqual(exported.rig?.physics, dynamic.physics);
+    const wire = prepareRigPoses(exported.rig!, [], 'bake').physics!.wire;
+    const chain = wire.PhysicsSettings.find(g => g.Id === 'stream')!;
+    assert.equal(chain.Vertices.length, 6);
+    assert.equal(chain.Output[0].Destination.Id, 'ParamTip');
+    assert.equal(chain.Output[0].VertexIndex, 5);
+    assert.equal(chain.Output[0].Scale, stream.outputs[0].scale);
+    assert.equal(chain.Output[0].Reflect, true);
+    assert.equal(wire.PhysicsSettings.at(-1)!.Input[0].Source.Id, 'ParamFringe');
     const run = await exportFixture(t);
     await cp(nine, join(run.root, 'nine-axis'), { recursive: true });
     const { entries } = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
@@ -671,26 +714,36 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal(task.outputDirectory, body);
         assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
         const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
-        for (const name of ['inspect_rig', 'view_rig', 'edit_physics', 'view_bitmap']) assert.ok(tools.has(name));
-        assert.ok(!tools.has('edit_form') && !tools.has('edit_deformer'));
-        const call = async (args: object) => {
-          const result = await tools.get('edit_physics')!.execute(args, new AbortController().signal);
+        for (const name of ['inspect_rig', 'view_rig', 'edit_physics']) assert.ok(tools.has(name));
+        assert.ok(!tools.has('view_bitmap'));
+        assert.ok(tools.has('edit_form') && tools.has('edit_parameter') && !tools.has('edit_deformer'));
+        const call = async (args: object, name = 'edit_physics') => {
+          const result = await tools.get(name)!.execute(args, new AbortController().signal);
           const item = result.contentItems[0];
           assert.ok(item.type === 'inputText');
           return JSON.parse(item.text);
         };
-        const { revision, native, drivers } = await call({ action: 'inspect' });
+        const { revision, groups, drivers, source } = await call({ action: 'inspect' });
         assert.deepEqual(drivers, { x: 'ParamBodyAngleX', y: 'ParamBodyAngleY', angle: 'ParamBodyAngleZ' });
         if (turns === 1) {
-          assert.deepEqual(native.slice(9), dynamic.physics!.groups);
-          await call({ action: 'set', revision, groups: [{
-            id: 'cloth', inputs: [{ type: 'x', param: drivers.x, weight: 1, scale: 1 }],
+          assert.equal(source, 'forms/physics.json');
+          assert.deepEqual(groups.slice(9).map((g: {id: string}) => g.id), dynamic.physics!.groups.map(g => g.id));
+          const param = 'ParamCloth';
+          const defined = await call({ revision, operations: [
+            { op: 'create_parameter', parameter: { id: param, min: -16, max: 16, default: 0 } },
+            { op: 'set_binding', binding: { id: 'cloth', mode: 'blend', source,
+              axes: [{ parameterId: param, keys: [-16, 0, 16] }], keyforms: { 0: 'back', 1: 'rest', 2: 'forward' } } },
+          ] }, 'edit_parameter');
+          const sculpt = await call({ revision: defined.revision, source, pose: 'forward',
+            operations: [{ op: 'transform', targetId: ids[6], rotateDeg: 16, origin: [16, 0] }] }, 'edit_form');
+          await call({ action: 'set', revision: sculpt.revision, groups: [{
+            id: 'cloth', inputs: [{ type: 'x', param: drivers.x, weight: 100 }],
             pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
-            primitives: [{ type: 'rigid', partId: ids[6], anchor: [16, 0], maxAngle: 16 }],
+            outputs: [{ param, vertexIndex: 1, scale: 50, weight: 100 }],
           }] });
           throw Error('interrupt body physics');
         }
-        assert.ok(native.some((group: { id: string }) => group.id === 'cloth'));
+        assert.ok(groups.some((group: { id: string }) => group.id === 'cloth'));
         if (turns === 3) {
           assert.ok(task.resumeContext);
           throw Error('interrupt body physics self check');
@@ -740,7 +793,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
       assert.ok(rig.snapshot.forms.has('nine-axis/' + headPhysicsStep + '/forms/physics.json'));
       assert.ok(rig.snapshot.forms.has('forms/physics.json'));
       const { frames: motion } = planPreview(rig.snapshot, [{ time: 0, params: {} }, { time: .15, params: { ParamBodyInputX: 10 } }]);
-      assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamSwing_cloth_0) > .01);
+      assert.ok(Math.abs(motion[Math.round(.15 * fps)].params.ParamCloth) > .01);
       assert.equal((await readRig({ taskRoot, stepDir, exporter })).revision, before.revision);
       await cp(body, join(run.root, 'body-nine-axis', bodyPhysicsStep), { recursive: true });
       const archive = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });

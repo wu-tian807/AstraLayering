@@ -11,6 +11,7 @@ export const POSE_AXES: {
   position: Record<'PosX' | 'PosY' | 'Distance', Axis>;
 };
 export type ParameterGroup = 'face' | 'head' | 'body' | 'position' | 'other';
+export function standardParameterIds(group?: ParameterGroup | 'vtube'): Partial<Record<ParameterGroup, string[]>>;
 export const PARAMETER_GROUPS: Record<ParameterGroup | 'vtube', string>;
 export interface CatalogEntry {
   spec: ParameterSpec;
@@ -21,11 +22,13 @@ export interface CatalogEntry {
   physicsInput?: PhysicsInputDef['type'];
   mappings: VTubeParameterSetting[];
 }
+interface CatalogGroup { key: ParameterGroup; label: string; items: CatalogEntry[] }
 export function clampParameter(spec: ParameterSpec, value: number): number;
 export function physicsOutputIds(physics?: PhysicsDocument): Set<string>;
 export function buildParameterCatalog(snapshot: Pick<StepSnapshot, 'parameters' | 'physics' | 'vtube'>,
   lockedIds?: Iterable<string>): {
-  groups: { key: ParameterGroup; label: string; items: CatalogEntry[] }[];
+  groups: CatalogGroup[];
+  views: Record<'inputs' | 'outputs' | 'all', { label: string; groups: CatalogGroup[]; count: number }>;
   byId: Map<string, CatalogEntry>;
   inputs: CatalogEntry[];
   outputs: Set<string>;

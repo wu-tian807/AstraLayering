@@ -27,6 +27,7 @@ import { createBitmapTool } from '../shared/tools/view_bitmap/index.ts';
 import { bodyShadingStep, bodyPhysicsStep, bodyVerticalStep, bodyTurnStep, bodyTiltStep, bodyDistanceStep, bodyTranslationStep, bodyVtubeStep,
   isNativeBodyStep, nativeBodyFiles, type NativeBodyStep } from '../shared/body-nine-axis.ts';
 import { createEditPhysicsTool } from '../shared/tools/edit_physics/index.ts';
+import { createEditParameterTool } from '../shared/tools/edit_parameter/index.ts';
 import { createEditFormTool } from '../shared/tools/edit_form/index.ts';
 import { createEditDeformerTool } from '../shared/tools/edit_deformer/index.ts';
 import { createInspectParametersTool } from '../shared/tools/inspect_paramaters/index.ts';
@@ -175,7 +176,8 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       const guide = id === bodyTurnStep || id === bodyTiltStep ? 'draw_body_axis'
         : id === bodyDistanceStep ? 'draw_hip_line' : undefined;
       const tools = knowledge.tools('main', [...specific, ...(guide ? [createBodyGuideTool(context, guide)] : []), createInspectRigTool(context),
-        createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep }),
+        createInspectParametersTool(context), createViewRigTool(context, { bodyMapping: id === bodyVtubeStep,
+          editablePhysics: id === bodyPhysicsStep ? bodyModels.stage(id).blendForm : undefined }),
         ...(id === bodyPhysicsStep || id === bodyVtubeStep ? [] : [createEditFormTool(context), createEditDeformerTool(context)]),
         ...(knowledge.toolNames('main').includes('view_bitmap') ? [createBitmapTool(directory, join(output, 'observations'))] : [])]);
       await withStepSession(id, agents => runContinuation({
@@ -211,10 +213,12 @@ export async function runWorkflow(options: BodyNineAxisOptions, dependencies: Bo
       });
     } else {
       if (pending && !dependencies.agents) await preflightAgentSteps(environment, [role], { runsRoot: root, progress, env: environment.env });
-      const { context, verify } = await prepareBodyStage(task, id, {
+      const { context, verify, physics } = await prepareBodyStage(task, id, {
         krita: options.krita ?? environment.env.ASTRA_STUDIO_KRITA, ...dependencies.rig,
       });
-      await author(context, verify, id === bodyPhysicsStep || id === bodyVtubeStep ? [createEditPhysicsTool(context, id === bodyVtubeStep)] : []);
+      await author(context, verify, physics
+        ? [createEditPhysicsTool(context), createEditParameterTool(context), createEditFormTool(context, physics.project)]
+        : id === bodyVtubeStep ? [createEditPhysicsTool(context, true)] : []);
     }
     return done;
   };

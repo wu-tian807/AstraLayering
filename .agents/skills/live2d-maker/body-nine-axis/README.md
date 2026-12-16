@@ -30,6 +30,8 @@ pnpm body-nine-axis --name <任务名> --dir <绝对运行根目录> --krita <�
 
 身体姿势范围均为 -10 到 10。`ParamBodyAngleX/Y/Z` 正值依次表示右转、胸肩微仰、右倾。`ParamBodyDistance` 正值前倾。`ParamBodyPosX/Y` 正值向右、向上。站姿横移时胸肩水平、双腿换重心。只有 ParamBodyPosY 负责屈膝下蹲和起身，双脚锁地。半身整体平移，限制上移以保住画稿底边。坐姿锁定座椅、臀部与支撑手，仅微挪重心与挺沉脊柱。
 
+Step07 与头部物理共用独立的参数、加算关键形和[物理组编辑](../knowledge/shared/tools/edit_physics/description.md)。本地形变与上游形变按各自的原始来源叠加。只调时序或输入时保留已有形状。
+
 Step07 用 `ParamHeadInputX/Y/Z`、`ParamBodyInputX/Y/Z`、`ParamBodyPosInputX/Y`、`ParamBodyDistanceInput` 驱动姿势，再求解已有末梢链。第 4 轮将两条平移姿势低权重接入自由垂坠的头发、衣摆和手，坐姿也保留急停余韵。站姿大腿软组织回弹由第四轮的 ParamBodyPosY 驱动，膝盖至脚底的附加变形严格为零。放大脚底观察急停和反向连续帧。第 5 轮接入前后倾。停稳后保持原姿势。流程不制作主动待机动画。
 
 Step08 将 `FaceAngleX/Y/Z` 同时送往头身输入。FaceAngleY 头部用 [-18, 20]，胸肩用 [-30, 30]。仅反转所选身体 X、Z 的输出区间。FacePositionX/Y/Z 分别使用 ±3.5、±2.5、±3，负 Z 对应前倾。输出端点读取参数表。宿主 XY 默认关闭，minimal 各 1，无固定背景的坐姿可选 seated 各 2。宿主 Z 关闭。

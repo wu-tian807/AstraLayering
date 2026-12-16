@@ -1,3 +1,4 @@
+import { HEAD_Z_PARAMETER_LIMIT as limit } from '../shared/deformer/parameter-defaults.ts';
 import { POSE_AXES } from '../shared/deformer/parameter-catalog.js';
 import { loadRigMaterials, type RigMaterialOptions } from '../shared/deformer/materials.ts';
 import { createFormGroup, validateSnapshot } from '../shared/deformer/mutate.js';
@@ -6,9 +7,6 @@ import type { StepSnapshot } from '../shared/deformer/types.js';
 import { HEAD_ROLL_LIMIT } from '../shared/nine-axis-model.js';
 import { headModels, headRollStep } from '../shared/nine-axis.ts';
 import { layerPaths } from '../shared/tools/rig-context.ts';
-
-// Cubism's standard parameter range is independent of the artwork's tilt in degrees.
-const limit = 30;
 
 export function withHeadRoll(base: StepSnapshot): StepSnapshot {
   const paths = layerPaths(base);

@@ -6,14 +6,20 @@ import { test, type TestContext } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
+import { createEditParameterTool, createEditMotionTool, createEditDeformerTool, createEditFormTool, createFitFormTool, createInspectParametersTool, createInspectRigTool, createViewRigTool,
   type RigToolContext } from '../tools/rig.ts';
+import { prepareRigPoses } from '../../cubism-export/rig-poses.ts';
 import { seedBodyDrives } from '../../body-nine-axis/body-drives.ts';
 import { trackingMap } from '../deformer/tracking.ts';
 import { editRig, readRig } from '../tools/rig-context.ts';
+import { createPhysicsRuntime } from '../deformer/physics.js';
 import { createEditPhysicsTool } from '../tools/edit_physics/index.ts';
 import { planPreview, fps } from '../tools/view_rig/motion.ts';
-import { authorPhysics, type PhysicsContext } from '../tools/edit_physics/author.ts';
+import { summarizePhysics } from '../tools/view_rig/observations.ts';
+import { projectPhysicsShadows } from '../tools/edit_physics/projection.ts';
+import { authorPhysics } from './physics-fixture.ts';
+import { physicsParts, type PhysicsContext as RigPhysicsContext } from '../tools/edit_physics/author.ts';
+type PhysicsContext = RigPhysicsContext & { angleRange: number };
 import { defineSnapshotChain, openSnapshotStage, snapshotFiles } from '../deformer/snapshot-chain.ts';
 import { fitFormToTraces } from '../deformer/fit.js';
 import { loadRigMaterials } from '../deformer/materials.ts';
@@ -89,6 +95,42 @@ const x = { ParamAngleX: 15, ParamAngleY: 0 };
 const axis = (parameterId: string, keys: number[]) => ({ parameterId, keys, interpolation: 'linear' as const, outOfRange: 'clamp' as const });
 const param = (id: string) => ({ id, min: -30, default: 0, max: 30 });
 
+test('parameter registry is visible before use and custom IDs require explicit creation in order', async t => {
+  const { context } = await fixture(t);
+  const inspect = createInspectParametersTool(context), edit = createEditParameterTool(context);
+  const first = await call(inspect, {});
+  assert.ok(first.standard.head.includes('ParamAngleY'));
+  assert.equal(first.head, undefined);
+  assert.deepEqual((await call(inspect, { include: ['parameters'] })).standard, first.standard);
+  assert.deepEqual((await readSnapshot(context)).parameters.parameters, []);
+  const custom = 'ParamFringe', create = { op: 'create_parameter', parameter: param(custom) };
+  const bind = (id: string) => ({ op: 'set_binding', binding: { id, source, mode: 'blend',
+    axes: [axis(id, [-10, 0, 10])], keyforms: { 0: id + 'Left', 1: 'rest', 2: id + 'Right' } } });
+  const rejected = async (revision: string, ...operations: object[]) => {
+    const result = await edit.execute({ revision, operations }, signal);
+    assert.equal(result.success, false);
+    assert.equal((await readRig(context)).revision, revision);
+  };
+  await rejected(first.revision, { op: 'set_parameter', parameter: param(custom) });
+  await rejected(first.revision, { op: 'create_parameter', parameter: param('ParamAngleX') });
+  await rejected(first.revision, bind(custom), create);
+  await rejected(first.revision, create, bind('ParamTypo'));
+  const saved = await call(edit, { revision: first.revision, operations: [
+    bind('ParamAngleY'), create, bind(custom), { op: 'set_parameter', parameter: { ...param(custom), max: 45 } },
+  ] });
+  await rejected(saved.revision, create);
+  const again = await call(createInspectParametersTool(context), {});
+  assert.deepEqual(again.standard, first.standard);
+  assert.deepEqual(again.head.map((p: { id: string }) => p.id), ['ParamAngleY']);
+  assert.deepEqual(again.other[0].range, [-30, 45]);
+  assert.equal((await readSnapshot(context)).parameters.parameters.length, 2);
+  const restricted = createEditParameterTool({ ...context, assertEdit() { throw Error('locked'); } });
+  assert.equal((await restricted.execute({ revision: saved.revision, operations: [
+    { op: 'create_parameter', parameter: param('ParamOther') },
+  ] }, signal)).success, false);
+  assert.equal((await readRig(context)).revision, saved.revision);
+});
+
 test('inspect_paramaters reads current files after edits and distinguishes external controls from inherited targets', async t => {
   const { context, taskRoot, step } = await fixture(t);
   const snapshot = await readSnapshot(context);
@@ -151,6 +193,26 @@ test('a shared cast follows both physics groups without double motion, even with
   assert.ok(together.every((v, i) => Math.abs(v - full[i]) < .002));
 });
 
+test('a hand-sculpted key resamples its shared cast from rest after edits and removal', async t => {
+  const { context } = await fixture(t);
+  const base = await readSnapshot(context);
+  const parts = physicsParts({ ...context, base, drivers: {}, source: 'physics' },
+    { shadows: [{ shadowLayerUuid: 'body', casterLayerUuids: ['left', 'right'] }] });
+  const edit = createEditFormTool(context, projectPhysicsShadows('physics', parts));
+  const change = async (targetId: string, move: boolean) => {
+    const { revision } = await readRig(context);
+    await call(edit, { revision, source: 'physics', pose: 'out',
+      operations: [move ? { op: 'transform', targetId, translate: [4, 0] } : { op: 'remove_pose', targetId }] });
+    return (await readSnapshot(context)).forms.get('physics')!.poses.out?.body?.points as number[] | undefined;
+  };
+  const first = (await change('left', true))!;
+  assert.ok(first[0] > boxes.body[0] && first[0] < boxes.body[0] + 4);
+  const both = (await change('right', true))!;
+  assert.equal(both[0], boxes.body[0] + 4);
+  assert.deepEqual(await change('right', false), first);
+  assert.equal(await change('left', false), undefined);
+});
+
 test('long pendulums and multiple independently driven groups can deform the same layer', async t => {
   const { context } = await fixture(t);
   const base = await readSnapshot(context);
@@ -183,14 +245,13 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const base = await readSnapshot(context);
   base.parameters.parameters = ['X', 'Y', 'Z'].map(param);
   const head: PhysicsContext = { ...context, source: 'physics', angleRange: 30, drivers: { y: 'Y' }, base };
-  await saveStepSnapshot(taskRoot, step, authorPhysics(head, [], undefined));
-  const tool = createEditPhysicsTool(head);
-  const inputs = [{ type: 'x', param: 'X', weight: 1 }, { type: 'y', param: 'Y', weight: 1, scale: 2 },
-    { type: 'angle', param: 'Z', weight: .8 }];
-  const group = (id: string) => ({ id, inputs, pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
-    primitives: [{ type: 'rigid', partId: id, anchor: [30, 24], maxAngle: 18, verticalAmplitude: 4 }] });
-  const original = await call(tool, { action: 'set', revision: (await call(tool, { action: 'inspect' })).revision,
-    groups: [group('left'), group('right')] });
+  const group = (id: string) => ({ id,
+    inputs: [{ type: 'x' as const, param: 'X', weight: 1 }, { type: 'y' as const, param: 'Y', weight: 1, scale: 2 },
+      { type: 'angle' as const, param: 'Z', weight: .8 }],
+    pendulum: [{ length: 6, delay: .9, mobility: .85, acceleration: 1 }],
+    primitives: [{ type: 'rigid' as const, partId: id, anchor: [30, 24] as Vec2, maxAngle: 18, verticalAmplitude: 4 }] });
+  await saveStepSnapshot(taskRoot, step, authorPhysics(head, [group('left'), group('right')], undefined));
+  const original = await readRig(context);
   await writeFile(join(step, '.completed'), '');
   const before = await readSnapshot(context);
   const carry = await openSnapshotStage(taskRoot, chain.stage('carry'), base);
@@ -203,12 +264,13 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
   const motion = await openSnapshotStage(taskRoot, stage, base);
   const child: PhysicsContext = { ...head, angleRange: 15, base: motion.base, kraPath: kra, stepDir: stage.path, source: stage.blendForm!,
     targets: new Set(['left', 'body']), assertEdit: motion.check, writableForms: stage.writableForms };
-  await motion.seed(authorPhysics(child, [], undefined));
-  await motion.seed(authorPhysics(child, [], undefined));
+  await motion.seed(authorPhysics(child, [group('body')], undefined));
+  await motion.seed(authorPhysics(child, [group('body')], undefined));
+  const seeded = await readSnapshot(child);
   const edit = createEditPhysicsTool(child);
   const inspect = () => call(edit, { action: 'inspect' });
-  const { revision, native } = await inspect();
-  assert.deepEqual(native, before.physics!.groups);
+  const { revision, groups } = await inspect();
+  assert.deepEqual(groups.slice(0, before.physics!.groups.length).map((g: { id: string }) => g.id), before.physics!.groups.map(g => g.id));
   assert.ok(!await readdir(step).then(items => items.includes('workspace')));
   const patches = before.physics!.groups.filter(g => ['left', 'ParamLift_left_0'].includes(g.id)).map(g => {
     const y = g.inputs.find(i => i.param === 'Y')!;
@@ -216,33 +278,57 @@ test('physics groups survive a read-only stage and support scoped multi-driver e
       inputs: [...g.inputs.map(i => i.type === 'angle' ? i : { ...i, weight: i.weight * 2 / 3 }),
         { ...y, param: 'BodyY', weight: y.weight / 3, reflect: !y.reflect }] };
   });
-  const patched = await call(edit, { action: 'set', revision, native: patches });
+  const patched = await call(edit, { action: 'set', revision, groups: patches });
   const inputsOnly = await readSnapshot(child);
-  assert.deepEqual(inputsOnly.parameters, motion.base.parameters);
+  assert.deepEqual(inputsOnly.parameters, seeded.parameters);
   for (const [key, forms] of motion.base.forms) assert.deepEqual(inputsOnly.forms.get(key), forms);
-  const changed = await call(edit, { action: 'set', revision: patched.revision, groups: [group('body')] });
+  const target = 'ParamLift_left_0';
+  const changed = await call(edit, { action: 'set', revision: patched.revision, fps: 60, groups: [{
+    id: 'mixer', normalization: { position: { minimum: -3, default: 0, maximum: 3 }, angle: { minimum: -15, default: 0, maximum: 15 } },
+    inputs: [{ param: 'Z', type: 'angle', weight: 100 }],
+    pendulum: [{ length: 6, mobility: .8, delay: 1, acceleration: 1 }],
+    outputs: [{ param: target, vertexIndex: 1, scale: 1, weight: 25 }],
+  }] });
   const after = await readSnapshot(child);
-  assert.deepEqual((await inspect()).native, after.physics!.groups);
+  assert.equal((await inspect()).groups.at(-1).outputs[0].weight, 25);
+  const solve = (s: StepSnapshot) => createPhysicsRuntime(s.physics!, s.parameters).stabilize({ Z: 15 })[target];
+  const onlyLast = { ...after, physics: { ...after.physics!, groups: after.physics!.groups.slice(-1) } };
+  assert.ok(Math.abs(solve(onlyLast)) > 0);
+  assert.ok(Math.abs(solve(after) - (solve(inputsOnly) * .75 + solve(onlyLast))) < 1e-9);
+  await assert.rejects(call(edit, { action: 'set', revision: changed.revision, order: ['mixer'] }), /every remaining group/);
+  const moved = await call(edit, { action: 'set', revision: changed.revision,
+    order: ['mixer', ...changed.groups.slice(0, -1)] });
+  const reordered = await readSnapshot(child);
+  assert.equal(solve(reordered), solve(inputsOnly));
+  const wire = prepareRigPoses(reordered, [], 'bake').physics!.wire;
+  assert.equal(wire.Meta.Fps, 60);
+  assert.deepEqual(wire.PhysicsSettings.map(g => g.Id), reordered.physics!.groups.map(g => g.id));
+  const mixed = wire.PhysicsSettings.flatMap(g => g.Output).filter(o => o.Destination.Id === target);
+  assert.deepEqual(mixed.map(o => o.Weight), [25, 100]);
+  assert.equal(mixed[0].VertexIndex, 1);
+  assert.equal(mixed[0].Scale, 1);
   assert.equal(after.physics!.groups.filter(g => g.id === 'left').length, 1);
   assert.equal(after.physics!.groups.find(g => g.id === 'left')!.inputs.length, 4);
   assert.equal(after.physics!.groups.find(g => g.id === 'left')!.normalization.angle.maximum, 30);
-  assert.equal(after.physics!.groups.find(g => g.id === 'body')!.normalization.angle.maximum, 15);
+  assert.equal(after.physics!.groups.find(g => g.id === 'mixer')!.normalization.angle.maximum, 15);
   assert.deepEqual(after.physics!.groups.find(g => g.id === 'right'), before.physics!.groups.find(g => g.id === 'right'));
-  const sequence = (params: Record<string, number>) => [{ time: 0, params: {} }, { time: .1, params }, { time: .3, params: {} }];
+  // Hold the discrete driver trace fixed while changing normalization. A smooth
+  // first key can trip Physics3's position cutoff (proportional to the range).
+  const sequence = (params: Record<string, number>) => Array.from({ length: 7 }, (_, i) => ({
+    time: i / fps, params: Object.fromEntries(Object.entries(params).map(([key, v]) => [key, v * i / 6])),
+  }));
   const lift = (model: StepSnapshot, values: Record<string, number>) =>
     planPreview(model, sequence(values)).frames[fps / 10].params.ParamLift_left_0;
   const response = lift(before, { Y: 12 });
   assert.ok(Math.abs(response) > .01);
-  assert.ok(Math.abs(lift(after, { Y: 12 }) - response) < 1e-8);
-  assert.ok(Math.abs(lift(after, { BodyY: -24 }) - response) < 1e-8);
-  assert.ok(Math.abs(lift(after, { Y: 12, BodyY: 24 })) < 1e-8);
+  assert.ok(Math.abs(lift(inputsOnly, { Y: 12 }) - response) < 1e-8);
+  assert.ok(Math.abs(lift(inputsOnly, { BodyY: -24 }) - response) < 1e-8);
+  assert.ok(Math.abs(lift(inputsOnly, { Y: 12, BodyY: 24 })) < 1e-8);
   await assert.rejects(call(edit, { action: 'set', revision, remove: ['left'] }), /Stale/);
-  const removed = await call(edit, { action: 'set', revision: changed.revision, remove: ['left'] });
+  const removed = await call(edit, { action: 'set', revision: moved.revision, remove: ['mixer'] });
   const current = await readSnapshot(child);
-  assert.ok(!current.parameters.parameters.some(p => p.id.includes('_left_')));
-  assert.ok(!current.parameters.bindings.some(b => b.id.startsWith('left_')));
-  assert.ok(!current.physics!.groups.some(g => g.id.includes('left')));
-  assert.deepEqual((await inspect()).native, current.physics!.groups);
+  assert.deepEqual(current.physics, inputsOnly.physics);
+  assert.deepEqual(current.parameters, inputsOnly.parameters);
   assert.equal((await readRig(context)).revision, original.revision);
   assert.equal((await readRig(child)).revision, removed.revision);
   await writeFile(join(taskRoot, stage.path, '.completed'), '');
@@ -1077,6 +1163,46 @@ test('edit_motion lists, creates, validates and removes local clips with revisio
   await call(tool, { action: 'remove_motion', revision: changed.revision, id: 'turn' });
   assert.deepEqual((await list()).motions, []);
   assert.deepEqual((await readSnapshot(context)).animations, new Map());
+});
+
+test('view_rig measures small channels between thumbnails, plateaus and delayed reversals about a held pose', () => {
+  const trace = [0, 0, 1, 1, -1, -1, .5, .5, -.5, -.5, .05, .05, 0];
+  const frames = trace.map((v, i) => ({ params: { pose: i, large: i * 100, small: .08 + v / 100, flat: 0 } }));
+  const outputs = new Set(['large', 'small', 'flat']);
+  const pause = { start: 1, end: 12, settled: true };
+  const info = summarizePhysics(frames, outputs, fps, [0, 12], pause);
+  assert.deepEqual(info.span, [0, .2]);
+  assert.deepEqual(Object.keys(info.channels), ['large', 'small', 'flat']);
+  assert.deepEqual(info.channels.small, { peak: .09, turns: 5, period: .067, decay10: .15 });
+  assert.deepEqual(info.channels.flat, { peak: 0, turns: 0, period: null, decay10: 0 });
+  assert.equal(summarizePhysics(frames, outputs, fps, [0, 12], { ...pause, settled: false }).channels.small.decay10, null);
+  const early = summarizePhysics(frames, outputs, fps, [2, 5]);
+  assert.equal(early.stop, null);
+  assert.deepEqual(early.channels.small, { peak: .09, turns: 0, period: null, decay10: null });
+});
+
+test('view_rig returns a dense WebGL sheet from a moving snapshot with the full recording and per-output timing', async t => {
+  const { context, step } = await fixture(t);
+  const base = await readSnapshot(context);
+  base.parameters.parameters = [param('X')];
+  const rig = { ...context, base, drivers: { x: 'X' }, source: 'physics', angleRange: 30 };
+  const model = authorPhysics(rig, [{ id: 'strand', inputs: [{ type: 'x', param: 'X', weight: 1 }],
+    pendulum: [{ length: 8, delay: .9, mobility: .8, acceleration: 1 }],
+    primitives: [{ type: 'rigid', partId: 'left', anchor: [30, 24], maxAngle: 18 }] }], undefined);
+  await saveStepSnapshot(context.taskRoot, step, model);
+  const tool = createViewRigTool(context);
+  assert.ok('window' in (tool.inputSchema.properties as object));
+  const frames = [{ time: 0, params: {} }, { time: .2, params: { X: 15 } },
+    { time: .3, params: { X: 15 } }, { time: .4, params: {} }];
+  const view = await call(tool, { frames, window: [.2, .45], size: 128 });
+  const { width, height } = await sharp(view.savedPath).metadata();
+  assert.deepEqual([width, height], [4 * 128, 4 * (128 + 24)]);
+  assert.equal((await readFile(view.videoPath)).toString('ascii', 4, 8), 'ftyp');
+  assert.deepEqual(view.physics.span, [.2, .45]);
+  assert.equal(view.physics.stop, .2);
+  assert.ok(view.physics.channels.ParamSwing_strand_0.peak > 0);
+  assert.equal(view.physics.channels.X, undefined);
+  assert.deepEqual((await readRig(context)).revision, view.revision);
 });
 
 test('view_rig records motion3-driven visibility in the same WebGL frames as its MP4', async t => {

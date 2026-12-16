@@ -51,7 +51,7 @@ Step03 的第四轮处理脸部斜角。Step05 继承 Step04，负责所有头�
 | `step06_head-accessories` | 根据已完成的脸发和佩戴点制作头饰，检查各角度的遮挡和投影 |
 | `step07_head-roll` | 以颈部接点为轴，整头随 `ParamAngleZ` 独立旋转 |
 | `step08_jaw-line` | 在 Krita 修正头颈衔接，分离整张脸的轮廓线与填色，保持线稿贴合脸缘，让下颌线头随转面进退。消线段由侧脸半影柔和接入颈部投影。睫毛投影随眼睑开合的调整归基础表情（facial-rig） |
-| `step09_head-physics` | 制作头发和头饰的无源物理。由制作 agent 观察实际运动，判断长发与短发的主次、急停后的惯性和回弹 |
+| `step09_head-physics` | 制作头发和头饰的无源物理。观察日常面捕的连续画面，区分微转时的轻弹与自然减速后长发的外摆、折返和渐弱 |
 | `step10_head-vtube` | 程序将 FaceAngleX/Y/Z 映射到 ParamAngleX/Y/Z，区间分别为 [-25,25]、[-18,20]、[-25,25]，平滑度为 15、15、30 |
 
 素材沿用上游工程的尺寸、图层与投影关系。制作角度见 [angles.json](../knowledge/head-nine-axis/step01_video/references/angles.json)。
@@ -81,7 +81,7 @@ nine_axis_head_physics_agent_model=gpt-6.3-astra-medium
 
 [头发物理教程](../../../../tutorial/live2d-guidance/formal/头部九轴/03-头发九轴物理.md)中的重点是发根贴合、发身弧长与厚度、不同发绺的先后和回落时的连续性。独立制作从 Step08 当前画稿和三轴结果出发。旧版参数拟合仅用于显式运行迁移脚本。
 
-制作时用 [edit_physics](../knowledge/shared/tools/edit_physics/description.md) 描述材料和运动。中断后续跑保留已经写入的组。工作台和导出使用与模型同一步的原生表，切回 Step08 可对照无新增物理的头部运动。
+Step09 通过 edit_parameter 定义增量通道与绑定、edit_form 制作发片和头饰的局部网格。[edit_physics](../knowledge/shared/tools/edit_physics/description.md) 只编辑原生摆链。静态对照可隔离物理关键形，连续预览始终运行求解器。中断后保留已画的关键形和驱动，交付时检查本地通道均已连接。工作台和导出使用与模型同一步的原生表，切回 Step08 可对照无新增物理的头部运动。
 
 Step07 由程序生成。`ParamAngleZ` 的 -30、0、30 分别对应 -15°、0°、15°。工作台允许用独立滑杆歪头，鼠标移动只驱动 X/Y。Z 归零时应与 Step06 的同一姿态完全重合。
 

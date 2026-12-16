@@ -19,7 +19,7 @@ export type LegacyChainAdapter = (data: {
 
 // A shared projection is one surface. Blend displacements from the same rest
 // points, including stationary casters in the denominator across group edits.
-function sharedProjection(rest: Float32Array, casters: string[], boxes: ReadonlyMap<string, Bbox>,
+export function sharedProjection(rest: Float32Array, casters: string[], boxes: ReadonlyMap<string, Bbox>,
   transform: (id: string) => Float32Array) {
   const layers = casters.flatMap(id => {
     const box = boxes.get(id);

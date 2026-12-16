@@ -37,10 +37,11 @@
     ],
     "tools": [
       "edit_physics",
+      "edit_parameter",
+      "edit_form",
       "inspect_rig",
       "inspect_paramaters",
-      "view_rig",
-      "view_bitmap"
+      "view_rig"
     ]
   }
 }

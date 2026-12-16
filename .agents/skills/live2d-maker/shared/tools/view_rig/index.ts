@@ -12,13 +12,11 @@ import { alignedReference, edgeOverlay, labeledSheet, loadReference, previewImag
 
 import { toolDefinition } from '../../harness/tool-config.ts';
 import { textResult, type FunctionTool } from '../../harness/function-tools.ts';
-import type { BodyDirections } from '../../deformer/tracking.ts';
-import { planPreview, type Key, type PreviewScope } from './motion.ts';
+import { planPreview, type Key, type PreviewOptions, type PreviewScope } from './motion.ts';
 import { writeVideo } from './video.ts';
 
-type Args = {
+type Args = PreviewOptions & {
   frames: Key[];
-  candidate?: BodyDirections;
   only?: string[];
   hidden?: string[];
   mode?: 'color' | 'edge' | 'wireframe';
@@ -68,6 +66,7 @@ function wireframe(snapshot: StepSnapshot, params: Record<string, number>, ids: 
 
 export function createViewRigTool(context: RigToolContext, scope: PreviewScope = {}): FunctionTool {
   const omitParameters = scope.bodyMapping ? [] : ['candidate'];
+  if (!scope.editablePhysics) omitParameters.push('isolate');
   return {
     ...toolDefinition('view_rig', undefined, omitParameters), omitParameters,
     async execute(value, signal) {
@@ -75,7 +74,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       const { mode = 'color' } = args;
       if (!['color', 'edge', 'wireframe'].includes(mode)) throw Error('Unknown preview mode: ' + mode);
       const rig = await readRig(context), crop = readCrop(rig.snapshot, args.crop), size = previewSize(crop, args.size);
-      const { frames, sheet, timed, tailTruncated } = planPreview(rig.snapshot, args.frames, scope, args.candidate);
+      const { frames, sheet, timed, tailTruncated, physics } = planPreview(rig.snapshot, args.frames, scope, args);
       const shadows = await readShadowBindings(context.taskRoot, context.stepDir);
       const selection = selectedLayers(rig.snapshot, args.only, args.hidden, shadows);
       const reference = mode === 'edge' && args.reference ? await loadReference(context, rig.snapshot, args.reference) : undefined;
@@ -86,7 +85,7 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
       }
       const images: Buffer[] = [], labels: string[] = [];
       // The timeline already includes the solver outputs. Never re-stabilize a moving frame.
-      const posed = timed ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
+      const posed = timed || args.isolate ? { ...rig, snapshot: { ...rig.snapshot, physics: undefined } } : rig;
       async function* draw() {
         let i = 0;
         for await (const frame of renderSequence(posed, frames, selection, crop, size, signal, shadows)) {
@@ -112,7 +111,8 @@ export function createViewRigTool(context: RigToolContext, scope: PreviewScope =
         const png = images.length > 1 || frames[0].label !== undefined ? await labeledSheet(images, labels, size) : images[0];
         const image = await previewImage(png);
         const savedPath = await savePreview(context, png, args.output, 'rig', signal);
-        const result = textResult({ revision: rig.revision, savedPath, videoPath,
+        const result = textResult({ revision: rig.revision, savedPath, videoPath, physics,
+          ...(args.isolate && { note: '独立关键形，未运行物理' }),
           ...(tailTruncated && { note: rig.snapshot.motions?.motions.some(m => m.role === 'idle' && m.loop !== false)
             ? '循环待机仍在播放，末键后已跟拍两秒' : '尾段已达录制上限，物理或平滑仍未收稳' }) });
         result.contentItems.push(image);
