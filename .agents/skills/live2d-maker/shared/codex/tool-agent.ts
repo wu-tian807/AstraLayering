@@ -17,7 +17,7 @@ import { fromTaskPath, imagePath, toTaskPath, toTaskPathReal } from '../task-pat
 import { validateImageSelection } from '../agents/images.ts';
 import { agentImageGeneration } from '../agent-knowledge.ts';
 import { readSessions, rememberSession, resolveSession, type StoredSession } from '../agents/session-data.ts';
-import { codexSessionEnvironment, prepareCodexWorkspace, productionCodexConfig, verifyCodexSubscriptionProvider } from './session-data.ts';
+import { codexSessionEnvironment, isAppSetting, prepareCodexWorkspace, productionConfigForTools, verifyCodexSubscriptionProvider } from './session-data.ts';
 import { installedManagedPython, managedPythonEnvironment } from '../python.ts';
 import { catalogConfigArgs, resolveCatalog, flattenConfig } from './catalog.ts';
 
@@ -256,7 +256,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     }
   }
 
-  async function start(threadOptions: Record<string, unknown>) {
+  async function start(threadOptions: Record<string, unknown>, policy: ReturnType<typeof productionConfigForTools>) {
     const executable = appServerCommand(options.codexPathOverride);
     const paths = executionPaths(current!.task, options.cwd ?? workflowsDirectory);
     await prepareCodexWorkspace(paths.workspace);
@@ -267,7 +267,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     const directory = previous?.data ?? join(current!.log.directory, 'cli-data');
     const profile = options.env ?? process.env;
-    const sessionEnv = await codexSessionEnvironment(directory, profile);
+    const sessionEnv = await codexSessionEnvironment(directory, profile, policy);
     const managedPython = await installedManagedPython();
     const env = managedPython ? managedPythonEnvironment(managedPython, sessionEnv) : sessionEnv;
     if (options.apiKey) env.CODEX_API_KEY = options.apiKey;
@@ -280,7 +280,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
     }
     const plan = await codexGatewayPlan(environment, options, profile);
     const catalog = await resolveCatalog(executable, options, env, paths.root, current!.log.directory);
-    const configArgs = catalogConfigArgs(options);
+    const configArgs = catalogConfigArgs(options, policy);
     if (plan) {
       gateway = await connectCodexGateway(plan, directory, env, AbortSignal.any([closing.signal, transportEnded.signal]),
         async event => { await current?.log.recordProtocol(event); });
@@ -389,14 +389,16 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       const timeoutMs = task.timeoutMs;
       const signal = AbortSignal.any([closing.signal, ...(externalSignal ? [externalSignal]
         : timeoutMs === undefined ? [] : [AbortSignal.timeout(timeoutMs)])]);
+      const policy = productionConfigForTools(byName);
+      const overrides = Object.fromEntries(Object.entries(flattenConfig(options.config ?? {})).filter(([key]) => !isAppSetting(key)));
       const threadOptions = {
         // No sandbox for now: paths are managed by the prompt and tools, not by write limits.
         model: selectedModel.model, cwd, sandbox: 'danger-full-access', approvalPolicy: 'never',
         // Normalize user dotted/nested keys before applying workflow overrides;
         // otherwise a dotted features.image_generation=true may win by key order.
-        config: flattenConfig({ ...flattenConfig(options.config ?? {}), ...productionCodexConfig, model_reasoning_effort: selectedModel.effort, web_search: 'disabled',
+        config: flattenConfig({ ...overrides, ...policy, model_reasoning_effort: selectedModel.effort, web_search: 'disabled',
           ...(options.baseUrl ? { openai_base_url: options.baseUrl } : {}),
-          features: { image_generation: imageGeneration, shell_tool: shell, unified_exec: shell, multi_agent: false, memories: false, goals: false, apps: false, hooks: false, codex_hooks: false } }),
+          features: { image_generation: imageGeneration, shell_tool: shell, unified_exec: shell, multi_agent: false } }),
         dynamicTools: definitions,
       };
       const input: Record<string, unknown>[] = [{ type: 'text', text: workspacePrompt(task.prompt, paths), text_elements: [] }];
@@ -419,7 +421,7 @@ export function createFunctionToolSession(options: AgentOptions, resumeThreadId?
       signal.addEventListener('abort', abort, { once: true });
       try {
         signal.throwIfAborted();
-        if (!threadId) await start(threadOptions);
+        if (!threadId) await start(threadOptions, policy);
         checkFailure();
         // The workflow owns turn scheduling, including resumed threads. goals:false
         // prevents native goal continuation racing this explicit schema-bound turn.
