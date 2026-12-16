@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { alignPartPngToCanvas, editPartition, readPartition, tracePartImage, tracePartition } from '../part/layer-geometry.ts';
+import { alignPartPngToCanvas, blankPartition, editPartition, readPartition, tracePartImage, tracePartition } from '../part/layer-geometry.ts';
 import { checkParentBounds, renderSvgAlpha } from '../tools/svg-render.ts';
 
 test('drifted reusable PNG is clipped and padded in a canvas-sized frame without resampling native pixels', async () => {
@@ -179,6 +179,46 @@ test('multi-round soft editPartition + tracePartition preserves smooth contours 
     }
     assert.ok(Math.abs(finalLower - initLower) / initLower < 0.002,
       `expected <0.2% area drift on untouched 4K arc after 5 edits, got init=${initLower} final=${finalLower}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('open-selection diagonal preserve/regenerate split stays compact without staircase bloat or seam cracks', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'layer-diagonal-seam-'));
+  try {
+    const canvas = { width: 4096, height: 4096 };
+    // Start with a large skirt-like trapezoid in preserve, then split it diagonally with an open curve + seed.
+    const round1 = await editPartition(blankPartition(canvas), {
+      preserve: [{ d: 'M 1400 1800 L 2700 1800 L 3100 3500 L 1000 3500 Z' }],
+    }, canvas);
+    const round1Path = join(dir, 'round1.svg');
+    const round1Svg = tracePartition('coat_back_skirt', canvas, round1);
+    await writeFile(round1Path, round1Svg);
+
+    const round2Base = await readPartition(round1Path, canvas);
+    const round2 = await editPartition(round2Base, {
+      regenerate: [{ d: 'M 900 3400 Q 1700 2600 2800 1700', seed: [1600, 2100] }],
+    }, canvas);
+    const round2Svg = tracePartition('coat_back_skirt', canvas, round2);
+    const cubics = (round2Svg.match(/C/g) ?? []).length;
+    assert.ok(cubics < 180, `expected smooth diagonal preserve/regenerate seam (<180 C), got ${cubics} C`);
+
+    // Verify 0 interior seam cracks along the diagonal boundary when rasterized.
+    const { data: before } = await sharp(Buffer.from(round1Svg)).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+    const { data: after } = await sharp(Buffer.from(round2Svg)).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+    let deepGaps = 0;
+    for (let y = 1810; y < 3490; y++) {
+      for (let x = 1010; x < 3090; x++) {
+        const i = y * canvas.width + x;
+        if (before[i] === 255 && before[i - 4] === 255 && before[i + 4] === 255 &&
+            before[i - 4 * canvas.width] === 255 && before[i + 4 * canvas.width] === 255 &&
+            after[i] < 128) {
+          deepGaps++;
+        }
+      }
+    }
+    assert.equal(deepGaps, 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

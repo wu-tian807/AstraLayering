@@ -21,16 +21,23 @@ const tracedBezierErrorPx = 0.55;
 const partitionBezierErrorPx = 0.5;
 
 function trapPreserveUnderRegenerate(preserve: Buffer, regenerate: Buffer, { width, height }: Canvas): Buffer {
+  // Continuously dilate preserve 1px strictly underneath regenerate without binarizing the seam,
+  // preventing anti-aliased seam cracks while keeping diagonal preserve/regenerate borders smooth.
   const trapped = Buffer.from(preserve);
   for (let y = 0; y < height; y++) {
     const row = y * width;
     for (let x = 0; x < width; x++) {
       const i = row + x;
-      if (regenerate[i] < 128) continue;
-      if ((x > 0 && preserve[i - 1] >= 128) || (x + 1 < width && preserve[i + 1] >= 128) ||
-          (y > 0 && preserve[i - width] >= 128) || (y + 1 < height && preserve[i + width] >= 128)) {
-        trapped[i] = 255;
-      }
+      const r = regenerate[i];
+      if (r === 0) continue;
+      let maxNeighbor = preserve[i];
+      if (x > 0 && preserve[i - 1] > maxNeighbor) maxNeighbor = preserve[i - 1];
+      if (x + 1 < width && preserve[i + 1] > maxNeighbor) maxNeighbor = preserve[i + 1];
+      if (y > 0 && preserve[i - width] > maxNeighbor) maxNeighbor = preserve[i - width];
+      if (y + 1 < height && preserve[i + width] > maxNeighbor) maxNeighbor = preserve[i + width];
+      const cap = Math.min(255, preserve[i] + r);
+      if (maxNeighbor > cap) maxNeighbor = cap;
+      if (maxNeighbor > trapped[i]) trapped[i] = maxNeighbor;
     }
   }
   return trapped;
@@ -143,12 +150,12 @@ export async function editPartition(base: PartPartition, values: Partial<Record<
 }
 
 export function tracePartition(id: string, canvas: Canvas, masks: PartPartition): string {
-  // At a shared anti-aliased edge the regeneration region owns the threshold tie.
-  for (let i = 0; i < masks.regenerate.length; i++) {
-    if (masks.regenerate[i] >= 128) masks.preserve[i] = 0;
-  }
   const longest = Math.max(canvas.width, canvas.height);
   if (longest < smoothCanvasMinSide) {
+    // At a shared anti-aliased edge the regeneration region owns the threshold tie.
+    for (let i = 0; i < masks.regenerate.length; i++) {
+      if (masks.regenerate[i] >= 128) masks.preserve[i] = 0;
+    }
     return partitionSvg(id, canvas, { preserve: traceAlpha(masks.preserve, canvas), regenerate: traceAlpha(masks.regenerate, canvas) });
   }
   // Keep 4K canvases at exact midpoint (128) to avoid cumulative inward erosion across multi-round edits;
@@ -156,7 +163,7 @@ export function tracePartition(id: string, canvas: Canvas, masks: PartPartition)
   const level = longest <= 1536 ? 164 : longest <= 2560 ? 148 : 128;
   const trappedPreserve = trapPreserveUnderRegenerate(masks.preserve, masks.regenerate, canvas);
   return partitionSvg(id, canvas, {
-    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
-    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 0 }),
+    preserve: traceSmoothAlpha(trappedPreserve, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 1 }),
+    regenerate: traceSmoothAlpha(masks.regenerate, canvas, { level, errorPx: partitionBezierErrorPx, smoothPasses: 1 }),
   });
 }
