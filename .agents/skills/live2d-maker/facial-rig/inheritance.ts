@@ -69,7 +69,8 @@ export async function inheritFacialSnapshot(taskRoot: string, stepDir: string, p
   stage?: FacialRigStage, candidates: ReadonlySet<string> = new Set(), baselineOwner = stepDir,
   materials?: Pick<StepSnapshot, 'layers' | 'canvas'>,
   seed?: (snapshot: StepSnapshot) => StepSnapshot) {
-  const source = await facialSource(taskRoot)
+  const stepId = posix.basename(baselineOwner);
+  const source = await facialSource(taskRoot, stepId)
     ?? await facialCleanOverlaysSource(taskRoot)
     ?? await facialArtworkSource(taskRoot);
   const { snapshot, document } = await readFacialSnapshot(taskRoot, previousStep, source?.document);

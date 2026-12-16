@@ -345,9 +345,9 @@ export async function readFacialSnapshot(taskRoot: string, step: string,
   return { snapshot, document };
 }
 
-/** 读取步骤记录的 KRA 来源；优先读取 step02_preparation，再回退 step01_artwork 或旧版 step01_preparation。 */
-export async function facialDocument(taskRoot: string): Promise<string | undefined> {
-  return (await facialSource(taskRoot))?.document;
+/** 读取步骤记录的 KRA 来源；按步骤顺序选取对应阶段的最新五官画稿。 */
+export async function facialDocument(taskRoot: string, stepId?: string): Promise<string | undefined> {
+  return (await facialSource(taskRoot, stepId))?.document;
 }
 
 async function readSourceFile(path: string): Promise<FacialSource | undefined> {
@@ -367,8 +367,16 @@ export async function facialCleanOverlaysSource(taskRoot: string): Promise<Facia
   return readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'));
 }
 
-export async function facialSource(taskRoot: string): Promise<FacialSource | undefined> {
-  return await readSourceFile(join(taskRoot, 'facial-rig/step91_legacy-preparation/source.json'))
+export async function facialEyeDetailSource(taskRoot: string): Promise<FacialSource | undefined> {
+  return readSourceFile(join(taskRoot, 'facial-rig/step05_eye-detail/source.json'));
+}
+
+const preEyeDetailSteps = new Set(['step01_artwork', 'step02_clean-overlays', 'step03_mouth', 'step04_brows']);
+
+export async function facialSource(taskRoot: string, stepId?: string): Promise<FacialSource | undefined> {
+  const allowEyeDetail = !stepId || !preEyeDetailSteps.has(stepId);
+  return (allowEyeDetail ? await facialEyeDetailSource(taskRoot) : undefined)
+    ?? await readSourceFile(join(taskRoot, 'facial-rig/step91_legacy-preparation/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step03_preparation/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step02_clean-overlays/source.json'))
     ?? await readSourceFile(join(taskRoot, 'facial-rig/step01_artwork/source.json'))
@@ -387,7 +395,9 @@ export async function prepareFacialKraStage(
   predecessorStep: string,
   options: { upstreamStep?: string; upstreamDocument?: string } = {},
 ): Promise<{ snapshot: StepSnapshot; source: FacialSource; manifest: FacialPartsManifest }> {
-  const prevSource = await readSourceFile(join(taskRoot, predecessorStep, 'source.json'));
+  const prevStepId = posix.basename(predecessorStep);
+  const prevSource = await readSourceFile(join(taskRoot, predecessorStep, 'source.json'))
+    ?? (predecessorStep.startsWith('facial-rig/') ? await facialSource(taskRoot, prevStepId) : undefined);
   const { snapshot: predecessor, document: predecessorDoc } = await readFacialSnapshot(
     taskRoot, predecessorStep, prevSource?.document,
   );
@@ -450,6 +460,11 @@ export async function prepareFacialArtwork(taskRoot: string, stepDir: string, up
 /** 准备 step02_clean-overlays：继承 step01_artwork 轻量表，复制 KRA 与 shadows.json 供 Krita agent 关掉非基础特殊图案开关。 */
 export async function prepareFacialCleanOverlays(taskRoot: string, stepDir: string, artworkStep = 'facial-rig/step01_artwork') {
   return prepareFacialKraStage(taskRoot, stepDir, artworkStep);
+}
+
+/** 准备 step05_eye-detail：继承 step04_brows 累计模型，复制 KRA 与 shadows.json 供眼部晶体精修与细节分层。 */
+export async function prepareFacialEyeDetail(taskRoot: string, stepDir: string, predecessorStep = 'facial-rig/step04_brows') {
+  return prepareFacialKraStage(taskRoot, stepDir, predecessorStep);
 }
 
 /**

@@ -84,7 +84,7 @@ export async function readCubismSources(root: string, run: TaskRun) {
       let previous: string | undefined;
       for (const id of facialRigSteps) {
         const current = posix.join('facial-rig', id);
-        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step91_legacy-preparation';
+        const needsInheritance = previous && id !== 'step02_clean-overlays' && id !== 'step05_eye-detail' && id !== 'step91_legacy-preparation';
         const reusable = await sourceFile(root, posix.join(current, '.completed'))
           && (!needsInheritance || (await readInheritance(root, current))?.version === await stepContentVersion(root, previous!));
         if (!reusable) {

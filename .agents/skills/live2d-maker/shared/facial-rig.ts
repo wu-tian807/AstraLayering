@@ -11,12 +11,14 @@ export const facialEyeRounds: Readonly<Record<string, readonly string[]>> = {
   gaze: ['eye-ball-x', 'eye-ball-y'],
 };
 
-/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（step03）、眉毛（step04），其余旧步骤暂迁至 step91–step95。 */
+/** 五官绑定的步骤顺序：画稿补全、隐藏非基础图案、嘴部（step03）、眉毛（step04）、眼部晶体精修（step05）、眼部几何（step06），其余旧步骤暂迁至 step91–step95。 */
 export const facialRigSteps = [
   'step01_artwork',
   'step02_clean-overlays',
   'step03_mouth',
   'step04_brows',
+  'step05_eye-detail',
+  'step06_eyes',
   'step91_legacy-preparation',
   'step92_legacy-eyes',
   'step94_legacy-smile',
@@ -355,6 +357,32 @@ export function seedFacialBrows(upstream: StepSnapshot): StepSnapshot {
     ...upstream,
     forms,
     parameters: { ...upstream.parameters, parameters: [...upstream.parameters.parameters, ...addedSpecs], bindings },
+  });
+}
+
+/**
+ * 仅在上游快照上补齐眼部与视线 6 个标准参数与空表单组（step06_eyes 专用）。
+ * 绑定轴、原画二维定位与中间关键形由 agent 自由设定，保留上游嘴部与眉毛绑定，不改动 vtube.json。
+ */
+export function seedFacialEyes(upstream: StepSnapshot): StepSnapshot {
+  const eyeParamIds = new Set([
+    ...facialParametersForStage('eyes'),
+    ...facialParametersForStage('smile'),
+  ]);
+  const existingSpecs = new Map(upstream.parameters.parameters.map(spec => [spec.id, spec]));
+  const addedSpecs: ParameterSpec[] = [];
+  for (const template of facialParameterSpecs) {
+    if (!eyeParamIds.has(template.id) || existingSpecs.has(template.id)) continue;
+    addedSpecs.push({ id: template.id, name: template.name, min: template.min, max: template.max, default: template.default });
+  }
+  const forms = new Map(upstream.forms);
+  for (const source of [facialFormGroups.eyeLeft, facialFormGroups.eyeRight, facialFormGroups.eyeBall]) {
+    if (!forms.has(source)) forms.set(source, createFormGroup(source, {}));
+  }
+  return validateSnapshot({
+    ...upstream,
+    forms,
+    parameters: { ...upstream.parameters, parameters: [...upstream.parameters.parameters, ...addedSpecs] },
   });
 }
 
