@@ -30,9 +30,14 @@ test('preview masks multiline and inherited credentials while exposing resolved 
  assert.equal(data.fields.find(f=>f.key==='part_draw_agent_model')?.label,'分层 SVG 提取与修刻');
  assert.equal(data.fields.find(f=>f.key==='part_groups_agent_model')?.label,'部件分组与拆分');
  assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('nine_axis_')).map(f=>f.key),['nine_axis_head_agent_model','nine_axis_head_physics_agent_model']);
- const bodyNineAxis=data.fields.find(f=>f.key==='body_nine_axis_agent_model');
- assert.equal(bodyNineAxis?.label,'身体九轴制作');
- assert.equal(bodyNineAxis?.effective,'gpt-6.2-sol-medium');
+ assert.deepEqual(data.fields.filter(f=>f.section==='llm'&&f.key.startsWith('body_nine_axis_')).map(f=>[f.key,f.label,f.effective]),[
+  ['body_nine_axis_xyz_agent_model','身体几何 X/Y/Z','gpt-6.3-astra-high'],
+  ['body_nine_axis_distance_agent_model','身体前后倾','gpt-6.2-sol-medium'],
+  ['body_nine_axis_translation_agent_model','身体平移','gpt-6.2-sol-medium'],
+  ['body_nine_axis_shading_agent_model','身体阴影','gpt-6.2-sol-medium'],
+  ['body_nine_axis_physics_agent_model','身体物理','gpt-6.2-sol-medium'],
+  ['body_nine_axis_vtube_agent_model','头身面捕映射','gpt-6.2-sol-medium'],
+ ]);
  assert.deepEqual(data.fields.filter(f=>f.section==='image').map(f=>f.key), ['default_image_model', ...new Set(imageSteps().map(imageModelKey))]);
  for (const id of [
   'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3.1-flash-image',
@@ -148,8 +153,23 @@ test('outline image settings round-trip independently and inherit the global ima
  assert.equal(loadWorkflowEnvironment({},f.directory).stepImages.part_outline,'gpt-image-2.5-sunburst');
 });
 
-test('removed part roles and image keys are absent from the configuration schema and cannot be edited', async t => {
- const legacyKeys=['part_review_agent_model','part_reduce_agent_model','part_completion_agent_model',
+test('saving body models keeps geometry linked and independent from body physics and head settings',async t=>{
+ const f=await fixture(t),before=await f.environment.read();
+ const changes={body_nine_axis_xyz_agent_model:'gpt-6.3-astra-medium',body_nine_axis_physics_agent_model:'gpt-6.3-astra-high'};
+ const saved=await f.environment.save({revision:before.revision,changes});
+ for(const [key,value] of Object.entries(changes))assert.equal(saved.fields.find(field=>field.key===key)?.effective,value);
+ const {stepModels}=loadWorkflowEnvironment({},f.directory);
+ assert.equal(stepModels.body_nine_axis_turn.effort,'medium');
+ assert.equal(stepModels.body_nine_axis_turn.model,'gpt-6.3-astra');
+ assert.deepEqual(stepModels.body_nine_axis_vertical,stepModels.body_nine_axis_turn);
+ assert.deepEqual(stepModels.body_nine_axis_tilt,stepModels.body_nine_axis_turn);
+ assert.equal(stepModels.body_nine_axis_physics.effort,'high');
+ assert.equal(stepModels.body_nine_axis_distance.model,'gpt-6.2-sol');
+ assert.equal(stepModels.nine_axis_head_physics.model,'gpt-6.2-sol');
+});
+
+test('removed model roles and image keys are absent from the configuration schema and cannot be edited', async t => {
+ const legacyKeys=['body_nine_axis_agent_model','part_review_agent_model','part_reduce_agent_model','part_completion_agent_model',
   'part_completion_boundary_review_agent_model','part_completion_image_model','clothing_completion_image_model','part_svg_layer_image_model'];
  const local=legacyKeys.map(key=>`${key}=unused\n`).join('');
  const f=await fixture(t,local),before=await f.environment.read();

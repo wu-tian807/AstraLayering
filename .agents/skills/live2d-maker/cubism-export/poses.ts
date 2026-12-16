@@ -2,14 +2,11 @@ import { randomUUID } from 'node:crypto';
 import {
   createPointDeformer, headRollLimit, lattice, nineAxisCapabilities, type HeadDeformer, type Point, type WarpGrid,
 } from '../shared/nine-axis-model.js';
-import {
-  bodyCapabilities, createBodyPointDeformer, evaluateHeadMountPose, type BodyDeformer, type BodyWarpGrid,
-} from '../shared/body-nine-axis-model.js';
 import type { Sources } from './sources.ts';
 import type { Parameter } from './physics-bake.ts';
 
 export type Mode = 'hybrid' | 'bake' | 'fit';
-export type Motion = { kind: 'head'; node: HeadDeformer } | { kind: 'body'; node: BodyDeformer };
+export type Motion = { kind: 'head'; node: HeadDeformer };
 export type Axis = { parameter: string; keys: number[]; native: number[]; index: number };
 export type Form = { keys: number[]; positions: Point[]; opacity?: number; drawOrder?: number;
   multiplyColor?: [number, number, number]; screenColor?: [number, number, number] };
@@ -45,7 +42,7 @@ function chain<T extends { id: string; parent?: string }>(node: T, parents: Map<
 }
 
 export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) {
-  const { head, body, width, height } = sources;
+  const { head, width, height } = sources;
   const params: Parameter[] = [], deformers: Deformer[] = [];
   const center: Point = [width / 2, height / 2];
   function axis(runtime_id: string, name: string, input: number[], index: number, standard?: number): Axis[] {
@@ -68,28 +65,12 @@ export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) 
   ];
   const rollLimit = head?.headRoll ? headRollLimit(head) : 0;
   const headZ = axis('ParamAngleZ', '头部 Z', [-rollLimit, 0, rollLimit], 2, 30);
-  const bodyCap = body && bodyCapabilities(body);
-  const bodyAxes = [
-    ...axis('ParamBodyAngleX', '身体 X', bodyCap?.x.keys ?? [0], 0, 10),
-    ...axis('ParamBodyAngleY', '身体 Y', bodyCap?.y.keys ?? [0], 1, 10),
-    ...axis('ParamBodyAngleZ', '身体 Z', bodyCap?.z.keys ?? [0], 2, 10),
-    ...axis('ParamBodyDistance', '身体前倾', bodyCap?.lean.keys ?? [0], 3),
-    ...axis('ParamBodyKneeInward', '膝盖内收', bodyCap?.kneeInward.keys ?? [0], 4),
-  ];
   const headNodes = new Map(head?.deformers.map(node => [node.id, node]));
-  const bodyNodes = new Map(body?.deformers.map(node => [node.id, node]));
   const headPoses = new Map<string, ReturnType<typeof createPointDeformer>>();
-  const bodyPoses = new Map<string, ReturnType<typeof createBodyPointDeformer>>();
-  function evaluate(motion: Motion, samples: Float32Array, values: number[]) {
-    const [x, y, z, lean, knee] = values;
-    if (motion.kind === 'head') {
-      const key = x + '/' + y;
-      if (!headPoses.has(key)) headPoses.set(key, createPointDeformer(head!, x, y));
-      return headPoses.get(key)!(motion.node, samples);
-    }
-    const key = values.join('/');
-    if (!bodyPoses.has(key)) bodyPoses.set(key, createBodyPointDeformer(body!, x, y, z, lean, knee));
-    return bodyPoses.get(key)!(motion.node, samples);
+  function evaluate(motion: Motion, samples: Float32Array, [x, y]: number[]) {
+    const key = x + '/' + y;
+    if (!headPoses.has(key)) headPoses.set(key, createPointDeformer(head!, x, y));
+    return headPoses.get(key)!(motion.node, samples);
   }
   const origin = (point: Point, pivot: Point): Point => [point[0] - pivot[0], pivot[1] - point[1]];
   function rotation(name: string, runtimeId: string, pivot: Point, parent: Parent | undefined, axes: Axis[],
@@ -102,26 +83,12 @@ export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) 
     deformers.push({ id, runtimeId, name, kind: 'rotation', partId: '', parentId: parent?.id ?? '', axes, forms });
     return { id, pivot };
   }
-  const mount = body?.headMount && head ? rotation('头部挂载', 'DeformerHeadMount', body.headMount.pivot, undefined, bodyAxes,
-    ([x, y, z, lean, knee]) => {
-      const pose = evaluateHeadMountPose(body, x, y, z, lean, knee)!;
-      return { point: pose.target, angle: pose.rotationDeg, scale: pose.scale };
-    }) : undefined;
-  const roll = head?.headRoll && rotation('头部旋转 Z', 'DeformerHeadRoll', head.headRoll.pivot, mount, headZ,
+  const roll = head?.headRoll && rotation('头部旋转 Z', 'DeformerHeadRoll', head.headRoll.pivot, undefined, headZ,
     ([, , z]) => ({ point: head.headRoll!.pivot, angle: z, scale: 1 }));
   function axesFor(motion: Motion): Axis[] {
-    if (motion.kind === 'head') {
-      if (head?.axisSources?.length) return headXY;
-      const parents = chain<WarpGrid>(motion.node, headNodes);
-      return headXY.filter(axis => parents.some(node => active(axis.index === 0 ? node.keyforms : node.keyformsY) || node.keyformsXY));
-    }
-    const parents = chain<BodyWarpGrid>(motion.node, bodyNodes);
-    return bodyAxes.filter(axis => parents.some(node => [
-      active(node.keyforms) || node.keyformsXY || node.keyformsXZ,
-      active(node.keyformsY) || node.keyformsXY || node.keyformsYZ,
-      active(node.keyformsZ) || node.keyformsXZ || node.keyformsYZ,
-      active(node.keyformsLean), active(node.keyformsKneeInward),
-    ][axis.index]));
+    if (head?.axisSources?.length) return headXY;
+    const parents = chain<WarpGrid>(motion.node, headNodes);
+    return headXY.filter(axis => parents.some(node => active(axis.index === 0 ? node.keyforms : node.keyformsY) || node.keyformsXY));
   }
   function project(samples: Float32Array, pivot: Point) {
     return Array.from({ length: samples.length / 2 }, (_, index) =>
@@ -131,22 +98,18 @@ export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) 
   function wantsWarp(motion: Motion, hasMorphs: boolean) {
     if (mode === 'bake' || hasMorphs || !axesFor(motion).length) return false;
     if (mode === 'fit') return true;
-    const parent = motion.kind === 'head' ? headNodes.get(motion.node.parent ?? '') : bodyNodes.get(motion.node.parent ?? '');
+    const parent = headNodes.get(motion.node.parent ?? '');
     return Boolean(parent && parent.cols <= 4 && parent.rows <= 4 && parent.interpolation !== 'smooth'
-      && !(motion.kind === 'head' && (head?.axisSources?.length || ellipse)) && motion.node.cols <= 4 && motion.node.rows <= 4);
+      && !head?.axisSources?.length && !ellipse && motion.node.cols <= 4 && motion.node.rows <= 4);
   }
 
-  function geometry(motion: Motion | undefined, samples: Float32Array, partId: string, hasMorphs: boolean, name: string,
-    options: { fit?: boolean; opacity?: (values: number[]) => number } = {}) {
-    const parent = motion?.kind === 'head'
-      ? head?.headRoll?.parts.includes(motion.node.id) ? roll : mount
-      : undefined;
+  function geometry(motion: Motion | undefined, samples: Float32Array, partId: string, hasMorphs: boolean, name: string) {
+    const parent = motion && head?.headRoll?.parts.includes(motion.node.id) ? roll : undefined;
     const pivot = parent?.pivot ?? center;
     if (!motion) return { vertices: project(samples, pivot), parentId: '', axes: [], forms: [] };
-    let axes = axesFor(motion);
-    if (options.opacity) axes = bodyAxes.filter(axis => axes.includes(axis) || axis.index === 1);
+    const axes = axesFor(motion);
     const neutral = evaluate(motion, samples, [0, 0, 0, 0, 0]);
-    const fitted = options.fit !== false && wantsWarp(motion, hasMorphs);
+    const fitted = wantsWarp(motion, hasMorphs);
     if (fitted) {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (let index = 0; index < samples.length; index += 2) {
@@ -168,8 +131,8 @@ export function preparePoses(sources: Sources, mode: Mode, keepRanges: boolean) 
       ] as Point);
       return { vertices, parentId: id, axes: [], forms: [] };
     }
-    const forms = axes.length ? Array.from(grid(axes), ({ keys, values }) => ({
-      keys, positions: project(evaluate(motion, samples, values), pivot), opacity: options.opacity?.(values),
+    const forms: Form[] = axes.length ? Array.from(grid(axes), ({ keys, values }) => ({
+      keys, positions: project(evaluate(motion, samples, values), pivot),
     })) : [];
     return { vertices: project(neutral, pivot), parentId: parent?.id ?? '', axes, forms };
   }

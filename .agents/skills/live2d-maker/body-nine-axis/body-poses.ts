@@ -6,8 +6,8 @@ import type { ParameterBinding, StepSnapshot } from '../shared/deformer/types.js
 
 export const drivers = { x: POSE_AXES.body.X.id, y: POSE_AXES.body.Y.id, angle: POSE_AXES.body.Z.id };
 const axes = {
-  [bodyVerticalStep]: [drivers.y, 'down', 'up'],
   [bodyTurnStep]: [drivers.x, 'left', 'right'],
+  [bodyVerticalStep]: [drivers.y, 'down', 'up'],
   [bodyTiltStep]: [drivers.angle, 'left', 'right'],
   [bodyTranslationStep]: [POSE_AXES.position.PosX.id, 'left', 'right'],
   [bodyDistanceStep]: [POSE_AXES.position.Distance.id, 'back', 'forward'],
@@ -30,10 +30,10 @@ export function seedBodyPose(base: StepSnapshot, id: PoseStep, source: string): 
     local.push({ id: 'bodyPosY', source, axes: [axis(POSE_AXES.position.PosY.id)], mode: 'blend',
       keyforms: { '0': 'down', '1': 'rest', '2': 'up' } });
   }
-  if (id === bodyTurnStep || id === bodyTranslationStep) {
-    const turn = id === bodyTurnStep;
-    local.push({ id: turn ? 'bodyXY' : 'bodyXPosY', source,
-      axes: [axis(drivers.x), axis(turn ? drivers.y : POSE_AXES.position.PosY.id)], mode: 'blend', keyforms: {
+  if (id === bodyVerticalStep || id === bodyTranslationStep) {
+    const pitch = id === bodyVerticalStep;
+    local.push({ id: pitch ? 'bodyXY' : 'bodyXPosY', source,
+      axes: [axis(drivers.x), axis(pitch ? drivers.y : POSE_AXES.position.PosY.id)], mode: 'blend', keyforms: {
       '0,0': 'leftDown', '0,1': 'rest', '0,2': 'leftUp',
       '1,0': 'rest', '1,1': 'rest', '1,2': 'rest',
       '2,0': 'rightDown', '2,1': 'rest', '2,2': 'rightUp',

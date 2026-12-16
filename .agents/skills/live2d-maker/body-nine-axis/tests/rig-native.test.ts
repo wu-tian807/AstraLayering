@@ -5,17 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { bodyVerticalStep } from '../../shared/body-nine-axis.ts';
+import { bodyTurnStep } from '../../shared/body-nine-axis.ts';
 import { createKritaRigExporter } from '../../shared/deformer/materials.ts';
 import { SectionKrita } from '../../shared/krita/section-krita.ts';
 import { editRig, readRig } from '../../shared/tools/rig-context.ts';
 import { createViewRigTool } from '../../shared/tools/view_rig/index.ts';
 import { drivers, finishBodyPose, seedBodyPose } from '../body-poses.ts';
 
-test('native Body Y previews saved KRA layers through the current pose and view tools',
+test('native Body X previews saved KRA layers through the current pose and view tools',
   { skip: !process.env.ASTRA_TEST_KRITA, timeout: 300_000 }, async t => {
-    const taskRoot = await mkdtemp(join(tmpdir(), 'body-y-native-'));
-    const stepDir = join(taskRoot, 'body-nine-axis', bodyVerticalStep);
+    const taskRoot = await mkdtemp(join(tmpdir(), 'body-x-native-'));
+    const stepDir = join(taskRoot, 'body-nine-axis', bodyTurnStep);
     const krita = new SectionKrita({
       section: stepDir, krita: process.env.ASTRA_TEST_KRITA!,
       readyTimeoutMs: process.platform === 'win32' ? 240_000 : undefined,
@@ -32,18 +32,18 @@ test('native Body Y previews saved KRA layers through the current pose and view 
     const target = initial.layers.find(layer => layer.name === 'face/face_base')!;
     assert.ok(initial.textures.has(target.uuid));
     const changed = await editRig(context, initial.revision, t.signal, ({ snapshot }) => {
-      const draft = seedBodyPose(snapshot, bodyVerticalStep, 'bodyY');
-      const { poses } = draft.forms.get('bodyY')!;
+      const draft = seedBodyPose(snapshot, bodyTurnStep, 'bodyX');
+      const { poses } = draft.forms.get('bodyX')!;
       assert.ok(target.bbox);
       const [l, top, r, bottom] = target.bbox;
-      for (const [key, y] of [['down', 1], ['up', -1]] as const) {
+      for (const [key, x] of [['left', -1], ['right', 1]] as const) {
         poses[key][target.uuid] = { cols: 1, rows: 1,
-          points: [[l, top + y], [r, top + y], [l, bottom + y], [r, bottom + y]] };
+          points: [[l + x, top], [r + x, top], [l + x, bottom], [r + x, bottom]] };
       }
-      return { snapshot: finishBodyPose(draft, bodyVerticalStep, 'bodyY'), result: {} };
+      return { snapshot: finishBodyPose(draft, bodyTurnStep, 'bodyX'), result: {} };
     });
     const result = await createViewRigTool(context).execute({
-      frames: [-10, 10].map(y => ({ params: { [drivers.y]: y } })), only: [target.uuid], size: [128, 64],
+      frames: [-10, 10].map(x => ({ params: { [drivers.x]: x } })), only: [target.uuid], size: [128, 64],
     }, t.signal);
     const [text, image] = result.contentItems;
     assert.ok(text.type === 'inputText' && image.type === 'inputImage');

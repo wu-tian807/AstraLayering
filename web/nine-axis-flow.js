@@ -20,7 +20,7 @@ export function nineAxisStepCard(step, { index = 6, esc, icon, statusMark, statu
     branches = `<div class="nine-task-group"><div class="nine-group-heading"><h4>单轴制作</h4><span>${children.length===2?'双方向并行':`${children.length} 方向并行`} · 完成后合并</span></div>${children.map(task => row(task)).join('')}</div>`;
   }
   if (step.rounds?.length) {
-    const roundAttribute = step.id === 'step03_angles' ? 'data-angle-round' : index === 7 ? 'data-body-round' : 'data-hair-round';
+    const roundAttribute = step.id === 'step03_angles' ? 'data-angle-round' : 'data-hair-round';
     const heading = step.id === 'step03_angles' ? '' : '<div class="nine-group-heading"><h4>分轮制作</h4><span>依次执行</span></div>';
     branches += `<div class="nine-task-group">${heading}${roundRows(step, roundAttribute)}</div>`;
   }

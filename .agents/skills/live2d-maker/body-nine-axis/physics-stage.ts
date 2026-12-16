@@ -4,8 +4,8 @@ import { defineSnapshotChain } from '../shared/deformer/snapshot-chain.ts';
 import { headModels, headPhysicsStep } from '../shared/nine-axis.ts';
 
 const rotations = [
-  { id: bodyVerticalStep, blendForm: 'bodyY' },
   { id: bodyTurnStep, blendForm: 'bodyX' },
+  { id: bodyVerticalStep, blendForm: 'bodyY' },
   { id: bodyTiltStep, blendForm: 'bodyZ' },
 ] as const;
 const shades = { bodyShadeY: 'bodyShading', bodyShadeX: 'bodyShading', bodyShadeZ: 'bodyShading' };

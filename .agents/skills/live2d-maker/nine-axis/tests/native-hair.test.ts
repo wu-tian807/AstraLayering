@@ -536,11 +536,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
       const before = await readRig({ taskRoot, stepDir, exporter });
       const input = { name: options.name, dir: root, step: bodyPhysicsStep };
       const poses = [
-        [bodyVerticalStep, 'body_nine_axis_vertical', 'bodyY', 'down', 'up', [0, 3]],
         [bodyTurnStep, 'body_nine_axis_turn', 'bodyX', 'left', 'right', [-4, 0]],
+        [bodyVerticalStep, 'body_nine_axis_vertical', 'bodyY', 'down', 'up', [0, 3]],
         [bodyTiltStep, 'body_nine_axis_tilt', 'bodyZ', 'left', 'right', [-6, 0]],
-        [bodyTranslationStep, 'body_nine_axis_translation', 'bodyTranslation', 'left', 'right', [-1, 0]],
         [bodyDistanceStep, 'body_nine_axis_distance', 'bodyDistance', 'back', 'forward', [-2, 0]],
+        [bodyTranslationStep, 'body_nine_axis_translation', 'bodyTranslation', 'left', 'right', [-1, 0]],
       ] as const;
       async function view(task: AgentTask, axes: string[], dynamic = false) {
         const signal = new AbortController().signal;
@@ -567,6 +567,11 @@ test('native hair continues the same seven-round snapshot after interruption wit
         const stageDeps = { rig: { exporter: exporter }, agents: { async run(task: AgentTask) {
           assert.equal(task.step, role);
           assert.equal(task.outputDirectory, path);
+          if (id === bodyTurnStep || id === bodyVerticalStep) {
+            const clip = stepKnowledge('body-nine-axis', id).reference(id === bodyTurnStep ? 'body-turn.mp4' : 'body-pitch.mp4');
+            assert.ok(task.prompt.includes(clip));
+            assert.equal((await readFile(clip)).toString('ascii', 4, 8), 'ftyp');
+          }
           assert.doesNotMatch(task.prompt, /\{(?:uri|reference):/);
           const tools = new Map(task.tools!.map(tool => [tool.name, tool]));
           for (const name of ['inspect_rig', 'view_rig', 'edit_form']) assert.ok(tools.has(name));
@@ -623,7 +628,7 @@ test('native hair continues the same seven-round snapshot after interruption wit
             operations: [{ op: 'transform', targetId: ids[6], translate }] });
           const poses = [move(pose, translate)];
           if (id === bodyTranslationStep) poses.push(move(calls === 1 ? 'down' : 'up', [0, calls === 1 ? 1 : -1]));
-          if (calls === 1 && id === bodyTurnStep) {
+          if (calls === 1 && id === bodyVerticalStep) {
             poses.push(move('rightUp', [0, 1]));
           }
           await tools.get('edit_form')!.execute({ revision, source, poses }, new AbortController().signal);
@@ -644,15 +649,15 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.match(remaining, /self_check/);
         assert.doesNotMatch(remaining, /· initial/);
         assert.deepEqual(JSON.parse(await readFile(join(path, '.rounds.json'), 'utf8')).completed, ['initial']);
-        if (id === bodyTurnStep) {
+        if (id === bodyVerticalStep) {
           const pending = join(run.root, 'body-nine-axis', id);
           await cp(path, pending, { recursive: true });
           const partial = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
-          assert.ok(partial.entries.has('body-nine-axis/' + bodyVerticalStep + '/forms/bodyY.json'));
+          assert.ok(partial.entries.has('body-nine-axis/' + bodyTurnStep + '/forms/bodyX.json'));
           assert.ok(![...partial.entries.keys()].some(file => file.startsWith('body-nine-axis/' + id + '/')));
           const current = await readCubismSources(taskRoot, { ...run.run, to: 'nine-axis' });
-          assert.ok(current.rig?.parameters.bindings.some(b => b.id === 'bodyY'));
-          assert.ok(!current.rig?.parameters.bindings.some(b => b.id === 'bodyX'));
+          assert.ok(current.rig?.parameters.bindings.some(b => b.id === 'bodyX'));
+          assert.ok(!current.rig?.parameters.bindings.some(b => b.id === 'bodyY' || b.id === 'bodyXY'));
           await rm(join(pending, '.running'));
         }
         await runBody(stageInput, stageDeps);
@@ -661,13 +666,22 @@ test('native hair continues the same seven-round snapshot after interruption wit
         assert.equal((await readStep(path)).status, 'completed');
         const next = await readRig({ taskRoot, stepDir: path, exporter: stageDeps.rig.exporter });
         assert.deepEqual(next.snapshot.physics, upstream.snapshot.physics);
+        const bindings = next.snapshot.parameters.bindings;
+        if (id === bodyTurnStep) {
+          assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'bodyX');
+          assert.ok(!bindings.some(b => b.id === 'bodyY' || b.id === 'bodyXY'));
+        } else {
+          assert.equal(bindings.find(b => b.id === 'bodyX')?.source, 'body-nine-axis/' + bodyTurnStep + '/forms/bodyX.json');
+          assert.equal(bindings.find(b => b.id === 'bodyXY')?.source,
+            id === bodyVerticalStep ? 'bodyY' : 'body-nine-axis/' + bodyVerticalStep + '/forms/bodyY.json');
+        }
         assert.equal(next.snapshot.vtube, undefined);
         await cp(path, join(run.root, 'body-nine-axis', id), { recursive: true });
         const saved = await exportFiles(run.root, { ...run.run, to: 'nine-axis' });
         for (const file of nativeBodyFiles[id]) assert.ok(saved.entries.has('body-nine-axis/' + id + '/' + file));
         assert.ok(![...saved.entries.keys()].some(file => file.startsWith('body-nine-axis/' + id + '/') && file.endsWith('rounds.json')));
       };
-      for (const step of [...poses.slice(0, 3), poses[4], poses[3]]) {
+      for (const step of poses) {
         await poseStep(step);
         const directory = join(taskRoot, 'body-nine-axis', step[0]);
         assert.ok(!(await readdir(directory)).some(path => path.endsWith('.kra') || path === 'shadows.json'));

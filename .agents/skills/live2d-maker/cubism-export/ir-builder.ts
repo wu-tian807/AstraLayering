@@ -5,7 +5,6 @@ import sharp from 'sharp';
 import { SectionKrita } from '../shared/krita/section-krita.ts';
 import { meshIndices, type Point } from '../shared/nine-axis-model.js';
 import { renderMeshSamples } from '../shared/nine-axis-render.js';
-import { evaluateBodyYSquatShadow } from '../shared/body-nine-axis-model.js';
 import { nativeMaterialExport, type MaterialRow } from '../nine-axis/kra-materials.ts';
 import { savedLayerVisible } from '../nine-axis/materials.ts';
 import { loadWorkflowEnvironment } from '../shared/harness/environment.ts';
@@ -84,15 +83,13 @@ export function normalizeDrawOrders(
 }
 
 function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType<typeof prepareRigPoses>) {
-  const { layers, head, body, shadows } = sources;
-  const bodyPaint: Motion[] = (body?.parts ?? []).map(node => ({ kind: 'body', node }));
+  const { layers, head, shadows } = sources;
   const headPaint: Motion[] = (head?.parts ?? []).map(node => ({ kind: 'head', node }));
   const byLayer = Map.groupBy(
-    [...bodyPaint, ...headPaint].filter(item => item.node.uuid && item.node.material !== 'transparent'),
+    headPaint.filter(item => item.node.uuid && item.node.material !== 'transparent'),
     item => item.node.uuid!,
   );
-  const byNode = { head: new Map(headPaint.map(item => [item.node.id, item])),
-    body: new Map(bodyPaint.map(item => [item.node.id, item])) };
+  const byNode = new Map(headPaint.map(item => [item.node.id, item]));
   const shadowByLayer = new Map(shadows.map(shadow => [uuidKey(shadow.shadowLayerUuid), shadow]));
   const siblings = Map.groupBy([...layers.keys()].reverse(), id => layers.get(id)!.parent);
   const paints: Paint[] = [], parts: Part[] = [], offscreens: Offscreen[] = [], groupCandidates: GroupCandidate[] = [];
@@ -135,7 +132,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
           order = orderStart;
           for (const row of dropped) {
             paintByLayer.delete(row.uuid);
-            if (row.motion) paintByNode.delete(row.motion.kind + '/' + row.motion.node.id);
+            if (row.motion) paintByNode.delete(row.motion.node.id);
           }
           continue;
         }
@@ -149,8 +146,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       }
       // Krita projects pass-through children directly and drops group masks.
       const groupMask = Boolean(parentPart && parentLayer?.passthrough !== '1' && layer.nodetype === 'transparencymask');
-      const bound = byLayer.get(uuid) ?? [];
-      const motions = bound.some(item => item.kind === 'body') ? bound.filter(item => item.kind === 'body') : bound;
+      const motions = byLayer.get(uuid) ?? [];
       const rigMask = layer.visible === '0' && Boolean(rig?.maskSources.has(uuid));
       const mask = groupMask || rigMask || motions.length > 0 && motions.every(item => item.node.role === 'mask');
       if ((!groupMask && !supportedPaint.has(layer.nodetype))
@@ -158,7 +154,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       const paintInheritAlpha = inheritedAlpha || inheritsAlpha(layer);
       const rows = (motions.length ? motions : [undefined]).map(motion => {
         const saved = shadowByLayer.get(uuid), authoredCaster = motion?.node.shadow?.casters[0];
-        const caster = authoredCaster ? byNode[motion!.kind].get(authoredCaster)
+        const caster = authoredCaster ? byNode.get(authoredCaster)
           : saved?.casterLayerUuids.map(id => byLayer.get(uuidKey(id))?.[0]).find(Boolean);
         return { uuid, id: randomUUID(), assetId: randomUUID(), name: motion?.node.name ?? name, motion,
           caster, mask: groupMask || rigMask && !rig?.animatedVisibility.has(uuid) || motion?.node.role === 'mask', groupMask, partId: parentPart,
@@ -166,7 +162,7 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
       });
       for (const row of rows) {
         order++;
-        if (row.motion) paintByNode.set(row.motion.kind + '/' + row.motion.node.id, row);
+        if (row.motion) paintByNode.set(row.motion.node.id, row);
       }
       paintByLayer.set(uuid, rows);
       paints.push(...rows);
@@ -194,21 +190,19 @@ function paintTree(sources: Sources, diagnostics: Diagnostic[], rig?: ReturnType
     const authored = paint.motion?.node.clip, shadow = shadowByLayer.get(paint.uuid);
     const casters = paint.motion?.node.shadow?.casters;
     if (casters?.length && paint.motion) {
-      const { kind } = paint.motion;
       const casterVisible = casters.some(id => {
-        const target = paintByNode.get(kind + '/' + id);
+        const target = paintByNode.get(id);
         if (target && !target.mask) return true;
-        const uuid = byNode[kind].get(id)?.node.uuid;
+        const uuid = byNode.get(id)?.node.uuid;
         return (paintByLayer.get(uuid ?? '') ?? []).some(item => !item.mask);
       });
       if (!casterVisible) return { by: [], declared: true, hidden: true };
     }
     if (authored && paint.motion) {
-      const { kind } = paint.motion;
       const by = authored.by.flatMap(id => {
-        const target = paintByNode.get(kind + '/' + id);
+        const target = paintByNode.get(id);
         if (target) return [target.id];
-        const uuid = byNode[kind].get(id)?.node.uuid;
+        const uuid = byNode.get(id)?.node.uuid;
         return (paintByLayer.get(uuid ?? '') ?? []).map(item => item.id);
       });
       const hidden = authored.by.length > 0 && by.length === 0 && !authored.invert;
@@ -343,7 +337,7 @@ export async function buildCubismIR(
       if (!mesh.triangles.length) continue;
       asset ??= { id: first.assetId, name: first.name, width: w, height: h, bytes: png?.length ?? 0 };
       const motion = material ? guide : undefined;
-      const neutral = motion?.kind === 'head' ? poses.evaluate(motion, mesh.samples, [0, 0, 0, 0, 0]) : undefined;
+      const neutral = motion ? poses.evaluate(motion, mesh.samples, [0, 0, 0, 0, 0]) : undefined;
       const morphs = neutral && motion ? physics?.morphs(own?.node.id ?? paint.id, neutral, paint.caster?.node.id) ?? [] : [];
       const clipping = clip(paint), hidden = clipping.hidden;
       const opacity = paint.mask || hidden ? 0 : layerOpacity(layer);
@@ -371,23 +365,6 @@ export async function buildCubismIR(
           mesh: drawable, bounds, paintBounds: content?.paintBounds ?? bounds, hidden: paint.mask || hidden,
           groupMask: paint.groupMask, anchor: paint.maskAnchor,
         });
-      }
-      const squat = sources.body?.squatShadow;
-      if (material && rgba && squat && own?.kind === 'body' && squat.parts.includes(own.node.id) && !paint.mask) {
-        const id = randomUUID(), shadeAsset = randomUUID(), tint = squat.tint ?? [0.45, 0.36, 0.41];
-        const shaded = Buffer.from(rgba);
-        for (let index = 0; index < shaded.length; index += 4) {
-          for (let channel = 0; channel < 3; channel++) shaded[index + channel] = Math.round(tint[channel] * 255);
-        }
-        const shadePng = await sharp(shaded, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
-        pngs.set(shadeAsset, shadePng);
-        assets.push({ id: shadeAsset, name: paint.name + ' · 下蹲阴影', width: w, height: h, bytes: shadePng.length });
-        const shade = poses.geometry(own, mesh.samples, paint.partId, false, paint.name, {
-          fit: false, opacity: values => evaluateBodyYSquatShadow(sources.body!, values[1]) * opacity,
-        });
-        meshes.push({ ...meshes.at(-1)!, ...shade, id, runtimeId: runtimeId('ArtMesh_', id), assetId: shadeAsset,
-          name: paint.name + ' · 下蹲阴影', drawOrder: drawOrder + 1, opacity: 0, rawBlend: undefined,
-          blend: 'multiplicative', clipBy: [paint.id], invertMask: false, morphs: [] });
       }
     }
     if (!asset) continue;

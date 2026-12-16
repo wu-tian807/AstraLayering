@@ -70,8 +70,8 @@ const rasterSteps = clothing => [
 
 const bodyStage = (id, title, source, note) => ({ ...step(id, title, 'pending', [], note), source });
 export const nativeBodySteps = [
-  bodyStage('step01_body-y', '身体 Y', 'bodyY', '下蹲、起身、屈膝内收和全身随动。'),
-  bodyStage('step02_body-x', '身体 X', 'bodyX', '从支撑腿和髋部到胸肩的转身透视与斜角修形。'),
+  bodyStage('step01_body-x', '身体 X', 'bodyX', '原地转身，建立腰胯、胸肩和手臂的前后关系。'),
+  bodyStage('step02_body-y', '身体 Y', 'bodyY', '胸肩俯仰，按需修正与转身叠加时的姿势。'),
   bodyStage('step03_body-z', '身体 Z', 'bodyZ', '侧倾、承重与肩颈衔接。'),
   bodyStage('step04_body-distance', '前后倾', 'bodyDistance', '上身探近与后仰透视。'),
   bodyStage('step05_body-translation', '身体平移', 'bodyTranslation', '左右换重心和轻度上下起落。'),
@@ -98,13 +98,7 @@ export const sectionSteps = [
     step('step07_head-roll', '头部 Z 轴', 'pending', [], '根据已完成的头部模型生成有限幅度的歪头。'),
     step('step08_jaw-line', '头颈衔接与转面明暗', 'pending', [], '检查头部 XYZ 联动，修正颈部露空和下颌外凸，调整下颌线、侧脸与下巴阴影。'),
     step('step09_head-physics', '头部物理', 'pending', [], '制作头发和悬垂挂饰的惯性随动。')],
-  [step('step01_preparation', '身体素材准备', 'pending', [], '只读整理身体、脖子、衣物图层 UUID、投影关系与 head_mount 锚点。'),
-    { ...step('step02_body-y', '身体 Y 轴', 'pending', [], '标定骨架并求解身体 Y，核对整头衔接和足底约束。'),
-      rounds: [{ id: 'body_y', title: '身体 Y 轴', status: 'pending' }] },
-    step('step03_body-plan', '身体方案', 'pending', [], '确定躯干形变方式和 X、Z 轴的头身正反绑。'),
-    step('step04_body-x', '身体 X 轴', 'pending', [], '根据身体方案制作躯干转体并核对头身衔接。'),
-    step('step05_body-z', '身体 Z 轴', 'pending', [], '在 X、Y 模型上制作身体侧倾，核对头身衔接和足底约束。'),
-    step('step06_body-lean', '身体前倾', 'pending', [], '在 X、Y、Z 模型上制作独立前后迫近（前倾为主、轻度后仰惯性回弹）。')],
+  nativeBodySteps,
   [step('step01_artwork', '五官画稿补全', 'pending', [], '复制上游 KRA 与 shadows.json，由 Krita agent 审计眼/眉/嘴基础部件、嘴唇构型与睫毛投影并按需补绘。'),
     step('step02_clean-overlays', '隐藏非基础图案', 'pending', [], '由 Krita agent 关掉非基础特殊表情图案（星星眼、流汗、脸红等）的默认可见开关。'),
     step('step03_mouth', '嘴部绑定（4×4）', 'pending', [], '继承干净画稿与累计模型，制作 ParamMouthForm × ParamMouthOpenY 4×4 精细二维嘴形（不做 vtube.json）。'),
@@ -212,35 +206,6 @@ stepArtifacts.push({
       ...(id === 'step08_body-vtube' ? [file(dir + '/vtube.json', '头身面捕映射')] : []),
     ]];
   })),
-  step01_preparation: [
-    file('body-nine-axis/step01_preparation/source.json', '工程来源'),
-    file('body-nine-axis/step01_preparation/body_parts_manifest.json', '身体图层清单'),
-    file('body-nine-axis/step01_preparation/deformers.json', '初始身体模型'),
-  ],
-  'step02_body-y': [
-    file('body-nine-axis/step02_body-y/rig.json', '身体骨架'),
-    file('body-nine-axis/step02_body-y/y.json', 'Y 轴求解记录'),
-    file('body-nine-axis/step02_body-y/body-progress.json', '轮次进度'),
-    file('body-nine-axis/step02_body-y/deformers.json', '身体 Y 模型'),
-    file('body-nine-axis/step02_body-y/notes.md', '制作说明'),
-    file('body-nine-axis/step02_body-y/report.md', '阶段报告'),
-  ],
-  'step03_body-plan': [file('body-nine-axis/step03_body-plan/plan.json', '身体方案')],
-  'step04_body-x': [
-    file('body-nine-axis/step04_body-x/deformers.json', '身体 X 模型'),
-    file('body-nine-axis/step04_body-x/x.json', 'X 轴求解记录'),
-    file('body-nine-axis/step04_body-x/notes.md', '制作说明'),
-  ],
-  'step05_body-z': [
-    file('body-nine-axis/step05_body-z/deformers.json', '身体 X、Y、Z 累计模型'),
-    file('body-nine-axis/step05_body-z/z.json', 'Z 轴求解记录'),
-    file('body-nine-axis/step05_body-z/notes.md', '制作说明'),
-  ],
-  'step06_body-lean': [
-    file('body-nine-axis/step06_body-lean/deformers.json', '身体前倾累计模型'),
-    file('body-nine-axis/step06_body-lean/lean.json', '前倾求解记录'),
-    file('body-nine-axis/step06_body-lean/notes.md', '制作说明'),
-  ],
 });
 for (const index of [1, 3]) {
   const section = index === 1 ? "raster-layering" : "clothing-raster-layering";
@@ -335,5 +300,5 @@ export function workflowSectionHasProducts(id, files, versions = {}) {
   const index = id === 'nine-axis' ? 6 : id === 'body-nine-axis' ? 7 : id === 'facial-rig' ? 8 : undefined;
   if (index === undefined) return false;
   return Object.values(stepArtifacts[index]).flat().some(({ path }) =>
-    !/\/(?:source|head_parts_manifest|body_parts_manifest|body-progress|selected-frames)\.json$|\.md$/.test(path) && has(path));
+    !/\/(?:source|head_parts_manifest|body_parts_manifest|selected-frames)\.json$|\.md$/.test(path) && has(path));
 }

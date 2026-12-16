@@ -1,5 +1,5 @@
 import { facialStepPreviews, processFileList } from './process-files.js';
-import { sectionSteps as stepTemplates, nativeBodySteps, groupLayers, stepArtifacts, groupArtifacts,
+import { sectionSteps as stepTemplates, groupLayers, stepArtifacts, groupArtifacts,
  groupSummary, groupPreviewArtifacts, groupStagePreviewArtifacts, groupStageNodes, replacementGroupDraft,
  latestKraPreview, statusNames, displayStatus, statusLabel, workflowSectionHasProducts, workflowSectionVisible } from './progress.js';
 import { selectedTask, rememberTask } from './task-selection.js';
@@ -174,7 +174,6 @@ function applySnapshot(next) {
   }
  }
  sectionSteps=structuredClone(stepTemplates);
- if(data.sections[7]?.states?.['step01_body-y'])sectionSteps[7]=structuredClone(nativeBodySteps);
  if(state.stage===7&&!sectionSteps[7].some(step=>step.id===state.selectedStep))state.selectedStep=defaultStep(7);
  const nativeHeadSteps=data.sections[6]?.nativeSteps;
  if(nativeHeadSteps)sectionSteps[6]=sectionSteps[6].filter(step=>nativeHeadSteps.includes(step.id));
@@ -197,10 +196,6 @@ function applySnapshot(next) {
      });
      if(progress.awaitingContinue)step.roundNotice=`继续后制作${step.rounds.find(round=>round.id===progress.next)?.title||'下一轮'}`;
     } else if(step.status==='done')step.rounds=[];
-   }
-   if(index===7&&step.id==='step02_body-y') {
-    const body=data.sections[index]?.body;
-    if(body)step.rounds=body.rounds;
    }
    if(index===0&&step.id==='standard')step.note=data.run?.standard===true?'标准化：已开启':data.run?.standard===false?'标准化：未开启':'标准化：未记录';
    mark(step.children);

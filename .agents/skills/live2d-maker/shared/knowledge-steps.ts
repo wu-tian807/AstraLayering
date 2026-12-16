@@ -1,3 +1,4 @@
+import { bodyTurnStep, bodyVerticalStep, bodyTiltStep } from './body-nine-axis.ts';
 import { nineAxisModelRounds, nineAxisHairRounds } from './nine-axis.ts';
 
 // Steps whose prompts and tools come from knowledge/<section>/<step>/agent.json.
@@ -41,9 +42,9 @@ export const knowledgeSteps: readonly KnowledgeStep[] = [
   { section: 'nine-axis', step: 'step06_head-accessories', required: ['krita', 'edit_parameter'] },
   { section: 'nine-axis', step: 'step08_jaw-line', required: ['krita', 'edit_parameter'] },
   { section: 'nine-axis', step: 'step09_head-physics', required: ['edit_physics', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step01_body-y', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step02_body-x', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
-  { section: 'body-nine-axis', step: 'step03_body-z', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
+  { section: 'body-nine-axis', step: bodyTurnStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
+  { section: 'body-nine-axis', step: bodyVerticalStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
+  { section: 'body-nine-axis', step: bodyTiltStep, mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step06_body-shading', required: ['krita', 'view_rig', 'edit_form'] },
   { section: 'body-nine-axis', step: 'step07_body-physics', mainContinuation: ['x', 'z', 'translation', 'distance', 'combined'], required: ['edit_physics', 'view_rig'] },
   { section: 'body-nine-axis', step: 'step05_body-translation', mainContinuation: ['self_check'], required: ['edit_form', 'view_rig'] },

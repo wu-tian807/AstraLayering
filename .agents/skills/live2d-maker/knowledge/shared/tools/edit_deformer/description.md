@@ -5,4 +5,8 @@ Edit structure in the current Cubism rig. Submit the latest model `revision` and
 - Use `set_layer_override` for clipping (including inverted clipping), structural ArtMesh subdivision (`mesh: [cols, rows]`), and per-layer rendering options. Pass `override: null` to clear an override.
 - Use `set_glue` or `remove_glue` for seam pairs and `set_axis` plus `set_mirror_pair` for symmetry. `cascade: true` permits removal of dependent references.
 
+A child inherits the full parent transform. A Warp extrapolates beyond its bounds, so a distant child can move much farther than the nearest control point. Group targets that share motion and give independently moving regions room for local corrections. Check the reach of descendants when choosing the parent and its bounds.
+
+Inherited structure protected by the snapshot stays fixed. `preserveWorld` controls geometry for permitted reparenting only. To adjust the motion of an inherited target, use a writable local form on that target.
+
 The result contains the new revision and the operation names in `applied`. Query `inspect_paramaters` with `include: ["deformers"]` for the saved structure or `include: ["layers"]` for layer bindings.

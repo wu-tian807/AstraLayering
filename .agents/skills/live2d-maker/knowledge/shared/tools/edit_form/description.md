@@ -7,6 +7,8 @@ Edit one or more named poses in a form source. Use the revision from the last ri
 - `apply_deformation` applies geometry from `sourcePose` in the same form source to the current pose in each node's local space. Omit `targetId` to apply all geometry in the source pose, or supply it to apply one node. It adds the source lattice displacement from rest to the current lattice at its existing density. Rotation pivot offsets and angles add, scales multiply, and reflections toggle. The source pose and appearance channels are preserved. Apply another pose in the same call if needed, then refine the result with the regular form operations.
 - `remove_pose` removes the addressed node's form from the named pose. `rest` is implicit. Edit targets within the step's writable scope.
 
+For a child under a moving parent, save the parent pose first. Use the new revision and supply `params` for the pose you are looking at. With `space: "world"`, canvas edits are converted through that parent pose. In a blend, author only the remaining difference from the inherited motion. Unequal changes across a lattice can show a surface turning in depth while a uniform row shift produces shear.
+
 To edit multiple poses in the same form source, replace the top-level `pose`, `operations` and optional `params` with `poses`, an array of up to 16 distinct `{ pose, operations, params? }` entries. The batch is saved as one edit. Single and batch results include the new revision and affected targets by pose. Lattices report their dimensions and `pointCount`.
 
 `mirror` can read `sourcePose` from another `sourceGroup`. For cross-group lattices it matches reflected controls on the two rest lattices and transfers displacements. Omit `axis` and `origin` in this case.

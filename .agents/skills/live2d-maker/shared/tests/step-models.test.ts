@@ -115,15 +115,13 @@ test('template defaults resolve all role efforts and native images without extra
     part_groups: 'gpt-6.3-astra-high', part_depth: 'gpt-6.3-astra-medium',
     raster_step01: 'gpt-6.3-astra-xhigh', raster_step01_review: 'gpt-6.3-astra-high', raster_step02: 'gpt-6.3-astra-medium',
     raster_step03: 'gpt-6.3-astra-medium', assembly: 'gpt-6.3-astra-high', shadow: 'gpt-6.3-astra-medium', nine_axis_head: 'gpt-6.2-sol-xhigh',
-    nine_axis_head_physics: 'gpt-6.2-sol-medium', body_nine_axis: 'gpt-6.2-sol-medium',
+    nine_axis_head_physics: 'gpt-6.2-sol-medium',
+    body_nine_axis_xyz: 'gpt-6.3-astra-high', body_nine_axis_distance: 'gpt-6.2-sol-medium', body_nine_axis_translation: 'gpt-6.2-sol-medium',
+    body_nine_axis_shading: 'gpt-6.2-sol-medium', body_nine_axis_physics: 'gpt-6.2-sol-medium', body_nine_axis_vtube: 'gpt-6.2-sol-medium',
     facial_rig_artwork: 'gpt-6.3-astra-high', facial_rig_clean_overlays: 'gpt-6.3-astra-low', facial_rig_mouth: 'gpt-6.3-astra-medium', facial_rig_brows: 'gpt-6.3-astra-medium', facial_rig_eye_detail: 'gpt-6.3-astra-high', facial_rig_eyes: 'gpt-6.3-astra-medium', facial_rig_eye_physics: 'gpt-6.3-astra-high', facial_rig_vtube: 'gpt-6.3-astra-medium',
   };
   for (const [step, role] of Object.entries(stepModelSlots)) {
     assert.deepEqual(settings.stepModels[step as keyof typeof stepModelSlots], parseAgentModel(expected[role], 'fixture'), step);
-  }
-  for (const step of ['body_nine_axis_vertical', 'body_nine_axis_turn', 'body_nine_axis_tilt', 'body_nine_axis_shading', 'body_nine_axis_physics', 'body_nine_axis_distance',
-    'body_nine_axis_translation', 'body_nine_axis_vtube'] as const) {
-    assert.deepEqual(settings.stepModels[step], parseAgentModel('gpt-6.2-sol-medium', 'fixture'), step);
   }
   assert.deepEqual(settings.codex.config, {});
   assert.deepEqual(settings.imageApis, {});
@@ -174,6 +172,28 @@ test('explicit Codex and Claude roles preserve shared routing and per-step image
   assert.equal(custom.stepImages.part_base_subject, 'gemini-nano-banana-2.1');
   assert.deepEqual(custom.stepModels.raster_step02, settings.stepModels.raster_step02);
   for (const step of imageSteps()) validateImageSelection(custom, step);
+});
+
+test('body geometry shares one model while the five following stages can be set independently', async t => {
+  const root = await fixture(t);
+  const baseline = loadWorkflowEnvironment({}, root).stepModels;
+  await writeFile(join(root, '.env'), 'body_nine_axis_agent_model=retired-model-invalid\n');
+  assert.deepEqual(loadWorkflowEnvironment({}, root).stepModels, baseline);
+  const groups = {
+    body_nine_axis_xyz: ['body_nine_axis_turn', 'body_nine_axis_vertical', 'body_nine_axis_tilt'],
+    body_nine_axis_distance: ['body_nine_axis_distance'],
+    body_nine_axis_translation: ['body_nine_axis_translation'],
+    body_nine_axis_shading: ['body_nine_axis_shading'],
+    body_nine_axis_physics: ['body_nine_axis_physics'],
+    body_nine_axis_vtube: ['body_nine_axis_vtube'],
+  } as const;
+  for (const [slot, steps] of Object.entries(groups)) {
+    const value = 'gpt-6.3-astra-low';
+    const expected = { ...baseline };
+    for (const step of steps) expected[step] = parseAgentModel(value, 'fixture');
+    const actual = loadWorkflowEnvironment({ [modelSlotKey(slot as ModelSlot)]: value }, root);
+    assert.deepEqual(actual.stepModels, expected, slot);
+  }
 });
 
 test('specific roles take precedence over legacy tiers and startup overrides the same local role', async t => {
