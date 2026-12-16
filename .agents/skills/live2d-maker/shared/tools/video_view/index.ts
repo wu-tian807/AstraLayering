@@ -27,7 +27,7 @@ async function sample(file: string, start: number, end: number | undefined, fps:
   const { stdout, stderr } = await promisify(execFile)(await previewFFmpeg(signal), [
     '-hide_banner', '-nostdin', '-nostats', '-protocol_whitelist', 'file', '-copyts', '-start_at_zero',
     '-ss', String(Math.floor(start)), '-i', file, '-map', '0:v:0', '-an', '-sn', '-dn',
-    '-vf', filter, '-vsync', '0', '-frames:v', String(count), '-f', 'rawvideo', 'pipe:1',
+    '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', String(count), '-f', 'rawvideo', 'pipe:1',
   ], { signal, encoding: 'buffer', maxBuffer: count * edge * edge * 3 });
   const log = stderr.toString();
   const base = /showinfo.*config in time_base:\s*(\d+)\/(\d+)/.exec(log);
