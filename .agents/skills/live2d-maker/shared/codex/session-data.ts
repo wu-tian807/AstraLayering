@@ -15,6 +15,8 @@ export const productionCodexConfig = {
   'features.apps': true,
   'apps._default.enabled': false,
   'apps.connector_openai_video_tool.enabled': true,
+  // With Code Mode off, show the two allowed tools before the first turn.
+  'apps.connector_openai_video_tool.omit_tools_from': ['deferred'],
   'apps.connector_openai_video_tool.default_tools_enabled': false,
   'apps.connector_openai_video_tool.tools.get_metadata.enabled': true,
   'apps.connector_openai_video_tool.tools.video_view.enabled': true,

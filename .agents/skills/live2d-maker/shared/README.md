@@ -67,7 +67,7 @@ Krita 的操作由 [krita 工具说明](../knowledge/shared/tools/krita/descript
 
 Codex 的每个回合都经 App Server（`codex app-server`）执行；工作目录、工具定义、shell 或生图开关改变时重建连接，按当前配置恢复 thread。Claude／AGV 的工具活动按长度截断后镜像到 `workflow.log`，完整记录在请求目录的 `events.jsonl`。总控并发运行的管线各在独立 worker 进程中，agent 名额由总调度统一按 `--jobs` 分配，跨进程共享。工具执行上下文在统一派发层绑定，各 CLI 共用；只有工具内部明确等待另一个模型的分支才临时释放本地与共享名额，等待结束后重新取得名额再返回工具结果。普通工具及服务退避仍保留名额，取消的父回合不重新排队等待名额。
 
-所有 Codex 制作会话都允许使用官方 Video Understanding 的 `get_metadata` 和 `video_view`，与步骤注册的工具无关。配置文件、CLI 启动、新建和恢复线程共用同一份授权，其他应用和个人插件保持关闭。实际可用性取决于当前账号和连接，读取本地视频可能上传文件。
+所有 Codex 制作会话都允许使用官方 Video Understanding 的 `get_metadata` 和 `video_view`，与步骤注册的工具无关。视频连接器设置 `omit_tools_from = ["deferred"]`，两项工具随首轮工具列表提供，模型可直接调用。配置文件、CLI 启动、新建和恢复线程共用同一份授权，其他应用和个人插件保持关闭。实际可用性取决于当前账号和连接，读取本地视频可能上传文件。
 
 会话恢复由 CLI 适配层处理。Codex 的 `shared/codex/tool-agent.ts` 为工作流子会话关闭 `features.goals`，防止原生 goal 自动续跑抢先启动回合；恢复时若仍有活动回合，先请求 `turn/interrupt` 并等待该回合的 `turn/completed`（最多 30 秒），再提交原始输入和 outputSchema。
 

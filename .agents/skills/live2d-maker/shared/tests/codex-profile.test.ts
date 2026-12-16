@@ -75,7 +75,7 @@ for await(const line of createInterface({input:process.stdin})){
     for (const key of ['plugins', 'hooks', 'memories']) assert.equal(row.config['features.' + key], false);
     const expected = {
       _default: { enabled: false },
-      connector_openai_video_tool: { enabled: true, default_tools_enabled: false,
+      connector_openai_video_tool: { enabled: true, omit_tools_from: ['deferred'], default_tools_enabled: false,
         tools: { get_metadata: { enabled: true }, video_view: { enabled: true } } },
     };
     const args = servers[index].args.filter((arg: string) => /^(apps\.|features\.)/.test(arg));
